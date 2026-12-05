@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -104,14 +105,14 @@ test('serialized package audits must be canonical, complete, and direct', async 
 	);
 });
 
-test('nightly verification requires exact package bytes and passing receipts from this run', async (context) => {
+test('installer transfer requires exact bytes and release mode rejects nightly receipts', async (context) => {
 	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-m5-package-transfer-'));
 	context.after(() => rm(directory, { recursive: true, force: true }));
 	const receipts = join(directory, 'receipts');
 	const packages = join(directory, 'packages');
 	await mkdir(receipts);
 	const bytes = Buffer.from('package bytes');
-	const productIds = ['soundscaper'];
+	const productIds = ['framescaper'];
 	const identities = MILESTONE_5_PACKAGE_AUDIT_IDENTITIES.filter(({ productId }) => productIds.includes(productId));
 	for (const identity of identities) {
 		const name = `${identity.productId}-${identity.targetId}`;
@@ -134,6 +135,25 @@ test('nightly verification requires exact package bytes and passing receipts fro
 	assert.equal(summary.packageFilesRevalidated, false);
 	await assert.rejects(verify('c'.repeat(40)), /passing audit receipts from this revision/u);
 	const changedName = `${identities[0].productId}-${identities[0].targetId}`;
+	const verifyRelease = () => spawnSync(process.execPath, [
+		'scripts/audit-milestone-5-packages.mjs', '--input-directory', receipts,
+		'--package-directory', packages, '--product', 'framescaper', '--require-release-audit', '--require-pass',
+	], { cwd: new URL('../', import.meta.url), encoding: 'utf8', env: { ...process.env, SOUNDSCAPER_SOURCE_REVISION: REVISION } });
+	const accepted = verifyRelease();
+	assert.ifError(accepted.error);
+	assert.equal(accepted.status, 0, accepted.stderr);
+	assert.equal(JSON.parse(accepted.stdout).packageDigestsVerified, true);
+
+	const receiptPath = join(receipts, `milestone-5-package-audit-${changedName}.json`);
+	const nightlyReceipt = JSON.parse(await readFile(receiptPath, 'utf8'));
+	nightlyReceipt.assessmentScope.channel = 'nightly';
+	await writeFile(receiptPath, `${JSON.stringify(nightlyReceipt, null, '\t')}\n`);
+	assert.equal((await verify()).passed, true);
+	const rejected = verifyRelease();
+	assert.ifError(rejected.error);
+	assert.equal(rejected.status, 1);
+	assert.match(rejected.stderr, /requires release-mode audit receipts/u);
+
 	await writeFile(join(packages, `nightly-${changedName}`, `${changedName}.zip`), Buffer.alloc(bytes.length));
 	await assert.rejects(verify(), /bytes differ from the audit/u);
 });

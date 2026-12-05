@@ -5,6 +5,7 @@ import { chooseClipMediaSetting, readClipGain } from './audio-editor-clip-settin
 import { expectClipTimeFrames, setClipTimeFrames } from './audio-editor-clip-timing-test-helpers.js';
 import { bootEditor, clipByName, closeClipProperties, disableNativeSavePicker, importFiles, openClipProperties,
 	showClipTimingFields } from './audio-editor-test-helpers.js';
+import { persistedProject } from './helpers/complex-editing-workflows.js';
 import { exportSamples } from './helpers/round2-audio-export.js';
 import { nativeG711OddWavFixture } from '../helpers/native-g711-odd-wav-fixture.ts';
 
@@ -27,10 +28,14 @@ test('clip peak normalization reaches its stated target with an authored envelop
 	await editor.getByRole('button', { name: 'Clip gain', exact: true }).click();
 	const before = await exportSamples(page, editor);
 	const beforePeak = before.reduce((maximum, sample) => Math.max(maximum, Math.abs(sample)), 0);
+	expect(beforePeak).toBeGreaterThan(0);
 	expect(beforePeak).toBeLessThan(0.25);
+	const clipId = await clip.getAttribute('data-clip-id');
+	const projectId = await editor.getAttribute('data-project-id');
 	const properties = await openClipProperties(page, editor, clip);
 	await chooseClipMediaSetting(properties, 'Normalize to −1 dBFS');
-	await expect.poll(() => readClipGain(properties)).not.toBe(0);
+	await expect.poll(async () => (await persistedProject(page, projectId))?.clips.find(clip => clip.id === clipId)?.gain ?? 1)
+		.toBeGreaterThan(1);
 	await closeClipProperties(properties);
 	const after = await exportSamples(page, editor);
 	const peak = after.reduce((maximum, sample) => Math.max(maximum, Math.abs(sample)), 0);

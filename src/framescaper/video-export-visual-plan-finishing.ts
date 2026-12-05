@@ -91,6 +91,33 @@ export function isFramescaperVideoVisualPlanFinishing(
 	return value.version === 13 && value.strategy === 'framescaper-visual-rgba';
 }
 
+/** Use the same primary sequence and folder visibility for availability and plan dispatch. */
+export function hasFramescaperVideoExportPictureFinishing(
+	project: FramescaperProjectFinishing,
+	kinds: readonly string[],
+	rangeValue?: ProductVideoExportStrategyPlanRequest['range'],
+): boolean {
+	const sequence = primarySequence(project);
+	const trackIds = new Set(strings(sequence.trackIds, 'finishing sequence track IDs'));
+	const tracks = records(projectTrackFolderMediaStateV12(project).tracks, 'finishing visual tracks')
+		.filter(({ id }) => trackIds.has(String(id)));
+	const visible = createVisibleVideoTrackPredicate(tracks);
+	const clipIds = new Set(tracks.filter(track => visible(track))
+		.flatMap(track => strings(track.clipIds, 'finishing visual track clip IDs')));
+	const clips = records(project.clips, 'finishing visual clips')
+		.filter(clip => clipIds.has(String(clip.id)) && kinds.includes(String(clip.kind)));
+	if (rangeValue === undefined || rangeValue === 'project') return clips.length > 0;
+	const sampleRate = positiveInteger(project.sampleRate, 'finishing visual project sample rate');
+	const sequenceRate = rate(sequence.rate, 'finishing visual sequence rate');
+	const range = requestedRange(project, rangeValue, visualProjectRange(project, sequence, sampleRate, sequenceRate));
+	return clips.some(clip => {
+		const start = nonNegativeInteger(clip.sequenceStartFrame, 'finishing visual clip start');
+		const end = positiveSum(start, clip.sequenceFrameCount, 'finishing visual clip range');
+		return sequenceFrameBoundarySample(start, sequenceRate, sampleRate) < range.endFrame
+			&& sequenceFrameBoundarySample(end, sequenceRate, sampleRate) > range.startFrame;
+	});
+}
+
 function visualProjectRange(
 	project: FramescaperProjectFinishing,
 	sequence: Readonly<Record<string, unknown>>,

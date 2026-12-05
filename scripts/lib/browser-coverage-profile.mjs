@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { cleanupCoverage, createCoverageWorkSettlement, drainCoverageWork, releasePageCoverage, withCoverageCleanup } from './browser-coverage-cleanup.ts';
+import { parseCoverageSites } from './browser-coverage-sites.mjs';
 import { sourceMapDirectoryFor } from './build-source-map-relocation.mjs';
 import {
 	browserFfmpegCoverageContract,
@@ -30,6 +32,8 @@ import {
 	retainCapturedBrowserSource,
 } from './browser-dynamic-coverage-sources.mjs';
 import { portableE2ESourceMap } from './e2e-coverage-source-maps.mjs';
+import { captureBrowserCoverageObserverRoutes } from './browser-coverage-observer-routes.mjs';
+import { assertBuiltLightscaperGpuCoverage } from './browser-gpu-production-coverage.mjs';
 import {
 	installNavigationCoverageCheckpoints,
 	installPageOperationCoverageCheckpoints,
@@ -218,10 +222,11 @@ export function withoutRepeatedSourceMaps(profile, alreadyWritten) {
  * @param {{
  *   browserName: string,
  *   environment?: Record<string, string | undefined>,
- *   sites?: Array<{ origin: string, outputDirectory: string, productId: 'framescaper' | 'soundscaper' }>,
+ *   sites?: Array<{ origin: string, outputDirectory: string, productId: 'framescaper' | 'soundscaper' | 'lightscaper' | 'motionscaper' }>,
  *   repositoryRoot?: string,
  *   coverageDirectory?: string,
  *   scripts?: Map<string, { path: string, coverageUrl?: string, sourceMap?: object, source?: string } | null>,
+ *   observerOwner?: object | null,
  * }} options
  */
 export function createBrowserCoverageCollector({
@@ -230,9 +235,10 @@ export function createBrowserCoverageCollector({
 	sites,
 	repositoryRoot = REPOSITORY_ROOT,
 	coverageDirectory = resolve(repositoryRoot, BROWSER_COVERAGE_DIRECTORY),
-	scripts = new Map(),
+	scripts = new Map(), observerOwner = null,
 }) {
 	if (!collectsBrowserCoverage(browserName, environment)) return null;
+	const observer = captureBrowserCoverageObserverRoutes(observerOwner);
 	const ffmpegCoverage = browserFfmpegCoverageContract(repositoryRoot);
 	const configuredDirectory = environment.SCAPE_BROWSER_COVERAGE_DIRECTORY;
 	if (configuredDirectory !== undefined) {
@@ -249,14 +255,18 @@ export function createBrowserCoverageCollector({
 	const portableProductsByOrigin = new Map(
 		(configuredSites?.map((site) => [site.origin, site.productId]) ?? []),
 	);
+	const observerOutput = observer ? directoriesByOrigin.get(observer.origin) : null;
+	if (observer && !(configuredSites ?? sites ?? []).some(site => site.productId === 'lightscaper' && site.origin === observer.origin)) throw new Error('GPU observer requires its actual Light build origin.');
 	const started = new Set();
 	const recorders = new Map();
 	const pending = [];
 	let workerCollector = null;
 	let workerCollectorStart = null;
+	let attachedContext = null, finished = false, workerCollected = false;
+	const settle = createCoverageWorkSettlement(pending);
 
 	function start(page) {
-		if (started.has(page) || typeof page.context !== 'function') return;
+		if (finished || started.has(page) || typeof page.context !== 'function') return;
 		started.add(page);
 		// The page event fires while Playwright is still building the fixture, so
 		// the promise is banked rather than awaited: `settle` is what the test
@@ -271,6 +281,7 @@ export function createBrowserCoverageCollector({
 		const session = await page.context().newCDPSession(page);
 		const pendingSources = new Set();
 		const recorder = {
+			active: true, page,
 			cdpState: createCdpJavaScriptCoverageState({ authenticateWebAssembly }),
 			navigationCheckpoints: null,
 			pageOperationCheckpoints: null,
@@ -284,6 +295,7 @@ export function createBrowserCoverageCollector({
 			state: recorder.cdpState,
 		});
 		session.on('Debugger.scriptParsed', (event) => {
+			if (!recorder.active) return;
 			const { scriptId, url } = event;
 			let sourceRead = observeCdpScript({ event, session, state: recorder.cdpState });
 			if (sourceRead === null) {
@@ -291,11 +303,11 @@ export function createBrowserCoverageCollector({
 					excludeCdpJavaScriptCoverage(recorder.cdpState, scriptId);
 					return;
 				}
-				if (!needsCapturedBrowserSource(url, directoriesByOrigin)) return;
+				if (!observer?.captures(url) && !needsCapturedBrowserSource(url, directoriesByOrigin)) return;
 				sourceRead = readCdpScriptSourceUntilTeardown({
-					isActive: () => !page.isClosed(), scriptId, session,
+					isActive: () => recorder.active && !page.isClosed(), scriptId, session,
 				}).then((response) => {
-					if (response !== null) retainCapturedBrowserSource(recorder.sources, url, response.scriptSource);
+					if (recorder.active && response !== null) retainCapturedBrowserSource(recorder.sources, url, response.scriptSource);
 				});
 			}
 			const work = sourceRead.finally(() => { pendingSources.delete(work); });
@@ -327,16 +339,18 @@ export function createBrowserCoverageCollector({
 	}
 
 	async function checkpointRecorder(recorder, reason) {
-		const [result] = await Promise.all([
-			takeCdpJavaScriptCoverage(recorder.session, recorder.cdpState),
+		const coverage = takeCdpJavaScriptCoverage(recorder.session, recorder.cdpState);
+		await drainCoverageWork([
+			coverage,
 			workerCollectorStart?.then(() => workerCollector?.checkpoint({
 				releaseWorklets: reason === 'audio-context-close',
-			})),
+			})) ?? Promise.resolve(),
 		]);
-		recorder.taken.push(...result);
+		recorder.taken.push(...await coverage);
 	}
 
 	async function resolveScript(url, source) {
+		if (observer?.attest(url, source)) return null;
 		if (excludedBrowserCoverageInstrumentation(url, source)) return null;
 		const dynamic = macroDynamicCoverageScript({ repositoryRoot, source, url });
 		if (dynamic !== null) return { ...dynamic, retainSource: true };
@@ -359,18 +373,15 @@ export function createBrowserCoverageCollector({
 		return resolved;
 	}
 
-	async function settle() {
-		while (pending.length > 0) await Promise.all(pending.splice(0, pending.length));
-	}
-
 	return {
 		/** Start coverage on every page this context has or will open. */
 		attach(context) {
 			if (workerCollectorStart !== null) throw new Error('Browser coverage was already attached.');
+			attachedContext = context;
 			workerCollectorStart = createPlaywrightBrowserServiceWorkerCoverageCollector({
 				authenticateWebAssembly,
 				browser: context.browser?.(),
-				captureSource: (url) => needsCapturedBrowserSource(url, directoriesByOrigin),
+				captureSource: (url) => observer?.captures(url) || needsCapturedBrowserSource(url, directoriesByOrigin),
 				keepUrl: (url) => typeof url === 'string' && url !== '',
 				targetTypes: BROWSER_WORKER_TARGET_TYPES,
 			}).then(async (collector) => {
@@ -388,37 +399,51 @@ export function createBrowserCoverageCollector({
 		 *
 		 * @param {string} label a readable stem for the profile's file name
 		 * @param {Set<string>} alreadyWritten maps this worker has already written
+		 * @param {{status?: string, errors?: readonly unknown[], project?: {name?: string}}} [testInfo] actual fixture outcome; absent stays strict
 		 * @returns {Promise<string | null>} the profile written, if any
 		 */
-		async collect(label, alreadyWritten) {
+		async collect(label, alreadyWritten, testInfo) {
+			finished = true;
+			attachedContext?.off?.('page', start);
+			attachedContext = null;
 			await settle();
 			const entries = [];
 			const capturedSources = new Map();
-			for (const page of started) {
-				const recorder = recorders.get(page);
-				recorders.delete(page);
-				if (!recorder) continue;
-				await recorder.navigationCheckpoints?.settle();
-				recorder.pageOperationCheckpoints?.dispose();
-				entries.push(...recorder.taken);
-				mergeCapturedBrowserSources(capturedSources, recorder.sources);
-				const pageClosed = page.isClosed();
-				if (pageClosed) continue;
-				try {
-					entries.push(...await stopRecording(recorder));
-				} catch (error) {
-					// A page the test closed on its way out has nothing left to
-					// report; anything else is a real failure to record.
-					if (!page.isClosed()) throw error;
+			await withCoverageCleanup(async () => {
+				await settle();
+				for (const page of started) {
+					const recorder = recorders.get(page);
+					if (!recorder) continue;
+					await recorder.navigationCheckpoints?.settle();
+					recorder.pageOperationCheckpoints?.dispose();
+					entries.push(...recorder.taken);
+					mergeCapturedBrowserSources(capturedSources, recorder.sources);
+					const pageClosed = page.isClosed();
+					if (pageClosed) continue;
+					try {
+						entries.push(...await stopRecording(recorder));
+					} catch (error) {
+						// A page the test closed on its way out has nothing left to
+						// report; anything else is a real failure to record.
+						if (!page.isClosed()) throw error;
+					}
 				}
-			}
-			if (workerCollector !== null) {
-				const capture = await workerCollector.collect();
-				entries.push(...capture.entries);
-				mergeCapturedBrowserSources(capturedSources, capture.sources);
-			}
-			await settle();
-			started.clear();
+				if (workerCollector !== null) {
+					workerCollected = true;
+					const capture = await workerCollector.collect();
+					entries.push(...capture.entries);
+					mergeCapturedBrowserSources(capturedSources, capture.sources);
+				}
+				await settle();
+			}, async () => {
+				try {
+					await cleanupCoverage([
+						...[...recorders.values()].map(recorder => () => releasePageCoverage(recorder)),
+						() => workerCollector !== null && !workerCollected ? workerCollector.collect() : undefined,
+						() => drainCoverageWork(pending),
+					]);
+				} finally { started.clear(); recorders.clear(); }
+			});
 
 			for (const entry of entries) {
 				const captured = capturedSources.get(entry.url);
@@ -437,56 +462,36 @@ export function createBrowserCoverageCollector({
 				}
 			}
 			const profile = browserCoverageProfile(entries, (url, source) => {
+				if (observer?.attest(url, source)) return null;
 				if (excludedBrowserCoverageInstrumentation(url, source)) return null;
 				const dynamic = macroDynamicCoverageScript({ repositoryRoot, source, url });
 				if (dynamic !== null) return { ...dynamic, retainSource: true };
 				return retainedBrowserFfmpegCoverageScript(url, source, ffmpegCoverage)
 					?? retainedBrowserDynamicCoverageScript(url, source) ?? scripts.get(url) ?? null;
 			});
+			const exclusions = observer?.complete();
+			const skipped = exclusions?.length === 0 && testInfo?.status === 'skipped' && Array.isArray(testInfo.errors)
+				&& testInfo.errors.length === 0 && testInfo.project?.name === 'chromium';
+			const observerEvidence = observer ? { exclusions,
+				production: skipped ? null : await assertBuiltLightscaperGpuCoverage(profile, { repositoryRoot, outputDirectory: observerOutput }) } : null;
 			if (profile.result.length === 0) return null;
 
 			const file = resolve(coverageDirectory, `${profileFileStem(label)}-${randomUUID()}.json`);
 			await mkdir(coverageDirectory, { recursive: true });
-			await writeFile(file, JSON.stringify(withoutRepeatedSourceMaps(profile, alreadyWritten)));
+			const retained = withoutRepeatedSourceMaps(profile, alreadyWritten);
+			if (observerEvidence) Object.assign(retained, { 'test-only-observer-exclusions': observerEvidence.exclusions, 'built-gpu-execution': observerEvidence.production });
+			if (skipped) Object.assign(retained, { 'built-gpu-qualification-skipped': { status: 'skipped', project: 'chromium' } });
+			await writeFile(file, JSON.stringify(retained));
 			return file;
 		},
 	};
 }
 
-function parseCoverageSites(serialized) {
-	if (serialized === undefined) return null;
-	let sites;
-	try { sites = JSON.parse(serialized); }
-	catch (error) {
-		throw new TypeError('SCAPE_BROWSER_COVERAGE_SITES must be valid JSON.', { cause: error });
-	}
-	if (!Array.isArray(sites) || sites.length === 0) {
-		throw new TypeError('SCAPE_BROWSER_COVERAGE_SITES must name at least one site.');
-	}
-	const origins = new Set();
-	for (const site of sites) {
-		if (!site || typeof site !== 'object' || Array.isArray(site)
-			|| typeof site.productId !== 'string' || !/^[a-z][a-z0-9-]*$/u.test(site.productId)
-			|| typeof site.origin !== 'string' || new URL(site.origin).origin !== site.origin
-			|| typeof site.outputDirectory !== 'string' || !isAbsolute(site.outputDirectory)) {
-			throw new TypeError('SCAPE_BROWSER_COVERAGE_SITES contains an invalid site.');
-		}
-		if (origins.has(site.origin)) {
-			throw new TypeError('SCAPE_BROWSER_COVERAGE_SITES contains a duplicate origin.');
-		}
-		origins.add(site.origin);
-	}
-	return sites;
-}
-
 async function stopRecording(recorder) {
-	const result = await takeCdpJavaScriptCoverage(recorder.session, recorder.cdpState);
-	await recorder.navigationCheckpoints?.dispose();
-	await recorder.session.send('Profiler.stopPreciseCoverage');
-	await recorder.session.send('Profiler.disable');
-	await recorder.session.send('Debugger.disable');
-	await recorder.session.detach();
-	return result;
+	return withCoverageCleanup(
+		() => takeCdpJavaScriptCoverage(recorder.session, recorder.cdpState),
+		() => releasePageCoverage(recorder),
+	);
 }
 
 async function readSourceMap(chunk, { repositoryRoot, productId }) {

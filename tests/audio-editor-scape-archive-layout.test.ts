@@ -70,6 +70,13 @@ test('Zip64 streaming descriptors accept old and current writer placeholders wit
 	}
 });
 
+test('raw Scape layout accepts a Zip64 stream descriptor with classic central sizes', async () => {
+	const writer = new ZipWriter(new BlobWriter('application/zip'), { level: 0, useWebWorkers: false });
+	await writer.add('entry.bin', new Blob([Uint8Array.of(1, 2, 3)]).stream());
+	const archive = await writer.close();
+	await validateScapeArchiveLayout(archive);
+});
+
 test('raw Scape layout accepts exact adjacent entries and rejects gaps or overlaps', async (context) => {
 	const source = await archiveBytes(await writeEntriesArchive(['first.bin', 'other.bin']));
 	await validateScapeArchiveLayout(new Blob([exactArrayBuffer(source)]));

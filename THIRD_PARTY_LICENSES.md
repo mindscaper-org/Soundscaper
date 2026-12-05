@@ -336,8 +336,8 @@ copyright in the upstream translations, and those derived packs remain under
 GPLv3. Soundscaper is not affiliated with or endorsed by Audacity or Muse Group.
 
 The credential-free conversion job uses `saxes` 6.0.0 (ISC) and its
-`xmlchars` 2.2.0 dependency (MIT) to parse Qt TS XML. Both are development-time tools and
-are not included in the browser bundle. Their package sources and license texts
+`xmlchars` 2.2.0 dependency (MIT) to parse Qt TS XML. They also parse native After Effects AEPX import data and are included in the
+Motionscaper browser and desktop renderer bundles. Their package sources and license texts
 are available from <https://github.com/lddubeau/saxes/tree/v6.0.0> and
 <https://github.com/lddubeau/xmlchars/tree/v2.2.0>.
 
@@ -364,6 +364,25 @@ NOTICE files are retained in `src/common/editor/amr/licenses/` and delivered
 under `licenses/codecs/amr/`. The desktop corresponding-source bundle
 contains the original archives and the pinned Emscripten 3.1.64 build route.
 AMR-WB+ reference sources and binaries are outside the packaged codec closure.
+
+## LibRaw 0.22.2 WebAssembly
+
+Lightscaper's optional RAW decoder uses LibRaw 0.22.2 at revision
+`b93f6e45c194f5df9b02a43b1af9a54b4f41f33f`, selecting LGPL-2.1 from
+upstream's LGPL-2.1/CDDL-1.0 dual license. The unmodified upstream source
+archive is retained in `runtime-assets/libraw/0.22.2/` with SHA-256
+`de86b035655accff8d4010f1a221fdf50d353cb7b1422ba26f14a0db92612cfa`.
+The [complete notice](src/common/editor/raw/NOTICE.md) retains upstream
+copyrights, both license texts, and Emscripten 3.1.64 support-library notices.
+The [source/build manifest](config/lightscaper-libraw-runtime-manifest.json)
+pins source, bridge, binary, compiler image, memory and ABI inventories.
+The AGPL-3.0-only bridge provides bounded, memory-only neutral linear RGB16
+decode and embedded-preview extraction. Optional JPEG/zlib/LCMS libraries,
+RawSpeed, Adobe DNG SDK, external demosaic packs, threads and SIMD are excluded.
+The [build/source guide](docs/architecture/lightscaper-raw-decoder.md) explains
+reproduction and corresponding-source packaging. Runtime assets must be served
+outside the Pages bundle with their corresponding source. This foundation
+does not claim external runtime publication or completed RAW import UI.
 
 ## libFLAC 1.5.0 WebAssembly
 
@@ -425,6 +444,22 @@ The libopus license notice records upstream royalty-free patent-license
 disclosures from Xiph.Org, Microsoft, and Broadcom. Those disclosures, the
 BSD-style copyright licenses, and this technical review do not establish patent
 clearance or non-infringement for any use or territory.
+
+## libsamplerate 0.2.2 sample-rate conversion WebAssembly
+
+The Web and Electron renderers use libsamplerate's streaming sinc converter for clip and track format rewrites and video audio delivery. The BSD-2-Clause [license](LICENSES/libsamplerate/COPYING) and [source manifest](src/common/editor/sample-rate/native/source-manifest.json) identify the exact upstream archive, compiler image, wrapper and embedded module. Run `npm run audit:sample-rate -- --rebuild` to reproduce the module.
+
+## libebur128 1.2.6 K-weighting WebAssembly
+
+The Web and Electron renderers use libebur128's K-weighting filter for live and programme metering. The source retains libebur128's [MIT license](LICENSES/libebur128/COPYING) and the bundled [BSD queue notice](LICENSES/libebur128/queue.txt). The [source manifest](src/common/editor/ebu-r128/native/source-manifest.json) pins the archive, wrapper, compiler image and embedded module. Run `npm run audit:ebu-weighting -- --rebuild` to reproduce the module.
+
+## libltc 1.3.2 timecode WebAssembly
+
+Soundscaper uses libltc to pack LTC frames and decode incoming LTC audio. The [license texts and exact corresponding source](LICENSES/libltc/) ship with the desktop notices. The web build publishes the same source archive at `/source/ltc/libltc-1.3.2-source.zip`. [The source manifest](src/common/editor/ltc/native/source-manifest.json) pins the archive, wrapper, compiler image and embedded module. Run `npm run audit:ltc -- --rebuild` to reproduce the module.
+
+## libogg 1.3.6 export metadata WebAssembly
+
+The Web and Electron renderers use a separate libogg slice for Ogg comment pagination, page validation and checksums when adding export metadata. It uses the same pinned upstream source and [BSD-3-Clause license](src/common/editor/opus/licenses/OGG.txt) as the audio codec payloads. The [source manifest](src/common/editor/ogg/native/source-manifest.json) pins the build inputs, compiler image and embedded module. Run `npm run audit:ogg-metadata -- --rebuild` to reproduce the module.
 
 ## libvorbis 1.3.7 and libogg 1.3.6 WebAssembly
 
@@ -942,6 +977,10 @@ The artifact also retains each staged npm package's installed `LICENSE`,
 distribution does not change the dependency surface of the normal Soundscaper
 or Framescaper desktop executables.
 
+## Motionscaper rasterization
+
+- `canvaskit-wasm` 0.42.0 — BSD-3-Clause; Copyright 2011 Google Inc.; upstream: <https://github.com/google/skia>; full package license: `LICENSES/canvaskit-wasm.txt`. The exact registry archive, source revision, loader/WASM hashes, and bundled Inter fallback-font hashes are retained in `config/motionscaper-raster-runtime.json`. The regular Latin, Greek, Cyrillic and Vietnamese Inter subsets use the existing SIL Open Font License 1.1 font distribution recorded below. `node scripts/audit-motionscaper-raster-runtime.mjs` checks the pinned installed assets before bundling. CanvasKit is loaded only when motion rasterization is requested.
+- `@webgpu/types` 0.1.21 — BSD-3-Clause; compile-time WebGPU definitions used by CanvasKit; upstream: <https://github.com/gpuweb/types>.
 ## AAF standard dictionary
 
 The AAF exporter carries a standard dictionary seed generated with `pyaaf2 1.7.1`
@@ -1019,11 +1058,13 @@ The browser tools can distribute the following pinned browser-side packages as p
 - `@fontsource-variable/jost` 5.3.0 — SIL Open Font License 1.1; self-hosted variable Jost for the site sidebar, Copyright 2020 The Jost Project Authors; upstream: <https://github.com/indestructible-type/Jost>; full license: `LICENSES/jost-variable.txt`
 - `@fontsource/inter` 5.3.0 — SIL Open Font License 1.1; self-hosted WOFF/WOFF2 distribution of Inter, Copyright 2016 The Inter Project Authors; source metadata and font files: <https://github.com/fontsource/font-files/tree/main/fonts/google/inter>; upstream font source: <https://github.com/rsms/inter>; full license text is retained in the installed package's `LICENSE` file
 - `@fontsource/nunito-sans` 5.3.0 — SIL Open Font License 1.1; self-hosted editor skin fonts, Copyright 2016 The Nunito Sans Project Authors; upstream: <https://github.com/Fonthausen/NunitoSans>; full license: `LICENSES/nunito-sans.txt`
+- Test-only Noto Sans Arabic regular Arabic subset from `@fontsource/noto-sans-arabic` 5.2.10 and Noto Sans SC regular Simplified Chinese subset from `@fontsource/noto-sans-sc` 5.2.8 — SIL Open Font License 1.1; Copyright 2022 The Noto Project Authors / Google Inc. Upstreams: <https://github.com/notofonts/arabic>, <https://github.com/notofonts/noto-cjk>. Unmodified WOFF2 bytes, full package licenses, exact archive/file hashes and reproduction notes live in `tests/fixtures/motionscaper-fonts/`. These imported-font fixtures are excluded from application/runtime bundles.
 - `@fontsource/jetbrains-mono` 5.3.0 — SIL Open Font License 1.1; self-hosted editor skin fonts, Copyright 2020 The JetBrains Mono Project Authors; upstream: <https://github.com/JetBrains/JetBrainsMono>; full license: `LICENSES/jetbrains-mono.txt`
 - `@sqlite.org/sqlite-wasm` 3.54.1-build1 — official SQLite WebAssembly distribution; SQLite core is dedicated to the public domain; source and blessing: <https://sqlite.org/wasm/doc/trunk/index.md> and <https://sqlite.org/copyright.html>
 - `@zip.js/zip.js` 2.24.0 — BSD-3-Clause; Copyright © 2023 Gildas Lormeau; source and license: <https://github.com/gildas-lormeau/zip.js/tree/v2.24.0>
 - `@noble/hashes` 2.4.0 — MIT; Copyright © 2022 Paul Miller; source and license: <https://github.com/paulmillr/noble-hashes/tree/2.4.0>
 - `fflate` 0.8.3 — MIT; source: <https://github.com/101arrowz/fflate>
+- `midi-file` 1.2.4 — MIT; source and license: <https://github.com/carter-thaxton/midi-file/tree/f97a02956bdf09b2b72b9f900a82393973681f02>; exact npm archive: <https://registry.npmjs.org/midi-file/-/midi-file-1.2.4.tgz> (`sha512-B5SnBC6i2bwJIXTY9MElIydJwAmnKx+r5eJ1jknTLetzLflEl0GWveuBB6ACrQpecSRkOB6fhTx1PwXk2BVxnA==`). [Upstream MIT license](LICENSES/midi-file/LICENSE.md). The [local patch](patches/npm/midi-file+1.2.4.patch) preserves opaque meta events and enforces the editor's size and format limits.
 - `gettext-parser` 10.0.0 — MIT; Copyright (c) 2014-2015 Andris Reinman; source: <https://github.com/smhg/gettext-parser>; development-only PO parsing for reviewed community translation imports, excluded from the browser application
 - `@types/gettext-parser` 9.0.0 — MIT; Copyright (c) Microsoft Corporation; source: <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/gettext-parser>; development-only TypeScript declarations for the PO importer
 - `@echogarden/pffft-wasm` 0.4.2 — UCAR/NCAR permissive license; SIMD WebAssembly build of PFFFT used by spectrograms, spectral editing, and FFT-based effects; source: <https://github.com/echogarden-project/pffft-wasm>
@@ -1782,6 +1823,15 @@ upstream notice and source hash in
 
 Except for identified third-party portions under compatible licenses, the repository is distributed under AGPL-3.0-only. Before deploying the FFmpeg core, the release process must archive the exact corresponding source and build configuration alongside the deployed version and verify the enabled codec libraries and their notices.
 
+## Native AEP format fixtures
+
+The unmodified AE-generated binary/XML test pair in `tests/fixtures/native-aep/`
+comes from ArtCraft/EffectCraft Corpus commit
+`97262276f625afdeeb61787e4cbb74b3f17af510`, authored by vangel76.
+This distribution selects the MIT license; copyright, license, notice and
+per-file attribution are retained beside the fixtures. These are test data,
+not shipped application assets. The TypeScript reader is independently
+implemented using published format facts; no EffectCraft code is vendored.
 ## EBU libear speaker rendering
 
 The browser and desktop renderer bundles include EBU libear 0.9.0, commit

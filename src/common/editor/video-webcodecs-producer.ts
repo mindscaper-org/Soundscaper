@@ -19,8 +19,11 @@
  * back the chunks it happened to get.
  */
 
+import { normalizeVideoRgbaOutput, videoRgbaI420Pixels, VIDEO_I420_COLOR_SPACE, type VideoRgbaOutput } from './video-planar-pixels.ts';
 import { raceAbortablePromise } from '../foundation/abort-race.ts';
 import { createVideoElementaryStreamWriter } from './video-elementary-stream.ts';
+import { admitVideoWebCodecsI420Frame, convertVideoWebCodecsRgbaToI420, wipeVideoWebCodecsOwnedFrame } from './video-webcodecs-i420-frame.ts';
+import { createVideoAvcColorNormalizer } from './video-avc-color-description.ts';
 
 const MICROSECONDS_PER_SECOND = 1_000_000;
 
@@ -31,6 +34,24 @@ export const VIDEO_WEBCODECS_MAXIMUM_QUEUE_DEPTH = 4;
 const ENCODER_TICK_MS = 4;
 
 type Awaitable<Value> = PromiseLike<Value> | Value;
+
+export type VideoWebCodecsRgbaColorSpace = 'srgb' | 'rec709';
+
+/** Capture only the two declared SDR transfers; omission preserves legacy native defaults. */
+export function captureVideoWebCodecsRgbaColorSpace(request: object): VideoWebCodecsRgbaColorSpace | undefined {
+	const descriptor = Object.getOwnPropertyDescriptor(request, 'rgbaColorSpace');
+	if (!descriptor) {
+		if ('rgbaColorSpace' in request) throw new TypeError('WebCodecs rgbaColorSpace must be own data.');
+		return undefined;
+	}
+	if (!Object.hasOwn(descriptor, 'value') || descriptor.enumerable !== true) {
+		throw new TypeError('WebCodecs rgbaColorSpace must be enumerable own data.');
+	}
+	if (descriptor.value !== 'srgb' && descriptor.value !== 'rec709') {
+		throw new RangeError('WebCodecs rgbaColorSpace must be srgb or rec709.');
+	}
+	return descriptor.value as VideoWebCodecsRgbaColorSpace;
+}
 
 export interface VideoWebCodecsEncodedChunk {
 	readonly byteLength: number;
@@ -83,6 +104,7 @@ interface RgbaProducerLike {
 }
 
 export interface VideoWebCodecsProduceRequest {
+	readonly rgbaOutput?: VideoRgbaOutput;
 	readonly hardwareAcceleration?: 'prefer-hardware';
 	readonly frameSource: FrameSourceLike;
 	readonly producer: RgbaProducerLike;
@@ -91,6 +113,7 @@ export interface VideoWebCodecsProduceRequest {
 	/** The full codec string the capability probe accepted. */
 	readonly codec: string;
 	readonly bitrate: number;
+	readonly rgbaColorSpace?: VideoWebCodecsRgbaColorSpace;
 	readonly encoderClass: EncoderConstructor;
 	readonly videoFrameClass: VideoFrameConstructor;
 	/** Receives elementary-stream bytes in order; never called after a failure. */
@@ -109,7 +132,7 @@ export interface VideoWebCodecsChunkProduceRequest
 	extends Omit<VideoWebCodecsProduceRequest, 'write'> {
 	/** MP4 consumes length-prefixed AVC; the legacy elementary-stream path consumes Annex-B. */
 	readonly h264Format?: 'annexb' | 'avc';
-	/** Receives each browser chunk with the exact metadata emitted beside it. */
+	/** Receives browser packets with explicit own-709 AVC signaling; picture bytes/timing remain exact. */
 	readonly writeChunk: (
 		chunk: VideoWebCodecsEncodedChunk,
 		metadata?: EncodedVideoChunkMetadata,
@@ -163,6 +186,8 @@ export function createVideoWebCodecsEncoderConfiguration(
 export async function produceVideoWebCodecsStream(
 	request: VideoWebCodecsProduceRequest,
 ): Promise<VideoWebCodecsProduceResult> {
+	const rgbaColorSpace = captureVideoWebCodecsRgbaColorSpace(request);
+	const forwardingRequest = Object.freeze({ ...request, ...(rgbaColorSpace === undefined ? {} : { rgbaColorSpace }) });
 	const { frameSource } = request;
 	const { width, height, frameRate } = frameSource.canvas;
 	const writer = createVideoElementaryStreamWriter({
@@ -178,7 +203,7 @@ export async function produceVideoWebCodecsStream(
 	if (header.byteLength > 0) await request.write(header);
 	let chunkIndex = 0;
 	const encoded = await produceVideoWebCodecsChunks({
-		...request,
+		...forwardingRequest,
 		h264Format: 'annexb',
 		async writeChunk(chunk) {
 			const payload = new Uint8Array(chunk.byteLength);
@@ -192,12 +217,21 @@ export async function produceVideoWebCodecsStream(
 	return Object.freeze({ ...encoded, byteLength });
 }
 
-/** Encode every exact frame while preserving WebCodecs chunk timing and decoder metadata. */
+/** Encode exact frames, retaining timing/picture bytes and completing missing own AVC color signaling. */
 export async function produceVideoWebCodecsChunks(
 	request: VideoWebCodecsChunkProduceRequest,
 ): Promise<VideoWebCodecsProduceResult> {
+	const rgbaColorSpace = captureVideoWebCodecsRgbaColorSpace(request);
+	const colorSpace = rgbaColorSpace === undefined ? undefined : Object.freeze({
+		primaries: 'bt709', transfer: rgbaColorSpace === 'srgb' ? 'iec61966-2-1' : 'bt709',
+		matrix: 'bt709', fullRange: false,
+	});
 	const { frameSource, producer, videoFrameClass } = request;
 	const { width, height, frameRate } = frameSource.canvas;
+	const rgbaByteLength = producer.byteLength;
+	const rgbaOutput = request.rgbaOutput === undefined ? undefined : normalizeVideoRgbaOutput(request.rgbaOutput);
+	const i420Layout = rgbaColorSpace === undefined && rgbaOutput === undefined ? undefined : admitVideoWebCodecsI420Frame(width,height,rgbaByteLength);
+	let rgba: Uint8Array<ArrayBuffer> | undefined, i420: Uint8Array<ArrayBuffer> | undefined;
 	const pending: {
 		chunk: VideoWebCodecsEncodedChunk;
 		metadata?: EncodedVideoChunkMetadata;
@@ -217,9 +251,12 @@ export async function produceVideoWebCodecsChunks(
 	request.signal?.addEventListener('abort', onAbort, { once: true });
 	let chunkCount = 0;
 	let byteLength = 0;
+	const normalizeAvc = request.videoCodec === 'h264' && request.h264Format === 'avc'
+		? createVideoAvcColorNormalizer(width, height) : undefined;
 	const drain = async () => {
 		while (pending.length > 0) {
-			const next = pending.shift()!;
+			const emitted = pending.shift()!;
+			const next = normalizeAvc ? normalizeAvc(emitted.chunk, emitted.metadata) : emitted;
 			chunkCount += 1;
 			byteLength += next.chunk.byteLength;
 			await request.writeChunk(next.chunk, next.metadata);
@@ -235,17 +272,24 @@ export async function produceVideoWebCodecsChunks(
 			...(request.hardwareAcceleration ? { hardwareAcceleration: request.hardwareAcceleration } : {}),
 			...(request.h264Format ? { h264Format: request.h264Format } : {}),
 		}));
-		const rgba = new Uint8Array(producer.byteLength);
+		rgba = new Uint8Array(rgbaByteLength);
+		if (i420Layout) i420 = new Uint8Array(i420Layout.byteLength);
 		for (let index = 0; index < frameSource.frameCount; index += 1) {
 			assertReady(request, failure);
 			await producer.produce(frameSource.frame(index), rgba, signalOptions(request.signal));
 			assertReady(request, failure);
-			const videoFrame = new videoFrameClass(rgba, {
-				format: 'RGBA',
+			if (i420) {
+				if (rgbaOutput) videoRgbaI420Pixels(rgba, width, height, rgbaOutput, i420);
+				else await convertVideoWebCodecsRgbaToI420(rgba, i420, width, height, request.signal);
+			}
+			assertReady(request, failure);
+			const videoFrame = new videoFrameClass(i420 ?? rgba, {
+				format: i420 ? 'I420' : 'RGBA',
 				codedWidth: width,
 				codedHeight: height,
 				timestamp: frameTimestamp(index, frameRate),
 				duration: frameTimestamp(index + 1, frameRate) - frameTimestamp(index, frameRate),
+				...(rgbaOutput ? { colorSpace: VIDEO_I420_COLOR_SPACE } : colorSpace === undefined ? {} : { colorSpace }),
 			});
 			try {
 				encoder.encode(videoFrame, { keyFrame: index === 0 });
@@ -266,6 +310,8 @@ export async function produceVideoWebCodecsChunks(
 	} finally {
 		request.signal?.removeEventListener('abort', onAbort);
 		closeEncoder();
+		wipeVideoWebCodecsOwnedFrame(i420);
+		wipeVideoWebCodecsOwnedFrame(rgba);
 	}
 }
 

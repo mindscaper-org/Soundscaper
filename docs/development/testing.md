@@ -153,15 +153,51 @@ early. Tooling and handbook suites have no shipped JavaScript in the canonical
 coverage denominator and keep their structural tests without inventing a new
 coverage budget. Keep development RAM usage within 12 GB. Prepared sites
 retain their exact build evidence, source-map authentication and separate
-origins. `SCAPE_BROWSER_PRODUCTS=soundscaper` or `framescaper` selects one ordinary
-browser product; leaving it unset preserves the two-product preparation.
+origins. `SCAPE_BROWSER_PRODUCTS=soundscaper`, `framescaper`, `lightscaper`, or `motionscaper`
+selects one ordinary browser product; comma-separated IDs select a subset.
+Leaving it unset preserves preparation of all four products. Lightscaper
+workflows declare the additional product origins needed for editable handoff
+and product switching.
 
-PR CI records the affected plan in the existing Build job and passes it to the
-existing Node, browser and Coverage jobs. It does not allocate a job per module.
-Full main, manual full and release runs retain the complete gates. The Coverage
-aggregate verifies the planned results and checks independent module coverage
-for a partial plan; legacy owners continue to require the complete coverage
-union. See [coverage floors](end-to-end-coverage.md#node-and-chromium-coverage-floors).
+### Direct pushes and pull requests
+
+On a push to `main` or `next`, Quality finds a successful push, scheduled or
+manual run of the same workflow on the same repository and branch. Its SHA must
+be an ancestor of the branch tip immediately before the push. CI compares that
+verified revision with the checked-out SHA, including earlier pushes whose
+checks failed, were cancelled or are still running. A force push, unavailable
+history or missing verified ancestor requires a full run. PRs use their base
+revision. Scheduled Quality runs on the default branch at 22:47 UTC, three and a
+half hours before desktop qualification. Scheduled,
+manual and release checks always run the full suite.
+
+For product-owned renderer JavaScript, TypeScript and product-owned tests, the planner selects
+the affected products' complete owner suites and Node tests with unknown
+ownership. It follows consumers in both
+revisions, includes integration tests and prepares the origins those tests
+use. A product-specific origin declaration overrides shared-module rules marked
+`fallbackOrigins`. Unknown browser workflows run with all origins. Shared inputs outside the
+product boundary use the ordinary module planner and its complete-gate
+fallback. Changes to native code, shared build tooling, lockfiles or workflow
+policy run the full gate.
+
+Build publishes one revision-bound plan. Node prerequisites, test slots,
+browser downloads and coverage validation consume that selection. Lint,
+typechecking and audits run on every Quality invocation. The Coverage job
+requires success from every scheduled job and a fresh profile from every
+scheduled Node and Chromium shard. A product run must meet the existing
+coverage floors over the affected products' entire owned source inventories.
+Production deployment on `main` waits for this aggregate.
+
+Inspect a direct-push plan locally using the same verified ancestor shown
+in the GitHub Build summary:
+
+```sh
+GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/next npm run check:affected -- --ci --base="$VERIFIED_SHA" --list
+```
+
+See [coverage floors](end-to-end-coverage.md#node-and-chromium-coverage-floors)
+for the measurement policy.
 
 ## Full gates and CI shards
 
@@ -249,16 +285,18 @@ The preflight uses the same launcher to verify WebGL2, PulseAudio clock progress
 and independent keyboard focus across two browsers.
 
 `check-all` schedules up to four checks or test shards at once. It splits lint
-using the existing eight lint shards, Node suites across four execution slots,
-and browser suites into four partitions spanning all three engines. Each
-Node shard uses two test processes and each browser shard admits up to two
-workers for every engine. Ordinary local browser runs also default to two
-workers. Browser shards still run concurrently.
-Browser preparation runs the production build once, builds Framescaper, and
-authenticates the two product sites before browser tests start. Four browser
-shards share one owned preview pair, avoiding port collisions. Node coverage is
+using the existing eight lint shards, Node suites across six execution slots,
+and the browser suite into four partitions spanning all three engines. Each
+Node shard uses two test processes. Each browser shard uses one worker and zero
+retries, preserving the native Lightscaper qualification requirements.
+Ordinary local browser runs admit up to two workers per engine. Browser shards
+still run concurrently.
+Browser preparation runs the production build once, builds the separate
+Framescaper, Lightscaper, and Motionscaper sites, and authenticates all four product sites
+before browser tests start. Four browser shards share owned Soundscaper,
+Framescaper, Lightscaper, and Motionscaper previews, avoiding port collisions. Node coverage is
 collected separately for each shard and reported over their fresh union after
-all four pass, using the same local coverage policy as `npm run check`.
+all five pass, using the same local coverage policy as `npm run check`.
 
 Before any Node or browser shard starts, `check-all` provisions and verifies the
 pinned interchange readers and DAWproject schema validator through
@@ -298,7 +336,7 @@ systemd as PID 1, or failed privileged setup produces an actionable setup error.
 Every check or shard runs in a
 verified scope with `MemoryMax=8G` and `MemorySwapMax=0`: the 8 GiB cap includes
 its native processes and descendants, including detached children. The shared
-preview pair has a separate 8 GiB scope. These are per-scope ceilings, so four
+preview servers have a separate 8 GiB scope. These are per-scope ceilings, so four
 busy shards can together use up to 32 GiB, plus previews and the coordinator.
 An unavailable memory controller fails the command before checks start;
 there is no uncapped fallback. Other platforms can use the existing individual
@@ -306,10 +344,9 @@ commands. An allocation killed by the scope's memory limit fails its check.
 
 The terminal shows a progress bar for completed checks and the currently
 running tests. Successful test results stay quiet; test failures print as they
-finish, including failed browser attempts that will retry. Piped output prints
-periodic snapshots. Command diagnostics retain their task prefix, even when
-they contain expected errors; `FAIL` identifies reported test failures or
-failed commands. Full command output is saved under
+finish. Piped output prints periodic snapshots. Command diagnostics retain their
+task prefix, even when they contain expected errors; `FAIL` identifies reported
+test failures or failed commands. Full command output is saved under
 `test-results/check-all/logs/`; browser diagnostics have separate directories under
 `test-results/check-all/`. The progress summary and failures are also written to
 `test-results/check-all/run.log` from startup. Task output is written as it arrives,
@@ -326,12 +363,12 @@ gates; focused regressions and fixture-only runner tests remain allowed.
 
 `npm test` runs JavaScript and TypeScript Node tests through the repository
 runner. CI balances batches of up to 16 files from the same semantic suite
-across four slots, using registered test calls and source size as deterministic
+across up to five slots, using registered test calls and source size as deterministic
 cost estimates. Browser batches contain up to four files from the same suite.
 The same inventory drives browser assignment, which partitions only files
 actually collected by the requested Playwright project.
-Every file runs in exactly one slot. The four legacy artifact names remain
-stable, but no longer constrain module placement. Inspect one assigned slot:
+Every selected file runs in exactly one slot. Distribution and local commands
+retain their six slot names. Inspect one assigned slot:
 
 ```sh
 npm test -- --module-shard=common-1 --list

@@ -15,6 +15,7 @@ test.describe('audio.com panel', () => {
 	registerAudioEditorHooks();
 
 	test('shows a provider rate limit that exceeds the automatic wait without replaying search', async ({ page }) => {
+		test.setTimeout(Math.max(test.info().timeout, 60_000));
 		await mockAudiocom(page, { connected: true });
 		let requests = 0;
 		await page.route('**/api/audiocom/search?*', async route => {
@@ -22,12 +23,13 @@ test.describe('audio.com panel', () => {
 			await route.fulfill({ status: 429, headers: { 'Retry-After': '60' },
 				json: { error: { code: 'rate_limited', message: 'The audio provider is temporarily rate limited.' } } });
 		});
-		const editor = await bootEditor(page, '/embed/en/');
+		const editor = await bootEditor(page, '/embed/en/', { defaultWorkspace: true });
 		await chooseNestedCommandAction(page, editor, 'Window', ['audio.com']);
 		const panel = editor.locator('[data-workspace-panel="audiocom"]');
+		await expect(panel.getByText('Connected to audio.com', { exact: true })).toBeVisible();
 		await panel.getByRole('searchbox', { name: 'Search audio.com', exact: true }).fill('rain');
 		await panel.getByRole('button', { name: 'Search', exact: true }).click();
-		await expect(panel.getByRole('alert')).toBeVisible();
+		await expect(panel.getByRole('alert')).toHaveText('audio.com returned HTTP 429. Try the search again later.');
 		expect(requests).toBe(1);
 	});
 

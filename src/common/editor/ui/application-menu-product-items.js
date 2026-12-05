@@ -1,9 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { createFramescaperSuccessorMigrationMenuItems } from './framescaper-successor-migration-menu.ts';
 import { createFramescaperNestedSequenceMenuItems } from './framescaper-nested-sequence-menu.ts';
 import { createFramescaperMulticameraMenuItems } from './framescaper-multicamera-menu.ts';
 import { createFramescaperCandidateAuthoringMenuItems } from './framescaper-candidate-authoring-menu.ts';
 import { createFramescaperFinishingMenuItems } from './framescaper-finishing-menu.ts';
+import { createFramescaperImageDevelopMenuItemsV1 } from './framescaper-image-develop-menu-v1.ts';
+import { createFramescaperImageHdrMergeMenuItemsCurrentV1 } from './framescaper-image-hdr-merge-menu-current-v1.ts';
 import { createFramescaperNativeServicesMenuItems } from './framescaper-native-services-menu.ts';
 import { createSoundscaperNativeServicesMenuItems } from './soundscaper-native-services-menu.ts';
 import { createSoundscaperWorkflowApplicationMenuItems } from './soundscaper-workflow-product-runtime.tsx';
@@ -16,7 +19,7 @@ export function createApplicationMenuProductTrackItems({ productId, project, edi
 }
 
 export function createApplicationMenuProductItems({
-	productId, capabilities = {}, project, snapshot = {}, durationFrames = 0, editBlocked, copy, actions,
+	productId, capabilities = {}, project, snapshot = {}, durationFrames = 0, editBlocked, copy, actions, locale = 'en',
 }) {
 	const nestedSequences = createFramescaperNestedSequenceMenuItems({
 		productId, project, editingBlocked: editBlocked, copy: {
@@ -65,6 +68,12 @@ export function createApplicationMenuProductItems({
 		productId, project, capabilities, editingBlocked: editBlocked,
 		readOnly: snapshot.readOnly === true, copy,
 	}, { open: (surface) => actions.openFramescaperFinishing?.(surface) });
+	const imageDevelop = createFramescaperImageDevelopMenuItemsV1({
+		productId, project, selectedClipId: snapshot.selectedClipId, editingBlocked: editBlocked,
+		readOnly: snapshot.readOnly === true, locale,
+	}, actions.openFramescaperImageDevelop);
+	const hdrMerge = createFramescaperImageHdrMergeMenuItemsCurrentV1({ productId, project, editingBlocked: editBlocked,
+		readOnly: snapshot.readOnly === true || snapshot.importing === true, locale }, actions.openFramescaperImageHdrMerge);
 	const nativeServices = createFramescaperNativeServicesMenuItems({
 		productId,
 		runtimeAvailable: nativeRuntime !== null,
@@ -102,7 +111,7 @@ export function createApplicationMenuProductItems({
 		tracks: Object.freeze([nestedSequences, multicamera, ...candidateAuthoring.tracks,
 			...selectedFinishing.tracks, ...soundscaperWorkflows.tracks].filter(Boolean)),
 		generate: candidateAuthoring.generate,
-		effect: Object.freeze([...candidateAuthoring.effect, ...selectedFinishing.effect,
+		effect: Object.freeze([...candidateAuthoring.effect, ...selectedFinishing.effect, ...imageDevelop, ...hdrMerge,
 			...soundscaperWorkflows.effect, ...nativeServices.effect, ...soundscaperNativeServices.effect, ...araItems]),
 		analyze: Object.freeze([...selectedFinishing.analyze, ...soundscaperWorkflows.analyze,
 			...soundscaperNativeServices.analyze]),
@@ -111,7 +120,7 @@ export function createApplicationMenuProductItems({
 			...nativeServices.tools, ...appendParallelStackProcessingMenu(soundscaperNativeServices.tools,
 				actions.parallelStackProcessing ? { ...actions.parallelStackProcessing, productId, copy } : null,
 				(patch) => actions.parallelStackProcessing?.change(patch))]),
-		fileImport: nativeServices.fileImport,
+		fileImport: [...nativeServices.fileImport, ...createFramescaperSuccessorMigrationMenuItems(productId, actions.framescaperSuccessor)],
 		fileExport: nativeServices.fileExport,
 		view: nativeServices.view,
 	});

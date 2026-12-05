@@ -17,7 +17,7 @@ function deployPredicate(job) {
 test('translation deployment requires an explicit matching-SHA main dispatch after every existing gate', async () => {
 	const workflow = await readWorkflow('quality.yml');
 	const deploy = extractJob(workflow, 'deploy');
-	assert.match(deploy, /needs: \[coverage, browser, firefox, native-platform-compile\]/u);
+	assert.match(deploy, /^\s+needs: coverage$/mu);
 	const predicate = deployPredicate(deploy);
 	const sha = 'a'.repeat(40);
 	for (const [event, ref, inputs, expected] of [
@@ -30,8 +30,12 @@ test('translation deployment requires an explicit matching-SHA main dispatch aft
 		['workflow_dispatch', 'refs/heads/topic', { deploy_translations: true, translation_sync_sha: sha }, false],
 		['workflow_dispatch', 'refs/heads/main', { deploy_translations: true, translation_sync_sha: sha }, true],
 	]) {
-		const result = runInNewContext(`(${predicate})`, { github: { event_name: event, ref, sha }, inputs });
+		const result = runInNewContext(`(${predicate})`, { github: { event_name: event, ref, sha }, inputs, needs: { coverage: { result: 'success' } }, cancelled: () => false });
 		assert.equal(Boolean(result), expected, `${event} ${ref} ${JSON.stringify(inputs)}`);
+	}
+	for (const result of ['skipped', 'failure', 'cancelled']) {
+		assert.equal(runInNewContext(`(${predicate})`, { github: { event_name: 'push', ref: 'refs/heads/main', sha },
+			needs: { coverage: { result } }, cancelled: () => false }), false);
 	}
 	assert.match(workflow, /deploy_translations:\n\s+description:[^\n]+\n\s+type: boolean\n\s+default: false/u);
 });

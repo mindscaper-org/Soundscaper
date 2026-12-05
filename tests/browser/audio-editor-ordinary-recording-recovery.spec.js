@@ -14,13 +14,16 @@ import { createPackagedRuntimeAudioWave, packagedRuntimeAudioArguments } from '.
 test.use({ browserCoverage: false });
 registerAudioEditorHooks();
 
-test('ordinary recording survives a renderer crash with its saved checkpoints and exports the recovered audio', async ({ browserName, baseURL }) => {
+test('ordinary recording survives a renderer crash with its saved checkpoints and exports the recovered audio', async ({ browserName, baseURL }, testInfo) => {
 	test.skip(browserName !== 'chromium', 'The renderer crash witness uses Chromium CDP and a persistent profile.');
 	test.setTimeout(180_000);
+	const fixtureDurationSeconds = 180;
 	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-recording-recovery-'));
 	const input = join(directory, 'capture.wav');
-	await writeFile(input, createPackagedRuntimeAudioWave());
+	// Keep Chromium's file source from wrapping during this test's capture.
+	await writeFile(input, createPackagedRuntimeAudioWave({ durationSeconds: fixtureDurationSeconds }));
 	let context = await launch(directory, baseURL, input);
+	let recoveredWave = null, decodedWitness = null;
 	try {
 		let page = context.pages()[0] ?? await context.newPage();
 		let editor = await bootEditor(page, '/embed/en/');
@@ -67,12 +70,22 @@ test('ordinary recording survives a renderer crash with its saved checkpoints an
 		await expect(link).toBeVisible({ timeout: 30_000 });
 		const download = page.waitForEvent('download'); await link.click();
 		const bytes = await downloadBytes(await download);
-		const { sampleRate, channels: [samples] } = readWavePcm(bytes);
+		recoveredWave = bytes;
+		const { sampleRate, channels } = readWavePcm(bytes);
+		const samples = channels[0];
+		const windowEndFrame = Math.round(1.5 * sampleRate);
+		const window = samples.subarray(sampleRate, windowEndFrame);
+		const rms = Math.sqrt(window.reduce((energy, sample) => energy + sample ** 2, 0) / window.length);
+		const frequency = recordedToneFrequency(window, sampleRate);
+		decodedWitness = {
+			frames: samples.length, sampleRate, rms, frequency, channel: 0, channelCount: channels.length,
+			windowStartFrame: sampleRate, windowEndFrame, windowFrameCount: windowEndFrame - sampleRate,
+			availableWindowFrames: window.length, expectedRecoveredEndFrame: after.projectEndFrame,
+		};
 		expect(samples.length).toBe(after.projectEndFrame);
-		const window = samples.subarray(sampleRate, Math.round(1.5 * sampleRate));
 		expect(window.length).toBe(Math.round(sampleRate / 2));
-		expect(Math.sqrt(window.reduce((energy, sample) => energy + sample ** 2, 0) / window.length)).toBeGreaterThan(0.05);
-		expect(Math.abs(recordedToneFrequency(window, sampleRate) - 440)).toBeLessThan(4);
+		expect(rms).toBeGreaterThan(0.05);
+		expect(Math.abs(frequency - 440)).toBeLessThan(4);
 		await exported.getByRole('button', { name: 'Close', exact: true }).last().click();
 
 		// An ordinary Stop must settle the same journal without a restart prompt.
@@ -80,6 +93,23 @@ test('ordinary recording survives a renderer crash with its saved checkpoints an
 		await expect.poll(async () => (await durableRecording(page)).journalCount).toBe(1);
 		await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 		await expect.poll(async () => (await durableRecording(page)).journalCount, { timeout: 30_000 }).toBe(0);
+	} catch (error) {
+		try {
+			if (recoveredWave) {
+				const byteLimit = 64 * 1024 * 1024;
+				const witness = { fixture: { frequency: 440, sampleRate: 48_000, channelCount: 1, durationSeconds: fixtureDurationSeconds },
+					estimator: 'channel0-positive-zero-crossings', decodeRequestedSampleRate: 48_000,
+					decoded: decodedWitness, waveByteLength: recoveredWave.byteLength,
+					waveAttachmentByteLimit: byteLimit, waveAttachmentEligible: recoveredWave.byteLength <= byteLimit };
+				await testInfo.attach('recording-recovery-decoded-window', {
+					body: JSON.stringify(witness), contentType: 'application/json',
+				}).catch(() => undefined);
+				if (recoveredWave.byteLength <= byteLimit) await testInfo.attach('recording-recovery-export.wav', {
+					body: Buffer.from(recoveredWave), contentType: 'audio/wav',
+				}).catch(() => undefined);
+			}
+		} catch { /* Diagnostic failure must preserve the original test error. */ }
+		throw error;
 	} finally {
 		await context.close().catch(() => undefined);
 		await rm(directory, { recursive: true, force: true });

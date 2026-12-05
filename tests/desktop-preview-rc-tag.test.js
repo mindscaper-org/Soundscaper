@@ -25,8 +25,8 @@ test('checked-in packaging metadata agrees with the selected Soundscaper release
 });
 
 test('product-owned previews exclude the Soundscaper stable tag and any release-admission step', async () => {
-	for (const product of Object.values(releaseLines.products)) {
-		assert.equal(product.candidate.tagPrefix, product.productId === 'soundscaper' ? 'Soundscaper' : 'Framescaper');
+	for (const [product, prefix] of [['soundscaper', 'Soundscaper'], ['framescaper', 'Framescaper'], ['lightscaper', 'lightscaper-v'], ['motionscaper', 'motionscaper-v']]) {
+		assert.equal(releaseLines.products[product].candidate.tagPrefix, prefix);
 	}
 	assert.equal(releaseLines.products.soundscaper.stable.tagPrefix, 'Soundscaper');
 	const workflow = await readFile(new URL('../.github/workflows/desktop-preview.yml', import.meta.url), 'utf8');

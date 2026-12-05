@@ -143,3 +143,53 @@ export const FRAMESCAPER_PROFILE = {
 		category: 'AudioVideo;Video',
 	},
 };
+
+// Photo claims are enabled individually when their maintained workflow gates pass.
+export const LIGHTSCAPER_PROFILE = {
+	...PRODUCT_IDENTITIES.lightscaper,
+	description: 'A local-first photo library and non-destructive develop editor.',
+	projectFileExtension: PROJECT_FILE_EXTENSION_BY_PRODUCT.lightscaper,
+	enabledCommands: [],
+	panels: [],
+	importChoices: ['photos'],
+	exportChoices: ['photos', 'scape'],
+	shortcuts: { disabledCommandIds: [] },
+	applicationFeatures: {},
+	capabilities: {
+		...Object.fromEntries(Object.keys({ ...SHARED_CAPABILITIES, ...SOUNDSCAPER_PROFILE.capabilities })
+			.map((key) => [key, false])),
+		photoLibrarySurface: true,
+		photoCatalog: true,
+		photoDevelop: true,
+		photoExport: true,
+		photoRaw: true,
+	},
+	desktop: {
+		appId: 'org.lightscaper.desktop',
+		scheme: 'lightscaper-app',
+		sessionPartition: 'persist:lightscaper-production',
+		executableName: 'lightscaper',
+		category: 'Graphics;Photography',
+	},
+};
+
+/** M01 registers the shell; authoring capabilities activate with their owning workflows. */
+export const MOTIONSCAPER_PROFILE = {
+	...PRODUCT_IDENTITIES.motionscaper,
+	description: 'A local-first motion graphics and compositing editor for the web and desktop.',
+	projectFileExtension: PROJECT_FILE_EXTENSION_BY_PRODUCT.motionscaper,
+	enabledCommands: ['project', 'motion-workspace'],
+	panels: [],
+	importChoices: ['scape'],
+	exportChoices: ['scape'],
+	shortcuts: { disabledCommandIds: [] },
+	applicationFeatures: { motionscaperMotionWorkspace: true },
+	capabilities: Object.fromEntries(Object.keys(FRAMESCAPER_PROFILE.capabilities).map((id) => [id, false])),
+	desktop: {
+		appId: 'org.motionscaper.desktop',
+		scheme: 'motionscaper-app',
+		sessionPartition: 'persist:motionscaper-production',
+		executableName: 'motionscaper',
+		category: 'AudioVideo;Video;Graphics',
+	},
+};

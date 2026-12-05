@@ -2,6 +2,7 @@
 
 import {
 	SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
+	isTimelineProjectSchemaFamily,
 	type ProjectSchemaFamily,
 } from '../editor/project-schema-identity.ts';
 import { isProjectFeatureAudioCapabilityId } from '../editor/project-feature-capabilities.ts';
@@ -29,6 +30,8 @@ export function crossProductHandoffSourceAuthorityRefusals(
 	family: ProjectSchemaFamily,
 	source: Record<string, unknown>,
 ): readonly Readonly<CrossProductHandoffAuthorityRefusal>[] {
+	if (family === 'motionscaper') return motionHandoffRefusal();
+	if (!isTimelineProjectSchemaFamily(family)) throw new RangeError('Editable-copy preflight requires a timeline family.');
 	const result: CrossProductHandoffAuthorityRefusal[] = [];
 	const compatibility = COMPATIBILITY[family].evaluate(source);
 	if (compatibility === null) result.push({
@@ -59,6 +62,8 @@ export function crossProductHandoffDestinationAuthorityRefusals(
 	family: ProjectSchemaFamily,
 	destination: Record<string, unknown>,
 ): readonly Readonly<CrossProductHandoffAuthorityRefusal>[] {
+	if (family === 'motionscaper') return motionHandoffRefusal();
+	if (!isTimelineProjectSchemaFamily(family)) throw new RangeError('Editable-copy preflight requires a timeline family.');
 	const compatibility = COMPATIBILITY[family].evaluate(destination);
 	if (compatibility?.compatible === true) return Object.freeze([]);
 	const count = compatibility?.items.filter(({ disposition }) => disposition !== 'native').length ?? 0;
@@ -69,6 +74,11 @@ export function crossProductHandoffDestinationAuthorityRefusals(
 			: `The constructed ${family} destination has ${String(count)} non-native feature requirement(s)`
 				+ ' and would be intrinsically read-only; no authenticated materializer produced editable authority.',
 	})]);
+}
+
+function motionHandoffRefusal(): readonly Readonly<CrossProductHandoffAuthorityRefusal>[] {
+	return Object.freeze([Object.freeze({ root: 'schemaFamily',
+		reason: 'Motion scenes require the saved composition link workflow; editorial copy conversion has no motion authority.' })]);
 }
 
 function appendSoundscaperDestinationRefusals(

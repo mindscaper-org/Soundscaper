@@ -10,7 +10,7 @@ import { exportDialogAudioFormatOptions, exportDialogAudioHeaderOptions, exportD
 test('desktop export dialog lists audio containers and checks the selected format without a global codec notice', async () => {
 	const [dialog, overlays] = await Promise.all([
 		readFile('src/common/editor/ui/inspector/ExportDialog.jsx', 'utf8'),
-		readFile('src/common/editor/ui/workspace/AudioEditorWorkspaceOverlays.jsx', 'utf8'),
+		readFile('src/common/editor/ui/workspace/WorkspaceExportOverlay.jsx', 'utf8'),
 	]);
 	assert.match(overlays, /<ExportDialog[\s\S]*?fileService=\{fileService\}/u);
 	assert.match(dialog, /useDesktopExportAvailability\(fileService, isOpen, operationOwner, settings/u);

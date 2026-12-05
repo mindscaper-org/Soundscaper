@@ -54,15 +54,11 @@ async function selectedFiles(repositoryRoot, argv) {
 	if (moduleShard !== undefined) {
 		if (argv.length !== 1) throw new Error('Module prerequisite selection accepts only --node-module-shard.');
 		const { parseModuleNodeSelection, selectModuleNodeFiles } = await import('./lib/module-test-selection.ts');
-		const options = parseModuleNodeSelection([moduleShard.replace('--node-module-shard=', '--module-shard=')], NODE_TEST_SHARD_IDS);
-		let { files } = selectModuleNodeFiles(repositoryRoot, options, NODE_TEST_SHARD_IDS);
-		if (process.env.SCAPE_MODULE_PLAN) {
-			const { readModuleExecutionPlan } = await import('./lib/check-module-repository.ts');
-			const plan = readModuleExecutionPlan(repositoryRoot, process.env.SCAPE_MODULE_PLAN);
-			const selected = new Set(plan.nodeTests.map(file => resolve(repositoryRoot, file)));
-			files = files.filter(file => selected.has(file));
-		}
-		return files;
+		const plan = process.env.SCAPE_MODULE_PLAN
+			? (await import('./lib/check-module-repository.ts')).readModuleExecutionPlan(repositoryRoot, process.env.SCAPE_MODULE_PLAN) : null;
+		const slots = plan ? (await import('./lib/quality-execution.ts')).qualityExecution(plan).node : NODE_TEST_SHARD_IDS;
+		const options = parseModuleNodeSelection([moduleShard.replace('--node-module-shard=', '--module-shard=')], slots);
+		return selectModuleNodeFiles(repositoryRoot, options, slots, plan ? new Set(plan.nodeTests) : undefined).files;
 	}
 	const node = argv.find(argument => argument.startsWith('--node-shard='));
 	if (node !== undefined) {
@@ -76,10 +72,12 @@ async function selectedFiles(repositoryRoot, argv) {
 		|| !parts || Number(parts[1]) < 1 || Number(parts[1]) > Number(parts[2])) {
 		throw new Error('Browser prerequisite selection requires --project and a valid --shard=index/total.');
 	}
+	// The child owns a 60-second Playwright collection deadline, followed by
+	// repository suite inventory and partitioning. Allow both phases to settle.
 	const result = spawnSync(process.execPath, [
 		resolve(repositoryRoot, 'scripts/run-module-browser-tests.ts'), '--list', '--reporter=json',
 		`--project=${project}`, `--suite-shard=${shard}`,
-	], { cwd: repositoryRoot, encoding: 'utf8', maxBuffer: 32 * 1024 ** 2, timeout: 60_000 });
+	], { cwd: repositoryRoot, encoding: 'utf8', maxBuffer: 32 * 1024 ** 2, timeout: 180_000 });
 	if (result.error) throw result.error;
 	if (result.status !== 0) throw new Error(`Playwright prerequisite collection failed: ${result.stderr || result.stdout}`);
 	return selectedBrowserTestFiles(JSON.parse(result.stdout));

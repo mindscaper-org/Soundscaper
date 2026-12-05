@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { PRODUCT_IDS } from '../../src/common/product-identities.js';
+
 // The shape of a browser-test run: which product answers on which loopback
 // origin, and which directory that origin is served out of. It is deliberately
 // free of the build — Playwright's configuration, the site builder, and the
@@ -8,12 +10,15 @@
 
 export const BROWSER_PRODUCT_FIXTURE_ROOT = '.wrangler/browser-products';
 
-export const PRODUCT_IDS = Object.freeze(['soundscaper', 'framescaper']);
+export { PRODUCT_IDS } from '../../src/common/product-identities.js';
+const TRANSFER_PEERS = Object.freeze({
+	soundscaper: 'framescaper', framescaper: 'soundscaper', lightscaper: 'soundscaper', motionscaper: 'framescaper',
+});
 
 /** @typedef {{ productId: string, origin: string, peerOrigin: string, outputDirectory: string }} BrowserProductSite */
 
 /**
- * The two production-shaped origins used by the ordinary browser suite.
+ * The production-shaped origins used by the ordinary browser suite.
  *
  * Soundscaper keeps PLAYWRIGHT_PORT for compatibility with focused local runs.
  * Framescaper defaults to the following port, but can be moved independently
@@ -28,15 +33,35 @@ export function ordinaryBrowserProductSitePlan(environment = process.env) {
 		soundscaperPort + 1,
 		'PLAYWRIGHT_FRAMESCAPER_PORT',
 	);
-	if (soundscaperPort === framescaperPort) {
-		throw new Error('The Soundscaper and Framescaper Playwright origins must use different ports.');
+	const lightscaperPort = browserPort(
+		environment.PLAYWRIGHT_LIGHTSCAPER_PORT,
+		soundscaperPort + 2,
+		'PLAYWRIGHT_LIGHTSCAPER_PORT',
+	);
+	const motionscaperPort = browserPort(
+		environment.PLAYWRIGHT_MOTIONSCAPER_PORT,
+		soundscaperPort + 3,
+		'PLAYWRIGHT_MOTIONSCAPER_PORT',
+	);
+	if (new Set([soundscaperPort, framescaperPort, lightscaperPort, motionscaperPort]).size !== PRODUCT_IDS.length) {
+		throw new Error('The editor Playwright origins must use different ports.');
 	}
 	return productSitePlan({
 		fixtureRoot: BROWSER_PRODUCT_FIXTURE_ROOT,
 		soundscaperOrigin: `http://127.0.0.1:${String(soundscaperPort)}`,
 		framescaperOrigin: `http://127.0.0.1:${String(framescaperPort)}`,
+		lightscaperOrigin: `http://127.0.0.1:${String(lightscaperPort)}`,
+		motionscaperOrigin: `http://127.0.0.1:${String(motionscaperPort)}`,
 		products: browserProducts(environment.SCAPE_BROWSER_PRODUCTS),
 	});
+}
+
+/** A build descriptor retains its product identity independently of run selection. */
+export function browserProductSiteForBuild(productId, environment = process.env) {
+	if (!PRODUCT_IDS.includes(productId)) {
+		throw new Error(`Unsupported browser build product: ${String(productId)}.`);
+	}
+	return siteFor(ordinaryBrowserProductSitePlan({ ...environment, SCAPE_BROWSER_PRODUCTS: productId }), productId);
 }
 
 function browserProducts(value) {
@@ -66,15 +91,17 @@ export function vitePreviewServer(site, readinessPath = '/en/') {
 	};
 }
 
-function productSitePlan({ fixtureRoot, soundscaperOrigin, framescaperOrigin, products }) {
+function productSitePlan({ fixtureRoot, soundscaperOrigin, framescaperOrigin, lightscaperOrigin, motionscaperOrigin, products }) {
 	const origins = Object.freeze({
 		soundscaper: browserOrigin(soundscaperOrigin, 'Soundscaper browser origin'),
 		framescaper: browserOrigin(framescaperOrigin, 'Framescaper browser origin'),
+		lightscaper: browserOrigin(lightscaperOrigin, 'Lightscaper browser origin'),
+		motionscaper: browserOrigin(motionscaperOrigin, 'Motionscaper browser origin'),
 	});
 	const sites = products.map((productId) => Object.freeze({
 		productId,
 		origin: origins[productId],
-		peerOrigin: origins[productId === 'soundscaper' ? 'framescaper' : 'soundscaper'],
+		peerOrigin: origins[TRANSFER_PEERS[productId]],
 		outputDirectory: `${fixtureRoot}/${productId}`,
 	}));
 	return Object.freeze({ fixtureRoot, sites: Object.freeze(sites) });
@@ -108,11 +135,9 @@ export function assertPlan(plan) {
 			throw new TypeError(`Browser-product plans require unique ${field} values.`);
 		}
 	}
-	if (plan.sites.length === PRODUCT_IDS.length) {
-		for (const site of plan.sites) {
-			const peer = plan.sites.find(candidate => candidate.productId !== site.productId);
-			if (site.peerOrigin !== peer.origin) throw new TypeError('Browser-product peer origins must match the selected peer.');
-		}
+	for (const site of plan.sites) {
+		const peer = plan.sites.find(candidate => candidate.productId === TRANSFER_PEERS[site.productId]);
+		if (peer && site.peerOrigin !== peer.origin) throw new TypeError('Browser-product peer origins must match the selected peer.');
 	}
 }
 

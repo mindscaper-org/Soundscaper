@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { SITE_COPY_BY_LOCALE, bundledSiteCopyForLocale } from '../i18n/site-copy.js';
-import { loadTranslationCatalog, translationCatalogLocale } from '../i18n/translation-catalog.js';
+import { normalizeBcp47Locale } from '../i18n/locale.js';
+import { TRANSLATION_CATALOG_LOCALES } from '../i18n/translations/index.js';
 
 /**
  * The site's own copy for a locale. The first paint uses the bundled English,
@@ -17,9 +18,11 @@ export function useSiteCopy(locale) {
 	const bundled = bundledSiteCopyForLocale(locale);
 	const [translated, setTranslated] = useState({ locale: null, entries: null });
 	useEffect(() => {
-		if (!translationCatalogLocale(locale)) return undefined;
+		const catalogLocale = normalizeBcp47Locale(locale);
+		if (!TRANSLATION_CATALOG_LOCALES.includes(catalogLocale)) return undefined;
 		let active = true;
-		loadTranslationCatalog(locale, { englishCopy: SITE_COPY_BY_LOCALE.en })
+		void import('../i18n/translation-catalog.js')
+			.then(({ loadTranslationCatalog }) => loadTranslationCatalog(catalogLocale, { englishCopy: SITE_COPY_BY_LOCALE.en }))
 			.then((entries) => {
 				if (active && entries && Object.keys(entries).length) setTranslated({ locale, entries });
 			})

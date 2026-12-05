@@ -180,6 +180,9 @@ export async function readMilestone5PackageAuditDirectory(directoryValue, produc
 		|| summary.failures.length !== 0) {
 		throw new Error('Desktop package transfer requires passing audit receipts from this revision.');
 	}
+	if (transfer.requireReleaseAudit && values.some(({ assessmentScope }) => assessmentScope.channel !== undefined)) {
+		throw new Error('Tagged desktop package transfer requires release-mode audit receipts.');
+	}
 	const packageDirectory = resolve(transfer.packageDirectory);
 	const packageNames = await validatePackageDirectory(packageDirectory, identities);
 	for (const [index, { package: audited }] of values.entries()) {

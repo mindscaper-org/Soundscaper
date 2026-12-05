@@ -43,11 +43,15 @@ const requireLinuxNative = argv.includes('--require-linux-native');
 let selectionArguments = argv.filter((argument) => (
 	argument !== coverageArgument && argument !== desktopFixtureArgument && argument !== '--require-linux-native'
 ));
+const modulePlan = process.env.SCAPE_MODULE_PLAN
+	? (await import('./lib/check-module-repository.ts')).readModuleExecutionPlan(root, process.env.SCAPE_MODULE_PLAN) : null;
+const planned = modulePlan ? new Set(modulePlan.nodeTests) : undefined;
 let moduleSelection = null;
 if (selectionArguments.some(argument => /^--(?:module(?:-shard)?|suite|list|json)(?:=|$)/u.test(argument))) {
 	const { parseModuleNodeSelection, selectModuleNodeFiles } = await import('./lib/module-test-selection.ts');
-	const options = parseModuleNodeSelection(selectionArguments, NODE_TEST_SHARD_IDS);
-	moduleSelection = { options, ...selectModuleNodeFiles(root, options, NODE_TEST_SHARD_IDS) };
+	const slots = modulePlan ? (await import('./lib/quality-execution.ts')).qualityExecution(modulePlan).node : NODE_TEST_SHARD_IDS;
+	const options = parseModuleNodeSelection(selectionArguments, slots);
+	moduleSelection = { options, ...selectModuleNodeFiles(root, options, slots, planned) };
 	selectionArguments = [...options.remaining];
 }
 const selection = parseNodeTestSelection(selectionArguments);
@@ -55,13 +59,8 @@ let testFiles = selectNodeTestFiles(root, selection);
 if (moduleSelection) {
 	const selected = new Set(moduleSelection.files);
 	testFiles = testFiles.filter(file => selected.has(file));
-}
-let modulePlan = null;
-if (process.env.SCAPE_MODULE_PLAN) {
-	const { readModuleExecutionPlan } = await import('./lib/check-module-repository.ts');
-	modulePlan = readModuleExecutionPlan(root, process.env.SCAPE_MODULE_PLAN);
-	const selected = new Set(modulePlan.nodeTests);
-	testFiles = testFiles.filter(file => selected.has(file.slice(root.length + 1).replaceAll('\\', '/')));
+} else if (planned) {
+	testFiles = testFiles.filter(file => planned.has(file.slice(root.length + 1).replaceAll('\\', '/')));
 }
 
 if (moduleSelection?.options.list) {
@@ -113,7 +112,7 @@ if (coverageArgument !== undefined) {
 	// union, and c8 would spend minutes building a report nobody reads.
 	const coverageDirectory = resolve(root, coverageArgument.slice('--coverage-directory='.length));
 	rmSync(coverageDirectory, { recursive: true, force: true });
-	mkdirSync(coverageDirectory, { recursive: true });
+	mkdirSync(coverageDirectory, { recursive: true, mode: 0o700 });
 	env.NODE_V8_COVERAGE = coverageDirectory;
 	const qualifiedOutput = `${coverageDirectory}-qualified`;
 	rmSync(qualifiedOutput, { recursive: true, force: true });

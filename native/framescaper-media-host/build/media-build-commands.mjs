@@ -3,7 +3,7 @@
 /** Closed target-native command plan for the media host and its static codec closure. */
 
 import { readFileSync, readdirSync } from 'node:fs';
-import { delimiter, dirname, join, win32 } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 
 export const FRAMESCAPER_FFMPEG_CONFIGURE_FLAGS = Object.freeze([
 	'--disable-everything', '--disable-autodetect', '--disable-doc', '--disable-debug',
@@ -61,12 +61,15 @@ export const FRAMESCAPER_FFMPEG_REQUIRED_CONFIGURATION = Object.freeze([
 ]);
 
 export function framescaperMediaHostBuildPaths(outputRoot) {
-	return Object.freeze(Object.fromEntries([
-		'x264-build', 'x264-install', 'x265-build', 'x265-install',
-		'libvpx-build', 'libvpx-install', 'svt-av1-build', 'svt-av1-install', 'libopus-build', 'libopus-install',
-		'zlib-source', 'zlib-build', 'zlib-install', 'ffmpeg-source', 'ffmpeg-build', 'ffmpeg-install',
-		'host-build', 'host-install',
-	].map((name) => [camel(name), join(outputRoot, name)])));
+	return Object.freeze({
+		...Object.fromEntries([
+			'x264-build', 'x264-install', 'x265-build', 'x265-install',
+			'libvpx-build', 'libvpx-install', 'svt-av1-build', 'svt-av1-install', 'libopus-build', 'libopus-install',
+			'zlib-source', 'zlib-build', 'zlib-install', 'ffmpeg-source', 'ffmpeg-build', 'ffmpeg-install',
+			'host-build', 'host-install',
+		].map((name) => [camel(name), join(outputRoot, name)])),
+		libvpxSource: join(outputRoot, 'libvpx-build', 'src'),
+	});
 }
 
 export function framescaperMediaHostLocalSourceInventory(root) {
@@ -112,18 +115,18 @@ export function createFramescaperMediaHostBuildCommands(input) {
 		RANLIB: shellTool(tools.executables.ranlib.path, windows),
 		...(windows ? { RC: shellTool(tools.executables.rc.path, true) } : {}),
 	});
-	// Visual Studio projects select their compiler through MSBuild. Supplying CC
-	// makes libvpx probe MSVC with its GNU-style compiler/linker commands instead.
-	const vpxConfigureEnvironment = windows ? Object.freeze(Object.fromEntries(
-		Object.entries(makeEnvironment).filter(([name]) => !['CC', 'CXX', 'AR', 'RANLIB'].includes(name)),
-	)) : makeEnvironment;
-	// Keep the attested Git Bash first for generator subprocesses. Native Make
-	// also needs its full shell path explicitly; a basename can select WSL.
+	// The VS target selects its generated MSBuild projects when CC is empty.
+	const vpxEnvironment = windows
+		? Object.freeze({ ...makeEnvironment, CC: '', CXX: '' }) : makeEnvironment;
+	const windowsShellPath = windows ? `${dirname(tools.executables.shell.path)};${makeEnvironment.PATH}` : makeEnvironment.PATH;
+	// Upstream --as=nasm replaces AS with a bare command during configure.
 	const vpxAssemblerEnvironment = target.id.endsWith('-x64')
-		? { AS: shellTool(tools.executables.nasm.path, windows) } : {};
-	const vpxBuildEnvironment = windows ? Object.freeze({ ...makeEnvironment,
-		PATH: `${dirname(tools.executables.shell.path)};${makeEnvironment.PATH}`, ...vpxAssemblerEnvironment,
-	}) : Object.freeze({ ...makeEnvironment, ...vpxAssemblerEnvironment });
+		? { AS: shellTool(tools.executables.nasm.path, windows),
+			PATH: `${dirname(tools.executables.nasm.path)}${windows ? ';' : delimiter}${windowsShellPath}` } : {};
+	const vpxBuildEnvironment = Object.freeze({ ...vpxEnvironment,
+		...(windows ? { MSBUILDDISABLENODEREUSE: '1', PATH: windowsShellPath } : {}),
+		...vpxAssemblerEnvironment,
+	});
 	const pkgConfigRoots = [
 		paths.ffmpegInstall, paths.x264Install, paths.x265Install,
 		paths.libvpxInstall, paths.svtAv1Install, paths.libopusInstall, paths.zlibInstall,
@@ -152,13 +155,12 @@ export function createFramescaperMediaHostBuildCommands(input) {
 		'-DEXPORT_C_API=ON', '-DENABLE_PIC=ON',
 		...(windows ? ['-DSTATIC_LINK_CRT=ON'] : []),
 	];
+	// Keep repeated Windows source arguments short in generated make recipes.
+	const vpxConfigurePath = join(externalSourceRoots.libvpx, 'configure');
 	const vpxArgs = [
-		// Keep generated project prerequisites relative to the build directory
-		// rather than mixing native Windows drive prefixes into source filters.
-		windows ? win32.relative(paths.libvpxBuild, join(externalSourceRoots.libvpx, 'configure')).replaceAll('\\', '/')
-			: join(externalSourceRoots.libvpx, 'configure'),
+		windows ? 'src/configure' : vpxConfigurePath,
 		`--target=${vpxTarget(target.id)}`,
-		`--prefix=${makefilePath(paths.libvpxInstall, windows)}`,
+		`--prefix=${windows ? paths.libvpxInstall.replaceAll('\\', '/') : paths.libvpxInstall}`,
 		'--disable-examples', '--disable-tools', '--disable-docs', '--disable-unit-tests',
 		'--disable-shared', '--enable-static', '--enable-pic', '--enable-vp8', '--enable-vp9',
 		'--disable-webm-io', '--disable-libyuv', '--enable-runtime-cpu-detect',
@@ -190,15 +192,15 @@ export function createFramescaperMediaHostBuildCommands(input) {
 		'-DSKIP_INSTALL_LIBRARIES=ON', '-DZLIB_BUILD_EXAMPLES=OFF',
 	];
 	const ffmpegArgs = [
-		shellPath(join(ffmpegSourceRoot, 'configure'), windows), ...configureFlags,
-		`--prefix=${makefilePath(paths.ffmpegInstall, windows)}`, ...ffmpegTargetArguments(target),
+		windows ? './src/configure' : join(ffmpegSourceRoot, 'configure'), ...configureFlags,
+		`--prefix=${windows ? paths.ffmpegInstall.replaceAll('\\', '/') : paths.ffmpegInstall}`, ...ffmpegTargetArguments(target),
 		`--cc=${shellTool(tools.executables.c.path, windows)}`,
 		`--cxx=${shellTool(tools.executables.cxx.path, windows)}`,
 		`--ar=${shellTool(tools.executables.ar.path, windows)}`,
 		`--ranlib=${shellTool(tools.executables.ranlib.path, windows)}`,
 		`--pkg-config=${shellTool(tools.executables.pkgConfig.path, windows)}`,
 		// Static x265 calls the registry API but omits it from Libs.private.
-		...(windows ? ['--extra-cflags=-MT', '--extra-libs=advapi32.lib'] : []),
+		...(windows ? ['--extra-cflags=-MT -UEB_DLL', '--extra-libs=advapi32.lib'] : []),
 	];
 	const hostEnvironment = Object.freeze({
 		...nativeEnvironment, PKG_CONFIG_PATH: pkgConfigPath, PKG_CONFIG_LIBDIR: pkgConfigPath,
@@ -219,16 +221,26 @@ export function createFramescaperMediaHostBuildCommands(input) {
 			// Separate flags disable Make's direct script execution optimization,
 			// which resolves /bin/bash through Windows instead of Git Bash.
 			'.SHELLFLAGS=-e -c',
-			'GEN_VCPROJ=$(if $(VCPROJ_SRCS),$(file >$@.sources,$(VCPROJ_SRCS)))'
-			+ `${makeShellPath(tools.executables.shell.path)} ${makeShellPath(join(hostRoot, 'build/windows-vpx-project.sh'))} `
+			// Capture the upstream prerequisite list while expanding it to no
+			// arguments. Leaving the list in the recipe still exceeds Windows'
+			// CreateProcess limit before our response-file helper can start.
+			// Command-line variables are also exported for install recipes; only
+			// project targets may create a source response before their command.
+			'VCPROJ_SRCS=$(if $(filter %.vcxproj,$@),$(file >$@.sources,$(filter-out $(addprefix %, $(ASM_INCLUDES)), $^)))',
+			`GEN_VCPROJ=${makeShellPath(tools.executables.shell.path)} ${makeShellPath(join(hostRoot, 'build/windows-vpx-project.sh'))} `
 			+ `${makeShellPath(join(externalSourceRoots.libvpx, 'build/make/gen_msvs_vcxproj.sh'))} $@.sources`] : [];
-	// Configure records Git Bash's /c aliases, which native Make cannot open.
-	// Read the authenticated upstream Makefile directly and override both aliases.
+	// Both aliases use the authenticated physical working copy, avoiding /c paths.
+	// Relative header names also keep Windows install recipes below cmd.exe limits.
+	const ffmpegDependencies = windows ? `${makeShellPath(tools.executables.shell.path)} `
+		+ `${makeShellPath(join(hostRoot, 'build/windows-ffmpeg-dependencies.sh'))} "$@" "$(@:.o=.d)" `
+		+ '$(DEP$(1)) $(DEP$(1)FLAGS) $($(1)DEP_FLAGS) "$<"' : null;
 	const ffmpegMake = windows ? ['-f', makefilePath(join(ffmpegSourceRoot, 'Makefile'), true),
-		`SRC_PATH=${makefilePath(ffmpegSourceRoot, true)}`, `SRC_LINK=${makefilePath(ffmpegSourceRoot, true)}`,
-		`SHELL=${makefilePath(tools.executables.shell.path, true)}`, '.SHELLFLAGS=-e -c'] : [];
+		'SRC_PATH=src', 'SRC_LINK=src',
+		`SHELL=${makefilePath(tools.executables.shell.path, true)}`, '.SHELLFLAGS=-e -c',
+		...['CCDEP', 'CXXDEP', 'ASDEP', 'HOSTCCDEP'].map((name) => `${name}=${ffmpegDependencies}`),
+	] : [];
 	const ffmpegBuildEnvironment = windows ? Object.freeze({ ...dependencyEnvironment,
-		PATH: vpxBuildEnvironment.PATH,
+		PATH: windowsShellPath,
 	}) : dependencyEnvironment;
 	const zlibLibrary = windows ? 'zlibstatic.lib' : 'libz.a';
 	const installedZlibLibrary = windows ? 'zlib.lib' : 'libz.a';
@@ -236,6 +248,8 @@ export function createFramescaperMediaHostBuildCommands(input) {
 		command('zlib-configure', tools.executables.cmake.path, zlibArgs, paths.zlibSource, nativeEnvironment),
 		command('zlib-build', tools.executables.cmake.path, ['--build', paths.zlibBuild, '--config', 'Release', '--target', 'zlibstatic', '--parallel', '1'], paths.zlibBuild, nativeEnvironment),
 		command('zlib-install-metadata', tools.executables.cmake.path, ['--install', paths.zlibBuild, '--config', 'Release', '--prefix', paths.zlibInstall], paths.zlibBuild, nativeEnvironment),
+		...(windows ? [command('zlib-normalize-header', process.execPath, [join(hostRoot, 'build/windows-zlib-header.ts'),
+			join(paths.zlibInstall, 'include', 'zconf.h')], paths.zlibBuild, nativeEnvironment)] : []),
 		command('zlib-install-library-directory', tools.executables.cmake.path, ['-E', 'make_directory', join(paths.zlibInstall, 'lib')], paths.zlibBuild, nativeEnvironment),
 		command('zlib-install-static-library', tools.executables.cmake.path, ['-E', 'copy', join(paths.zlibBuild, zlibLibrary), join(paths.zlibInstall, 'lib', installedZlibLibrary)], paths.zlibBuild, nativeEnvironment),
 		command('x264-configure', tools.executables.shell.path, x264Args, paths.x264Build, makeEnvironment),
@@ -244,10 +258,15 @@ export function createFramescaperMediaHostBuildCommands(input) {
 		command('x265-configure', tools.executables.cmake.path, x265Args, paths.x265Build, nativeEnvironment),
 		command('x265-build', tools.executables.cmake.path, ['--build', paths.x265Build, '--config', 'Release', '--target', 'x265-static', '--parallel', '1'], paths.x265Build, nativeEnvironment),
 		command('x265-install', tools.executables.cmake.path, ['--install', paths.x265Build, '--config', 'Release', '--prefix', paths.x265Install], paths.x265Build, nativeEnvironment),
-		...(windows ? [command('x265-normalize-library', tools.executables.cmake.path, ['-E', 'copy',
-			join(paths.x265Install, 'lib', 'x265-static.lib'), join(paths.x265Install, 'lib', 'x265.lib')],
-		paths.x265Build, nativeEnvironment)] : []),
-		command('libvpx-configure', tools.executables.shell.path, vpxArgs, paths.libvpxBuild, { ...vpxConfigureEnvironment, ...vpxAssemblerEnvironment }),
+		...(windows ? [
+			command('x265-normalize-library', tools.executables.cmake.path, ['-E', 'copy',
+				join(paths.x265Install, 'lib', 'x265-static.lib'),
+				join(paths.x265Install, 'lib', 'x265.lib')], paths.x265Build, nativeEnvironment),
+			command('x265-normalize-pkg-config', tools.executables.cmake.path, ['-E', 'copy',
+				join(hostRoot, 'build', 'windows-x265.pc'),
+				join(paths.x265Install, 'lib', 'pkgconfig', 'x265.pc')], paths.x265Build, nativeEnvironment),
+		] : []),
+		command('libvpx-configure', tools.executables.shell.path, vpxArgs, paths.libvpxBuild, { ...vpxEnvironment, ...vpxAssemblerEnvironment }),
 		command('libvpx-build', tools.executables.make.path, ['-C', paths.libvpxBuild, '-j1', ...vpxMake], paths.libvpxBuild, vpxBuildEnvironment),
 		command('libvpx-install', tools.executables.make.path, ['-C', paths.libvpxBuild, 'install', ...vpxMake], paths.libvpxBuild, vpxBuildEnvironment),
 		...(windows ? [
@@ -261,6 +280,8 @@ export function createFramescaperMediaHostBuildCommands(input) {
 		command('svt-av1-configure', tools.executables.cmake.path, svtArgs, paths.svtAv1Build, nativeEnvironment),
 		command('svt-av1-build', tools.executables.cmake.path, ['--build', paths.svtAv1Build, '--config', 'Release', '--parallel', '2'], paths.svtAv1Build, nativeEnvironment),
 		command('svt-av1-install', tools.executables.cmake.path, ['--install', paths.svtAv1Build, '--config', 'Release'], paths.svtAv1Build, nativeEnvironment),
+		...(windows ? [command('svt-av1-normalize-pkg-config', process.execPath, [join(hostRoot, 'build/windows-svt-pkg-config.ts'),
+			join(paths.svtAv1Install, 'lib', 'pkgconfig', 'SvtAv1Enc.pc')], paths.svtAv1Build, nativeEnvironment)] : []),
 		command('libopus-configure', tools.executables.cmake.path, opusArgs, paths.libopusBuild, nativeEnvironment),
 		command('libopus-build', tools.executables.cmake.path, ['--build', paths.libopusBuild, '--config', 'Release', '--target', 'opus', '--parallel', '1'], paths.libopusBuild, nativeEnvironment),
 		command('libopus-install', tools.executables.cmake.path, ['--install', paths.libopusBuild, '--config', 'Release', '--prefix', paths.libopusInstall], paths.libopusBuild, nativeEnvironment),
@@ -268,9 +289,20 @@ export function createFramescaperMediaHostBuildCommands(input) {
 			'-E', 'env', `GIT_CEILING_DIRECTORIES=${dirname(ffmpegSourceRoot).replaceAll('\\', '/')}`,
 			'git', 'apply', join(hostRoot, 'build', 'ffmpeg-aac-lc-he-v1.patch'),
 		], ffmpegSourceRoot, nativeEnvironment),
+		...(windows ? [command('ffmpeg-normalize-msvc-flags', tools.executables.cmake.path, [
+			`-DFFMPEG_CONFIGURE_FILE=${join(paths.ffmpegBuild, 'src/configure')}`,
+			'-DFFMPEG_CONFIGURE_SHA256=5b281b249ad5ad859030b4da0a24ec105b5abff7b3d87a65b302df8bf5fd9833',
+			'-P', join(hostRoot, 'build/windows-ffmpeg-msvc-flags.cmake'),
+		], paths.ffmpegBuild, nativeEnvironment)] : []),
 		command('ffmpeg-configure', tools.executables.shell.path, ffmpegArgs, paths.ffmpegBuild, dependencyEnvironment),
 		command('ffmpeg-build', tools.executables.make.path, ['-C', paths.ffmpegBuild, '-j1', ...ffmpegMake], paths.ffmpegBuild, ffmpegBuildEnvironment),
-		command('ffmpeg-install', tools.executables.make.path, ['-C', paths.ffmpegBuild, 'install', ...ffmpegMake], paths.ffmpegBuild, ffmpegBuildEnvironment),
+		// Quiet-mode INSTALL duplicates $^ in one shell command, exceeding Windows' 8191-byte limit.
+		// Use upstream verbosity only for installation so the complete header list appears once.
+		command('ffmpeg-install', tools.executables.make.path, ['-C', paths.ffmpegBuild, 'install', ...ffmpegMake, ...(windows ? ['V=1'] : [])], paths.ffmpegBuild, ffmpegBuildEnvironment),
+		...(windows ? [command('ffmpeg-normalize-pkg-config', tools.executables.cmake.path, [
+			`-DFFMPEG_PKG_CONFIG_ROOT=${join(paths.ffmpegInstall, 'lib', 'pkgconfig')}`,
+			'-P', join(hostRoot, 'build', 'windows-ffmpeg-pkg-config.cmake'),
+		], hostRoot, hostEnvironment)] : []),
 		command('host-configure', tools.executables.cmake.path, hostArgs, hostRoot, hostEnvironment),
 		command('host-build', tools.executables.cmake.path, ['--build', paths.hostBuild, '--config', 'Release', '--parallel', '1'], hostRoot, hostEnvironment),
 		command('host-install', tools.executables.cmake.path, ['--install', paths.hostBuild, '--config', 'Release', '--prefix', paths.hostInstall], hostRoot, hostEnvironment),
@@ -307,7 +339,10 @@ function vpxTarget(target) {
 	if (target === 'win-arm64') return 'arm64-win64-vs17';
 	if (target === 'linux-x64') return 'x86_64-linux-gcc';
 	if (target === 'linux-arm64') return 'arm64-linux-gcc';
-	return 'arm64-darwin-gcc';
+	// In pinned libvpx, the unnumbered ARM Darwin target selects iPhoneOS.
+	// Darwin 20 is its first Apple Silicon macOS target; the recipe retains
+	// MACOSX_DEPLOYMENT_TARGET=13.0 for the actual minimum desktop OS.
+	return 'arm64-darwin20-gcc';
 }
 
 function vpxArchitectureDisables(target) {

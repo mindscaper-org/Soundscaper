@@ -107,6 +107,7 @@ function webgl2Stub(counters: CompositorCounters): unknown {
 	return new Proxy({}, {
 		get(target: object, key: string | symbol): unknown {
 			if (typeof key !== 'string') return Reflect.get(target, key);
+			if (key === 'isContextLost') return () => false;
 			if (key === 'getExtension') return (name: string) => name === 'WEBGL_lose_context'
 				? { loseContext: () => { counters.loseContext += 1; } } : null;
 			const cached = members.get(key);

@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { VideoVisualRetirementOptions } from './project-visual-types.ts';
+
 interface VideoVisualReloadRuntime<Source, Visual> {
 	findSource(sourceId: string): Source | null | undefined;
-	revoke(sourceId: string): PromiseLike<unknown>;
+	revoke(sourceId: string, expectedMediaUrl: undefined, options: VideoVisualRetirementOptions): PromiseLike<unknown>;
 	activate(source: Source): PromiseLike<Visual>;
 	publish(): void;
 }
@@ -15,7 +17,7 @@ export async function reloadPublishedVideoVisual<Source extends Readonly<{ id: s
 	const source = runtime.findSource(sourceId);
 	if (!source || source.kind !== 'video') throw new ReferenceError(`Video source ${String(sourceId)} is missing.`);
 	try {
-		await runtime.revoke(source.id);
+		await runtime.revoke(source.id, undefined, { retainDerivatives: true });
 		return await runtime.activate(source);
 	} finally {
 		runtime.publish();

@@ -116,7 +116,8 @@ export function createFramescaperMediaHostBuildRecipe(value) {
 	const paths = framescaperMediaHostBuildPaths(outputRoot);
 	const environment = exactEnvironment(tools.environment, manifest.sourceDateEpoch, configure.environment);
 	const commands = createFramescaperMediaHostBuildCommands({
-		target, hostRoot, ffmpegSourceRoot: paths.ffmpegSource, boostSourceRoot, externalSourceRoots,
+		target, hostRoot, boostSourceRoot, externalSourceRoots,
+		ffmpegSourceRoot: target.id.startsWith('win-') ? join(paths.ffmpegBuild, 'src') : paths.ffmpegSource,
 		paths, tools, environment,
 		configureFlags: configure.configureFlags,
 	});
@@ -133,9 +134,10 @@ export function createFramescaperMediaHostBuildRecipe(value) {
 		hostRuntime: target.hostRuntime,
 		outputRoot,
 		paths,
-		ffmpegSourceRoot,
-		ffmpegTree: manifest.ffmpeg.extractedTree,
 		zlibSourceRoot: externalSourceRoots.zlib,
+		libvpxSourceRoot: externalSourceRoots.libvpx,
+		ffmpegSourceRoot,
+		ffmpegExtractedTree: manifest.ffmpeg.extractedTree,
 		externalManifest,
 		witnesses: Object.freeze(witnesses),
 	}));
@@ -179,10 +181,18 @@ export function executeFramescaperMediaHostBuildRecipe(
 	authenticateFramescaperMediaHostExternalSourceRoot(
 		state.externalManifest, 'zlib', state.paths.zlibSource,
 	);
-	cpSync(state.ffmpegSourceRoot, state.paths.ffmpegSource, {
-		recursive: true, force: false, errorOnExist: true, preserveTimestamps: true,
-	});
-	addSourceTreeWitness(state.paths.ffmpegSource, state.ffmpegTree, [], 'FFmpeg build source tree');
+	if (recipe.target.id.startsWith('win-')) {
+		stageFramescaperMediaHostFfmpegSourceRoot(
+			state.ffmpegExtractedTree, state.ffmpegSourceRoot, join(state.paths.ffmpegBuild, 'src'),
+		);
+		stageFramescaperMediaHostExternalSourceRoot(
+			state.externalManifest, 'libvpx', state.libvpxSourceRoot, state.paths.libvpxSource,
+		);
+	} else {
+		stageFramescaperMediaHostFfmpegSourceRoot(
+			state.ffmpegExtractedTree, state.ffmpegSourceRoot, state.paths.ffmpegSource,
+		);
+	}
 	for (const command of recipe.commands) {
 		verifyWitnesses(state.witnesses);
 		const result = run(command.executable, [...command.args], {
@@ -193,6 +203,22 @@ export function executeFramescaperMediaHostBuildRecipe(
 		}
 		if (command.phase === 'ffmpeg-configure') verifyConfiguration(state.paths.ffmpegBuild);
 	}
+}
+
+export function stageFramescaperMediaHostExternalSourceRoot(manifest, id, sourceRoot, destinationRoot) {
+	authenticateFramescaperMediaHostExternalSourceRoot(manifest, id, sourceRoot);
+	cpSync(sourceRoot, destinationRoot, {
+		recursive: true, force: false, errorOnExist: true, preserveTimestamps: true,
+	});
+	authenticateFramescaperMediaHostExternalSourceRoot(manifest, id, destinationRoot);
+}
+
+export function stageFramescaperMediaHostFfmpegSourceRoot(expected, sourceRoot, destinationRoot) {
+	addSourceTreeWitness(sourceRoot, expected, [], 'FFmpeg staged source tree');
+	cpSync(sourceRoot, destinationRoot, {
+		recursive: true, force: false, errorOnExist: true, preserveTimestamps: true,
+	});
+	addSourceTreeWitness(destinationRoot, expected, [], 'FFmpeg staged source tree');
 }
 
 function exactTarget(hostRoot, manifest, value, witnesses) {
@@ -331,7 +357,7 @@ function verifyPinnedSourceClosure(repositoryRoot, root, manifest, witnesses) {
 		'build/external-source-authentication.mjs', 'build/ffmpeg-9.0.1-external-sources.json',
 		'build/ffmpeg-aac-lc-he-v1.patch',
 		'build/media-build-commands.mjs', 'build/recipe-driver.mjs',
-		'build/source-authentication.mjs', 'build/targets.json', 'build/windows-vpx.pc', 'build/windows-vpx-project.sh',
+		'build/source-authentication.mjs', 'build/targets.json', 'build/windows-ffmpeg-dependencies.sh', 'build/windows-installed-codec-text.ts', 'build/windows-svt-pkg-config.ts', 'build/windows-vpx.pc', 'build/windows-vpx-project.sh', 'build/windows-zlib-header.ts',
 		...TARGETS.map(({ toolchainFile }) => toolchainFile),
 	]) if (!paths.includes(required)) throw new Error(`Required build input ${required} is not pinned.`);
 	verifySharedSourceClosure(repositoryRoot, manifest.sharedSourceFiles, witnesses);

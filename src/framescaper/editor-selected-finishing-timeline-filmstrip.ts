@@ -10,13 +10,21 @@ import type {
 	ProductVideoTimelineFilmstripRequest,
 } from '../common/editor/ui/workspace/product-video-visual-preview-runtime.ts';
 import { createVideoKeyframeRenderStateProvider } from '../common/editor/video-keyframe-render-state-provider.ts';
-import { resolveVideoKeyframePreviewState } from '../common/editor/video-keyframe-preview-state.ts';
+import { resolveVideoKeyframePreviewStateCurrent } from '../common/editor/video-keyframe-preview-state-v2.ts';
+import { createVideoKeyframeRenderStateProviderV2 } from '../common/editor/video-keyframe-render-state-provider-v2.ts';
+import { hasSelectedCubeLutPictureV2 } from './selected-preview-resource-policy.ts';
+import type { FramescaperProjectFinishing } from './editor-project-finishing.ts';
 import { resolveVideoSourceDisplaySize } from '../common/editor/video-source-presentation.ts';
 import { resolveActiveVideoLayers } from '../common/editor/video-timeline.js';
 import { createFramescaperSelectedVisualPreviewSessionFinishing } from './editor-selected-finishing-visual-preview.ts';
 import type { CreateFramescaperOpenFxExactExecutionNativeMedia } from './video-export-exact-execution-finishing.ts';
+import type { CreateFramescaperOpenFxExactExecutionV16 } from './video-export-exact-execution-v16.ts';
+import { settleSelectedPreviewBorrower } from './selected-preview-borrower-settlement.ts';
+import type { FramescaperCompositionFrameSource } from './editor-composition-link-frame-source.ts';
+import type { FramescaperSelectedVisualPreviewOptionsFinishing } from './editor-selected-finishing-visual-preview.ts';
 
 type Data = Readonly<Record<string, unknown>>;
+const CHECK = AbortSignal.prototype.throwIfAborted, FILL = Uint8Array.prototype.fill;
 
 interface DecodedFilmstripSourceFinishing {
 	readonly drawable: unknown;
@@ -37,8 +45,11 @@ export interface FramescaperSelectedTimelineFilmstripOptionsFinishing
 	readonly profile: unknown;
 	readonly store: AudioEditorProjectStore;
 	readonly createOpenFxExecution?: CreateFramescaperOpenFxExactExecutionNativeMedia;
+	readonly createOpenFxExecutionV16?: CreateFramescaperOpenFxExactExecutionV16;
 	/** Test seam; selected production routes always use browser image decode. */
 	readonly decodeSource?: DecodeFilmstripSourceFinishing;
+	readonly compositionFrames?: FramescaperCompositionFrameSource;
+	readonly createOutput?: FramescaperSelectedVisualPreviewOptionsFinishing['createOutput'];
 }
 
 /** Render existing derivative cells through the selected exact V13 presentation session. */
@@ -49,40 +60,48 @@ export async function createFramescaperSelectedTimelineFilmstripFinishing(
 	const signal = options.signal ?? new AbortController().signal;
 	throwIfAborted(signal);
 	if (frames.length === 0) return Object.freeze([]);
+	for (const frame of frames) {
+		const generated = options.compositionFrames?.ownsSource(frame.sourceId) ?? false;
+		if ((frame.sourceAuthority === 'product-generated') !== generated) throw new RangeError('Generated filmstrip source requires exact URL-free composition authority.');
+	}
 	const width = evenDimension(options.width, 'timeline filmstrip width');
 	const height = evenDimension(options.height, 'timeline filmstrip height');
 	const runtimeProject = resolveRuntimeProjectProjection(options.project as RuntimeClipProject);
-	const keyframeState = createVideoKeyframeRenderStateProvider();
+	const keyframeState = hasSelectedCubeLutPictureV2(options.project as FramescaperProjectFinishing)
+		? createVideoKeyframeRenderStateProviderV2() : createVideoKeyframeRenderStateProvider();
 	const session = await createFramescaperSelectedVisualPreviewSessionFinishing({
 		profile: options.profile,
 		project: options.project,
 		store: options.store,
-		width,
+		width, signal,
 		height,
+		...(options.compositionFrames ? { compositionFrames: options.compositionFrames } : {}),
+		...(options.createOutput ? { createOutput: options.createOutput } : {}),
 		...(options.createOpenFxExecution ? {
 			createOpenFxExecution: options.createOpenFxExecution,
 		} : {}),
+		...(options.createOpenFxExecutionV16 ? { createOpenFxExecutionV16: options.createOpenFxExecutionV16 } : {}),
 	});
 	if (session === null) return null;
-	if (typeof session.renderExact !== 'function') {
-		session.dispose();
-		throw new Error('Selected finishing timeline thumbnails require exact preview execution.');
-	}
 	const decode = options.decodeSource ?? decodeFilmstripSource;
 	const output: ProductVideoTimelineFilmstripFrame[] = [];
-	try {
+	return settleSelectedPreviewBorrower(async () => {
+		throwIfAborted(signal);
+		const renderExact = session.renderExact;
+		if (typeof renderExact !== 'function') throw new Error('Selected finishing timeline thumbnails require exact preview execution.');
 		for (const frame of frames) {
 			throwIfAborted(signal);
 			const active = activeFilmstripEntry(
 				runtimeProject, frame, { width, height }, keyframeState,
 			);
-			const decoded = await decode(frame.sourceUrl, width, height, signal);
-			try {
+			const decoded = frame.sourceAuthority === 'product-generated' ? null : await decode(frame.sourceUrl, width, height, signal);
+			await settleSelectedPreviewBorrower(async () => {
 				throwIfAborted(signal);
-				const rendered = await session.renderExact({
+				const rendered = await Reflect.apply(renderExact, session, [{
+					signal,
 					timelineSample: frame.timelineSample,
 					mediaLayers: [mediaLayer(active, decoded)],
-				});
+				}]) as Awaited<ReturnType<typeof renderExact>>;
 				const pixels = readExactOutput(rendered.layers, signal);
 				output.push(Object.freeze({
 					key: frame.key,
@@ -91,26 +110,25 @@ export async function createFramescaperSelectedTimelineFilmstripFinishing(
 					height: pixels.height,
 					pixels: pixels.pixels,
 				}));
-			} finally {
-				decoded.dispose();
-			}
+			}, () => decoded?.dispose(), () => undefined);
 		}
 		return Object.freeze(output);
-	} finally {
-		session.dispose();
-	}
+	}, async () => {
+		if (session.close) await session.close(); else session.dispose();
+		throwIfAborted(signal);
+	}, () => { for (const frame of output) Reflect.apply(FILL, frame.pixels, [0]); });
 }
 
 function activeFilmstripEntry(
 	project: ReturnType<typeof resolveRuntimeProjectProjection>,
 	frame: ProductVideoTimelineFilmstripRequest['frames'][number],
 	canvas: Readonly<{ width: number; height: number }>,
-	keyframeState: ReturnType<typeof createVideoKeyframeRenderStateProvider>,
+	keyframeState: ReturnType<typeof createVideoKeyframeRenderStateProvider> | ReturnType<typeof createVideoKeyframeRenderStateProviderV2>,
 ): Readonly<{ layer: Data; clip: Data }> {
 	const layers = resolveActiveVideoLayers(project, frame.timelineSample, {
 		renderCanvas: canvas,
-		resolveClipRenderState: (request: Parameters<typeof resolveVideoKeyframePreviewState>[1]) => (
-			resolveVideoKeyframePreviewState(keyframeState, request)
+		resolveClipRenderState: (request: Parameters<typeof resolveVideoKeyframePreviewStateCurrent>[1]) => (
+			resolveVideoKeyframePreviewStateCurrent(keyframeState, request)
 		),
 	});
 	for (const layerValue of layers) {
@@ -128,12 +146,12 @@ function activeFilmstripEntry(
 
 function mediaLayer(
 	active: Readonly<{ layer: Data; clip: Data }>,
-	decoded: DecodedFilmstripSourceFinishing,
+	decoded: DecodedFilmstripSourceFinishing | null,
 ): Data {
 	const source = record(active.clip.source, 'timeline filmstrip source');
 	const size = resolveVideoSourceDisplaySize(source) ?? {
-		width: decoded.width,
-		height: decoded.height,
+		width: decoded?.width ?? positiveInteger(source.width, 'generated source width'),
+		height: decoded?.height ?? positiveInteger(source.height, 'generated source height'),
 	};
 	const effects = active.clip.videoEffects ?? record(active.clip.clip, 'timeline filmstrip clip').videoEffects ?? [];
 	if (!Array.isArray(effects)) throw new TypeError('Timeline filmstrip video effects must be an array.');
@@ -146,14 +164,14 @@ function mediaLayer(
 			clipId: stableId(active.clip.clipId, 'timeline filmstrip clip ID'),
 			sourceId: stableId(active.clip.sourceId, 'timeline filmstrip source ID'),
 			available: true,
-			video: Object.freeze({
+			...(decoded ? { video: Object.freeze({
 				drawable: decoded.drawable,
 				videoWidth: decoded.width,
 				videoHeight: decoded.height,
 				readyState: 4,
 				currentTime: 0,
 				pause() {},
-			}),
+			}) } : {}),
 			effects: Object.freeze([...effects]),
 			opacity: active.clip.opacity,
 			displayWidth: size.width,
@@ -270,7 +288,9 @@ function filmstripFrames(value: unknown): ProductVideoTimelineFilmstripRequest['
 			clipId: stableId(frame.clipId, 'timeline filmstrip clip ID'),
 			sourceId: stableId(frame.sourceId, 'timeline filmstrip source ID'),
 			timelineSample: nonNegativeInteger(frame.timelineSample, 'timeline filmstrip sample'),
-			sourceUrl: text(frame.sourceUrl, 'timeline filmstrip source URL', 1_048_576),
+			...(frame.sourceAuthority === 'product-generated'
+				? (() => { if (frame.sourceUrl !== undefined) throw new TypeError('Generated filmstrip requests must not contain a source URL.'); return { sourceAuthority: 'product-generated' as const }; })()
+				: { sourceUrl: text(frame.sourceUrl, 'timeline filmstrip source URL', 1_048_576) }),
 		});
 	}));
 }
@@ -315,5 +335,5 @@ function records(value: unknown, name: string): Data[] {
 }
 
 function throwIfAborted(signal: AbortSignal): void {
-	if (signal.aborted) throw signal.reason ?? new DOMException('Timeline filmstrip rendering was cancelled.', 'AbortError');
+	Reflect.apply(CHECK, signal, []);
 }

@@ -2,7 +2,6 @@
 
 import { raceAbortableRead } from '../foundation/abort-race.ts';
 import { BROWSER_OPUS_WEB_CODECS_SAMPLE_RATE as VIDEO_OPUS_SAMPLE_RATE, browserWebCodecsAudioConfiguration } from './browser-webcodecs-audio-profile.ts';
-import { createStreamingWindowedSincResampler } from './resample.js';
 import type { VideoMediabunnyPcmChunk } from './video-mediabunny-muxer.ts';
 
 export const VIDEO_OPUS_PACKET_FRAMES = 960;
@@ -58,7 +57,7 @@ export function videoOpusInputExtent(frames: number, preSkip: number | null): nu
 	return padded;
 }
 
-/** Stream PCM through the canonical resampler and preserve exact 20 ms encoder packetization. */
+/** Convert PCM to the Opus sample clock and preserve exact 20 ms encoder packetization. */
 export async function writeResampledVideoOpus(options: Readonly<{
 	inputSampleRate: number;
 	channelCount: number;
@@ -70,10 +69,8 @@ export async function writeResampledVideoOpus(options: Readonly<{
 }>): Promise<void> {
 	const { inputSampleRate, channelCount, sourceFrames, resampledFrames, encodeFrames, read, write } = options;
 	const frameBytes = channelCount * SAMPLE_BYTES;
-	const resampler = createStreamingWindowedSincResampler(inputSampleRate, VIDEO_OPUS_SAMPLE_RATE, channelCount) as unknown as {
-		push(channels: readonly Float32Array[]): readonly Float32Array[];
-		finish(frames: number): readonly Float32Array[];
-	};
+	const { createSampleRateConverter } = await import('./sample-rate/converter.ts');
+	const resampler = createSampleRateConverter(inputSampleRate, VIDEO_OPUS_SAMPLE_RATE, channelCount);
 	let packet = new Uint8Array(VIDEO_OPUS_PACKET_FRAMES * frameBytes);
 	let fill = 0, sent = 0, converted = 0;
 	const submit = async (frames: number): Promise<void> => {
@@ -98,19 +95,21 @@ export async function writeResampledVideoOpus(options: Readonly<{
 		}
 		converted += frames;
 	};
-	for (let offset = 0; offset < sourceFrames;) {
-		const frames = Math.min(INPUT_BLOCK_FRAMES, sourceFrames - offset);
-		const block = await read(offset, frames);
-		const view = new DataView(block.buffer, block.byteOffset, block.byteLength);
-		const channels = Array.from({ length: channelCount }, (_, channel) => {
-			const plane = new Float32Array(frames);
-			for (let frame = 0; frame < frames; frame++) plane[frame] = view.getFloat32(frame * frameBytes + channel * SAMPLE_BYTES, true);
-			return plane;
-		});
-		await spool(resampler.push(channels));
-		offset += frames;
-	}
-	await spool(resampler.finish(resampledFrames));
+	try {
+		for (let offset = 0; offset < sourceFrames;) {
+			const frames = Math.min(INPUT_BLOCK_FRAMES, sourceFrames - offset);
+			const block = await read(offset, frames);
+			const view = new DataView(block.buffer, block.byteOffset, block.byteLength);
+			const channels = Array.from({ length: channelCount }, (_, channel) => {
+				const plane = new Float32Array(frames);
+				for (let frame = 0; frame < frames; frame++) plane[frame] = view.getFloat32(frame * frameBytes + channel * SAMPLE_BYTES, true);
+				return plane;
+			});
+			await spool(resampler.push(channels));
+			offset += frames;
+		}
+		await spool(resampler.finish(resampledFrames));
+	} finally { resampler.close(); }
 	if (converted !== resampledFrames) throw new Error('The Opus audio resample did not reach its authored extent.');
 	while (sent < encodeFrames) await submit(Math.min(VIDEO_OPUS_PACKET_FRAMES, encodeFrames - sent));
 }

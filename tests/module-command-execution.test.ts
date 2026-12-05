@@ -16,13 +16,14 @@ function fixture(browser: boolean, toolingBrowser: boolean) {
 		writeFileSync(join(root, file), content);
 	};
 	for (const file of ['check-modules.ts', 'compact-v8-coverage.mjs', 'lib/check-module-repository.ts',
-		'lib/check-module-coverage.ts', 'lib/module-policy.ts', 'lib/module-test-plan.ts', 'lib/module-test-suites.ts',
+		'lib/check-module-coverage.ts', 'lib/product-quality-plan.ts', 'lib/motion-link-browser-specs.mjs', 'lib/module-policy.ts', 'lib/module-test-plan.ts', 'lib/module-test-suites.ts',
 		'lib/module-dependency-graph.ts', 'lib/browser-product-site-plan.mjs', 'lib/product-aliases.mjs', 'lib/coverage-gates.mjs',
 		'lib/coverage-function-normalization.mjs', 'lib/v8-coverage-compaction.mjs', 'lib/coverage-script-identity.mjs']) {
 		mkdirSync(dirname(join(root, 'scripts', file)), { recursive: true });
 		cpSync(join(repository, 'scripts', file), join(root, 'scripts', file));
 	}
 	write('package.json', '{"type":"module"}');
+	write('src/common/product-identities.js', readFileSync(join(repository, 'src/common/product-identities.js'), 'utf8'));
 	write('.gitignore', 'node_modules/\ncoverage/\n.wrangler/\nactivity.log\n');
 	write('.c8rc.json', JSON.stringify({ all: true, extension: ['.js'], include: ['src/**/*.js'], exclude: [] }));
 	write('config/coverage-gates.json', readFileSync(join(repository, 'config/coverage-gates.json'), 'utf8'));

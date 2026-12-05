@@ -27,6 +27,7 @@ interface BrowserDecodedImageLike {
 interface BrowserImageDecoderLike {
 	readonly tracks: BrowserImageTracksLike;
 	readonly complete?: boolean;
+	readonly completed?: PromiseLike<undefined>;
 	decode(options: Readonly<{ frameIndex: number; completeFramesOnly: boolean }>): PromiseLike<Readonly<{
 		readonly image: BrowserDecodedImageLike;
 		readonly complete: boolean;
@@ -47,9 +48,15 @@ interface BrowserImageDecoderConstructor {
 type BrowserCanvas = OffscreenCanvas | HTMLCanvasElement;
 
 /** Open the browser's supported ImageDecoder, falling back to one static ImageBitmap. */
-export const openFramescaperBrowserNativeImageV1: OpenFramescaperBrowserNativeImageV1 = async (
-	request,
-): Promise<FramescaperBrowserNativeImageDecodeSessionV1> => {
+export const openFramescaperBrowserNativeImageV1: OpenFramescaperBrowserNativeImageV1 = request =>
+	openBrowserNativeImage(request, false);
+
+/** Selected image handoff joins a pending bitmap before retiring its owned resources. */
+export const openJoinedFramescaperBrowserNativeImageV1: OpenFramescaperBrowserNativeImageV1 = request =>
+	openBrowserNativeImage(request, true);
+
+async function openBrowserNativeImage(request: Parameters<OpenFramescaperBrowserNativeImageV1>[0],
+	joinBitmap: boolean): Promise<FramescaperBrowserNativeImageDecodeSessionV1> {
 	cancelled(request.signal);
 	assertBrowserNativeImageResources(request.bytes, request.format);
 	const Decoder = imageDecoderConstructor();
@@ -61,8 +68,8 @@ export const openFramescaperBrowserNativeImageV1: OpenFramescaperBrowserNativeIm
 	if (!singleGif && encodedImageIsAnimated(request.bytes, request.format)) {
 		throw new Error('This animated image requires an available browser animation decoder.');
 	}
-	return openStaticBitmap(request.bytes, request.mimeType, request.signal, singleGif?.firstFrameDurationMicroseconds ?? null);
-};
+	return openStaticBitmap(request.bytes, request.mimeType, request.signal, singleGif?.firstFrameDurationMicroseconds ?? null, joinBitmap);
+}
 
 async function openImageDecoder(
 	Decoder: BrowserImageDecoderConstructor,
@@ -75,6 +82,9 @@ async function openImageDecoder(
 	const decoder = new Decoder({
 		data: bytes.slice(), type: mimeType, preferAnimation: true, colorSpaceConversion: 'default',
 	});
+	// Some engines reject the stream completion promise on early close.
+	// Individual track and frame failures are handled by their awaits below.
+	void decoder.completed?.then(undefined, () => undefined);
 	let decoderClosed = false;
 	const closeDecoder = (): void => {
 		if (decoderClosed) return;
@@ -144,14 +154,23 @@ async function openStaticBitmap(
 	mimeType: string,
 	signal: AbortSignal | undefined,
 	durationMicroseconds: number | null,
+	joinBitmap: boolean,
 ): Promise<FramescaperBrowserNativeImageDecodeSessionV1> {
 	if (typeof globalThis.createImageBitmap !== 'function') {
 		throw new Error('This browser has no supported native image decoder.');
 	}
-	const bitmap = await nativeImageOperation(() => globalThis.createImageBitmap(
-		new Blob([bytes.slice()], { type: mimeType }), {
-			imageOrientation: 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'default',
-		}), signal, () => undefined, value => value.close());
+	cancelled(signal);
+	const decode = () => globalThis.createImageBitmap(new Blob([bytes.slice()], { type: mimeType }), {
+		imageOrientation: 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'default',
+	});
+	let bitmap: ImageBitmap;
+	try {
+		// Native ImageBitmap work has no cancellation method.
+		bitmap = await (joinBitmap ? decode() : nativeImageOperation(decode, signal, () => undefined, value => value.close()));
+	} catch (error) {
+		cancelled(signal);
+		throw error;
+	}
 	// The bitmap exists before anything can reject, and only the returned session
 	// can close it, so a cancellation landing in this window would orphan a raster
 	// of up to the admitted maximum with no deterministic release. The decoder

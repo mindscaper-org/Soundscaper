@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { normalizeVideoRgbaOutput, type VideoRgbaOutput } from '../video-planar-pixels.ts';
 
 import { getVideoExportFormat, type VideoExportFormatId } from '../video-export-formats.ts';
 import { assertBundledVideoAudio, assertBundledVideoFrameCount, assertBundledVideoGeometry, isBundledVideoDelivery } from '../wmv/bundled-video-delivery.ts';
@@ -15,6 +16,7 @@ import {
 	type VideoKeyframeVideoEncoderRequest,
 } from '../video-keyframe-video-encoder.ts';
 import type { VideoDeliveryQuality } from '../video-delivery-quality.ts';
+import { captureVideoWebCodecsRgbaColorSpace, type VideoWebCodecsRgbaColorSpace } from '../video-webcodecs-producer.ts';
 import type { VideoKeyframeOfflineRgbaRenderer } from './video-keyframe-offline-rgba-renderer.ts';
 
 /**
@@ -28,9 +30,11 @@ export interface VideoKeyframeOfflineWebCodecsDecision {
 	readonly hardwareAcceleration?: 'prefer-hardware';
 	readonly codec: string;
 	readonly bitrate: number;
+	readonly rgbaColorSpace?: VideoWebCodecsRgbaColorSpace;
 }
 
 export interface VideoKeyframeOfflineEncoderOptions {
+	readonly rgbaOutput?: VideoRgbaOutput;
 	readonly format: VideoExportFormatId;
 	readonly quality: VideoDeliveryQuality;
 	readonly webCodecs?: VideoKeyframeOfflineWebCodecsDecision;
@@ -49,6 +53,7 @@ export function createVideoKeyframeOfflineEncoderRequest(
 	return Object.freeze({
 		frameSource,
 		producer: renderer,
+		rgbaOutput: normalizeVideoRgbaOutput(request.rgbaOutput),
 		format: request.format,
 		quality: request.quality,
 		...(request.webCodecs ? { webCodecs: webCodecsEncode(request.webCodecs) } : {}),
@@ -64,6 +69,7 @@ export async function preflightVideoKeyframeOfflineEncoder(
 	request: VideoKeyframeOfflineEncoderOptions,
 	frameSource: VideoKeyframeExportFrameSource,
 ): Promise<void> {
+	if (request.webCodecs) captureVideoWebCodecsRgbaColorSpace(request.webCodecs);
 	const workload: Record<string, unknown> = {
 		frameSource,
 		format: request.format,
@@ -123,6 +129,7 @@ export async function preflightVideoKeyframeOfflineEncoder(
  * delivery report says this one ran.
  */
 function webCodecsEncode(decision: VideoKeyframeOfflineWebCodecsDecision) {
+	const rgbaColorSpace = captureVideoWebCodecsRgbaColorSpace(decision);
 	const encoderClass = (globalThis as Record<string, unknown>).VideoEncoder;
 	const videoFrameClass = (globalThis as Record<string, unknown>).VideoFrame;
 	if (typeof encoderClass !== 'function' || typeof videoFrameClass !== 'function') {
@@ -131,6 +138,7 @@ function webCodecsEncode(decision: VideoKeyframeOfflineWebCodecsDecision) {
 	return Object.freeze({
 		codec: decision.codec,
 		bitrate: decision.bitrate,
+		...(rgbaColorSpace === undefined ? {} : { rgbaColorSpace }),
 		...(decision.hardwareAcceleration ? { hardwareAcceleration: decision.hardwareAcceleration } : {}),
 		encoderClass,
 		videoFrameClass,

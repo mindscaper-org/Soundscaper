@@ -3,8 +3,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readdir, readlink, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { NIGHTLY_IMAGE_TEST_HELPER_INPUTS } from './desktop-nightly-image-test-payloads.mjs';
 import nativeFixtureSources from './desktop-nightly-tests-native-fixture-inputs.cjs';
 import { NIGHTLY_BROWSER_CODEC_INPUTS } from './desktop-nightly-tests-browser-codec-inputs.mjs';
+import { NIGHTLY_MOTION_FIXTURE_INPUTS } from './desktop-nightly-tests-motion-fixture-inputs.mjs';
 import { NIGHTLY_BROWSER_MEDIA_INPUTS } from './desktop-nightly-tests-browser-media-inputs.mjs';
 import { NIGHTLY_BROWSER_SOURCE_INPUTS } from './desktop-nightly-tests-browser-source-inputs.mjs';
 import { NIGHTLY_INTERCHANGE_INPUTS, validateNightlyInterchange } from './desktop-nightly-tests-interchange-inputs.mjs';
@@ -26,34 +28,11 @@ import {
 	pruneUnpackableSymlinks,
 } from './desktop-nightly-tests-browser-pruning.mjs';
 
-export const NIGHTLY_TEST_RUNTIME_PACKAGE_ROOTS = Object.freeze([
-	'@axe-core/playwright',
-	'@echogarden/pffft-wasm',
-	'@ffmpeg/core',
-	'@ffmpeg/ffmpeg',
-	'@fontsource/inter',
-	'@noble/hashes',
-	'@playwright/test',
-	'@zip.js/zip.js',
-	'esbuild',
-	'fflate',
-	'js-synthesizer',
-	'libadlmidi-js',
-	'mediabunny',
-	'saxes',
-	'sql.js',
-	'typescript',
-]);
-
-// esbuild publishes its compiled binary as one optional dependency per platform
-// and resolves it from `process.arch` at run time. The closure walk deliberately
-// ignores optional dependencies, so the installed binary package is admitted
-// here instead: exactly one may be present, and the launcher points
-// ESBUILD_BINARY_PATH at it so the packaged runner never repeats that lookup
-// against an Electron whose architecture differs from the build host's Node.
-const ESBUILD_BINARY_SCOPE = '@esbuild';
+export { NIGHTLY_TEST_RUNTIME_PACKAGE_ROOTS, resolveNightlyTestRuntimePackages } from './desktop-nightly-tests-runtime-packages.mjs';
+import { resolveNightlyTestRuntimePackages } from './desktop-nightly-tests-runtime-packages.mjs';
 
 export const NIGHTLY_TEST_PAYLOAD_INPUTS = Object.freeze([
+	...NIGHTLY_MOTION_FIXTURE_INPUTS,
 	...nativeFixtureSources.filter(source => !source.startsWith('src/')).map(source => ({ source, destination: source, kind: 'file', label: 'native browser fixture support' })),
 	...['flac', 'mpeg-audio', 'opus', 'vorbis', 'wavpack'].map((format) => ({
 		source: `desktop/bundled-${format}-stream.ts`, destination: `desktop/bundled-${format}-stream.ts`,
@@ -89,6 +68,8 @@ export const NIGHTLY_TEST_PAYLOAD_INPUTS = Object.freeze([
 	{ source: 'scripts/lib/desktop-nightly-tests-phases.mjs', destination: 'scripts/lib/desktop-nightly-tests-phases.mjs', kind: 'file', label: 'serial nightly test phases' },
 	{ source: 'scripts/lib/pages-site-static-server.mjs', destination: 'scripts/lib/pages-site-static-server.mjs', kind: 'file', label: 'Pages-compatible nightly product server' },
 	{ source: 'scripts/lib/product-web-routing.mjs', destination: 'scripts/lib/product-web-routing.mjs', kind: 'file', label: 'Pages routing policy reader' },
+	{ source: 'scripts/lib/build-worker-chunk-groups.mjs', destination: 'scripts/lib/build-worker-chunk-groups.mjs', kind: 'file', label: 'production worker chunk ownership for browser fixtures' },
+	{ source: 'scripts/lib/build-worker-chunks.mjs', destination: 'scripts/lib/build-worker-chunks.mjs', kind: 'file', label: 'production worker chunk ownership for browser fixtures' },
 	{ source: 'scripts/lib/desktop-nightly-tests-local-assistance.mjs', destination: 'scripts/lib/desktop-nightly-tests-local-assistance.mjs', kind: 'file', label: 'real local assistance model runtime' },
 	{ source: 'scripts/lib/local-model-real-test-cases.mjs', destination: 'scripts/lib/local-model-real-test-cases.mjs', kind: 'file', label: 'real local model case validation' },
 	{ source: 'scripts/lib/local-model-mirror-publication.mjs', destination: 'scripts/lib/local-model-mirror-publication.mjs', kind: 'file', label: 'live local model public-delivery verification' },
@@ -114,6 +95,7 @@ export const NIGHTLY_TEST_PAYLOAD_INPUTS = Object.freeze([
 	{ source: 'scripts/collect-m4-production-parity-quality.mjs', destination: 'scripts/collect-m4-production-parity-quality.mjs', kind: 'file', label: 'M4 production parity metric collector' },
 	{ source: 'scripts/collect-m4b2-keyframe-parity-quality.mjs', destination: 'scripts/collect-m4b2-keyframe-parity-quality.mjs', kind: 'file', label: 'M4B2 keyframe metric collector' },
 	{ source: 'scripts/lib/quality-budget-config.mjs', destination: 'scripts/lib/quality-budget-config.mjs', kind: 'file', label: 'quality budget config reader' },
+	{ source: 'scripts/lib/lightscaper-large-library-diagnostics-v1.ts', destination: 'scripts/lib/lightscaper-large-library-diagnostics-v1.ts', kind: 'file', label: 'photo library native workload diagnostics' },
 	{ source: 'scripts/quality-budget-evaluator.mjs', destination: 'scripts/quality-budget-evaluator.mjs', kind: 'file', label: 'quality budget evaluator' },
 	{ source: 'scripts/quality-budget-result.mjs', destination: 'scripts/quality-budget-result.mjs', kind: 'file', label: 'quality budget result evaluator' },
 	{ source: 'scripts/verify-quality-budget-result.mjs', destination: 'scripts/verify-quality-budget-result.mjs', kind: 'file', label: 'quality budget diagnostic verifier' },
@@ -126,6 +108,7 @@ export const NIGHTLY_TEST_PAYLOAD_INPUTS = Object.freeze([
 	// collector, so every spec reaches these helpers whether or not the packaged
 	// run records anything — an unresolved import here would abort the suite.
 	{ source: 'scripts/lib/browser-coverage-profile.mjs', destination: 'scripts/lib/browser-coverage-profile.mjs', kind: 'file', label: 'browser coverage profile writer' },
+	{ source: 'scripts/lib/browser-coverage-cleanup.ts', destination: 'scripts/lib/browser-coverage-cleanup.ts', kind: 'file', label: 'browser coverage cleanup' },
 	{ source: 'scripts/lib/browser-webassembly-coverage.mjs', destination: 'scripts/lib/browser-webassembly-coverage.mjs', kind: 'file', label: 'browser WebAssembly coverage admission' },
 	{ source: 'scripts/lib/cdp-javascript-coverage.mjs', destination: 'scripts/lib/cdp-javascript-coverage.mjs', kind: 'file', label: 'CDP JavaScript coverage admission' },
 	{ source: 'scripts/lib/browser-dynamic-coverage-sources.mjs', destination: 'scripts/lib/browser-dynamic-coverage-sources.mjs', kind: 'file', label: 'browser dynamic-source admission' },
@@ -157,10 +140,10 @@ export const NIGHTLY_TEST_PAYLOAD_INPUTS = Object.freeze([
 	{ source: 'config/playwright/playwright.nightly-packaged-metrics.config.mjs', destination: 'config/playwright/playwright.nightly-packaged-metrics.config.mjs', kind: 'file', label: 'nightly packaged-runtime Playwright config' },
 	{ source: 'config/playwright/playwright.nightly-local-assistance.config.mjs', destination: 'config/playwright/playwright.nightly-local-assistance.config.mjs', kind: 'file', label: 'real model Electron test config' },
 	{ source: 'config/playwright/playwright.nightly-tests.config.mjs', destination: 'config/playwright/playwright.nightly-tests.config.mjs', kind: 'file', label: 'nightly test Playwright config' },
-	{ source: '.wrangler/dual-origin-browser/soundscaper', destination: 'sites/soundscaper', kind: 'directory', label: 'verified reciprocal Soundscaper browser site' },
-	{ source: '.wrangler/dual-origin-browser/framescaper', destination: 'sites/framescaper', kind: 'directory', label: 'verified reciprocal Framescaper browser site' },
-	{ source: '.wrangler/dual-origin-browser/soundscaper-source-maps', destination: 'sites/soundscaper-source-maps', kind: 'directory', label: 'reciprocal Soundscaper browser source maps' },
-	{ source: '.wrangler/dual-origin-browser/framescaper-source-maps', destination: 'sites/framescaper-source-maps', kind: 'directory', label: 'reciprocal Framescaper browser source maps' },
+	...['soundscaper', 'framescaper', 'motionscaper'].flatMap((product) => ['', '-source-maps'].map((suffix) => ({
+		source: `.wrangler/dual-origin-browser/${product}${suffix}`, destination: `sites/${product}${suffix}`,
+		kind: 'directory', label: `verified ${product} browser ${suffix ? 'source maps' : 'site'}`,
+	}))),
 	...NIGHTLY_BROWSER_SOURCE_INPUTS,
 	{ source: 'handbook/guides', destination: 'handbook/guides', kind: 'directory', label: 'handbook guide step data the browser suite replays' },
 	{ source: 'handbook/src/content/docs/reference/macro-programs.md', destination: 'handbook/src/content/docs/reference/macro-programs.md', kind: 'file', label: 'macro-program reference the browser suite replays' },
@@ -172,16 +155,13 @@ export const NIGHTLY_TEST_PAYLOAD_INPUTS = Object.freeze([
 	{ source: 'tests/helpers/aup4-database-harness.js', destination: 'tests/helpers/aup4-database-harness.js', kind: 'file', label: 'Audacity recovery browser SQLite fixture' },
 	{ source: 'tests/helpers/audacity-damaged-overflow-fixture.ts', destination: 'tests/helpers/audacity-damaged-overflow-fixture.ts', kind: 'file', label: 'Audacity recovery browser damaged overflow fixture' },
 	{ source: 'tests/helpers/png-fixture.mjs', destination: 'tests/helpers/png-fixture.mjs', kind: 'file', label: 'timeline image browser support fixture' },
-	{ source: 'tests/helpers/framescaper-ordinary-animation-fixture.ts', destination: 'tests/helpers/framescaper-ordinary-animation-fixture.ts', kind: 'file', label: 'ordinary animated image browser support fixture' },
-	{ source: 'tests/helpers/framescaper-ordinary-high-precision-image-fixture.ts', destination: 'tests/helpers/framescaper-ordinary-high-precision-image-fixture.ts', kind: 'file', label: 'ordinary high-precision PNG browser support fixture' },
-	...['read-wave-pcm.ts', 'read-riff-chunks.ts', 'ses-fixture.ts', 'ordinary-image-resource-fixture.ts', 'desktop-preload-source.mjs', 'audacity-large-shortcut-fixture.ts', 'freesound-long-m4a-fixture.ts', 'ordinary-cover-mp3-fixture.ts', 'more200-delivery-selection-fixture.ts', 'more200-legacy-aup-file.ts', 'p3-trim-preview-video.ts', 'native-original-import-fixture.ts', 'next-mastering-region-project.ts', 'next-mix-detector-project.ts', 'next-overlap-ripple-project.ts', 'next-route-ripple-project.ts', 'next-time-preserving-effect-project.ts', 'next-vca-print-project.ts', 'next-zero-crossing-route-project.ts', 'zero-crossing-detector-project.ts', 'ordinary-ogg-opus-fixture.ts', 'ogg-multiplexed-tail-fixture.ts', 'ordinary-tail-m4a-fixture.ts', 'localized-m4a-metadata-fixture.ts', 'surround-vorbis-fixture.ts', 'vorbis-timestamp-fixture.ts', 'vorbis-missing-granule-fixture.ts', 'dolby-native-audio-fixture.ts', 'dts-native-audio-fixture.ts', 'quicktime-pcm-audio-fixture.ts', 'repeated-vorbis-comments-fixture.ts', 'riff-info-length-fixtures.ts', 'os-audio-codec-fixtures.ts', 'round7-speech-preview-bridge.ts', 'round7-warp-drums.ts', 'scape-archive-rewrite.js', 'stored-zip.js', 'single-frame-poster-apng.ts', 'wavpack-import-fixture.ts', 'implicit-sbr-aac-fixture.ts', 'native-wave64-fixture.ts', 'native-nist-fixture.ts', 'native-ircam-fixture.ts', 'native-paf-fixture.ts', 'native-iff16sv-fixture.ts', 'native-voc-fixture.ts', 'native-ape-fixture.ts', 'foreign-scaf-aac-fixture.ts', 'native-quicktime-av-fixture.ts', 'native-video-audio-tail-fixture.ts', 'assert-pcm-samples.ts', 'native-opus-mp4-fixture.ts', 'gapped-opus-mp4-fixture.ts', 'unequal-av-preview-fixture.ts', 'oversized-video-audio-fixture.ts', 'native-ape-metadata-fixture.ts', 'native-amrwb-fixture.ts', 'native-ms-adpcm-fixture.ts', 'native-speex-fixture.ts', 'native-tta-fixture.ts', 'native-sbc-fixture.ts', 'native-mpeg-layer-one-fixture.ts', 'native-sds-fixture.ts', 'opaque-iso-aac-fixture.ts', 'native-g711-odd-wav-fixture.ts', 'low-clock-pcm-fixture.ts', 'next200-aiff-metadata-fixture.ts', 'midi-initial-meter-fixture.ts', 'midi-service-fixture.ts', 'spectrogram-scale-fixture.ts', 'take-fit-project.ts', 'wavpack-speaker-role-fixture.ts', 'dawproject-nested-fade-fixture.ts', 'dawproject-inactive-track-fixture.ts'].map(file => ({
+	...NIGHTLY_IMAGE_TEST_HELPER_INPUTS,
+	...['read-wave-pcm.ts', 'read-riff-chunks.ts', 'ses-fixture.ts', 'ordinary-image-resource-fixture.ts', 'audacity-large-shortcut-fixture.ts', 'freesound-long-m4a-fixture.ts', 'more200-delivery-selection-fixture.ts', 'more200-legacy-aup-file.ts', 'p3-trim-preview-video.ts', 'next-mastering-region-project.ts', 'next-mix-detector-project.ts', 'next-overlap-ripple-project.ts', 'next-route-ripple-project.ts', 'next-time-preserving-effect-project.ts', 'next-vca-print-project.ts', 'next-zero-crossing-route-project.ts', 'zero-crossing-detector-project.ts', 'ogg-multiplexed-tail-fixture.ts', 'localized-m4a-metadata-fixture.ts', 'surround-vorbis-fixture.ts', 'vorbis-timestamp-fixture.ts', 'vorbis-missing-granule-fixture.ts', 'dolby-native-audio-fixture.ts', 'dts-native-audio-fixture.ts', 'quicktime-pcm-audio-fixture.ts', 'repeated-vorbis-comments-fixture.ts', 'riff-info-length-fixtures.ts', 'scape-archive-rewrite.js', 'stored-zip.js', 'single-frame-poster-apng.ts', 'wavpack-import-fixture.ts', 'implicit-sbr-aac-fixture.ts', 'native-wave64-fixture.ts', 'native-nist-fixture.ts', 'native-ircam-fixture.ts', 'native-paf-fixture.ts', 'native-iff16sv-fixture.ts', 'native-voc-fixture.ts', 'native-ape-fixture.ts', 'foreign-scaf-aac-fixture.ts', 'native-quicktime-av-fixture.ts', 'native-video-audio-tail-fixture.ts', 'assert-pcm-samples.ts', 'native-opus-mp4-fixture.ts', 'gapped-opus-mp4-fixture.ts', 'unequal-av-preview-fixture.ts', 'oversized-video-audio-fixture.ts', 'native-ape-metadata-fixture.ts', 'native-amrwb-fixture.ts', 'native-ms-adpcm-fixture.ts', 'native-speex-fixture.ts', 'native-tta-fixture.ts', 'native-sbc-fixture.ts', 'native-mpeg-layer-one-fixture.ts', 'native-sds-fixture.ts', 'opaque-iso-aac-fixture.ts', 'native-g711-odd-wav-fixture.ts', 'low-clock-pcm-fixture.ts', 'next200-aiff-metadata-fixture.ts', 'midi-initial-meter-fixture.ts', 'midi-service-fixture.ts', 'spectrogram-scale-fixture.ts', 'take-fit-project.ts', 'wavpack-speaker-role-fixture.ts', 'dawproject-nested-fade-fixture.ts', 'dawproject-inactive-track-fixture.ts'].map(file => ({
 		source: `tests/helpers/${file}`, destination: `tests/helpers/${file}`, kind: 'file', label: 'ordinary browser workflow fixture support',
 	})),
 	...NIGHTLY_INTERCHANGE_INPUTS,
-	{ source: 'tests/helpers/framescaper-native-sidecar-fixture.ts', destination: 'tests/helpers/framescaper-native-sidecar-fixture.ts', kind: 'file', label: 'native sidecar chooser/read/save browser support fixture' },
-	{ source: 'tests/helpers/libsndfile-rifx-fixture.ts', destination: 'tests/helpers/libsndfile-rifx-fixture.ts', kind: 'file', label: 'normal RIFX browser import fixture' },
 	{ source: 'tests/fixtures/aup4-native-rich.js', destination: 'tests/fixtures/aup4-native-rich.js', kind: 'file', label: 'AUP4 browser support fixture' },
-	...NIGHTLY_BROWSER_MEDIA_INPUTS,
+	...NIGHTLY_BROWSER_MEDIA_INPUTS.filter(input => !NIGHTLY_INTERCHANGE_INPUTS.some(({ source }) => source === input.source)),
 	...['original-file-identity', 'original-file-overwrite', 'read-capability-helper-grant'].map(name => ({ source: `desktop/${name}.ts`, destination: `desktop/${name}.ts`, kind: 'file', label: 'ordinary native original media browser workflow support' })),
 	{ source: 'tests/fixtures/nyquist-archive', destination: 'tests/fixtures/nyquist-archive', kind: 'directory', label: 'Nyquist browser archive and notices' },
 	{ source: 'evidence/nyquist-plugin-publication/catalog-metadata-ed168a19631ec48d0029dfb5c17d16c339a174c1.json', destination: 'evidence/nyquist-plugin-publication/catalog-metadata-ed168a19631ec48d0029dfb5c17d16c339a174c1.json', kind: 'file', label: 'Nyquist browser catalog metadata' },
@@ -191,6 +171,9 @@ const REQUIRED_NOTICE_FILES = Object.freeze({
 	'@echogarden/pffft-wasm': Object.freeze(['COPYING']),
 	'@fontsource/inter': Object.freeze(['LICENSE']),
 	'@playwright/test': Object.freeze(['LICENSE', 'NOTICE']),
+	'@vitejs/plugin-react': Object.freeze(['LICENSE']),
+	'canvaskit-wasm': Object.freeze(['LICENSE']),
+	vite: Object.freeze(['LICENSE.md']),
 	'axe-core': Object.freeze(['LICENSE', 'LICENSE-3RD-PARTY.txt']),
 	esbuild: Object.freeze(['LICENSE.md']),
 	playwright: Object.freeze(['LICENSE', 'NOTICE', 'ThirdPartyNotices.txt']),
@@ -198,7 +181,6 @@ const REQUIRED_NOTICE_FILES = Object.freeze({
 	typescript: Object.freeze(['LICENSE.txt', 'ThirdPartyNoticeText.txt']),
 });
 const NOTICE_NAME = /^(?:copying|licen[cs]e|notice|thirdpartynotice[a-z]*)(?:[._-].*)?$/iu;
-const PACKAGE_NAME = /^(?:@[a-z\d](?:[a-z\d._-]*[a-z\d])?\/[a-z\d](?:[a-z\d._-]*[a-z\d])?|[a-z\d](?:[a-z\d._-]*[a-z\d])?)$/u;
 const SOURCE_REVISION = /^[a-f\d]{40}$/u;
 export async function stageDesktopNightlyTests({
 	repositoryRoot,
@@ -306,43 +288,7 @@ async function copyRequiredInputs(root, output) {
 		});
 	}
 }
-export async function resolveNightlyTestRuntimePackages(root) {
-	const packages = new Map();
-	const pending = [...NIGHTLY_TEST_RUNTIME_PACKAGE_ROOTS];
-	if (pending.includes('esbuild')) pending.push(await resolveEsbuildBinaryPackage(root));
-	while (pending.length) {
-		const name = pending.shift();
-		assertPackageName(name);
-		if (packages.has(name)) continue;
-		const packageRoot = join(root, 'node_modules', ...name.split('/'));
-		const metadata = await readRequiredJson(join(packageRoot, 'package.json'), `runtime package ${name}`);
-		if (metadata.name !== name || typeof metadata.version !== 'string' || !metadata.version) {
-			throw new Error(`Runtime package ${name} has mismatched package metadata.`);
-		}
-		packages.set(name, { name, version: metadata.version, root: packageRoot });
-		for (const dependency of Object.keys(metadata.dependencies ?? {}).sort()) {
-			assertPackageName(dependency);
-			pending.push(dependency);
-		}
-	}
-	return [...packages.values()].sort((left, right) => left.name.localeCompare(right.name));
-}
 
-async function resolveEsbuildBinaryPackage(root) {
-	const scopeRoot = join(root, 'node_modules', ESBUILD_BINARY_SCOPE);
-	await assertDirectory(scopeRoot, 'installed esbuild binary package scope');
-	const installed = (await readdir(scopeRoot, { withFileTypes: true }))
-		.filter((entry) => entry.isDirectory())
-		.map((entry) => entry.name)
-		.sort();
-	if (installed.length !== 1) {
-		throw new Error(
-			`Exactly one ${ESBUILD_BINARY_SCOPE} binary package must be installed, found ${installed.length}`
-			+ `${installed.length ? `: ${installed.join(', ')}` : '.'}`,
-		);
-	}
-	return `${ESBUILD_BINARY_SCOPE}/${installed[0]}`;
-}
 
 async function validateRuntimePackages(root, runtimePackages) {
 	const nodeModulesRoot = join(root, 'node_modules');
@@ -538,8 +484,4 @@ function normalizeTargetValue(value, label) {
 		throw new TypeError(`Nightly test target ${label} is invalid.`);
 	}
 	return value;
-}
-
-function assertPackageName(name) {
-	if (typeof name !== 'string' || !PACKAGE_NAME.test(name)) throw new Error(`Unsafe runtime package name: ${String(name)}`);
 }

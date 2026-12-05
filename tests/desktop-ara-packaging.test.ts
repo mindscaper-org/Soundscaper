@@ -155,7 +155,7 @@ test('both product sandbox preloads bundle ARA validation without an ESM runtime
 	}
 });
 
-test('desktop preview builds real ARA peers and retains the same authenticated overlay for package re-audits', async () => {
+test('desktop preview stages the authenticated ARA peer on each packaging runner', async () => {
 	const workflow = await readWorkflow('desktop-preview.yml');
 	assert.match(extractJob(workflow, 'professional-native-source'), /--soundscaper-professional/u);
 	assert.match(extractJob(workflow, 'professional-native-build'), /uses: \.\/\.github\/workflows\/soundscaper-professional-native-build\.yml/u);
@@ -164,10 +164,9 @@ test('desktop preview builds real ARA peers and retains the same authenticated o
 	assert.match(packageJob, /name: soundscaper-professional-native-build-result-\$\{\{ matrix\.target\.platform \}\}-\$\{\{ matrix\.target\.arch \}\}/u);
 	assert.doesNotMatch(packageJob, /pattern: soundscaper-professional-native-build-result-\*/u);
 	assert.match(packageJob, /--result="\$RUNNER_TEMP\/soundscaper-professional-native-build-results\//u);
+	assert.match(packageJob, /SOUNDSCAPER_M5_NATIVE_BUILD_RESULT_ROOT=/u);
 	const release = extractJob(workflow, 'release-inventory');
-	assert.match(release, /if: github\.ref_type == 'tag'[\s\S]*?pattern: soundscaper-professional-native-build-result-\*/u);
-	assert.match(release, /--result-directory="\$RUNNER_TEMP\/soundscaper-professional-native-build-results"/u);
-	assert.match(release, /SOUNDSCAPER_M5_NATIVE_BUILD_RESULT_ROOT:/u);
+	assert.doesNotMatch(release, /soundscaper-professional-native-build-result|SOUNDSCAPER_M5_NATIVE_BUILD_RESULT_ROOT/u);
 	assert.match(release, /SOUNDSCAPER_M5_NATIVE_SOURCE_ROOT:/u);
 	assert.match(release, /path: release\/desktop\//u);
 	assert.match(release, /path: release\/desktop-ci\/\*\.json/u);

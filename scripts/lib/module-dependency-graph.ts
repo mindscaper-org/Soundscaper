@@ -123,7 +123,7 @@ export function buildModuleGraph(snapshot: ModuleSnapshot, options: ModuleGraphO
 	return { dependencies, unresolved };
 }
 
-export function reverseModuleClosure(graph: ModuleDependencyGraph, seeds: Iterable<string>): Set<string> {
+export function reverseModuleClosure(graph: ModuleDependencyGraph, seeds: Iterable<string>, boundaries?: ReadonlySet<string>): Set<string> {
 	const reverse = new Map<string, Set<string>>();
 	for (const [file, dependencies] of graph.dependencies) {
 		for (const dependency of dependencies) {
@@ -135,6 +135,7 @@ export function reverseModuleClosure(graph: ModuleDependencyGraph, seeds: Iterab
 	const found = new Set(seeds);
 	const pending = [...found];
 	for (let index = 0; index < pending.length; index++) {
+		if (boundaries?.has(pending[index]!)) continue;
 		for (const consumer of reverse.get(pending[index]!) ?? []) {
 			if (!found.has(consumer)) { found.add(consumer); pending.push(consumer); }
 		}

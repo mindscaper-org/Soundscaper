@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { deferred } from './helpers/async-test-control.ts';
 
 import {
 	STORED_CHUNK_PROVIDER_DISPOSED_ERROR_NAME,
@@ -19,7 +20,8 @@ interface FixtureProject {
 	readonly sources: ReadonlyArray<Readonly<{ id: string; kind: string; frameCount: number; storageKey: string }>>;
 }
 
-function createFixture(readFailure: unknown) {
+function createFixture(readFailure: unknown, overrides: Pick<Partial<SourceLifecycleServiceRuntime>,
+	'resolveProductAudioSource' | 'readWaveformPcmWindow'> = {}) {
 	const source = { id: 'source', kind: 'audio', frameCount: 100, storageKey: 'source' };
 	const clip = { id: 'clip', sourceId: source.id, durationFrames: 100 };
 	const project: FixtureProject = { id: 'project-a', clips: [clip], sources: [source] };
@@ -65,9 +67,11 @@ function createFixture(readFailure: unknown) {
 		store: { deleteAnalysis: async () => undefined },
 		waveformPcmWindowContains: () => false,
 		waveformPeaksHaveRms: () => true,
+		...overrides,
 	} as unknown as SourceLifecycleServiceRuntime;
 	return {
 		clipWaveformPcmRequests,
+		sourceChunkProviders,
 		service: createSourceLifecycleService(runtime),
 		statuses,
 	};
@@ -108,4 +112,26 @@ test('retired-source read recognition covers both retirement paths and nothing e
 	assert.equal(isRetiredSourceReadError(disposed), true);
 	assert.equal(isRetiredSourceReadError(new Error('decode failed')), false);
 	assert.equal(isRetiredSourceReadError(null), false);
+});
+
+
+test('an in-flight product waveform acquisition preserves a provider already installed by playback', async () => {
+	const candidate = deferred<unknown>();
+	let disposals = 0;
+	const live = Object.freeze({ id: 'playback-provider' });
+	const fixture = createFixture(undefined, {
+		resolveProductAudioSource: () => candidate.promise,
+		readWaveformPcmWindow: (provider) => {
+			assert.equal(provider, live);
+			return [new Float32Array(20).fill(0.5)];
+		},
+	});
+	fixture.sourceChunkProviders.delete('source');
+	const request = fixture.service.requestWaveformPcmWindow('clip', { startFrame: 0, endFrame: 20 });
+	fixture.sourceChunkProviders.set('source', live);
+	candidate.resolve({ channelCount: 1, frameCount: 100, sampleRate: 48_000, chunkFrames: 100,
+		readStorageChunk: async () => [], dispose() { disposals++; } });
+	assert.ok(await request);
+	assert.equal(fixture.sourceChunkProviders.get('source'), live);
+	assert.equal(disposals, 1);
 });

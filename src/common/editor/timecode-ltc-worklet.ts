@@ -9,7 +9,7 @@ declare class AudioWorkletProcessor {
 	constructor(options?: AudioWorkletNodeOptions);
 }
 declare function registerProcessor(name: string, processor: typeof TimecodeProcessor): void;
-interface Configuration { rate: TimecodeRate; receive: boolean; inputChannel: number; outputChannel: number }
+interface Configuration { rate: TimecodeRate; receive: boolean; inputChannel: number; outputChannel: number; ltcModule: WebAssembly.Module }
 interface Anchor { playing: boolean; frame: number; startTime: number; speed: number }
 
 class TimecodeProcessor extends AudioWorkletProcessor {
@@ -22,10 +22,10 @@ class TimecodeProcessor extends AudioWorkletProcessor {
 	constructor(options: AudioWorkletNodeOptions) {
 		super(options);
 		this.configuration = options.processorOptions as Configuration;
-		this.decoder = this.configuration.receive ? new LtcDecoder(sampleRate, this.configuration.rate) : null;
+		this.decoder = this.configuration.receive ? new LtcDecoder(sampleRate, this.configuration.rate, this.configuration.ltcModule) : null;
 		this.port.onmessage = (event: MessageEvent<Anchor>) => {
 			this.anchor = event.data; this.started = false;
-			this.encoder = event.data.playing ? new LtcEncoder(sampleRate, this.configuration.rate, event.data.speed) : null;
+			this.encoder = event.data.playing ? new LtcEncoder(sampleRate, this.configuration.rate, event.data.speed, this.configuration.ltcModule) : null;
 		};
 	}
 	process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {

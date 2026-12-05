@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { fullQualityMatrices } from './helpers/full-quality-matrices.ts';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -20,7 +21,7 @@ const SITE_WORKFLOWS = new Map([
 		staticJobs: ['build', 'lint', 'typecheck', 'audits'],
 		buildJob: 'build',
 		gate: 'needs: build',
-		browserShardCount: 4,
+		browserShardCount: 3,
 		firefoxShardCount: 4,
 	}],
 ]);
@@ -112,10 +113,12 @@ test('ordinary browser projects admit two workers per shard in CI and local runs
 	}
 });
 
-test('ordinary Playwright previews separately built Soundscaper and Framescaper origins', async () => {
+test('ordinary Playwright previews separately built product origins', async () => {
 	delete process.env.CI;
 	process.env.PLAYWRIGHT_PORT = '4372';
 	process.env.PLAYWRIGHT_FRAMESCAPER_PORT = '4379';
+	process.env.PLAYWRIGHT_LIGHTSCAPER_PORT = '4380';
+	process.env.PLAYWRIGHT_MOTIONSCAPER_PORT = '4383';
 	try {
 		const [{ default: config }, packageText] = await Promise.all([
 			import('../playwright.config.mjs?product-sites'),
@@ -125,11 +128,19 @@ test('ordinary Playwright previews separately built Soundscaper and Framescaper 
 
 		assert.equal(config.use.baseURL, 'http://127.0.0.1:4372');
 		assert.equal(config.use.ignoreHTTPSErrors, undefined);
+		assert.deepEqual(JSON.parse(process.env.SCAPE_PLAYWRIGHT_PRODUCT_ORIGINS), {
+			soundscaper: 'http://127.0.0.1:4372',
+			framescaper: 'http://127.0.0.1:4379',
+			lightscaper: 'http://127.0.0.1:4380',
+			motionscaper: 'http://127.0.0.1:4383',
+		});
 		assert.ok(Array.isArray(config.webServer));
-		assert.equal(config.webServer.length, 2);
+		assert.equal(config.webServer.length, 4);
 		for (const [server, product, port] of [
 			[config.webServer[0], 'soundscaper', '4372'],
 			[config.webServer[1], 'framescaper', '4379'],
+			[config.webServer[2], 'lightscaper', '4380'],
+			[config.webServer[3], 'motionscaper', '4383'],
 		]) {
 			assert.equal(server.url, `http://127.0.0.1:${port}/en/`);
 			assert.match(server.command, /^node node_modules\/vite\/bin\/vite\.js preview /u);
@@ -143,14 +154,20 @@ test('ordinary Playwright previews separately built Soundscaper and Framescaper 
 
 		assert.equal(scripts['build:browser:framescaper'],
 			'node scripts/build-browser-product-site.mjs framescaper');
+		assert.equal(scripts['build:browser:lightscaper'],
+			'node scripts/build-browser-product-site.mjs lightscaper');
+		assert.equal(scripts['build:browser:motionscaper'],
+			'node scripts/build-browser-product-site.mjs motionscaper');
 		assert.equal(scripts['prepare:browser:products'],
 			'node scripts/prepare-browser-product-sites.mjs');
 		assert.equal(scripts['pretest:browser'],
-			'npm run build && npm run build:browser:framescaper && npm run prepare:browser:products');
+			'npm run build && npm run build:browser:framescaper && npm run build:browser:lightscaper && npm run build:browser:motionscaper && npm run prepare:browser:products');
 		assert.equal(scripts['pretest:browser:built'], 'npm run prepare:browser:products');
 	} finally {
 		delete process.env.PLAYWRIGHT_PORT;
 		delete process.env.PLAYWRIGHT_FRAMESCAPER_PORT;
+		delete process.env.PLAYWRIGHT_LIGHTSCAPER_PORT;
+		delete process.env.PLAYWRIGHT_MOTIONSCAPER_PORT;
 	}
 });
 
@@ -229,7 +246,7 @@ test('each site-verifying workflow runs the dual-origin proof exactly once', asy
 			`${workflowName} must invoke the dual-origin proof once`,
 		);
 		assert.match(browserJob,
-			/if: matrix\.project == 'chromium' && matrix\.shard == 1\n\s+run: npm run test:browser:dual-origin/u);
+			/if: matrix\.project == 'chromium' && matrix\.shard == 1 && needs\.build\.outputs\.dualOrigin == 'true'\n\s+run: npm run test:browser:dual-origin/u);
 	}
 });
 
@@ -266,11 +283,20 @@ test('desktop verification gates Electron packaging on static checks and Node te
 });
 
 test('quality verification keeps Chromium and WebKit in the pinned container and gives Firefox real audio', async () => {
-	const workflow = await readFile(new URL('../.github/workflows/quality.yml', import.meta.url), 'utf8');
+	const workflow = fullQualityMatrices(await readFile(new URL('../.github/workflows/quality.yml', import.meta.url), 'utf8'));
 	assertBrowserCoverage(workflow, 'quality', SITE_WORKFLOWS.get('quality.yml'));
 	const browserJob = extractJob(workflow, 'browser');
 	assert.doesNotMatch(browserJob, /^\s+exclude:/mu, 'both engines must run every container shard');
 	assert.doesNotMatch(browserJob, /PWTEST_SHARD_WEIGHTS/u, 'retired four-shard weights cannot govern the container shards');
+	const collectionStep = browserJob.match(
+		/ {6}- name: Collect browser shard run shape\n(?<step>[\s\S]*?)(?=\n {6}- name:)/u,
+	);
+	assert.ok(collectionStep, 'the execution policy must use the actual collected shard');
+	assert.match(collectionStep.groups.step,
+		/--suite-shard=\$\{\{ matrix\.shard \}\}\/3 --workers=\$\{\{ matrix\.project == 'webkit' && 1 \|\| 2 \}\} --retries=1 --list --reporter=json/u);
+	assert.match(collectionStep.groups.step,
+		/node scripts\/ci-browser-shard-policy\.ts [^\n]+ "\$\{\{ matrix\.shard \}\}\/3"/u,
+		'the collection and policy must agree on the three-way partition');
 	assert.doesNotMatch(extractJob(workflow, 'firefox'), /PWTEST_SHARD_WEIGHTS/u);
 });
 
@@ -307,8 +333,8 @@ function assertBrowserCoverage(workflow, label, { staticJobs, gate, browserShard
 	assert.match(browserJob, /npm install --global --prefix "\$HOME\/\.local" npm@12\.0\.1/u);
 	assert.match(browserJob, /name: verified-soundscaper-browser-site-build/u);
 	assertEngineIsSharded(browserJob, `${label} browser`, 'npm run test:browser:built -- --project=${{ matrix.project }}', browserShardCount);
-	assert.match(browserJob, /--suite-shard=\$\{\{ matrix\.shard \}\}\/4 --workers=2\s*$/mu,
-		`${label} must give Chromium and WebKit two workers per shard`);
+	assert.match(browserJob, /--workers=\$\{\{ steps\.browser-run-shape\.outputs\.workers \}\} --retries=\$\{\{ steps\.browser-run-shape\.outputs\.retries \}\}/u,
+		`${label} must execute the collected shard's worker and retry policy`);
 
 	assert.doesNotMatch(browserJob, /playwright\.docs\.config|ci-handbook-build/u,
 		`${label} leaves handbook browser workflows to their independent schedule`);
@@ -318,14 +344,18 @@ function assertBrowserCoverage(workflow, label, { staticJobs, gate, browserShard
 	assert.match(firefoxJob, /runs-on: ubuntu-24\.04/u);
 	assert.doesNotMatch(firefoxJob, /^\s+container:/mu);
 	assert.match(firefoxJob, /uses: \.\/\.github\/actions\/verified-firefox/u);
-	assert.match(firefoxJob, /ci-apt-install\.sh pulseaudio pulseaudio-utils/u);
+	assert.match(firefoxJob, /name: Restore or install verified Playwright Firefox\n\s+timeout-minutes: 15\n\s+uses: \.\/\.github\/actions\/verified-firefox/u);
 	assert.match(firefoxJob, /scripts\/ci-firefox-pulseaudio\.sh/u);
 	assert.match(firefoxJob, /node scripts\/ci-firefox-audio-clock\.mjs/u);
 	assert.match(firefoxJob, /name: verified-soundscaper-browser-site-build/u);
 	assertEngineIsSharded(firefoxJob, `${label} firefox`, 'npm run test:browser:built -- --project=firefox', firefoxShardCount);
+	assert.ok(firefoxJob.includes(`--suite-shard=\${{ matrix.shard }}/${firefoxShardCount} --workers=1 --retries=1 --list --reporter=json`),
+		`${label} must collect Firefox's actual complete shard`);
+	assert.ok(firefoxJob.includes(`firefox "\${{ matrix.shard }}/${firefoxShardCount}" 1 >> "$GITHUB_OUTPUT"`),
+		`${label} must bind Firefox's policy to the collected partition`);
 	assert.ok(
-		firefoxJob.includes(`--suite-shard=\${{ matrix.shard }}/${firefoxShardCount} --workers=2`),
-		`${label} must give Firefox two workers per shard`,
+		firefoxJob.includes(`--suite-shard=\${{ matrix.shard }}/${firefoxShardCount} --workers=\${{ steps.browser-run-shape.outputs.workers }} --retries=\${{ steps.browser-run-shape.outputs.retries }}`),
+		`${label} must execute Firefox's collected worker and retry policy`,
 	);
 	assert.ok(
 		firefoxJob.indexOf('ci-firefox-audio-clock.mjs')

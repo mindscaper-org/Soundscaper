@@ -143,7 +143,7 @@ it. Node DOM or storage emulation does not establish native platform parity.
 
 The separate Node coverage floors live in `config/coverage-gates.json`;
 `.c8rc.json` selects which files c8 instruments. Complete Quality runs check
-those floors once over the required union of Node and Chromium shards. Main and
+those floors once over the required union of Node and Chromium shards. Nightly, manual and
 release gates retain that complete union. Never weaken a floor to make an
 individual execution shard pass.
 
@@ -160,8 +160,8 @@ coverage budget.
 
 `config/module-policy.json` declares which modules have independently complete
 coverage and their inherited cohort. Foundation, imaging, media and Scape can
-use a partial PR gate; owners without independent coverage still require the
-full union. A partial gate
+use the affected-module gate. Product-scoped CI also measures every affected
+product owner at its inherited floors on the current revision. A partial gate
 inventories every production source owned by the selected module and includes
 unexecuted files with `c8 --all`. It scores the complete module denominator at
 the existing cohort's line, branch and function floors, keeping distinct
@@ -169,7 +169,7 @@ inherited cohorts separate. Missing sources, unexpected sources, empty or
 malformed profiles and missing budgets fail admission.
 
 Complete CI reports also enforce the independent module floors, so a full
-fallback or a main run cannot conceal a module regression inside the wider
+fallback or a nightly run cannot conceal a module regression inside the wider
 editor cohort.
 
 Module gates use fresh evidence from the checked source revision. They do not
@@ -187,8 +187,10 @@ include/exclude policy as `.c8rc.json`; test-only tooling and handbook sources
 do not become shipped-code coverage cohorts. Independent module floors and the
 complete CI union retain their existing thresholds.
 
-After CI has merged the Node and Chromium evidence, run
-`npm run coverage:tighten` to raise floors to coverage gained by a scope.
+To raise floors from a complete Quality run, download its module plan and all
+its compacted profiles into the matching checkout. Run
+`SCAPE_MODULE_PLAN=.wrangler/module-plan.json npm run coverage:tighten`.
+The command checks the artifact inventory and rejects a focused plan.
 Never tighten against an isolated Node or browser shard. Lowering a floor
 requires a deliberate edit with its reason recorded in the register.
 

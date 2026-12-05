@@ -104,11 +104,6 @@ export async function startPackagedRuntimeTargetCoverage({
 				isActive: () => recorder.active && recorder.page?.isClosed?.() !== true,
 				scriptId,
 				session,
-			}).catch((error) => {
-				// Chromium can retire a script between scriptParsed and the source request.
-				// The final collector still requires bytes for every retained coverage entry.
-				if (error instanceof Error && error.message.endsWith(`No script for id: ${scriptId}`)) return null;
-				throw error;
 			}).then((response) => {
 				if (response === null) return;
 				const { scriptSource } = response;

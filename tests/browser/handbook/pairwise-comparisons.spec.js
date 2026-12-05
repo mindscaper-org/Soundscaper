@@ -12,7 +12,10 @@ test('readers can choose an editor or Web and compare it with Desktop using the 
 	await expect(page.getByRole('heading', { level: 1, name: 'Soundscaper comparisons', exact: true })).toBeVisible();
 	const comparisonIndex = page.getByRole('main');
 	await expect(comparisonIndex.getByRole('link', { name: /^Soundscaper vs /u })).toHaveCount(13);
-	for (const product of ['Ableton Live 13 Suite (beta 26)', 'Pro Tools Studio 2026.11.1', 'SoundCraft 0.20.1']) {
+	for (const product of [
+		'Ardour 9.11', 'Pro Tools Studio 2026.11.2', 'SoundCraft 0.21.0',
+		'FL Studio 2026.2', 'Ableton Live 13 Suite (beta 29)', 'Bitwig Studio 6.1.10',
+	]) {
 		await expect(comparisonIndex.getByRole('link', { name: `Soundscaper vs ${product}`, exact: true })).toBeVisible();
 	}
 	await comparisonIndex.getByRole('link', { name: 'Soundscaper vs Audition 27.0', exact: true }).click();
@@ -61,11 +64,11 @@ test('readers can choose an editor or Web and compare it with Desktop using the 
 		.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Beat slicing and gap smoothing', exact: true }) });
 	const desktopSlicing = slicing.getByRole('cell').nth(0);
 	await expect(desktopSlicing.getByRole('img', { name: 'Limited', exact: true })).toBeVisible();
-	await expect(desktopSlicing.getByRole('button', { name: /Split at beat labels/u }))
+	await expect(desktopSlicing.getByRole('button', { name: 'Limited', exact: true }))
 		.toHaveAccessibleDescription(/Beat Finder or the optional Beat This model.*gap smoothing are planned\./u);
 	const webSlicing = slicing.getByRole('cell').nth(1);
 	await expect(webSlicing.getByRole('img', { name: 'Limited', exact: true })).toBeVisible();
-	await expect(webSlicing.getByRole('button', { name: /Split at beat labels/u }))
+	await expect(webSlicing.getByRole('button', { name: 'Limited', exact: true }))
 		.toHaveAccessibleDescription(/Beat Finder.*Split labeled audio.*gap smoothing are planned\./u);
 	await page.getByRole('main').getByRole('link', { name: 'How Soundscaper compares', exact: true }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'How Soundscaper compares', exact: true })).toBeVisible();

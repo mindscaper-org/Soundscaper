@@ -1,11 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { assertProducts, compareText, page, reviewedLabel, table } from './markdown.mjs';
+import { assertProducts, compareText, page, productSentence, reviewedLabel, table } from './markdown.mjs';
 
 const CAPABILITY_LABELS = Object.freeze({
 	project: 'Projects',
 	literalJsonKeys: 'Literal JSON metadata keys',
 	projectBin: 'Project bin',
+	photoLibrarySurface: 'Photo library shell',
+	photoCatalog: 'Photo catalog',
+	photoDevelop: 'Photo develop',
+	photoExport: 'Photo export',
+	photoRaw: 'Raw photo decoding',
 	audioImport: 'Audio import',
 	audioPlayback: 'Audio playback',
 	audioTimelineEditing: 'Audio timeline editing',
@@ -66,6 +71,7 @@ const CAPABILITY_LABELS = Object.freeze({
 const APPLICATION_FEATURE_LABELS = Object.freeze({
 	framescaperCapture: 'Screen and camera capture',
 	framescaperWebVcr: 'Web VCR capture',
+	motionscaperMotionWorkspace: 'Motion graphics workspace',
 });
 
 // The `scape` family ID is one machine-level identity shared by every product;
@@ -75,6 +81,7 @@ const FAMILY_LABELS = Object.freeze({
 	'audacity-project': 'Audacity projects',
 	audio: 'Audio',
 	video: 'Video',
+	photos: 'Photos',
 	labels: 'Labels',
 	'aup3-audio-only': 'AUP3 (audio-only)',
 	'aup4-audio-only': 'AUP4 (audio-only)',
@@ -93,7 +100,7 @@ function renderFeatureRows(products, field, labels, kind) {
 }
 
 function familyNames(product, families) {
-	if (!Array.isArray(families)) return 'None';
+	if (!Array.isArray(families) || families.length === 0) return 'None';
 	return families.map((family) => {
 		const label = reviewedLabel(FAMILY_LABELS, family, 'format family');
 		const resolved = typeof label === 'function' ? label(product) : label;
@@ -104,7 +111,7 @@ function familyNames(product, families) {
 	}).join(', ');
 }
 
-export function renderCapabilityReference({ products }) {
+export function renderCapabilityReference({ products, capabilities = {} }) {
 	assertProducts(products);
 	const featureRows = renderFeatureRows(products, 'capabilities', CAPABILITY_LABELS, 'capability');
 	const applicationFeatureRows = renderFeatureRows(
@@ -119,6 +126,10 @@ export function renderCapabilityReference({ products }) {
 		familyNames(product, product.exportChoices),
 	]);
 	const featureHeaders = ['Capability', ...products.map(({ name }) => name)];
+	const development = products.flatMap((product) => {
+		const claim = capabilities?.products?.[product.id]?.development;
+		return claim ? [{ product, claim }] : [];
+	});
 	const sections = [
 		'This page reflects the current product profiles. “Enabled” means that the profile exposes that authoring or runtime capability. A disabled capability can still be preserved when a project is opened across products; this table does not claim that it can be edited.',
 		'',
@@ -128,10 +139,39 @@ export function renderCapabilityReference({ products }) {
 		'',
 		'Families describe product entry points, not every file extension a decoder might accept. See [Export formats](/reference/generated/formats/) for concrete output formats and runtime conditions.',
 		'',
-		'## Editing and project capabilities',
+		...development.flatMap(({ product, claim }) => [
+			`## ${product.name} development workspace`, '', claim.summary, '', claim.qualificationSummary, '',
+		]),
+		development.length > 0 ? '## Shared editor capabilities' : '## Editing and project capabilities',
 		'',
 		table(featureHeaders, featureRows),
 	];
+	if (products.some((product) => product.capabilities?.photoLibrarySurface === true
+		&& product.capabilities?.photoCatalog !== true)) {
+		sections.push('', 'The photo library shell provides an empty library. Photo catalog import and browsing, develop adjustments, export, and raw decoding remain planned and are not enabled by this shell.');
+	}
+	const photoCatalogs = products.filter((product) => product.capabilities?.photoCatalog === true);
+	if (photoCatalogs.length > 0) {
+		let narrative = 'Photo catalogs support managed import, bounded browsing, and persistent ratings, flags, color labels, and descriptive metadata edits through the File and View menus and the Photo submenu. Raster import admits static 8-bit sRGB photos and preserves original bytes.';
+		if (photoCatalogs.some((product) => product.capabilities?.photoDevelop === true)) {
+			narrative += ' Develop is available through File > Photo > Develop for the selected photo. Its non-destructive adjustments preserve original bytes.';
+		}
+		const exportCatalogs = photoCatalogs.filter((product) => product.capabilities?.photoExport === true);
+		if (exportCatalogs.length > 0) {
+			narrative += ` Photo export is enabled for ${productSentence(exportCatalogs)}: PNG and JPEG output support sizing, metadata, sidecars and batch workflows.`;
+		}
+		const rawCatalogs = photoCatalogs.filter((product) => product.capabilities?.photoRaw === true);
+		if (rawCatalogs.length > 0) {
+			narrative += ` RAW photo decoding is enabled for ${productSentence(rawCatalogs)} when a verified browser or native LibRaw decoder runtime is available. Enabling the profile does not publish runtime assets.`;
+		}
+		const planned = [['photoDevelop', 'develop'], ['photoExport', 'photo export'], ['photoRaw', 'raw decoding']]
+			.filter(([key]) => photoCatalogs.every((product) => product.capabilities?.[key] !== true))
+			.map(([, label]) => label);
+		const list = planned.length > 1
+			? `${planned.slice(0, -1).join(', ')}${planned.length > 2 ? ',' : ''} and ${planned.at(-1)}` : planned[0];
+		if (list) narrative += ` ${list[0].toUpperCase()}${list.slice(1)} ${planned.length === 1 ? 'remains' : 'remain'} planned.`;
+		sections.push('', narrative);
+	}
 	if (applicationFeatureRows.length > 0) {
 		sections.push(
 			'',
@@ -142,7 +182,7 @@ export function renderCapabilityReference({ products }) {
 	}
 	return page({
 		title: 'Product capabilities',
-		description: 'Soundscaper and Framescaper import, export, editing, and project capabilities.',
+		description: `${productSentence(products)} import, export, editing, and project capabilities.`,
 		order: 3,
 		body: sections.join('\n'),
 	});

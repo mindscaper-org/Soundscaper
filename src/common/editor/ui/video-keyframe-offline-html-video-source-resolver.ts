@@ -9,7 +9,7 @@ import {
 import type {
 	VideoKeyframeOfflineSourcePresentation,
 	VideoKeyframeOfflineSourceResolver,
-} from './video-keyframe-offline-rgba-source.ts';
+} from '../video-keyframe-offline-rgba-source.ts';
 import {
 	admitVideoKeyframeOfflineHtmlVideoSourceAssets,
 	bindVideoKeyframeOfflineHtmlVideoEntry,
@@ -217,7 +217,9 @@ export function createVideoKeyframeOfflineHtmlVideoSourceResolver(
 				&& (decodedWidth === asset.decodedWidth || decodedWidth === asset.postRotationAspectWidth);
 			const matchesDisplay = decodedWidth === asset.displayWidth
 				&& decodedHeight === asset.displayHeight;
-			if (!matchesDecoded && !matchesDisplay) {
+			const matchesPresented = decodedWidth === asset.presentedWidth
+				&& decodedHeight === asset.presentedHeight;
+			if (!matchesDecoded && !matchesDisplay && !matchesPresented) {
 				throw new RangeError(
 					`Offline video decoded geometry ${String(decodedWidth)}x${String(decodedHeight)} `
 					+ `does not match admitted decoded ${String(asset.decodedWidth)}x${String(asset.decodedHeight)} `

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import type { VideoRgbaOutput } from './video-planar-pixels.ts';
 
 import { confirmFileSizeWarning, type FileSizeWarningOptions } from './controller/shared/file-size-warning.ts';
 import { raceAbortablePromise } from '../foundation/abort-race.ts';
@@ -12,7 +13,7 @@ import type { VideoKeyframeExportFrameSource } from './video-keyframe-export-fra
 import { createAuthenticatedVideoKeyframeExecutionFrameSource } from './video-keyframe-execution-frame-source.ts';
 import type { VideoKeyframeRgbaFrameProducer } from './video-keyframe-encoder-stream.ts';
 import { createExactVideoKeyframeRgbaProducer } from './video-keyframe-rgba-producer-guard.ts';
-import type { VideoKeyframeWebCodecsEncode } from './video-keyframe-webcodecs-execution.ts';
+import { admitVideoKeyframeWebCodecsEncode, type VideoKeyframeWebCodecsEncode } from './video-keyframe-webcodecs-execution.ts';
 import type {
 	VideoMediabunnyMuxer,
 	VideoMediabunnyMuxRequest,
@@ -33,6 +34,7 @@ const DEFAULT_MAXIMUM_OUTPUT_BYTES = 2 * 1024 * 1024 * 1024;
 type Awaitable<Value> = PromiseLike<Value> | Value;
 
 export interface VideoKeyframeMediabunnyExecutionRequest extends FileSizeWarningOptions {
+	readonly rgbaOutput?: VideoRgbaOutput;
 	readonly workload: VideoKeyframeEncoderWorkload;
 	readonly frameSource: VideoKeyframeExportFrameSource;
 	readonly producer: VideoKeyframeRgbaFrameProducer;
@@ -85,6 +87,7 @@ export async function executeVideoKeyframeMediabunnyEncoder(
 	request: VideoKeyframeMediabunnyExecutionRequest,
 	dependencies: VideoKeyframeMediabunnyExecutionDependencies = DEFAULT_DEPENDENCIES,
 ): Promise<VideoKeyframeMediabunnyExecutionResult> {
+	request = { ...request, webCodecs: admitVideoKeyframeWebCodecsEncode(request.webCodecs) };
 	const { workload, frameSource, producer, webCodecs } = request;
 	const { format, extension, mimeType } = workload;
 	if (format === 'mov' || format === 'cineform' || extension === '.mov' || mimeType === 'video/quicktime') {
@@ -141,9 +144,11 @@ export async function executeVideoKeyframeMediabunnyEncoder(
 					returnValue: 'Video keyframe RGBA producers must return void.',
 					allocation: 'The video keyframe producer did not retain its exact RGBA allocation.',
 				}),
+				rgbaOutput: request.rgbaOutput,
 				videoCodec: workload.format === 'mp4' ? 'h264' : 'vp9',
 				codec: webCodecs.codec,
 				bitrate: webCodecs.bitrate,
+				...(webCodecs.rgbaColorSpace === undefined ? {} : { rgbaColorSpace: webCodecs.rgbaColorSpace }),
 				...(webCodecs.hardwareAcceleration ? { hardwareAcceleration: webCodecs.hardwareAcceleration } : {}),
 				encoderClass: webCodecs.encoderClass as never,
 				videoFrameClass: webCodecs.videoFrameClass as never,

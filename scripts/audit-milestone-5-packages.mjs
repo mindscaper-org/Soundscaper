@@ -14,6 +14,7 @@ let packageDirectory = null;
 let outputPath = null;
 let productId = null;
 let requirePass = false;
+let requireReleaseAudit = false;
 for (let index = 2; index < process.argv.length; index += 1) {
 	const argument = process.argv[index];
 	if (argument === '--require-pass') {
@@ -21,6 +22,11 @@ for (let index = 2; index < process.argv.length; index += 1) {
 			throw new Error('--require-pass may be supplied only once.');
 		}
 		requirePass = true;
+		continue;
+	}
+	if (argument === '--require-release-audit') {
+		if (requireReleaseAudit) throw new Error('--require-release-audit may be supplied only once.');
+		requireReleaseAudit = true;
 		continue;
 	}
 	if (['--input-directory', '--package-directory', '--output', '--product'].includes(argument)) {
@@ -49,11 +55,16 @@ for (let index = 2; index < process.argv.length; index += 1) {
 if (auditDirectory === null && packageDirectory === null) {
 	throw new Error('Supply --input-directory, --package-directory, or both to verify transferred packages.');
 }
+if (requireReleaseAudit && (auditDirectory === null || packageDirectory === null)) {
+	throw new Error('--require-release-audit requires --input-directory and --package-directory.');
+}
 
 const summary = auditDirectory !== null
 	? await readMilestone5PackageAuditDirectory(
 		resolve(auditDirectory), productId === null ? undefined : [productId],
-		packageDirectory === null ? undefined : { packageDirectory, sourceRevision: process.env.SOUNDSCAPER_SOURCE_REVISION },
+		packageDirectory === null ? undefined : {
+			packageDirectory, sourceRevision: process.env.SOUNDSCAPER_SOURCE_REVISION, requireReleaseAudit,
+		},
 	)
 	: await assembleMilestone5PackageAuditSummary({
 		repositoryRoot: resolve(import.meta.dirname, '..'),

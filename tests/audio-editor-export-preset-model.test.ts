@@ -172,7 +172,7 @@ test('applying a preset resets omitted preset-owned defaults instead of retainin
 		canvasFrameRateExact: null,
 		canvasBackgroundColor: '', videoQuality: 'balanced', videoAudioLayout: 'preserve', videoAudioCodec: 'aac',
 		canvasMaximumWidth: null, canvasMaximumHeight: null, canvasMaximumFrameRate: null, includeAudio: true,
-		deliveryTarget: '',
+		deliveryTarget: '', textWatermark: undefined,
 	});
 });
 

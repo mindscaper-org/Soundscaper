@@ -6,20 +6,25 @@ import { encodeWav } from '../../src/common/editor/wav.js';
 import { inspectWavBlobPcm } from '../../src/common/editor/wav-import.js';
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { probeNativeAudio } from './helpers/native-audio-decode-probe.js';
-import { bootEditor, chooseDropdown, chooseExportProjectFileAction, disableNativeSavePicker, downloadBytes,
-	openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseDropdown, chooseExportProjectFileAction, chooseFileAction, commitInput, disableNativeSavePicker,
+	downloadBytes, importFiles, openExportDialog, readDownloadBytes, waitForProjectActivation } from './audio-editor-test-helpers.js';
 
 async function exportFloatWave(page, editor) {
 	const dialog = await openExportDialog(page, editor);
-	await dialog.locator('[data-export-field="sampleRate"] input').fill('32000');
-	await dialog.locator('[data-export-field="sampleRate"] input').press('Tab');
+	const sampleRate = dialog.locator('[data-export-field="sampleRate"] input');
+	await commitInput(sampleRate, '32000');
+	await expect(sampleRate).toHaveValue('32000');
 	await chooseDropdown(page, dialog.locator('[data-export-field="bitDepth"]'), '32-bit Float');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const link = dialog.locator('[data-export-download]'); await expect(link).toBeVisible({ timeout: 20_000 });
-	return readDownloadBytes(page, link);
+	const bytes = await readDownloadBytes(page, link);
+	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	return bytes;
 }
 
-for (const format of ['sds', 'sds-open', 'opaque']) test(`SDS ${format} retains authored 32 kHz PCM and extent through import, save and WAV export`, async ({ page, browser }) => {
+// Shared PCM controls run in audio-editor-pcm-source-clock-render.test.ts and
+// audio-editor-pcm-source-clock.spec.js; retain each codec and native fallback.
+for (const format of ['sds', 'sds-open', 'opaque']) test(`native SDS ${format} retains authored32k PCM and extent through File Import, Save and WAV export`, async ({ page }) => {
 	// Native probing, import and two WAV exports share this workflow's budget.
 	test.setTimeout(120_000);
 	await page.addInitScript(() => {
@@ -62,24 +67,18 @@ for (const format of ['sds', 'sds-open', 'opaque']) test(`SDS ${format} retains 
 	expect(await inspectWavBlobPcm(new Blob([wave]))).toMatchObject({ sampleRate: 32_000, frameCount: 4800, channelCount: 2 });
 	const playedBuffers = await page.evaluate(() => globalThis.__sdsNativeBuffers);
 	expect(playedBuffers.length).toBeGreaterThan(0); expect(playedBuffers.every(buffer => buffer.native)).toBe(true);
-	// An independent float WAV of the reference PCM exercises the same export resampling.
-	const referencePage = await browser.newPage();
-	try {
-		// The reference import uses the same output-device clock as the native input.
-		await referencePage.addInitScript(() => {
-			const Native = globalThis.AudioContext;
-			globalThis.AudioContext = class extends Native { constructor(options) { super({ ...options, sampleRate: options?.sampleRate ?? 44_100 }); } };
-		});
-		await disableNativeSavePicker(referencePage);
-		const referenceEditor = await bootEditor(referencePage, '/embed/en/');
-		const control = encodeWav(channels, { sampleRate: 32_000, bitDepth: 32, float: true });
-		await referenceEditor.locator('[data-import-input]').setInputFiles({ name: 'Native PCM.wav', mimeType: 'audio/wav', buffer: Buffer.from(control) });
-		await expect(referenceEditor).toHaveAttribute('data-clip-count', '1');
-		const controlWave = await exportFloatWave(referencePage, referenceEditor);
-		const samples = [wave, controlWave].map(bytes => readWavePcm(bytes).channels);
-		error = 0;
-		for (let channel = 0; channel < 2; channel++) for (let frame = 0; frame < 4800; frame++) error = Math.max(error, Math.abs(samples[0][channel][frame] - samples[1][channel][frame]));
-		expect(error).toBeLessThan(1e-7);
-		expect(Math.max(...samples[0][0])).toBeGreaterThan(.1);
-	} finally { await referencePage.close(); }
+	// Import the independent WAV control into a new project with the same device clock.
+	await chooseFileAction(page, editor, 'New');
+	await expect(editor).not.toHaveAttribute('data-project-id', project.id);
+	await expect(editor).toHaveAttribute('data-clip-count', '0');
+	const control = encodeWav(native.map(channel => Float32Array.from(channel.slice(0, 4800))), { sampleRate: 32_000, bitDepth: 32, float: true });
+	await importFiles(editor, [{ name: 'Native PCM.wav', mimeType: 'audio/wav', buffer: Buffer.from(control) }]);
+	await expect(editor).toHaveAttribute('data-clip-count', '1');
+	const controlWave = await exportFloatWave(page, editor);
+	expect(await inspectWavBlobPcm(new Blob([controlWave]))).toMatchObject({ sampleRate: 32_000, frameCount: 4800, channelCount: 2 });
+	const samples = [wave, controlWave].map(bytes => readWavePcm(bytes).channels);
+	error = 0;
+	for (let channel = 0; channel < 2; channel++) for (let frame = 0; frame < 4800; frame++) error = Math.max(error, Math.abs(samples[0][channel][frame] - samples[1][channel][frame]));
+	expect(error).toBeLessThan(1e-7);
+	expect(Math.max(...samples[0][0])).toBeGreaterThan(.1);
 });

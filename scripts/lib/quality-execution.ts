@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import { PRODUCT_IDS } from '../../src/common/product-identities.js';
+import { NODE_TEST_SHARD_IDS } from './node-test-shards.mjs';
+import type { ModuleTestPlan } from './module-test-plan.ts';
+
+function partitions(count: number, maximum: number, full: boolean): number[] {
+	const length = full ? maximum : Math.min(maximum, Math.ceil(count / 100));
+	return Array.from({ length }, (_, index) => index + 1);
+}
+
+/** Shared by the matrix producer, test runners and final required-check verifier. */
+export function qualityExecution(plan: ModuleTestPlan) {
+	const full = plan.mode === 'full';
+	const work = full || plan.modules.length > 0 || plan.nodeTests.length > 0 || plan.browserTests.length > 0;
+	if (plan.productGate && (!plan.modules.length || plan.modules.some(id => !PRODUCT_IDS.includes(id)))) {
+		throw new Error('Invalid Quality product coverage target.');
+	}
+	if (plan.products.some(id => !PRODUCT_IDS.includes(id))) throw new Error('Unknown Quality product.');
+	if (plan.modules.length && !plan.nodeTests.length && !plan.browserTests.length) throw new Error('Quality selected an owner with no tests.');
+	const native = work && (full || !plan.productGate);
+	const includes = (...ids: string[]): boolean => native || ids.some(id => plan.modules.includes(id));
+	const gpu = includes('framescaper', 'lightscaper');
+	const dualOrigin = includes('soundscaper', 'framescaper');
+	const links = includes('framescaper', 'motionscaper');
+	const sites = new Set(full ? PRODUCT_IDS : plan.products);
+	if (gpu || dualOrigin || links) sites.add('framescaper');
+	if (gpu) sites.add('lightscaper');
+	if (dualOrigin) sites.add('soundscaper');
+	if (links) sites.add('motionscaper');
+	const node = NODE_TEST_SHARD_IDS.slice(0, full ? 5 : Math.min(5, Math.ceil(plan.nodeTests.length / 300)));
+	const browser = partitions(Math.max(plan.browserTests.length, Number(dualOrigin || links)), 3, full);
+	const firefox = partitions(plan.browserTests.length, 4, full);
+	const profiles = [...node.map(id => `${id}.json`), ...browser.map(id => `browser-chromium-${id}.json`),
+		...gpu ? ['browser-chromium-lightscaper-gpu.json'] : []];
+	return { node, browser, firefox, gpu, native, links, dualOrigin, sites: PRODUCT_IDS.filter(id => sites.has(id)), profiles };
+}

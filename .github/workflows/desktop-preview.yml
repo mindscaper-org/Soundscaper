@@ -13,6 +13,9 @@ on:
       - 'Framescaper-alpha.*'
       - 'Framescaper-beta.*'
       - 'Framescaper-rc.*'
+      - 'motionscaper-v*-alpha.*'
+      - 'motionscaper-v*-beta.*'
+      - 'motionscaper-v*-rc.*'
   workflow_dispatch:
     inputs:
       appx:
@@ -30,6 +33,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  lightscaper-internal-desktop:
+    if: github.ref_type != 'tag'
+    needs: quality
+    uses: ./.github/workflows/lightscaper-desktop-native-internal.yml
+
   # Match Quality's four independent static lanes. Each lane walks its own
   # complete check set; the aggregate retains the downstream quality contract.
   quality:
@@ -220,10 +228,10 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      # Balance module and integration suites across four stable artifact slots.
+      # Balance module and integration suites across five stable artifact slots.
       # The build publishes the test fixture. The other static jobs can overlap.
       matrix:
-        shard: [common-1, common-2, framescaper, soundscaper]
+        shard: [common-1, common-2, framescaper, soundscaper, lightscaper, motionscaper]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -252,6 +260,10 @@ jobs:
       - name: Install virtual display for the native-helper Electron proof
         timeout-minutes: 10
         run: bash scripts/ci-apt-install.sh xvfb
+
+      - name: Install Lightscaper native association test prerequisites
+        timeout-minutes: 10
+        run: bash scripts/ci-apt-install.sh libglib2.0-dev pkg-config shared-mime-info
 
       - name: Allow unprivileged user namespaces for the native isolation launcher
         # ubuntu-24.04 images restrict unprivileged user namespaces through
@@ -303,6 +315,10 @@ jobs:
         if: steps.test-prerequisites.outputs.boost == 'true'
         run: node scripts/ci-provision-framescaper-boost.mjs
 
+      # Semantic suites can place Lightscaper consumers in any execution slot.
+      - name: Provision pinned Lightscaper RAW fixtures
+        run: node scripts/provision-lightscaper-raw-fixtures.mjs
+
       - name: Restore Electron binary for the desktop protocol test
         if: steps.test-prerequisites.outputs.electron == 'true'
         env:
@@ -332,6 +348,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=8192
 
   prepare-assistance-runtime-handoff:
+    if: ${{ !startsWith(github.ref, 'refs/tags/motionscaper-v') }}
     name: Build AI runtimes / ${{ matrix.target.platform }} / ${{ matrix.target.arch }}
     # Each target starts alongside quality; Windows ARM engines use separate runners.
     strategy:
@@ -363,6 +380,7 @@ jobs:
       target: ${{ toJSON(matrix.target) }}
 
   publish-assistance-runtime-handoff:
+    if: ${{ !startsWith(github.ref, 'refs/tags/motionscaper-v') }}
     name: Publish AI runtimes / ${{ matrix.target.platform }} / ${{ matrix.target.arch }}
     needs: [quality, tests, prepare-assistance-runtime-handoff]
     runs-on: ubuntu-24.04
@@ -425,6 +443,7 @@ jobs:
           R2_MODELS_ENDPOINT: ${{ vars.R2_MODELS_ENDPOINT || secrets.R2_MODELS_ENDPOINT }}
 
   professional-native-source:
+    if: ${{ !startsWith(github.ref, 'refs/tags/motionscaper-v') }}
     name: Verify professional-native sources
     permissions:
       contents: read
@@ -835,7 +854,7 @@ jobs:
     # A product tag assembles the audited installers and runtime manifest from
     # each of that product's five package targets, plus its Flatpaks.
     # Both channels verify the packages before assembling the release inventory.
-    needs: [quality, package, package-linux, flatpak, milestone-5-native-audit-source]
+    needs: [quality, package, package-linux, flatpak]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -875,79 +894,25 @@ jobs:
           pattern: nightly-${{ needs.quality.outputs.release-product-pattern }}-*
           path: ${{ runner.temp }}/milestone-5-packages
 
-      - name: Download target audit receipts for nightly verification
-        if: github.ref_type != 'tag'
+      - name: Download target audit receipts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           # Only product-platform-arch receipts belong in the verification directory.
-          pattern: desktop-package-audit-*-*-*
+          pattern: desktop-package-audit-${{ needs.quality.outputs.release-product-pattern }}-*-*
           path: ${{ runner.temp }}/milestone-5-package-audits
           merge-multiple: true
 
-      - name: Verify nightly installers against their target audit hashes
-        if: github.ref_type != 'tag'
+      - name: Verify installers against their target audit hashes
         run: >-
           node scripts/audit-milestone-5-packages.mjs
           --input-directory "${{ runner.temp }}/milestone-5-package-audits"
           --package-directory "${{ runner.temp }}/milestone-5-packages"
           --output "${{ runner.temp }}/milestone-5-package-audit-summary.json"
-          --require-pass
-        env:
-          SOUNDSCAPER_SOURCE_REVISION: ${{ github.sha }}
-
-      - name: Stage the shared sources for the Framescaper tag audit
-        if: github.ref_type == 'tag' && contains(fromJSON(needs.quality.outputs.release-products), 'framescaper')
-        shell: bash
-        run: >-
-          cp -al "$RUNNER_TEMP/soundscaper-professional-native-source-cache"
-          "$RUNNER_TEMP/soundscaper-milestone-5-audit-source-cache"
-
-      - name: Download the additional Framescaper source archives for tag audits
-        if: github.ref_type == 'tag' && contains(fromJSON(needs.quality.outputs.release-products), 'framescaper')
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: desktop-framescaper-audit-source-archives
-          path: ${{ runner.temp }}/soundscaper-milestone-5-audit-source-cache
-
-      - name: Restore and authenticate transferred native sources
-        if: github.ref_type == 'tag' && contains(fromJSON(needs.quality.outputs.release-products), 'framescaper')
-        shell: bash
-        run: >-
-          node scripts/provision-milestone-5-native-sources.mjs --restore-archives --framescaper-audit-extra
-          --root "$RUNNER_TEMP/soundscaper-milestone-5-audit-source-cache"
-
-      - name: Download all source-bound professional-native build results for tag audits
-        if: github.ref_type == 'tag'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          pattern: soundscaper-professional-native-build-result-*
-          path: ${{ runner.temp }}/soundscaper-professional-native-build-results
-
-      - name: Stage the exact authenticated professional-native build overlay
-        if: github.ref_type == 'tag'
-        shell: bash
-        run: >-
-          node scripts/stage-soundscaper-professional-native-build-result.mjs
-          --result-directory="$RUNNER_TEMP/soundscaper-professional-native-build-results"
-          --root="$GITHUB_WORKSPACE"
-
-      - name: Install cross-format package inspectors
-        if: github.ref_type == 'tag'
-        timeout-minutes: 10
-        run: bash scripts/ci-apt-install.sh p7zip-full squashfs-tools msitools
-
-      - name: Re-audit tagged packages and summarize the results
-        if: github.ref_type == 'tag'
-        run: >-
-          node scripts/audit-milestone-5-packages.mjs
-          --package-directory "${{ runner.temp }}/milestone-5-packages"
-          --output "${{ runner.temp }}/milestone-5-package-audit-summary.json"
           ${{ needs.quality.outputs.package-audit-arguments }}
+          ${{ github.ref_type == 'tag' && '--require-release-audit' || '' }}
           --require-pass
         env:
           SOUNDSCAPER_SOURCE_REVISION: ${{ github.sha }}
-          SOUNDSCAPER_M5_NATIVE_SOURCE_ROOT: ${{ contains(fromJSON(needs.quality.outputs.release-products), 'framescaper') && format('{0}/soundscaper-milestone-5-audit-source-cache', runner.temp) || format('{0}/soundscaper-professional-native-source-cache', runner.temp) }}
-          SOUNDSCAPER_M5_NATIVE_BUILD_RESULT_ROOT: ${{ runner.temp }}/soundscaper-professional-native-build-results
 
       - name: Upload the desktop package audit summary
         if: always()
@@ -1102,6 +1067,7 @@ jobs:
           retention-days: 14
 
   soundscaper-project-library-lease-matrix:
+    if: ${{ !startsWith(github.ref, 'refs/tags/motionscaper-v') }}
     name: Soundscaper v1 + Framescaper v1 packaged lease matrix / ${{ matrix.target.platform }} / ${{ matrix.target.arch }}
     needs: [quality, tests, prepare-assistance-runtime-handoff]
     runs-on: ${{ matrix.target.runner }}
@@ -1231,3 +1197,10 @@ jobs:
           path: ${{ runner.temp }}/soundscaper-v1-framescaper-v1-lease-matrix-${{ matrix.target.platform }}-${{ matrix.target.arch }}.json
           if-no-files-found: error
           retention-days: 14
+
+  motionscaper-preview:
+    name: Prepare Motion candidate packages and corresponding source
+    if: startsWith(github.ref, 'refs/tags/motionscaper-v')
+    needs: [quality, tests]
+    uses: ./.github/workflows/motionscaper-desktop-preview.yml
+    secrets: inherit

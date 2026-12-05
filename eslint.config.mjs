@@ -93,6 +93,7 @@ export default tseslint.config(
 				project: [
 					'./tsconfig.json',
 					'./config/typescript/tsconfig.tests.json',
+					'./tsconfig.browser-tests.json',
 					'./config/typescript/tsconfig.tooling.json',
 					'./handbook/tsconfig.json',
 					'./handbook/tsconfig.tooling.json',

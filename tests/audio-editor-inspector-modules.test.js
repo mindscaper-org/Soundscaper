@@ -17,7 +17,8 @@ test('Inspector features have direct lazy entry points', async () => {
 	const app = await readFile(new URL('../src/common/editor/ui/AudioEditorApp.jsx', import.meta.url), 'utf8');
 	const panelOwner = await readFile(new URL('../src/common/editor/ui/workspace/WorkspacePanelContent.jsx', import.meta.url), 'utf8');
 	const overlayOwner = await readFile(new URL('../src/common/editor/ui/workspace/AudioEditorWorkspaceOverlays.jsx', import.meta.url), 'utf8');
-	const lazyOwners = `${app}\n${panelOwner}\n${overlayOwner}`;
+	const exportOwner = await readFile(new URL('../src/common/editor/ui/workspace/WorkspaceExportOverlay.jsx', import.meta.url), 'utf8');
+	const lazyOwners = `${app}\n${panelOwner}\n${overlayOwner}\n${exportOwner}`;
 	assert.doesNotMatch(lazyOwners, /loadAudioEditorInspector|import\('\.\.\/AudioEditorInspector\.jsx'\)/);
 
 	for (const moduleName of FEATURE_MODULES) {

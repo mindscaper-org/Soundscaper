@@ -341,18 +341,37 @@ test('keeps comparison sources collapsed and reveals cell details on hover, focu
 	await page.goto(`${BASE}start/how-soundscaper-compares/`);
 	const sources = page.getByText('Where these claims come from', { exact: true });
 	const releaseNotes = page.getByRole('link', { name: 'release notes', exact: true });
+	const formatSource = page.getByRole('link', { name: 'Audacity’s FFmpeg guide', exact: true });
 	await expect(releaseNotes).toBeHidden();
+	await expect(formatSource).toBeHidden();
 	await sources.click();
 	await expect(releaseNotes).toBeVisible();
+	await expect(formatSource).toBeVisible();
 	await sources.click();
 	await expect(releaseNotes).toBeHidden();
+	await expect(formatSource).toBeHidden();
 
-	const note = page.getByRole('table').getByRole('button').first();
-	const detail = page.getByRole('tooltip', { includeHidden: true }).first();
+	const windows = page.getByRole('region', { name: 'Platform and terms', exact: true })
+		.getByRole('row', { name: /^Runs on Windows /u });
+	const cell = windows.getByRole('cell').nth(1);
+	const note = cell.getByRole('button');
+	const detail = cell.getByRole('tooltip', { includeHidden: true });
 	const explanation = await detail.textContent();
 	await expect(detail).toBeHidden();
-	await note.hover();
+	await cell.hover({ position: { x: 4, y: 4 } });
 	await expect(detail).toBeVisible();
+	const corner = await cell.evaluate((element) => {
+		const style = getComputedStyle(element, '::before');
+		return { content: style.content, colour: style.borderTopColor, opacity: Number(style.opacity) };
+	});
+	const plainCorner = await windows.getByRole('cell').first().evaluate((element) => getComputedStyle(element, '::before').content);
+	const verdictColour = await cell.getByRole('img', { name: 'Supported', exact: true })
+		.evaluate((element) => getComputedStyle(element).color);
+	expect(corner.content).toBe('""');
+	expect(corner.colour).toBe(verdictColour);
+	expect(corner.opacity).toBeGreaterThan(0);
+	expect(corner.opacity).toBeLessThan(1);
+	expect(plainCorner).toBe('none');
 	await detail.hover();
 	await expect(detail).toBeVisible();
 	await page.keyboard.press('Escape');

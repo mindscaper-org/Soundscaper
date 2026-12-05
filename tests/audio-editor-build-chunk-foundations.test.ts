@@ -1,13 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { transformSync } from 'esbuild';
 
 import { chunkGroupForModulePath, chunkGroups, workerChunkGroups } from '../scripts/lib/build-chunk-groups.mjs';
+import { dynamicRelativeImports, staticRelativeDependencies } from './helpers/eager-chunk-group-crossings.ts';
 
-test('session snapshot model and archive inventory stay with eager owners', () => {
+test('session snapshot model and archive inventory keep their semantic owners', () => {
 	for (const [path, owner] of [
-		['src/common/editor/session-snapshots.ts', 'editor-domain'],
+		['src/common/editor/session-snapshots.ts', 'editor-media-storage-contracts'],
 		['src/common/editor/session-snapshot-media.ts', 'editor-domain'],
 		['src/common/editor/project-source-reference-remap.ts', 'editor-domain'],
 		['src/common/editor/assistance/session-snapshot-asset-inventory.ts', 'editor-domain'],
@@ -49,6 +52,58 @@ test('optional editor ownership is independent of path separator', () => {
 	}
 });
 
+test('container decode and metadata preparation retain their exact deferred owners', () => {
+	for (const [leaf, owner] of [
+		['video-webm-decoder-source.ts', 'editor-optional-execution'],
+		['browser-container-opus-decoder.ts', 'editor-optional-execution'],
+		['opaque-iso-audio-import-identity.ts', 'editor-import-admission'],
+		['ogg-flac-metadata-read-view.ts', 'editor-embedded-metadata'],
+		['iso-audio-presentation-edit.ts', 'editor-import-codec-inspection'],
+		['aiff-imported-metadata.ts', 'editor-embedded-metadata'],
+	] as const) {
+		const path = `src/common/editor/${leaf}`;
+		for (const separator of ['/', '\\']) {
+			assert.equal(chunkGroupForModulePath(path.replaceAll('/', separator)), owner, path);
+			for (const foreign of [path + '.foreign', path.replace(/\.ts$/u, '-future.ts'), path.replace('editor/', 'editor/internal/')]) {
+				assert.notEqual(chunkGroupForModulePath(foreign.replaceAll('/', separator)), owner, foreign);
+			}
+		}
+	}
+});
+
+test('action runtime registries belong to controller state without acquiring views or runtime dependencies', () => {
+	for (const leaf of ['framescaper-candidate-authoring-actions', 'framescaper-native-project-actions']) {
+		const path = `src/common/editor/ui/${leaf}.ts`;
+		for (const separator of ['/', '\\']) {
+			assert.equal(chunkGroupForModulePath(path.replaceAll('/', separator)), 'editor-controller-core', path);
+			for (const foreign of [path + '.foreign', `${path}x`, path.replace(/\.ts$/u, '-future.ts'), path.replace('ui/', 'ui/internal/')]) {
+				assert.notEqual(chunkGroupForModulePath(foreign.replaceAll('/', separator)), 'editor-controller-core', foreign);
+			}
+		}
+		const source = transformSync(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'), { loader: 'ts', format: 'esm' }).code;
+		assert.deepEqual(staticRelativeDependencies(source), [], path);
+		assert.deepEqual(dynamicRelativeImports(source), [], path);
+		assert.doesNotMatch(source, /^import\s|\bimport\s*\(|^export\s+[^;]*\bfrom\s*['"]/mu, path);
+	}
+});
+
+test('the maintained timeline subtree retains its owner and deferred tools', () => {
+	for (const [leaf, owner] of [
+		['AudioEditorTimeline.jsx', 'editor-timeline'],
+		['timeline/AudioEditorTimeline.tsx', 'editor-timeline'],
+		['timeline/video-filmstrip-cell-model.ts', 'editor-timeline'],
+		['timeline/waveform-canvas-renderer.js', 'editor-timeline'],
+		['timeline/useTimelineViewportModel.js', 'editor-timeline'],
+		['timeline/frequency-waveform-renderer.ts', 'editor-frequency-waveform'],
+		['timeline/split-tool-shortcut.ts', 'editor-optional-split-tool'],
+	] as const) {
+		const path = `src/common/editor/ui/${leaf}`;
+		for (const variant of [path, path.replaceAll('/', '\\')]) {
+			assert.equal(chunkGroupForModulePath(variant), owner, variant);
+		}
+	}
+});
+
 test('regular effect contracts and copy stay shared instead of following a product bootstrap', () => {
 	for (const [path, owner] of [
 		['src/common/editor/first-party-effects/standard/definition.ts', 'editor-effect-contracts'],
@@ -87,6 +142,9 @@ test('workers give effect definitions and the complete canonical copy registry a
 	assert.ok(group);
 	assert.ok(group.test instanceof RegExp);
 	for (const path of [
+		'src/common/editor/audacity-effects/audacity-filter-release.ts',
+		'src/common/editor/first-party-effects/parametric-eq/coefficients.ts',
+		'src/common/editor/staffpad/parameters.js',
 		'src/common/editor/first-party-effects/standard/definition.ts',
 		'src/common/editor/first-party-effects/standard/filters-definition.ts',
 		'src/common/editor/first-party-effects/standard/filters-coefficients.ts',
@@ -159,6 +217,7 @@ test('small product-ready foundations have non-recursive semantic owners', () =>
 		['src/framescaper/editor-project-feature-requirements-assistance.ts', 'framescaper-project-foundations'],
 		['src/framescaper/editor-project-storage-profile.ts', 'framescaper-project-foundations'],
 		['src/framescaper/editor-project-runtime-profile.ts', 'framescaper-project-foundations'],
+		['src/framescaper/editor-project-runtime-selection.ts', 'framescaper-shared-runtime'],
 		['src/framescaper/editor-project-companion-audio-scope.ts', 'framescaper-project-foundations'],
 		['src/framescaper/editor-project-professional-media-source-command.ts', 'framescaper-project-foundations'],
 		['src/framescaper/editor-project-finishing-finishing-command.ts', 'framescaper-project-foundations'],
@@ -171,7 +230,6 @@ test('small product-ready foundations have non-recursive semantic owners', () =>
 		assert.equal(chunkGroupForModulePath(path), owner, path);
 	}
 	for (const path of [
-		'src/framescaper/editor-project-runtime-selection.ts',
 		'src/framescaper/editor-selected-finishing-authoring-controller.ts',
 	]) {
 		assert.equal(chunkGroupForModulePath(path), null, `${path} must stay with its composition consumer`);
@@ -182,6 +240,7 @@ test('small product-ready foundations have non-recursive semantic owners', () =>
 	);
 	for (const name of [
 		'project-interchange-foundations',
+		'framescaper-shared-runtime',
 		'editor-codec-foundations',
 		'editor-effect-contracts',
 		'soundscaper-project-foundations',

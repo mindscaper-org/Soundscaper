@@ -18,6 +18,7 @@ Every suffix below holds the same archive: one ZIP with the same manifest and th
 | --- | --- | --- | --- |
 | `.sscape` | Soundscaper | Every product | — |
 | `.fscape` | Framescaper | Every product | — |
+| `.mscape` | No shipping product | Every product | Accepted so that no later product can claim it by accident. |
 | `.liscape` | No shipping product | Every product | Accepted so that no later product can claim it by accident. |
 | `.scape` | Nothing | Every product | Written by releases from before each product had its own suffix. Nothing writes it now. |
 

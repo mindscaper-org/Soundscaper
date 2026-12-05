@@ -167,7 +167,10 @@ export function createWorkspaceApplicationMenus({
 					? openAssistanceSearch : undefined,
 				framescaperCandidateAuthoring: framescaperRuntime.framescaperCandidateAuthoring,
 				openFramescaperFinishing: framescaperRuntime.openFramescaperFinishing,
+				openFramescaperImageDevelop: framescaperRuntime.openFramescaperImageDevelop,
+				openFramescaperImageHdrMerge: framescaperRuntime.openFramescaperImageHdrMerge,
 				framescaperNativeServices: framescaperRuntime.framescaperNativeServices,
+				framescaperSuccessor: framescaperRuntime.framescaperSuccessor,
 				soundscaperWorkflow,
 				soundscaperNativeServices,
 				araClipEditing: fileService.isDesktop === true && controller?.araClipEditing ? {
