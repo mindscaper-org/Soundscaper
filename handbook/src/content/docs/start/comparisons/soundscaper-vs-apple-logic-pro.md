@@ -387,7 +387,7 @@ Hover for the direction, codec limits, and any extra software required.
 | MP3 | + | + |
 | Opus | + | / |
 | Ogg Vorbis | + | / |
-| Musepack (MPC) | / | / |
+| Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | / |
 | AAC (M4A) | + | + |
 | AAC-LC (ADTS) | + | ? — :: ADTS. Apple lists AAC imports and describes ADTS in its system documentation. The Logic manual leaves ADTS framing unspecified. |
 | HE-AAC v1 (M4A) | + | ? — :: HE-AAC. The Logic guide lists AAC for import and M4A bounce. It leaves the supported AAC profiles unspecified. |

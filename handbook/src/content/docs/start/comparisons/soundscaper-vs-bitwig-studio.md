@@ -387,7 +387,7 @@ Hover for the direction, codec limits, and any extra software required.
 | MP3 | + | + |
 | Opus | + | ~ — Export :: Bitwig documents Opus output. Its import list omits Opus. |
 | Ogg Vorbis | + | + |
-| Musepack (MPC) | / | / |
+| Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | / |
 | AAC (M4A) | + | ~ — Import |
 | AAC-LC (ADTS) | + | ? — :: ADTS. Bitwig documents AAC import. Raw ADTS is unspecified. |
 | HE-AAC v1 (M4A) | + | ? — :: HE-AAC. Bitwig documents AAC import. The HE-AAC profile is unspecified. |

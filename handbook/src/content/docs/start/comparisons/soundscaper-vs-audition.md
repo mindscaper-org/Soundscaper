@@ -387,7 +387,7 @@ Hover for the direction, codec limits, and any extra software required.
 | MP3 | + | + |
 | Opus | + | / |
 | Ogg Vorbis | + | + |
-| Musepack (MPC) | / | ? — :: MPC. Adobe lists MPC. Its older format guide associates the extension with libsndfile, which reads Akai MPC sampler audio. |
+| Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | ? — :: MPC. Adobe lists MPC. Its older format guide associates the extension with libsndfile, which reads Akai MPC sampler audio. |
 | AAC (M4A) | + | ~ — Import :: Standalone export requires a separate Adobe Media Encoder handoff. |
 | AAC-LC (ADTS) | + | ~ — Import |
 | HE-AAC v1 (M4A) | + | ~ — Import |

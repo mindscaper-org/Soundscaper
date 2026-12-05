@@ -387,7 +387,7 @@ Hover for the direction, codec limits, and any extra software required.
 | MP3 | + | ~ — Import |
 | Opus | + | ~ — Import |
 | Ogg Vorbis | + | ~ — Import |
-| Musepack (MPC) | / | / |
+| Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | / |
 | AAC (M4A) | + | ~ — Import |
 | AAC-LC (ADTS) | + | ~ — Import |
 | HE-AAC v1 (M4A) | + | ~ — Import :: Import · AAC-LC. The decoder recovers the AAC-LC core. |

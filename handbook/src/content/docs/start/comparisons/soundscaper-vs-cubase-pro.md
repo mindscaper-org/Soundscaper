@@ -387,7 +387,7 @@ Hover for the direction, codec limits, and any extra software required.
 | MP3 | + | + |
 | Opus | + | + — :: SpectraLayers Go. The included standalone edition imports and exports Opus. |
 | Ogg Vorbis | + | + |
-| Musepack (MPC) | / | / |
+| Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | / |
 | AAC (M4A) | + | ~ — Import :: Cubase reads M4A. The bundled extension documents AAC output without specifying the container. |
 | AAC-LC (ADTS) | + | ? — :: ADTS. SpectraLayers Go lists AAC. ADTS framing and AAC profiles are unspecified. |
 | HE-AAC v1 (M4A) | + | ~ — Import |

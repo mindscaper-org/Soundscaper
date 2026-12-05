@@ -387,7 +387,7 @@ Hover for the direction, codec limits, and any extra software required.
 | MP3 | + | + |
 | Opus | + | / |
 | Ogg Vorbis | + | / |
-| Musepack (MPC) | / | / |
+| Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | / |
 | AAC (M4A) | + | + — :: Mac. M4A export is documented on macOS; AAC in a MOV file is a separate video-bounce option. |
 | AAC-LC (ADTS) | + | ~ — Import |
 | HE-AAC v1 (M4A) | + | ? — :: HE-AAC. Avid lists M4A AAC. The profiles for import and bounce are unspecified. |
