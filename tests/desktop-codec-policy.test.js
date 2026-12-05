@@ -30,6 +30,7 @@ test('macOS development signing ignores bundled native files but not optional AI
 	const ignored = new RegExp(configuration.mac.signIgnore, 'u');
 	for (const path of [
 		'/tmp/Soundscaper.app/Contents/Resources/runtime/fdk-aac/fdk-aac-tool',
+		'/tmp/Soundscaper.app/Contents/Resources/runtime/sndfile/sndfile-tool',
 		'/tmp/Soundscaper.app/Contents/Resources/licenses/professional-native/surge-xt-020-VST3_License_Agreement.pdf',
 		'/tmp/Soundscaper.app/Contents/Resources/runtime/native/soundscaper-os-audio-codec/mac-arm64/soundscaper_os_audio_codec.node',
 		`${professionalRoot}/mac-arm64/${professional.addon.payloadName}`,
@@ -59,9 +60,9 @@ test('macOS development signing ignores bundled native files but not optional AI
 	]) assert.equal(ignored.test(path), false, path);
 });
 
-test('Windows packaging preserves the authenticated AAC helper bytes', () => {
+test('Windows packaging preserves the authenticated AAC and libsndfile helper bytes', () => {
 	const configuration = require('../config/electron/electron-builder.config.cjs');
-	assert.deepEqual(configuration.win.signExts, ['!fdk-aac-tool.exe']);
+	assert.deepEqual(configuration.win.signExts, ['!fdk-aac-tool.exe', '!sndfile-tool.exe']);
 });
 
 test('desktop codec policy is immutable and fixes provider priority without bundled FFmpeg', () => {
