@@ -142,6 +142,79 @@ test('kind-aware port rejects inexact AIFF MIME/name pairs and cleans their loca
 	}
 });
 
+test('malformed linked reads release their owned descriptor and report unconfirmed cleanup', async () => {
+	for (const acknowledge of [true, false]) {
+		const calls: Array<readonly [string, unknown?]> = [];
+		const bridge = {
+			...bridgeFixture(calls),
+			async loadLinkedAudioOriginal() {
+				return { locatorRevision: REVISION, descriptor: { ...descriptor('audio'), name: '../escaped.wav' } };
+			},
+			async releaseRead(id: unknown) {
+				calls.push(['releaseRead', id]);
+				return acknowledge ? true : 'invalid acknowledgement';
+			},
+		};
+		const service = createAudioEditorFileService({ bridge, fetch: async () => assert.fail('Invalid descriptors must not open.') });
+		assert.ok(service.linkedOriginalPort);
+		await assert.rejects(service.linkedOriginalPort.load('audio', LOCATOR_ID, { expectedRevision: REVISION }), error => {
+			if (acknowledge) return error instanceof TypeError && /name/u.test(error.message);
+			assert.ok(error instanceof AggregateError);
+			assert.match(String(error.errors[0]), /name/u);
+			assert.match(String(error.errors[1]), /invalid result/u);
+			return true;
+		});
+		assert.deepEqual(calls, [['releaseRead', descriptor('audio').id]]);
+	}
+});
+
+test('a linked audio choice surfaces the validation and cleanup failures together', async () => {
+	const calls: Array<readonly [string, unknown?]> = [];
+	const bridge = {
+		...bridgeFixture(calls),
+		async chooseLinkedAudioOriginal() { return { ...audioLocator(), name: '../escaped.wav' }; },
+		async releaseLinkedOriginal(reference: unknown) { calls.push(['releaseLinkedOriginal', reference]); return false; },
+	};
+	const service = createAudioEditorFileService({ bridge, fetch: async () => assert.fail('An invalid choice must not open.') });
+	await assert.rejects(service.chooseLinkedAudioOriginal(), error => {
+		assert.ok(error instanceof AggregateError);
+		assert.strictEqual(error.cause, error.errors[0]);
+		assert.match(String(error.errors[0]), /name/u);
+		assert.match(String(error.errors[1]), /not acknowledged/u);
+		return true;
+	});
+	assert.deepEqual(calls, [['releaseLinkedOriginal', { kind: 'audio', locatorId: LOCATOR_ID, locatorRevision: REVISION }]]);
+});
+
+test('video range access preserves the delegated revision and bounded read ownership', async () => {
+	const calls: Array<readonly [string, unknown?]> = [];
+	const access = createDesktopLinkedOriginalAccess({
+		bridge: bridgeFixture(calls),
+		fetch: async () => assert.fail('The selected video lease owns its native reads.'),
+		videoPort: {
+			async load() { return null; },
+			async leasePlayback(locatorId, { expectedRevision }) {
+				if (locatorId !== LOCATOR_ID) return null;
+				assert.equal(expectedRevision, REVISION);
+				return {
+					locatorRevision: REVISION, byteLength: 4, mimeType: 'video/mp4',
+					async readRange(request) { calls.push(['videoRange', request]); return Uint8Array.of(7, 8); },
+					async release() { calls.push(['videoRelease']); },
+				};
+			},
+		},
+		async openReadDescriptor() { return new Blob(); },
+	});
+	const lease = await access.port?.leaseRange?.('video', LOCATOR_ID, { expectedRevision: REVISION });
+	assert.ok(lease?.boundedReads);
+	assert.equal(lease.locatorRevision, REVISION);
+	assert.equal(lease.byteLength, 4);
+	assert.deepEqual(await lease.readRange({ offset: 1, length: 2 }), Uint8Array.of(7, 8));
+	await lease.release();
+	assert.equal(await access.port?.leaseRange?.('video', 'c'.repeat(64), { expectedRevision: REVISION }), null);
+	assert.deepEqual(calls, [['videoRange', { offset: 1, length: 2 }], ['videoRelease']]);
+});
+
 test('kind-aware port releases delegated video range ownership when cancellation wins the handoff', async () => {
 	const controller = new AbortController();
 	const reason = new Error('cancel delegated video range handoff');
