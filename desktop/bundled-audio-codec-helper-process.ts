@@ -4,7 +4,8 @@
 
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, isAbsolute, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import type {
@@ -82,6 +83,9 @@ type HelperJobResult = HelperCanaryResult | HelperPreflightResult | HelperExecut
 const SHA256 = /^[a-f0-9]{64}$/u;
 const MAXIMUM_INPUT_BYTES = 32 * 1024 * 1024;
 const MAXIMUM_OUTPUT_BYTES = 128 * 1024 * 1024;
+const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+const APP_ARCHIVE = resourcesPath ? join(resourcesPath, 'app.asar') : null;
+const archiveStat = APP_ARCHIVE ? (createRequire(import.meta.url)('original-fs') as typeof import('node:fs')).promises.lstat : lstat;
 const PATH_BYTES = 4_096;
 const DETAIL_BYTES = 2_048;
 const FAILURE_REASONS = new Set<string>([
@@ -402,14 +406,18 @@ async function inspectAuthenticatedFile(options: Readonly<{
 	label: string;
 	operations: ReturnType<typeof fileOperations>;
 }>): Promise<Uint8Array> {
-	const before = await options.operations.lstat(options.path);
-	if (!before.isFile() || before.isSymbolicLink() || before.size !== options.expectedBytes
+	const entry = await options.operations.lstat(options.path);
+	if (!entry.isFile() || entry.isSymbolicLink() || entry.size !== options.expectedBytes
 		|| await options.operations.realpath(options.path) !== options.path) {
 		throw new Error(`The bundled audio codec ${options.label} identity is invalid.`);
 	}
+	// Electron synthesizes a new inode on every ASAR entry stat. Check the backing archive.
+	const identityPath = APP_ARCHIVE && options.path.startsWith(`${APP_ARCHIVE}${sep}`) ? APP_ARCHIVE : options.path;
+	const inspectIdentity = identityPath === options.path ? options.operations.lstat : archiveStat;
+	const before = identityPath === options.path ? entry : await inspectIdentity(identityPath);
 	const bytes = await options.operations.readFile(options.path);
-	const after = await options.operations.lstat(options.path);
-	if (!sameFile(before, after) || bytes.byteLength !== options.expectedBytes
+	const after = await inspectIdentity(identityPath);
+	if (!before.isFile() || !after.isFile() || !sameFile(before, after) || bytes.byteLength !== options.expectedBytes
 		|| digest(bytes) !== options.expectedSha256) {
 		throw new Error(`The bundled audio codec ${options.label} digest is invalid.`);
 	}

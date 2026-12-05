@@ -4,6 +4,7 @@
 
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 
 import { BUNDLED_AUDIO_CODEC_FILES, BUNDLED_AUDIO_CODEC_IDS as CODECS, COMMON_CODEC_CONTROL_DEPENDENCIES } from './bundled-audio-codec-inventory.js';
@@ -15,6 +16,8 @@ const TARGETS = new Set(['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'wi
 const SHA256 = /^[a-f0-9]{64}$/u;
 const MAXIMUM_FILE_BYTES = 2 * 1024 * 1024;
 const MAXIMUM_MANIFEST_BYTES = 32 * 1024;
+const APP_ARCHIVE = typeof process.resourcesPath === 'string' ? join(process.resourcesPath, 'app.asar') : null;
+const archiveStat = APP_ARCHIVE ? createRequire(import.meta.url)('original-fs').promises.lstat : lstat;
 const MANIFEST_FIELDS = Object.freeze(['schemaVersion', 'id', 'files']);
 const FILE_FIELDS = Object.freeze(['role', 'codec', 'path', 'byteLength', 'sha256']);
 const CONFIGURATION_FIELDS = Object.freeze([
@@ -187,15 +190,20 @@ function inspectManifest(value) {
 
 async function authenticateFile(root, relativePath, descriptor, label) {
 	const path = confinedPath(root, relativePath);
-	const before = await lstat(path);
-	if (!before.isFile() || before.isSymbolicLink() || before.size < 1
-		|| before.size > MAXIMUM_FILE_BYTES || await realpath(path) !== path) {
+	const entry = await lstat(path);
+	if (!entry.isFile() || entry.isSymbolicLink() || entry.size < 1
+		|| entry.size > MAXIMUM_FILE_BYTES || await realpath(path) !== path) {
 		throw new Error(`The ${label} identity is invalid: ${relativePath}`);
 	}
+	// Electron synthesizes a new inode on every ASAR entry stat. Check the backing archive.
+	const identityPath = APP_ARCHIVE && path.startsWith(`${APP_ARCHIVE}${sep}`) ? APP_ARCHIVE : path;
+	const inspectIdentity = identityPath === path ? lstat : archiveStat;
+	const before = identityPath === path ? entry : await inspectIdentity(identityPath);
 	const bytes = await readFile(path);
-	const after = await lstat(path);
+	const after = await inspectIdentity(identityPath);
 	const identity = Object.freeze({ byteLength: bytes.byteLength, sha256: digest(bytes) });
-	if (!sameFile(before, after) || descriptor !== null && descriptor !== undefined
+	if (!before.isFile() || !after.isFile() || !sameFile(before, after) || identity.byteLength !== entry.size
+		|| descriptor !== null && descriptor !== undefined
 		&& (descriptor.byteLength !== identity.byteLength || descriptor.sha256 !== identity.sha256)) {
 		throw new Error(`The ${label} digest is invalid: ${relativePath}`);
 	}
