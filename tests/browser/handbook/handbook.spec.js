@@ -280,6 +280,35 @@ test('keeps wrapped comparison text inside cells without vertical table scrollin
 	expect(overflow).toEqual([]);
 });
 
+test('uses compact product headers and condensed table text with regular tooltips', async ({ page }) => {
+	await page.setViewportSize({ width: 1600, height: 1000 });
+	await page.goto(`${BASE}start/how-soundscaper-compares/`);
+	const section = page.getByRole('region', { name: 'Platform and terms', exact: true });
+	const headers = section.getByRole('columnheader');
+	const audacity = headers.filter({ hasText: /^Audacity/u });
+	const audition = headers.filter({ hasText: /^Audition/u });
+	await expect(audacity).toHaveAccessibleName(/^Audacity\s+\d/u);
+	await expect(audition).toHaveAccessibleName(/^Audition\s+\d/u);
+	await expect(audition.locator('img')).toHaveCount(0);
+	const logos = headers.locator('img');
+	await expect(audacity.locator('img')).toBeVisible();
+	await expect(headers.filter({ hasText: /^Cubase Pro/u }).locator('img')).toBeAttached();
+	await expect.poll(() => logos.evaluateAll(images => images.every(image =>
+		image.complete && image.naturalWidth > 0 && image.alt === '' && image.src.startsWith(location.origin)))).toBe(true);
+
+	const label = section.getByRole('rowheader', { name: 'Open-source licence', exact: true });
+	const font = await label.evaluate(element => getComputedStyle(element).fontFamily);
+	expect(font).toContain('Roboto Condensed Variable');
+	expect(await page.evaluate(async () => (await document.fonts.load('16px "Roboto Condensed Variable"')).length)).toBeGreaterThan(0);
+	expect(await audacity.evaluate(element => parseFloat(getComputedStyle(element).fontSize)))
+		.toBeLessThan(await label.evaluate(element => parseFloat(getComputedStyle(element).fontSize)));
+	expect((await audacity.boundingBox()).width).toBeLessThanOrEqual(100);
+
+	const detail = section.getByRole('tooltip', { includeHidden: true }).first();
+	const pageFont = await page.getByRole('heading', { level: 1 }).evaluate(element => getComputedStyle(element).fontFamily);
+	await expect(detail).toHaveCSS('font-family', pageFont);
+});
+
 test('comparison cell details open when JavaScript is unavailable', async ({ browser }) => {
 	const context = await browser.newContext({ javaScriptEnabled: false });
 	try {
@@ -296,7 +325,7 @@ test('comparison cell details open when JavaScript is unavailable', async ({ bro
 	}
 });
 
-test('scrolling a comparison column out of view closes its floating detail', async ({ page }) => {
+test('scrolling a comparison column behind the pinned row heading closes its floating detail', async ({ page }) => {
 	await page.setViewportSize({ width: 900, height: 844 });
 	await page.goto(`${BASE}start/how-soundscaper-compares/`);
 	const firstSection = page.getByRole('region', { name: 'Platform and terms', exact: true });
@@ -304,7 +333,12 @@ test('scrolling a comparison column out of view closes its floating detail', asy
 	const detail = firstSection.getByRole('tooltip', { includeHidden: true }).first();
 	await note.focus();
 	await expect(detail).toBeVisible();
-	await firstSection.evaluate((section) => { section.scrollLeft = section.scrollWidth; });
+	await note.evaluate((button) => {
+		const cell = button.closest('td');
+		const heading = cell.parentElement.querySelector('th[scope="row"]');
+		const section = cell.closest('[role="region"]');
+		section.scrollLeft += cell.getBoundingClientRect().right - heading.getBoundingClientRect().right + 1;
+	});
 	await expect(detail).toBeHidden();
 });
 

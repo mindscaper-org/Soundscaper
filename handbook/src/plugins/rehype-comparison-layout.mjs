@@ -1,9 +1,24 @@
 import { isPairwiseComparisonPath } from '../comparison/pages.ts';
 
+const productLogos = new Map([
+	['Soundscaper', '/favicon.svg'],
+	['Audacity', '/comparison-logos/audacity.svg'],
+	['Ardour', '/comparison-logos/ardour.svg'],
+	['REAPER', '/comparison-logos/reaper.png'],
+	['Hindenburg', '/comparison-logos/hindenburg.png'],
+	['SoundCraft', '/comparison-logos/soundcraft.svg'],
+	['FL Studio', '/comparison-logos/fl-studio.png'],
+	['Bitwig Studio', '/comparison-logos/bitwig-studio.png'],
+	['Apple Logic Pro', '/comparison-logos/logic-pro.png'],
+	['Cubase Pro', '/comparison-logos/cubase.svg'],
+]);
+
+// Markdown HTML is still raw when Astro runs the configured plugins.
+const isLineBreak = (node) => node.tagName === 'br' || (node.type === 'raw' && /^<br\s*\/?>$/iu.test(node.value.trim()));
+
 function textOf(node) {
 	if (node.type === 'text') return node.value;
-	// Markdown HTML is still raw here; line breaks separate words in product names.
-	if (node.tagName === 'br' || (node.type === 'raw' && /^<br\s*\/?>$/iu.test(node.value.trim()))) return ' ';
+	if (isLineBreak(node)) return ' ';
 	return (node.children ?? []).map(textOf).join('');
 }
 
@@ -40,6 +55,11 @@ function groupColumns(table, groups, pairwise) {
 	addClasses(feature, 'comparison-feature-heading');
 	for (const [index, product] of products.entries()) {
 		product.properties.scope = 'col';
+		addClasses(product, 'comparison-product-heading');
+		const breakIndex = product.children.findIndex(isLineBreak);
+		const name = product.children.slice(0, breakIndex === -1 ? undefined : breakIndex).map(textOf).join('').trim();
+		const src = productLogos.get(name);
+		if (src) product.children.unshift(element('img', { src, alt: '', className: ['comparison-product-logo'] }));
 		if (columns[index].related) addClasses(product, 'comparison-family-related');
 	}
 	const categories = groups.map((group, index) => element('th', {

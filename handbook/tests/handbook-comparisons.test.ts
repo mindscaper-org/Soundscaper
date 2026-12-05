@@ -16,6 +16,7 @@ import rehypeVerdictTables from '../src/plugins/rehype-verdict-tables.mjs';
 import rehypeComparisonDetails from '../src/plugins/rehype-comparison-details.mjs';
 import rehypeComparisonLayout from '../src/plugins/rehype-comparison-layout.mjs';
 import rehypeComparisonSummary from '../src/plugins/rehype-comparison-summary.mjs';
+import rehypeHandbookBase from '../src/plugins/rehype-handbook-base.mjs';
 
 const fixture = `---
 title: How Soundscaper compares
@@ -92,7 +93,7 @@ test('generated pairwise tables keep accessible verdicts, details, row headings,
 	const renderer = await unified({ rehypePlugins: [
 		rehypeVerdictTables, rehypeComparisonDetails,
 		[rehypeComparisonLayout, { groups: [{ label: 'Main matrix', families: [['Unrelated product']] }] }],
-		rehypeComparisonSummary,
+		rehypeComparisonSummary, [rehypeHandbookBase, { productId: 'soundscaper' }],
 	] }).createRenderer({ syntaxHighlight: false });
 	const { code } = await renderer.render(source.replace(/^---\n[\s\S]*?\n---\n/u, ''), {
 		fileURL: pathToFileURL(resolve(GENERATED_COMPARISON_DIRECTORY, 'soundscaper-vs-other-editor.md')),
@@ -101,7 +102,12 @@ test('generated pairwise tables keep accessible verdicts, details, row headings,
 	assert.equal(document.querySelectorAll('table.verdict-table').length, 2);
 	assert.equal(document.querySelectorAll('[scope="row"]').length, 3);
 	assert.equal(document.querySelectorAll('.comparison-summary figure').length, 2);
-	assert.deepEqual([...document.querySelector('table')!.querySelectorAll('thead tr:last-child th')].map(cell => {
+	const headers = [...document.querySelector('table')!.querySelectorAll('thead tr:last-child th')];
+	const logo = headers[0]!.querySelector('img')!;
+	assert.equal(logo.getAttribute('src'), '/docs/favicon.svg');
+	assert.equal(logo.getAttribute('alt'), '');
+	assert.equal(headers[1]!.querySelector('img'), null);
+	assert.deepEqual(headers.map(cell => {
 		const copy = cell.cloneNode(true) as Element;
 		copy.querySelector('.comparison-counter')?.remove();
 		copy.querySelectorAll('br').forEach(br => br.replaceWith(' '));

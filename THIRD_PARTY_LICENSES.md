@@ -1053,6 +1053,20 @@ The browser tools can distribute the following pinned browser-side packages as p
 - `scheduler` 0.27.0 — MIT; transitive React scheduler runtime; Copyright © Meta Platforms, Inc. and affiliates; source and license: <https://github.com/facebook/react/tree/v19.2.9/packages/scheduler>
 - `sql.js` 1.16.0 — MIT; source: <https://github.com/sql-js/sql.js> (retained for unrelated legacy tools; AUP4 uses the official SQLite WASM package)
 
+## Handbook comparison assets
+
+- `@fontsource-variable/roboto-condensed` 5.3.0 — SIL Open Font License 1.1. Copyright 2011 Google Inc. [Upstream font source](https://github.com/google/fonts/tree/main/ofl/robotocondensed) and [full license](handbook/public/licenses/roboto-condensed.txt).
+- Audacity — the app mark already vendored in the Audacity design system above, copied from `vendor/audacity-design-system/components/src/ApplicationHeader/audacity_logo.svg`.
+- Ardour — Thorsten Wilms's SVG from the [Ardour source tree](https://github.com/Ardour/ardour/blob/b38ef9be00ffaaf297ea3cb72b84bbfb39d8904c/tools/misc_resources/ardour_logo_reloaded.svg), with its [upstream GPL terms](handbook/public/licenses/ardour.txt).
+- SoundCraft — [editing app icon](https://github.com/storytold/soundcraft/blob/8e700934fd37f74377b21d8625329ac517012e54/assets/app-icon/icon.svg) from v0.21.0. Copyright 2026 ArtCraft Team and the SoundCraft contributors, distributed under the [MIT license](handbook/public/licenses/soundcraft.txt).
+- REAPER and FL Studio — the [Cockos](https://www.reaper.fm/favicon.ico) and [Image-Line](https://www.image-line.com/favicon.ico) product icons, converted to PNG.
+- Hindenburg — the [Hindenburg Systems favicon](https://hindenburg.com/Favicons/hindy-favicon-64x64.png).
+- Bitwig Studio and Logic Pro — reduced-size product marks from the [Bitwig press room](https://www.bitwig.com/press-room/) (`Bitwig_Studio_Logo_RGB.png`) and [Apple Support](https://support.apple.com/en-us/127131) (one-time purchase app icon).
+- Cubase — the red symbol from [Steinberg's Cubase wordmark asset](https://ocl-steinberg-live.steinberg.net/_storage/asset/66148/storage/master/Cubase-generic-500px-color.svg).
+
+Product marks identify the editors in the handbook comparison. They belong to
+their respective owners.
+
 ## PipeWire public headers
 
 The native helper addon reaches PipeWire through `dlopen` and never links or
