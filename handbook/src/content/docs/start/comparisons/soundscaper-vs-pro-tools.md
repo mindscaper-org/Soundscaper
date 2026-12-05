@@ -46,8 +46,9 @@ sidebar:
 | Project recording notes | + — :: Markdown | ~ — :: Track comments |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | + |
-| Clip-attached markers | / | ~ — :: One alignment sync point per clip. |
-| Track-local markers | / — :: The editor uses separate label tracks. | + — :: Place markers on individual tracks and optionally make them follow edits. |
+| Multiple marker or label lanes | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. | + — :: Show up to five [session marker rulers](https://apps.avid.com/ProToolsHelp/versioncurrent/enu/Content/Pro%20Tools%20Reference%20Guide/Part7_Arranging/Marker_Rulers.htm) and name the alternate rulers. |
+| Clip-attached markers | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. | ~ — :: One alignment sync point per clip. |
+| Markers on individual media tracks | / — :: Use separate label tracks. | + — :: [Track Markers](https://apps.avid.com/ProToolsHelp/versioncurrent/enu/Content/Pro%20Tools%20Reference%20Guide/Part7_Arranging/Track_Markers.htm) belong to individual tracks and can follow edits. |
 | Tempo and time-signature maps | + | + |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | + — Tempo Operations :: Scale a tempo selection to a new span, or fit bars and beats to an exact duration. |
 | Track templates with routing | / | + — :: Track Presets |

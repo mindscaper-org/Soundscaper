@@ -46,8 +46,9 @@ sidebar:
 | Project recording notes | + — :: Markdown | + — :: Plain text. Project settings include a notes field; no Markdown notebook. |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | + |
-| Clip-attached markers | / | + — Take Markers |
-| Track-local markers | / — :: The editor uses separate label tracks. | / — :: Markers belong to the project or to individual takes. |
+| Multiple marker or label lanes | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. | + — :: The [Ruler Lane Manager](https://dlx.reaper.fm/userguide/ReaperUserGuide786c.pdf#page=182) creates named ruler lanes for markers and regions. |
+| Clip-attached markers | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. | + — Take Markers |
+| Markers on individual media tracks | / — :: Use separate label tracks. | / — :: Markers belong to the project or to individual takes. |
 | Tempo and time-signature maps | + | + |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | ~ — :: Adjust the entire tempo envelope to a target BPM. |
 | Track templates with routing | / | + — :: Saves track groups, FX, and routing within the saved selection; connections to outside tracks are excluded. |

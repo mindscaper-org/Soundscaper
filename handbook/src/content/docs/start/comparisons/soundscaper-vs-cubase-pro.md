@@ -46,8 +46,9 @@ sidebar:
 | Project recording notes | + — :: Markdown | + — :: Notepad |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | + — :: Position / cycle markers |
-| Clip-attached markers | / | ~ — :: An event has one [snap point](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/sample_editor_window/sample_editor_snap_point_c.html). Additional [named audio regions](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/sample_editor_window/sample_editor_regions_c.html) live in the source clip and are edited in the Sample Editor. |
-| Track-local markers | / — :: The editor uses separate label tracks. | / — :: The project can have multiple dedicated marker tracks. |
+| Multiple marker or label lanes | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. | + — :: Add up to ten [marker tracks](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/markers/markers_multiple_marker_tracks_c.html) for position and cycle markers. |
+| Clip-attached markers | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. | ~ — :: An event has one [snap point](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/sample_editor_window/sample_editor_snap_point_c.html). Additional [named audio regions](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/sample_editor_window/sample_editor_regions_c.html) live in the source clip and are edited in the Sample Editor. |
+| Markers on individual media tracks | / — :: Use separate label tracks. | / — :: Markers live on dedicated marker tracks. |
 | Tempo and time-signature maps | + | + |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | + — Process Tempo :: Scale the selected tempo span to a new length or end time. |
 | Track templates with routing | / | + — :: Track presets / archives |

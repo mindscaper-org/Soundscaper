@@ -46,8 +46,9 @@ sidebar:
 | Project recording notes | + — :: Markdown | ~ — :: Info Text |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | ~ — :: Arrangement locators mark points. |
-| Clip-attached markers | / | ~ — :: [Clip Warp Markers](https://www.ableton.com/en/manual/audio-clips-tempo-and-warping/) pin source positions to beats for timing edits. General navigation locators live in Arrangement. |
-| Track-local markers | / — :: The editor uses separate label tracks. | / — :: Locators belong to the Arrangement ruler. |
+| Multiple marker or label lanes | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. | / |
+| Clip-attached markers | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. | ~ — :: [Clip Warp Markers](https://www.ableton.com/en/manual/audio-clips-tempo-and-warping/) pin source positions to beats for timing edits. [Edit Info Text](https://www.ableton.com/en/manual/clip-view/) adds a text note to the whole clip. |
+| Markers on individual media tracks | / — :: Use separate label tracks. | / — :: Locators belong to the Arrangement ruler. |
 | Tempo and time-signature maps | + | + |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | ~ — :: Drag Song Tempo envelope handles to stretch a selected segment. |
 | Track templates with routing | / | + — :: Saved tracks. Reuses complete tracks or groups from Live Sets, including their devices and saved routing. |

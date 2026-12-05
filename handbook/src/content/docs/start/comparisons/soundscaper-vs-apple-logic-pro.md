@@ -46,8 +46,9 @@ sidebar:
 | Project recording notes | + — :: Markdown | + — :: Notepad |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | + — :: Markers / arrangement |
-| Clip-attached markers | / | ~ — :: The [Audio File Editor](https://support.apple.com/guide/logicpro/lgcp21586c87/mac) allows editable transient markers on the source file for selection and Flex editing. General markers use the project timeline. |
-| Track-local markers | / — :: The editor uses separate label tracks. | / — :: The Marker track is global. |
+| Multiple marker or label lanes | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. | ~ — :: Save multiple [marker sets](https://support.apple.com/en-mide/guide/logicpro/lgcp481bd380/mac). The global Marker track displays the active set. |
+| Clip-attached markers | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. | ~ — :: The [Audio File Editor](https://support.apple.com/guide/logicpro/lgcp21586c87/mac) allows editable transient markers on the source file for selection and Flex editing. General markers use the project timeline. |
+| Markers on individual media tracks | / — :: Use separate label tracks. | / — :: The Marker track is global. |
 | Tempo and time-signature maps | + | + |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | + — Tempo Operations :: Scale existing tempo changes by a percentage or fit them to an SMPTE end time. |
 | Track templates with routing | / | + — :: Patches / Track Stacks |

@@ -46,8 +46,9 @@ sidebar:
 | Project recording notes | + — :: Markdown | + — :: Project info |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | ~ — :: Time markers label points and can delimit adjacent sections. |
-| Clip-attached markers | / | ~ — Edison :: Markers are available in Edison's source editor. |
-| Track-local markers | / — :: The editor uses separate label tracks. | / — :: Time markers belong to the Playlist timeline. |
+| Multiple marker or label lanes | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. | / |
+| Clip-attached markers | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. | ~ — :: [Piano roll Time Markers](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/pianoroll.htm) label or loop parts of a pattern. [Edison](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Edison_3.htm) adds markers and ranges in its source editor. |
+| Markers on individual media tracks | / — :: Use separate label tracks. | / — :: Time markers belong to the Playlist or a pattern. |
 | Tempo and time-signature maps | + | + |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | ~ — :: Scale a tempo automation clip manually in the Playlist. |
 | Track templates with routing | / | ~ — :: Mixer states. Saves mixer strip and effect-chain state; does not package a complete instrument/Playlist track setup. |

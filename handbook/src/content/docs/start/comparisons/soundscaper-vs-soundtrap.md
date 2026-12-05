@@ -45,9 +45,10 @@ sidebar:
 | Tempo-matched sample preview | ~ — :: The Project Bin preserves an existing clip warp. | ~ — :: The loop browser previews library sounds, and inserted loops adapt to project tempo and key. Preview-time tempo matching is unverified. |
 | Project recording notes | + — :: Markdown | ~ — :: Timestamped project comments can hold notes and feedback. |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | ~ — :: Autosave and paid Previous Versions provide saved project states. Recovery of an interrupted recording is unverified. |
-| Markers and named regions | + | + — :: Song Sections label timeline spans. Comments can mark individual timestamps. |
-| Clip-attached markers | / | / |
-| Track-local markers | / — :: The editor uses separate label tracks. | / |
+| Markers and named regions | + | + — :: [Song Sections](https://support.soundtrap.com/hc/en-us/articles/12560381493266-How-to-Use-Song-Sections-in-Soundtrap) label timeline spans. [Comments](https://support.soundtrap.com/hc/en-us/articles/6611281939474-How-to-Use-the-Comment-Panel-in-Soundtrap) can mark individual timestamps. |
+| Multiple marker or label lanes | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. | / |
+| Clip-attached markers | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. | / |
+| Markers on individual media tracks | / — :: Use separate label tracks. | / |
 | Tempo and time-signature maps | + | ~ — :: One project tempo and a global 4/4 or 3/4 grid. |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | / |
 | Track templates with routing | / | ~ — :: Saved instrument and effect presets reuse track sounds and processing. Mix routing is outside the documented preset workflow. |

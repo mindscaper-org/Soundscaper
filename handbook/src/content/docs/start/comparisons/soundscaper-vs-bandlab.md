@@ -46,8 +46,9 @@ sidebar:
 | Project recording notes | + — :: Markdown | + — Lyrics/Notes :: A synced project tab stores lyrics and recording notes. |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | / — Manual revisions :: Save revisions during editing. If saving fails, BandLab advises exporting the tracks while Studio is open. |
 | Markers and named regions | + | / |
-| Clip-attached markers | / | / |
-| Track-local markers | / — :: The editor uses separate label tracks. | / |
+| Multiple marker or label lanes | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. | / |
+| Clip-attached markers | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. | / |
+| Markers on individual media tracks | / — :: Use separate label tracks. | / |
 | Tempo and time-signature maps | + | ~ — :: Studio sets a project-wide tempo and time signature. |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | / |
 | Track templates with routing | / | ~ — Effect presets :: Save an effect chain for use on another track. The preset stores processing settings. |

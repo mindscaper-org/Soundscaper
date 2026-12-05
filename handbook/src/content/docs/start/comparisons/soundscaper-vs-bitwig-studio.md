@@ -45,9 +45,10 @@ sidebar:
 | Tempo-matched sample preview | ~ — :: The Project Bin preserves an existing clip warp. | + — :: The browser can preview clips and samples at the project tempo. |
 | Project recording notes | + — :: Markdown | + — :: The Project Panel has project notes and separate section notes. |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
-| Markers and named regions | + | ~ — :: Arranger cue markers mark points. |
-| Clip-attached markers | / | ~ — :: [Beat markers](https://www.bitwig.com/userguide/latest/working_with_audio_events/) belong to audio events and control stretching. General cue markers belong to the Arranger timeline. |
-| Track-local markers | / — :: The editor uses separate label tracks. | / — :: Cue markers belong to the Arranger timeline. |
+| Markers and named regions | + | ~ — :: Arranger cue markers mark points and can carry comments in the [Sections panel](https://www.bitwig.com/userguide/latest/the_project_panel/). |
+| Multiple marker or label lanes | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. | / |
+| Clip-attached markers | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. | ~ — :: [Beat markers](https://www.bitwig.com/userguide/latest/working_with_audio_events/) belong to audio events and control stretching. General cue markers belong to the Arranger timeline. |
+| Markers on individual media tracks | / — :: Use separate label tracks. | / — :: Cue markers belong to the Arranger timeline. |
 | Tempo and time-signature maps | + | + |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | ~ — :: Drag the range boundary to time-scale selected tempo automation points. |
 | Track templates with routing | / | ~ — :: Device chains. Track/device presets reuse instruments and processing; a complete session-routing template is a separate workflow. |

@@ -46,8 +46,9 @@ sidebar:
 | Project recording notes | + — :: Markdown | + — :: Markdown |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + — :: Local recovery saves, interrupted-take recovery, and damaged-project repair; preview and save repaired AUP3/AUP4 copies. |
 | Markers and named regions | + | + |
-| Clip-attached markers | / | / |
-| Track-local markers | / — :: The editor uses separate label tracks. | / — :: The editor uses separate label tracks. |
+| Multiple marker or label lanes | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. |
+| Clip-attached markers | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. |
+| Markers on individual media tracks | / — :: Use separate label tracks. | / — :: Use separate label tracks. |
 | Tempo and time-signature maps | + | + |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | / — :: Edit individual tempo events. |
 | Track templates with routing | / | / |

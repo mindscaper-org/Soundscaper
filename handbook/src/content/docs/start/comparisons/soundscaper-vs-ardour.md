@@ -46,8 +46,9 @@ sidebar:
 | Project recording notes | + — :: Markdown | ~ — :: Track comments. Mixer strips have comments and the session has descriptive metadata; no Markdown project notebook. |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | + |
-| Clip-attached markers | / | + — Region Cue Markers |
-| Track-local markers | / — :: The editor uses separate label tracks. | / — :: Location markers belong to the session and cue markers belong to regions. |
+| Multiple marker or label lanes | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. | ~ — :: Fixed rulers show [location and range markers](https://manual.ardour.org/ardours-interface/ruler-and-markers/) and [arrangement sections](https://manual.ardour.org/editing-and-arranging/sections/). |
+| Clip-attached markers | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. | + — Region Cue Markers |
+| Markers on individual media tracks | / — :: Use separate label tracks. | / — :: Location markers belong to the session and cue markers belong to regions. |
 | Tempo and time-signature maps | + | + |
 | Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | ~ — :: Drag the beat ruler to fit one tempo span to a reference time or video frame. |
 | Track templates with routing | / | + — :: Track templates |
