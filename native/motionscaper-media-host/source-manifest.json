@@ -14,8 +14,8 @@
 	],
 	"dependencySource": {
 		"path": "native/framescaper-media-host/source-manifest.json",
-		"byteLength": 18966,
-		"sha256": "e52ada657f1a8d3f3b0330f562d9dd13ff22a75aa117d0d54d7cf61edf0450e0"
+		"byteLength": 20570,
+		"sha256": "f9f07602b8a89d17aac64df00f2349d2503a5e7a403329ebca705fbfb7660409"
 	},
 	"sourceFiles": [
 		{

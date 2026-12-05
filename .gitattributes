@@ -31,6 +31,7 @@ patches/**/*.patch text eol=lf
 /native/sndfile-tool/wavlike-cue-label.patch text eol=lf
 /native/framescaper-media-host/** text eol=lf
 /native/framescaper-openfx-host/** text eol=lf
+/native/motionscaper-media-host/** text eol=lf
 /native/os-audio-codec-host/** text eol=lf
 /native/soundscaper-professional-host/** text eol=lf
 /scripts/build-os-audio-codec-host.mjs text eol=lf
@@ -42,6 +43,18 @@ patches/**/*.patch text eol=lf
 /scripts/lib/soundscaper-professional-native-containment-probes.mjs text eol=lf
 /scripts/lib/windows-vst2-x86-canary.mjs text eol=lf
 /scripts/lib/soundscaper-native-test-runtime.mjs text eol=lf
+
+# The Motionscaper native source manifest also pins these shared build inputs.
+/scripts/build-motionscaper-media-host.mjs text eol=lf
+/scripts/refresh-motionscaper-native-sources.mjs text eol=lf
+/scripts/lib/framescaper-media-host-toolchain.mjs text eol=lf
+/scripts/lib/motionscaper-native-build.ts text eol=lf
+/scripts/lib/motionscaper-native-source.ts text eol=lf
+/scripts/lib/soundscaper-native-binary-architecture.mjs text eol=lf
+/scripts/lib/soundscaper-professional-native-build-result-contract.mjs text eol=lf
+/scripts/lib/soundscaper-professional-native-dependency-inspection.mjs text eol=lf
+/src/common/editor/motion-native-frame-carrier-v1.ts text eol=lf
+/src/common/editor/motion-native-pcm-carrier-v1.ts text eol=lf
 /native/soundscaper-helper-addon/source-manifest.json text eol=lf
 /native/soundscaper-helper-addon/src/*.c text eol=lf
 /native/soundscaper-helper-addon/src/*.h text eol=lf
