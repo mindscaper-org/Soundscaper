@@ -39,6 +39,20 @@ test('combines execution from either mapped copy', () => {
 		{ total: 1, covered: 1, pct: 100 });
 });
 
+test('a longer minified alias must map to the exact authored declaration', () => {
+	const path = '/repo/src/common/exchange.ts';
+	const text = 'export function admitTransfer() {\n\treturn 1;\n}\n';
+	const loc = startColumn => ({ start: { line: 1, column: startColumn }, end: { line: 3, column: 1 } });
+	const summary = { [path]: { functions: { total: 2, covered: 1, pct: 50 } } };
+	const detailed = { [path]: {
+		fnMap: { 0: { name: 'ye', loc: loc(0) }, 1: { name: 'admitTransfer', loc: loc(7) } },
+		f: { 0: 0, 1: 2 },
+	} };
+	assert.deepEqual(normalizeSourceCoverage(summary, detailed, () => text)[path].functions,
+		{ total: 1, covered: 1, pct: 100 });
+	assert.deepEqual(normalizeSourceCoverage(summary, detailed, () => text.replace('admitTransfer', 'anotherFunction')), summary);
+});
+
 test('keeps different functions that happen to share a line', () => {
 	const path = '/repo/src/common/transfer/admission.ts';
 	const summary = { [path]: { functions: { total: 2, covered: 1, pct: 50 } } };

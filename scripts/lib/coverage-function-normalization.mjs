@@ -57,12 +57,14 @@ export function normalizeDuplicateFunctionCoverage(summary, detailed, sourceForP
 		for (const group of groups.values()) {
 			if (group.length !== 2) continue;
 			const alias = group.find(({ name, column }) =>
-				(column === 0 && /^[A-Za-z_$]$/u.test(name))
+				(column === 0 && /^[A-Za-z_$][\w$]*$/u.test(name))
 				|| (column === 1 && name === '<instance_members_initializer>'));
 			const source = group.find(({ id }) => id !== alias?.id);
 			if (!alias || !source || source.column !== (alias.column === 0 ? 7 : 10)
 				|| (alias.name === '<instance_members_initializer>'
 					? source.name !== alias.name : source.name.length <= 1)) continue;
+			if (alias.column === 0 && alias.name.length > 1
+				&& !matchesExportedDeclaration(path, sourceForPath(path), file.fnMap[source.id])) continue;
 			removed += 1;
 			if (file.f[alias.id] > 0 && file.f[source.id] > 0) removedCovered += 1;
 		}
@@ -81,6 +83,26 @@ export function normalizeDuplicateFunctionCoverage(summary, detailed, sourceForP
 		};
 	}
 	return normalized;
+}
+
+function matchesExportedDeclaration(path, text, { name, loc }) {
+	if (typeof text !== 'string') return false;
+	const syntax = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+	const start = sourceOffset(syntax, loc.start), end = sourceOffset(syntax, loc.end);
+	if (start === null || end === null) return false;
+	return syntax.statements.some(statement => ts.isFunctionDeclaration(statement) && statement.body
+		&& statement.name?.text === name && statement.end === end
+		&& statement.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword)
+		&& statement.getStart(syntax) === start - 'export '.length
+		&& text.slice(start - 'export '.length, start) === 'export ');
+}
+
+function sourceOffset(syntax, position) {
+	const starts = syntax.getLineStarts();
+	const line = starts[position.line - 1];
+	if (line === undefined || position.column < 0
+		|| line + position.column > (starts[position.line] ?? syntax.text.length)) return null;
+	return line + position.column;
 }
 
 /**
@@ -103,22 +125,15 @@ function commentMappedExportGetters(path, file, sourceForPath) {
 		&& statement.name && statement.body
 		&& statement.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword))
 		.map(statement => [statement.name.text, statement]));
-	const offset = position => {
-		const starts = syntax.getLineStarts();
-		const line = starts[position.line - 1];
-		if (line === undefined || position.column < 0
-			|| line + position.column > (starts[position.line] ?? source.length)) return null;
-		return line + position.column;
-	};
 	for (const [id, info] of candidates) {
-		const start = offset(info.loc.start), end = offset(info.loc.end);
+		const start = sourceOffset(syntax, info.loc.start), end = sourceOffset(syntax, info.loc.end);
 		if (start === null || end === null || end <= start
 			|| !comments.some(comment => start >= comment.pos && end <= comment.end)) continue;
 		const declaration = declarations.get(info.name);
 		if (!declaration) continue;
 		const actualBody = entries.some(([otherId, other]) => {
 			if (otherId === id || other.name !== info.name) return false;
-			const otherStart = offset(other.loc.start), otherEnd = offset(other.loc.end);
+			const otherStart = sourceOffset(syntax, other.loc.start), otherEnd = sourceOffset(syntax, other.loc.end);
 			return otherStart !== null && otherStart >= declaration.getStart(syntax)
 				&& otherStart <= declaration.body.getStart(syntax) && otherEnd === declaration.end;
 		});
