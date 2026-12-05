@@ -390,7 +390,7 @@ Hover for the direction, codec limits, and any extra software required.
 | WAV | + | + |
 | AIFF | + | + |
 | Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | / |
-| Sound Designer II (SD2) | / | ~ — Import :: Logic plays SDII. Bounce lists AIFF, BWF, and CAF. |
+| Sound Designer II (SD2) | + — :: Reads SD2 with a native resource fork or AppleDouble companion. Exports mixed audio as 16-bit or 24-bit PCM. | ~ — Import :: Logic plays SDII. Bounce lists AIFF, BWF, and CAF. |
 | Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | + — :: Logic imports and bounces CAF. |
 | BWF | + | + |
 | RF64 | + | / — :: CAF / ADM alternatives. Ordinary PCM bounce does not document generic RF64 output. |

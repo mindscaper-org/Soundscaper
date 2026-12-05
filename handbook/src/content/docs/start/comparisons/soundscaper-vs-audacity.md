@@ -390,7 +390,7 @@ Hover for the direction, codec limits, and any extra software required.
 | WAV | + | + |
 | AIFF | + | + |
 | Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | ~ — Export :: Other uncompressed files writes RAW. The Raw Data import command is disabled in this release. |
-| Sound Designer II (SD2) | / | / |
+| Sound Designer II (SD2) | + — :: Reads SD2 with a native resource fork or AppleDouble companion. Exports mixed audio as 16-bit or 24-bit PCM. | / |
 | Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | + — :: Other uncompressed files supports CAF. |
 | BWF | + | ~ — Import :: Reads BWF audio. Generic WAV export does not write broadcast metadata. |
 | RF64 | + | + — :: Available through Other uncompressed files. |
