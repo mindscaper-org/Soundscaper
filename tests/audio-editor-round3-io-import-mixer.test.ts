@@ -49,3 +49,47 @@ test('a folder-owned bus retains its decoded fader and uses one existing folder 
 	assert.deepEqual(imported.mixer.edges.find(value => value.source.kind === 'track'
 		&& value.source.id === 'voice')?.destination, { kind: 'mixer-node', id: 'folder' });
 });
+
+test('flat import context preserves bus widths, assignments and separate send taps', () => {
+	const decoded = createAudioEditorProjectV17({
+		tracks: [createAudioTrack({ id: 'voice' })],
+		mixer: {
+			groups: [{ id: 'dialogue', name: 'Dialogue' }, { id: 'mix', name: 'Mix' }],
+			sends: [{ id: 'reverb', name: 'Reverb' }],
+			routes: { voice: { groupId: 'dialogue', sends: { reverb: 0.3 } } },
+		},
+	});
+	const original = structuredClone(decoded);
+	const imported = importSoundscaperAudacityProject(decoded, {
+		stripChannelCounts: [{ id: 'dialogue', channelCount: 1 }, { id: 'reverb', channelCount: 1 }],
+		nodeRoutes: [
+			{ busId: 'dialogue', groupId: 'mix', sends: [{ sendId: 'reverb', level: 0.5, position: 'post-fader' }] },
+			{ busId: 'reverb', groupId: null, sends: [] },
+		],
+		sendTaps: [
+			{ trackId: 'voice', sendId: 'reverb', level: 0.15, position: 'pre-fader' },
+			{ trackId: 'voice', sendId: 'reverb', level: 0.3, position: 'post-fader' },
+		],
+	});
+	assert.equal(imported.mixer.groups.find(({ id }) => id === 'dialogue')?.channelCount, 1);
+	assert.equal(imported.mixer.sends.find(({ id }) => id === 'reverb')?.channelCount, 1);
+	const assignments = imported.mixer.edges.filter(({ kind, source }) => kind === 'assignment' && source.kind === 'mixer-node');
+	const dialogueAssignment = assignments.find(({ source }) => 'id' in source && source.id === 'dialogue');
+	assert.deepEqual(dialogueAssignment?.destination, { kind: 'mixer-node', id: 'mix' });
+	assert.deepEqual(dialogueAssignment?.channelMap, [0, 0]);
+	const sendAssignment = assignments.find(({ source }) => 'id' in source && source.id === 'reverb');
+	assert.deepEqual(sendAssignment?.destination, { kind: 'master' });
+	assert.deepEqual(sendAssignment?.channelMap, [0, 0]);
+	const sends = imported.mixer.edges.filter(({ kind }) => kind === 'send');
+	assert.deepEqual(sends.map(({ source, destination, position, level }) => [source, destination, position, level]), [
+		[{ kind: 'mixer-node', id: 'dialogue' }, { kind: 'mixer-node', id: 'reverb' }, 'post-fader', 0.5],
+		[{ kind: 'track', id: 'voice' }, { kind: 'mixer-node', id: 'reverb' }, 'pre-fader', 0.15],
+		[{ kind: 'track', id: 'voice' }, { kind: 'mixer-node', id: 'reverb' }, 'post-fader', 0.3],
+	]);
+	const tapOnly = importSoundscaperAudacityProject(decoded, {
+		sendTaps: [{ trackId: 'voice', sendId: 'reverb', position: 'pre-fader' }],
+	});
+	assert.deepEqual(tapOnly.mixer.edges.filter(({ kind }) => kind === 'send').map(({ position, level }) => [position, level]),
+		[['pre-fader', 0.3]]);
+	assert.deepEqual(decoded, original);
+});
