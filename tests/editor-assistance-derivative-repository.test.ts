@@ -16,6 +16,12 @@ import {
 	assistanceWorkflowSettingsSha256V1,
 	defaultAssistanceWorkflowSettingsV1,
 } from '../src/common/editor/assistance/workflow-settings-v1.ts';
+import {
+	ASSISTANCE_DERIVATIVE_INVENTORY_KEY,
+	ASSISTANCE_DERIVATIVE_KEY_PREFIX,
+	assistanceDerivativeInventoryWithoutKey,
+	normalizeAssistanceDerivativeInventoryOrNull,
+} from '../src/common/editor/storage/assistance-derivative-codec.ts';
 import { getMemoryDatabase } from '../src/common/editor/storage/memory-backend.ts';
 import type { StorageRepositoryPort } from '../src/common/editor/storage/repository-port.ts';
 
@@ -150,6 +156,67 @@ test('concurrent assistance derivative publishers cannot lose durable inventory 
 	assert.deepEqual((await firstRepository.listProject('project-a')).map(({ bytes }) => [...bytes]), [[1], [2]]);
 });
 
+test('a lost assistance derivative publication acknowledgement reopens the committed payload', async (context) => {
+	const values = new InventoryObservingPort();
+	const publish = values.putIfAbsentAndUpdate.bind(values);
+	const failure = new Error('test publication response was lost');
+	context.mock.method(values, 'putIfAbsentAndUpdate', (...args: Parameters<typeof publish>) => {
+		assert.equal(publish(...args), true);
+		throw failure;
+	});
+
+	const repository = new AssistanceDerivativeRepository(values);
+	const saved = await repository.save(workflow(), 'embeddings', payload([1, 2, 3]));
+	const reopened = new AssistanceDerivativeRepository(values);
+	assert.equal(values.atomicPayloadPuts, 1, 'recovery must reuse the committed durable row without another insertion');
+	assert.deepEqual(await reopened.load(workflow(), 'embeddings'), saved);
+	assert.deepEqual(await reopened.listProject('project-a'), [saved]);
+});
+
+test('reading an authenticated unindexed derivative retries a contested inventory repair', async (context) => {
+	const values = new InventoryObservingPort();
+	const repository = new AssistanceDerivativeRepository(values);
+	const saved = await repository.save(workflow(), 'embeddings', payload([1, 2, 3]));
+	const previous = values.get(ASSISTANCE_DERIVATIVE_INVENTORY_KEY);
+	const inventory = normalizeAssistanceDerivativeInventoryOrNull(previous);
+	assert.ok(inventory);
+	assert.equal(values.replaceIfCurrent(ASSISTANCE_DERIVATIVE_INVENTORY_KEY, previous,
+		assistanceDerivativeInventoryWithoutKey(inventory, saved.key)), true);
+	const replace = values.replaceIfCurrentWhenCurrent.bind(values);
+	let attempts = 0;
+	context.mock.method(values, 'replaceIfCurrentWhenCurrent', (...args: Parameters<typeof replace>) => {
+		attempts += 1;
+		return attempts !== 1 && replace(...args);
+	});
+
+	assert.deepEqual(await repository.listProject('project-a'), []);
+	assert.deepEqual(await repository.load(workflow(), 'embeddings'), saved);
+	assert.equal(attempts, 2);
+	assert.equal(values.atomicPayloadPuts, 1);
+	assert.deepEqual(await repository.listProject('project-a'), [saved]);
+});
+
+test('listing retires stale inventory rows without dropping other authenticated derivatives', async () => {
+	const fixture = repositoryFixture();
+	const stored = await fixture.repository.saveBatch(workflow(), [
+		{ kind: 'embeddings', payload: payload([1]) },
+		{ kind: 'visual-index', payload: payload([2]) },
+		{ kind: 'shot-table', payload: payload([3]) },
+	]);
+	const [deleted, corrupt, retained] = stored;
+	assert.ok(deleted && corrupt && retained);
+	fixture.memory.analysis.delete(deleted.key);
+	const row = fixture.memory.analysis.get(corrupt.key);
+	assert.ok(row && typeof row === 'object' && 'value' in row);
+	const { value } = row;
+	assert.ok(value && typeof value === 'object' && 'bytes' in value && value.bytes instanceof Uint8Array);
+	value.bytes[0] = 9;
+
+	assert.deepEqual(await fixture.repository.listProject('project-a'), [retained]);
+	assert.deepEqual(fixture.keys(), [retained.key]);
+	assert.deepEqual(await fixture.repository.listProject('project-a'), [retained]);
+});
+
 test('assistance derivative eviction retires inventory-owned rows without reopening their payloads', async () => {
 	let now = 1_000;
 	const values = new InventoryObservingPort();
@@ -188,15 +255,39 @@ test('stale assistance derivative eviction cannot delete a concurrently refreshe
 	assert.deepEqual((await repository.load(firstWorkflow, 'embeddings'))?.bytes, Uint8Array.of(1));
 });
 
-test('a second-row publication failure rolls back the complete assistance derivative batch', async () => {
-	const values = new SecondPutFailurePort();
-	const repository = new AssistanceDerivativeRepository(values);
-	await assert.rejects(repository.saveBatch(workflow(), [
-		{ kind: 'embeddings', payload: payload([1]) },
-		{ kind: 'visual-index', payload: payload([2]) },
-	]), /planned second-row failure/u);
-	assert.equal(values.size, 0, 'the first physical row is removed before the failed batch settles');
-});
+for (const rollbackFailed of [false, true]) {
+	test(rollbackFailed
+		? 'assistance preserves the publication cause when a failed batch cannot roll back'
+		: 'a second-row publication failure rolls back the complete assistance derivative batch', async (context) => {
+		const values = new InventoryObservingPort();
+		const publish = values.putIfAbsentAndUpdate.bind(values);
+		const failure = new Error('planned second-row failure');
+		let attempts = 0;
+		context.mock.method(values, 'putIfAbsentAndUpdate', (...args: Parameters<typeof publish>) => {
+			if (++attempts === 2) throw failure;
+			return publish(...args);
+		});
+		if (rollbackFailed) context.mock.method(values, 'deleteIfCurrentAndUpdate', () => {
+			throw new Error('planned rollback failure');
+		});
+
+		const repository = new AssistanceDerivativeRepository(values);
+		await assert.rejects(repository.saveBatch(workflow(), [
+			{ kind: 'embeddings', payload: payload([1]) },
+			{ kind: 'visual-index', payload: payload([2]) },
+		]), (error: unknown) => {
+			if (!rollbackFailed) return error === failure;
+			assert.ok(error instanceof AggregateError);
+			assert.deepEqual(error.errors, [failure]);
+			assert.match(error.message, /rollback could not settle/u);
+			return true;
+		});
+		const expectedKeys = rollbackFailed ? [createAssistanceDerivativeIdentityV1(workflow(), 'embeddings').key] : [];
+		assert.deepEqual(values.listByPrefix(ASSISTANCE_DERIVATIVE_KEY_PREFIX).map(({ key }) => key), expectedKeys);
+		assert.deepEqual((await repository.listProject('project-a')).map(({ key }) => key), expectedKeys);
+	});
+}
+
 
 test('project-scoped derivative listing reopens authenticated records without crossing projects', async () => {
 	const fixture = repositoryFixture();
@@ -321,84 +412,6 @@ function workflow() {
 			stageId: 'run-text-embedding', slotId: 'embeddings',
 		}],
 	};
-}
-
-class SecondPutFailurePort implements AssistanceDerivativeKeyValuePort {
-	readonly #values = new Map<string, unknown>();
-	#puts = 0;
-
-	get size(): number {
-		return [...this.#values.keys()].filter((key) => key.startsWith('assistance-derivative-v1:')).length;
-	}
-	get(key: string): unknown { return this.#values.get(key); }
-	putIfAbsent(key: string, value: unknown): boolean {
-		if (this.#values.has(key)) return false;
-		this.#values.set(key, value);
-		return true;
-	}
-	putIfAbsentAndUpdate(
-		key: string,
-		value: unknown,
-		inventoryKey: string,
-		expectedInventory: unknown | undefined,
-		nextInventory: unknown,
-	): boolean {
-		this.#puts += 1;
-		if (this.#puts === 2) throw new Error('planned second-row failure');
-		if (this.#values.has(key) || this.#values.get(inventoryKey) !== expectedInventory) return false;
-		this.#values.set(key, value);
-		this.#values.set(inventoryKey, nextInventory);
-		return true;
-	}
-	replaceIfCurrent(key: string, expected: unknown, replacement: unknown): boolean {
-		if (this.#values.get(key) !== expected) return false;
-		this.#values.set(key, replacement);
-		return true;
-	}
-	replaceIfCurrentWhenCurrent(
-		fenceKey: string,
-		expectedFence: unknown,
-		key: string,
-		expected: unknown,
-		replacement: unknown,
-	): boolean {
-		if (this.#values.get(fenceKey) !== expectedFence || this.#values.get(key) !== expected) return false;
-		this.#values.set(key, replacement);
-		return true;
-	}
-	delete(key: string): void { this.#values.delete(key); }
-	deleteIfCurrent(key: string, expected: unknown): boolean {
-		if (this.#values.get(key) !== expected) return false;
-		return this.#values.delete(key);
-	}
-	deleteIfCurrentAndUpdate(
-		key: string,
-		expected: unknown,
-		inventoryKey: string,
-		expectedInventory: unknown,
-		nextInventory: unknown,
-	): boolean {
-		if (this.#values.get(key) !== expected
-			|| this.#values.get(inventoryKey) !== expectedInventory) return false;
-		this.#values.delete(key);
-		this.#values.set(inventoryKey, nextInventory);
-		return true;
-	}
-	deleteKeysIfCurrentAndUpdate(
-		keys: readonly string[],
-		inventoryKey: string,
-		expectedInventory: unknown,
-		nextInventory: unknown,
-	): boolean {
-		if (this.#values.get(inventoryKey) !== expectedInventory) return false;
-		for (const key of keys) this.#values.delete(key);
-		this.#values.set(inventoryKey, nextInventory);
-		return true;
-	}
-	listByPrefix(prefix: string) {
-		return [...this.#values.entries()].filter(([key]) => key.startsWith(prefix))
-			.map(([key, value]) => ({ key, projectId: '', value }));
-	}
 }
 
 class InventoryObservingPort implements AssistanceDerivativeKeyValuePort {
