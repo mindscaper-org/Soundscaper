@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDesktopAudioCodecRuntime } from '../src/common/editor/desktop-audio-codec-runtime.ts';
 import { encodeDesktopAudioStreamFile } from '../src/common/editor/desktop-audio-stream-encoder.ts';
-import { encodeWav } from '../src/common/editor/wav.js';
+import { createWavHeader, encodeWav } from '../src/common/editor/wav.js';
+import { DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES } from '../desktop/desktop-audio-codec-operation-contract.ts';
 import type { DesktopAudioStreamCommand } from '../desktop/desktop-audio-stream-contract.ts';
 
 const frames = 40_000;
@@ -77,4 +78,39 @@ test('prepared desktop PCM streaming admits the bundled provider and falls back 
 			const result = await prepared.encode(async (write) => { await write(samples()); }); await result.cleanup!();
 		}
 	}
+});
+
+test('large desktop WAV delivery aborts during native staging without publishing a destination', async () => {
+	const controller = new AbortController();
+	const reason = new Error('test delivery was superseded at its first native write');
+	const writes: Uint8Array[] = [];
+	const native = bridge(writes, () => controller.abort(reason));
+	const runtime = createDesktopAudioCodecRuntime({
+		...native,
+		async capabilities(query) {
+			return { schemaVersion: 2, capabilities: query.operations.map((tuple) => ({
+				...tuple, available: true, provider: 'bundled', reason: null,
+			})) };
+		},
+		execute() { assert.fail('Over-limit PCM must use the native streaming bridge.'); },
+		cancel() {},
+	});
+	const frameCount = DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES / (2 * Float32Array.BYTES_PER_ELEMENT) + 1;
+	const header = Uint8Array.from(createWavHeader({ totalFrames: frameCount, sampleRate: 48_000, channelCount: 2, bitDepth: 32, float: true }));
+	const chunk = new Uint8Array(4 * 1024 ** 2);
+	const data = Array.from({ length: DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES / chunk.byteLength }, () => chunk);
+	const file = new Blob([header, ...data, new Uint8Array(8)], { type: 'audio/wav' });
+	const aborts: unknown[] = [];
+	try {
+		await assert.rejects(runtime.encodeFileToSink(file, 'mp2', {
+			async open() { assert.fail('Native staging must succeed before opening the destination.'); },
+			async write() { assert.fail('An aborted delivery cannot write to the destination.'); },
+			async close() { assert.fail('An aborted delivery cannot seal the destination.'); },
+			async abort(error) { aborts.push(error); },
+		}, { ...settings, signal: controller.signal }), (error: unknown) => error === reason);
+		assert.deepEqual(aborts, [reason]);
+		assert.equal(writes.length, 1);
+		assert.equal(native.executing, 0);
+		assert.equal(native.deletes, 1);
+	} finally { runtime.dispose(); }
 });
