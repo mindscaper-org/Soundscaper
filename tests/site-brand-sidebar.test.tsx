@@ -245,7 +245,7 @@ test('the rail reserves product names for its brand and gives all editor links t
 		['soundscaper', 'Soundscaper', 'en', 'https://mindscaper.org/',
 			['soundscaper', 'framescaper', 'lightscaper', 'motionscaper'], ['Audio editor', 'Video editor', 'Photo editor', 'Motion Workspace']],
 		['framescaper', 'Framescaper', 'de', 'https://mindscaper.org/de/',
-			['framescaper', 'soundscaper', 'lightscaper', 'motionscaper'], ['Video-Editor', 'Audio-Editor', 'Photo editor', 'Motion-Arbeitsbereich']],
+			['framescaper', 'soundscaper', 'lightscaper', 'motionscaper'], ['Video-Editor', 'Audio-Editor', 'Foto-Editor', 'Motion-Arbeitsbereich']],
 		['motionscaper', 'Motionscaper', 'en', 'https://mindscaper.org/',
 			['motionscaper', 'soundscaper', 'framescaper', 'lightscaper'], ['Motion Workspace', 'Audio editor', 'Video editor', 'Photo editor']],
 	] as const) {
