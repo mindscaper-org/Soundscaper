@@ -6,8 +6,9 @@
 		connectedCallback() {
 			const trigger = this.querySelector('button');
 			const detail = this.querySelector<HTMLElement>('[role="tooltip"]');
-			if (!trigger || !detail) return;
-			const scrollRegion = trigger.closest('.comparison-table-scroll');
+			const cell = this.closest('td');
+			if (!trigger || !detail || !cell) return;
+			const scrollRegion = cell.closest('.comparison-table-scroll');
 			this.#events = new AbortController();
 			const options = { signal: this.#events.signal };
 			const cancelClose = () => window.clearTimeout(this.#closeTimer);
@@ -16,7 +17,7 @@
 				if (detail.matches(':popover-open')) detail.hidePopover();
 			};
 			const position = () => {
-				const anchor = trigger.getBoundingClientRect();
+				const anchor = cell.getBoundingClientRect();
 				const box = detail.getBoundingClientRect();
 				const left = Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8));
 				const top = anchor.bottom + box.height + 8 < window.innerHeight
@@ -31,20 +32,20 @@
 			const scheduleClose = () => {
 				cancelClose();
 				this.#closeTimer = window.setTimeout(() => {
-					if (document.activeElement !== trigger && !trigger.matches(':hover') && !detail.matches(':hover')) close();
+					if (document.activeElement !== trigger && !cell.matches(':hover') && !detail.matches(':hover')) close();
 				}, 150);
 			};
-			trigger.addEventListener('pointerenter', open, options);
+			cell.addEventListener('pointerenter', open, options);
 			trigger.addEventListener('focus', open, options);
 			trigger.addEventListener('click', open, options);
-			trigger.addEventListener('pointerleave', scheduleClose, options);
+			cell.addEventListener('pointerleave', scheduleClose, options);
 			trigger.addEventListener('blur', scheduleClose, options);
 			detail.addEventListener('pointerenter', cancelClose, options);
 			detail.addEventListener('pointerleave', scheduleClose, options);
 			window.addEventListener('resize', close, options);
 			window.addEventListener('scroll', () => {
 				if (!detail.matches(':popover-open')) return;
-				const anchor = trigger.getBoundingClientRect();
+				const anchor = cell.getBoundingClientRect();
 				const region = scrollRegion?.getBoundingClientRect();
 				const left = Math.max(0, region?.left ?? 0);
 				const right = Math.min(window.innerWidth, region?.right ?? window.innerWidth);

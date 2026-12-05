@@ -9,7 +9,7 @@ sidebar:
 
 [How Soundscaper compares](/start/how-soundscaper-compares/) has all editors and reviewed sources.
 
-`+` supported · `~` limited · `/` unavailable · `?` not verified. Hover, focus, or tap an underlined cell for details.
+`+` supported · `~` limited · `/` unavailable · `?` not verified. Hover anywhere in a cell with a corner triangle, or focus or tap its verdict for details.
 
 [Choose another comparison](/start/comparisons/)
 

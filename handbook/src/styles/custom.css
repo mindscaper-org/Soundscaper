@@ -150,6 +150,22 @@
 	background-color: var(--verdict-tint);
 }
 
+.sl-markdown-content .verdict-cell:has(> comparison-note) {
+	position: relative;
+	cursor: help;
+}
+
+.sl-markdown-content .verdict-cell:has(> comparison-note)::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 0;
+	border-top: 0.5rem solid var(--verdict-text);
+	border-right: 0.5rem solid transparent;
+	opacity: 0.6;
+	pointer-events: none;
+}
+
 .sl-markdown-content .verdict-cell--yes,
 .sl-markdown-content .verdict--yes {
 	--verdict-tint: var(--verdict-yes-tint);

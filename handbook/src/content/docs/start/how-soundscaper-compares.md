@@ -16,8 +16,9 @@ Compare audio editors and DAWs below, or
 <span class="verdict verdict--no" role="img" aria-label="Unavailable">/</span> Unavailable ·
 <span class="verdict verdict--unknown" role="img" aria-label="Not verified">?</span> Not verified
 
-Hover, focus, or tap an underlined cell for details. Scroll sideways for more
-editors. Header counts follow your scroll; totals are at the end.
+Hover anywhere in a cell with a corner triangle, or focus or tap its verdict
+for details. Scroll sideways for more editors. Header counts follow your scroll,
+and totals are at the end.
 Editor releases were checked on **5 December 2026**.
 
 <details>

@@ -111,9 +111,10 @@ on hover, keyboard focus, or tap:
 | Qualified support | ~ — :: The qualification appears only in the tooltip. |
 ```
 
-The table transform retains inline formatting and links each explanation to
-its trigger with an accessible description. Escape or tapping elsewhere
-closes the explanation.
+A corner triangle marks each cell with an explanation. Hover anywhere in the
+cell, or focus or tap the verdict to open it. The table transform retains inline
+formatting and links each explanation to its trigger with an accessible
+description. Escape or tapping elsewhere closes the explanation.
 
 Comparison tables fill the article with shared column widths. On narrow
 screens, each table scrolls horizontally in a named, keyboard-focusable region.

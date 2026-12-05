@@ -117,7 +117,7 @@ export function renderComparisonDocuments(source: string): Map<string, string> {
 		documents.set(product.filename, [
 			frontmatter(`Soundscaper vs ${product.name}`, `Compare Soundscaper Desktop with ${product.name} across recording, editing, mixing, and delivery.`), notice,
 			`[How Soundscaper compares](${MAIN_ROUTE}) has all editors and reviewed sources.`, '',
-			'`+` supported · `~` limited · `/` unavailable · `?` not verified. Hover, focus, or tap an underlined cell for details.', '',
+			'`+` supported · `~` limited · `/` unavailable · `?` not verified. Hover anywhere in a cell with a corner triangle, or focus or tap its verdict for details.', '',
 			`[Choose another comparison](${PAIRWISE_ROUTE})`, '',
 			renderPairwiseBody(lines, tables, desktop, product.column),
 		].join('\n'));
