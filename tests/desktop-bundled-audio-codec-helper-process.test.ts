@@ -14,23 +14,25 @@ import {
 import {
 	bundledAudioCodecSpec,
 	type BundledAudioCodecHelperConfiguration,
+	type BundledAudioCodecId,
 } from '../desktop/bundled-audio-codec-helper-configuration.ts';
 import type { DesktopAudioCodecProviderRuntime } from '../desktop/desktop-audio-codec-broker.ts';
 
 const digest = (value: Uint8Array): string => createHash('sha256').update(value).digest('hex');
 
-async function fixture(context: TestContext) {
+async function fixture(context: TestContext, codec: BundledAudioCodecId = 'flac') {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-bundled-helper-'));
 	context.after(() => rm(root, { recursive: true, force: true }));
 	const runtimeRoot = join(root, 'runtime');
 	const scratchRoot = join(root, 'scratch');
-	const modulePath = join(runtimeRoot, 'desktop/bundled-flac-audio-codec-runtime.js');
-	const wasmPath = join(runtimeRoot, 'src/common/editor/flac/flac.wasm');
+	const spec = bundledAudioCodecSpec(codec);
+	const modulePath = join(runtimeRoot, spec.moduleFile);
+	const wasmPath = join(runtimeRoot, spec.wasmFile);
 	const helperPath = join(runtimeRoot, 'desktop/bundled-audio-codec-helper-process.js');
-	const dependencies = Object.freeze(bundledAudioCodecSpec('flac').dependencies
+	const dependencies = Object.freeze(spec.dependencies
 		.map((path) => Object.freeze({ path, bytes: Buffer.from(`reviewed ${path}`) })));
 	await mkdir(join(runtimeRoot, 'desktop'), { recursive: true });
-	await mkdir(join(runtimeRoot, 'src/common/editor/flac'), { recursive: true });
+	await mkdir(dirname(wasmPath), { recursive: true });
 	await mkdir(scratchRoot, { recursive: true });
 	const moduleBytes = Buffer.from('export const reviewed = true;\n');
 	const wasmBytes = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0);
@@ -44,7 +46,7 @@ async function fixture(context: TestContext) {
 		await writeFile(path, dependency.bytes);
 	}
 	const configuration: BundledAudioCodecHelperConfiguration = Object.freeze({
-		contractVersion: 1, target: 'linux-x64', codec: 'flac', runtimeRoot,
+		contractVersion: 1, target: 'linux-x64', codec, runtimeRoot,
 		moduleBytes: moduleBytes.byteLength, moduleSha256: digest(moduleBytes),
 		dependencies: Object.freeze(dependencies.map(({ path, bytes }) => Object.freeze({
 			path, byteLength: bytes.byteLength, sha256: digest(bytes),
@@ -58,12 +60,13 @@ async function fixture(context: TestContext) {
 }
 
 function runtime(options: Readonly<{
+	codec?: BundledAudioCodecId;
 	preflight?: DesktopAudioCodecProviderRuntime['preflightRequest'];
 	execute?: DesktopAudioCodecProviderRuntime['execute'];
 }> = {}): DesktopAudioCodecProviderRuntime {
 	return Object.freeze({
 		provider: Object.freeze({
-			kind: 'bundled' as const, id: 'bundled-libflac-wasm-linux-x64',
+			kind: 'bundled' as const, id: bundledAudioCodecSpec(options.codec ?? 'flac').providerId('linux-x64'),
 			implementation: 'libflac-wasm-f32-to-s24', version: '1.5.0',
 			capabilityGeneration: `libflac-${'a'.repeat(64)}`,
 			async preflight() { return Object.freeze({ disposition: 'supported' as const, reason: null }); },
@@ -179,6 +182,29 @@ test('helper runs bounded preflight and execution jobs through private files', a
 		outputSha256: digest(output),
 		decodedGeometry: { sampleRate: 48_000, channelCount: 2, frameCount: 1 },
 	});
+});
+
+test('the isolated MP3 helper admits the exact reviewed rate strategies', async context => {
+	const files = await fixture(context, 'lame');
+	const staged = await jobFiles(files.scratchRoot);
+	const observed: unknown[] = [];
+	const codecRuntime = runtime({ codec: 'lame', async preflight(request) {
+		observed.push(request.settings);
+		return { disposition: 'supported', reason: null };
+	} });
+	const encodeOperation = { ...operation(), direction: 'encode', container: 'mp3', codec: 'mp3',
+		sampleFormat: 'f32p', sampleRate: 48_000, channelCount: 1 };
+	const probe = (settings: Readonly<Record<string, number>>) => runBundledAudioCodecHelperJob({
+		configuration: files.configuration, runtime: codecRuntime,
+		value: { contractVersion: 1, type: 'job', phase: 'preflight', operation: encodeOperation,
+			request: { ...staged.request, operation: 'audio-encode', format: 'mp3', sampleRate: 48_000, channelCount: 1, settings } },
+	});
+	const strategies: readonly Readonly<Record<string, number>>[] = [{ preset: 2 }, { vbrQuality: 4 }, { averageBitrateKbps: 192 }, { bitrateKbps: 192 }];
+	for (const settings of strategies) {
+		assert.deepEqual(await probe(settings), { contractVersion: 1, status: 'preflight', disposition: 'supported', reason: null });
+	}
+	await assert.rejects(probe({ preset: 2, bitrateKbps: 192 }), /inexact|settings/iu);
+	assert.deepEqual(observed, strategies);
 });
 
 test('helper acknowledges one exact canary only after its authenticated runtime is ready', async (context) => {

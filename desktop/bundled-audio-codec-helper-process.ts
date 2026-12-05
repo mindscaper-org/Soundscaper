@@ -11,9 +11,10 @@ import type {
 	DesktopAudioCodecProviderExecutionResult,
 	DesktopAudioCodecProviderRuntime,
 } from './desktop-audio-codec-broker.js';
-import type {
-	DesktopAudioCodecFormat,
-	DesktopAudioCodecRequest,
+import {
+	normalizeDesktopAudioCodecRequest,
+	type DesktopAudioCodecFormat,
+	type DesktopAudioCodecRequest,
 } from './desktop-audio-codec-operation-contract.js';
 import {
 	bundledAudioCodecSpec,
@@ -174,11 +175,11 @@ export async function runBundledAudioCodecHelperJob(options: Readonly<{
 		path: wire.inputPath, expectedBytes: wire.inputBytes, expectedSha256: wire.inputSha256,
 		label: 'input', operations,
 	});
-	const request = Object.freeze({
-		operation: wire.operation, format: wire.format, input: new Uint8Array(input),
+	const request = normalizeDesktopAudioCodecRequest({
+		operation: wire.operation, format: wire.format, input,
 		sampleRate: wire.sampleRate, channelCount: wire.channelCount,
 		settings: wire.settings, maximumOutputBytes: wire.maximumOutputBytes,
-	}) as DesktopAudioCodecRequest;
+	});
 	const preflight = await exactPreflight(runtime, request, operation);
 	if (job.phase === 'preflight') return helperPreflight(preflight);
 	if (preflight.disposition !== 'supported') return Object.freeze({
@@ -357,7 +358,7 @@ function codecRequest(value: unknown, codec: BundledAudioCodecId) {
 		inputBytes: integer(record.inputBytes, 1, MAXIMUM_INPUT_BYTES, 'input byte length'),
 		inputSha256: sha256(record.inputSha256, 'input'),
 		maximumOutputBytes: integer(record.maximumOutputBytes, 1, MAXIMUM_OUTPUT_BYTES, 'output bound'),
-		sampleRate, channelCount, settings: settings(record.settings, record.operation, record.format),
+		sampleRate, channelCount, settings: record.settings,
 	});
 }
 
@@ -374,20 +375,6 @@ function codecOperation(value: unknown): DesktopCodecOperation {
 		throw new TypeError('The bundled audio codec operation is invalid.');
 	}
 	return Object.freeze({ ...record }) as unknown as DesktopCodecOperation;
-}
-
-function settings(value: unknown, operation: string, format: string): Readonly<Record<string, number | string>> {
-	const fields = operation === 'audio-decode' ? ['sampleFormat']
-		: format === 'flac' ? ['compressionLevel', 'bitDepth']
-			: format === 'ogg-vorbis' ? ['quality']
-				: format === 'wavpack' ? ['compressionLevel'] : ['bitrateKbps'];
-	const record = exactRecord(value, fields, 'bundled audio codec settings');
-	for (const field of fields) {
-		if (typeof record[field] !== 'string' && !Number.isSafeInteger(record[field])) {
-			throw new TypeError('The bundled audio codec settings are invalid.');
-		}
-	}
-	return Object.freeze({ ...record }) as Readonly<Record<string, number | string>>;
 }
 
 function codecMatches(codec: BundledAudioCodecId, operation: string, format: string): boolean {

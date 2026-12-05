@@ -17,7 +17,7 @@ import { encodeWav } from '../src/common/editor/wav.js';
 import { inspectEncodedAudioSampleRate } from '../src/common/editor/audio-file-metadata.js';
 import { decodeStandaloneAudioForImport } from '../src/common/editor/controller/import/internal/standalone-audio-import-decoder.ts';
 import {
-	createDesktopAudioCodecResult, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES,
+	createDesktopAudioCodecResult, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES, normalizeBoundedDesktopAudioCodecRequest,
 	type DesktopAudioCodecFormat,
 	type DesktopAudioCodecRequest,
 } from '../desktop/desktop-audio-codec-operation-contract.ts';
@@ -95,6 +95,20 @@ test('desktop encode calls stage interleaved f32le and map normalized settings',
 		assert.deepEqual(readF32(request.input), [0.25, -0.25, 0.5, -0.5]);
 	}
 	assert.deepEqual(capabilitySettings, FORMAT_CASES.map(({ expected }) => expected));
+});
+
+test('short compressed exports use the preload output limit when the caller uses its default warning threshold', async () => {
+	const runtime = createDesktopAudioCodecRuntime(successBridge(request => {
+		assert.equal(normalizeBoundedDesktopAudioCodecRequest(request).maximumOutputBytes, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES);
+		return Uint8Array.of(1);
+	}));
+	const wav = encodeWav([Float32Array.of(0, .25)], { sampleRate: 48_000, bitDepth: 32, float: true });
+	try {
+		await runtime.encode(wav, 'flac');
+		await runtime.encode(wav, 'mp3', { maximumOutputBytes: 2 * DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES });
+	} finally {
+		runtime.dispose();
+	}
 });
 
 test('desktop standalone AC-3 open and export use the bounded codec bridge by default', async () => {

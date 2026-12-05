@@ -312,7 +312,9 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			maximumOutputBytes: desktopAudioOutputBound(format, settings.maximumOutputBytes),
 			requestId: mintRequestId(active),
 		});
-		const result = await executeRequest(request, settings.signal);
+		const result = await executeRequest({ ...request,
+			maximumOutputBytes: Math.min(request.maximumOutputBytes, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES),
+		}, settings.signal);
 		if (result.operation !== 'audio-encode') throw new Error('The desktop audio bridge returned a decode result for encode.');
 		let bytes = result.bytes;
 		if (staged.media.embeddedChapters?.length) {
