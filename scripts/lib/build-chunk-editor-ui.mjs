@@ -24,7 +24,7 @@ export const editorUiChunkGroups = [
 		// Shared file-failure identities and their literal labels must not acquire
 		// timeline or broad catalog co-owners when a byte codec reports bad input.
 		name: 'editor-neutral-foundations',
-		test: new RegExp([/src[\\/]common[\\/](?:editor[\\/](?:platform[\\/]bounded-transfer\.ts|(?:abort-error|abort-race|desktop-read-profile|closed-domain-value|code-unit-order|error-diagnostic-message|file-validation-failure|format-file-failure|image-export-graphic-request|image-export-text-v1|native-media-plan-canonical-form|pcm-stream-settlement|photo-library-develop-(?:(?:proxy|original|full-resolution|mask-raster)-port-v1|proxy-port-v2|original-current-v1)|photo-library-saved-collection-port-v1|project-validation-primitives|published-project-binary|safe-visual-text|unicode-scalar-text|scape-archive-limits|scape-blob-budget|scape-literal-json-keys|scape-project-format|video-preview-capture-admission|web-file-limit-failure|worker-error-transport|worker-protocol|worker-request-broker)\.ts|stable-id\.js)|i18n[\\/](?:editor-(?:file-validation|id3-metadata)-copy|editor-copy-(?:scope|origin))\.ts)$/.source, /src[\\/]common[\\/](?:foundation[\\/](?:abort-error|abort-race|closed-domain-value)|scape[\\/]archive-limits)\.ts$/.source].join('|')),
+		test: new RegExp([/src[\\/]common[\\/](?:editor[\\/](?:platform[\\/]bounded-transfer\.ts|(?:abort-error|abort-race|desktop-read-profile|closed-domain-value|code-unit-order|error-diagnostic-message|file-validation-failure|format-file-(?:failure|parser-failure)|image-export-graphic-request|image-export-text-v1|native-media-plan-canonical-form|pcm-stream-settlement|photo-library-develop-(?:(?:proxy|original|full-resolution|mask-raster)-port-v1|proxy-port-v2|original-current-v1)|photo-library-saved-collection-port-v1|project-validation-primitives|published-project-binary|safe-visual-text|unicode-scalar-text|scape-archive-limits|scape-blob-budget|scape-literal-json-keys|scape-project-format|video-preview-capture-admission|web-file-limit-failure|worker-error-transport|worker-protocol|worker-request-broker)\.ts|stable-id\.js)|i18n[\\/](?:editor-(?:file-validation|format-file-failure|id3-metadata)-copy|editor-copy-(?:scope|origin))\.ts)$/.source, /src[\\/]common[\\/](?:foundation[\\/](?:abort-error|abort-race|closed-domain-value)|scape[\\/]archive-limits)\.ts$/.source].join('|')),
 		priority: 99,
 		minSize: 0,
 		maxSize: 400_000,
@@ -181,6 +181,17 @@ export const editorUiChunkGroups = [
 
 /** @param {import('rolldown').CodeSplittingGroup[]} chunkGroups @param {string | undefined} productId */
 export function chunkGroupsForProduct(chunkGroups, productId) {
+	if (productId === 'lightscaper') return chunkGroups.map(group => {
+		if (group.name !== 'editor-codec-foundations' || !(group.test instanceof RegExp)) return group;
+		// Archive codecs share export settings and chapter projections. Keep this
+		// finite dependency closure out of the timeline's broad domain owner.
+		const mediaExport = [
+			/media-export(?:-(?:codec-rate|custom-arguments|values))?\.js$/.source,
+			/(?:aac-export-profile|export-chapter-track|export-embedded-chapter(?:-encoding|s)|wma[\\/]wma-export-profile)\.ts$/.source,
+			/(?:indexed-tempo-projector|project-validation-budget|required-array-entry|runtime-timeline-annotation-projection|timeline-(?:annotation|coordinate-limits|rounding-policy|time))\.ts$/.source,
+		].join('|');
+		return { ...group, test: new RegExp(`${group.test.source}|${editorPath}(?:${mediaExport})`) };
+	});
 	if (productId !== 'soundscaper' && productId !== 'framescaper') return chunkGroups;
 	// These editors already import the photo and visual effect copy in their general catalog.
 	const copyGroups = chunkGroups.filter(({ name }) => name !== 'lightscaper-editor-copy' && name !== 'editor-visual-effect-copy');

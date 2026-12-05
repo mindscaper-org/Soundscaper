@@ -48,7 +48,11 @@ test('WAV container codecs have exact foundational ownership independent of path
 			}
 		}
 	}
-	for (const [leaf, owner] of SUPPORT_MODULES) {
+	for (const [leaf, owner] of [
+		...SUPPORT_MODULES,
+		['format-file-parser-failure.ts', 'editor-neutral-foundations'],
+		['../i18n/editor-format-file-failure-copy.ts', 'editor-neutral-foundations'],
+	]) {
 		const path = relative(ROOT, resolve(EDITOR_DIRECTORY, leaf)).split(sep).join('/');
 		for (const separator of ['/', '\\']) {
 			assert.equal(chunkGroupForModulePath(path.replaceAll('/', separator)), owner, path);
