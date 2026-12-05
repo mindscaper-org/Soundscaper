@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { extract, list } from 'tar';
+import { extractSync, listSync } from 'tar';
 import manifest from '../../config/lightscaper-libraw-runtime-manifest.json' with { type: 'json' };
 
 /** Fresh test-owned extraction of the exact committed upstream archive. It is
@@ -14,7 +14,7 @@ export function prepareLightscaperNativeTestSourceCurrentV1(repositoryRoot: stri
 	mkdirSync(directory); writeFileSync(archive, bytes, { flag: 'wx' });
 	let count = 0, total = 0;
 	const paths = new Set<string>();
-	list({ file: archive, sync: true, strict: true, onReadEntry(entry) {
+	listSync({ file: archive, strict: true, onEntry(entry) {
 		const path = entry.path.replace(/\/$/u, '');
 		if (!path.startsWith('LibRaw-0.22.2') || path.split('/')[0] !== 'LibRaw-0.22.2'
 			|| path.includes('\\') || path.includes('\0') || path.split('/').some(part => !part || part === '.' || part === '..')
@@ -23,7 +23,7 @@ export function prepareLightscaperNativeTestSourceCurrentV1(repositoryRoot: stri
 		paths.add(path);
 	} });
 	if (count < 100) throw new Error('Native RAW test archive inventory is incomplete.');
-	extract({ file: archive, cwd: directory, sync: true, strict: true, preservePaths: false });
+	extractSync({ file: archive, cwd: directory, strict: true, preservePaths: false });
 	return join(directory, 'LibRaw-0.22.2');
 }
 

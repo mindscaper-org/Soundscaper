@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { lstat, readdir } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { list } from 'tar';
+import { entries } from 'tar';
 import pin from '../../config/lightscaper-libraw-runtime-manifest.json' with { type: 'json' };
 import { openPhotoNativePinnedFileCurrentV1 as authenticate, photoNativeDirectoryCurrentV1 as directory,
  readPhotoNativeControlFileCurrentV1 as control, readPhotoNativePinnedFileCurrentV1 as read } from '../../desktop/lightscaper-native-photo-artifact-files-current-v1.ts';
@@ -35,35 +35,26 @@ export async function capturePhotoNativeSourcesCurrentV1(repositoryRoot: string,
 export async function authenticatePhotoLibrawSourceCurrentV1(repositoryRoot: string, sourceRoot: string): Promise<string> {
  const repository = await directory(repositoryRoot), root = await directory(sourceRoot), archive = pin.upstream.sourceArchive;
  const archiveBytes = await read(repository, archive);
- const expected = new Map<string, PhotoNativeFileCurrentV1>(), admitted = new Set<string>(), pending: Promise<void>[] = [];
- const cancelEntries = new Set<(error: unknown) => void>(); let count = 0, total = 0, failed = false, failure: unknown;
- const fail = (error: unknown): void => { if (!failed) { failed = true; failure = error; } };
- const parser = list({ strict: true, maxDecompressionRatio: 128, onReadEntry(entry) {
-  try {
+ const expected = new Map<string, PhotoNativeFileCurrentV1>();
+ const admitted = new Set<string>();
+ let count = 0, total = 0;
+ try {
+  for await (const entry of entries(archiveBytes, { strict: true, maxDecompressionRatio: 128 })) {
    const directoryEntry = entry.type === 'Directory';
    const name = directoryEntry && entry.path.endsWith('/') ? entry.path.slice(0, -1) : entry.path;
    if (!name.startsWith('LibRaw-0.22.2') || name.split('/')[0] !== 'LibRaw-0.22.2' || name.includes('\\') || name.includes('\0')
     || name.split('/').some(part => !part || part === '.' || part === '..') || !['File', 'Directory'].includes(entry.type)
     || ++count > 512 || !Number.isSafeInteger(entry.size) || entry.size < 0 || (total += entry.size) > 16 * 1024 * 1024) throw new Error('Photo native upstream source archive is outside its closed bound.');
-   if (directoryEntry) { if (entry.size !== 0) throw new Error('Native source directory carries a foreign body.'); return; }
-   const relativePath = path(name.slice('LibRaw-0.22.2/'.length)); if (admitted.has(relativePath)) throw new Error('Duplicate native upstream source member.'); admitted.add(relativePath);
-   const hash = createHash('sha256'); let length = 0;
-   const operation = new Promise<void>((resolve, reject) => {
-    const refuse = (error: unknown): void => { fail(error); cancelEntries.delete(refuse); reject(error); }; cancelEntries.add(refuse);
-    entry.on('data', (bytes: Buffer) => { try { length += bytes.byteLength; if (length > entry.size) throw new Error('Upstream source member exceeded its bound.'); hash.update(bytes); } catch (error) { refuse(error); } });
-    entry.once('error', refuse); entry.once('end', () => { try { if (length !== entry.size) throw new Error('Upstream source member was truncated.');
-     expected.set(relativePath, Object.freeze({ path: relativePath, byteLength: length, sha256: hash.digest('hex') })); cancelEntries.delete(refuse); resolve(); } catch (error) { refuse(error); } });
-   }); void operation.catch(() => undefined); pending.push(operation);
-  } catch (error) { fail(error); }
-  finally { entry.resume(); }
- } });
- try {
-  await new Promise<void>((resolve, reject) => {
-   parser.once('error', (error: unknown) => { fail(error); for (const cancel of [...cancelEntries]) cancel(error); reject(error); });
-   parser.once('end', resolve);
-   try { parser.end(archiveBytes); } catch (error) { fail(error); for (const cancel of [...cancelEntries]) cancel(error); reject(error); }
-  }).catch((error: unknown) => { fail(error); });
-  await Promise.allSettled(pending); if (failed) throw failure;
+   if (directoryEntry) { if (entry.size !== 0) throw new Error('Native source directory carries a foreign body.'); continue; }
+   const relativePath = path(name.slice('LibRaw-0.22.2/'.length));
+   if (admitted.has(relativePath)) throw new Error('Duplicate native upstream source member.');
+   admitted.add(relativePath);
+   const body = await entry.bytes();
+   try {
+    if (body.byteLength !== entry.size) throw new Error('Upstream source member was truncated.');
+    expected.set(relativePath, Object.freeze({ path: relativePath, byteLength: body.byteLength, sha256: createHash('sha256').update(body).digest('hex') }));
+   } finally { body.fill(0); }
+  }
  } finally { archiveBytes.fill(0); }
  const found = new Set<string>(); let nodes = 0;
  async function visit(parent: string): Promise<void> {
