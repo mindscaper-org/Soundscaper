@@ -7,7 +7,7 @@ import { confirmFileSizeWarning, type FileSizeWarningOptions } from './controlle
 import { correctRifxAudioImportCodec } from './rifx-audio-import-codec.ts';
 import { isWmaImportCandidate } from './streamed-audio-import-file.ts';
 import { ChainedOpusAudioError } from './chained-opus-audio-error.ts';
-import type { LegacyAudioImportFormat } from './legacy-audio/legacy-audio-profile.ts';
+import type { BuiltInAudioImportFormat } from './legacy-audio/legacy-audio-import-admission.ts';
 
 const MAXIMUM_CHANNELS = 32;
 const MAXIMUM_SAMPLE_FRAMES = 65_536;
@@ -59,7 +59,7 @@ export async function prepareStreamedAudioImport(
 	options: Readonly<FileSizeWarningOptions & {
 		signal?: AbortSignal;
 		openSession?: (file: Blob, signal?: AbortSignal) => Promise<StreamedAudioImportSession>;
-		legacyAudio?: LegacyAudioImportFormat | null;
+		legacyAudio?: BuiltInAudioImportFormat | null;
 		reviewedFallback?: boolean;
 		desktop?: boolean;
 		desktopCodec?: WavPackImportGroupDecoder & { openWmaImport?(file: Blob, signal?: AbortSignal): Promise<StreamedAudioImportSession> };
@@ -75,6 +75,7 @@ export async function prepareStreamedAudioImport(
 		const legacyFormat = options.legacyAudio === undefined
 			? await (await import('./legacy-audio/legacy-audio-import-admission.ts')).inspectLegacyAudioImportFormat(blob, { desktop: options.desktop, signal })
 			: options.legacyAudio;
+		if (legacyFormat === 'musepack') return (await import('./musepack/musepack-import.ts')).openMusepackImport(blob, signal);
 		if (legacyFormat && legacyFormat !== 'aac') {
 			return (await import('./legacy-audio/legacy-audio-import.ts')).openLegacyAudioImport(blob, legacyFormat, signal);
 		}

@@ -240,6 +240,8 @@ export const DESKTOP_ASSISTANCE_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/id3-frame-values.js',
 	'src/common/editor/media-metadata.js',
 	'src/common/editor/media-export.js',
+	'src/common/editor/bundled-standalone-audio-format.js',
+	'src/common/editor/musepack/musepack-profile.js',
 	'src/common/editor/legacy-audio/legacy-audio-export.js',
 	'src/common/editor/legacy-audio/legacy-audio-profile.js',
 	'src/common/editor/media-decode-settings.js',

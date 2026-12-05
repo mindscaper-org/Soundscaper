@@ -42,6 +42,7 @@ Project files and label files are listed separately in [Project and label files]
 | MP2 (MPEG-2) | .mp2 | mp2 / MPEG audio | Lossy | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
 | MP3 | .mp3 | libmp3lame / MP3 | Lossy | 2 | FFmpeg runtime required (encoders: libmp3lame; muxers: mp3) | Soundscaper, Framescaper |
 | Meridian Lossless Packing | .mlp | mlp / Raw audio | Lossless | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
+| Musepack (MPC) | .mpc | musepack / Musepack SV8 | Lossy | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
 | Ogg Vorbis | .ogg | libvorbis / Ogg | Lossy | 8 | FFmpeg runtime required (encoders: libvorbis; muxers: ogg) | Soundscaper, Framescaper |
 | Opus | .opus | libopus / Ogg Opus | Lossy | 8 | FFmpeg runtime required (encoders: libopus; muxers: opus or ogg) | Soundscaper, Framescaper |
 | WAV | .wav | PCM / WAV | Lossless | 32 | Built in | Soundscaper, Framescaper |

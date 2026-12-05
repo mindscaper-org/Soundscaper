@@ -630,6 +630,18 @@ and archive location. The corresponding-source ZIP at
 build recipe, AAC-LC and MPEG audio patches, wrapper, license, and
 replacement instructions.
 
+## Built-in Musepack WebAssembly
+
+Soundscaper and Framescaper use the r475 Musepack libraries and the mpcenc frame
+pipeline. libmpcdec is BSD-3-Clause. The encoder components are
+LGPL-2.1-or-later. See the [Musepack notice](src/common/editor/musepack/NOTICE.md)
+and [source manifest](src/common/editor/musepack/source-manifest.json) for authorship,
+source pins and licenses.
+
+The [corresponding-source archive](https://soundscaper.org/source/musepack/a7d9f84aba93be3506a1acded4bb332335ae36c7863d8696a34ea976f273d0b5.zip)
+is staged with the browser and desktop renderer at the same relative path.
+It includes the pinned source, adapters, patch, rebuild recipe and licenses.
+
 ## Framescaper legacy video WebAssembly
 
 Framescaper browser and desktop renderer builds use a restricted FFmpeg 9.0.3

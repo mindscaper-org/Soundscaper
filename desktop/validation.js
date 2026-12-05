@@ -24,7 +24,7 @@ const LEGACY_AUDIO_IMPORT_FILE_TYPES = Object.freeze({
 	'.at3': 'audio/atrac3', '.awb': 'audio/amr-wb', '.eac3': 'audio/eac3', '.ec3': 'audio/eac3',
 	'.g722': 'audio/g722', '.g723': 'audio/g723', '.g7231': 'audio/g723', '.g723_1': 'audio/g723',
 	'.g726': 'audio/g726-32', '.g726le': 'audio/aal2-g726-32', '.g729': 'audio/g729',
-	'.mlp': 'audio/vnd.dolby.mlp', '.mp1': 'audio/mpeg', '.mpa': 'audio/mpeg', '.oma': 'audio/x-oma',
+	'.mlp': 'audio/vnd.dolby.mlp', '.mp1': 'audio/mpeg', '.mp+': 'audio/x-musepack', '.mpc': 'audio/x-musepack', '.mpp': 'audio/x-musepack', '.mpa': 'audio/mpeg', '.oma': 'audio/x-oma',
 	'.omg': 'audio/x-oma', '.rco': 'audio/g723', '.tco': 'audio/g723',
 	'.thd': 'audio/vnd.dolby.mlp', '.truehd': 'audio/vnd.dolby.mlp',
 });
@@ -132,7 +132,7 @@ const SAVE_PURPOSES = Object.freeze({
 	audio: Object.freeze({
 		defaultExtension: 'wav',
 		filters: [
-			{ name: 'Audio and stem archives', extensions: ['7z', 'aac', 'aif', 'aiff', 'flac', 'm4a', 'mp2', 'mp3', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip'] },
+			{ name: 'Audio and stem archives', extensions: ['7z', 'aac', 'aif', 'aiff', 'flac', 'm4a', 'mp2', 'mp3', 'mpc', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip'] },
 			{ name: 'All files', extensions: ['*'] },
 		],
 	}),
@@ -147,7 +147,7 @@ const SAVE_PURPOSES = Object.freeze({
 	media: Object.freeze({
 		defaultExtension: 'mp4',
 		filters: [
-			{ name: 'Audio and video', extensions: ['7z', 'aac', 'aif', 'aiff', 'flac', 'm4a', 'mp2', 'mp3', 'mp4', 'mov', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip'] },
+			{ name: 'Audio and video', extensions: ['7z', 'aac', 'aif', 'aiff', 'flac', 'm4a', 'mp2', 'mp3', 'mp4', 'mpc', 'mov', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip'] },
 			{ name: 'All files', extensions: ['*'] },
 		],
 	}),

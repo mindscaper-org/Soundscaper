@@ -1,4 +1,6 @@
 import { normalizeCustomFfmpegArguments } from './media-export-custom-arguments.js';
+import { isBundledStandaloneAudioFormat } from './bundled-standalone-audio-format.ts';
+import { assertMusepackGeometry, MUSEPACK_MIME_TYPE } from './musepack/musepack-profile.ts';
 import { AMR_EXPORT_FORMATS, normalizeAmrExportBitrate } from './amr/amr-export.ts';
 import { LEGACY_AUDIO_EXPORT_FORMATS, isLegacyAudioFileFormat, legacyAudioFileDefaultMapping, legacyAudioFileDefaultRate, normalizeLegacyAudioFileBitrate } from './legacy-audio/legacy-audio-export.ts';
 import { amrProfile, isAmrFormat } from './amr/amr-profile.ts';
@@ -34,7 +36,7 @@ export const BUNDLED_FFMPEG_EXPORT_PROFILE = deepFreeze({
 });
 
 /**
- * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'he-aac-m4a'|'ac3'|'amr-nb'|'amr-wb'|'wma'|'custom-ffmpeg'|import('./legacy-audio/legacy-audio-export.js').LegacyAudioFileFormat} MediaExportFormatId
+ * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'he-aac-m4a'|'ac3'|'amr-nb'|'amr-wb'|'wma'|'musepack'|'custom-ffmpeg'|import('./legacy-audio/legacy-audio-export.js').LegacyAudioFileFormat} MediaExportFormatId
  * @typedef {'native-wav'|'native-aiff'|'ffmpeg'|'custom-ffmpeg'} MediaExportBackend
  * @typedef {'uint8'|'int16'|'int20'|'int24'|'int32'|'float32'|'float64'} MediaExportSampleFormat
  * @typedef {'none'|'triangular'|'triangular-highpass'} MediaExportDither
@@ -104,6 +106,10 @@ export const MEDIA_EXPORT_FORMATS = deepFreeze({
 		container: 'MPEG audio', codec: 'mp2', lossless: false, maximumChannels: 2,
 		sampleFormats: [], defaults: { bitRate: 256 },
 		requiredEncoders: ['mp2'], requiredMuxers: [['mp2']],
+	},
+	musepack: {
+		id: 'musepack', label: 'Musepack (MPC)', backend: 'ffmpeg', extension: 'mpc', mimeType: MUSEPACK_MIME_TYPE,
+		container: 'Musepack SV8', codec: 'musepack', lossless: false, bundled: true, maximumChannels: 2, sampleFormats: [], defaults: {},
 	},
 	...AMR_EXPORT_FORMATS,
 	...LEGACY_AUDIO_EXPORT_FORMATS,
@@ -192,7 +198,7 @@ export function createMediaExportCapabilities(options = {}) {
 		let reason = null;
 		const missingEncoders = [];
 		const missingMuxers = [];
-		if (!isLegacyAudioFileFormat(descriptor.id) && (descriptor.backend === 'ffmpeg' || descriptor.backend === 'custom-ffmpeg')) {
+		if (!isBundledStandaloneAudioFormat(descriptor.id) && (descriptor.backend === 'ffmpeg' || descriptor.backend === 'custom-ffmpeg')) {
 			if (!ffmpegAvailable) {
 				reason = 'FFmpeg core could not be loaded';
 			} else {
@@ -265,14 +271,17 @@ export function normalizeMediaExportSettings(format, options = {}) {
 		else if (requestedChannelCount === 2) requestedMapping = 'stereo';
 		else throw new RangeError('A custom channel mapping is required for this output channel count.');
 	}
-	const defaultMapping = amr ? 'mono' : legacy ? legacyAudioFileDefaultMapping(legacy, inputChannelCount) : undefined;
+	const musepack = descriptor.id === 'musepack';
+	const defaultMapping = amr ? 'mono' : legacy ? legacyAudioFileDefaultMapping(legacy, inputChannelCount)
+		: musepack && inputChannelCount > 2 ? 'stereo' : undefined;
 	const channelMapping = normalizeMediaChannelMapping(inputChannelCount, requestedMapping ?? defaultMapping);
 	if (channelMapping.outputChannelCount > descriptor.maximumChannels) {
 		throw new RangeError(`${descriptor.label} supports at most ${descriptor.maximumChannels} output channels.`);
 	}
+	if (musepack) assertMusepackGeometry(sampleRate, channelMapping.outputChannelCount);
 	const sampleFormat = normalizeSampleFormat(descriptor, options);
-	const dither = legacy || amr || sampleFormat === 'float64' ? 'none' : normalizeDither(options.dither);
-	const metadata = legacy || amr ? Object.freeze({}) : normalizeMediaMetadata(options.metadata);
+	const dither = legacy || amr || musepack || sampleFormat === 'float64' ? 'none' : normalizeDither(options.dither);
+	const metadata = legacy || amr || musepack ? Object.freeze({}) : normalizeMediaMetadata(options.metadata);
 	const settings = {
 		format: descriptor.id,
 		backend: descriptor.backend,
@@ -420,7 +429,7 @@ export function mediaMetadataToFfmpegArgs(metadata = {}) {
 export function buildMediaFfmpegEncoderArgs(input, output, format, options = {}) {
 	const settings = normalizeMediaExportSettings(format, options);
 	const descriptor = getMediaExportFormat(settings.format);
-	if (isLegacyAudioFileFormat(descriptor.id) || descriptor.id === 'wma' || descriptor.id === 'he-aac-m4a' || (descriptor.backend !== 'ffmpeg' && descriptor.backend !== 'custom-ffmpeg')) {
+	if (isBundledStandaloneAudioFormat(descriptor.id) || descriptor.id === 'wma' || descriptor.id === 'he-aac-m4a' || (descriptor.backend !== 'ffmpeg' && descriptor.backend !== 'custom-ffmpeg')) {
 		throw new RangeError(`${descriptor.label} uses a native encoder, not FFmpeg.`);
 	}
 	const args = ['-i', String(input), '-vn', '-map_metadata', '-1', '-ar', String(settings.sampleRate)];

@@ -1,0 +1,131 @@
+--- a/mpcenc/mpcenc.h
++++ b/mpcenc/mpcenc.h
+@@ -254,8 +254,8 @@
+ 
+ float  ISNR_Schaetzer                  ( const float* samples, const float comp, const int res);
+ float  ISNR_Schaetzer_Trans            ( const float* samples, const float comp, const int res);
+-void   QuantizeSubband                 ( unsigned int* qu_output, const float* input, const int res, float* errors, const int maxNsOrder );
+-void   QuantizeSubbandWithNoiseShaping ( unsigned int* qu_output, const float* input, const int res, float* errors, const float* FIR );
++void   QuantizeSubband                 ( mpc_int16_t* qu_output, const float* input, const int res, float* errors, const int maxNsOrder );
++void   QuantizeSubbandWithNoiseShaping ( mpc_int16_t* qu_output, const float* input, const int res, float* errors, const float* FIR );
+ 
+ void   NoiseInjectionComp ( void );
+ 
+--- a/libmpcdec/streaminfo.c
++++ b/libmpcdec/streaminfo.c
+@@ -99,7 +99,9 @@
+ static mpc_status check_streaminfo(mpc_streaminfo * si)
+ {
+ 	if (si->max_band == 0 || si->max_band >= 32
+-	    || si->channels > 2 || si->channels == 0 || si->sample_freq == 0)
++	    || si->channels > 2 || si->channels == 0 || si->sample_freq == 0
++	    || si->beg_silence >= si->samples
++	    || si->samples > (mpc_uint64_t) si->sample_freq * 3600)
+ 		return MPC_STATUS_FAIL;
+ 	return MPC_STATUS_OK;
+ }
+@@ -190,7 +192,8 @@
+ 	mpc_uint32_t CRC;
+ 	mpc_bits_reader r = *r_in;
+ 
+-	CRC = (mpc_bits_read(&r, 16) << 16) | mpc_bits_read(&r, 16);
++	if (block_size < 9) return MPC_STATUS_FAIL;
++	CRC = ((mpc_uint32_t) mpc_bits_read(&r, 16) << 16) | mpc_bits_read(&r, 16);
+ 	if (CRC != mpc_crc32(r.buff + 1 - (r.count >> 3), (int)block_size - 4))
+ 		return MPC_STATUS_FAIL;
+ 
+--- a/libmpcdec/mpc_bits_reader.c
++++ b/libmpcdec/mpc_bits_reader.c
+@@ -155,7 +155,8 @@
+ 		tmp = mpc_bits_read(r, 8);
+ 		size = (size << 7) | (tmp & 0x7F);
+ 		ret++;
+-	} while((tmp & 0x80));
++	} while((tmp & 0x80) && ret < 9);
++	if (tmp & 0x80) size = (mpc_uint64_t) -1;
+ 
+ 	*p_size = size;
+ 	return ret;
+@@ -173,6 +174,8 @@
+ 
+ 	if (p_block->size >= size) // check if the block size doesn't conflict with the header size
+ 		p_block->size -= size;
++	else
++		p_block->size = (mpc_uint64_t) -1;
+ 
+ 	return size;
+ }
+--- a/libmpcdec/mpc_demux.c
++++ b/libmpcdec/mpc_demux.c
+@@ -109,8 +109,8 @@
+ 		mpc_uint32_t bytesread;
+ 
+ 		if (flags & MPC_BUFFER_SWAP) {
+-			bytes2read &= -1 << 2;
+-			offset = (unread_bytes + 3) & ( -1 << 2);
++			bytes2read &= -4;
++			offset = (unread_bytes + 3) & ( -4);
+ 			offset -= unread_bytes;
+ 		}
+ 
+@@ -162,7 +162,7 @@
+ 	} else {
+ 		mpc_seek_t next_pos = fpos >> 3;
+ 		if (d->si.stream_version == 7)
+-			next_pos = ((next_pos - d->si.header_position) & (-1 << 2)) + d->si.header_position;
++			next_pos = ((next_pos - d->si.header_position) & (-4)) + d->si.header_position;
+ 		bit_offset = (int) (fpos - (next_pos << 3));
+ 
+ 		mpc_demux_clear_buff(d);
+@@ -516,16 +516,10 @@
+ 			if (mpc_demux_fill(d, 11 + (mpc_uint32_t) b.size, 0) <= b.size) 
+ 				return MPC_STATUS_FAIL;
+ 
++			/* Sequential PCM decoding only needs the stream header. */
+ 			if (memcmp(b.key, "SH", 2) == 0) {
++				if (d->si.stream_version != 0) return MPC_STATUS_FAIL;
+ 				MPC_AUTO_FAIL( streaminfo_read_header_sv8(&d->si, &d->bits_reader, (mpc_uint32_t) b.size) );
+-			} else if (memcmp(b.key, "RG", 2) == 0) {
+-				streaminfo_gain(&d->si, &d->bits_reader);
+-			} else if (memcmp(b.key, "EI", 2) == 0) {
+-				streaminfo_encoder_info(&d->si, &d->bits_reader);
+-			} else if (memcmp(b.key, "SO", 2) == 0) {
+-				MPC_AUTO_FAIL( mpc_demux_SP(d, size, (mpc_uint32_t) b.size) );
+-			} else if (memcmp(b.key, "ST", 2) == 0) {
+-				MPC_AUTO_FAIL( mpc_demux_ST(d) );
+ 			}
+ 			d->bits_reader.buff += b.size;
+ 			size = mpc_bits_get_block(&d->bits_reader, &b);
+@@ -599,12 +593,16 @@
+ 					return MPC_STATUS_OK;
+ 				}
+ 
+-				if (mpc_demux_fill(d, 11 + (mpc_uint32_t) b.size, MPC_BUFFER_FULL) < b.size) 
++				if (b.size > DEMUX_BUFFER_SIZE - 11 ||
++				    mpc_demux_fill(d, 11 + (mpc_uint32_t) b.size, MPC_BUFFER_FULL) < b.size)
+ 					return MPC_STATUS_FAIL;
+ 
+ 				d->bits_reader.buff += b.size;
+ 				mpc_bits_get_block(&d->bits_reader, &b);
+ 			}
++			if (b.size == 0 || b.size > DEMUX_BUFFER_SIZE - 11 ||
++			    mpc_demux_fill(d, (mpc_uint32_t) b.size, MPC_BUFFER_FULL) < b.size)
++				return MPC_STATUS_FAIL;
+ 			d->block_bits = (mpc_uint32_t) b.size * 8;
+ 			d->block_frames = 1 << d->si.block_pwr;
+ 			i->is_key_frame = MPC_TRUE;
+--- a/libmpcdec/requant.h
++++ b/libmpcdec/requant.h
+@@ -47,9 +47,9 @@
+ 
+ 
+ /* C O N S T A N T S */
+-const mpc_uint8_t      Res_bit [18];     ///< Bits per sample for chosen quantizer
+-const MPC_SAMPLE_FORMAT __Cc    [1 + 18]; ///< Requantization coefficients
+-const mpc_int16_t       __Dc    [1 + 18]; ///< Requantization offset
++extern const mpc_uint8_t      Res_bit [18];     ///< Bits per sample for chosen quantizer
++extern const MPC_SAMPLE_FORMAT __Cc    [1 + 18]; ///< Requantization coefficients
++extern const mpc_int16_t       __Dc    [1 + 18]; ///< Requantization offset
+ 
+ #define Cc (__Cc + 1)
+ #define Dc (__Dc + 1)

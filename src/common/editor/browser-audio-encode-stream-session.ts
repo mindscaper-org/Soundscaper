@@ -6,11 +6,12 @@ import { openDedicatedAudioEncodeSession, type DedicatedAudioEncodeSession, type
 import { isLegacyAudioFileFormat, legacyAudioFileEncoderFormat, normalizeLegacyAudioFileBitrate, type LegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
 
 export interface BrowserAudioEncodeStreamRequest extends Omit<DedicatedAudioEncodeSessionRequest, 'format'> {
-	readonly format: DedicatedAudioEncodeSessionRequest['format'] | 'ac3' | LegacyAudioFileFormat | AmrFormat;
+	readonly format: DedicatedAudioEncodeSessionRequest['format'] | 'musepack' | 'ac3' | LegacyAudioFileFormat | AmrFormat;
 }
 
 interface StreamPayloadLoaders extends DedicatedAudioCodecDependencies {
 	readonly loadLegacyAudioPayload?: () => Promise<Uint8Array>;
+	readonly loadMusepackPayload?: () => Promise<Uint8Array>;
 	readonly loadAmrPayload?: () => Promise<Uint8Array>;
 }
 
@@ -19,6 +20,7 @@ export async function openBrowserAudioEncodeWorkerSession(
 	request: BrowserAudioEncodeStreamRequest, loaders: StreamPayloadLoaders = {},
 ): Promise<DedicatedAudioEncodeSession> {
 	const { format, frameCount, channelCount, sampleRate, settings } = request;
+	if (format === 'musepack') return (await import('./musepack/musepack-runtime.ts')).openMusepackEncoder(request, loaders.loadMusepackPayload);
 	const bitrateKbps = settings.bitrateKbps!;
 	if (isAmrFormat(format)) {
 		const { openBrowserAmrEncode } = await import('./amr/amr-browser-encode.ts');

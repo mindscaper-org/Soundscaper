@@ -11,6 +11,7 @@ export const EXPORT_FORMAT_TOOLTIP_COPY: Readonly<Record<string, string>> = Obje
 	'export-format-bwf': 'Broadcast WAV carries uncompressed audio with time reference and production metadata.',
 	'export-format-bw64': 'Uncompressed audio for large files and immersive mixes with ADM metadata.',
 	'export-format-aiff': 'Uncompressed audio format used in Apple and professional audio workflows.',
+	'export-format-musepack': 'Lossy Musepack SV8 audio at the standard variable quality setting.',
 	'export-format-wavpack': LOSSLESS_COMPRESSED_AUDIO,
 	'export-format-mlp': 'Lossless compressed audio for DVD-Audio, also known as Meridian Lossless Packing.',
 	'export-format-truehd': 'Lossless audio format, developed by Dolby™.',
