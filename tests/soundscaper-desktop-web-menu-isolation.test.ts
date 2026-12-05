@@ -9,6 +9,8 @@ import { assertDesktopRendererProductIsolation }
 	from '../scripts/lib/desktop-renderer-product-isolation.mjs';
 import { createProductSubstitutionResolver, productStandInAliasesFor }
 	from '../scripts/lib/product-aliases.mjs';
+import { createCrossProductHandoffActionFacade, mountTransferPageFromLocation }
+	from '../src/soundscaper/editor-foreign-family-runtime.ts';
 import { exposeWebDesktopCommands }
 	from '../src/soundscaper/editor-web-desktop-command-menus.ts';
 
@@ -24,6 +26,24 @@ test('desktop Soundscaper preserves native menu commands without adding download
 	assert.equal(menus[0], nativeCommand);
 	menus[0]?.onClick?.();
 	assert.equal(nativeCalls, 1);
+});
+
+test('desktop Soundscaper refuses live peer transfer before accessing the project or file service', async () => {
+	const unexpectedAccess = () => assert.fail('Live peer transfer accessed a desktop capability.');
+	const facade = createCrossProductHandoffActionFacade({
+		copy: {},
+		getProject: unexpectedAccess,
+		assertProjectHandoffAllowed: unexpectedAccess,
+		flushProject: unexpectedAccess,
+		store: null,
+		fileService: { saveFile: unexpectedAccess },
+	}, { loadAction: unexpectedAccess });
+	const refusal = { message: 'Live peer-product transfer is unavailable in Soundscaper desktop.' };
+	assert.equal(facade.crossProductCopyActive(), false);
+	await assert.rejects(facade.saveCrossProductCopy({}), refusal);
+	assert.equal(facade.crossProductCopyActive(), false);
+	assert.equal(facade.cancelCrossProductCopy(), false);
+	await assert.rejects(mountTransferPageFromLocation(), refusal);
 });
 
 test('desktop Soundscaper web-command seam excludes Framescaper implementation from its menu bundle', async () => {
