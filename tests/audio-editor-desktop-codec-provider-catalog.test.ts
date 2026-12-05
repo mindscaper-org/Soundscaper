@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+	createBundledDesktopCodecProvider,
 	createExternalFfmpegDesktopCodecProvider,
 	createOperatingSystemDesktopCodecProvider,
 	type DesktopCodecCapability,
@@ -18,6 +19,27 @@ const AV1_ENCODE = operation({
 
 
 
+
+test('bundled capabilities require every reviewed component and preserve exact audio formats', async () => {
+	const inventory = { 'specialized-pcm': 'fixture-1', libflac: 'fixture-1', libvorbis: 'fixture-1' };
+	const options = { target: 'linux-x64', capabilityGeneration: 'fixture-generation', inventory } as const;
+	const provider = createBundledDesktopCodecProvider(options);
+	const pcm = operation({ direction: 'decode', container: 'bw64', sampleFormat: 's24', sampleRate: 96_000, channelCount: 6 });
+	const flac = operation({ direction: 'encode', container: 'flac', codec: 'flac', sampleFormat: 's24', sampleRate: 48_000, channelCount: 8 });
+	const vorbis = operation({ direction: 'decode', container: 'ogg', codec: 'vorbis', sampleFormat: 'f32p', sampleRate: 48_000, channelCount: 2 });
+
+	assert.equal(provider.resolve(pcm)?.implementation, 'specialized-pcm');
+	assert.equal(provider.resolve(flac)?.implementation, 'libflac');
+	assert.equal((await provider.preflight(operation({ ...flac, sampleFormat: 'f32' }), {})).disposition, 'unsupported');
+	assert.equal((await provider.preflight(vorbis, {})).disposition, 'unsupported');
+	const complete = createBundledDesktopCodecProvider({ ...options, inventory: { ...inventory, libogg: 'fixture-1' } });
+	assert.equal(complete.resolve(vorbis)?.implementation, 'libvorbis');
+	assert.equal(complete.resolve(operation({ ...vorbis, channelCount: 6 })), null);
+	assert.throws(() => createBundledDesktopCodecProvider({ ...options, inventory: { libflac: '' } }), /version is invalid/u);
+	assert.throws(() => createBundledDesktopCodecProvider({
+		...options, inventory: Object.assign({}, inventory, { unreviewed: 'fixture-1' }),
+	}), /component is invalid/u);
+});
 
 test('OS providers expose only exact canary-verified tuples and Linux stays unavailable', async () => {
 	const capability = videoCapability('wmf-h264-canary', 'h264', 'main', 'nv12');
