@@ -74,6 +74,8 @@ export const EAGER_CHUNK_GROUPS: ReadonlySet<string> = new Set([
 	'editor-production-meter',
 	'editor-presentation',
 	'editor-shell',
+	// The Motionscaper shell reads this isolated visual label table at startup.
+	'editor-visual-effect-copy',
 	// Ready audio/video tooltips, overlays and workspace dialogs already import
 	// these neutral leaves. Product-specific startup budgets still measure when
 	// Lightscaper reaches its menu-opened dialog owner.
@@ -233,29 +235,7 @@ export const REACHABILITY_PLACED_TARGETS: ReadonlyMap<string, string> = new Map(
 		'desktop/bundled-vorbis-stream.ts',
 		'Bundled desktop Vorbis stream parser reached only through `browser-dedicated-audio-codec.ts` inside the dedicated audio worker entry.',
 	],
-	// The leaves below became visible when the Framescaper command, clipboard and
-	// timeline-image groups were classified eager, which is what they are. Each is a shared
-	// leaf of the Framescaper bootstrap's own composition: `FRAMESCAPER_BOOTSTRAP_COMPOSITION_LEAVES`
-	// pins the property that makes their placement safe, so these reasons are measured
-	// rather than asserted.
-	[
-		'src/framescaper/selected-finishing-exact-frame-support.ts',
-		'Exact-frame support shared by the finishing execution and the eagerly composed timeline-image export execution; no dynamic import reaches it.',
-	],
 ]);
-
-/**
- * The unowned Framescaper leaves whose placement rests on one measured fact.
- *
- * Each is reached only by modules the Framescaper bootstrap composes eagerly, and by no
- * dynamic import anywhere in the tree, so no lazy entry can claim it and pull an eagerly
- * owned importer's chunk in behind it. `tests/audio-editor-build-chunk-eager-reachability.test.ts`
- * re-measures that on every run, which is what keeps the reasons above from decaying into
- * a comment that used to be true.
- */
-export const FRAMESCAPER_BOOTSTRAP_COMPOSITION_LEAVES: readonly string[] = [
-	'src/framescaper/selected-finishing-exact-frame-support.ts',
-];
 
 /** The relative specifiers one module's source imports for value, in source order. */
 export function staticRelativeImports(source: string): readonly string[] {

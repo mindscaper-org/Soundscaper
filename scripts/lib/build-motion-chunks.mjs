@@ -11,6 +11,8 @@ const sharedFramescaperRuntimeModules = [
 	'editor-project-repository',
 	'editor-project-store',
 	'editor-project-runtime-selection',
+	'editor-current-clipboard-runtime',
+	'editor-scape-image-project-publication',
 	'editor-session-clipboard-image-attachments',
 	'editor-session-video-proxy-detach',
 	'editor-project-playback-projection',
@@ -110,9 +112,8 @@ export function motionChunkGroupsForBuild(chunkGroups, { compositionLinkEntry, p
 	return chunkGroups.filter(group => !sharedGroups.has(group.name)
 		&& (compositionLinkEntry || group.name !== 'motion-link-copy')
 		&& (!baselineFramescaper || !baselineExcludedGroups.has(group.name))).map(group => {
-		if (productId === 'framescaper' && compositionLinkEntry
-			&& group.name === 'editor-scape-archive-bytes' && group.test instanceof RegExp) {
-			// The successor reads the shared archive envelope and byte adapters at startup.
+		if (productId === 'framescaper' && group.name === 'editor-scape-archive-bytes' && group.test instanceof RegExp) {
+			// Both Framescaper lines read the Scape archive envelope and byte adapters at startup.
 			const archiveInputs = /src[\\/]common[\\/]scape[\\/](?:archive-byte-source|archive-envelope|asset-bytes|expanded-byte-budget)\.ts$/u;
 			return { ...group, test: new RegExp(`${group.test.source}|${archiveInputs.source}`) };
 		}

@@ -1,22 +1,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { relative, resolve, sep } from 'node:path';
+import { relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 import { chunkGroupForModulePath } from '../scripts/lib/build-chunk-groups.mjs';
 import {
-	dynamicRelativeImports,
 	EAGER_CHUNK_GROUPS,
 	eagerlyReachableModules,
-	FRAMESCAPER_BOOTSTRAP_COMPOSITION_LEAVES,
 	isEagerlyLoadedModule,
-	REACHABILITY_PLACED_TARGETS,
-	resolveRelativeModule,
-	sourceModules,
-	staticRelativeDependencies,
 } from './helpers/eager-chunk-group-crossings.ts';
 
 /**
@@ -105,41 +98,15 @@ test('the product composition groups the bootstraps import are classified eager'
 		'soundscaper-project-foundations',
 	]) assert.ok(EAGER_CHUNK_GROUPS.has(name), name);
 	for (const [path, owner] of [
+		['src/framescaper/editor-current-clipboard-runtime.ts', 'framescaper-shared-runtime'],
+		['src/framescaper/editor-scape-image-project-publication.ts', 'framescaper-shared-runtime'],
 		['src/framescaper/editor-session-clipboard-v13.ts', 'framescaper-session-clipboard'],
 		['src/framescaper/editor-project-assistance-commands.ts', 'framescaper-project-commands'],
 		['src/framescaper/editor-project-assistance-runtime.ts', 'framescaper-timeline-images'],
+		['src/framescaper/selected-finishing-exact-frame-support.ts', 'framescaper-timeline-images'],
 		['src/soundscaper/editor-project-validation.ts', 'soundscaper-project-foundations'],
 	] as const) {
 		assert.equal(chunkGroupForModulePath(path), owner, path);
 		assert.equal(isEagerlyLoadedModule(path), true, path);
 	}
-});
-
-test('the Framescaper composition leaves are reached by eager modules and by no dynamic import', () => {
-	// This is the reason each of these carries in `REACHABILITY_PLACED_TARGETS`, measured
-	// instead of asserted. A leaf a lazy entry could claim would be emitted in that entry's
-	// chunk, and its eagerly owned importers would then boot the chunk to reach it.
-	const leaves = new Map(FRAMESCAPER_BOOTSTRAP_COMPOSITION_LEAVES
-		.map((path) => [resolve(REPOSITORY_ROOT, path), path] as const));
-	for (const path of leaves.values()) {
-		assert.ok(REACHABILITY_PLACED_TARGETS.has(path), `${path} must record why its placement is safe`);
-		assert.equal(chunkGroupForModulePath(path), null, `${path} is owned now, so drop it from the map`);
-	}
-	const lazyImporters: string[] = [];
-	const dynamicImporters: string[] = [];
-	for (const absolute of sourceModules(resolve(REPOSITORY_ROOT, 'src')).map((path) => resolve(path))) {
-		const source = readFileSync(absolute, 'utf8');
-		const importer = repositoryPath(absolute);
-		for (const specifier of staticRelativeDependencies(source)) {
-			const target = resolveRelativeModule(absolute, specifier);
-			if (!target || !leaves.has(target)) continue;
-			if (!isEagerlyLoadedModule(importer)) lazyImporters.push(`${importer} -> ${leaves.get(target)!}`);
-		}
-		for (const specifier of dynamicRelativeImports(source)) {
-			const target = resolveRelativeModule(absolute, specifier);
-			if (target && leaves.has(target)) dynamicImporters.push(`${importer} -> ${leaves.get(target)!}`);
-		}
-	}
-	assert.deepEqual(lazyImporters, [], 'a lazy importer can take these leaves into its own chunk');
-	assert.deepEqual(dynamicImporters, [], 'a dynamic import makes these leaves a lazy entry of their own');
 });

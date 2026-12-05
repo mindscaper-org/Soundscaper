@@ -412,7 +412,7 @@ const framescaperProjectCommandModules = Object.freeze([
 export const FRAMESCAPER_PROJECT_COMMAND_CHUNK_TEST = new RegExp(
 	`src[\\\\/]framescaper[\\\\/](?:${framescaperProjectCommandModules.join('|')})\\.ts$`,
 );
-export const FRAMESCAPER_SESSION_CLIPBOARD_CHUNK_TEST = /src[\\/]framescaper[\\/]editor-session-clipboard-(?:visual-collisions|v(?:8|11(?:-(?:controller|selection))?|12(?:-controller)?|13(?:-paste)?))\.ts$/;
+export const FRAMESCAPER_SESSION_CLIPBOARD_CHUNK_TEST = /src[\\/]framescaper[\\/]editor-session-clipboard-(?:visual-collisions|resource-projection-v14|v(?:8|11(?:-(?:controller|selection))?|12(?:-controller)?|1[34](?:-paste)?))\.ts$/;
 
 // The image archive extensions call these base asset/rebind implementations,
 // whose native facade composes the image extension back. One owner prevents
@@ -431,7 +431,7 @@ const framescaperImageArchiveModules = [
 ];
 /** Timeline-image features, native LUTs, and their complete archive extension. */
 export const FRAMESCAPER_TIMELINE_IMAGE_CHUNK_TEST = new RegExp(
-	`src[\\\\/]framescaper[\\\\/](?:${framescaperImageArchiveModules.join('|')})\\.ts$|${/src[\\/]framescaper[\\/](?:(?:internal[\\/]timeline-image-(?:develop-frame-kernel|native-pack-owner-current|publication-transition|(?:raw|hdr)-working-plan-current)-v1|editor-selected-image-hdr-merge-current-v1|editor-scape-asset-plan-finishing|timeline-image-[^\\/]+|cube-lut-source-finishing)\.ts$|editor-project-(?:native-media|assistance)-runtime|editor-(?:image-(?:import-coordinator|placement)-timeline-image|project-[^\\/]*timeline-image[^\\/]*|scape-[^\\/]*timeline-image|selected-timeline-image|timeline-image)|video-export-(?:image|strategy-timeline-image)-|(?:selected-finishing-exact-frame-support|visual-finishing-kernel)\.ts$)/.source}`,
+	`src[\\\\/]framescaper[\\\\/](?:${framescaperImageArchiveModules.join('|')})\\.ts$|${/src[\\/]framescaper[\\/](?:(?:internal[\\/]timeline-image-(?:develop-frame-kernel|native-pack-owner-current|publication-transition|resource-audit|(?:raw|hdr)-working-plan-current)-v1|editor-selected-image-hdr-merge-current-v1|editor-scape-asset-plan-finishing|timeline-image-[^\\/]+|cube-lut-source-finishing)\.ts$|editor-project-(?:native-media|assistance)-runtime|editor-(?:image-(?:import-coordinator|placement)-timeline-image|project-[^\\/]*timeline-image[^\\/]*|scape-[^\\/]*timeline-image|selected-timeline-image|timeline-image)|video-export-(?:image|strategy-timeline-image)-|(?:selected-finishing-exact-frame-support|visual-finishing-kernel)\.ts$)/.source}`,
 );
 
 
