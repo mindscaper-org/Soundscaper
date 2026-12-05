@@ -117,6 +117,7 @@ test('ordinary Playwright previews separately built product origins', async () =
 	process.env.PLAYWRIGHT_PORT = '4372';
 	process.env.PLAYWRIGHT_FRAMESCAPER_PORT = '4379';
 	process.env.PLAYWRIGHT_LIGHTSCAPER_PORT = '4380';
+	process.env.PLAYWRIGHT_MOTIONSCAPER_PORT = '4383';
 	try {
 		const [{ default: config }, packageText] = await Promise.all([
 			import('../playwright.config.mjs?product-sites'),
@@ -126,12 +127,19 @@ test('ordinary Playwright previews separately built product origins', async () =
 
 		assert.equal(config.use.baseURL, 'http://127.0.0.1:4372');
 		assert.equal(config.use.ignoreHTTPSErrors, undefined);
+		assert.deepEqual(JSON.parse(process.env.SCAPE_PLAYWRIGHT_PRODUCT_ORIGINS), {
+			soundscaper: 'http://127.0.0.1:4372',
+			framescaper: 'http://127.0.0.1:4379',
+			lightscaper: 'http://127.0.0.1:4380',
+			motionscaper: 'http://127.0.0.1:4383',
+		});
 		assert.ok(Array.isArray(config.webServer));
-		assert.equal(config.webServer.length, 3);
+		assert.equal(config.webServer.length, 4);
 		for (const [server, product, port] of [
 			[config.webServer[0], 'soundscaper', '4372'],
 			[config.webServer[1], 'framescaper', '4379'],
 			[config.webServer[2], 'lightscaper', '4380'],
+			[config.webServer[3], 'motionscaper', '4383'],
 		]) {
 			assert.equal(server.url, `http://127.0.0.1:${port}/en/`);
 			assert.match(server.command, /^node node_modules\/vite\/bin\/vite\.js preview /u);
@@ -147,15 +155,18 @@ test('ordinary Playwright previews separately built product origins', async () =
 			'node scripts/build-browser-product-site.mjs framescaper');
 		assert.equal(scripts['build:browser:lightscaper'],
 			'node scripts/build-browser-product-site.mjs lightscaper');
+		assert.equal(scripts['build:browser:motionscaper'],
+			'node scripts/build-browser-product-site.mjs motionscaper');
 		assert.equal(scripts['prepare:browser:products'],
 			'node scripts/prepare-browser-product-sites.mjs');
 		assert.equal(scripts['pretest:browser'],
-			'npm run build && npm run build:browser:framescaper && npm run build:browser:lightscaper && npm run prepare:browser:products');
+			'npm run build && npm run build:browser:framescaper && npm run build:browser:lightscaper && npm run build:browser:motionscaper && npm run prepare:browser:products');
 		assert.equal(scripts['pretest:browser:built'], 'npm run prepare:browser:products');
 	} finally {
 		delete process.env.PLAYWRIGHT_PORT;
 		delete process.env.PLAYWRIGHT_FRAMESCAPER_PORT;
 		delete process.env.PLAYWRIGHT_LIGHTSCAPER_PORT;
+		delete process.env.PLAYWRIGHT_MOTIONSCAPER_PORT;
 	}
 });
 

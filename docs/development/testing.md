@@ -153,9 +153,9 @@ early. Tooling and handbook suites have no shipped JavaScript in the canonical
 coverage denominator and keep their structural tests without inventing a new
 coverage budget. Keep development RAM usage within 12 GB. Prepared sites
 retain their exact build evidence, source-map authentication and separate
-origins. `SCAPE_BROWSER_PRODUCTS=soundscaper`, `framescaper` or `lightscaper`
+origins. `SCAPE_BROWSER_PRODUCTS=soundscaper`, `framescaper`, `lightscaper`, or `motionscaper`
 selects one ordinary browser product; comma-separated IDs select a subset.
-Leaving it unset preserves preparation of all three products. Lightscaper
+Leaving it unset preserves preparation of all four products. Lightscaper
 workflows declare the additional product origins needed for editable handoff
 and product switching.
 
@@ -252,16 +252,16 @@ The preflight uses the same launcher to verify WebGL2, PulseAudio clock progress
 and independent keyboard focus across two browsers.
 
 `check-all` schedules up to four checks or test shards at once. It splits lint
-using the existing eight lint shards, Node suites across five execution slots,
+using the existing eight lint shards, Node suites across six execution slots,
 and the browser suite into four partitions spanning all three engines. Each
 Node shard uses two test processes. Each browser shard uses one worker and zero
 retries, preserving the native Lightscaper qualification requirements.
 Ordinary local browser runs admit up to two workers per engine. Browser shards
 still run concurrently.
 Browser preparation runs the production build once, builds the separate
-Framescaper and Lightscaper sites, and authenticates all three product sites
+Framescaper, Lightscaper, and Motionscaper sites, and authenticates all four product sites
 before browser tests start. Four browser shards share owned Soundscaper,
-Framescaper and Lightscaper previews, avoiding port collisions. Node coverage is
+Framescaper, Lightscaper, and Motionscaper previews, avoiding port collisions. Node coverage is
 collected separately for each shard and reported over their fresh union after
 all five pass, using the same local coverage policy as `npm run check`.
 
@@ -334,7 +334,7 @@ across five slots, using registered test calls and source size as deterministic
 cost estimates. Browser batches contain up to four files from the same suite.
 The same inventory drives browser assignment, which partitions only files
 actually collected by the requested Playwright project.
-Every file runs in exactly one slot. The five legacy artifact names remain
+Every file runs in exactly one slot. The six artifact names remain
 stable, but no longer constrain module placement. Inspect one assigned slot:
 
 ```sh

@@ -19,10 +19,11 @@ test('ordinary browser product sites use separate validated loopback origins', (
 		PLAYWRIGHT_FRAMESCAPER_PORT: '4517',
 		PLAYWRIGHT_LIGHTSCAPER_PORT: '4518',
 	});
-	assert.deepEqual(plan.sites.map(({ productId, origin }) => ({ productId, origin })), [
-		{ productId: 'soundscaper', origin: 'http://127.0.0.1:4510' },
-		{ productId: 'framescaper', origin: 'http://127.0.0.1:4517' },
-		{ productId: 'lightscaper', origin: 'http://127.0.0.1:4518' },
+	assert.deepEqual(plan.sites.map(({ productId, origin, peerOrigin }) => ({ productId, origin, peerOrigin })), [
+		{ productId: 'soundscaper', origin: 'http://127.0.0.1:4510', peerOrigin: 'http://127.0.0.1:4517' },
+		{ productId: 'framescaper', origin: 'http://127.0.0.1:4517', peerOrigin: 'http://127.0.0.1:4510' },
+		{ productId: 'lightscaper', origin: 'http://127.0.0.1:4518', peerOrigin: 'http://127.0.0.1:4510' },
+		{ productId: 'motionscaper', origin: 'http://127.0.0.1:4513', peerOrigin: 'http://127.0.0.1:4517' },
 	]);
 	const server = vitePreviewServer(plan.sites[1]);
 	assert.equal(server.url, 'http://127.0.0.1:4517/en/');
@@ -32,6 +33,15 @@ test('ordinary browser product sites use separate validated loopback origins', (
 	assert.match(server.command, /--strictPort/u);
 	assert.deepEqual(server.env, { SCAPE_PRODUCT: 'framescaper' });
 	assert.equal(server.ignoreHTTPSErrors, undefined);
+	const motion = ordinaryBrowserProductSitePlan({ PLAYWRIGHT_MOTIONSCAPER_PORT: '4519' }).sites[3];
+	assert.equal(motion.origin, 'http://127.0.0.1:4519');
+	assert.equal(vitePreviewServer(motion).url, 'http://127.0.0.1:4519/en/');
+	assert.match(vitePreviewServer(motion).command, /--outDir \.wrangler\/browser-products\/motionscaper/u);
+	for (const port of ['4510', '4517']) {
+		assert.throws(() => ordinaryBrowserProductSitePlan({
+			PLAYWRIGHT_PORT: '4510', PLAYWRIGHT_FRAMESCAPER_PORT: '4517', PLAYWRIGHT_MOTIONSCAPER_PORT: port,
+		}), /different ports/u);
+	}
 
 	assert.throws(
 		() => ordinaryBrowserProductSitePlan({
@@ -49,7 +59,7 @@ test('ordinary browser product sites use separate validated loopback origins', (
 	}), /different ports/u);
 });
 
-test('ordinary site preparation authenticates Framescaper before copying Soundscaper unchanged', async () => {
+test('ordinary site preparation authenticates both peer products before copying Soundscaper unchanged', async () => {
 	const directory = await browserFixtureDirectory();
 	const relativeDirectory = relative(resolve('.'), directory).split('\\').join('/');
 	const plan = {
@@ -139,7 +149,7 @@ async function browserFixtureDirectory() {
 }
 
 function browserSite(productId, port, outputDirectory) {
-	const peerPort = port === '4540' ? '4541' : '4540';
+	const peerPort = productId === 'framescaper' ? '4540' : '4541';
 	return Object.freeze({
 		productId,
 		origin: `http://127.0.0.1:${port}`,

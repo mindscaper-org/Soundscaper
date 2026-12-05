@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-export const PRODUCT_IDS = Object.freeze(['soundscaper', 'framescaper', 'lightscaper']);
+export const PRODUCT_IDS = Object.freeze(['soundscaper', 'framescaper', 'lightscaper', 'motionscaper']);
 
 const PRODUCT_ID_SET = new Set(PRODUCT_IDS);
 
@@ -10,6 +10,7 @@ const EDITABLE_COPY_DESTINATIONS = deepFreeze({
 	soundscaper: ['framescaper'],
 	framescaper: ['soundscaper'],
 	lightscaper: [],
+	motionscaper: [],
 });
 
 export const PRODUCT_IDENTITIES = deepFreeze({
@@ -31,6 +32,12 @@ export const PRODUCT_IDENTITIES = deepFreeze({
 		basePath: '/lightscaper',
 		defaultWorkspace: 'photo-library',
 	},
+	motionscaper: {
+		id: 'motionscaper',
+		name: 'Motionscaper',
+		basePath: '/motionscaper',
+		defaultWorkspace: 'motion',
+	},
 });
 
 export function normalizeProductId(value = 'soundscaper') {
@@ -50,18 +57,24 @@ export function productLocalePath(product, locale, options = {}) {
 	return `${identity.basePath}${embedSegment}/${localeSegment}/`;
 }
 
-export function otherProductId(product) {
-	const productId = normalizeProductId(product);
-	const destinations = EDITABLE_COPY_DESTINATIONS[productId];
-	if (destinations.length === 1) return destinations[0];
-	if (destinations.length > 1) throw new RangeError(`Choose an explicit editable-copy destination for product: ${productId}.`);
-	throw new RangeError(`No editable-copy destination is registered for product: ${productId}.`);
+export function otherProductIds(product) {
+	const selected = normalizeProductId(product);
+	return Object.freeze(PRODUCT_IDS.filter((id) => id !== selected));
 }
 
-export function otherProductIds(product) {
-	const productId = normalizeProductId(product);
-	return Object.freeze(PRODUCT_IDS.filter((candidate) => candidate !== productId));
+/** Legacy two-product handoff; new callers choose an explicit destination. */
+export function otherProductId(product, destination) {
+	const selected = normalizeProductId(product);
+	if (destination !== undefined) {
+		const target = normalizeProductId(destination);
+		if (target === selected) throw new RangeError('Destination must differ.');
+		return target;
+	}
+	const [target] = EDITABLE_COPY_DESTINATIONS[selected];
+	if (target === undefined) throw new RangeError(`No editable-copy destination is registered for product: ${selected}.`);
+	return target;
 }
+
 
 function deepFreeze(value) {
 	if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;

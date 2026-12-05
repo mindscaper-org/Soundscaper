@@ -42,7 +42,7 @@ const MEDIA_INPUTS = Object.freeze([
 	'CMakeLists.txt', 'CMakePresets.json', 'build/external-source-authentication.mjs',
 	'build/ffmpeg-9.0.1-configure.json', 'build/ffmpeg-9.0.1-external-sources.json', 'build/ffmpeg-aac-lc-he-v1.patch',
 	'build/media-build-commands.mjs', 'build/recipe-cli.mjs', 'build/recipe-driver.mjs',
-	'build/source-authentication.mjs', 'build/targets.json', 'build/windows-ffmpeg-dependencies.sh', 'build/windows-installed-codec-text.ts', 'build/windows-svt-pkg-config.ts', 'build/windows-vpx.pc', 'build/windows-vpx-project.sh', 'build/windows-zlib-header.ts',
+	'build/source-authentication.mjs', 'build/targets.json', 'build/windows-ffmpeg-dependencies.sh', 'build/windows-ffmpeg-msvc-flags.cmake', 'build/windows-ffmpeg-pkg-config.cmake', 'build/windows-installed-codec-text.ts', 'build/windows-msvc-dependencies.awk', 'build/windows-svt-pkg-config.ts', 'build/windows-vpx.pc', 'build/windows-vpx-project.sh', 'build/windows-x265.pc', 'build/windows-zlib-config.cmake', 'build/windows-zlib-header.ts',
 	...FRAMESCAPER_MEDIA_HOST_BUILD_TARGETS.map(({ toolchainFile }) => toolchainFile),
 ].sort());
 const OPENFX_INPUTS = Object.freeze([
@@ -114,11 +114,11 @@ test('all five media and OpenFX targets emit immutable closed dry-run recipes', 
 			'zlib-configure', 'zlib-build', 'zlib-install-metadata', ...(target.id.startsWith('win-') ? ['zlib-normalize-header'] : []), 'zlib-install-library-directory',
 			'zlib-install-static-library',
 			'x264-configure', 'x264-build', 'x264-install',
-			'x265-configure', 'x265-build', 'x265-install', ...(target.id.startsWith('win-') ? ['x265-normalize-library'] : []),
+			'x265-configure', 'x265-build', 'x265-install', ...(target.id.startsWith('win-') ? ['x265-normalize-library', 'x265-normalize-pkg-config'] : []),
 			'libvpx-configure', 'libvpx-build', 'libvpx-install',
 			...(target.id.startsWith('win-') ? ['libvpx-normalize-library', 'libvpx-normalize-pkg-config'] : []),
 			'svt-av1-configure', 'svt-av1-build', 'svt-av1-install', ...(target.id.startsWith('win-') ? ['svt-av1-normalize-pkg-config'] : []), 'libopus-configure', 'libopus-build', 'libopus-install',
-			'ffmpeg-restrict-aac', 'ffmpeg-configure', 'ffmpeg-build', 'ffmpeg-install', 'host-configure', 'host-build',
+			'ffmpeg-restrict-aac', ...(target.id.startsWith('win-') ? ['ffmpeg-normalize-msvc-flags'] : []), 'ffmpeg-configure', 'ffmpeg-build', 'ffmpeg-install', ...(target.id.startsWith('win-') ? ['ffmpeg-normalize-pkg-config'] : []), 'host-configure', 'host-build',
 			'host-install',
 		], SOURCE_DATE_EPOCH);
 		const configure = recipe.commands.find(({ phase }) => phase === 'ffmpeg-configure');

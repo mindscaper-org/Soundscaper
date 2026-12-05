@@ -63,7 +63,7 @@ export function validateOfflineShellConfiguration(value) {
 			'scope', 'workerSha256',
 		])
 		|| value.schemaVersion !== 2
-		|| !['framescaper', 'soundscaper', 'lightscaper'].includes(value.productId)
+		|| !['framescaper', 'soundscaper', 'lightscaper', 'motionscaper'].includes(value.productId)
 		|| !validShellScope(value.scope)
 		|| !Array.isArray(value.foreignScopes) || value.foreignScopes.length > 8
 		|| value.foreignScopes.some((scope, index) => !validShellScope(scope) || !scope.startsWith(value.scope)
@@ -140,7 +140,7 @@ function legacyShellCompletionUrl(releaseId) {
 }
 
 async function completionRecord(cache, cacheName, productId) {
-	let match = cacheName.match(/^soundscaper-application-shell-v2-(framescaper|soundscaper|lightscaper)-([a-f\d]{64})$/u);
+	let match = cacheName.match(/^soundscaper-application-shell-v2-(framescaper|soundscaper|lightscaper|motionscaper)-([a-f\d]{64})$/u);
 	let marker;
 	let expected;
 	if (match) {

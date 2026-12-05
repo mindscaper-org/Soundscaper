@@ -5,3 +5,6 @@ import { createTimelineImageExecutionCore } from './video-export-image-execution
 export function createFramescaperVideoExportImageExecutionTimelineImage(options: Omit<Parameters<typeof createTimelineImageExecutionCore>[0], 'foundationPlan'> & Readonly<{ foundationPlan: UnifiedExactRenderPlanV13 }>) {
 	return createTimelineImageExecutionCore(options);
 }
+
+/** Resolve the same retained image frames for the composition preview. */
+export const createFramescaperImagePictureExecutionTimelineImage = createFramescaperVideoExportImageExecutionTimelineImage;

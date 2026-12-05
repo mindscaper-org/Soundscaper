@@ -28,6 +28,11 @@ import { createSelectedFinishingPreviewSamplePresentation } from './selected-fin
 import type { CreateFramescaperSupplementalPictureExecutionV16 } from './video-export-exact-execution-v16.ts';
 import type { FramescaperVideoExportSupplementalPictureExecutionFinishing } from './video-export-exact-execution-core.ts';
 
+import type { FramescaperCompositionFrameSource } from './editor-composition-link-frame-source.ts';
+import { framescaperCompositionCapture, framescaperCompositionFrameAddress } from './editor-composition-link-finishing-port.ts';
+import { videoPreviewSrgbBytes } from '../common/editor/video-preview-output-encoding.ts';
+import type { CreateFramescaperSupplementalPictureExecution } from './selected-finishing-supplemental-picture-execution.ts';
+
 type Data = Readonly<Record<string, unknown>>;
 
 export interface PreviewOutputFinishing {
@@ -43,6 +48,7 @@ export interface FramescaperSelectedExactPreviewFinishing {
 		readonly frame: ProductVideoVisualPreviewFrame;
 	}>): Promise<Readonly<{
 		readonly frame: ProductVideoVisualPreviewFrame;
+		readonly cpuFrame?: Readonly<{ width: number; height: number; pixels: Uint8Array<ArrayBuffer>; encoding: 'srgb'; alphaMode: 'straight' }>;
 		readonly layers: readonly Data[];
 		readonly renderedEffectIds: readonly string[];
 		readonly openFxDispositions: readonly FramescaperOpenFxFrameDispositionNativeMedia[];
@@ -66,6 +72,8 @@ export type SelectedExactPreviewOptions<SelectedPlan extends Plan> = Readonly<{
 	readonly signal: AbortSignal;
 	readonly assertCurrent: () => void;
 	readonly captureFrame?: CaptureFrameFinishing;
+	readonly compositionFrames?: FramescaperCompositionFrameSource;
+	readonly createLegacySupplementalPictureExecution?: CreateFramescaperSupplementalPictureExecution;
 	readonly openFx?: FramescaperSelectedOpenFxExecutionNativeMedia;
 	readonly createOutput?: (width: number, height: number) => PreviewOutputFinishing;
 }>;
@@ -85,7 +93,8 @@ const CHECK = AbortSignal.prototype.throwIfAborted, ANY = AbortSignal.any, FILL 
 async function createPreview(options: SelectedExactPreviewOptions<Plan> & Readonly<{ createSupplementalPictureExecution?: CreateFramescaperSupplementalPictureExecutionV16 }>, resource: boolean, joined: boolean): Promise<FramescaperSelectedExactPreviewV16> {
 	const createOutput = options.createOutput ?? createCanvasOutput;
 	const assertCurrent = options.assertCurrent;
-	const captureFrame = options.captureFrame;
+	const captureFrame = options.compositionFrames
+		? framescaperCompositionCapture(options.compositionFrames, options.captureFrame) : options.captureFrame;
 	const createSupplemental = options.createSupplementalPictureExecution;
 	const output = createOutput(
 		options.plan.output.canvas.width, options.plan.output.canvas.height,
@@ -112,6 +121,14 @@ async function createPreview(options: SelectedExactPreviewOptions<Plan> & Readon
 			canonicalProject: options.project, foundationPlan: options.plan as UnifiedExactRenderPlanV16,
 			timingSidecars: options.boundTimingViews, signal: options.signal, assertCurrent,
 		}]) as FramescaperVideoExportSupplementalPictureExecutionFinishing | null;
+		if (options.plan.version === 13 && options.createLegacySupplementalPictureExecution) {
+			const owned = await options.createLegacySupplementalPictureExecution({ plan: options.plan, signal: options.signal, assertCurrent });
+			if (owned) supplemental = {
+				resolve: request => owned.resolve(request),
+				dispose: () => owned.dispose(),
+			};
+			throwIfAborted(options.signal); assertCurrent();
+		}
 		const project = options.project as unknown as Data;
 		const clips = new Map(records(project.clips, 'Selected finishing preview clips')
 			.filter(({ kind }) => kind === 'video').map((clip) => [String(clip.id), clip]));
@@ -171,10 +188,17 @@ async function createPreview(options: SelectedExactPreviewOptions<Plan> & Readon
 				throwIfAborted(signal);
 				assertCurrent();
 				if (disposed) throw new Error('The selected finishing exact preview is retired.');
-				output.write(target);
+				const finishing = options.plan.nodes.find(node => node.kind === 'finishing');
+				if (finishing?.kind !== 'finishing') throw new Error('Preview finishing output encoding is unavailable.');
+				const display = videoPreviewSrgbBytes(target, finishing.colorContext.outputSpace);
+				output.write(display);
 				if (joined) { throwIfAborted(signal); assertCurrent(); if (disposed) throw new Error('The selected finishing exact preview is retired.'); }
 				return Object.freeze({
 					frame: exactFrameLedger(request.frame, result.consumedNodeIds),
+					...(options.compositionFrames ? { cpuFrame: Object.freeze({
+						width: options.plan.output.canvas.width, height: options.plan.output.canvas.height,
+						pixels: display === target ? display.slice() : display, encoding: 'srgb' as const, alphaMode: 'straight' as const,
+					}) } : {}),
 					layers: publishedLayers,
 					renderedEffectIds: collectProductVideoVisualPreviewEffectIds(layers, request.frame),
 					openFxDispositions: result.openFxDispositions,
@@ -268,6 +292,7 @@ async function createTemporalSourceFrames(options: Readonly<{
 	signal: AbortSignal;
 	assertCurrent: () => void;
 	openFx?: FramescaperSelectedOpenFxExecutionNativeMedia;
+	compositionFrames?: FramescaperCompositionFrameSource;
 }>): Promise<FramescaperVideoFrameAddressFinishing | undefined> {
 	const requiredTemporal = temporalSourceIds(options.project, options.plan);
 	const sourceIds = new Set(requiredTemporal);
@@ -276,12 +301,13 @@ async function createTemporalSourceFrames(options: Readonly<{
 			sourceIds.add(node.state.frozenFallback.externalMediaSourceId);
 		}
 	}
-	if (sourceIds.size === 0) return undefined;
+	if (sourceIds.size === 0) return options.compositionFrames ? framescaperCompositionFrameAddress(options.compositionFrames) : undefined;
 	const project = options.project as unknown as Data;
 	const byId = new Map(records(project.sources, 'Selected finishing preview temporal sources')
 		.map((source) => [String(source.id), source]));
 	const bodies = new Map<string, Blob>();
 	for (const sourceId of [...sourceIds].sort(compareText)) {
+		if (options.compositionFrames?.ownsSource(sourceId)) continue;
 		options.assertCurrent();
 		throwIfAborted(options.signal);
 		const source = required(byId, sourceId, 'temporal source');
@@ -305,9 +331,10 @@ async function createTemporalSourceFrames(options: Readonly<{
 			if (requiredTemporal.has(sourceId) || options.signal.aborted) throw error;
 		}
 	}
-	return createFramescaperVideoFrameAddressFinishing({
+	const encoded = createFramescaperVideoFrameAddressFinishing({
 		sources: bodies, timingViewsBySourceId: options.timingViews,
 	});
+	return options.compositionFrames ? framescaperCompositionFrameAddress(options.compositionFrames, encoded) : encoded;
 }
 
 function temporalSourceIds(

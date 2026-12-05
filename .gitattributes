@@ -125,3 +125,4 @@ patches/**/*.patch text eol=lf
 /src/common/editor/raw/licenses/LICENSE.LGPL text eol=lf
 /src/common/editor/raw/native/libraw_recovery_wasm.cpp text eol=lf
 /src/common/editor/raw/native/libraw_wasm.cpp text eol=lf
+tests/fixtures/native-aep/*.aepx -text -diff

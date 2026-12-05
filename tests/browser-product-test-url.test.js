@@ -12,6 +12,7 @@ const PRODUCT_ORIGINS = JSON.stringify({
 	soundscaper: 'http://127.0.0.1:4322',
 	framescaper: 'http://127.0.0.1:4323',
 	lightscaper: 'http://127.0.0.1:4324',
+	motionscaper: 'http://127.0.0.1:4325',
 });
 
 test('ordinary browser helpers route each legacy product path to its real origin', () => {
@@ -27,6 +28,9 @@ test('ordinary browser helpers route each legacy product path to its real origin
 	assert.equal(resolveBrowserProductTestUrl('/lightscaper/embed/fr/', environment),
 		'http://127.0.0.1:4324/embed/fr/');
 	assert.equal(resolveBrowserProductTestUrl('/lightscaper', environment), 'http://127.0.0.1:4324/');
+	assert.equal(resolveBrowserProductTestUrl('/motionscaper/en/?project=motion-1', environment),
+		'http://127.0.0.1:4325/en/?project=motion-1');
+	assert.equal(resolveBrowserProductTestUrl('/motionscaper', environment), 'http://127.0.0.1:4325/');
 	assert.equal(
 		resolveBrowserProductTestUrl('https://127.0.0.1:4999/embed/en/', environment),
 		'https://127.0.0.1:4999/embed/en/',
@@ -64,6 +68,7 @@ test('a single-product run routes its selected photo application and rejects abs
 		['soundscaper', '/en/', 'http://127.0.0.1:4322'],
 		['framescaper', '/framescaper/en/', 'http://127.0.0.1:4323'],
 		['lightscaper', '/lightscaper/en/', 'http://127.0.0.1:4324'],
+		['motionscaper', '/motionscaper/en/', 'http://127.0.0.1:4325'],
 	]) {
 		const environment = { [BROWSER_PRODUCT_ORIGINS_VARIABLE]: JSON.stringify({ [productId]: origin }) };
 		assert.equal(resolveBrowserProductTestUrl(path, environment), `${origin}/en/`);

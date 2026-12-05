@@ -3,7 +3,7 @@
 import {
 	SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 	isTimelineProjectSchemaFamily,
-	type TimelineProjectSchemaFamily,
+	type ProjectSchemaFamily,
 } from '../editor/project-schema-identity.ts';
 import { isProjectFeatureAudioCapabilityId } from '../editor/project-feature-capabilities.ts';
 import { createSoundscaperProjectFeatureCompatibilityService } from
@@ -27,9 +27,10 @@ const COMPATIBILITY = Object.freeze({
 
 /** Refuse source semantics that the converter would otherwise discard without a materializer. */
 export function crossProductHandoffSourceAuthorityRefusals(
-	family: TimelineProjectSchemaFamily,
+	family: ProjectSchemaFamily,
 	source: Record<string, unknown>,
 ): readonly Readonly<CrossProductHandoffAuthorityRefusal>[] {
+	if (family === 'motionscaper') return motionHandoffRefusal();
 	if (!isTimelineProjectSchemaFamily(family)) throw new RangeError('Editable-copy preflight requires a timeline family.');
 	const result: CrossProductHandoffAuthorityRefusal[] = [];
 	const compatibility = COMPATIBILITY[family].evaluate(source);
@@ -58,9 +59,10 @@ export function crossProductHandoffSourceAuthorityRefusals(
 
 /** A constructed copy is exportable only when its owning product will admit it as editable. */
 export function crossProductHandoffDestinationAuthorityRefusals(
-	family: TimelineProjectSchemaFamily,
+	family: ProjectSchemaFamily,
 	destination: Record<string, unknown>,
 ): readonly Readonly<CrossProductHandoffAuthorityRefusal>[] {
+	if (family === 'motionscaper') return motionHandoffRefusal();
 	if (!isTimelineProjectSchemaFamily(family)) throw new RangeError('Editable-copy preflight requires a timeline family.');
 	const compatibility = COMPATIBILITY[family].evaluate(destination);
 	if (compatibility?.compatible === true) return Object.freeze([]);
@@ -72,6 +74,11 @@ export function crossProductHandoffDestinationAuthorityRefusals(
 			: `The constructed ${family} destination has ${String(count)} non-native feature requirement(s)`
 				+ ' and would be intrinsically read-only; no authenticated materializer produced editable authority.',
 	})]);
+}
+
+function motionHandoffRefusal(): readonly Readonly<CrossProductHandoffAuthorityRefusal>[] {
+	return Object.freeze([Object.freeze({ root: 'schemaFamily',
+		reason: 'Motion scenes require the saved composition link workflow; editorial copy conversion has no motion authority.' })]);
 }
 
 function appendSoundscaperDestinationRefusals(

@@ -33,11 +33,13 @@ export function loadCommunityTranslationInventory(): Promise<CommunityTranslatio
 		import('../../../i18n/image-hdr-merge-copy.ts'),
 		import('../../../i18n/lightscaper-photo-framescaper-handoff-copy.ts'),
 		import('../../../i18n/lightscaper-photo-framescaper-handoff-menu-copy.ts'),
+		import('../../../i18n/framescaper-successor-copy.ts'),
+		import('../../../i18n/framescaper-native-delivery-copy.ts'),
 		import('../../../i18n/editor-acx-compliance-copy.ts'),
 		import('../../../i18n/export-format-tooltip-copy.ts'),
 		import('../../../i18n/export-codec-option-copy.ts'),
 	]).then(([freesound, audiocom, nyquist, debug, linked, backend, raw, batchMenu, batch, jpeg,
-		softProof, renderer, profile, png, presets, graphic, text, hdr, handoff, handoffMenu, acx, exportFormats, exportCodecs]) => {
+		softProof, renderer, profile, png, presets, graphic, text, hdr, handoff, handoffMenu, successor, nativeDelivery, acx, exportFormats, exportCodecs]) => {
 		const owners = [
 			{ owner: 'freesoundAttribution', en: freesound.FREESOUND_ATTRIBUTION_ENGLISH_COPY },
 			{ owner: 'audiocom', en: audiocom.AUDIOCOM_COPY_BY_LOCALE.en },
@@ -62,6 +64,8 @@ export function loadCommunityTranslationInventory(): Promise<CommunityTranslatio
 			{ owner: 'photoFramescaperCollectionHandoff', en: handoff.photoFramescaperCollectionHandoffCopy('en') },
 			{ owner: 'photoFramescaperHandoffMenu', en: { download: handoffMenu.photoFramescaperHandoffMenuLabel('en'),
 				receive: handoffMenu.photoFramescaperReceiveMenuLabel('en'), collection: handoffMenu.photoFramescaperCollectionHandoffMenuLabel('en') } },
+			{ owner: 'framescaperSuccessor', en: successor.FRAMESCAPER_SUCCESSOR_ENGLISH_COPY },
+			{ owner: 'framescaperNativeDelivery', en: nativeDelivery.FRAMESCAPER_NATIVE_DELIVERY_ENGLISH_COPY },
 			{ owner: 'acxCompliance', en: acx.ACX_COMPLIANCE_COPY },
 			{ owner: 'menuTooltips', en: exportFormats.EXPORT_FORMAT_TOOLTIP_COPY },
 			{ owner: 'exportCodecOptions', en: exportCodecs.EXPORT_CODEC_OPTION_COPY },

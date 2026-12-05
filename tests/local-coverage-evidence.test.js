@@ -18,6 +18,7 @@ const PRODUCTION_PATHS = [
 	'src/framescaper/model.ts',
 	'src/soundscaper/model.ts',
 	'src/lightscaper/model.ts',
+	'src/motionscaper/model.ts',
 	'src/common/transfer/session.ts',
 	'src/common/site/route.js',
 	'src/common/i18n/runtime.js',

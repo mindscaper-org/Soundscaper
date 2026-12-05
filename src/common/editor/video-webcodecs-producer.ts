@@ -19,9 +19,11 @@
  * back the chunks it happened to get.
  */
 
+import { normalizeVideoRgbaOutput, videoRgbaI420Pixels, VIDEO_I420_COLOR_SPACE, type VideoRgbaOutput } from './video-planar-pixels.ts';
 import { raceAbortablePromise } from '../foundation/abort-race.ts';
 import { createVideoElementaryStreamWriter } from './video-elementary-stream.ts';
 import { admitVideoWebCodecsI420Frame, convertVideoWebCodecsRgbaToI420, wipeVideoWebCodecsOwnedFrame } from './video-webcodecs-i420-frame.ts';
+import { createVideoAvcColorNormalizer } from './video-avc-color-description.ts';
 
 const MICROSECONDS_PER_SECOND = 1_000_000;
 
@@ -102,6 +104,7 @@ interface RgbaProducerLike {
 }
 
 export interface VideoWebCodecsProduceRequest {
+	readonly rgbaOutput?: VideoRgbaOutput;
 	readonly hardwareAcceleration?: 'prefer-hardware';
 	readonly frameSource: FrameSourceLike;
 	readonly producer: RgbaProducerLike;
@@ -129,7 +132,7 @@ export interface VideoWebCodecsChunkProduceRequest
 	extends Omit<VideoWebCodecsProduceRequest, 'write'> {
 	/** MP4 consumes length-prefixed AVC; the legacy elementary-stream path consumes Annex-B. */
 	readonly h264Format?: 'annexb' | 'avc';
-	/** Receives each browser chunk with the exact metadata emitted beside it. */
+	/** Receives browser packets with explicit own-709 AVC signaling; picture bytes/timing remain exact. */
 	readonly writeChunk: (
 		chunk: VideoWebCodecsEncodedChunk,
 		metadata?: EncodedVideoChunkMetadata,
@@ -214,7 +217,7 @@ export async function produceVideoWebCodecsStream(
 	return Object.freeze({ ...encoded, byteLength });
 }
 
-/** Encode every exact frame while preserving WebCodecs chunk timing and decoder metadata. */
+/** Encode exact frames, retaining timing/picture bytes and completing missing own AVC color signaling. */
 export async function produceVideoWebCodecsChunks(
 	request: VideoWebCodecsChunkProduceRequest,
 ): Promise<VideoWebCodecsProduceResult> {
@@ -226,8 +229,9 @@ export async function produceVideoWebCodecsChunks(
 	const { frameSource, producer, videoFrameClass } = request;
 	const { width, height, frameRate } = frameSource.canvas;
 	const rgbaByteLength = producer.byteLength;
-	const i420Layout = rgbaColorSpace === undefined ? undefined : admitVideoWebCodecsI420Frame(width,height,rgbaByteLength);
-	let rgba: Uint8Array | undefined, i420: Uint8Array | undefined;
+	const rgbaOutput = request.rgbaOutput === undefined ? undefined : normalizeVideoRgbaOutput(request.rgbaOutput);
+	const i420Layout = rgbaColorSpace === undefined && rgbaOutput === undefined ? undefined : admitVideoWebCodecsI420Frame(width,height,rgbaByteLength);
+	let rgba: Uint8Array<ArrayBuffer> | undefined, i420: Uint8Array<ArrayBuffer> | undefined;
 	const pending: {
 		chunk: VideoWebCodecsEncodedChunk;
 		metadata?: EncodedVideoChunkMetadata;
@@ -247,9 +251,12 @@ export async function produceVideoWebCodecsChunks(
 	request.signal?.addEventListener('abort', onAbort, { once: true });
 	let chunkCount = 0;
 	let byteLength = 0;
+	const normalizeAvc = request.videoCodec === 'h264' && request.h264Format === 'avc'
+		? createVideoAvcColorNormalizer(width, height) : undefined;
 	const drain = async () => {
 		while (pending.length > 0) {
-			const next = pending.shift()!;
+			const emitted = pending.shift()!;
+			const next = normalizeAvc ? normalizeAvc(emitted.chunk, emitted.metadata) : emitted;
 			chunkCount += 1;
 			byteLength += next.chunk.byteLength;
 			await request.writeChunk(next.chunk, next.metadata);
@@ -271,7 +278,10 @@ export async function produceVideoWebCodecsChunks(
 			assertReady(request, failure);
 			await producer.produce(frameSource.frame(index), rgba, signalOptions(request.signal));
 			assertReady(request, failure);
-			if (i420) await convertVideoWebCodecsRgbaToI420(rgba,i420,width,height,request.signal);
+			if (i420) {
+				if (rgbaOutput) videoRgbaI420Pixels(rgba, width, height, rgbaOutput, i420);
+				else await convertVideoWebCodecsRgbaToI420(rgba, i420, width, height, request.signal);
+			}
 			assertReady(request, failure);
 			const videoFrame = new videoFrameClass(i420 ?? rgba, {
 				format: i420 ? 'I420' : 'RGBA',
@@ -279,7 +289,7 @@ export async function produceVideoWebCodecsChunks(
 				codedHeight: height,
 				timestamp: frameTimestamp(index, frameRate),
 				duration: frameTimestamp(index + 1, frameRate) - frameTimestamp(index, frameRate),
-				...(colorSpace === undefined ? {} : { colorSpace }),
+				...(rgbaOutput ? { colorSpace: VIDEO_I420_COLOR_SPACE } : colorSpace === undefined ? {} : { colorSpace }),
 			});
 			try {
 				encoder.encode(videoFrame, { keyFrame: index === 0 });

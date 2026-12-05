@@ -21,7 +21,7 @@
  * failing test.
  */
 export const SCAPE_PROJECT_MIME_TYPE = 'application/vnd.soundscaper.scape+zip';
-export const PROJECT_FILE_EXTENSIONS = Object.freeze(['.sscape', '.fscape', '.liscape', '.scape']);
+export const PROJECT_FILE_EXTENSIONS = Object.freeze(['.sscape', '.fscape', '.mscape', '.liscape', '.scape']);
 
 /**
  * The media a product hands the operating system, by kind.
@@ -81,6 +81,7 @@ const PRODUCT_INSTALL_FEATURES = Object.freeze({
 	soundscaper: Object.freeze({ screenshots: true, projectWorkflows: true }),
 	framescaper: Object.freeze({ screenshots: true, projectWorkflows: true }),
 	lightscaper: Object.freeze({ screenshots: false, projectWorkflows: false }),
+	motionscaper: Object.freeze({ screenshots: false, projectWorkflows: true }),
 });
 export const INSTALL_SCREENSHOTS = Object.freeze([
 	Object.freeze({
@@ -186,8 +187,8 @@ export function productWebManifest(product) {
 		...(features.screenshots ? { screenshots: productInstallScreenshots(product.id) } : {}),
 		launch_handler: { client_mode: ['navigate-existing', 'auto'] },
 		...(features.projectWorkflows ? {
-			file_handlers: productFileHandlers(product),
-			share_target: productShareTarget(product),
+			file_handlers: product.id === 'motionscaper' ? productFileHandlers(product).slice(0, 1) : productFileHandlers(product),
+			...(product.id === 'motionscaper' ? {} : { share_target: productShareTarget(product) }),
 			shortcuts: productShortcuts(product),
 		} : {}),
 	};

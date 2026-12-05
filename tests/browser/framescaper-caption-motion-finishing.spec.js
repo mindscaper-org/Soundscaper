@@ -115,11 +115,12 @@ for (const source of ['video clip', 'still image']) test(`Framescaper burns the 
 	}
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
 	const captions = await openFinishing(page, editor, 'Tracks', /^Caption Tracks/u, 'Caption Tracks');
-	await captions.getByRole('textbox', { name: 'Track name', exact: true }).fill('English dialogue');
+	const captionTrack = 'Multilingual dialogue';
+	await captions.getByRole('textbox', { name: 'Track name', exact: true }).fill(captionTrack);
 	await captions.locator('[data-framescaper-caption-file]').setInputFiles({
 		name: 'dialogue.vtt', mimeType: 'text/vtt',
 		buffer: Buffer.from('WEBVTT\n\n00:00.200 --> 00:00.900\nA visible caption\n\n'
-			+ '00:00.400 --> 00:00.750\nOverlapping caption\n'),
+			+ '00:00.400 --> 00:00.750\nВторая строка\n'),
 	});
 	await expect(captions.getByRole('status')).toContainText('No interchange losses');
 	await closeFinishing(captions);
@@ -136,7 +137,7 @@ for (const source of ['video clip', 'still image']) test(`Framescaper burns the 
 	await expect(link).toBeVisible({ timeout: 60_000 });
 	const uncaptioned = await readDownloadBytes(page, link);
 	const previousDownload = await link.getAttribute('href');
-	await chooseDropdown(page, burnIn, 'English dialogue');
+	await chooseDropdown(page, burnIn, captionTrack);
 	await exportVideo.click();
 	await expect(link).toBeVisible({ timeout: 60_000 });
 	await expect(link).not.toHaveAttribute('href', previousDownload);

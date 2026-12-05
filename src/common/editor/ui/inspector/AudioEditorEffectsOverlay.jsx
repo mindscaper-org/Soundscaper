@@ -9,7 +9,7 @@ import { unavailableRackEffectTypes } from '../../rack-effect-channel-width.ts';
 import { audioEffectControlTracks } from '../../audio-effect-control-tracks.ts';
 import { serializeAudacityEffectMacro } from '../../effect-macros.js';
 import { AUDIO_EDITOR_SAMPLE_RATE, findClip, findClipTrack, findTrack } from '../../project.js';
-import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
+import RackEffectDialog from './RackEffectDialog.tsx';
 import { audacityEffectDialogWidth, isAudacityNyquistPort } from '../audacity-port-layouts.ts';
 import { useAudacityEffectOptions } from './audacity-effect-options.ts';
 import { selectAudioEditorEditBlock } from '../edit-blocking.ts';
@@ -344,7 +344,7 @@ export function AudioEditorEffectsOverlay({
 			</div>}
 			{renderDialogs && effect && (
 				<ClipRackDialogPortal anchor={scope === 'clip' ? rackRef.current : null}>
-				<AudioEditorDialogShell
+				<RackEffectDialog
 					isOpen
 					title={safeEffectLabel(effect, copy)}
 					headerTitle={`${safeEffectLabel(effect, copy).replace(/ \(Audacity\)$/u, '')} - ${effectScope === 'master' ? copy['ui.effectsOverlay.masterEffects'] || copy.master : effectOwner?.name || ''}`}
@@ -452,7 +452,7 @@ export function AudioEditorEffectsOverlay({
 							))}
 						/>
 					</section>
-				</AudioEditorDialogShell>
+				</RackEffectDialog>
 				</ClipRackDialogPortal>
 			)}
 

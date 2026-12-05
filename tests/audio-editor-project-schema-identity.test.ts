@@ -8,6 +8,7 @@ import {
 	isTimelineProjectSchemaFamily,
 	FRAMESCAPER_PROJECT_SCHEMA_FAMILY,
 	LIGHTSCAPER_PROJECT_SCHEMA_FAMILY,
+	MOTIONSCAPER_PROJECT_SCHEMA_FAMILY,
 	PROJECT_SCHEMA_FAMILIES,
 	PROJECT_SCHEMA_VERSION,
 	ProjectReimportRequiredError,
@@ -19,8 +20,9 @@ test('the 1.0 project identity is family-qualified and exact', () => {
 	assert.equal(PROJECT_SCHEMA_VERSION, 1);
 	assert.equal(SOUNDSCAPER_PROJECT_SCHEMA_FAMILY, 'soundscaper');
 	assert.equal(FRAMESCAPER_PROJECT_SCHEMA_FAMILY, 'framescaper');
-	assert.equal(LIGHTSCAPER_PROJECT_SCHEMA_FAMILY, 'lightscaper');
-	assert.deepEqual(PROJECT_SCHEMA_FAMILIES, ['soundscaper', 'framescaper', 'lightscaper']);
+	assert.equal(MOTIONSCAPER_PROJECT_SCHEMA_FAMILY, 'motionscaper');
+	assert.equal(LIGHTSCAPER_PROJECT_SCHEMA_FAMILY, 'lightscaper', 'motionscaper');
+	assert.deepEqual(PROJECT_SCHEMA_FAMILIES, ['soundscaper', 'framescaper', 'lightscaper', 'motionscaper']);
 	assert.equal(Object.isFrozen(PROJECT_SCHEMA_FAMILIES), true);
 
 	for (const schemaFamily of PROJECT_SCHEMA_FAMILIES) {
@@ -73,15 +75,18 @@ test('known foreign and future identities are classified without domain traversa
 	assert.equal(isTimelineProjectSchemaFamily('lightscaper'), false);
 	assert.equal(isTimelineProjectSchemaFamily('soundscaper'), true);
 	assert.equal(isTimelineProjectSchemaFamily('framescaper'), true);
-	const foreign = classifyProjectSchemaIdentity({
-		schemaFamily: 'framescaper',
-		schemaVersion: 1,
-		get tracks(): never { throw new Error('foreign domain was traversed'); },
-	}, 'soundscaper');
-	assert.deepEqual(foreign, {
-		identity: { schemaFamily: 'framescaper', schemaVersion: 1 },
-		disposition: 'foreign',
-	});
+	assert.equal(isTimelineProjectSchemaFamily('motionscaper'), false);
+	for (const schemaFamily of ['framescaper', 'lightscaper', 'motionscaper']) {
+		const foreign = classifyProjectSchemaIdentity({
+			schemaFamily,
+			schemaVersion: 1,
+			get tracks(): never { throw new Error('foreign domain was traversed'); },
+		}, 'soundscaper');
+		assert.deepEqual(foreign, {
+			identity: { schemaFamily, schemaVersion: 1 },
+			disposition: 'foreign',
+		});
+	}
 
 	const future = classifyProjectSchemaIdentity({
 		schemaFamily: 'soundscaper',

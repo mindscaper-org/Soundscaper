@@ -25,6 +25,19 @@ for (const jobName of ['browser', 'firefox']) {
 		}
 		assert.ok(job.includes(jobName === 'browser' ? '--project=${{ matrix.project }}' : '--project=firefox'));
 		assert.ok(job.includes(jobName === 'browser' ? '--shard=${{ matrix.shard }}/3' : '--shard=${{ matrix.shard }}/4'));
+		const execution = /^ +run: npm run test:browser:built -- (.+)$/mu.exec(job);
+		assert.ok(execution, 'the browser command must retain its suite selection');
+		const suiteShard = /(?:^|\s)--suite-shard=\$\{\{ matrix\.shard \}\}\/([1-9]\d*)(?=\s|$)/u.exec(execution[1]!);
+		assert.ok(suiteShard, 'browser execution must use the matrix shard with semantic suite partitioning');
+		const total = Number(suiteShard[1]);
+		const matrix = /^ {8}shard: \[([\d, ]+)\]$/mu.exec(job);
+		assert.ok(matrix, 'the browser matrix must declare every suite partition');
+		assert.deepEqual(matrix[1]!.split(',').map(value => Number(value.trim())),
+			Array.from({ length: total }, (_, index) => index + 1), 'every selected suite partition must run exactly once');
+		const prerequisite = /^ +run: node scripts\/ci-test-prerequisites\.mjs (.+)$/mu.exec(job);
+		assert.ok(prerequisite);
+		assert.ok(prerequisite[1]!.includes(`--shard=\${{ matrix.shard }}/${total} `),
+			'prerequisites must inspect the same suite partition that executes');
 		for (const step of job.split(/\n {6}- /u).filter((step: string) => (
 			step.includes('uses: actions/setup-python@') || step.includes('id: interchange-cache-key')
 			|| step.includes('path: .wrangler/test-download-cache/interchange')

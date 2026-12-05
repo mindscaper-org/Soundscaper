@@ -67,6 +67,7 @@ import {
 	editorOptionalControllerModule,
 	editorPath,
 } from './build-chunk-tests.mjs';
+import { motionChunkGroups, motionChunkGroupsForBuild } from './build-motion-chunks.mjs';
 import { withUiPreparationChunkTest } from './build-chunk-ui-preparation.mjs';
 import { editorUiChunkGroups, HDR_MERGE_COPY_CHUNK_TEST } from './build-chunk-editor-ui.mjs';
 
@@ -100,6 +101,7 @@ export {
 export const chunkGroups = [
 	...translationCatalogChunkGroups,
 	...productProfileChunkGroups,
+	...motionChunkGroups,
 	...deferredEditorFeatureChunks,
 	{
 		// Transcript projection and inference are requested only by the optional panel.
@@ -405,7 +407,7 @@ export const chunkGroups = [
 		includeDependenciesRecursively: false,
 	},
 	{
-		name: 'editor-codec-foundations',
+		name: 'editor-codec-foundations', minSize: 0,
 		test: EDITOR_CODEC_FOUNDATION_CHUNK_TEST,
 		priority: 98,
 		maxSize: 490_000,
@@ -482,8 +484,6 @@ export const chunkGroups = [
 	...imagingChunkGroups,
 	{
 		// The schema, planners, assistance domain, and value tables the shell and dialogs share.
-		// They are owned here rather than placed by reachability; see the module
-		// comment for what an unowned shared leaf does to the boot path.
 		name: 'editor-domain',
 		test: EDITOR_DOMAIN_CHUNK_TEST,
 		priority: 65,
@@ -507,11 +507,11 @@ export const chunkGroups = [
 		maxSize: 400_000,
 	},
 	{
-		// Own only the HTML/main/site entry role. Editor and product modules retain
-		// their semantic owners even when they sit in the selected startup graph.
+		// $initial marks every input; keep the separate composition-link entry in its explicit semantic owners.
 		name: 'site-entry',
 		tags: ['$initial'],
-		priority: 110,
+		test: (id) => !motionChunkGroups.some((group) => group.test.test(id)),
+		priority: 120,
 		maxSize: 400_000,
 		includeDependenciesRecursively: false,
 	},
@@ -519,6 +519,10 @@ export const chunkGroups = [
 
 export { workerChunkGroups, WORKER_EFFECT_CONTRACT_CHUNK_TEST, WORKER_XML_VENDOR_CHUNK_TEST,
 	WORKER_VIDEO_CONTRACT_CHUNK_TEST } from './build-worker-chunk-groups.mjs';
+
+export function chunkGroupsForBuild({ compositionLinkEntry, productId }) {
+	return motionChunkGroupsForBuild(chunkGroupsForProduct(productId), { compositionLinkEntry, productId });
+}
 
 /**
  * The group that claims one repository-relative module path, or null.

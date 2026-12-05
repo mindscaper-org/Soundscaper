@@ -25,7 +25,7 @@ test('checked-in packaging metadata agrees with the selected Soundscaper release
 });
 
 test('product-owned previews exclude the Soundscaper stable tag and any release-admission step', async () => {
-	for (const [product, prefix] of [['soundscaper', 'Soundscaper'], ['framescaper', 'Framescaper'], ['lightscaper', 'lightscaper-v']]) {
+	for (const [product, prefix] of [['soundscaper', 'Soundscaper'], ['framescaper', 'Framescaper'], ['lightscaper', 'lightscaper-v'], ['motionscaper', 'motionscaper-v']]) {
 		assert.equal(releaseLines.products[product].candidate.tagPrefix, prefix);
 	}
 	assert.equal(releaseLines.products.soundscaper.stable.tagPrefix, 'Soundscaper');

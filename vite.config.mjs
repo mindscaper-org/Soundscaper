@@ -3,7 +3,8 @@ import react from '@vitejs/plugin-react';
 import { fluidSynthModulePlugin } from './scripts/lib/vite-fluid-synth-module.mjs';
 import { defineConfig } from 'vite';
 
-import { chunkGroupsForProduct, workerChunkGroups } from './scripts/lib/build-chunk-groups.mjs';
+import { MOTION_LINK_BRIDGE_ENTRY } from './scripts/lib/motion-link-web-routing.mjs';
+import { chunkGroupsForBuild, workerChunkGroups } from './scripts/lib/build-chunk-groups.mjs';
 import {
 	buildSourceMapsRequested,
 	relocateBuildSourceMaps,
@@ -13,6 +14,7 @@ import {
 	enforceDesktopRendererProductIsolation,
 } from './scripts/lib/desktop-renderer-product-isolation.mjs';
 import { productResolveAliases, productSubstitutionPlugin } from './scripts/lib/product-aliases.mjs';
+import { framescaperBuildApplicationVersion, resolveFramescaperBuildLine } from './scripts/lib/product-build-line.mjs';
 import {
 	readProductReleaseLinesSync,
 	resolveProductApplicationVersion,
@@ -32,13 +34,14 @@ import { createPffftNodeModuleBrowserShim } from './scripts/vite-pffft-browser-s
 import { PRODUCT_IDS, normalizeProductId } from './src/common/product-identities.js';
 
 const productId = resolveBuiltProductId(process.env.SCAPE_PRODUCT);
-const applicationVersion = resolveProductApplicationVersion(
-	productId, readProductReleaseLinesSync(import.meta.dirname),
-);
+const framescaperLine = resolveFramescaperBuildLine(productId, process.env.SCAPE_FRAMESCAPER_LINE);
+const applicationVersion = framescaperBuildApplicationVersion(import.meta.dirname, framescaperLine,
+	resolveProductApplicationVersion(productId, readProductReleaseLinesSync(import.meta.dirname)));
 const desktopCodecComposition = process.env.SCAPE_DESKTOP_CODEC_RUNTIME === 'main-process';
 if (productId === 'lightscaper' && desktopCodecComposition) {
 	throw new Error('Lightscaper desktop composition is deferred until L8.');
 }
+const compositionLinkEntry = !desktopCodecComposition && (productId === 'motionscaper' || framescaperLine === 'successor');
 // Off by default, and `hidden` when asked for: the emitted JavaScript never gains
 // a `sourceMappingURL` comment, and the plugin below moves the maps out of the
 // output directory, so a build with SCAPE_BUILD_SOURCE_MAPS=1 ships the same
@@ -56,7 +59,7 @@ const buildSourceMaps = buildSourceMapsRequested(process.env);
  * quietly emitting a Soundscaper bundle and deploying it to the other origin.
  *
  * @param {string | undefined} value
- * @returns {'soundscaper' | 'framescaper' | 'lightscaper'}
+ * @returns {'soundscaper' | 'framescaper' | 'lightscaper' | 'motionscaper'}
  */
 function resolveBuiltProductId(value) {
 	const requested = value === undefined || value === '' ? 'soundscaper' : value;
@@ -67,7 +70,7 @@ function resolveBuiltProductId(value) {
 	}
 	// `normalizeProductId` re-admits the id against the shared product table; the
 	// cast only narrows its `string` return to the registered ids just checked above.
-	return /** @type {'soundscaper' | 'framescaper' | 'lightscaper'} */ (normalizeProductId(requested));
+	return /** @type {'soundscaper' | 'framescaper' | 'lightscaper' | 'motionscaper'} */ (normalizeProductId(requested));
 }
 
 /** @returns {import('vite').Plugin} */
@@ -109,7 +112,7 @@ export default defineConfig({
 	preview: { headers: authoredWildcardResponseHeaders() },
 	publicDir: productId === 'soundscaper' && desktopCodecComposition ? false : 'public',
 	plugins: [
-		...(!desktopCodecComposition && productId !== 'lightscaper' ? [localDownloadPagePlugin(productId)] : []),
+		...(!desktopCodecComposition && productId !== 'lightscaper' && productId !== 'motionscaper' ? [localDownloadPagePlugin(productId)] : []),
 		productSubstitutionPlugin({
 			productId, desktopCodecComposition, repositoryRoot: import.meta.dirname,
 		}),
@@ -118,7 +121,7 @@ export default defineConfig({
 		createTranslationCatalogBundlePlugin(),
 		react(),
 		assertDesignSystemCssLayered(),
-		enforceStartupGraphBudgets(productId),
+		enforceStartupGraphBudgets(productId, { framescaperLine }),
 		...(productId === 'soundscaper' && desktopCodecComposition
 			? [emitDesktopRendererProductPublicAssets(import.meta.dirname, productId)]
 			: []),
@@ -137,6 +140,7 @@ export default defineConfig({
 	envPrefix: ['VITE_', 'PUBLIC_'],
 	define: {
 		__SCAPE_PRODUCT__: JSON.stringify(productId),
+		__SCAPE_FRAMESCAPER_LINE__: JSON.stringify(framescaperLine),
 		__SCAPE_VERSION__: JSON.stringify(applicationVersion),
 		__SCAPE_DESKTOP_RENDERER__: JSON.stringify(productId === 'soundscaper' && desktopCodecComposition),
 	},
@@ -165,9 +169,11 @@ export default defineConfig({
 		assetsInlineLimit: 0,
 		sourcemap: buildSourceMaps ? 'hidden' : false,
 		rolldownOptions: {
+			...(compositionLinkEntry
+				? { input: { index: 'index.html', 'composition-link-bridge': MOTION_LINK_BRIDGE_ENTRY } } : {}),
 			output: {
 				codeSplitting: {
-					groups: chunkGroupsForProduct(productId),
+					groups: chunkGroupsForBuild({ compositionLinkEntry, productId }),
 					minSize: 20_000,
 				},
 				strictExecutionOrder: true,

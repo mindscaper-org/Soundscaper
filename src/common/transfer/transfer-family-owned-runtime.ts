@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import {
-	PROJECT_SCHEMA_VERSION,
+	currentProjectSchemaVersion,
 	isTimelineProjectSchemaFamily,
 	readProjectSchemaIdentity,
 	type ProjectSchemaIdentity,
@@ -57,7 +57,7 @@ function ownerFor(
 	runtimes: Readonly<Record<TimelineProjectSchemaFamily, TransferFamilyArchiveRuntime>>,
 	identity: Readonly<ProjectSchemaIdentity>,
 ): TransferFamilyArchiveRuntime {
-	if (identity.schemaVersion !== PROJECT_SCHEMA_VERSION) {
+	if (identity.schemaVersion !== currentProjectSchemaVersion(identity.schemaFamily)) {
 		throw new RangeError(
 			`Family-owned transfer archive I/O requires family-v1, not ${identity.schemaFamily}`
 				+ ` schema ${String(identity.schemaVersion)}.`,

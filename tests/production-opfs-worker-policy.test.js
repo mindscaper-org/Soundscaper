@@ -42,7 +42,7 @@ test('milestone 2 closes the exact dedicated OPFS worker boundary', async () => 
 	assert.deepEqual([...OPFS_SYNC_OPERATION_IDS], OPERATION_IDS);
 });
 
-test('both web products pin worker and IndexedDB fallback evidence', async () => {
+test('Soundscaper and Framescaper pin their dedicated OPFS worker and IndexedDB fallback evidence', async () => {
 	const capabilities = JSON.parse(await readFile(capabilitiesUrl, 'utf8'));
 	// This worker evidence belongs to the frozen milestone-2 product scope.
 	for (const productId of ['soundscaper', 'framescaper']) {
@@ -68,4 +68,19 @@ test('Lightscaper records its own optional storage and fallback evidence', async
 		assert.ok(tier.evidence.includes(path), `Lightscaper is missing ${path}`);
 		await assert.doesNotReject(access(new URL(`../${path}`, import.meta.url)), path);
 	}
+});
+
+test('Motionscaper pins its own IndexedDB store and write leases without claiming the shared OPFS worker', async () => {
+	const capabilities = JSON.parse(await readFile(capabilitiesUrl, 'utf8'));
+	const tier = capabilities.products.motionscaper.platforms['web-enhanced'];
+	assert.equal(tier.status, 'partial');
+	for (const path of [
+		'src/motionscaper/editor-project-store.ts',
+		'src/motionscaper/editor-project-write-lease.ts',
+		'tests/browser/motionscaper-project-lock.spec.ts',
+	]) {
+		assert.ok(tier.evidence.includes(path), `Motionscaper is missing ${path}`);
+		await assert.doesNotReject(access(new URL(`../${path}`, import.meta.url)), path);
+	}
+	assert.deepEqual(tier.evidence.filter(path => WEB_EVIDENCE.includes(path)), []);
 });

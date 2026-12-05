@@ -14,7 +14,7 @@ const CHANNELS = Object.freeze(['candidate', 'stable']);
 const VERSION_CORE = String.raw`(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)`;
 const PRERELEASE_IDENTIFIER = String.raw`(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)`;
 const SEMVER = new RegExp(
-	String.raw`^${VERSION_CORE}(?:-(?:beta|rc)\.${PRERELEASE_IDENTIFIER}(?:\.${PRERELEASE_IDENTIFIER})*)?$`, 'u',
+	String.raw`^${VERSION_CORE}(?:-(?:alpha|beta|rc)\.${PRERELEASE_IDENTIFIER}(?:\.${PRERELEASE_IDENTIFIER})*)?$`, 'u',
 );
 const STABLE_SEMVER = new RegExp(`^${VERSION_CORE}$`, 'u');
 const CONFIG_PATH = resolve(
@@ -129,7 +129,7 @@ function validateChannel(value, productId, channel, schemaVersion) {
 	const row = exactRecord(value, ['version', 'tagPrefix'],
 		`${productId} ${channel} release channel`);
 	const parsed = parseReleaseVersion(row.version);
-	if (parsed?.kind === 'calendar' || (schemaVersion === 3 && productId !== 'lightscaper')) {
+	if (parsed?.kind === 'calendar' || (schemaVersion === 3 && ['soundscaper', 'framescaper'].includes(productId))) {
 		const name = productId === 'soundscaper' ? 'Soundscaper' : 'Framescaper';
 		if (parsed?.kind !== 'calendar' || parsed.text !== row.version || parsed.product !== name
 			|| (channel === 'stable') !== (parsed.channel === 'stable')) throw new Error(`${productId} ${channel} release version is invalid.`);

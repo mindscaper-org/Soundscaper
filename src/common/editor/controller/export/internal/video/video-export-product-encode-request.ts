@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { VideoExportGeneratedSources } from '../../../../video-export-generated-sources.ts';
 import type { FileSizeWarningConfirmation } from '../../../shared/file-size-warning.ts';
 import type { ProductVideoExportPlan } from '../../product-video-export-strategy.ts';
 import type { acquireVideoExportTimingIndexes } from '../../video-export-timing.ts';
@@ -19,7 +20,8 @@ export function productEncodeRequest(
 	assertCurrent: () => void,
 	maximumOutputBytes: unknown,
 	confirmFileSizeWarning: FileSizeWarningConfirmation | undefined,
-	webCodecs: Readonly<{ codec: string; bitrate: number }> | null,
+	webCodecs: Readonly<{ codec: string; bitrate: number; hardwareAcceleration?: 'prefer-hardware' }> | null,
+	generatedSources?: VideoExportGeneratedSources,
 ) {
 	if (!timingIndexes) throw new Error('Keyed video export lost its exact timing lease.');
 	return Object.freeze({
@@ -29,6 +31,7 @@ export function productEncodeRequest(
 		timingBySourceId: timingIndexes.timingBySourceId,
 		timingViewsBySourceId: timingIndexes.timingViewsBySourceId,
 		videoBlobs,
+		...(generatedSources ? { generatedSources } : {}),
 		audioMix,
 		editorFfmpeg,
 		webCodecs,

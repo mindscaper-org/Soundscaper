@@ -13,6 +13,7 @@
 export const PROJECT_FILE_EXTENSION_BY_PRODUCT = Object.freeze({
 	soundscaper: '.sscape',
 	framescaper: '.fscape',
+	motionscaper: '.mscape',
 	// The registered photo shell reserves its suffix. Scape authoring stays
 	// disabled until the catalog archive consumer and its workflow are enabled.
 	lightscaper: '.liscape',
@@ -27,6 +28,7 @@ export const LEGACY_PROJECT_FILE_EXTENSION = '.scape';
 export const ACCEPTED_PROJECT_FILE_EXTENSIONS = Object.freeze([
 	'.sscape',
 	'.fscape',
+	'.mscape',
 	'.liscape',
 	'.scape',
 ] as const);

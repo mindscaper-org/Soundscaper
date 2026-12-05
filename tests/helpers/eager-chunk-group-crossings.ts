@@ -83,6 +83,10 @@ export const EAGER_CHUNK_GROUPS: ReadonlySet<string> = new Set([
 	'editor-storage-model',
 	'editor-timeline',
 	'framescaper-project-foundations',
+	// These named groups contain the shared baseline bootstrap runtime and its
+	// source-rebind composition, independently of successor-only project modules.
+	'framescaper-shared-runtime',
+	'framescaper-source-rebind',
 	// The four groups below are the rest of the two products' boot-time composition, split
 	// off their foundations for chunk size rather than to defer them. Each is reached
 	// statically from a product bootstrap while it builds its controller - the Framescaper
@@ -148,6 +152,10 @@ export const REACHABILITY_PLACED_TARGETS: ReadonlyMap<string, string> = new Map(
 	[
 		'src/common/i18n/locale.js',
 		'Site copy leaf: `src/common/site/BrandSidebar.jsx` reads it, so an editor owner would put an editor chunk in the initial graph.',
+	],
+	[
+		'src/common/i18n/site-copy.js',
+		'Site copy is already imported by the initial App and startup indicator; product copy reuses that same site leaf without assigning an editor owner.',
 	],
 	[
 		'src/common/i18n/locales.js',

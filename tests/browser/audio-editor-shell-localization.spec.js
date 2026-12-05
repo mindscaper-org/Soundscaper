@@ -59,6 +59,7 @@ test.describe('audio editor React/design-system workflows', () => {
 		await expect(productMenu.getByRole('link', { name: 'Video editor', exact: true })).toHaveAttribute('href', 'https://framescaper.org/en/');
 		await expect(productMenu.getByRole('link', { name: 'Photo editor', exact: true })).toBeVisible();
 		await expect(productMenu.getByRole('link', { name: 'Photo editor', exact: true })).toHaveAttribute('href', 'https://lightscaper.org/en/');
+		await expect(productMenu.getByRole('link', { name: 'Motion Workspace', exact: true })).toHaveAttribute('href', 'https://motionscaper.org/en/');
 		await productMenu.locator(':scope > summary').click();
 		await expect(page.getByRole('link', { name: 'Framescaper', exact: true })).toHaveCount(0);
 		await expect(page.locator('.website-sidebar-nav img').first()).toBeVisible();
@@ -141,6 +142,7 @@ test.describe('audio editor React/design-system workflows', () => {
 		await expect(productMenu.getByRole('link', { name: 'Audio editor', exact: true })).toHaveAttribute('href', 'https://soundscaper.org/en/');
 		await expect(productMenu.getByRole('link', { name: 'Photo editor', exact: true })).toBeVisible();
 		await expect(productMenu.getByRole('link', { name: 'Photo editor', exact: true })).toHaveAttribute('href', 'https://lightscaper.org/en/');
+		await expect(productMenu.getByRole('link', { name: 'Motion Workspace', exact: true })).toHaveAttribute('href', 'https://motionscaper.org/en/');
 		await productMenu.locator(':scope > summary').click();
 		await expect(page.getByRole('link', { name: 'Soundscaper', exact: true })).toHaveCount(0);
 		await expect(editor.locator('.kw-audio-editor__application-mark')).toHaveAttribute('src', '/logo/framescaper.svg');

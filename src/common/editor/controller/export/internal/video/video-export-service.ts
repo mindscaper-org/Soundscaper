@@ -24,6 +24,7 @@ import {
 } from '../direct/direct-video-export.ts';
 import {
 	captureProductVideoExportTimingSourceIds,
+	captureProductVideoExportGeneratedSources,
 	resolveProductVideoExportStrategy,
 } from '../../product-video-export-strategy.ts';
 import { acquireVideoExportTimingIndexes } from '../../video-export-timing.ts';
@@ -138,7 +139,7 @@ export function createEditorVideoExportAction(
 			const descriptor = getVideoExportFormat(formatValue);
 			const format = descriptor.id;
 			const includeAudio = descriptor.audioCodec !== null && requestedSettings.includeAudio !== false
-				&& exportProject.clips.some((clip: RuntimeValue) => clip.kind === 'audio');
+				&& (productStrategy?.hasAudio?.(exportProject) ?? exportProject.clips.some((clip: RuntimeValue) => clip.kind === 'audio'));
 			const bundledIso = fileService?.isDesktop === true && productStrategy?.bundledIsoAudio === true
 				&& (format === 'mp4' || format === 'mov');
 			if (requestedSettings.audioCodec != null && (!bundledIso || !['aac', 'ac3'].includes(requestedSettings.audioCodec))) {
@@ -246,8 +247,11 @@ export function createEditorVideoExportAction(
 			state.deliveryReport = plannedDeliveryReport;
 			pendingDirectDestination = directPreparation.destination;
 			const videoBlobs = new Map();
+			const generatedSources = productPlan ? captureProductVideoExportGeneratedSources(productStrategy!, productPlan) : undefined;
+			const generatedSourceIds = new Set(generatedSources?.sourceIds);
 			for (const input of plan.inputs.filter((candidate: RuntimeValue) => candidate.kind === 'video-source')) {
 				throwIfAborted(abort.signal);
+				if (generatedSourceIds.has(String(input.sourceId))) continue;
 				const blob = admittedFallbacks.videoBlob && input.sourceId === delivery.videoRenderedFallback?.sourceId
 					? admittedFallbacks.videoBlob
 					: await loadVideoExportOriginal({
@@ -341,7 +345,7 @@ export function createEditorVideoExportAction(
 								assertVideoExportCurrent, browserMaximumOutputBytes, runtime.options?.confirmFileSizeWarning,
 								encoderDecision.tier === 'webcodecs'
 									? { codec: encoderDecision.codec!, bitrate: encoderDecision.bitrate!, ...(encoderDecision.hardwareAcceleration ? { hardwareAcceleration: encoderDecision.hardwareAcceleration } : {}) }
-									: null,
+									: null, generatedSources,
 							),
 							graphic.request, request => withVideoExportTextRequest(request, text.request,
 								request => productStrategy!.encodeToSink(request, pendingDirectDestination!), text.reader), graphic.reader,
@@ -375,7 +379,7 @@ export function createEditorVideoExportAction(
 						assertVideoExportCurrent, browserMaximumOutputBytes, runtime.options?.confirmFileSizeWarning,
 						encoderDecision.tier === 'webcodecs'
 							? { codec: encoderDecision.codec!, bitrate: encoderDecision.bitrate!, ...(encoderDecision.hardwareAcceleration ? { hardwareAcceleration: encoderDecision.hardwareAcceleration } : {}) }
-							: null,
+							: null, generatedSources,
 					), graphic.request, request => withVideoExportTextRequest(request, text.request,
 						request => productStrategy!.encode(request), text.reader), graphic.reader)
 					: await ffmpeg.encodeVideo(videoBlobs, audioMixBlob, plan, {

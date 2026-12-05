@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { normalizeVideoRgbaOutput, type VideoRgbaOutput } from '../video-planar-pixels.ts';
 
 import { getVideoExportFormat, type VideoExportFormatId } from '../video-export-formats.ts';
 import { assertBundledVideoAudio, assertBundledVideoFrameCount, assertBundledVideoGeometry, isBundledVideoDelivery } from '../wmv/bundled-video-delivery.ts';
@@ -33,6 +34,7 @@ export interface VideoKeyframeOfflineWebCodecsDecision {
 }
 
 export interface VideoKeyframeOfflineEncoderOptions {
+	readonly rgbaOutput?: VideoRgbaOutput;
 	readonly format: VideoExportFormatId;
 	readonly quality: VideoDeliveryQuality;
 	readonly webCodecs?: VideoKeyframeOfflineWebCodecsDecision;
@@ -51,6 +53,7 @@ export function createVideoKeyframeOfflineEncoderRequest(
 	return Object.freeze({
 		frameSource,
 		producer: renderer,
+		rgbaOutput: normalizeVideoRgbaOutput(request.rgbaOutput),
 		format: request.format,
 		quality: request.quality,
 		...(request.webCodecs ? { webCodecs: webCodecsEncode(request.webCodecs) } : {}),

@@ -7,7 +7,7 @@ export interface EditorStartupAsset {
 
 export interface EditorStartupAssetInventory {
 	readonly schemaVersion: 1;
-	readonly productId: 'soundscaper' | 'framescaper' | 'lightscaper';
+	readonly productId: 'soundscaper' | 'framescaper' | 'lightscaper' | 'motionscaper';
 	readonly assets: readonly EditorStartupAsset[];
 }
 

@@ -81,7 +81,7 @@ export const EDITOR_ASSISTANCE_MODEL_PREFLIGHT_CHUNK_TEST = new RegExp(
 	`${editorPath}(?:assistance[\\\\/](?:speech-enhancement-models|workflow-recipes|workflow-settings-v1)|controller[\\\\/]assistance[\\\\/](?:local-assistance-task-models|internal[\\\\/]guided[\\\\/]local-assistance-guided-(?:model-selection|stage-selection))|ui[\\\\/](?:local-model-manager-(?:bridge|store)|local-model-bytes|local-assistance-task-controls))\\.ts$`,
 );
 export const EDITOR_COPY_CHUNK_TEST =
-	/(?!.*[\\/](?:audiocom|export-codec-option|export-format-tooltip)-copy\.ts$)(?:src[\\/]common[\\/]i18n[\\/](?:(?:catalogs|runtime|canonical-extras(?:-standard-effects)?|(?!(?:freesound-attribution|site|site-sidebar)-copy\.js$)[^\\/]+-copy)\.js|(?:editor-copy-(?:inventory|scope|origin)|[^\\/]+-copy)\.ts)|src[\\/]soundscaper[\\/]framescaper-capture-copy\.js)$/;
+	/(?!.*[\\/](?:audiocom|export-codec-option|export-format-tooltip)-copy\.ts$)(?:src[\\/]common[\\/]i18n[\\/](?:(?:catalogs|runtime|canonical-extras(?:-(?:standard-effects|audacity-effects|audacity-presets))?|(?!(?:freesound-attribution|site|site-sidebar)-copy\.js$)[^\\/]+-copy)\.js|(?:editor-copy-(?:inventory|scope|origin)|[^\\/]+-copy)\.ts)|src[\\/]soundscaper[\\/]framescaper-capture-copy\.js)$/;
 
 /** Dependency-free message descriptors shared by project models and controllers. */
 export const EDITOR_PRESENTATION_CHUNK_TEST = /src[\\/]common[\\/]i18n[\\/](?:presentation-(?:message|progress)|translation-scope)\.ts$/;
@@ -198,19 +198,18 @@ export const EDITOR_EFFECT_PARAMETER_SURFACE_CHUNK_TEST = new RegExp([
  * the facade imports this chunk: on the facade-first order the rack renders
  * against an uninitialised module.
  */
-export const EDITOR_EFFECT_DIALOG_SHELL_CHUNK_TEST = /(?:^|[\\/])(?:vendor[\\/]audacity-design-system[\\/]components[\\/]src[\\/](?:EffectsPanel[\\/].*|EffectDialog[\\/]EffectHeader\.tsx|SidePanel[\\/].*)|src[\\/]common[\\/]editor[\\/]ui[\\/]audacity-port-layouts\.ts|src[\\/]common[\\/]editor[\\/]ui[\\/]inspector[\\/](?:(?:AudioEditorEffectsOverlay|AudacityEffectHeader|LazyEffectParameterEditor)\.jsx|(?:MasterGainControl|EffectStackMenu)\.tsx|audacity-realtime-effect-shortcut\.ts))$/;
+export const EDITOR_EFFECT_DIALOG_SHELL_CHUNK_TEST = /(?:^|[\\/])(?:vendor[\\/]audacity-design-system[\\/]components[\\/]src[\\/](?:EffectsPanel[\\/].*|EffectDialog[\\/]EffectHeader\.tsx|SidePanel[\\/].*)|src[\\/]common[\\/]editor[\\/]ui[\\/]audacity-port-layouts\.ts|src[\\/]common[\\/]editor[\\/]ui[\\/]inspector[\\/](?:(?:AudioEditorEffectsOverlay|AudacityEffectHeader|LazyEffectParameterEditor)\.jsx|(?:MasterGainControl|EffectStackMenu|RackEffectDialog)\.tsx|audacity-realtime-effect-shortcut\.ts))$/;
 export const DESIGN_SYSTEM_EDITOR_SHELL_COMPONENT_CHUNK_TEST = /(?:^|[\\/])vendor[\\/]audacity-design-system[\\/]components[\\/]src[\\/](?:AddTrackFlyout|ApplicationHeader|Button|Checkbox|Clip|ClipBody|ClipHeader|CloudProjectIndicator|ContextMenu|ContextMenuItem|Dialog|DialogHeader|Dropdown|EnvelopeCurve|EnvelopeInteractionLayer|EnvelopeOverlay|EnvelopePoint|Flyout|Footer|GhostButton|Icon|Knob|LabelMarker|LabeledCheckbox|LabeledRadio|MidiClipBody|MixerChannel|MixerEffect|MixerFader|MixerFaderHandle|MixerPanel|ManualValueDialog|NumberStepper|PanKnob|PanelHeader|PlayheadCursor|ProgressBar|Radio|RulerFlyout|SelectionToolbar|Separator|Slider|TextInput|TimeCode|TimelineRuler|TimelineRulerContextMenu|Toast|ToggleButton|ToggleToolButton|ToolButton|Toolbar|Tooltip|Track|TrackControlPanel|TrackMeter|TransportButton|VerticalRuler)[\\/]/;
 // Co-locate the renderer/main video contract and encoder leaf with the deferred
 // adapter. A shared eager codec owner creates an emitted initialization cycle
 // through the desktop codec composition that dynamically imports the adapter.
 export const EDITOR_DESKTOP_VIDEO_CODEC_RUNTIME_CHUNK_TEST = /(?:src[\\/]common[\\/]editor[\\/]desktop-video-codec-runtime\.ts|desktop[\\/]desktop-video-(?:codec-operation-contract|h264-encoder)\.ts)$/;
-export const EDITOR_CODEC_FOUNDATION_CHUNK_TEST = /(?:src[\\/]common[\\/]editor[\\/](?:(?:ac3|amr|wavpack)[\\/]|legacy-audio[\\/]legacy-audio-(?:export|profile)\.ts$|media-decode-settings\.ts$|staffpad[\\/]|parametric-eq[\\/](?:authorities|parameters|design|wasm-runtime|wasm-loader)\.js$)|desktop[\\/]desktop-audio-(?:codec-(?:(?:capability|operation)-contract|encode-rates)|decode-formats)\.ts$)/;
 export const EDITOR_EFFECT_CONTRACT_CHUNK_TEST = /(?:src[\\/]common[\\/](?:i18n[\\/]action-parity\.js|editor[\\/](?:juce-effects[\\/]catalog\.(?:ts|json)|(?:effect-parameter-validation|selection-effect-chain-contract)\.ts|audacity-effects[\\/](?:(?:classic-filter-coefficients|contracts|factory-preset-tables|factory-presets|live-capabilities|live-capability-policy|manifest)\.js|(?:audacity-dynamics-lookahead|audacity-filter-release|curve-text|dynamics-definitions|live-update-geometry|noise-reduction-clock|pcm-channel-validation|reverb-parameters|true-peak-limiter-parameters)\.ts)|first-party-effects[\\/](?:ai-denoise[\\/]contract\.ts|selection-definitions\.ts|(?:phase-correction|match-eq|hum-removal|reverb)[\\/]definition\.ts|auto-tune[\\/](?:definition|realtime-contract)\.ts|(?:bitcrusher|parametric-eq)[\\/]definition\.js|parametric-eq[\\/]coefficients\.ts|dynamics[\\/]definition\.ts|standard[\\/](?:definition|filters-definition|filters-coefficients|modulation-definition|noise-gate-definition|delay-definition|delay-pitch-admission|delay-selection-contract|parameter-range|effect-tail|nyquist-replacements|selection-contract)\.ts)|nyquist[\\/](?:(?:plugin-parser|plugin-registry|plugins[\\/]catalog)\.js|audio-budget\.ts)|reviewed-effects[\\/](?:errors|manifest|selection-effect-contract|utility-gain-package)\.ts)))$/;
 // Complete WAV/RIFF byte and metadata codecs share their decoder/encoder foundation.
 // Cancellation and the existing XML/compression vendors retain their own owners.
 const wavContainerCodecModules = String.raw`(?:adm-(?:authored-objects|axml-document|bed-layout|chna|metadata|normalization-guards|sxml|xml-compression)|broadcast-wave(?:-normalization)?|cart-metadata|id3-(?:artwork|descriptive-fields|frame-values|structured-metadata|validation-failure)|ixml|media-metadata|riff-(?:info|markers|metadata-text|streaming-size)|voc-pcm-sample-rate|wav-(?:adm-import|adm-riff-sequence|adpcm-source-geometry|import-io|metadata-finalize|opaque-chunks|pcm-chunk-reader)|wave64-pcm-source-geometry)\.ts|(?:id3-metadata|pcm-(?:chunks|dither)|wav(?:-ds64|-import)?)\.js`;
 export const EDITOR_CODEC_FOUNDATION_CHUNK_TEST = new RegExp(
-	`${editorPath}(?:${wavContainerCodecModules})$|${/(?:src[\\/]common[\\/]editor[\\/](?:wavpack[\\/]|staffpad[\\/]|parametric-eq[\\/](?:authorities|parameters|design|wasm-runtime|wasm-loader)\.js$)|desktop[\\/]desktop-audio-(?:codec-(?:capability|operation)-contract|decode-formats)\.ts$|(?:^|[\\/])config[\\/]lightscaper-libraw-runtime-manifest\.json$)/.source}`,
+	`${editorPath}(?:${wavContainerCodecModules})$|${/(?:src[\\/]common[\\/]editor[\\/](?:(?:ac3|amr|wavpack)[\\/]|legacy-audio[\\/]legacy-audio-(?:export|profile)\.ts$|media-decode-settings\.ts$|staffpad[\\/]|parametric-eq[\\/](?:authorities|parameters|design|wasm-runtime|wasm-loader)\.js$)|desktop[\\/]desktop-audio-(?:codec-(?:(?:capability|operation)-contract|encode-rates)|decode-formats)\.ts$|(?:^|[\\/])config[\\/]lightscaper-libraw-runtime-manifest\.json$)/.source}`,
 );
 /**
  * Soundscaper family-v1 project and archive authority shared with transfer pages.
@@ -355,6 +354,7 @@ export const FRAMESCAPER_PROJECT_FOUNDATION_CHUNK_TEST = new RegExp(
  * an uninitialized command initializer during a cross-product handoff.
  */
 const framescaperProjectCommandModules = Object.freeze([
+	'editor-project-commands',
 	'editor-adjustment-effect-membership',
 	'editor-audio-finishing-reconciliation-finishing',
 	'editor-clip-placement-command',
@@ -431,7 +431,7 @@ const framescaperImageArchiveModules = [
 ];
 /** Timeline-image features, native LUTs, and their complete archive extension. */
 export const FRAMESCAPER_TIMELINE_IMAGE_CHUNK_TEST = new RegExp(
-	`src[\\\\/]framescaper[\\\\/](?:${framescaperImageArchiveModules.join('|')})\\.ts$|${/src[\\/]framescaper[\\/](?:(?:internal[\\/]timeline-image-(?:develop-frame-kernel|native-pack-owner-current|publication-transition|(?:raw|hdr)-working-plan-current)-v1|editor-selected-image-hdr-merge-current-v1|editor-scape-asset-plan-finishing|timeline-image-[^\\/]+|cube-lut-source-finishing)\.ts$|editor-project-(?:native-media|assistance)-runtime|editor-(?:image-(?:import-coordinator|placement)-timeline-image|project-[^\\/]*timeline-image[^\\/]*|scape-[^\\/]*timeline-image|selected-timeline-image|timeline-image)|video-export-(?:image|strategy-timeline-image)-)/.source}`,
+	`src[\\\\/]framescaper[\\\\/](?:${framescaperImageArchiveModules.join('|')})\\.ts$|${/src[\\/]framescaper[\\/](?:(?:internal[\\/]timeline-image-(?:develop-frame-kernel|native-pack-owner-current|publication-transition|(?:raw|hdr)-working-plan-current)-v1|editor-selected-image-hdr-merge-current-v1|editor-scape-asset-plan-finishing|timeline-image-[^\\/]+|cube-lut-source-finishing)\.ts$|editor-project-(?:native-media|assistance)-runtime|editor-(?:image-(?:import-coordinator|placement)-timeline-image|project-[^\\/]*timeline-image[^\\/]*|scape-[^\\/]*timeline-image|selected-timeline-image|timeline-image)|video-export-(?:image|strategy-timeline-image)-|(?:selected-finishing-exact-frame-support|visual-finishing-kernel)\.ts$)/.source}`,
 );
 
 
@@ -449,13 +449,14 @@ export const FRAMESCAPER_TIMELINE_IMAGE_CHUNK_TEST = new RegExp(
  * `editor-domain` chunk, and through that chunk's own imports the transfer
  * documents carried 62 modulepreloads totalling 5.29 MiB of editor code onto a
  * page that mounts no editor. Owning the leaf here emits it as its own small
- * chunk that both worlds can import without dragging the other's graph. The
- * archive facade adds only erased type imports and dynamic implementation
+ * chunk that both worlds can import without dragging the other's graph.
+ * Canonical document identity belongs to these shared interchange foundations.
+ * The archive facade adds only erased type imports and dynamic implementation
  * imports, so sharing this owner does not grow the mounted transfer graph.
  * Transfer reads also share the dependency-free abort race with the editors.
  */
 export const PROJECT_INTERCHANGE_FOUNDATION_CHUNK_TEST = new RegExp(
-	`(?:${editorPath}(?:import-file-extensions|project-schema-identity|controller[\\\\/](?:document[\\\\/]deferred-archive-runtime|shared[\\\\/]file-size-warning(?:-confirmation)?))|src[\\\\/]common[\\\\/](?:cross-product-handoff-intent|project-file-extensions|project-size-limits|foundation[\\\\/]abort-race))\\.ts$`,
+	`(?:${editorPath}(?:import-file-extensions|project-schema-identity|controller[\\\\/](?:document[\\\\/]deferred-archive-runtime|shared[\\\\/]file-size-warning(?:-confirmation)?))|src[\\\\/]common[\\\\/](?:canonical-json-sha256|cross-product-handoff-intent|project-file-extensions|project-size-limits|foundation[\\\\/]abort-race))\\.ts$`,
 );
 
 /** Flat editor modules and `assistance/` domain modules shared by the shell and dialogs. */
@@ -464,7 +465,7 @@ export const EDITOR_DOMAIN_CHUNK_TEST = new RegExp([
 	String.raw`${editorPath}wma[\\/]wma-export-profile\.ts$`,
 	`${editorPath}streamed-effects[\\/]admission\\.ts$`,
 	`${editorPath}first-party-effects[\\\\/](?:phase-correction[\\\\/]contract|match-eq[\\\\/](?:contract|preview-contract)|auto-tune[\\\\/](?:contract|control-notes|project-control))\\.ts$`,
-	`${editorPath}(?!${editorOptionalArchiveModule}\\.(?:[cm]?[jt]s)$)(?!${editorOptionalExecutionModule}\\.(?:[cm]?[jt]s)$)(?!${editorOptionalCaptureFlatModule}\\.ts$)(?:[^\\\\/]+|assistance[\\\\/](?:internal[\\\\/]radix-two-fft-v1|[^\\\\/]+)|(?:design-system-adapters|platform)[\\\\/][^\\\\/]+)\\.(?:[cm]?[jt]s)$`,
+	`${editorPath}(?!${editorOptionalArchiveModule}\\.(?:[cm]?[jt]s)$)(?!${editorOptionalExecutionModule}\\.(?:[cm]?[jt]s)$)(?!${editorOptionalCaptureFlatModule}\\.ts$)(?:engine[\\/]project-strip-control-index-v21|[^\\\\/]+|assistance[\\\\/](?:internal[\\\\/]radix-two-fft-v1|[^\\\\/]+)|(?:design-system-adapters|platform)[\\\\/][^\\\\/]+)\\.(?:[cm]?[jt]s)$`,
 	String.raw`${editorPath}wmv[\\/](?:wmv-profile|bundled-video-delivery|legacy-video-(?:delivery|format|output))\.ts$`,
 	String.raw`${editorPath}ear[\\/]layouts\.ts$`,
 	String.raw`${editorPath}macro-script[\\/]protocol\.ts$`,

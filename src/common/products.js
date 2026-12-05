@@ -1,5 +1,5 @@
 import { normalizeProductId } from './product-identities.js';
-import { FRAMESCAPER_PROFILE, LIGHTSCAPER_PROFILE, SOUNDSCAPER_PROFILE } from './product-profiles.js';
+import { FRAMESCAPER_PROFILE, LIGHTSCAPER_PROFILE, MOTIONSCAPER_PROFILE, SOUNDSCAPER_PROFILE } from './product-profiles.js';
 
 export {
 	PRODUCT_IDS,
@@ -13,6 +13,7 @@ export const PRODUCT_PROFILES = deepFreeze({
 	soundscaper: SOUNDSCAPER_PROFILE,
 	framescaper: FRAMESCAPER_PROFILE,
 	lightscaper: LIGHTSCAPER_PROFILE,
+	motionscaper: MOTIONSCAPER_PROFILE,
 });
 
 export function productProfile(value = 'soundscaper') {

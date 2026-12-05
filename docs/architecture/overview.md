@@ -1,7 +1,7 @@
 # Architecture and maintainability
 
 The Vite entry selects one independently built product from `src/soundscaper/`,
-`src/framescaper/` or `src/lightscaper/`. All three depend on shared code in
+`src/framescaper/`, `src/lightscaper/`, or `src/motionscaper/`. All four depend on shared code in
 `src/common/`; shared editor domain code lives in `src/common/editor/`, while
 React presentation belongs in its `ui/` directory. Lightscaper owns its photo
 catalog and Session composition under `src/lightscaper/`, as described in its
@@ -26,7 +26,7 @@ for source ownership, public files, allowed module dependencies, owner test
 targets, browser/product requirements and runtime inputs. The most specific
 source prefix or explicit source file owns a path. Semantic owners are separate
 from the Node runner's execution shards. Product applications remain under
-`src/soundscaper/`, `src/framescaper/` and `src/lightscaper/`; the Lightscaper
+`src/soundscaper/`, `src/framescaper/`, `src/lightscaper/`, and `src/motionscaper/`; the Lightscaper
 owner also includes its photo presentation and native services. Photo consumers
 participate in shared-module plans, while its catalog and application still
 require the complete coverage union until independently qualified.

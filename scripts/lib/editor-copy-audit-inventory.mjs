@@ -19,6 +19,8 @@ import { imageExportTextCopy } from '../../src/common/i18n/image-export-text-cop
 import { imageHdrMergeCopy } from '../../src/common/i18n/image-hdr-merge-copy.ts';
 import { photoFramescaperHandoffCopy, photoFramescaperReceiveCopy, photoFramescaperCollectionHandoffCopy } from '../../src/common/i18n/lightscaper-photo-framescaper-handoff-copy.ts';
 import { photoFramescaperHandoffMenuLabel, photoFramescaperReceiveMenuLabel, photoFramescaperCollectionHandoffMenuLabel } from '../../src/common/i18n/lightscaper-photo-framescaper-handoff-menu-copy.ts';
+import { FRAMESCAPER_NATIVE_DELIVERY_ENGLISH_COPY } from '../../src/common/i18n/framescaper-native-delivery-copy.ts';
+import { FRAMESCAPER_SUCCESSOR_ENGLISH_COPY } from '../../src/common/i18n/framescaper-successor-copy.ts';
 import { NYQUIST_BUNDLED_CONTROL_COPY } from '../../src/common/editor/ui/dialogs/nyquist-bundled-control-copy.ts';
 import { AUDIOCOM_COPY_BY_LOCALE } from '../../src/common/i18n/audiocom-copy.ts';
 import { ACX_COMPLIANCE_COPY } from '../../src/common/i18n/editor-acx-compliance-copy.ts';
@@ -34,6 +36,8 @@ const photoPngExport = Object.fromEntries(Object.entries(photoPngExportCopy('en'
 const imageExportGraphic = Object.fromEntries(Object.entries(imageExportGraphicCopy('en'))
 	.map(([key, value]) => [`ui.imageExportGraphic.${key}`, value]));
 const imageExportText = Object.fromEntries(Object.entries(imageExportTextCopy('en')).map(([key, value]) => [`ui.imageExportText.${key}`, value]));
+const framescaperSuccessor = Object.fromEntries(Object.entries(FRAMESCAPER_SUCCESSOR_ENGLISH_COPY)
+	.map(([key, value]) => [`ui.framescaperSuccessor.${key}`, value]));
 
 const photoBatchMenu = Object.fromEntries(Object.entries(photoBatchExportMenuCopy('en')).map(([key, value]) => [`ui.photoBatchExportMenu.${key}`, value]));
 const photoBatchExport = Object.fromEntries(Object.entries(photoBatchExportCopy('en')).map(([key, value]) => [`ui.photoBatchExport.${key}`, value]));
@@ -72,6 +76,8 @@ export const EDITOR_COPY_AUDIT_INVENTORY = Object.freeze({
 	'ui.photoFramescaperHandoffMenu.download': photoFramescaperHandoffMenuLabel('en'),
 	'ui.photoFramescaperHandoffMenu.receive': photoFramescaperReceiveMenuLabel('en'),
 	'ui.photoFramescaperHandoffMenu.collection': photoFramescaperCollectionHandoffMenuLabel('en'),
+	...framescaperSuccessor,
+	...Object.fromEntries(Object.entries(FRAMESCAPER_NATIVE_DELIVERY_ENGLISH_COPY).map(([key, value]) => [`ui.framescaperNativeDelivery.${key}`, value])),
 	...Object.fromEntries(Object.entries(AUDIOCOM_COPY_BY_LOCALE.en).map(([key, value]) => [`ui.audiocom.${key}`, value])),
 	...Object.fromEntries(Object.entries(EXPORT_FORMAT_TOOLTIP_COPY).map(([key, value]) => [`ui.menuTooltips.${key}`, value])),
 	...Object.fromEntries(Object.entries(EXPORT_CODEC_OPTION_COPY).map(([key, value]) => [`ui.exportCodecOptions.${key}`, value])),

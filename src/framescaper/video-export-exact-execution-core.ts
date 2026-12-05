@@ -21,7 +21,8 @@ import {
 	type FramescaperVideoExportVisualAssetStoreFinishing,
 } from './video-export-visual-execution-finishing.ts';
 import type { FramescaperVideoExportVisualExecutionCore, FramescaperVideoExportPictureDispositionCore } from './video-export-visual-execution-core.ts';
-import { createFramescaperVideoFrameAddressFinishing } from './video-frame-address-finishing.ts';
+import type { FramescaperVideoRgbaOutput } from './video-export-frame-consumer.ts';
+import { createFramescaperVideoFrameAddressFinishing, type FramescaperVideoFrameAddressFinishing } from './video-frame-address-finishing.ts';
 import type { FramescaperSelectedOpenFxExecutionNativeMedia } from './selected-native-media-openfx-exact-planes.ts';
 
 export type CreateOpenFxExecutionCore<Plan extends PlanCore> = (options: Readonly<{
@@ -54,10 +55,16 @@ export type CreateSupplementalExecutionCore<Plan extends PlanCore> = (
 
 export interface FramescaperVideoExportExactExecutionCore<Version extends 13 | 16> {
 	readonly compositor: VideoKeyframeOfflineRgbaCompositor;
+	readonly rgbaOutput: FramescaperVideoRgbaOutput;
 	readonly outputColorSpace: 'srgb' | 'rec709';
 	disposition(): FramescaperVideoExportPictureDispositionCore<Version>;
 	dispose(): Promise<void>;
 }
+
+export type CreateFramescaperVideoExportSourceFramesFinishing = (options: Readonly<{
+	canonicalProject: Readonly<Record<string, unknown>>;
+	encoded: FramescaperVideoFrameAddressFinishing;
+}>) => PromiseLike<FramescaperVideoFrameAddressFinishing> | FramescaperVideoFrameAddressFinishing;
 
 type PlanCore = UnifiedExactRenderPlanV13 | UnifiedExactRenderPlanV16;
 export interface ExactExecutionRequestCore<Plan extends PlanCore> {
@@ -67,6 +74,7 @@ export interface ExactExecutionRequestCore<Plan extends PlanCore> {
 	readonly store?: FramescaperVideoExportVisualAssetStoreFinishing;
 	readonly captureFrame?: CaptureFrameFinishing;
 	readonly createAcceleratorCanvas?: () => unknown;
+	readonly createSourceFrames?: CreateFramescaperVideoExportSourceFramesFinishing;
 	readonly outputFrameRate?: Readonly<{ readonly num: number; readonly den: number }>;
 	readonly createOpenFxExecution?: CreateOpenFxExecutionCore<Plan>;
 	readonly createSupplementalPictureExecution?: CreateSupplementalExecutionCore<Plan>;
@@ -85,11 +93,14 @@ export async function createFramescaperVideoExportExactExecutionCore<Plan extend
 		timingViewsBySourceId,
 		signal: options.request.signal, assertCurrent: options.request.assertCurrent,
 	});
-	const sourceFrames = createFramescaperVideoFrameAddressFinishing({
+	let sourceFrames = createFramescaperVideoFrameAddressFinishing({
 		sources: options.request.videoBlobs, timingViewsBySourceId,
 	});
 	let exact: FramescaperSelectedExactFrameExecutionFinishing;
 	try {
+		if (options.createSourceFrames) sourceFrames = await options.createSourceFrames({
+			canonicalProject: options.request.canonicalProject, encoded: sourceFrames,
+		});
 		exact = await owners.createExact({
 			project: options.project, plan: visual.exactPlan, timingSidecars: visual.timingSidecars,
 			...(options.store ? { store: options.store } : {}),
@@ -197,7 +208,8 @@ export async function createFramescaperVideoExportExactExecutionCore<Plan extend
 		try { visual.dispose(); } catch (error) { failures.push(error); }
 		if (failures.length > 0) throw new AggregateError(failures, 'finishing exact export cleanup failed.');
 	}
-	return Object.freeze({ compositor, outputColorSpace: visual.outputColorSpace, disposition, dispose });
+	const rgbaOutput = Object.freeze({ encoding: visual.outputColorSpace, alphaMode: 'straight' as const, precision: 'unorm8' as const });
+	return Object.freeze({ compositor, outputColorSpace: visual.outputColorSpace, rgbaOutput, disposition, dispose });
 }
 
 function assertSupplementalExecution(

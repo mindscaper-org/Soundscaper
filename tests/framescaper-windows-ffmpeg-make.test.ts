@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -31,8 +31,8 @@ test('Windows FFmpeg uses native Make source paths and the attested Git shell', 
 		for (const command of plan.filter(({ phase }) => ['ffmpeg-build', 'ffmpeg-install'].includes(phase))) {
 			assert.ok(command.args.includes('-f'));
 			assert.ok(command.args.includes('C:/sources/ffmpeg/Makefile'));
-			assert.ok(command.args.includes('SRC_PATH=C:/sources/ffmpeg'));
-			assert.ok(command.args.includes('SRC_LINK=C:/sources/ffmpeg'));
+			assert.ok(command.args.includes('SRC_PATH=src'));
+			assert.ok(command.args.includes('SRC_LINK=src'));
 			assert.ok(command.args.includes('SHELL=C:/Program Files/Git/bin/bash.exe'));
 			assert.ok(command.args.includes('.SHELLFLAGS=-e -c'));
 		}
@@ -68,6 +68,8 @@ if [[ -v FFMPEG_DEP_FIXTURE_FAILURE ]]; then exit 23; fi
 	writeFileSync(join(source, 'Makefile'), `include ffbuild/config.mak\nSILENT = DEPCC DEPCXX\n$(foreach VAR,$(SILENT),$(eval override $(VAR) = @$($(VAR))))\nall: libavdevice/alldevices.o\ndefine COMPILE\n$(call $(1)DEP,$(1))\n$(SHELL) "${compiler.replaceAll('\\', '/')}" -c "$<"\nendef\nlibavdevice/alldevices.o: $(SRC_PATH)/input\\ with\\ spaces.c\n\t$(call COMPILE,${role})\n`);
 	const command = commands(root, source, shell, 'win-x64', hostRoot).find(value => value.phase === 'ffmpeg-build')!;
 	mkdirSync(join(command.cwd, 'ffbuild'), { recursive: true }); mkdirSync(join(command.cwd, 'libavdevice'));
+	mkdirSync(join(command.cwd, 'src'));
+	copyFileSync(join(source, 'input with spaces.c'), join(command.cwd, 'src', 'input with spaces.c'));
 	const dependencyCommand = `$(DEP$(1)) $(DEP$(1)FLAGS) $($(1)DEP_FLAGS) "$<" 2>&1 | awk '${capturedDependencyFilter}' > $(@:.o=.d)`;
 	// Upstream config has independent compiler variables before common.mak adds
 	// exactly one silence prefix. A recursive DEPCXX alias would fabricate @@.
@@ -79,7 +81,7 @@ if [[ -v FFMPEG_DEP_FIXTURE_FAILURE ]]; then exit 23; fi
 	assert.doesNotMatch(result.stderr, /compiler-diagnostic-tail-must-not-appear/u);
 	const dependency = join(command.cwd, 'libavdevice/alldevices.d');
 	assert.equal(readFileSync(dependency, 'utf8'), 'libavdevice/alldevices.o: C:/sdk/header.h\nlibavdevice/alldevices.o: D:/headers/deep.h\nlibavdevice/alldevices.o: E:/late/after-cap.h\n');
-	assert.deepEqual(readFileSync(capturedArguments, 'utf8').split('\0').slice(0, -1), ['-Iinclude with spaces', 'C:\\sdk\\compiler-option', '@response with  spaces.rsp', '-DFIXTURE=@literal-flag', '-showIncludes', '-Zs', join(source, 'input with spaces.c').replaceAll('\\', '/')]);
+	assert.deepEqual(readFileSync(capturedArguments, 'utf8').split('\0').slice(0, -1), ['-Iinclude with spaces', 'C:\\sdk\\compiler-option', '@response with  spaces.rsp', '-DFIXTURE=@literal-flag', '-showIncludes', '-Zs', 'src/input with spaces.c']);
 	assert.equal(existsSync(join(command.cwd, 'compiled.marker')), true);
 	writeFileSync(dependency, 'previous complete dependencies\n'); rmSync(join(command.cwd, 'compiled.marker'));
 	const failure = spawnSync('make', [...command.args], { cwd: dirname(command.cwd), encoding: 'utf8',
@@ -112,6 +114,8 @@ test('FFmpeg build and install bypass the POSIX generated Makefile and override 
 	writeFileSync(join(source, 'feature.mk'), 'FEATURE_PRESENT=yes\n');
 	for (const command of plan.filter(({ phase }) => ['ffmpeg-build', 'ffmpeg-install'].includes(phase))) {
 		mkdirSync(join(command.cwd, 'ffbuild'), { recursive: true });
+		mkdirSync(join(command.cwd, 'src'), { recursive: true });
+		copyFileSync(join(source, 'feature.mk'), join(command.cwd, 'src', 'feature.mk'));
 		writeFileSync(join(command.cwd, 'Makefile'), 'include /unresolvable/git-bash/ffmpeg/Makefile\n');
 		writeFileSync(join(command.cwd, 'ffbuild/config.mak'), 'SRC_PATH=/unresolvable/git-bash/ffmpeg\nSRC_LINK=/unresolvable/git-bash/ffmpeg\n');
 		const result = spawnSync('make', [...command.args], { cwd: dirname(command.cwd), encoding: 'utf8' });

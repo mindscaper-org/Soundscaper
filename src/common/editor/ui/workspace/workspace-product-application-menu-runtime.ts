@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { framescaperSuccessorMenuRuntimeFor } from '../framescaper-successor-menu-runtime.ts';
+
 // Vite replaces this entire boundary with Soundscaper's closed implementation
 // for selected builds, so the Framescaper services below never enter that graph.
 import { framescaperVideoProxyActionRuntimeFor } from '../../framescaper-video-proxy-action-runtime-registry.ts';
@@ -91,6 +93,7 @@ export function createProductWorkspaceApplicationMenuRuntime({
 			&& framescaperImageDevelopAuthoringForCurrentV1(controller) !== null ? (kind: FramescaperImageDevelopKindV1) => {
 				if (!editingBlocked && !readOnly && (kind === 'repairs' || kind === 'masks' || kind === 'brush')) openSurface(`image-develop-${kind}`);
 			} : undefined,
+		framescaperSuccessor: framescaperSuccessorMenuRuntimeFor(controller),
 		framescaperNativeServices: wrapFramescaperNativeServicesMenuRuntime(nativeServicesRuntime, run),
 		framescaperCandidateAuthoring: candidateAuthoringRuntime === null ? null : Object.freeze({
 			surfaces: candidateAuthoringRuntime.surfaces,

@@ -217,7 +217,7 @@ export function renderReferenceDocuments(sources) {
 			audioFormats: media.MEDIA_EXPORT_FORMATS,
 			videoFormats: video.VIDEO_EXPORT_FORMATS,
 		})],
-		['product-capabilities.md', renderCapabilityReference({ products: productProfiles })],
+		['product-capabilities.md', renderCapabilityReference({ products: productProfiles, capabilities: productionCapabilities })],
 		['audio-effects.md', renderAudioEffectReference(audioEffectInputs(sources, productProfiles))],
 		['video-effects.md', renderVideoEffectReference({
 			products: productProfiles,

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import cyrillicExtUrl from '@fontsource/inter/files/inter-cyrillic-ext-600-normal.woff2';
-import cyrillicUrl from '@fontsource/inter/files/inter-cyrillic-600-normal.woff2';
+import cyrillicExtUrl from '@fontsource-variable/inter/files/inter-cyrillic-ext-wght-normal.woff2';
+import cyrillicUrl from '@fontsource-variable/inter/files/inter-cyrillic-wght-normal.woff2';
 import latinExtUrl from '@fontsource/inter/files/inter-latin-ext-600-normal.woff2';
 import latinUrl from '@fontsource/inter/files/inter-latin-600-normal.woff2';
 import {
@@ -9,6 +9,7 @@ import {
 	type VideoBurnInStage,
 } from '../common/editor/video-caption-burn-in.ts';
 
+// Reuse the editor's Cyrillic subsets at the caption's semibold weight.
 const FONT_URLS: Readonly<Record<string, string>> = Object.freeze({
 	'latin': latinUrl, 'latin-ext': latinExtUrl, 'cyrillic': cyrillicUrl, 'cyrillic-ext': cyrillicExtUrl,
 });

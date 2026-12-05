@@ -23,6 +23,7 @@ export default function BrandSidebar({ locale, productId = 'soundscaper' }) {
 	const parentSite = localeLanguage(localeDescriptor.locale) === 'de' ? 'https://mindscaper.org/de/' : 'https://mindscaper.org/';
 	const catalog = useSiteCopy(localeDescriptor.locale);
 	const copy = sidebarCopy(catalog);
+	copy.label = copy.label.replace('Soundscaper', profile.name);
 	const [collapsed, setCollapsed] = useState(() => storedCollapsed(productId));
 	const [theme, setTheme] = useState(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
 	const [workspace, setWorkspace] = useState({ activeId: profile.defaultWorkspace, workspaces: [] });
@@ -87,7 +88,7 @@ export default function BrandSidebar({ locale, productId = 'soundscaper' }) {
 	};
 	const workspaces = workspace.workspaces.length ? workspace.workspaces : defaultWorkspaces(productId, copy);
 	const productMark = `/logo/${productId}.svg`;
-	const editorLabels = { soundscaper: copy.audioEditor, framescaper: copy.videoEditor, lightscaper: copy.photoEditor };
+	const editorLabels = { soundscaper: copy.audioEditor, framescaper: copy.videoEditor, lightscaper: copy.photoEditor, motionscaper: copy.motionEditor };
 	const editorLabel = editorLabels[productId];
 
 	return (
@@ -152,6 +153,7 @@ function storedCollapsed(productId) {
 
 function defaultWorkspaces(productId, copy) {
 	if (productId === 'lightscaper') return [{ id: 'photo-library', name: copy.workspacePhoto }];
+	if (productId === 'motionscaper') return [{ id: 'motion', name: copy.motionEditor }];
 	return productId === 'framescaper'
 		? [{ id: 'video-editor', name: copy.workspaceVideo }]
 		: [
@@ -170,6 +172,7 @@ function sidebarCopy(catalog) {
 		photoEditor: catalog.photoEditor,
 		workspacePhoto: catalog.workspacePhoto,
 		editors: catalog.productEditors,
+		motionEditor: catalog.workspaceMotion,
 		joinUs: catalog.joinUsLink,
 		download: catalog.downloadLink,
 		legal: catalog.legalLink,

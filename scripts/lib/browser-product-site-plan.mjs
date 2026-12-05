@@ -11,6 +11,9 @@ import { PRODUCT_IDS } from '../../src/common/product-identities.js';
 export const BROWSER_PRODUCT_FIXTURE_ROOT = '.wrangler/browser-products';
 
 export { PRODUCT_IDS } from '../../src/common/product-identities.js';
+const TRANSFER_PEERS = Object.freeze({
+	soundscaper: 'framescaper', framescaper: 'soundscaper', lightscaper: 'soundscaper', motionscaper: 'framescaper',
+});
 
 /** @typedef {{ productId: string, origin: string, peerOrigin: string, outputDirectory: string }} BrowserProductSite */
 
@@ -35,14 +38,20 @@ export function ordinaryBrowserProductSitePlan(environment = process.env) {
 		soundscaperPort + 2,
 		'PLAYWRIGHT_LIGHTSCAPER_PORT',
 	);
-	if (new Set([soundscaperPort, framescaperPort, lightscaperPort]).size !== PRODUCT_IDS.length) {
-		throw new Error('Every Playwright product origin must use different ports.');
+	const motionscaperPort = browserPort(
+		environment.PLAYWRIGHT_MOTIONSCAPER_PORT,
+		soundscaperPort + 3,
+		'PLAYWRIGHT_MOTIONSCAPER_PORT',
+	);
+	if (new Set([soundscaperPort, framescaperPort, lightscaperPort, motionscaperPort]).size !== PRODUCT_IDS.length) {
+		throw new Error('The editor Playwright origins must use different ports.');
 	}
 	return productSitePlan({
 		fixtureRoot: BROWSER_PRODUCT_FIXTURE_ROOT,
 		soundscaperOrigin: `http://127.0.0.1:${String(soundscaperPort)}`,
 		framescaperOrigin: `http://127.0.0.1:${String(framescaperPort)}`,
 		lightscaperOrigin: `http://127.0.0.1:${String(lightscaperPort)}`,
+		motionscaperOrigin: `http://127.0.0.1:${String(motionscaperPort)}`,
 		products: browserProducts(environment.SCAPE_BROWSER_PRODUCTS),
 	});
 }
@@ -82,16 +91,17 @@ export function vitePreviewServer(site, readinessPath = '/en/') {
 	};
 }
 
-function productSitePlan({ fixtureRoot, soundscaperOrigin, framescaperOrigin, lightscaperOrigin, products }) {
+function productSitePlan({ fixtureRoot, soundscaperOrigin, framescaperOrigin, lightscaperOrigin, motionscaperOrigin, products }) {
 	const origins = Object.freeze({
 		soundscaper: browserOrigin(soundscaperOrigin, 'Soundscaper browser origin'),
 		framescaper: browserOrigin(framescaperOrigin, 'Framescaper browser origin'),
 		lightscaper: browserOrigin(lightscaperOrigin, 'Lightscaper browser origin'),
+		motionscaper: browserOrigin(motionscaperOrigin, 'Motionscaper browser origin'),
 	});
 	const sites = products.map((productId) => Object.freeze({
 		productId,
 		origin: origins[productId],
-		peerOrigin: origins[productId === 'soundscaper' ? 'framescaper' : 'soundscaper'],
+		peerOrigin: origins[TRANSFER_PEERS[productId]],
 		outputDirectory: `${fixtureRoot}/${productId}`,
 	}));
 	return Object.freeze({ fixtureRoot, sites: Object.freeze(sites) });
@@ -126,7 +136,7 @@ export function assertPlan(plan) {
 		}
 	}
 	for (const site of plan.sites) {
-		const peer = plan.sites.find(candidate => candidate.productId === (site.productId === 'soundscaper' ? 'framescaper' : 'soundscaper'));
+		const peer = plan.sites.find(candidate => candidate.productId === TRANSFER_PEERS[site.productId]);
 		if (peer && site.peerOrigin !== peer.origin) throw new TypeError('Browser-product peer origins must match the selected peer.');
 	}
 }
