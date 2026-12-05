@@ -113,20 +113,27 @@ test('desktop delivery uses real WebCodecs without an external FFmpeg provider',
 		});
 		let chunks = 0;
 		let bytes = 0;
+		let colorSpace;
 		await produceVideoWebCodecsChunks({
 			frameSource: { frameCount: 2, canvas: { ...canvas, frameRate: rate }, frame: (index) => ({ index }) },
 			producer: { byteLength: canvas.width * canvas.height * 4, produce: (_frame, target) => { target.fill(128); } },
+			rgbaOutput: { encoding: 'srgb', alphaMode: 'straight', precision: 'unorm8' },
 			videoCodec: 'h264', codec: decision.codec, bitrate: decision.bitrate,
 			...(decision.hardwareAcceleration ? { hardwareAcceleration: decision.hardwareAcceleration } : {}),
 			h264Format: 'avc', encoderClass: VideoEncoder, videoFrameClass: VideoFrame,
-			writeChunk(chunk) { chunks += 1; bytes += chunk.byteLength; },
+			writeChunk(chunk, metadata) {
+				chunks += 1;
+				bytes += chunk.byteLength;
+				colorSpace ??= metadata?.decoderConfig?.colorSpace;
+			},
 		});
-		return { decision, available: capabilities.formats.mp4.available, chunks, bytes };
+		return { decision, available: capabilities.formats.mp4.available, chunks, bytes, colorSpace };
 	}, [ROOT, FRAME_RATE, CANVAS]);
 	expect(result.available).toBe(true);
 	expect(result.decision.tier).toBe('webcodecs');
 	expect(result.chunks).toBe(2);
 	expect(result.bytes).toBeGreaterThan(0);
+	expect(result.colorSpace).toEqual({ primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false });
 });
 
 function isFfmpegRuntimeRequest(value) {
