@@ -19,6 +19,7 @@ import { showClipTimingFields,
 import { createDeterministicSilentVideoFixture } from './fixtures/deterministic-av-media.js';
 import { FRAMESCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
 import { expectDominantLinkedTone, exportLinkedAudioTone } from './helpers/linked-audio-export-probe.js';
+import { savedWorkspacePanels } from './helpers/workspace-preferences.js';
 
 const shorterTone = createWavFixture({ name: 'shorter-project-bin-tone.wav', frequency: 550, duration: 0.4 });
 const originalFrameCount = 38_400;
@@ -94,6 +95,10 @@ test.describe('Project Bin replacement and linked original relink', () => {
 			duration: shorterFrameCount,
 		});
 		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+		// Workspace settings save separately from the project. A restored inspector can hide the later clip.
+		await expect.poll(() => savedWorkspacePanels(page)).toMatchObject({
+			'clip-properties': { visible: false },
+		});
 		const projectId = await editor.getAttribute('data-project-id');
 		await page.reload();
 		await waitForEditor(page);
