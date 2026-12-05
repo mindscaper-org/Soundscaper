@@ -6,13 +6,27 @@ import type { DesktopAudioCodecRuntime } from '../src/common/editor/desktop-audi
 import type { DesktopPcmStreamProducer } from '../src/common/editor/desktop-audio-pcm-stream-write.ts';
 import type { DesktopAudioStreamFileResult } from '../src/common/editor/desktop-audio-stream-encoder.ts';
 import { DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER } from '../src/common/editor/desktop-main-audio-codec-runtime-marker.ts';
+import type { FfmpegOutputSink } from '../src/common/editor/ffmpeg-output-stream.ts';
+import { createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
 import { createVideoKeyframeExportPlanV7 } from '../src/common/editor/video-keyframe-export-plan-v7.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
+import { muxSoundscaperVideoAudio } from '../src/soundscaper/bundled-video-audio-mux.ts';
 import { encodeBundledVideoDelivery } from '../src/soundscaper/bundled-video-delivery.ts';
+import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import {
+	createSoundscaperVideoExportStrategy,
+	type SoundscaperVideoExportStrategyDependencies,
+} from '../src/soundscaper/video-export-strategy.ts';
 import { nativeDolbyFixture } from './helpers/dolby-native-audio-fixture.ts';
+import { aacLcM4a44_100Fixture, aacLcM4a48_000Fixture } from './helpers/os-audio-codec-fixtures.ts';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
 
-for (const format of ['mp4', 'mov'] as const) test(`${format} carries AVC and AC-3 with the authored audio edit`, async () => {
+for (const [format, codec, sourceFrames, expectedFrames] of [
+	['mp4', 'ac3', 4_777, 5_200],
+	['mov', 'ac3', 4_777, 5_200],
+	['mp4', 'aac', 1_400, 1_600],
+] as const) test(`${format} carries AVC and ${codec} with the authored audio edit`, async () => {
 	const plan = createVideoKeyframeExportPlanV7({
 		format, sampleRate: 44_100, range: { startFrame: 0, endFrame: 1_470, durationFrames: 1_470 },
 		canvas: {
@@ -21,9 +35,9 @@ for (const format of ['mp4', 'mov'] as const) test(`${format} carries AVC and AC
 		},
 		activeClipIds: ['clip'], activeSourceIds: ['source'],
 		sources: [{ kind: 'video', id: 'source', storageKey: 'video', mimeType: 'video/mp4', contentSha256: '12'.repeat(32) }],
-		includeAudio: true, bundledAudioCodec: 'ac3',
+		includeAudio: true, bundledAudioCodec: codec,
 	});
-	const mix = encodeWav([new Float32Array(4_777).fill(0.25), new Float32Array(4_777).fill(-0.5)], {
+	const mix = encodeWav([new Float32Array(sourceFrames).fill(0.25), new Float32Array(sourceFrames).fill(-0.5)], {
 		sampleRate: 44_100, float: true,
 	});
 	const signal = new AbortController().signal;
@@ -31,34 +45,42 @@ for (const format of ['mp4', 'mov'] as const) test(`${format} carries AVC and AC
 	let cleanups = 0;
 	const desktopCodec = {
 		[DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER]: true,
-		async preparePcmStream(...[geometry, codec, settings]: Parameters<DesktopAudioCodecRuntime['preparePcmStream']>) {
-			assert.deepEqual(geometry, { channelCount: 2, sampleRate: 48_000, frameCount: 5_200 });
-			assert.equal(codec, 'ac3');
+		async preparePcmStream(...[geometry, requestedCodec, settings]: Parameters<DesktopAudioCodecRuntime['preparePcmStream']>) {
+			assert.deepEqual(geometry, { channelCount: 2, sampleRate: 48_000, frameCount: expectedFrames });
+			assert.equal(requestedCodec, codec === 'aac' ? 'aac-m4a' : 'ac3');
 			assert.ok(settings);
 			assert.equal(settings.bitRate, 192);
-			assert.equal(settings.requireBundledAac, false);
+			assert.equal(settings.requireBundledAac, codec === 'aac');
 			assert.equal(settings.signal, signal);
 			return {
 				async encode(producePcm: DesktopPcmStreamProducer): Promise<DesktopAudioStreamFileResult> {
 					await producePcm(async (channels) => {
 						assert.equal(channels.length, 2);
 						assert.equal(channels[0]!.length, channels[1]!.length);
-						assert.ok(channels[0]![0]! > 0);
-						assert.ok(channels[1]![0]! < 0);
+						if (encodedFrames === 0) {
+							assert.ok(channels[0]![0]! > 0);
+							assert.ok(channels[1]![0]! < 0);
+						}
 						encodedFrames += channels[0]!.length;
 					});
-					return { blob: nativeDolbyFixture('ac3'), bytes: null, extension: '.ac3', mimeType: 'audio/ac3',
-						async cleanup() { cleanups++; } };
+					const audio = codec === 'aac'
+						? { blob: new Blob([Uint8Array.from(aacLcM4a48_000Fixture())]), extension: '.m4a' as const, mimeType: 'audio/mp4' }
+						: { blob: nativeDolbyFixture('ac3'), extension: '.ac3' as const, mimeType: 'audio/ac3' };
+					return { ...audio, bytes: null, async cleanup() { cleanups++; } };
 				},
 			};
 		},
 	};
-	const result = await encodeBundledVideoDelivery({
+	const request = {
 		canonicalProject: {}, exportProject: {}, plan, timingBySourceId: new Map(), videoBlobs: new Map(),
 		audioMix: new Blob([Uint8Array.from(mix)], { type: 'audio/wav' }), editorFfmpeg: desktopCodec,
 		webCodecs: null, signal, assertCurrent() {}, maximumOutputBytes: 64_000,
-	}, plan, encodeFixturePicture);
-	assert.equal(encodedFrames, 5_200);
+	};
+	if (codec === 'aac') await assert.rejects(encodeBundledVideoDelivery({
+		...request, editorFfmpeg: {},
+	}, plan, encodeFixturePicture), /requires a desktop MP4 or MOV delivery/u);
+	const result = await encodeBundledVideoDelivery(request, plan, encodeFixturePicture);
+	assert.equal(encodedFrames, expectedFrames);
 	assert.equal(cleanups, 1);
 	assert.equal(result.format, format);
 	assert.equal(result.extension, `.${format}`);
@@ -67,10 +89,119 @@ for (const format of ['mp4', 'mov'] as const) test(`${format} carries AVC and AC
 	const output = Buffer.from(result.bytes);
 	assert.equal(output.toString('ascii', 8, 12).trim(), format === 'mov' ? 'qt' : 'isom');
 	const entry = output.indexOf('elst');
-	assert.equal(output.readUInt32BE(entry + 12), 6_240);
-	assert.equal(output.readInt32BE(entry + 16), 256);
-	assert.ok(output.includes(Buffer.from('dac3')));
+	assert.equal(output.readUInt32BE(entry + 12), codec === 'aac' ? 1_920 : 6_240);
+	assert.equal(output.readInt32BE(entry + 16), codec === 'aac' ? 2_048 : 256);
+	assert.ok(output.includes(Buffer.from(codec === 'aac' ? 'mp4a' : 'dac3')));
+	if (codec === 'aac') {
+		assert.deepEqual(await aacPacketBytes(result.bytes), await aacPacketBytes(aacLcM4a48_000Fixture()));
+	}
 });
+
+test('the mux rejects picture geometry and packets that disagree with the delivery plan', async () => {
+	const fixture = await encodeFixturePicture();
+	const picture = new Blob([fixture.bytes]);
+	const audio = nativeDolbyFixture('ac3');
+	const request = {
+		format: 'mp4', codec: 'ac3', picture, audio, width: 64, height: 32,
+		frameRate: { num: 30, den: 1 }, videoFrameCount: 1, channelCount: 2,
+		frameCount: 5_200, maximumOutputBytes: 64_000,
+	} as const;
+
+	for (const [changes, refusal] of [
+		[{ width: 96 }, /did not produce the admitted AVC track/u],
+		[{ videoFrameCount: 0 }, /extra picture frames/u],
+		[{ videoFrameCount: 2 }, /fewer picture frames/u],
+		[{ channelCount: 1 }, /AC-3 packets do not match/u],
+		[{ audio: audio.slice(0, audio.size - 1) }, /AC-3 packets do not match/u],
+		[{ audio: new Blob([audio, audio]) }, /extra packets/u],
+		[{ audio: audio.slice(0, audio.size / 2) }, /cannot cover the authored duration/u],
+		[{ codec: 'aac', audio: new Blob([Uint8Array.from(aacLcM4a44_100Fixture())]) }, /admitted video audio track/u],
+	] as const) {
+		await assert.rejects(muxSoundscaperVideoAudio({ ...request, ...changes }), refusal);
+	}
+});
+
+test('bundled video opens the direct sink only after its complete AVC and AAC mux', async () => {
+	const rate = { num: 30, den: 1 };
+	const project = createSoundscaperProject({
+		id: 'direct-sink', title: 'Direct sink', sampleRate: 48_000,
+		sources: [createVideoSource({
+			id: 'video', name: 'Picture', storageKey: 'video', mimeType: 'video/mp4', contentSha256: '19'.repeat(32),
+			frameCount: 1_600, sampleFrameCount: 1_600, sourceFrameCount: 1, frameRate: rate, width: 64, height: 32,
+		})],
+		clips: [{ kind: 'video', id: 'clip', sourceId: 'video', title: 'Picture', sequenceId: 'main-sequence',
+			sequenceStartFrame: 0, sequenceFrameCount: 1, sourceInFrame: 0, sourceFrameCount: 1, retimeMap: null }],
+		tracks: [createVideoTrack({ id: 'track', clipIds: ['clip'] })],
+		sequences: [{ id: 'main-sequence', rate, trackIds: ['track'] }], primarySequenceId: 'main-sequence',
+	});
+	const picture = await encodeFixturePicture();
+	const cause = new Error('Picture encoding became unavailable.');
+	let pictureFailed = false;
+	let cleanups = 0;
+	const strategy = createSoundscaperVideoExportStrategy(createSoundscaperProjectRuntimeSelection(), {
+		async encodeOffline(request) {
+			assert.equal(request.audioMix, undefined);
+			if (pictureFailed) throw cause;
+			return { ...picture, outputChunkCount: 3 };
+		},
+		async encodeOfflineToSink() { assert.fail('Bundled audio must mux before direct publication.'); },
+	} satisfies SoundscaperVideoExportStrategyDependencies);
+	const exportProject = strategy.createExportProject({ canonicalProject: project, delivery: { project,
+		audioRenderedFallback: null, videoRenderedFallback: null, requiredAudioSourceIds: [], requiredVideoSourceIds: [] } });
+	const plan = strategy.createPlan({ canonicalProject: project, exportProject, format: 'mp4', range: 'project',
+		includeAudio: true, canvas: undefined, bundledAudioCodec: 'aac' });
+	assert.ok(plan);
+	assert.equal(plan.outputFrameCount, 1);
+	const audio = Uint8Array.from(aacLcM4a48_000Fixture());
+	const request = {
+		canonicalProject: project, exportProject, plan, timingBySourceId: new Map(),
+		videoBlobs: new Map([['video', new Blob([picture.bytes])]]),
+		audioMix: new Blob([Uint8Array.from(encodeWav([new Float32Array(1_600), new Float32Array(1_600)], { sampleRate: 48_000, float: true }))]),
+		editorFfmpeg: {
+			[DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER]: true,
+			async preparePcmStream() {
+				return {
+					async encode(produce: DesktopPcmStreamProducer): Promise<DesktopAudioStreamFileResult> {
+						let frames = 0;
+						await produce(async channels => { frames += channels[0]?.length ?? 0; });
+						assert.equal(frames, 1_600);
+						return { blob: new Blob([audio]), bytes: null, extension: '.m4a', mimeType: 'audio/mp4', async cleanup() { cleanups++; } };
+					},
+				};
+			},
+		},
+		webCodecs: null, signal: new AbortController().signal, assertCurrent() {}, maximumOutputBytes: 64_000,
+	};
+	const chunks: Uint8Array[] = [];
+	const mutations: unknown[] = [];
+	const sink: FfmpegOutputSink<Buffer> = {
+		async open(length) { assert.equal(cleanups, 1); mutations.push(length); },
+		async write(chunk) { chunks.push(chunk); },
+		async close() { return Buffer.concat(chunks); },
+		async abort(error) { mutations.push(error); },
+	};
+	const result = await strategy.encodeToSink(request, sink);
+	assert.equal(result.output.byteLength, result.byteLength);
+	assert.equal(chunks.length, 1);
+	assert.equal(result.chunkCount, 1);
+	assert.deepEqual(await aacPacketBytes(result.output), await aacPacketBytes(audio));
+	assert.deepEqual(mutations, [result.byteLength]);
+	pictureFailed = true;
+	await assert.rejects(strategy.encodeToSink(request, sink), error => error === cause);
+	assert.deepEqual(mutations, [result.byteLength, cause]);
+});
+
+async function aacPacketBytes(bytes: Uint8Array): Promise<Uint8Array[]> {
+	const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(new Blob([Uint8Array.from(bytes)])) });
+	try {
+		const track = await input.getPrimaryAudioTrack();
+		assert.ok(track);
+		assert.equal((await track.getDecoderConfig())?.codec, 'mp4a.40.2');
+		const packets: Uint8Array[] = [];
+		for await (const packet of new EncodedPacketSink(track).packets()) packets.push(packet.data);
+		return packets;
+	} finally { input.dispose(); }
+}
 
 async function encodeFixturePicture() {
 	const original = new Input({ formats: ALL_FORMATS, source: new BlobSource(unequalAvPreviewFixture(2)) });
