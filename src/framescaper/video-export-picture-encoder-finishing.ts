@@ -56,6 +56,7 @@ export async function createFramescaperPictureEncoderRequest(
 	const encoderOptions: Readonly<Record<string, number>> = request.maximumOutputBytes === undefined
 		? Object.freeze({}) : Object.freeze({ maximumOutputBytes: request.maximumOutputBytes as number });
 	const options: VideoKeyframeOfflineEncoderOptions = Object.freeze({
+		rgbaOutput: exact.rgbaOutput,
 		format: plan.format,
 		quality: plan.quality,
 		...(request.webCodecs ? { webCodecs: framescaperOutputWebCodecsDecision(request.webCodecs, exact.outputColorSpace) } : {}),

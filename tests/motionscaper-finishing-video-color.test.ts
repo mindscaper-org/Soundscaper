@@ -47,8 +47,8 @@ function harness(color: readonly number[], options: { abort?: AbortController; f
 		close() { this.state = 'closed'; closed++; }
 	}
 	const request: VideoWebCodecsChunkProduceRequest = {
-		frameSource: { frameCount: 2, canvas: { width: 3, height: 1, frameRate: { num: 30000, den: 1001 } }, frame(index) { return index; } },
-		producer: { byteLength: 12, produce(_frame, target) { for (let i = 0; i < target.length; i += 4) target.set(color, i); } },
+		frameSource: { frameCount: 2, canvas: { width: 4, height: 2, frameRate: { num: 30000, den: 1001 } }, frame(index) { return index; } },
+		producer: { byteLength: 32, produce(_frame, target) { for (let i = 0; i < target.length; i += 4) target.set(color, i); } },
 		videoCodec: 'h264', codec: 'avc1.4d001f', bitrate: 8000000,
 		encoderClass: Encoder, videoFrameClass: Frame, writeChunk() { writes++; },
 		...(options.abort ? { signal: options.abort.signal } : {}),
@@ -62,9 +62,9 @@ test('Motion finishing export hands exact709 planes and metadata to the real com
 	assert.equal(h.frames.length, 2);
 	for (const [index, frame] of h.frames.entries()) {
 		assert.equal(frame.init.format, 'I420');
-		assert.deepEqual([...frame.bytes], [32, 32, 32, 240, 240, 118, 118]);
+		assert.deepEqual([...frame.bytes], [32, 32, 32, 32, 32, 32, 32, 32, 240, 240, 118, 118]);
 		assert.deepEqual(frame.init.colorSpace, colorSpace);
-		assert.equal(frame.init.codedWidth, 3); assert.equal(frame.init.codedHeight, 1);
+		assert.equal(frame.init.codedWidth, 4); assert.equal(frame.init.codedHeight, 2);
 		assert.equal(frame.init.timestamp, [0, 33367][index]); assert.equal(frame.init.duration, [33367, 33366][index]);
 		assert.equal(frame.closed, 1);
 	}
@@ -109,9 +109,11 @@ test('Motion finishing snapshots only closed data color contracts and refuses ma
 	for (const size of [0, -1, 0.5, Number.NaN, Number.MAX_SAFE_INTEGER]) assert.throws(() => videoI420ByteLength(size, 2), /dimensions/u);
 });
 
-test('Motion uses an explicit sRGB legacy contract and refuses an invalid contract before producing frames', async () => {
-	const h = harness([128, 128, 128, 255]); await produceVideoWebCodecsChunks(h.request);
-	assert.deepEqual([...h.frames[0]!.bytes], [115, 115, 115, 128, 128, 128, 128]);
+test('Motion converts declared sRGB and refuses an invalid contract before producing frames', async () => {
+	const h = harness([128, 128, 128, 255]);
+	await produceVideoWebCodecsChunks({ ...h.request, rgbaOutput: { ...output, encoding: 'srgb' } });
+	assert.equal(h.frames[0]!.init.format, 'I420');
+	assert.deepEqual([...h.frames[0]!.bytes], [115, 115, 115, 115, 115, 115, 115, 115, 128, 128, 128, 128]);
 	const invalid = harness([0, 0, 0, 0]);
 	await assert.rejects(produceVideoWebCodecsChunks({ ...invalid.request, rgbaOutput: { ...output, alphaMode: 'premultiplied' } as never }), /contract/u);
 	assert.equal(invalid.frames.length, 0); assert.equal(invalid.counts().writes, 0);
