@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createDesktopAudioCodecResult } from '../desktop/desktop-audio-codec-operation-contract.ts';
+import { assertDesktopAudioCodecRequest, createDesktopAudioCodecResult } from '../desktop/desktop-audio-codec-operation-contract.ts';
 import { createDesktopAudioCodecRuntime, type DesktopAudioCodecRendererBridge } from '../src/common/editor/desktop-audio-codec-runtime.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
+import { desktopCodecPreloadContext } from './helpers/desktop-codec-preload-context.ts';
 
 test('desktop FFmpeg imports larger than 32 MiB reach main without a fixed decoded-output cap', async () => {
 	class RangeBlob extends Blob {
@@ -34,18 +35,23 @@ test('desktop FFmpeg imports larger than 32 MiB reach main without a fixed decod
 
 test('large external-only exports use FFmpeg instead of the bundled-only streaming bridge', async () => {
 	let executions = 0;
+	const preload = await desktopCodecPreloadContext<{
+		runDesktopAudioCodecOperation: DesktopAudioCodecRendererBridge['execute'];
+	}>((channel, request) => {
+		assert.equal(channel, 'soundscaper:v1:codecs:audio:execute');
+		assertDesktopAudioCodecRequest(request);
+		executions += 1;
+		assert.equal(request.input.byteLength, 32 * 1024 ** 2 + 4);
+		assert.equal(request.maximumOutputBytes, Number.MAX_SAFE_INTEGER);
+		return Promise.resolve(createDesktopAudioCodecResult(request, Uint8Array.of(1, 2, 3)));
+	});
 	const bridge: DesktopAudioCodecRendererBridge = {
 		capabilities(query) { return { schemaVersion: 2,
 			capabilities: query.operations.map((tuple) => ({ ...tuple,
 				available: true, provider: 'external-ffmpeg', reason: null })),
 		}; },
 		stream() { throw new Error('An external FFmpeg export cannot use the bundled stream bridge.'); },
-		execute(request) {
-			executions += 1;
-			assert.equal(request.input.byteLength, 32 * 1024 ** 2 + 4);
-			assert.equal(request.maximumOutputBytes, Number.MAX_SAFE_INTEGER);
-			return createDesktopAudioCodecResult(request, Uint8Array.of(1, 2, 3));
-		},
+		async execute(request) { return structuredClone(await preload.runDesktopAudioCodecOperation(request)); },
 		cancel() {},
 	};
 	const runtime = createDesktopAudioCodecRuntime(bridge);

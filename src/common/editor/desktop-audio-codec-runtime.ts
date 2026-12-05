@@ -7,6 +7,7 @@ import { inspectEncodedAudioSampleRate } from './audio-file-metadata.js';
 /** Renderer adapter for the pathless, main-owned desktop audio codec bridge. */
 import {
 	DESKTOP_AUDIO_CODEC_FORMATS,
+	DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES,
 	DESKTOP_AUDIO_CODEC_IPC_MAXIMUM_ACTIVE_INPUT_BYTES,
 	DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES,
 	normalizeDesktopAudioCodecRequest, normalizeDesktopAudioCodecResult,
@@ -305,16 +306,16 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			sampleRate: staged.media.sampleRate, channelCount: staged.media.channelCount,
 			settings: codecSettings,
 		}, settings.signal);
+		const outputBound = desktopAudioOutputBound(format, settings.maximumOutputBytes);
 		const request = normalizeDesktopAudioCodecRequest({
 			operation: 'audio-encode', format, input: staged.input,
 			sampleRate: staged.media.sampleRate, channelCount: staged.media.channelCount,
 			settings: codecSettings,
-			maximumOutputBytes: desktopAudioOutputBound(format, settings.maximumOutputBytes),
+			maximumOutputBytes: staged.input.byteLength > DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES
+				? outputBound : Math.min(outputBound, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES),
 			requestId: mintRequestId(active),
 		});
-		const result = await executeRequest({ ...request,
-			maximumOutputBytes: Math.min(request.maximumOutputBytes, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES),
-		}, settings.signal);
+		const result = await executeRequest(request, settings.signal);
 		if (result.operation !== 'audio-encode') throw new Error('The desktop audio bridge returned a decode result for encode.');
 		let bytes = result.bytes;
 		if (staged.media.embeddedChapters?.length) {

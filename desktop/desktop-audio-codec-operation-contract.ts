@@ -211,8 +211,13 @@ export function normalizeBoundedDesktopAudioCodecRequest(value: unknown): Deskto
 	const input = binary instanceof ArrayBuffer ? new Uint8Array(binary)
 		: ArrayBuffer.isView(binary) ? new Uint8Array(binary.buffer, binary.byteOffset, binary.byteLength)
 			: binary;
-	bytes(input, DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES, 'input');
-	integer(record.maximumOutputBytes, 1, DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES, 'output bound');
+	const inputLimit = record.operation === 'audio-encode'
+		? DESKTOP_AUDIO_CODEC_IPC_MAXIMUM_ACTIVE_INPUT_BYTES : DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES;
+	bytes(input, inputLimit, 'input');
+	// The broker routes encodes above the utility input limit only to external FFmpeg.
+	const outputLimit = input.byteLength > DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES
+		? Number.MAX_SAFE_INTEGER : DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES;
+	integer(record.maximumOutputBytes, 1, outputLimit, 'output bound');
 	return normalizeDesktopAudioCodecRequest({ ...record, input });
 }
 

@@ -5,11 +5,13 @@ import test from 'node:test';
 
 import {
 	DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES,
+	DESKTOP_AUDIO_CODEC_IPC_MAXIMUM_ACTIVE_INPUT_BYTES,
 	DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES,
 	assertDesktopAudioCodecRequest,
 	assertDesktopAudioCodecResult,
 	desktopAudioMp3ConstantBitrateKbps,
 	createDesktopAudioCodecResult,
+	normalizeBoundedDesktopAudioCodecRequest,
 	normalizeDesktopAudioCodecRequest,
 	normalizeDesktopAudioCodecResult,
 	type DesktopAudioCodecFormat,
@@ -112,6 +114,19 @@ test('the request boundary enforces byte, output, rate, channel and PCM-frame bo
 	assert.throws(() => assertDesktopAudioCodecRequest({
 		...encodeRequest('flac'), input: new Uint8Array(7),
 	}), /complete PCM frames/u);
+});
+
+test('preload keeps utility limits and rejects external encodes above the IPC input budget', () => {
+	const oversized = new Uint8Array(DESKTOP_AUDIO_CODEC_IPC_MAXIMUM_ACTIVE_INPUT_BYTES + 4);
+	assert.throws(() => normalizeBoundedDesktopAudioCodecRequest({
+		...encodeRequest('flac'), input: oversized,
+	}), /input/u);
+	assert.throws(() => normalizeBoundedDesktopAudioCodecRequest({
+		...decodeRequest(), input: oversized.subarray(0, DESKTOP_AUDIO_CODEC_INPUT_LIMIT_BYTES + 1),
+	}), /input/u);
+	assert.throws(() => normalizeBoundedDesktopAudioCodecRequest({
+		...encodeRequest('flac'), maximumOutputBytes: DESKTOP_AUDIO_CODEC_OUTPUT_LIMIT_BYTES + 1,
+	}), /output bound/u);
 });
 
 test('format-specific settings and encode constraints are exact', () => {
