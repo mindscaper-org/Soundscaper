@@ -67,7 +67,7 @@ test('a generated Framescaper install above eight MiB passes its actual worker a
 	await Promise.all([
 		...['', 'en/', 'embed/en/'].map((route) => fixtureFile(`${route}index.html`, '<!doctype html><title>Fixture</title>')),
 		...['application', 'frame', 'shared'].map((name) => fixtureFile(`assets/${name}.js`, Buffer.alloc(CHUNK_BYTES, 32))),
-		...['framescaper', 'soundscaper', 'lightscaper', 'mindscaper'].map((name) => (
+		...['framescaper', 'soundscaper', 'lightscaper', 'motionscaper', 'mindscaper'].map((name) => (
 			fixtureFile(`logo/${name}.svg`, '<svg viewBox="0 0 1 1" />')
 		)),
 		...['wide', 'narrow'].map((name) => fixtureFile(`install-screenshots/framescaper-${name}.png`, name)),

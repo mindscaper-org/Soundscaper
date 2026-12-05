@@ -91,7 +91,7 @@ test('a Lightscaper build precaches its own root-scoped shell and rasterizes rea
 	for (const path of ['/', '/en/', '/embed/en/', '/manifest-lightscaper.webmanifest']) {
 		assert.ok(worker.installUrls.includes(path), path);
 	}
-	for (const product of ['soundscaper', 'framescaper', 'lightscaper', 'mindscaper']) {
+	for (const product of ['soundscaper', 'framescaper', 'lightscaper', 'motionscaper', 'mindscaper']) {
 		assert.ok(worker.installUrls.includes(`/logo/${product}.svg`));
 	}
 	assert.equal(worker.installUrls.some((url) => url.includes('screenshot') || url.endsWith('.wasm')), false);
@@ -185,7 +185,7 @@ async function shellFixture(context: TestContext): Promise<string> {
 	await Promise.all(Object.entries(files).map(async ([path, content]) => {
 		await writeFixture(outputRoot, path, content);
 	}));
-	for (const product of ['soundscaper', 'framescaper', 'lightscaper', 'mindscaper']) {
+	for (const product of ['soundscaper', 'framescaper', 'lightscaper', 'motionscaper', 'mindscaper']) {
 		const path = `logo/${product}.svg`;
 		await mkdir(join(outputRoot, 'logo'), { recursive: true });
 		await copyFile(join(repositoryRoot, 'public', path), join(outputRoot, path));

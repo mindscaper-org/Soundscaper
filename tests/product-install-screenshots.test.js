@@ -107,7 +107,7 @@ test('each product with committed screenshots declares one wide and one narrow i
 test('Motionscaper installs without advertising or retaining another product screenshot', async (context) => {
 	const { audit, manifest, outputRoot } = await productShell(context, 'motionscaper');
 	assert.deepEqual(productInstallScreenshots('motionscaper'), []);
-	assert.deepEqual(manifest.screenshots, []);
+	assert.equal(Object.hasOwn(manifest, 'screenshots'), false);
 	assert.equal(audit.assets.some(({ url }) => url.startsWith('/install-screenshots/')), false);
 	for (const declaration of installScreenshotDeclarations()) {
 		assert.equal(await readFile(join(outputRoot, declaration.src)).catch(() => null), null);
