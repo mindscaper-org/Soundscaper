@@ -316,7 +316,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | / |
 | Browser remote control | / | / |
-| External assistant control via MCP | / | / — :: [Image-Line's Python API](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/midi_scripting.htm) is for MIDI scripting. External MCP access requires a separate bridge. |
+| External assistant control via MCP | + — :: The built-in local MCP server lets compatible clients read metadata from the active project and run editor commands. Start it from [Tools → Desktop services → MCP connection](/reference/generated/commands/). | / — :: [Image-Line's Python API](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/midi_scripting.htm) is for MIDI scripting. External MCP access requires a separate bridge. |
 | Interval-synchronised network jamming | / | / |
 
 ## Mixing, routing, and automation

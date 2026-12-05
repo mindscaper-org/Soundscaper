@@ -316,7 +316,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | / |
 | Browser remote control | / | / |
-| External assistant control via MCP | / | ? — :: The [PRO command reference](https://hindenburg.com/academy/shortcuts/shortcuts-hindenburg-2-pro/) covers in-app actions. It leaves external assistant control and an MCP endpoint unverified. |
+| External assistant control via MCP | + — :: The built-in local MCP server lets compatible clients read metadata from the active project and run editor commands. Start it from [Tools → Desktop services → MCP connection](/reference/generated/commands/). | ? — :: The [PRO command reference](https://hindenburg.com/academy/shortcuts/shortcuts-hindenburg-2-pro/) covers in-app actions. It leaves external assistant control and an MCP endpoint unverified. |
 | Interval-synchronised network jamming | / | / |
 
 ## Mixing, routing, and automation

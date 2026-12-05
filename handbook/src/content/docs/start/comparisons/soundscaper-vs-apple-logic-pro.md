@@ -316,7 +316,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | + — :: OSC controller assignments |
 | Browser remote control | / | / |
-| External assistant control via MCP | / | / |
+| External assistant control via MCP | + — :: The built-in local MCP server lets compatible clients read metadata from the active project and run editor commands. Start it from [Tools → Desktop services → MCP connection](/reference/generated/commands/). | / |
 | Interval-synchronised network jamming | / | / |
 
 ## Mixing, routing, and automation

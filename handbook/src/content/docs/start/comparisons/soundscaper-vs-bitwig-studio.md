@@ -316,7 +316,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | + — :: HW CV / Grid. Dedicated pitch/gate and clock devices, with CV input modulation; compatible audio hardware is required. |
 | OSC remote control | / | / |
 | Browser remote control | / | / |
-| External assistant control via MCP | / | / — :: The [controller extension API](https://www.bitwig.com/support/technical_support/community-controller-extensions-and-scripts-29/) supports custom integrations. An MCP bridge is separate software. |
+| External assistant control via MCP | + — :: The built-in local MCP server lets compatible clients read metadata from the active project and run editor commands. Start it from [Tools → Desktop services → MCP connection](/reference/generated/commands/). | / — :: The [controller extension API](https://www.bitwig.com/support/technical_support/community-controller-extensions-and-scripts-29/) supports custom integrations. An MCP bridge is separate software. |
 | Interval-synchronised network jamming | / | / |
 
 ## Mixing, routing, and automation

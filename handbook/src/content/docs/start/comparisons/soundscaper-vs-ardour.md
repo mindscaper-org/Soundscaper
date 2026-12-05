@@ -316,7 +316,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | + — :: OSC surface |
 | Browser remote control | / | ~ — :: Experimental WebSockets surface controls playback and mixer settings. The record toggle is unavailable. |
-| External assistant control via MCP | / | + — :: The opt-in experimental Model Context Protocol interface exposes transport, tracks, plug-ins, markers, regions, and MIDI editing to compatible clients. |
+| External assistant control via MCP | + — :: The built-in local MCP server lets compatible clients read metadata from the active project and run editor commands. Start it from [Tools → Desktop services → MCP connection](/reference/generated/commands/). | + — :: The opt-in experimental Model Context Protocol interface exposes transport, tracks, plug-ins, markers, regions, and MIDI editing to compatible clients. |
 | Interval-synchronised network jamming | / | / |
 
 ## Mixing, routing, and automation

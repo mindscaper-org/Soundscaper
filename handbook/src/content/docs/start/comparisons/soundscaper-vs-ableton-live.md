@@ -316,7 +316,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | + — :: CV Tools. Included first-party pack; pitch, clock, triggers, and control signals need a compatible DC-coupled interface. |
 | OSC remote control | / | / — :: Custom Max patches or external bridges can add OSC; no supplied OSC control surface is documented. |
 | Browser remote control | / | / |
-| External assistant control via MCP | / | / — :: The [Live Extensions SDK](https://www.ableton.com/en/live/extensions/) and Max for Live expose project control. MCP servers using those APIs are separate extensions. |
+| External assistant control via MCP | + — :: The built-in local MCP server lets compatible clients read metadata from the active project and run editor commands. Start it from [Tools → Desktop services → MCP connection](/reference/generated/commands/). | / — :: The [Live Extensions SDK](https://www.ableton.com/en/live/extensions/) and Max for Live expose project control. MCP servers using those APIs are separate extensions. |
 | Interval-synchronised network jamming | / | / |
 
 ## Mixing, routing, and automation

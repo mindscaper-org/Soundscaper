@@ -316,7 +316,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | + |
 | Browser remote control | / | + — :: A browser controls transport, recording, and track controls in an open desktop project. |
-| External assistant control via MCP | / | / — :: [Cockos documents ReaScript](https://www.reaper.fm/sdk/reascript/reascript.php) as its scripting interface. An MCP bridge requires separate software. |
+| External assistant control via MCP | + — :: The built-in local MCP server lets compatible clients read metadata from the active project and run editor commands. Start it from [Tools → Desktop services → MCP connection](/reference/generated/commands/). | / — :: [Cockos documents ReaScript](https://www.reaper.fm/sdk/reascript/reascript.php) as its scripting interface. An MCP bridge requires separate software. |
 | Interval-synchronised network jamming | / | + — :: ReaNINJAM. The included client streams musical intervals through a NINJAM server; participants play against the preceding interval, not zero-latency audio. |
 
 ## Mixing, routing, and automation

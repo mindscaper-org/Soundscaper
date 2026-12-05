@@ -316,7 +316,7 @@ A looping timeline clip does not count as a clip launcher.
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | / |
 | Browser remote control | / | / |
-| External assistant control via MCP | / | / — :: The [Audacity 4 release notes](https://www.audacityteam.org/changelog/4.0.0/) say the scripting pipe and Macro Manager were dropped from this release line. An external MCP adapter is outside the included scope. |
+| External assistant control via MCP | + — :: The built-in local MCP server lets compatible clients read metadata from the active project and run editor commands. Start it from [Tools → Desktop services → MCP connection](/reference/generated/commands/). | / — :: The [Audacity 4 release notes](https://www.audacityteam.org/changelog/4.0.0/) say the scripting pipe and Macro Manager were dropped from this release line. An external MCP adapter is outside the included scope. |
 | Interval-synchronised network jamming | / | / |
 
 ## Mixing, routing, and automation
