@@ -41,6 +41,19 @@ Soundscaper also exposes timed, punch/count-in, loop/take, and sound-activated
 recording workflows through its menus. Start with a normal take before adding
 these conditions.
 
+## Record at a different speed {#record-at-speed}
+
+1. In **Play options**, set **Playback speed** to a value other than `1×`.
+2. Open **Record options** and choose **Record at speed**. The backing track and
+   metronome follow that speed, and the take uses the same rate until you stop.
+3. After stopping, set **Playback speed** back to `1×` to hear the take in the
+   original project tempo.
+
+**Record at speed** uses tape-style pitch changes. Eight seconds captured at
+`0.5×` occupy four seconds on the project timeline and play an octave higher at
+`1×`. Soundscaper keeps the original captured audio and stores the speed change
+on the clip.
+
 ## Correct narration with punch-and-roll
 
 Open the **Record** dropdown and enable **Lead-in time** to hear the preceding

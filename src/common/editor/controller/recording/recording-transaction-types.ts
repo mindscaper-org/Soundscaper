@@ -164,7 +164,7 @@ export interface RecordingEnginePort {
 	getPositionFrames(): number;
 	setLoop(enabled: boolean): void;
 	seek(frame: number): void;
-	playAt(contextTime: number, frame: number, onBeforeStart?: import('../../engine/clocked-playback-start.ts').ClockedPlaybackStartHook): Promise<number | void>;
+	playAt(contextTime: number, frame: number, onBeforeStart?: import('../../engine/clocked-playback-start.ts').ClockedPlaybackStartHook, transportRate?: number): Promise<number | void>;
 	pause(): void;
 }
 
@@ -190,6 +190,7 @@ export interface RecordingCaptureMutableState {
 	recordingSelection: RecordingSelection | null;
 	recordingResampler: RecordingPreviewResampler | null;
 	recordingSampleRate: number | null;
+	recordingTransportRate?: number;
 	recordingCleanup: (() => void) | null;
 	latencyOffsetMs: number;
 	monitoring: boolean;
@@ -217,6 +218,7 @@ export interface RoutedRecordingEntry {
 	readonly previewResampler: RecordingPreviewResampler;
 	readonly preview: RecordingPreview;
 	readonly sampleRate: number;
+	readonly transportRate?: number;
 	readonly selection: RecordingSelection | null;
 	readonly recordingStartFrame: number;
 	readonly sourceOffsetFrames: number;
@@ -272,7 +274,7 @@ export interface RecordingCaptureMessages {
 }
 
 export interface RecordingCaptureCommonRuntime {
-	readonly rememberPunch?: (startFrame: number, selection: RecordingSelection | null, trackIds: readonly string[]) => void;
+	readonly rememberPunch?: (startFrame: number, selection: RecordingSelection | null, trackIds: readonly string[], transportRate?: number) => void;
 	readonly state: RecordingCaptureMutableState;
 	readonly engine: RecordingEnginePort;
 	readonly capturePool: RecordingCapturePool;

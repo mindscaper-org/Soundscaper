@@ -63,6 +63,7 @@ export interface RoutedRecordingController extends RecordingControllerLike {
 }
 
 export interface RecordingStartOptions {
+	readonly transportRate?: number;
 	readonly punch?: Omit<import('../recording-state.ts').RecordingPunchTarget, 'projectId'>;
 	readonly trackId?: string;
 	readonly multitrack?: boolean;
@@ -109,6 +110,7 @@ export interface RecordingSessionMutableState {
 	recordingSelection: unknown | null;
 	recordingResampler: unknown | null;
 	recordingSampleRate: number | null;
+	recordingTransportRate?: number;
 	recordingSourceOffsetFrames: number;
 	recordingPreview: unknown | null;
 	recordingPreviews: unknown[];
@@ -135,6 +137,7 @@ export interface RecordingFinalizationSnapshot {
 	readonly selection: unknown | null;
 	readonly resampler: unknown | null;
 	readonly sampleRate: number | null;
+	readonly transportRate?: number;
 	readonly preview: unknown | null;
 	readonly discardRequested: boolean;
 	readonly fatalError: unknown;
@@ -166,7 +169,7 @@ export interface RecordingSessionServiceRuntime {
 		options?: Readonly<{ force?: boolean }>,
 	) => void;
 	readonly retainInputs?: () => boolean;
-	readonly playTransport?: (onBeforeStart?: (sourceStartTime: number) => Promise<number>) => MaybePromise<unknown>;
+	readonly playTransport?: (onBeforeStart?: (sourceStartTime: number) => Promise<number>, transportRate?: number) => MaybePromise<unknown>;
 	readonly getTransportContext?: () => Promise<Readonly<{ currentTime: number; sampleRate: number }>>;
 	readonly getTransportLatencyFrames?: () => number;
 	readonly signal?: AbortSignal;
@@ -316,7 +319,7 @@ export function createRecordingSessionService(runtime: RecordingSessionServiceRu
 						confirmed = await recorder.resumeConfirmed!({ startFrame: timing.minimumFutureFrame(attempt) });
 					}
 					throw new Error('The recording input could not confirm a future audible resume.');
-				}), owned.abort.signal, 'immediate');
+				}, state.recordingTransportRate), owned.abort.signal, 'immediate');
 				if (!current()) return state.recordingPaused;
 				state.recordingPaused = false; runtime.updateTransportState?.('recording'); publishDocumentSnapshot(); return false;
 			} catch (error) {
@@ -331,14 +334,16 @@ export function createRecordingSessionService(runtime: RecordingSessionServiceRu
 		if (!state.recorder) return false;
 		if (state.recordingKind === 'take-cycle') return false;
 		if (state.recordingPaused) {
-			if (pausedLatencyFrames > 0 && runtime.getTransportState?.() === 'paused'
+			if ((pausedLatencyFrames > 0 || (state.recordingTransportRate ?? 1) !== 1) && runtime.getTransportState?.() === 'paused'
 				&& state.recorder.resumeConfirmed && runtime.playTransport && runtime.getTransportContext) return resumeOnAudibleClock(state.recorder);
 			const resumed = state.recorder.resume?.();
 			if (resumed !== false) {
 				state.recordingPaused = false;
 				// A completed backing run stays completed while microphone capture
 				// continues. Only a transport paused with this take needs restarting.
-				if (!runtime.getTransportState || runtime.getTransportState() === 'paused') void runtime.playTransport?.();
+				if (!runtime.getTransportState || runtime.getTransportState() === 'paused') {
+					void Promise.resolve(runtime.playTransport?.(undefined, state.recordingTransportRate)).catch(handleError);
+				}
 				runtime.updateTransportState?.('recording');
 			}
 		} else {
@@ -379,6 +384,7 @@ export function createRecordingSessionService(runtime: RecordingSessionServiceRu
 			selection: state.recordingSelection,
 			resampler: state.recordingResampler,
 			sampleRate: state.recordingSampleRate,
+			...(state.recordingTransportRate === undefined ? {} : { transportRate: state.recordingTransportRate }),
 			preview: state.recordingPreview,
 			discardRequested: state.recordingDiscardRequested,
 			fatalError: state.recordingFatalError,
@@ -406,6 +412,7 @@ export function createRecordingSessionService(runtime: RecordingSessionServiceRu
 		state.recordingSelection = null;
 		state.recordingResampler = null;
 		state.recordingSampleRate = null;
+		state.recordingTransportRate = undefined;
 		state.recordingSourceOffsetFrames = 0;
 		state.recordingPreview = null;
 		state.recordingPreviews = [];

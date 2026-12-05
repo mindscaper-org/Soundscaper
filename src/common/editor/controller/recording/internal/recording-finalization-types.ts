@@ -44,6 +44,7 @@ export interface RecordingPunchOptions {
 	readonly sourceId: string;
 	readonly sourceStartFrame: number;
 	readonly sourceDurationFrames: number;
+	readonly tapeSpeedRatio?: number;
 	readonly clipId: string;
 	readonly transitionInFrames?: number;
 	readonly transitionOutFrames?: number;
@@ -106,6 +107,7 @@ export interface LegacyRecordingFinalizationTransaction {
 	readonly selection: RecordingSelection | null;
 	readonly resampler: RecordingPreviewResampler | null;
 	readonly sampleRate: number | null;
+	readonly transportRate?: number;
 	readonly preview: RecordingPreview | null;
 	readonly discardRequested: boolean;
 	readonly fatalError: unknown;

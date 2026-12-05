@@ -199,14 +199,18 @@ const DEFERRED_WEB_VCR_PANEL_ID = 'web-vcr'; export default function AudioEditor
 		if (snapshot.sampleEdit?.mode !== 'pencil') return;
 		parityRuntime.actions.tools.synchronizeDrawTool();
 	}, [parityRuntime, snapshot.sampleEdit?.mode]);
+	const startRecording = useCallback((transportRate) => {
+		const trackId = focusedRecordingTrackId(project, snapshot.selectedTrackId, showArmControls);
+		return run(() => controller.actions.recording.start({ trackId, multitrack: showArmControls,
+			...(transportRate === undefined ? {} : { transportRate }) }));
+	}, [controller, project, run, showArmControls, snapshot.selectedTrackId]);
 	const toggleRecording = useCallback(() => {
 		if (snapshot.recording) return run(() => snapshot.recordingKind === 'take-cycle'
 			? controller.actions.transport.stop()
 			: controller.actions.recording.pause());
 		if (snapshot.scheduledRecording || snapshot.recordingScheduling) return undefined;
-		const trackId = focusedRecordingTrackId(project, snapshot.selectedTrackId, showArmControls);
-		return run(() => controller.actions.recording.start({ trackId, multitrack: showArmControls }));
-	}, [controller, project, run, showArmControls, snapshot.recording, snapshot.recordingKind, snapshot.recordingScheduling, snapshot.scheduledRecording, snapshot.selectedTrackId]);
+		return startRecording();
+	}, [controller, run, snapshot.recording, snapshot.recordingKind, snapshot.recordingScheduling, snapshot.scheduledRecording, startRecording]);
 
 	const openTimedRecording = useCallback(() => {
 		const startTimeMs = snapshot.scheduledRecording?.startTimeMs ?? Date.now() + 5 * 60_000;
@@ -438,6 +442,7 @@ const DEFERRED_WEB_VCR_PANEL_ID = 'web-vcr'; export default function AudioEditor
 		editItems, executeEdit, isCompact: isCompact || compactLayout, onGripperMouseDown: handleToolbarGripperMouseDown, onJumpToEnd: jumpToEnd,
 		onJumpToStart: jumpToStart, onOpenSpectralSelection: openSpectralSelection,
 		onOpenTakeCycleRecovery: () => openSurface('take-cycle-recovery'), onOpenTimedRecording: openTimedRecording,
+		onRecordAtSpeed: () => startRecording(snapshot.playbackOptions?.rate),
 		onPlaybackMeterSettingsChange: changePlaybackMeterSettings, onRecordingMeterSettingsChange: changeRecordingMeterSettings,
 		onToggleAutomationTool: toggleAutomationTool, onToggleSplitTool: toggleSplitTool, playbackMeterSettings, recordLabel, recordingTargetLocked, recordingMeterSettings, run, snapshot,
 		toggleRecording, toolbarButtons: toolbarButtonPreferences, toolbars: toolbarPreferences, uiFlags, zoomProject, toolbarDock, onToolbarDock: setToolbarDock,

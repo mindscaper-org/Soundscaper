@@ -15,9 +15,10 @@ import {
 } from './sound-activation/sound-activated-recording-capture-session.ts';
 import { compactSoundActivationSegments } from './sound-activation/sound-activated-recording-chunk.ts';
 import { recordingCapturePeakDb } from './recording-capture-channels.ts';
-import { scaleSampleFrame, secondsToSampleFrame } from '../../../timeline-time.ts';
+import { secondsToSampleFrame } from '../../../timeline-time.ts';
 import { timedRecordingStopFrame } from '../recording-model.ts';
 import { audibleRecordingStartTime, planRecordingStartTiming } from './recording-start-timing.ts';
+import { projectDurationToCaptureFrames } from './recording-placement.ts';
 import { recordingSourceAlignment } from './recording-source-alignment.ts';
 import { assertRecordingTargetsUnlocked } from '../../../recording-target-admission.ts';
 import { probeCaptureAudioInputChannelCount } from '../../../capture-audio-input-channel-probe.ts';
@@ -40,6 +41,7 @@ export function createLegacyRecordingCaptureService(runtime: RecordingCaptureCom
 		const project = runtime.getProject();
 		const timedStartTimeMs = Number(options.timedStartTimeMs);
 		const timedStart = Number.isFinite(timedStartTimeMs);
+		const transportRate = options.transportRate ?? 1;
 		const track = options.trackId
 			? runtime.findTrack(project, options.trackId)
 			: project.tracks.find((item) => item.armed) || null;
@@ -97,15 +99,16 @@ export function createLegacyRecordingCaptureService(runtime: RecordingCaptureCom
 			);
 			scope.assertCurrent();
 			const sourceId = runtime.createStableId('recording');
-			const previewResampler = runtime.createPreviewResampler(captureSampleRate, sampleRate, channelCount);
+			const previewResampler = runtime.createPreviewResampler(captureSampleRate, sampleRate * transportRate, channelCount);
 			const requestedStartFrame = options.punch?.startFrame ?? selection?.startFrame ?? runtime.engine.getPositionFrames();
 			const automaticLatency = (context.baseLatency || 0)
 				+ (context.outputLatency || 0)
 				+ (Number(trackSettings.latency) || 0);
-			const alignment = recordingSourceAlignment({ sampleRate, requestedStartFrame,
+			const alignment = recordingSourceAlignment({ sampleRate, requestedStartFrame, transportRate,
 				automaticLatencySeconds: automaticLatency, manualOffsetMs: state.latencyOffsetMs, selection });
 			const { recordingStartFrame, sourceOffsetProjectFrames } = alignment;
-			const sourceOffsetFrames = runtime.scaleFrames(sourceOffsetProjectFrames, sampleRate, captureSampleRate);
+			const sourceOffsetFrames = transportRate === 1 ? runtime.scaleFrames(sourceOffsetProjectFrames, sampleRate, captureSampleRate)
+				: projectDurationToCaptureFrames(sourceOffsetProjectFrames, sampleRate, captureSampleRate, transportRate);
 			// A gated selection would compact PCM and make punch/replace stretch it
 			// over the exact deletion range. Keep the exact punch path ungated until
 			// capture storage can represent discontinuous absolute source offsets.
@@ -134,6 +137,7 @@ export function createLegacyRecordingCaptureService(runtime: RecordingCaptureCom
 				chunkFrames: runtime.sourceChunkFrames,
 			}, { trackId: track.id, startFrame: recordingStartFrame,
 				sourceOffsetFrames: persistedSourceOffsetFrames, sampleRate: captureSampleRate,
+				...(transportRate === 1 ? {} : { transportRate }),
 				selection: alignment.selection });
 			scope.assertCurrent();
 			const openedWriter = writer;
@@ -198,6 +202,7 @@ export function createLegacyRecordingCaptureService(runtime: RecordingCaptureCom
 			state.recordingSelection = alignment.selection;
 			state.recordingResampler = previewResampler;
 			state.recordingSampleRate = captureSampleRate;
+			state.recordingTransportRate = options.transportRate;
 			state.recorder = recorder;
 			recorder.setInputGain(state.recordingInputGain);
 			const timing = planRecordingStartTiming({
@@ -206,7 +211,7 @@ export function createLegacyRecordingCaptureService(runtime: RecordingCaptureCom
 				currentTimeMs: runtime.currentTimeMs(),
 				contextCurrentTime: context.currentTime,
 				projectSampleRate: sampleRate,
-				contextSampleRate: context.sampleRate,
+				contextSampleRate: context.sampleRate, transportRate,
 				requestedStartFrame,
 				leadInEnabled: state.leadInRecording,
 				leadInDurationSeconds: state.leadInDurationSeconds,
@@ -225,9 +230,7 @@ export function createLegacyRecordingCaptureService(runtime: RecordingCaptureCom
 				return {
 					startFrame,
 					stopFrame: timedRecordingStopFrame(startFrame, options, context.sampleRate) ?? (selection
-						? startFrame + scaleSampleFrame(
-							selectionProjectFrames, sampleRate, context.sampleRate, 'enclosingEnd',
-						)
+						? startFrame + projectDurationToCaptureFrames(selectionProjectFrames, sampleRate, context.sampleRate, transportRate, 'enclosingEnd')
 						: undefined),
 				};
 			};
@@ -271,7 +274,7 @@ export function createLegacyRecordingCaptureService(runtime: RecordingCaptureCom
 						recorderArmed = true;
 						playbackStarted = true;
 						return candidate + (confirmed.startFrame - schedule.startFrame) / context.sampleRate;
-					},
+					}, transportRate,
 				);
 				playbackStarted = true;
 				scope.assertCurrent();
@@ -281,7 +284,7 @@ export function createLegacyRecordingCaptureService(runtime: RecordingCaptureCom
 				)));
 				state.recordingPaused = false;
 				publishLocalizedStatus(runtime.setStatus, runtime.messages.recording, { key: 'recording' });
-				if (state.recordingKind === 'ordinary') runtime.rememberPunch?.(requestedStartFrame, selection, [track.id]);
+				if (state.recordingKind === 'ordinary') runtime.rememberPunch?.(requestedStartFrame, selection, [track.id], options.transportRate);
 				runtime.updateTransportState('recording');
 			}
 		} catch (error) {
@@ -306,6 +309,7 @@ export function createLegacyRecordingCaptureService(runtime: RecordingCaptureCom
 				state.recordingStream = null;
 				state.recordingResampler = null;
 				state.recordingSampleRate = null;
+				state.recordingTransportRate = undefined;
 				state.recordingPreview = null;
 				state.recordingPreviews = [];
 				state.recordingPreviewLastPublishedAt = 0;

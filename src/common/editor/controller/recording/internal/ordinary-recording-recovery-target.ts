@@ -36,7 +36,8 @@ export function prepareOrdinaryRecordingRecoveryTarget<Project extends Recording
 		const track = draft.tracks.find(({ id }) => id === punch.trackId);
 		if (clips.some((clip) => clip.sourceId === source.id && Array.isArray(track?.clipIds) && track.clipIds.includes(clip.id)
 			&& clip.timelineStartFrame === punch.startFrame && clip.durationFrames === punch.endFrame - punch.startFrame
-			&& clip.sourceStartFrame === punch.sourceStartFrame && clip.sourceDurationFrames === punch.sourceDurationFrames)) continue;
+			&& clip.sourceStartFrame === punch.sourceStartFrame && clip.sourceDurationFrames === punch.sourceDurationFrames
+			&& (punch.tapeSpeedRatio == null || clip.speedRatio === punch.tapeSpeedRatio && clip.linkPitchAndTempo === true))) continue;
 		const sources = draft.sources as readonly Readonly<Record<string, unknown>>[];
 		const existing = sources.find(({ id }) => id === source.id);
 		if (existing && (existing.frameCount !== source.frameCount || existing.sampleRate !== source.sampleRate || existing.storageKey !== source.storageKey)) throw new Error('A published recording checkpoint has different source metadata.');

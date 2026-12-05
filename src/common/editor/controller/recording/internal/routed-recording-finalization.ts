@@ -24,6 +24,7 @@ import {
 	throwRecordingFinalizationFailure,
 } from './recording-finalization-cleanup.ts';
 import { recordedSourceProvenance } from './recording-source-provenance.ts';
+import { recordingSegmentPlacement } from './recording-placement.ts';
 import { finishRecordingSegments } from './recording-finalization-segments.ts';
 import { recordingPunchesWithTransitions } from './recording-punch-transitions.ts';
 import { createSoundActivationTimestampCommands, type RecordingActivationTimestamp } from './sound-activation/sound-activation-timestamp-labels.ts';
@@ -100,6 +101,7 @@ function requireEntry(value: unknown): RoutedRecordingEntry {
 		previewResampler: value.previewResampler as unknown as RecordingPreviewResampler,
 		preview: value.preview as unknown as RecordingPreview,
 		sampleRate: requireNumber(value.sampleRate, 'sample rate'),
+		transportRate: value.transportRate === undefined ? undefined : requireNumber(value.transportRate, 'transport rate'),
 		selection: optionalSelection(value.selection),
 		recordingStartFrame: requireNumber(value.recordingStartFrame, 'start frame'),
 		sourceOffsetFrames: requireNumber(value.sourceOffsetFrames, 'source offset'),
@@ -194,20 +196,8 @@ export function createRoutedRecordingFinalization(runtime: RoutedRecordingFinali
 				const punches: RecordingSegmentPunch[] = [];
 				const publishedSourceSpans: Array<Readonly<{ startFrame: number; endFrame: number }>> = [];
 				for (const segment of finished.segments) {
-					const sourceEnd = segment.frameStart + segment.frameCount;
-					const visibleStart = Math.max(segment.frameStart, entry.sourceOffsetFrames);
-					const startFrame = entry.recordingStartFrame + runtime.scaleFrames(
-						visibleStart - entry.sourceOffsetFrames, entry.sampleRate, projectRate,
-					);
-					const endFrame = Math.min(
-						entry.recordingStartFrame + runtime.scaleFrames(
-							Math.max(0, sourceEnd - entry.sourceOffsetFrames), entry.sampleRate, projectRate,
-						),
-						entry.selection
-							? entry.recordingStartFrame + entry.selection.endFrame - entry.selection.startFrame
-							: Infinity,
-					);
-					if (sourceEnd <= visibleStart || endFrame <= startFrame) {
+					const placement = recordingSegmentPlacement({ ...entry, startFrame: entry.recordingStartFrame }, segment, projectRate, runtime.scaleFrames);
+					if (!placement) {
 						const cleanupFailures = await cleanupCommittedRecordingSource({
 							sourceId: segment.sourceId,
 							deactivateSource: runtime.deactivateSource,
@@ -236,14 +226,7 @@ export function createRoutedRecordingFinalization(runtime: RoutedRecordingFinali
 					});
 					await runtime.activateStoredSource(source, metadata);
 					projectScope.assertCurrent();
-					const sourceStartFrame = visibleStart - segment.frameStart;
-					const availableFrames = segment.frameCount - sourceStartFrame;
-					const durationFrames = endFrame - startFrame;
-					const sourceDurationFrames = entry.selection
-						? Math.min(availableFrames, Math.max(1, runtime.scaleFrames(
-							durationFrames, projectRate, entry.sampleRate,
-						)))
-						: availableFrames;
+					const { sourceStartFrame, sourceDurationFrames, endFrame } = placement;
 					publishedSourceSpans.push({
 						startFrame: segment.frameStart + sourceStartFrame,
 						endFrame: segment.frameStart + sourceStartFrame + sourceDurationFrames,
@@ -251,11 +234,8 @@ export function createRoutedRecordingFinalization(runtime: RoutedRecordingFinali
 					const clipId = runtime.createStableId('clip');
 					punches.push({ source, punch: {
 						trackId: entry.trackId,
-						startFrame,
-						endFrame,
+						...placement,
 						sourceId: segment.sourceId,
-						sourceStartFrame,
-						sourceDurationFrames,
 						clipId,
 					} });
 					clipIds.push(clipId);

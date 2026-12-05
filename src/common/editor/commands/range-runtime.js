@@ -3,7 +3,7 @@
 import { createFrozenClipReader } from './frozen-clip-reader.ts';
 import { commandIdentity, setCommandIdentity } from './command-identity-map.ts';
 import { compareCodeUnits } from '../code-unit-order.ts';
-import { punchTransitionCutRange } from './punch-transition-range.ts';
+import { punchClipSource, punchTransitionCutRange } from './punch-transition-range.ts';
 import {
 	clipEndFrame,
 	cloneProject,
@@ -405,9 +405,8 @@ export function preparePunchCommand(project, options = {}, idFactory = createSta
 		trackId: options.trackId,
 		startFrame: options.startFrame,
 		endFrame: options.endFrame,
-		sourceId: options.sourceId,
-		sourceStartFrame: options.sourceStartFrame ?? 0,
-		...(options.sourceDurationFrames == null ? {} : { sourceDurationFrames: options.sourceDurationFrames }),
+		...punchClipSource(options),
+		...(options.tapeSpeedRatio == null ? {} : { tapeSpeedRatio: options.tapeSpeedRatio }),
 		...(options.transitionInFrames ? { transitionInFrames: options.transitionInFrames } : {}),
 		...(options.transitionOutFrames ? { transitionOutFrames: options.transitionOutFrames } : {}),
 		clipId: options.clipId || idFactory('clip'),
@@ -540,10 +539,9 @@ export function punchReplace(project, command) {
 	);
 	addClip(project, track.id, {
 		id: command.clipId,
-		sourceId: command.sourceId,
+		...punchClipSource(command),
 		timelineStartFrame: range.startFrame,
-		sourceStartFrame: command.sourceStartFrame ?? 0,
-		...(command.sourceDurationFrames == null ? {} : { sourceDurationFrames: command.sourceDurationFrames }),
+		...(command.tapeSpeedRatio == null ? {} : { speedRatio: command.tapeSpeedRatio, linkPitchAndTempo: true }),
 		durationFrames: range.durationFrames,
 	});
 }

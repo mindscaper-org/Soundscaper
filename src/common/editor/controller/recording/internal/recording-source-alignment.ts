@@ -9,6 +9,7 @@ interface RecordingRange {
 
 interface RecordingAlignmentInput {
 	readonly sampleRate: number;
+	readonly transportRate?: number;
 	readonly requestedStartFrame: number;
 	readonly automaticLatencySeconds: number;
 	readonly manualOffsetMs: number;
@@ -23,7 +24,7 @@ export function recordingSourceAlignment(input: RecordingAlignmentInput): Readon
 	selection: RecordingRange | null;
 }> {
 	const seconds = input.automaticLatencySeconds + input.manualOffsetMs / 1_000;
-	const latencyFrames = Math.sign(seconds) * secondsToSampleFrame(Math.abs(seconds), input.sampleRate, 'point');
+	const latencyFrames = Math.sign(seconds) * secondsToSampleFrame(Math.abs(seconds) * (input.transportRate ?? 1), input.sampleRate, 'point');
 	const recordingStartFrame = input.selection
 		? input.requestedStartFrame + Math.max(0, -latencyFrames)
 		: Math.max(0, input.requestedStartFrame - latencyFrames);

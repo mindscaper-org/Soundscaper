@@ -21,6 +21,7 @@ import {
 	throwRecordingFinalizationFailure,
 } from './recording-finalization-cleanup.ts';
 import { createSoundActivationTimestampCommands } from './sound-activation/sound-activation-timestamp-labels.ts';
+import { recordingSegmentPlacement } from './recording-placement.ts';
 import { finishRecordingSegments } from './recording-finalization-segments.ts';
 import { recordingPunchesWithTransitions } from './recording-punch-transitions.ts';
 
@@ -80,6 +81,7 @@ export function snapshotLegacyRecordingFinalization(
 		selection: optionalSelection(input.selection),
 		resampler: optionalResampler(input.resampler),
 		sampleRate: input.sampleRate,
+		transportRate: input.transportRate,
 		preview: optionalPreview(input.preview),
 		discardRequested: input.discardRequested,
 		fatalError: input.fatalError,
@@ -138,20 +140,8 @@ export function createLegacyRecordingFinalization(runtime: RecordingFinalization
 			let firstPublishedSourceFrame = Infinity;
 			let lastPublishedSourceFrame = 0;
 			for (const segment of finished.segments) {
-				const sourceEnd = segment.frameStart + segment.frameCount;
-				const visibleStart = Math.max(segment.frameStart, transaction.sourceOffsetFrames);
-				const startFrame = transaction.startFrame + runtime.scaleFrames(
-					visibleStart - transaction.sourceOffsetFrames, sampleRate, projectRate,
-				);
-				const endFrame = Math.min(
-					transaction.startFrame + runtime.scaleFrames(
-						Math.max(0, sourceEnd - transaction.sourceOffsetFrames), sampleRate, projectRate,
-					),
-					transaction.selection
-						? transaction.startFrame + transaction.selection.endFrame - transaction.selection.startFrame
-						: Infinity,
-				);
-				if (sourceEnd <= visibleStart || endFrame <= startFrame) {
+				const placement = recordingSegmentPlacement({ ...transaction, sampleRate }, segment, projectRate, runtime.scaleFrames);
+				if (!placement) {
 					const cleanupFailures = await cleanupCommittedRecordingSource({
 						sourceId: segment.sourceId,
 						deactivateSource: runtime.deactivateSource,
@@ -179,23 +169,15 @@ export function createLegacyRecordingFinalization(runtime: RecordingFinalization
 				});
 				await runtime.activateStoredSource(source, metadata);
 				projectScope.assertCurrent();
-				const sourceStartFrame = visibleStart - segment.frameStart;
-				const availableFrames = segment.frameCount - sourceStartFrame;
-				const durationFrames = endFrame - startFrame;
-				const sourceDurationFrames = transaction.selection
-					? Math.min(availableFrames, Math.max(1, runtime.scaleFrames(durationFrames, projectRate, sampleRate)))
-					: availableFrames;
+				const { sourceStartFrame, sourceDurationFrames } = placement;
 				firstPublishedSourceFrame = Math.min(firstPublishedSourceFrame, segment.frameStart + sourceStartFrame);
 				lastPublishedSourceFrame = Math.max(
 					lastPublishedSourceFrame, segment.frameStart + sourceStartFrame + sourceDurationFrames,
 				);
 				punches.push({ source, punch: {
 					trackId: transaction.trackId,
-					startFrame,
-					endFrame,
+					...placement,
 					sourceId: segment.sourceId,
-					sourceStartFrame,
-					sourceDurationFrames,
 					clipId: runtime.createStableId('clip'),
 				} });
 			}

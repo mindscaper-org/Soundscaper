@@ -32,11 +32,12 @@ export function createRecordingPunchAndRollService<Token>(runtime: PunchAndRollR
 	const blocked = () => state.disposed || state.readOnly || Boolean(state.takeCycleRecovery)
 		|| state.recordingStarting || state.recordingAdmissionPending
 		|| state.timedRecordingPreparing || Boolean(state.timedRecording);
-	function rememberPunch(startFrame: number, selection: RecordingSelection | null, trackIds: readonly string[]): void {
+	function rememberPunch(startFrame: number, selection: RecordingSelection | null, trackIds: readonly string[], transportRate?: number): void {
 		const project = runtime.getProject();
 		if (!project || !trackIds.length) return;
 		const target = Object.freeze({ projectId: project.id, startFrame,
-			selection: selection ? Object.freeze({ ...selection }) : null, trackIds: Object.freeze([...trackIds]) });
+			selection: selection ? Object.freeze({ ...selection }) : null, trackIds: Object.freeze([...trackIds]),
+			...(transportRate === undefined ? {} : { transportRate }) });
 		remembered = { target, token: runtime.captureCurrent() };
 		state.lastRecordingPunch = target;
 	}
@@ -46,7 +47,7 @@ export function createRecordingPunchAndRollService<Token>(runtime: PunchAndRollR
 		const project = runtime.getProject();
 		if (!current || blocked() || current.target.projectId !== project?.id
 			|| state.recorder && state.recordingKind !== 'ordinary') return Promise.resolve(false);
-		const { startFrame, selection, trackIds } = current.target;
+		const { startFrame, selection, trackIds, transportRate } = current.target;
 		const targetTracks = (candidate: RecordingProject | null) => trackIds.map(id => candidate?.tracks.find(track => track.id === id && track.type === 'audio'));
 		const tracks = targetTracks(project);
 		if (tracks.some(track => !track)) return Promise.resolve(false);
@@ -63,7 +64,7 @@ export function createRecordingPunchAndRollService<Token>(runtime: PunchAndRollR
 			runtime.pauseTransport();
 			runtime.seek(startFrame);
 			const started = runtime.startRecording({ ...(trackIds.length === 1 ? { trackId: trackIds[0] } : { multitrack: true }),
-				punch: { startFrame, selection, trackIds } });
+				punch: { startFrame, selection, trackIds }, ...(transportRate === undefined ? {} : { transportRate }) });
 			if (!started) return false;
 			await started;
 			return true;

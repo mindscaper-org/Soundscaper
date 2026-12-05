@@ -2,6 +2,7 @@
 import type { RecordingSelection, RecordingSourceSegment } from '../controller/recording/recording-transaction-types.ts';
 import type { ProjectDocument } from './project-repository.ts';
 import type { TakeCycleRecoveryEnvelopeKeyValuePort } from './take-cycle-recovery-envelope-repository.ts';
+import { normalizePlayAtSpeedRate } from '../engine/buffer-math.ts';
 import { cloneStorageValue } from './storage-clone.ts';
 import { encodeProjectIdKey, projectString } from '../project-validation-primitives.ts';
 export const RECORDING_RECOVERY_KEY_PREFIX = 'recording-recovery-v1:';
@@ -10,6 +11,7 @@ export interface RecordingRecoveryDestination {
 	readonly startFrame: number;
 	readonly sourceOffsetFrames: number;
 	readonly sampleRate: number;
+	readonly transportRate?: number;
 	readonly selection: RecordingSelection | null;
 }
 export interface RecordingRecoveryLane {
@@ -90,7 +92,8 @@ export function normalizeRecordingRecoveryJournal(value: unknown): RecordingReco
 		const destinationValue = record(lane.destination, 'destination');
 		const destination = Object.freeze({ trackId: identifier(destinationValue.trackId, 'trackId'),
 			startFrame: integer(destinationValue.startFrame, 'startFrame'), sourceOffsetFrames: integer(destinationValue.sourceOffsetFrames, 'sourceOffsetFrames'),
-			sampleRate: integer(destinationValue.sampleRate, 'sampleRate', 1), selection: selection(destinationValue.selection) });
+			sampleRate: integer(destinationValue.sampleRate, 'sampleRate', 1), selection: selection(destinationValue.selection),
+			...(destinationValue.transportRate === undefined ? {} : { transportRate: normalizePlayAtSpeedRate(destinationValue.transportRate) }) });
 		if (!Array.isArray(lane.segments) || lane.segments.length > 86_400) throw new TypeError('Recording recovery segments are invalid.');
 		let end = 0;
 		const segments = lane.segments.map((value: unknown): RecordingSourceSegment => {

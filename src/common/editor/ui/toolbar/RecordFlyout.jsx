@@ -19,6 +19,7 @@ export default function RecordFlyout({
 	run,
 	locale = 'en',
 	onOpenTimedRecording,
+	onRecordAtSpeed = /** @type {(() => void) | undefined} */ (undefined),
 	onOpenTakeCycleRecovery = () => undefined,
 	onClose,
 }) {
@@ -33,6 +34,7 @@ export default function RecordFlyout({
 		|| snapshot.transportState === 'playing' || recoveryBlocked || snapshot.recording
 		|| snapshot.recordingStarting || snapshot.recordingScheduling;
 	const soundActivation = snapshot.recordingInputs?.soundActivation;
+	const recordingRate = snapshot.playbackOptions?.rate ?? 1;
 	const hasTimeSelection = Boolean(snapshot.selection
 		&& snapshot.selection.endFrame > snapshot.selection.startFrame);
 	const takeCycleItems = createTakeCycleRecordingMenuItems({
@@ -108,6 +110,10 @@ export default function RecordFlyout({
 				<EditorControlLabel>{copy.monitor}</EditorControlLabel>
 			</label>
 		</div>
+		{snapshot.productId === 'soundscaper' && onRecordAtSpeed && <RecordAction
+			label={copy.recordAtSpeed} tooltipKey="record-at-speed"
+			disabled={actionBlocked || recordingRate === 1 || snapshot.playbackOptions?.preparing}
+			onClick={() => act(onRecordAtSpeed)} />}
 		<RecordAction label={copy.punchAgain} tooltipKey="recording-punch-again"
 			disabled={!snapshot.recordingOptions?.canPunchAgain || snapshot.readOnly || snapshot.importing || snapshot.exporting
 				|| recoveryBlocked || snapshot.recordingStarting || snapshot.recordingScheduling || snapshot.scheduledRecording

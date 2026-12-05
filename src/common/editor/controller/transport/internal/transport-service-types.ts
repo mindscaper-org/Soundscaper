@@ -44,6 +44,7 @@ export interface TransportServiceState extends Pick<ControllerTransportState,
 	readonly preferences: Readonly<{ readonly playback?: Readonly<{ readonly playAtSpeedMode?: unknown }> }>;
 	readonly projectBinPreview: unknown;
 	readonly recorder: unknown;
+	readonly recordingTransportRate?: number;
 	readonly recordingStarting: boolean;
 	readonly recordingStartPromise?: Promise<unknown> | null;
 	readonly recordingAdmissionPending?: boolean;

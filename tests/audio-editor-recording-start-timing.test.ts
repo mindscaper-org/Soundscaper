@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { planRecordingStartTiming } from '../src/common/editor/controller/recording/internal/recording-start-timing.ts';
+import { projectDurationToCaptureFrames } from '../src/common/editor/controller/recording/internal/recording-placement.ts';
 
 const base = Object.freeze({
 	project: Object.freeze({ id: 'project', tracks: Object.freeze([]), tempo: Object.freeze({
@@ -87,4 +88,15 @@ test('custom lead-in uses elapsed seconds across tempos and clamps at the projec
 		leadInDurationSeconds: 0 }).availableLeadInFrames, 0);
 	assert.equal(planRecordingStartTiming({ ...base, timedStartTimeMs: 2_500,
 		leadInDurationSeconds: 3 }).availableLeadInFrames, 0);
+});
+
+test('half-speed backing doubles the real time of the project count-in', () => {
+	const timing = planRecordingStartTiming({ ...base, timedStartTimeMs: null, transportRate: 0.5 });
+	assert.equal(timing.seekFrame, 24_000);
+	assert.equal(timing.captureStartFrame(10.25), 684_000);
+});
+
+test('a bounded take stops on the exact capture frame at a decimal transport rate', () => {
+	assert.equal(projectDurationToCaptureFrames(24, 48_000, 44_100, 0.018, 'enclosingEnd'), 1_225);
+	assert.equal(projectDurationToCaptureFrames(25, 48_000, 44_100, 0.018, 'enclosingEnd'), 1_277);
 });

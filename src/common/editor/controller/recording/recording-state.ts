@@ -18,6 +18,7 @@ export interface RecordingPunchTarget {
 	readonly startFrame: number;
 	readonly selection: RecordingSelection | null;
 	readonly trackIds: readonly string[];
+	readonly transportRate?: number;
 }
 
 /** One row of the recording device inventory the routing service enumerates. */
@@ -68,6 +69,7 @@ export interface ControllerRecordingState<Routing = ControllerRecordingRouting> 
 	recordingStartFrame: number;
 	recordingSourceOffsetFrames: number;
 	recordingSampleRate: number | null;
+	recordingTransportRate: number | undefined;
 	recordingTrackId: string | null;
 	recordingSelection: RecordingSelection | null;
 	recordingResampler: RecordingPreviewResampler | null;
@@ -141,6 +143,7 @@ export function createControllerRecordingState<Routing = ControllerRecordingRout
 		recordingStartFrame: 0,
 		recordingSourceOffsetFrames: 0,
 		recordingSampleRate: null,
+		recordingTransportRate: undefined,
 		recordingTrackId: null,
 		recordingSelection: null,
 		recordingResampler: null,

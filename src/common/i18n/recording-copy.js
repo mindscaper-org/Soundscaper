@@ -34,6 +34,7 @@ export const RECORDING_COPY_BY_LOCALE = Object.freeze({
 			recordingInputDisconnected: 'Disconnected',
 			recordNewTrack: 'Record new track',
 			recordToNewTrack: 'Record to new track',
+			recordAtSpeed: 'Record at speed',
 			stopRecording: 'Stop recording',
 			pauseRecording: 'Pause recording',
 			resumeRecording: 'Resume recording',

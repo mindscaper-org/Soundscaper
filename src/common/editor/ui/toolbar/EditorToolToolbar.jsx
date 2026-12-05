@@ -73,6 +73,7 @@ export default function EditorToolToolbar({
 	menus = [],
 	onOpenSpectralSelection,
 	onOpenTimedRecording,
+	onRecordAtSpeed = /** @type {(() => void) | undefined} */ (undefined),
 	onOpenTakeCycleRecovery,
 	onJumpToStart,
 	onJumpToEnd,
@@ -194,6 +195,7 @@ export default function EditorToolToolbar({
 					onJumpToStart={onJumpToStart}
 					onOpenTakeCycleRecovery={onOpenTakeCycleRecovery}
 					onOpenTimedRecording={onOpenTimedRecording}
+					onRecordAtSpeed={onRecordAtSpeed}
 					recordLabel={recordLabel}
 					recordingTargetLocked={recordingTargetLocked}
 					run={run}

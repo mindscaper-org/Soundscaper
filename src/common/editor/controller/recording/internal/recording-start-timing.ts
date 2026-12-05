@@ -12,6 +12,7 @@ export interface RecordingStartTimingRequest {
 	readonly contextCurrentTime: number;
 	readonly projectSampleRate: number;
 	readonly contextSampleRate: number;
+	readonly transportRate?: number;
 	readonly requestedStartFrame: number;
 	readonly leadInEnabled: boolean;
 	readonly leadInDurationSeconds?: number | null;
@@ -73,6 +74,7 @@ export function planRecordingStartTiming({
 	contextCurrentTime,
 	projectSampleRate,
 	contextSampleRate,
+	transportRate = 1,
 	requestedStartFrame,
 	leadInEnabled,
 	leadInDurationSeconds = null,
@@ -96,7 +98,7 @@ export function planRecordingStartTiming({
 		availableLeadInFrames,
 		seekFrame: requestedStartFrame - availableLeadInFrames,
 		captureStartFrame: (contextStartTime: number) => secondsToSampleFrame(
-			contextStartTime + availableLeadInFrames / projectSampleRate,
+			contextStartTime + availableLeadInFrames / (projectSampleRate * transportRate),
 			contextSampleRate,
 			'enclosingEnd',
 		),

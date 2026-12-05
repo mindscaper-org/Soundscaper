@@ -200,7 +200,7 @@ async playAtSpeed(rate, {
 		}
 	},
 
-async playAt(this: EngineRuntimeHost, contextTime, fromFrame = this.positionFrame, onBeforeStart) {
+async playAt(this: EngineRuntimeHost, contextTime, fromFrame = this.positionFrame, onBeforeStart, transportRate = 1) {
 		this[ENGINE_ASSERT_ACTIVE]();
 		resetPlaybackFrequencyRange(this);
 		if (!this.project) throw new Error('Load an audio editor project before playback.');
@@ -211,12 +211,13 @@ async playAt(this: EngineRuntimeHost, contextTime, fromFrame = this.positionFram
 		this.playRange = null;
 		this[ENGINE_CANCEL_SCRUB]();
 		const generation = this.scrubGeneration;
-		this.playbackRate = 1;
+		this.playbackRate = normalizePlayAtSpeedRate(transportRate);
 		this.preparedSpeedPlayback = null;
 		const context = await this.getAudioContext();
 		assertPlaybackRequestCurrent(this, generation);
 		if (projectHasAuthoredAudioWarp(this.project)
 			&& this.getAudioWarpRenderStatus().path === 'exact-offline') {
+			if (this.playbackRate !== 1) throw new Error('Variable-speed audio warp playback requires realtime warp acceleration.');
 			let scheduledFrame = clampFrame(fromFrame, 0, isPlaybackLoopEnabled(this) ? this.playbackDurationFrames : this.durationFrames);
 			if (isPlaybackLoopEnabled(this) && (scheduledFrame < this.loop.startFrame || scheduledFrame >= this.loop.endFrame)) {
 				scheduledFrame = this.loop.startFrame;
@@ -235,7 +236,7 @@ async playAt(this: EngineRuntimeHost, contextTime, fromFrame = this.positionFram
 			assertPlaybackRequestCurrent(this, generation);
 			return scheduled;
 		}
-		this.playbackMode = 'normal';
+		this.playbackMode = this.playbackRate === 1 ? 'normal' : 'naive';
 		await ensureProjectWorklets(context, this.project);
 		assertPlaybackRequestCurrent(this, generation);
 		await this[ENGINE_ENSURE_MASTER_LOUDNESS_METER](context);

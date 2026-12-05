@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { normalizePlayAtSpeedRate } from '../../../engine/buffer-math.ts';
 import type { RecordingSessionServiceRuntime, RecordingStartOptions, RecordingStartScope } from './recording-session-service.ts';
 import { createRecordingStartOwnership, type OwnedRecordingStartScope } from './recording-start-ownership.ts';
 
@@ -47,6 +48,13 @@ export function createRecordingStartRequests(runtime: RecordingSessionServiceRun
 		const timedStart = isTimedStart(options);
 		if (startBlocked() || (!timedStart && (state.timedRecordingPreparing || state.timedRecording))) {
 			return undefined;
+		}
+		if (options.transportRate !== undefined) {
+			const transportRate = normalizePlayAtSpeedRate(options.transportRate);
+			if (transportRate !== 1 && (soundActivated || timedStart)) {
+				throw new RangeError('Recording at speed requires ordinary audio recording.');
+			}
+			options = { ...options, transportRate };
 		}
 		if (state.projectBinPreview) void runtime.stopProjectBinPreview?.();
 		runtime.setSoundActivationCaptureEnabled?.(soundActivated);

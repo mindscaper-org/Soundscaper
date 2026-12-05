@@ -54,6 +54,10 @@ test('the recording owner is the only writable recording state', () => {
 	assert.equal(state.monitoring, true, 'owner writes are visible to compatibility readers');
 	recording.recordingInputGain = 2.5;
 	assert.equal(state.recordingInputGain, 2.5, 'owner writes are visible to legacy readers');
+	const capture = createOwnedStateAccess(state, recording);
+	capture.recordingTransportRate = 0.5;
+	assert.equal(state.recordingTransportRate, 0.5);
+	assert.equal(Reflect.set(state, 'recordingTransportRate', 2), false);
 	recording.recordingRouteHealth['track-a'] = 'recording';
 	assert.deepEqual(recording.recordingRouteHealth, { 'track-a': 'recording' });
 	const routing = { routes: { 'track-a': { kind: 'device' as const, deviceId: 'mic', channelStart: 0, channelCount: 1 } }, offsets: {} };

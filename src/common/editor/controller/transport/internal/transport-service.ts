@@ -386,7 +386,7 @@ export function createEditorTransportService<Project extends TransportProject = 
 		const project = getProject();
 		const sampleRate = projectSampleRate();
 		const playback = state.transportState === 'playing' ? engine.getState() : null;
-		const playbackRate = Number(playback?.playbackRate) || 1;
+		const playbackRate = playback?.playbackRate ?? state.recordingTransportRate ?? 1;
 		const framesPerSecond = sampleRate * playbackRate;
 		if (!Number.isFinite(framesPerSecond) || framesPerSecond <= 0) return;
 		const scheduleAt = (positionFrame: number) => calculateAudioEditorMetronomeSchedule({

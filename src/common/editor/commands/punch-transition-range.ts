@@ -65,3 +65,8 @@ export function punchTransitionCutRange(
 	}
 	return { startFrame, endFrame, durationFrames: endFrame - startFrame };
 }
+
+export function punchClipSource(source: Readonly<{ sourceId: string; sourceStartFrame?: number; sourceDurationFrames?: number }>) {
+	return { sourceId: source.sourceId, sourceStartFrame: source.sourceStartFrame ?? 0,
+		...(source.sourceDurationFrames == null ? {} : { sourceDurationFrames: source.sourceDurationFrames }) };
+}

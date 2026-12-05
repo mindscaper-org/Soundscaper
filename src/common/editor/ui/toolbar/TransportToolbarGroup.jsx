@@ -65,6 +65,7 @@ export default function TransportToolbarGroup({
 	onJumpToStart,
 	onOpenTakeCycleRecovery,
 	onOpenTimedRecording,
+	onRecordAtSpeed = /** @type {(() => void) | undefined} */ (undefined),
 	recordLabel,
 	recordingTargetLocked = false,
 	run,
@@ -116,6 +117,7 @@ export default function TransportToolbarGroup({
 						run={run}
 						locale={locale}
 						onOpenTimedRecording={onOpenTimedRecording}
+						onRecordAtSpeed={onRecordAtSpeed}
 						onOpenTakeCycleRecovery={onOpenTakeCycleRecovery}
 						onClose={close}
 					/>}

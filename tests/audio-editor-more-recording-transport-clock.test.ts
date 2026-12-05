@@ -17,7 +17,8 @@ import { liveTimelinePositionFrame } from '../src/common/editor/ui/timeline/time
 import { MockAudioContext, MockParam } from './helpers/mock-audio-context.js';
 import { createRecordingCaptureFixture, createScope } from './fixtures/recording-capture-fixture.ts';
 
-for (const metronomeEnabled of [true, false]) test(`ongoing capture retains its clock after finite backing playback ends (metronome initially ${metronomeEnabled ? 'on' : 'off'})`, async context => {
+for (const [metronomeEnabled, transportRate] of [[true, 1], [false, 1], [true, 2]] as const) test(
+	`ongoing capture retains its ${transportRate}× clock after backing ends (metronome initially ${metronomeEnabled ? 'on' : 'off'})`, async context => {
 	context.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
 	const clicks: number[] = [];
 	const audio = new MockAudioContext();
@@ -55,11 +56,15 @@ for (const metronomeEnabled of [true, false]) test(`ongoing capture retains its 
 	try {
 		await createRoutedRecordingCaptureService({ ...capture.runtime, state, getProject: () => project,
 			engine, updateTransportState: view.updateTransportState, appendPreview: appendRecordingPreview,
+			createPreviewResampler: (inputRate, outputRate) => ({
+				push: channels => channels.map(channel => new Float32Array(channel.length * outputRate / inputRate)),
+			}),
 			updatePlayhead: () => view.updatePlayhead(),
-		}).capture({ trackId: 'track-1' }, createScope(() => true));
+		}).capture({ trackId: 'track-1', transportRate }, createScope(() => true));
 		const audibleStart = engine.getPlaybackAudibleStartTime();
 		assert.ok(audibleStart !== null);
 		assert.equal(state.transportState, 'recording');
+		assert.equal(engine.getState().playbackRate, transportRate);
 		// An empty project's backing engine plays its 30-second editor timeline.
 		for (let tick = 1; tick <= 1320; tick++) {
 			audio.currentTime = tick / 40;
@@ -77,12 +82,14 @@ for (const metronomeEnabled of [true, false]) test(`ongoing capture retains its 
 		assert.equal(engine.getState().state, 'stopped', 'the finite backing playback has completed');
 		assert.equal(state.transportState, 'recording', 'backing playback cannot take ownership from capture');
 		assert.equal(capture.writerRecords[0]?.writer.framesWritten, 33 * 48_000);
-		assert.equal(liveTimelinePositionFrame(state, () => engine.getPositionFrames()), 33 * 48_000,
+		assert.equal(liveTimelinePositionFrame(state, () => engine.getPositionFrames()), 33 * 48_000 * transportRate,
 			'the visible playhead must advance with capture after backing playback ends');
 		const afterEnd = clicks.filter(when => when >= 31);
 		assert.ok(afterEnd.length >= 3, 'the metronome must continue beyond backing playback');
+		assert.ok(Math.abs(afterEnd[1]! - afterEnd[0]! - 0.5 / transportRate) < 1e-7, 'click spacing follows capture speed');
 		for (const when of clicks) {
-			assert.ok(Math.abs((when - audibleStart) * 2 - Math.round((when - audibleStart) * 2)) < 1e-7,
+			const beat: number = (when - audibleStart) * 2 * transportRate;
+			assert.ok(Math.abs(beat - Math.round(beat)) < 1e-7,
 				`the recording click at ${when} must remain on its original beat grid`);
 		}
 	} finally {

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RecordingRecoveryJournalRepository } from '../src/common/editor/storage/recording-recovery-journal-repository.ts';
+import { ordinaryRecordingRecoveryPunches } from '../src/common/editor/controller/recording/internal/ordinary-recording-recovery-project.ts';
 
 function fixture() {
 	const rows = new Map<string, unknown>();
@@ -56,4 +57,37 @@ test('journal rejects malformed destinations and checkpoint metadata without dam
 	const lane = await repository.addLane(first, 'lane', destination);
 	await assert.rejects(repository.append(lane, 'lane', { ...segment, frameCount: 0 }), /frameCount/u);
 	assert.equal((await repository.load('project'))?.lanes[0]?.segments.length, 0);
+});
+
+test('recording recovery persists the transport rate with the capture sample rate', async () => {
+	const { repository } = fixture();
+	const first = await repository.create('project', 'capture', { id: 'project' });
+	const lane = await repository.addLane(first, 'lane', { ...destination, transportRate: 0.5 });
+	await repository.append(lane, 'lane', segment);
+	const recovered = await repository.load('project');
+	assert.equal(recovered?.lanes[0]?.destination.transportRate, 0.5);
+	assert.equal(recovered?.lanes[0]?.destination.sampleRate, 48_000);
+});
+
+test('recovery places varispeed checkpoints end to end using their original PCM', async () => {
+	const { repository } = fixture();
+	const track = { id: destination.trackId, type: 'audio' };
+	const project = { id: 'project', sampleRate: 44_100, tracks: [track] };
+	const first = await repository.create(project.id, 'capture', project);
+	const lane = await repository.addLane(first, 'lane', { ...destination, transportRate: 0.5 });
+	const saved = await repository.append(lane, 'lane', segment);
+	await repository.append(saved, 'lane', { ...segment, sourceId: 'second', frameStart: segment.frameCount });
+	const journal = await repository.load(project.id);
+	assert.ok(journal);
+	const [start, end] = ordinaryRecordingRecoveryPunches(project, journal);
+	assert.ok(start && end);
+	assert.equal(start.source.sampleRate, 48_000);
+	assert.equal(start.punch.sourceStartFrame, 2);
+	assert.equal(start.punch.sourceDurationFrames, 479_998);
+	assert.equal(start.punch.tapeSpeedRatio, 2);
+	assert.equal(start.punch.startFrame, 20);
+	assert.equal(start.punch.endFrame, 220_519);
+	assert.equal(end.punch.startFrame, start.punch.endFrame);
+	assert.equal(end.punch.endFrame, 441_019);
+	assert.equal(end.punch.sourceDurationFrames, 480_000);
 });

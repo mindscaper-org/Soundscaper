@@ -52,3 +52,48 @@ test('an LP recording keeps its moving cursor visible in minutes of blank timeli
 	await expect(page.getByRole('dialog', { name: 'Project already exists', exact: true })).toBeHidden();
 	expect(errors).toEqual([]);
 });
+
+test('Record at speed saves the original audio with a tape-style clip rate', async ({ page }) => {
+	test.setTimeout(90_000);
+	await installOscillatorMicrophone(page);
+	const errors = collectClientErrors(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+
+	const recordOptions = editor.getByRole('button', { name: 'Record options', exact: true });
+	await recordOptions.click();
+	const recordAtSpeed = page.getByRole('button', { name: 'Record at speed', exact: true });
+	await expect(recordAtSpeed).toBeDisabled();
+	await page.keyboard.press('Escape');
+	await editor.getByRole('button', { name: 'Play options', exact: true }).click();
+	await page.getByRole('slider', { name: 'Playback speed', exact: true }).fill('0.5');
+	await page.keyboard.press('Escape');
+
+	await recordOptions.click();
+	await recordAtSpeed.click();
+	const stop = editor.getByRole('button', { name: 'Stop', exact: true });
+	const pause = editor.getByRole('button', { name: 'Pause recording', exact: true });
+	const resume = editor.getByRole('button', { name: 'Resume recording', exact: true });
+	const playheadFrame = async () => Number(await editor.getByRole('slider', { name: 'Playhead', exact: true }).getAttribute('aria-valuenow'));
+	await expect(pause).toBeVisible();
+	try {
+		await expect.poll(playheadFrame).toBeGreaterThan(24_000);
+		await pause.click();
+		await resume.click();
+		await expect(pause).toBeVisible();
+		await expect.poll(playheadFrame).toBeGreaterThan(40_000);
+	} finally {
+		await stop.click();
+	}
+	await expect(editor).toHaveAttribute('data-clip-count', '1', { timeout: 20_000 });
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved', { timeout: 20_000 });
+	const saved = await persistedProject(page, await editor.getAttribute('data-project-id'));
+	expect(saved.clips).toHaveLength(1);
+	const [clip] = saved.clips;
+	const source = saved.sources.find(({ id }) => id === clip.sourceId);
+	expect(source.sampleRate).toBe(48_000);
+	expect(clip.linkPitchAndTempo).toBe(true);
+	expect(clip.speedRatio).toBe(2);
+	expect(clip.durationFrames).toBeGreaterThan(24_000);
+	expect(Math.abs(clip.sourceDurationFrames - 2 * clip.durationFrames)).toBeLessThanOrEqual(1);
+	expect(errors).toEqual([]);
+});
