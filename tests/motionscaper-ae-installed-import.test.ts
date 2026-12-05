@@ -4,6 +4,8 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { motionAeTextFixture } from './helpers/motionscaper-ae-text-fixture.ts';
+import { withMotionAeHostGlobals } from './helpers/motionscaper-ae-host-globals.ts';
+import { runMotionAeInstalledImport } from '../src/common/editor/motion-ae-installed-import.ts';
 import { createHash } from 'node:crypto';
 async function script(): Promise<string> {
 	const root = new URL('../src/motionscaper/ae-bridge/', import.meta.url), entry = await readFile(new URL('Motionscaper-Import.jsx.txt', root), 'utf8'), parts: string[] = [];
@@ -89,6 +91,25 @@ test('generated AE importer creates separate compositions, parent links and spat
 	assert.deepEqual([...comp.authored[0]!.position.keys].map(([time, values]) => [time, Array.from(values)]), [[0, [2, 3]], [1, [10, 11]]]);
 	assert.equal(fixture.calls.filter((call) => call === 'ease').length, 2); assert.equal(fixture.calls.filter((call) => call === 'tangents').length, 2);
 	assert.equal(fixture.files.get('/package/media/asset.png'), 'abc'); assert.equal(fixture.calls.at(-1), 'end');
+});
+
+test('the AE import source creates the authored keys and refuses a changed original before mutation', () => {
+	const fixture = host(manifest(true));
+	withMotionAeHostGlobals(fixture.sandbox, runMotionAeInstalledImport);
+	assert.match(fixture.alerts[0]!, /Exchange imported/u);
+	const comp = fixture.items.find(item => item instanceof fixture.Composition);
+	assert.ok(comp instanceof fixture.Composition);
+	const [child, parent] = comp.authored;
+	assert.equal(child!.parent, parent);
+	assert.deepEqual([...child!.position.keys], [[0, [2, 3]], [1, [10, 11]]]);
+	assert.equal(fixture.files.get('/package/media/asset.png'), 'abc');
+	assert.ok(fixture.items.includes(fixture.existing));
+
+	const changed = host(manifest(true, true));
+	withMotionAeHostGlobals(changed.sandbox, runMotionAeInstalledImport);
+	assert.match(changed.alerts[0]!, /SHA-256 changed/u);
+	assert.deepEqual(changed.items, [changed.existing]);
+	assert.deepEqual(changed.calls, []);
 });
 test('generated AE importer binds matte IDs with AE23 API and restores source visibility without reordering layers', async () => {
 	const input = JSON.parse(manifest()) as { compositions: { layers: { id: string; enabled: boolean; matte: null | { layerId: string; type: string } }[] }[] };

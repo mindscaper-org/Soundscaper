@@ -6,7 +6,9 @@ import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
 import { motionAeGaussianProfileFixture } from './helpers/motionscaper-ae-gaussian-fixture.ts';
 import { motionAeGaussianHostFixture } from './helpers/motionscaper-ae-gaussian-host-fixture.ts';
+import { withMotionAeHostGlobals } from './helpers/motionscaper-ae-host-globals.ts';
 import { parseMotionAeExchange } from '../src/common/editor/motion-ae-exchange.ts';
+import { runMotionAeInstalledExport } from '../src/common/editor/motion-ae-installed-export.ts';
 
 async function script(sampled = false, rendered = false, gaussian = false): Promise<string> {
 	const root = new URL('../src/motionscaper/ae-bridge/', import.meta.url);
@@ -102,6 +104,25 @@ test('readable AE exporter captures mask mode, inversion, feather and motion-blu
 test('readable AE exporter removes only its newly created package after a manifest write failure', async () => {
 	const fixture = host(true); vm.runInNewContext(await script(), fixture.sandbox, { timeout: 5000 });
 	assert.match(fixture.alerts[0]!, /did not complete/u); assert.equal(fixture.files.size, 2); assert.deepEqual([...fixture.folders], ['/destination']);
+});
+
+test('the AE export source publishes authored content and rolls back only its own failed package', () => {
+	const fixture = host(false, false, true, true);
+	withMotionAeHostGlobals(fixture.sandbox, runMotionAeInstalledExport);
+	assert.match(fixture.alerts[0]!, /Exchange written/u);
+	const manifest = [...fixture.files].find(([path]) => path.endsWith('/motionae.json'));
+	assert.ok(manifest);
+	const exchange = parseMotionAeExchange(manifest[1]);
+	assert.equal(exchange.compositions[0]!.layers[0]!.name, 'Clip layer');
+	assert.deepEqual(fixture.preExpression, [true]);
+	assert.equal(fixture.files.get('/source/Original.aep'), 'original-project-bytes');
+	assert.equal(fixture.files.get('/source/Clip.mp4'), 'original-media-bytes');
+
+	const failed = host(true);
+	withMotionAeHostGlobals(failed.sandbox, runMotionAeInstalledExport);
+	assert.match(failed.alerts[0]!, /did not complete/u);
+	assert.deepEqual([...failed.files], [['/source/Original.aep', 'original-project-bytes'], ['/source/Clip.mp4', 'original-media-bytes']]);
+	assert.deepEqual([...failed.folders], ['/destination']);
 });
 test('sampled JSX requires explicit confirmation and retains original expression data beside evaluated frame values', async () => {
 	const cancelled = host(false, true, false); vm.runInNewContext(await script(true), cancelled.sandbox, { timeout: 5000 });
