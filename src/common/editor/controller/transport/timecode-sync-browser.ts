@@ -133,12 +133,12 @@ export function createBrowserTimecodeSyncIo(resources?: TimecodeBrowserResources
 						context.destination.channelCount = settings.outputChannel + 1;
 						context.destination.channelInterpretation = 'discrete';
 					}
-					await r.loadWorklet(context);
+					const [, { loadLtcModule }] = await Promise.all([r.loadWorklet(context), import('../../ltc/runtime.ts')]);
 					assertCurrent();
 					node = r.createNode(context, { numberOfInputs: settings.receive === 'ltc' ? 1 : 0, numberOfOutputs: 1,
 						outputChannelCount: [settings.sendLtc ? settings.outputChannel + 1 : 1], channelCount: Math.max(1, settings.inputChannel + 1),
 						channelCountMode: 'explicit', channelInterpretation: 'discrete',
-						processorOptions: { rate: settings.rate, receive: settings.receive === 'ltc', inputChannel: settings.inputChannel, outputChannel: settings.outputChannel } });
+						processorOptions: { rate: settings.rate, receive: settings.receive === 'ltc', inputChannel: settings.inputChannel, outputChannel: settings.outputChannel, ltcModule: loadLtcModule() } });
 					node.onprocessorerror = () => { if (!closed) fail(new Error('The LTC audio processor stopped.')); };
 					node.port.onmessage = (event: MessageEvent<{ frame: number; direction: -1 | 1; time: number }>) => {
 						if (closed || !context) return;

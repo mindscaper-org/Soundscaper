@@ -96,7 +96,7 @@ export interface TrackTransformServiceDependencies {
 		inputSampleRate: number,
 		outputSampleRate: number,
 		outputFrames: number,
-	): Float32Array[];
+	): Float32Array[] | Promise<Float32Array[]>;
 	renderDryTrackRange(
 		trackId: string,
 		startFrame: number,
@@ -160,7 +160,8 @@ export function createTrackTransformService(
 					const outputFrames = Math.max(1, scaleSampleFrame(
 						source.frameCount, source.sampleRate, sampleRate, 'point',
 					));
-					const channels = dependencies.resampleChannels(input, source.sampleRate, sampleRate, outputFrames);
+					const channels = await dependencies.resampleChannels(input, source.sampleRate, sampleRate, outputFrames);
+					assertOwned(ownership);
 					const name = `${source.name || track.name} (${sampleRate} Hz)`;
 					const record = await dependencies.derivedSources.persistDerivedSource({
 						...source,

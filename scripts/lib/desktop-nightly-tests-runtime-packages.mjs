@@ -20,11 +20,13 @@ export const NIGHTLY_TEST_RUNTIME_PACKAGE_ROOTS = Object.freeze([
 	'js-synthesizer',
 	'libadlmidi-js',
 	'mediabunny',
+	'midi-file',
 	'react',
 	'react-dom',
 	'saxes',
 	'sql.js',
 	'typescript',
+	'v8-to-istanbul',
 	'vite',
 ]);
 

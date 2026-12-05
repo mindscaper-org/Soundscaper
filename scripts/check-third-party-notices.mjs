@@ -44,6 +44,7 @@ const trackedVersions = [
 	'hono',
 	'jsdom',
 	'mediabunny',
+	'midi-file',
 	'js-synthesizer',
 	'libadlmidi-js',
 	'node-web-audio-api',

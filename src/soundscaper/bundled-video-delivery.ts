@@ -4,7 +4,6 @@ import { isDesktopMainAudioCodecRuntime } from '../common/editor/desktop-main-au
 import type { DesktopAudioCodecRuntime } from '../common/editor/desktop-audio-codec-runtime.ts';
 import type { DesktopAudioStreamFileResult } from '../common/editor/desktop-audio-stream-encoder.ts';
 import type { ProductVideoExportStrategyEncodeRequest } from '../common/editor/controller/export/product-video-export-strategy.ts';
-import { createStreamingWindowedSincResampler } from '../common/editor/resample.js';
 import { inspectWavBlobPcm, streamWavBlobPcm } from '../common/editor/wav-import.js';
 import type { WavPcmDescriptor } from '../common/editor/wav-pcm-chunk-reader.ts';
 import { VIDEO_KEYFRAME_VIDEO_MAXIMUM_OUTPUT_BYTES } from '../common/editor/video-keyframe-video-output.ts';
@@ -46,17 +45,20 @@ export async function encodeBundledVideoDelivery(
 	let audio: DesktopAudioStreamFileResult | null = null;
 	try {
 		audio = await prepared.encode(async (write) => {
-			const resampler = createStreamingWindowedSincResampler(descriptor.sampleRate, rate, channelCount);
-			await streamWavBlobPcm(audioMix, {
-				descriptor, signal, chunkFrames: 8_192,
-				async onChunk(channels: readonly Float32Array[]) {
-					assertCurrent();
-					const converted = resampler.push(channels);
-					if (converted[0]?.length) await write(converted);
-				},
-			});
-			const tail = resampler.finish(frameCount);
-			if (tail[0]?.length) await write(tail);
+			const { createSampleRateConverter, SAMPLE_RATE_CONVERTER_BLOCK_FRAMES } = await import('../common/editor/sample-rate/converter.ts');
+			const resampler = createSampleRateConverter(descriptor.sampleRate, rate, channelCount);
+			try {
+				await streamWavBlobPcm(audioMix, {
+					descriptor, signal, chunkFrames: SAMPLE_RATE_CONVERTER_BLOCK_FRAMES,
+					async onChunk(channels: readonly Float32Array[]) {
+						assertCurrent();
+						const converted = resampler.push(channels);
+						if (converted[0]?.length) await write(converted);
+					},
+				});
+				const tail = resampler.finish(frameCount);
+				if (tail[0]?.length) await write(tail);
+			} finally { resampler.close(); }
 		});
 		assertCurrent();
 		const bytes = await muxSoundscaperVideoAudio({

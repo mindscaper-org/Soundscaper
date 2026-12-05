@@ -1,3 +1,5 @@
+import { createEbuWeighting, EBU_WEIGHTING_BLOCK_FRAMES } from './ebu-r128/k-weighting.ts';
+
 export const EBU_R128_FLOOR_DB = -120;
 export const EBU_R128_MAXIMUM_CHANNELS = 8;
 
@@ -72,17 +74,17 @@ export function calculateEbuLoudnessRange(shortTermEnergies) {
  * chunks and emits exact 10 Hz snapshots without depending on chunk boundaries.
  */
 export function createEbuR128Meter(options = {}) {
-	return createMeter(options, false);
+	return createMeter(options);
 }
 
-/** One-shot measurements own stable channel weights and need no unused filter history. */
+/** One-shot measurements retain stable channel weights for the full programme. */
 export function createFixedWeightEbuR128Meter(options = {}) {
 	return createMeter({ ...options, channelWeights: Object.freeze([
 		...(options.channelWeights || ebuChannelWeights(Number(options.channelCount ?? 2))),
-	]) }, true);
+	]) });
 }
 
-function createMeter(options, fixedWeights) {
+function createMeter(options) {
 	const sampleRate = Number(options.sampleRate);
 	const channelCount = Number(options.channelCount ?? 2);
 	if (!Number.isInteger(sampleRate) || sampleRate < 8_000) {
@@ -100,7 +102,7 @@ function createMeter(options, fixedWeights) {
 	const shortTermFrames = Math.max(momentaryFrames, Math.round(sampleRate * SHORT_TERM_SECONDS));
 	const updateFrames = Math.max(1, Math.round(sampleRate * UPDATE_SECONDS));
 	const lraUpdateFrames = Math.max(1, Math.round(sampleRate * LRA_UPDATE_SECONDS));
-	const filters = Array.from({ length: channelCount }, () => createKWeightingFilter(sampleRate));
+	const applyWeighting = createEbuWeighting(sampleRate, channelCount, options.weightingModule);
 	const liveWindow = createEnergyWindow(shortTermFrames, momentaryFrames);
 	const programmeWindow = createEnergyWindow(shortTermFrames, momentaryFrames);
 	const integratedWindow = createEnergyWindow(momentaryFrames, momentaryFrames);
@@ -137,40 +139,41 @@ function createMeter(options, fixedWeights) {
 				if (!Number.isFinite(sample)) throw new RangeError('PCM samples must be finite.');
 			}
 		}
-		for (let frame = 0; frame < frames; frame += 1) {
-			let weightedEnergy = 0;
-			let framePeak = 0;
-			let frameSquares = 0;
-			for (let channel = 0; channel < channelCount; channel += 1) {
-				const sourceSample = Number(channels[channel][frame]);
-				const sample = applyInputGain ? sourceSample * inputGain : sourceSample;
-				if (!Number.isFinite(sample)) throw new RangeError('PCM samples must be finite.');
-				framePeak = Math.max(framePeak, Math.abs(sample));
-				frameSquares += sample * sample;
-				if (!fixedWeights || weights[channel] !== 0) {
-					const weighted = filters[channel].process(sample);
-					weightedEnergy += weighted * weighted * weights[channel];
+		for (let offset = 0; offset < frames;) {
+			const count = Math.min(EBU_WEIGHTING_BLOCK_FRAMES, frames - offset, nextLiveUpdate - liveFrames);
+			const energy = applyWeighting(channels, offset, count, inputGain, weights);
+			for (let frame = offset; frame < offset + count; frame += 1) {
+				const weightedEnergy = energy[frame - offset];
+				let framePeak = 0;
+				let frameSquares = 0;
+				for (let channel = 0; channel < channelCount; channel += 1) {
+					const sourceSample = Number(channels[channel][frame]);
+					const sample = applyInputGain ? sourceSample * inputGain : sourceSample;
+					if (!Number.isFinite(sample)) throw new RangeError('PCM samples must be finite.');
+					framePeak = Math.max(framePeak, Math.abs(sample));
+					frameSquares += sample * sample;
+					const truePeak = pushTruePeak(liveTruePeak[channel], sample);
+					if (running) maximumTruePeak = Math.max(maximumTruePeak, truePeak);
 				}
-				const truePeak = pushTruePeak(liveTruePeak[channel], sample);
-				if (running) maximumTruePeak = Math.max(maximumTruePeak, truePeak);
+				livePeak = Math.max(livePeak, framePeak);
+				liveSquares += frameSquares;
+				liveSquareSamples += channelCount;
+				liveWindow.push(weightedEnergy);
+				liveFrames += 1;
+				if (running) pushProgrammeEnergy(weightedEnergy);
+				if (liveFrames >= nextLiveUpdate) {
+					nextLiveUpdate += updateFrames;
+					lastLivePeak = livePeak;
+					lastLiveRms = liveSquareSamples ? Math.sqrt(liveSquares / liveSquareSamples) : 0;
+					lastLiveTruePeak = maximumChannelPeak(livePeak, liveTruePeak);
+					if (typeof onSnapshot === 'function') onSnapshot(snapshot());
+					livePeak = 0;
+					liveSquares = 0;
+					liveSquareSamples = 0;
+					for (const state of liveTruePeak) state.peak = 0;
+				}
 			}
-			livePeak = Math.max(livePeak, framePeak);
-			liveSquares += frameSquares;
-			liveSquareSamples += channelCount;
-			liveWindow.push(weightedEnergy);
-			liveFrames += 1;
-			if (running) pushProgrammeEnergy(weightedEnergy);
-			if (liveFrames >= nextLiveUpdate) {
-				nextLiveUpdate += updateFrames;
-				lastLivePeak = livePeak;
-				lastLiveRms = liveSquareSamples ? Math.sqrt(liveSquares / liveSquareSamples) : 0;
-				lastLiveTruePeak = maximumChannelPeak(livePeak, liveTruePeak);
-				if (typeof onSnapshot === 'function') onSnapshot(snapshot());
-				livePeak = 0;
-				liveSquares = 0;
-				liveSquareSamples = 0;
-				for (const state of liveTruePeak) state.peak = 0;
-			}
+			offset += count;
 		}
 		return api;
 	}
@@ -402,61 +405,6 @@ function createEnergyWindow(capacity, momentaryFrames) {
 			momentarySum = 0;
 		},
 	});
-}
-
-function createKWeightingFilter(sampleRate) {
-	const shelf = createBiquadState(createShelfCoefficients(sampleRate));
-	const highpass = createBiquadState(createHighpassCoefficients(sampleRate));
-	return Object.freeze({
-		process(sample) {
-			return processBiquad(highpass, processBiquad(shelf, sample));
-		},
-	});
-}
-
-function createShelfCoefficients(sampleRate) {
-	const frequency = 1_681.974450955533;
-	const gain = 3.999843853973347;
-	const q = 0.7071752369554196;
-	const vh = 10 ** (gain / 20);
-	const vb = vh ** 0.4996667741545416;
-	const k = Math.tan(Math.PI * frequency / sampleRate);
-	const a0 = 1 + k / q + k * k;
-	return {
-		b0: (vh + vb * k / q + k * k) / a0,
-		b1: 2 * (k * k - vh) / a0,
-		b2: (vh - vb * k / q + k * k) / a0,
-		a1: 2 * (k * k - 1) / a0,
-		a2: (1 - k / q + k * k) / a0,
-	};
-}
-
-function createHighpassCoefficients(sampleRate) {
-	const frequency = 38.13547087602444;
-	const q = 0.5003270373238773;
-	const k = Math.tan(Math.PI * frequency / sampleRate);
-	const a0 = 1 + k / q + k * k;
-	return {
-		b0: 1 / a0,
-		b1: -2 / a0,
-		b2: 1 / a0,
-		a1: 2 * (k * k - 1) / a0,
-		a2: (1 - k / q + k * k) / a0,
-	};
-}
-
-function createBiquadState(coefficients) {
-	return { ...coefficients, x1: 0, x2: 0, y1: 0, y2: 0 };
-}
-
-function processBiquad(state, x0) {
-	const y0 = state.b0 * x0 + state.b1 * state.x1 + state.b2 * state.x2
-		- state.a1 * state.y1 - state.a2 * state.y2;
-	state.x2 = state.x1;
-	state.x1 = x0;
-	state.y2 = state.y1;
-	state.y1 = y0;
-	return y0;
 }
 
 function createTruePeakState() {

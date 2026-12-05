@@ -1,4 +1,5 @@
 patches/**/*.patch text eol=lf
+/patches/npm/midi-file+1.2.4.patch whitespace=-blank-at-eol
 /.gitattributes text eol=lf
 /LICENSE text eol=lf
 /LICENSES/GPL-3.0.txt text eol=lf
@@ -74,6 +75,16 @@ patches/**/*.patch text eol=lf
 /src/common/editor/wmv/wmv-payload-evidence.ts text eol=lf
 /scripts/build-wmv-wasm.mjs text eol=lf
 /scripts/lib/wmv-source.mjs text eol=lf
+
+# Source and notices authenticated by the standalone media-library audits.
+/src/common/editor/ebu-r128/native/** text eol=lf
+/src/common/editor/ltc/native/** text eol=lf
+/src/common/editor/ogg/native/** text eol=lf
+/src/common/editor/sample-rate/native/** text eol=lf
+/LICENSES/libebur128/** -text
+/LICENSES/libltc/** -text
+/LICENSES/libltc/COPYING whitespace=-blank-at-eol
+/LICENSES/libsamplerate/** -text
 
 # Model evidence and upstream notices retain their exact recorded bytes,
 # including upstream CRLF endings and intentional Markdown trailing spaces.
