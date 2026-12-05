@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { ProjectReimportRequiredError } from '../src/common/editor/project-schema-identity.ts';
@@ -8,6 +9,10 @@ import { editorProjectRuntimeProfileDefinition } from
 	'../src/common/editor/project-runtime-profile.ts';
 import { editorProjectRuntimeProfilePrerequisiteDefinition } from
 	'../src/common/editor/project-runtime-profile-prerequisite.ts';
+import {
+	SOUNDSCAPER_BASELINE_ENTRY_MODULES,
+	SOUNDSCAPER_BASELINE_VERSIONED_BOUNDARIES,
+} from '../src/soundscaper/baseline-versioned-boundaries.ts';
 import {
 	applySoundscaperProjectCommand,
 } from '../src/soundscaper/editor-project-commands.ts';
@@ -95,4 +100,15 @@ test('direct baseline commands preserve every product-owned field without predec
 	);
 	assert.equal(prerequisite.projectSchemaVersion, 1);
 	assert.equal(prerequisite.attachedScapeFormatVersion, 1);
+});
+
+test('Soundscaper selected entry modules use registered versioned boundaries', async () => {
+	const registered = new Set<string>(SOUNDSCAPER_BASELINE_VERSIONED_BOUNDARIES.map(({ module }) => module));
+	assert.ok(SOUNDSCAPER_BASELINE_VERSIONED_BOUNDARIES.every(({ reason }) => reason.length >= 16));
+	for (const file of SOUNDSCAPER_BASELINE_ENTRY_MODULES) {
+		const source = await readFile(new URL(`../src/soundscaper/${file}`, import.meta.url), 'utf8');
+		for (const [, module] of source.matchAll(/(?:from\s+|import\()['"](\.\/[^'"]*-v\d+[^'"]*)['"]/gu)) {
+			assert.ok(module && registered.has(module), `${file} imports unregistered ${module}`);
+		}
+	}
 });
