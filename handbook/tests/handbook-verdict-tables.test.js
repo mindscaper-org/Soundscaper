@@ -280,6 +280,13 @@ test('every comparison table on the committed page still qualifies', async () =>
 	for (const rows of tables) {
 		const tree = transform(table(rows));
 		assert.deepEqual(classesOf(tree), ['verdict-table'], `uncoloured table starting with row: ${rows[0]?.join(' | ')}`);
+		for (const [capability, ...products] of rows) {
+			for (const product of products) {
+				const label = product.split(' :: ', 1)[0].replace(/^[+~/?](?: —)?/u, '');
+				const words = label.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word));
+				assert.ok(words.length <= 4, `${capability}: move the details of “${label.trim()}” to a tooltip`);
+			}
+		}
 	}
 });
 
