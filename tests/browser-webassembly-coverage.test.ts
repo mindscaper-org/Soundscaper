@@ -13,22 +13,22 @@ import { ordinaryBrowserProductSitePlan } from '../scripts/lib/browser-product-s
 
 const REVISION = 'a'.repeat(40);
 const WASM = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
-type BrowserProductSite = Readonly<{ origin: string; outputDirectory: string; productId: 'framescaper' | 'soundscaper' | 'lightscaper' }>;
+type BrowserProductSite = NonNullable<Parameters<typeof createBrowserWebAssemblyAuthenticator>[0]['sites']>[number];
 
-test('the enabled collector admits the actual ordinary three-product browser plan', async () => {
+test('the enabled collector admits the actual ordinary four-product browser plan', async () => {
 	const sites = ordinarySites();
-	assert.deepEqual(sites.map(site => site.productId), ['soundscaper', 'framescaper', 'lightscaper']);
+	assert.deepEqual(sites.map(site => site.productId), ['soundscaper', 'framescaper', 'lightscaper', 'motionscaper']);
 	const collector = createBrowserCoverageCollector({
 		browserName: 'chromium', environment: { SCAPE_BROWSER_COVERAGE: '1' }, sites,
 	});
-	assert.ok(collector, 'The ordinary Chromium collector remains enabled for all three sites.');
+	assert.ok(collector, 'The ordinary Chromium collector remains enabled for every product site.');
 	await collector.settle();
-	assert.equal(await collector.collect('three-product admission', new Set<string>()), null);
+	assert.equal(await collector.collect('four-product admission', new Set<string>()), null);
 });
 
-test('exact inventoried built WebAssembly is admitted for all three browser products', async (context) => {
+test('exact inventoried built WebAssembly is admitted for all four browser products', async (context) => {
 	const workspace = temporaryWorkspace(context);
-	for (const [productId, port] of [['soundscaper', 4332], ['framescaper', 4333], ['lightscaper', 4334]] as const) {
+	for (const [productId, port] of [['soundscaper', 4332], ['framescaper', 4333], ['lightscaper', 4334], ['motionscaper', 4335]] as const) {
 		const origin = `http://127.0.0.1:${String(port)}`;
 		const outputDirectory = join(workspace, productId);
 		writeSite({ origin, outputDirectory, productId });
@@ -40,7 +40,7 @@ test('exact inventoried built WebAssembly is admitted for all three browser prod
 	}
 });
 
-test('the three-product authenticator preserves duplicate product and origin refusal', (context) => {
+test('the four-product authenticator preserves duplicate product and origin refusal', (context) => {
 	const workspace = temporaryWorkspace(context);
 	const sites = ordinarySites();
 	const light = sites.find(site => site.productId === 'lightscaper');
@@ -164,9 +164,9 @@ function authenticator(repositoryRoot: string, sites: BrowserProductSite[]) {
 }
 
 function ordinarySites() {
-	return ordinaryBrowserProductSitePlan().sites.map((site): BrowserProductSite => {
+	return ordinaryBrowserProductSitePlan({}).sites.map((site): BrowserProductSite => {
 		const productId = site.productId;
-		assert.ok(productId === 'soundscaper' || productId === 'framescaper' || productId === 'lightscaper');
+		assert.ok(productId === 'soundscaper' || productId === 'framescaper' || productId === 'lightscaper' || productId === 'motionscaper');
 		return { ...site, productId };
 	});
 }
@@ -180,7 +180,7 @@ function writeSite({
 	mutation?: 'file' | 'origin' | 'product' | 'revision' | 'record' | 'record-shape' | 'bytes' | null,
 	origin: string,
 	outputDirectory: string,
-	productId: 'framescaper' | 'soundscaper' | 'lightscaper',
+	productId: BrowserProductSite['productId'],
 }) {
 	const artifactPath = 'assets/pffft-BbtAeRsi.wasm';
 	mkdirSync(join(outputDirectory, 'assets'), { recursive: true });

@@ -12,7 +12,7 @@ import { resolveWebRoute } from '../src/common/site/route.js';
 import { resolveOfflineApplicationShellTarget } from '../src/common/offline/application-shell.ts';
 
 test('Motionscaper owns independent project commands without inheriting media authoring capabilities', () => {
-	assert.deepEqual(PRODUCT_IDS, ['soundscaper', 'framescaper', 'motionscaper']);
+	assert.deepEqual(PRODUCT_IDS, ['soundscaper', 'framescaper', 'lightscaper', 'motionscaper']);
 	assert.equal(productIdentity('motionscaper').name, 'Motionscaper');
 	const profile = productProfile('motionscaper');
 	assert.equal(profile.desktop.appId, 'org.motionscaper.desktop');
@@ -27,8 +27,8 @@ test('Motionscaper owns independent project commands without inheriting media au
 });
 
 test('Motionscaper keeps explicit peer choices and owns its origin root and offline worker', () => {
-	assert.deepEqual(otherProductIds('motionscaper'), ['soundscaper', 'framescaper']);
-	assert.deepEqual(otherProductIds('soundscaper'), ['framescaper', 'motionscaper']);
+	assert.deepEqual(otherProductIds('motionscaper'), ['soundscaper', 'framescaper', 'lightscaper']);
+	assert.deepEqual(otherProductIds('soundscaper'), ['framescaper', 'lightscaper', 'motionscaper']);
 	assert.equal(productWebOrigin('motionscaper'), 'https://motionscaper.org');
 	assert.equal(productHref('motionscaper', 'de', { builtProductId: 'motionscaper' }), '/de/');
 	assert.equal(productHref('motionscaper', 'de', { builtProductId: 'framescaper' }), 'https://motionscaper.org/de/');
