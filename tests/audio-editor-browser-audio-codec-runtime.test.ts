@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+
+import { ALL_FORMATS, BlobSource, Input } from 'mediabunny';
 
 import {
 	BrowserCodecRuntimeDisposedError,
@@ -9,7 +12,12 @@ import {
 	createBrowserAudioCodecRuntime,
 	type BrowserDedicatedAudioCodecClient,
 } from '../src/common/editor/browser-audio-codec-runtime.ts';
+import {
+	decodeDedicatedAudioFile,
+	encodeDedicatedAudioPcm,
+} from '../src/common/editor/browser-dedicated-audio-codec.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
+import { deferred } from './helpers/async-test-control.ts';
 
 test('browser audio runtime deinterleaves dedicated decode bytes and rejects inconsistent geometry', async () => {
 	const requests: unknown[] = [];
@@ -48,6 +56,111 @@ test('browser audio runtime deinterleaves dedicated decode bytes and rejects inc
 		await assert.rejects(runtime.decode(compressed), /inconsistent PCM geometry/u);
 	} finally {
 		runtime.dispose();
+	}
+});
+
+test('the browser FLAC runtime publishes mapped audio and metadata through the bounded output sink', async () => {
+	const payload = await readFile(new URL('../src/common/editor/flac/flac.wasm', import.meta.url));
+	const dependencies = { loadPayload: async () => payload };
+	const runtime = createBrowserAudioCodecRuntime({
+		codecClient: {
+			encode: (request) => encodeDedicatedAudioPcm(request, dependencies),
+			decode: (request) => decodeDedicatedAudioFile(request, dependencies),
+			dispose() {},
+		},
+		webCodecsAac: false,
+	});
+	const left = Float32Array.from({ length: 192 }, (_, index) => (index % 8 - 4) / 8);
+	const right = Float32Array.from({ length: 192 }, (_, index) => (index % 6 - 3) / 8);
+	const file = new Blob([Uint8Array.from(encodeWav([left, right], {
+		sampleRate: 48_000, bitDepth: 32, float: true,
+	}))], { type: 'audio/wav' });
+	const chunks: Uint8Array<ArrayBuffer>[] = [];
+	const events: string[] = [];
+	let declaredBytes: number | undefined;
+	const metadata = { title: 'Stereo routing — Café', artist: 'Élodie' };
+	try {
+		const delivery = await runtime.encodeFileToSink(file, 'flac', {
+			async open(byteLength) { declaredBytes = byteLength; events.push('open'); },
+			async write(bytes) {
+				assert.equal(events.at(-1), 'open');
+				assert.ok(bytes.byteLength > 0 && bytes.byteLength <= 67);
+				chunks.push(Uint8Array.from(bytes));
+			},
+			async close() { events.push('close'); return new Blob(chunks, { type: 'audio/flac' }); },
+			async abort() { events.push('abort'); },
+		}, {
+			inputChannelCount: 2,
+			sampleFormat: 'int24',
+			channelMapping: [
+				{ inputs: [{ channel: 1, gain: 0.5 }] },
+				{ inputs: [{ channel: 0, gain: 1 }] },
+			],
+			metadata,
+			maximumOutputChunkBytes: 67,
+		});
+		assert.deepEqual(events, ['open', 'close']);
+		assert.equal(delivery.extension, '.flac');
+		assert.equal(delivery.mimeType, 'audio/flac');
+		assert.equal(delivery.output.size, declaredBytes);
+		assert.equal(delivery.byteLength, declaredBytes);
+		assert.equal(delivery.chunkCount, chunks.length);
+		assert.ok(delivery.chunkCount > 1);
+
+		const decoded = await runtime.decode(await delivery.output.arrayBuffer());
+		assert.equal(decoded.sampleRate, 48_000);
+		assert.equal(decoded.frameCount, left.length);
+		assert.deepEqual(decoded.channels, [right.map((sample) => sample * 0.5), left]);
+
+		const independentReader = new Input({ source: new BlobSource(delivery.output), formats: ALL_FORMATS });
+		try {
+			const { title, artist } = await independentReader.getMetadataTags();
+			assert.deepEqual({ title, artist }, metadata);
+		} finally { independentReader.dispose(); }
+	} finally { runtime.dispose(); }
+});
+
+test('disposing during a browser encode withholds the destination from a late codec result', { timeout: 5000 }, async () => {
+	const codecStarted = deferred<AbortSignal>();
+	const codecResult = deferred<Uint8Array<ArrayBuffer>>();
+	const events: string[] = [];
+	const runtime = createBrowserAudioCodecRuntime({
+		codecClient: {
+			async encode(_request, options) {
+				assert.ok(options?.signal);
+				codecStarted.resolve(options.signal);
+				return codecResult.promise;
+			},
+			async decode() { throw new Error('decode was not expected'); },
+			dispose() { events.push('dispose'); },
+		},
+		webCodecsAac: false,
+	});
+	const file = new Blob([Uint8Array.from(encodeWav([Float32Array.of(0, 0.5, -0.5)], {
+		sampleRate: 48_000, bitDepth: 32, float: true,
+	}))]);
+	const publishing = runtime.encodeFileToSink(file, 'flac', {
+		async open() { events.push('open'); },
+		async write() { events.push('write'); },
+		async close() { events.push('close'); },
+		async abort() { events.push('abort'); },
+	}, { sampleFormat: 'int24' });
+	try {
+		const signal = await Promise.race([
+			codecStarted.promise,
+			publishing.then(() => { throw new Error('The destination settled before the codec started.'); }),
+		]);
+		assert.equal(signal.aborted, false);
+		runtime.dispose();
+		assert.ok(signal.reason instanceof BrowserCodecRuntimeDisposedError);
+		codecResult.resolve(Uint8Array.of(0x66, 0x4c, 0x61, 0x43));
+		await assert.rejects(publishing, BrowserCodecRuntimeDisposedError);
+		assert.deepEqual(events, ['dispose']);
+		await assert.rejects(runtime.encodeFile(file, 'flac'), BrowserCodecRuntimeDisposedError);
+	} finally {
+		codecResult.resolve(new Uint8Array());
+		runtime.dispose();
+		await publishing.catch(() => undefined);
 	}
 });
 
