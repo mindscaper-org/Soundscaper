@@ -399,7 +399,7 @@ Hover for the direction, codec limits, and any extra software required.
 | ADM BWF | + | ~ — Export :: ADM Authoring writes a Dolby Atmos BWF master. |
 | FLAC | + | + |
 | WavPack | + | / |
-| Monkey’s Audio (APE) | ~ — Import :: Requires a compatible native or external decoder. | / |
+| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | / |
 | MP2 | + | ~ — Import |
 | MP3 | + | + |
 | Opus | + | + — :: SpectraLayers Go. The included standalone edition imports and exports Opus. |

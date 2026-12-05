@@ -55,6 +55,7 @@ Project files and label files are listed separately in [Project and label files]
 | MP2 (MPEG-2) | .mp2 | mp2 / MPEG audio | Lossy | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
 | MP3 | .mp3 | libmp3lame / MP3 | Lossy | 2 | FFmpeg runtime required (encoders: libmp3lame; muxers: mp3) | Soundscaper, Framescaper |
 | Meridian Lossless Packing | .mlp | mlp / Raw audio | Lossless | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
+| Monkey’s Audio (APE) | .ape | ape / APE | Lossless | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
 | Musepack (MPC) | .mpc | musepack / Musepack SV8 | Lossy | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
 | NIST Sphere | .sph | libsndfile / NIST Sphere | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
 | Ogg Vorbis | .ogg | libvorbis / Ogg | Lossy | 8 | FFmpeg runtime required (encoders: libvorbis; muxers: ogg) | Soundscaper, Framescaper |

@@ -60,8 +60,22 @@ and checks the SV8 stream header and packet sequence before publication. The
 corresponding-source archive stages alongside each renderer at
 `source/musepack/<WASM SHA-256>.zip`.
 
+**File > Open** and **File > Import** accept Monkey’s Audio (`.ape`) on web
+and desktop through the bundled FFmpeg demuxer and decoder. They preserve the
+source rate, mono or stereo channels, and APEv2 metadata. Desktop selections
+above 32 MiB stage through bounded reads into temporary file storage before
+decoding. The legacy worker limits imports to 1 GB and one hour of audio.
+It rejects checksum failures, including those seen with some 24-bit files
+made at maximum compression by older encoders.
+
+The **Monkey’s Audio (APE)** choice in **Export Audio** uses the Monkey’s
+Audio SDK on both platforms. It encodes mono and stereo as signed 24-bit
+PCM at Normal compression. The worker streams encoded packets and rewrites
+the descriptor and seek table before publication. Exports are bounded to
+one hour and 1 GB.
+
 The worker reads regular files of up to 1 GB in bounded ranges. Desktop
-picker capabilities use an owned copy of up to 32 MiB. Imports measure the
+picker capabilities of up to 32 MiB use an owned copy. Imports measure the
 decoded extent before project publication. Exports keep one encoder active
 and transfer each block to the existing temporary export sink. The adapters
 authenticate the WebAssembly before use. Browser and desktop packaging

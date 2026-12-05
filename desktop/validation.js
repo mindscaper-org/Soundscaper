@@ -19,7 +19,7 @@ const WBPLUS_IMPORT_PURPOSES = new Set(['project', 'media', 'audio', 'audio-vide
 // Packaged main sources do not load renderer TypeScript. The import admission
 // test checks this mirror against src/common/editor/import-file-extensions.ts.
 const LEGACY_AUDIO_IMPORT_FILE_TYPES = Object.freeze({
-	'.aa3': 'audio/x-oma', '.ac3': 'audio/ac3', '.aea': 'audio/x-aea', '.amr': 'audio/amr',
+	'.aa3': 'audio/x-oma', '.ac3': 'audio/ac3', '.aea': 'audio/x-aea', '.amr': 'audio/amr', '.ape': 'audio/ape',
 	'.aptx': 'audio/aptx', '.aptx-hd': 'audio/aptx-hd', '.aptxhd': 'audio/aptx-hd',
 	'.at3': 'audio/atrac3', '.awb': 'audio/amr-wb', '.eac3': 'audio/eac3', '.ec3': 'audio/eac3',
 	'.g722': 'audio/g722', '.g723': 'audio/g723', '.g7231': 'audio/g723', '.g723_1': 'audio/g723',
@@ -137,7 +137,7 @@ const SAVE_PURPOSES = Object.freeze({
 	audio: Object.freeze({
 		defaultExtension: 'wav',
 		filters: [
-			{ name: 'Audio and stem archives', extensions: ['7z', 'aac', 'aif', 'aiff', 'flac', 'm4a', 'mp2', 'mp3', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip', ...SNDFILE_EXPORT_EXTENSIONS] },
+			{ name: 'Audio and stem archives', extensions: ['7z', 'aac', 'aif', 'aiff', 'ape', 'flac', 'm4a', 'mp2', 'mp3', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip', ...SNDFILE_EXPORT_EXTENSIONS] },
 			{ name: 'All files', extensions: ['*'] },
 		],
 	}),
@@ -152,7 +152,7 @@ const SAVE_PURPOSES = Object.freeze({
 	media: Object.freeze({
 		defaultExtension: 'mp4',
 		filters: [
-			{ name: 'Audio and video', extensions: ['7z', 'aac', 'aif', 'aiff', 'flac', 'm4a', 'mp2', 'mp3', 'mp4', 'mpc', 'mov', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip'] },
+			{ name: 'Audio and video', extensions: ['7z', 'aac', 'aif', 'aiff', 'ape', 'flac', 'm4a', 'mp2', 'mp3', 'mp4', 'mpc', 'mov', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip'] },
 			{ name: 'All files', extensions: ['*'] },
 		],
 	}),

@@ -40,6 +40,7 @@ import { stageWmvCorrespondingSource } from './lib/wmv-corresponding-source.mjs'
 import { stageMusepackCorrespondingSource } from './lib/musepack-corresponding-source.mjs';
 import { stageLegacyAudioCorrespondingSource } from './lib/legacy-audio-corresponding-source.mjs';
 import { stageSndfileWasmCorrespondingSource } from './lib/sndfile-wasm-corresponding-source.mjs';
+import { stageApeCodecNotices } from './lib/ape-codec-source.mjs';
 import {
 	buildDesktopRendererSmokeBundle,
 } from './lib/desktop-renderer-smoke-bundle.mjs';
@@ -397,6 +398,7 @@ async function stageRendererCodecSource({ repositoryRoot, rendererRoot, productI
 	await stageLegacyAudioCorrespondingSource({ repositoryRoot, rendererRoot });
 	await stageSndfileWasmCorrespondingSource({ repositoryRoot, rendererRoot });
 	await stageMusepackCorrespondingSource({ repositoryRoot, rendererRoot });
+	await stageApeCodecNotices({ repositoryRoot, rendererRoot });
 	if (productId === 'framescaper') await stageWmvCorrespondingSource({ repositoryRoot, rendererRoot });
 }
 

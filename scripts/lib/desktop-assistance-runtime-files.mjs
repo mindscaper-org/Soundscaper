@@ -244,6 +244,7 @@ export const DESKTOP_ASSISTANCE_RUNTIME_FILES = Object.freeze([
 	'src/common/editor/musepack/musepack-profile.js',
 	'src/common/editor/legacy-audio/legacy-audio-export.js',
 	'src/common/editor/legacy-audio/legacy-audio-profile.js',
+	'src/common/editor/ape/ape-export-profile.js',
 	'src/common/editor/media-decode-settings.js',
 	'src/common/editor/amr/amr-export.js',
 	'src/common/editor/media-export-codec-rate.js',

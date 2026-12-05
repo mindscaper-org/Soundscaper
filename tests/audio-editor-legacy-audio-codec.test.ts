@@ -7,9 +7,27 @@ import { openG711WaveEncoder } from '../src/common/editor/legacy-audio/g711-wave
 import { openLegacyAudioDecoder, openLegacyAudioEncoder } from '../src/common/editor/legacy-audio/legacy-audio-codec.ts';
 import { validateLegacyAudioExportProfile, type LegacyAudioExportFormat } from '../src/common/editor/legacy-audio/legacy-audio-profile.ts';
 import { nativeMpegLayerOneFixture } from './helpers/native-mpeg-layer-one-fixture.ts';
+import { nativeApeFixture } from './helpers/native-ape-fixture.ts';
 
 const payload = readFile(new URL('../src/common/editor/legacy-audio/legacy-audio.wasm', import.meta.url));
 const load = () => payload;
+
+test('Monkey’s Audio decodes the original PCM and rejects a corrupt frame checksum', async () => {
+	const { file, channels } = nativeApeFixture();
+	const bytes = Buffer.from(await file.arrayBuffer());
+	const expected = new Float32Array(4800 * 2);
+	for (let frame = 0; frame < 4800; frame++) {
+		expected[2 * frame] = channels[0]![frame]!;
+		expected[2 * frame + 1] = channels[1]![frame]!;
+	}
+	assert.deepEqual(await decodeFixture('ape', bytes), expected);
+	const id3 = Buffer.from([73, 68, 51, 3, 0, 0, 0, 0, 0, 0]);
+	assert.deepEqual(await decodeFixture('ape', Buffer.concat([id3, bytes])), expected);
+	const firstPacket = bytes.readUInt32LE(76);
+	bytes[firstPacket] = bytes[firstPacket]! ^ 1;
+	await assert.rejects(decodeFixture('ape', bytes), /refused|invalid PCM/u);
+});
+
 const profiles = [
 	['eac3', 48000, 6, 448], ['mlp', 96000, 2, 0], ['truehd', 48000, 1, 0],
 	['dts', 48000, 6, 768], ['aptx', 48000, 2, 192], ['aptx-hd', 48000, 2, 288],

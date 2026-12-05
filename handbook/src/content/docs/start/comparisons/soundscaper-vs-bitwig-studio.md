@@ -399,7 +399,7 @@ Hover for the direction, codec limits, and any extra software required.
 | ADM BWF | + | / |
 | FLAC | + | + |
 | WavPack | + | / |
-| Monkey’s Audio (APE) | ~ — Import :: Requires a compatible native or external decoder. | / |
+| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | / |
 | MP2 | + | / |
 | MP3 | + | + |
 | Opus | + | ~ — Export :: Bitwig documents Opus output. Its import list omits Opus. |

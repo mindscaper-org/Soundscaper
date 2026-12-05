@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 export const LEGACY_AUDIO_IMPORT_FILE_TYPES = Object.freeze({
-	'.aa3': 'audio/x-oma', '.ac3': 'audio/ac3', '.aea': 'audio/x-aea', '.amr': 'audio/amr',
+	'.aa3': 'audio/x-oma', '.ac3': 'audio/ac3', '.aea': 'audio/x-aea', '.amr': 'audio/amr', '.ape': 'audio/ape',
 	'.aptx': 'audio/aptx', '.aptx-hd': 'audio/aptx-hd', '.aptxhd': 'audio/aptx-hd',
 	'.at3': 'audio/atrac3', '.awb': 'audio/amr-wb', '.eac3': 'audio/eac3', '.ec3': 'audio/eac3',
 	'.g722': 'audio/g722', '.g723': 'audio/g723', '.g7231': 'audio/g723', '.g723_1': 'audio/g723',
@@ -30,7 +30,7 @@ export const IMPORT_FILE_EXTENSIONS = Object.freeze([
 	...Object.keys(LEGACY_AUDIO_IMPORT_FILE_TYPES),
 	...REX_AUDIO_IMPORT_FILE_EXTENSIONS,
 	...SNDFILE_PCM_IMPORT_FILE_EXTENSIONS,
-	'.aac', '.aif', '.aifc', '.aiff', '.ape', '.bw64', '.bwf', '.dts', '.dtshd', '.flac',
+	'.aac', '.aif', '.aifc', '.aiff', '.bw64', '.bwf', '.dts', '.dtshd', '.flac',
 	'.m4a', '.m4v', '.mka', '.mkv', '.mov', '.mp2', '.mp3', '.mp4', '.oga', '.ogg', '.opus', '.rf64',
 	'.sbc', '.spx', '.tta', '.wav', '.wave', '.wavpack', '.wb+', '.webm', '.wma', '.wv',
 	'.cue', '.txt', '.srt', '.vtt', '.mid', '.midi', '.gro', '.edl', '.otio', '.fcpxml', '.omf', '.omfi', '.aaf', '.adl', '.adl.zip',

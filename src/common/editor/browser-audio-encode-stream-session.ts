@@ -13,6 +13,7 @@ interface StreamPayloadLoaders extends DedicatedAudioCodecDependencies {
 	readonly loadLegacyAudioPayload?: () => Promise<Uint8Array>;
 	readonly loadMusepackPayload?: () => Promise<Uint8Array>;
 	readonly loadAmrPayload?: () => Promise<Uint8Array>;
+	readonly loadApePayload?: () => Promise<Uint8Array>;
 }
 
 /** Audio formats available in the incremental export worker shared by both apps. */
@@ -22,6 +23,10 @@ export async function openBrowserAudioEncodeWorkerSession(
 	const { format, frameCount, channelCount, sampleRate, settings } = request;
 	if (format === 'musepack') return (await import('./musepack/musepack-runtime.ts')).openMusepackEncoder(request, loaders.loadMusepackPayload);
 	const bitrateKbps = settings.bitrateKbps!;
+	if (format === 'ape') {
+		const { openApeEncodeSession } = await import('./ape/ape-encode-session.ts');
+		return openApeEncodeSession(request, loaders.loadApePayload);
+	}
 	if (isAmrFormat(format)) {
 		const { openBrowserAmrEncode } = await import('./amr/amr-browser-encode.ts');
 		return openBrowserAmrEncode(format, sampleRate, channelCount, frameCount, bitrateKbps, loaders.loadAmrPayload);

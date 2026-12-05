@@ -399,7 +399,7 @@ Hover for the direction, codec limits, and any extra software required.
 | ADM BWF | + | / |
 | FLAC | + | + |
 | WavPack | + | / |
-| Monkey’s Audio (APE) | ~ — Import :: Requires a compatible native or external decoder. | + — :: Imports APE and provides an APE compression setting on export. |
+| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | + — :: Imports APE and provides an APE compression setting on export. |
 | MP2 | + | + |
 | MP3 | + | + |
 | Opus | + | / |

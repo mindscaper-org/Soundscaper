@@ -13,6 +13,22 @@ test('PCM writes return the encoded worker response and close the session', asyn
 	session.close(); assert.equal(worker.terminated, true);
 });
 
+test('only APE can return an encoded worker packet above one MiB', async () => {
+	const packet = new Uint8Array(1024 ** 2 + 1);
+	for (const format of ['ape', 'mp3'] as const) {
+		const worker = workerFixture();
+		const opening = openBrowserAudioEncodeStreamSession({ ...request, format }, { createWorker: () => worker });
+		worker.reply();
+		const session = await opening;
+		try {
+			const pending = session.write(new Uint8Array(80), 10);
+			worker.reply(packet);
+			if (format === 'ape') assert.equal((await pending).byteLength, packet.byteLength);
+			else await assert.rejects(pending, /malformed output/u);
+		} finally { session.close(); }
+	}
+});
+
 test('cancellation terminates the worker and rejects a PCM request without waiting for codec completion', async () => {
 	const worker = workerFixture(); const abort = new AbortController();
 	const opening = openBrowserAudioEncodeStreamSession(request, { signal: abort.signal, createWorker: () => worker });

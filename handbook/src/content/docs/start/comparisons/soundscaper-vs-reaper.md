@@ -399,7 +399,7 @@ Hover for the direction, codec limits, and any extra software required.
 | ADM BWF | + | / — :: External plug-ins |
 | FLAC | + | + |
 | WavPack | + | + |
-| Monkey’s Audio (APE) | ~ — Import :: Requires a compatible native or external decoder. | ? — :: APE did not open in the audited REAPER 7.86 Linux setup. Other configurations remain unverified. |
+| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | ? — :: APE did not open in the audited REAPER 7.86 Linux setup. Other configurations remain unverified. |
 | MP2 | + | ~ — Import :: The reviewed format list documents MP2 reading. |
 | MP3 | + | + |
 | Opus | + | + |

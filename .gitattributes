@@ -71,6 +71,11 @@ patches/**/*.patch text eol=lf
 /src/common/editor/legacy-audio/legacy-audio-payload-evidence.ts text eol=lf
 /src/common/editor/legacy-audio/legacy-audio-profile.ts text eol=lf
 /scripts/build-legacy-audio-wasm.mjs text eol=lf
+/src/common/editor/ape/native/** text eol=lf
+/src/common/editor/ape/native/*.patch whitespace=-blank-at-eol
+/src/common/editor/ape/*.ts text eol=lf
+/scripts/build-ape-encoder-wasm.mjs text eol=lf
+/scripts/lib/ape-codec-source.mjs text eol=lf
 /scripts/lib/bundled-codec-source-input.mjs text eol=lf
 /scripts/lib/legacy-audio-source.mjs text eol=lf
 # Preserve the generated libsndfile loader and the upstream license verbatim.

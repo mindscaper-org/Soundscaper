@@ -399,7 +399,7 @@ Hover for the direction, codec limits, and any extra software required.
 | ADM BWF | + | / |
 | FLAC | + | + |
 | WavPack | + | + — :: Edison. FL Studio reads WavPack and exports it from the included Edison editor. |
-| Monkey’s Audio (APE) | ~ — Import :: Requires a compatible native or external decoder. | ? |
+| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | ? |
 | MP2 | + | / |
 | MP3 | + | + |
 | Opus | + | / |

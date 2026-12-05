@@ -10,6 +10,9 @@
 __attribute__((import_module("env"), import_name("scala_input")))
 extern int read_input(int offset, unsigned char *output, int length);
 
+/* APE's largest frames can contain over a million 24-bit stereo samples. */
+#define SCALA_APE_PACKET_BYTES (8 * SCALA_PACKET_BYTES)
+
 typedef struct {
 	const char *demuxer;
 	enum AVCodecID codecs[7];
@@ -38,6 +41,7 @@ static const InputFormat formats[] = {
 	{ "asf", { AV_CODEC_ID_WMAPRO } },
 	{ "wav", { AV_CODEC_ID_PCM_ALAW, AV_CODEC_ID_PCM_MULAW, AV_CODEC_ID_ADPCM_G722, AV_CODEC_ID_G723_1,
 		AV_CODEC_ID_ADPCM_G726, AV_CODEC_ID_ADPCM_G726LE, AV_CODEC_ID_G729 } },
+	{ "ape", { AV_CODEC_ID_APE } },
 };
 
 static AVFormatContext *input;
@@ -47,13 +51,14 @@ static AVPacket *packet;
 static AVFrame *frame;
 static AVChannelLayout layout;
 static int size, offset, draining, stream_index, rate, channels, raw_g726;
+static int64_t ape_frames_remaining;
 static float samples[SCALA_PACKET_BYTES / sizeof(float)];
 
 static int read_bytes(void *opaque, uint8_t *bytes, int length) {
 	(void)opaque;
 	if (offset >= size) return AVERROR_EOF;
-	length = FFMIN(length, size - offset);
-	if (length < 1 || length > SCALA_PACKET_BYTES || read_input(offset, bytes, length) != length) return AVERROR(EIO);
+	length = FFMIN3(length, size - offset, SCALA_PACKET_BYTES);
+	if (length < 1 || read_input(offset, bytes, length) != length) return AVERROR(EIO);
 	offset += length;
 	return length;
 }
@@ -88,6 +93,7 @@ void scala_decode_close(void) {
 	av_frame_free(&frame);
 	av_channel_layout_uninit(&layout);
 	size = offset = draining = rate = channels = raw_g726 = 0;
+	ape_frames_remaining = 0;
 }
 
 static int receive(void) {
@@ -111,7 +117,8 @@ static int receive(void) {
 			 * read is valid: at 32 kb/s each byte holds two complete samples. */
 			const int short_g726 = raw_g726 && packet->pos >= 0 && packet->pos + packet->size == size;
 			const int corrupt = (packet->flags & AV_PKT_FLAG_CORRUPT) && !short_g726;
-			next = packet->size > SCALA_PACKET_BYTES || corrupt || bad_aac
+			const int packet_limit = decoder->codec_id == AV_CODEC_ID_APE ? SCALA_APE_PACKET_BYTES : SCALA_PACKET_BYTES;
+			next = packet->size > packet_limit || corrupt || bad_aac
 				? AVERROR_INVALIDDATA : avcodec_send_packet(decoder, packet);
 			av_packet_unref(packet);
 		}
@@ -159,6 +166,11 @@ int scala_decode_open(int id, int file_size) {
 	decoder->thread_count = 1;
 	decoder->max_samples = SCALA_PACKET_BYTES / sizeof(float);
 	decoder->err_recognition = AV_EF_EXPLODE;
+	if (decoder->codec_id == AV_CODEC_ID_APE) {
+		ape_frames_remaining = input->streams[stream_index]->duration;
+		if (ape_frames_remaining < 1 || params->ch_layout.nb_channels < 1 || params->ch_layout.nb_channels > 2) goto fail;
+		decoder->err_recognition |= AV_EF_CRCCHECK;
+	}
 	if (decoder->codec_id == AV_CODEC_ID_DTS && av_opt_set_int(decoder->priv_data, "core_only", 1, 0) < 0) goto fail;
 	if ((decoder->codec_id == AV_CODEC_ID_AC3 || decoder->codec_id == AV_CODEC_ID_EAC3)
 		&& av_opt_set_double(decoder->priv_data, "drc_scale", 0, 0) < 0) goto fail;
@@ -181,6 +193,7 @@ static float sample_at(const uint8_t *data, enum AVSampleFormat format, int inde
 	switch (format) {
 	case AV_SAMPLE_FMT_FLT: return ((const float *)data)[index];
 	case AV_SAMPLE_FMT_DBL: return (float)((const double *)data)[index];
+	case AV_SAMPLE_FMT_U8: return (data[index] - 128) / 128.0f;
 	case AV_SAMPLE_FMT_S16: return ((const int16_t *)data)[index] / 32768.0f;
 	case AV_SAMPLE_FMT_S32: return ((const int32_t *)data)[index] / 2147483648.0f;
 	default: return 0.0f;
@@ -191,7 +204,7 @@ int scala_decode_read(void) {
 	if (!decoder) return -1;
 	if (!frame->nb_samples) {
 		const int result = receive();
-		if (result == AVERROR_EOF) return 0;
+		if (result == AVERROR_EOF) return ape_frames_remaining == 0 ? 0 : -1;
 		if (result < 0) return -1;
 	}
 	const int frames = frame->nb_samples;
@@ -201,7 +214,11 @@ int scala_decode_read(void) {
 		|| frames < 1 || frames > (int)FF_ARRAY_ELEMS(samples) / channels
 		|| (decoder->codec_id == AV_CODEC_ID_AAC && decoder->profile != AV_PROFILE_AAC_LOW)
 		|| (format != AV_SAMPLE_FMT_FLT && format != AV_SAMPLE_FMT_DBL
-			&& format != AV_SAMPLE_FMT_S16 && format != AV_SAMPLE_FMT_S32)) return -1;
+			&& format != AV_SAMPLE_FMT_U8 && format != AV_SAMPLE_FMT_S16 && format != AV_SAMPLE_FMT_S32)) return -1;
+	if (decoder->codec_id == AV_CODEC_ID_APE) {
+		if (frames > ape_frames_remaining) return -1;
+		ape_frames_remaining -= frames;
+	}
 	if (format == AV_SAMPLE_FMT_FLT && (!planar || channels == 1)) {
 		memcpy(samples, frame->extended_data[0], frames * channels * sizeof(float));
 	} else {

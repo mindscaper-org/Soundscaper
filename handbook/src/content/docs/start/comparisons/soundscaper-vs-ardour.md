@@ -399,7 +399,7 @@ Hover for the direction, codec limits, and any extra software required.
 | ADM BWF | + | / |
 | FLAC | + | + |
 | WavPack | + | ? — :: WavPack through the FFmpeg import path remains unverified. |
-| Monkey’s Audio (APE) | ~ — Import :: Requires a compatible native or external decoder. | ? — :: APE is absent from the file picker’s native and FFmpeg extension lists. Other import paths remain unverified. |
+| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | ? — :: APE is absent from the file picker’s native and FFmpeg extension lists. Other import paths remain unverified. |
 | MP2 | + | ? — :: MP2 through the FFmpeg import path remains unverified. |
 | MP3 | + | + — :: Official binaries include encoding support; source/distribution builds depend on their libsndfile or FFmpeg configuration. |
 | Opus | + | + — :: Ogg Opus export is enabled in official binaries; other builds require a suitable libsndfile version. |

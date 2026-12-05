@@ -9,6 +9,7 @@ import {
 } from './lib/desktop-bundled-codec-corresponding-source.mjs';
 import { readBundledCodecSourceInput } from './lib/bundled-codec-source-input.mjs';
 import { stageAmrCorrespondingSource } from './lib/amr-corresponding-source.mjs';
+import { stageApeCodecNotices } from './lib/ape-codec-source.mjs';
 import { webBuildProductId } from './lib/product-web-routing.mjs';
 import { stageMusepackCorrespondingSource } from './lib/musepack-corresponding-source.mjs';
 import { stageLegacyAudioCorrespondingSource } from './lib/legacy-audio-corresponding-source.mjs';
@@ -52,6 +53,8 @@ const audioOutput = await stageLegacyAudioCorrespondingSource({ repositoryRoot, 
 process.stdout.write(`Staged built-in audio corresponding source in ${audioOutput}.\n`);
 const musepackOutput = await stageMusepackCorrespondingSource({ repositoryRoot, rendererRoot });
 process.stdout.write(`Staged Musepack corresponding source in ${musepackOutput}.\n`);
+const apeNotices = await stageApeCodecNotices({ repositoryRoot, rendererRoot });
+process.stdout.write(`Staged Monkey’s Audio encoder notices in ${apeNotices}.\n`);
 const amrOutput = await stageAmrCorrespondingSource({ repositoryRoot, rendererRoot, source, applicationVersion: version });
 process.stdout.write(`Staged AMR corresponding source in ${amrOutput}.\n`);
 const sndfileOutput = await stageSndfileWasmCorrespondingSource({ repositoryRoot, rendererRoot });
