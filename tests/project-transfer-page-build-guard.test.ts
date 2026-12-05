@@ -6,10 +6,9 @@
  * `tests/project-transfer-standalone-page-chunks.test.ts` measures the preload
  * set actually emitted into `dist/transfer/<role>/index.html`. That half of the
  * file is the only thing that can see the chunk-graph edges no source closure
- * declares - rolldown injects `vite/preload-helper` into the transfer chunk for
- * its dynamic archive import, and the `$initial` site-entry group owns that
- * helper together with react-dom - so it is the half that catches react-dom
- * arriving on a standalone page. It needs `dist/`, the Node shards never build,
+ * declares. Vite injects `vite/preload-helper` for the dynamic archive import.
+ * The built-output guard verifies the helper does not bring the site entry and
+ * React renderer onto the standalone page. It needs `dist/`, the Node shards never build,
  * and a guard that stands itself down when the build is absent is not a guard:
  * `SOUNDSCAPER_TRANSFER_BUILD_REQUIRED=1` is what turns a missing build into a
  * failure instead of a skip.

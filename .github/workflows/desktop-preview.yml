@@ -206,14 +206,9 @@ jobs:
         run: npm run build
 
       - name: Measure the built transfer documents against the build just made
-        # Keep the guard beside the build, as in quality.yml. The Node test
-        # shards below never build, and the
-        # three assertions in this file that read `dist/` are the only ones that
-        # can see the chunk-graph edge no source-level model declares: rolldown
-        # injects `vite/preload-helper` into the transfer chunk for its dynamic
-        # archive import, and the `$initial` site-entry group owns that helper
-        # together with react-dom. The variable makes an absent `dist/` a failure
-        # here rather than a skip, so the guard cannot quietly stand itself down.
+        # The emitted build exposes Vite's injected preload helper and the
+        # complete transitive chunk closure. Required mode makes missing
+        # build output fail this check.
         run: node --import tsx --import ./scripts/node-style-asset-loader.mjs --test tests/project-transfer-standalone-page-chunks.test.ts
         env:
           SOUNDSCAPER_TRANSFER_BUILD_REQUIRED: '1'

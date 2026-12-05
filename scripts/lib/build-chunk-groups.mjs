@@ -97,6 +97,8 @@ export {
 	PROJECT_INTERCHANGE_FOUNDATION_CHUNK_TEST,
 } from './build-chunk-tests.mjs';
 
+const SITE_ROUTING_RUNTIME_CHUNK_TEST = /(?:^\0vite\/preload-helper\.js$|(?:^|[\\/])src[\\/]common[\\/]transfer[\\/]transfer-route-path\.ts$)/u;
+
 /** @type {import('rolldown').CodeSplittingGroup[]} */
 export const chunkGroups = [
 	...translationCatalogChunkGroups,
@@ -507,10 +509,16 @@ export const chunkGroups = [
 		maxSize: 400_000,
 	},
 	{
-		// $initial marks every input; keep the separate composition-link entry in its explicit semantic owners.
+		// Both the shell and the standalone transfer documents use route admission and lazy imports.
+		name: 'site-routing-runtime',
+		test: SITE_ROUTING_RUNTIME_CHUNK_TEST,
+		priority: 119, minSize: 0, includeDependenciesRecursively: false,
+	},
+	{
+		// $initial marks every input; keep shared routing and the composition link in their explicit owners.
 		name: 'site-entry',
 		tags: ['$initial'],
-		test: (id) => !motionChunkGroups.some((group) => group.test.test(id)),
+		test: (id) => !SITE_ROUTING_RUNTIME_CHUNK_TEST.test(id) && !motionChunkGroups.some((group) => group.test.test(id)),
 		priority: 120,
 		maxSize: 400_000,
 		includeDependenciesRecursively: false,

@@ -32,12 +32,11 @@ import { chunkGroupForModulePath, chunkGroups } from '../scripts/lib/build-chunk
  * That half models the closure from the *source*, and it is blind in one way
  * that matters: it can only follow relative specifiers between files that exist
  * on disk. The chunk graph has edges that no source file declares. The largest
- * one here is `vite/preload-helper`, which rolldown injects into any chunk that
- * performs a dynamic import - the transfer page does, for its archive runtime -
- * and which the `$initial`-tagged `site-entry` group owns, together with
- * react-dom. Nothing in the source closure can see that edge, so the second half
- * of this file measures the built documents instead: the preload set actually
- * emitted into each `dist/transfer/<role>/index.html`, by chunk group and byte.
+ * one here is `vite/preload-helper`, which Vite injects for the transfer
+ * page's dynamic archive import. When the helper shared the site entry with
+ * react-dom, the page also preloaded the renderer. The tests below measure
+ * the preloads actually emitted into each `dist/transfer/<role>/index.html`,
+ * by chunk group and byte.
  *
  * Those tests need a build. In CI they get one from each workflow's `build` job,
  * which runs this file straight after `npm run build` has built `dist/` and
@@ -74,6 +73,15 @@ test('the transfer page statically reaches only the transfer world and named sha
 		.filter((path) => !path.startsWith(TRANSFER_DIRECTORY))
 		.sort();
 	assert.deepEqual(shared, EXPECTED_SHARED_MODULES);
+});
+
+test('the transfer route vocabulary and injected Vite helper have an owner apart from the site entry', () => {
+	assert.equal(chunkOwner('src/common/transfer/transfer-route-path.ts'), 'site-routing-runtime');
+	assert.equal(chunkOwner('\0vite/preload-helper.js'), 'site-routing-runtime');
+	const runtime = chunkGroups.find((group) => group.name === 'site-routing-runtime');
+	assert.ok(runtime);
+	assert.equal(runtime.minSize, 0);
+	assert.equal(runtime.includeDependenciesRecursively, false);
 });
 
 test('no editor chunk owns a module the transfer page statically reaches', () => {
@@ -141,7 +149,7 @@ const MISSING_TRANSFER_DOCUMENTS = BUILT_TRANSFER_DOCUMENTS
  * shards check the repository out and never build, so on a skip-if-absent rule
  * alone these tests have never once executed in CI - they reported as
  * skipped, the pipeline went green, and the regression they exist to catch
- * (react-dom reaching the standalone page through `vite/preload-helper`) would
+ * (react-dom reaching the standalone page through `vite/preload-helper`) could
  * have landed unremarked. `.github/workflows/quality.yml` now runs this file in
  * the `quality` job, which has just built `dist/`, with this variable set: there
  * the absence of a build is not a reason to stand down, it is the failure.
@@ -153,8 +161,8 @@ const BUILD_REQUIRED = process.env.SOUNDSCAPER_TRANSFER_BUILD_REQUIRED === '1';
  *
  * They are skipped with this reason rather than quietly passing, because the
  * source-closure tests above cannot stand in for them: the edge that costs this
- * page the most - the injected `vite/preload-helper`, and the site-entry chunk
- * that owns it - exists only in the built graph. The skip is for a developer
+ * page the most - the injected `vite/preload-helper` and its chunk owner -
+ * exists only in the built graph. The skip is for a developer
  * running the suite over an unbuilt tree; a job that promised a build never
  * takes it.
  */
@@ -185,7 +193,7 @@ const ADMITTED_PRELOAD_GROUPS = [
 	'project-interchange-foundations',
 	'project-transfer-handshake-channel',
 	'rolldown-runtime',
-	'site-entry',
+	'site-routing-runtime',
 	'transfer-manual-refusal',
 	'vendor',
 ];
@@ -193,13 +201,12 @@ const ADMITTED_PRELOAD_GROUPS = [
 /**
  * The most the transfer documents may preload, in bytes.
  *
- * Above what they cost today (nine chunks, about 302,000 bytes) and far
- * below what one editor chunk would add, so this bounds the cost without
- * re-recording it on every rebuild.
+ * Keep the limit independent of a single build measurement so ordinary changes
+ * do not need to update the guard.
  */
 const PRELOAD_BYTE_CEILING = 360_000;
 
-test('the built transfer documents preload no editor chunk', { skip: NO_BUILD_OUTPUT }, () => {
+test('the built transfer documents preload only standalone chunk groups', { skip: NO_BUILD_OUTPUT }, () => {
 	requireBuiltTransferDocuments();
 	for (const document of BUILT_TRANSFER_DOCUMENTS) {
 		const groups = [...new Set(preloadedChunks(document).map((chunk) => chunk.group))].sort();

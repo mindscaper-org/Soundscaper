@@ -142,22 +142,14 @@ function robotsDocument(routing) {
  * but they also must not be a second bundler pass: the chunk exists because
  * `src/common/site/route.js` reaches `transfer-page-entry.ts` through a dynamic
  * import, so Vite has already emitted it, hashed it and recorded it - along with
- * its static imports - in the build manifest. Reading that record is all it
- * takes to serve a standalone page that mounts no site shell and no editor: the
- * transitive static imports recorded there are the page's whole eager cost, and
- * today that is five chunks with no editor chunk among them.
+ * its static imports - in the build manifest. Reading that record is enough to
+ * serve a standalone page that mounts no site shell and no editor.
  *
- * What those five do include is React. `transfer-page-entry.ts` loads its
- * archive runtime through a dynamic import, so rolldown injects
- * `vite/preload-helper` into the transfer chunk, and that helper belongs to the
- * `$initial`-tagged `site-entry` group in `scripts/lib/build-chunk-groups.mjs` -
- * the group that also owns react-dom. The page renders no React component, but
- * it does download the renderer, and the manifest says so. Nothing here can
- * decide otherwise: dropping those preload links would only delay chunks the
- * transfer chunk statically imports anyway, so the fix, if it is wanted, is to
- * give the preload helper an owner of its own in the chunk groups.
- * `tests/project-transfer-standalone-page-chunks.test.ts` measures the emitted
- * documents and holds this paragraph to what actually ships.
+ * Vite injects its preload helper for the page's deferred archive import.
+ * Route admission and the preload helper share a routing runtime chunk, so
+ * the link set never needs the site entry or React renderer. Removing preload links here would
+ * only delay fetching chunks that the page statically imports. The standalone
+ * transfer chunk tests measure the emitted document's complete preload set.
  *
  * When there is no manifest the output root did not come from a Vite build (the
  * route generator is also exercised against a bare fixture), so the pages fall
