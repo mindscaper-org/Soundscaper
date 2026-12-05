@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import type { createAudioEditorController } from '../common/editor/app.js';
+import { createAudioEditorController } from '../common/editor/app.js';
 import type { ControllerOptions } from '../common/editor/controller/composition/controller-options.ts';
 import type { MacroFileBatchSession } from '../common/editor/controller/effects/macro-file-batch-service.ts';
 import { createSoundscaperProjectRuntimeSelection } from './editor-project-runtime-selection.ts';
@@ -7,7 +7,7 @@ import { createSoundscaperEphemeralProjectStore } from './editor-project-store.t
 import type { MacroBatchInput, MacroBatchTarget } from './desktop-macro-file-batch.ts';
 
 interface Options extends Pick<ControllerOptions, 'locale' | 'copy' | 'confirmFileSizeWarning' | 'confirmMonoConversion'> {
-	readonly createController: (options: ControllerOptions) => ReturnType<typeof createAudioEditorController>;
+	readonly createController?: (options: ControllerOptions) => ReturnType<typeof createAudioEditorController>;
 	readonly fileService: NonNullable<ControllerOptions['fileService']>;
 	readonly savedMacros: readonly Readonly<{ id: string; name: string; effects: readonly Readonly<Record<string, unknown>>[] }>[];
 	readonly signal: AbortSignal;
@@ -17,7 +17,8 @@ interface Options extends Pick<ControllerOptions, 'locale' | 'copy' | 'confirmFi
 export async function createSoundscaperMacroFileSession(input: MacroBatchInput, options: Options): Promise<MacroFileBatchSession<MacroBatchTarget>> {
 	const runtime = createSoundscaperProjectRuntimeSelection();
 	const store = createSoundscaperEphemeralProjectStore();
-	const controller = options.createController({ ...options,
+	const createController = options.createController ?? (settings => createAudioEditorController(null, { ...settings, productId: 'soundscaper', headless: true }));
+	const controller = createController({ ...options,
 		store, projectRuntime: runtime, sessionController: runtime.createSessionController(),
 		sourceBufferCacheMaxBytes: 64 * 1024 * 1024, mixRenderMemoryLimitBytes: 128 * 1024 * 1024,
 	});
@@ -32,7 +33,7 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 	};
 	try {
 		await controller.ready; options.signal.throwIfAborted();
-		// The dialog retains input reads; temporary projects receive no original-file write grant.
+		// The batch owns input reads; temporary projects receive no original-file write grant.
 		await options.fileService.withReadDescriptors([{ ...input, originalFile: undefined }], { signal: options.signal, retainReads: true }, async (files: readonly File[]) => {
 			await controller.actions.project.importFiles(files, { signal: options.signal });
 		});

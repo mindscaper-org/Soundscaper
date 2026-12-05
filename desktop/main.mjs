@@ -79,9 +79,13 @@ import {
 	isEditorDocumentUrl,
 	validateLocale,
 } from './validation.js';
+import { prepareHeadlessMacroLaunch } from './project-library-runtime/desktop/headless-macro-launch.js';
+import { HEADLESS_MACRO_ARGUMENT } from './project-library-runtime/desktop/headless-macro-ipc.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const startupOptionArguments = desktopStartupOptionArguments(process.argv);
-const SOAK_DEBUG_ENABLED = PRODUCT_ID === 'soundscaper' && soakDebugProcessMetricsEnabled(startupOptionArguments); const dialog = createSoakDebugDialog(electronDialog, SOAK_DEBUG_ENABLED ? startupOptionArguments : []); const checkpointSoakMainCoverage = createSoakDebugMainCoverageCheckpoint(takeCoverage); const exitWithCoverage = (code) => exitAfterCoverageCheckpoint({ checkpoint: takeCoverage, exit: (exitCode) => app.exit(exitCode), reportError: (error) => console.error('Desktop V8 coverage checkpoint failed:', cleanError(error)) }, code);
+const headless = prepareHeadlessMacroLaunch({ app, productId: PRODUCT_ID, argv: process.argv.slice(app.isPackaged ? 1 : 2), cwd: process.cwd(), platform: process.platform });
+const desktopSessionPartition = headless ? 'soundscaper-headless-macro' : SESSION_PARTITION;
+const startupOptionArguments = headless ? [] : desktopStartupOptionArguments(process.argv);
+const SOAK_DEBUG_ENABLED = PRODUCT_ID === 'soundscaper' && soakDebugProcessMetricsEnabled(startupOptionArguments); const dialog = headless?.dialog ?? createSoakDebugDialog(electronDialog, SOAK_DEBUG_ENABLED ? startupOptionArguments : []); const checkpointSoakMainCoverage = createSoakDebugMainCoverageCheckpoint(takeCoverage); const exitWithCoverage = (code) => exitAfterCoverageCheckpoint({ checkpoint: takeCoverage, exit: finishExit, reportError: (error) => console.error('Desktop V8 coverage checkpoint failed:', cleanError(error)) }, code);
 const readCapabilities = new ReadCapabilityStore({ confirmFileSizeWarning: createDesktopSaveSizeWarningConfirmation((options) => dialog.showMessageBox(options), 'loading') });
 const saveTargets = new SaveTargetStore(); const originalFiles = new OriginalFileOverwriteStore({ reads: readCapabilities, targets: saveTargets, acceptsFile, cleanDisplayName: cleanReadCapabilityDisplayName, maximumCount: MAX_READ_CAPABILITIES_PER_OWNER });
 const saves = new AtomicSaveManager({ targets: saveTargets, confirmFileSizeWarning: createDesktopSaveSizeWarningConfirmation((options) => dialog.showMessageBox(options)) });
@@ -165,8 +169,9 @@ app.on('open-file', (event, filePath) => {
 	event.preventDefault();
 	enqueueProjectPath(filePath);
 });
-app.on('before-quit', () => {
-	windowClose.beginQuit();
+app.on('before-quit', (event) => {
+	if (headless?.interrupt()) event.preventDefault();
+	else windowClose.beginQuit();
 });
 app.on('will-quit', (event) => {
 	event.preventDefault();
@@ -177,7 +182,9 @@ if (!app.requestSingleInstanceLock()) {
 	app.quit();
 } else {
 	desktopStorage.prepareBeforeReady();
+	headless?.register({ handle, on, sendToRenderer, exit: exitApplication });
 	app.on('second-instance', (_event, argv, workingDirectory) => {
+		if (headless) return;
 		for (const filePath of extractProjectPaths(argv, workingDirectory)) enqueueProjectPath(filePath);
 		if (mainWindow && !mainWindow.isDestroyed()) {
 			if (mainWindow.isMinimized()) mainWindow.restore();
@@ -188,7 +195,7 @@ if (!app.requestSingleInstanceLock()) {
 	for (const filePath of extractProjectPaths(process.argv, process.cwd())) enqueueProjectPath(filePath);
 	void startApplication().catch(async (error) => {
 		console.error('Soundscaper desktop failed to start:', cleanError(error));
-		if (error instanceof TemporaryProjectStorageUnavailableError || error instanceof ProjectLibraryDirectoryInUseError) electronDialog.showErrorBox('Temporary project data is unavailable', cleanError(error));
+		if (!headless && (error instanceof TemporaryProjectStorageUnavailableError || error instanceof ProjectLibraryDirectoryInUseError)) electronDialog.showErrorBox('Temporary project data is unavailable', cleanError(error));
 		await exitApplication(1);
 	});
 }
@@ -200,6 +207,7 @@ async function startApplication() {
 	if (applicationShutdown.requested) return;
 	temporaryProjectStorage = new TemporaryProjectStorage(resolve(desktopStorage.configRoot, 'temporary-project-storage.json'), resolveDesktopProjectLibraryAppData({ applicationDataPath: desktopStorage.projectLibraryAppData, argv: startupOptionArguments }), APP_NAME);
 	const temporaryProjectAppData = await temporaryProjectStorage.prepare((error) => {
+		if (headless) throw error;
 		electronDialog.showErrorBox('The temporary data folder could not be moved',
 			`Your project library is still in its current folder. Choose a different temporary data folder in Preferences.\n\n${cleanError(error.cause ?? error)}`);
 	});
@@ -242,7 +250,7 @@ async function startApplication() {
 	});
 	updates = createDesktopUpdates({ app, policyAllowed: managedPolicy.allows('ApplicationUpdatesAllowed'), currentVersion: APPLICATION_VERSION, appName: APP_NAME, tagPrefix: UPDATE_TAG_PREFIX, storage: desktopStorage, settings, shell, dialog, windowFor: () => mainWindow, handle });
 	freesound = await createDesktopFreesoundIntegration({ fetchImpl: managedFetch(managedPolicy, 'FreesoundAllowed'), appOrigin: APP_ORIGIN, apiOrigin: 'https://soundscaper.org', channels: IPC, filePath: resolve(desktopStorage.stateRoot, 'freesound-session.json'), handle, platform: process.platform, productId: PRODUCT_ID, safeStorage, shell }); audiocom = await createDesktopAudiocomIntegration({ fetchImpl: managedFetch(managedPolicy, 'AudiocomAllowed'), appOrigin: APP_ORIGIN, apiOrigin: 'https://soundscaper.org', channels: IPC, filePath: resolve(desktopStorage.stateRoot, 'audiocom-session.json'), handle, platform: process.platform, productId: PRODUCT_ID, safeStorage, shell });
-	const desktopSession = session.fromPartition(SESSION_PARTITION);
+	const desktopSession = session.fromPartition(desktopSessionPartition);
 	installManagedRequestPolicy(managedPolicy, desktopSession);
 	await desktopSession.protocol.handle(APP_SCHEME, createProtocolHandler({
 		productId: PRODUCT_ID,
@@ -252,7 +260,8 @@ async function startApplication() {
 	}));
 	if (applicationShutdown.requested) return;
 	await registerIpcHandlers(desktopSession);
-	installDesktopApplicationMenu({
+	if (headless) app.dock?.hide();
+	else installDesktopApplicationMenu({
 		Menu,
 		appName: APP_NAME,
 		platform: process.platform,
@@ -261,10 +270,10 @@ async function startApplication() {
 	await createWindow();
 	nightlyTestsWindow = await createDesktopNightlyTestsWindow({ argv: startupOptionArguments, BrowserWindow, icon: desktopWindowOptions({ rendererRoot: resources.renderer, productId: PRODUCT_ID }).icon });
 	nightlyTestsWindow?.once('closed', () => { nightlyTestsWindow = null; });
-	void updates.startup().catch((error) => console.error('Desktop update failed:', cleanError(error)));
+	if (!headless) void updates.startup().catch((error) => console.error('Desktop update failed:', cleanError(error)));
 
 	app.on('activate', () => {
-		if (!BrowserWindow.getAllWindows().length) void createWindow();
+		if (!headless && !BrowserWindow.getAllWindows().length) void createWindow();
 	});
 	app.on('window-all-closed', () => {
 		if (process.platform !== 'darwin') app.quit();
@@ -289,8 +298,9 @@ async function createWindow() {
 		backgroundColor: '#14100d',
 		webPreferences: {
 			preload: resolve(__dirname, 'preload.mjs'),
-			additionalArguments: [`--soundscaper-product=${PRODUCT_ID}`, ...(SOAK_DEBUG_ENABLED ? [SOAK_DEBUG_FLAG] : [])],
-			partition: SESSION_PARTITION,
+			additionalArguments: [`--soundscaper-product=${PRODUCT_ID}`, ...(SOAK_DEBUG_ENABLED ? [SOAK_DEBUG_FLAG] : []), ...(headless ? [HEADLESS_MACRO_ARGUMENT] : [])],
+			backgroundThrottling: !headless,
+			partition: desktopSessionPartition,
 			nodeIntegration: false,
 			contextIsolation: true,
 			sandbox: true,
@@ -311,7 +321,8 @@ async function createWindow() {
 	});
 	desktopSmokeProbe.attach(mainWindow);
 	const webContents = mainWindow.webContents;
-	attachDesktopMainWindowRecovery({
+	if (headless) webContents.once('render-process-gone', () => { void exitApplication(1); });
+	else attachDesktopMainWindowRecovery({
 		cleanup: async () => { retireRendererCloseRequest(webContents); await rendererOwnershipCleanup.drain(webContents); },
 		editorUrl: `${APP_ORIGIN}/`,
 		exit: exitApplication,
@@ -328,7 +339,7 @@ async function createWindow() {
 			activateRendererSaveOwner(webContents, frameProcessId, frameRoutingId);
 		}
 	});
-	mainWindow.once('ready-to-show', () => mainWindow?.show());
+	if (!headless) mainWindow.once('ready-to-show', () => mainWindow?.show());
 	mainWindow.on('maximize', publishWindowState);
 	mainWindow.on('unmaximize', publishWindowState);
 	mainWindow.on('enter-full-screen', publishWindowState);
@@ -415,7 +426,7 @@ async function registerIpcHandlers(desktopSession) {
 	if (SOAK_DEBUG_ENABLED) { handle(IPC.soakDebugProcessMetrics, () => collectSoakDebugProcessMetrics(app)); handle(IPC.soakDebugCoverageCheckpoint, checkpointSoakMainCoverage); }
 	registerProjectSavingIpc({ channels: IPC, handle, ownerFor: rendererSaveOwnerFor, files: projectFileAssociations, scapeReads: { resolve: (id, owner) => readCapabilities.resolveOriginalFileGrant(id, { owner }), register: (file, owner, edit) => registerRememberedScapeRead(readCapabilities, file, { owner, originalFiles: edit ? originalFiles : undefined }) }, storage: temporaryProjectStorage, chooseFolder: async (defaultPath) => { const result = await dialog.showOpenDialog(mainWindow, { title: 'Temporary data folder', defaultPath, properties: ['openDirectory', 'createDirectory'] }); return result.canceled ? null : result.filePaths[0] ?? null; }, prompt: (options) => dialog.showMessageBox(mainWindow, options) });
 	registerFileCapabilityIpc({
-		channels: IPC, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor: rendererSaveOwnerFor, wbPlusImportEnabled: desktopCodecs.wbPlusImportEnabled,
+		channels: IPC, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor: rendererSaveOwnerFor, headlessFiles: headless?.files, wbPlusImportEnabled: desktopCodecs.wbPlusImportEnabled,
 		pendingOpenProjects, readCapabilities, saves, saveTargets, originalFiles, sesxMediaSessions, legacyVideoImport: nativeServices?.importLegacyVideo ?? null, importCineForm: desktopCodecs.importCineForm && ((path, owner, register) => desktopCodecs.importCineForm(owner, path, register)), windowFor: () => mainWindow, projectDirectory: desktopStorage.projectsDirectory,
 	});
 	registerExternalMediaIpc({ channels: IPC, handle, ownerFor: rendererSaveOwnerFor, readCapabilities, acceptsFile }); handle(IPC.setLocale, async (_event, value) => {
@@ -455,7 +466,7 @@ function reportPendingProjectError(error) {
 }
 
 function enqueueProjectPath(filePath) {
-	if (!filePath || !OPENABLE_PROJECT_EXTENSIONS.includes(extname(filePath).toLowerCase())) return;
+	if (headless || !filePath || !OPENABLE_PROJECT_EXTENSIONS.includes(extname(filePath).toLowerCase())) return;
 	const absolutePath = isAbsolute(filePath) ? filePath : resolve(filePath);
 	pendingOpenProjects.enqueue(absolutePath);
 	if (rendererReady) void pendingOpenProjects.dispatch();
@@ -492,7 +503,7 @@ function runCurrentWindowAction(action) {
 
 function resourceRoots() {
 	if (app.isPackaged) return { renderer: resolve(process.resourcesPath, 'renderer'), runtime: resolve(process.resourcesPath, 'runtime') };
-	const stagedRoot = resolve(process.cwd(), '.desktop-build');
+	const stagedRoot = headless ? resolve(__dirname, '../..') : resolve(process.cwd(), '.desktop-build');
 	const renderer = resolve(stagedRoot, 'renderer');
 	if (!existsSync(renderer)) throw new Error(`Desktop renderer is not staged at ${renderer}`);
 	return { renderer, runtime: resolve(stagedRoot, 'runtime') };
@@ -522,6 +533,15 @@ async function closeProjectLibraryHost() {
 	const runtime = projectLibraryRuntime;
 	await runtime?.close();
 	if (projectLibraryRuntime === runtime) projectLibraryRuntime = null;
+}
+function finishExit(code) {
+	if (!headless) { app.exit(code); return; }
+	mainWindow?.destroy();
+	// Chromium can write Local State during native shutdown. The macro services and window are already closed.
+	void headless.cleanup().then(() => process.exit(code), (error) => {
+		console.error('Could not remove the macro job profile:', cleanError(error));
+		process.exit(code || 1);
+	});
 }
 
 function exitApplication(code) {

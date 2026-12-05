@@ -29,7 +29,7 @@ test('cancelling a macro batch while a save target is pending releases it withou
 			},
 		},
 		dispose() {},
-	} as unknown as ReturnType<SessionOptions['createController']>;
+	} as unknown as ReturnType<NonNullable<SessionOptions['createController']>>;
 	const fileService = {
 		withReadDescriptors: (_descriptors: unknown, _options: unknown, consume: (files: readonly File[]) => Promise<void>) => consume([]),
 		prepareBatchSaveTarget: () => { started.resolve(); return target.promise; },
@@ -61,7 +61,7 @@ test('macro export reports its committed file when the user cancels while the de
 		actions: { project: { importFiles() {} }, timeline: { selectTrack() {}, setSelection() {} },
 			macros: { cancel() {} }, export: { cancel() {}, start() { started.resolve(); return receipt.promise; } } },
 		dispose() {},
-	} as unknown as ReturnType<SessionOptions['createController']>;
+	} as unknown as ReturnType<NonNullable<SessionOptions['createController']>>;
 	const released: unknown[] = [];
 	const fileService = {
 		withReadDescriptors: (_descriptors: unknown, _options: unknown, consume: (files: readonly File[]) => Promise<void>) => consume([]),

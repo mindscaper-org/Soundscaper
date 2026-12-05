@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
 import { macroScriptIsRunnable, type MacroScriptRecord } from '../../macro-script-library.ts';
-import { sanitizeSuggestedFileName } from '../../portable-save-file-name.ts';
+import { macroFileBatchOutputName } from '../../controller/effects/macro-file-batch-service.ts';
 import { effectMacroMissingEmbeddedNoiseProfile } from '../../effect-macro-readiness.ts';
 import type { MacroFileBatchDefinition, MacroFileBatchFormat, MacroFileBatchRequest, MacroFileBatchRow } from '../../controller/effects/macro-file-batch-service.ts';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
@@ -101,7 +101,7 @@ export default function MacroFileBatchDialog({ controller, fileService, snapshot
 		if (!macro || !retained.current.length || !folder) return;
 		perform(async signal => {
 			const inputs = retained.current.slice(); setRows([]);
-			const names = inputs.map(input => `${sanitizeSuggestedFileName(input.name).replace(/\.[^.]+$/u, '').slice(0, 120)}-processed.${format}`);
+			const names = inputs.map(input => macroFileBatchOutputName(input.name, format));
 			const planned = directoryResult(await fileService.planBatchSaveOutputs(folder.id, names));
 			signal.throwIfAborted();
 			if (!planned || planned.id !== folder.id || planned.files.length !== inputs.length) throw new Error('The output folder is unavailable.');

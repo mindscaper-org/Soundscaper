@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { MacroAudioInputResolver } from '../../macro-audio-input.ts';
+import { sanitizeSuggestedFileName } from '../../portable-save-file-name.ts';
 
 export type MacroFileBatchDefinition =
 	| Readonly<{ kind: 'script'; name: string; source: string }>
@@ -23,6 +24,11 @@ export interface MacroFileBatchSession<Target> {
 	run(macro: MacroFileBatchDefinition, resolver: MacroAudioInputResolver | undefined, signal: AbortSignal): Promise<unknown>;
 	export(target: Target, format: MacroFileBatchFormat, signal: AbortSignal): Promise<unknown>;
 	dispose(): Promise<unknown>;
+}
+
+export function macroFileBatchOutputName(inputName: string, format: MacroFileBatchFormat): string {
+	const stem = sanitizeSuggestedFileName(inputName).replace(/\.[^.]+$/u, '').slice(0, 120);
+	return `${stem}-processed.${format}`;
 }
 
 /** One temporary project at a time; an unsuccessful program never exports its input. */

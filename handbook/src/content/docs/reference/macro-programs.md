@@ -124,6 +124,31 @@ never overwritten. Programs can request reference audio through
 `sound.input.audio`; each named reference is chosen once and reused across
 the batch. An imported program must be reviewed and enabled before batch use.
 
+### Run from a terminal {#command-line}
+
+Soundscaper desktop can run a JavaScript macro on audio files without opening an
+editor window. Use the same `sound` API as in the Macro manager and pass the script
+and audio paths from your shell.
+
+```sh
+soundscaper run ./trim.js --input ./take.wav --out-dir ./processed --format wav
+```
+
+Use the path to the Soundscaper executable if it is outside your shell's `PATH`.
+Repeat `--input` to process up to 100 files. The output directory is created if
+needed. `--format` accepts `wav` (the default), `flac`, or `mp3`. The command runs
+in a temporary profile and uses the same collision-safe output names as **Apply
+to files**. Use **Apply to files** for macros that prompt for reference audio.
+For editable projects, use the desktop editor.
+
+Standard output is JSON Lines. Each message contains the input `name` and a
+`status` of `started`, `completed`, `failed`, `cancelled`, or `skipped`. A completed
+message includes the `output` filename within `--out-dir`. Failed messages can
+include a diagnostic `message`. The exit status is `0` when every file completed,
+`1` for processing errors, `2` for invalid command syntax, and `130` when
+interrupted with Ctrl+C. Completed outputs are kept if a later file fails or the
+batch is interrupted.
+
 ## The `sound` API
 
 Every method below returns a promise unless it says otherwise. Await each call

@@ -48,8 +48,10 @@ export function registerFileCapabilityIpc({
 	readCapabilities, saves, saveTargets, originalFiles = /** @type {OriginalFileCapabilityService | null} */ (null), sesxMediaSessions = null, windowFor,
 	legacyVideoImport = /** @type {OwnedVideoImport | null} */ (null), importCineForm = /** @type {OwnedVideoImport | null} */ (null),
 	projectDirectory = /** @type {(() => Promise<string | null>) | null} */ (null), wbPlusImportEnabled = false,
+	headlessFiles = /** @type {{audioInputs: () => Promise<readonly string[]>, outputDirectory: () => Promise<string>} | undefined} */ (undefined),
 }) {
 	const macroBatchSave = createMacroBatchSaveRequestHandler({ targets: saveTargets, chooseDirectory: async () => {
+		if (headlessFiles) return headlessFiles.outputDirectory();
 		const result = await dialog.showOpenDialog(windowFor(), { title: 'Macro output folder', properties: ['openDirectory', 'createDirectory'] });
 		return result.canceled ? null : result.filePaths[0] ?? null;
 	} });
@@ -60,7 +62,8 @@ export function registerFileCapabilityIpc({
 			: choice.purpose === 'cineform' ? 'Import CineForm as MP4' : null;
 		const importVideo = choice.purpose === 'legacy-video' ? legacyVideoImport : choice.purpose === 'cineform' ? importCineForm : null;
 		if (videoTitle && !importVideo) throw new Error(`${videoTitle} is unavailable.`);
-		const smokeFilePaths = desktopSmokeProbe.resolveOpenPaths(choice);
+		if (headlessFiles && (choice.purpose !== 'audio' || !choice.multiple)) throw new Error('Only the command-line batch inputs are available.');
+		const smokeFilePaths = headlessFiles ? await headlessFiles.audioInputs() : desktopSmokeProbe.resolveOpenPaths(choice);
 		const result = smokeFilePaths !== null ? { canceled: false, filePaths: smokeFilePaths }
 			: await dialog.showOpenDialog(windowFor(), {
 				title: videoTitle ?? (choice.purpose === 'scape' ? 'Choose a Scape project' : choice.purpose === 'project' ? 'Open file' : 'Import files'),
@@ -78,7 +81,10 @@ export function registerFileCapabilityIpc({
 		const descriptors = [];
 		try {
 			for (const filePath of result.filePaths) {
-				const descriptor = await registerSelectedReadCapability(readCapabilities, filePath, { owner, purpose: choice.purpose, originalFiles, wbPlusImportEnabled });
+				const descriptor = await registerSelectedReadCapability(readCapabilities, filePath, {
+					owner, purpose: choice.purpose, originalFiles: headlessFiles ? undefined : originalFiles,
+					wbPlusImportEnabled,
+				});
 				descriptors.push(descriptor);
 				if (['project', 'media'].includes(choice.purpose) && /\.(?:sesx?|edl|otio|fcpxml|omfi?|aaf|adl|ardour|scraftz?|pt[fxs]|nhsx|rpp)$/iu.test(filePath)) await sesxMediaSessions?.registerSelection(descriptor.id, filePath, { owner });
 			}

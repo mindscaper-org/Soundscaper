@@ -1,7 +1,7 @@
 import { normalizeBoundedDesktopAudioCodecRequest } from './project-library-runtime/desktop/desktop-audio-codec-operation-contract.js'; import { normalizeDesktopAudioCodecCapabilityQuery as desktopAudioCodecCapabilityQuery, normalizeDesktopAudioCodecCapabilityResult as desktopAudioCodecCapabilityResult } from './project-library-runtime/desktop/desktop-audio-codec-capability-contract.js';
 import { normalizeDesktopAudioStreamCommand } from './project-library-runtime/desktop/desktop-audio-stream-contract.js'; import { createCpuProfilerPreload } from './project-library-runtime/desktop/cpu-profile-preload.js'; import { createProjectSavingPreload } from './project-library-runtime/desktop/project-saving-preload.js'; import { installAiDenoisePreload } from './project-library-runtime/desktop/ai-denoise-preload.js';
 import { createUpdatePreferencesPreload } from './project-library-runtime/desktop/update-preferences.js';
-/* Electron sandbox preload: restricted require exposes only Electron; Framescaper shares this contextBridge. */
+import { installHeadlessMacroBridge } from './project-library-runtime/desktop/headless-macro-ipc.js';
 const { contextBridge, ipcRenderer, webUtils } = require('electron'); import { assertAudiocomLinkUrl } from './project-library-runtime/desktop/audiocom-links.js'; import { assertAudiocomAuthorizationUrl } from './project-library-runtime/desktop/audiocom-authorization.js'; import { createAraPreloadBridge } from './project-library-runtime/desktop/ara-preload.js'; import { createBlenderPreloadBridge } from './project-library-runtime/desktop/blender-preload.js'; import { createAssistanceKeyedVideoPreloadBridge } from './project-library-runtime/desktop/assistance-keyed-video-preload.js';
 import { presentFramescaperExternalDisplayFrame } from './project-library-runtime/desktop/framescaper-external-display-preload.js';
 const PRELOAD_ARGUMENTS = typeof process === 'object' && Array.isArray(process?.argv) ? process.argv : (globalThis.process?.argv ?? []);
@@ -55,6 +55,7 @@ const READ_PROFILE_MATERIALIZED_V1 = 'materialized-v1'; const READ_PROFILE_SCAPE
 const SCAPE_PROJECT_MIME_TYPE = 'application/vnd.soundscaper.scape+zip';
 const MAX_MATERIALIZED_READ_DESCRIPTOR_BYTES = Number.MAX_SAFE_INTEGER; const MAX_SCAPE_RANGE_READ_DESCRIPTOR_BYTES = Number.MAX_SAFE_INTEGER;
 const SHA256 = /^[a-f0-9]{64}$/u;
+installHeadlessMacroBridge(PRELOAD_PRODUCT_ID, PRELOAD_ARGUMENTS, contextBridge, ipcRenderer);
 const api = Object.freeze({
 	...(PRELOAD_PRODUCT_ID === 'soundscaper' ? { blender: createBlenderPreloadBridge({ invoke: (channel, value) => ipcRenderer.invoke(channel, value) }) } : {}),
 	getEnvironment: () => ipcRenderer.invoke(CHANNELS.environment),

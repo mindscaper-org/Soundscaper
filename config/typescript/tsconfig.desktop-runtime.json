@@ -66,6 +66,7 @@
 		"../../desktop/temporary-project-storage.ts",
 		"../../desktop/save-size-warning-dialog.ts",
 		"../../desktop/mcp-main-registration.ts",
+		"../../desktop/headless-macro-launch.ts",
 		"../../desktop/mcp-service.ts",
 		"../../desktop/bounded-regular-file.ts",
 		"../../desktop/bundled-audio-codec-composite-provider.ts",
