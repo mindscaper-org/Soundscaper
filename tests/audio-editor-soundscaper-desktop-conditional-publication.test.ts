@@ -28,8 +28,10 @@ import {
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 
 const PROJECT_ID = 'desktop-conditional-publication';
+const LOST_REPLY = new Error('Desktop transport did not return a reply.');
+type ReplyFaults = Partial<Record<'beginPublication' | 'finishPublication' | 'duplicateProject' | 'deleteProject', 'before' | 'after'>>;
 
-test('Soundscaper desktop conditional saves publish and compare against main authority', async () => {
+test('Soundscaper desktop conditional saves publish and compare against main authority', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-conditional-publication-'));
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
@@ -46,11 +48,12 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 		storageManager: persistentStorage(),
 	});
 	await store.ready();
+	const replyFaults: ReplyFaults = {};
 	const priorDesktop = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 		configurable: true,
 		enumerable: true,
-		value: Object.freeze({ v1: soundscaperBridge(main, session, handshake) }),
+		value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, replyFaults) }),
 	});
 	try {
 		const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(
@@ -153,6 +156,61 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 		await adapter.deleteProject(PROJECT_ID);
 		assert.equal(await session.readProjectBundle(PROJECT_ID), null);
 		assert.equal(await adapter.loadProject(PROJECT_ID), null);
+
+		await context.test('lost replies recover only the exact main publication, duplicate and delete', async () => {
+			const sourceId = `${PROJECT_ID}-recovery`;
+			const copyId = `${sourceId}-copy`;
+			const source = createSoundscaperProject({
+				id: sourceId, title: 'Recovery source', now: '2026-08-30T10:07:00.000Z',
+			});
+			const updated = advance(source, 1, 'Recovery update', '2026-08-30T10:08:00.000Z');
+			const initiallyEmpty = await session.listProjects();
+
+			replyFaults.beginPublication = 'before';
+			await assert.rejects(adapter.createScapeProjectIfAbsent(source), error => error === LOST_REPLY);
+			assert.deepEqual(await session.listProjects(), initiallyEmpty);
+			assert.equal(await store.loadProject(sourceId), null);
+
+			replyFaults.finishPublication = 'after';
+			assert.deepEqual(await adapter.createScapeProjectIfAbsent(source), source);
+			assert.deepEqual(await authoritativeProject(session, sourceId), source);
+			assert.deepEqual(await store.loadProject(sourceId), source);
+
+			const beforeUpdate = await session.listProjects();
+			replyFaults.beginPublication = 'before';
+			await assert.rejects(adapter.saveProjectIfCurrent(source, updated), error => error === LOST_REPLY);
+			assert.deepEqual(await session.listProjects(), beforeUpdate);
+			assert.deepEqual(await authoritativeProject(session, sourceId), source);
+			assert.deepEqual(await store.loadProject(sourceId), source);
+
+			const copyOptions = { id: copyId, title: 'Recovered copy' };
+			replyFaults.duplicateProject = 'before';
+			await assert.rejects(adapter.duplicateProject(sourceId, copyOptions), error => error === LOST_REPLY);
+			assert.equal(await session.readProjectBundle(copyId), null);
+			assert.equal(await store.loadProject(copyId), null);
+			assert.deepEqual(await session.listProjects(), beforeUpdate);
+
+			replyFaults.duplicateProject = 'after';
+			const copied = await adapter.duplicateProject(sourceId, copyOptions);
+			assert.equal(copied.id, copyId);
+			assert.equal(copied.title, copyOptions.title);
+			assert.deepEqual(await authoritativeProject(session, copyId), copied);
+			assert.deepEqual(await store.loadProject(copyId), copied);
+			assert.deepEqual(await authoritativeProject(session, sourceId), source);
+
+			const beforeDelete = await session.listProjects();
+			replyFaults.deleteProject = 'before';
+			await assert.rejects(adapter.deleteProject(copyId), error => error === LOST_REPLY);
+			assert.deepEqual(await session.listProjects(), beforeDelete);
+			assert.deepEqual(await store.loadProject(copyId), copied);
+			assert.deepEqual(await adapter.loadProject(copyId), copied);
+
+			replyFaults.deleteProject = 'after';
+			await adapter.deleteProject(copyId);
+			assert.equal(await session.readProjectBundle(copyId), null);
+			assert.equal(await store.loadProject(copyId), null);
+			assert.deepEqual(await authoritativeProject(session, sourceId), source);
+		});
 	} finally {
 		if (priorDesktop) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', priorDesktop);
 		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
@@ -169,7 +227,17 @@ function soundscaperBridge(
 	main: SoundscaperDesktopProjectLibraryMain,
 	session: SoundscaperSession,
 	handshake: Readonly<Record<string, unknown>>,
+	faults: ReplyFaults,
 ): Readonly<Record<string, unknown>> {
+	async function withReplyFault<T>(operation: keyof ReplyFaults, perform: () => Promise<T>): Promise<T> {
+		const when = faults[operation];
+		delete faults[operation];
+		if (when === 'before') throw LOST_REPLY;
+		const result = await perform();
+		if (when === 'after') throw LOST_REPLY;
+		return result;
+	}
+
 	return Object.freeze({
 		connect: async () => handshake,
 		handshakeState: () => 'admitted',
@@ -178,12 +246,12 @@ function soundscaperBridge(
 		checkProjectWriteFence: (request: unknown) => session.checkProjectWriteFence(request),
 		readProjectBundle: (projectId: string) => session.readProjectBundle(projectId),
 		readBodyChunk: (request: unknown) => session.readBodyChunk(request),
-		beginPublication: (request: unknown) => session.beginPublication(request),
+		beginPublication: (request: unknown) => withReplyFault('beginPublication', () => session.beginPublication(request)),
 		writePublicationChunk: (request: unknown) => session.writePublicationChunk(request),
-		finishPublication: (request: unknown) => session.finishPublication(request),
+		finishPublication: (request: unknown) => withReplyFault('finishPublication', () => session.finishPublication(request)),
 		abortPublication: (request: unknown) => session.abortPublication(request),
-		deleteProject: (request: unknown) => session.deleteProject(request),
-		duplicateProject: (request: unknown) => session.duplicateProject(request),
+		deleteProject: (request: unknown) => withReplyFault('deleteProject', () => session.deleteProject(request)),
+		duplicateProject: (request: unknown) => withReplyFault('duplicateProject', () => session.duplicateProject(request)),
 		persistNativePluginState: async (bytes: Uint8Array) => main.persistNativePluginState(bytes),
 		readNativePluginState: async (bodyId: string) => main.readNativePluginState(bodyId),
 	});
