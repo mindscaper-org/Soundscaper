@@ -5,8 +5,6 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 
 import { loadReferenceSources, renderReferenceDocuments } from '../scripts/lib/docs-reference-generator.mjs';
-import { PRODUCT_IDS } from '../src/common/product-identities.js';
-import { FRAMESCAPER_PROFILE, LIGHTSCAPER_PROFILE, SOUNDSCAPER_PROFILE } from '../src/common/product-profiles.js';
 
 test('Lightscaper generated references describe pre-release photo export and conditional RAW without publishing assets', async () => {
 	const documents = renderReferenceDocuments(await loadReferenceSources(resolve(import.meta.dirname, '..')));
@@ -38,10 +36,12 @@ test('Lightscaper generated references describe pre-release photo export and con
 
 test('enabling a photo catalog does not inherit shared timeline command inventories', async () => {
 	const sources = await loadReferenceSources(resolve(import.meta.dirname, '..'));
+	const { products } = sources;
+	const lightscaper = products.PRODUCT_PROFILES.lightscaper;
 	const documents = renderReferenceDocuments({ ...sources, products: {
-		PRODUCT_IDS,
-		PRODUCT_PROFILES: { soundscaper: SOUNDSCAPER_PROFILE, framescaper: FRAMESCAPER_PROFILE, lightscaper: {
-			...LIGHTSCAPER_PROFILE, capabilities: { ...LIGHTSCAPER_PROFILE.capabilities, project: true, photoCatalog: true },
+		...products,
+		PRODUCT_PROFILES: { ...products.PRODUCT_PROFILES, lightscaper: {
+			...lightscaper, capabilities: { ...lightscaper.capabilities, project: true, photoCatalog: true },
 		} },
 	} });
 	for (const page of ['commands.md', 'nyquist-plugins.md', 'workspaces.md']) {
