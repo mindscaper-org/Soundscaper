@@ -4,11 +4,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
+import { createEffect } from '../src/common/editor/effects.js';
 import {
 	createAudioTrack,
 } from '../src/common/editor/project-media-factory.ts';
+import { createAudioEditorProjectV17 } from '../src/common/editor/project-v17.ts';
+import { importSoundscaperAudacityProject } from '../src/soundscaper/editor-audacity-project-import.ts';
 import {
 	createSoundscaperAutomationControllerBinding,
+	resolveSoundscaperAutomationTarget,
 } from '../src/soundscaper/editor-automation-controller.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { validateSoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
@@ -99,8 +103,103 @@ test('position ticks reuse a validated target until the document changes', () =>
 	binding.dispose();
 });
 
-function createHost() {
-	let project = projectFixture();
+test('a bus compressor gesture reads its own parameter and restores the authored beat value', () => {
+	const address = {
+		kind: 'effect', strip: { kind: 'mixer-node', id: 'dialogue' },
+		effectId: 'dialogue-compressor', parameterId: 'threshold',
+	} as const;
+	const compressor = createEffect('compressor', { id: 'dialogue-compressor', params: { threshold: -10 } });
+	const decoded = createAudioEditorProjectV17({
+		id: 'dialogue-mixer', now: NOW, tracks: [createAudioTrack({ id: 'voice' })],
+		mixer: {
+			groups: [{ id: 'dialogue', name: 'Dialogue', effects: [compressor] }],
+			sends: [], routes: { voice: { groupId: 'dialogue', sends: {} } },
+		},
+	});
+	const project = importSoundscaperAudacityProject(decoded, {
+		sendTaps: [], automationLanes: [{
+			id: 'compressor-threshold', address, timebase: 'musical-beats',
+			points: [
+				{ id: 'start', position: { num: 0, den: 1 }, value: -24 },
+				{ id: 'end', position: { num: 1, den: 1 }, value: -12 },
+			],
+			segments: [{ kind: 'linear' }],
+		}],
+	});
+	assert.equal(resolveSoundscaperAutomationTarget(project, 'compressor-threshold')?.controlValue, -10);
+	const host = createHost(project);
+	const binding = createSoundscaperAutomationControllerBinding(host.host);
+	try {
+		binding.actions.setMode('latch', 'compressor-threshold');
+		host.startTransport();
+		const token = binding.actions.beginGesture('compressor-threshold', -8);
+		host.seek(12_000);
+		binding.actions.previewGesture(token, -8);
+		assert.deepEqual(host.livePreviews.at(-1), [address, -8]);
+		assert.equal(binding.actions.cancelGesture(token), true);
+		assert.deepEqual(host.livePreviews.at(-1), [address, -18]);
+		assert.equal(host.commitCount, 0);
+	} finally {
+		binding.dispose();
+	}
+});
+
+test('setup failure releases every acquired automation subscription and records cleanup failure', () => {
+	const { host } = createHost();
+	const failure = new Error('State subscription failed');
+	const cleanupFailure = new Error('Document release failed');
+	const releases: string[] = [];
+	assert.throws(() => createSoundscaperAutomationControllerBinding({
+		...host,
+		subscribe: () => () => { releases.push('document'); throw cleanupFailure; },
+		engine: {
+			...host.engine,
+			subscribePosition: () => () => { releases.push('position'); },
+			subscribeState: () => { throw failure; },
+		},
+	}), (error: unknown) => {
+		assert.ok(error instanceof AggregateError);
+		assert.equal(error.cause, failure);
+		assert.deepEqual(error.errors, [failure, cleanupFailure]);
+		return true;
+	});
+	assert.deepEqual(releases, ['document', 'position']);
+});
+
+test('disposal retries failed automation subscription releases exactly once', () => {
+	const { host } = createHost();
+	const failures = [new Error('Document release failed'), new Error('State release failed')];
+	const releases: string[] = [];
+	let firstAttempt = true;
+	const binding = createSoundscaperAutomationControllerBinding({
+		...host,
+		subscribe: () => () => {
+			releases.push('document');
+			if (firstAttempt) throw failures[0];
+		},
+		engine: {
+			...host.engine,
+			subscribePosition: () => () => { releases.push('position'); },
+			subscribeState: () => () => {
+				releases.push('state');
+				if (firstAttempt) throw failures[1];
+			},
+		},
+	});
+	assert.throws(() => binding.dispose(), (error: unknown) => {
+		assert.ok(error instanceof AggregateError);
+		assert.equal(error.cause, failures[0]);
+		assert.deepEqual(error.errors, failures);
+		return true;
+	});
+	firstAttempt = false;
+	binding.dispose();
+	binding.dispose();
+	assert.deepEqual(releases, ['document', 'position', 'state', 'document', 'state']);
+});
+
+function createHost(initialProject = projectFixture()) {
+	let project = initialProject;
 	let readOnly = false;
 	let positionFrame = 0;
 	let transportState = 'stopped';
