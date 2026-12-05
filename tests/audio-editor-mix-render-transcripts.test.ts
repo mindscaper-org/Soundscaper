@@ -21,7 +21,7 @@ const chunkFrames = 65_536;
 const origin = 3_000;
 
 async function fixture(context: TestContext, streamed: boolean, firstSourceStart = 200) {
-	const { controller, store } = await controllerSession(context, {
+	const renderOptions = {
 		mixRenderMemoryLimitBytes: streamed ? 0 : undefined,
 		renderSnapshot: async (_project: unknown, { startFrame, endFrame }: { startFrame: number; endFrame: number }) => {
 			assert.equal(streamed, false);
@@ -41,7 +41,8 @@ async function fixture(context: TestContext, streamed: boolean, firstSourceStart
 			},
 			dispose() {},
 		}) as unknown as EnginePublicApi,
-	});
+	};
+	const { controller, store } = await controllerSession(context, renderOptions);
 	const sources = [];
 	const references = [];
 	const tracks = [];
