@@ -20,9 +20,7 @@ import type { AudioBufferLike } from '../src/common/editor/controller/source/sou
 import {
 	createTrackTransformService,
 } from '../src/common/editor/controller/track-audio/internal/track-transform-service.ts';
-import {
-	createMixRenderService,
-} from '../src/common/editor/controller/track-audio/internal/mix-render/mix-render-service.ts';
+import { createMixRenderService, type MixRenderServiceDependencies } from '../src/common/editor/controller/track-audio/internal/mix-render/mix-render-service.ts';
 import type {
 	ControllerProject,
 	ControllerTrack,
@@ -422,7 +420,7 @@ test('mix render service publishes one prepared atomic command after source pers
 		sources: [sourceFixture('source')],
 		selection: { startFrame: 0, endFrame: 100, trackIds: ['track'], clipIds: ['clip'] },
 	});
-	const mixCommits: AudioEditorCommand[] = [];
+	const mixCommits: Parameters<MixRenderServiceDependencies['commit']>[0][] = [];
 	let sequence = 0;
 	let processing = false;
 	const rendered = audioBufferFixture([new Float32Array(100).fill(0.25)], 48_000);
@@ -463,10 +461,7 @@ test('mix render service publishes one prepared atomic command after source pers
 		captureProject: () => ({ generation: 1, projectId: project.id }),
 		assertProject: (token) => { assert.equal(token.projectId, project.id); },
 		createId: (prefix) => `${prefix}-${++sequence}`,
-		commit: (command) => {
-			assert.ok(command.type !== 'assistance-asset/upsert');
-			mixCommits.push(command);
-		},
+		commit: (command) => { mixCommits.push(command); },
 		preflightStorage: async () => undefined,
 		setProcessing: (value) => { processing = value; },
 		setStatus() {},

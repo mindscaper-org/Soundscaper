@@ -20,7 +20,7 @@ const frames = 800;
 const chunkFrames = 65_536;
 const origin = 3_000;
 
-async function fixture(context: TestContext, streamed: boolean) {
+async function fixture(context: TestContext, streamed: boolean, firstSourceStart = 200) {
 	const { controller, store } = await controllerSession(context, {
 		mixRenderMemoryLimitBytes: streamed ? 0 : undefined,
 		renderSnapshot: async (_project: unknown, { startFrame, endFrame }: { startFrame: number; endFrame: number }) => {
@@ -62,7 +62,7 @@ async function fixture(context: TestContext, streamed: boolean) {
 				schemaFamily: 'soundscaper', schemaVersion: 1, revision: 0,
 				linkMembershipSha256: 'b'.repeat(64), timingAuthoritySha256: 'c'.repeat(64),
 				projectId: 'rendered-speech', sequenceId: 'sequence:primary', occurrenceIds: [`clip-${index}`],
-				sourceId: id, sourceSha256: content.contentSha256, sourceStartFrame: 0, sourceEndFrame: frames,
+				sourceId: id, sourceSha256: content.contentSha256, sourceStartFrame: 0, sourceEndFrame: 450,
 			} },
 			review: { kind: 'transcript', language: 'en', segments: [{
 				startSeconds: 100 / sampleRate, endSeconds: 450 / sampleRate, speaker, text: `Cut ${speaker}`,
@@ -85,7 +85,7 @@ async function fixture(context: TestContext, streamed: boolean) {
 	const project = createSoundscaperProject({ id: 'rendered-speech', sampleRate, sources,
 		assistanceAssets: references, tracks, clips: sources.map((source, index) => ({
 			id: `clip-${index}`, sourceId: source.id, timelineStartFrame: origin + index * 40,
-			sourceStartFrame: 200, sourceDurationFrames: 200, durationFrames: 200,
+			sourceStartFrame: index === 0 ? firstSourceStart : 200, sourceDurationFrames: 200, durationFrames: 200,
 		})) });
 	await controller.actions.project.open(project);
 	controller.actions.timeline.setSelection(origin, origin + 240, { trackIds: ['track-0', 'track-1'] });
@@ -171,4 +171,15 @@ test('a transcript write failure rolls back the staged mix and any previously wr
 	assert.deepEqual((await store.listSources()).map(source => source.id).sort(), sourceIds);
 	assert.equal(await store.getMediaAssetMetadata(keys[0]!), null);
 	assert.equal((await controller.actions.transcript.read(project.id)).words.length, 2);
+});
+
+test('Mix and Render only reads transcript bodies that intersect the rendered source ranges', async context => {
+	const { controller, project, store } = await fixture(context, false, 450);
+	const unavailable = project.assistanceAssets[0]!.body.storageKey;
+	const loadMediaAsset = store.loadMediaAsset.bind(store);
+	store.loadMediaAsset = async (id, options) => id === unavailable ? null : loadMediaAsset(id, options);
+	const result = await controller.actions.track.mixAndRender({ mixDown: true, renderEffects: false, replaceOriginals: true });
+	assert.ok(result);
+	const { words } = await controller.actions.transcript.read(project.id);
+	assert.deepEqual(words.map(({ clipId, text }) => [clipId, text]), [[result.clipId, 'Rui']]);
 });

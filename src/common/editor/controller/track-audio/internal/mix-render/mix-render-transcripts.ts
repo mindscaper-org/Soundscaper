@@ -14,6 +14,7 @@ import {
 	type LoadedTranscriptBody,
 } from '../../../../assistance/transcript-source-bodies.ts';
 import { createAssistanceTranscript, type TranscriptSegment, type TranscriptWord } from '../../../../assistance/transcript.ts';
+import { resolveRuntimeClipProjection, type RuntimeClipProjection } from '../../../../runtime-clip-projection.ts';
 import { projectTranscriptRenderTokens, type ProjectedTranscriptRenderToken } from '../../../../transcript-editing.ts';
 import type { OwnedMediaAssetPublication } from '../../../../storage/media-asset-write-contract.ts';
 import type { ControllerProject, ControllerSource, ControllerTrack } from '../../track-domain-types.ts';
@@ -37,8 +38,19 @@ export async function prepareMixRenderTranscripts(
 	assertCurrent: () => void,
 ) {
 	const clipIds = new Set(jobs.flatMap(job => job.targetTracks.flatMap(track => track.clipIds ?? [])));
-	const sourceIds = new Set(project.clips.filter(clip => clipIds.has(clip.id)).map(clip => clip.sourceId));
-	const references = visibleTranscriptReferences(project, sourceIds);
+	const clipsBySource = new Map<string, RuntimeClipProjection[]>();
+	for (const clip of project.clips) {
+		if (!clipIds.has(clip.id)) continue;
+		const projected = resolveRuntimeClipProjection(project, clip);
+		const occurrences = clipsBySource.get(clip.sourceId);
+		if (occurrences) occurrences.push(projected);
+		else clipsBySource.set(clip.sourceId, [projected]);
+	}
+	const references = visibleTranscriptReferences(project, new Set(clipsBySource.keys())).filter(reference =>
+		clipsBySource.get(reference.sourceId)!.some(clip =>
+			clip.sourceStartFrame < reference.sourceEndFrame && clip.sourceEndFrame > reference.sourceStartFrame,
+		),
+	);
 	if (!references.length) return null;
 	if (!hasTranscriptBodyStore(store)) throw new Error('Mix and Render requires persistent transcript storage.');
 	const bodies = await readTranscriptSourceBodies(references, store, assertCurrent);
