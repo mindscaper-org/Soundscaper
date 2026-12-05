@@ -51,17 +51,25 @@ test('copying a keyframe curve uses the curve selected in the editor', async ({ 
 	const dialog = await openScaleCurve(page);
 	const target = dialog.getByRole('combobox', { name: 'Target', exact: true });
 	await target.selectOption({ label: 'Opacity' });
-	await dialog.getByRole('spinbutton', { name: 'Start value', exact: true }).fill('0.5');
-	await dialog.getByRole('spinbutton', { name: 'End value', exact: true }).fill('0.8');
+	for (const [name, value] of [['Start value', '0.5'], ['End value', '0.8']]) {
+		const field = dialog.getByRole('spinbutton', { name, exact: true });
+		await field.focus();
+		await expect(field).toBeFocused();
+		await field.press('ControlOrMeta+a');
+		await field.pressSequentially(value);
+		await expect(field).toHaveValue(value);
+	}
 	await dialog.getByRole('button', { name: 'Add curve', exact: true }).click();
 	await expect(dialog.getByRole('combobox', { name: 'Curve', exact: true }).locator('option', { hasText: /^Opacity$/u })).toHaveAttribute('value', JSON.stringify(['composition', 'opacity']));
 	await target.selectOption({ label: 'Scale X' });
+	await expect(target).toHaveValue(JSON.stringify(['composition', 'transform.scaleX']));
 	const curve = dialog.getByRole('combobox', { name: 'Curve', exact: true });
 	await curve.selectOption({ label: 'Opacity' });
 	await expect(curve).toHaveValue(JSON.stringify(['composition', 'opacity']));
-	for (const action of ['Copy curve', 'Prepare preset']) {
+	for (const [action, role] of [['Copy curve', 'clipboard'], ['Prepare preset', 'preset']]) {
 		await dialog.getByRole('button', { name: action, exact: true }).click();
 		const transfer = JSON.parse(await dialog.getByRole('textbox', { name: 'Curve transfer JSON', exact: true }).inputValue());
+		expect(transfer.role).toBe(role);
 		expect(transfer.curve.anchors.map(({ value }) => value)).toEqual([0.5, 0.8]);
 	}
 });
