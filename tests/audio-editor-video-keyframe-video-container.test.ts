@@ -1,12 +1,84 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { streamFfmpegOutputFile, type FfmpegOutputFileSource, type FfmpegOutputSink } from '../src/common/editor/ffmpeg-output-stream.ts';
 import { assertFiniteVideoKeyframeContainer, repairDoubledWebmOpusCodecDelay } from '../src/common/editor/video-keyframe-video-container.ts';
+import {
+	assertFiniteVideoKeyframeContainerFile, sinkForVideoKeyframeContainerEvidence, sourceForVideoKeyframeContainerEvidence,
+} from '../src/common/editor/video-keyframe-video-container-stream.ts';
 
 const EBML_ID = Uint8Array.of(0x1a, 0x45, 0xdf, 0xa3);
 const DOCTYPE = Uint8Array.of(0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d);
+const WEBM_PATH = 'finite-delivery.webm';
+
+test('finite WebM stream delivery publishes only the exact authenticated media bytes', async () => {
+	const bytes = Uint8Array.from(await readFile(new URL('./browser/fixtures/corridorkey/cfr-colors.webm', import.meta.url)));
+	const source = memoryFile(bytes);
+	const evidence = await assertFiniteVideoKeyframeContainerFile(source, WEBM_PATH, 'webm');
+	assert.equal(evidence.sha256, createHash('sha256').update(bytes).digest('hex'));
+	const safeSource = sourceForVideoKeyframeContainerEvidence(source, WEBM_PATH, evidence);
+	await assert.rejects(Promise.resolve(safeSource.statFile('other.webm')), /exact MEMFS path/u);
+	const delivered: Uint8Array[] = [];
+	let closes = 0;
+	const sink: FfmpegOutputSink<string> = {
+		async open(size) { assert.equal(size, bytes.length); },
+		async write(chunk) { delivered.push(chunk); },
+		async close() { closes++; return 'published'; },
+		async abort() { delivered.length = 0; },
+	};
+	assert.deepEqual(await streamFfmpegOutputFile(
+		safeSource, WEBM_PATH, sinkForVideoKeyframeContainerEvidence(sink, evidence), { maximumChunkBytes: 127 },
+	), { output: 'published', byteLength: bytes.length, chunkCount: Math.ceil(bytes.length / 127) });
+	assert.deepEqual(join(...delivered), bytes);
+
+	const changed = bytes.slice();
+	changed[changed.length - 1] = changed[changed.length - 1]! ^ 1;
+	await assert.rejects(streamFfmpegOutputFile(
+		sourceForVideoKeyframeContainerEvidence(memoryFile(changed), WEBM_PATH, evidence),
+		WEBM_PATH, sinkForVideoKeyframeContainerEvidence(sink, evidence),
+	), /bytes changed/u);
+	assert.equal(closes, 1);
+	assert.deepEqual(delivered, []);
+});
+
+test('streamed validation refuses unknown WebM sizes, missing media, and unsafe MP4 box extents', async () => {
+	const malformed = opusWebm(6_500_000);
+	const segment = Buffer.from(malformed).indexOf(Uint8Array.of(0x18, 0x53, 0x80, 0x67));
+	assert.ok(segment > 0);
+	const unknownSize = malformed.slice();
+	unknownSize[segment + 4] = 0xff;
+	const wrongDocType = malformed.slice();
+	wrongDocType[8] = 0;
+	const missingCluster = malformed.slice();
+	const cluster = Buffer.from(missingCluster).indexOf(Uint8Array.of(0x1f, 0x43, 0xb6, 0x75));
+	assert.ok(cluster > segment);
+	missingCluster[cluster] = 0x1e;
+	for (const bytes of [unknownSize, wrongDocType, missingCluster]) {
+		await assert.rejects(assertFiniteVideoKeyframeContainerFile(memoryFile(bytes), WEBM_PATH, 'webm'), /finite WebM/u);
+	}
+
+	const header = Buffer.alloc(17);
+	header.writeUInt32BE(1);
+	header.write('mdat', 4);
+	header.writeBigUInt64BE(17n, 8);
+	const prefix = Buffer.from('000000106674797069736f6d00000000000000096d6f6f7600', 'hex');
+	const mp4 = join(prefix, header);
+	const accepted = await assertFiniteVideoKeyframeContainerFile(memoryFile(mp4), 'extended.mp4', 'mp4');
+	assert.equal(accepted.byteLength, mp4.length);
+	header.writeBigUInt64BE(BigInt(Number.MAX_SAFE_INTEGER) + 1n, 8);
+	await assert.rejects(assertFiniteVideoKeyframeContainerFile(memoryFile(join(prefix, header)), 'extended.mp4', 'mp4'), /finite MP4/u);
+});
+
+function memoryFile(bytes: Uint8Array): FfmpegOutputFileSource {
+	return {
+		async statFile() { return { size: bytes.length }; },
+		async readFileRange(_path, offset, maximumBytes) { return bytes.slice(offset, offset + maximumBytes); },
+	};
+}
 
 test('repair corrects only the doubled Opus CodecDelay in the generated WebM track', () => {
 	const bytes = opusWebm(13_000_000);
