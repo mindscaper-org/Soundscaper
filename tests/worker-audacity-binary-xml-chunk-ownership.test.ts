@@ -86,15 +86,19 @@ test('the nonrecursive codec split preserves earlier semantic owners and bounded
 	assert.equal(group.minSize, 0);
 	assert.equal(group.maxSize, 400_000);
 	assert.equal(group.priority, 96);
-	assert.deepEqual(workerChunkGroups.slice(0, 5).map(candidate => candidate.name), [
-		'vendor-midi-synth-worker', 'vendor-sqlite-worker', 'vendor-xml-worker', 'editor-effect-contracts-worker', 'editor-video-contracts-worker',
+	assert.deepEqual(workerChunkGroups.slice(0, 6).map(candidate => candidate.name), [
+		'vendor-midi-synth-worker', 'vendor-hashes-worker', 'vendor-sqlite-worker', 'vendor-xml-worker', 'editor-effect-contracts-worker', 'editor-video-contracts-worker',
 	]);
-	for (const earlier of workerChunkGroups.slice(0, 5)) assert.equal(earlier.maxSize, 400_000);
+	for (const earlier of workerChunkGroups.slice(0, 6)) assert.equal(earlier.maxSize, 400_000);
 });
 
 test('database vocabulary stays outside the worker dispatcher alongside its inert codec', () => {
-	const core = workerChunkGroups.find(candidate => candidate.name === 'editor-audacity-project-core-worker');
+	const cores = workerChunkGroups.filter(candidate => candidate.name === 'editor-audacity-project-core-worker');
+	assert.equal(cores.length, 1);
+	const [core] = cores;
 	assert.ok(core);
+	const fallback = workerChunkGroups.find(candidate => candidate.tags?.includes('$initial'));
+	assert.ok(fallback && Number(fallback.priority) < Number(core.priority));
 	for (const name of ['aup3-database.ts', 'aup4-database.js', 'aup4-profile.ts', 'aup4-conversion.js', 'wavpack/pcm.js']) {
 		const path = `src/common/editor/${name}`;
 		assert.deepEqual(matchingOwners(path), ['editor-audacity-project-core-worker']);

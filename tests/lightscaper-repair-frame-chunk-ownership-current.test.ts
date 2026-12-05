@@ -29,7 +29,7 @@ test('Current handoff ownership leaves foreign product modules and native projec
 	assert.notEqual(owner('/workspace/src/soundscaper/timeline-image-current-frame-source.ts'), 'framescaper-timeline-images');
 	assert.notEqual(owner('/workspace/src/common/editor/internal/unrelated-service.ts'), 'editor-domain');
 	assert.equal(owner('/workspace/src/common/editor/storage/project-repository.ts'), 'editor-storage-model');
-	assert.equal(owner('/workspace/src/framescaper/editor-project-timeline-image-source-rebind.ts'), 'framescaper-timeline-images');
+	assert.equal(owner('/workspace/src/framescaper/editor-project-timeline-image-source-rebind.ts'), 'framescaper-source-rebind');
 });
 
 test('Current repair execution shares the existing optional recipe owner while source capability capture stays inert', () => {

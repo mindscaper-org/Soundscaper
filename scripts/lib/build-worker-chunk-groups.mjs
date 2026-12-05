@@ -28,19 +28,6 @@ export const workerChunkGroups = [
 		includeDependenciesRecursively: false,
 	},
 	{
-		// Only this worker's already-initial libraries share an owner. Keeping the
-		// executable root separate prevents lazy recovery from importing it back.
-		name(moduleId, context) {
-			return context.getModuleInfo(AUDACITY_WORKER_ENTRY)?.isEntry && moduleId.replaceAll('\\', '/') !== AUDACITY_WORKER_ENTRY
-				? 'audacity-project-worker' : null;
-		},
-		tags: ['$initial'],
-		priority: 97,
-		minSize: 0,
-		maxSize: 400_000,
-		includeDependenciesRecursively: false,
-	},
-	{
 		// Preview validation and the lazy raster loader both hash retained bytes.
 		// A shared leaf must not live in the executable worker registration entry:
 		// importing that entry from a lazy chunk can register a second listener.
@@ -50,19 +37,6 @@ export const workerChunkGroups = [
 		minSize: 0,
 		maxSize: 400_000,
 		includeDependenciesRecursively: false,
-	},
-	{
-		// Recovery and streaming chunks share the database vocabulary. If that
-		// vocabulary stays in the entry, importing it can execute the entry again
-		// in WebKit and install a second dispatcher with its own empty project map.
-		// Page recovery also shares CRC32 with snapshot writes. Keep that checksum
-		// leaf here so the lazy recovery chunk cannot import the dispatcher entry.
-		name: 'editor-audacity-project-core-worker',
-		test: /src[\\/]common[\\/]editor[\\/](?:(?:audacity-binary-xml|aup[34]-(?:database|profile|conversion)(?:-[\w-]+)?)\.[jt]s|wavpack[\\/]pcm\.js)$/,
-		priority: 97,
-		minSize: 0,
-		maxSize: 400_000,
-		includeDependenciesRecursively: true,
 	},
 	{
 		name: 'vendor-sqlite-worker',
@@ -125,5 +99,19 @@ export const workerChunkGroups = [
 		minSize: 0,
 		maxSize: 400_000,
 		includeDependenciesRecursively: true,
+	},
+	{
+		// Only this worker's already-initial libraries share an owner. Keeping the
+		// executable root separate prevents lazy recovery from importing it back.
+		// Keep explicit database, codec and contract owners ahead of this fallback.
+		name(moduleId, context) {
+			return context.getModuleInfo(AUDACITY_WORKER_ENTRY)?.isEntry && moduleId.replaceAll('\\', '/') !== AUDACITY_WORKER_ENTRY
+				? 'audacity-project-worker' : null;
+		},
+		tags: ['$initial'],
+		priority: 94,
+		minSize: 0,
+		maxSize: 400_000,
+		includeDependenciesRecursively: false,
 	},
 ];

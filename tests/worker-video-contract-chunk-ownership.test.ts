@@ -80,8 +80,8 @@ test('worker contract imports are closed without recursive runtime absorption or
 	const group = workerChunkGroups.find(candidate => candidate.name === 'editor-video-contracts-worker');
 	assert.ok(group); assert.equal(group.includeDependenciesRecursively, false); assert.equal(group.minSize, 0);
 	assert.equal(group.maxSize, 400_000); assert.equal(group.priority, 97);
-	assert.deepEqual(workerChunkGroups.slice(0, 4).map(candidate => candidate.name),
-		['vendor-midi-synth-worker', 'vendor-sqlite-worker', 'vendor-xml-worker', 'editor-effect-contracts-worker']);
+	assert.deepEqual(workerChunkGroups.slice(0, 5).map(candidate => candidate.name),
+		['vendor-midi-synth-worker', 'vendor-hashes-worker', 'vendor-sqlite-worker', 'vendor-xml-worker', 'editor-effect-contracts-worker']);
 	const sources = CONTRACTS.map(name => resolve(ROOT, 'src/common/editor', name));
 	for (const file of sources) assert.ok(existsSync(file), `Owning contract is absent: ${file}`);
 	// The parallel closed-family extraction is not in this base; its exact path
