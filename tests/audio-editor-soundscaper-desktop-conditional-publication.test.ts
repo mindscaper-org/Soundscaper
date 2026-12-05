@@ -13,16 +13,20 @@ import { SoundscaperDesktopProjectLibraryMain } from
 	'../desktop/soundscaper-project-library-main.ts';
 import { ProjectDuplicationIndeterminateError } from
 	'../src/common/editor/storage/project-duplication.ts';
+import type { SourcePcmChunk } from '../src/common/editor/storage/source-read-repository.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from
 	'../src/common/editor/project-media-factory.ts';
 import { digestBytes } from '../src/common/media/bytes.ts';
 import {
 	connectSoundscaperDesktopProjectLibraryRenderer,
 	SoundscaperDesktopProjectLibraryCommittedError,
+	SoundscaperDesktopProjectLibraryIndeterminateError,
 	type SoundscaperDesktopProjectLibraryShadowStore,
 } from '../src/soundscaper/desktop-project-library-renderer.ts';
 import { createSoundscaperDesktopProjectStoreAdapter } from
 	'../src/soundscaper/desktop-project-library-store-adapter.ts';
+import type { SoundscaperDesktopProjectRecoveryBridge } from
+	'../src/soundscaper/desktop-project-recovery-bridge.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE } from
 	'../src/soundscaper/editor-project-runtime-profile.ts';
@@ -35,7 +39,10 @@ import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js
 
 const PROJECT_ID = 'desktop-conditional-publication';
 const LOST_REPLY = new Error('Desktop transport did not return a reply.');
-type ReplyFaults = Partial<Record<'beginPublication' | 'finishPublication' | 'duplicateProject' | 'deleteProject', 'before' | 'after'>>;
+type ReplyFault = 'before' | 'after' | Readonly<{ when: 'before' | 'after'; interleave(): Promise<void> }>;
+type ReplyFaults = Partial<Record<
+	'readBodyChunk' | 'beginPublication' | 'finishPublication' | 'duplicateProject' | 'deleteProject', ReplyFault
+>>;
 
 test('Soundscaper desktop conditional saves publish and compare against main authority', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-conditional-publication-'));
@@ -57,10 +64,18 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 	await store.ready();
 	const replyFaults: ReplyFaults = {};
 	const priorDesktop = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const priorRecovery = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectRecoveryDesktop');
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 		configurable: true,
 		enumerable: true,
 		value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, replyFaults) }),
+	});
+	Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', {
+		configurable: true,
+		value: Object.freeze({
+			readProjectRecoveryCandidates: async id => main.readProjectRecoveryCandidates(id),
+			listProjectRecoverySummaries: async () => main.listProjectRecoverySummaries(),
+		} satisfies SoundscaperDesktopProjectRecoveryBridge),
 	});
 	try {
 		const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(
@@ -146,6 +161,15 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 		assert.deepEqual(await adapter.getNativePluginStateBodyMetadata(stateDescriptor.bodyId), {
 			byteLength: stateBytes.byteLength, sha256: stateDescriptor.sha256,
 		});
+		assert.deepEqual(await adapter.loadNativePluginStateBody(stateDescriptor.bodyId), stateBytes);
+		await assert.rejects(adapter.persistNativePluginStateBody(stateBytes, {
+			...stateDescriptor, byteLength: stateDescriptor.byteLength + 1,
+		}), /changed its expected identity/u);
+		await assert.rejects(adapter.loadNativePluginStateBody('project:missing-body'), /content-addressed/u);
+		await assert.rejects(adapter.getNativePluginStateBodyMetadata('native-plugin-state:bad'), /digest is invalid/u);
+		assert.equal(await adapter.loadNativePluginStateBody(`native-plugin-state:${'fe'.repeat(32)}`), null);
+		await assert.rejects(adapter.persistNativePluginStateBody(new Uint8Array(new SharedArrayBuffer(4)), stateDescriptor),
+			/ordinary Uint8Array/u);
 		assert.deepEqual(await adapter.loadNativePluginStateBody(stateDescriptor.bodyId), stateBytes);
 
 		const copied = await adapter.duplicateProject(PROJECT_ID, {
@@ -257,6 +281,50 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 			assert.deepEqual(await authoritativeProject(session, sourceId), source);
 		});
 
+		await context.test('ambiguous replies preserve intervening main edits without publishing a shadow', async () => {
+			const sourceId = `${PROJECT_ID}-concurrent`;
+			const source = createSoundscaperProject({
+				id: sourceId, title: 'Source', now: '2026-08-30T10:11:00.000Z',
+			});
+			const update = advance(source, 1, 'Original update', '2026-08-30T10:12:00.000Z');
+			const latest = advance(update, 2, 'Concurrent update', '2026-08-30T10:13:00.000Z');
+			assert.deepEqual(await adapter.createScapeProjectIfAbsent(source), source);
+			replyFaults.finishPublication = { when: 'after', interleave: () => publishDirectly(session, latest, '31'.repeat(24)) };
+			await assert.rejects(adapter.saveProjectIfCurrent(source, update), (error: unknown) =>
+				isIndeterminateReply(error, 'publication', sourceId, /divergent project outcome/u));
+			assert.deepEqual(await authoritativeProject(session, sourceId), latest);
+			assert.deepEqual(await store.loadProject(sourceId), source);
+			const recovery = await adapter.readProjectRecoveryCandidates(sourceId);
+			assert.deepEqual(recovery[0], {
+				key: `desktop:${sourceId}:2`, kind: 'current', revision: 2, project: latest,
+			});
+			assert.ok(recovery.some(({ key, revision }) => key === 'current' && revision === 0));
+			const summaries = await adapter.listProjectRecoverySummaries();
+			assert.deepEqual(summaries.filter(({ id }) => id === sourceId), [{ id: sourceId, title: latest.title, revision: 2 }]);
+			assert.deepEqual(await store.loadProject(sourceId), source, 'salvage reads never reconcile the active shadow');
+			assert.deepEqual(await adapter.loadProject(sourceId), latest);
+
+			const collision = createSoundscaperProject({
+				id: `${sourceId}-copy`, title: 'Another project', now: '2026-08-30T10:14:00.000Z',
+			});
+			replyFaults.duplicateProject = { when: 'before', interleave: () => publishDirectly(session, collision, '32'.repeat(24)) };
+			await assert.rejects(adapter.duplicateProject(sourceId, { id: collision.id, title: 'Intended copy' }),
+				(error: unknown) => error instanceof ProjectDuplicationIndeterminateError
+					&& isIndeterminateReply(error.cause, 'duplicate', collision.id, /contains another V21 project/u));
+			assert.deepEqual(await authoritativeProject(session, collision.id), collision);
+			assert.equal(await store.loadProject(collision.id), null);
+			await assert.rejects(adapter.deleteProject(sourceId), /authoritative desktop +load witness/u);
+			assert.deepEqual(await adapter.loadProject(sourceId), latest);
+
+			const unrelated = advance(collision, 1, 'Unrelated edit', '2026-08-30T10:15:00.000Z');
+			replyFaults.deleteProject = { when: 'after', interleave: () => publishDirectly(session, unrelated, '33'.repeat(24)) };
+			await assert.rejects(adapter.deleteProject(sourceId), (error: unknown) =>
+				isIndeterminateReply(error, 'delete', sourceId, /inexact catalog revision/u));
+			assert.equal(await session.readProjectBundle(sourceId), null);
+			assert.deepEqual(await store.loadProject(sourceId), latest);
+			assert.deepEqual(await authoritativeProject(session, collision.id), unrelated);
+		});
+
 		await context.test('renderer uploads frozen PCM and a reopened shadow reacquires the exact body', async child => {
 			const pcm = Float32Array.of(0.25, -0.5);
 			const bytes = new Uint8Array(4 + pcm.byteLength);
@@ -301,22 +369,51 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 				body, offset: 0, length: bytes.byteLength,
 			}), bytes);
 
+			const freshIndexedDB = createInstrumentedIndexedDB();
 			const reopenedStore = createSoundscaperProjectStore({
-				indexedDB: createInstrumentedIndexedDB(), preferOpfs: false, storageManager: persistentStorage(),
+				indexedDB: freshIndexedDB, preferOpfs: false, storageManager: persistentStorage(),
 			});
 			child.after(() => reopenedStore.close());
-			await reopenedStore.projectRepository.createForScapeImportIfAbsent(project);
+			await reopenedStore.ready();
 			const reopened = await connectSoundscaperDesktopProjectLibraryRenderer(
 				SOUNDSCAPER_PROJECT_RUNTIME_PROFILE,
 				{ store: reopenedStore as unknown as SoundscaperDesktopProjectLibraryShadowStore },
 			);
 			assert.ok(reopened);
+			const storageKey = String(frozen.storageKey);
+			replyFaults.readBodyChunk = 'before';
+			await assert.rejects(reopened.readProject(project.id), error => error === LOST_REPLY);
+			assert.equal(await reopenedStore.getSourceMetadata(storageKey), null);
+			assert.equal(await reopenedStore.loadProject(project.id), null);
+
+			freshIndexedDB.failNextPutForStore('projects');
+			await assert.rejects(reopened.readProject(project.id), /put|transaction/iu);
+			assert.equal(await reopenedStore.getSourceMetadata(storageKey), null);
+			assert.equal(await reopenedStore.loadProject(project.id), null);
+			assert.deepEqual(await authoritativeProject(session, project.id), project);
+
+			const foreignPcm = Float32Array.of(0.75, -0.5);
+			const foreignWriter = await reopenedStore.beginSourceWrite(storageKey, {
+				name: frozen.name, mimeType: 'audio/wav', sampleRate: 48_000, channelCount: 1, chunkFrames: pcm.length,
+			});
+			await foreignWriter.write([foreignPcm]);
+			const retained = await foreignWriter.commit();
+			await assert.rejects(reopened.readProject(project.id), /changed canonical PCM bytes/u);
+			assert.equal(await reopenedStore.loadProject(project.id), null);
+			const foreignChunks = await readPcmChunks(reopenedStore, storageKey);
+			assert.deepEqual(foreignChunks, [{ index: 0, frames: pcm.length, channels: [foreignPcm] }]);
+			assert.equal(await reopenedStore.discardSourceIfCurrent(retained), true);
+
+			const repository = reopenedStore.projectRepository;
+			assert.ok(repository.createForScapeImportIfAbsent);
+			await repository.createForScapeImportIfAbsent(project);
 			assert.deepEqual(await reopened.readProject(project.id), project);
-			const chunks: Array<Readonly<{ index: number; frames: number; channels: readonly Float32Array[] }>> = [];
-			for await (const chunk of reopenedStore.readSourceChunks(String(frozen.storageKey))) chunks.push(chunk);
+			const chunks = await readPcmChunks(reopenedStore, storageKey);
 			assert.deepEqual(chunks, [{ index: 0, frames: pcm.length, channels: [pcm] }]);
 		});
 	} finally {
+		if (priorRecovery) Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', priorRecovery);
+		else Reflect.deleteProperty(globalThis, 'soundscaperProjectRecoveryDesktop');
 		if (priorDesktop) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', priorDesktop);
 		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
 		await store.close();
@@ -335,11 +432,16 @@ function soundscaperBridge(
 	faults: ReplyFaults,
 ): Readonly<Record<string, unknown>> {
 	async function withReplyFault<T>(operation: keyof ReplyFaults, perform: () => Promise<T>): Promise<T> {
-		const when = faults[operation];
+		const fault = faults[operation];
 		delete faults[operation];
-		if (when === 'before') throw LOST_REPLY;
+		const when = typeof fault === 'object' ? fault.when : fault;
+		const loseReply = async () => {
+			if (typeof fault === 'object') await fault.interleave();
+			throw LOST_REPLY;
+		};
+		if (when === 'before') return await loseReply();
 		const result = await perform();
-		if (when === 'after') throw LOST_REPLY;
+		if (when === 'after') return await loseReply();
 		return result;
 	}
 
@@ -350,7 +452,7 @@ function soundscaperBridge(
 		claimProjectWriteFence: (projectId: string) => session.claimProjectWriteFence(projectId),
 		checkProjectWriteFence: (request: unknown) => session.checkProjectWriteFence(request),
 		readProjectBundle: (projectId: string) => session.readProjectBundle(projectId),
-		readBodyChunk: (request: unknown) => session.readBodyChunk(request),
+		readBodyChunk: (request: unknown) => withReplyFault('readBodyChunk', () => session.readBodyChunk(request)),
 		beginPublication: (request: unknown) => withReplyFault('beginPublication', () => session.beginPublication(request)),
 		writePublicationChunk: (request: unknown) => session.writePublicationChunk(request),
 		finishPublication: (request: unknown) => withReplyFault('finishPublication', () => session.finishPublication(request)),
@@ -368,18 +470,29 @@ async function publishDirectly(
 	publicationId: string,
 ): Promise<void> {
 	const current = await session.readProjectBundle(String(project.id));
-	assert.ok(current);
 	await session.beginPublication({
 		publicationId,
-		expectedMetadataRevision: current.metadataRevision,
-		expectedProject: {
+		expectedMetadataRevision: current?.metadataRevision ?? (await session.listProjects()).metadataRevision,
+		expectedProject: current ? {
 			projectRevision: current.project.projectRevision,
 			projectSha256: current.project.sha256,
-		},
+		} : null,
 		project,
 		bodies: [],
 	});
 	await session.finishPublication({ publicationId });
+}
+
+function isIndeterminateReply(
+	error: unknown,
+	operation: SoundscaperDesktopProjectLibraryIndeterminateError['operation'],
+	projectId: string,
+	reason: RegExp,
+): boolean {
+	return error instanceof SoundscaperDesktopProjectLibraryIndeterminateError
+		&& error.operation === operation && error.projectId === projectId
+		&& error.cause instanceof AggregateError && error.cause.errors[0] === LOST_REPLY
+		&& error.cause.errors[1] instanceof Error && reason.test(error.cause.errors[1].message);
 }
 
 async function authoritativeProject(
@@ -398,6 +511,12 @@ function advance(
 	updatedAt: string,
 ): SoundscaperProject {
 	return Object.freeze({ ...project, revision, title, updatedAt });
+}
+
+async function readPcmChunks(store: ReturnType<typeof createSoundscaperProjectStore>, storageKey: string) {
+	const chunks: SourcePcmChunk[] = [];
+	for await (const chunk of store.readSourceChunks(storageKey)) chunks.push(chunk);
+	return chunks;
 }
 
 function persistentStorage(): StorageManager {

@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import test from 'node:test';
 
+import type { SoundscaperPersistentDeliveryRendererBridge } from
+	'../src/common/editor/controller/export/internal/delivery/soundscaper-persistent-delivery-ui-service.ts';
+import { createAudioEditorFileService } from '../src/common/editor/file-service.js';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 
 const assetLoader = `
@@ -57,6 +60,49 @@ test('explicit early disposal fencing also closes product actions', async () => 
 	} finally {
 		await controller.dispose().catch(() => undefined);
 		await environment.close();
+	}
+});
+
+test('desktop queue reads remain available after its native mutation authority closes', async context => {
+	const environment = await createEnvironment();
+	context.after(() => environment.close());
+	const mutations: string[] = [];
+	let paused = false;
+	const unexpected = async (): Promise<never> => { throw new Error('No delivery was requested.'); };
+	const bridge: SoundscaperPersistentDeliveryRendererBridge = {
+		selectDestination: unexpected, reauthorizeDestination: unexpected, enqueueBatch: unexpected,
+		reorder: unexpected, cancel: unexpected, retry: unexpected,
+		currentProjectIdentity: async () => null,
+		list: async () => ({ paused, entries: [], nextCursor: null }),
+		events: async ({ afterSequence }) => ({ events: [], nextSequence: afterSequence, hasMore: false }),
+		pause: async () => { mutations.push('pause'); paused = true; },
+		resume: async () => { mutations.push('resume'); paused = false; },
+	};
+	const fileService = createAudioEditorFileService({ bridge: { persistentDelivery: bridge } });
+	const prior = Object.getOwnPropertyDescriptor(globalThis, 'window');
+	const window = Object.assign(new EventTarget(), {
+		postMessage() { throw new Error('An empty queue cannot claim a worker port.'); },
+	});
+	Object.defineProperty(globalThis, 'window', {
+		configurable: true, value: window,
+	});
+	context.after(() => {
+		if (prior) Object.defineProperty(globalThis, 'window', prior);
+		else Reflect.deleteProperty(globalThis, 'window');
+	});
+	const controller = createSoundscaperAudioEditorController(environment, { fileService });
+	try {
+		await controller.ready;
+		const queue = controller.actions.export.queue;
+		await queue.pause();
+		assert.deepEqual(queue.list(), { paused: true, entries: [] });
+		controller.beginDisposal();
+		assert.deepEqual(queue.list(), { paused: true, entries: [] });
+		assert.throws(() => queue.resume(), { code: 'DISPOSED' });
+		await controller.dispose();
+		assert.deepEqual(mutations, ['pause']);
+	} finally {
+		await controller.dispose().catch(() => undefined);
 	}
 });
 
