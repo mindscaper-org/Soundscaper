@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import {
 	createSoundscaperDesktopProjectLibraryTransferBodies,
@@ -65,6 +66,7 @@ test('startup retires only uncommitted freeze stages after an interrupted render
 	const paths = createSoundscaperDesktopProjectLibraryPaths(root);
 	const stageRoot = join(paths.libraryRoot, 'stage');
 	const stagedProjectPath = join(root, 'project.json');
+	const partialChunkBytes = 13;
 	const testControl = { leaseTtlMs: 1_000, renewIntervalMs: 300, checkpoint: null };
 	context.after(async () => rm(root, { recursive: true, force: true }));
 	await writeFile(stagedProjectPath, JSON.stringify(frozenProject()));
@@ -87,7 +89,7 @@ test('startup retires only uncommitted freeze stages after an interrupted render
 		const publicationId = '2'.repeat(48);
 		await session.beginPublication({ publicationId, expectedMetadataRevision: priorResult.metadataRevision, expectedProject: null,
 			project, bodies: bodies(project, createHash('sha256').update(document).digest('hex')) });
-		await session.writePublicationChunk({ publicationId, bodyIndex: 0, offset: 0, bytes: new Uint8Array(13) });
+		await session.writePublicationChunk({ publicationId, bodyIndex: 0, offset: 0, bytes: new Uint8Array(${partialChunkBytes}) });
 		process.stdout.write('stage ready\\n');
 		setInterval(() => {}, 10_000);
 	`, root, stagedProjectPath], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -95,13 +97,18 @@ test('startup retires only uncommitted freeze stages after an interrupted render
 	context.after(async () => { child.kill('SIGKILL'); await exit; });
 	const ready = await Promise.race([once(child.stdout, 'data'), exit]);
 	assert.match(String(ready[0]), /stage ready/u);
-	assert.equal(child.kill('SIGKILL'), true);
-	assert.equal((await exit)[1], 'SIGKILL');
 	const staleStages = await readdir(stageRoot);
 	assert.equal(staleStages.length, 2);
 	const pcmStage = staleStages.find((name) => name.endsWith('-0001.stage'));
 	assert.ok(pcmStage);
-	assert.equal((await lstat(join(stageRoot, pcmStage))).size, 13);
+	const pcmStagePath = join(stageRoot, pcmStage);
+	// The upload acknowledges stream consumption before the filesystem write completes.
+	while ((await lstat(pcmStagePath)).size < partialChunkBytes) {
+		await delay(10, undefined, { signal: context.signal });
+	}
+	assert.equal(child.kill('SIGKILL'), true);
+	assert.equal((await exit)[1], 'SIGKILL');
+	assert.equal((await lstat(pcmStagePath)).size, partialChunkBytes);
 	const database = new DatabaseSync(paths.databasePath, { readOnly: true });
 	try { assert.equal(database.prepare("SELECT count(*) AS n FROM publication_journal WHERE state = 'prepared'").get()?.n, 0); }
 	finally { database.close(); }
