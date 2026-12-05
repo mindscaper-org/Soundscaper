@@ -43,7 +43,7 @@
 	"recipes": [
 		{
 			"candidateId": "tiger-dnr-neural-core",
-			"conversionPlanSha256": "6924b498cb47d97b6b4a5725011790a49fb80676e26d9449f7d5643198416b20",
+			"conversionPlanSha256": "44c97442fa91c98a49ae5e233173f87c80a2874209c55028389dd5e4376b2c41",
 			"sourceCode": {
 				"url": "https://github.com/JusperLee/TIGER",
 				"revision": "9f18d4a10a7137e1ce8052cfb62215179f1287b6",
@@ -68,11 +68,11 @@
 			"commands": [
 				{
 					"id": "convert",
-					"argv": ["-I","-B","-m","soundscaper_m7_conversion","convert","--protocol","soundscaper-model-conversion-v1","--candidate","tiger-dnr-neural-core","--plan-sha256","6924b498cb47d97b6b4a5725011790a49fb80676e26d9449f7d5643198416b20","--source-manifest","source-input-manifest.json","--output-manifest","converted-artifacts.json"]
+					"argv": ["-I","-B","-m","soundscaper_m7_conversion","convert","--protocol","soundscaper-model-conversion-v1","--candidate","tiger-dnr-neural-core","--plan-sha256","44c97442fa91c98a49ae5e233173f87c80a2874209c55028389dd5e4376b2c41","--source-manifest","source-input-manifest.json","--output-manifest","converted-artifacts.json"]
 				},
 				{
 					"id": "parity",
-					"argv": ["-I","-B","-m","soundscaper_m7_conversion","parity","--protocol","soundscaper-model-conversion-v1","--candidate","tiger-dnr-neural-core","--plan-sha256","6924b498cb47d97b6b4a5725011790a49fb80676e26d9449f7d5643198416b20","--fixture","parity-fixture.bin","--source-runs","source-framework-runs","--converted-manifest","converted-artifacts.json","--evidence","parity-evidence.json","--source-manifest","source-input-manifest.json","--toolchain-lock","uv.lock","--toolchain-sha256","e0b28f4a23aa18c04e965cc943c0c66bfe31fccb6ea388ffceb80d988f39a49b"]
+					"argv": ["-I","-B","-m","soundscaper_m7_conversion","parity","--protocol","soundscaper-model-conversion-v1","--candidate","tiger-dnr-neural-core","--plan-sha256","44c97442fa91c98a49ae5e233173f87c80a2874209c55028389dd5e4376b2c41","--fixture","parity-fixture.bin","--source-runs","source-framework-runs","--converted-manifest","converted-artifacts.json","--evidence","parity-evidence.json","--source-manifest","source-input-manifest.json","--toolchain-lock","uv.lock","--toolchain-sha256","db464b24ff4afe04dc2d91abcc5d7b09ebc52552a0d2bf6c1caaa7ca18845a92"]
 				}
 			],
 			"outputManifest": {
@@ -103,7 +103,7 @@
 		},
 		{
 			"candidateId": "panns-cnn10",
-			"conversionPlanSha256": "d687d15153cac170cfa7219c2ea5f36676397e755147f1a17904d42a7aa82ca0",
+			"conversionPlanSha256": "eb40455fac2044f2fa3cdc4146f7199167dd1aaeb593687960e59443d7ecc29b",
 			"sourceCode": {
 				"url": "https://github.com/qiuqiangkong/audioset_tagging_cnn",
 				"revision": "d2f4b8c18eab44737fcc0de1248ae21eb43f6aa4",
@@ -138,11 +138,11 @@
 			"commands": [
 				{
 					"id": "convert",
-					"argv": ["-I","-B","-m","soundscaper_m7_conversion","convert","--protocol","soundscaper-model-conversion-v1","--candidate","panns-cnn10","--plan-sha256","d687d15153cac170cfa7219c2ea5f36676397e755147f1a17904d42a7aa82ca0","--source-manifest","source-input-manifest.json","--output-manifest","converted-artifacts.json"]
+					"argv": ["-I","-B","-m","soundscaper_m7_conversion","convert","--protocol","soundscaper-model-conversion-v1","--candidate","panns-cnn10","--plan-sha256","eb40455fac2044f2fa3cdc4146f7199167dd1aaeb593687960e59443d7ecc29b","--source-manifest","source-input-manifest.json","--output-manifest","converted-artifacts.json"]
 				},
 				{
 					"id": "parity",
-					"argv": ["-I","-B","-m","soundscaper_m7_conversion","parity","--protocol","soundscaper-model-conversion-v1","--candidate","panns-cnn10","--plan-sha256","d687d15153cac170cfa7219c2ea5f36676397e755147f1a17904d42a7aa82ca0","--fixture","parity-fixture.bin","--source-runs","source-framework-runs","--converted-manifest","converted-artifacts.json","--evidence","parity-evidence.json","--source-manifest","source-input-manifest.json","--toolchain-lock","uv.lock","--toolchain-sha256","e0b28f4a23aa18c04e965cc943c0c66bfe31fccb6ea388ffceb80d988f39a49b"]
+					"argv": ["-I","-B","-m","soundscaper_m7_conversion","parity","--protocol","soundscaper-model-conversion-v1","--candidate","panns-cnn10","--plan-sha256","eb40455fac2044f2fa3cdc4146f7199167dd1aaeb593687960e59443d7ecc29b","--fixture","parity-fixture.bin","--source-runs","source-framework-runs","--converted-manifest","converted-artifacts.json","--evidence","parity-evidence.json","--source-manifest","source-input-manifest.json","--toolchain-lock","uv.lock","--toolchain-sha256","db464b24ff4afe04dc2d91abcc5d7b09ebc52552a0d2bf6c1caaa7ca18845a92"]
 				}
 			],
 			"outputManifest": {
@@ -173,7 +173,7 @@
 		},
 		{
 			"candidateId": "beat-this",
-			"conversionPlanSha256": "58d5cee97c3a415dece0a675eab862551be59868fdc3ac9dd0640be16e13c209",
+			"conversionPlanSha256": "db6cfcf3f9c7426705712d48cd5c736ca1918860a1ff8e4147a10cb37d020f83",
 			"sourceCode": {
 				"url": "https://github.com/CPJKU/beat_this",
 				"revision": "ad7974846029835307ba19a3d5cefbf40b243041",
@@ -208,11 +208,11 @@
 			"commands": [
 				{
 					"id": "convert",
-					"argv": ["-I","-B","-m","soundscaper_m7_conversion","convert","--protocol","soundscaper-model-conversion-v1","--candidate","beat-this","--plan-sha256","58d5cee97c3a415dece0a675eab862551be59868fdc3ac9dd0640be16e13c209","--source-manifest","source-input-manifest.json","--output-manifest","converted-artifacts.json"]
+					"argv": ["-I","-B","-m","soundscaper_m7_conversion","convert","--protocol","soundscaper-model-conversion-v1","--candidate","beat-this","--plan-sha256","db6cfcf3f9c7426705712d48cd5c736ca1918860a1ff8e4147a10cb37d020f83","--source-manifest","source-input-manifest.json","--output-manifest","converted-artifacts.json"]
 				},
 				{
 					"id": "parity",
-					"argv": ["-I","-B","-m","soundscaper_m7_conversion","parity","--protocol","soundscaper-model-conversion-v1","--candidate","beat-this","--plan-sha256","58d5cee97c3a415dece0a675eab862551be59868fdc3ac9dd0640be16e13c209","--fixture","parity-fixture.bin","--source-runs","source-framework-runs","--converted-manifest","converted-artifacts.json","--evidence","parity-evidence.json","--source-manifest","source-input-manifest.json","--toolchain-lock","uv.lock","--toolchain-sha256","e0b28f4a23aa18c04e965cc943c0c66bfe31fccb6ea388ffceb80d988f39a49b"]
+					"argv": ["-I","-B","-m","soundscaper_m7_conversion","parity","--protocol","soundscaper-model-conversion-v1","--candidate","beat-this","--plan-sha256","db6cfcf3f9c7426705712d48cd5c736ca1918860a1ff8e4147a10cb37d020f83","--fixture","parity-fixture.bin","--source-runs","source-framework-runs","--converted-manifest","converted-artifacts.json","--evidence","parity-evidence.json","--source-manifest","source-input-manifest.json","--toolchain-lock","uv.lock","--toolchain-sha256","db464b24ff4afe04dc2d91abcc5d7b09ebc52552a0d2bf6c1caaa7ca18845a92"]
 				}
 			],
 			"outputManifest": {
@@ -250,7 +250,7 @@
 		},
 		{
 			"candidateId": "transnetv2",
-			"conversionPlanSha256": "4abfaecb0b50b64931a1a16fb1a79ac574c63d9dc2b870043ad2395e9abb37c6",
+			"conversionPlanSha256": "a1feddc58cd831f58065f67b83b4d97032193a9edcb99793f5d4a7b9a77bfef0",
 			"sourceCode": {
 				"url": "https://github.com/soCzech/TransNetV2",
 				"revision": "85cef72af9a916bdfd7cc94a670c9cdfbf12d1ed",
@@ -295,11 +295,11 @@
 			"commands": [
 				{
 					"id": "convert",
-					"argv": ["-I","-B","-m","soundscaper_m7_conversion","convert","--protocol","soundscaper-model-conversion-v1","--candidate","transnetv2","--plan-sha256","4abfaecb0b50b64931a1a16fb1a79ac574c63d9dc2b870043ad2395e9abb37c6","--source-manifest","source-input-manifest.json","--output-manifest","converted-artifacts.json"]
+					"argv": ["-I","-B","-m","soundscaper_m7_conversion","convert","--protocol","soundscaper-model-conversion-v1","--candidate","transnetv2","--plan-sha256","a1feddc58cd831f58065f67b83b4d97032193a9edcb99793f5d4a7b9a77bfef0","--source-manifest","source-input-manifest.json","--output-manifest","converted-artifacts.json"]
 				},
 				{
 					"id": "parity",
-					"argv": ["-I","-B","-m","soundscaper_m7_conversion","parity","--protocol","soundscaper-model-conversion-v1","--candidate","transnetv2","--plan-sha256","4abfaecb0b50b64931a1a16fb1a79ac574c63d9dc2b870043ad2395e9abb37c6","--fixture","parity-fixture.bin","--source-runs","source-framework-runs","--converted-manifest","converted-artifacts.json","--evidence","parity-evidence.json","--source-manifest","source-input-manifest.json","--toolchain-lock","uv.lock","--toolchain-sha256","e0b28f4a23aa18c04e965cc943c0c66bfe31fccb6ea388ffceb80d988f39a49b"]
+					"argv": ["-I","-B","-m","soundscaper_m7_conversion","parity","--protocol","soundscaper-model-conversion-v1","--candidate","transnetv2","--plan-sha256","a1feddc58cd831f58065f67b83b4d97032193a9edcb99793f5d4a7b9a77bfef0","--fixture","parity-fixture.bin","--source-runs","source-framework-runs","--converted-manifest","converted-artifacts.json","--evidence","parity-evidence.json","--source-manifest","source-input-manifest.json","--toolchain-lock","uv.lock","--toolchain-sha256","db464b24ff4afe04dc2d91abcc5d7b09ebc52552a0d2bf6c1caaa7ca18845a92"]
 				}
 			],
 			"outputManifest": {
@@ -330,7 +330,7 @@
 		},
 		{
 			"candidateId": "dereverb-room",
-			"conversionPlanSha256": "07d9b75598cbefbd247228922fbea25031a883f278c8c6e3236bbcb8f7c07bf6",
+			"conversionPlanSha256": "5db3e0e54ab835053ab0ff8ec4daa2520a9f5de9f391b6fcc7a5112a6a0bef94",
 			"sourceCode": {
 				"url": "https://github.com/ZFTurbo/MSS_ONNX_TensorRT",
 				"revision": "43d939e7671d8ff6cf1922f98c2f2e4b56908e47",
@@ -365,11 +365,11 @@
 			"commands": [
 				{
 					"id": "convert",
-					"argv": ["-I","-B","-m","soundscaper_m7_conversion","convert","--protocol","soundscaper-model-conversion-v1","--candidate","dereverb-room","--plan-sha256","07d9b75598cbefbd247228922fbea25031a883f278c8c6e3236bbcb8f7c07bf6","--source-manifest","source-input-manifest.json","--output-manifest","converted-artifacts.json"]
+					"argv": ["-I","-B","-m","soundscaper_m7_conversion","convert","--protocol","soundscaper-model-conversion-v1","--candidate","dereverb-room","--plan-sha256","5db3e0e54ab835053ab0ff8ec4daa2520a9f5de9f391b6fcc7a5112a6a0bef94","--source-manifest","source-input-manifest.json","--output-manifest","converted-artifacts.json"]
 				},
 				{
 					"id": "parity",
-					"argv": ["-I","-B","-m","soundscaper_m7_conversion","parity","--protocol","soundscaper-model-conversion-v1","--candidate","dereverb-room","--plan-sha256","07d9b75598cbefbd247228922fbea25031a883f278c8c6e3236bbcb8f7c07bf6","--fixture","parity-fixture.bin","--source-runs","source-framework-runs","--converted-manifest","converted-artifacts.json","--evidence","parity-evidence.json","--source-manifest","source-input-manifest.json","--toolchain-lock","uv.lock","--toolchain-sha256","e0b28f4a23aa18c04e965cc943c0c66bfe31fccb6ea388ffceb80d988f39a49b"]
+					"argv": ["-I","-B","-m","soundscaper_m7_conversion","parity","--protocol","soundscaper-model-conversion-v1","--candidate","dereverb-room","--plan-sha256","5db3e0e54ab835053ab0ff8ec4daa2520a9f5de9f391b6fcc7a5112a6a0bef94","--fixture","parity-fixture.bin","--source-runs","source-framework-runs","--converted-manifest","converted-artifacts.json","--evidence","parity-evidence.json","--source-manifest","source-input-manifest.json","--toolchain-lock","uv.lock","--toolchain-sha256","db464b24ff4afe04dc2d91abcc5d7b09ebc52552a0d2bf6c1caaa7ca18845a92"]
 				}
 			],
 			"outputManifest": {

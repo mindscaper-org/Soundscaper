@@ -11,10 +11,11 @@ import tomllib
 
 from .contract import ContractError, relative_path, sha256_file
 
-TOOLCHAIN_LOCK_SHA256 = "e0b28f4a23aa18c04e965cc943c0c66bfe31fccb6ea388ffceb80d988f39a49b"
+TOOLCHAIN_LOCK_SHA256 = "db464b24ff4afe04dc2d91abcc5d7b09ebc52552a0d2bf6c1caaa7ca18845a92"
 MAXIMUM_LOCK_BYTES = 4 * 1024 * 1024
 
 _COMMON = (
+    {"name": "filelock", "version": "4.3.3"},
     {"name": "numpy", "version": "1.26.4"},
     {"name": "onnx", "version": "1.22.0"},
     {"name": "onnxruntime", "version": "1.20.1"},

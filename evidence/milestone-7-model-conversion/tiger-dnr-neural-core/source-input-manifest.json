@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "protocol": "soundscaper-model-conversion-v1",
   "candidateId": "tiger-dnr-neural-core",
-  "planSha256": "6924b498cb47d97b6b4a5725011790a49fb80676e26d9449f7d5643198416b20",
+  "planSha256": "44c97442fa91c98a49ae5e233173f87c80a2874209c55028389dd5e4376b2c41",
   "sourceCodeArchive": {
     "path": "tiger-9f18d4a10a7137e1ce8052cfb62215179f1287b6.tar.gz",
     "revision": "9f18d4a10a7137e1ce8052cfb62215179f1287b6",

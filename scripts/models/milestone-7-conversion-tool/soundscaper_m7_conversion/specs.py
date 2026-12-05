@@ -6,7 +6,7 @@ PROTOCOL = "soundscaper-model-conversion-v1"
 
 CANDIDATES = {
     "tiger-dnr-neural-core": {
-        "plan": "6924b498cb47d97b6b4a5725011790a49fb80676e26d9449f7d5643198416b20",
+        "plan": "44c97442fa91c98a49ae5e233173f87c80a2874209c55028389dd5e4376b2c41",
         "revision": "9f18d4a10a7137e1ce8052cfb62215179f1287b6",
         "archive": "tiger-9f18d4a10a7137e1ce8052cfb62215179f1287b6.tar.gz",
         "artifacts": [
@@ -26,7 +26,7 @@ CANDIDATES = {
         ],
     },
     "panns-cnn10": {
-        "plan": "d687d15153cac170cfa7219c2ea5f36676397e755147f1a17904d42a7aa82ca0",
+        "plan": "eb40455fac2044f2fa3cdc4146f7199167dd1aaeb593687960e59443d7ecc29b",
         "revision": "d2f4b8c18eab44737fcc0de1248ae21eb43f6aa4",
         "archive": "audioset-tagging-cnn-d2f4b8c18eab44737fcc0de1248ae21eb43f6aa4.tar.gz",
         "artifacts": [
@@ -49,7 +49,7 @@ CANDIDATES = {
         ],
     },
     "beat-this": {
-        "plan": "58d5cee97c3a415dece0a675eab862551be59868fdc3ac9dd0640be16e13c209",
+        "plan": "db6cfcf3f9c7426705712d48cd5c736ca1918860a1ff8e4147a10cb37d020f83",
         "revision": "ad7974846029835307ba19a3d5cefbf40b243041",
         "archive": "beat-this-ad7974846029835307ba19a3d5cefbf40b243041.tar.gz",
         "artifacts": [
@@ -81,7 +81,7 @@ CANDIDATES = {
         ],
     },
     "transnetv2": {
-        "plan": "4abfaecb0b50b64931a1a16fb1a79ac574c63d9dc2b870043ad2395e9abb37c6",
+        "plan": "a1feddc58cd831f58065f67b83b4d97032193a9edcb99793f5d4a7b9a77bfef0",
         "revision": "85cef72af9a916bdfd7cc94a670c9cdfbf12d1ed",
         "archive": "transnetv2-85cef72af9a916bdfd7cc94a670c9cdfbf12d1ed.tar.gz",
         "artifacts": [
@@ -112,7 +112,7 @@ CANDIDATES = {
         ],
     },
     "dereverb-room": {
-        "plan": "07d9b75598cbefbd247228922fbea25031a883f278c8c6e3236bbcb8f7c07bf6",
+        "plan": "5db3e0e54ab835053ab0ff8ec4daa2520a9f5de9f391b6fcc7a5112a6a0bef94",
         "revision": "43d939e7671d8ff6cf1922f98c2f2e4b56908e47",
         "archive": "mss-onnx-tensorrt-43d939e7671d8ff6cf1922f98c2f2e4b56908e47.tar.gz",
         "artifacts": [

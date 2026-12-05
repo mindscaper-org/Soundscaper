@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "protocol": "soundscaper-model-conversion-v1",
   "candidateId": "beat-this",
-  "planSha256": "58d5cee97c3a415dece0a675eab862551be59868fdc3ac9dd0640be16e13c209",
+  "planSha256": "db6cfcf3f9c7426705712d48cd5c736ca1918860a1ff8e4147a10cb37d020f83",
   "sourceCodeArchive": {
     "path": "inputs/beat-this-ad7974846029835307ba19a3d5cefbf40b243041.tar.gz",
     "revision": "ad7974846029835307ba19a3d5cefbf40b243041",

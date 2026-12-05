@@ -77,8 +77,11 @@ test('the checked-in uv lock is digest-bound by the owned runner', async () => {
 	assert.deepEqual(Object.keys(identity.requirements).sort(), [
 		'beat-this', 'dereverb-room', 'panns-cnn10', 'tiger-dnr-neural-core', 'transnetv2',
 	]);
+	const lockedFilelockVersion = /^name = "filelock"\nversion = "([^"]+)"$/mu.exec(body.toString('utf8'))?.[1];
+	assert.ok(lockedFilelockVersion);
 	for (const dependencies of Object.values(identity.requirements)) {
 		assert.ok(dependencies.length > 1);
+		assert.equal(dependencies.find(({ name }) => name === 'filelock')?.version, lockedFilelockVersion);
 		assert.ok(dependencies.every(({ name, version }) =>
 			/^[a-z\d][a-z\d.-]*$/u.test(name) && /^\d+(?:\.\d+)+(?:\.post\d+)?(?:\+cpu)?$/u.test(version)));
 	}
