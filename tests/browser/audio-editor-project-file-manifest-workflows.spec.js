@@ -31,12 +31,18 @@ import {
 	waitForEditor,
 	waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
+import { createFileActionChooser } from './helpers/browser-project-picker.js';
 import {
 	SOUNDSCAPER_DATABASE_NAME,
 	SOUNDSCAPER_OPFS_DIRECTORY_NAME,
 } from './helpers/editor-databases.js';
 
 const SCAPE_MIME_TYPE = 'application/vnd.soundscaper.scape+zip';
+const chooseFileActionByPointer = createFileActionChooser(async (page, editor, menu, action) => {
+	const fileMenu = await openNestedCommandMenu(page, editor, menu, [], { openWithKeyboard: false });
+	await getMenuItem(fileMenu, action).click();
+	await expect(fileMenu).toBeHidden();
+});
 
 test.describe('project archive and checksum files', () => {
 	registerAudioEditorHooks();
@@ -248,9 +254,10 @@ async function downloadScapeArchive(page, editor, archivePath) {
 }
 
 async function reopenArchiveProject(page, editor, archivePath, name) {
-	const choosing = page.waitForEvent('filechooser');
-	await chooseFileAction(page, editor, 'Open');
-	await (await choosing).setFiles(archivePath);
+	const [chooser] = await Promise.all([
+		page.waitForEvent('filechooser'), chooseFileActionByPointer(page, editor, 'Open'),
+	]);
+	await chooser.setFiles(archivePath);
 	await expect(editor.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true');
 	await waitForProjectActivation(editor);
 }
