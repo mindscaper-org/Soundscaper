@@ -21,12 +21,11 @@ test('ordinary browser CI authenticates and transfers Lightscaper builds and sib
 			const job = extractJob(source, jobName);
 			assert.match(job,
 				/name: verified-lightscaper-site-build\n\s+path: \.wrangler\/browser-products\/lightscaper/u);
-			if (jobName === 'browser') {
-				assert.match(job,
-					/name: verified-lightscaper-site-source-maps\n\s+path: \.wrangler\/browser-products\/lightscaper-source-maps/u);
-				assert.match(step(job, "Download the Lightscaper website build's source maps"), /if: matrix\.project == 'chromium'/u);
-				assert.ok(job.indexOf('name: verified-lightscaper-site-source-maps') < job.indexOf('npm run test:browser:built'));
-			} else assert.doesNotMatch(job, /name: verified-lightscaper-site-source-maps/u);
+			const maps = step(job, "Download the Lightscaper website build's source maps");
+			assert.match(maps,
+				/name: verified-lightscaper-site-source-maps\n\s+path: \.wrangler\/browser-products\/lightscaper-source-maps/u);
+			assert.match(maps, /if: contains\(fromJSON\(needs\.build\.outputs\.sites\), 'lightscaper'\)/u);
+			assert.ok(job.indexOf('name: verified-lightscaper-site-source-maps') < job.indexOf('npm run test:browser:built'));
 			assert.match(job, /SCAPE_BROWSER_PRODUCTS_PREPARED: '1'/u);
 		}
 	}

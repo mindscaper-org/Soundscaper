@@ -8,22 +8,25 @@ import { extractJob, readWorkflow } from './helpers/workflow-jobs.js';
 const SOURCE_MAP_ARTIFACTS = Object.freeze([
 	['verified-site-source-maps', '.wrangler/browser-products/soundscaper-source-maps'],
 	['verified-framescaper-site-source-maps', '.wrangler/browser-products/framescaper-source-maps'],
-	['verified-lightscaper-site-source-maps', '.wrangler/browser-products/lightscaper-source-maps'],
-	['verified-motionscaper-site-source-maps', '.wrangler/browser-products/motionscaper-source-maps'],
+	['verified-lightscaper-site-source-maps', '.wrangler/browser-products/lightscaper-source-maps', 'lightscaper'],
+	['verified-motionscaper-site-source-maps', '.wrangler/browser-products/motionscaper-source-maps', 'motionscaper'],
 ]);
 
-test('Chromium coverage and every Motion offline consumer receive authenticated source maps', async () => {
+test('Chromium coverage and every Lightscaper and Motion map consumer receive authenticated source maps', async () => {
 	const workflow = await readWorkflow('quality.yml');
 	const downloads = extractJob(workflow, 'browser').split(/\n {6}- /u)
 		.filter(step => /uses: actions\/download-artifact@/u.test(step));
-	for (const [name, path] of SOURCE_MAP_ARTIFACTS) {
+	for (const [name, path, product] of SOURCE_MAP_ARTIFACTS) {
 		const matching = downloads.filter(step => step.includes(`name: ${name}\n`));
 		assert.equal(matching.length, 1, `Chromium must download ${name} exactly once`);
 		assert.ok(matching[0].includes(`path: ${path}\n`), `${name} must land at its consumed path`);
-		if (name === 'verified-motionscaper-site-source-maps') {
-			assert.ok(matching[0].includes("if: contains(fromJSON(needs.build.outputs.sites), 'motionscaper')"),
-				'WebKit offline rehosting authenticates the selected Motion maps too');
-			assert.match(extractJob(workflow, 'firefox'), new RegExp(`name: ${name}\\n\\s+path: ${path}\\n`, 'u'));
+		if (product) {
+			const admission = `if: contains(fromJSON(needs.build.outputs.sites), '${product}')`;
+			assert.ok(matching[0].includes(admission), `WebKit must receive ${product} maps when it receives the site`);
+			const firefox = extractJob(workflow, 'firefox').split(/\n {6}- /u)
+				.find(step => step.includes(`name: ${name}\n`));
+			assert.ok(firefox?.includes(admission), `Firefox must receive ${product} maps when it receives the site`);
+			assert.ok(firefox.includes(`path: ${path}\n`), `${name} must land at its consumed path`);
 		} else {
 			assert.match(matching[0], /if: matrix\.project == 'chromium'/u);
 			assert.ok(!extractJob(workflow, 'firefox').includes(`name: ${name}\n`));
