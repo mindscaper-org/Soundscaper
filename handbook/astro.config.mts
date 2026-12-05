@@ -1,3 +1,6 @@
+// Astro uses Vite for .mts configuration, so dev restarts also reload local
+// Markdown plugins and their imports.
+import { globSync } from 'node:fs';
 import sitemap from '@astrojs/sitemap';
 import { unified } from '@astrojs/markdown-remark';
 import starlight from '@astrojs/starlight';
@@ -14,10 +17,42 @@ import { starlightLocaleConfig } from '../scripts/lib/handbook-locales.mjs';
 import { webBuildRouting } from '../scripts/lib/product-web-routing.mjs';
 import { SOUNDSCAPER_GUIDE_GROUPS } from './guides/soundscaper.mjs';
 import rehypeComparisonSummary from './src/plugins/rehype-comparison-summary.mjs';
+import { watchHandbookMarkdownSources } from './src/markdown-cache.ts';
 
 const routing = webBuildRouting();
 const { productId } = routing;
 const isFramescaper = productId === 'framescaper';
+type StarlightOptions = Parameters<typeof starlight>[0];
+
+const markdownProcessor = unified({
+	rehypePlugins: [
+		rehypeHandbookHeadingIds,
+		rehypeGeneratedPageSections,
+		rehypeAccessibleTables,
+		rehypeVerdictTables,
+		rehypeComparisonDetails,
+		[rehypeComparisonLayout, { groups: [
+			{ label: 'Audio focus', families: [
+				['Soundscaper Web', 'Soundscaper Desktop', 'Audacity'],
+				['Audition'], ['Ardour'], ['REAPER'], ['Hindenburg Pro'], ['Pro Tools Studio', 'SoundCraft'],
+			] },
+			{ label: 'MIDI focus', families: [
+				['FL Studio'], ['Ableton Live', 'Bitwig Studio'], ['Apple Logic Pro'], ['Cubase Pro'], ['BandLab'], ['Soundtrap'],
+			] },
+		] }],
+		rehypeComparisonSummary,
+		[rehypeHandbookBase, { productId }],
+	],
+});
+const markdownSources = [
+	'astro.config.mts',
+	...globSync('src/plugins/rehype-*.mjs', { cwd: import.meta.dirname }).sort(),
+	'src/comparison/pages.ts',
+	'src/comparison/verdict-counts.ts',
+	'../scripts/lib/handbook-locales.mjs',
+	'../scripts/lib/product-web-routing.mjs',
+	'../src/common/i18n/locales.js',
+].map(path => new URL(path, import.meta.url));
 
 const soundscaperSidebar = [
 	{ ...chromeLabel('sidebar.start'), items: [{ autogenerate: { directory: 'start' } }] },
@@ -66,29 +101,9 @@ export default defineConfig({
 	site: routing.site.origin,
 	base: routing.handbook.basePath,
 	output: 'static',
-	markdown: {
-		processor: unified({
-			rehypePlugins: [
-				rehypeHandbookHeadingIds,
-				rehypeGeneratedPageSections,
-				rehypeAccessibleTables,
-				rehypeVerdictTables,
-				rehypeComparisonDetails,
-				[rehypeComparisonLayout, { groups: [
-					{ label: 'Audio focus', families: [
-						['Soundscaper Web', 'Soundscaper Desktop', 'Audacity'],
-						['Audition'], ['Ardour'], ['REAPER'], ['Hindenburg Pro'], ['Pro Tools Studio', 'SoundCraft'],
-					] },
-					{ label: 'MIDI focus', families: [
-						['FL Studio'], ['Ableton Live', 'Bitwig Studio'], ['Apple Logic Pro'], ['Cubase Pro'], ['BandLab'], ['Soundtrap'],
-					] },
-				] }],
-				rehypeComparisonSummary,
-				[rehypeHandbookBase, { productId }],
-			],
-		}),
-	},
+	markdown: { processor: markdownProcessor },
 	integrations: [
+		watchHandbookMarkdownSources(markdownProcessor, markdownSources),
 		sitemap(),
 		starlight({
 			// The site's own copy and the sidebar headings are the only navigation
@@ -108,7 +123,7 @@ export default defineConfig({
 			// its pages keep the bare base path and stand in for any page a
 			// language has not been translated yet.
 			defaultLocale: 'root',
-			locales: starlightLocaleConfig(),
+			locales: starlightLocaleConfig() as StarlightOptions['locales'],
 			social: [
 				{
 					icon: 'github',
@@ -116,9 +131,9 @@ export default defineConfig({
 					href: 'https://github.com/LeoWattenberg/Soundscaper',
 				},
 			],
-			sidebar: isFramescaper
+			sidebar: (isFramescaper
 				? [{ ...chromeLabel('sidebar.framescaper'), items: [{ autogenerate: { directory: '' } }] }]
-				: soundscaperSidebar,
+				: soundscaperSidebar) as StarlightOptions['sidebar'],
 			routeMiddleware: './src/sidebar-route.ts',
 			customCss: ['./src/styles/custom.css'],
 			components: {
