@@ -27,11 +27,14 @@ test('MIDI tools live on the track header and in the piano roll grid and velocit
 	await grid.click({ position: { x: 100, y: 56 } });
 	await expect(note).toBeVisible();
 	await expect(bar).toHaveAttribute('aria-valuenow', '100');
+	await expect(bar).toBeEnabled();
+	await bar.hover();
 	const start = await bar.boundingBox();
 	const lane = await velocity.boundingBox();
-	await page.mouse.move(start.x + start.width / 2, start.y + 2);
 	await page.mouse.down();
-	await page.mouse.move(start.x + start.width / 2, lane.y + lane.height * 0.75, { steps: 4 });
+	await expect(bar).toBeFocused();
+	await page.mouse.move(start.x + start.width / 2, lane.y + lane.height * 0.9, { steps: 4 });
+	await expect(bar).not.toHaveAttribute('aria-valuenow', '100');
 	await page.mouse.up();
 	const field = panel.getByRole('spinbutton', { name: 'Velocity', exact: true });
 	await expect(field).not.toHaveValue('100');
