@@ -167,7 +167,8 @@ be an ancestor of the branch tip immediately before the push. CI compares that
 verified revision with the checked-out SHA, including earlier pushes whose
 checks failed, were cancelled or are still running. A force push, unavailable
 history or missing verified ancestor requires a full run. PRs use their base
-revision. Scheduled Quality runs on the default branch at 02:17 UTC. Scheduled,
+revision. Scheduled Quality runs on the default branch at 22:47 UTC, three and a
+half hours before desktop qualification. Scheduled,
 manual and release checks always run the full suite.
 
 For product-owned renderer JavaScript, TypeScript and product-owned tests, the planner selects

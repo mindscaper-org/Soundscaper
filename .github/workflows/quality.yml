@@ -13,7 +13,8 @@ on:
       - 'docs/**'
       - 'tests/browser/handbook/**'
   schedule:
-    - cron: '17 2 * * *'
+    # Leave room for the desktop qualification that starts at 02:17 UTC.
+    - cron: '47 22 * * *'
   workflow_dispatch:
     inputs:
       deploy_translations:

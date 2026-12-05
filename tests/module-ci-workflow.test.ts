@@ -16,6 +16,9 @@ const { on, jobs } = load(readFileSync(new URL('../.github/workflows/quality.yml
 test('direct pushes use verified branch history and force pushes take the full fallback', () => {
 	assert.deepEqual(on.push.branches, ['main', 'next']);
 	assert.ok(on.schedule.length);
+	const desktop = load(readFileSync(new URL('../.github/workflows/desktop-preview.yml', import.meta.url), 'utf8'));
+	assert.ok(on.schedule.every(entry => !desktop.on.schedule.some(other => other.cron === entry.cron)),
+		'full Quality and desktop qualification share the same 20 runners');
 	const baseline = jobs.build!.steps.find(step => step.id === 'baseline')!;
 	assert.match(baseline.if!, /github\.event_name == 'push'.*github\.ref_type == 'branch'.*!github\.event\.forced/u);
 	assert.equal(baseline.env!.SCAPE_PUSH_BEFORE, '${{ github.event.before }}');
