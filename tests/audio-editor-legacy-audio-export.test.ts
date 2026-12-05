@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { validateSaveChoice } from '../desktop/validation.js';
 import { encodeBrowserAudioFileStreamed } from '../src/common/editor/browser-audio-streamed-encode.ts';
 import { amrProfile, isAmrFormat } from '../src/common/editor/amr/amr-profile.ts';
 import { openBrowserAudioEncodeWorkerSession } from '../src/common/editor/browser-audio-encode-stream-session.ts';
@@ -16,6 +17,53 @@ import type { TemporaryFileSink } from '../src/common/editor/controller/export/t
 import { normalizeEditorExportSettings } from '../src/common/editor/controller/export/export-settings.ts';
 
 const legacyPayload = () => readFile(new URL('../src/common/editor/legacy-audio/legacy-audio.wasm', import.meta.url));
+const apePayload = () => readFile(new URL('../src/common/editor/ape/ape-encoder.wasm', import.meta.url));
+
+test('Monkey’s Audio export keeps the requested PCM geometry and folds surround by default', () => {
+	const plan = normalizeMediaExportSettings('ape', { inputChannelCount: 6, sampleRate: 96_000 });
+	assert.deepEqual([plan.format, plan.extension, plan.mimeType, plan.sampleRate, plan.channelCount],
+		['ape', 'ape', 'audio/ape', 96_000, 2]);
+	assert.equal(normalizeMediaExportSettings('ape', { inputChannelCount: 1 }).channelCount, 1);
+	assert.throws(() => normalizeMediaExportSettings('ape', { inputChannelCount: 6, channelMapping: 'preserve' }), /at most 2/u);
+	assert.equal(normalizeEditorExportSettings({ format: 'ape' }, 96_000).sampleRate, 96_000);
+	const save = validateSaveChoice({ purpose: 'audio', suggestedName: 'Mix.ape' });
+	assert.equal(save.suggestedName, 'Mix.ape');
+	assert.ok(save.filters.some((filter: Readonly<{ extensions: readonly string[] }>) => filter.extensions.includes('ape')));
+});
+
+test('Monkey’s Audio export writes an exact seek table and decodes each 24-bit sample with FFmpeg', async () => {
+	const frameCount = 147_457;
+	const request = { format: 'ape', frameCount, sampleRate: 32_000, channelCount: 2, settings: {} } as const;
+	const session = await openBrowserAudioEncodeWorkerSession(request, { loadApePayload: apePayload });
+	const pcm = Float32Array.from({ length: frameCount * 2 }, (_, index) => {
+		return Math.round(Math.sin(index / 137) * 7_000_000) / 8_388_608;
+	});
+	const output: Uint8Array[] = [];
+	try {
+		for (let offset = 0; offset < frameCount; offset += 4096) {
+			const frames = Math.min(frameCount - offset, 4096);
+			output.push(session.write(new Uint8Array(pcm.buffer, offset * 8, frames * 8), frames));
+		}
+		const final = session.finish();
+		const bytes = Buffer.concat([...output, final.bytes]);
+		bytes.set(final.prefixPatch);
+		const read = (offset: number, length: number) => bytes.subarray(offset, offset + length);
+		await validateLegacyAudioOutput('ape', bytes.length, request, async (offset, length) => read(offset, length));
+		const decoder = await openLegacyAudioDecoder(bytes.length, 'ape', read, legacyPayload);
+		try {
+			assert.equal(decoder.sampleRate, request.sampleRate);
+			assert.equal(decoder.channelCount, request.channelCount);
+			let position = 0;
+			for (let block = decoder.read(); block; block = decoder.read()) {
+				assert.deepEqual(block, pcm.slice(position, position + block.length));
+				position += block.length;
+			}
+			assert.equal(position, pcm.length);
+		} finally { decoder.close(); }
+		bytes.writeUInt32LE(bytes.readUInt32LE(76), 80);
+		await assert.rejects(validateLegacyAudioOutput('ape', bytes.length, request, async (offset, length) => read(offset, length)), /requested PCM geometry/u);
+	} finally { session.close(); }
+});
 
 test('silent MLP and TrueHD validate compact minor access units', async () => {
 	for (const format of ['mlp', 'truehd'] as const) {
@@ -220,7 +268,10 @@ function fixtureSink(events: string[]): TemporaryFileSink {
 	return {
 		persistent: false,
 		async write(packet) { packets.push(Uint8Array.from(packet as Uint8Array)); },
-		async writeAt() {},
+		async writeAt(position, chunk) {
+			assert.ok(packets[0] && position + chunk.byteLength <= packets[0].byteLength);
+			packets[0].set(chunk as Uint8Array, position);
+		},
 		async close() { return new Blob(packets); },
 		async remove() { events.push('remove'); },
 		async abort() { events.push('abort'); },
@@ -228,9 +279,10 @@ function fixtureSink(events: string[]): TemporaryFileSink {
 }
 
 test('bounded WAV staging encodes every legacy audio file and validates its published bytes', async () => {
-	const [payload, amrPayload] = await Promise.all([
+	const [payload, amrPayload, ape] = await Promise.all([
 		readFile(new URL('../src/common/editor/legacy-audio/legacy-audio.wasm', import.meta.url)),
 		readFile(new URL('../src/common/editor/amr/amr.wasm', import.meta.url)),
+		apePayload(),
 	]);
 	for (const format of [...LEGACY_AUDIO_FILE_FORMATS, 'ac3', 'amr-nb', 'amr-wb'] as const) {
 		const { sampleRates, channelCounts } = format === 'ac3' ? legacyAudioExportProfile(format)
@@ -245,7 +297,7 @@ test('bounded WAV staging encodes every legacy audio file and validates its publ
 				const encoded = await encodeBrowserAudioFileStreamed(new Blob([Uint8Array.from(wav)]), format, { sampleRate }, undefined, {
 					async openSession(request) {
 						const session = await openBrowserAudioEncodeWorkerSession(request, {
-							loadLegacyAudioPayload: async () => payload, loadAmrPayload: async () => amrPayload,
+							loadLegacyAudioPayload: async () => payload, loadAmrPayload: async () => amrPayload, loadApePayload: async () => ape,
 						});
 						return {
 							async write(bytes, count) { return session.write(bytes, count); },

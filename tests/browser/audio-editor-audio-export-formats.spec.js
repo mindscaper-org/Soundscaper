@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { readFile } from 'node:fs/promises';
+import { openLegacyAudioDecoder } from '../../src/common/editor/legacy-audio/legacy-audio-codec.ts';
 import { expect, test, createWavFixture } from './audio-editor-test-fixtures.js';
 import {
 	bootEditor, chooseCustomChannelMapping, chooseDropdown, collectClientErrors, disableNativeSavePicker,
@@ -26,7 +28,7 @@ test.describe('audio exporter round trips', () => {
 		await expect(list.getByRole('separator')).toHaveCount(2);
 		await expect(list.locator(':scope > [role="option"], :scope > [role="separator"]')).toHaveText([
 			'Uncompressed audio', 'MP3', 'FLAC', 'Opus',
-			'', 'WavPack', 'MLP', 'TrueHD',
+			'', 'WavPack', 'MLP', 'TrueHD', 'Monkey’s Audio (APE)',
 			'', 'Ogg Vorbis', 'MP2', 'AMR', 'E-AC-3', 'DCA (Core)', 'Subband ADPCM (16-bit)',
 			'Subband ADPCM (24-bit)', 'Telephony', 'AC-3', 'AAC', 'WMAv2',
 		]);
@@ -42,6 +44,34 @@ test.describe('audio exporter round trips', () => {
 		await list.press('Escape');
 		await expect(list).toHaveCount(0);
 		await expect(tooltip.filter({ hasText: 'Dolby Digital™' })).toHaveCount(0);
+	});
+
+	test('Monkey’s Audio export downloads a decodable 24-bit stereo APE', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({ name: 'ape-source.wav', frequency: 330, channelAmplitudes: [0.35, 0.1] })]);
+		const dialog = await openExportDialog(page, editor);
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'Monkey’s Audio (APE)');
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.ape$/u);
+		const bytes = Buffer.from(await readDownloadBytes(page, link));
+		expect(bytes.toString('ascii', 0, 4)).toBe('MAC ');
+		expect(bytes.readUInt16LE(68)).toBe(24);
+		const decoder = await openLegacyAudioDecoder(bytes.length, 'ape', (offset, length) => bytes.subarray(offset, offset + length),
+			() => readFile(new URL('../../src/common/editor/legacy-audio/legacy-audio.wasm', import.meta.url)));
+		try {
+			expect(decoder.channelCount).toBe(2);
+			expect(decoder.sampleRate).toBe(48_000);
+			let frames = 0;
+			let audible = false;
+			for (let pcm = decoder.read(); pcm; pcm = decoder.read()) {
+				frames += pcm.length / 2;
+				audible ||= pcm.some(sample => Math.abs(sample) > 0.1);
+			}
+			expect(frames).toBe(38_400);
+			expect(audible).toBe(true);
+		} finally { decoder.close(); }
 	});
 
 	test('MP2 exports MPEG-2 from the MPEG version control', async ({ page }) => {

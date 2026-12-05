@@ -45,6 +45,8 @@ test('load is fail-closed until main admits exact desktop audio tuples', async (
 	const capabilities = runtime.capabilities();
 	assert.equal(capabilities.ffmpegAvailable, false);
 	assert.equal(capabilities.profileId, 'desktop-main-audio-codecs');
+	assert.equal(capabilities.formats.ape?.available, true);
+	assert.equal(capabilities.formats.ape?.provider, 'bundled');
 	for (const { format } of FORMAT_CASES) assert.equal(capabilities.formats[format]?.available, false, format);
 	assert.equal(capabilities.formats['custom-ffmpeg']?.available, false);
 	const exact = await runtime.desktopAudioCodecCapabilities(createDesktopAudioCodecCapabilityQuery({

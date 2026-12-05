@@ -630,6 +630,16 @@ and archive location. The corresponding-source ZIP at
 build recipe, AAC-LC and MPEG audio patches, wrapper, license, and
 replacement instructions.
 
+## Monkey’s Audio encoder WebAssembly
+
+Soundscaper and Framescaper use the Monkey’s Audio SDK 13.51 under the
+3-Clause BSD license. MACLib includes code derived from the RSA Data Security,
+Inc. MD5 Message-Digest Algorithm for the APE file checksum. Web and desktop
+renderer distributions include the complete component and toolchain notices
+at `source/ape/<WASM SHA-256>/`. The [component notice](src/common/editor/ape/NOTICE.md)
+and [source manifest](src/common/editor/ape/source-manifest.json) identify the
+exact archive, license texts, wrapper, and reproducible build recipe.
+
 ## Framescaper legacy video WebAssembly
 
 Framescaper browser and desktop renderer builds use a restricted FFmpeg 9.0.3

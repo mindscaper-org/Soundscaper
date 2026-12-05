@@ -152,9 +152,13 @@ test("all audio formats remain visible and missing FFmpeg can be installed from 
 		await expect(dialog.getByText(/Configure FFmpeg/u)).toHaveCount(0);
 		const formats = dialog.locator('[data-export-field="format"]');
 		await formats.getByRole('button').click();
-		for (const name of ['Uncompressed audio', 'FLAC', 'MP3', 'Ogg Vorbis', 'Opus', 'WavPack', 'MP2', 'AAC']) {
+		for (const name of ['Uncompressed audio', 'FLAC', 'MP3', 'Ogg Vorbis', 'Opus', 'WavPack', 'Monkey’s Audio (APE)', 'MP2', 'AAC']) {
 			await expect(page.getByRole('option', { name, exact: true })).toBeVisible();
 		}
+		await page.getByRole('option', { name: 'Monkey’s Audio (APE)', exact: true }).click();
+		await expect(dialog.getByRole('button', { name: 'Export', exact: true })).toBeEnabled();
+		await expect(page.getByRole('alertdialog')).toHaveCount(0);
+		await formats.getByRole('button').click();
 		await page.getByRole('option', { name: 'AAC', exact: true }).click();
 		const dependency = page.getByRole('alertdialog', { name: 'FFmpeg is not installed', exact: true });
 		await expect(dependency).toContainText('AAC / M4A export requires FFmpeg');

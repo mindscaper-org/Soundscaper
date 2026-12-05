@@ -9,7 +9,7 @@ import { createTemporaryFileSink, type TemporaryFileSink } from './controller/ex
 import type { BrowserAudioFileFormat } from './browser-audio-export-capabilities.ts';
 import { isAmrFormat } from './amr/amr-profile.ts';
 import { normalizeAmrExportBitrate } from './amr/amr-export.ts';
-import { isLegacyAudioFileFormat, legacyAudioFileEncoderFormat } from './legacy-audio/legacy-audio-export.ts';
+import { isLegacyAudioFileFormat, normalizeLegacyAudioFileBitrate } from './legacy-audio/legacy-audio-export.ts';
 import { validateLegacyAudioExportProfile } from './legacy-audio/legacy-audio-profile.ts';
 import type { BrowserAudioCodecRuntimeSettings } from './browser-audio-codec-runtime-settings.ts';
 import { embedBrowserAudioChapters } from './browser-audio-embedded-chapters.ts';
@@ -49,7 +49,7 @@ export function assertStreamedBrowserCodecInput(format: BrowserAudioFileFormat, 
 	} else if (format === 'ac3') {
 		validateLegacyAudioExportProfile(format, media.sampleRate, media.channelCount, media.bitRate!);
 	} else if (isLegacyAudioFileFormat(format)) {
-		validateLegacyAudioExportProfile(legacyAudioFileEncoderFormat(format), media.sampleRate, media.channelCount, media.bitRate!);
+		normalizeLegacyAudioFileBitrate(format, media.sampleRate, media.channelCount, media.bitRate);
 	}
 	else if (format !== 'aac-m4a') {
 		validateProfile(format, { frameCount: Math.min(frames, LARGE_AUDIO_PCM_CHUNK_FRAMES), ...media }, codecSettings(format, media));

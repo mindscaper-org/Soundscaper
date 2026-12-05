@@ -59,6 +59,12 @@ decoding. The legacy worker limits imports to 1 GB and one hour of audio.
 It rejects checksum failures, including those seen with some 24-bit files
 made at maximum compression by older encoders.
 
+The **Monkey’s Audio (APE)** choice in **Export Audio** uses the Monkey’s
+Audio SDK on both platforms. It encodes mono and stereo as signed 24-bit
+PCM at Normal compression. The worker streams encoded packets and rewrites
+the descriptor and seek table before publication. Exports are bounded to
+one hour and 1 GB.
+
 The worker reads regular files of up to 1 GB in bounded ranges. Desktop
 picker capabilities of up to 32 MiB use an owned copy. Imports measure the
 decoded extent before project publication. Exports keep one encoder active

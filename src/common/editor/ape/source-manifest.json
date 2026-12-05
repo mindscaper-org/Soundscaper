@@ -1,0 +1,123 @@
+{
+	"schemaVersion": 1,
+	"sdk": {
+		"version": "13.51",
+		"license": "BSD-3-Clause",
+		"fileName": "MAC_1351_SDK.zip",
+		"url": "https://monkeysaudio.com/files/MAC_1351_SDK.zip",
+		"byteLength": 1791641,
+		"sha256": "0b00d993181bf75be0c279e9532c038680ad70b737f8ca19c5825762ef1b1705"
+	},
+	"toolchain": {
+		"emscriptenVersion": "3.1.64",
+		"dockerImage": "emscripten/emsdk:3.1.64",
+		"dockerImageDigest": "sha256:8847dad4171ebc8a53d9ae5cda86a2546ef5b2e68834c14dc1ba2b2962e125cc",
+		"sourceDateEpoch": "1796083200"
+	},
+	"notices": [
+		"src/common/editor/ape/NOTICE.md",
+		"src/common/editor/ape/licenses/MACLIB-BSD-3-Clause.txt",
+		"src/common/editor/ape/licenses/RSA-MD5.txt",
+		"src/common/editor/staffpad/licenses/EMSCRIPTEN.txt",
+		"src/common/editor/staffpad/licenses/COMPILER_RT.txt",
+		"src/common/editor/staffpad/licenses/MUSL.txt",
+		"src/common/editor/staffpad/licenses/LIBCXX.txt",
+		"src/common/editor/staffpad/licenses/LIBCXXABI.txt"
+	],
+	"files": [
+		{
+			"path": "src/common/editor/ape/NOTICE.md",
+			"sha256": "d5bbac08720d5ae741ddcc27c09489d2afdcc7e40e4b0dbc3fbc0c9137d260f1"
+		},
+		{
+			"path": "src/common/editor/ape/licenses/MACLIB-BSD-3-Clause.txt",
+			"sha256": "b0b186add1acbcc831076fdfe4ed06c16f7eb180e71b91d804977f32098dad28"
+		},
+		{
+			"path": "src/common/editor/ape/licenses/RSA-MD5.txt",
+			"sha256": "23e123c09b3a8de6afec876c9db9b41d0594fa06457ef4075057ccc9c7769aff"
+		},
+		{
+			"path": "src/common/editor/staffpad/licenses/EMSCRIPTEN.txt",
+			"sha256": "620a78084fc7ca97c0b5dea9abf891f3ffcadfdbf305276f099c9c4e12fc1d86"
+		},
+		{
+			"path": "src/common/editor/staffpad/licenses/COMPILER_RT.txt",
+			"sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d"
+		},
+		{
+			"path": "src/common/editor/staffpad/licenses/MUSL.txt",
+			"sha256": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af"
+		},
+		{
+			"path": "src/common/editor/staffpad/licenses/LIBCXX.txt",
+			"sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b"
+		},
+		{
+			"path": "src/common/editor/staffpad/licenses/LIBCXXABI.txt",
+			"sha256": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c"
+		},
+		{
+			"path": "scripts/build-ape-encoder-wasm.mjs",
+			"sha256": "cb9bfac942356e570a92313df576d8ae4eefac24184540d7760925e27246e037"
+		},
+		{
+			"path": "scripts/lib/ape-codec-source.mjs",
+			"sha256": "d6672c15353dd0cb34ea367ffba2e7259871e3e0e0eb147e69b85155f29bcc65"
+		},
+		{
+			"path": "scripts/lib/bundled-codec-source-input.mjs",
+			"sha256": "596aeb64c7eed21f83c83ece36721d23d4ec3331bf9c4795d3b9e0523f1bd655"
+		},
+		{
+			"path": "src/common/editor/ape/native/ape-encoder.cpp",
+			"sha256": "97e6e9b228609db9d17d095628dffd598baf1a21d5b48653e38c979e164c66bf"
+		},
+		{
+			"path": "src/common/editor/ape/native/build.sh",
+			"sha256": "17195eb0ef2e2f9522c04b3552bf2d2b82cb22a8b5fa57f7dc075d9218267297"
+		},
+		{
+			"path": "src/common/editor/ape/native/synchronous-encoder.patch",
+			"sha256": "4351e7658627062e824339cf4a12258a4a9112b5567859313e7440ba106db48f"
+		},
+		{
+			"path": "src/common/editor/ape/ape-export-profile.ts",
+			"sha256": "db9ce90832cc6a33ce1fbcd75c4d3c7c0f940b62088c76b63694e12a491f2169"
+		},
+		{
+			"path": "src/common/editor/ape/ape-encode-session.ts",
+			"sha256": "40edd55841d120d87b9f6093407bb00931e0351bef01ed2138eb3cf07cafaeaf"
+		},
+		{
+			"path": "src/common/editor/ape/ape-payload-evidence.ts",
+			"sha256": "07f30b4bde0bf4a712e196cec6485095c4b49b2ee499c32948cb1ed98b7a661b"
+		},
+		{
+			"path": "src/common/editor/ape/ape-output-validation.ts",
+			"sha256": "a8715f9c94d41d924024a1c46b882ba16959627556bf6af3f89de7d4c62b6758"
+		}
+	],
+	"wasm": {
+		"path": "ape-encoder.wasm",
+		"byteLength": 40422,
+		"sha256": "ab267263a3a14e5c16843165c902d14b7ae72f9d5848170ad48ed18f47b0fbcd",
+		"exports": [
+			"memory",
+			"scape_ape_open",
+			"scape_ape_input",
+			"scape_ape_output",
+			"scape_ape_prefix",
+			"scape_ape_take",
+			"scape_ape_write",
+			"scape_ape_finish",
+			"scape_ape_close",
+			"_initialize",
+			"__indirect_function_table",
+			"_emscripten_stack_restore",
+			"emscripten_stack_get_current",
+			"__cxa_increment_exception_refcount",
+			"__cxa_is_pointer_type"
+		]
+	}
+}

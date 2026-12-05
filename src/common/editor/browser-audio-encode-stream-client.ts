@@ -3,6 +3,7 @@ import type { BrowserAudioEncodeStreamRequest } from './browser-audio-encode-str
 import { createNumericWorkerRequestBrokerBoundary } from './numeric-worker-request-broker-boundary.ts';
 import { WorkerRequestBroker } from './worker-request-broker.ts';
 import { LARGE_AUDIO_DURATION_SECONDS, LARGE_AUDIO_PCM_CHUNK_FRAMES } from './large-audio-policy.ts';
+import { APE_MAXIMUM_OUTPUT_PACKET_BYTES } from './ape/ape-export-profile.ts';
 
 export type AudioEncodeStreamRequest = Readonly<{ id: number; operation: 'open'; request: BrowserAudioEncodeStreamRequest }>
 	| Readonly<{ id: number; operation: 'write'; bytes: Uint8Array<ArrayBuffer>; frames: number }>
@@ -29,6 +30,7 @@ export async function openBrowserAudioEncodeStreamSession(
 	const signal = options.signal;
 	if (signal?.aborted) throw signal.reason ?? abortError();
 	const { frameCount, sampleRate, channelCount } = request;
+	const maximumPacketBytes = request.format === 'ape' ? APE_MAXIMUM_OUTPUT_PACKET_BYTES : 1024 ** 2;
 	if (!Number.isSafeInteger(sampleRate) || sampleRate < 1 || !Number.isSafeInteger(channelCount) || channelCount < 1 || channelCount > 32
 		|| !Number.isSafeInteger(frameCount) || frameCount < 1 || frameCount > sampleRate * LARGE_AUDIO_DURATION_SECONDS) {
 		throw new RangeError('The incremental encoder stream geometry is invalid.');
@@ -53,7 +55,7 @@ export async function openBrowserAudioEncodeStreamSession(
 			close(new Error('The incremental encoder returned an unexpected response id.'));
 			return;
 		}
-		if (validSuccess(data, pending.operation)) {
+		if (validSuccess(data, pending.operation, maximumPacketBytes)) {
 			pending = null;
 			numericRequests.resolve(data.id, data);
 			return;
@@ -123,8 +125,8 @@ export async function openBrowserAudioEncodeStreamSession(
 	}
 }
 
-function validSuccess(data: AudioEncodeStreamResponse, operation: AudioEncodeStreamRequest['operation']): data is Extract<AudioEncodeStreamResponse, { status: 'ok' }> {
-	if (data.status !== 'ok' || !(data.bytes instanceof ArrayBuffer) || data.bytes.byteLength > 1024 ** 2) return false;
+function validSuccess(data: AudioEncodeStreamResponse, operation: AudioEncodeStreamRequest['operation'], maximumPacketBytes: number): data is Extract<AudioEncodeStreamResponse, { status: 'ok' }> {
+	if (data.status !== 'ok' || !(data.bytes instanceof ArrayBuffer) || data.bytes.byteLength > maximumPacketBytes) return false;
 	if (operation === 'open' && data.bytes.byteLength !== 0) return false;
 	return data.prefixPatch === undefined || (operation === 'finish' && data.prefixPatch instanceof ArrayBuffer && data.prefixPatch.byteLength <= 1024 ** 2);
 }

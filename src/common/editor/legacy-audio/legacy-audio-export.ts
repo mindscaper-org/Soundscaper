@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { legacyAudioExportProfile, validateLegacyAudioExportProfile, type LegacyAudioExportFormat } from './legacy-audio-profile.ts';
+import { APE_EXPORT_PROFILE, validateApeExportGeometry } from '../ape/ape-export-profile.ts';
 
 export const LEGACY_AUDIO_FILE_FORMATS = Object.freeze([
-	'eac3', 'mlp', 'truehd', 'dts', 'aptx', 'aptx-hd', 'g722', 'g723-1', 'g726', 'g726le', 'aac-adts', 'g711-alaw', 'g711-mulaw', 'mp2-lsf',
-] as const satisfies readonly (LegacyAudioExportFormat | 'aac-adts' | 'mp2-lsf')[]);
+	'eac3', 'mlp', 'truehd', 'dts', 'aptx', 'aptx-hd', 'g722', 'g723-1', 'g726', 'g726le', 'aac-adts', 'g711-alaw', 'g711-mulaw', 'mp2-lsf', 'ape',
+] as const satisfies readonly (LegacyAudioExportFormat | 'aac-adts' | 'mp2-lsf' | 'ape')[]);
 
 export type LegacyAudioFileFormat = typeof LEGACY_AUDIO_FILE_FORMATS[number];
 const MPEG2_LAYER2_RATES = Object.freeze([16_000, 22_050, 24_000]);
@@ -28,25 +29,27 @@ export const LEGACY_AUDIO_EXPORT_FORMATS = Object.freeze({
 	'g711-alaw': descriptor('g711-alaw', 'G.711 A-law (WAV)', null, 'wav', 'audio/wav', 'pcm_alaw'),
 	'g711-mulaw': descriptor('g711-mulaw', 'G.711 μ-law (WAV)', null, 'wav', 'audio/wav', 'pcm_mulaw'),
 	'mp2-lsf': descriptor('mp2-lsf', 'MP2 (MPEG-2)', null, 'mp2', 'audio/mpeg', 'mp2', false, 96),
+	ape: descriptor('ape', 'Monkey’s Audio (APE)', null, 'ape', 'audio/ape', 'ape', true),
 } satisfies Record<LegacyAudioFileFormat, ReturnType<typeof descriptor>>);
 
 function descriptor(id: LegacyAudioFileFormat, label: string, labelKey: string | null, extension: string, mimeType: string, codec: string, lossless = false, bitRate?: number) {
 	return Object.freeze({
 		id, label, ...(labelKey ? { labelKey } : {}), extension, mimeType, codec, lossless,
 		backend: 'ffmpeg' as const, bundled: true,
-		container: extension === 'wav' ? 'WAV' : id === 'aac-adts' ? 'ADTS' : id === 'mp2-lsf' ? 'MPEG audio' : 'Raw audio',
+		container: id === 'ape' ? 'APE' : extension === 'wav' ? 'WAV' : id === 'aac-adts' ? 'ADTS' : id === 'mp2-lsf' ? 'MPEG audio' : 'Raw audio',
 		sampleFormats: Object.freeze([]),
 		maximumChannels: Math.max(...legacyAudioFileProfile(id).channelCounts),
 		defaults: Object.freeze(bitRate === undefined ? {} : { bitRate }),
 	});
 }
 
-export function legacyAudioFileEncoderFormat(format: LegacyAudioFileFormat): LegacyAudioExportFormat {
+export function legacyAudioFileEncoderFormat(format: Exclude<LegacyAudioFileFormat, 'ape'>): LegacyAudioExportFormat {
 	if (format === 'aac-adts') return 'aac';
 	return format === 'mp2-lsf' ? 'mp2' : format;
 }
 
 export function legacyAudioFileProfile(format: LegacyAudioFileFormat) {
+	if (format === 'ape') return APE_EXPORT_PROFILE;
 	const profile = legacyAudioExportProfile(legacyAudioFileEncoderFormat(format));
 	return format === 'mp2-lsf' ? { ...profile, sampleRates: MPEG2_LAYER2_RATES } : profile;
 }
@@ -69,6 +72,10 @@ export function normalizeLegacyAudioFileBitrate(
 	channelCount: number,
 	requested?: unknown,
 ): number {
+	if (format === 'ape') {
+		validateApeExportGeometry(sampleRate, channelCount);
+		return 0;
+	}
 	const profile = legacyAudioFileProfile(format);
 	if (!profile.sampleRates.includes(sampleRate)) throw new RangeError('The built-in audio encoder does not support this sample rate.');
 	const bitrate = Number(requested ?? LEGACY_AUDIO_EXPORT_FORMATS[format].defaults.bitRate ?? profile.bitrateKbps(channelCount, sampleRate)[0] ?? 0);

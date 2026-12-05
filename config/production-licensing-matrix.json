@@ -1182,6 +1182,13 @@
 			"evidence": ["src/common/editor/legacy-audio/source-manifest.json", "src/common/editor/legacy-audio/NOTICE.md", "scripts/audit-legacy-audio-wasm.mjs", "scripts/lib/legacy-audio-corresponding-source.mjs", "tests/audio-editor-legacy-audio-codec.test.ts", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
+			"id": "monkeys-audio-encoder-wasm",
+			"status": "implemented",
+			"scope": "exact-maclib-13-51-encoder-webassembly-payload",
+			"verification": "The browser and desktop renderer verify the encoder payload digest and stage the SDK, RSA MD5 and toolchain notices beside a source manifest at the exact WASM digest route.",
+			"evidence": ["src/common/editor/ape/source-manifest.json", "src/common/editor/ape/NOTICE.md", "scripts/audit-ape-encoder-wasm.mjs", "scripts/lib/ape-codec-source.mjs", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
 			"id": "wma-web-corresponding-source",
 			"status": "implemented",
 			"scope": "exact-ffmpeg-9.0.3-wma-only-webassembly-payload",
