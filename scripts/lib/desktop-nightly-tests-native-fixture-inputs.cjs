@@ -47,6 +47,7 @@ module.exports = Object.freeze([
 	'desktop/audiocom-links.ts',
 	'desktop/ara-preload.ts',
 	'desktop/blender-preload.ts',
+	'desktop/headless-macro-ipc.ts',
 	'desktop/assistance-keyed-video-preload.ts',
 	'desktop/framescaper-external-display-preload.ts',
 	'src/common/editor/ara-contract.ts',
