@@ -192,7 +192,13 @@ export class OpfsSyncWorkerRuntime {
 			// Coordinate by physical directory and path through getFile completion.
 			if (this.#locks) {
 				const name = `scape:opfs-read:${JSON.stringify([this.#directory!.name, path])}`;
-				return await this.#locks.request(name, { mode: 'exclusive' }, owned);
+				// Firefox logs rejected lock callbacks even when the caller handles the error.
+				const outcome = await this.#locks.request(name, { mode: 'exclusive' }, async () => {
+					try { return { ok: true, value: await owned() } as const; }
+					catch (error) { return { ok: false, error } as const; }
+				});
+				if (!outcome.ok) throw outcome.error;
+				return outcome.value;
 			}
 			return await owned();
 		} finally {

@@ -14,6 +14,7 @@ interface FileState { bytes: Uint8Array<ArrayBuffer>; accesses: number; closes: 
 /** Controlled Web Locks port: callbacks own one name until their actual promise settles. */
 class SharedReadLocks {
 	readonly #tails = new Map<string, Promise<void>>();
+	readonly callbackErrors: unknown[] = [];
 	async request<Result>(name: string, options: Readonly<{ mode?: string; signal?: AbortSignal }>, consume: () => Promise<Result>): Promise<Result> {
 		assert.equal(options.mode, 'exclusive');
 		const previous = this.#tails.get(name) ?? Promise.resolve(), terminal = deferred<void>();
@@ -32,7 +33,8 @@ class SharedReadLocks {
 			} else await previous;
 			// Native Web Locks ignores signal abort once the callback has been granted.
 			if (onAbort) signal?.removeEventListener('abort', onAbort);
-			return await consume();
+			try { return await consume(); }
+			catch (error) { this.callbackErrors.push(error); throw error; }
 		} finally {
 			if (onAbort) signal?.removeEventListener('abort', onAbort);
 			terminal.resolve();
@@ -152,6 +154,7 @@ test('Light cross-worker queued cancellation enters no filesystem and leaves lat
 	f.release.resolve(); assert.deepEqual(await bytes(success(await first)), [...ORIGINAL]);
 	const cancelled = await second; assert.equal(cancelled.ok, false);
 	if (!cancelled.ok) { assert.ok(cancelled.error instanceof Error); assert.equal(cancelled.error.name, 'AbortError'); }
+	assert.deepEqual(f.locks.callbackErrors, [], 'Firefox reports rejected Web Lock callbacks to the console');
 	assert.deepEqual(f.lookups, [SHARED, OTHER]);
 	assert.deepEqual(await bytes(success(await f.start(f.right, read('right-after-cancel')))), [...ORIGINAL]);
 });
