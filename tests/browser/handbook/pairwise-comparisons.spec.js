@@ -11,10 +11,11 @@ test('readers can choose an editor or Web and compare it with Desktop using the 
 	await page.getByRole('link', { name: 'compare Soundscaper Desktop with one editor', exact: true }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Soundscaper comparisons', exact: true })).toBeVisible();
 	const comparisonIndex = page.getByRole('main');
-	await expect(comparisonIndex.getByRole('link', { name: /^Soundscaper vs /u })).toHaveCount(13);
+	await expect(comparisonIndex.getByRole('link', { name: /^Soundscaper vs /u })).toHaveCount(15);
 	for (const product of [
 		'Ardour 9.11', 'Pro Tools Studio 2026.11.2', 'SoundCraft 0.21.0',
 		'FL Studio 2026.2', 'Ableton Live 13 Suite (beta 29)', 'Bitwig Studio 6.1.10',
+		'BandLab', 'Soundtrap',
 	]) {
 		await expect(comparisonIndex.getByRole('link', { name: `Soundscaper vs ${product}`, exact: true })).toBeVisible();
 	}
@@ -72,4 +73,27 @@ test('readers can choose an editor or Web and compare it with Desktop using the 
 		.toHaveAccessibleDescription(/Beat Finder.*Split labeled audio.*gap smoothing are planned\./u);
 	await page.getByRole('main').getByRole('link', { name: 'How Soundscaper compares', exact: true }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'How Soundscaper compares', exact: true })).toBeVisible();
+});
+
+test('readers can compare BandLab and Soundtrap with Desktop and inspect their qualifications', async ({ page }) => {
+	await page.goto(`${BASE}start/how-soundscaper-compares/`);
+	const platform = page.getByRole('region', { name: 'Platform and terms', exact: true });
+	for (const product of ['BandLab', 'Soundtrap']) {
+		await expect(platform.getByRole('columnheader', { name: new RegExp(`^${product}\\b`, 'u') })).toBeVisible();
+	}
+	await page.getByRole('link', { name: 'compare Soundscaper Desktop with one editor', exact: true }).click();
+	for (const [product, section, capability, detail] of [
+		['BandLab', 'Platform and terms', 'Cloud project storage', /Cloud projects and saved revisions/u],
+		['Soundtrap', 'Effects and plug-ins', 'VST3 plug-ins', /Production & Vocals/u],
+	]) {
+		await page.getByRole('main').getByRole('link', { name: `Soundscaper vs ${product}`, exact: true }).click();
+		await expect(page.getByRole('heading', { level: 1, name: `Soundscaper vs ${product}`, exact: true })).toBeVisible();
+		const row = page.getByRole('region', { name: section, exact: true }).getByRole('row')
+			.filter({ has: page.getByRole('rowheader', { name: capability, exact: true }) });
+		await expect(row.getByRole('cell')).toHaveCount(2);
+		await expect(row.getByRole('cell').nth(1).getByRole('button', { name: 'Supported', exact: true }))
+			.toHaveAccessibleDescription(detail);
+		await expect(page.getByRole('figure', { name: product, exact: true })).toBeAttached();
+		await page.getByRole('link', { name: 'Choose another comparison', exact: true }).click();
+	}
 });

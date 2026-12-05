@@ -114,13 +114,15 @@ test('generated pairwise tables keep accessible verdicts, details, row headings,
 	assert.ok(document.querySelector('[aria-label="Supported"]'));
 });
 
-test('the committed derivative pages match the main table, including Web, Logic Pro, and Cubase', async () => {
+test('the committed derivative pages match the main table, including both cloud studios', async () => {
 	const source = await readFile(COMPARISON_SOURCE, 'utf8');
 	const pages = renderComparisonDocuments(source);
-	assert.equal(pages.size, 14);
+	assert.equal(pages.size, 16);
 	assert.ok(pages.has('soundscaper-vs-reaper.md'));
 	assert.match(pages.get('soundscaper-vs-apple-logic-pro.md')!, /\| Logic Pro \(`\.logicx`\) \| \/ \| \+ \|/u);
 	assert.match(pages.get('soundscaper-vs-cubase-pro.md')!, /\| Cubase \(`\.cpr`\) \| \/ \| \+ \|/u);
+	assert.match(pages.get('soundscaper-vs-bandlab.md')!, /\| Cloud project storage \| .* \| \+ — /u);
+	assert.match(pages.get('soundscaper-vs-soundtrap.md')!, /\| VST3 plug-ins \| .* \| \+ — .*Production & Vocals/u);
 	for (const [name, content] of pages) assert.equal(await readFile(join(GENERATED_COMPARISON_DIRECTORY, name), 'utf8'), content, name);
 	assert.deepEqual((await generateComparisonDocuments(process.cwd(), { write: false })).stale, []);
 });
