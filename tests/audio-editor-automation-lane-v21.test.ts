@@ -12,6 +12,9 @@ import {
 	resolveAutomationLanePointFramesV21,
 } from '../src/common/editor/automation-lane-v21.ts';
 import {
+	assertConvertedPositionsOrderedV21, convertAutomationLaneControlPositionV21, convertAutomationLanePositionV21,
+} from '../src/common/editor/automation-lane-timebase-v21.ts';
+import {
 	canonicalParameterAddressKey,
 	type ParameterAddress,
 	type ParameterDescriptor,
@@ -39,6 +42,36 @@ const DESCRIPTOR: ParameterDescriptor = Object.freeze({
 });
 
 const rational = (num: number, den = 1) => ({ num, den });
+
+const changingTempo = {
+	sampleRate: 48_000,
+	tempoMap: { mode: 'musical' as const, events: [
+		{ beat: rational(0), bpm: rational(120) }, { beat: rational(2), bpm: rational(60) },
+	] },
+};
+
+test('changing an automation timebase keeps authored points and Bézier controls on the same samples', () => {
+	const samples = 'absolute-samples', beats = 'musical-beats';
+	assert.deepEqual(convertAutomationLanePositionV21(72_000, samples, beats, changingTempo), rational(5, 2));
+	assert.equal(convertAutomationLanePositionV21(rational(5, 2), beats, samples, changingTempo), 72_000);
+	assert.deepEqual(convertAutomationLaneControlPositionV21(rational(72_000), samples, beats, changingTempo), rational(5, 2));
+	assert.deepEqual(convertAutomationLaneControlPositionV21(rational(5, 2), beats, samples, changingTempo), rational(72_000));
+	assert.equal(assertConvertedPositionsOrderedV21([rational(1), rational(5, 2), rational(3)]), true);
+});
+
+test('a timebase change refuses inexact controls, malformed positions, and reordered points', () => {
+	const samples = 'absolute-samples', beats = 'musical-beats';
+	assert.throws(() => convertAutomationLaneControlPositionV21(rational(1, 2), samples, beats, changingTempo), /between samples/u);
+	assert.throws(() => convertAutomationLanePositionV21(rational(1, 7), beats, samples, changingTempo), /exact sample frame/u);
+	assert.throws(() => convertAutomationLanePositionV21(-1, samples, beats, changingTempo), /non-negative/u);
+	assert.throws(() => convertAutomationLanePositionV21(null, beats, samples, changingTempo), /rational/u);
+	assert.throws(() => convertAutomationLanePositionV21(rational(1.5), beats, samples, changingTempo), /safe-integer/u);
+	assert.throws(() => convertAutomationLanePositionV21(1, samples, samples, changingTempo), /two timebases/u);
+	assert.throws(() => convertAutomationLanePositionV21(1, samples, beats, { sampleRate: 48_000 }), /tempo map/u);
+	assert.throws(() => convertAutomationLanePositionV21(1, samples, beats, { ...changingTempo, sampleRate: 0 }), /positive/u);
+	assert.throws(() => assertConvertedPositionsOrderedV21([1, rational(2, 2)]), /requested timebase/u);
+	assert.throws(() => assertConvertedPositionsOrderedV21([2, 1]), /requested timebase/u);
+});
 
 function sampleLane(overrides: Readonly<Record<string, unknown>> = {}) {
 	return {
