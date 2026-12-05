@@ -406,7 +406,6 @@ export function createBrowserCoverageCollector({
 			finished = true;
 			attachedContext?.off?.('page', start);
 			attachedContext = null;
-			await settle();
 			const entries = [];
 			const capturedSources = new Map();
 			await withCoverageCleanup(async () => {
