@@ -4,6 +4,8 @@ import { fullQualityMatrices } from './helpers/full-quality-matrices.ts';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 import { NODE_TEST_SHARD_IDS } from '../scripts/lib/node-test-shards.mjs';
 import { expandNpmScript, extractJob, npmScriptsRunBy, readWorkflow } from './helpers/workflow-jobs.js';
@@ -71,8 +73,25 @@ test('npm run typecheck still covers every project in the tree', async () => {
 			.map((entry) => `${directory}${entry}`));
 	}
 
-	assert.deepEqual([...checked].sort(), projects.sort(),
+	// The editor-facing test project is checked through two bounded CLI projects.
+	const completeTests = 'config/typescript/tsconfig.tests.json';
+	assert.deepEqual([...checked].sort(), projects.filter(project => project !== completeTests).sort(),
 		'splitting typecheck across jobs may not quietly drop a project from the gate');
+	const parse = (project) => {
+		const path = fileURLToPath(new URL(`../${project}`, import.meta.url));
+		const config = ts.getParsedCommandLineOfConfigFile(path, {}, {
+			...ts.sys, onUnRecoverableConfigFileDiagnostic: (diagnostic) => assert.fail(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')),
+		});
+		assert.ok(config, project);
+		assert.deepEqual(config.errors, [], project);
+		return config;
+	};
+	const testShards = ['audio', 'remaining'].map(name => parse(`config/typescript/tsconfig.tests.${name}.json`));
+	assert.deepEqual(
+		[...new Set(testShards.flatMap(shard => shard.fileNames))].sort(),
+		parse(completeTests).fileNames.sort(),
+		'the two bounded projects must cover every file in the complete test project',
+	);
 });
 
 test('quality runs every lint shard and typecheck project without per-shard runners', async () => {

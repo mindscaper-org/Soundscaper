@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 
+import { NODE_TEST_SHARD_IDS } from '../scripts/lib/node-test-shards.mjs';
+
 const root = resolve(import.meta.dirname, '..');
 let supported = process.platform === 'linux';
 let setupSupported = false;
@@ -175,7 +177,10 @@ for (const runtime of ['fixture', 'systemd'] as const) test(`check-all command s
 	const successful = (await readFile(join(fixture, 'activity.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { type: string; name: string });
 	const reportStart = successful.findIndex(event => event.type === 'start' && event.name.startsWith('report-local'));
 	assert.ok(reportStart >= 0);
-	assert.equal(successful.slice(0, reportStart).filter(event => event.type === 'end' && event.name.startsWith('compact-v8')).length, 5);
+	const compactedShards = successful.slice(0, reportStart)
+		.filter(event => event.type === 'end' && event.name.startsWith('compact-v8-coverage.mjs:'))
+		.map(event => event.name.split(' ').at(-1)).sort();
+	assert.deepEqual(compactedShards, NODE_TEST_SHARD_IDS.map(shard => `coverage/check-all/node/shards/${shard}.json`).sort());
 	await assert.rejects(readFile(join(fixture, '.wrangler/check-all.lock')), { code: 'ENOENT' });
 	const interrupted = await run(false, true);
 	assert.equal(interrupted.code, 130, interrupted.output);
