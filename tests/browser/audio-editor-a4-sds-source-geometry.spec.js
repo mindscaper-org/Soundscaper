@@ -71,8 +71,8 @@ for (const format of ['sds', 'sds-open', 'opaque']) test(`native SDS ${format} r
 	await chooseFileAction(page, editor, 'New');
 	await expect(editor).not.toHaveAttribute('data-project-id', project.id);
 	await expect(editor).toHaveAttribute('data-clip-count', '0');
-	const control = encodeWav(native.map(channel => Float32Array.from(channel.slice(0, 4800))), { sampleRate: 32_000, bitDepth: 32, float: true });
-	await importFiles(editor, [{ name: 'Native PCM.wav', mimeType: 'audio/wav', buffer: Buffer.from(control) }]);
+	const control = encodeWav(channels, { sampleRate: 32_000, bitDepth: 32, float: true });
+	await importFiles(editor, [{ name: 'Reference PCM.wav', mimeType: 'audio/wav', buffer: Buffer.from(control) }]);
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
 	const controlWave = await exportFloatWave(page, editor);
 	expect(await inspectWavBlobPcm(new Blob([controlWave]))).toMatchObject({ sampleRate: 32_000, frameCount: 4800, channelCount: 2 });
