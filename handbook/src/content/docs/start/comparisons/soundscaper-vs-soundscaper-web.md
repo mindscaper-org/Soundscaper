@@ -49,7 +49,7 @@ sidebar:
 | Clip-attached markers | / | / |
 | Track-local markers | / — :: The editor uses separate label tracks. | / — :: The editor uses separate label tracks. |
 | Tempo and time-signature maps | + | + |
-| Stretch a tempo map to a target duration | ? | ? |
+| Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | / — :: Edit individual tempo events. |
 | Track templates with routing | / | / |
 | Whole-session templates | / — :: A saved project can be duplicated as a starting point. | / — :: A saved project can be duplicated as a starting point. |
 | Named session snapshots | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. |
@@ -215,12 +215,12 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | Note velocity editing | + — :: Drag a note’s velocity handle or enter a value. | + — :: Drag a note’s velocity handle or enter a value. |
 | Layered / multi-clip note editing | / | / |
 | Drum-oriented note view | / | / |
-| Split MIDI notes onto new tracks by pitch | ? | ? |
+| Split MIDI notes onto new tracks by pitch | / — :: The piano roll edits notes in the current clip. | / — :: The piano roll edits notes in the current clip. |
 | Step note entry | / — :: The computer keyboard previews sounds; it does not insert a sequence of played notes. | / — :: The computer keyboard previews sounds; it does not insert a sequence of played notes. |
 | Note transposition | + — :: Drag / fields | + — :: Drag / fields |
 | Note quantisation | / — :: Grid snapping is available while editing; no batch note-quantisation command. | / — :: Grid snapping is available while editing; no batch note-quantisation command. |
 | MIDI input quantisation | / | / |
-| Restore and flatten MIDI performances | ? | ? |
+| Restore and flatten MIDI performances | / — :: Undo reverses note edits through project history. | / — :: Undo reverses note edits through project history. |
 | MIDI swing and groove | / | / |
 | Timing and velocity humanisation | / | / |
 | Automatic legato lengths | / | / |
@@ -502,7 +502,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. |
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | + — :: Existing transcripts. Select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. Generating new transcripts requires desktop models; no general text cut/copy/paste editor. |
 | Transcribe and search unimported media | / | / |
-| Preserve transcripts through audio rendering | ? | ? |
+| Preserve transcripts through audio rendering | / — :: The transcript is attached to the original source. Mix and Render creates a new source. | / — :: The transcript is attached to the original source. Mix and Render creates a new source. |
 | Split transcribed speakers onto separate tracks | / — :: The local transcript can identify speakers. | / |
 | Direct podcast-host publishing | / | / |
 

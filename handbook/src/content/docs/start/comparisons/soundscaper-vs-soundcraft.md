@@ -49,7 +49,7 @@ sidebar:
 | Clip-attached markers | / | ~ — :: One alignment sync point per clip. |
 | Track-local markers | / — :: The editor uses separate label tracks. | / — :: Markers belong to the session ruler. |
 | Tempo and time-signature maps | + | + |
-| Stretch a tempo map to a target duration | ? | + — Stretch Tempo :: Resize a tempo-map span by a factor or set its target length. |
+| Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | + — Stretch Tempo :: Resize a tempo-map span by a factor or set its target length. |
 | Track templates with routing | / | / |
 | Whole-session templates | / — :: A saved project can be duplicated as a starting point. | ~ — :: Save As Template strips clips and source media. Open the saved file manually to start a new project. |
 | Named session snapshots | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. | / |
@@ -120,7 +120,7 @@ Hover for limits. Include any referenced media when sharing projects.
 | Marker-range playback playlists | ? | ? |
 | Split, join, and split at silences | + | + |
 | Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | + — Auto Rename :: Assign a shared sequence with padding and a suffix to clips created by cutting selected clips. |
-| Batch rename source files on disk | / | ? |
+| Batch rename source files on disk | / | / — :: Batch renaming source files is listed as a gap. |
 | Clip groups | + | + |
 | Clip gain | + | + |
 | Batch fades and crossfades | ~ — :: Apply fades to selected clips. Crossfades can be adjusted on individual overlaps. | + — Create Fades :: Create edge fades and crossfades for adjacent clips throughout the selected time range across tracks. |
@@ -215,12 +215,12 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | Note velocity editing | + — :: Drag a note’s velocity handle or enter a value. | + |
 | Layered / multi-clip note editing | / | / |
 | Drum-oriented note view | / | / |
-| Split MIDI notes onto new tracks by pitch | ? | + — Select/Split Notes :: Move a selected pitch range to a new MIDI track. |
+| Split MIDI notes onto new tracks by pitch | / — :: The piano roll edits notes in the current clip. | + — Select/Split Notes :: Move a selected pitch range to a new MIDI track. |
 | Step note entry | / — :: The computer keyboard previews sounds; it does not insert a sequence of played notes. | + — :: Step Input inserts notes, chords, and rests. |
 | Note transposition | + — :: Drag / fields | + |
 | Note quantisation | / — :: Grid snapping is available while editing; no batch note-quantisation command. | + — :: Strength / ends |
 | MIDI input quantisation | / | / — :: The retrospective command applies quantisation to supplied notes. Desktop recording stores their incoming timing. |
-| Restore and flatten MIDI performances | ? | + — Restore / Flatten Performance :: Restore a clip's stored performance or make the current notes its new baseline. |
+| Restore and flatten MIDI performances | / — :: Undo reverses note edits through project history. | + — Restore / Flatten Performance :: Restore a clip's stored performance or make the current notes its new baseline. |
 | MIDI swing and groove | / | + — :: Swing |
 | Timing and velocity humanisation | / | + — :: Random timing offsets and velocity ranges. |
 | Automatic legato lengths | / | + |
@@ -375,7 +375,7 @@ Display options: **Track visualization** and **Preferences → Track display**.
 | Binaural render | + | / |
 | Ambisonics | / | + |
 | Integrated Dolby Atmos renderer | / — :: ADM/BWF handling and binaural tools do not include Dolby's licensed Atmos renderer. | / |
-| MPEG-H master authoring and interchange | / | ? |
+| MPEG-H master authoring and interchange | / | / — :: The pinned gap inventory names MPEG-H as missing. |
 
 
 
@@ -502,7 +502,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | / |
 | Transcribe and search unimported media | / | / |
-| Preserve transcripts through audio rendering | ? | / |
+| Preserve transcripts through audio rendering | / — :: The transcript is attached to the original source. Mix and Render creates a new source. | / |
 | Split transcribed speakers onto separate tracks | / — :: The local transcript can identify speakers. | / |
 | Direct podcast-host publishing | / | / |
 

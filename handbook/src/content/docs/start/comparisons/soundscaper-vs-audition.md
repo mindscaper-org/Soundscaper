@@ -26,7 +26,7 @@ sidebar:
 | Runs on BSD | / | / |
 | Works with no account | + — :: Local editing needs no account; optional sharing has its own sign-in | / |
 | Cloud project storage | ~ — :: Manual archives. Manual AUP3/AUP4 archive storage on a configured Audiocity server; no automatic sync | / |
-| Cloud track collaboration | / — :: Manual project archives can use a configured storage server. | ? |
+| Cloud track collaboration | / — :: Manual project archives can use a configured storage server. | / — :: Adobe Team Projects covers Premiere and After Effects. |
 
 [Platform limits](/start/web-or-desktop/) · [Storage and backups](/projects-and-data/storage-backups-and-privacy/)
 
@@ -38,7 +38,7 @@ sidebar:
 | Dedicated source waveform editor | + — :: Source monitor | + — :: Waveform editor |
 | Mono and stereo content on one track | + | / |
 | Nested track folders | + — :: Collapsed editing. Folder overview selection, split, gap-preserving delete, and folder-scoped ripple cut/delete/clipboard insert include nested children. | / |
-| Pin tracks while scrolling | / | ? |
+| Pin tracks while scrolling | / | / — :: The multitrack editor scrolls all tracks together. |
 | Project bin | + | ~ — :: Files panel |
 | In-app sound library search and import | + — Freesound :: Search, preview, and insert sounds from the editor. | ~ — :: Adobe supplies downloadable sound packs. |
 | Reusable clip library across projects | / | ? |
@@ -47,9 +47,9 @@ sidebar:
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | + |
 | Clip-attached markers | / | + — :: Source markers are shared by the Waveform and Multitrack editors. Remixed or stretched clips are excluded. |
-| Track-local markers | / — :: The editor uses separate label tracks. | ? |
+| Track-local markers | / — :: The editor uses separate label tracks. | / — :: Markers belong to the session or to individual clips. |
 | Tempo and time-signature maps | + | ~ — :: One tempo |
-| Stretch a tempo map to a target duration | ? | / — :: A session has one tempo. |
+| Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | / — :: A session has one tempo. |
 | Track templates with routing | / | / |
 | Whole-session templates | / — :: A saved project can be duplicated as a starting point. | + — :: Session as Template retains multitrack settings and reusable clips. |
 | Named session snapshots | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. | / |
@@ -119,11 +119,11 @@ Hover for limits. Include any referenced media when sharing projects.
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | / |
 | Marker-range playback playlists | ? | + — :: Waveform Playlists reorder and repeat named ranges for playback. WAV files can store the playlist. |
 | Split, join, and split at silences | + | ~ — :: Bounces clips into a new clip. Waveform Diagnostics can mark audio between silences or produce separate files. |
-| Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | ? |
-| Batch rename source files on disk | / | ? |
+| Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | ? — :: Adobe documents splitting and manual naming. The names produced by Split remain unverified. |
+| Batch rename source files on disk | / | / — :: Batch Process names exported copies. |
 | Clip groups | + | + |
 | Clip gain | + | + |
-| Batch fades and crossfades | ~ — :: Apply fades to selected clips. Crossfades can be adjusted on individual overlaps. | ? |
+| Batch fades and crossfades | ~ — :: Apply fades to selected clips. Crossfades can be adjusted on individual overlaps. | ~ — :: Same-track overlaps crossfade automatically. Edit individual clip fades with their own handles. |
 | Per-clip pitch and speed | + | ~ — :: Pitch effect |
 | Follow tempo changes | + | / |
 | Audio quantisation and groove | + — :: Audio warp and transients. Quantises detected attacks toward a grid or groove using editable warp anchors. | / |
@@ -177,7 +177,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Effect presets | + | + |
 | Macros and batch chains | + — :: Saved step-list macros, templates, and JavaScript macro programs; programs can control timeline views and optionally save changes to their own source. | + |
 | Project editing scripts | + — :: JavaScript macro programs inspect the open project and invoke supported edits. | / |
-| Headless project editing and rendering | / | ? |
+| Headless project editing and rendering | / | / — :: Adobe's scripting extensions run inside Audition. |
 | User-authored real-time processor scripts | / — :: User Nyquist effects process selections offline. | / |
 | VST2 plug-ins | + | + |
 | VST3 plug-ins | + — :: Native / Wine. Native VST3 hosting; Linux x64 also supports Windows x64 VST3 effects and instruments through bundled yabridge, with an opt-in bridge and separately installed Wine. Requires the matching staged runtime. | + |
@@ -215,12 +215,12 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | Note velocity editing | + — :: Drag a note’s velocity handle or enter a value. | / |
 | Layered / multi-clip note editing | / | / |
 | Drum-oriented note view | / | / |
-| Split MIDI notes onto new tracks by pitch | ? | / |
+| Split MIDI notes onto new tracks by pitch | / — :: The piano roll edits notes in the current clip. | / |
 | Step note entry | / — :: The computer keyboard previews sounds; it does not insert a sequence of played notes. | / |
 | Note transposition | + — :: Drag / fields | / |
 | Note quantisation | / — :: Grid snapping is available while editing; no batch note-quantisation command. | / |
 | MIDI input quantisation | / | / |
-| Restore and flatten MIDI performances | ? | / |
+| Restore and flatten MIDI performances | / — :: Undo reverses note edits through project history. | / |
 | MIDI swing and groove | / | / |
 | Timing and velocity humanisation | / | / |
 | Automatic legato lengths | / | / |
@@ -336,10 +336,10 @@ A looping timeline clip does not count as a clip launcher.
 | Reusable automation clips | / | / |
 | Automation modes | + | ~ — :: No trim |
 | Automation curve shapes | + | + |
-| Convert between clip gain and track volume automation | / | ? |
-| Thin automation points | ~ — :: Captured automation is automatically simplified. | ? |
+| Convert between clip gain and track volume automation | / | / — :: Clip and track volume are separate envelopes edited in their respective lanes. |
+| Thin automation points | ~ — :: Captured automation is automatically simplified. | ~ — :: Linear and minimum-interval thinning reduce points in recorded automation. |
 | Track freeze | + | ~ — :: Bounce |
-| Render audio through a selected insert | / — :: Freeze and track print render all enabled inserts. | ? |
+| Render audio through a selected insert | / — :: Freeze and track print render all enabled inserts. | / — :: Pre-Render Track caches the full track effects rack. |
 | Place inserts before or after the fader | / — :: The effect rack runs before the channel fader; pre/post-fader sends do not move insert effects. | + — :: Pre/Post-Fader |
 | Dedicated PFL / AFL listen bus | / | / |
 | Recall mixer scenes | / | / |
@@ -375,7 +375,7 @@ Display options: **Track visualization** and **Preferences → Track display**.
 | Binaural render | + | ? — :: Current Audition documentation establishes multichannel editing. Built-in binaural rendering remains unverified. |
 | Ambisonics | / | ? — :: Adobe documents Ambisonics in Premiere Pro. A current Audition workflow remains unverified. |
 | Integrated Dolby Atmos renderer | / — :: ADM/BWF handling and binaural tools do not include Dolby's licensed Atmos renderer. | / |
-| MPEG-H master authoring and interchange | / | ? |
+| MPEG-H master authoring and interchange | / | / — :: The multitrack export guide covers conventional channel mixes. |
 
 
 
@@ -406,7 +406,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | + |
 | Musepack (MPC) | / | ? — :: MPC. Adobe lists MPC. Its older format guide associates the extension with libsndfile, which reads Akai MPC sampler audio. |
 | AAC (M4A) | + | ~ — Import :: Standalone export requires a separate Adobe Media Encoder handoff. |
-| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ? |
+| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ? — :: Adobe lists M4A input without naming the supported lossless codecs. |
 | AAC-LC (ADTS) | + | ~ — Import |
 | HE-AAC v1 (M4A) | + | ~ — Import |
 | AC-3 | + | ~ — Import |
@@ -444,7 +444,7 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 | Mix and stems in one pass | + | ~ — :: One stem |
 | Region-by-region delivery | + — :: Mastering sequences with per-region metadata, gaps, and fades | + |
 | Individual clip delivery | + — :: Single-clip export or one rendered file per audio clip in an archive | + — :: Selected Clips mixdown can render one clip. |
-| Export selected tracks or time range as an editable session | / — :: Selected audio exports as a render. | ? |
+| Export selected tracks or time range as an editable session | / — :: Selected audio exports as a render. | / — :: A time selection exports as a mixdown. SESX saves the multitrack session. |
 | Embedded podcast chapters | + — :: MP3 / M4A. Label chapters in a single MP3 or M4A mix; M4A requires an available desktop encoder | / |
 | Loudness normalisation on export | + | + |
 | Dither and channel mapping | + | + |
@@ -502,7 +502,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | / |
 | Transcribe and search unimported media | / | / |
-| Preserve transcripts through audio rendering | ? | / |
+| Preserve transcripts through audio rendering | / — :: The transcript is attached to the original source. Mix and Render creates a new source. | / |
 | Split transcribed speakers onto separate tracks | / — :: The local transcript can identify speakers. | / |
 | Direct podcast-host publishing | / | / |
 

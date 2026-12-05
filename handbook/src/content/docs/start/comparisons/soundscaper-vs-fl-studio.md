@@ -26,7 +26,7 @@ sidebar:
 | Runs on BSD | / | / |
 | Works with no account | + — :: Local editing needs no account; optional sharing has its own sign-in | / |
 | Cloud project storage | ~ — :: Manual archives. Manual AUP3/AUP4 archive storage on a configured Audiocity server; no automatic sync | ~ — :: FL Cloud backs up project ZIPs on save. |
-| Cloud track collaboration | / — :: Manual project archives can use a configured storage server. | ? |
+| Cloud track collaboration | / — :: Manual project archives can use a configured storage server. | / — :: FL Cloud backs up whole projects. |
 
 [Platform limits](/start/web-or-desktop/) · [Storage and backups](/projects-and-data/storage-backups-and-privacy/)
 
@@ -38,7 +38,7 @@ sidebar:
 | Dedicated source waveform editor | + — :: Source monitor | + — :: Edison |
 | Mono and stereo content on one track | + | + |
 | Nested track folders | + — :: Collapsed editing. Folder overview selection, split, gap-preserving delete, and folder-scoped ripple cut/delete/clipboard insert include nested children. | ~ — :: Track groups. Playlist parent/sub-track grouping; no multi-level folder hierarchy documented. |
-| Pin tracks while scrolling | / | ? |
+| Pin tracks while scrolling | / | ~ — Dock to Left/Right :: Keeps selected Mixer tracks visible. Playlist tracks scroll together. |
 | Project bin | + | + — :: Browser / Picker |
 | In-app sound library search and import | + — Freesound :: Search, preview, and insert sounds from the editor. | + — FL Cloud :: The browser offers free and subscription sound collections. |
 | Reusable clip library across projects | / | ~ — :: Browser favourites can collect saved audio files. |
@@ -47,9 +47,9 @@ sidebar:
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | ~ — :: Time markers label points and can delimit adjacent sections. |
 | Clip-attached markers | / | ~ — Edison :: Markers are available in Edison's source editor. |
-| Track-local markers | / — :: The editor uses separate label tracks. | ? |
+| Track-local markers | / — :: The editor uses separate label tracks. | / — :: Time markers belong to the Playlist timeline. |
 | Tempo and time-signature maps | + | + |
-| Stretch a tempo map to a target duration | ? | ? |
+| Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | ~ — :: Scale a tempo automation clip manually in the Playlist. |
 | Track templates with routing | / | ~ — :: Mixer states. Saves mixer strip and effect-chain state; does not package a complete instrument/Playlist track setup. |
 | Whole-session templates | / — :: A saved project can be duplicated as a starting point. | + — Save as template |
 | Named session snapshots | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. | / |
@@ -119,11 +119,11 @@ Hover for limits. Include any referenced media when sharing projects.
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | + — :: Time markers can move content relative to neighbouring song sections. |
 | Marker-range playback playlists | ? | ~ — :: Playlist markers can loop or skip to the next marker. |
 | Split, join, and split at silences | + | ~ — :: Playlist slices and consolidates. Edison trims quiet edges or slices at beats. |
-| Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | ? |
-| Batch rename source files on disk | / | ? |
+| Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | / — :: Split clips share the original clip data. Make Unique is a separate action. |
+| Batch rename source files on disk | / | / — :: Edison can change a sample name while existing projects retain the original file. |
 | Clip groups | + | + |
 | Clip gain | + | + |
-| Batch fades and crossfades | ~ — :: Apply fades to selected clips. Crossfades can be adjusted on individual overlaps. | ? |
+| Batch fades and crossfades | ~ — :: Apply fades to selected clips. Crossfades can be adjusted on individual overlaps. | ~ — :: Reset fades on selected clips together and crossfade overlaps automatically. |
 | Per-clip pitch and speed | + | + |
 | Follow tempo changes | + | + — :: Stretch mode |
 | Audio quantisation and groove | + — :: Audio warp and transients. Quantises detected attacks toward a grid or groove using editable warp anchors. | + — :: Newtime / groove |
@@ -215,12 +215,12 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | Note velocity editing | + — :: Drag a note’s velocity handle or enter a value. | + |
 | Layered / multi-clip note editing | / | + — :: Ghost notes. Editable ghost channels show the other parts in the current pattern. |
 | Drum-oriented note view | / | + — :: Key labels / steps |
-| Split MIDI notes onto new tracks by pitch | ? | ? |
+| Split MIDI notes onto new tracks by pitch | / — :: The piano roll edits notes in the current clip. | / — :: Split by Channel separates existing instrument channels. |
 | Step note entry | / — :: The computer keyboard previews sounds; it does not insert a sequence of played notes. | + — :: Step sequencer |
 | Note transposition | + — :: Drag / fields | + |
 | Note quantisation | / — :: Grid snapping is available while editing; no batch note-quantisation command. | + — :: Quantizer |
 | MIDI input quantisation | / | + — :: Quantise note starts or ends with the recording filter and the current snap setting. |
-| Restore and flatten MIDI performances | ? | ? |
+| Restore and flatten MIDI performances | / — :: Undo reverses note edits through project history. | ~ — :: The Quantizer can restore timing before confirmation. Accept writes the edits. |
 | MIDI swing and groove | / | + — :: Swing / templates |
 | Timing and velocity humanisation | / | + — :: Strum / Randomizer. Strum offsets chord timing and velocity; Randomizer varies note levels. |
 | Automatic legato lengths | / | + — :: Articulate |
@@ -231,7 +231,7 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | Per-note playback probability | / | / |
 | Conditional note recurrence | / | / |
 | MIDI CC and pitch-bend editing | / — :: Imported controller events are retained for playback and interchange; no controller-lane editor. | + — :: Event Editor / MIDI Out |
-| Chase held MIDI notes after seeking | + — :: Instruments reconstruct sounding notes when starting inside them. | ? |
+| Chase held MIDI notes after seeking | + — :: Instruments reconstruct sounding notes when starting inside them. | + — Play Truncated Notes :: Triggers notes spanning the new playhead position. |
 | MPE recording and editing | / | / — :: Native slide notes and Mod X/Y do not provide an MPE recording/editor workflow. |
 | Per-note expression curves | / | ~ — :: Native slides. Slide notes interpolate native-instrument pitch and note properties; no general MPE curve editor. |
 | Note-driven modulation curves | / | + — :: Envelope Controller. Note-triggered envelopes and LFOs with editable spline segments and tension. |
@@ -336,8 +336,8 @@ A looping timeline clip does not count as a clip launcher.
 | Reusable automation clips | / | + — :: Playlist Automation Clips can be copied, reused, or made unique. |
 | Automation modes | + | ~ — :: Record / edit. Live event recording and automation clips; no standard touch/latch/trim mode set. |
 | Automation curve shapes | + | + |
-| Convert between clip gain and track volume automation | / | ? |
-| Thin automation points | ~ — :: Captured automation is automatically simplified. | ? |
+| Convert between clip gain and track volume automation | / | ~ — :: Retarget an Automation Clip from channel volume to mixer volume. Per-instance clip gain stays separate. |
+| Thin automation points | ~ — :: Captured automation is automatically simplified. | + — Decimate Points :: Reduces points in an Automation Clip envelope. |
 | Track freeze | + | ~ — :: Consolidate. Render mixer/Playlist tracks and disable sources; no reversible Freeze/Unfreeze command. |
 | Render audio through a selected insert | / — :: Freeze and track print render all enabled inserts. | ~ — Edison :: Record from a chosen Mixer insert in real time, then export to an audio clip. |
 | Place inserts before or after the fader | / — :: The effect rack runs before the channel fader; pre/post-fader sends do not move insert effects. | / |
@@ -375,7 +375,7 @@ Display options: **Track visualization** and **Preferences → Track display**.
 | Binaural render | + | / |
 | Ambisonics | / | / |
 | Integrated Dolby Atmos renderer | / — :: ADM/BWF handling and binaural tools do not include Dolby's licensed Atmos renderer. | / |
-| MPEG-H master authoring and interchange | / | ? |
+| MPEG-H master authoring and interchange | / | / — :: The export formats cover channel audio and stems. |
 
 
 
@@ -406,7 +406,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | + |
 | Musepack (MPC) | / | / |
 | AAC (M4A) | + | + |
-| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ? |
+| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ? — :: The M4A export guide specifies AAC. ALAC decoding in the current desktop release remains unverified. |
 | AAC-LC (ADTS) | + | / |
 | HE-AAC v1 (M4A) | + | ? — :: HE-AAC. FL Studio documents AAC in M4A. The HE-AAC profile is unspecified. |
 | AC-3 | + | / |
@@ -444,7 +444,7 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 | Mix and stems in one pass | + | + — :: Split mixer tracks can include the master. |
 | Region-by-region delivery | + — :: Mastering sequences with per-region metadata, gaps, and fades | + — :: Edison regions |
 | Individual clip delivery | + — :: Single-clip export or one rendered file per audio clip in an archive | + — :: Edison saves a sample or selected region as a file. |
-| Export selected tracks or time range as an editable session | / — :: Selected audio exports as a render. | ? |
+| Export selected tracks or time range as an editable session | / — :: Selected audio exports as a render. | / — :: A selected time range exports as audio. Project Bones exports project-wide scores and settings. |
 | Embedded podcast chapters | + — :: MP3 / M4A. Label chapters in a single MP3 or M4A mix; M4A requires an available desktop encoder | / |
 | Loudness normalisation on export | + | / — :: Local render offers peak processing; FL Cloud mastering is a separate online service. |
 | Dither and channel mapping | + | ~ — :: Dither / mono. Dither plus stereo, merged mono, left-only, and right-only exports; no surround channel map. |
@@ -502,7 +502,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | / |
 | Transcribe and search unimported media | / | / |
-| Preserve transcripts through audio rendering | ? | / |
+| Preserve transcripts through audio rendering | / — :: The transcript is attached to the original source. Mix and Render creates a new source. | / |
 | Split transcribed speakers onto separate tracks | / — :: The local transcript can identify speakers. | / |
 | Direct podcast-host publishing | / | / |
 

@@ -49,7 +49,7 @@ sidebar:
 | Clip-attached markers | / | ~ — :: One alignment sync point per clip. |
 | Track-local markers | / — :: The editor uses separate label tracks. | + — :: Place markers on individual tracks and optionally make them follow edits. |
 | Tempo and time-signature maps | + | + |
-| Stretch a tempo map to a target duration | ? | + — Tempo Operations :: Scale a tempo selection to a new span, or fit bars and beats to an exact duration. |
+| Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | + — Tempo Operations :: Scale a tempo selection to a new span, or fit bars and beats to an exact duration. |
 | Track templates with routing | / | + — :: Track Presets |
 | Whole-session templates | / — :: A saved project can be duplicated as a starting point. | + — :: Save As Template can include media. |
 | Named session snapshots | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. | / |
@@ -177,7 +177,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Effect presets | + | + |
 | Macros and batch chains | + — :: Saved step-list macros, templates, and JavaScript macro programs; programs can control timeline views and optionally save changes to their own source. | / — :: SoundFlow provides external automation. |
 | Project editing scripts | + — :: JavaScript macro programs inspect the open project and invoke supported edits. | ~ — :: The Scripting SDK controls sessions from an external client. |
-| Headless project editing and rendering | / | ? |
+| Headless project editing and rendering | / | ~ — Scripting SDK :: An external client can open, edit, save, and export through a running Pro Tools application. |
 | User-authored real-time processor scripts | / — :: User Nyquist effects process selections offline. | ? |
 | VST2 plug-ins | + | / |
 | VST3 plug-ins | + — :: Native / Wine. Native VST3 hosting; Linux x64 also supports Windows x64 VST3 effects and instruments through bundled yabridge, with an opt-in bridge and separately installed Wine. Requires the matching staged runtime. | / |
@@ -215,12 +215,12 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | Note velocity editing | + — :: Drag a note’s velocity handle or enter a value. | + |
 | Layered / multi-clip note editing | / | + |
 | Drum-oriented note view | / | + — :: GrooveCell steps. The included drum instrument has a per-pad step sequencer; the main MIDI Editor remains a piano roll. |
-| Split MIDI notes onto new tracks by pitch | ? | + — Select/Split Notes :: Copy or move a pitch range to another track or create one track per pitch. |
+| Split MIDI notes onto new tracks by pitch | / — :: The piano roll edits notes in the current clip. | + — Select/Split Notes :: Copy or move a pitch range to another track or create one track per pitch. |
 | Step note entry | / — :: The computer keyboard previews sounds; it does not insert a sequence of played notes. | + |
 | Note transposition | + — :: Drag / fields | + — :: Chromatic / diatonic |
 | Note quantisation | / — :: Grid snapping is available while editing; no batch note-quantisation command. | + — :: Grid / templates |
 | MIDI input quantisation | / | + — Input Quantize :: Quantises MIDI notes as they are recorded. |
-| Restore and flatten MIDI performances | ? | + — Restore / Flatten Performance :: Restore a clip's stored performance or make the current notes its new baseline. |
+| Restore and flatten MIDI performances | / — :: Undo reverses note edits through project history. | + — Restore / Flatten Performance :: Restore a clip's stored performance or make the current notes its new baseline. |
 | MIDI swing and groove | / | + — :: Groove templates |
 | Timing and velocity humanisation | / | + — :: Event operations |
 | Automatic legato lengths | / | + |
@@ -502,7 +502,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / — :: Requires an external automixing or dialogue-processing plug-in. |
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | + — :: Transcript window. Selecting words or phrases selects their underlying audio for editing. |
 | Transcribe and search unimported media | / | + — Workspace :: Batch-transcribe files or folders and search their spoken text, even with no session open. |
-| Preserve transcripts through audio rendering | ? | + — :: AudioSuite, Consolidate, Commit, and Track Bounce carry transcript data to the resulting audio. |
+| Preserve transcripts through audio rendering | / — :: The transcript is attached to the original source. Mix and Render creates a new source. | + — :: AudioSuite, Consolidate, Commit, and Track Bounce carry transcript data to the resulting audio. |
 | Split transcribed speakers onto separate tracks | / — :: The local transcript can identify speakers. | ~ — :: Separate Clip by Speaker splits source clips at speaker changes. |
 | Direct podcast-host publishing | / | / |
 

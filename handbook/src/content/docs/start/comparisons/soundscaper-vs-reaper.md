@@ -26,7 +26,7 @@ sidebar:
 | Runs on BSD | / | / — :: No native BSD build is listed in the reviewed downloads. |
 | Works with no account | + — :: Local editing needs no account; optional sharing has its own sign-in | + — :: Downloading and activating the editor requires no online account. |
 | Cloud project storage | ~ — :: Manual archives. Manual AUP3/AUP4 archive storage on a configured Audiocity server; no automatic sync | / |
-| Cloud track collaboration | / — :: Manual project archives can use a configured storage server. | ? |
+| Cloud track collaboration | / — :: Manual project archives can use a configured storage server. | / — :: ReaNINJAM shares live audio. |
 
 [Platform limits](/start/web-or-desktop/) · [Storage and backups](/projects-and-data/storage-backups-and-privacy/)
 
@@ -47,9 +47,9 @@ sidebar:
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | + |
 | Clip-attached markers | / | + — Take Markers |
-| Track-local markers | / — :: The editor uses separate label tracks. | ? |
+| Track-local markers | / — :: The editor uses separate label tracks. | / — :: Markers belong to the project or to individual takes. |
 | Tempo and time-signature maps | + | + |
-| Stretch a tempo map to a target duration | ? | ? |
+| Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | ~ — :: Adjust the entire tempo envelope to a target BPM. |
 | Track templates with routing | / | + — :: Saves track groups, FX, and routing within the saved selection; connections to outside tracks are excluded. |
 | Whole-session templates | / — :: A saved project can be duplicated as a starting point. | + — Project Templates |
 | Named session snapshots | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. | / — :: Incremented project versions are Save As copies; mixer snapshots require an external extension. |
@@ -119,8 +119,8 @@ Hover for limits. Include any referenced media when sharing projects.
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | + — :: Drag or copy regions with the underlying items, markers, and tempo changes. |
 | Marker-range playback playlists | ? | / — :: The Region Playlist requires the SWS extension. |
 | Split, join, and split at silences | + | + — :: Split / glue / dynamic split |
-| Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | ? |
-| Batch rename source files on disk | / | ? |
+| Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | / — :: Split items keep their original names. |
+| Batch rename source files on disk | / | / — :: Item Properties renames a single take’s source file. |
 | Clip groups | + | + |
 | Clip gain | + | + |
 | Batch fades and crossfades | ~ — :: Apply fades to selected clips. Crossfades can be adjusted on individual overlaps. | ~ — :: Apply relative fade adjustments across selected items and create crossfades on overlap. |
@@ -177,7 +177,7 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Effect presets | + | + |
 | Macros and batch chains | + — :: Saved step-list macros, templates, and JavaScript macro programs; programs can control timeline views and optionally save changes to their own source. | + — :: Custom actions / ReaScript / batch converter |
 | Project editing scripts | + — :: JavaScript macro programs inspect the open project and invoke supported edits. | + — :: ReaScript runs Lua or EEL2 in the editor and can access actions and project objects. Python needs a separate install. |
-| Headless project editing and rendering | / | ~ — :: The command line can render a saved project. |
+| Headless project editing and rendering | / | + — :: Launch a ReaScript to edit and save a project. Render from the command line. Verified on Linux without a display server. |
 | User-authored real-time processor scripts | / — :: User Nyquist effects process selections offline. | + — JSFX :: Text files define real-time audio and MIDI effects. |
 | VST2 plug-ins | + | + |
 | VST3 plug-ins | + — :: Native / Wine. Native VST3 hosting; Linux x64 also supports Windows x64 VST3 effects and instruments through bundled yabridge, with an opt-in bridge and separately installed Wine. Requires the matching staged runtime. | + |
@@ -215,12 +215,12 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | Note velocity editing | + — :: Drag a note’s velocity handle or enter a value. | + |
 | Layered / multi-clip note editing | / | + |
 | Drum-oriented note view | / | + — :: Named notes / diamonds |
-| Split MIDI notes onto new tracks by pitch | ? | + — :: Explode MIDI notes by pitch to separate tracks. |
+| Split MIDI notes onto new tracks by pitch | / — :: The piano roll edits notes in the current clip. | + — :: Explode MIDI notes by pitch to separate tracks. |
 | Step note entry | / — :: The computer keyboard previews sounds; it does not insert a sequence of played notes. | + |
 | Note transposition | + — :: Drag / fields | + |
 | Note quantisation | / — :: Grid snapping is available while editing; no batch note-quantisation command. | + |
 | MIDI input quantisation | / | + — :: Track recording settings can quantise MIDI input. |
-| Restore and flatten MIDI performances | ? | ~ — :: Unquantize restores original timing and Freeze Quantization commits the current timing. |
+| Restore and flatten MIDI performances | / — :: Undo reverses note edits through project history. | ~ — :: Unquantize restores original timing and Freeze Quantization commits the current timing. |
 | MIDI swing and groove | / | ~ — :: Swing grid. Built-in swing quantisation; arbitrary groove templates require an external extension. |
 | Timing and velocity humanisation | / | + |
 | Automatic legato lengths | / | + |
@@ -336,7 +336,7 @@ A looping timeline clip does not count as a clip launcher.
 | Reusable automation clips | / | + — :: Automation items can loop, be saved to disk, and share edits through pooled copies. |
 | Automation modes | + | + — :: Read / write / touch / latch / preview |
 | Automation curve shapes | + | + |
-| Convert between clip gain and track volume automation | / | ? |
+| Convert between clip gain and track volume automation | / | ~ — :: Coalesce Trim Volume into Volume or move Volume automation to Trim Volume. |
 | Thin automation points | ~ — :: Captured automation is automatically simplified. | + — :: Reduce Number of Points simplifies selected or all points on an envelope. |
 | Track freeze | + | + |
 | Render audio through a selected insert | / — :: Freeze and track print render all enabled inserts. | + — :: Freeze up to the last selected FX and keep downstream effects adjustable. |
@@ -375,7 +375,7 @@ Display options: **Track visualization** and **Preferences → Track display**.
 | Binaural render | + | / — :: External plug-in |
 | Ambisonics | / | / — :: External plug-ins. Multichannel recording and routing do not supply an Ambisonic encoder/decoder. |
 | Integrated Dolby Atmos renderer | / — :: ADM/BWF handling and binaural tools do not include Dolby's licensed Atmos renderer. | / |
-| MPEG-H master authoring and interchange | / | ? |
+| MPEG-H master authoring and interchange | / | / — :: Fraunhofer documents authoring via an external plug-in. |
 
 
 
@@ -406,7 +406,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | + |
 | Musepack (MPC) | / | / |
 | AAC (M4A) | + | + — :: OS / FFmpeg encoder. Available encoders and containers depend on the platform and configured video/FFmpeg backend. |
-| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ? |
+| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ~ — Import :: Verified decoding an ALAC M4A file in REAPER 7.86 on Linux with FFmpeg 6.1. |
 | AAC-LC (ADTS) | + | ~ — Import |
 | HE-AAC v1 (M4A) | + | ~ — Import :: FFmpeg. Import only. |
 | AC-3 | + | ~ — Import :: FFmpeg. Import only. Supported containers include MP4 / Matroska. |
@@ -502,7 +502,7 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | / |
 | Transcribe and search unimported media | / | / |
-| Preserve transcripts through audio rendering | ? | / |
+| Preserve transcripts through audio rendering | / — :: The transcript is attached to the original source. Mix and Render creates a new source. | / |
 | Split transcribed speakers onto separate tracks | / — :: The local transcript can identify speakers. | / |
 | Direct podcast-host publishing | / | / |
 
