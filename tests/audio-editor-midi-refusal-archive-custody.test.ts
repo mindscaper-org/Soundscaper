@@ -78,8 +78,10 @@ test('actual authored nested keys remain editable and portable after MIDI refusa
 for (const badFirst of [true, false]) test(`mixed ordinary WAV and corrupt MIDI order badFirst=${badFirst} retains independent actual PCM and portable healthy sibling`, async context => {
 	const runtime = await midiImportArchiveCustody(context, { sourcePcmExpectation: () => 'audible' });
 	const healthy = new File([Uint8Array.from(encodeWav([new Float32Array(4800).fill(.25)], { sampleRate: 48_000, dither: false }))], 'Healthy.wav', { type: 'audio/wav' });
-	const broken = new File(['Not a MIDI file'], 'Broken.mid', { type: 'audio/midi' });
-	await assert.rejects(runtime.controller.actions.project.importFiles(badFirst ? [broken, healthy] : [healthy, broken]), /Not a Standard MIDI file/u);
+	const truncatedHeader = Uint8Array.of(0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0);
+	const broken = new File([truncatedHeader], 'Broken.mid', { type: 'audio/midi' });
+	await assert.rejects(runtime.controller.actions.project.importFiles(badFirst ? [broken, healthy] : [healthy, broken]),
+		{ name: 'RangeError', message: 'Truncated MIDI file.' });
 	const recipient = await runtime.reopen();
 	assert.equal(recipient.project.clips.length, 1); assert.equal(recipient.project.sources.length, 1);
 	const source = recipient.project.sources[0]; assert.ok(source?.kind === 'audio');
