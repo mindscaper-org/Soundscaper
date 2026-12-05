@@ -11,6 +11,9 @@ import {
 	runtimeTimelineAnnotationExtent,
 	type RuntimeTimelineAnnotationProject,
 } from '../src/common/editor/runtime-timeline-annotation-projection.ts';
+import {
+	nextTimelineAnnotation, previousTimelineAnnotation,
+} from '../src/common/editor/timeline-annotation-navigation.ts';
 import type { TimelineAnnotationV11 } from '../src/common/editor/timeline-annotation.ts';
 import type { HoldTempoMap } from '../src/common/editor/timeline-time.ts';
 
@@ -121,6 +124,26 @@ test('projection is history-independent and rejects annotation collections beyon
 		() => resolveRuntimeTimelineAnnotationsProjection(annotationProject(overflow)),
 		/cannot exceed 4096 annotations/iu,
 	);
+});
+
+test('annotation navigation follows projected same-frame order without crossing sequence boundaries', () => {
+	const annotations = resolveRuntimeTimelineAnnotationsProjection(annotationProject([
+		sampleMarker('b', 'sequence-a', 10),
+		sampleMarker('a', 'sequence-a', 10),
+		sampleMarker('tail', 'sequence-a', 99),
+		sampleMarker('other', 'sequence-b', 11),
+	]));
+	const inSequence = { sequenceId: 'sequence-a' };
+	assert.equal(nextTimelineAnnotation(annotations, { ...inSequence, playheadFrame: 10 })?.id, 'a');
+	assert.equal(previousTimelineAnnotation(annotations, { ...inSequence, playheadFrame: 10 })?.id, 'b');
+	assert.equal(nextTimelineAnnotation(annotations, { ...inSequence, selectedAnnotationId: 'a' })?.id, 'b');
+	assert.equal(previousTimelineAnnotation(annotations, { ...inSequence, selectedAnnotationId: 'tail' })?.id, 'b');
+	assert.equal(nextTimelineAnnotation(annotations, { ...inSequence, selectedAnnotationId: 'tail' }), null);
+	assert.equal(previousTimelineAnnotation(annotations, { ...inSequence, playheadFrame: 0 }), null);
+	assert.throws(() => nextTimelineAnnotation(annotations, { ...inSequence, selectedAnnotationId: 'other' }), ReferenceError);
+	assert.throws(() => nextTimelineAnnotation(annotations, { ...inSequence, playheadFrame: -1 }), RangeError);
+	assert.throws(() => previousTimelineAnnotation(annotations, { ...inSequence, selectedAnnotationId: ' b' }), TypeError);
+	assert.throws(() => nextTimelineAnnotation(annotations, { sequenceId: 'sequence-a ', playheadFrame: 10 }), TypeError);
 });
 
 test('collection projection groups annotations by sequence document order, never sequence ID collation', () => {

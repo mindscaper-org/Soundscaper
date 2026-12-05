@@ -7,6 +7,9 @@ import {
 	SCENE_SCORE_ABSOLUTE_FLOOR,
 	sceneScoresToBoundaries,
 } from '../src/common/editor/assistance/scene-scores.ts';
+import {
+	createFfmpegShotDetector, createWebCodecsShotDetector, detectShots,
+} from '../src/common/editor/assistance/shot-detection.ts';
 
 /** A run of frames at one score, as a steady shot produces. */
 function steady(fromFrame: number, count: number, score: number, step = 1000) {
@@ -117,4 +120,61 @@ test('a short source still detects, using whatever neighbourhood it has', () => 
 	const brief = [{ frame: 0, score: 0.01 }, { frame: 1000, score: 0.9 }, { frame: 2000, score: 0.01 }];
 
 	assert.deepEqual(sceneScoresToBoundaries(brief).map(({ frame }) => frame), [1000]);
+});
+
+test('shot detection falls back with the same source and does not treat the opening frame as a cut', async () => {
+	const body = new Blob(['video']);
+	const order: string[] = [];
+	const web = createWebCodecsShotDetector(async blob => {
+		assert.strictEqual(blob, body);
+		order.push('webcodecs');
+		throw new Error('Decoder is unavailable');
+	});
+	const runtime = {
+		async detectSceneScores(blob: Blob) {
+			assert.strictEqual(blob, body);
+			assert.strictEqual(this, runtime);
+			order.push('ffmpeg');
+			return { durationFrames: 40_000, sampleRate: 48_000, scores: [
+				{ frame: 0, score: 0.9 }, { frame: 10_000, score: 0.02 },
+				{ frame: 20_000, score: 0.8 }, { frame: 30_000, score: 0.02 },
+			] };
+		},
+	};
+	const ffmpeg = createFfmpegShotDetector(runtime);
+	assert.ok(ffmpeg);
+	const result = await detectShots(body, { sourceId: 'original', detectors: [web, ffmpeg], minimumShotFrames: 5_000 });
+	assert.deepEqual(order, ['webcodecs', 'ffmpeg']);
+	assert.ok(result.decision === 'shot-index');
+	assert.equal(result.backend, 'ffmpeg');
+	assert.equal(result.index.sourceId, 'original');
+	assert.equal(result.index.sampleRate, 48_000);
+	assert.deepEqual(result.index.shots, [
+		{ startFrame: 0, endFrame: 20_000, score: 1 }, { startFrame: 20_000, endFrame: 40_000, score: 0.8 },
+	]);
+});
+
+test('shot detection keeps failures separate from valid empty results and does not fall back after cancellation', async () => {
+	const body = new Blob();
+	assert.equal(createFfmpegShotDetector({}), null);
+	const result = await detectShots(body, { sourceId: 'clip', detectors: [
+		{ id: 'invalid-geometry', detect: async () => ({ durationFrames: 0, sampleRate: 48_000, scores: [] }) },
+		{ id: 'invalid-clock', detect: async () => ({ durationFrames: 1, sampleRate: 0, scores: [] }) },
+		{ id: 'legacy', detect: async () => { throw new Error('unsupported'); } },
+	] });
+	assert.ok(result.decision === 'unavailable');
+	assert.deepEqual(result.failures.map(({ backend }) => backend), ['invalid-geometry', 'invalid-clock', 'legacy']);
+	assert.equal(result.failures.at(-1)?.message, 'unsupported');
+	const one = await detectShots(body, { sourceId: 'clip', detectors: [
+		{ id: 'ordinary', detect: async () => ({ durationFrames: 100, sampleRate: 48_000, scores: [] }) },
+	] });
+	assert.ok(one.decision === 'shot-index');
+	assert.deepEqual(one.index.shots, [{ startFrame: 0, endFrame: 100, score: 1 }]);
+
+	const request = new AbortController();
+	const reason = new Error('View closed');
+	await assert.rejects(detectShots(body, { sourceId: 'clip', signal: request.signal, detectors: [
+		{ id: 'decoding', detect: async () => { request.abort(reason); return { durationFrames: 1, sampleRate: 48_000, scores: [] }; } },
+		{ id: 'unneeded', detect: async () => assert.fail('Fallback must not start after cancellation.') },
+	] }), error => error === reason);
 });
