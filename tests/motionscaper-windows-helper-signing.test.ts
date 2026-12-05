@@ -78,10 +78,11 @@ test('Windows signing preserves the authenticated helper for each desktop produc
 	assert.deepEqual(motion.signExts, [`!${helperName}`]);
 	for (const product of ['soundscaper', 'framescaper'] as const) {
 		const baseline = configuration(product).win;
-		assert.deepEqual(baseline.signExts, ['!fdk-aac-tool.exe']);
+		assert.deepEqual(baseline.signExts, ['!fdk-aac-tool.exe', '!sndfile-tool.exe']);
 		assert.deepEqual({ ...motion, signExts: undefined }, { ...baseline, signExts: undefined });
 		const owner = installedOwner(baseline, []);
 		assert.equal(owner.shouldSignFile(`runtime/${helperName}`, true), true);
 		assert.equal(owner.shouldSignFile('runtime/fdk-aac/fdk-aac-tool.exe', true), false);
+		assert.equal(owner.shouldSignFile('runtime/sndfile/sndfile-tool.exe', true), false);
 	}
 });

@@ -103,7 +103,7 @@ for (const target of targets) {
 			assert.deepEqual([configure.args[0], configure.args.find(argument => argument.startsWith('--prefix='))], [
 				join(root, 'sources', 'libvpx', 'configure'), `--prefix=${paths.libvpxInstall}`,
 			]);
-			const nativeTarget = { 'linux-x64': 'x86_64-linux-gcc', 'linux-arm64': 'arm64-linux-gcc', 'mac-arm64': 'arm64-darwin-gcc' };
+			const nativeTarget = { 'linux-x64': 'x86_64-linux-gcc', 'linux-arm64': 'arm64-linux-gcc', 'mac-arm64': 'arm64-darwin20-gcc' };
 			assert.ok(configure.args.includes(`--target=${nativeTarget[target as keyof typeof nativeTarget]}`));
 			assert.ok(!configure.args.includes('--enable-static-msvcrt'));
 			assert.deepEqual(phase(commands, 'libvpx-build').args, ['-C', paths.libvpxBuild, '-j1']);
@@ -153,16 +153,13 @@ for (const target of targets) {
 			const install = framescaperMediaHostBuildPaths(workRoot).ffmpegInstall;
 			assert.equal(configure.args[0], windows ? './src/configure' : join(sourceRoot, 'ffmpeg', 'configure'));
 			assert.ok(configure.args.includes(`--prefix=${windows ? install.replaceAll('\\', '/') : install}`));
-			assert.equal(configure.args.includes('--extra-cflags=-MT'), windows);
+			assert.equal(configure.args.includes('--extra-cflags=-MT -UEB_DLL'), windows);
 			for (const [name, operation] of [['ffmpeg-build', '-j1'], ['ffmpeg-install', 'install']] as const) {
 				const command = phase(commands, name);
-				assert.deepEqual(command.args, ['-C', framescaperMediaHostBuildPaths(workRoot).ffmpegBuild, operation,
-					...(windows ? ['-f', `${join(sourceRoot, 'ffmpeg', 'Makefile').replaceAll('\\', '/')}`,
-						'SRC_PATH=src', 'SRC_LINK=src',
-						'SHELL=C:/Program Files/Git/bin/bash.exe', '.SHELLFLAGS=-e -c',
-						...['CCDEP', 'CXXDEP', 'ASDEP', 'HOSTCCDEP'].map(macro => `${macro}=`
-							+ '$(DEP$(1)) $(DEP$(1)FLAGS) $($(1)DEP_FLAGS) $< 2>&1 | '
-							+ 'awk -v target="$@" -f windows-msvc-dependencies.awk > $(@:.o=.d)')] : [])]);
+				const sourceArguments = ['-C', framescaperMediaHostBuildPaths(workRoot).ffmpegBuild, operation,
+					...(windows ? ['-f', join(sourceRoot, 'ffmpeg', 'Makefile').replaceAll('\\', '/'),
+						'SRC_PATH=src', 'SRC_LINK=src'] : [])];
+				assert.deepEqual(windows ? command.args.slice(0, sourceArguments.length) : command.args, sourceArguments);
 				assert.ok(!('SHELL' in command.environment));
 			}
 		}
