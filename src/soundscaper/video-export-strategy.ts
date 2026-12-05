@@ -136,8 +136,10 @@ export function createSoundscaperVideoExportStrategy(
 				const result = await streamFfmpegOutputFile({
 					async statFile() { return { size: bytes.byteLength }; },
 					async readFileRange(_name, offset, maximumBytes) { return bytes.slice(offset, offset + maximumBytes); },
-				}, 'bundled-video', sink, request);
-				return projectVideoExportSinkResult({ ...encoded, ...result }, plan, EXPORT_ERRORS);
+				}, 'bundled-video', sink, { signal: request.signal, assertCurrent: request.assertCurrent });
+				return projectVideoExportSinkResult({
+					...encoded, output: result.output, byteLength: result.byteLength, outputChunkCount: result.chunkCount,
+				}, plan, EXPORT_ERRORS);
 			}
 			const result = await dependencies.encodeOfflineToSink(
 				offlineRequest(request, plan), sink as FfmpegOutputSink<unknown>,
