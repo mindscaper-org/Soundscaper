@@ -9,6 +9,7 @@ import {
 	prepareRangeDeleteCommand,
 	prepareRangeReplacementCommand,
 } from '../src/common/editor/commands.js';
+import { prepareThreePointEditCommand } from '../src/common/editor/commands/three-point-edit-runtime.js';
 import { createEffect } from '../src/common/editor/effects.js';
 import { createDefaultMixerGraphV21 } from '../src/common/editor/mixer-graph-v21.ts';
 import {
@@ -78,6 +79,26 @@ test('insert paste opens only target-track automation and carries no strip lanes
 	assert.deepEqual(positions(result, 'voice-gain'), [0, 50, 70, 120]);
 	assert.deepEqual(lane(result, 'music-gain'), lane(project, 'music-gain'));
 	assert.equal(result.automationLanes.length, project.automationLanes.length);
+});
+
+test('all-track paste and three-point insert open the same track and master automation span', () => {
+	const source = createAudioSource({ id: 'insert-source', frameCount: 20, channelCount: 2 });
+	const project = createSoundscaperProject({ ...fixture(), sources: [source] });
+	const document = soundscaperProjectForCommandConsumers(project);
+	const paste = preparePasteCommand({
+		schemaVersion: 2, sampleRate: 48_000, durationFrames: 20,
+		tracks: [{ sourceTrackId: 'voice', sourceTrackName: 'Voice', sourceTrackType: 'audio', sourceLaneGroupId: null, clips: [] }],
+	}, { atFrame: 50, mode: 'insert-all', project: document }, stableIds()) as AudioEditorCommand;
+	const insert = prepareThreePointEditCommand(document, {
+		mode: 'insert', startFrame: 50, endFrame: 70,
+		placements: [{ trackId: 'voice', clipId: 'inserted', sourceId: source.id, sourceIn: 0, sourceCount: 20 }],
+	}, stableIds()) as AudioEditorCommand;
+	for (const command of [paste, insert]) {
+		const result = applySoundscaperProjectCommand(project, command);
+		for (const id of ['voice-gain', 'music-gain', 'master-gain']) {
+			assert.deepEqual(positions(result, id), [0, 50, 70, 120], `${command.type}: ${id}`);
+		}
+	}
 });
 
 test('fixed-position rendered replacement leaves later automation at the same frame', () => {
