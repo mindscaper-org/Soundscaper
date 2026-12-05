@@ -859,6 +859,8 @@ jobs:
       - name: Run the reciprocal-origin editable-copy workflow
         if: matrix.project == 'chromium' && matrix.shard == 1 && needs.build.outputs.dualOrigin == 'true'
         run: npm run test:browser:dual-origin
+        env:
+          SCAPE_BROWSER_COVERAGE: '1'
 
       - name: Run saved composition links between real editors
         if: matrix.project == 'chromium' && matrix.shard == 1 && needs.build.outputs.links == 'true'
