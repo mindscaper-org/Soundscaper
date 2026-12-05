@@ -233,6 +233,7 @@ export async function createFixture(context) {
 		['mediabunny', { dependencies: {
 			'@types/dom-mediacapture-transform': '0.1.12', '@types/dom-webcodecs': '0.1.13',
 		}, licenses: ['LICENSE'] }],
+		['midi-file', { licenses: ['LICENSE.md'] }],
 		['saxes', { dependencies: { xmlchars: '2.2.0' } }],
 		['sql.js', { licenses: ['LICENSE'] }],
 		['typescript', { licenses: ['LICENSE.txt', 'ThirdPartyNoticeText.txt'] }],
