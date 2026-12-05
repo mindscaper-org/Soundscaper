@@ -93,6 +93,8 @@ export {
 	PROJECT_INTERCHANGE_FOUNDATION_CHUNK_TEST,
 } from './build-chunk-tests.mjs';
 
+const SITE_ROUTING_RUNTIME_CHUNK_TEST = /(?:^\0vite\/preload-helper\.js$|(?:^|[\\/])src[\\/]common[\\/]transfer[\\/]transfer-routes\.js$)/u;
+
 /** @type {import('rolldown').CodeSplittingGroup[]} */
 export const chunkGroups = [
 	...deferredEditorFeatureChunks,
@@ -505,10 +507,18 @@ export const chunkGroups = [
 		maxSize: 400_000,
 	},
 	{
-		// Own only the HTML/main/site entry role. Editor and product modules retain
-		// their semantic owners even when they sit in the selected startup graph.
+		// Both the shell and standalone transfer pages use route admission and lazy imports.
+		name: 'site-routing-runtime',
+		test: SITE_ROUTING_RUNTIME_CHUNK_TEST,
+		priority: 109,
+		minSize: 0,
+		includeDependenciesRecursively: false,
+	},
+	{
+		// Keep shared routing separate from the HTML/main/site entry.
 		name: 'site-entry',
 		tags: ['$initial'],
+		test: (id) => !SITE_ROUTING_RUNTIME_CHUNK_TEST.test(id),
 		priority: 110,
 		maxSize: 400_000,
 		includeDependenciesRecursively: false,

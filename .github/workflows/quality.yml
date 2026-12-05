@@ -92,15 +92,9 @@ jobs:
           SCAPE_BUILD_SOURCE_MAPS: '1'
 
       - name: Measure the built transfer documents against the build just made
-        # The `tests` shards below never build, so the three assertions in this
-        # file that read `dist/` skipped in every CI run - and they are the only
-        # ones that can see the edge that matters: rolldown injects
-        # `vite/preload-helper` into the transfer chunk for its dynamic archive
-        # import, the `$initial` site-entry group owns the helper together with
-        # react-dom, and no source-level model of the import closure can see
-        # that. This is the one job that holds a build, so it is the job that
-        # measures it. The variable makes an absent `dist/` a failure here rather
-        # than a skip, so the guard cannot quietly stand itself down again.
+        # The emitted build exposes Vite's injected preload helper and the
+        # complete transitive chunk closure. Required mode makes missing
+        # build output fail this check.
         run: node --import tsx --import ./scripts/node-style-asset-loader.mjs --test tests/project-transfer-standalone-page-chunks.test.ts
         env:
           SOUNDSCAPER_TRANSFER_BUILD_REQUIRED: '1'
