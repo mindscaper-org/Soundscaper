@@ -53,10 +53,9 @@ test('Frame archive and identity rebind modules retain their exact chunk owners'
 			assert.doesNotMatch(target, /Bootstrap|runtime-selection|selected-finishing-authoring-controller/u);
 		}
 	}
-	for (const leaf of [
-		'editor-selected-finishing-authoring-controller',
-		'editor-scape-image-reopen',
-	]) assert.equal(chunkGroupForModulePath(`src/framescaper/${leaf}.ts`), null, leaf);
+	assert.equal(chunkGroupForModulePath('src/framescaper/editor-selected-finishing-authoring-controller.ts'),
+		'framescaper-finishing-actions');
+	assert.equal(chunkGroupForModulePath('src/framescaper/editor-scape-image-reopen.ts'), null);
 	const renderAuthority = 'src/framescaper/editor-native-render-plan-authority.ts';
 	for (const separator of ['/', '\\']) {
 		assert.equal(chunkGroupForModulePath(renderAuthority.replaceAll('/', separator)), 'framescaper-project-foundations');
