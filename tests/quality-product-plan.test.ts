@@ -5,6 +5,7 @@ import test from 'node:test';
 import { buildModuleGraph } from '../scripts/lib/module-dependency-graph.ts';
 import { parseModulePolicy } from '../scripts/lib/module-policy.ts';
 import { productQualityPlan, splitProductQualityPlans } from '../scripts/lib/product-quality-plan.ts';
+import { qualityExecution } from '../scripts/lib/quality-execution.ts';
 
 const ids = ['soundscaper', 'framescaper', 'lightscaper', 'motionscaper'];
 const policy = parseModulePolicy({ schemaVersion: 1, modules: ids.map(id => ({ id, products: [id],
@@ -66,6 +67,20 @@ test('a fixture origin does not assign an unrelated browser workflow to that pro
 	assert.ok(!plans?.get('framescaper')?.browserTests.includes(motionBrowser));
 	assert.ok(plans?.get('framescaper')?.browserTests.includes('tests/browser/linked.spec.ts'));
 	assert.ok(plans?.get('motionscaper')?.products.includes('framescaper'));
+});
+
+test('a linked editor spec exercises its peer without selecting the peer’s whole product suite', () => {
+	const path = 'src/motionscaper/layer.ts';
+	const link = 'tests/browser/motionscaper-linked-editors.spec.ts';
+	const snapshot = new Map(current).set(link, "import '../../src/motionscaper/layer.ts';");
+	const graph = buildModuleGraph(snapshot);
+	const options = { policy, changedPaths: [path], current: snapshot, base: snapshot, nodeTests, browserTests };
+	const plans = splitProductQualityPlans(options, [graph]);
+	assert.deepEqual([...plans!.keys()], ['motionscaper']);
+	const run = qualityExecution(plans!.get('motionscaper')!);
+	assert.equal(run.links, true);
+	assert.ok(run.sites.includes('framescaper'));
+	assert.deepEqual([...splitProductQualityPlans({ ...options, changedPaths: [link] }, [graph])!.keys()], ['framescaper', 'motionscaper']);
 });
 
 test('global, shared, native, unknown and unresolved changes cannot enter a product gate', () => {

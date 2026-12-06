@@ -192,8 +192,10 @@ affected product. Shared lint, typechecking, architecture and audits run once.
 Each product runs its selected Node and browser shards, authenticates the sites
 required by those tests and checks coverage over its entire owned source
 inventory. Browser targets can declare which Quality results they gate when
-they need extra fixture origins. Cross-product workflows gate the products they
-exercise. Concurrent product jobs share the existing 19-runner limit.
+they need extra fixture origins. If one participant changes, its suite runs the
+cross-product workflow against the peer build. Editing the dedicated handoff
+spec itself qualifies both products. Concurrent product jobs share the existing
+19-runner limit.
 
 The workflow's Coverage summary requires success from each planned result.
 Production Pages deploys on `main` can proceed from their individual product

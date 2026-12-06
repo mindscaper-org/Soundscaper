@@ -33,6 +33,16 @@ function changedOwners(options: ModuleTestPlanOptions, graphs: readonly ModuleDe
 			ownership.set(file, [owner]);
 			continue;
 		}
+		// A change to a dedicated link workflow qualifies both endpoints. When
+		// one editor changes, its own scope still runs the dedicated link workflow.
+		if (MOTION_LINK_SPECS.some(name => file === `tests/browser/${name}`)) {
+			ownership.set(file, ['framescaper', 'motionscaper']);
+			continue;
+		}
+		if (/^tests\/browser\/dual-origin\/[^/]+\.spec\.[jt]sx?$/u.test(file)) {
+			ownership.set(file, ['framescaper', 'soundscaper']);
+			continue;
+		}
 		if (!/^tests\/(?:browser\/)?[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file)) return null;
 		// Membership includes the base suite, so deleting an import or a whole
 		// test cannot erase a shared coverage obligation.
@@ -50,8 +60,6 @@ function productConsumers(options: ModuleTestPlanOptions, consumers: ReadonlySet
 	for (const file of consumers) {
 		const owner = ownerOfModulePath(options.policy, file)?.id;
 		if (product(owner)) affected.add(owner);
-		if (file.startsWith('tests/browser/dual-origin/')) { affected.add('soundscaper'); affected.add('framescaper'); }
-		if (MOTION_LINK_SPECS.some(name => file === `tests/browser/${name}`)) { affected.add('framescaper'); affected.add('motionscaper'); }
 		if (file === 'src/common/editor/ui/FramescaperSuccessorBootstrap.tsx') affected.add('framescaper');
 	}
 	return [...affected];
