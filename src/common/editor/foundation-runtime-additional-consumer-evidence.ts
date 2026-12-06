@@ -27,4 +27,11 @@ export const FOUNDATION_RUNTIME_ADDITIONAL_CONSUMERS: readonly FoundationRuntime
 		inputIdentifier: 'project', projectedIdentifier: 'resolved', boundary: 'resolveRuntimeProjectProjection',
 		evidence: 'Transcript editing resolves persisted clip geometry before mapping source transcript timings into timeline word positions and generation ranges.',
 	},
+	{
+		id: 'mix-render-source-transcripts', surface: 'composition',
+		file: 'src/common/editor/controller/track-audio/internal/mix-render/mix-render-transcripts.ts',
+		entryPoint: 'prepareMixRenderTranscripts', inputIdentifier: 'project',
+		projectedIdentifier: 'projected', boundary: 'resolveRuntimeClipProjection',
+		evidence: 'Mix and Render resolves selected clips before comparing their visible source ranges with retained transcripts.',
+	},
 ];
