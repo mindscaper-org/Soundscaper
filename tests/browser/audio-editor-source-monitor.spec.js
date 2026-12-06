@@ -56,7 +56,7 @@ test.describe('3B-3b source monitor qualification', () => {
 		await expect(editor.locator('[data-sequence-timecode]')).toHaveAttribute('data-source-timecode', sourceTimecode);
 	});
 
-	test('fragmented AVC with B-pictures preserves every Source Monitor ordinal', async ({ page }) => {
+	test('fragmented AVC with B-pictures preserves every Source Monitor ordinal', async ({ page, browserName }) => {
 		test.setTimeout(90_000);
 		const editor = await openFramescaper(page);
 		test.skip(!await page.evaluate(hasDurableMediaStorageCapability), DURABLE_MEDIA_STORAGE_REQUIRED);
@@ -70,8 +70,17 @@ test.describe('3B-3b source monitor qualification', () => {
 			await expect(video).toHaveAttribute('aria-label', new RegExp(file.name.replaceAll('.', '\\.'), 'u'));
 			const base = file.name.endsWith('-base.mp4');
 			const lastOrdinal = boundaries.length - 2;
-			// Seek before sampling the classic AVC reference. Its opening picture
-			// can briefly reflect decode order while the source clock shows zero.
+			// Firefox can report the seek as complete before displaying its picture.
+			const waitForPresentation = base && browserName === 'firefox';
+			if (waitForPresentation) {
+				await video.evaluate(element => {
+					const observe = (_now, frame) => {
+						element.dataset.testPresentedTime = String(frame.mediaTime);
+						if (element.isConnected) element.requestVideoFrameCallback(observe);
+					};
+					element.requestVideoFrameCallback(observe);
+				});
+			}
 			if (base) await scrubTo(page, lastOrdinal);
 			const step = monitor.getByRole('button', { name: base ? 'Previous frame' : 'Next frame', exact: true });
 			const picture = () => sourceMonitorPicture(video);
@@ -84,11 +93,12 @@ test.describe('3B-3b source monitor qualification', () => {
 				if (base) {
 					let decodedPicture;
 					await expect.poll(async () => {
-						decodedPicture = await picture();
+						const interval = waitForPresentation ? [boundaries[ordinal] / 30, boundaries[ordinal + 1] / 30] : null;
+						decodedPicture = await sourceMonitorPicture(video, interval);
 						return decodedPicture !== null && !reference.includes(decodedPicture);
-					}, { message: `Distinct decoded reference frame ${ordinal}` }).toBe(true);
+					}, { message: `Distinct presented reference frame ${ordinal}` }).toBe(true);
 					reference[ordinal] = decodedPicture;
-				} else await expect.poll(picture).toBe(reference[ordinal]);
+				} else await expect.poll(picture, { message: `${file.name} frame ${ordinal}` }).toBe(reference[ordinal]);
 				if (index < lastOrdinal) await step.click();
 			}
 		}
@@ -269,9 +279,14 @@ test.describe('3B-3b source monitor qualification', () => {
 	});
 });
 
-async function sourceMonitorPicture(video) {
-	return video.evaluate(element => {
+async function sourceMonitorPicture(video, presentationInterval = null) {
+	return video.evaluate((element, interval) => {
 		if (element.seeking || element.readyState < 2) return null;
+		if (interval) {
+			// Firefox can report either the frame start or the seek time within it.
+			const presented = Number(element.dataset.testPresentedTime);
+			if (!(presented >= interval[0] - .001 && presented < interval[1] - .001)) return null;
+		}
 		const canvas = document.createElement('canvas');
 		canvas.width = element.videoWidth;
 		canvas.height = element.videoHeight;
@@ -280,7 +295,7 @@ async function sourceMonitorPicture(video) {
 		let hash = 0;
 		for (const value of context.getImageData(0, 0, canvas.width, canvas.height).data) hash = Math.imul(hash, 31) + value | 0;
 		return hash;
-	});
+	}, presentationInterval);
 }
 
 async function addToTimeline(editor) {
