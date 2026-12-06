@@ -50,6 +50,7 @@ jobs:
       repository: ${{ steps.plan.outputs.repository }}
       products: ${{ steps.plan.outputs.products }}
       bootstrap: ${{ steps.plan.outputs.bootstrap }}
+      equivalent_pr: ${{ steps.plan.outputs.equivalent_pr }}
     steps:
       - name: Check out source and comparison history
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -78,6 +79,8 @@ jobs:
       - name: Plan repository or product Quality suites
         id: plan
         env:
+          GH_TOKEN: ${{ github.token }}
+          SCAPE_CAN_DEFER_TO_PR: ${{ github.event_name == 'push' && github.ref == 'refs/heads/next' && !github.event.forced }}
           SCAPE_PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
           SCAPE_QUALITY_BASES: ${{ steps.baseline.outputs.bases }}
           SCAPE_QUALITY_BOOTSTRAP_BASE: ${{ steps.baseline.outputs.bootstrap_base }}
@@ -98,7 +101,7 @@ jobs:
   repository:
     name: Repository
     needs: plan
-    if: needs.plan.outputs.repository == 'true'
+    if: needs.plan.outputs.equivalent_pr == '' && needs.plan.outputs.repository == 'true'
     uses: ./.github/workflows/quality-suites.yml
     with:
       scope: repository
@@ -106,7 +109,7 @@ jobs:
   shared:
     name: Shared
     needs: plan
-    if: needs.plan.outputs.repository == 'false'
+    if: needs.plan.outputs.equivalent_pr == '' && needs.plan.outputs.repository == 'false'
     uses: ./.github/workflows/quality-suites.yml
     with:
       scope: static
@@ -144,8 +147,8 @@ jobs:
       scope: lightscaper
 
   coverage:
-    name: ${{ needs.plan.outputs.bootstrap == 'true' && 'Product coverage (bootstrap)' || 'Coverage' }}
-    if: always()
+    name: ${{ needs.plan.outputs.equivalent_pr != '' && 'Coverage tracked in pull request' || needs.plan.outputs.bootstrap == 'true' && 'Product coverage (bootstrap)' || 'Coverage' }}
+    if: always() && needs.plan.outputs.equivalent_pr == ''
     needs: [plan, repository, shared, soundscaper, framescaper, motionscaper, lightscaper]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

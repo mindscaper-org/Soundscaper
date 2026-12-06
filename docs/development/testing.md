@@ -170,6 +170,13 @@ baselines. PRs use their base revision. Force pushes, manual dispatches and
 tagged release checks use the complete repository gate. Scheduled Quality uses
 the same gate on the default branch at 22:47 UTC.
 
+A non-forced push to `next` can defer a duplicate full gate to an active or
+successful `next`-to-`main` Quality pull request run. The PR must have the same
+head, an ancestor base and a full gate of its own. The push plan links to the
+PR run and leaves branch verification to actual test results. Product-scoped
+pushes, candidate merge trees that differ, and unavailable run history use
+their ordinary plans.
+
 Before `next` has a verified repository result, an ordinary push with a known
 previous tip can qualify products independently when the current changes fit
 the product ownership rules. The **Product coverage (bootstrap)** result

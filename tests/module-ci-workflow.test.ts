@@ -8,7 +8,7 @@ import { requireQualityWorkflowResults } from '../scripts/check-quality-workflow
 import { PRODUCT_IDS } from '../src/common/product-identities.js';
 
 interface Step { id?: string; name: string; if?: string; run?: string; uses?: string; with?: Record<string, string>; env?: Record<string, string> }
-interface Job { needs?: string[] | string; if?: string; uses?: string; with?: Record<string, string>; env?: Record<string, string>; steps: Step[] }
+interface Job { needs?: string[] | string; if?: string; uses?: string; with?: Record<string, string>; outputs?: Record<string, string>; steps: Step[] }
 const require = createRequire(import.meta.url);
 const { load } = require('js-yaml') as { load: (input: string) => {
 	on: { push: { branches: string[] }; schedule: { cron: string }[] }; jobs: Record<string, Job>;
@@ -59,7 +59,7 @@ test('each product waits for shared checks and consumes only its own revision-bo
 });
 
 test('the repository summary fails closed when any selected suite fails or goes missing', () => {
-	assert.equal(jobs.coverage!.if, 'always()');
+	assert.equal(jobs.coverage!.if, "always() && needs.plan.outputs.equivalent_pr == ''");
 	assert.deepEqual(jobs.coverage!.needs, ['plan', 'repository', 'shared', 'soundscaper', 'framescaper', 'motionscaper', 'lightscaper']);
 	const success = { result: 'success' };
 	const skipped = { result: 'skipped' };
@@ -69,4 +69,14 @@ test('the repository summary fails closed when any selected suite fails or goes 
 	assert.throws(() => requireQualityWorkflowResults({ ...result, lightscaper: { result: 'failure' } }), /lightscaper/u);
 	assert.throws(() => requireQualityWorkflowResults({ ...result, soundscaper: skipped }), /soundscaper/u);
 	assert.throws(() => requireQualityWorkflowResults({ ...result, plan: skipped }), /planning/u);
+});
+
+test('the duplicate next push records the qualifying PR and starts no shared or repository gate', () => {
+	const plan = jobs.plan!.steps.find(step => step.id === 'plan')!;
+	assert.equal(plan.env!.SCAPE_CAN_DEFER_TO_PR,
+		"${{ github.event_name == 'push' && github.ref == 'refs/heads/next' && !github.event.forced }}");
+	assert.equal(jobs.plan!.outputs!.equivalent_pr, '${{ steps.plan.outputs.equivalent_pr }}');
+	assert.match(jobs.repository!.if!, /needs\.plan\.outputs\.equivalent_pr == ''/u);
+	assert.match(jobs.shared!.if!, /needs\.plan\.outputs\.equivalent_pr == ''/u);
+	assert.match(jobs.coverage!.if!, /needs\.plan\.outputs\.equivalent_pr == ''/u);
 });
