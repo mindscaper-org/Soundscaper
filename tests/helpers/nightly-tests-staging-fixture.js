@@ -206,6 +206,7 @@ export async function createFixture(context) {
 		['tests/helpers/aup4-database-harness.js', await readFile(new URL('./aup4-database-harness.js', import.meta.url), 'utf8')],
 		['tests/helpers/audacity-damaged-overflow-fixture.ts', await readFile(new URL('./audacity-damaged-overflow-fixture.ts', import.meta.url), 'utf8')],
 		['tests/helpers/matroska-audio-import-fixture.ts', await readFile(new URL('./matroska-audio-import-fixture.ts', import.meta.url), 'utf8')],
+		['tests/helpers/alac-reference.ts', await readFile(new URL('./alac-reference.ts', import.meta.url), 'utf8')],
 		['tests/helpers/rex-import-fixture.ts', await readFile(new URL('./rex-import-fixture.ts', import.meta.url), 'utf8')],
 		['tests/helpers/png-fixture.mjs', await readFile(new URL('./png-fixture.mjs', import.meta.url), 'utf8')],
 		['tests/helpers/translation-catalogs.ts', await readFile(new URL('./translation-catalogs.ts', import.meta.url), 'utf8')],

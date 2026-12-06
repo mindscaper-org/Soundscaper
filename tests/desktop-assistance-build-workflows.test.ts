@@ -21,7 +21,7 @@ for (const [workflow, id, context, windowsBudget, otherBudget] of [
 });
 
 test('Windows preflights exercise real compiler descendant termination before runtime staging', async () => {
-	for (const workflow of ['quality', 'soundscaper-professional-native-build']) {
+	for (const workflow of ['quality-suites', 'soundscaper-professional-native-build']) {
 		const source = await readFile(new URL(`../.github/workflows/${workflow}.yml`, import.meta.url), 'utf8');
 		const start = source.indexOf('- name: Verify Windows GPU CMake recipes');
 		assert.ok(start > 0);

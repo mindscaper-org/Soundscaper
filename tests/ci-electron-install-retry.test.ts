@@ -13,7 +13,7 @@ const { load } = require('js-yaml') as { load: (text: string) => {
 	jobs: { tests: { steps: { name?: string; run?: string }[] } };
 } };
 
-for (const workflow of ['quality', 'desktop-preview']) {
+for (const workflow of ['quality-suites', 'desktop-preview']) {
 	test(`${workflow} retries Electron installation and still rejects an exhausted download`, { skip: process.platform === 'win32' }, async context => {
 		const source = await readFile(new URL(`../.github/workflows/${workflow}.yml`, import.meta.url), 'utf8');
 		const run = load(source).jobs.tests.steps.find(step => step.name === 'Restore Electron binary for the desktop protocol test')?.run;
