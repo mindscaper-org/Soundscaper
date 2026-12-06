@@ -7,7 +7,8 @@ import { build } from 'esbuild';
 import { EDITOR_ENGLISH_COPY } from '../../src/common/i18n/editor-copy-inventory.ts';
 import { EDITOR_GERMAN_COPY } from '../helpers/translation-catalogs.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, chooseNestedCommandAction, collectClientErrors, importFiles } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseCommandAction, chooseNestedCommandAction, collectClientErrors,
+	disableNativeSavePicker, importFiles } from './audio-editor-test-helpers.js';
 import { createDeterministicAvFixture } from './fixtures/deterministic-av-media.js';
 import { FRAMESCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
 import { NOISE_PNG_BASE64, NOISE_SOURCE, NOISE_PARAMS, NOISE_PIXELS } from './helpers/lightscaper-noise-reference.ts';
@@ -51,12 +52,12 @@ for (const [locale, route] of Object.entries(ROUTES)) for (const fixture of CASE
 	test(`${locale}: Frame menus persist ${fixture.type} for native shader and selected pre-encode literal-source parity`, async ({ page, browserName }) => {
 		test.skip(browserName === 'webkit', WEBKIT_AV_IMPORT_DEFERRED);
 		const { copy } = route, errors = collectClientErrors(page);
+		await disableNativeSavePicker(page);
 		await installNativeWitness(page);
 		let editor = await bootEditor(page, `/framescaper/embed/${locale}/`);
 		await expect(editor.getByRole('checkbox', { name: copy[fixture.label], exact: true })).toHaveCount(0);
 		await importFiles(editor, [createDeterministicAvFixture('spatial-authored-source.webm')]);
-		await chooseCommandAction(page, editor, route.file, copy.saveProject);
-		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+		await save(page, editor, route);
 		const projectId = await editor.getAttribute('data-project-id'); expect(projectId).toBeTruthy();
 		const original = await readProject(page, projectId), video = original.clips.find(clip => clip.kind === 'video');
 		expect(video).toBeTruthy();
@@ -75,8 +76,7 @@ for (const [locale, route] of Object.entries(ROUTES)) for (const fixture of CASE
 			await control.fill(String(fixture.params[parameter])); await control.press('Enter');
 			await expect(control).toHaveValue(String(fixture.params[parameter]));
 		}
-		await chooseCommandAction(page, editor, route.file, copy.saveProject);
-		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+		await save(page, editor, route);
 		const saved = await readProject(page, projectId), effects = saved.clips.find(clip => clip.id === video.id).videoEffects;
 		expect(effects).toEqual([{ id: expect.any(String), type: fixture.type, enabled: true, params: fixture.params }]);
 		expect(saved.sources).toEqual(original.sources);
@@ -89,6 +89,15 @@ for (const [locale, route] of Object.entries(ROUTES)) for (const fixture of CASE
 		await assertNativeRecipe(page, fixture, reopened.clips.find(clip => clip.id === video.id).videoEffects);
 		expect(errors).toEqual([]);
 	});
+}
+
+async function save(page, editor, route) {
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		chooseCommandAction(page, editor, route.file, route.copy.saveProject),
+	]);
+	expect(await download.failure()).toBeNull();
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 }
 
 async function key(control) {

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { EDITOR_ENGLISH_COPY } from '../../src/common/i18n/editor-copy-inventory.ts';
 import { EDITOR_GERMAN_COPY } from '../helpers/translation-catalogs.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseCommandAction, chooseNestedCommandAction, disableNativeSavePicker, importFiles } from './audio-editor-test-helpers.js';
 import { createDeterministicAvFixture } from './fixtures/deterministic-av-media.js';
 import { FRAMESCAPER_DATABASE_NAME, FRAMESCAPER_OPFS_DIRECTORY_NAME } from './helpers/editor-databases.js';
 
@@ -33,6 +33,7 @@ for (const [locale, route] of Object.entries(ROUTES)) {
 		test.skip(browserName === 'webkit', WEBKIT_IMPORT_DEFERRED);
 		await requireNativeGpuCapabilityCurrentV1(page, test.info(), 'webgl2');
 		test.setTimeout(180_000);
+		await disableNativeSavePicker(page);
 		const { copy } = route, input = createDeterministicAvFixture('immutable-cube-source.webm');
 		let editor = await bootEditor(page, `/framescaper/embed/${locale}/`);
 		await importFiles(editor, [input]);
@@ -169,7 +170,11 @@ async function openRack(page, editor, route) {
 	return rack;
 }
 async function save(page, editor, route) {
-	await chooseCommandAction(page, editor, route.file, route.copy.saveProject);
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		chooseCommandAction(page, editor, route.file, route.copy.saveProject),
+	]);
+	expect(await download.failure()).toBeNull();
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 }
 async function expectExactFrame(editor) {
