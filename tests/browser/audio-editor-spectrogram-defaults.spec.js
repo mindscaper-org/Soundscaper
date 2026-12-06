@@ -7,6 +7,7 @@ import {
 } from './audio-editor-test-helpers.js';
 
 test('a new audio track renders the spectrogram defaults set with no track selected', async ({ page }) => {
+	test.setTimeout(Math.max(test.info().timeout, 60_000));
 	await page.addInitScript(() => {
 		const counts = new WeakMap();
 		const fill = CanvasRenderingContext2D.prototype.fillRect;

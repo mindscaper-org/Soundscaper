@@ -31,8 +31,10 @@ test('Freeze captures the ordinary switched multicamera programme picture', asyn
 		}]);
 		await expect(cameraClip(name)).toBeVisible({ timeout: 20_000 });
 	}
-	const alternateTrack = editor.locator('[data-video-track]').filter({ has: cameraClip('camera-b') });
-	await alternateTrack.getByRole('button', { name: 'Hide video', exact: true }).click();
+	const alternateTrackId = await editor.locator('[data-video-track]').filter({ has: cameraClip('camera-b') }).getAttribute('data-track-id');
+	const alternateTrack = editor.locator(`[data-video-track][data-track-id="${alternateTrackId}"]`);
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+	await alternateTrack.getByRole('button', { name: 'Hide video', exact: true }).press('Enter');
 	await expect(alternateTrack.getByRole('button', { name: 'Show video', exact: true })).toBeVisible();
 	const camera = cameraClip('camera-a');
 	await camera.press('Enter');

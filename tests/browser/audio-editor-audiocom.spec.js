@@ -27,7 +27,9 @@ test.describe('audio.com panel', () => {
 		await chooseNestedCommandAction(page, editor, 'Window', ['audio.com']);
 		const panel = editor.locator('[data-workspace-panel="audiocom"]');
 		await expect(panel.getByText('Connected to audio.com', { exact: true })).toBeVisible();
-		await panel.getByRole('searchbox', { name: 'Search audio.com', exact: true }).fill('rain');
+		const search = panel.getByRole('searchbox', { name: 'Search audio.com', exact: true });
+		await search.pressSequentially('rain');
+		await expect(search).toHaveValue('rain');
 		await panel.getByRole('button', { name: 'Search', exact: true }).click();
 		await expect(panel.getByRole('alert')).toHaveText('audio.com returned HTTP 429. Try the search again later.');
 		expect(requests).toBe(1);
