@@ -3,6 +3,7 @@
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, closeDialog, closeWorkspacePanel,
 	disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes } from './audio-editor-test-helpers.js';
+import { readWavePcm } from '../helpers/read-wave-pcm.ts';
 
 test('a normal master envelope survives native playback projection and a following selection', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 1080 });
@@ -41,6 +42,7 @@ test('a normal master envelope survives native playback projection and a followi
 	await expect.poll(pointY).toBeGreaterThan(initial + 20);
 	await page.mouse.up();
 	await expect(changes).toHaveCount(beforeChanges + 1);
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	const wet = await exportAudio(page, editor);
 	expect(wet).toHaveLength(dry.length);
 	const wetRms = rms(wet);
@@ -48,7 +50,9 @@ test('a normal master envelope survives native playback projection and a followi
 	expect(wetRms / dryRms).toBeLessThan(.4);
 	await expect.poll(pointY).toBeGreaterThan(initial + 20);
 	const acceptedY = await pointY();
-	await editor.locator('[data-track-row]').last().locator('[data-track-header]').click({ position: { x: 4, y: 4 } });
+	const header = editor.locator('[data-track-row]').last().locator('[data-track-header]');
+	await header.click({ position: { x: 4, y: 4 } });
+	await expect(header).toHaveAttribute('data-selected', 'true');
 	await expect.poll(pointY).toBeCloseTo(acceptedY, 1);
 	const selected = await exportAudio(page, editor);
 	expect(rms(selected)).toBeCloseTo(wetRms, 5);
@@ -60,17 +64,16 @@ async function exportAudio(page, editor) {
 	const link = dialog.locator('[data-export-download]');
 	const previous = await link.getAttribute('href');
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
-	await expect(link).toBeVisible({ timeout: 20_000 });
+	await expect.poll(async () => {
+		if (!await link.isVisible()) return false;
+		const href = await link.getAttribute('href');
+		return Boolean(href && href !== '#' && href !== previous);
+	}, { timeout: 20_000 }).toBe(true);
 	await expect(link).toHaveAttribute('download', /\.wav$/u);
-	await expect.poll(() => link.getAttribute('href')).not.toBe(previous);
-	const bytes = await readDownloadBytes(page, link);
-	const samples = await page.evaluate(async data => {
-		const context = new AudioContext({ sampleRate: 48_000 });
-		try { return Array.from((await context.decodeAudioData(new Uint8Array(data).buffer)).getChannelData(0)); }
-		finally { await context.close(); }
-	}, Array.from(bytes));
+	const { sampleRate, channels } = readWavePcm(await readDownloadBytes(page, link));
+	expect(sampleRate).toBe(48_000);
 	await closeDialog(dialog);
-	return samples;
+	return channels[0];
 }
 
 function rms(samples) {
