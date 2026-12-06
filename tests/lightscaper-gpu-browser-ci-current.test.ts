@@ -112,7 +112,7 @@ for (const [workflowName, buildJob] of [['quality-suites.yml', 'build']] as cons
 		assert.equal(image?.split('@')[0], `mcr.microsoft.com/playwright:v${version}-noble`);
 		assert.ok(extractJob(workflow, 'browser').includes(`image: ${image}`));
 		assert.match(job, /^ {6}options: --user 1001$/mu);
-		assert.equal(/^ {4}if: (.+)$/mu.exec(job)?.[1], "needs.build.outputs.gpu == 'true'");
+		assert.match(job, /^ {4}if: .*needs\.build\.result == 'success' && needs\.build\.outputs\.gpu == 'true'/mu);
 		assert.doesNotMatch(job, /^ {4}(?:continue-on-error|strategy):/mu,
 			'the finite conformance job must not be optional or expand across the ordinary suite');
 		const uses = [...job.matchAll(/^ +uses: (actions\/[a-z-]+)@([^\s]+).*$/gmu)];

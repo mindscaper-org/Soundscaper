@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { RepositoryModulePlan } from '../scripts/lib/check-module-repository.ts';
 import { parseModulePolicy } from '../scripts/lib/module-policy.ts';
@@ -33,5 +34,24 @@ test('a broad change assigns every ordinary test once and keeps special qualific
 			const run = qualityExecution(scope);
 			assert.ok(!(run.native || run.gpu || run.dualOrigin || run.links));
 		}
+	}
+});
+
+test('ordinary CI prepares the peer origins used by cross-product browser fixtures', () => {
+	const policy = parseModulePolicy(JSON.parse(readFileSync(new URL('../config/module-policy.json', import.meta.url), 'utf8')));
+	const fixtures = new Map([
+		['soundscaper-native-services-menu.spec.js', ['soundscaper', 'framescaper']],
+		['framescaper-native-services-menu.spec.js', ['soundscaper', 'framescaper']],
+		['framescaper-next-vtt-block-identifiers.spec.js', ['soundscaper', 'framescaper']],
+		['framescaper-video-composition.spec.js', ['soundscaper', 'framescaper']],
+		['lightscaper-opfs-cross-worker-read.spec.js', ['lightscaper', 'framescaper']],
+	]);
+	for (const [name, products] of fixtures) {
+		const file = `tests/browser/${name}`;
+		const plan: RepositoryModulePlan = { mode: 'full', nodeTests: [], browserTests: [file], products: [], modules: [], reasons: [],
+			revision: 'head', comparisonRevision: null, schemaVersion: 1, sourceFingerprint: 'fingerprint' };
+		const scopes = distributeQualityPlan(plan, policy, []);
+		const scope = [...scopes.values()].find(candidate => candidate.browserTests.includes(file));
+		assert.ok(products.every(id => scope?.products.includes(id)), `${name} needs ${products.join(' and ')}`);
 	}
 });

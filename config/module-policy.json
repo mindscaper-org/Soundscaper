@@ -380,6 +380,22 @@
 		},
 		{
 			"files": [
+				"tests/browser/soundscaper-native-services-menu.spec.js",
+				"tests/browser/framescaper-native-services-menu.spec.js",
+				"tests/browser/framescaper-next-vtt-block-identifiers.spec.js",
+				"tests/browser/framescaper-video-composition.spec.js"
+			],
+			"modules": [
+				"soundscaper",
+				"framescaper"
+			],
+			"products": [
+				"soundscaper",
+				"framescaper"
+			]
+		},
+		{
+			"files": [
 				"tests/browser/soundscaper-*.spec.js"
 			],
 			"modules": [
@@ -448,6 +464,21 @@
 				"imaging"
 			],
 			"products": [
+				"lightscaper"
+			]
+		},
+		{
+			"files": [
+				"tests/browser/lightscaper-opfs-cross-worker-read.spec.js"
+			],
+			"modules": [
+				"lightscaper"
+			],
+			"products": [
+				"lightscaper",
+				"framescaper"
+			],
+			"qualityProducts": [
 				"lightscaper"
 			]
 		},

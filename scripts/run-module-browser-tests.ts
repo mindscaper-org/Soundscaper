@@ -102,7 +102,7 @@ export function moduleBrowserListArguments(args: readonly string[], unsharded: b
 
 function collect(root: string, args: readonly string[], environment: NodeJS.ProcessEnv): BrowserCollection & { readonly report: unknown } {
 	const result = spawnSync(process.execPath, [resolve(root, 'node_modules/@playwright/test/cli.js'), ...args], {
-		cwd: root, env: environment, encoding: 'utf8', maxBuffer: 32 * 1024 ** 2, timeout: 60_000,
+		cwd: root, env: environment, encoding: 'utf8', maxBuffer: 32 * 1024 ** 2, timeout: 120_000,
 	});
 	if (result.error) throw new Error('Playwright collection could not start.', { cause: result.error });
 	if (result.status !== 0 || result.signal) throw new Error(`Playwright collection failed (${result.signal ?? result.status}): ${result.stderr || result.stdout}`);

@@ -74,7 +74,7 @@ async function selectedFiles(repositoryRoot, argv) {
 		|| !parts || Number(parts[1]) < 1 || Number(parts[1]) > Number(parts[2])) {
 		throw new Error('Browser prerequisite selection requires --project and a valid --shard=index/total.');
 	}
-	// The child owns a 60-second Playwright collection deadline, followed by
+	// The child owns a two-minute Playwright collection deadline, followed by
 	// repository suite inventory and partitioning. Allow both phases to settle.
 	const result = spawnSync(process.execPath, [
 		resolve(repositoryRoot, 'scripts/run-module-browser-tests.ts'), '--list', '--reporter=json',

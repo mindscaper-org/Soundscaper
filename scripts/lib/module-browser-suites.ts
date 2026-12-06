@@ -28,12 +28,16 @@ export function browserSuiteFiles(root: string, suites: readonly ModuleTestSuite
 }
 
 /** Scoped child configuration cannot introduce foreign test paths. */
-export function browserSuiteTestMatch(root: string, value: string | undefined, permitted?: readonly string[]): string[] | null {
-	if (value === undefined) return null;
-	const files: unknown = JSON.parse(value);
+export function browserSuiteTestMatch(root: string, value: string | undefined, permitted?: readonly string[]): RegExp | null {
+	if (value === undefined && permitted === undefined) return null;
+	const files: unknown = value === undefined ? permitted : JSON.parse(value);
+	const allowed = permitted === undefined ? undefined : new Set(permitted);
 	if (!Array.isArray(files) || new Set(files).size !== files.length || files.some(file => typeof file !== 'string'
 		|| !/^tests\/browser\/.+\.spec\.[jt]sx?$/u.test(file) || file.includes('\\')
 		|| file.split('/').some(part => part === '.' || part === '..')
-		|| (permitted !== undefined && !permitted.includes(file)))) throw new Error('Browser execution suite contains invalid test paths.');
-	return (files as string[]).map(file => resolve(root, file).replaceAll('\\', '/'));
+		|| (allowed !== undefined && !allowed.has(file)))) throw new Error('Browser execution suite contains invalid test paths.');
+	if (files.length === 0) return /(?!)/u;
+	// Playwright otherwise matches every candidate against every glob in the plan.
+	const paths = (files as string[]).map(file => resolve(root, file).replaceAll('\\', '/').replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'));
+	return new RegExp(`^(?:${paths.join('|')})$`, 'u');
 }

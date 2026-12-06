@@ -47,7 +47,13 @@ test('browser suite selection rejects foreign paths and cannot widen a focused p
 		assert.throws(() => parseBrowserSuiteShard(args), /suite shard/u);
 	}
 	const file = 'tests/browser/example.spec.js';
-	assert.deepEqual(browserSuiteTestMatch('/repo', JSON.stringify([file]), [file]), [`/repo/${file}`]);
+	const match = browserSuiteTestMatch('/repo', JSON.stringify([file]), [file]);
+	assert.ok(match instanceof RegExp);
+	assert.ok(match.test(resolve('/repo', file).replaceAll('\\', '/')));
+	assert.equal(match.test(resolve('/repo', 'tests/browser/exampleXspec.js').replaceAll('\\', '/')), false);
+	assert.equal(match.test(resolve('/repo', 'outside', file).replaceAll('\\', '/')), false);
+	assert.ok(browserSuiteTestMatch('/repo', undefined, [file])?.test(resolve('/repo', file).replaceAll('\\', '/')));
+	assert.equal(browserSuiteTestMatch('/repo', undefined, [])?.test(resolve('/repo', file).replaceAll('\\', '/')), false);
 	assert.throws(() => browserSuiteTestMatch('/repo', JSON.stringify(['tests/browser/../foreign.spec.js'])), /invalid/u);
 	assert.throws(() => browserSuiteTestMatch('/repo', JSON.stringify([file]), []), /invalid/u);
 	assert.throws(() => browserSuiteFiles('/repo', [], [file], 1, 4), /no execution suite/u);
