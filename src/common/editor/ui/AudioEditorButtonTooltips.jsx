@@ -44,6 +44,8 @@ export default function AudioEditorButtonTooltips({ rootRef, menus, shortcuts, c
 	useEffect(() => {
 		const root = rootRef.current;
 		if (!root) return undefined;
+		const ownerDocument = root.ownerDocument;
+		const pressedPointers = new Set();
 
 		const show = (button) => {
 			if (dismissedButtonRef.current === button) return;
@@ -69,7 +71,7 @@ export default function AudioEditorButtonTooltips({ rootRef, menus, shortcuts, c
 		};
 
 		const onPointerOver = (event) => {
-			if (event.buttons) { setTooltip(null); return; }
+			if (event.buttons || pressedPointers.has(event.pointerId)) { setTooltip(null); return; }
 			const button = editorButton(event.target, root);
 			if (button) show(button);
 		};
@@ -84,7 +86,12 @@ export default function AudioEditorButtonTooltips({ rootRef, menus, shortcuts, c
 			if (dismissedButtonRef.current === button) dismissedButtonRef.current = null;
 			hide(button);
 		};
-		const onPointerDown = () => setTooltip(null);
+		const onPointerDown = (event) => {
+			pressedPointers.add(event.pointerId);
+			setTooltip(null);
+		};
+		const onPointerRelease = (event) => { pressedPointers.delete(event.pointerId); };
+		const onWindowBlur = () => pressedPointers.clear();
 		const onViewportChange = () => setTooltip((current) => {
 			if (!current?.button?.isConnected) return null;
 			const rect = current.button.getBoundingClientRect();
@@ -102,12 +109,18 @@ export default function AudioEditorButtonTooltips({ rootRef, menus, shortcuts, c
 		root.addEventListener('pointerover', onPointerOver, true);
 		root.addEventListener('pointerout', onPointerOut, true);
 		root.addEventListener('pointerdown', onPointerDown, true);
+		ownerDocument.addEventListener('pointerup', onPointerRelease, true);
+		ownerDocument.addEventListener('pointercancel', onPointerRelease, true);
+		window.addEventListener('blur', onWindowBlur);
 		window.addEventListener('resize', onViewportChange);
 		window.addEventListener('scroll', onViewportChange, true);
 		return () => {
 			root.removeEventListener('pointerover', onPointerOver, true);
 			root.removeEventListener('pointerout', onPointerOut, true);
 			root.removeEventListener('pointerdown', onPointerDown, true);
+			ownerDocument.removeEventListener('pointerup', onPointerRelease, true);
+			ownerDocument.removeEventListener('pointercancel', onPointerRelease, true);
+			window.removeEventListener('blur', onWindowBlur);
 			window.removeEventListener('resize', onViewportChange);
 			window.removeEventListener('scroll', onViewportChange, true);
 		};
