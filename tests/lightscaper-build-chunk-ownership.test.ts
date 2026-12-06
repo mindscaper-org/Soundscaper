@@ -7,6 +7,7 @@ import test from 'node:test';
 import { transformSync } from 'esbuild';
 
 import { chunkGroupForModulePath, chunkGroups } from '../scripts/lib/build-chunk-groups.mjs';
+import { chunkGroupsForProduct } from '../scripts/lib/build-chunk-editor-ui.mjs';
 import { EAGER_CHUNK_GROUPS, resolveRelativeModule, staticRelativeDependencies } from './helpers/eager-chunk-group-crossings.ts';
 
 const directory = fileURLToPath(new URL('../src/common/editor/', import.meta.url));
@@ -80,6 +81,16 @@ test('the actual metadata query copy leaf stays with photo copy without a domain
 	const source = fileURLToPath(new URL('../src/common/i18n/lightscaper-editor-copy.ts', import.meta.url));
 	const imports = staticRelativeDependencies(transformSync(readFileSync(source, 'utf8'), { loader: 'ts', format: 'esm' }).code);
 	assert.ok(imports.includes('./lightscaper-metadata-query-copy.ts'));
+});
+
+test('the Lightscaper codec group includes the sndfile descriptor read by archive export settings', () => {
+	const group = chunkGroupsForProduct(chunkGroups, 'lightscaper').find(candidate => candidate.name === 'editor-codec-foundations');
+	assert.ok(group?.test instanceof RegExp);
+	const formats = modulePath('sndfile-formats.ts');
+	assert.ok(group.test.test(formats));
+	assert.ok(group.test.test(formats.replaceAll('/', '\\')));
+	assert.equal(group.test.test(formats + '.other'), false);
+	assert.deepEqual(staticRelativeDependencies(transformSync(readFileSync(formats, 'utf8'), { loader: 'ts', format: 'esm' }).code), []);
 });
 
 test('metadata query controls and their product registry are lazy at the actual composition boundaries', () => {

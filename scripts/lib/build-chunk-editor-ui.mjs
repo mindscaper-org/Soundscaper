@@ -187,7 +187,7 @@ export function chunkGroupsForProduct(chunkGroups, productId) {
 		// finite dependency closure out of the timeline's broad domain owner.
 		const mediaExport = [
 			/media-export(?:-(?:codec-rate|custom-arguments|values))?\.js$/.source,
-			/(?:aac-export-profile|export-chapter-track|export-embedded-chapter(?:-encoding|s)|wma[\\/]wma-export-profile)\.ts$/.source,
+			/(?:aac-export-profile|export-chapter-track|export-embedded-chapter(?:-encoding|s)|sndfile-formats|wma[\\/]wma-export-profile)\.ts$/.source,
 			/(?:indexed-tempo-projector|project-validation-budget|required-array-entry|runtime-timeline-annotation-projection|timeline-(?:annotation|coordinate-limits|rounding-policy|time))\.ts$/.source,
 		].join('|');
 		return { ...group, test: new RegExp(`${group.test.source}|${editorPath}(?:${mediaExport})`) };
