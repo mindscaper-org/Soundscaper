@@ -14,10 +14,10 @@ function deployPredicate(job) {
 	return block.trim().replace(/\n\s+/gu, ' ');
 }
 
-test('translation deployment requires an explicit matching-SHA main dispatch after every existing gate', async () => {
+test('translation deployment requires an explicit matching-SHA main dispatch after repository Quality', async () => {
 	const workflow = await readWorkflow('quality.yml');
-	const deploy = extractJob(workflow, 'deploy');
-	assert.match(deploy, /^\s+needs: coverage$/mu);
+	const deploy = extractJob(workflow, 'deploy-repository');
+	assert.match(deploy, /^\s+needs: \[plan, repository\]$/mu);
 	const predicate = deployPredicate(deploy);
 	const sha = 'a'.repeat(40);
 	for (const [event, ref, inputs, expected] of [
@@ -30,14 +30,32 @@ test('translation deployment requires an explicit matching-SHA main dispatch aft
 		['workflow_dispatch', 'refs/heads/topic', { deploy_translations: true, translation_sync_sha: sha }, false],
 		['workflow_dispatch', 'refs/heads/main', { deploy_translations: true, translation_sync_sha: sha }, true],
 	]) {
-		const result = runInNewContext(`(${predicate})`, { github: { event_name: event, ref, sha }, inputs, needs: { coverage: { result: 'success' } }, cancelled: () => false });
+		const result = runInNewContext(`(${predicate})`, { github: { event_name: event, ref, sha }, inputs,
+			needs: { plan: { result: 'success' }, repository: { result: 'success' } }, cancelled: () => false });
 		assert.equal(Boolean(result), expected, `${event} ${ref} ${JSON.stringify(inputs)}`);
 	}
 	for (const result of ['skipped', 'failure', 'cancelled']) {
 		assert.equal(runInNewContext(`(${predicate})`, { github: { event_name: 'push', ref: 'refs/heads/main', sha },
-			needs: { coverage: { result } }, cancelled: () => false }), false);
+			needs: { plan: { result: 'success' }, repository: { result } }, cancelled: () => false }), false);
 	}
 	assert.match(workflow, /deploy_translations:\n\s+description:[^\n]+\n\s+type: boolean\n\s+default: false/u);
+});
+
+test('a focused deploy waits only for its own qualified result and cannot publish from next', async () => {
+	const workflow = await readWorkflow('quality.yml');
+	const skipped = { result: 'skipped' };
+	const failed = { result: 'failure' };
+	const passed = { result: 'success' };
+	for (const product of ['soundscaper', 'framescaper']) {
+		const other = product === 'soundscaper' ? 'framescaper' : 'soundscaper';
+		const job = extractJob(workflow, `deploy-${product}`);
+		assert.doesNotMatch(job, new RegExp(`^\\s+needs: .*\\b${other}\\b`, 'mu'));
+		const predicate = deployPredicate(job);
+		for (const [result, ref, expected] of [[passed, 'main', true], [failed, 'main', false], [passed, 'next', false]]) {
+			assert.equal(runInNewContext(`(${predicate})`, { github: { event_name: 'push', ref: `refs/heads/${ref}` },
+				needs: { plan: passed, repository: skipped, [product]: result, [other]: failed }, cancelled: () => false }), expected);
+		}
+	}
 });
 
 test('the sync requests deployment of the exact commit it pushed without changing token recursion protection', async () => {

@@ -17,7 +17,7 @@ const ROOT = resolve(import.meta.dirname, '..');
 // coverage gate still waits for the other static checks. Each workflow names
 // the build publisher, browser prerequisite, and browser shard count here.
 const SITE_WORKFLOWS = new Map([
-	['quality.yml', {
+	['quality-suites.yml', {
 		staticJobs: ['build', 'lint', 'typecheck', 'audits'],
 		buildJob: 'build',
 		gate: 'needs: build',
@@ -262,10 +262,10 @@ test('each site-verifying workflow publishes and consumes a verified Framescaper
 		assert.ok(uploadIndex > buildIndex,
 			`${workflowName} must upload Framescaper only after its build verifies successfully`);
 		assert.match(publisher,
-			/name: verified-framescaper-site-build\n\s+path: \.wrangler\/browser-products\/framescaper\/\n\s+include-hidden-files: true/u);
+			/name: verified-framescaper-site-build-\$\{\{ inputs\.scope \}\}\n\s+path: \.wrangler\/browser-products\/framescaper\/\n\s+include-hidden-files: true/u);
 		for (const [job, label] of [[browserJob, 'browser'], [firefoxJob, 'firefox']]) {
 			assert.match(job,
-				/name: verified-framescaper-site-build\n\s+path: \.wrangler\/browser-products\/framescaper/u,
+				/name: verified-framescaper-site-build-\$\{\{ inputs\.scope \}\}\n\s+path: \.wrangler\/browser-products\/framescaper/u,
 				`${workflowName} ${label} must download the verified Framescaper build`);
 		}
 	}
@@ -283,8 +283,8 @@ test('desktop verification gates Electron packaging on static checks and Node te
 });
 
 test('quality verification keeps Chromium and WebKit in the pinned container and gives Firefox real audio', async () => {
-	const workflow = fullQualityMatrices(await readFile(new URL('../.github/workflows/quality.yml', import.meta.url), 'utf8'));
-	assertBrowserCoverage(workflow, 'quality', SITE_WORKFLOWS.get('quality.yml'));
+	const workflow = fullQualityMatrices(await readFile(new URL('../.github/workflows/quality-suites.yml', import.meta.url), 'utf8'));
+	assertBrowserCoverage(workflow, 'quality', SITE_WORKFLOWS.get('quality-suites.yml'));
 	const browserJob = extractJob(workflow, 'browser');
 	assert.doesNotMatch(browserJob, /^\s+exclude:/mu, 'both engines must run every container shard');
 	assert.doesNotMatch(browserJob, /PWTEST_SHARD_WEIGHTS/u, 'retired four-shard weights cannot govern the container shards');

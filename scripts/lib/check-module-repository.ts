@@ -28,6 +28,7 @@ export interface RepositoryModuleOptions {
 	readonly modules?: readonly string[];
 	readonly full?: boolean;
 	readonly productChecks?: boolean;
+	readonly receiveProductPlans?: (plans: ReadonlyMap<string, RepositoryModulePlan>) => void;
 }
 
 function git(root: string, args: string[]): string {
@@ -115,11 +116,34 @@ export function revisionModuleSnapshot(root: string, revision: string): Readonly
 }
 
 export function collectRepositoryModulePlan(root: string, options: RepositoryModuleOptions = {}): RepositoryModulePlan {
-	const { snapshot: current, sourceFingerprint } = currentModuleState(root, true, true);
-	let policy = parseModulePolicy(JSON.parse(current.get('config/module-policy.json') ?? 'null'));
-	const nodeTests = [...current.keys()].filter(file => NODE_TEST.test(file)).sort();
-	const browserTests = [...current.keys()].filter(file => BROWSER_TEST.test(file)).sort();
+	return prepareRepositoryModulePlans(root)(options);
+}
+
+/** Multiple baselines in one Quality run share an identical current source inventory. */
+export function prepareRepositoryModulePlans(root: string): (options: RepositoryModuleOptions) => RepositoryModulePlan {
+	const { snapshot, sourceFingerprint } = currentModuleState(root, true, true);
+	const policy = parseModulePolicy(JSON.parse(snapshot.get('config/module-policy.json') ?? 'null'));
 	const revision = git(root, ['rev-parse', 'HEAD']).trim();
+	const nodeTests = [...snapshot.keys()].filter(file => NODE_TEST.test(file)).sort();
+	const browserTests = [...snapshot.keys()].filter(file => BROWSER_TEST.test(file)).sort();
+	let currentSuites: ReturnType<typeof buildModuleTestSuites> | undefined;
+	return options => collectModulePlan(root, options, { snapshot, sourceFingerprint, policy, revision, nodeTests, browserTests },
+		() => currentSuites ??= buildModuleTestSuites({ policy, snapshot, nodeTests, browserTests }));
+}
+
+interface RepositoryModuleInventory {
+	readonly snapshot: ReadonlyMap<string, string>;
+	readonly sourceFingerprint: string;
+	readonly policy: ReturnType<typeof parseModulePolicy>;
+	readonly revision: string;
+	readonly nodeTests: readonly string[];
+	readonly browserTests: readonly string[];
+}
+
+function collectModulePlan(root: string, options: RepositoryModuleOptions, inventory: RepositoryModuleInventory,
+	currentSuites: () => ReturnType<typeof buildModuleTestSuites>): RepositoryModulePlan {
+	const { snapshot: current, sourceFingerprint, revision, nodeTests, browserTests } = inventory;
+	let { policy } = inventory;
 	let comparisonRevision: string | null = null;
 	let base: ReadonlyMap<string, string> | undefined;
 	let changedPaths: string[] = [];
@@ -146,7 +170,7 @@ export function collectRepositoryModulePlan(root: string, options: RepositoryMod
 	}
 	// The conservative union includes the default implementation and every
 	// browser/desktop product replacement, using the build's canonical table.
-	const suites = buildModuleTestSuites({ policy, snapshot: current, nodeTests, browserTests });
+	const suites = [...currentSuites()];
 	if (base) suites.push(...buildModuleTestSuites({ policy, snapshot: base,
 		nodeTests: [...base.keys()].filter(file => NODE_TEST.test(file)),
 		browserTests: [...base.keys()].filter(file => BROWSER_TEST.test(file)) }));
@@ -155,13 +179,16 @@ export function collectRepositoryModulePlan(root: string, options: RepositoryMod
 		row.sourcePaths.filter(source => source !== row.standIn).map(source => ({ files: [source], dependencies: [row.standIn] }))
 	))] };
 	const unownedNodeTests = options.productChecks ? new Set(suites.filter(suite => suite.runtime === 'node' && !suite.modules.length).flatMap(suite => suite.files)) : undefined;
+	const identity = { schemaVersion: 1 as const, revision, comparisonRevision, sourceFingerprint };
 	const planned = planModuleTests({ unownedNodeTests, productChecks: options.productChecks, policy: planningPolicy, current, ...(base ? { base } : {}), changedPaths, nodeTests, browserTests,
+		receiveProductPlans: options.receiveProductPlans && (plans => options.receiveProductPlans?.(
+			new Map([...plans].map(([product, plan]) => [product, { ...plan, ...identity }])))),
 		...(options.modules ? { modules: options.modules } : {}) });
 	return { ...planned,
 		...(options.productChecks && planned.mode === 'focused' ? {
 			browserTests: planned.browserTests.filter(file => !MOTION_LINK_SPECS.some(name => file === `tests/browser/${name}`)),
 		} : {}),
-		schemaVersion: 1, revision, comparisonRevision, sourceFingerprint };
+		...identity };
 }
 
 /** Execution consumes only a plan for this checkout and known test files. */

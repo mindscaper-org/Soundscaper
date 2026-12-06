@@ -74,7 +74,7 @@ test('macOS verification consumes the sealed handoff on an independent runner be
 });
 
 test('regular quality checks run the GPU CMake preflight on both Windows architectures', async () => {
-	const source = await readFile(new URL('.github/workflows/quality.yml', ROOT), 'utf8');
+	const source = await readFile(new URL('.github/workflows/quality-suites.yml', ROOT), 'utf8');
 	const job = source.slice(source.indexOf('\n  native-platform-compile:'), source.indexOf('\n  tests:'));
 	const start = job.indexOf('- name: Verify Windows GPU CMake recipes');
 	assert.ok(start > job.indexOf('run: npm ci'));

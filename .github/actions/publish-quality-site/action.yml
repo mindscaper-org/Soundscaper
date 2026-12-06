@@ -1,0 +1,41 @@
+name: Publish a qualified Pages site
+description: Preflight, publish and verify one production product.
+inputs:
+  product:
+    description: Pages project to build and publish.
+    required: true
+  cloudflare-api-token:
+    description: Production Pages API token.
+    required: true
+  cloudflare-account-id:
+    description: Cloudflare account that owns the Pages project.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Build and preflight the product site
+      shell: bash
+      run: npm run build:pages
+      env:
+        SCAPE_PRODUCT: ${{ inputs.product }}
+
+    - name: Verify the live receiver for retired Soundscaper routes
+      if: inputs.product == 'soundscaper'
+      shell: bash
+      run: npm run verify:pages
+      env:
+        SCAPE_PRODUCT: framescaper
+
+    - name: Deploy the product site
+      shell: bash
+      run: npx wrangler pages deploy dist --project-name="$SCAPE_PRODUCT" --branch=main
+      env:
+        SCAPE_PRODUCT: ${{ inputs.product }}
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+
+    - name: Verify the product deployment
+      shell: bash
+      run: npm run verify:pages
+      env:
+        SCAPE_PRODUCT: ${{ inputs.product }}

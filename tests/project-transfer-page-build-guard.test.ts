@@ -30,7 +30,7 @@ const BUILD_REQUIRED = 'SOUNDSCAPER_TRANSFER_BUILD_REQUIRED';
 
 /** Every workflow with a static gate that builds the site. */
 const BUILDING_WORKFLOWS = [
-	'.github/workflows/quality.yml',
+	'.github/workflows/quality-suites.yml',
 	'.github/workflows/desktop-preview.yml',
 ];
 

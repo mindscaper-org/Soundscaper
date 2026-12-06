@@ -26,7 +26,7 @@ test('desktop preview restores Electron before the native protocol test shard', 
 
 test('desktop preview leaves browser testing and combined coverage to Quality', async () => {
 	const [preview, quality] = await Promise.all([
-		readWorkflow('desktop-preview.yml'), readWorkflow('quality.yml'),
+		readWorkflow('desktop-preview.yml'), readWorkflow('quality-suites.yml'),
 	]);
 	for (const jobName of ['browser', 'firefox', 'coverage']) {
 		assert.ok(extractJob(quality, jobName).length > 0, `${jobName} remains in Quality`);

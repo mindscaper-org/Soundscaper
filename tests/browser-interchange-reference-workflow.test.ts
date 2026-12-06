@@ -9,7 +9,7 @@ const REQUIRED = "if: steps.test-prerequisites.outputs.interchange == 'true'";
 
 for (const jobName of ['browser', 'firefox']) {
 	test(`Quality ${jobName} provisions readers for the exact Playwright selection`, async () => {
-		const job = extractJob(fullQualityMatrices(await readWorkflow('quality.yml')), jobName);
+		const job = extractJob(fullQualityMatrices(await readWorkflow('quality-suites.yml')), jobName);
 		const selection = job.indexOf('node scripts/ci-test-prerequisites.mjs');
 		const provision = job.indexOf('run: npm run provision:interchange-conformance');
 		assert.ok(selection >= 0 && provision > selection);
@@ -18,7 +18,7 @@ for (const jobName of ['browser', 'firefox']) {
 			['framescaper', 'verified-framescaper-site-build'],
 			['lightscaper', 'verified-lightscaper-site-build'],
 		] as const) {
-			const download = job.split(/\n {6}- /u).find((step: string) => step.includes(`name: ${artifact}\n`));
+			const download = job.split(/\n {6}- /u).find((step: string) => step.includes(`name: ${artifact}-\${{ inputs.scope }}\n`));
 			assert.ok(download?.includes('uses: actions/download-artifact@'));
 			assert.ok(download.includes(`path: .wrangler/browser-products/${product}\n`));
 			assert.ok(download.includes(`if: contains(fromJSON(needs.build.outputs.sites), '${product}')`));
@@ -50,7 +50,7 @@ for (const jobName of ['browser', 'firefox']) {
 	});
 }
 
-for (const workflowName of ['quality.yml', 'desktop-preview.yml', 'soundscaper-stable-1.yml']) {
+for (const workflowName of ['quality-suites.yml', 'desktop-preview.yml', 'soundscaper-stable-1.yml']) {
 	test(`${workflowName} Node prerequisites follow the actual selected shard closure`, async () => {
 		const job = extractJob(await readWorkflow(workflowName), 'tests');
 		assert.ok(job.includes('node scripts/ci-test-prerequisites.mjs --node-module-shard=${{ matrix.shard }}'));

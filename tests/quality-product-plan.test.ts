@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildModuleGraph } from '../scripts/lib/module-dependency-graph.ts';
 import { parseModulePolicy } from '../scripts/lib/module-policy.ts';
-import { productQualityPlan } from '../scripts/lib/product-quality-plan.ts';
+import { productQualityPlan, splitProductQualityPlans } from '../scripts/lib/product-quality-plan.ts';
 
 const ids = ['soundscaper', 'framescaper', 'lightscaper', 'motionscaper'];
 const policy = parseModulePolicy({ schemaVersion: 1, modules: ids.map(id => ({ id, products: [id],
@@ -36,6 +36,36 @@ test('one push unions products, cross-product workflows and reverse production c
 	assert.ok(plan?.browserTests.includes('tests/browser/linked.spec.ts'));
 	const consumer = new Map(current).set('src/framescaper/link.ts', "import '../lightscaper/catalog.ts';");
 	assert.ok(select([catalog], consumer)?.browserTests.includes('tests/browser/framescaper-editor.spec.ts'));
+});
+
+test('independent product checks exclude sibling tests and retain cross-product consumers', () => {
+	const changes = [catalog, 'src/motionscaper/layer.ts', 'src/framescaper/link.ts'];
+	const snapshot = new Map(current).set(changes[2]!, '');
+	const plans = splitProductQualityPlans({ policy, changedPaths: changes, current: snapshot, base, nodeTests, browserTests },
+		[buildModuleGraph(snapshot), graphs[1]!]);
+	assert.deepEqual(plans?.get('lightscaper')?.nodeTests, ['tests/lightscaper-unit.test.ts', 'tests/shared-consumer.test.ts']);
+	assert.deepEqual(plans?.get('lightscaper')?.browserTests, ['tests/browser/lightscaper-editor.spec.ts']);
+	assert.deepEqual(plans?.get('motionscaper')?.browserTests, ['tests/browser/linked.spec.ts', 'tests/browser/motionscaper-editor.spec.ts']);
+	assert.deepEqual(plans?.get('framescaper')?.browserTests, ['tests/browser/framescaper-editor.spec.ts', 'tests/browser/linked.spec.ts']);
+	assert.equal(plans?.has('soundscaper'), false);
+});
+
+test('product splitting retains the conservative fallback for shared changes', () => {
+	assert.equal(splitProductQualityPlans({ policy, changedPaths: [catalog, 'src/common/editor/engine.ts'],
+		current, base, nodeTests, browserTests }, graphs), null);
+});
+
+test('a fixture origin does not assign an unrelated browser workflow to that product', () => {
+	const motionBrowser = 'tests/browser/motionscaper-editor.spec.ts';
+	const configured = parseModulePolicy({ ...policy, browserTests: policy.browserTests!.map(target => target.modules[0] === 'motionscaper'
+		? { ...target, products: ['framescaper', 'motionscaper'], qualityProducts: ['motionscaper'] } : target) });
+	const path = 'src/framescaper/link.ts';
+	const snapshot = new Map(current).set(path, '');
+	const plans = splitProductQualityPlans({ policy: configured, changedPaths: [path, 'src/motionscaper/layer.ts'],
+		current: snapshot, base, nodeTests, browserTests }, [buildModuleGraph(snapshot), graphs[1]!]);
+	assert.ok(!plans?.get('framescaper')?.browserTests.includes(motionBrowser));
+	assert.ok(plans?.get('framescaper')?.browserTests.includes('tests/browser/linked.spec.ts'));
+	assert.ok(plans?.get('motionscaper')?.products.includes('framescaper'));
 });
 
 test('global, shared, native, unknown and unresolved changes cannot enter a product gate', () => {

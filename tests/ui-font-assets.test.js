@@ -86,7 +86,7 @@ function fileName(path) {
 }
 
 test('CI browser snapshots use the immutable Playwright Noble image', async () => {
-	const workflow = await readFile(new URL('.github/workflows/quality.yml', PROJECT_ROOT), 'utf8');
+	const workflow = await readFile(new URL('.github/workflows/quality-suites.yml', PROJECT_ROOT), 'utf8');
 	assert.match(workflow, /container:\s*\n\s+image: mcr\.microsoft\.com\/playwright:v1\.64\.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f/);
 	assert.doesNotMatch(workflow, /name: Install Chromium/);
 

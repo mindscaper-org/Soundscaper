@@ -46,6 +46,9 @@ test('coverage admission requires every planned Node and Chromium profile and ex
 	assert.throws(() => requireCoverageProfiles(root, sample), /missing.*browser-chromium-1/u);
 	writeFileSync(join(root, 'browser-chromium-1.json'), '{"result":[]}');
 	requireCoverageProfiles(root, sample);
+	assert.throws(() => requireCoverageProfiles(root, sample, true), /missing.*desktop-runtime-fixture/u);
+	writeFileSync(join(root, 'desktop-runtime-fixture.json'), '{"result":[]}');
+	requireCoverageProfiles(root, sample, true);
 	writeFileSync(join(root, 'common-2.json'), '{"result":[]}');
-	assert.throws(() => requireCoverageProfiles(root, sample), /Unexpected.*common-2/u);
+	assert.throws(() => requireCoverageProfiles(root, sample, true), /Unexpected.*common-2/u);
 });

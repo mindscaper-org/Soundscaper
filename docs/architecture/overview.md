@@ -36,9 +36,11 @@ cross-module integration suites retain their fixture inventories. Module checks,
 CI prerequisite discovery and balanced execution consume the same inventory;
 execution slots never change source ownership or coverage cohorts. Browser
 workflows remain integration suites and are partitioned only after their project
-has collected them. The four neutral modules have independent coverage at their
-inherited editor floors. CI scores a product-scoped renderer change over the complete affected product
-inventories at their inherited floors. Unclassified and shared platform changes
+has collected them. Product Quality scopes use current and comparison dependency
+graphs for test selection and preserve the declared origins of cross-product
+workflows. The four neutral modules have independent coverage at their inherited
+editor floors. CI scores each selected product over its complete owned source
+inventory at its inherited floors. Unclassified and shared platform changes
 retain the complete coverage fallback.
 
 Extracted neutral modules may depend only on their declared neutral owners.

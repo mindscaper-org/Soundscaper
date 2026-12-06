@@ -16,7 +16,7 @@ const shardDirectory = process.argv[2] ?? 'coverage/shards';
 // artifact it is, so say so plainly before the thresholds are applied.
 const { readModuleExecutionPlan } = await import('./lib/check-module-repository.ts');
 const plan = process.env.SCAPE_MODULE_PLAN ? readModuleExecutionPlan(root, process.env.SCAPE_MODULE_PLAN) : null;
-requireCoverageProfiles(shardDirectory, plan);
+requireCoverageProfiles(shardDirectory, plan, process.env.SCAPE_QUALITY_DESKTOP_FIXTURE === '1');
 
 const { parseModulePolicy } = await import('./lib/module-policy.ts');
 const { runModuleCoverageGate } = await import('./lib/check-module-coverage.ts');

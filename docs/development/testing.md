@@ -161,15 +161,21 @@ and product switching.
 
 ### Direct pushes and pull requests
 
-On a push to `main` or `next`, Quality finds a successful push, scheduled or
-manual run of the same workflow on the same repository and branch. Its SHA must
-be an ancestor of the branch tip immediately before the push. CI compares that
-verified revision with the checked-out SHA, including earlier pushes whose
-checks failed, were cancelled or are still running. A force push, unavailable
-history or missing verified ancestor requires a full run. PRs use their base
-revision. Scheduled Quality runs on the default branch at 22:47 UTC, three and a
-half hours before desktop qualification. Scheduled,
-manual and release checks always run the full suite.
+On a push to `main` or `next`, Quality looks for a successful repository result
+and newer successful product results in the same workflow, repository and branch.
+Each comparison SHA must be an ancestor of the branch tip immediately before
+the push. The diff includes earlier unverified pushes. On `main`, automatic
+Pages publishers also need a successful deployment before advancing their push
+baselines. PRs use their base revision. Force pushes, manual dispatches and
+tagged release checks use the complete repository gate. Scheduled Quality uses
+the same gate on the default branch at 22:47 UTC.
+
+Before `next` has a verified repository result, an ordinary push with a known
+previous tip can qualify products independently when the current changes fit
+the product ownership rules. The **Product coverage (bootstrap)** result
+certifies those products from fresh builds and tests. A successful repository
+run establishes the shared baseline. Shared or unclassified changes during
+bootstrap select the full gate.
 
 For product-owned renderer JavaScript, TypeScript and product-owned tests, the planner selects
 the affected products' complete owner suites and Node tests with unknown
@@ -181,16 +187,22 @@ product boundary use the ordinary module planner and its complete-gate
 fallback. Changes to native code, shared build tooling, lockfiles or workflow
 policy run the full gate.
 
-Build publishes one revision-bound plan. Node prerequisites, test slots,
-browser downloads and coverage validation consume that selection. Lint,
-typechecking and audits run on every Quality invocation. The Coverage job
-requires success from every scheduled job and a fresh profile from every
-scheduled Node and Chromium shard. A product run must meet the existing
-coverage floors over the affected products' entire owned source inventories.
-Production deployment on `main` waits for this aggregate.
+The planner publishes a revision-bound plan for the repository or each
+affected product. Shared lint, typechecking, architecture and audits run once.
+Each product runs its selected Node and browser shards, authenticates the sites
+required by those tests and checks coverage over its entire owned source
+inventory. Browser targets can declare which Quality results they gate when
+they need extra fixture origins. Cross-product workflows gate the products they
+exercise. Concurrent product jobs share the existing 19-runner limit.
 
-Inspect a direct-push plan locally using the same verified ancestor shown
-in the GitHub Build summary:
+The workflow's Coverage summary requires success from each planned result.
+Production Pages deploys on `main` can proceed from their individual product
+checks. A repository qualification can publish both Pages sites after the
+shared gate passes, with Framescaper's receiver verified before the retired
+Soundscaper routes are updated. Translation dispatches require the exact pushed
+SHA. Motionscaper's production web deployment uses its tagged release workflow.
+
+Inspect affected tests for a comparison revision from the Plan Quality summary:
 
 ```sh
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/next npm run check:affected -- --ci --base="$VERIFIED_SHA" --list

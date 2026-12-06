@@ -23,7 +23,7 @@ import {
 import { extractJob, readWorkflow } from './helpers/workflow-jobs.js';
 
 const ROOT = new URL('../', import.meta.url).pathname.replace(/\/$/u, '');
-const SHARDED_WORKFLOWS = ['quality.yml', 'desktop-preview.yml'];
+const SHARDED_WORKFLOWS = ['quality-suites.yml', 'desktop-preview.yml'];
 const rootTestFiles = Object.freeze(listNodeTestFiles(ROOT));
 let rootPartitions;
 function selectedRootTests(shard) {
@@ -255,7 +255,7 @@ for (const workflowName of SHARDED_WORKFLOWS) {
 		assert.ok(matrix, `${workflowName} must drive its test jobs from a shard matrix`);
 		assert.deepEqual(
 			matrix.split(',').map((entry) => entry.trim()).sort(),
-			(workflowName === 'quality.yml' ? NODE_TEST_SHARD_IDS.slice(0, 5) : [...NODE_TEST_SHARD_IDS]).sort(),
+			(workflowName === 'quality-suites.yml' ? NODE_TEST_SHARD_IDS.slice(0, 5) : [...NODE_TEST_SHARD_IDS]).sort(),
 			`${workflowName} must run every shard the classifier can produce, and only those`,
 		);
 		assert.match(
@@ -281,7 +281,7 @@ test('the Electron protocol test shard restores its native binary before running
 	const shard = NODE_TEST_SHARD_IDS.find((id) => selectedRootTests(id)
 		.some((file) => basename(file) === testFile));
 	assert.ok(shard, `${testFile} must belong to a Node test shard`);
-	const job = extractJob(await readWorkflow('quality.yml'), 'tests');
+	const job = extractJob(await readWorkflow('quality-suites.yml'), 'tests');
 	const restore = /- name: Restore Electron binary for the desktop protocol test\n([\s\S]*?)(?=\n\s+- name:|$)/u.exec(job)?.[0];
 	assert.ok(restore, 'the Quality test job must restore the Electron binary');
 	assert.match(restore, /if: steps\.test-prerequisites\.outputs\.electron == 'true'/u);

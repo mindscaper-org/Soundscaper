@@ -40,12 +40,14 @@ export function nativePrerequisitesForTests(repositoryRoot, files) {
 	// Retain the existing native target admission, but apply it to the actual
 	// scheduled files rather than assuming a physical slot owns that product.
 	const dependencies = collectTestDependencies(repositoryRoot, files, { testHelpersOnly: true });
+	const sources = [...dependencies].map(file => readFileSync(file, 'utf8'));
 	return {
 		boost: classifyNodeTestFiles(repositoryRoot, files).get('framescaper').length > 0,
-		electron: [...dependencies].some(file => /electron/iu.test(readFileSync(file, 'utf8'))),
+		electron: sources.some(source => /electron/iu.test(source)),
 		desktop_runtime: needsDesktopRuntimeTestFixture(files),
 		chromium: dependencies.has(resolve(repositoryRoot, 'tests/audio-editor-more50-pixelate.test.ts')),
 		wbplus: dependencies.has(resolve(repositoryRoot, 'tests/desktop-wbplus-core-runtime.test.ts')),
+		lightscaper_raw: sources.some(source => /D60\.CRW|lightscaper-raw-fixtures/u.test(source)),
 	};
 }
 

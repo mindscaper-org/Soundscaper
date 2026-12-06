@@ -7,6 +7,9 @@ inputs:
   coverage-prefix:
     description: Coverage artifact prefix consumed by this workflow's union job.
     default: coverage-shard-
+  artifact-name:
+    description: Artifact identity for the compiled runtime.
+    default: node-desktop-runtime-fixture-${{ github.sha }}
 runs:
   using: composite
   steps:
@@ -23,10 +26,11 @@ runs:
     - name: Upload the fresh private-copy input
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       with:
-        name: node-desktop-runtime-fixture-${{ github.sha }}
+        name: ${{ inputs.artifact-name }}
         path: .wrangler/node-desktop-runtime-fixture/
         include-hidden-files: true
         if-no-files-found: error
+        overwrite: true
         retention-days: 1
     - name: Upload compilation coverage to the union
       if: inputs.collect-coverage == 'true'
@@ -35,4 +39,5 @@ runs:
         name: ${{ inputs.coverage-prefix }}desktop-runtime-fixture
         path: coverage/shards/desktop-runtime-fixture.json
         if-no-files-found: error
+        overwrite: true
         retention-days: 1

@@ -32,7 +32,7 @@ test('handbook publication runs weekly or manually without any product gate', as
 });
 
 test('product CI leaves handbook validation and publication to the Handbook workflow', async () => {
-	for (const name of ['quality.yml', 'desktop-preview.yml', 'soundscaper-stable-1.yml']) {
+	for (const name of ['quality.yml', 'quality-suites.yml', 'quality-deploy.yml', 'desktop-preview.yml', 'soundscaper-stable-1.yml']) {
 		const workflow = await readWorkflow(name);
 		assert.doesNotMatch(workflow, /npm run (?:docs:|lint:docs|typecheck:docs|test:docs)|playwright\.docs\.config|ci-handbook-build|stage-handbook-build/u, name);
 	}

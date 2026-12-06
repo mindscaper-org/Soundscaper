@@ -7,23 +7,23 @@ import test from 'node:test';
 import { extractJob } from './helpers/workflow-jobs.js';
 
 test('ordinary browser CI authenticates and transfers Lightscaper builds and sibling maps', async () => {
-	for (const [workflowName, buildJob] of [['quality.yml', 'build']]) {
+	for (const [workflowName, buildJob] of [['quality-suites.yml', 'build']]) {
 		const source = await workflow(workflowName);
 		const publisher = extractJob(source, buildJob);
 		const buildIndex = publisher.indexOf('npm run build:browser:lightscaper');
 		assert.ok(buildIndex >= 0, `${workflowName} must build Lightscaper`);
 		assert.ok(publisher.indexOf('name: verified-lightscaper-site-build') > buildIndex);
 		assert.match(publisher,
-			/name: verified-lightscaper-site-build\n\s+path: \.wrangler\/browser-products\/lightscaper\/\n\s+include-hidden-files: true/u);
+			/name: verified-lightscaper-site-build-\$\{\{ inputs\.scope \}\}\n\s+path: \.wrangler\/browser-products\/lightscaper\/\n\s+include-hidden-files: true/u);
 		assert.match(publisher,
-			/name: verified-lightscaper-site-source-maps\n\s+path: \.wrangler\/browser-products\/lightscaper-source-maps\//u);
+			/name: verified-lightscaper-site-source-maps-\$\{\{ inputs\.scope \}\}\n\s+path: \.wrangler\/browser-products\/lightscaper-source-maps\//u);
 		for (const jobName of ['browser', 'firefox']) {
 			const job = extractJob(source, jobName);
 			assert.match(job,
-				/name: verified-lightscaper-site-build\n\s+path: \.wrangler\/browser-products\/lightscaper/u);
+				/name: verified-lightscaper-site-build-\$\{\{ inputs\.scope \}\}\n\s+path: \.wrangler\/browser-products\/lightscaper/u);
 			const maps = step(job, "Download the Lightscaper website build's source maps");
 			assert.match(maps,
-				/name: verified-lightscaper-site-source-maps\n\s+path: \.wrangler\/browser-products\/lightscaper-source-maps/u);
+				/name: verified-lightscaper-site-source-maps-\$\{\{ inputs\.scope \}\}\n\s+path: \.wrangler\/browser-products\/lightscaper-source-maps/u);
 			assert.match(maps, /if: contains\(fromJSON\(needs\.build\.outputs\.sites\), 'lightscaper'\)/u);
 			assert.ok(job.indexOf('name: verified-lightscaper-site-source-maps') < job.indexOf('npm run test:browser:built'));
 			assert.match(job, /SCAPE_BROWSER_PRODUCTS_PREPARED: '1'/u);
@@ -54,7 +54,7 @@ test('other ordinary browser build callers include Lightscaper before site prepa
 });
 
 test('ordinary browser CI executes the exact collected shard with its required run policy', async () => {
-	const source = await workflow('quality.yml');
+	const source = await workflow('quality-suites.yml');
 	assert.match(extractJob(source, 'browser'), /^ {4}timeout-minutes: 240$/mu,
 		'consolidated Chromium and WebKit shards retain four former one-hour allocations');
 	for (const [jobName, collectName, runName, project, shard, normalWorkers] of [

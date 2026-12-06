@@ -98,7 +98,7 @@ test('Lightscaper software GPU project owns exactly color, LUT, geometry, optics
 	}
 });
 
-for (const [workflowName, buildJob] of [['quality.yml', 'build']] as const) {
+for (const [workflowName, buildJob] of [['quality-suites.yml', 'build']] as const) {
 	test(`${workflowName} requires the pinned Lightscaper software GPU proof before its aggregate gate`, async () => {
 		const workflow = await text(`.github/workflows/${workflowName}`);
 		const job: string = extractJob(workflow, JOB);
@@ -127,7 +127,7 @@ for (const [workflowName, buildJob] of [['quality.yml', 'build']] as const) {
 		const steps = job.split(/^ {6}- name: /mu).slice(1);
 		const downloads = steps.filter(step => step.includes('uses: actions/download-artifact@'));
 		assert.equal(downloads.length, 4, 'only the two verified sites and their sibling maps belong to this job');
-		assert.deepEqual(downloads.map(step => /^ {10}name: (\S+)$/mu.exec(step)?.[1]),
+		assert.deepEqual(downloads.map(step => /^ {10}name: (\S+)-\$\{\{ inputs\.scope \}\}$/mu.exec(step)?.[1]),
 			['verified-lightscaper-site-build', 'verified-lightscaper-site-source-maps', 'verified-framescaper-site-build', 'verified-framescaper-site-source-maps']);
 		assert.match(downloads[0]!, /^ {10}path: \.wrangler\/browser-products\/lightscaper\/?$/mu);
 		assert.match(downloads[1]!, /^ {10}path: \.wrangler\/browser-products\/lightscaper-source-maps\/?$/mu);
@@ -155,7 +155,7 @@ for (const [workflowName, buildJob] of [['quality.yml', 'build']] as const) {
 		assert.ok(compact);
 		assert.match(compact, /^ {8}run: npm run coverage:compact:browser -- coverage\/shards\/browser-chromium-lightscaper-gpu\.json$/mu);
 		assert.doesNotMatch(compact, /^ {8}(?:if|continue-on-error):/mu);
-		const coverageUpload = steps.find(step => /^ {10}name: coverage-shard-browser-chromium-lightscaper-gpu$/mu.test(step));
+		const coverageUpload = steps.find(step => /^ {10}name: coverage-shard-\$\{\{ inputs\.scope \}\}-browser-chromium-lightscaper-gpu$/mu.test(step));
 		assert.ok(coverageUpload);
 		assert.ok(coverageUpload.includes('uses: actions/upload-artifact@'));
 		assert.match(coverageUpload, /^ {10}path: coverage\/shards\/browser-chromium-lightscaper-gpu\.json$/mu);
@@ -163,13 +163,13 @@ for (const [workflowName, buildJob] of [['quality.yml', 'build']] as const) {
 		assert.doesNotMatch(coverageUpload, /^ {8}(?:if|continue-on-error):/mu);
 		assert.ok(steps.indexOf(run) < steps.indexOf(compact));
 		assert.ok(steps.indexOf(compact) < steps.indexOf(coverageUpload));
-		assert.match(extractJob(workflow, 'coverage'), /pattern: coverage-shard-\*/u,
+		assert.match(extractJob(workflow, 'coverage'), /pattern: coverage-shard-\$\{\{ inputs\.scope \}\}-\*/u,
 			'the existing aggregate must download the new distinct native GPU shard');
-		const diagnostics = steps.find(step => /^ {10}name: browser-diagnostics-lightscaper-software-gpu$/mu.test(step));
+		const diagnostics = steps.find(step => /^ {10}name: browser-diagnostics-lightscaper-software-gpu-\$\{\{ inputs\.scope \}\}$/mu.test(step));
 		assert.ok(diagnostics);
 		assert.ok(diagnostics.includes('uses: actions/upload-artifact@'));
 		assert.match(diagnostics, /^ {8}if: always\(\)$/mu);
-		assert.match(diagnostics, /^ {10}name: browser-diagnostics-lightscaper-software-gpu$/mu);
+		assert.match(diagnostics, /^ {10}name: browser-diagnostics-lightscaper-software-gpu-\$\{\{ inputs\.scope \}\}$/mu);
 		assert.ok(diagnostics.includes('playwright-report/')); assert.ok(diagnostics.includes('test-results/'));
 		const coverage = extractJob(workflow, 'coverage');
 		assert.match(coverage, new RegExp(`^ {4}needs: \\[[^\\]\\n]*\\b${JOB}\\b[^\\]\\n]*\\]$`, 'mu'),
@@ -177,7 +177,7 @@ for (const [workflowName, buildJob] of [['quality.yml', 'build']] as const) {
 	});
 }
 
-test('desktop preview delegates browser GPU and combined coverage qualification to quality.yml', async () => {
+test('desktop preview delegates browser GPU and combined coverage qualification to quality-suites.yml', async () => {
 	const workflow = await text('.github/workflows/desktop-preview.yml');
 	const quality = extractJob(workflow, 'quality'), tests = extractJob(workflow, 'tests');
 	assert.match(quality, /^ {4}needs: \[lint, typecheck, audits, build\]$/mu);

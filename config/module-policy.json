@@ -545,6 +545,9 @@
 			"modules": [
 				"motionscaper"
 			],
+			"qualityProducts": [
+				"motionscaper"
+			],
 			"products": [
 				"soundscaper",
 				"framescaper",

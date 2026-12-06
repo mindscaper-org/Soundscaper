@@ -23,6 +23,7 @@ export interface ModuleBrowserTarget {
 	readonly files: readonly string[];
 	readonly modules: readonly string[];
 	readonly products: readonly string[];
+	readonly qualityProducts?: readonly string[];
 }
 
 export interface ModulePolicy {
@@ -104,12 +105,15 @@ export function parseModulePolicy(value: unknown): ModulePolicy {
 	});
 	const browserTests = (row.browserTests as unknown[] | undefined)?.map(value => {
 		const target = object(value, 'Browser target');
-		fields(target, ['files', 'modules', 'products', 'fallbackOrigins'], 'browser target');
+		fields(target, ['files', 'modules', 'products', 'fallbackOrigins', 'qualityProducts'], 'browser target');
 		if (target.fallbackOrigins !== undefined && typeof target.fallbackOrigins !== 'boolean') throw new TypeError('Invalid fallbackOrigins.');
 		const targetModules = strings(target.modules, 'browser target modules');
 		assertIds(targetModules);
+		const products = strings(target.products, 'browser target products');
+		const qualityProducts = target.qualityProducts === undefined ? undefined : strings(target.qualityProducts, 'browser Quality products');
+		if (qualityProducts?.some(id => !products.includes(id))) throw new TypeError('Browser Quality products must have declared origins.');
 		return Object.freeze({ ...(target.fallbackOrigins === true ? { fallbackOrigins: true } : {}),
-			files: strings(target.files, 'browser target files', true), modules: targetModules, products: strings(target.products, 'browser target products') });
+			...(qualityProducts ? { qualityProducts } : {}), files: strings(target.files, 'browser target files', true), modules: targetModules, products });
 	});
 	return Object.freeze({ schemaVersion: 1, modules, globalInputs: strings(row.globalInputs ?? [], 'globalInputs', true),
 		...(runtimeInputs === undefined ? {} : { runtimeInputs: Object.freeze(runtimeInputs) }),

@@ -7,8 +7,10 @@ import { NODE_TEST_SHARD_IDS } from './node-test-shards.mjs';
 import { qualityExecution } from './quality-execution.ts';
 
 /** Admit exactly the CI evidence the current plan scheduled, including Chromium. */
-export function requireCoverageProfiles(directory: string, plan?: ModuleTestPlan | null): void {
-	const expected = plan ? qualityExecution(plan).profiles : NODE_TEST_SHARD_IDS.map(id => `${id}.json`);
+export function requireCoverageProfiles(directory: string, plan?: ModuleTestPlan | null, includeDesktopFixture = false): void {
+	const run = plan ? qualityExecution(plan) : null;
+	const expected = run?.profiles ?? NODE_TEST_SHARD_IDS.map(id => `${id}.json`);
+	if (includeDesktopFixture && run?.node.length) expected.push('desktop-runtime-fixture.json');
 	const entries = existsSync(directory) ? readdirSync(directory) : [];
 	const missing = expected.filter(name => {
 		if (!entries.includes(name)) return true;

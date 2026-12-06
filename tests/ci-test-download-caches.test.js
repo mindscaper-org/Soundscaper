@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-for (const workflow of ['quality.yml', 'desktop-preview.yml', 'soundscaper-stable-1.yml']) {
+for (const workflow of ['quality-suites.yml', 'desktop-preview.yml', 'soundscaper-stable-1.yml']) {
 	test(`${workflow} restores reference downloads and authenticated Boost headers before provisioning`, async () => {
 		const source = await readFile(new URL(`../.github/workflows/${workflow}`, import.meta.url), 'utf8');
 		const jobs = source.split(/\n {2}[a-z][a-z0-9-]*:\n/u).slice(1);

@@ -150,7 +150,7 @@ const MISSING_TRANSFER_DOCUMENTS = BUILT_TRANSFER_DOCUMENTS
  * alone these tests have never once executed in CI - they reported as
  * skipped, the pipeline went green, and the regression they exist to catch
  * (react-dom reaching the standalone page through `vite/preload-helper`) could
- * have landed unremarked. `.github/workflows/quality.yml` now runs this file in
+ * have landed unremarked. `.github/workflows/quality-suites.yml` now runs this file in
  * the `quality` job, which has just built `dist/`, with this variable set: there
  * the absence of a build is not a reason to stand down, it is the failure.
  */

@@ -213,7 +213,7 @@ test('all OS-capable desktop staging paths build the codec host while Linux rece
 });
 
 test('pull-request quality compiles every supported Windows and macOS native target', async () => {
-	const workflow = await readFile(join(ROOT, '.github/workflows/quality.yml'), 'utf8');
+	const workflow = await readFile(join(ROOT, '.github/workflows/quality-suites.yml'), 'utf8');
 	const { jobs } = loadYaml(workflow);
 	const compileJob = jobSource(workflow, 'native-platform-compile', 'tests');
 	assertJobDependencies(jobs['native-platform-compile'], ['build', 'lint', 'typecheck', 'audits']);
@@ -244,10 +244,9 @@ test('pull-request quality compiles every supported Windows and macOS native tar
 		/-DSOUNDSCAPER_NATIVE_TARGET=\$\{\{ matrix\.target\.native_target \}\}/u);
 
 	assertJobDependencies(jobs.coverage, ['build', 'tests', 'native-platform-compile', 'browser', 'firefox', 'browser-lightscaper-gpu', 'lint', 'typecheck', 'audits']);
-	assert.equal(jobs.coverage.if, 'always()', 'the aggregate must observe native failures even after dependencies fail');
+	assert.equal(jobs.coverage.if, "always() && inputs.scope != 'static'", 'the aggregate must observe native failures even after dependencies fail');
 	assert.ok(jobs.coverage.steps.some(({ run }) => run === 'node scripts/check-module-ci-results.mjs'),
 		'the always-running aggregate must reject failed native prerequisites');
-	assertJobDependencies(jobs.deploy, ['coverage']);
 	assert.equal(jobs['native-platform-compile'].if, "needs.build.outputs.native == 'true'");
 });
 

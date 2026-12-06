@@ -64,10 +64,18 @@ test('Playwright prerequisite discovery uses only selected specs, including nest
 test('native prerequisites follow selected helper dependencies rather than execution slot names', context => {
 	const root = fixture(context);
 	const ordinary = join(root, 'tests/browser/ordinary.spec.js');
-	assert.deepEqual(nativePrerequisitesForTests(root, [ordinary]), { boost: false, electron: false, desktop_runtime: false, chromium: false, wbplus: false });
+	assert.deepEqual(nativePrerequisitesForTests(root, [ordinary]), { boost: false, electron: false, desktop_runtime: false, chromium: false, wbplus: false, lightscaper_raw: false });
 	writeFileSync(join(root, 'tests/helpers/native.js'), "import 'electron'; export { run } from '../../src/framescaper/native.ts';");
 	writeFileSync(join(root, 'tests/native.test.js'), "import './helpers/native.js';");
-	assert.deepEqual(nativePrerequisitesForTests(root, [join(root, 'tests/native.test.js')]), { boost: true, electron: true, desktop_runtime: false, chromium: false, wbplus: false });
+	assert.deepEqual(nativePrerequisitesForTests(root, [join(root, 'tests/native.test.js')]), { boost: true, electron: true, desktop_runtime: false, chromium: false, wbplus: false, lightscaper_raw: false });
+});
+
+test('only selected RAW fixture consumers provision the Lightscaper payload', () => {
+	const root = fileURLToPath(new URL('../', import.meta.url));
+	for (const path of ['tests/browser/lightscaper-native-proxy-current.spec.js', 'tests/lightscaper-raw-import-current.test.ts']) {
+		assert.equal(nativePrerequisitesForTests(root, [join(root, path)]).lightscaper_raw, true, path);
+	}
+	assert.equal(nativePrerequisitesForTests(root, [join(root, 'tests/browser/motionscaper-shell.spec.js')]).lightscaper_raw, false);
 });
 
 test('selecting the WebGL pixelation Node regression requires headless Chromium', () => {
@@ -84,7 +92,7 @@ test('only the selected AMR-WB+ integration test requires a release binary', () 
 	assert.equal(nativePrerequisitesForTests(root, [join(root, 'tests/wbplusrust-release-fetch.test.js')]).wbplus, false);
 });
 
-for (const workflowName of ['quality.yml', 'desktop-preview.yml', 'soundscaper-stable-1.yml']) {
+for (const workflowName of ['quality-suites.yml', 'desktop-preview.yml', 'soundscaper-stable-1.yml']) {
 	test(`${workflowName} provides headless Chromium for the selected Node tests that launch it`, async () => {
 		const job = extractJob(await readWorkflow(workflowName), 'tests');
 		const selection = job.indexOf('id: test-prerequisites');

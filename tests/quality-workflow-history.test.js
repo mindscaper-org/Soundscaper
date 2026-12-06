@@ -15,7 +15,7 @@ import { expandNpmScript, extractJob, npmScriptsRunBy, readWorkflow } from './he
 // Both workflows split static checks across independent jobs. Desktop preview
 // forwards the build's release scope through its aggregate quality job.
 const WORKFLOWS = new Map([
-	['quality.yml', { staticJobs: ['build', 'lint', 'typecheck', 'audits'], buildJob: 'build', historyJobs: ['audits'], coverageGate: true }],
+	['quality-suites.yml', { staticJobs: ['build', 'lint', 'typecheck', 'audits'], buildJob: 'build', historyJobs: ['audits'], coverageGate: true }],
 	['desktop-preview.yml', { staticJobs: ['build', 'lint', 'typecheck', 'audits'], buildJob: 'build', historyJobs: ['build', 'audits'], coverageGate: false }],
 ]);
 
@@ -95,8 +95,8 @@ test('npm run typecheck still covers every project in the tree', async () => {
 });
 
 test('quality runs every lint shard and typecheck project without per-shard runners', async () => {
-	const lint = extractJob(await readWorkflow('quality.yml'), 'lint');
-	const typecheck = extractJob(await readWorkflow('quality.yml'), 'typecheck');
+	const lint = extractJob(await readWorkflow('quality-suites.yml'), 'lint');
+	const typecheck = extractJob(await readWorkflow('quality-suites.yml'), 'typecheck');
 
 	assert.match(lint, /^\s+run: npm run lint$/mu, 'the unfiltered lint command covers every shard');
 	assert.match(typecheck, /^\s+run: npm run typecheck$/mu, 'the full typecheck command covers every project');
@@ -105,8 +105,8 @@ test('quality runs every lint shard and typecheck project without per-shard runn
 });
 
 test('quality starts browser and Node checks after build and keeps static checks in the final gate', async () => {
-	const workflow = await readWorkflow('quality.yml');
-	const { staticJobs } = WORKFLOWS.get('quality.yml');
+	const workflow = await readWorkflow('quality-suites.yml');
+	const { staticJobs } = WORKFLOWS.get('quality-suites.yml');
 	const gate = `needs: [${staticJobs.join(', ')}]`;
 
 	for (const jobName of staticJobs) {
@@ -124,12 +124,10 @@ test('quality starts browser and Node checks after build and keeps static checks
 		assert.match(coverage, new RegExp(`^\\s+needs: \\[[^\\]\\n]*\\b${jobName}\\b[^\\]\\n]*\\]$`, 'mu'),
 			`coverage must wait for ${jobName} before reporting the union`);
 	}
-	const deploy = extractJob(workflow, 'deploy');
-	assert.match(deploy, /^\s+needs: coverage$/mu, 'deployment must wait for the aggregate of every planned check');
 });
 
 test('quality gives both architecture ratchets the same event base revision', async () => {
-	const audits = extractJob(await readWorkflow('quality.yml'), 'audits');
+	const audits = extractJob(await readWorkflow('quality-suites.yml'), 'audits');
 	const baseExpression = "${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.ref_type == 'branch' && github.event.before || github.sha }}";
 	for (const variable of ['CONTROLLER_DOMAIN_BASE_REVISION', 'MAINTAINABILITY_BASE_REVISION']) {
 		assert.ok(

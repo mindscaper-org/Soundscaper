@@ -3,10 +3,11 @@
 import { buildModuleGraph, forwardModuleClosure, reverseModuleClosure, type ModuleDependencyGraph, type ModuleSnapshot, type ModuleSpecifierResolver } from './module-dependency-graph.ts';
 import { matchesModulePattern, normalizeModulePath, ownerOfModulePath, type ModulePolicy } from './module-policy.ts';
 
-import { productQualityPlan } from './product-quality-plan.ts';
+import { productQualityPlan, splitProductQualityPlans } from './product-quality-plan.ts';
 
 export interface ModuleTestPlanOptions {
 	readonly productChecks?: boolean;
+	readonly receiveProductPlans?: (plans: ReadonlyMap<string, ModuleTestPlan>) => void;
 	readonly unownedNodeTests?: ReadonlySet<string>;
 	readonly policy: ModulePolicy;
 	readonly current: ModuleSnapshot;
@@ -27,6 +28,7 @@ export interface ModuleTestPlan {
 	readonly browserTests: readonly string[];
 	readonly products: readonly string[];
 	readonly reasons: readonly string[];
+	readonly qualityShardLimits?: Readonly<{ node: number; browser: number; firefox: number }>;
 }
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort();
@@ -49,7 +51,13 @@ export function planModuleTests(options: ModuleTestPlanOptions): ModuleTestPlan 
 	const graphs = explicit ? [] : [buildModuleGraph(options.current, graphOptions), ...(options.base ? [buildModuleGraph(options.base, graphOptions)] : [])];
 	if (options.productChecks && !explicit) {
 		const productPlan = productQualityPlan(options, graphs);
-		if (productPlan) return productPlan;
+		if (productPlan) {
+			if (options.receiveProductPlans) {
+				const plans = splitProductQualityPlans(options, graphs, productPlan);
+				if (plans) options.receiveProductPlans(plans);
+			}
+			return productPlan;
+		}
 	}
 	const testInventory = new Set([...nodeTests, ...browserTests,
 		...[...options.current.keys(), ...options.base?.keys() ?? []].filter(file => /^tests\/.*\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/u.test(file)),

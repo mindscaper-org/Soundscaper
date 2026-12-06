@@ -40,15 +40,15 @@ test('Pages CLI separates predecessor preflight from intended post-deploy verifi
 	assert.match(packageMetadata.scripts['verify:pages'], /verify-pages-deploy\.mjs/u);
 	assert.equal(packageMetadata.scripts.deploy, 'node scripts/deploy-pages.ts');
 	assert.match(documentation, /gated build command\s+`npm run build:pages`/u);
-	const workflow = await readFile('.github/workflows/quality.yml', 'utf8');
+	const workflow = await readFile('.github/actions/publish-quality-site/action.yml', 'utf8');
 	const orderedSteps = [
-		'Build Framescaper',
-		'Deploy Framescaper',
-		'Verify Framescaper deployment',
-		'Build Soundscaper',
-		'Deploy Soundscaper',
-		'Verify Soundscaper deployment',
+		'Build and preflight the product site',
+		'Verify the live receiver for retired Soundscaper routes',
+		'Deploy the product site',
+		'Verify the product deployment',
 	];
+	const qualifiedDeploy = await readFile('.github/workflows/quality-deploy.yml', 'utf8');
+	assert.match(qualifiedDeploy, /Publish the Framescaper receiver[\s\S]*product: framescaper[\s\S]*Publish the qualified product[\s\S]*'soundscaper'/u);
 	let preceding = -1;
 	for (const step of orderedSteps) {
 		const position = workflow.indexOf(`- name: ${step}`);
@@ -154,12 +154,9 @@ test('each deploy audits the hostname people actually load', async () => {
 	// and a cold-start declaration on a live origin would let an outage of the
 	// deployment being replaced pass as "never deployed", which is exactly the
 	// failure that declaration exists to make impossible.
-	const workflow = await readFile('.github/workflows/quality.yml', 'utf8');
-	const section = (name, next) => workflow.slice(workflow.indexOf(`- name: Build ${name}`), workflow.indexOf(`- name: Deploy ${next}`));
-	for (const product of ['Soundscaper', 'Framescaper']) {
-		assert.doesNotMatch(section(product, product), /SCAPE_PAGES_COLD_START/u);
-		assert.doesNotMatch(section(product, product), /SCAPE_DEPLOY_AUDIT_ORIGIN/u);
-	}
+	const workflow = await readFile('.github/actions/publish-quality-site/action.yml', 'utf8');
+	assert.match(workflow, /SCAPE_PRODUCT: \$\{\{ inputs\.product \}\}/u);
+	assert.doesNotMatch(workflow, /SCAPE_PAGES_COLD_START|SCAPE_DEPLOY_AUDIT_ORIGIN/u);
 });
 
 test('the zone browser cache TTL excuses no-cache on either product origin, and nothing else', async () => {

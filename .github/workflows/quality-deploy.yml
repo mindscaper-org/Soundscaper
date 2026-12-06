@@ -1,0 +1,53 @@
+name: Deploy qualified Pages site
+
+on:
+  workflow_call:
+    inputs:
+      product:
+        required: true
+        type: string
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+      CLOUDFLARE_ACCOUNT_ID:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: deploy-production-${{ inputs.product }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm install --global npm@12.0.1
+      - run: npm ci
+
+      # Shared changes can alter the retired Soundscaper routes and their receiver
+      # together. Publish and verify the Framescaper receiver first.
+      - name: Publish the Framescaper receiver
+        if: inputs.product == 'repository'
+        uses: ./.github/actions/publish-quality-site
+        with:
+          product: framescaper
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Publish the qualified product
+        uses: ./.github/actions/publish-quality-site
+        with:
+          product: ${{ inputs.product == 'repository' && 'soundscaper' || inputs.product }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

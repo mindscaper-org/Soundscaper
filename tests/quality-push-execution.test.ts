@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import type { RepositoryModulePlan } from '../scripts/lib/check-module-repository.ts';
+import { planQualityWorkflow } from '../scripts/plan-quality-workflow.ts';
 
 test('a direct push publishes its matrix and must meet the real product coverage floor before it can pass', context => {
 	const source = resolve(import.meta.dirname, '..');
@@ -56,6 +57,11 @@ test('a direct push publishes its matrix and must meet the real product coverage
 	for (const branch of ['main', 'next']) {
 		assert.deepEqual(plan('push', `refs/heads/${branch}`, base).nodeTests, ['tests/lightscaper.test.js']);
 	}
+	const admit = (scope: string) => spawnSync(process.execPath, [join(source, 'scripts/quality-job-outputs.ts'), planFile], {
+		cwd: root, env: { ...env, SCAPE_QUALITY_SCOPE: scope }, encoding: 'utf8',
+	});
+	assert.equal(admit('lightscaper').status, 0);
+	assert.match(admit('motionscaper').stderr, /does not qualify motionscaper/u);
 	assert.match(readFileSync(output, 'utf8'), /^node=\["common-1"\]$/mu);
 	const raw = join(root, 'coverage/raw');
 	execFileSync(process.execPath, ['tests/lightscaper.test.js'], { cwd: root, env: { ...process.env, NODE_V8_COVERAGE: raw } });
@@ -74,4 +80,18 @@ test('a direct push publishes its matrix and must meet the real product coverage
 	const bad = score();
 	assert.equal(bad.status, 1, bad.stdout);
 	assert.match(bad.stderr, /below 98%/u);
+
+	commit('lightscaper changes awaiting qualification');
+	const light = git('rev-parse', 'HEAD');
+	write('src/motionscaper/catalog.js', 'export function catalog() { return 3; }');
+	commit('later motionscaper change');
+	assert.deepEqual([...planQualityWorkflow(root, base, {}).keys()], ['lightscaper', 'motionscaper']);
+	const scoped = planQualityWorkflow(root, base, { lightscaper: light });
+	assert.deepEqual([...scoped.keys()], ['motionscaper']);
+	assert.deepEqual(scoped.get('motionscaper')?.nodeTests, ['tests/motionscaper.test.js']);
+	assert.equal(planQualityWorkflow(root, null, {}).get('repository')?.mode, 'full');
+	assert.deepEqual([...planQualityWorkflow(root, null, {}, light).keys()], ['motionscaper']);
+	assert.deepEqual([...planQualityWorkflow(root, null, { lightscaper: base }, light).keys()], ['lightscaper', 'motionscaper']);
+	write('src/shared.ts', 'export const shared = true;');
+	assert.equal(planQualityWorkflow(root, null, {}, light).get('repository')?.mode, 'full');
 });

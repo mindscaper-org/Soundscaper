@@ -7,21 +7,23 @@ import { extractJob } from './helpers/workflow-jobs.js';
 test('Motion stable reuses the complete quality workflow and builds its own production site', async () => {
 	const workflow = await readFile(new URL('../.github/workflows/motionscaper-stable.yml', import.meta.url), 'utf8');
 	const quality = await readFile(new URL('../.github/workflows/quality.yml', import.meta.url), 'utf8');
+	const suites = await readFile(new URL('../.github/workflows/quality-suites.yml', import.meta.url), 'utf8');
 	assert.match(workflow, /'motionscaper-v\*'/u); assert.match(workflow, /'!motionscaper-v\*-\*'/u);
 	assert.match(extractJob(workflow, 'admit'), /verify-motionscaper-release.ts[\s\S]*--expected-channel=stable[\s\S]*--source-revision/u);
 	assert.match(extractJob(workflow, 'quality'), /needs: admit[\s\S]*uses: \.\/\.github\/workflows\/quality.yml/u);
 	assert.match(quality, /workflow_call:/u);
-	const audits = extractJob(quality, 'audits');
+	assert.match(extractJob(quality, 'repository'), /uses: \.\/\.github\/workflows\/quality-suites.yml[\s\S]*scope: repository/u);
+	const audits = extractJob(suites, 'audits');
 	for (const variable of ['CONTROLLER_DOMAIN_BASE_REVISION', 'MAINTAINABILITY_BASE_REVISION']) {
 		assert.ok(audits.includes(`${variable}: \u0024{{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.ref_type == 'branch' && github.event.before || github.sha }}`), 'own tag has no branch before revision; compare against its exact checkout');
 	}
-	assert.match(extractJob(quality, 'browser'), /project: \[chromium, webkit\]/u);
-	assert.match(extractJob(quality, 'browser'), /test:browser:motion-links/u);
-	assert.match(extractJob(quality, 'browser'), /test:browser:dual-origin/u);
+	assert.match(extractJob(suites, 'browser'), /project: \[chromium, webkit\]/u);
+	assert.match(extractJob(suites, 'browser'), /test:browser:motion-links/u);
+	assert.match(extractJob(suites, 'browser'), /test:browser:dual-origin/u);
 	assert.match(extractJob(workflow, 'web'), /needs: \[admit, quality\][\s\S]*motionscaper-release-web\.ts --operation=build/u);
-	assert.match(extractJob(quality, 'firefox'), /--project=firefox/u);
-	assert.match(extractJob(quality, 'coverage'), /coverage:check/u);
-	const deploy = extractJob(quality, 'deploy');
+	assert.match(extractJob(suites, 'firefox'), /--project=firefox/u);
+	assert.match(extractJob(suites, 'coverage'), /coverage:check/u);
+	const deploy = extractJob(quality, 'deploy-framescaper');
 	assert.match(deploy, /github.ref == 'refs\/heads\/main' &&/u);
 	assert.match(deploy, /github.event_name == 'push'/u);
 	assert.match(extractJob(workflow, 'package'), /motionscaper-desktop-preview.yml[\s\S]*expected-channel: stable/u);

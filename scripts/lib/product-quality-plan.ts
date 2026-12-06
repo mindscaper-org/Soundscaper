@@ -18,21 +18,19 @@ const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort
 const product = (id: string | undefined): id is string => !!id && PRODUCT_IDS.includes(id);
 const matches = (file: string, rules: readonly string[] = []): boolean => rules.some(rule => matchesModulePattern(file, rule));
 
-/** Whole-product renderer checks. Every selected owner must pass its own inherited coverage floors. */
-export function productQualityPlan(options: ModuleTestPlanOptions, graphs: readonly ModuleDependencyGraph[]): ModuleTestPlan | null {
-	const { changedPaths, policy, nodeTests, browserTests } = options;
-	if (!options.base || !changedPaths.length) return null;
-	const affected = new Set<string>();
-	let documentation = false;
+function changedOwners(options: ModuleTestPlanOptions, graphs: readonly ModuleDependencyGraph[]): Map<string, string[]> | null {
+	const { changedPaths, policy, base } = options;
+	if (!base || !changedPaths.length) return null;
+	const ownership = new Map<string, string[]>();
 	for (const file of changedPaths) {
 		if (matches(file, policy.globalInputs) || graphs.some(graph => graph.unresolved.has(file))) return null;
 		const owner = ownerOfModulePath(policy, file)?.id;
 		if (owner === 'handbook' && /^(?:docs\/|handbook\/src\/content\/docs\/).*\.mdx?$/u.test(file)) {
-			documentation = true;
+			ownership.set(file, ['handbook']);
 			continue;
 		}
 		if (file.startsWith('src/') && /\.[cm]?[jt]sx?$/u.test(file) && product(owner)) {
-			affected.add(owner);
+			ownership.set(file, [owner]);
 			continue;
 		}
 		if (!/^tests\/(?:browser\/)?[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file)) return null;
@@ -41,9 +39,30 @@ export function productQualityPlan(options: ModuleTestPlanOptions, graphs: reado
 		const owners = policy.modules.filter(module => matches(file, module.nodeTests) || matches(file, module.browserTests)).map(module => module.id);
 		for (const target of policy.browserTests ?? []) if (matches(file, target.files)) owners.push(...target.modules);
 		const products = owners.filter(product);
-		if (!products.length || (options.base.has(file) && products.length !== owners.length)) return null;
-		for (const id of products) affected.add(id);
+		if (!products.length || (base.has(file) && products.length !== owners.length)) return null;
+		ownership.set(file, sorted(products));
 	}
+	return ownership;
+}
+
+function productConsumers(options: ModuleTestPlanOptions, consumers: ReadonlySet<string>): string[] {
+	const affected = new Set<string>();
+	for (const file of consumers) {
+		const owner = ownerOfModulePath(options.policy, file)?.id;
+		if (product(owner)) affected.add(owner);
+		if (file.startsWith('tests/browser/dual-origin/')) { affected.add('soundscaper'); affected.add('framescaper'); }
+		if (MOTION_LINK_SPECS.some(name => file === `tests/browser/${name}`)) { affected.add('framescaper'); affected.add('motionscaper'); }
+		if (file === 'src/common/editor/ui/FramescaperSuccessorBootstrap.tsx') affected.add('framescaper');
+	}
+	return [...affected];
+}
+
+/** Whole-product renderer checks. Every selected owner must pass its own inherited coverage floors. */
+export function productQualityPlan(options: ModuleTestPlanOptions, graphs: readonly ModuleDependencyGraph[], scope?: string): ModuleTestPlan | null {
+	const { changedPaths, policy, nodeTests, browserTests } = options;
+	const ownership = changedOwners(options, graphs);
+	if (!ownership) return null;
+	const affected = new Set([...ownership.values()].flat().filter(product));
 	if (!affected.size) return null;
 
 	for (const graph of graphs) {
@@ -59,14 +78,13 @@ export function productQualityPlan(options: ModuleTestPlanOptions, graphs: reado
 		}
 	}
 	const consumers = new Set(graphs.flatMap(graph => [...reverseModuleClosure(graph, changedPaths)]));
-	for (const file of consumers) {
-		const owner = ownerOfModulePath(policy, file)?.id;
-		if (product(owner)) affected.add(owner);
-		if (file.startsWith('tests/browser/dual-origin/')) { affected.add('soundscaper'); affected.add('framescaper'); }
-		if (MOTION_LINK_SPECS.some(name => file === `tests/browser/${name}`)) { affected.add('framescaper'); affected.add('motionscaper'); }
-		// The successor has a separate entry under the shared editor tree.
-		if (file === 'src/common/editor/ui/FramescaperSuccessorBootstrap.tsx') affected.add('framescaper');
+	for (const id of productConsumers(options, consumers)) affected.add(id);
+	if (scope) {
+		if (!affected.has(scope)) return null;
+		affected.clear();
+		affected.add(scope);
 	}
+	const documentation = [...ownership.values()].some(ids => ids.includes('handbook'));
 	const owners = policy.modules.filter(module => affected.has(module.id) || (documentation && module.id === 'handbook'));
 	const selectedNode = nodeTests.filter(file => options.unownedNodeTests?.has(file) || consumers.has(file) || owners.some(module => matches(file, module.nodeTests)));
 	const sites = new Set(affected);
@@ -79,7 +97,7 @@ export function productQualityPlan(options: ModuleTestPlanOptions, graphs: reado
 		const targets = productTargets.length ? productTargets : declarations;
 		const fileOwners = policy.modules.filter(module => matches(file, module.browserTests));
 		if (targets.length && !consumers.has(file) && !fileOwners.some(module => affected.has(module.id))
-			&& !targets.some(target => target.products.some(id => affected.has(id)))) return false;
+			&& !targets.some(target => (scope ? target.qualityProducts ?? target.products : target.products).some(id => affected.has(id)))) return false;
 		// An unclassified browser workflow may visit any origin. Keep the case
 		// and serve all products until its origins have been declared.
 		for (const id of targets.length ? targets.flatMap(target => target.products) : PRODUCT_IDS) sites.add(id);
@@ -88,4 +106,29 @@ export function productQualityPlan(options: ModuleTestPlanOptions, graphs: reado
 	return { mode: 'focused', productGate: true, modules: sorted(affected), products: sorted(sites),
 		nodeTests: sorted(selectedNode), browserTests: sorted(selectedBrowser),
 		reasons: [`Run complete affected product suites and enforce coverage for ${sorted(affected).join(', ')}.`] };
+}
+
+/** Scope related edits together using both dependency graphs, including removed consumers. */
+export function splitProductQualityPlans(options: ModuleTestPlanOptions, graphs: readonly ModuleDependencyGraph[],
+	combined = productQualityPlan(options, graphs)): Map<string, ModuleTestPlan> | null {
+	const ownership = changedOwners(options, graphs);
+	if (!combined || !ownership) return null;
+	const groups = new Map<string, string[]>();
+	for (const [file, ids] of ownership) {
+		const key = ids.join(',');
+		const files = groups.get(key) ?? [];
+		files.push(file);
+		groups.set(key, files);
+	}
+	const groupsWithConsumers = [...groups].map(([ids, files]) => ({ files, owners: new Set([...ids.split(','),
+		...graphs.flatMap(graph => productConsumers(options, reverseModuleClosure(graph, files))),
+	]) }));
+	const results = new Map<string, ModuleTestPlan>();
+	for (const id of combined.modules) {
+		const changedPaths = groupsWithConsumers.filter(group => group.owners.has(id) || group.owners.has('handbook')).flatMap(group => group.files);
+		const scoped = productQualityPlan({ ...options, changedPaths }, graphs, id);
+		if (!scoped) return null;
+		results.set(id, scoped);
+	}
+	return results;
 }
