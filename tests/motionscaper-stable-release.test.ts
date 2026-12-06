@@ -4,15 +4,15 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { extractJob } from './helpers/workflow-jobs.js';
 
-test('Motion stable reuses the complete quality workflow and builds its own production site', async () => {
+test('Motion stable waits for the separate Quality runs for its tag and builds its own production site', async () => {
 	const workflow = await readFile(new URL('../.github/workflows/motionscaper-stable.yml', import.meta.url), 'utf8');
 	const quality = await readFile(new URL('../.github/workflows/quality.yml', import.meta.url), 'utf8');
 	const suites = await readFile(new URL('../.github/workflows/quality-suites.yml', import.meta.url), 'utf8');
 	assert.match(workflow, /'motionscaper-v\*'/u); assert.match(workflow, /'!motionscaper-v\*-\*'/u);
 	assert.match(extractJob(workflow, 'admit'), /verify-motionscaper-release.ts[\s\S]*--expected-channel=stable[\s\S]*--source-revision/u);
-	assert.match(extractJob(workflow, 'quality'), /needs: admit[\s\S]*uses: \.\/\.github\/workflows\/quality.yml/u);
-	assert.match(quality, /workflow_call:/u);
-	assert.match(extractJob(quality, 'repository'), /uses: \.\/\.github\/workflows\/quality-suites.yml[\s\S]*scope: repository/u);
+	assert.match(extractJob(workflow, 'quality'), /needs: admit[\s\S]*quality-workflow-handoff\.ts wait-release/u);
+	assert.match(quality, /'motionscaper-v\*'\s+- '!motionscaper-v\*-\*'/u);
+	assert.match(extractJob(quality, 'coverage'), /quality-combined-coverage\.ts/u);
 	const audits = extractJob(suites, 'audits');
 	for (const variable of ['CONTROLLER_DOMAIN_BASE_REVISION', 'MAINTAINABILITY_BASE_REVISION']) {
 		assert.ok(audits.includes(`${variable}: \u0024{{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.ref_type == 'branch' && github.event.before || github.sha }}`), 'own tag has no branch before revision; compare against its exact checkout');

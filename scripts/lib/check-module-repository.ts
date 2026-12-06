@@ -9,7 +9,7 @@ import { planModuleTests } from './module-test-plan.ts';
 import { PRODUCT_IDS } from '../../src/common/product-identities.js';
 import { MOTION_LINK_SPECS } from './motion-link-browser-specs.mjs';
 import { PRODUCT_STAND_IN_ALIASES } from './product-aliases.mjs';
-import { buildModuleTestSuites, modulePolicyWithTestSuites } from './module-test-suites.ts';
+import { buildModuleTestSuites, modulePolicyWithTestSuites, type ModuleTestSuite } from './module-test-suites.ts';
 
 const SOURCE = /\.(?:[cm]?[jt]sx?)$/u;
 const NODE_TEST = /^tests\/[^/]+\.test\.(?:[cm]?[jt]s|[jt]sx)$/u;
@@ -29,6 +29,7 @@ export interface RepositoryModuleOptions {
 	readonly full?: boolean;
 	readonly productChecks?: boolean;
 	readonly receiveProductPlans?: (plans: ReadonlyMap<string, RepositoryModulePlan>) => void;
+	readonly receiveInventory?: (policy: ReturnType<typeof parseModulePolicy>, suites: readonly ModuleTestSuite[]) => void;
 }
 
 function git(root: string, args: string[]): string {
@@ -127,8 +128,11 @@ export function prepareRepositoryModulePlans(root: string): (options: Repository
 	const nodeTests = [...snapshot.keys()].filter(file => NODE_TEST.test(file)).sort();
 	const browserTests = [...snapshot.keys()].filter(file => BROWSER_TEST.test(file)).sort();
 	let currentSuites: ReturnType<typeof buildModuleTestSuites> | undefined;
-	return options => collectModulePlan(root, options, { snapshot, sourceFingerprint, policy, revision, nodeTests, browserTests },
-		() => currentSuites ??= buildModuleTestSuites({ policy, snapshot, nodeTests, browserTests }));
+	const suites = () => currentSuites ??= buildModuleTestSuites({ policy, snapshot, nodeTests, browserTests });
+	return options => {
+		options.receiveInventory?.(policy, suites());
+		return collectModulePlan(root, options, { snapshot, sourceFingerprint, policy, revision, nodeTests, browserTests }, suites);
+	};
 }
 
 interface RepositoryModuleInventory {
@@ -207,7 +211,9 @@ export function readModuleExecutionPlan(root: string, file: string): RepositoryM
 	}
 	const policy = parseModulePolicy(JSON.parse(readFileSync(resolve(root, 'config/module-policy.json'), 'utf8')));
 	if (!Array.isArray(value.products) || value.products.some(id => !PRODUCT_IDS.includes(id))
-		|| (value.productGate !== undefined && (value.productGate !== true || value.mode !== 'focused'))) {
+		|| (value.productGate !== undefined && (value.productGate !== true || value.mode !== 'focused'))
+		|| (value.qualityPartition !== undefined && (value.mode !== 'focused' || value.productGate
+			|| !['product', 'shared'].includes(value.qualityPartition)))) {
 		throw new Error('The module plan names an invalid product target.');
 	}
 	if (!Array.isArray(value.modules) || value.modules.some(id => !policy.modules.some(module => module.id === id))) {

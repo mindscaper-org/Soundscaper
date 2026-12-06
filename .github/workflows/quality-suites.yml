@@ -4,22 +4,34 @@ on:
   workflow_call:
     inputs:
       scope:
-        description: Repository checks, shared static checks, or one product from the Quality plan
+        description: Shared checks or one product from the Quality plan
+        required: true
+        type: string
+      plan_artifact:
+        required: true
+        type: string
+      plan_run:
         required: true
         type: string
 
 permissions:
   contents: read
   packages: read
+  actions: read
 
 jobs:
   build:
     name: Build
-    if: inputs.scope != 'static'
+    needs: [lint, typecheck, audits]
+    if: >-
+      !cancelled() && inputs.scope != 'static' &&
+      (inputs.scope != 'shared' || (needs.lint.result == 'success' &&
+      needs.typecheck.result == 'success' && needs.audits.result == 'success'))
     outputs:
       node: ${{ steps.execution.outputs.node }}
       browser: ${{ steps.execution.outputs.browser }}
       browserCount: ${{ steps.execution.outputs.browserCount }}
+      browserParallel: ${{ steps.execution.outputs.browserParallel }}
       firefox: ${{ steps.execution.outputs.firefox }}
       firefoxCount: ${{ steps.execution.outputs.firefoxCount }}
       native: ${{ steps.execution.outputs.native }}
@@ -59,7 +71,9 @@ jobs:
       - name: Download the selected Quality input plans
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: quality-input-plans-${{ github.sha }}
+          artifact-ids: ${{ inputs.plan_artifact }}
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.plan_run }}
           path: .wrangler/quality-plans
 
       - name: Admit this scope's revision-bound module plan
@@ -211,7 +225,7 @@ jobs:
 
   lint:
     name: Lint
-    if: inputs.scope == 'repository' || inputs.scope == 'static'
+    if: inputs.scope == 'shared' || inputs.scope == 'static'
     runs-on: ubuntu-24.04
     # Run 47013957548 took nearly 45 minutes to finish the source and test batches.
     # Allow desktop and tooling lint to finish on runners at that speed.
@@ -254,7 +268,7 @@ jobs:
 
   typecheck:
     name: Typecheck
-    if: inputs.scope == 'repository' || inputs.scope == 'static'
+    if: inputs.scope == 'shared' || inputs.scope == 'static'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -292,7 +306,7 @@ jobs:
 
   audits:
     name: Architecture and audits
-    if: inputs.scope == 'repository' || inputs.scope == 'static'
+    if: inputs.scope == 'shared' || inputs.scope == 'static'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -341,8 +355,10 @@ jobs:
 
   native-platform-compile:
     name: Native compile / ${{ matrix.target.platform }} / ${{ matrix.target.arch }}
-    needs: [build, lint, typecheck, audits]
-    if: needs.build.outputs.native == 'true'
+    needs: [build, lint, typecheck, audits, tests, browser, firefox, browser-lightscaper-gpu]
+    if: >-
+      !cancelled() && needs.build.outputs.native == 'true' && needs.build.result == 'success' &&
+      needs.lint.result == 'success' && needs.typecheck.result == 'success' && needs.audits.result == 'success'
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -442,8 +458,8 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.build.outputs.node) }}
     runs-on: ubuntu-24.04
-    # Five full-run slots retain the former six slots’ aggregate test allowance.
-    timeout-minutes: 54
+    # Shared owns the repository and integration tests in a single execution slot.
+    timeout-minutes: ${{ inputs.scope == 'shared' && 180 || 54 }}
     env:
       SCAPE_MODULE_PLAN: .wrangler/module-plan.json
     steps:
@@ -601,7 +617,7 @@ jobs:
     name: Coverage
     # Check every selected suite, including the native matrix when scheduled.
     # Evaluate coverage over the Node and Chromium evidence for this scope.
-    if: always() && inputs.scope != 'static'
+    if: ${{ !cancelled() && inputs.scope != 'static' }}
     needs: [build, tests, native-platform-compile, browser, firefox, browser-lightscaper-gpu, lint, typecheck, audits]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -672,8 +688,7 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      # Three shards preserve the complete suite within the 19-runner budget.
-      # Each receives four former one-hour allocations; test bounds stay intact.
+      max-parallel: ${{ fromJSON(needs.build.outputs.browserParallel || '1') }}
       matrix:
         project: [chromium, webkit]
         shard: ${{ fromJSON(needs.build.outputs.browser) }}

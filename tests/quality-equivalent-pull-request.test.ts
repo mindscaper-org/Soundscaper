@@ -32,7 +32,7 @@ test('a partial or different merge plan, foreign fork, or abandoned run leaves t
 	]) assert.equal(equivalentPullRequestRun([candidate], repository.id, head, () => true), undefined);
 });
 
-test('only an equivalent full gate suppresses the push artifact and coverage', { skip: process.platform === 'win32' }, context => {
+test('only an equivalent full gate publishes an empty selection and defers the push coverage', { skip: process.platform === 'win32' }, context => {
 	const root = mkdtempSync(join(tmpdir(), 'quality-equivalent-pr-'));
 	context.after(() => rmSync(root, { recursive: true, force: true }));
 	const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -71,8 +71,12 @@ test('only an equivalent full gate suppresses the push artifact and coverage', {
 		});
 		return readFileSync(output, 'utf8');
 	};
-	assert.match(invoke(commitBase), /^equivalent_pr=101\nrepository=false\nproducts=\[\]/u);
+	assert.match(invoke(commitBase), /^combined=false\nproducts=\[\]\nbootstrap=false\nequivalent_pr=101/mu);
+	assert.equal(existsSync(join(staging, 'quality-plans/coverage.json')), false);
+	assert.deepEqual(JSON.parse(readFileSync(join(staging, 'quality-plans/selection.json'), 'utf8')), {
+		schemaVersion: 1, revision: commitHead, products: [], combined: false, equivalentPr: 101,
+	});
+	assert.match(invoke(commitHead), /^combined=true/u, 'a PR with no changes cannot substitute for a full push');
 	assert.equal(existsSync(join(staging, 'quality-plans/repository.json')), false);
-	assert.match(invoke(commitHead), /^repository=true\nproducts=\[\]/u, 'a PR with no changes cannot substitute for a full push');
-	assert.equal(existsSync(join(staging, 'quality-plans/repository.json')), true);
+	assert.equal(existsSync(join(staging, 'quality-plans/coverage.json')), true);
 });

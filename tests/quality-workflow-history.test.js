@@ -106,15 +106,16 @@ test('quality runs every lint shard and typecheck project without per-shard runn
 
 test('quality starts browser and Node checks after build and keeps static checks in the final gate', async () => {
 	const workflow = await readWorkflow('quality-suites.yml');
-	const { staticJobs } = WORKFLOWS.get('quality-suites.yml');
+	const staticJobs = ['lint', 'typecheck', 'audits'];
 	const gate = `needs: [${staticJobs.join(', ')}]`;
 
 	for (const jobName of staticJobs) {
 		assert.doesNotMatch(extractJob(workflow, jobName), /^\s+needs:/mu,
 			`${jobName} may not wait on another static check, or the gate is serial again`);
 	}
-	assert.ok(extractJob(workflow, 'native-platform-compile').includes(gate),
-		'native compiles retain their complete static prerequisite');
+	assert.ok(extractJob(workflow, 'build').includes(gate));
+	const native = extractJob(workflow, 'native-platform-compile');
+	assert.match(native, /needs: \[build, lint, typecheck, audits, tests, browser, firefox, browser-lightscaper-gpu\]/u);
 	for (const jobName of ['tests', 'browser', 'firefox']) {
 		assert.match(extractJob(workflow, jobName), /^\s+needs: build$/mu,
 			`${jobName} must start once the verified build is ready`);

@@ -32,11 +32,11 @@ execute a plan that requires full suites.
 The module manifest, dependency rules and inherited coverage requirements are
 described in [architecture](docs/architecture/overview.md#shared-module-ownership)
 and [testing](docs/development/testing.md#module-and-affected-checks).
-Quality plans direct pushes to `main` and `next` using verified repository and
-product results. Product-owned renderer changes run independent product checks
-with the relevant integration suites. The Plan Quality summary records the
-comparison SHAs and test counts. Each check scores the union of its Node and
-Chromium profiles. Scheduled, manual and release runs retain the complete gate.
+Quality plans direct pushes to `main` and `next` using verified shared and
+product results. Each product has its own cancellable Quality workflow. The
+Plan Quality summary records the comparison SHAs and test counts. Shared and
+release changes use evidence from the separate workflows to enforce combined
+Node and Chromium coverage.
 
 Inspect or run the Node portion of a module, including its integration consumers:
 

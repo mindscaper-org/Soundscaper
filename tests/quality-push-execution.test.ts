@@ -89,9 +89,9 @@ test('a direct push publishes its matrix and must meet the real product coverage
 	const scoped = planQualityWorkflow(root, base, { lightscaper: light });
 	assert.deepEqual([...scoped.keys()], ['motionscaper']);
 	assert.deepEqual(scoped.get('motionscaper')?.nodeTests, ['tests/motionscaper.test.js']);
-	assert.equal(planQualityWorkflow(root, null, {}).get('repository')?.mode, 'full');
+	assert.equal(planQualityWorkflow(root, null, {}).get('shared')?.qualityPartition, 'shared');
 	assert.deepEqual([...planQualityWorkflow(root, null, {}, light).keys()], ['motionscaper']);
 	assert.deepEqual([...planQualityWorkflow(root, null, { lightscaper: base }, light).keys()], ['lightscaper', 'motionscaper']);
 	write('src/shared.ts', 'export const shared = true;');
-	assert.equal(planQualityWorkflow(root, null, {}, light).get('repository')?.mode, 'full');
+	assert.equal(planQualityWorkflow(root, null, {}, light).get('shared')?.qualityPartition, 'shared');
 });

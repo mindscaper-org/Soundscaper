@@ -22,7 +22,9 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 	const { GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, SCAPE_QUALITY_SCOPE: scope } = process.env;
 	if (!file || !output || !scope) throw new Error('Quality needs a scope, module plan and output file.');
 	const plan = readModuleExecutionPlan(process.cwd(), file);
-	if (scope !== 'repository' && (!plan.productGate || plan.modules.length !== 1 || plan.modules[0] !== scope)) {
+	const admitted = scope === 'shared' ? plan.qualityPartition === 'shared'
+		: (plan.productGate || plan.qualityPartition === 'product') && plan.modules.length === 1 && plan.modules[0] === scope;
+	if (!admitted) {
 		throw new Error(`The module plan does not qualify ${scope}.`);
 	}
 	writeQualityJobOutputs(plan, output, summary);

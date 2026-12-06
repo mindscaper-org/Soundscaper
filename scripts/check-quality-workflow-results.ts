@@ -9,18 +9,17 @@ interface JobResult {
 	readonly outputs?: Readonly<Record<string, string>>;
 }
 
-export function requireQualityWorkflowResults(results: Readonly<Record<string, JobResult>>): void {
+export function requireQualityWorkflowResults(results: Readonly<Record<string, JobResult>>, event: string): void {
 	const plan = results.plan;
 	if (plan?.result !== 'success') throw new Error('Quality planning did not succeed.');
-	const repository = plan.outputs?.repository;
+	const combined = plan.outputs?.combined;
 	const products = JSON.parse(plan.outputs?.products ?? 'null') as string[] | null;
-	if (!['true', 'false'].includes(repository ?? '') || !Array.isArray(products)
-		|| products.some(id => !PRODUCT_IDS.includes(id)) || (repository === 'true' && products.length > 0)) {
+	if (!['true', 'false'].includes(combined ?? '') || !Array.isArray(products)
+		|| new Set(products).size !== products.length || products.some(id => !PRODUCT_IDS.includes(id))) {
 		throw new Error('Quality planning did not return valid scopes.');
 	}
-	const selected = new Set(repository === 'true' ? ['repository'] : ['shared', ...products]);
-	for (const name of ['repository', 'shared', ...PRODUCT_IDS]) {
-		const expected = selected.has(name) ? 'success' : 'skipped';
+	const dispatch = products.length > 0 && (event === 'workflow_dispatch' || event === 'schedule');
+	for (const [name, expected] of [['shared', 'success'], ['dispatch', dispatch ? 'success' : 'skipped']]) {
 		if (results[name]?.result !== expected) {
 			throw new Error(`Quality job ${name} expected ${expected}, received ${results[name]?.result ?? 'missing'}.`);
 		}
@@ -28,5 +27,5 @@ export function requireQualityWorkflowResults(results: Readonly<Record<string, J
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-	requireQualityWorkflowResults(JSON.parse(process.env.SCAPE_QUALITY_RESULTS ?? '{}') as Record<string, JobResult>);
+	requireQualityWorkflowResults(JSON.parse(process.env.SCAPE_QUALITY_RESULTS ?? '{}') as Record<string, JobResult>, process.env.GITHUB_EVENT_NAME ?? '');
 }

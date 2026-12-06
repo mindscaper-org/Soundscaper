@@ -216,7 +216,7 @@ test('pull-request quality compiles every supported Windows and macOS native tar
 	const workflow = await readFile(join(ROOT, '.github/workflows/quality-suites.yml'), 'utf8');
 	const { jobs } = loadYaml(workflow);
 	const compileJob = jobSource(workflow, 'native-platform-compile', 'tests');
-	assertJobDependencies(jobs['native-platform-compile'], ['build', 'lint', 'typecheck', 'audits']);
+	assertJobDependencies(jobs['native-platform-compile'], ['build', 'lint', 'typecheck', 'audits', 'tests', 'browser', 'firefox', 'browser-lightscaper-gpu']);
 	assert.match(compileJob,
 		/- runner: windows-2025\n\s+platform: win\n\s+arch: x64\n\s+node_arch: x64\n\s+cmake_arch: x64\n\s+native_target: win-x64/u);
 	assert.match(compileJob,
@@ -244,10 +244,10 @@ test('pull-request quality compiles every supported Windows and macOS native tar
 		/-DSOUNDSCAPER_NATIVE_TARGET=\$\{\{ matrix\.target\.native_target \}\}/u);
 
 	assertJobDependencies(jobs.coverage, ['build', 'tests', 'native-platform-compile', 'browser', 'firefox', 'browser-lightscaper-gpu', 'lint', 'typecheck', 'audits']);
-	assert.equal(jobs.coverage.if, "always() && inputs.scope != 'static'", 'the aggregate must observe native failures even after dependencies fail');
+	assert.equal(jobs.coverage.if, "${{ !cancelled() && inputs.scope != 'static' }}", 'the aggregate must observe native failures even after dependencies fail');
 	assert.ok(jobs.coverage.steps.some(({ run }) => run === 'node scripts/check-module-ci-results.mjs'),
-		'the always-running aggregate must reject failed native prerequisites');
-	assert.equal(jobs['native-platform-compile'].if, "needs.build.outputs.native == 'true'");
+		'the coverage gate must reject failed native prerequisites');
+	assert.match(jobs['native-platform-compile'].if, /!cancelled\(\).*needs\.build\.outputs\.native == 'true'/u);
 });
 
 test('the macOS SDK alias resolves to the versioned directory it names', async (context) => {

@@ -10,5 +10,5 @@ export function fullQualityMatrices(workflow: string): string {
 		workflow = workflow.replaceAll('${{ fromJSON(needs.build.outputs.' + axis + ') }}', '[' + run[axis].join(', ') + ']');
 		workflow = workflow.replaceAll('${{ needs.build.outputs.' + axis + 'Count }}', String(run[axis].length));
 	}
-	return workflow;
+	return workflow.replaceAll("${{ fromJSON(needs.build.outputs.browserParallel || '1') }}", String(run.browserParallel));
 }

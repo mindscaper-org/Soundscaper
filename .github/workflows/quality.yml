@@ -8,6 +8,9 @@ on:
       - 'tests/browser/handbook/**'
   push:
     branches: [main, next]
+    tags:
+      - 'motionscaper-v*'
+      - '!motionscaper-v*-*'
     paths-ignore:
       - 'handbook/**'
       - 'docs/**'
@@ -18,18 +21,18 @@ on:
   workflow_dispatch:
     inputs:
       deploy_translations:
-        description: Publish the exact translation-sync commit after repository Quality
+        description: Publish the exact translation-sync commit after all planned Quality checks
         type: boolean
         default: false
       translation_sync_sha:
         description: Exact pushed translation-sync commit to publish
         type: string
         default: ''
-  workflow_call:
 
 permissions:
   contents: read
   packages: read
+  actions: read
 
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}
@@ -47,7 +50,8 @@ jobs:
       packages: read
       actions: read
     outputs:
-      repository: ${{ steps.plan.outputs.repository }}
+      combined: ${{ steps.plan.outputs.combined }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
       products: ${{ steps.plan.outputs.products }}
       bootstrap: ${{ steps.plan.outputs.bootstrap }}
       equivalent_pr: ${{ steps.plan.outputs.equivalent_pr }}
@@ -76,7 +80,7 @@ jobs:
           SCAPE_PUSH_BEFORE: ${{ github.event.before }}
         run: node scripts/quality-push-base.ts
 
-      - name: Plan repository or product Quality suites
+      - name: Plan the shared and product Quality checks
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,7 +92,7 @@ jobs:
         run: node scripts/plan-quality-workflow.ts
 
       - name: Upload the revision-bound input plans
-        if: steps.plan.outputs.repository == 'true' || steps.plan.outputs.products != '[]'
+        id: upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: quality-input-plans-${{ github.sha }}
@@ -98,60 +102,47 @@ jobs:
           overwrite: true
           retention-days: 1
 
-  repository:
-    name: Repository
-    needs: plan
-    if: needs.plan.outputs.equivalent_pr == '' && needs.plan.outputs.repository == 'true'
-    uses: ./.github/workflows/quality-suites.yml
-    with:
-      scope: repository
-
   shared:
     name: Shared
     needs: plan
-    if: needs.plan.outputs.equivalent_pr == '' && needs.plan.outputs.repository == 'false'
+    if: needs.plan.outputs.equivalent_pr == ''
     uses: ./.github/workflows/quality-suites.yml
     with:
-      scope: static
+      scope: ${{ needs.plan.outputs.combined == 'true' && 'shared' || 'static' }}
+      plan_artifact: ${{ needs.plan.outputs.artifact }}
+      plan_run: ${{ github.run_id }}
 
-  soundscaper:
-    name: soundscaper
-    needs: [plan, shared]
-    if: contains(fromJSON(needs.plan.outputs.products), 'soundscaper')
-    uses: ./.github/workflows/quality-suites.yml
-    with:
-      scope: soundscaper
-
-  framescaper:
-    name: framescaper
-    needs: [plan, shared]
-    if: contains(fromJSON(needs.plan.outputs.products), 'framescaper')
-    uses: ./.github/workflows/quality-suites.yml
-    with:
-      scope: framescaper
-
-  motionscaper:
-    name: motionscaper
-    needs: [plan, shared]
-    if: contains(fromJSON(needs.plan.outputs.products), 'motionscaper')
-    uses: ./.github/workflows/quality-suites.yml
-    with:
-      scope: motionscaper
-
-  lightscaper:
-    name: lightscaper
-    needs: [plan, shared]
-    if: contains(fromJSON(needs.plan.outputs.products), 'lightscaper')
-    uses: ./.github/workflows/quality-suites.yml
-    with:
-      scope: lightscaper
-
-  coverage:
-    name: ${{ needs.plan.outputs.equivalent_pr != '' && 'Coverage tracked in pull request' || needs.plan.outputs.bootstrap == 'true' && 'Product coverage (bootstrap)' || 'Coverage' }}
-    if: always() && needs.plan.outputs.equivalent_pr == ''
-    needs: [plan, repository, shared, soundscaper, framescaper, motionscaper, lightscaper]
+  dispatch:
+    name: Start the selected product workflows
+    needs: plan
+    if: >-
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      needs.plan.outputs.products != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SCAPE_QUALITY_PRODUCTS: ${{ needs.plan.outputs.products }}
+        run: |
+          set -euo pipefail
+          products=$(jq -r '.[]' <<< "$SCAPE_QUALITY_PRODUCTS")
+          for product in $products; do
+            gh workflow run "quality-${product}.yml" --ref "$GITHUB_REF_NAME" \
+              -f plan_run="$GITHUB_RUN_ID" -f source_revision="$GITHUB_SHA"
+          done
+
+  coverage:
+    name: ${{ needs.plan.outputs.bootstrap == 'true' && 'Product coverage (bootstrap)' || 'Coverage' }}
+    if: "!cancelled() && needs.plan.outputs.equivalent_pr == ''"
+    needs: [plan, shared, dispatch]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      passed: ${{ steps.products.outputs.passed }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -160,39 +151,132 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Require each planned Quality result
+      - name: Require the shared Quality result and the expected dispatch status
         env:
           SCAPE_QUALITY_RESULTS: ${{ toJSON(needs) }}
         run: node scripts/check-quality-workflow-results.ts
+      - name: Collect separately qualified product runs
+        id: products
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCAPE_QUALITY_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          SCAPE_QUALITY_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.id || github.repository_id }}
+          SCAPE_QUALITY_PLAN_ARTIFACT: ${{ needs.plan.outputs.artifact }}
+          SCAPE_QUALITY_PRODUCTS: ${{ needs.plan.outputs.products }}
+        run: node scripts/quality-workflow-handoff.ts wait-products
+
+      - if: needs.plan.outputs.combined == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.plan.outputs.artifact }}
+          path: .wrangler/quality-plans
+      - if: needs.plan.outputs.combined == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: coverage-shard-shared-*
+          path: coverage/distributed/shared
+          merge-multiple: true
+      - if: needs.plan.outputs.combined == 'true' && steps.products.outputs.soundscaper != ''
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: coverage-shard-soundscaper-*
+          path: coverage/distributed/soundscaper
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.products.outputs.soundscaper }}
+      - if: needs.plan.outputs.combined == 'true' && steps.products.outputs.framescaper != ''
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: coverage-shard-framescaper-*
+          path: coverage/distributed/framescaper
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.products.outputs.framescaper }}
+      - if: needs.plan.outputs.combined == 'true' && steps.products.outputs.motionscaper != ''
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: coverage-shard-motionscaper-*
+          path: coverage/distributed/motionscaper
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.products.outputs.motionscaper }}
+      - if: needs.plan.outputs.combined == 'true' && steps.products.outputs.lightscaper != ''
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: coverage-shard-lightscaper-*
+          path: coverage/distributed/lightscaper
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.products.outputs.lightscaper }}
+
+      - if: needs.plan.outputs.combined == 'true'
+        run: npm install --global npm@12.0.1
+      - if: needs.plan.outputs.combined == 'true'
+        uses: ./.github/actions/verified-node-dependencies
+        with:
+          scope: ubuntu-24.04
+      - name: Verify the combined coverage from the completed scopes
+        if: needs.plan.outputs.combined == 'true'
+        run: node scripts/quality-combined-coverage.ts
+      - name: Preserve the failed combined coverage report
+        if: failure() && needs.plan.outputs.combined == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-failure-report
+          path: |
+            coverage/coverage-summary.json
+            coverage/coverage-final.json
+            coverage/lcov.info
+          retention-days: 7
+
+  product-evidence:
+    name: ${{ matrix.product }} / Coverage
+    needs: [plan, coverage]
+    if: >-
+      !cancelled() && needs.plan.outputs.combined == 'false' &&
+      needs.coverage.outputs.passed != '' && needs.coverage.outputs.passed != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        product: ${{ fromJSON(needs.coverage.outputs.passed) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          SCAPE_QUALITY_PRODUCT: ${{ matrix.product }}
+        run: printf '%s passed its separate Quality run.\n' "$SCAPE_QUALITY_PRODUCT"
 
   deploy-framescaper:
     name: Deploy framescaper
-    needs: [plan, framescaper]
+    needs: [plan, shared]
     if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.framescaper.result == 'success' &&
+      needs.plan.outputs.combined == 'false' &&
+      contains(fromJSON(needs.plan.outputs.products), 'framescaper') &&
       github.ref == 'refs/heads/main' && github.event_name == 'push'
     uses: ./.github/workflows/quality-deploy.yml
     with:
       product: framescaper
+      plan_artifact: ${{ needs.plan.outputs.artifact }}
     secrets: inherit
 
   deploy-soundscaper:
     name: Deploy soundscaper
-    needs: [plan, soundscaper]
+    needs: [plan, shared]
     if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.soundscaper.result == 'success' &&
+      needs.plan.outputs.combined == 'false' &&
+      contains(fromJSON(needs.plan.outputs.products), 'soundscaper') &&
       github.ref == 'refs/heads/main' && github.event_name == 'push'
     uses: ./.github/workflows/quality-deploy.yml
     with:
       product: soundscaper
+      plan_artifact: ${{ needs.plan.outputs.artifact }}
     secrets: inherit
 
   deploy-repository:
     name: Deploy both Pages sites
-    needs: [plan, repository]
+    needs: [plan, coverage]
     if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.repository.result == 'success' &&
-      github.ref == 'refs/heads/main' &&
+      needs.plan.outputs.combined == 'true' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && inputs.deploy_translations == true &&
       inputs.translation_sync_sha == github.sha))

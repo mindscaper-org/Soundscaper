@@ -8,16 +8,18 @@ import { requireQualityWorkflowResults } from '../scripts/check-quality-workflow
 import { PRODUCT_IDS } from '../src/common/product-identities.js';
 
 interface Step { id?: string; name: string; if?: string; run?: string; uses?: string; with?: Record<string, string>; env?: Record<string, string> }
-interface Job { needs?: string[] | string; if?: string; uses?: string; with?: Record<string, string>; outputs?: Record<string, string>; steps: Step[] }
+interface Job { needs?: string[] | string; if?: string; uses?: string; with?: Record<string, string>; outputs?: Record<string, string>; steps: Step[]; env?: Record<string, string> }
 const require = createRequire(import.meta.url);
 const { load } = require('js-yaml') as { load: (input: string) => {
-	on: { push: { branches: string[] }; schedule: { cron: string }[] }; jobs: Record<string, Job>;
+	on: { push: { branches: string[]; tags?: string[] }; pull_request?: object; schedule: { cron: string }[] };
+	concurrency?: { group: string; 'cancel-in-progress': string };
+	jobs: Record<string, Job>;
 } };
 const workflow = (name: string) => load(readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), 'utf8'));
 const { on, jobs } = workflow('quality.yml');
 const suites = workflow('quality-suites.yml').jobs;
 
-test('direct pushes use verified branch history and force pushes take the full fallback', () => {
+test('direct pushes use verified branch history and force pushes select the distributed inventory', () => {
 	assert.deepEqual(on.push.branches, ['main', 'next']);
 	assert.ok(on.schedule.length);
 	assert.ok(on.schedule.every(entry => !workflow('desktop-preview.yml').on.schedule.some(other => other.cron === entry.cron)),
@@ -31,14 +33,32 @@ test('direct pushes use verified branch history and force pushes take the full f
 	assert.equal(plan.env!.SCAPE_QUALITY_BASES, '${{ steps.baseline.outputs.bases }}');
 });
 
-test('each product waits for shared checks and consumes only its own revision-bound plan and artifacts', () => {
+test('each top-level product workflow can be cancelled separately and admits only its own plan', () => {
+	assert.equal(jobs.repository, undefined);
+	const groups = new Set<string>();
 	for (const product of PRODUCT_IDS) {
-		const gate = jobs[product]!;
-		assert.deepEqual(gate.needs, ['plan', 'shared']);
-		assert.equal(gate.uses, './.github/workflows/quality-suites.yml');
-		assert.equal(gate.with!.scope, product);
-		assert.equal(gate.if, `contains(fromJSON(needs.plan.outputs.products), '${product}')`);
+		const entry = workflow(`quality-${product}.yml`);
+		assert.deepEqual(entry.on.push, on.push);
+		assert.deepEqual(entry.on.pull_request, on.pull_request);
+		const gate = entry.jobs.qualify!;
+		assert.equal(jobs[product], undefined);
+		assert.equal(gate.uses, './.github/workflows/quality-product.yml');
+		assert.equal(gate.with!.product, product);
+		assert.equal(gate.needs, undefined);
+		assert.match(entry.concurrency!.group, new RegExp(product, 'u'));
+		groups.add(entry.concurrency!.group);
 	}
+	assert.equal(groups.size, PRODUCT_IDS.length);
+	const product = workflow('quality-product.yml').jobs;
+	assert.deepEqual(product.suite!.needs, 'plan');
+	assert.equal(product.suite!.if, "needs.plan.outputs.selected == 'true'");
+	assert.equal(product.suite!.with!.scope, '${{ inputs.product }}');
+	assert.equal(product.suite!.with!.plan_run, '${{ needs.plan.outputs.run }}');
+	assert.match(product.plan!.steps.find(step => step.id === 'find')!.run!, /find-plan/u);
+	assert.equal(product.plan!.steps.find(step => step.name === 'Acknowledge the exact plan artifact')!.with!.name,
+		'quality-scope-${{ steps.find.outputs.artifact }}-${{ inputs.product }}');
+	assert.equal(jobs.shared!.uses, './.github/workflows/quality-suites.yml');
+
 	const producer = suites.build!;
 	const planning = producer.steps.findIndex(step => step.id === 'execution');
 	assert.ok(planning >= 0 && planning < producer.steps.findIndex(step => step.name === 'Build the site'));
@@ -58,25 +78,33 @@ test('each product waits for shared checks and consumes only its own revision-bo
 		'coverage-shard-${{ inputs.scope }}-*');
 });
 
-test('the repository summary fails closed when any selected suite fails or goes missing', () => {
-	assert.equal(jobs.coverage!.if, "always() && needs.plan.outputs.equivalent_pr == ''");
-	assert.deepEqual(jobs.coverage!.needs, ['plan', 'repository', 'shared', 'soundscaper', 'framescaper', 'motionscaper', 'lightscaper']);
+test('the coverage summary requires the shared results and checks separately completed product runs', () => {
+	assert.equal(jobs.coverage!.if, "!cancelled() && needs.plan.outputs.equivalent_pr == ''");
+	assert.deepEqual(jobs.coverage!.needs, ['plan', 'shared', 'dispatch']);
 	const success = { result: 'success' };
 	const skipped = { result: 'skipped' };
-	const result = { plan: { ...success, outputs: { repository: 'false', products: '["soundscaper","lightscaper"]' } },
-		repository: skipped, shared: success, soundscaper: success, framescaper: skipped, motionscaper: skipped, lightscaper: success };
-	requireQualityWorkflowResults(result);
-	assert.throws(() => requireQualityWorkflowResults({ ...result, lightscaper: { result: 'failure' } }), /lightscaper/u);
-	assert.throws(() => requireQualityWorkflowResults({ ...result, soundscaper: skipped }), /soundscaper/u);
-	assert.throws(() => requireQualityWorkflowResults({ ...result, plan: skipped }), /planning/u);
+	const result = { plan: { ...success, outputs: { combined: 'false', products: '["soundscaper","lightscaper"]' } },
+		shared: success, dispatch: skipped };
+	requireQualityWorkflowResults(result, 'push');
+	requireQualityWorkflowResults({ ...result, dispatch: success }, 'workflow_dispatch');
+	assert.throws(() => requireQualityWorkflowResults({ ...result, shared: { result: 'failure' } }, 'push'), /shared/u);
+	assert.throws(() => requireQualityWorkflowResults(result, 'schedule'), /dispatch/u);
+	assert.throws(() => requireQualityWorkflowResults({ ...result, plan: skipped }, 'push'), /planning/u);
+
+	assert.match(jobs.coverage!.steps.find(step => step.id === 'products')!.run!, /wait-products/u);
+	for (const scope of ['shared', ...PRODUCT_IDS]) {
+		const download = jobs.coverage!.steps.find(step => step.with?.pattern === `coverage-shard-${scope}-*`)!;
+		assert.equal(download.with!.path, `coverage/distributed/${scope}`);
+		if (scope !== 'shared') assert.equal(download.with!['run-id'], '${{ steps.products.outputs.' + scope + ' }}');
+	}
+	assert.ok(jobs.coverage!.steps.some(step => step.run === 'node scripts/quality-combined-coverage.ts'));
 });
 
-test('the duplicate next push records the qualifying PR and starts no shared or repository gate', () => {
+test('the duplicate next push records the qualifying PR and skips shared tests', () => {
 	const plan = jobs.plan!.steps.find(step => step.id === 'plan')!;
 	assert.equal(plan.env!.SCAPE_CAN_DEFER_TO_PR,
 		"${{ github.event_name == 'push' && github.ref == 'refs/heads/next' && !github.event.forced }}");
 	assert.equal(jobs.plan!.outputs!.equivalent_pr, '${{ steps.plan.outputs.equivalent_pr }}');
-	assert.match(jobs.repository!.if!, /needs\.plan\.outputs\.equivalent_pr == ''/u);
 	assert.match(jobs.shared!.if!, /needs\.plan\.outputs\.equivalent_pr == ''/u);
 	assert.match(jobs.coverage!.if!, /needs\.plan\.outputs\.equivalent_pr == ''/u);
 });

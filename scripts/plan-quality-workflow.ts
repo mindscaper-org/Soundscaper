@@ -1,19 +1,23 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PRODUCT_IDS } from '../src/common/product-identities.js';
 import { prepareRepositoryModulePlans, type RepositoryModulePlan } from './lib/check-module-repository.ts';
 import { qualityExecution } from './lib/quality-execution.ts';
+import { distributeQualityPlan } from './lib/quality-distributed-plan.ts';
 import { findEquivalentNextPullRequest } from './quality-equivalent-pull-request.ts';
 
-const MAX_ACTIVE_RUNNERS = 19;
+// Three repository-wide static jobs can run alongside focused product checks.
+const MAX_ACTIVE_RUNNERS = 16;
 const axes = ['node', 'browser', 'firefox'] as const;
 
 export function boundProductQualityRunners(plans: ReadonlyMap<string, RepositoryModulePlan>): Map<string, RepositoryModulePlan> {
-	const limited = new Map(plans);
-	const count = (run: ReturnType<typeof qualityExecution>): number => run.node.length + 2 * run.browser.length + run.firefox.length + Number(run.gpu);
+	const limited = plans.size < 4 ? new Map(plans) : new Map([...plans].map(([id, plan]) => [id, { ...plan,
+		qualityShardLimits: { node: 5, browser: 3, firefox: 4, ...plan.qualityShardLimits, browserParallel: 1 } }]));
+	const count = (run: ReturnType<typeof qualityExecution>): number => run.node.length + (run.browser.length ? run.browserParallel : 0) + run.firefox.length + Number(run.gpu);
 	const active = (): number => [...limited.values()].reduce((total, plan) => total + count(qualityExecution(plan)), 0);
 	while (active() > MAX_ACTIVE_RUNNERS) {
 		const ranked = [...limited].map(([id, plan]) => ({ id, plan, run: qualityExecution(plan) }))
@@ -23,7 +27,8 @@ export function boundProductQualityRunners(plans: ReadonlyMap<string, Repository
 			.find(key => candidate.run[key].length > 1);
 		if (!candidate || !axis) throw new Error('The product checks exceed the Quality runner limit.');
 		const { id, plan, run } = candidate;
-		const limits = { node: Math.max(1, run.node.length), browser: Math.max(1, run.browser.length), firefox: Math.max(1, run.firefox.length) };
+		const limits = { node: Math.max(1, run.node.length), browser: Math.max(1, run.browser.length), firefox: Math.max(1, run.firefox.length),
+			browserParallel: plan.qualityShardLimits?.browserParallel };
 		limits[axis]--;
 		limited.set(id, { ...plan, qualityShardLimits: limits });
 	}
@@ -32,13 +37,23 @@ export function boundProductQualityRunners(plans: ReadonlyMap<string, Repository
 
 export function planQualityWorkflow(root: string, repositoryBase: string | null, productBases: Readonly<Record<string, string | null>>,
 	bootstrapBase?: string): ReadonlyMap<string, RepositoryModulePlan> {
-	return planPreparedQuality(prepareRepositoryModulePlans(root), repositoryBase, productBases, bootstrapBase);
+	const collect = prepareRepositoryModulePlans(root);
+	return distributedPlans(collect, planPreparedQuality(collect, repositoryBase, productBases, bootstrapBase));
+}
+
+function distributedPlans(collect: ReturnType<typeof prepareRepositoryModulePlans>, plans: ReadonlyMap<string, RepositoryModulePlan>) {
+	const combined = plans.get('coverage');
+	if (!combined) return plans;
+	let distributed: ReadonlyMap<string, RepositoryModulePlan> | undefined;
+	collect({ full: true, receiveInventory: (policy, suites) => { distributed = distributeQualityPlan(combined, policy, suites); } });
+	if (!distributed) throw new Error('Quality could not assign the shared test inventory.');
+	return distributed;
 }
 
 function planPreparedQuality(collect: ReturnType<typeof prepareRepositoryModulePlans>, repositoryBase: string | null,
 	productBases: Readonly<Record<string, string | null>>, bootstrapBase?: string):
 	ReadonlyMap<string, RepositoryModulePlan> {
-	const full = () => new Map([['repository', collect({ full: true, productChecks: true })]]);
+	const full = () => new Map([['coverage', collect({ full: true, productChecks: true })]]);
 	const comparisonBase = repositoryBase ?? bootstrapBase;
 	if (!comparisonBase) return full();
 	const comparisons = new Map<string, { repository: RepositoryModulePlan; products: ReadonlyMap<string, RepositoryModulePlan> }>();
@@ -52,7 +67,12 @@ function planPreparedQuality(collect: ReturnType<typeof prepareRepositoryModuleP
 		return result;
 	};
 	const baseline = compare(comparisonBase);
-	if (!baseline.products.size) return repositoryBase ? new Map([['repository', baseline.repository]]) : full();
+	if (!baseline.products.size) {
+		if (!repositoryBase) return full();
+		const plan = baseline.repository;
+		return plan.mode === 'focused' && !plan.modules.length && !plan.nodeTests.length && !plan.browserTests.length
+			? new Map() : new Map([['coverage', plan]]);
+	}
 	const selected = new Map<string, RepositoryModulePlan>();
 	for (const id of PRODUCT_IDS) {
 		const candidate = compare(productBases[id] ?? comparisonBase);
@@ -74,28 +94,31 @@ export function writeQualityWorkflowPlan(root: string): void {
 	const bases = JSON.parse(process.env.SCAPE_QUALITY_BASES || '{}') as Record<string, string | null>;
 	const repositoryBase = process.env.SCAPE_PULL_REQUEST_BASE || bases.repository || null;
 	const collect = prepareRepositoryModulePlans(root);
-	const plans = planPreparedQuality(collect, repositoryBase, bases, process.env.SCAPE_QUALITY_BOOTSTRAP_BASE || undefined);
-	const repositoryPlan = plans.get('repository');
+	const selected = planPreparedQuality(collect, repositoryBase, bases, process.env.SCAPE_QUALITY_BOOTSTRAP_BASE || undefined);
+	const combined = selected.get('coverage');
 	const { SCAPE_CAN_DEFER_TO_PR, GITHUB_REPOSITORY, GITHUB_REPOSITORY_ID, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env;
-	if (SCAPE_CAN_DEFER_TO_PR === 'true' && GITHUB_REPOSITORY && repositoryPlan?.mode === 'full') {
-		const run = findEquivalentNextPullRequest(root, GITHUB_REPOSITORY, Number(GITHUB_REPOSITORY_ID), repositoryPlan.revision,
-			base => collect({ base, productChecks: true }).mode === 'full');
-		if (run !== undefined) {
-			if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `equivalent_pr=${run}\nrepository=false\nproducts=[]\nbootstrap=false\n`);
-			const url = `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${GITHUB_REPOSITORY}/actions/runs/${run}`;
-			const summary = `Repository Quality for this tree is covered by the [pull request run](${url}).\n`;
-			if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, summary);
-			process.stdout.write(summary);
-			return;
-		}
-	}
+	const equivalentPr = SCAPE_CAN_DEFER_TO_PR === 'true' && GITHUB_REPOSITORY && combined?.mode === 'full'
+		? findEquivalentNextPullRequest(root, GITHUB_REPOSITORY, Number(GITHUB_REPOSITORY_ID), combined.revision,
+			base => collect({ base, productChecks: true }).mode === 'full') : undefined;
+	const plans = equivalentPr ? new Map<string, RepositoryModulePlan>() : distributedPlans(collect, selected);
 	const directory = resolve(root, '.wrangler/quality-plans');
 	mkdirSync(directory, { recursive: true });
 	for (const [scope, plan] of plans) writeFileSync(resolve(directory, `${scope}.json`), JSON.stringify(plan) + '\n');
-	const products = [...plans.keys()].filter(id => id !== 'repository');
-	const bootstrap = repositoryBase === null && !plans.has('repository');
+	const products = [...plans.keys()].filter(id => id !== 'shared');
+	const bootstrap = !equivalentPr && repositoryBase === null && !combined;
+	const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+	const selection = { schemaVersion: 1, revision, products, combined: !equivalentPr && Boolean(combined), equivalentPr: equivalentPr ?? null };
+	writeFileSync(resolve(directory, 'selection.json'), JSON.stringify(selection) + '\n');
+	if (selection.combined) writeFileSync(resolve(directory, 'coverage.json'), JSON.stringify(combined) + '\n');
 	if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT,
-		`repository=${String(plans.has('repository'))}\nproducts=${JSON.stringify(products)}\nbootstrap=${String(bootstrap)}\n`);
+		`combined=${String(selection.combined)}\nproducts=${JSON.stringify(products)}\nbootstrap=${String(bootstrap)}\nequivalent_pr=${equivalentPr ?? ''}\n`);
+	if (equivalentPr) {
+		const url = `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${GITHUB_REPOSITORY}/actions/runs/${equivalentPr}`;
+		const summary = `Quality for this tree is covered by the [pull request run](${url}).\n`;
+		if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, summary);
+		process.stdout.write(summary);
+		return;
+	}
 	if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY,
 		[...plans].map(([scope, plan]) => `- **${scope}** at \`${plan.revision}\` against \`${plan.comparisonRevision ?? 'full run'}\`: `
 			+ `${plan.nodeTests.length} Node files, ${plan.browserTests.length} browser specs.\n`

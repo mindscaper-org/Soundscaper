@@ -29,12 +29,20 @@ jobs:
           --expected-channel=stable --source-revision="${{ github.sha }}"
           --github-output="$GITHUB_OUTPUT"
 
-  # Wait for the whole reusable workflow, including Firefox (not only Coverage).
-  # Its main-branch-only deployment condition is false for this own stable tag.
   quality:
+    name: Require Quality for the exact stable tag
     needs: admit
-    permissions: { contents: read, packages: read, actions: read }
-    uses: ./.github/workflows/quality.yml
+    permissions: { contents: read, actions: read }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with: { node-version-file: .nvmrc, package-manager-cache: false }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/quality-workflow-handoff.ts wait-release
 
   package:
     needs: admit

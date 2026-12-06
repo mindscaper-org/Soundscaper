@@ -161,55 +161,47 @@ and product switching.
 
 ### Direct pushes and pull requests
 
-On a push to `main` or `next`, Quality looks for a successful repository result
-and newer successful product results in the same workflow, repository and branch.
-Each comparison SHA must be an ancestor of the branch tip immediately before
-the push. The diff includes earlier unverified pushes. On `main`, automatic
-Pages publishers also need a successful deployment before advancing their push
-baselines. PRs use their base revision. Force pushes, manual dispatches and
-tagged release checks use the complete repository gate. Scheduled Quality uses
-the same gate on the default branch at 22:47 UTC.
+On a push to `main` or `next`, Quality looks for successful shared and product
+results from the same repository and branch. Each comparison SHA must be an
+ancestor of the branch tip immediately before the push. The diff includes
+earlier unverified pushes. On `main`, automatic Pages publishers also need a
+successful deployment before advancing their push baselines. PRs use their
+base revision. Force pushes, manual dispatches and tagged release checks plan
+the complete set of checks across the separate workflows. Scheduled Quality
+does the same on the default branch at 22:47 UTC.
+Manual dispatch can start the product workflows once their files exist on the
+default branch.
 
-A non-forced push to `next` can defer a duplicate full gate to an active or
-successful `next`-to-`main` Quality pull request run. The PR must have the same
-head, an ancestor base and a full gate of its own. The push plan links to the
-PR run and leaves branch verification to actual test results. Product-scoped
-pushes, candidate merge trees that differ, and unavailable run history use
-their ordinary plans.
+A non-forced push to `next` can defer duplicate testing to an active or
+successful `next`-to-`main` Quality pull request for the same merge tree.
+Before `next` has a verified shared result, a push with a known previous tip
+can qualify an owned change independently. The **Product coverage
+(bootstrap)** result certifies those products from fresh builds and tests.
+A successful combined run establishes the shared baseline.
 
-Before `next` has a verified repository result, an ordinary push with a known
-previous tip can qualify products independently when the current changes fit
-the product ownership rules. The **Product coverage (bootstrap)** result
-certifies those products from fresh builds and tests. A successful repository
-run establishes the shared baseline. Shared or unclassified changes during
-bootstrap select the full gate.
+**Quality / Soundscaper**, **Quality / Framescaper**, **Quality / Motionscaper**
+and **Quality / Lightscaper** are separate workflow runs in GitHub Actions.
+Open a product run to cancel or rerun that product. Each run uses the
+revision-bound selection produced by **Plan Quality** and runs the tests for
+its selected scope. The planner follows source ownership and consumers in both
+revisions and includes relevant integration tests. A product can still need
+another product's build as a fixture. For changes that require combined
+coverage, each ordinary test has one execution owner. Shared owns tests with
+multiple or unknown owners and the dedicated integration and native checks.
+Shared lint, typechecking, architecture and audits run once.
 
-For product-owned renderer JavaScript, TypeScript and product-owned tests, the planner selects
-the affected products' complete owner suites and Node tests with unknown
-ownership. It follows consumers in both
-revisions, includes integration tests and prepares the origins those tests
-use. A product-specific origin declaration overrides shared-module rules marked
-`fallbackOrigins`. Unknown browser workflows run with all origins. Shared inputs outside the
-product boundary use the ordinary module planner and its complete-gate
-fallback. Changes to native code, shared build tooling, lockfiles or workflow
-policy run the full gate.
+The **Coverage** job waits for all selected workflows and checks the combined
+Node and Chromium evidence when required. For a retry, rerun the affected
+product first, then rerun the failed jobs in **Quality** while the plan and
+coverage artifacts are available. Rerunning the planning job issues a new
+plan, so rerun the selected product workflows for that plan too.
 
-The planner publishes a revision-bound plan for the repository or each
-affected product. Shared lint, typechecking, architecture and audits run once.
-Each product runs its selected Node and browser shards, authenticates the sites
-required by those tests and checks coverage over its entire owned source
-inventory. Browser targets can declare which Quality results they gate when
-they need extra fixture origins. If one participant changes, its suite runs the
-cross-product workflow against the peer build. Editing the dedicated handoff
-spec itself qualifies both products. Concurrent product jobs share the existing
-19-runner limit.
-
-The workflow's Coverage summary requires success from each planned result.
-Production Pages deploys on `main` can proceed from their individual product
-checks. A repository qualification can publish both Pages sites after the
-shared gate passes, with Framescaper's receiver verified before the retired
-Soundscaper routes are updated. Translation dispatches require the exact pushed
-SHA. Motionscaper's production web deployment uses its tagged release workflow.
+On `main`, a focused Pages deploy requires Shared and its own product result.
+Changes that need coordinated qualification can publish both Pages sites
+after combined coverage passes, with Framescaper's receiver verified before
+the retired Soundscaper routes are updated. Translation dispatches require
+the exact pushed SHA. Motionscaper's tagged production release waits for
+Quality on the exact tag.
 
 Inspect affected tests for a comparison revision from the Plan Quality summary:
 

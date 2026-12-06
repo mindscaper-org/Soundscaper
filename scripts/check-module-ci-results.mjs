@@ -29,5 +29,5 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
 	const { qualityExecution } = await import('./lib/quality-execution.ts');
 	const run = qualityExecution(readModuleExecutionPlan(process.cwd(), process.env.SCAPE_MODULE_PLAN));
 	assertModuleCIResults(JSON.parse(process.env.SCAPE_QUALITY_RESULTS ?? 'null'), run,
-		process.env.SCAPE_QUALITY_SCOPE === undefined || process.env.SCAPE_QUALITY_SCOPE === 'repository');
+		process.env.SCAPE_QUALITY_SCOPE === undefined || process.env.SCAPE_QUALITY_SCOPE === 'shared');
 }
