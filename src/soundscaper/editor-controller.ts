@@ -2,7 +2,7 @@
 
 import type { ControllerOptions } from '../common/editor/controller/composition/controller-options.ts';
 import { EditorDisposedError } from '../common/editor/controller/shared/lifecycle.ts';
-import { createAudioEditorController } from '../common/editor/app.js';
+import { createSoundscaperEditorCore } from './editor-core.ts';
 import { importSoundscaperAudacityProject } from './editor-audacity-project-import.ts';
 import type { DawprojectImportRoutingContext } from '../common/editor/dawproject-import-structure.ts';
 import {
@@ -57,7 +57,7 @@ export interface SoundscaperAudioEditorControllerPresentation {
 	readonly confirmMonoConversion?: ControllerOptions['confirmMonoConversion'];
 }
 
-type CommonAudioEditorController = ReturnType<typeof createAudioEditorController>;
+type CommonAudioEditorController = ReturnType<typeof createSoundscaperEditorCore>;
 
 export type SoundscaperAudioEditorController = CommonAudioEditorController & Readonly<{
 	readonly actions: CommonAudioEditorController['actions'] & Readonly<{
@@ -89,9 +89,7 @@ export function createSoundscaperAudioEditorController(
 		}
 		return quiesceNativePluginState(productController, purpose);
 	};
-	const delegate = createAudioEditorController(null, {
-		headless: true,
-		productId: 'soundscaper',
+	const delegate = createSoundscaperEditorCore({
 		store: environment.controllerStore,
 		sessionController: environment.runtime.createSessionController(),
 		acquireProjectLock: environment.runtime.acquireProjectLock,

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import { createAudioEditorController } from '../common/editor/app.js';
+import { createSoundscaperEditorCore } from './editor-core.ts';
 import type { ControllerOptions } from '../common/editor/controller/composition/controller-options.ts';
 import type { MacroFileBatchSession } from '../common/editor/controller/effects/macro-file-batch-service.ts';
 import { createSoundscaperProjectRuntimeSelection } from './editor-project-runtime-selection.ts';
@@ -7,7 +7,7 @@ import { createSoundscaperEphemeralProjectStore } from './editor-project-store.t
 import type { MacroBatchInput, MacroBatchTarget } from './desktop-macro-file-batch.ts';
 
 interface Options extends Pick<ControllerOptions, 'locale' | 'copy' | 'confirmFileSizeWarning' | 'confirmMonoConversion'> {
-	readonly createController?: (options: ControllerOptions) => ReturnType<typeof createAudioEditorController>;
+	readonly createController?: typeof createSoundscaperEditorCore;
 	readonly fileService: NonNullable<ControllerOptions['fileService']>;
 	readonly savedMacros: readonly Readonly<{ id: string; name: string; effects: readonly Readonly<Record<string, unknown>>[] }>[];
 	readonly signal: AbortSignal;
@@ -17,7 +17,7 @@ interface Options extends Pick<ControllerOptions, 'locale' | 'copy' | 'confirmFi
 export async function createSoundscaperMacroFileSession(input: MacroBatchInput, options: Options): Promise<MacroFileBatchSession<MacroBatchTarget>> {
 	const runtime = createSoundscaperProjectRuntimeSelection();
 	const store = createSoundscaperEphemeralProjectStore();
-	const createController = options.createController ?? (settings => createAudioEditorController(null, { ...settings, productId: 'soundscaper', headless: true }));
+	const createController = options.createController ?? createSoundscaperEditorCore;
 	const controller = createController({ ...options,
 		store, projectRuntime: runtime, sessionController: runtime.createSessionController(),
 		sourceBufferCacheMaxBytes: 64 * 1024 * 1024, mixRenderMemoryLimitBytes: 128 * 1024 * 1024,
