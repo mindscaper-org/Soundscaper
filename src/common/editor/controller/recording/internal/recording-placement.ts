@@ -21,9 +21,11 @@ export function projectDurationToCaptureFrames(
 	transportRate: number,
 	policy: RecordingFrameRounding = 'point',
 ): number {
-	if (transportRate === 1) return scaleSampleFrame(frames, projectRate, captureRate, policy);
+	if (transportRate === 1) {
+		return scaleSampleFrame(frames, projectRate, captureRate, policy === 'enclosingEnd' ? 'enclosingEnd' : 'point');
+	}
 	const ratio = recordingClockRatio(projectRate, captureRate, transportRate);
-	return roundRational(BigInt(frames) * ratio.capture, ratio.project, policy);
+	return roundRational(BigInt(frames) * ratio.capture, ratio.project, policy === 'enclosingEnd' ? 'enclosingEnd' : 'point');
 }
 
 function recordingClockRatio(projectRate: number, captureRate: number, transportRate: number) {

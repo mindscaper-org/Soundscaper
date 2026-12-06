@@ -150,9 +150,8 @@ export const FOUNDATION_TIME_CONVERSION_COMMAND_SITES: readonly FoundationTimeCo
 	{
 		id: 'legacy-recording-count-in',
 		file: 'src/common/editor/controller/recording/internal/legacy-recording-capture-service.ts',
-		behavior: 'Legacy capture encloses finite selected stops after a sample-rate change and recorder retry deadlines after projecting the audio-context clock onto sample frames.',
+		behavior: 'Legacy capture encloses recorder retry deadlines after projecting the audio-context clock onto sample frames.',
 		conversions: [
-			{ helper: 'scaleSampleFrame', policies: ['enclosingEnd'] },
 			{ helper: 'secondsToSampleFrame', policies: ['enclosingEnd'] },
 		],
 	},
@@ -163,10 +162,13 @@ export const FOUNDATION_TIME_CONVERSION_COMMAND_SITES: readonly FoundationTimeCo
 		conversions: [{ helper: 'secondsToSampleFrame', policies: ['point'] }],
 	},
 	{
-		id: 'ordinary-recording-recovery-placement',
-		file: 'src/common/editor/controller/recording/internal/ordinary-recording-recovery-project.ts',
-		behavior: 'Interrupted recording checkpoints retain their capture alignment and point-conform absolute source boundaries to the current project sample rate; selected punch endpoints map back to source samples with the same nearest-point policy.',
-		conversions: [{ helper: 'scaleSampleFrame', policies: ['point'] }],
+		id: 'recording-placement',
+		file: 'src/common/editor/controller/recording/internal/recording-placement.ts',
+		behavior: 'Recording placement point-rounds absolute capture boundaries onto the project sample grid and maps selected stop deadlines back to capture frames with an enclosing end, applying the transport rate to the exact ratio.',
+		conversions: [
+			{ helper: 'roundRational', policies: ['point', 'enclosingEnd'] },
+			{ helper: 'scaleSampleFrame', policies: ['point', 'enclosingEnd'] },
+		],
 	},
 	{
 		id: 'recording-start-timing',
@@ -191,9 +193,8 @@ export const FOUNDATION_TIME_CONVERSION_COMMAND_SITES: readonly FoundationTimeCo
 	{
 		id: 'routed-recording-count-in',
 		file: 'src/common/editor/controller/recording/internal/routed-recording-capture-service.ts',
-		behavior: 'Routed capture encloses each selected source stop after a sample-rate change and shared recorder retry deadlines after projecting the audio-context clock onto sample frames.',
+		behavior: 'Routed capture encloses shared recorder retry deadlines after projecting the audio-context clock onto sample frames.',
 		conversions: [
-			{ helper: 'scaleSampleFrame', policies: ['enclosingEnd'] },
 			{ helper: 'secondsToSampleFrame', policies: ['enclosingEnd'] },
 		],
 	},
