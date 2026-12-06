@@ -1,4 +1,4 @@
-import { extname } from 'node:path';
+import { basename, extname } from 'node:path';
 
 import {
 	ACCEPTED_PROJECT_FILE_EXTENSIONS,
@@ -19,30 +19,34 @@ const WBPLUS_IMPORT_PURPOSES = new Set(['project', 'media', 'audio', 'audio-vide
 // Packaged main sources do not load renderer TypeScript. The import admission
 // test checks this mirror against src/common/editor/import-file-extensions.ts.
 const LEGACY_AUDIO_IMPORT_FILE_TYPES = Object.freeze({
-	'.aa3': 'audio/x-oma', '.ac3': 'audio/ac3', '.aea': 'audio/x-aea', '.amr': 'audio/amr',
+	'.aa3': 'audio/x-oma', '.ac3': 'audio/ac3', '.aea': 'audio/x-aea', '.amr': 'audio/amr', '.ape': 'audio/ape',
 	'.aptx': 'audio/aptx', '.aptx-hd': 'audio/aptx-hd', '.aptxhd': 'audio/aptx-hd',
 	'.at3': 'audio/atrac3', '.awb': 'audio/amr-wb', '.eac3': 'audio/eac3', '.ec3': 'audio/eac3',
 	'.g722': 'audio/g722', '.g723': 'audio/g723', '.g7231': 'audio/g723', '.g723_1': 'audio/g723',
 	'.g726': 'audio/g726-32', '.g726le': 'audio/aal2-g726-32', '.g729': 'audio/g729',
-	'.mlp': 'audio/vnd.dolby.mlp', '.mp1': 'audio/mpeg', '.mpa': 'audio/mpeg', '.oma': 'audio/x-oma',
+	'.mlp': 'audio/vnd.dolby.mlp', '.mp1': 'audio/mpeg', '.mp+': 'audio/x-musepack', '.mpp': 'audio/x-musepack', '.mpa': 'audio/mpeg', '.oma': 'audio/x-oma',
 	'.omg': 'audio/x-oma', '.rco': 'audio/g723', '.tco': 'audio/g723',
 	'.thd': 'audio/vnd.dolby.mlp', '.truehd': 'audio/vnd.dolby.mlp',
 });
 const LEGACY_AUDIO_IMPORT_EXTENSIONS = Object.keys(LEGACY_AUDIO_IMPORT_FILE_TYPES).map(extension => extension.slice(1));
 const SNDFILE_PCM_IMPORT_TYPES = Object.freeze({
+	'.avr': 'audio/x-avr', '.dwd': 'audio/x-dwd', '.htk': 'audio/x-htk', '.mat': 'application/x-matlab-data',
+	'.mpc': 'audio/x-mpc2k', '.pvf': 'audio/x-pvf', '.svx': 'audio/x-svx', '.txw': 'audio/x-txw',
+	'.wve': 'audio/x-wve', '.xi': 'audio/x-xi',
 	'.caf': 'audio/x-caf', '.iff': 'audio/x-svx', '.paf': 'audio/x-paris', '.sds': 'audio/x-midi-sample-dump',
 	'.sf': 'audio/x-ircam', '.sph': 'audio/x-nist', '.voc': 'audio/x-voc', '.w64': 'audio/x-wave64',
 });
 const SNDFILE_PCM_IMPORT_EXTENSIONS = Object.keys(SNDFILE_PCM_IMPORT_TYPES).map(extension => extension.slice(1));
+const SNDFILE_EXPORT_EXTENSIONS = ['aifc', 'au', 'avr', 'caf', 'htk', 'iff', 'mat', 'mpc', 'paf', 'pvf', 'raw', 'rf64', 'sds', 'sf', 'sph', 'voc', 'w64', 'wve', 'xi'];
 const REX_IMPORT_EXTENSIONS = Object.freeze(['rcy', 'rex', 'rex2', 'rx2']);
 const AUDIO_IMPORT_EXTENSIONS = Object.freeze([
 	...LEGACY_AUDIO_IMPORT_EXTENSIONS, ...REX_IMPORT_EXTENSIONS, ...SNDFILE_PCM_IMPORT_EXTENSIONS,
-	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'dts', 'dtshd', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
+	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'dts', 'dtshd', 'flac', 'm4a', 'mka', 'mp2', 'mp3', 'oga', 'ogg', 'opus', 'rf64', 'sd2', 'snd', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
 ]);
 const MEDIA_IMPORT_EXTENSIONS = Object.freeze([
 	...LEGACY_AUDIO_IMPORT_EXTENSIONS, ...REX_IMPORT_EXTENSIONS, ...SNDFILE_PCM_IMPORT_EXTENSIONS,
 	'aac', 'aif', 'aifc', 'aiff', 'au', 'bw64', 'bwf', 'cue', 'dts', 'dtshd', 'edl', 'otio', 'fcpxml', 'omf', 'omfi', 'aaf', 'adl', 'zip', 'flac', 'gro', 'm4a', 'm4v', 'mid', 'midi', 'mka', 'mkv', 'mov', 'mp2', 'mp3', 'mp4',
-	'oga', 'ogg', 'opus', 'rf64', 'snd', 'srt', 'txt', 'vtt', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
+	'oga', 'ogg', 'opus', 'rf64', 'sd2', 'snd', 'srt', 'txt', 'vtt', 'wav', 'wave', 'wavpack', 'webm', 'wma', 'wv',
 	'ardour', 'scraft', 'scraftz',
 	'ptx', 'ptf', 'pts', 'nhsx', 'rpp',
 ]);
@@ -129,10 +133,11 @@ const SAVE_PURPOSES = Object.freeze({
 		defaultExtension: 'wav',
 		filters: [{ name: 'WAV and AIFF audio mix', extensions: ['wav', 'aif', 'aiff'] }],
 	}),
+	'audio-sd2': Object.freeze({ defaultExtension: 'sd2', filters: [{ name: 'Sound Designer II audio', extensions: ['sd2'] }] }),
 	audio: Object.freeze({
 		defaultExtension: 'wav',
 		filters: [
-			{ name: 'Audio and stem archives', extensions: ['7z', 'aac', 'aif', 'aiff', 'flac', 'm4a', 'mp2', 'mp3', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip'] },
+			{ name: 'Audio and stem archives', extensions: ['7z', 'aac', 'aif', 'aiff', 'ape', 'flac', 'm4a', 'mp2', 'mp3', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip', ...SNDFILE_EXPORT_EXTENSIONS] },
 			{ name: 'All files', extensions: ['*'] },
 		],
 	}),
@@ -147,7 +152,7 @@ const SAVE_PURPOSES = Object.freeze({
 	media: Object.freeze({
 		defaultExtension: 'mp4',
 		filters: [
-			{ name: 'Audio and video', extensions: ['7z', 'aac', 'aif', 'aiff', 'flac', 'm4a', 'mp2', 'mp3', 'mp4', 'mov', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip'] },
+			{ name: 'Audio and video', extensions: ['7z', 'aac', 'aif', 'aiff', 'ape', 'flac', 'm4a', 'mp2', 'mp3', 'mp4', 'mpc', 'mov', 'ogg', 'opus', 'wav', 'webm', 'wv', 'zip'] },
 			{ name: 'All files', extensions: ['*'] },
 		],
 	}),
@@ -305,6 +310,7 @@ export function acceptsFile(purpose, filePath, wbPlusImportEnabled = false) {
 	if (!Object.hasOwn(FILE_PURPOSES, purpose)) return false;
 	const definition = FILE_PURPOSES[purpose];
 	const extension = extname(String(filePath || '')).slice(1).toLowerCase();
+	if (extension === 'sd2' && basename(filePath).startsWith('._')) return false;
 	if (extension === 'wb+') return wbPlusImportEnabled && WBPLUS_IMPORT_PURPOSES.has(purpose);
 	if (extension === 'zip' && ['project', 'media'].includes(purpose)) return /\.adl\.zip$/iu.test(String(filePath));
 	return definition.extensions.includes(extension);

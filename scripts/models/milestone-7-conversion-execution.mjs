@@ -16,7 +16,7 @@ import {
 const SHA256 = /^[a-f\d]{64}$/u;
 const MAXIMUM_FILE_BYTES = 16 * 1024 ** 3;
 const MAXIMUM_EVIDENCE_BYTES = 64 * 1024 ** 3;
-const TOOLCHAIN_LOCK_SHA256 = 'e0b28f4a23aa18c04e965cc943c0c66bfe31fccb6ea388ffceb80d988f39a49b';
+const TOOLCHAIN_LOCK_SHA256 = 'db464b24ff4afe04dc2d91abcc5d7b09ebc52552a0d2bf6c1caaa7ca18845a92';
 const ADMITTED_REGISTERS = new WeakSet();
 
 const EXECUTION_POLICY = Object.freeze({

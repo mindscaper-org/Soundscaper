@@ -142,10 +142,15 @@ for (const source of ['video clip', 'still image']) test(`Framescaper burns the 
 	await expect(link).toBeVisible({ timeout: 60_000 });
 	await expect(link).not.toHaveAttribute('href', previousDownload);
 	const captioned = await readDownloadBytes(page, link);
-	const { lower, upper } = await page.evaluate(async ([plainBytes, captionBytes]) => {
+	const { lower, upper, plainTimes, burnedTimes } = await page.evaluate(async ([plainBytes, captionBytes]) => {
 		async function pictureBands(data) {
 			const url = URL.createObjectURL(new Blob([Uint8Array.from(data)], { type: 'video/webm' }));
 			const video = document.createElement('video');
+			Object.assign(video, { muted: true, playsInline: true, preload: 'auto' });
+			Object.assign(video.style, { position: 'fixed', left: '0', top: '0',
+				width: '32px', height: '18px', zIndex: '2147483647' });
+			document.body.append(video);
+			let callback = null;
 			try {
 				await new Promise((resolve, reject) => {
 					video.onloadeddata = resolve;
@@ -157,20 +162,37 @@ for (const source of ['video clip', 'still image']) test(`Framescaper burns the 
 				canvas.height = video.videoHeight;
 				const context = canvas.getContext('2d');
 				async function pixelsAt(time) {
-					await new Promise(resolve => { video.onseeked = resolve; video.currentTime = time; });
-					context.drawImage(video, 0, 0);
-					return {
-						lower: context.getImageData(100, 144, 120, 18).data,
-						upper: context.getImageData(100, 124, 120, 20).data,
-					};
+					// Seek completion can precede presentation of the requested picture.
+					const presented = new Promise((resolve) => {
+						const sample = (_now, { mediaTime }) => {
+							if (mediaTime > time || mediaTime <= time - .1) {
+								callback = video.requestVideoFrameCallback(sample);
+								return;
+							}
+							callback = null;
+							context.drawImage(video, 0, 0);
+							resolve({
+								mediaTime,
+								lower: context.getImageData(100, 144, 120, 18).data,
+								upper: context.getImageData(100, 124, 120, 20).data,
+							});
+						};
+						callback = video.requestVideoFrameCallback(sample);
+					});
+					const seeked = new Promise(resolve => { video.onseeked = resolve; });
+					video.currentTime = time;
+					const [bands] = await Promise.all([presented, seeked]);
+					return bands;
 				}
-				return [await pixelsAt(.1), await pixelsAt(.5), await pixelsAt(1.15)];
+				return [await pixelsAt(.15), await pixelsAt(.55), await pixelsAt(1.15)];
 			} finally {
-				video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url);
+				if (callback !== null) video.cancelVideoFrameCallback(callback);
+				video.removeAttribute('src'); video.load(); video.remove(); URL.revokeObjectURL(url);
 			}
 		}
-		const [plain, burned] = await Promise.all([pictureBands(plainBytes), pictureBands(captionBytes)]);
-		return Object.fromEntries(['lower', 'upper'].map(band => [band, burned.map((pixels, index) => {
+		const plain = await pictureBands(plainBytes);
+		const burned = await pictureBands(captionBytes);
+		const bands = Object.fromEntries(['lower', 'upper'].map(band => [band, burned.map((pixels, index) => {
 			let changed = 0;
 			for (let offset = 0; offset < pixels[band].length; offset += 4) {
 				const delta = Math.max(...[0, 1, 2].map(channel => Math.abs(pixels[band][offset + channel] - plain[index][band][offset + channel])));
@@ -178,7 +200,9 @@ for (const source of ['video clip', 'still image']) test(`Framescaper burns the 
 			}
 			return changed;
 		})]));
+		return { ...bands, plainTimes: plain.map(({ mediaTime }) => mediaTime), burnedTimes: burned.map(({ mediaTime }) => mediaTime) };
 	}, [[...uncaptioned], [...captioned]]);
+	expect(burnedTimes).toEqual(plainTimes);
 	for (const [before, during, after] of [lower, upper]) {
 		expect(during).toBeGreaterThan(Math.max(before, after) + 60);
 	}

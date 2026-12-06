@@ -3,7 +3,7 @@
 const importFormats = [
 	'aac', 'amr', 'ac3', 'eac3', 'dts', 'mlp', 'truehd', 'mpeg-audio',
 	'atrac-aea', 'atrac-wav', 'atrac-oma', 'aptx', 'aptx-hd',
-	'g722', 'g723-1', 'g726', 'g726le', 'g729', 'wma-pro', 'voice-wav',
+	'g722', 'g723-1', 'g726', 'g726le', 'g729', 'wma-pro', 'voice-wav', 'ape',
 ] as const;
 export type LegacyAudioImportFormat = typeof importFormats[number];
 

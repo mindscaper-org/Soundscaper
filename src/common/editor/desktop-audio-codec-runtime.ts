@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { isAmrFormat } from './amr/amr-profile.ts';
-import { isLegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
+import { isBundledStandaloneAudioFormat } from './bundled-standalone-audio-format.ts';
 import { encodeDesktopAudioSettings } from './desktop-audio-encode-settings.ts';
 import { inspectEncodedAudioSampleRate } from './audio-file-metadata.js';
 /** Renderer adapter for the pathless, main-owned desktop audio codec bridge. */
@@ -172,7 +172,7 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			const settings = withWarningDefault(settingsRecord(settingsValue, ENCODE_SETTING_FIELDS, 'encode'));
 			try {
 				assertFfmpegOutputReady(settings);
-				if (isLegacyAudioFileFormat(canonicalMediaExportFormat(formatValue))) {
+				if (isBundledStandaloneAudioFormat(canonicalMediaExportFormat(formatValue))) {
 					const { streamBrowserAudioEncodedResult } = await import('./browser-audio-streamed-encode.ts');
 					const encoded = await encodeStagedWav(file, formatValue, settings);
 					if (!encoded.bytes) throw new Error('The bundled audio result is missing its byte view.');
@@ -216,7 +216,7 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 			assertActive();
 			const settings = withWarningDefault(settingsRecord(settingsValue, ENCODE_SETTING_FIELDS, 'encode'));
 			assertFfmpegOutputReady(settings);
-			if (!bridge.stream || isLegacyAudioFileFormat(canonicalMediaExportFormat(formatValue))) return null;
+			if (!bridge.stream || isBundledStandaloneAudioFormat(canonicalMediaExportFormat(formatValue))) return null;
 			const { prepareDesktopPcmStream } = await import('./desktop-audio-pcm-stream.ts');
 			return await prepareDesktopPcmStream(geometry, desktopFormat(formatValue), settings, {
 				bridge: bridge.stream, queryCapability: bridge.capabilities, active, assertActive,
@@ -281,7 +281,7 @@ export function createDesktopAudioCodecRuntime(bridgeValue: DesktopAudioCodecRen
 		const settings = withWarningDefault(settingsRecord(settingsValue, ENCODE_SETTING_FIELDS, 'encode'));
 		throwIfAborted(settings.signal);
 		const canonical = canonicalMediaExportFormat(formatValue);
-		if (isLegacyAudioFileFormat(canonical)) {
+		if (isBundledStandaloneAudioFormat(canonical)) {
 			const id = mintRequestId(active);
 			const abort = new AbortController();
 			active.set(id, { cancel: reason => abort.abort(reason) });

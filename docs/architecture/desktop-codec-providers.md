@@ -51,8 +51,31 @@ admitted WAV voice tags. The additional browser import path covers raw
 AC-3, AMR, and MPEG audio. MPEG-2 Layer II export uses 16, 22.05 or 24 kHz.
 The browser can also export the existing standalone AC-3 profile.
 
+File > Open and File > Import accept Musepack SV7 and SV8 on web and desktop.
+File > Export Audio writes SV8 `.mpc` at Musepack quality 5 for mono or stereo
+at 32, 37.8, 44.1 or 48 kHz. Both platforms use the pinned r475 Musepack
+libraries in workers. Import reports the source sample rate and gapless frame
+count and rejects incomplete PCM. Export sends bounded PCM blocks to the encoder
+and checks the SV8 stream header and packet sequence before publication. The
+corresponding-source archive stages alongside each renderer at
+`source/musepack/<WASM SHA-256>.zip`.
+
+**File > Open** and **File > Import** accept Monkey’s Audio (`.ape`) on web
+and desktop through the bundled FFmpeg demuxer and decoder. They preserve the
+source rate, mono or stereo channels, and APEv2 metadata. Desktop selections
+above 32 MiB stage through bounded reads into temporary file storage before
+decoding. The legacy worker limits imports to 1 GB and one hour of audio.
+It rejects checksum failures, including those seen with some 24-bit files
+made at maximum compression by older encoders.
+
+The **Monkey’s Audio (APE)** choice in **Export Audio** uses the Monkey’s
+Audio SDK on both platforms. It encodes mono and stereo as signed 24-bit
+PCM at Normal compression. The worker streams encoded packets and rewrites
+the descriptor and seek table before publication. Exports are bounded to
+one hour and 1 GB.
+
 The worker reads regular files of up to 1 GB in bounded ranges. Desktop
-picker capabilities use an owned copy of up to 32 MiB. Imports measure the
+picker capabilities of up to 32 MiB use an owned copy. Imports measure the
 decoded extent before project publication. Exports keep one encoder active
 and transfer each block to the existing temporary export sink. The adapters
 authenticate the WebAssembly before use. Browser and desktop packaging
@@ -147,29 +170,55 @@ second audio option. The picture path produces H.264 with WebCodecs or with a
 verified picture-only external FFmpeg operation. Mediabunny muxes the picture
 and exact audio packets and records the presented audio interval in an edit list.
 
-File Import decodes linear PCM and floating-point files through libsndfile.
-Desktop runs the standalone helper and the browser starts a dedicated WASM
-worker on demand. The worker verifies its WASM payload and reads the selected
-file in bounded ranges. Both providers admit the sample encoding from the
-container before returning PCM. BW64 reads through the maintained incremental
-reader on both platforms. The project importer owns original-file attribution,
-WAV and AIFF markers, and broadcast or ADM metadata. Existing readers also
-cover PCM inputs that libsndfile declines. Compressed audio keeps its dedicated
-backends, including libFLAC, libopus, libvorbis, and G.711.
+File Import uses libsndfile for PCM, floating-point, and supported legacy
+encodings in self-identifying audio containers. Desktop tries the standalone
+PCM helper first. Both surfaces can use the dedicated WASM worker for inputs
+the helper does not cover, including Apple Lossless in CAF and M4A. For M4A,
+the importer validates the primary audio track and presents its original ALAC
+packets to libsndfile as CAF. It retains the source clock and supports a single
+continuous presentation edit. Desktop range-backed imports stage just the
+selected packet data. The worker verifies its WASM payload and reads bounded
+ranges. BW64 uses the
+incremental reader on both surfaces. The project importer owns original-file
+attribution, WAV and AIFF markers, and broadcast or ADM metadata. The dedicated
+decoders still handle FLAC, Opus, Vorbis, and G.711 in ordinary WAV files.
+
+Desktop File Import also admits `.sd2` audio. Main reads the original
+resource fork, a sibling `._<name>.sd2`, or a companion in `.AppleDouble/`
+and passes the validated sample geometry to libsndfile's big-endian PCM
+reader. The renderer receives an owned WAV range with the original display
+name. Desktop mixed export uses the normal PCM render stream and libsndfile's
+SD2 writer for 16- and 24-bit output. Main publishes a native resource fork
+where available, or an AppleDouble pair with a fresh name on a filesystem
+that supports hard links. The staged data and resource forks are complete
+before publication. Keep the two files together when moving an AppleDouble
+export.
 
 Open **Tools > Import raw data**, select **Dialogic VOX ADPCM**, and set the
 recording's sample rate. The default is 8 kHz. Set 6 kHz explicitly for a 6 kHz
-recording. The native helper decodes headerless mono Dialogic ADPCM from the
-selected offset and passes signed 16-bit WAV to the ordinary importer with the
-original file attribution.
+recording. Desktop can use the native Dialogic decoder. The shared WASM
+conversion handles the additional encodings in the raw import dialog and
+hands PCM to the ordinary importer with the original file attribution.
 
 In the audio exporter, **Uncompressed audio** groups the WAV,
-Broadcast WAV (BWF), BW64 / ADM, and AIFF headers. **Encoding** shows the sample
-encodings for the chosen header. Large offline stereo or mono 16- and 24-bit
+Broadcast WAV (BWF), BW64 / ADM, and AIFF headers, plus SD2 on desktop.
+**Encoding** shows the sample encodings for the chosen header. Large offline stereo or mono 16- and 24-bit
 WAV and AIFF exports can use the native helper for plain PCM. The application
 handles dither, container metadata, and the remaining PCM export profiles.
 Desktop authenticates the native helper and ships its rebuild inputs in
 `licenses/sndfile/`.
+
+**Raw (headerless)** and **Core Audio Format (CAF)** appear in the export format
+list on both surfaces. **Other audio formats** contains the other bundled
+libsndfile writers. The sample formats and applicable geometry constraints are
+defined in `sndfile-formats.ts`. The export worker converts a mapped PCM
+render with bounded reads and stages the seekable output in OPFS when available.
+**Apple Lossless (ALAC / M4A)** remuxes the CAF encoder’s output into an
+audio-only M4A with its sample table before the packets. Both Apple Lossless
+exports accept up to 256 MiB of staged PCM because libsndfile retains the
+encoded packets in the worker while it builds the CAF packet table. These
+writers deliver audio samples. Application-level tags and cue delivery
+remain in the existing format-specific writers.
 
 Every bundled payload has a pinned upstream archive or revision, license and
 notice closure, Emscripten 3.1.64 recipe, exact-byte staging audit, first-use

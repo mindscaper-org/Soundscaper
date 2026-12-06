@@ -103,12 +103,13 @@ Use `+`, `~`, or `/` for supported, partial, or unavailable capabilities.
 Missing features and capabilities supplied only by external plug-ins use `/`.
 Hosting rows rate the ability to load the plug-in itself.
 
-Keep visible labels short. Add ` :: ` after the label for an explanation shown
-on hover, keyboard focus, or tap:
+Keep qualifications in tooltips. Add ` — ` after the verdict to write a note.
+Existing cells with a summary and a separate explanation combine both into the
+same tooltip:
 
 ```markdown
 | Native project | + — `.sscape` :: Media is bundled with the project. |
-| Qualified support | ~ — :: The qualification appears only in the tooltip. |
+| Qualified support | ~ — The qualification appears only in the tooltip. |
 ```
 
 A corner triangle marks each cell with an explanation. Hover anywhere in the

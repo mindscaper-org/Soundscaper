@@ -49,12 +49,16 @@ export function registerFileCapabilityIpc({
 	legacyVideoImport = /** @type {OwnedVideoImport | null} */ (null), importCineForm = /** @type {OwnedVideoImport | null} */ (null),
 	projectDirectory = /** @type {(() => Promise<string | null>) | null} */ (null), wbPlusImportEnabled = false,
 	headlessFiles = /** @type {{audioInputs: () => Promise<readonly string[]>, outputDirectory: () => Promise<string>} | undefined} */ (undefined),
+	sd2Files = /** @type {(() => Promise<ReturnType<typeof import('./desktop-sd2-files.js').createDesktopSd2Files>>) | undefined} */ (undefined),
 }) {
 	const macroBatchSave = createMacroBatchSaveRequestHandler({ targets: saveTargets, chooseDirectory: async () => {
 		if (headlessFiles) return headlessFiles.outputDirectory();
 		const result = await dialog.showOpenDialog(windowFor(), { title: 'Macro output folder', properties: ['openDirectory', 'createDirectory'] });
 		return result.canceled ? null : result.filePaths[0] ?? null;
 	} });
+	function assertOwner(event, owner) {
+		if (ownerFor(event) !== owner) throw new DOMException('The file picker owner changed.', 'AbortError');
+	}
 	async function chooseFiles(event, value) {
 		const owner = ownerFor(event);
 		const choice = validateFileChoice(value, wbPlusImportEnabled);
@@ -76,14 +80,14 @@ export function registerFileCapabilityIpc({
 				throw new TypeError('Video conversion requires one supported file.');
 			}
 			if (ownerFor(event) !== owner) throw new Error('The video picker owner changed.');
-			return [await importVideo(path, owner, (media) => readCapabilities.registerOwnedVideoRange(media, { owner }))];
+			return [await importVideo(path, owner, (media) => readCapabilities.registerOwnedSelectedRange(media, { owner }))];
 		}
 		const descriptors = [];
 		try {
 			for (const filePath of result.filePaths) {
 				const descriptor = await registerSelectedReadCapability(readCapabilities, filePath, {
 					owner, purpose: choice.purpose, originalFiles: headlessFiles ? undefined : originalFiles,
-					wbPlusImportEnabled,
+					wbPlusImportEnabled, sd2Files, assertCurrent: () => assertOwner(event, owner),
 				});
 				descriptors.push(descriptor);
 				if (['project', 'media'].includes(choice.purpose) && /\.(?:sesx?|edl|otio|fcpxml|omfi?|aaf|adl|ardour|scraftz?|pt[fxs]|nhsx|rpp)$/iu.test(filePath)) await sesxMediaSessions?.registerSelection(descriptor.id, filePath, { owner });
@@ -104,9 +108,18 @@ export function registerFileCapabilityIpc({
 			return originalFiles.protectCopySource(opaqueId(value.readId, 64), { owner });
 		}
 		const choice = validateSaveChoice(value);
+		const sd2 = choice.purpose === 'audio-sd2';
 		const copySourceId = value?.projectCopySourceId === undefined ? null : opaqueId(value.projectCopySourceId, 48);
 		if (copySourceId && (choice.purpose !== 'project-copy' || !originalFiles)) throw new TypeError('A protected project-copy destination is required.');
 		const register = async (path) => {
+			if (sd2) {
+				if (!sd2Files || !/\.sd2$/iu.test(path) || !acceptsFile('audio', path)) throw new TypeError('A Sound Designer II file destination is required.');
+				const files = await sd2Files();
+				await files.assertTarget(path);
+				assertOwner(event, owner);
+				return saveTargets.registerPath(path, { owner, purpose: 'audio-pcm-mix',
+					publish: (temporary) => files.publish(temporary, path, () => assertOwner(event, owner)) });
+			}
 			if (copySourceId && originalFiles) return originalFiles.registerProjectSave(path, { owner, copySourceId });
 			if (originalFiles && choice.purpose === 'project-copy' && acceptedProjectSuffix(path)) {
 				return originalFiles.registerProjectCopy(path, { owner });
@@ -122,8 +135,10 @@ export function registerFileCapabilityIpc({
 		}
 		const projectSuffix = choice.purpose === 'project' ? PROJECT_FILE_EXTENSION
 			: choice.purpose === 'project-copy' ? acceptedProjectSuffix(choice.suggestedName) ?? PROJECT_FILE_EXTENSION : null;
-		let defaultPath = projectSuffix && !acceptedProjectSuffix(choice.suggestedName)
-			? `${choice.suggestedName}${projectSuffix}` : choice.suggestedName;
+		const requiredSuffix = sd2 ? '.sd2' : projectSuffix;
+		const hasRequiredSuffix = (path) => sd2 ? extname(path).toLowerCase() === requiredSuffix : Boolean(acceptedProjectSuffix(path));
+		let defaultPath = requiredSuffix && !hasRequiredSuffix(choice.suggestedName)
+			? `${choice.suggestedName}${requiredSuffix}` : choice.suggestedName;
 		if (projectDirectory && SAVE_DIALOG_TITLES.has(choice.purpose)) {
 			const directory = await projectDirectory();
 			if (directory) {
@@ -142,10 +157,10 @@ export function registerFileCapabilityIpc({
 				filters: choice.filters,
 			});
 			if (result.canceled || !result.filePath) return null;
-			if (!projectSuffix || acceptedProjectSuffix(result.filePath)) return register(result.filePath);
+			if (!requiredSuffix || hasRequiredSuffix(result.filePath)) return register(result.filePath);
 			// The native dialog must confirm the corrected name and any overwrite.
 			if (ownerFor(event) !== owner) return null;
-			defaultPath = `${result.filePath}${projectSuffix}`;
+			defaultPath = `${result.filePath}${requiredSuffix}`;
 		}
 	}
 

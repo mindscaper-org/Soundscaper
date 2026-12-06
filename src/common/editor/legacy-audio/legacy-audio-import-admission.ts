@@ -6,7 +6,11 @@ import { PCM_WORKER_COPIED_INPUT_LIMIT_BYTES } from '../audio-import/pcm-worker-
 import { DTS_CORE_HEADER_BYTES, inspectDtsStorageFormat, readDtsCoreFrameHeader } from '../dts-audio-sample-rate.ts';
 import { LEGACY_AUDIO_IMPORT_FILE_TYPES } from '../import-file-extensions.ts';
 import { isWmaImportCandidate } from '../streamed-audio-import-file.ts';
+import { isMusepackHeader } from '../musepack/musepack-profile.ts';
+import { readAfterLeadingId3Tags, readId3TagLength } from './legacy-audio-id3-prefix.ts';
 import type { LegacyAudioImportFormat } from './legacy-audio-profile.ts';
+
+export type BuiltInAudioImportFormat = LegacyAudioImportFormat | 'musepack';
 
 const RAW_FORMATS = new Map<string, LegacyAudioImportFormat>([
 	['.aptx', 'aptx'], ['.aptxhd', 'aptx-hd'], ['.aptx-hd', 'aptx-hd'], ['.g722', 'g722'], ['.g723', 'g723-1'],
@@ -34,12 +38,12 @@ interface FrameHeader {
 export async function inspectLegacyAudioImportFormat(file: Blob, options: Readonly<{
 	readonly desktop?: boolean;
 	readonly signal?: AbortSignal;
-}> = {}): Promise<LegacyAudioImportFormat | null> {
+}> = {}): Promise<BuiltInAudioImportFormat | null> {
 	const { desktop, signal } = options;
 	signal?.throwIfAborted();
 	if (!(file instanceof Blob) || file.size < 1) return null;
 	const name = 'name' in file && typeof file.name === 'string' ? file.name.toLowerCase() : '';
-	const suffix = /\.[\w-]+$/u.exec(name)?.[0] ?? '';
+	const suffix = /\.[\w+-]+$/u.exec(name)?.[0] ?? '';
 	const mime = file.type.split(';', 1)[0]?.trim().toLowerCase() ?? '';
 	const opaqueName = !suffix || suffix === '.bin';
 	const rawFormat = RAW_FORMATS.get(suffix) ?? (opaqueName ? FORMATS_BY_MIME.get(mime) : undefined);
@@ -49,9 +53,11 @@ export async function inspectLegacyAudioImportFormat(file: Blob, options: Readon
 		return inspectCodecWave(file, signal);
 	}
 	const opaque = opaqueName && (!mime || mime === 'application/octet-stream');
-	if (!Object.hasOwn(LEGACY_AUDIO_IMPORT_FILE_TYPES, suffix) && !['.aac', '.dts', '.mp2', '.mp3'].includes(suffix)
-		&& !opaque && !/^audio\/(?:aac|ac3|x-ac3|eac3|amr|amr-wb|vnd\.dts|vnd\.dolby\.mlp|mpeg|mp2|mp3|x-aea|x-oma)$/u.test(mime)) return null;
+	// Musepack and Akai MPC2000 share .mpc. Admission below uses the file bytes.
+	if (!Object.hasOwn(LEGACY_AUDIO_IMPORT_FILE_TYPES, suffix) && !['.aac', '.dts', '.mp2', '.mp3', '.mpc'].includes(suffix)
+		&& !opaque && !/^audio\/(?:aac|ac3|x-ac3|eac3|amr|amr-wb|(?:x-)?ape|vnd\.dts|vnd\.dolby\.mlp|(?:x-)?musepack|mpeg|mp2|mp3|x-aea|x-oma)$/u.test(mime)) return null;
 	const first = await readHeader(file, 0, 10, signal);
+	if (isMusepackHeader(first)) return 'musepack';
 	if (opaque && ascii(first, 0, 4) === 'RIFF') return inspectCodecWave(file, signal);
 	const amr = amrStorageFormat(first);
 	if (amr) {
@@ -79,8 +85,13 @@ export async function inspectLegacyAudioImportFormat(file: Blob, options: Readon
 	}
 	if (suffix === '.aea' || mime === 'audio/x-aea') return inspectAea(file, first, signal);
 	if (['.aa3', '.oma', '.omg'].includes(suffix) || mime === 'audio/x-oma') return inspectOma(file, first, signal);
-	const start = await afterId3Tags(file, first, signal);
+	const start = await readAfterLeadingId3Tags(first, file.size, (offset, length) => readHeader(file, offset, length, signal));
 	if (!start) return null;
+	if (isMusepackHeader(start.bytes)) return 'musepack';
+	if (start.bytes.length >= 6 && ascii(start.bytes, 0, 4) === 'MAC ') {
+		const version = start.bytes[4]! | start.bytes[5]! << 8;
+		return version >= 3800 && version <= 3990 ? 'ape' : null;
+	}
 	const frame = inspectMpegHeader(start.bytes);
 	// An opaque ADTS file retains the existing AAC/HE-AAC admission path.
 	if (!frame || opaque && frame.format === 'aac') return null;
@@ -137,29 +148,6 @@ function inspectMpegHeader(bytes: Uint8Array): FrameHeader | null {
 	return { format: 'mpeg-audio', byteLength, identity };
 }
 
-async function afterId3Tags(file: Blob, first: Uint8Array, signal?: AbortSignal): Promise<{ offset: number; bytes: Uint8Array } | null> {
-	let offset = 0, bytes = first;
-	for (let tags = 0; ascii(bytes, 0, 3) === 'ID3'; tags++) {
-		if (tags >= 16) return null;
-		const size = tagLength(bytes);
-		if (size === null || offset + size >= file.size) return null;
-		offset += size;
-		if (bytes[3] === 4 && (bytes[5]! & 16)) {
-			const footer = await readHeader(file, offset - 10, 10, signal);
-			if (ascii(footer, 0, 3) !== '3DI' || footer.subarray(3).some((byte, index) => byte !== bytes[index + 3])) return null;
-		}
-		bytes = await readHeader(file, offset, 10, signal);
-	}
-	return { offset, bytes };
-}
-
-function tagLength(bytes: Uint8Array): number | null {
-	const version = bytes[3], supportedFlags = version === 2 ? 0xc0 : version === 3 ? 0xe0 : version === 4 ? 0xf0 : 0;
-	if (bytes.length !== 10 || !supportedFlags || (bytes[5]! & ~supportedFlags) || bytes[4] === 255 || bytes.subarray(6).some(byte => byte > 127)) return null;
-	return 10 + bytes.subarray(6).reduce((length, byte) => length * 128 + byte, 0)
-		+ (bytes[3] === 4 && (bytes[5]! & 16) ? 10 : 0);
-}
-
 async function inspectAea(file: Blob, first: Uint8Array, signal?: AbortSignal): Promise<LegacyAudioImportFormat | null> {
 	if (first.length < 4 || new DataView(first.buffer, first.byteOffset, first.byteLength).getUint32(0, true) !== 2048) return null;
 	const channels = (await readHeader(file, 264, 1, signal))[0];
@@ -167,7 +155,7 @@ async function inspectAea(file: Blob, first: Uint8Array, signal?: AbortSignal): 
 }
 
 async function inspectOma(file: Blob, first: Uint8Array, signal?: AbortSignal): Promise<LegacyAudioImportFormat | null> {
-	const offset = ascii(first, 0, 3) === 'ea3' ? tagLength(first) : 0;
+	const offset = ascii(first, 0, 3) === 'ea3' ? readId3TagLength(first) : 0;
 	if (offset === null || offset + 96 >= file.size) return null;
 	const header = await readHeader(file, offset, 33, signal);
 	if (ascii(header, 0, 3) !== 'EA3' || header[4] !== 0 || header[5] !== 96 || header[6] !== 0xff

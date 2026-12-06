@@ -17,8 +17,8 @@ sidebar:
 
 | Capability | Soundscaper<br>Desktop | Cubase Pro<br>16.0.5 |
 | --- | --- | --- |
-| Licence | + — AGPL-3.0-only | / — Proprietary |
-| Cost | + — Free | / — Paid :: Pro edition; Artist and Elements have different feature limits. |
+| Open-source licence | + — AGPL-3.0-only | / — Proprietary |
+| Free for ongoing use | + — Free | / — Paid :: Pro edition; Artist and Elements have different feature limits. |
 | Runs in a browser | / | / |
 | Runs on Windows | + — :: Windows x64 and arm64 packages include a per-machine MSI option and Group Policy templates for updates, online features, and launch preferences. | + |
 | Runs on Linux | + | / |
@@ -26,6 +26,7 @@ sidebar:
 | Runs on BSD | / | / |
 | Works with no account | + — :: Local editing needs no account; optional sharing has its own sign-in | / — :: Steinberg ID. Download and license activation require an account; activated local editing can run offline. |
 | Cloud project storage | ~ — :: Manual archives. Manual AUP3/AUP4 archive storage on a configured Audiocity server; no automatic sync | / |
+| Cloud track collaboration | / — :: Manual project archives can use a configured storage server. | / — :: VST Connect records remote performers. The VST Transit project-sharing service was discontinued. |
 
 [Platform limits](/start/web-or-desktop/) · [Storage and backups](/projects-and-data/storage-backups-and-privacy/)
 
@@ -34,18 +35,27 @@ sidebar:
 | Capability | Soundscaper<br>Desktop | Cubase Pro<br>16.0.5 |
 | --- | --- | --- |
 | Non-destructive clip timeline | + | + |
-| Dedicated single-file editor | + — :: Source monitor | ~ — :: Sample Editor. Integrated clip/sample editing; included WaveLab Go adds ARA file-editing tools, rather than the full WaveLab application. |
+| Dedicated source waveform editor | + — :: Source monitor | + — :: Sample Editor can edit the underlying audio. WaveLab Go also offers ARA editing. |
 | Mono and stereo content on one track | + | ~ — :: Track format. Audio tracks have a channel configuration; switching mono/stereo does not make every channel layout interchangeable. |
 | Nested track folders | + — :: Collapsed editing. Folder overview selection, split, gap-preserving delete, and folder-scoped ripple cut/delete/clipboard insert include nested children. | + — :: Folder tracks |
+| Pin tracks while scrolling | / | + — Divide Track List :: Keep chosen tracks visible in the upper pane as the lower pane scrolls. |
 | Project bin | + | + — :: Pool / MediaBay |
+| In-app sound library search and import | + — Freesound :: Search, preview, and insert sounds from the editor. | + — MediaBay |
+| Reusable clip library across projects | / | + — :: [Stand-alone Pool libraries](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/pool/pool_files_importing_and_exporting_c.html) can be reopened and imported into other projects. The media they reference must remain available. |
 | Tempo-matched sample preview | ~ — :: The Project Bin preserves an existing clip warp. | + — :: MediaBay can align preview beats to the project. |
 | Project recording notes | + — :: Markdown | + — :: Notepad |
 | Autosave and crash recovery | + — :: Local recovery and Audacity damage preview/repair to a new copy; available Audacity WAL data is recovered through private snapshots. | + |
 | Markers and named regions | + | + — :: Position / cycle markers |
+| Multiple marker or label lanes | + — :: Add multiple [label tracks](/soundscaper/edit-mix-and-export/#adjust-labels) for point and range labels. | + — :: Add up to ten [marker tracks](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/markers/markers_multiple_marker_tracks_c.html) for position and cycle markers. |
+| Clip-attached markers | ~ — :: [Source monitor stretch markers](/soundscaper/edit-mix-and-export/#clip-source-properties) anchor source samples for clip timing edits. | ~ — :: An event has one [snap point](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/sample_editor_window/sample_editor_snap_point_c.html). Additional [named audio regions](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/sample_editor_window/sample_editor_regions_c.html) live in the source clip and are edited in the Sample Editor. |
+| Markers on individual media tracks | / — :: Use separate label tracks. | / — :: Markers live on dedicated marker tracks. |
 | Tempo and time-signature maps | + | + |
+| Stretch a tempo map to a target duration | / — :: Edit individual tempo events. | + — Process Tempo :: Scale the selected tempo span to a new length or end time. |
 | Track templates with routing | / | + — :: Track presets / archives |
+| Whole-session templates | / — :: A saved project can be duplicated as a starting point. | + — Save as Template |
 | Named session snapshots | + — :: File → Session snapshots creates, restores, renames, and deletes named editing states. Snapshots share audio and retain media removed from the current edit, including through consolidation and .sscape saves. | ~ — :: Versions. Save New Version makes separate project files; MixConsole snapshots cover mixer states. |
 | Branching undo history | / | / |
+| Undo after reopening a session | + — :: The project retains its edit history. | ~ — :: [Direct Offline Processing](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/direct_offline_processing/direct_offline_processing_c.html) saves editable effect and process steps with the project. Persistence of the general timeline undo queue is unverified. |
 | Selection and view memories | ~ — :: Macro programs. Saved programs can remember selections and timeline views in their own source; no dedicated memory-location manager. | + — :: Workspaces / zoom presets |
 | Nested subprojects with automatic proxy updates | + — :: Audio proxies. File → Subprojects links saved local projects and refreshes their audio after child saves. Updates keep the published range; portable parents carry proxy audio and editable children travel separately. Active native plug-ins in a child must first be committed to audio. | / |
 | Synchronised playback across open projects | / | / |
@@ -61,8 +71,8 @@ Hover for limits. Include any referenced media when sharing projects.
 | --- | --- | --- |
 | Soundscaper (`.sscape`) | + — :: Original media is referenced by default; consolidation bundles it for portability. | / |
 | Audacity (`.aup`) | ~ — Import :: Imports the legacy project and its companion media; no AUP export. | / |
-| Audacity (`.aup3`) | + — :: Audio-only import/export, with a compatibility report; Soundscaper-only state can be omitted. | / |
-| Audacity (`.aup4`) | + — :: Audio-only import/export, with a compatibility report; Soundscaper-only state can be omitted. | / |
+| Audacity (`.aup3`) | + — :: Opens editable projects and exports for Audacity 3.7.9. Import drops cut lines used to restore deleted audio. Export reports unsupported effect state. | / |
+| Audacity (`.aup4`) | + — :: Opens and writes editable projects. Unavailable plug-ins are bypassed locally and their saved state can be retained on export. Buses, sends, and per-clip effect racks are omitted. | / |
 | Cool Edit / Audition (`.ses`) | ~ — Import :: Recognized legacy binary layouts only; unsupported state and missing media are reported. No export. | / |
 | Audition (`.sesx`) | ~ — Import :: Imports audio tracks, clip placement, trims, simple fades, and static mixer settings. Effects, automation, routing, and other unsupported state are reported; no SESX export. | / |
 | Ardour (`.ardour`) | ~ — Import :: Audio edits and editable MIDI from supported modern sessions, clip envelopes, gain/pan/mute/send automation, bus routing, markers, and supported stepped tempo/meter maps. Locates nearby media or requests a folder. Foreign plug-ins retain available state as bypassed placeholders; MIDI uses a replacement instrument. No export. | / |
@@ -83,10 +93,11 @@ Hover for limits. Include any referenced media when sharing projects.
 | --- | --- | --- |
 | Multitrack recording | + | + |
 | Simultaneous recording to primary and backup paths | / | / |
-| Microphone and desktop audio together | + — :: OS-dependent. Microphone plus Windows desktop loopback; other systems use a loopback input | ~ — :: Device routing. Requires an interface or loopback route; no built-in desktop-audio capture picker. |
+| Per-track recording destinations | / | + — :: Set Record Folder assigns a destination to selected tracks. |
+| Microphone and desktop audio together | + — :: Captures microphone and system audio on Windows. Other systems can use a loopback input. | ~ — :: Device routing. Requires an interface or loopback route; no built-in desktop-audio capture picker. |
 | Timed recording | + | / |
 | Sound-activated recording | + | / |
-| Count-in before the take | + | + |
+| Musical count-in before recording | + | + |
 | Punch recording | + | + |
 | Loop recording into takes | + | + |
 | Take comping | + — :: Audition, promote, edit comp regions, flatten as one undoable edit | + — :: Lanes / Comp tool |
@@ -94,6 +105,8 @@ Hover for limits. Include any referenced media when sharing projects.
 | Print input effects while recording | / | + — :: Record through the input channel’s effects and EQ. |
 | Alternate track playlists | + — :: Tracks → Track playlists creates empty or duplicate arrangements, recalls each track independently, and preserves the current mix. | + — :: Track versions |
 | Punch-and-roll narration | + — :: Adjustable playback lead-in and Punch again restart recording at the previous punch point. | ~ — :: Pre-roll / punch. General recording controls, rather than a dedicated narration workflow. |
+| Mark recording dropouts | / | ~ — :: Audio Performance Monitor identifies and locates playback dropouts. |
+| Varispeed recording | / — :: Play at Speed changes playback speed. | ~ — :: The [Tape algorithm](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/time_stretch_and_pitch_shift_algorithms/time_stretch_and_pitch_shift_algorithms_elastique_r.html) links pitch to clip time-stretch. The recording transport does not provide a matching speed control. |
 
 [Recording, monitoring, and recovery](/soundscaper/recording/)
 
@@ -102,17 +115,22 @@ Hover for limits. Include any referenced media when sharing projects.
 | Capability | Soundscaper<br>Desktop | Cubase Pro<br>16.0.5 |
 | --- | --- | --- |
 | Ripple edit variants | + | ~ — :: Shuffle / delete time. Shuffle edits and global time operations; no persistent all-track ripple mode. |
+| Preview a cut before applying it | + — Cut Preview | + — :: [Enable Cycle with the right locator set before the left locator](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/playback/playback_left_and_right_locator_c.html) to skip the selected passage during playback. |
 | Edit disjoint time ranges | ~ — :: Labelled-audio edits apply to separate spans on a common set of tracks. | ~ — :: Range Selection can use non-adjacent tracks with one common time span. |
 | Rearrange named sections with contents | ~ — :: The region menu cuts or copies its media. Move the region marker separately. | + — :: Arranger chains reorder named sections and can be flattened into the timeline. |
+| Marker-range playback playlists | / — :: Play Selection auditions one span. [Track playlists](/soundscaper/compare-track-playlists/) store alternative edits on one track. | + — :: Arranger Chains sequence named events with individual repeat counts. |
 | Split, join, and split at silences | + | + — :: Detect Silence |
+| Automatically name clips as they are split | / — :: Split clips inherit their source clip name. | / — :: Split events inherit their original clip name. |
+| Batch rename source files on disk | / | / — :: The Pool renames referenced files one clip or region at a time. |
 | Clip groups | + | + |
 | Clip gain | + | + |
+| Batch fades and crossfades | ~ — :: Apply fades to selected clips. Crossfades can be adjusted on individual overlaps. | ~ — :: Edit fades for multiple events and configure automatic crossfades per track. |
 | Per-clip pitch and speed | + | + — :: AudioWarp / transpose |
 | Follow tempo changes | + | + — :: Follow Tempo |
 | Audio quantisation and groove | + — :: Audio warp and transients. Quantises detected attacks toward a grid or groove using editable warp anchors. | + |
 | Snap to zero crossings | + | + |
 | Sample-level drawing | + | + — :: Draw tool |
-| Keyboard-only editing | + | + |
+| Keyboard-driven timeline editing | + | + |
 | Spreadsheet-based editing | + — :: Clip spreadsheet. Window → Clip spreadsheet edits clip names, tracks, sources, timing, pitch, speed, gain, fades, and polarity; supports multi-cell tabular copy/paste and row insertion. | / |
 | Linked-track edit groups | ~ — :: Folder edits. Explicit edits can target all folder descendants; ordinary edits on one child do not propagate to siblings. No persistent linked-track groups. | + — :: Folder group editing |
 | Beat slicing and gap smoothing | ~ — :: Split at beat labels. Create labels with Beat Finder or the optional Beat This model, then use Edit → Labeled audio → Split labeled audio. Automatic slice placement and gap smoothing are planned. | + — :: Hitpoints / AudioWarp |
@@ -129,12 +147,13 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Spectrogram view | + | + — :: SpectraLayers Go |
 | Frequency-bounded selection | + | + — :: SpectraLayers Go |
 | Spectral brush | + | + — :: SpectraLayers Go. Brush selection and Eraser; the full edition has additional repair tools. |
-| Delete or amplify a spectral region | + | ~ — :: SpectraLayers Go. Frequency selections and deletion; advanced painting and repair need a higher edition. |
+| Delete or amplify a spectral region | + | + — :: SpectraLayers Go can erase or change gain in a spectral selection. |
 | Repair short damage | + | ~ — :: Draw tool. Manual sample editing; specialist healing requires another tool or edition. |
+| Clipping repair | + — Clip Fix :: The included Nyquist effect reconstructs lightly clipped peaks. The optional VoiceFixer model adds speech-specific restoration. | / — :: The included SpectraLayers Go edition lacks Declip. |
 | Broadband noise reduction | + | / |
 | Real-time adaptive denoising | + — :: Local model | / |
-| Learned sound removal | + | / |
-| Automatic phase correction | + — :: Fixed stereo timing alignment from Analyze, with confidence and preview controls. | + — :: Audio Alignment. Prefer Time Shifting aligns shared recordings; this is timing alignment rather than frequency-dependent phase rotation. |
+| Learned sound removal | ~ — :: Finds repeated events and marks them for editing. | / |
+| Automatic timing-based phase correction | + — :: Aligns stereo timing with confidence scoring and preview. | + — :: Audio Alignment. Prefer Time Shifting aligns shared recordings; this is timing alignment rather than frequency-dependent phase rotation. |
 | De-reverb | + — :: Local model | / |
 | Click removal | + | ~ — :: Manual drawing. Sample Editor Draw tool; no automatic declick processor in the reviewed bundle. |
 | Hum removal | + — :: Harmonic notch bank for realtime racks and selections. | ~ — :: Notch EQ. Manual filtering, rather than an automatic hum detector. |
@@ -143,6 +162,8 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Separate harmonic and nonharmonic components | / | / |
 | Separate transient and sustained components | / | / |
 | Separate loud and quiet spectral components | / | / |
+| Frequency-band splitting to separate audio | ~ — :: Duplicate audio and apply filters to each copy. | ~ — :: Duplicate the track, set [low-cut and high-cut filters](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/mixconsole/mixconsole_making_filter_settings_t.html) for each band, and render each copy separately. |
+| Stereo-position extraction | / | ~ — :: [Split the stereo channels](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/track_handling/track_handling_splitting_multi_channel_audio_tracks_t.html), invert one resulting mono channel, and sum them for center cancellation. |
 | Live spectral freeze | / | / |
 
 
@@ -153,10 +174,12 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | --- | --- | --- |
 | Built-in effect suite | + — :: Audacity-derived effects, bundled Nyquist and first-party effects, plus the desktop JUCE catalogue including convolution, reverbs, dynamics, modulation, and filters; native effects require the matching staged runtime. | + |
 | Real-time effect rack per track | + — :: A wider real-time set than upstream; optional parallel processing for eligible built-in stacks | + |
-| Parametric EQ | + | + |
+| Multiband parametric EQ | + | + |
 | Effect presets | + | + |
 | Macros and batch chains | + — :: Saved step-list macros, templates, and JavaScript macro programs; programs can control timeline views and optionally save changes to their own source. | + — :: Macros / batch processing. Command macros, FX-chain presets, and Direct Offline Processing batches. |
 | Project editing scripts | + — :: JavaScript macro programs inspect the open project and invoke supported edits. | ~ — :: MIDI Remote scripts map controllers to project commands and parameters. |
+| Headless project editing and rendering | / | / — :: Export job queues run in the Audio Mixdown dialog. |
+| User-authored real-time processor scripts | / — :: User Nyquist effects process selections offline. | / — :: The [MIDI Remote API](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/midi_remote/midi_remote_api_c.html) maps MIDI hardware to controls. User audio processing is supplied through VST plug-ins. |
 | VST2 plug-ins | + | ~ — :: Opt-in VST2. 64-bit plug-ins only; platform and processor compatibility still apply. |
 | VST3 plug-ins | + — :: Native / Wine. Native VST3 hosting; Linux x64 also supports Windows x64 VST3 effects and instruments through bundled yabridge, with an opt-in bridge and separately installed Wine. Requires the matching staged runtime. | + — :: 64-bit |
 | AAX plug-ins | / | / |
@@ -167,14 +190,15 @@ Import [Audacity shortcuts](/reference/generated/commands/) in Preferences; revi
 | Vamp analysers | + | / |
 | ARA clip editing | + — :: One mono or stereo clip through an allowed ARA-capable VST3 plug-in and matching native runtime | + — :: ARA extensions. Includes SpectraLayers Go and WaveLab Go; other extensions may require a separate license. |
 | Nyquist scripting | + | / |
-| Sandboxed effect packages | ~ — :: WebAssembly. Reviewed WebAssembly packages, one ships and external ones are fenced | / |
+| Reviewed WebAssembly effect packages | + — :: The reviewed Utility Gain package ships with the editor. | / |
 | Convolution reverb | + — :: JUCE. Bundled native convolution with mono/stereo WAV or AIFF impulse responses embedded in effect state; requires the matching staged desktop runtime. | + — :: REVerence |
 | Multiband compression | + | + — :: MultibandCompressor |
 | Guitar amp and cabinet models | + — :: OrbitAmp | + — :: VST Amp Rack / Bass Amp |
 | Automatic pitch correction | + — :: Corrects solo voice and melody in real-time racks or on a selection, with formant preservation. | + — :: Pitch Correct / VariAudio |
+| Visual manual pitch correction | / | + — VariAudio |
 | Drum-hit sample replacement | / | + — :: Hitpoints to MIDI. Trigger included Groove Agent SE or Drum Machine from generated MIDI notes. |
 | Native plug-in process isolation | + — :: Separate host processes per renderer owner and plug-in binary digest; instances of the same binary can share a host. | / — :: In-process host |
-| 32-bit plug-ins in a 64-bit host | ~ — :: Windows x64 / VST2. Built-in x86 bridge for 32-bit VST2 effects, enabled by default. Other platforms and plug-in formats retain native-architecture requirements. | / |
+| 32-bit VST2 in a 64-bit host | + — :: The Windows x64 build includes a bridge for 32-bit VST2 effects. | / |
 | Suspend idle plug-in processing | + — :: Built-ins + native. Supported built-ins preserve tail reserves; native effects use five seconds of silence detection. Per-plug-in Auto-idle choices override the global preference; excluded built-ins keep running. | + — :: VST3 suspension |
 | Real-time true-peak limiting | + — :: Limiter. Optional True Peak mode in the built-in Limiter, available for real-time racks and selection processing. | + — :: Brickwall Limiter. Enable Detect Intersample Clipping. |
 
@@ -189,12 +213,15 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | --- | --- | --- |
 | Piano roll: draw, move, resize | + — :: Beta | + |
 | Note-grid snap and triplets | + | + |
-| Note velocity editing | + — :: Numeric | + |
+| Note velocity editing | + — :: Drag a note’s velocity handle or enter a value. | + |
 | Layered / multi-clip note editing | / | + |
 | Drum-oriented note view | / | + — :: Drum Editor |
+| Split MIDI notes onto new tracks by pitch | / — :: The piano roll edits notes in the current clip. | + — Dissolve Part :: Separate Pitches creates a track for each note pitch. |
 | Step note entry | / — :: The computer keyboard previews sounds; it does not insert a sequence of played notes. | + |
 | Note transposition | + — :: Drag / fields | + |
 | Note quantisation | / — :: Grid snapping is available while editing; no batch note-quantisation command. | + |
+| MIDI input quantisation | / | + — Auto Quantize :: Quantises new MIDI recordings using the current quantisation settings. |
+| Restore and flatten MIDI performances | / — :: Undo reverses note edits through project history. | ~ — :: Reset Quantize restores original timing and Freeze MIDI Quantize commits the current timing. |
 | MIDI swing and groove | / | + |
 | Timing and velocity humanisation | / | + — :: MIDI Modifiers / Logical Editor |
 | Automatic legato lengths | / | + — :: Legato |
@@ -205,11 +232,13 @@ memory limit defaults to 4 GiB and is configurable in Advanced preferences.
 | Per-note playback probability | / | ~ — :: Pattern steps. Play probability is exposed in the Pattern Editor, rather than as a general Key Editor note property. |
 | Conditional note recurrence | / | / — :: Play Probability randomizes note playback. Pattern repeats subdivide a step. |
 | MIDI CC and pitch-bend editing | / — :: Imported controller events are retained for playback and interchange; no controller-lane editor. | + |
+| Chase held MIDI notes after seeking | + — :: Instruments reconstruct sounding notes when starting inside them. | + — Chase Events :: Enable note chase in MIDI preferences. |
 | MPE recording and editing | / | + — :: MPE / Note Expression |
 | Per-note expression curves | / | + — :: Note Expression |
 | Note-driven modulation curves | / | + — :: MIDI-triggered modulators |
 | Custom tuning and microtonality | ~ — :: Surge XT. Applies custom tuning inside the bundled instrument. The Soundscaper piano roll keeps its semitone grid. | + — :: Micro Tuner / Hermode |
 | Tabular note / event list | / | + — :: List Editor |
+| Live MIDI port inspection | / | + — Input / Output Monitor :: MIDI Port Setup exposes incoming and outgoing events. |
 | MIDI keyboard recording | / | + |
 | Retrospective MIDI capture | / | + — :: Retrospective Record |
 | Built-in instruments | + — :: Surge XT / Dexed. Bundled VST3 instruments on MIDI tracks, alongside the shared oscillators and reference banks. | + |
@@ -247,10 +276,10 @@ Plugin Manager to scan and enable additional desktop instruments.
 | --- | --- | --- |
 | Browse presets across instruments | / — :: Surge XT has its own preset browser. | + — :: MediaBay browses instrument track presets and VST presets. |
 | User-sample playback instrument | / — :: FluidSynth uses a bundled reference SoundFont; user-sample instruments require an external plug-in. | + — :: Sampler Track / Drum Machine |
-| Multisample key and velocity zones | / | ~ — :: Drum Machine layers. Per-pad sample layers; included HALion Sonic is not the full HALion multisample editor. |
+| Multisample key and velocity zones | / | ~ — :: Instrument Stacks layer Sampler Tracks with key and velocity ranges. |
 | Editable subtractive synthesis | + — :: Surge XT. Bundled instrument with editable oscillators, filters, and envelopes. | + — :: Retrologue |
 | Wavetable synthesis | + — :: Surge XT | + — :: Flux. Included HALion Sonic instrument; not the full HALion wavetable editor. |
-| FM synthesis | + — :: Dexed. Bundled six-operator FM synth with an editable patch interface, alongside the shared libADLMIDI engine. | ~ — :: Retrologue cross modulation. Oscillator frequency modulation, rather than a dedicated multi-operator FM instrument. |
+| FM synthesis | + — :: Dexed. Bundled six-operator FM synth with an editable patch interface, alongside the shared libADLMIDI engine. | + — :: Drum Machine offers FM oscillators. Retrologue has cross modulation. |
 | Physical-modelling instruments | / | / |
 | Granular sampling | / | + — :: Padshop 2 |
 | Dedicated drum instrument | / | + — :: Groove Agent SE / Drum Machine |
@@ -259,7 +288,7 @@ Plugin Manager to scan and enable additional desktop instruments.
 | On-screen parameter macros | / | + — :: Quick Controls / Macro Knob |
 | LFO mapping to device parameters | / | + — :: LFO modulators |
 | Envelope-following parameter modulation | / | + — :: Envelope Follower |
-| Audio-rate parameter modulation | / | ~ — :: Instrument internals. Synthesis and audio-rate modulation inside devices; no general host-wide audio-rate parameter patching. |
+| Audio-rate modulation of device parameters | / | / — :: Audio-rate modulation is available inside instruments. |
 | Visual DSP patching | / | / |
 | Round-robin sample or instrument layers | / | + — :: Drum Machine layers |
 | Automatic multisampling of instruments | / | / |
@@ -275,17 +304,19 @@ A looping timeline clip does not count as a clip launcher.
 | Audio/MIDI clip-launch grid | / | / |
 | Launch whole scenes | / | / |
 | Quantised clip launching | / | / |
+| Record directly into launcher slots | / | / |
 | Automatic clip follow actions | / | / |
 | Capture launcher performances | / | / |
 | Live tempo following from audio | / | / |
 | Ableton Link tempo sync | / | + — :: Added in 16 |
 | Link arrangement-position sync | / | / |
 | MIDI clock send / receive | / | ~ — :: Send only. Receives timecode for chasing; MIDI clock is an output clock source. |
-| MIDI timecode send / chase | + — :: MTC / LTC. Opt-in send and receive through Tools → Timecode synchronization, with MIDI/SysEx permission and suitable audio devices. Software transport chase, not sample-clock sync. | + |
+| MIDI timecode send / chase | + — :: Send and receive MTC through Tools → Timecode synchronization. | + |
 | Audio timecode (LTC) send / chase | + — :: Sends and follows LTC through audio devices. | ~ — :: Sends LTC with SMPTEGenerator. Chasing requires compatible ASIO positioning hardware on Windows. |
 | CV/gate hardware integration | / | / |
 | OSC remote control | / | / |
 | Browser remote control | / | / |
+| External assistant control via MCP | + — :: The built-in local MCP server lets compatible clients read metadata from the active project and run editor commands. Start it from [Tools → Desktop services → MCP connection](/reference/generated/commands/). | / — :: The [MIDI Remote API](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/midi_remote/midi_remote_api_c.html) maps hardware and software controls. An MCP bridge is separate software. |
 | Interval-synchronised network jamming | / | / |
 
 ## Mixing, routing, and automation
@@ -302,14 +333,18 @@ A looping timeline clip does not count as a clip launcher.
 | Hardware insert effects | / | + — :: External FX |
 | Hardware control surfaces | / | + — :: MIDI Remote / Mackie Control |
 | Plug-in delay compensation | + | + |
-| Automation lanes | + | + |
+| Track automation lanes | + | + |
 | Reusable automation clips | / | / |
 | Automation modes | + | + |
-| Curve shapes | + | + |
+| Automation curve shapes | + | + |
+| Convert between clip gain and track volume automation | / | ~ — :: Coalesces trim into volume automation. |
+| Thin automation points | ~ — :: Captured automation is automatically simplified. | ~ — :: A reduction level controls automatic thinning when automation is written. |
 | Track freeze | + | + |
+| Render audio through a selected insert | / — :: Freeze and track print render all enabled inserts. | / — :: Render in Place offers dry, all channel effects, or the complete signal path. |
 | Place inserts before or after the fader | / — :: The effect rack runs before the channel fader; pre/post-fader sends do not move insert effects. | + — :: Adjustable insert divider |
 | Dedicated PFL / AFL listen bus | / | + — :: Control Room Listen |
 | Recall mixer scenes | / | + — :: MixConsole snapshots |
+| Import mixer settings onto existing tracks | / | + — :: Import settings from a project and match destination track names. |
 | Measure hardware-insert round-trip latency | / | + — :: External FX ping |
 | Retrospective automation capture | / | / |
 
@@ -337,10 +372,11 @@ Display options: **Track visualization** and **Preferences → Track display**.
 | Channels per file | + — 32 | + — :: Surround / Ambisonics. Multichannel PCM, Ambisonics, and ADM; supported channel layouts depend on the format. |
 | Surround mixing | + — :: 7.1.4 / EAR export. Surround mixing plus optional offline EBU EAR speaker export of authored ADM beds and static point objects, from stereo through 7.1.4. Moving/diffuse objects and arbitrary imported ADM timelines are outside the EAR adapter. | + |
 | Object-based audio | + | + — :: Dolby Atmos |
-| ADM authoring and passthrough | + | ~ — :: Author / export. ADM authoring and export are documented; general imported-ADM passthrough is not established by those workflows. |
+| ADM authoring and export | + | + — :: ADM Authoring exports object positions and automation in ADM BWF. |
 | Binaural render | + | + — :: Atmos / AmbiDecoder |
 | Ambisonics | / | + — :: AmbiDecoder / AmbiConverter |
 | Integrated Dolby Atmos renderer | / — :: ADM/BWF handling and binaural tools do not include Dolby's licensed Atmos renderer. | + |
+| MPEG-H master authoring and interchange | / | / — :: Steinberg supplies this workflow in Nuendo. |
 
 
 
@@ -354,19 +390,24 @@ Hover for the direction, codec limits, and any extra software required.
 | --- | --- | --- |
 | WAV | + | + |
 | AIFF | + | + |
-| Sound Designer II (SD2) | / | / |
+| Headerless PCM | + — :: Tools provides Import raw data. Export Audio offers Raw (headerless) with a sample format and, where applicable, byte order. | / |
+| Sound Designer II (SD2) | + — :: Reads SD2 with a native resource fork or AppleDouble companion. Exports mixed audio as 16-bit or 24-bit PCM. | / |
+| Core Audio Format (CAF) | + — :: Imports and exports CAF with integer or float PCM, G.711, and Apple Lossless. | / |
 | BWF | + | + |
 | RF64 | + | + |
+| Sony Wave64 (W64) | + — :: Reads and writes Wave64 with PCM, float, and supported legacy encodings. | + — :: Imports Wave64 and can write it through the Pool's Convert Files command. |
 | BW64 | + | / — :: ADM BWF is covered separately. |
-| ADM BWF | + | + — :: ADM export |
+| ADM BWF | + | ~ — Export :: ADM Authoring writes a Dolby Atmos BWF master. |
 | FLAC | + | + |
 | WavPack | + | / |
+| Monkey’s Audio (APE) | + — :: Imports mono and stereo APE and exports lossless 24-bit APE at Normal compression. | / |
 | MP2 | + | ~ — Import |
 | MP3 | + | + |
 | Opus | + | + — :: SpectraLayers Go. The included standalone edition imports and exports Opus. |
 | Ogg Vorbis | + | + |
-| Musepack (MPC) | / | / |
-| AAC (M4A) | + | ~ — Import :: Cubase reads M4A. The included SpectraLayers Go extension offers AAC export. |
+| Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | / |
+| AAC (M4A) | + | ~ — Import :: Cubase reads M4A. The bundled extension documents AAC output without specifying the container. |
+| Apple Lossless (ALAC in M4A) | + — :: Imports and exports ALAC in M4A with the bundled codec. | / — :: The compressed audio import guide lists AAC profiles for M4A. |
 | AAC-LC (ADTS) | + | ? — :: ADTS. SpectraLayers Go lists AAC. ADTS framing and AAC profiles are unspecified. |
 | HE-AAC v1 (M4A) | + | ~ — Import |
 | AC-3 | + | + — :: SpectraLayers Go. The included standalone edition imports and exports AC-3. |
@@ -382,7 +423,7 @@ Hover for the direction, codec limits, and any extra software required.
 | AMR-WB+ | ~ — Import :: The opt-in desktop development decoder supports raw `.wb+` mono core audio. | / |
 | aptX Classic / aptX HD | + | / |
 | G.711 A-law / μ-law (WAV) | + | / |
-| Dialogic VOX | / | / |
+| Dialogic VOX | + — :: Import raw data and Raw (headerless) export both offer mono Dialogic VOX ADPCM. | / |
 | G.722 / G.723.1 | + | / |
 | G.726 | + | / |
 | G.729 | ~ — Import | / |
@@ -398,21 +439,24 @@ See the [export format reference](/reference/generated/formats/) for codec and c
 
 | Capability | Soundscaper<br>Desktop | Cubase Pro<br>16.0.5 |
 | --- | --- | --- |
-| Custom encoder settings | + — :: FFmpeg. Format controls (CLI) | ~ — :: Built-in settings. PCM, MP3, FLAC, and Vorbis controls; no arbitrary external-encoder command. |
+| Custom encoder settings | + — :: Format settings and FFmpeg options. | + — :: PCM, MP3, FLAC, and Vorbis settings. |
 | Descriptive metadata | + | + — :: BWF / iXML / ID3 |
 | Export queue | + | + — :: Job queue |
-| Stems and alternates in one pass | + | + — :: Channels / cycle markers |
+| Mix and stems in one pass | + | + — :: Channels / cycle markers |
 | Region-by-region delivery | + — :: Mastering sequences with per-region metadata, gaps, and fades | + — :: Cycle marker export |
 | Individual clip delivery | + — :: Single-clip export or one rendered file per audio clip in an archive | + — :: Export selected events |
+| Export selected tracks or time range as an editable session | / — :: Selected audio exports as a render. | + — :: Export selected tracks as a Track Archive or flatten an Arranger Chain into a new project. |
 | Embedded podcast chapters | + — :: MP3 / M4A. Label chapters in a single MP3 or M4A mix; M4A requires an available desktop encoder | / |
 | Loudness normalisation on export | + | ~ — :: Offline loudness process. LUFS normalisation is available in Direct Offline Processing; it is not a global target-LUFS export switch. |
 | Dither and channel mapping | + | + |
 | Delivery report | + | / |
 | Dry-run render analysis | ~ — :: Measure loudness analyses the master selection without writing audio. | / |
+| Selectable real-time export | / — :: The exporter can fall back to real-time streaming automatically. | + — :: Export Audio Mixdown offers real-time export. |
 | Custom export filename templates | / | + — :: Save templates with channel and cycle-marker fields, counters, and separators. |
+| Post-export command hooks | / | / |
 | Render queue survives a restart | + | + — :: Saved with project |
 | Wrap effect tails into loop exports | + — :: Render as loop. Opt-in In/Out mix export wraps rendered effect remainders into the exact loop duration; native effects remain subject to their tail-discovery limits. | / |
-| Music-usage / copyright cue reports | + — :: Attribution. Metadata of imported files is automatically added to Metadata editor → Attribution | / |
+| Music-usage / copyright cue reports | + — :: Edit → Metadata editor → Attribution → Export CSV lists imported source uses with start and end timecodes and available credits. The report also includes other imported media and untimed Project Bin entries. | / |
 
 See [export formats](/reference/generated/formats/), [clip delivery](/soundscaper/edit-mix-and-export/#export-clips), [metadata](/soundscaper/edit-mix-and-export/#project-metadata), and [podcast chapters](/soundscaper/edit-mix-and-export/#embedded-chapters).
 
@@ -422,13 +466,15 @@ See [export formats](/reference/generated/formats/), [clip delivery](/soundscape
 | --- | --- | --- |
 | EDL | + — :: Import and export CMX3600 cuts; export uses one selected sequence track. | / |
 | OpenTimelineIO | + — :: Import and export audio/video tracks, gaps, and supported nested stacks. Import also reads referenced MIDI files as editable notes, using a replacement instrument; MIDI export is not supported. | / |
-| FCPXML | + — :: Import and export timeline spines, asset clips, and connected lanes. | / |
+| Final Cut Pro XML interchange | + — :: Imports and exports FCPXML timeline spines, asset clips, and connected lanes. | / |
 | DAWproject | + — :: Imports and exports media, MIDI, and supported project structure. Import also converts supported channel/send automation, generic EQ and dynamics, and eligible effect-parameter curves. Foreign plug-in state is preserved in bypassed placeholders; unsupported or converted processing is reported. | + — :: Import / export |
 | OMF | + — :: Import and export OMF2 audio. Export embeds mono/stereo 24-bit WAV, with a 256 MiB decoded-PCM limit. | + — :: Import / export |
 | AAF | + — :: Import and export audio cuts and embedded media. Import also recovers editable notes from standard AS-01 auxiliary MIDI attachments, plus gain automation and supported track-pan and dissolve curves. Unsupported operation records are preserved as bypassed placeholders where possible; other processing and picture are reported. | + — :: Import / export |
-| Round-trip with a video editor | ~ — :: Framescaper copy. File-menu handoff creates a separate editable Framescaper copy, with a conversion report | ~ — :: AAF / OMF. Interchange with supporting editors; not a linked live timeline. |
+| Round-trip with a video editor | + — :: Dedicated Framescaper handoff in both directions. Each transfer creates an editable copy with a conversion report. The copy back to Soundscaper carries supported audio and label tracks. | ~ — :: AAF / OMF. Interchange with supporting editors; not a linked live timeline. |
 | Blender track export and live sync | + — :: WAV track bundle and one-way edit updates through the bundled Blender 4.2+ add-on | / |
-| Labels and markers exchange | + | + — :: MIDI / marker tracks |
+| Labels and markers exchange | + | ~ — :: Exchanges markers through WAV, MIDI, or track archives. |
+| Media asset management integration | / | / — :: The [MediaBay database](https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/mediabay/mediabay_r.html) organizes local and attached-volume media. Its documented features do not connect to a separate media asset management service. |
+| Extract audio from a physical CD | / | + — Import Audio CD |
 | AES31 ADL | + — :: Import / export. AES31-3 audio cuts, source trims, linear fades, and static clip gain with BWF media; unsupported processing, automation, and authoring are reported. | / |
 
 Review omissions in the exchange report. See [project formats](/projects-and-data/project-files/).
@@ -438,11 +484,11 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Capability | Soundscaper<br>Desktop | Cubase Pro<br>16.0.5 |
 | --- | --- | --- |
 | Import video for reference | + | + |
-| Video timeline editing | + — :: Basic edits. Advanced editing in Framescaper | ~ — :: Video events. Trim and arrange reference events; no full compositing or video-effects timeline. |
+| Video timeline editing | + — :: Basic edits. Advanced editing in Framescaper | + — :: Trim, copy, and arrange events on video tracks. |
 | MP4 video export | + | + — :: H.264 / AAC |
 | WebM video export | + | / |
 | MOV video export | + — :: Requires an execution-verified external FFmpeg installation with H.264, AAC and MOV support. | / |
-| Compositing, grading, and effects | ~ — :: Framescaper copy | / |
+| Compositing, grading, and effects | / — :: Send an editable copy to Framescaper for these tools. | / |
 
 
 
@@ -451,9 +497,14 @@ Review omissions in the exchange report. See [project formats](/projects-and-dat
 | Capability | Soundscaper<br>Desktop | Cubase Pro<br>16.0.5 |
 | --- | --- | --- |
 | Automatic speech/music import levels | / | / |
+| Automatic dialogue levelling within a recording | ~ — :: The included [Compressor](/reference/generated/audio-effects/) reduces level differences within the recording. Loudness Normalization applies one measured gain adjustment to the selection. | ~ — VocalChain :: VoxComp is a voice-specific compressor. |
+| In-session clip loudness matching | ~ — :: Selection-based Loudness Normalization targets LUFS or RMS. | + — :: Direct Offline Processing normalizes events to integrated LUFS or peak. |
 | Learned reference/voice EQ matching | + — :: Match EQ. Learns a reference spectrum, saves portable voice/reference presets, and analyzes each target for preview or application; the correction can be edited as Filter Curve EQ. Local DSP, no model download. | / |
 | Automatic microphone-bleed reduction | + — :: Editable envelopes. Offline joint analysis of two to eight aligned dialogue tracks writes non-destructive clip-gain envelopes. Local DSP, no model download. | / |
 | Edit audio through transcript selections | + — :: Local transcripts. Generate transcripts with optional desktop models, then select words or timed segments to navigate, select audio, and ripple-delete speech with Undo/Redo. No general text cut/copy/paste editor. | / |
+| Transcribe and search unimported media | / | / |
+| Preserve transcripts through audio rendering | + — :: Mix & Render carries existing timed transcripts to the resulting project clips. | / |
+| Split transcribed speakers onto separate tracks | + — Split by Speaker :: Places attributed transcript segments on editable speaker tracks at their original timeline positions. | / |
 | Direct podcast-host publishing | / | / |
 
 ## Machine assistance
@@ -468,12 +519,12 @@ Storage, downloads, and licence checks do not affect this rating.
 | Transcription and diarisation | + — :: Local models | / |
 | Source separation into stems | + — :: Local model | + — :: Stem Separation. Version 16 adds piano and guitar; bundled SpectraLayers Go also separates vocals. |
 | Text to speech | + — :: Kokoro. Kokoro voices with optional model, engine, and offline pronunciation helper | / — :: Singing is different. Included Omnivocal is singing synthesis, not a spoken text-to-speech workflow. |
-| Automatic ducking | + | + — :: Sidechain compression |
+| Automatic ducking | + | ~ — :: Configure a sidechain compressor. |
 | Music remix to target duration | / | / |
 | Automatic dialogue alignment | + — :: Same local workflow as Web; no model download. | + — :: Audio Alignment. Match Words aligns takes with identical wording. |
 | Beat and shot detection | ~ — :: Beat Finder / Beat This. Beat Finder places labels at strong attacks. The optional Beat This model adds beat and downbeat tracking and can propose a tempo map. Framescaper provides shot detection. | ~ — :: Beat / tempo only. Hitpoints and tempo detection; no video shot-boundary analysis. |
-| Exclusively local media processing | + — :: Local editing and offline inference after model installation; optional sharing. | ~ — :: Core audio local. Editing and stem separation run locally; optional connected services such as Waves Illugen are outside the local workflow. |
-| Models are optional and removable | + | ~ — :: Optional content. Downloadable instruments and content; no equivalent general per-model assistance manager. |
+| Exclusively local media processing | + — :: Local editing and offline inference after model installation; optional sharing. | / — :: The Right Zone can launch the online Waves Illugen service. |
+| Models are optional and removable | + | / — :: Instrument and sound packs are optional. |
 
 Install models in **Tools → Model Manager**. See [local assistance](/reference/generated/local-assistance/) and [requirements](/help/local-processing/).
 

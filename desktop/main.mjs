@@ -123,7 +123,7 @@ const pendingOpenProjects = new PendingProjectQueue(createPendingProjectDelivery
 	isReady: () => rendererReady && mainWindow && !mainWindow.isDestroyed(),
 	currentOwner: () => rendererSaveOwnership.currentOwnerFor(mainWindow.webContents),
 	isOwnerCurrent: isRendererSaveOwnerCurrent,
-	register: (filePath, owner) => registerSelectedReadCapability(readCapabilities, filePath, { owner, purpose: 'project', originalFiles }),
+	register: (filePath, owner) => registerSelectedReadCapability(readCapabilities, filePath, { owner, purpose: 'project', originalFiles, sd2Files: desktopCodecs?.sd2Files, assertCurrent: () => { if (!isRendererSaveOwnerCurrent(owner)) throw new DOMException('The file picker owner changed.', 'AbortError'); } }),
 	release: (id, owner) => readCapabilities.release(id, { owner }),
 	onOffer: (id, filePath, owner) => pendingOpenProjects.trackOffer(id, filePath, owner),
 	send: (descriptor) => {
@@ -426,7 +426,7 @@ async function registerIpcHandlers(desktopSession) {
 	if (SOAK_DEBUG_ENABLED) { handle(IPC.soakDebugProcessMetrics, () => collectSoakDebugProcessMetrics(app)); handle(IPC.soakDebugCoverageCheckpoint, checkpointSoakMainCoverage); }
 	registerProjectSavingIpc({ channels: IPC, handle, ownerFor: rendererSaveOwnerFor, files: projectFileAssociations, scapeReads: { resolve: (id, owner) => readCapabilities.resolveOriginalFileGrant(id, { owner }), register: (file, owner, edit) => registerRememberedScapeRead(readCapabilities, file, { owner, originalFiles: edit ? originalFiles : undefined }) }, storage: temporaryProjectStorage, chooseFolder: async (defaultPath) => { const result = await dialog.showOpenDialog(mainWindow, { title: 'Temporary data folder', defaultPath, properties: ['openDirectory', 'createDirectory'] }); return result.canceled ? null : result.filePaths[0] ?? null; }, prompt: (options) => dialog.showMessageBox(mainWindow, options) });
 	registerFileCapabilityIpc({
-		channels: IPC, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor: rendererSaveOwnerFor, headlessFiles: headless?.files, wbPlusImportEnabled: desktopCodecs.wbPlusImportEnabled,
+		channels: IPC, desktopSmokeProbe, dialog, handle, opaqueId, ownerFor: rendererSaveOwnerFor, headlessFiles: headless?.files, wbPlusImportEnabled: desktopCodecs.wbPlusImportEnabled, sd2Files: desktopCodecs.sd2Files,
 		pendingOpenProjects, readCapabilities, saves, saveTargets, originalFiles, sesxMediaSessions, legacyVideoImport: nativeServices?.importLegacyVideo ?? null, importCineForm: desktopCodecs.importCineForm && ((path, owner, register) => desktopCodecs.importCineForm(owner, path, register)), windowFor: () => mainWindow, projectDirectory: desktopStorage.projectsDirectory,
 	});
 	registerExternalMediaIpc({ channels: IPC, handle, ownerFor: rendererSaveOwnerFor, readCapabilities, acceptsFile }); handle(IPC.setLocale, async (_event, value) => {

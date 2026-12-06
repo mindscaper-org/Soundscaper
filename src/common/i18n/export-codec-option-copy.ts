@@ -2,9 +2,13 @@
 
 export const EXPORT_CODEC_OPTION_COPY = Object.freeze({
 	exportFormatUncompressed: 'Uncompressed audio',
+	exportFormatRaw: 'Raw (headerless)',
+	exportFormatOtherAudio: 'Other audio formats',
+	exportAudioFileType: 'File type',
 	exportAudioHeader: 'Header',
 	exportAudioEncoding: 'Encoding',
 	exportFormatAac: 'AAC',
+	exportFormatAlac: 'Apple Lossless (ALAC / M4A)',
 	exportFormatAmr: 'AMR',
 	exportAmrMode: 'AMR mode',
 	exportAmrNarrowband: 'AMR-NB',
@@ -32,6 +36,14 @@ export const EXPORT_CODEC_OPTION_COPY = Object.freeze({
 	sampleFormatAlaw: 'G.711 A-law',
 	sampleFormatMulaw: 'G.711 μ-law',
 	sampleFormatPcmUnsigned8: '8-bit unsigned PCM',
+	sampleFormatPcmSigned8: '8-bit signed PCM',
+	sampleFormatAdpcmIma: 'IMA ADPCM',
+	sampleFormatAdpcmMs: 'Microsoft ADPCM',
+	sampleFormatGsm: 'GSM 6.10',
+	sampleFormatNms: 'NMS ADPCM ({bits} kbps)',
+	sampleFormatDelta: '{bits}-bit Delta Width Variable Word',
+	sampleFormatDpcm: '{bits}-bit differential PCM',
+	sampleFormatAlac: '{bits}-bit Apple Lossless',
 	sampleFormatFloat64: '64-bit Float',
 	exportChannelCountUnavailable: 'Choose an output channel count supported by this format ({channels}).',
 });

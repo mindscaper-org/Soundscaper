@@ -104,6 +104,7 @@ const REFERENCE_SEEDS: readonly ReferenceSeed[] = Object.freeze([
 	['panel-metadata', 'Metadata', 'Window', BOTH, 'setting'],
 	['panel-recording-notes', 'Recording notes', 'Window', BOTH, 'setting'],
 	['transcript-based-editing', 'Transcript-based editing', 'Edit', BOTH, 'setting'],
+	['split-by-speaker', 'Split by Speaker', 'Edit', BOTH],
 	['panel-transcript-editing', 'Transcript-based editing', 'Window', BOTH, 'setting'],
 	['panel-freesound', 'Freesound', 'Window', SOUNDSCAPER, 'setting'],
 	['panel-audiocom', 'audio.com', 'Window', SOUNDSCAPER, 'setting'],

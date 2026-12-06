@@ -7,6 +7,7 @@ import { nativeApeMetadataFixture, nativeTtaMetadataFixture, APE_METADATA_CREDIT
 import { importAndReopenAudio } from './helpers/audio-import-archive-custody.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
 import { readWavePcm } from './helpers/read-wave-pcm.ts';
+import { installLegacyAudioTestWorker } from './helpers/legacy-audio-test-worker.ts';
 
 for (const format of ['ape', 'tta'] as const) test(`native ${format} import retains SDK-authored APEv2 credits`, async () => {
 	const file = format === 'ape' ? nativeApeMetadataFixture() : nativeTtaMetadataFixture();
@@ -32,15 +33,29 @@ test('Monkey metadata retains the existing APEv2 inspection budget', async () =>
 	await assert.rejects(readImportedMetadataTags(new Blob([bytes])), /bounded inspection limit/u);
 });
 
-// Native codec availability stays in the browser. Inject only its PCM result here
-// to exercise the real metadata, controller, storage and portable document owners.
+// Browser coverage exercises the real APE worker. Inject PCM here to exercise
+// metadata and archive custody, including the desktop selection path.
 for (const format of ['ape', 'tta', 'wav']) test(`${format} credits and owned PCM survive controller import and Scape reopen`, async context => {
 	const sampleRate = format === 'tta' ? 96_000 : format === 'ape' ? 32_000 : 48_000;
 	const expected = Float32Array.from({ length: 4800 }, (_, frame) => (frame % 17 - 8) / 64);
 	const file = format === 'ape' ? nativeApeMetadataFixture() : format === 'tta' ? nativeTtaMetadataFixture()
 		: new File([Uint8Array.from(encodeWav([expected], { sampleRate, float: true, metadata: APE_METADATA_CREDITS }))], 'Control.wav', { type: 'audio/wav' });
-	const { source, contribution, channels } = await importAndReopenAudio(context, file,
-		format === 'wav' ? {} : { decoded: { sampleRate, channels: [expected] } });
+	if (format === 'ape') {
+		let read = false;
+		installLegacyAudioTestWorker(context, (request) => {
+			if (request.type === 'open') {
+				assert.equal(request.format, 'ape');
+				assert.ok(request.input instanceof ArrayBuffer);
+				assert.equal(request.input.byteLength, file.size);
+				return { type: 'opened', sampleRate, channelCount: 1, frameCount: expected.length };
+			}
+			if (read) return { type: 'end' };
+			read = true;
+			return { type: 'pcm', pcm: expected.slice() };
+		}, { restoreOnTerminate: true });
+	}
+	const { source, contribution, channels } = await importAndReopenAudio(context, file, format === 'ape' ? { desktop: true }
+		: format === 'tta' ? { decoded: { sampleRate, channels: [expected] } } : {});
 	assert.deepEqual([source.sampleRate, source.frameCount, source.channelCount], [sampleRate, 4800, 1]);
 	for (const [key, value] of Object.entries(APE_METADATA_CREDITS)) assert.equal(contribution.metadata.normalized[key], value);
 	assert.deepEqual(contribution.warnings, []);

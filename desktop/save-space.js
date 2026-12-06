@@ -12,6 +12,7 @@ export function isSpaceExhaustedError(error) {
 }
 
 export function commitFailureMessage(error) {
+	if (error?.code === 'SD2_DESTINATION_EXISTS') return error.message;
 	if (error?.code === 'PROJECT_SAVE_DESTINATION_CHANGED') {
 		return 'The selected project save destination changed. Choose it again before saving.';
 	}

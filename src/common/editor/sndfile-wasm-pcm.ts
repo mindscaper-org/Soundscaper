@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { AUDIO_EDITOR_PCM_CHUNK_FRAMES } from './pcm-chunks.js';
+import { inspectWavAdpcmSourceGeometryFromRanges, wavAdpcmDecodedGeometryMatches } from './wav-adpcm-source-geometry.ts';
 
 const SOURCE_PAGE_BYTES = 1024 * 1024;
 const MAXIMUM_CHANNELS = 32;
@@ -28,7 +29,7 @@ export interface SndfileWasmPcmSession {
 }
 
 export class UnsupportedSndfilePcmError extends Error {
-	constructor() { super('libsndfile could not open this source as linear PCM.'); this.name = 'UnsupportedSndfilePcmError'; }
+	constructor() { super('libsndfile could not decode this audio source.'); this.name = 'UnsupportedSndfilePcmError'; }
 }
 
 /** Bind a WASM instance to one worker and allow sequential, bounded file sessions. */
@@ -75,9 +76,18 @@ export async function createSndfileWasmPcmDecoder(createModule: SndfileWasmFacto
 				if (module._scsnd_open(file.size) !== 1) throw new UnsupportedSndfilePcmError();
 				const sampleRate = module._scsnd_rate();
 				const channelCount = module._scsnd_channels();
-				const frameCount = module._scsnd_frames();
-				if (!Number.isSafeInteger(frameCount) || frameCount < 1 || channelCount < 1 || channelCount > MAXIMUM_CHANNELS
+				const decodedFrames = module._scsnd_frames();
+				if (!Number.isSafeInteger(decodedFrames) || decodedFrames < 1 || channelCount < 1 || channelCount > MAXIMUM_CHANNELS
 					|| sampleRate < 1) throw new Error('libsndfile returned invalid PCM geometry.');
+				const adpcm = inspectWavAdpcmSourceGeometryFromRanges(file.size, (start, end) => {
+					const bytes = new Uint8Array(readBlob(file.slice(start, end)));
+					if (bytes.byteLength !== end - start) throw new Error('The PCM source range is incomplete.');
+					return bytes;
+				});
+				if (adpcm && !wavAdpcmDecodedGeometryMatches(adpcm, sampleRate, channelCount, decodedFrames)) {
+					throw new RangeError('libsndfile returned different MS ADPCM source geometry.');
+				}
+				const frameCount = adpcm?.frameCount ?? decodedFrames;
 				let position = 0;
 				return Object.freeze({ geometry: Object.freeze({ sampleRate, channelCount, frameCount }), close,
 					read(chunkFrames = AUDIO_PACKET_FRAMES) {

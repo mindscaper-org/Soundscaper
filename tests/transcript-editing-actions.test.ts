@@ -10,9 +10,16 @@ import { resolveRuntimeProjectProjection } from '../src/common/editor/runtime-cl
 import { createEffect } from '../src/common/editor/effects.js';
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
 
-function fixture(twoTracks = false) {
+function fixture(twoTracks = false, speakers = false) {
 	const publication = createAssistanceTranscriptBodyPublicationV1({ assetId: 'transcript-a',
-		review: { kind: 'transcript', language: 'en', segments: [{ startSeconds: 0, endSeconds: 3,
+		review: { kind: 'transcript', language: 'en', segments: speakers ? [
+			{ startSeconds: 0.25, endSeconds: 0.75, text: 'One.', speaker: 'Speaker 1', words: [
+				{ text: 'One.', startSeconds: 0.35, endSeconds: 0.65, confidence: null },
+			] },
+			{ startSeconds: 1, endSeconds: 1.5, text: 'Two.', speaker: 'Speaker 2', words: [] },
+			{ startSeconds: 1.5, endSeconds: 2, text: 'Unknown.', speaker: null, words: [] },
+			{ startSeconds: 2.25, endSeconds: 3, text: 'Three.', speaker: 'Speaker 1', words: [] },
+		] : [{ startSeconds: 0, endSeconds: 3,
 			text: 'One two three.', speaker: null, words: [
 				{ text: 'One', startSeconds: 0, endSeconds: 1, confidence: null },
 				{ text: 'two', startSeconds: 1, endSeconds: 2, confidence: null },
@@ -53,6 +60,73 @@ function fixture(twoTracks = false) {
 			return release;
 		} };
 }
+
+test('splits a trimmed, moved recording into aligned speaker clips in one undoable edit', async () => {
+	const f = fixture(true, true);
+	const original = f.history.present;
+	f.history = createEditorHistory(createSoundscaperProject({ ...original, clips: original.clips.map(clip =>
+		clip.id === 'clip' ? { ...clip, timelineStartFrame: 96_000, sourceStartFrame: 24_000,
+			durationFrames: 108_000, sourceDurationFrames: 108_000 } : clip) }));
+	const before = f.history.present;
+	const count = await f.actions.splitBySpeaker('project', before.revision, 'track', 'clip');
+	assert.equal(count, 2);
+	assert.equal(f.commands.length, 1);
+	assert.deepEqual(f.history.present.sources, before.sources);
+	assert.deepEqual(f.history.present.tracks.slice(0, 3), before.tracks);
+	assert.deepEqual(f.history.present.clips.slice(0, 2), before.clips);
+	const runtime = resolveRuntimeProjectProjection(f.history.present);
+	const tracks = f.history.present.tracks.slice(3);
+	assert.deepEqual(tracks.map(track => [track.name, track.type === 'audio' && track.mute,
+		track.type === 'audio' && track.clipIds.map(id => {
+			const clip = runtime.clips.find(candidate => candidate.id === id)!;
+			return [clip.sourceId, clip.timelineStartFrame, clip.sourceStartFrame, clip.durationFrames];
+		})]), [
+		['Speaker 1', true, [['source', 96_000, 24_000, 12_000], ['source', 180_000, 108_000, 24_000]]],
+		['Speaker 2', true, [['source', 120_000, 48_000, 24_000]]],
+	]);
+	f.history = undoEditorCommand(f.history);
+	assert.deepEqual(f.history.present.tracks, before.tracks);
+	assert.deepEqual(f.history.present.clips, before.clips);
+	f.history = redoEditorCommand(f.history);
+	assert.deepEqual(f.history.present.tracks.slice(3), tracks);
+});
+
+test('speaker splitting requires attributed audio and rejects stale or locked edits atomically', async () => {
+	const plain = fixture();
+	assert.equal(await plain.actions.splitBySpeaker('project', plain.history.present.revision, 'track'), 0);
+	assert.equal(plain.commands.length, 0);
+	const f = fixture(false, true);
+	const revision = f.history.present.revision;
+	f.state.readOnly = true;
+	await assert.rejects(f.actions.splitBySpeaker('project', revision, 'track'), /read-only/iu);
+	f.state.readOnly = false;
+	const release = f.deferBody();
+	const splitting = f.actions.splitBySpeaker('project', revision, 'track');
+	f.history = executeEditorCommand(f.history, { type: 'track/update', trackId: 'track', changes: { locked: true } });
+	release();
+	await assert.rejects(splitting, /audio changed/iu);
+	await assert.rejects(f.actions.splitBySpeaker('project', f.history.present.revision, 'track'), /locked/iu);
+	assert.equal(f.commands.length, 0);
+});
+
+test('a track-wide speaker split follows reversed audio across source and project rates', async () => {
+	const f = fixture(false, true);
+	const original = f.history.present, clip = original.clips[0]!;
+	f.history = createEditorHistory(createSoundscaperProject({ ...original, sampleRate: 96_000,
+		clips: [{ ...clip, durationFrames: 288_000, reversed: true },
+			{ ...clip, id: 'later', timelineStartFrame: 300_000, durationFrames: 288_000 }],
+		tracks: original.tracks.map(track => track.id === 'track' ? { ...track, clipIds: ['clip', 'later'] } : track),
+	}));
+	assert.equal(await f.actions.splitBySpeaker('project', f.history.present.revision, 'track'), 2);
+	const runtime = resolveRuntimeProjectProjection(f.history.present);
+	const speaker = f.history.present.tracks.find(track => track.name === 'Speaker 1');
+	assert.equal(speaker?.type, 'audio');
+	assert.deepEqual(speaker.clipIds.map(id => {
+		const clip = runtime.clips.find(clip => clip.id === id)!;
+		return [clip.timelineStartFrame, clip.durationFrames, clip.sourceStartFrame, clip.reversed];
+	}), [[0, 72_000, 108_000, true], [216_000, 48_000, 12_000, true],
+		[324_000, 48_000, 12_000, false], [516_000, 72_000, 108_000, false]]);
+});
 
 test('deleting a transcript word ripples audio once and undo/redo restores both projections', async () => {
 	const f = fixture();

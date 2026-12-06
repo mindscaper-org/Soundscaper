@@ -16,6 +16,11 @@ type ReadHeader = (offset: number, length: number) => Promise<Uint8Array>;
 export async function validateLegacyAudioOutput(
 	format: LegacyAudioFileFormat, byteLength: number, expected: LegacyAudioOutputExpectation, read: ReadHeader,
 ): Promise<void> {
+	if (format === 'ape') {
+		const { validateApeOutput } = await import('../ape/ape-output-validation.ts');
+		await validateApeOutput(byteLength, expected, read);
+		return;
+	}
 	const { frameCount, sampleRate, channelCount } = expected;
 	if (format === 'aptx' || format === 'aptx-hd') {
 		check(byteLength === Math.ceil(frameCount / 1024) * (format === 'aptx' ? 1024 : 1536));

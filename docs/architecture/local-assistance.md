@@ -388,8 +388,8 @@ missing or corrupt body disables that result without blocking the project;
 AUP4 reports its omission explicitly.
 
 `Edit > Transcript-based editing` opens an optional bottom-docked panel. It
-authenticates bodies referenced by transcript label tracks and projects source
-word ranges through the current audio occurrences. Trims, splits, moves, loops,
+authenticates source-bound transcript bodies and projects their word ranges
+through the current audio occurrences. Trims, splits, moves, loops,
 reverse playback, sample-rate differences, and forward audio warp retain their
 existing timing authority. Untimed or zero-duration word inventories fall back
 to whole-segment selection. Text and timeline selections share exact frame
@@ -404,6 +404,18 @@ clips. Missing sources and locked tracks are excluded. Each completed clip is
 retained if a later job fails or is cancelled; cancellation releases active
 native custody. Model installation remains explicit and inference remains
 desktop-only.
+
+`Edit > Split by Speaker` reuses accepted speaker-attributed transcript bodies.
+It projects whole segments onto the selected audio track or clip, then places
+editable copies at the resulting timeline positions. Speaker labels are local
+to each analysis. One history batch creates the muted tracks using the existing
+media sources and clip timing. The original recording retains the unattributed
+audio.
+
+Mix & Render projects accepted transcripts from the selected tracks into each
+output's source-frame range. Overlapping passages keep separate bodies so they
+can remain editable on the same resulting clip. The render commits the verified
+body references with the PCM source and clip edits in one history entry.
 
 Embeddings, OCR and tag indexes, shot tables, saliency and tracker state, and
 ranking checkpoints are disposable derivatives. Accepted reframe evidence may

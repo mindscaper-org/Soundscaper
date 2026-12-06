@@ -37,7 +37,7 @@ import {
 
 export const PRESET_SETTING_KEYS: Readonly<Record<DeliveryPresetKind, readonly string[]>> = Object.freeze({
 	audio: Object.freeze([
-		'sampleRate', 'channelMapping', 'sampleFormat', 'dither',
+		'sampleRate', 'channelMapping', 'sampleFormat', 'dither', 'byteOrder',
 		'bitRate', 'quality', 'compressionLevel', 'mode', 'chapterSource', 'includeTail', 'renderAsLoop', 'binaural', 'earLayout',
 		'loudnessNormalization', 'embedLabelChapters', 'embedChapters', 'embeddedChapterTrack',
 		'bitRateMode', 'bitRatePreset', 'vbrQuality', 'averageBitRate', 'vbrMode',
@@ -74,6 +74,7 @@ const VIDEO_CANVAS_LIMIT_KEYS: Readonly<Record<string, string>> = Object.freeze(
 });
 
 const AUDIO_PRESET_DIALOG_DEFAULTS = Object.freeze({
+	byteOrder: 'little',
 	telephonyG711: false,
 	wavePcmSettings: null,
 	loudnessNormalization: '', bitRatePreset: '2', vbrQuality: '2', averageBitRate: '192',
@@ -99,6 +100,7 @@ export function presetSettingsFromDialog(
 	const result: Record<string, unknown> = {};
 	for (const key of PRESET_SETTING_KEYS[kind]) {
 		const value = settings?.[key];
+		if (key === 'byteOrder' && settings.format !== 'raw') continue;
 		if (value === undefined || value === '' || key === 'binaural' && value === false) continue;
 		if (key === 'channelMapping' && value === 'custom') {
 			result[key] = JSON.parse(String(settings.channelMatrix ?? '')) as unknown;

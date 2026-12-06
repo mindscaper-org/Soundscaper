@@ -24,13 +24,21 @@ Project files and label files are listed separately in [Project and label files]
 | AIFF | .aiff | PCM / AIFF/AIFF-C | Lossless | 32 | Built in | Soundscaper, Framescaper |
 | AMR-NB | .amr | libopencore_amrnb / AMR-NB | Lossy | 1 | Built in (AMR codec) | Soundscaper, Framescaper |
 | AMR-WB | .awb | libvo_amrwbenc / AMR-WB | Lossy | 1 | Built in (AMR codec) | Soundscaper, Framescaper |
+| Akai MPC2000 | .mpc | libsndfile / Akai MPC2000 | Depends on settings | 2 | Built in (libsndfile) | Soundscaper, Framescaper |
+| Amiga IFF (SVX) | .iff | libsndfile / Amiga IFF (SVX) | Depends on settings | 1 | Built in (libsndfile) | Soundscaper, Framescaper |
+| Audio Visual Research (AVR) | .avr | libsndfile / Audio Visual Research (AVR) | Depends on settings | 2 | Built in (libsndfile) | Soundscaper, Framescaper |
 | BW64 / ADM | .wav | PCM / BW64 | Lossless | 32 | Built in | Soundscaper, Framescaper |
 | Broadcast WAV (BWF) | .wav | PCM / BWF | Lossless | 32 | Built in | Soundscaper, Framescaper |
+| Compressed AIFF (AIFF-C) | .aifc | libsndfile / Compressed AIFF (AIFF-C) | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
+| Core Audio Format (CAF) | .caf | libsndfile / Core Audio Format (CAF) | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
+| Creative Voice (VOC) | .voc | libsndfile / Creative Voice (VOC) | Depends on settings | 2 | Built in (libsndfile) | Soundscaper, Framescaper |
 | Custom FFmpeg | Chosen at export | Custom / Custom | Depends on settings | 32 | FFmpeg runtime required; settings determine the encoder and container | Soundscaper, Framescaper |
 | DTS Core | .dts | dca / Raw audio | Lossy | 6 | Built in (bundled codec) | Soundscaper, Framescaper |
 | Dolby TrueHD | .thd | truehd / Raw audio | Lossless | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
 | E-AC-3 (Dolby Digital Plus) | .eac3 | eac3 / Raw audio | Lossy | 6 | Built in (bundled codec) | Soundscaper, Framescaper |
+| Ensoniq PARIS (PAF) | .paf | libsndfile / Ensoniq PARIS (PAF) | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
 | FLAC | .flac | flac / FLAC | Lossless | 8 | FFmpeg runtime required (encoders: flac; muxers: flac) | Soundscaper, Framescaper |
+| FastTracker II Instrument (XI) | .xi | libsndfile / FastTracker II Instrument (XI) | Depends on settings | 1 | Built in (libsndfile) | Soundscaper, Framescaper |
 | G.711 A-law (WAV) | .wav | pcm_alaw / WAV | Lossy | 1 | Built in (bundled codec) | Soundscaper, Framescaper |
 | G.711 μ-law (WAV) | .wav | pcm_mulaw / WAV | Lossy | 1 | Built in (bundled codec) | Soundscaper, Framescaper |
 | G.722 | .g722 | adpcm_g722 / Raw audio | Lossy | 1 | Built in (bundled codec) | Soundscaper, Framescaper |
@@ -38,13 +46,29 @@ Project files and label files are listed separately in [Project and label files]
 | G.726 (big-endian) | .g726 | adpcm_g726 / Raw audio | Lossy | 1 | Built in (bundled codec) | Soundscaper, Framescaper |
 | G.726 (little-endian) | .g726le | adpcm_g726le / Raw audio | Lossy | 1 | Built in (bundled codec) | Soundscaper, Framescaper |
 | HE-AAC v1 / M4A | .m4a | aac / M4A | Lossy | 2 | FFmpeg runtime required (encoders: runtime-selected; muxers: runtime-selected) | Soundscaper, Framescaper |
+| HTK | .htk | libsndfile / HTK | Depends on settings | 1 | Built in (libsndfile) | Soundscaper, Framescaper |
+| IRCAM | .sf | libsndfile / IRCAM | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
+| MATLAB 4 / Octave | .mat | libsndfile / MATLAB 4 / Octave | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
+| MATLAB 5 / Octave | .mat | libsndfile / MATLAB 5 / Octave | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
+| MIDI Sample Dump (SDS) | .sds | libsndfile / MIDI Sample Dump (SDS) | Depends on settings | 1 | Built in (libsndfile) | Soundscaper, Framescaper |
 | MP2 | .mp2 | mp2 / MPEG audio | Lossy | 2 | FFmpeg runtime required (encoders: mp2; muxers: mp2) | Soundscaper, Framescaper |
 | MP2 (MPEG-2) | .mp2 | mp2 / MPEG audio | Lossy | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
 | MP3 | .mp3 | libmp3lame / MP3 | Lossy | 2 | FFmpeg runtime required (encoders: libmp3lame; muxers: mp3) | Soundscaper, Framescaper |
 | Meridian Lossless Packing | .mlp | mlp / Raw audio | Lossless | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
+| Monkey’s Audio (APE) | .ape | ape / APE | Lossless | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
+| Musepack (MPC) | .mpc | musepack / Musepack SV8 | Lossy | 2 | Built in (bundled codec) | Soundscaper, Framescaper |
+| NIST Sphere | .sph | libsndfile / NIST Sphere | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
 | Ogg Vorbis | .ogg | libvorbis / Ogg | Lossy | 8 | FFmpeg runtime required (encoders: libvorbis; muxers: ogg) | Soundscaper, Framescaper |
 | Opus | .opus | libopus / Ogg Opus | Lossy | 8 | FFmpeg runtime required (encoders: libopus; muxers: opus or ogg) | Soundscaper, Framescaper |
+| Portable Voice Format (PVF) | .pvf | libsndfile / Portable Voice Format (PVF) | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
+| Psion WVE | .wve | libsndfile / Psion WVE | Depends on settings | 1 | Built in (libsndfile) | Soundscaper, Framescaper |
+| RF64 | .rf64 | libsndfile / RF64 | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
+| Raw (headerless) | .raw | libsndfile / Raw (headerless) | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
+| Sony Wave64 | .w64 | libsndfile / Sony Wave64 | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
+| Sun/NeXT AU | .au | libsndfile / Sun/NeXT AU | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
 | WAV | .wav | PCM / WAV | Lossless | 32 | Built in | Soundscaper, Framescaper |
+| WAV (ADPCM and GSM) | .wav | libsndfile / WAV (ADPCM and GSM) | Depends on settings | 2 | Built in (libsndfile) | Soundscaper, Framescaper |
+| WAV (WAVEFORMATEXTENSIBLE) | .wav | libsndfile / WAV (WAVEFORMATEXTENSIBLE) | Depends on settings | 32 | Built in (libsndfile) | Soundscaper, Framescaper |
 | WMA Standard | .wma | wmav2 / ASF | Lossy | 2 | Built in (WMA Standard codec) | Soundscaper, Framescaper |
 | WavPack | .wv | wavpack / WavPack | Lossless | 8 | FFmpeg runtime required (encoders: wavpack; muxers: wv) | Soundscaper, Framescaper |
 | aptX Classic | .aptx | aptx / Raw audio | Lossy | 2 | Built in (bundled codec) | Soundscaper, Framescaper |

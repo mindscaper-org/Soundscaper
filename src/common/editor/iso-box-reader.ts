@@ -13,7 +13,7 @@ export function createIsoBoxReader(file: Blob, signal?: AbortSignal) {
 		if (bytes.byteLength !== length) invalid();
 		return new DataView(bytes);
 	};
-	const boxes = async (start: number, end: number): Promise<readonly IsoBox[]> => {
+	const boxes = async (start: number, end: number, stopAfter?: string): Promise<readonly IsoBox[]> => {
 		const result: IsoBox[] = [];
 		for (let offset = start; offset < end;) {
 			if (++headers > MAXIMUM_HEADERS) invalid();
@@ -24,6 +24,7 @@ export function createIsoBoxReader(file: Blob, signal?: AbortSignal) {
 			else if (size === 0) size = end - offset;
 			if (!Number.isSafeInteger(size) || size < width || offset + size > end) invalid();
 			result.push({ type, offset, start: offset + width, end: offset + size });
+			if (type === stopAfter) break;
 			offset += size;
 		}
 		return result;

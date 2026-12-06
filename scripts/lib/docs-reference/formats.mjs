@@ -12,6 +12,7 @@ function audioRuntimeRequirement(descriptor) {
 	if (descriptor.id === 'amr-nb' || descriptor.id === 'amr-wb') return 'Built in (AMR codec)';
 	if (descriptor.bundled === true) return 'Built in (bundled codec)';
 	if (descriptor.backend === 'native-wav' || descriptor.backend === 'native-aiff') return 'Built in';
+	if (descriptor.backend === 'sndfile') return 'Built in (libsndfile)';
 	if (descriptor.backend === 'custom-ffmpeg') {
 		return 'FFmpeg runtime required; settings determine the encoder and container';
 	}

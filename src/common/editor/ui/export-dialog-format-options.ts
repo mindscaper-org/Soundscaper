@@ -3,7 +3,10 @@
 import { isBrowserAudioExportFormat, isBrowserAudioFileFormat } from '../browser-audio-export-capabilities.ts';
 import { EXPORT_FORMAT_TOOLTIP_COPY } from '../../i18n/export-format-tooltip-copy.ts';
 import type { G711WaveFormat } from '../legacy-audio/legacy-audio-profile.ts';
+import { SD2_EXPORT_PROFILE } from '../sd2-export-profile.ts';
 import { MEDIA_EXPORT_FORMATS } from '../media-export.js';
+import { isSndfileExportFormat, SNDFILE_EXPORT_IDS } from '../sndfile-formats.ts';
+import { sndfileSampleFormatLabel } from './sndfile-sample-format-label.ts';
 import { exportDialogDefaultSampleFormat, exportDialogSampleFormats, normalizeExportDialogAudioSettings } from './export-dialog-audio-codec-options.ts';
 type AudioDescriptor = Readonly<{
 	id: string;
@@ -22,9 +25,11 @@ type SampleFormatCopy = Readonly<{
 }>;
 
 export const UNCOMPRESSED_AUDIO_FORMAT = 'uncompressed-audio';
-const UNCOMPRESSED_AUDIO_HEADERS = ['wav', 'bwf', 'bw64', 'aiff'] as const;
+export const OTHER_SNDFILE_FORMAT = 'other-audio-formats';
+const UNCOMPRESSED_AUDIO_HEADERS = ['wav', 'bwf', 'bw64', 'aiff', 'sd2'] as const;
 const COMMON_AUDIO_FORMATS: readonly string[] = ['wav', 'mp3', 'flac', 'opus'];
 const AUDIO_FORMAT_LABEL_KEYS: Readonly<Record<string, string>> = {
+	raw: 'exportFormatRaw', 'alac-m4a': 'exportFormatAlac',
 	bwf: 'broadcastWav', wma: 'exportFormatWma', 'aac-m4a': 'exportFormatAac', g722: 'exportFormatTelephony',
 	mlp: 'exportFormatMlp', truehd: 'exportFormatTrueHd', 'aptx-hd': 'exportFormatAptxHd', 'amr-nb': 'exportFormatAmr',
 };
@@ -55,7 +60,7 @@ export function exportDialogFormatTooltip(format: string, descriptions = EXPORT_
 export function exportDialogAudioFormatOptions(copy: Readonly<Record<string, string>>, desktop: boolean, descriptions = EXPORT_FORMAT_TOOLTIP_COPY) {
 	const audio: readonly AudioDescriptor[] = Object.values(MEDIA_EXPORT_FORMATS);
 	const visible = audio.filter(descriptor => descriptor.id !== 'custom-ffmpeg'
-		&& (descriptor.id === 'wav' || exportDialogFormatValue(descriptor.id) === descriptor.id)
+		&& (descriptor.id === 'wav' || descriptor.id === 'au' || exportDialogFormatValue(descriptor.id) === descriptor.id)
 		&& (desktop || isBrowserAudioExportFormat(descriptor)));
 	const remaining = visible.filter(descriptor => !COMMON_AUDIO_FORMATS.includes(descriptor.id));
 	return [
@@ -68,6 +73,10 @@ export function exportDialogAudioFormatOptions(copy: Readonly<Record<string, str
 			value: UNCOMPRESSED_AUDIO_FORMAT,
 			label: copy.exportFormatUncompressed ?? 'Uncompressed audio',
 			tooltip: exportDialogFormatTooltip(UNCOMPRESSED_AUDIO_FORMAT, descriptions),
+		} : descriptor.id === 'au' ? {
+			value: OTHER_SNDFILE_FORMAT,
+			label: copy.exportFormatOtherAudio ?? 'Other audio formats',
+			tooltip: exportDialogFormatTooltip(OTHER_SNDFILE_FORMAT, descriptions),
 		} : audioFormatOption(descriptor, copy, descriptions)),
 	]);
 }
@@ -78,8 +87,17 @@ function audioFormatOption(descriptor: AudioDescriptor, copy: Readonly<Record<st
 		tooltip: exportDialogFormatTooltip(descriptor.id, descriptions) };
 }
 
+export function exportDialogInitialFormat(format: string): string {
+	if (format === UNCOMPRESSED_AUDIO_FORMAT) return 'wav';
+	return format === OTHER_SNDFILE_FORMAT ? 'au' : format;
+}
+
+export function exportDialogAudioFormatDescriptor(format: string) {
+	return format === 'sd2' ? SD2_EXPORT_PROFILE : MEDIA_EXPORT_FORMATS[format as keyof typeof MEDIA_EXPORT_FORMATS];
+}
+
 export function exportDialogAudioHeaderOptions(copy: Readonly<Record<string, string>>, desktop: boolean, descriptions = EXPORT_FORMAT_TOOLTIP_COPY) {
-	return UNCOMPRESSED_AUDIO_HEADERS.map(id => MEDIA_EXPORT_FORMATS[id])
+	return UNCOMPRESSED_AUDIO_HEADERS.map(exportDialogAudioFormatDescriptor)
 		.filter(descriptor => desktop || isBrowserAudioExportFormat(descriptor))
 		.map(descriptor => audioFormatOption(descriptor, copy, descriptions));
 }
@@ -99,12 +117,17 @@ function codecModeGroup(format: string, telephonyG711: boolean) {
 
 /** Use one format row for each group while retaining the encoding's export and preset ID. */
 export function exportDialogFormatValue(format: string, telephonyG711 = false): string {
+	if (isOtherSndfileFormat(format)) return OTHER_SNDFILE_FORMAT;
 	const header = exportDialogAudioHeader(format);
 	const uncompressed = UNCOMPRESSED_AUDIO_HEADERS.some(value => value === header);
 	return codecModeGroup(format, telephonyG711)?.format ?? (uncompressed ? UNCOMPRESSED_AUDIO_FORMAT : format);
 }
 
 export function exportDialogCodecMode(format: string, desktop: boolean, copy: Readonly<Record<string, string>>, telephonyG711 = false) {
+	if (isOtherSndfileFormat(format)) {
+		return { label: copy.exportAudioFileType ?? 'File type', options: SNDFILE_EXPORT_IDS
+			.filter(isOtherSndfileFormat).map(value => ({ value, label: MEDIA_EXPORT_FORMATS[value].label })) };
+	}
 	const group = codecModeGroup(format, telephonyG711);
 	if (!group) return null;
 	return {
@@ -116,11 +139,15 @@ export function exportDialogCodecMode(format: string, desktop: boolean, copy: Re
 	};
 }
 
+function isOtherSndfileFormat(format: string): boolean {
+	return format !== 'raw' && format !== 'caf' && format !== 'alac-m4a' && isSndfileExportFormat(format);
+}
+
 export function exportDialogSampleFormatOptions(format: string, desktop: boolean, copy: SampleFormatCopy) {
 	return [
 		...exportDialogSampleFormats(format, desktop).map(value => {
 			const labelKey = PCM_SAMPLE_FORMAT_LABEL_KEYS[value];
-			return { value, label: labelKey ? copy[labelKey] : copy.sampleFormatPcm.replace('{bits}', value.slice(3)) };
+			return { value, label: labelKey ? copy[labelKey] : sndfileSampleFormatLabel(value, copy) ?? copy.sampleFormatPcm.replace('{bits}', value.slice(3)) };
 		}),
 		...(format === 'wav' ? Object.entries(WAVE_ENCODING_LABEL_KEYS).map(([value, key]) => ({ value, label: copy[key] })) : []),
 	];

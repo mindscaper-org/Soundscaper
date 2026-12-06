@@ -17,7 +17,8 @@ test('desktop export dialog lists audio containers and checks the selected forma
 	const formatIds = exportDialogAudioFormatOptions({}, true).map(({ value }) => value);
 	assert.deepEqual(formatIds.slice(0, 4), ['uncompressed-audio', 'mp3', 'flac', 'opus']);
 	const headers = exportDialogAudioHeaderOptions({}, true).map(({ value }) => value);
-	assert.deepEqual(headers, ['wav', 'bwf', 'bw64', 'aiff']);
+	assert.deepEqual(headers, ['wav', 'bwf', 'bw64', 'aiff', 'sd2']);
+	assert.deepEqual(exportDialogAudioHeaderOptions({}, false).map(({ value }) => value), ['wav', 'bwf', 'bw64', 'aiff']);
 	for (const header of headers) {
 		assert.ok(!formatIds.includes(header));
 		assert.equal(exportDialogFormatValue(header), 'uncompressed-audio');

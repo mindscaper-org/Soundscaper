@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import createSndfileModule from './native/sndfile-codec.mjs';
-import manifest from './source-manifest.json';
 import { createSndfileWasmPcmDecoder, UnsupportedSndfilePcmError, type SndfileWasmPcmSession } from '../sndfile-wasm-pcm.ts';
 import type { SndfileImportRequest, SndfileImportResponse } from './sndfile-import-protocol.ts';
+import { verifiedSndfileWasm } from './verified-sndfile-wasm.ts';
 
 const scope = globalThis as unknown as {
 	FileReaderSync: new () => { readAsArrayBuffer(blob: Blob): ArrayBuffer };
@@ -41,14 +41,7 @@ async function execute(request: SndfileImportRequest): Promise<void> {
 async function prepareDecoder(): Promise<Awaited<ReturnType<typeof createSndfileWasmPcmDecoder>> | null> {
 	try {
 		const reader = new scope.FileReaderSync();
-		const url = new URL('./native/sndfile-codec.wasm', import.meta.url);
-		const response = await fetch(url);
-		if (!response.ok) return null;
-		const bytes = new Uint8Array(await response.arrayBuffer());
-		const pinned = manifest.files['sndfile-codec.wasm'];
-		if (bytes.byteLength !== pinned.byteLength) return null;
-		const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-		if (Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('') !== pinned.sha256) return null;
+		const bytes = await verifiedSndfileWasm();
 		return await createSndfileWasmPcmDecoder(options => createSndfileModule({ ...options, wasmBinary: bytes }),
 			blob => reader.readAsArrayBuffer(blob));
 	} catch { return null; }

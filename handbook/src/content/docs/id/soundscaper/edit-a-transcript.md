@@ -3,7 +3,7 @@ title: "Potong audio ucapan melalui transkripnya"
 description: "Pilih kata dalam transkrip bertiming untuk menavigasi dan mengedit audionya."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","targetLocale":"id"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-6-luna","modelProvider":"codex-subagent"},"factPacketSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","targetLocale":"id"} -->
 
 Pilih kata dalam transkrip bertiming untuk menavigasi dan mengedit audionya.
 
@@ -21,6 +21,18 @@ Buka proyek yang berisi ucapan. Pembuatan transkrip baru memerlukan aplikasi des
 ## Periksa hasilnya
 
 Transkrip dan audio diedit bersama, dan bagian terpilih terlihat tanpa mengubah pembesaran. Simpan, tutup, lalu buka kembali panel untuk melanjutkan pekerjaan pada transkrip yang tersimpan.
+
+## Pisahkan rekaman berdasarkan pembicara
+
+1. Pilih rekaman yang sudah ditranskripsikan di aplikasi desktop. Buka **Analisis > Pidato > Identifikasi Pembicara**, analisis rekaman, lalu terapkan **Transkrip beratribusi** dari tinjauan hasil.
+2. Pilih klip audio atau treknya, lalu pilih **Sunting > Split by Speaker**. Setiap pembicara yang terdeteksi mendapat trek yang dapat disunting, dengan klip di posisi semula pada linimasa.
+3. Bunyikan trek pembicara yang ingin Anda dengar. Bisukan trek asli untuk mendengarkan hasil pemisahan saja. Gunakan **Urungkan** untuk menghapus semua trek baru sekaligus.
+
+Editor web dapat memisahkan rekaman yang sudah memiliki transkrip dengan atribusi pembicara. Setiap klip menyimpan suara yang terdengar dalam segmen tersebut, termasuk suara yang tumpang tindih.
+
+## Render audio beserta transkripnya {#render-audio-with-its-transcript}
+
+Pilih **Trek > Campur & Render** untuk merender trek beserta transkrip yang sudah ada. Klip hasil render menampilkan teks bertanda waktu di **Sunting > Transcript-based editing**, termasuk ucapan yang tumpang tindih dalam hasil campuran. Transkrip tetap terhubung ke klip hasil render saat proyek disimpan dan dibuka kembali.
 
 ## Batasan dan pemulihan
 

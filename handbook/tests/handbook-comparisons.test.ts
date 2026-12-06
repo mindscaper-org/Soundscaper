@@ -16,6 +16,7 @@ import rehypeVerdictTables from '../src/plugins/rehype-verdict-tables.mjs';
 import rehypeComparisonDetails from '../src/plugins/rehype-comparison-details.mjs';
 import rehypeComparisonLayout from '../src/plugins/rehype-comparison-layout.mjs';
 import rehypeComparisonSummary from '../src/plugins/rehype-comparison-summary.mjs';
+import rehypeHandbookBase from '../src/plugins/rehype-handbook-base.mjs';
 
 const fixture = `---
 title: How Soundscaper compares
@@ -92,7 +93,7 @@ test('generated pairwise tables keep accessible verdicts, details, row headings,
 	const renderer = await unified({ rehypePlugins: [
 		rehypeVerdictTables, rehypeComparisonDetails,
 		[rehypeComparisonLayout, { groups: [{ label: 'Main matrix', families: [['Unrelated product']] }] }],
-		rehypeComparisonSummary,
+		rehypeComparisonSummary, [rehypeHandbookBase, { productId: 'soundscaper' }],
 	] }).createRenderer({ syntaxHighlight: false });
 	const { code } = await renderer.render(source.replace(/^---\n[\s\S]*?\n---\n/u, ''), {
 		fileURL: pathToFileURL(resolve(GENERATED_COMPARISON_DIRECTORY, 'soundscaper-vs-other-editor.md')),
@@ -101,7 +102,12 @@ test('generated pairwise tables keep accessible verdicts, details, row headings,
 	assert.equal(document.querySelectorAll('table.verdict-table').length, 2);
 	assert.equal(document.querySelectorAll('[scope="row"]').length, 3);
 	assert.equal(document.querySelectorAll('.comparison-summary figure').length, 2);
-	assert.deepEqual([...document.querySelector('table')!.querySelectorAll('thead tr:last-child th')].map(cell => {
+	const headers = [...document.querySelector('table')!.querySelectorAll('thead tr:last-child th')];
+	const logo = headers[0]!.querySelector('img')!;
+	assert.equal(logo.getAttribute('src'), '/docs/favicon.svg');
+	assert.equal(logo.getAttribute('alt'), '');
+	assert.equal(headers[1]!.querySelector('img'), null);
+	assert.deepEqual(headers.map(cell => {
 		const copy = cell.cloneNode(true) as Element;
 		copy.querySelector('.comparison-counter')?.remove();
 		copy.querySelectorAll('br').forEach(br => br.replaceWith(' '));
@@ -110,17 +116,24 @@ test('generated pairwise tables keep accessible verdicts, details, row headings,
 		'Soundscaper Desktop', 'Other Editor 2.0',
 	]);
 	const trigger = document.querySelector('.comparison-note-trigger')!;
-	assert.equal(document.getElementById(trigger.getAttribute('aria-describedby')!)?.textContent, 'Optional engine with a guide.');
+	assert.equal(trigger.textContent, '+');
+	const note = document.getElementById(trigger.getAttribute('aria-describedby')!);
+	assert.equal(note?.textContent, 'VST3. Optional engine with a guide.');
+	assert.equal(note?.querySelector('a')?.textContent, 'guide');
+	assert.equal(document.querySelector('[role="tooltip"] code')?.textContent, 'archive');
 	assert.ok(document.querySelector('[aria-label="Supported"]'));
 });
 
-test('the committed derivative pages match the main table, including Web, Logic Pro, and Cubase', async () => {
+test('the committed derivative pages match the main table, including both cloud studios', async () => {
 	const source = await readFile(COMPARISON_SOURCE, 'utf8');
+	assert.doesNotMatch(source, /^\|.*\| \? \|/mu, 'Every unverified verdict needs a tooltip explaining what is unverified.');
 	const pages = renderComparisonDocuments(source);
-	assert.equal(pages.size, 14);
+	assert.equal(pages.size, 16);
 	assert.ok(pages.has('soundscaper-vs-reaper.md'));
 	assert.match(pages.get('soundscaper-vs-apple-logic-pro.md')!, /\| Logic Pro \(`\.logicx`\) \| \/ \| \+ \|/u);
 	assert.match(pages.get('soundscaper-vs-cubase-pro.md')!, /\| Cubase \(`\.cpr`\) \| \/ \| \+ \|/u);
+	assert.match(pages.get('soundscaper-vs-bandlab.md')!, /\| Cloud project storage \| .* \| \+ — /u);
+	assert.match(pages.get('soundscaper-vs-soundtrap.md')!, /\| VST3 plug-ins \| .* \| \+ — .*Production & Vocals/u);
 	for (const [name, content] of pages) assert.equal(await readFile(join(GENERATED_COMPARISON_DIRECTORY, name), 'utf8'), content, name);
 	assert.deepEqual((await generateComparisonDocuments(process.cwd(), { write: false })).stale, []);
 });

@@ -10,10 +10,17 @@
 	"distributionSurfaces": [
 		{
 			"id": "web-pages-bundle",
-			"description": "Vite application JavaScript, CSS, fonts, workers, and repository-owned WebAssembly deployed to Cloudflare Pages, including eight exact reviewed FLAC, Opus, Vorbis, WavPack, mpg123, LAME, TwoLAME, and WMA codec payloads imported by the browser codec composition. The separate pinned libsndfile WASM and loader are used for linear PCM import.",
+			"description": "Vite application JavaScript, CSS, fonts, workers, and repository-owned WebAssembly deployed to Cloudflare Pages, including eight exact reviewed FLAC, Opus, Vorbis, WavPack, mpg123, LAME, TwoLAME, and WMA codec payloads imported by the browser codec composition. Dedicated workers use the separate pinned libsndfile WASM and loader for audio import and export.",
 			"artifactStatus": "distributed",
 			"noticeDeliveryStatus": "blocked",
 			"evidence": ["vite.config.mjs", "src/common/editor/browser-dedicated-audio-codec.ts", "public/_headers"]
+		},
+		{
+			"id": "web-handbook-bundle",
+			"description": "The static Astro handbook and its fonts published on the product documentation routes by the Handbook Worker.",
+			"artifactStatus": "distributed",
+			"noticeDeliveryStatus": "implemented",
+			"evidence": ["wrangler.handbook.jsonc", ".github/workflows/handbook.yml", "handbook/public/licenses/roboto-condensed.txt"]
 		},
 		{
 			"id": "web-runtime-assets",
@@ -84,6 +91,17 @@
 			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
 			"noticeMarker": "`@fontsource-variable/jost` 5.3.0",
 			"evidence": ["package-lock.json", "THIRD_PARTY_LICENSES.md", "LICENSES/jost-variable.txt", "src/common/site/fonts.css"]
+		},
+		{
+			"lockPath": "node_modules/@fontsource-variable/roboto-condensed",
+			"name": "@fontsource-variable/roboto-condensed",
+			"version": "5.3.0",
+			"license": "OFL-1.1",
+			"direct": false,
+			"role": "font-runtime",
+			"artifactSurfaces": ["web-handbook-bundle"],
+			"noticeMarker": "`@fontsource-variable/roboto-condensed` 5.3.0",
+			"evidence": ["package-lock.json", "THIRD_PARTY_LICENSES.md", "handbook/src/styles/custom.css", "handbook/public/licenses/roboto-condensed.txt"]
 		},
 		{
 			"lockPath": "node_modules/@fontsource/inter",
@@ -520,12 +538,12 @@
 		{
 			"id": "libsndfile-1-2-2-browser-wasm",
 			"status": "documented",
-			"artifactSurfaces": ["web-pages-bundle"],
+			"artifactSurfaces": ["web-pages-bundle", "electron-renderer"],
 			"upstream": "libsndfile 1.2.2 with the upstream WAV cue-label fix backported",
 			"license": "LGPL-2.1-or-later",
-			"byteLength": 470930,
-			"sha256": "5e54ff65cc95ed702a743e177abafca09a15b3ea1a517d40439d53562d573905",
-			"providerRole": "linear-pcm-import",
+			"byteLength": 473375,
+			"sha256": "da6cf6830e1fa2924123e412d59ff9e9d42412680f83a0db2c0affc5e98289cd",
+			"providerRole": "renderer-audio-import-and-export",
 			"evidence": ["src/common/editor/sndfile/source-manifest.json", "src/common/editor/sndfile/NOTICE.md", "scripts/audit-sndfile-wasm.mjs", "scripts/lib/sndfile-wasm-corresponding-source.mjs"]
 		},
 		{
@@ -1259,6 +1277,20 @@
 			"evidence": ["src/common/editor/legacy-audio/source-manifest.json", "src/common/editor/legacy-audio/NOTICE.md", "scripts/audit-legacy-audio-wasm.mjs", "scripts/lib/legacy-audio-corresponding-source.mjs", "tests/audio-editor-legacy-audio-codec.test.ts", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
+			"id": "musepack-wasm-corresponding-source",
+			"status": "implemented",
+			"scope": "exact-musepack-r475-webassembly-payload",
+			"verification": "The web and desktop renderers stage the corresponding-source ZIP at the payload digest route. It carries the verified upstream archive, adapters, patch, build recipe and license notices.",
+			"evidence": ["src/common/editor/musepack/source-manifest.json", "src/common/editor/musepack/NOTICE.md", "scripts/audit-musepack-wasm.mjs", "scripts/lib/musepack-corresponding-source.mjs", "tests/audio-editor-musepack.test.ts", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
+			"id": "monkeys-audio-encoder-wasm",
+			"status": "implemented",
+			"scope": "exact-maclib-13-51-encoder-webassembly-payload",
+			"verification": "The browser and desktop renderer verify the encoder payload digest and stage the SDK, RSA MD5 and toolchain notices beside a source manifest at the exact WASM digest route.",
+			"evidence": ["src/common/editor/ape/source-manifest.json", "src/common/editor/ape/NOTICE.md", "scripts/audit-ape-encoder-wasm.mjs", "scripts/lib/ape-codec-source.mjs", "THIRD_PARTY_LICENSES.md"]
+		},
+		{
 			"id": "wma-web-corresponding-source",
 			"status": "implemented",
 			"scope": "exact-ffmpeg-9.0.3-wma-only-webassembly-payload",
@@ -1268,9 +1300,9 @@
 		{
 			"id": "libsndfile-web-corresponding-source",
 			"status": "implemented",
-			"scope": "exact-libsndfile-linear-pcm-webassembly-decoder",
-			"verification": "Pages stages the verified upstream archive, frontend source, backport, rebuild recipe and licenses at the WASM digest route linked from About.",
-			"evidence": ["src/common/editor/sndfile/source-manifest.json", "src/common/editor/sndfile/NOTICE.md", "scripts/lib/sndfile-wasm-corresponding-source.mjs", "src/common/editor/ui/dialogs/AboutDialog.tsx"]
+			"scope": "exact-libsndfile-webassembly-codec",
+			"verification": "Pages and desktop renderer staging include the verified upstream archive, frontend source, backport, rebuild recipe and licenses at the WASM digest route linked from About.",
+			"evidence": ["src/common/editor/sndfile/source-manifest.json", "src/common/editor/sndfile/NOTICE.md", "scripts/lib/sndfile-wasm-corresponding-source.mjs", "scripts/desktop-prepare.mjs", "src/common/editor/ui/dialogs/AboutDialog.tsx"]
 		},
 		{
 			"id": "web-bundled-codec-corresponding-source",

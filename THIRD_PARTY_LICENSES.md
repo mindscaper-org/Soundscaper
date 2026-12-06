@@ -665,6 +665,28 @@ and archive location. The corresponding-source ZIP at
 build recipe, AAC-LC and MPEG audio patches, wrapper, license, and
 replacement instructions.
 
+## Built-in Musepack WebAssembly
+
+Soundscaper and Framescaper use the r475 Musepack libraries and the mpcenc frame
+pipeline. libmpcdec is BSD-3-Clause. The encoder components are
+LGPL-2.1-or-later. See the [Musepack notice](src/common/editor/musepack/NOTICE.md)
+and [source manifest](src/common/editor/musepack/source-manifest.json) for authorship,
+source pins and licenses.
+
+The [corresponding-source archive](https://soundscaper.org/source/musepack/a7d9f84aba93be3506a1acded4bb332335ae36c7863d8696a34ea976f273d0b5.zip)
+is staged with the browser and desktop renderer at the same relative path.
+It includes the pinned source, adapters, patch, rebuild recipe and licenses.
+
+## Monkey’s Audio encoder WebAssembly
+
+Soundscaper and Framescaper use the Monkey’s Audio SDK 13.51 under the
+3-Clause BSD license. MACLib includes code derived from the RSA Data Security,
+Inc. MD5 Message-Digest Algorithm for the APE file checksum. Web and desktop
+renderer distributions include the complete component and toolchain notices
+at `source/ape/<WASM SHA-256>/`. The [component notice](src/common/editor/ape/NOTICE.md)
+and [source manifest](src/common/editor/ape/source-manifest.json) identify the
+exact archive, license texts, wrapper, and reproducible build recipe.
+
 ## Framescaper legacy video WebAssembly
 
 Framescaper browser and desktop renderer builds use a restricted FFmpeg 9.0.3
@@ -732,9 +754,10 @@ LGPL-2.1-or-later. Each desktop package includes the pinned upstream archive,
 frontend source, the WAV cue label patch, and rebuild instructions in
 `licenses/sndfile/`. [Native libsndfile notice](native/sndfile-tool/NOTICE)
 
-The browser PCM decoder uses the same upstream source and license. The published
-browser's About dialog links to the archive with upstream sources, license
-texts, and the WebAssembly rebuild recipe. [Browser libsndfile notice](src/common/editor/sndfile/NOTICE.md)
+The WebAssembly codec uses the same upstream source and license for audio
+import and export on Web and Desktop. The About dialog links to the archive
+with upstream sources, license texts, and the WebAssembly rebuild recipe.
+[libsndfile WebAssembly notice](src/common/editor/sndfile/NOTICE.md)
 
 ## Standalone FDK AAC 2.0.3 desktop codec
 
@@ -1075,6 +1098,24 @@ The browser tools can distribute the following pinned browser-side packages as p
 - `react-dom` 19.2.9 — MIT; Copyright © Meta Platforms, Inc. and affiliates; source and license: <https://github.com/facebook/react/tree/v19.2.9/packages/react-dom>
 - `scheduler` 0.27.0 — MIT; transitive React scheduler runtime; Copyright © Meta Platforms, Inc. and affiliates; source and license: <https://github.com/facebook/react/tree/v19.2.9/packages/scheduler>
 - `sql.js` 1.16.0 — MIT; source: <https://github.com/sql-js/sql.js> (retained for unrelated legacy tools; AUP4 uses the official SQLite WASM package)
+
+## Handbook comparison assets
+
+- `@fontsource-variable/roboto-condensed` 5.3.0 — SIL Open Font License 1.1. Copyright 2011 Google Inc. [Upstream font source](https://github.com/google/fonts/tree/main/ofl/robotocondensed) and [full license](handbook/public/licenses/roboto-condensed.txt).
+- Audacity — the [Audacity 4.0.2 application icon](https://github.com/audacity/audacity/blob/7472497768314bcd4c641ef6dc91e366d92b2fcc/share/icons/AppIcon/AU4_AppIcon_64x64.png), with [GPLv3 terms](LICENSES/GPL-3.0.txt).
+- Audition — Adobe's [2026 product icon](https://www.adobe.com/cc-shared/assets/img/product-icons/svg/audition.svg), sourced from the [Wikimedia Commons copy](https://commons.wikimedia.org/wiki/File:Adobe_Audition_CC_2026_icon.svg).
+- Ardour — Thorsten Wilms's SVG from the [Ardour source tree](https://github.com/Ardour/ardour/blob/b38ef9be00ffaaf297ea3cb72b84bbfb39d8904c/tools/misc_resources/ardour_logo_reloaded.svg), with its [upstream GPL terms](handbook/public/licenses/ardour.txt).
+- SoundCraft — [editing app icon](https://github.com/storytold/soundcraft/blob/8e700934fd37f74377b21d8625329ac517012e54/assets/app-icon/icon.svg) from v0.21.0. Copyright 2026 ArtCraft Team and the SoundCraft contributors, distributed under the [MIT license](handbook/public/licenses/soundcraft.txt).
+- REAPER and FL Studio — the [Cockos](https://www.reaper.fm/favicon.ico) and [Image-Line](https://www.image-line.com/favicon.ico) product icons, converted to PNG.
+- Hindenburg — the [Hindenburg Systems favicon](https://hindenburg.com/Favicons/hindy-favicon-64x64.png).
+- Pro Tools — a reduced-size copy of the [Avid product badge](https://kb.avid.com/pkb/articles/Knowledge/How-to-Acquire-Pro-Tools).
+- Ableton Live — a reduced-size copy of the Ableton website's [brand icon](https://cdn-resources.ableton.com/80bA26cPQ1hEJDFjpUKntxfqdmG3ZykO/static/images/apple-touch-icon.fb3597184cb0.png).
+- Bitwig Studio and Logic Pro — reduced-size product marks from the [Bitwig press room](https://www.bitwig.com/press-room/) (`Bitwig_Studio_Logo_RGB.png`) and [Apple Support](https://support.apple.com/en-us/127131) (one-time purchase app icon).
+- Cubase — the red symbol from [Steinberg's Cubase wordmark asset](https://ocl-steinberg-live.steinberg.net/_storage/asset/66148/storage/master/Cubase-generic-500px-color.svg).
+- BandLab and Soundtrap — the [BandLab Studio favicon](https://www.bandlab.com/web-app/images/favicons/favicon-48x48-53ec365b4b.png) and the [Soundtrap favicon](https://static.soundtrap.com/public/favicon/favicon.svg).
+
+Product marks identify the editors in the handbook comparison. They belong to
+their respective owners.
 
 ## PipeWire public headers
 

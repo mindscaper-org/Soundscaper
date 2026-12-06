@@ -102,6 +102,7 @@ test('the product composition groups the bootstraps import are classified eager'
 		['src/framescaper/editor-selected-finishing-authoring-controller.ts', 'framescaper-finishing-actions'],
 		['src/framescaper/editor-current-clipboard-runtime.ts', 'framescaper-shared-runtime'],
 		['src/framescaper/editor-scape-image-project-publication.ts', 'framescaper-shared-runtime'],
+		['src/framescaper/editor-scape-durable-asset-plan-core.ts', 'framescaper-timeline-images'],
 		['src/framescaper/editor-session-clipboard-v13.ts', 'framescaper-session-clipboard'],
 		['src/framescaper/editor-project-assistance-commands.ts', 'framescaper-project-commands'],
 		['src/framescaper/editor-project-assistance-runtime.ts', 'framescaper-timeline-images'],

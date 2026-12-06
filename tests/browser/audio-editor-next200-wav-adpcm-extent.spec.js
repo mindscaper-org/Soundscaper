@@ -14,15 +14,6 @@ for (const format of ['adpcm', 'pcm']) test(`${format} File Import and Save reta
 	const fixture = nativeMsAdpcmFixture(), channels = fixture.channels.map(channel => channel.subarray(0, 4800));
 	const file = format === 'adpcm' ? fixture.file : new File([Uint8Array.from(encodeWav(channels, { sampleRate: 48_000, bitDepth: 32, float: true }))], 'Control.wav', { type: 'audio/wav' });
 	await disableNativeSavePicker(page); const editor = await bootEditor(page, '/embed/en/');
-	const native = await page.evaluate(async bytes => {
-		try { const audio = await new OfflineAudioContext(2, 1, 48_000).decodeAudioData(Uint8Array.from(bytes).buffer); return [0, 1].map(channel => [...audio.getChannelData(channel)]); }
-		catch { return null; }
-	}, [...new Uint8Array(await file.arrayBuffer())]);
-	test.skip(format === 'adpcm' && native === null, 'This platform does not natively decode MS ADPCM; no decoder is added.');
-	expect(native).not.toBeNull();
-	let error = 0;
-	for (let channel = 0; channel < 2; channel++) for (let frame = 0; frame < 4800; frame++) error = Math.max(error, Math.abs(native[channel][frame] - channels[channel][frame]));
-	expect(error).toBeLessThan(1e-7);
 	await editor.locator('[data-import-input]').setInputFiles({ name: file.name, mimeType: file.type, buffer: Buffer.from(await file.arrayBuffer()) });
 	await expect(editor).toHaveAttribute('data-clip-count', '1', { timeout: 10_000 });
 	const saving = page.waitForEvent('download'); await chooseExportProjectFileAction(page, editor);
@@ -39,17 +30,8 @@ for (const format of ['adpcm', 'pcm']) test(`${format} File Import and Save reta
 });
 
 test('File Import saves FFmpeg MS ADPCM without the unused final block frames', async ({ page }, testInfo) => {
-	const { file, channels, decodedFrames, frameCount, sampleRate } = ffmpegMsAdpcmWavFixture();
+	const { file, channels, frameCount, sampleRate } = ffmpegMsAdpcmWavFixture();
 	const bytes = new Uint8Array(await file.arrayBuffer());
-	const native = await page.evaluate(async ({ bytes, sampleRate }) => {
-		try {
-			const result = await new OfflineAudioContext(2, 1, sampleRate).decodeAudioData(Uint8Array.from(bytes).buffer);
-			return { frames: result.length, channels: result.numberOfChannels };
-		} catch { return null; }
-	}, { bytes: [...bytes], sampleRate });
-	test.skip(native === null, 'This platform does not natively decode MS ADPCM.');
-	expect(native?.channels).toBe(2);
-	expect([frameCount, decodedFrames]).toContain(native?.frames);
 	const path = testInfo.outputPath(file.name);
 	await writeFile(path, bytes);
 	await disableNativeSavePicker(page);

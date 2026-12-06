@@ -65,7 +65,7 @@ SHA-256 that the retained run record must repeat.
 The repository-owned installable module is under
 `scripts/models/milestone-7-conversion-tool/`. Create the external CPython 3.12
 environment from its exact `uv.lock` (SHA-256
-`e0b28f4a23aa18c04e965cc943c0c66bfe31fccb6ea388ffceb80d988f39a49b`)
+`db464b24ff4afe04dc2d91abcc5d7b09ebc52552a0d2bf6c1caaa7ca18845a92`)
 with frozen/hash verification, then install or invoke only that locked module
 without resolving a neighbouring dependency:
 

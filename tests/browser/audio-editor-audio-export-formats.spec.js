@@ -1,9 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { readFile } from 'node:fs/promises';
+import { referenceAlacPcm16 } from '../helpers/alac-reference.ts';
+import { openLegacyAudioDecoder } from '../../src/common/editor/legacy-audio/legacy-audio-codec.ts';
 import { expect, test, createWavFixture } from './audio-editor-test-fixtures.js';
 import {
 	bootEditor, chooseCustomChannelMapping, chooseDropdown, collectClientErrors, disableNativeSavePicker,
-	importFiles, openExportDialog, readDownloadBytes, registerAudioEditorHooks,
+	chooseCommandAction, chooseFileAction, importFiles, openExportDialog, readDownloadBytes, registerAudioEditorHooks,
 	sourcePeakChannels, clipByName,
 } from './audio-editor-test-helpers.js';
 import { chooseExportFormat } from './helpers/export-format-selection.js';
@@ -26,9 +29,10 @@ test.describe('audio exporter round trips', () => {
 		await expect(list.getByRole('separator')).toHaveCount(2);
 		await expect(list.locator(':scope > [role="option"], :scope > [role="separator"]')).toHaveText([
 			'Uncompressed audio', 'MP3', 'FLAC', 'Opus',
-			'', 'WavPack', 'MLP', 'TrueHD',
-			'', 'Ogg Vorbis', 'MP2', 'AMR', 'E-AC-3', 'DCA (Core)', 'Subband ADPCM (16-bit)',
-			'Subband ADPCM (24-bit)', 'Telephony', 'AC-3', 'AAC', 'WMAv2',
+			'', 'WavPack', 'MLP', 'TrueHD', 'Monkey’s Audio (APE)', 'Apple Lossless (ALAC / M4A)',
+			'', 'Ogg Vorbis', 'MP2', 'Musepack (MPC)', 'AMR', 'E-AC-3', 'DCA (Core)', 'Subband ADPCM (16-bit)',
+			'Subband ADPCM (24-bit)', 'Telephony', 'Raw (headerless)', 'Core Audio Format (CAF)', 'Other audio formats',
+			'AC-3', 'AAC', 'WMAv2',
 		]);
 		const tooltip = page.getByRole('tooltip');
 		await list.getByRole('option', { name: 'Uncompressed audio', exact: true }).hover();
@@ -42,6 +46,111 @@ test.describe('audio exporter round trips', () => {
 		await list.press('Escape');
 		await expect(list).toHaveCount(0);
 		await expect(tooltip.filter({ hasText: 'Dolby Digital™' })).toHaveCount(0);
+	});
+
+	test('Raw (headerless) exports big-endian float64 and imports it with the same sample format', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({ name: 'raw-source.wav', frequency: 330, channelCount: 1, channelAmplitudes: [0.25] })]);
+		const dialog = await openExportDialog(page, editor);
+		await chooseExportFormat(page, dialog, 'Raw (headerless)');
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Sample format', exact: true }), '64-bit Float');
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Byte order', exact: true }), 'Big endian');
+		await dialog.getByRole('radio', { name: 'Mono', exact: true }).check();
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.raw$/u);
+		const buffer = Buffer.from(await readDownloadBytes(page, link));
+		expect(buffer.length % 8).toBe(0);
+		expect(Math.abs(buffer.readDoubleBE(10 * 8))).toBeGreaterThan(0.01);
+		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+		await chooseCommandAction(page, editor, 'Tools', 'Import raw data');
+		const raw = page.getByRole('dialog', { name: 'Import raw data', exact: true });
+		await raw.getByLabel('Raw PCM file').setInputFiles({ name: 'big-endian.raw', mimeType: 'application/octet-stream', buffer });
+		await raw.getByRole('combobox', { name: 'Sample format', exact: true }).selectOption('float64');
+		await raw.getByRole('combobox', { name: 'Byte order', exact: true }).selectOption('big');
+		await raw.getByRole('spinbutton', { name: 'Sample rate', exact: true }).fill('48000');
+		await raw.getByRole('button', { name: 'Import', exact: true }).click();
+		await expect(raw).toBeHidden();
+		await expect(editor).toHaveAttribute('data-clip-count', '2');
+	});
+
+	test('CAF with Apple Lossless exports and imports from File', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({ name: 'caf-source.wav', frequency: 330, channelAmplitudes: [0.3, 0.1] })]);
+		const dialog = await openExportDialog(page, editor);
+		await chooseExportFormat(page, dialog, 'Core Audio Format (CAF)');
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Sample format', exact: true }), '24-bit Apple Lossless');
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.caf$/u);
+		const buffer = Buffer.from(await readDownloadBytes(page, link));
+		expect(buffer.toString('ascii', 0, 4)).toBe('caff');
+		expect(buffer.toString('ascii', 28, 32)).toBe('alac');
+		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+		const pending = page.waitForEvent('filechooser');
+		await chooseFileAction(page, editor, 'Import');
+		await (await pending).setFiles({ name: 'lossless.caf', mimeType: 'audio/x-caf', buffer });
+		await expect(editor).toHaveAttribute('data-clip-count', '2');
+	});
+
+	test('M4A with eight-channel Apple Lossless exports and imports from File', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({ name: 'alac-source.wav', frequency: 330, channelAmplitudes: [0.3, 0.1] })]);
+		const dialog = await openExportDialog(page, editor);
+		await chooseExportFormat(page, dialog, 'Apple Lossless (ALAC / M4A)');
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Sample format', exact: true }), '16-bit Apple Lossless');
+		await chooseCustomChannelMapping(page, dialog, { outputs: 8, routes: (input, output) => input === 0 && output === 0 || input === 1 && output === 7 });
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.m4a$/u);
+		const buffer = Buffer.from(await readDownloadBytes(page, link));
+		expect(buffer.toString('ascii', 4, 12)).toBe('ftypM4A ');
+		expect(buffer.includes('alac')).toBe(true);
+		const pcm = Buffer.from(await referenceAlacPcm16(buffer));
+		const peaks = Array(8).fill(0);
+		for (let offset = 0; offset < pcm.length; offset += 2) {
+			const channel = offset / 2 % peaks.length;
+			peaks[channel] = Math.max(peaks[channel], Math.abs(pcm.readInt16LE(offset)));
+		}
+		expect(peaks[0]).toBeGreaterThan(6553);
+		expect(peaks[7]).toBeGreaterThan(2000);
+		expect(peaks.slice(1, 7)).toEqual([0, 0, 0, 0, 0, 0]);
+		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+		const pending = page.waitForEvent('filechooser');
+		await chooseFileAction(page, editor, 'Import');
+		await (await pending).setFiles({ name: 'lossless.m4a', mimeType: 'audio/mp4', buffer });
+		await expect(editor).toHaveAttribute('data-clip-count', '2');
+	});
+
+	test('Monkey’s Audio export downloads a decodable 24-bit stereo APE', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [createWavFixture({ name: 'ape-source.wav', frequency: 330, channelAmplitudes: [0.35, 0.1] })]);
+		const dialog = await openExportDialog(page, editor);
+		await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'Monkey’s Audio (APE)');
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const link = dialog.locator('[data-export-download]');
+		await expect(link).toHaveAttribute('download', /\.ape$/u);
+		const bytes = Buffer.from(await readDownloadBytes(page, link));
+		expect(bytes.toString('ascii', 0, 4)).toBe('MAC ');
+		expect(bytes.readUInt16LE(68)).toBe(24);
+		const decoder = await openLegacyAudioDecoder(bytes.length, 'ape', (offset, length) => bytes.subarray(offset, offset + length),
+			() => readFile(new URL('../../src/common/editor/legacy-audio/legacy-audio.wasm', import.meta.url)));
+		try {
+			expect(decoder.channelCount).toBe(2);
+			expect(decoder.sampleRate).toBe(48_000);
+			let frames = 0;
+			let audible = false;
+			for (let pcm = decoder.read(); pcm; pcm = decoder.read()) {
+				frames += pcm.length / 2;
+				audible ||= pcm.some(sample => Math.abs(sample) > 0.1);
+			}
+			expect(frames).toBe(38_400);
+			expect(audible).toBe(true);
+		} finally { decoder.close(); }
 	});
 
 	test('MP2 exports MPEG-2 from the MPEG version control', async ({ page }) => {

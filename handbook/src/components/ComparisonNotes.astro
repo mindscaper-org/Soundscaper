@@ -9,6 +9,7 @@
 			const cell = this.closest('td');
 			if (!trigger || !detail || !cell) return;
 			const scrollRegion = cell.closest('.comparison-table-scroll');
+			const featureHeading = cell.parentElement?.querySelector('.comparison-feature-heading');
 			this.#events = new AbortController();
 			const options = { signal: this.#events.signal };
 			const cancelClose = () => window.clearTimeout(this.#closeTimer);
@@ -47,9 +48,11 @@
 				if (!detail.matches(':popover-open')) return;
 				const anchor = cell.getBoundingClientRect();
 				const region = scrollRegion?.getBoundingClientRect();
-				const left = Math.max(0, region?.left ?? 0);
-				const right = Math.min(window.innerWidth, region?.right ?? window.innerWidth);
-				if (anchor.bottom <= 0 || anchor.top >= window.innerHeight || anchor.right <= left || anchor.left >= right) close();
+				const left = Math.max(anchor.left, 0, region?.left ?? 0);
+				const right = Math.min(anchor.right, window.innerWidth, region?.right ?? window.innerWidth);
+				const heading = featureHeading?.getBoundingClientRect();
+				const coveredByHeading = heading && left >= heading.left && right <= heading.right;
+				if (anchor.bottom <= 0 || anchor.top >= window.innerHeight || left >= right || coveredByHeading) close();
 				else position();
 			}, { ...options, capture: true });
 		}

@@ -27,6 +27,7 @@ export function createExportDialogInitialSettings(projectValue: unknown, range: 
 		wavePcmSettings: null,
 		telephonyG711: false,
 		sampleFormat: 'int24',
+		byteOrder: 'little',
 		bitRate: '192',
 		averageBitRate: '192',
 		bitRateMode: 'preset',

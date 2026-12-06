@@ -21,6 +21,18 @@ Open a project containing speech. New transcript generation requires the desktop
 
 The transcript and audio edit together, and the selected passage becomes visible without changing your zoom. Save, close, and reopen the panel to continue working on the retained transcript.
 
+## Split the recording by speaker
+
+1. Select the transcribed recording in the desktop app. Open **Analyze > Speech > Identify Speakers**, analyze the recording, and apply **Attributed transcript** from the result review.
+2. Select the audio clip or its track, then choose **Edit > Split by Speaker**. Each detected speaker gets an editable track with clips at their original timeline positions.
+3. Unmute the speaker tracks you want to hear. Mute the original track when listening to the split on its own. Use **Undo** to remove all the new tracks together.
+
+The web editor can split a recording with an existing attributed transcript. Each clip contains the recording as heard during that segment, including any voices that overlap.
+
+## Render audio with its transcript {#render-audio-with-its-transcript}
+
+Choose **Tracks > Mix & Render** to render tracks with their existing transcripts. The rendered clips show the timed text in **Edit > Transcript-based editing**, including overlapping speech in a mix. The transcripts stay with the rendered clips when you save and reopen the project.
+
 ## Limits and recovery
 
 Transcription and word timing can be wrong: listen before deleting. The web editor explains that generation is desktop-only rather than downloading or running a model. A transcript is an editing aid, not a guaranteed verbatim record. Keep a [snapshot](/soundscaper/save-session-snapshots/) before substantial dialogue cuts.

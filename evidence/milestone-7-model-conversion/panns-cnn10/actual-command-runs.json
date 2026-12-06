@@ -12,13 +12,13 @@
       "--candidate",
       "panns-cnn10",
       "--plan-sha256",
-      "d687d15153cac170cfa7219c2ea5f36676397e755147f1a17904d42a7aa82ca0",
+      "eb40455fac2044f2fa3cdc4146f7199167dd1aaeb593687960e59443d7ecc29b",
       "--source-manifest",
       "source-input-manifest.json",
       "--output-manifest",
       "converted-artifacts.json"
     ],
-    "program": "/home/splowatt/git/Soundscaper-security-alerts/scripts/models/milestone-7-conversion-tool/.venv/bin/python",
+    "program": "/home/splowatt/git/Soundscaper/private/filelock-upgrade.9g718k/m7-venv/bin/python",
     "environment": [
       {
         "name": "CUBLAS_WORKSPACE_CONFIG",
@@ -49,8 +49,8 @@
         "value": "1"
       }
     ],
-    "started": "2026-10-24T12:21:21.489335+00:00",
-    "ended": "2026-10-24T12:21:37.285079+00:00",
+    "started": "2026-12-05T00:45:22.067394+00:00",
+    "ended": "2026-12-05T00:45:39.683929+00:00",
     "exitCode": 0
   },
   {
@@ -66,7 +66,7 @@
       "--candidate",
       "panns-cnn10",
       "--plan-sha256",
-      "d687d15153cac170cfa7219c2ea5f36676397e755147f1a17904d42a7aa82ca0",
+      "eb40455fac2044f2fa3cdc4146f7199167dd1aaeb593687960e59443d7ecc29b",
       "--fixture",
       "parity-fixture.bin",
       "--source-runs",
@@ -80,9 +80,9 @@
       "--toolchain-lock",
       "uv.lock",
       "--toolchain-sha256",
-      "e0b28f4a23aa18c04e965cc943c0c66bfe31fccb6ea388ffceb80d988f39a49b"
+      "db464b24ff4afe04dc2d91abcc5d7b09ebc52552a0d2bf6c1caaa7ca18845a92"
     ],
-    "program": "/home/splowatt/git/Soundscaper-security-alerts/scripts/models/milestone-7-conversion-tool/.venv/bin/python",
+    "program": "/home/splowatt/git/Soundscaper/private/filelock-upgrade.9g718k/m7-venv/bin/python",
     "environment": [
       {
         "name": "CUBLAS_WORKSPACE_CONFIG",
@@ -113,8 +113,8 @@
         "value": "1"
       }
     ],
-    "started": "2026-10-24T12:21:37.285425+00:00",
-    "ended": "2026-10-24T12:21:43.939005+00:00",
+    "started": "2026-12-05T00:45:39.684697+00:00",
+    "ended": "2026-12-05T00:45:47.974065+00:00",
     "exitCode": 0
   }
 ]

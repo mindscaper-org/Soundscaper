@@ -31,6 +31,18 @@ const classesOf = (node) => node.properties?.className ?? [];
 
 const cellsOf = (tree) => tree.children[0].children.flatMap((tr) => tr.children);
 
+const noteOf = (cell) => {
+	assert.equal(cell.children.length, 1);
+	const [note] = cell.children;
+	assert.equal(note.tagName, 'comparison-note');
+	assert.equal(note.children.length, 2);
+	const [trigger, tooltip] = note.children;
+	assert.equal(trigger.tagName, 'button');
+	assert.equal(trigger.children.length, 1);
+	assert.equal(tooltip.properties.role, 'tooltip');
+	return { badge: trigger.children[0], trigger, tooltip };
+};
+
 /** The body rows of every Markdown table in a page, header and rule dropped. */
 const tablesIn = (source) => {
 	const tables = [];
@@ -75,20 +87,21 @@ test('legacy comparison words render as accessible symbols with their original d
 	assert.deepEqual(classesOf(no), ['verdict-cell', 'verdict-cell--no']);
 	assert.deepEqual(classesOf(tree), ['verdict-table']);
 
-	const [badge, detail] = yes.children;
+	const { badge, tooltip } = noteOf(yes);
 	assert.equal(badge.tagName, 'span');
 	assert.deepEqual(classesOf(badge), ['verdict', 'verdict--yes']);
 	assert.deepEqual(badge.children, [text('+')]);
 	assert.equal(badge.properties.role, 'img');
 	assert.equal(badge.properties.ariaLabel, 'Supported');
-	// The em dash is dropped: the badge separates the verdict from its detail.
-	assert.deepEqual(detail, text(' a lossless portable archive'));
+	assert.equal(textOf(tooltip), 'a lossless portable archive');
 	// A bare verdict is the badge and nothing else: no separator is left behind.
 	assert.equal(no.children.length, 1);
 	assert.deepEqual(no.children[0].children, [text('/')]);
 	assert.equal(no.children[0].properties.ariaLabel, 'Unavailable');
-	assert.deepEqual(partial.children[0].children, [text('~')]);
-	assert.equal(partial.children[0].properties.ariaLabel, 'Limited');
+	const limited = noteOf(partial);
+	assert.deepEqual(limited.badge.children, [text('~')]);
+	assert.equal(limited.badge.properties.ariaLabel, 'Limited');
+	assert.equal(textOf(limited.tooltip), 'one project tempo');
 });
 
 test('symbol sources decorate every product column and expose each meaning without colour', () => {
@@ -102,24 +115,26 @@ test('symbol sources decorate every product column and expose each meaning witho
 	for (const [index, state] of ['no', 'yes', 'partial', 'yes'].entries()) {
 		assert.deepEqual(classesOf(products[index]), ['verdict-cell', `verdict-cell--${state}`]);
 	}
+	assert.equal(products[3].children.length, 1);
+	const notes = products.slice(0, 3).map(noteOf);
+	const badges = [...notes.map(({ badge }) => badge), products[3].children[0]];
 	for (const [index, [symbol, meaning]] of [['/', 'Unavailable'], ['+', 'Supported'], ['~', 'Limited'], ['+', 'Supported']].entries()) {
-		const badge = products[index].children[0];
+		const badge = badges[index];
 		assert.deepEqual(badge.children, [text(symbol)]);
 		assert.equal(badge.properties.role, 'img');
 		assert.equal(badge.properties.ariaLabel, meaning);
 	}
-	assert.deepEqual(products[0].children[1], text(' unavailable in the browser'));
-	assert.deepEqual(products[1].children[1], text(' optional model install'));
-	assert.equal(products[3].children.length, 1);
+	assert.deepEqual(notes.map(({ tooltip }) => textOf(tooltip)), ['unavailable in the browser', 'optional model install', 'limited engines']);
 });
 
 test('unverified capabilities have a distinct accessible verdict', () => {
-	const tree = transform(table([['Capability', '? — not verified']]));
+	const tree = transform(table([['Capability', '? — :: The documentation does not specify a track limit.']]));
 	const [, cell] = cellsOf(tree);
 	assert.deepEqual(classesOf(cell), ['verdict-cell', 'verdict-cell--unknown']);
-	assert.deepEqual(cell.children[0].children, [text('?')]);
-	assert.equal(cell.children[0].properties.ariaLabel, 'Not verified');
-	assert.deepEqual(cell.children[1], text(' not verified'));
+	const { badge, tooltip } = noteOf(cell);
+	assert.deepEqual(badge.children, [text('?')]);
+	assert.equal(badge.properties.ariaLabel, 'Not verified');
+	assert.equal(textOf(tooltip), 'The documentation does not specify a track limit.');
 });
 
 test('a translated file format matrix gets the same verdicts and tooltips', () => {
@@ -139,22 +154,24 @@ test('a translated file format matrix gets the same verdicts and tooltips', () =
 });
 
 test('comparison details preserve inline markup and give each tooltip a unique description link', () => {
+	const extension = element('code', [text('.sscape')]);
+	const source = element('a', [text('Format guide')]);
+	source.properties.href = '/reference/project-formats/';
 	const tree = transform(table([
-		['Native project', [text('+ — '), element('code', [text('.sscape')]), text(' :: Media is bundled.')], '/ — :: Requires an external plug-in.'],
+		['Native project', [text('+ — '), extension, text(' :: Media is bundled. '), source], '/ — :: Requires an external plug-in.'],
 	]));
 	const [, project, external] = cellsOf(tree);
-	const [projectNote] = project.children;
-	const [trigger, tooltip] = projectNote.children;
-	assert.equal(projectNote.tagName, 'comparison-note');
-	assert.equal(trigger.tagName, 'button');
-	assert.equal(tooltip.properties.role, 'tooltip');
+	const { badge, trigger, tooltip } = noteOf(project);
+	assert.deepEqual(badge.children, [text('+')]);
 	assert.equal(tooltip.properties.popover, 'auto');
 	assert.equal(trigger.properties.ariaDescribedBy, tooltip.properties.id);
-	assert.ok(trigger.children.some((node) => node.tagName === 'code'));
-	assert.deepEqual(tooltip.children, [text('Media is bundled.')]);
-	const [externalNote] = external.children;
-	assert.notEqual(externalNote.children[1].properties.id, tooltip.properties.id);
-	assert.deepEqual(externalNote.children[0].children[0].children, [text('/')]);
+	assert.equal(trigger.properties.popoverTarget, tooltip.properties.id);
+	assert.equal(textOf(tooltip), '.sscape. Media is bundled. Format guide');
+	assert.deepEqual(tooltip.children.filter((node) => node.type === 'element'), [extension, source]);
+	const externalNote = noteOf(external);
+	assert.notEqual(externalNote.tooltip.properties.id, tooltip.properties.id);
+	assert.equal(externalNote.trigger.properties.ariaDescribedBy, externalNote.tooltip.properties.id);
+	assert.deepEqual(externalNote.badge.children, [text('/')]);
 });
 
 test('detail syntax in an ordinary table is left alone', () => {
@@ -203,7 +220,10 @@ test('comparison groups span related products and retain accessible column and r
 	assert.deepEqual(categories.children.slice(1).map((cell) => [textOf(cell), cell.properties.colSpan, cell.properties.scope]), [
 		['Recording', 3, 'colgroup'], ['Composition', 2, 'colgroup'],
 	]);
-	assert.deepEqual(columns.children.map((cell) => cell.children[0].value), products);
+	assert.deepEqual(columns.children.map(textOf), products);
+	const labels = columns.children.map((cell) => cell.children[0]);
+	assert.ok(labels.every((label) => label.tagName === 'span' && classesOf(label).includes('comparison-product-label')));
+	assert.deepEqual(labels.map((label) => label.properties.title), products);
 	assert.ok(columns.children.every((cell) => cell.properties.scope === 'col'));
 	assert.ok(classesOf(columns.children[0]).includes('comparison-family-related'));
 	assert.ok(classesOf(columns.children[1]).includes('comparison-family-related'));
@@ -227,14 +247,38 @@ test('comparison grouping rejects headers that no longer match its layout config
 	assert.throws(() => layout({ type: 'root', children: [comparison] }), /headers do not match/u);
 });
 
-test('a verdict whose detail opens with markup keeps the word space the em dash held', () => {
+test('a localized comparison can keep an earlier set of product columns', () => {
+	const header = element('tr', ['Format', 'Recorder 1.0', 'Composer 2.0'].map((name) => element('th', [text(name)])));
+	const comparison = element('table', [element('thead', [header]), element('tbody', [row(['WAV', '+', '+'])])]);
+	comparison.properties.className = ['verdict-table'];
+	const tree = { type: 'root', children: [comparison] };
+	const layout = rehypeComparisonLayout({ groups: [
+		{ label: 'Recording', families: [['Recorder']] },
+		{ label: 'Composition', families: [['Composer', 'Performer'], ['Sequencer']] },
+		{ label: 'Delivery', families: [['Encoder']] },
+	] });
+	assert.throws(() => layout(tree, { path: COMPARISON_PAGE }), /headers do not match/u);
+	layout(tree, { path: 'handbook/src/content/docs/en-gb/start/how-soundscaper-compares.md' });
+	const grouped = tree.children[0].children[0];
+	const head = grouped.children.find((child) => child.tagName === 'thead');
+	const [categories, columns] = head.children;
+	assert.deepEqual(categories.children.slice(1).map((cell) => [textOf(cell), cell.properties.colSpan]), [
+		['Recording', 1], ['Composition', 1],
+	]);
+	assert.deepEqual(columns.children.map(textOf), ['Recorder 1.0', 'Composer 2.0']);
+	assert.match(grouped.properties.style, /--comparison-product-count: 2/u);
+});
+
+test('a verdict whose detail opens with markup retains that markup in its tooltip', () => {
 	const tree = transform(table([
 		['Native project format', [text('+ — '), element('code', [text('.sscape')]), text(', a portable archive')]],
 	]));
 
 	const [, cell] = cellsOf(tree);
-	assert.deepEqual(cell.children[1], text(' '));
-	assert.equal(cell.children[2].tagName, 'code');
+	const { badge, tooltip } = noteOf(cell);
+	assert.equal(textOf(badge), '+');
+	assert.equal(textOf(tooltip), '.sscape, a portable archive');
+	assert.deepEqual(tooltip.children.find((node) => node.tagName === 'code'), element('code', [text('.sscape')]));
 });
 
 test('a symbol at the start of prose does not claim a whole table as a comparison', () => {

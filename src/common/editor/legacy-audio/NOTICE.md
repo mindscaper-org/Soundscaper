@@ -12,6 +12,8 @@ filesystem access. The AAC decoder patch accepts AAC-LC and rejects SBR and
 parametric stereo. The MPEG audio demuxer patch retains Layer I/II packets
 when the stereo coding mode changes at a frame boundary and admits a single
 complete Layer I/II frame. DTS decoding uses the core only.
+Monkey’s Audio uses FFmpeg’s APE demuxer and decoder for 8-, 16-, and 24-bit
+mono or stereo input.
 
 Browser releases and desktop renderers stage the corresponding-source archive
 at `source/legacy-audio/<WASM SHA-256>.zip`. It includes the signed upstream

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test } from './audio-editor-test-fixtures.js';
@@ -12,8 +13,15 @@ import { installNativeOriginalBridge } from './helpers/native-original-import-br
 
 const recording = codec => Buffer.from(readFileSync(new URL(`../fixtures/ffmpeg-${codec}-info.wav.base64`, import.meta.url), 'utf8').trim(), 'base64');
 
+// Native libsndfile 1.2.2 sf_readf_float on the IMA fixture. The digest covers
+// the little-endian uint32 frame count followed by all little-endian float32 samples.
+const IMA_REFERENCE = {
+	supported: true, frames: 6123, sampleRate: 48_000, channelCount: 1,
+	pcmSha256: 'eb59de5d30bdfe873f84152ffe5faefbe9c67cb20325a1469ef36706079e4ac4',
+};
+
 // Node tests retain each metadata and transport variant through controller import
-// and Scape reopen. This batch retains every real native decoder and saved sample.
+// and Scape reopen. IMA WAV uses the bundled decoder independently of Web Audio.
 test('WAV File Import and Save retain independent credits and native PCM across codecs', async ({ page }) => {
 	test.setTimeout(90_000);
 	await disableNativeSavePicker(page);
@@ -21,7 +29,7 @@ test('WAV File Import and Save retain independent credits and native PCM across 
 	const supported = [];
 	for (const codec of ['ima', 'mp3', 'pcm']) {
 		const buffer = recording(codec);
-		const decoded = await page.evaluate(async data => {
+		const decoded = codec === 'ima' ? IMA_REFERENCE : await page.evaluate(async data => {
 			const context = new OfflineAudioContext(1, 1, 48_000);
 			try {
 				const audio = await context.decodeAudioData(Uint8Array.from(data).buffer);
@@ -74,6 +82,10 @@ test('WAV File Import and Save retain independent credits and native PCM across 
 			expect(source).toMatchObject({ sampleRate: decoded.sampleRate, frameCount: decoded.frames, channelCount: decoded.channelCount });
 			const pcm = Buffer.from(entries[`audio/${source.id}.f32c`]);
 			expect(pcm.readUInt32LE(0)).toBe(decoded.frames);
+			if (codec === 'ima') {
+				expect(createHash('sha256').update(pcm).digest('hex')).toBe(IMA_REFERENCE.pcmSha256);
+				continue;
+			}
 			let dataOffset = 12;
 			if (codec === 'pcm') while (file.buffer.toString('ascii', dataOffset, dataOffset + 4) !== 'data') {
 				const size = file.buffer.readUInt32LE(dataOffset + 4); dataOffset += 8 + size + size % 2;

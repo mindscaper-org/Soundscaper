@@ -6,6 +6,7 @@ import test from 'node:test';
 import { transformSync } from 'esbuild';
 
 import { chunkGroupForModulePath, chunkGroups, workerChunkGroups } from '../scripts/lib/build-chunk-groups.mjs';
+import { motionChunkGroupsForBuild } from '../scripts/lib/build-motion-chunks.mjs';
 import { dynamicRelativeImports, staticRelativeDependencies } from './helpers/eager-chunk-group-crossings.ts';
 
 test('session snapshot model and archive inventory keep their semantic owners', () => {
@@ -184,6 +185,8 @@ test('small product-ready foundations have non-recursive semantic owners', () =>
 		['src/common/editor/controller/document/deferred-archive-runtime.ts', 'project-interchange-foundations'],
 		['src/common/editor/controller/shared/file-size-warning.ts', 'project-interchange-foundations'],
 		['src/common/editor/controller/shared/file-size-warning-confirmation.ts', 'project-interchange-foundations'],
+		['src/common/editor/bundled-standalone-audio-format.ts', 'editor-codec-foundations'],
+		['src/common/editor/musepack/musepack-profile.ts', 'editor-codec-foundations'],
 		['src/common/editor/wavpack/pcm.js', 'editor-codec-foundations'],
 		['src/common/editor/staffpad/parameters.js', 'editor-codec-foundations'],
 		['src/common/editor/parametric-eq/wasm-loader.js', 'editor-codec-foundations'],
@@ -226,6 +229,9 @@ test('small product-ready foundations have non-recursive semantic owners', () =>
 		['src/framescaper/editor-project-native-media-validation.ts', 'framescaper-project-foundations'],
 		['src/framescaper/editor-project-timeline-image-validation.ts', 'framescaper-project-foundations'],
 		['src/framescaper/editor-project-assistance-validation.ts', 'framescaper-project-foundations'],
+		['src/framescaper/editor-scape-native.ts', 'framescaper-timeline-images'],
+		['src/framescaper/editor-scape-durable-asset-plan-core.ts', 'framescaper-timeline-images'],
+		['src/framescaper/editor-project-source-rebind.ts', 'framescaper-source-rebind'],
 	] as const) {
 		assert.equal(chunkGroupForModulePath(path), owner, path);
 	}
@@ -247,10 +253,19 @@ test('small product-ready foundations have non-recursive semantic owners', () =>
 		'editor-effect-contracts',
 		'soundscaper-project-foundations',
 		'framescaper-project-foundations',
+		'framescaper-timeline-images',
+		'framescaper-source-rebind',
 	]) {
 		const group = chunkGroups.find((candidate) => candidate.name === name);
 		assert.ok(group);
 		assert.equal(group.includeDependenciesRecursively, false);
+	}
+	const nativeScape = motionChunkGroupsForBuild(chunkGroups, { productId: 'framescaper', compositionLinkEntry: false })
+		.find(group => group.name === 'framescaper-native-scape');
+	assert.ok(nativeScape?.test instanceof RegExp);
+	assert.equal(nativeScape.includeDependenciesRecursively, false);
+	for (const path of ['editor-scape-native.ts', 'editor-scape-durable-asset-plan-core.ts', 'editor-project-source-rebind.ts']) {
+		assert.ok(nativeScape.test.test(`src/framescaper/${path}`), path);
 	}
 });
 

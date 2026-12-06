@@ -4,8 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
 
-import { createRawPcmSourceProvenance, prepareRawPcmWaveFile, type RawPcmByteOrder, type RawPcmSampleFormat } from '../../controller/import/raw-pcm-import.ts';
+import { createRawPcmSourceProvenance, type RawPcmByteOrder } from '../../controller/import/raw-pcm-import.ts';
 import { detectRawPcmFormat } from '../../controller/import/raw-pcm-detection.ts';
+import { SNDFILE_RAW_SAMPLE_FORMATS, sndfileMaximumChannels, type SndfileSampleFormat } from '../../sndfile-formats.ts';
+import { sndfileSampleFormatLabel } from '../sndfile-sample-format-label.ts';
+import { isExistingRawPcmFormat, prepareRawImportDialogFile } from '../raw-import-dialog-file.ts';
 import type { DesktopAudioStreamCommandBridge } from '../../desktop-audio-stream-encoder.ts';
 import type { SourceProvenanceV1 } from '../../source-provenance.ts';
 import type { FileSizeWarningConfirmation } from '../../controller/shared/file-size-warning.ts';
@@ -15,7 +18,6 @@ import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import AudioEditorTimeCodeInput from '../AudioEditorTimeCodeInput.tsx';
 import EditorMusicalTimeCodeProvider from '../EditorMusicalTimeCodeProvider.tsx';
 import { runAwaitedAudioEditorOperation } from '../workspace/audio-editor-workspace-runner.ts';
-import { withWebFileLoadLimitContext } from '../../web-file-limit-failure.ts';
 import { regularIntervalDialogDefaults, type RegularIntervalDialogProject } from '../regular-interval-dialog-defaults.ts';
 import { editorProjectEditSessionKey } from '../project-edit-session-key.ts';
 import EditorControlLabel from '../EditorControlLabel.tsx';
@@ -45,7 +47,7 @@ export function RawPcmImportDialog({ controller, snapshot, copy, run, onClose, f
 	const blockedRef = useRef(blocked);
 	blockedRef.current = blocked;
 	const [file, setFile] = useState<File | null>(null);
-	const [sampleFormat, setSampleFormat] = useState<RawPcmSampleFormat | 'vox'>('int16');
+	const [sampleFormat, setSampleFormat] = useState<SndfileSampleFormat>('int16');
 	const vox = sampleFormat === 'vox';
 	const voxBridge = fileService?.isDesktop && fileService.runDesktopAudioCodecStreamCommand;
 	const [byteOrder, setByteOrder] = useState<RawPcmByteOrder>('little');
@@ -127,19 +129,19 @@ export function RawPcmImportDialog({ controller, snapshot, copy, run, onClose, f
 		setBusy(true);
 		run(async () => {
 			try {
-				const wav = sampleFormat === 'vox' && voxBridge
-					? await (await import('../../desktop-vox-import.ts')).decodeDesktopVox(file, {
-						sampleRate: Number(sampleRate), offsetBytes: Number(offsetBytes), signal: cancellation.signal,
-					}, voxBridge)
-					: await withWebFileLoadLimitContext(() => prepareRawPcmWaveFile(file, { sampleFormat: sampleFormat as RawPcmSampleFormat, byteOrder, sampleRate: Number(sampleRate), channelCount: Number(channelCount), offsetBytes: Number(offsetBytes) },
-					{ desktop: fileService?.isDesktop === true, confirmFileSizeWarning, signal: cancellation.signal, assertCurrent: () => { if (!projectIsCurrent()) throw new DOMException('The project changed.', 'AbortError'); } }));
-				if (!projectIsCurrent()) return;
-				const result = await controller.actions.project.importFiles([wav], {
-					signal: cancellation.signal, sourceProvenance: createRawPcmSourceProvenance(file), fileIndexOffset: 0,
-				});
-				if (!projectIsCurrent() || !result || typeof result !== 'object') return;
-				const cancelled = 'cancelled' in result && result.cancelled === true;
-				if (!cancelled && (!('importedFileCount' in result) || result.importedFileCount !== 1)) return;
+				const prepared = await prepareRawImportDialogFile(file, {
+					sampleFormat, byteOrder, sampleRate: Number(sampleRate), channelCount: Number(channelCount), offsetBytes: Number(offsetBytes),
+				}, { desktop: fileService?.isDesktop === true, voxBridge, confirmFileSizeWarning, signal: cancellation.signal,
+					assertCurrent: () => { if (!projectIsCurrent()) throw new DOMException('The project changed.', 'AbortError'); } });
+				try {
+					if (!projectIsCurrent()) return;
+					const result = await controller.actions.project.importFiles([prepared.file], {
+						signal: cancellation.signal, sourceProvenance: createRawPcmSourceProvenance(file), fileIndexOffset: 0,
+					});
+					if (!projectIsCurrent() || !result || typeof result !== 'object') return;
+					const cancelled = 'cancelled' in result && result.cancelled === true;
+					if (!cancelled && (!('importedFileCount' in result) || result.importedFileCount !== 1)) return;
+				} finally { await prepared.cleanup?.(); }
 			} catch (error) {
 				if (!cancellation.signal.aborted) throw error;
 			} finally {
@@ -159,7 +161,7 @@ export function RawPcmImportDialog({ controller, snapshot, copy, run, onClose, f
 		dataAttributes={{ 'data-import-surface': 'raw-pcm' }}
 		footer={<DialogFooter
 			className="audio-editor-dialog-footer"
-			leftContent={<Button variant="secondary" type="button" disabled={!file || busy || blocked || vox}
+				leftContent={<Button variant="secondary" type="button" disabled={!file || busy || blocked || !isExistingRawPcmFormat(sampleFormat)}
 				onClick={detect}>{copy.rawPcmDetect}</Button>}
 			rightContent={<>
 				<Button variant="secondary" onClick={close}>{copy.cancel}</Button>
@@ -176,20 +178,22 @@ export function RawPcmImportDialog({ controller, snapshot, copy, run, onClose, f
 			event.preventDefault();
 			importRawPcm();
 		}} aria-busy={busy}>
-			<label className="kw-audio-editor-dialog__field"><EditorControlLabel>{copy.rawPcmFile}</EditorControlLabel><input required disabled={busy} type="file" accept={voxBridge ? ".raw,.pcm,.vox,application/octet-stream" : ".raw,.pcm,application/octet-stream"} onChange={(event) => chooseFile(event.currentTarget.files?.[0] ?? null)} /></label>
+			<label className="kw-audio-editor-dialog__field"><EditorControlLabel>{copy.rawPcmFile}</EditorControlLabel><input required disabled={busy} type="file" accept=".raw,.pcm,.vox,application/octet-stream" onChange={(event) => chooseFile(event.currentTarget.files?.[0] ?? null)} /></label>
 			<label className="kw-audio-editor-dialog__field"><EditorControlLabel>{copy.rawPcmSampleFormat}</EditorControlLabel><select disabled={busy} value={sampleFormat} onChange={(event) => {
-				const format = event.currentTarget.value as RawPcmSampleFormat | 'vox';
+				const format = event.currentTarget.value as SndfileSampleFormat;
 				setSampleFormat(format);
-				if (format === 'vox') { setSampleRate('8000'); setChannelCount('1'); }
+				if (sndfileMaximumChannels('raw', format) === 1) setChannelCount('1');
+				if (format === 'vox' || format === 'gsm610') setSampleRate('8000');
 			}}>
 				<option value="uint8">{copy.rawPcmUint8}</option><option value="int16">{copy.rawPcmInt16}</option><option value="int24">{copy.rawPcmInt24}</option><option value="int32">{copy.rawPcmInt32}</option><option value="float32">{copy.rawPcmFloat32}</option>
-				{voxBridge && <option value="vox">{copy.rawVoxAdpcm}</option>}
+				{SNDFILE_RAW_SAMPLE_FORMATS.filter(value => !isExistingRawPcmFormat(value)).map(value =>
+					<option key={value} value={value}>{sndfileSampleFormatLabel(value, copy)}</option>)}
 			</select></label>
-			<label className="kw-audio-editor-dialog__field"><EditorControlLabel>{copy.rawPcmByteOrder}</EditorControlLabel><select disabled={busy || sampleFormat === 'uint8' || vox} value={byteOrder} onChange={(event) => setByteOrder(event.currentTarget.value as RawPcmByteOrder)}>
+			<label className="kw-audio-editor-dialog__field"><EditorControlLabel>{copy.rawPcmByteOrder}</EditorControlLabel><select disabled={busy || !/^(?:int(?:16|24|32)|float(?:32|64))$/u.test(sampleFormat)} value={byteOrder} onChange={(event) => setByteOrder(event.currentTarget.value as RawPcmByteOrder)}>
 				<option value="little">{copy.rawPcmLittleEndian}</option><option value="big">{copy.rawPcmBigEndian}</option>
 			</select></label>
 			<NumberField disabled={busy} label={copy.sampleRate} value={sampleRate} minimum={vox ? 1_000 : 1} maximum={vox ? 192_000 : 384_000} onChange={setSampleRate} />
-			<NumberField disabled={busy || vox} label={copy.rawPcmChannelCount} value={channelCount} minimum={1} maximum={32} onChange={setChannelCount} />
+			<NumberField disabled={busy || sndfileMaximumChannels('raw', sampleFormat) === 1} label={copy.rawPcmChannelCount} value={channelCount} minimum={1} maximum={32} onChange={setChannelCount} />
 			<NumberField disabled={busy} label={copy.rawPcmByteOffset} value={offsetBytes} minimum={0} maximum={Number.MAX_SAFE_INTEGER}
 				onChange={value => { setOffsetBytes(value); setDetectionMessage(null); }} />
 			{(detecting || detectionMessage) && <p role="status">{detecting ? copy.rawPcmDetecting : detectionMessage}</p>}

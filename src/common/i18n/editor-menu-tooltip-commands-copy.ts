@@ -4,6 +4,7 @@
 export const MENU_TOOLTIP_COMMANDS: Readonly<Record<string, readonly [string, string]>> = Object.freeze({
 	'match-eq': ['Match EQ', 'Match the selected audio’s tonal balance to a learned reference or saved voice profile.'],
 	'transcript-based-editing': ['Transcript-based editing', 'Select spoken words to locate and edit their audio on the timeline.'],
+	'split-by-speaker': ['Split by Speaker', 'Copy each detected speaker’s passages to an editable track at their original timeline positions.'],
 	'panel-transcript-editing': ['Transcript-based editing', 'Select spoken words to locate and edit their audio on the timeline.'],
 	'align-dialogue': ['Align dialogue', 'Match a replacement dialogue performance to the timing of a reference recording and create an aligned copy.'],
 	'juce-effects': ['JUCE', 'Choose a bundled desktop audio processor for the selected track.'],

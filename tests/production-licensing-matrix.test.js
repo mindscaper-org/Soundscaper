@@ -12,6 +12,7 @@ const repositoryUrl = new URL('../', import.meta.url);
 
 const SURFACE_IDS = [
 	'web-pages-bundle',
+	'web-handbook-bundle',
 	'web-runtime-assets',
 	'electron-renderer',
 	'electron-runtime-assets',
@@ -78,6 +79,8 @@ test('matrix exactly covers the package-lock v3 non-development runtime closure'
 
 	assert.equal(lock.lockfileVersion, 3);
 	assert.deepEqual(actual, expected);
+	const handbookFont = matrix.npmProductionClosure.find(({ name }) => name === '@fontsource-variable/roboto-condensed');
+	assert.deepEqual(handbookFont.artifactSurfaces, ['web-handbook-bundle']);
 	assert.equal(new Set(actual.map(({ lockPath }) => lockPath)).size, actual.length);
 	for (const dependency of matrix.npmProductionClosure) {
 		assert.ok(notices.includes(dependency.noticeMarker), `${dependency.name} notice marker is missing`);

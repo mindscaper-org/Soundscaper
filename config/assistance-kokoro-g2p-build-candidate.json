@@ -5,7 +5,7 @@
 	"buildEntrypoint": "scripts/kokoro-g2p/build.mjs",
 	"dependencyLock": {
 		"path": "scripts/kokoro-g2p/uv.lock",
-		"sha256": "00eddb65866dbe4903cab0ad6b33b7ef0161978b2acb8c8e9611526162cd9634"
+		"sha256": "da09975bda2eac88b2ae1823aa4a1b80f424849f4de1f30fab59dea15969c6bd"
 	},
 	"upstreamNotices": {
 		"path": "scripts/kokoro-g2p/notices/sources.json",

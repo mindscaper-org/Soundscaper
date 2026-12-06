@@ -11,13 +11,13 @@ import { DesktopWmaFallbackError } from '../../../wma/wma-desktop-import.ts';
 import { isStreamedAudioImportFile } from '../../../streamed-audio-import-file.ts';
 import { scanEncodedAudioMarkers } from '../../../encoded-audio-marker-scan.ts';
 import type { EditorProjectToken } from '../../shared/lifecycle.ts';
-import type { LegacyAudioImportFormat } from '../../../legacy-audio/legacy-audio-profile.ts';
+import type { BuiltInAudioImportFormat } from '../../../legacy-audio/legacy-audio-import-admission.ts';
 
 export const STANDALONE_AUDIO_IMPORT_FALLBACK = Symbol('standalone audio import');
 
 export async function importStreamedAudioFile(
 	file: Blob,
-	options: Readonly<{ signal?: AbortSignal; confirmFileSizeWarning?: FileSizeWarningConfirmation; rescueMarkers?: boolean; legacyAudio?: LegacyAudioImportFormat | null }>,
+	options: Readonly<{ signal?: AbortSignal; confirmFileSizeWarning?: FileSizeWarningConfirmation; rescueMarkers?: boolean; legacyAudio?: BuiltInAudioImportFormat | null }>,
 	codec: WavPackImportGroupDecoder & Pick<DesktopAudioCodecRuntime, 'openWmaImport'>,
 	metadata: unknown,
 	importPcm: ReturnType<typeof createIncrementalPcmImporter>,

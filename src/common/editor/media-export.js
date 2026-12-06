@@ -1,4 +1,7 @@
 import { normalizeCustomFfmpegArguments } from './media-export-custom-arguments.js';
+import { isSndfileExportFormat, SNDFILE_EXPORT_FORMATS, sndfileByteOrder, sndfileFixedSampleRate, sndfileMaximumChannels, sndfileMaximumSampleRate, sndfileRepresentableRate } from './sndfile-formats.ts';
+import { isBundledStandaloneAudioFormat } from './bundled-standalone-audio-format.ts';
+import { assertMusepackGeometry, MUSEPACK_EXPORT_DESCRIPTOR } from './musepack/musepack-profile.ts';
 import { AMR_EXPORT_FORMATS, normalizeAmrExportBitrate } from './amr/amr-export.ts';
 import { LEGACY_AUDIO_EXPORT_FORMATS, isLegacyAudioFileFormat, legacyAudioFileDefaultMapping, legacyAudioFileDefaultRate, normalizeLegacyAudioFileBitrate } from './legacy-audio/legacy-audio-export.ts';
 import { amrProfile, isAmrFormat } from './amr/amr-profile.ts';
@@ -10,7 +13,7 @@ import { normalizeBextMetadata } from './broadcast-wave.ts';
 import { embeddedChapterEncodingFields } from './export-embedded-chapter-encoding.ts';
 import {
 	AAC_LC_EXPORT_DESCRIPTOR, AC3_EXPORT_DESCRIPTOR, BIT_RATES, HE_AAC_EXPORT_DESCRIPTOR, WMA_EXPORT_DESCRIPTOR,
-	allowedNumber, integerInRange, numberInRange,
+	allowedNumber, integerInRange, numberInRange, requestedMediaChannelMapping,
 } from './media-export-values.js';
 import {
 	OPUS_VBR_MODES, mp3FfmpegRateArguments, normalizeMp3RateSettings,
@@ -34,8 +37,8 @@ export const BUNDLED_FFMPEG_EXPORT_PROFILE = deepFreeze({
 });
 
 /**
- * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'he-aac-m4a'|'ac3'|'amr-nb'|'amr-wb'|'wma'|'custom-ffmpeg'|import('./legacy-audio/legacy-audio-export.js').LegacyAudioFileFormat} MediaExportFormatId
- * @typedef {'native-wav'|'native-aiff'|'ffmpeg'|'custom-ffmpeg'} MediaExportBackend
+ * @typedef {'wav'|'bwf'|'bw64'|'aiff'|'flac'|'mp3'|'ogg-vorbis'|'opus'|'wavpack'|'mp2'|'aac-m4a'|'he-aac-m4a'|'ac3'|'amr-nb'|'amr-wb'|'wma'|'musepack'|'custom-ffmpeg'|import('./legacy-audio/legacy-audio-export.js').LegacyAudioFileFormat|import('./sndfile-formats.js').SndfileExportFormat} MediaExportFormatId
+ * @typedef {'native-wav'|'native-aiff'|'ffmpeg'|'custom-ffmpeg'|'sndfile'} MediaExportBackend
  * @typedef {'uint8'|'int16'|'int20'|'int24'|'int32'|'float32'|'float64'} MediaExportSampleFormat
  * @typedef {'none'|'triangular'|'triangular-highpass'} MediaExportDither
  * @typedef {{channel: number, gain: number}} MediaChannelContribution
@@ -105,8 +108,10 @@ export const MEDIA_EXPORT_FORMATS = deepFreeze({
 		sampleFormats: [], defaults: { bitRate: 256 },
 		requiredEncoders: ['mp2'], requiredMuxers: [['mp2']],
 	},
+	musepack: MUSEPACK_EXPORT_DESCRIPTOR,
 	...AMR_EXPORT_FORMATS,
 	...LEGACY_AUDIO_EXPORT_FORMATS,
+	...SNDFILE_EXPORT_FORMATS,
 	ac3: AC3_EXPORT_DESCRIPTOR,
 	'aac-m4a': AAC_LC_EXPORT_DESCRIPTOR,
 	'he-aac-m4a': HE_AAC_EXPORT_DESCRIPTOR,
@@ -192,7 +197,7 @@ export function createMediaExportCapabilities(options = {}) {
 		let reason = null;
 		const missingEncoders = [];
 		const missingMuxers = [];
-		if (!isLegacyAudioFileFormat(descriptor.id) && (descriptor.backend === 'ffmpeg' || descriptor.backend === 'custom-ffmpeg')) {
+		if (!isBundledStandaloneAudioFormat(descriptor.id) && (descriptor.backend === 'ffmpeg' || descriptor.backend === 'custom-ffmpeg')) {
 			if (!ffmpegAvailable) {
 				reason = 'FFmpeg core could not be loaded';
 			} else {
@@ -254,25 +259,26 @@ export function normalizeMediaExportSettings(format, options = {}) {
 	if (options.capabilities) assertMediaExportAvailable(descriptor.id, options.capabilities);
 	const amr = isAmrFormat(descriptor.id) ? amrProfile(descriptor.id) : null;
 	const legacy = isLegacyAudioFileFormat(descriptor.id) ? descriptor.id : null;
-	const defaultRate = amr?.sampleRates[0] ?? (legacy ? legacyAudioFileDefaultRate(legacy, 48_000) : 48_000);
-	const sampleRate = integerInRange(options.sampleRate ?? defaultRate, 8_000, 384_000, 'Export sample rate');
-	const inputChannelCount = integerInRange(options.inputChannelCount ?? 2, 1, MAX_EXPORT_CHANNELS, 'Input channel count');
-	let requestedMapping = options.channelMapping;
-	if (requestedMapping == null && options.channelCount != null) {
-		const requestedChannelCount = Number(options.channelCount);
-		if (requestedChannelCount === inputChannelCount) requestedMapping = 'preserve';
-		else if (requestedChannelCount === 1) requestedMapping = 'mono';
-		else if (requestedChannelCount === 2) requestedMapping = 'stereo';
-		else throw new RangeError('A custom channel mapping is required for this output channel count.');
-	}
-	const defaultMapping = amr ? 'mono' : legacy ? legacyAudioFileDefaultMapping(legacy, inputChannelCount) : undefined;
-	const channelMapping = normalizeMediaChannelMapping(inputChannelCount, requestedMapping ?? defaultMapping);
-	if (channelMapping.outputChannelCount > descriptor.maximumChannels) {
-		throw new RangeError(`${descriptor.label} supports at most ${descriptor.maximumChannels} output channels.`);
-	}
+	const sndfile = isSndfileExportFormat(descriptor.id) ? descriptor.id : null;
 	const sampleFormat = normalizeSampleFormat(descriptor, options);
-	const dither = legacy || amr || sampleFormat === 'float64' ? 'none' : normalizeDither(options.dither);
-	const metadata = legacy || amr ? Object.freeze({}) : normalizeMediaMetadata(options.metadata);
+	const fixedRate = sndfile ? sndfileFixedSampleRate(sndfile, sampleFormat) : undefined;
+	const defaultRate = fixedRate ?? amr?.sampleRates[0] ?? (legacy ? legacyAudioFileDefaultRate(legacy, 48_000) : 48_000);
+	const requestedRate = integerInRange(options.sampleRate ?? defaultRate, 8_000, sndfile ? sndfileMaximumSampleRate(sndfile) : 384_000, 'Export sample rate');
+	if (fixedRate && requestedRate !== fixedRate) throw new RangeError(`${descriptor.label} requires ${fixedRate} Hz for this sample format.`);
+	const inputChannelCount = integerInRange(options.inputChannelCount ?? 2, 1, MAX_EXPORT_CHANNELS, 'Input channel count');
+	const requestedMapping = requestedMediaChannelMapping(options.channelMapping, options.channelCount, inputChannelCount);
+	const maxChannels = sndfile ? sndfileMaximumChannels(sndfile, sampleFormat) : descriptor.maximumChannels;
+	const musepack = descriptor.id === 'musepack';
+	const defaultMapping = amr || sndfile && maxChannels === 1 ? 'mono'
+		: legacy ? legacyAudioFileDefaultMapping(legacy, inputChannelCount) : musepack && inputChannelCount > 2 ? 'stereo' : undefined;
+	const channelMapping = normalizeMediaChannelMapping(inputChannelCount, requestedMapping ?? defaultMapping);
+	if (channelMapping.outputChannelCount > maxChannels) {
+		throw new RangeError(`${descriptor.label} supports at most ${maxChannels} output channels.`);
+	}
+	const sampleRate = sndfile ? sndfileRepresentableRate(sndfile, requestedRate, sampleFormat, channelMapping.outputChannelCount) : requestedRate;
+	if (musepack) assertMusepackGeometry(sampleRate, channelMapping.outputChannelCount);
+	const dither = legacy || amr || sndfile || musepack || sampleFormat === 'float64' ? 'none' : normalizeDither(options.dither);
+	const metadata = legacy || amr || sndfile || musepack ? Object.freeze({}) : normalizeMediaMetadata(options.metadata);
 	const settings = {
 		format: descriptor.id,
 		backend: descriptor.backend,
@@ -283,8 +289,9 @@ export function normalizeMediaExportSettings(format, options = {}) {
 		channelCount: channelMapping.outputChannelCount,
 		channelMapping,
 		sampleFormat,
-		bitDepth: sampleFormat ? Number(sampleFormat.replace(/\D/g, '')) : null,
+		bitDepth: sndfile && !/^(?:u?int|float)\d+$/u.test(sampleFormat) ? null : sampleFormat ? Number(sampleFormat.replace(/\D/g, '')) : null,
 		floatingPoint: isFloatingPointExportSampleFormat(sampleFormat),
+		...(sndfile === 'raw' ? { byteOrder: sndfileByteOrder(options.byteOrder) } : {}),
 		dither,
 		metadata,
 		...embeddedChapterEncodingFields(descriptor.id, options.embeddedChapters, sampleRate),
@@ -420,7 +427,7 @@ export function mediaMetadataToFfmpegArgs(metadata = {}) {
 export function buildMediaFfmpegEncoderArgs(input, output, format, options = {}) {
 	const settings = normalizeMediaExportSettings(format, options);
 	const descriptor = getMediaExportFormat(settings.format);
-	if (isLegacyAudioFileFormat(descriptor.id) || descriptor.id === 'wma' || descriptor.id === 'he-aac-m4a' || (descriptor.backend !== 'ffmpeg' && descriptor.backend !== 'custom-ffmpeg')) {
+	if (isBundledStandaloneAudioFormat(descriptor.id) || descriptor.id === 'wma' || descriptor.id === 'he-aac-m4a' || (descriptor.backend !== 'ffmpeg' && descriptor.backend !== 'custom-ffmpeg')) {
 		throw new RangeError(`${descriptor.label} uses a native encoder, not FFmpeg.`);
 	}
 	const args = ['-i', String(input), '-vn', '-map_metadata', '-1', '-ar', String(settings.sampleRate)];

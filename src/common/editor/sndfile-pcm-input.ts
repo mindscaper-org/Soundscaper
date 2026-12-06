@@ -18,8 +18,7 @@ const PCM_CONTAINER_MIME_TYPES: Readonly<Record<string, string>> = {
 	Diam: 'audio/x-dwd', LM89: 'audio/x-txw', '53\0\0': 'audio/x-txw',
 };
 
-// Probe self-identifying audio containers that can carry linear PCM. The decoder
-// itself checks the actual sample encoding before reading any frames.
+// Identify libsndfile containers before loading the decoder or reading frames.
 export function sndfilePcmContainerMimeType(bytes: Uint8Array, byteLength: number): string | null {
 	if (bytes.byteLength !== 12) return null;
 	const magic = String.fromCharCode(...bytes.subarray(0, 4));
@@ -28,6 +27,8 @@ export function sndfilePcmContainerMimeType(bytes: Uint8Array, byteLength: numbe
 		if (form === 'AIFF' || form === 'AIFC') return 'audio/aiff';
 		if (form === '8SVX' || form === '16SV') return 'audio/x-svx';
 	}
+	if (magic === 'Exte' && form === ' Ins') return 'audio/x-xi';
+	if (magic === 'ALaw' && form === 'dFil') return 'audio/x-wve';
 	if (form === 'WAVE' && ['RIFF', 'RIFX', 'RF64'].includes(magic)) return 'audio/wav';
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const big = view.getUint32(0);

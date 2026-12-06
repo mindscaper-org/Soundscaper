@@ -10,8 +10,10 @@ import {
 	normalizeLoudnessNormalizationTarget,
 } from '../../loudness-normalization.ts';
 
+import { nearestMusepackSampleRate } from '../../musepack/musepack-profile.ts';
 import { amrProfile, isAmrFormat } from '../../amr/amr-profile.ts';
 import { LEGACY_AUDIO_FILE_FORMATS, isLegacyAudioFileFormat, legacyAudioFileDefaultRate } from '../../legacy-audio/legacy-audio-export.ts';
+import { isSndfileExportFormat, SNDFILE_EXPORT_FORMATS, SNDFILE_EXPORT_IDS, sndfileFixedSampleRate, type SndfileByteOrder, sndfileByteOrder } from '../../sndfile-formats.ts';
 
 export const EDITOR_EXPORT_FORMATS = Object.freeze([
 	'wav',
@@ -30,7 +32,9 @@ export const EDITOR_EXPORT_FORMATS = Object.freeze([
 	'amr-nb',
 	'amr-wb',
 	'wma',
+	'musepack',
 	...LEGACY_AUDIO_FILE_FORMATS,
+	...SNDFILE_EXPORT_IDS,
 	'custom-ffmpeg',
 ] as const);
 
@@ -50,6 +54,7 @@ export interface EditorExportSettings {
 	readonly format: EditorExportFormat;
 	readonly bitDepth: WavBitDepth;
 	readonly sampleFormat: unknown;
+	readonly byteOrder?: SndfileByteOrder;
 	readonly dither: unknown;
 	readonly bitRate: number | undefined;
 	/** MP3 only: Audacity's bit-rate mode and the value each mode keeps. */
@@ -96,6 +101,9 @@ export function normalizeEditorExportSettings(
 	const format = isExportFormat(value.format) ? value.format : 'wav';
 	const amr = isAmrFormat(format) ? amrProfile(format) : null;
 	const legacy = isLegacyAudioFileFormat(format) ? format : null;
+	const sndfile = isSndfileExportFormat(format) ? format : null;
+	const musepack = format === 'musepack';
+	const defaultSampleRate = musepack ? nearestMusepackSampleRate(projectSampleRate) : projectSampleRate;
 	const defaultBitRate = mediaExportDefaultBitRate(format);
 	const requestedBitDepth = Number(value.bitDepth);
 	const bitDepth = requestedBitDepth === 16 || requestedBitDepth === 20 || requestedBitDepth === 32
@@ -103,7 +111,8 @@ export function normalizeEditorExportSettings(
 		? requestedBitDepth
 		: 24;
 	const floatingPoint = bitDepth === 64 || bitDepth === 32 && (format !== 'wav' || value.floatingPoint !== false);
-	const sampleFormat = value.sampleFormat || (bitDepth === 8 ? 'uint8' : floatingPoint ? `float${bitDepth}` : `int${bitDepth}`);
+	const sampleFormat = value.sampleFormat || (sndfile ? SNDFILE_EXPORT_FORMATS[sndfile].defaults.sampleFormat
+		: bitDepth === 8 ? 'uint8' : floatingPoint ? `float${bitDepth}` : `int${bitDepth}`);
 	const quality = numberOrDefault(value.quality, 5);
 	const compressionLevel = numberOrDefault(value.compressionLevel, format === 'flac' ? 5 : 2);
 	const embedChapters = readEmbedChapters(value.embedChapters);
@@ -117,6 +126,7 @@ export function normalizeEditorExportSettings(
 		format,
 		bitDepth,
 		sampleFormat,
+		...(format === 'raw' ? { byteOrder: sndfileByteOrder(value.byteOrder) } : {}),
 		dither: value.dither ?? 'none',
 		bitRate: legacy ? (value.bitRate == null ? defaultBitRate : Number(value.bitRate))
 			: defaultBitRate ? Number(value.bitRate) || defaultBitRate : undefined,
@@ -134,9 +144,10 @@ export function normalizeEditorExportSettings(
 		quality: format === 'ogg-vorbis' ? quality : undefined,
 		compressionLevel: format === 'flac' || format === 'wavpack' ? compressionLevel : undefined,
 		sampleRate: value.sampleRate == null || value.sampleRate === ''
-			? amr?.sampleRates[0] ?? (legacy ? legacyAudioFileDefaultRate(legacy, projectSampleRate) : projectSampleRate)
+			? (sndfile ? sndfileFixedSampleRate(sndfile, String(sampleFormat)) : undefined)
+				?? amr?.sampleRates[0] ?? (legacy ? legacyAudioFileDefaultRate(legacy, projectSampleRate) : defaultSampleRate)
 			: Number(value.sampleRate),
-		channelMapping: value.channelMapping || (amr ? 'mono' : legacy ? undefined : 'preserve'),
+		channelMapping: value.channelMapping || (amr ? 'mono' : legacy || sndfile || musepack ? undefined : 'preserve'),
 		metadata: value.metadata || projectMetadata,
 		...((format === 'bwf' || format === 'bw64') ? {
 			bext: value.bext as BextMetadataInput | null | undefined,

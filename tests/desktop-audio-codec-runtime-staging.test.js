@@ -138,6 +138,8 @@ const AUDIO_CODEC_RUNTIME_FILES = Object.freeze([
 	'desktop/desktop-audio-stream-service.js',
 	'desktop/desktop-audio-stream-job-runner.js',
 	'desktop/sndfile-runtime.js',
+	'desktop/desktop-sd2-files.js',
+	'desktop/sd2-resource.js',
 ]);
 
 test('desktop codec runtime inventory closes over both main audio entry points', async () => {

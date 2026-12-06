@@ -3,7 +3,7 @@ title: "Editar áudio falado pela transcrição"
 description: "Selecione palavras em uma transcrição cronometrada para navegar até o áudio e editá-lo."
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","targetLocale":"pt-BR"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-6-luna","modelProvider":"codex-subagent"},"factPacketSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","targetLocale":"pt-BR"} -->
 
 Selecione palavras em uma transcrição cronometrada para navegar até o áudio e editá-lo.
 
@@ -21,6 +21,18 @@ Abra um projeto com fala. A geração de uma nova transcrição exige o aplicati
 ## Verifique o resultado
 
 A transcrição e o áudio são editados juntos; o trecho selecionado fica visível sem alterar o zoom. Salve, feche e reabra o painel para continuar trabalhando com a transcrição mantida.
+
+## Separar a gravação por falante
+
+1. Selecione a gravação transcrita no aplicativo para desktop. Abra **Analisar > Fala > Identificar Oradores**, analise a gravação e aplique **Transcrição com atribuição** na revisão do resultado.
+2. Selecione o clipe de áudio ou a faixa dele e escolha **Editar > Split by Speaker**. Cada falante detectado recebe uma faixa editável com clipes nas posições originais da linha do tempo.
+3. Reative o som das faixas dos falantes que você quer ouvir. Silencie a faixa original para ouvir só o resultado da separação. Use **Desfazer** para remover todas as faixas novas de uma vez.
+
+O editor web pode separar uma gravação que já tenha uma transcrição com atribuição de falantes. Cada clipe mantém o áudio como ele é ouvido naquele trecho, incluindo as vozes que se sobrepõem.
+
+## Renderizar o áudio com a transcrição {#render-audio-with-its-transcript}
+
+Escolha **Faixas > Mixar e renderizar** para renderizar as faixas com as transcrições existentes. Os clipes renderizados mostram o texto sincronizado em **Editar > Transcript-based editing**, inclusive quando há falas sobrepostas na mixagem. As transcrições ficam vinculadas aos clipes renderizados quando você salva e reabre o projeto.
 
 ## Limites e recuperação
 

@@ -157,6 +157,7 @@ export const FOUNDATION_RUNTIME_SHIELDED_OWNERS: readonly FoundationRuntimeShiel
 	{ file: 'src/common/editor/aup4-annotation-interchange.ts', surfaces: ['interchange'] },
 	{ file: 'src/common/editor/midi-project-source-projection.ts', surfaces: ['interchange'] },
 	{ file: 'src/common/editor/controller/track-audio/mix-render-model.ts', surfaces: ['audio-export'] },
+	{ file: 'src/common/editor/controller/track-audio/internal/mix-render/mix-render-transcripts.ts', surfaces: ['composition'] },
 	{ file: 'src/common/editor/controller/track-audio/internal/stereo-track-render-range.ts', surfaces: ['audio-export'] },
 	{ file: 'src/common/editor/timeline-annotation-riff-interchange.ts', surfaces: ['interchange'] },
 	{ file: 'src/common/editor/project-attribution-report.ts', surfaces: ['interchange'] },
@@ -270,6 +271,10 @@ export const FOUNDATION_RUNTIME_TIMING_READER_EXCLUSIONS: readonly FoundationRun
 
 /** Non-shield importers discovered beside the owned consumer and boundary files. */
 export const FOUNDATION_RUNTIME_PROJECTION_IMPORTER_EXCLUSIONS: readonly FoundationRuntimeProjectionImporterExclusion[] = deepFreeze([
+	{
+		file: 'src/common/editor/controller/composition/internal/transcript-speaker-split.ts',
+		reason: 'The speaker split planner imports only the projection type and receives clip geometry resolved by the transcript action before building edit commands.',
+	},
 	{
 		file: 'src/common/editor/engine/cut-preview.ts',
 		reason: 'The Cut Preview cache checks the brand of the project already admitted by the engine before retaining rendered PCM. The engine owns project projection and renders each preview range.',

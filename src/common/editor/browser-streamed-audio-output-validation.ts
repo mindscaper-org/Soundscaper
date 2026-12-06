@@ -12,7 +12,7 @@ import type { BrowserDedicatedAudioFormat } from './browser-dedicated-audio-code
 import { isLegacyAudioFileFormat, type LegacyAudioFileFormat } from './legacy-audio/legacy-audio-export.ts';
 
 interface OutputExpectation {
-	readonly format: BrowserDedicatedAudioFormat | 'aac-m4a' | 'he-aac-m4a' | 'ac3' | 'wma' | AmrFormat | LegacyAudioFileFormat;
+	readonly format: BrowserDedicatedAudioFormat | 'aac-m4a' | 'he-aac-m4a' | 'ac3' | 'wma' | 'musepack' | AmrFormat | LegacyAudioFileFormat;
 	readonly frameCount: number;
 	readonly sampleRate: number;
 	readonly channelCount: number;
@@ -31,6 +31,10 @@ export async function validateStreamedAudioOutput(blob: Blob, expected: OutputEx
 	else if (expected.format === 'ac3') await validateAc3(reader, expected);
 	else if (expected.format === 'wavpack') await validateWavPack(reader, expected);
 	else if (expected.format === 'wma') await validateWmaOutput(blob, expected);
+	else if (expected.format === 'musepack') {
+		const { validateMusepackOutput } = await import('./musepack/musepack-output-validation.ts');
+		await validateMusepackOutput(blob.size, expected, (offset, length) => reader.read(offset, length));
+	}
 	else if (isLegacyAudioFileFormat(expected.format)) {
 		const { validateLegacyAudioOutput } = await import('./legacy-audio/legacy-audio-export-validation.ts');
 		await validateLegacyAudioOutput(expected.format, blob.size, expected, (offset, length) => reader.read(offset, length));

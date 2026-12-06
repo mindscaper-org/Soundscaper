@@ -99,7 +99,7 @@ export async function registerDesktopAudioCodecs(options) {
 		ownerFor: options.ownerFor, service,
 	});
 	validateIpcRegistration(ipc);
-	const loadSndfile = () => modules.loadSndfileRuntime?.({ target, desktopRoot: options.desktopRoot, runtimeRoot: options.runtimeRoot }) ?? Promise.resolve(null);
+	const loadSndfile = () => modules.loadSndfileRuntime?.({ target, scratchRoot, desktopRoot: options.desktopRoot, runtimeRoot: options.runtimeRoot }) ?? Promise.resolve(null);
 	let sndfile;
 	const getSndfile = () => sndfile ??= loadSndfile();
 	const runBundledStream = modules.createDesktopAudioStreamJobRunner({ verifyPayload: verifyBundledPayload, spawn: spawnBundled });
@@ -124,9 +124,14 @@ export async function registerDesktopAudioCodecs(options) {
 		},
 	});
 	options.handle(options.channels.desktopAudioCodecStream, (event, command) => stream.command(options.ownerFor(event), command));
+	async function sd2Files() {
+		const runtime = await getSndfile();
+		if (!runtime) throw new Error('The native Sound Designer II codec is unavailable.');
+		return runtime.sd2;
+	}
 	let disposal = null;
 	return Object.freeze({
-		wbPlusImportEnabled,
+		wbPlusImportEnabled, sd2Files,
 		async revokeOwner(owner) {
 			const results = await completeAudioCodecTeardown([() => ipc.revokeOwner(owner), () => stream.revokeOwner(owner)]);
 			return results.some(Boolean);

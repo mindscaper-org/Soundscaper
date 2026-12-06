@@ -6,12 +6,12 @@ import { createDeterministicSilentVideoFixture } from './fixtures/deterministic-
 
 test('the native video numeric input commits Enter and primary pointer edits independently', async ({ page }) => {
 	const { editor, brightness } = await openBrightnessControl(page);
-	await brightness.fill('0.2');
+	await typeBrightnessDraft(brightness, '0.2');
 	await brightness.press('Enter');
 	await expect(brightness).toHaveValue('0.2');
 	await editor.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(brightness).toHaveValue('0');
-	await brightness.fill('0.2');
+	await typeBrightnessDraft(brightness, '0.2');
 	await brightness.click({ position: { x: 8, y: 8 } });
 	await expect(brightness).toHaveValue('0.2');
 	await editor.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -20,22 +20,30 @@ test('the native video numeric input commits Enter and primary pointer edits ind
 
 test('the native video numeric context menu leaves an unconfirmed draft cancellable', async ({ page }) => {
 	const { editor, brightness } = await openBrightnessControl(page);
-	await brightness.fill('0.3');
+	await typeBrightnessDraft(brightness, '0.3');
 	await brightness.press('Escape');
 	await expect(brightness).toHaveValue('0');
 	await expect(brightness).toBeFocused();
-	await brightness.fill('0.4');
+	await typeBrightnessDraft(brightness, '0.4');
 	await brightness.click({ button: 'right' });
 	await expect(brightness).toBeFocused();
 	await brightness.press('Escape');
 	await expect(brightness).toHaveValue('0');
 	await expect(brightness).toBeFocused();
-	await brightness.fill('0.5');
+	await typeBrightnessDraft(brightness, '0.5');
 	await brightness.press('Enter');
 	await expect(brightness).toHaveValue('0.5');
 	await editor.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(brightness).toHaveValue('0');
 });
+
+async function typeBrightnessDraft(brightness, value) {
+	await brightness.focus();
+	await expect(brightness).toBeFocused();
+	await brightness.press('ControlOrMeta+a');
+	await brightness.pressSequentially(value);
+	await expect(brightness).toHaveValue(value);
+}
 
 async function openBrightnessControl(page) {
 	const editor = await bootEditor(page, '/framescaper/embed/en/');
@@ -44,5 +52,5 @@ async function openBrightnessControl(page) {
 	const properties = await openClipProperties(page, editor, clip);
 	const rack = properties.locator('[data-video-effect-rack]');
 	await rack.getByRole('button', { name: 'Add effect', exact: true }).click();
-	return { editor, brightness: rack.locator('[data-video-effect-param="brightness"] input[type="number"]') };
+	return { editor, brightness: rack.getByRole('spinbutton', { name: 'Exact value: Brightness', exact: true }) };
 }

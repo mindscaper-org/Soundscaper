@@ -106,7 +106,7 @@ export class ReadCapabilityStore {
 		} catch (error) { return Promise.reject(error); }
 	}
 
-	registerOwnedVideoRange({ path, displayName, dispose }, { owner }) {
+	registerOwnedSelectedRange({ path, displayName, dispose }, { owner }) {
 		return this.#admitPath(path, { owner, displayName, ownedSnapshot: { path, dispose } }, READ_PROFILE_SELECTED_RANGE_V1);
 	}
 	registerSelectedAudioRangePath(filePath, { owner, expectedIdentity } = {}) {

@@ -6,3 +6,8 @@ export function transcriptEditingMenuItem(copy: Readonly<Record<string, string>>
 	return { id: 'transcript-based-editing', label: resolveEditorCopyScope('transcriptEditing',
 		TRANSCRIPT_EDITING_COPY_BY_LOCALE.en, copy).title, onClick: () => toggle('transcript-editing') };
 }
+
+export function splitBySpeakerMenuItem(copy: Readonly<Record<string, string>>, disabled: boolean, onClick: () => unknown) {
+	return { id: 'split-by-speaker', label: resolveEditorCopyScope('transcriptEditing',
+		TRANSCRIPT_EDITING_COPY_BY_LOCALE.en, copy).splitBySpeaker, disabled, onClick };
+}

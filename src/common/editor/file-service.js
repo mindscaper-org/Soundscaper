@@ -244,7 +244,7 @@ export function createAudioEditorFileService(options = {}) {
 	}
 
 	async function chooseSaveTarget(request = {}) {
-		const purpose = normalizePurpose(request.purpose, ['project', 'project-copy', 'aup3', 'aup4', 'audacity-recovery', 'audio-pcm-mix', 'audio', 'video', 'media', 'labels', 'preset', 'macro', 'report', 'attribution-csv', 'interchange', 'translation']);
+		const purpose = normalizePurpose(request.purpose, ['project', 'project-copy', 'aup3', 'aup4', 'audacity-recovery', 'audio-pcm-mix', 'audio-sd2', 'audio', 'video', 'media', 'labels', 'preset', 'macro', 'report', 'attribution-csv', 'interchange', 'translation']);
 		const suggestedName = sanitizeSuggestedName(request.suggestedName || request.fileName);
 		if (bridge?.chooseSaveTarget) {
 			return bridge.chooseSaveTarget({
@@ -254,6 +254,7 @@ export function createAudioEditorFileService(options = {}) {
 				...(request.mimeType ? { mimeType: String(request.mimeType) } : {}),
 			});
 		}
+		if (purpose === 'audio-sd2') throw new TypeError('Sound Designer II export requires the desktop app.');
 		return browserFiles.chooseSaveTarget(request);
 	}
 

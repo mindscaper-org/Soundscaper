@@ -3,7 +3,7 @@ title: "文字起こしから音声をカットする"
 description: "時間情報付きの文字起こしで単語を選び、音声を移動、編集します。"
 diataxis: how-to
 ---
-<!-- docs-ai-provenance: {"factPacketSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","model":"gpt-6-luna","modelProvider":"codex-subagent","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"35cf6dc5dcd0c0b08f82de0511870ac68a3552b5375fd9b5a15e3c0c1d667760","targetLocale":"ja"} -->
+<!-- docs-ai-provenance: {"basedOnProvenance":{"model":"gpt-6-luna","modelProvider":"codex-subagent"},"factPacketSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","model":"gpt-6","modelProvider":"codex","operation":"translate","promptVersion":"docs-translate-v1","schemaVersion":1,"sourceLocale":"en","sourceSha256":"d4ef0e8a09e3b6b8e61f25241e13f68f2818448eb689afd1f3a8c455a0ba776d","targetLocale":"ja"} -->
 
 時間情報付きの文字起こしで単語を選び、音声を移動、編集します。
 
@@ -21,6 +21,18 @@ diataxis: how-to
 ## 結果を確認する
 
 文字起こしと音声を一緒に編集でき、ズームを変えずに選択箇所が見えるようになります。保存してパネルを閉じ、開き直すと、保持した文字起こしで作業を続けられます。
+
+## 録音を話者ごとに分ける
+
+1. デスクトップアプリで文字起こし済みの録音を選択します。**分析 > 音声 > スピーカーを識別** を開いて録音を分析し、結果の確認画面で **話者情報付き文字起こし** を適用します。
+2. オーディオクリップまたはそのトラックを選択し、**編集 > Split by Speaker** を選びます。検出された話者ごとに編集可能なトラックが作られ、クリップはタイムライン上の元の位置に配置されます。
+3. 聞きたい話者のトラックのミュートを解除します。分割結果だけを聞くときは元のトラックをミュートします。**取り消す** で新しいトラックをまとめて削除できます。
+
+ウェブエディターでは、話者情報付きの文字起こしがすでにある録音を分割できます。各クリップには、その区間で聞こえる音声が、重なっている声も含めてそのまま入ります。
+
+## 文字起こしと一緒にオーディオをレンダリングする {#render-audio-with-its-transcript}
+
+**トラックメニュー > ミックス & レンダリング** を選ぶと、既存の文字起こしと一緒にトラックをレンダリングできます。レンダリングされたクリップでは、ミックス内で発話が重なっていても、**編集 > Transcript-based editing** に時間情報付きのテキストが表示されます。プロジェクトを保存して開き直しても、文字起こしはレンダリングされたクリップに残ります。
 
 ## 制限と復旧
 

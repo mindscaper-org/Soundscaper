@@ -31,7 +31,7 @@ export function useExportDialogOutput<Settings extends DataRecord>({
 	project, copy, hasSelection, hasLoop, sequences, settings, setSettings,
 }: OutputContext<Settings>) {
 	const videoFormat = isVideoExportDialogFormat(settings.format);
-	const singleFileOnly = videoFormat || settings.format === 'bw64';
+	const singleFileOnly = videoFormat || ['bw64', 'sd2'].includes(String(settings.format));
 	// Choosing a mastering sequence selects mix mode. Programme/video formats
 	// still cannot deliver the spliced order.
 	const masteringSequences = useMemo(() => singleFileOnly ? [] : sequences ?? [], [sequences, singleFileOnly]);

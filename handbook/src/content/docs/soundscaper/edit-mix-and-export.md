@@ -373,12 +373,35 @@ Choose **File → Export audio** for a mixed delivery or **Export selected audio
 when only a selection should be rendered. Soundscaper can also export stems and
 labels.
 
+Choose **Raw (headerless)** under **Format** to write a `.raw` file. Set the
+**Sample format** and, where applicable, the **Byte order**. Keep the sample
+rate, channel count, encoding, and byte order with the file so it can be read
+again through **Tools → Import raw data**. Choose **Core Audio Format (CAF)**
+for CAF with PCM, G.711, or Apple Lossless audio. **Other audio formats** opens
+the additional file types, including Wave64 and Sun/NeXT AU.
+
+Choose **Apple Lossless (ALAC / M4A)** under **Format** to deliver a lossless
+`.m4a` file. Choose 16-, 20-, 24-, or 32-bit Apple Lossless under **Sample
+format**. Both Apple Lossless exports support up to eight channels and 256 MiB
+of staged PCM. **File → Import** reads Apple Lossless in M4A and CAF on desktop
+and web.
+
 Dither and **Include effect tails up to 10 seconds** start disabled. To export
 a repeating loop, choose **In/Out (looping region)** under **Output**, then enable
 **Render as loop** in **Rendering**. This wraps effect tails, such as reverb or
 delay, into the beginning while keeping the file exactly as long as the loop.
 Tails up to ten seconds are wrapped, including multiple turns for short loops.
 The option starts disabled and replaces appended effect tails while enabled.
+
+### Sound Designer II on desktop
+
+Use **File → Import** and select the `.sd2` data file. If it has a
+`._<name>.sd2` resource-fork companion, keep that file beside it.
+
+To export a mix, choose **File → Export audio**, select **Uncompressed audio**,
+and set **Header** to **Sound Designer II (SD2)**. Choose 16-bit or 24-bit PCM.
+If the destination uses a resource-fork companion, choose a fresh name and
+keep the `.sd2` file and its `._` companion together when copying or sharing them.
 
 ### Export clips as separate files {#export-clips}
 

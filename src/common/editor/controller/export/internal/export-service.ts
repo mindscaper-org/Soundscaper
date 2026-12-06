@@ -5,6 +5,7 @@ import { isVideoExportRequestFormat } from '../../../video-export-request-format
 import { inheritTrackFolderMediaStateProjectionV12 } from '../../../track-folder-media-runtime.ts';
 import { createExportRenderProject, exportReplacementTrackIds } from '../export-render-project.ts';
 import { createSpatialExportRenderProject } from './spatial-render-project.ts';
+import { sd2ExportTransportSettings, sd2PublishedMix } from './direct/direct-sd2-export.ts';
 import { publishBufferedExport } from './buffered-export-publication.ts';
 import { isOriginalOverwriteSettings } from './overwrite-original-action.ts';
 import { originalOverwriteChannelMapping } from './original-overwrite-channel-mapping.ts';
@@ -159,7 +160,7 @@ export function createEditorExportService(runtime: ExportServiceRuntime) {
 		let admission: AudioExportAdmission;
 		const overwriteOriginal = isOriginalOverwriteSettings(requestedSettings);
 		try {
-			admission = admitAudioExportDelivery(runtime, requestedSettings);
+			admission = admitAudioExportDelivery(runtime, sd2ExportTransportSettings(requestedSettings, fileService.isDesktop === true && executionOwner === 'direct'));
 		} catch (error) {
 			handleError(error);
 			releaseExportOwner(executionOwner);
@@ -232,26 +233,23 @@ export function createEditorExportService(runtime: ExportServiceRuntime) {
 			// the delivery without producing anything — a dismissed save dialog most of
 			// all — and publishing then would open the report surface on a delivery that
 			// never ran, over the report of the last one that did.
-			const plannedReport = createDeliveryReportForPlan(plan, {
-				sampleRate: exportProject.sampleRate,
-			});
+			const sd2 = requestedSettings?.format === 'sd2';
+			const reportPlan = sd2 ? { ...plan, format: 'sd2' } : plan;
+			const plannedReport = createDeliveryReportForPlan(reportPlan, { sampleRate: exportProject.sampleRate });
 			exportProject = inheritTrackFolderMediaStateProjectionV12(
 				exportProject, createSpatialExportRenderProject(exportProject, plan),
 			);
 			const directStemTemporaryBytes = directStemArchiveTemporaryBytes(plan);
 			const directCompressedTemporaryBytes = directCompressedStagingTemporaryBytes(plan);
-			const stemPreparation = await prepareDirectStemArchiveDestination(
-				fileService, plan,
-				{ ...(requestedSettings && typeof requestedSettings === 'object' ? requestedSettings : {}), confirmFileSizeWarning: options.confirmFileSizeWarning },
-				abort.signal,
-			);
+			const saveSettings = { ...(requestedSettings && typeof requestedSettings === 'object' ? requestedSettings : {}), confirmFileSizeWarning: options.confirmFileSizeWarning };
+			const stemPreparation = await prepareDirectStemArchiveDestination(fileService, plan, saveSettings, abort.signal);
 			if (stemPreparation.cancelled) return stemPreparation.cancelled;
 			pendingDirectDestination = stemPreparation.destination;
 			directStemArchive = Boolean(pendingDirectDestination);
 			if (!pendingDirectDestination) {
 				const compressedPreparation = await prepareDirectCompressedDestination(
 					fileService, plan,
-					{ ...(requestedSettings && typeof requestedSettings === 'object' ? requestedSettings : {}), confirmFileSizeWarning: options.confirmFileSizeWarning },
+					saveSettings,
 					abort.signal,
 				);
 				if (compressedPreparation.cancelled) return compressedPreparation.cancelled;
@@ -261,7 +259,7 @@ export function createEditorExportService(runtime: ExportServiceRuntime) {
 			if (!pendingDirectDestination) {
 				const directPreparation = await prepareDirectPcmExportDestination(
 					fileService, plan,
-					{ ...(requestedSettings && typeof requestedSettings === 'object' ? requestedSettings : {}), confirmFileSizeWarning: options.confirmFileSizeWarning },
+					saveSettings,
 					abort.signal,
 				);
 				if (directPreparation.cancelled) return directPreparation.cancelled;
@@ -322,7 +320,7 @@ export function createEditorExportService(runtime: ExportServiceRuntime) {
 				const conformance = await conformPersistentExport(plan, encoded);
 				assertExportCurrent();
 				state.deliveryReport = conformedDeliveryReport({
-					plan, sampleRate: exportProject.sampleRate, conformance,
+					plan: reportPlan, sampleRate: exportProject.sampleRate, conformance: sd2 ? [] : conformance,
 					loudness: encoded.loudnessNormalization,
 					deliveredLoudness: encoded.deliveredLoudness,
 				}) ?? state.deliveryReport;
@@ -395,8 +393,7 @@ export function createEditorExportService(runtime: ExportServiceRuntime) {
 				const result = Object.freeze({
 					url: null,
 					fileName: published.fileName || fileName,
-					mimeType: directOutput.mimeType,
-					size: published.size,
+					...(sd2 ? sd2PublishedMix(plan) : { mimeType: directOutput.mimeType, size: published.size }),
 					method: published.method,
 				});
 				try { assertExportCurrent(); } catch { return result; }
@@ -407,6 +404,7 @@ export function createEditorExportService(runtime: ExportServiceRuntime) {
 				publishDocumentSnapshot();
 				return result;
 			}
+			if (sd2) throw new Error('Sound Designer II requires a direct desktop save.');
 			blob = admitAudioExportBlob(blob, 'Audio export', Math.max(1, blob?.size ?? 0));
 			const published = await publishBufferedExport(fileService, {
 				...audioExportPublicationProgress(progressTask, copy.save, abort.signal, { key: 'save' }),
@@ -461,7 +459,7 @@ export function createEditorExportService(runtime: ExportServiceRuntime) {
 		if (isVideoExportRequestFormat(requestedSettings?.format)) {
 			throw new TypeError('Persistent audio delivery does not accept a video export plan.');
 		}
-		const admission = admitAudioExportDelivery(runtime, requestedSettings);
+		const admission = admitAudioExportDelivery(runtime, sd2ExportTransportSettings(requestedSettings, false));
 		if (!admission.hasMaterial) throw new Error('Persistent delivery requires audible project material.');
 		if (admission.localSourcesMissing) throw createLocalizedError(Error, copy, 'localSourcesMissing');
 		const { settings } = admission;
