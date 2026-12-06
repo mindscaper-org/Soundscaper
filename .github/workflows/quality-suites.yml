@@ -449,7 +449,8 @@ jobs:
           --target milestone5-native-isolation-launcher
 
   tests:
-    if: needs.build.outputs.node != '[]'
+    # Product builds succeed with skipped shared static jobs in their ancestry.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.node != '[]' }}
     name: Tests / ${{ matrix.shard }}
     needs: build
     strategy:
@@ -683,7 +684,7 @@ jobs:
           retention-days: 7
 
   browser:
-    if: needs.build.outputs.browser != '[]'
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.browser != '[]' }}
     name: Browser / ${{ matrix.project }} ${{ matrix.shard }}/${{ needs.build.outputs.browserCount }}
     needs: build
     strategy:
@@ -901,7 +902,7 @@ jobs:
   # A finite native-Float32 corpus, isolated from ordinary host GPU capability.
   # This does not claim completion of the remaining Develop GPU families.
   browser-lightscaper-gpu:
-    if: needs.build.outputs.gpu == 'true'
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.gpu == 'true' }}
     name: Browser / Lightscaper software GPU
     needs: build
     runs-on: ubuntu-24.04
@@ -1001,7 +1002,7 @@ jobs:
           retention-days: 7
 
   firefox:
-    if: needs.build.outputs.firefox != '[]'
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.firefox != '[]' }}
     name: Browser / firefox ${{ matrix.shard }}/${{ needs.build.outputs.firefoxCount }}
     needs: build
     strategy:

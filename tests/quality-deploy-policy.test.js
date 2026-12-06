@@ -20,6 +20,7 @@ test('translation deployment requires an exact matching-SHA dispatch and the com
 	assert.match(deploy, /^\s+needs: \[plan, coverage\]$/mu);
 	const predicate = deployPredicate(deploy);
 	const sha = 'a'.repeat(40);
+	const needs = { plan: { result: 'success', outputs: { combined: 'true' } }, coverage: { result: 'success' } };
 	for (const [event, ref, inputs, expected] of [
 		['push', 'refs/heads/main', {}, true],
 		['push', 'refs/heads/topic', {}, false],
@@ -31,11 +32,16 @@ test('translation deployment requires an exact matching-SHA dispatch and the com
 		['workflow_dispatch', 'refs/heads/main', { deploy_translations: true, translation_sync_sha: sha }, true],
 	]) {
 		const result = runInNewContext(`(${predicate})`, { github: { event_name: event, ref, sha }, inputs,
-			needs: { plan: { outputs: { combined: 'true' } } } });
+			needs, cancelled: () => false });
 		assert.equal(Boolean(result), expected, `${event} ${ref} ${JSON.stringify(inputs)}`);
 	}
-	assert.equal(runInNewContext(`(${predicate})`, { github: { event_name: 'push', ref: 'refs/heads/main', sha },
-		needs: { plan: { outputs: { combined: 'false' } } } }), false);
+	const push = { github: { event_name: 'push', ref: 'refs/heads/main', sha }, cancelled: () => false };
+	assert.equal(runInNewContext(`(${predicate})`, { ...push,
+		needs: { ...needs, plan: { result: 'success', outputs: { combined: 'false' } } } }), false);
+	for (const result of ['failure', 'skipped', 'cancelled']) {
+		assert.equal(runInNewContext(`(${predicate})`, { ...push, needs: { ...needs, coverage: { result } } }), false);
+	}
+	assert.equal(runInNewContext(`(${predicate})`, { ...push, needs, cancelled: () => true }), false);
 	assert.match(workflow, /deploy_translations:\n\s+description:[^\n]+\n\s+type: boolean\n\s+default: false/u);
 });
 
@@ -45,10 +51,13 @@ test('a focused deploy waits for shared checks and its own product result on mai
 		const job = extractJob(workflow, `deploy-${product}`);
 		assert.match(job, /^\s+needs: \[plan, shared\]$/mu);
 		const predicate = deployPredicate(job);
-		for (const [products, ref, expected] of [[[product], 'main', true], [[], 'main', false], [[product], 'next', false]]) {
+		for (const [products, ref, shared, expected] of [
+			[[product], 'main', 'success', true], [[], 'main', 'success', false],
+			[[product], 'next', 'success', false], [[product], 'main', 'failure', false],
+		]) {
 			assert.equal(runInNewContext(`(${predicate})`, { github: { event_name: 'push', ref: `refs/heads/${ref}` },
-				needs: { plan: { outputs: { combined: 'false', products: JSON.stringify(products) } } },
-				fromJSON: JSON.parse, contains: (values, id) => values.includes(id) }), expected);
+				needs: { plan: { result: 'success', outputs: { combined: 'false', products: JSON.stringify(products) } }, shared: { result: shared } },
+				cancelled: () => false, fromJSON: JSON.parse, contains: (values, id) => values.includes(id) }), expected);
 		}
 	}
 	const reusable = await readWorkflow('quality-deploy.yml');

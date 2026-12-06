@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { requireQualityWorkflowResults } from '../scripts/check-quality-workflow-results.ts';
 import { PRODUCT_IDS } from '../src/common/product-identities.js';
 
-interface Step { id?: string; name: string; if?: string; run?: string; uses?: string; with?: Record<string, string>; env?: Record<string, string> }
+interface Step { id?: string; name: string; if?: string; run?: string; uses?: string; with?: Record<string, string>; env?: Record<string, string>; 'continue-on-error'?: boolean }
 interface Job { needs?: string[] | string; if?: string; uses?: string; with?: Record<string, string>; outputs?: Record<string, string>; steps: Step[]; env?: Record<string, string> }
 const require = createRequire(import.meta.url);
 const { load } = require('js-yaml') as { load: (input: string) => {
@@ -98,6 +99,39 @@ test('the coverage summary requires the shared results and checks separately com
 		if (scope !== 'shared') assert.equal(download.with!['run-id'], '${{ steps.products.outputs.' + scope + ' }}');
 	}
 	assert.ok(jobs.coverage!.steps.some(step => step.run === 'node scripts/quality-combined-coverage.ts'));
+});
+
+test('selected tests run after a successful product build despite skipped shared ancestors', () => {
+	for (const [id, output, selected, empty] of [
+		['tests', 'node', '["common-1"]', '[]'],
+		['browser', 'browser', '[1]', '[]'],
+		['firefox', 'firefox', '[1]', '[]'],
+		['browser-lightscaper-gpu', 'gpu', 'true', 'false'],
+	] as const) {
+		const job = suites[id]!;
+		assert.equal(job.needs, 'build');
+		const expression = job.if!.replace(/^\$\{\{\s*(.*?)\s*\}\}$/u, '$1');
+		assert.match(expression, /!cancelled\(\)/u, `${id} must override GitHub's implicit ancestral success check`);
+		const runs = (result: string, value: string, cancelled: boolean): unknown => runInNewContext(`(${expression})`, {
+			needs: { build: { result, outputs: { [output]: value } } }, cancelled: () => cancelled,
+		});
+		assert.equal(runs('success', selected, false), true);
+		assert.equal(runs('success', empty, false), false);
+		assert.equal(runs('failure', selected, false), false);
+		assert.equal(runs('skipped', '', false), false);
+		assert.equal(runs('success', selected, true), false);
+	}
+});
+
+test('a failed coordinator artifact download retries the same immutable plan before scope admission', () => {
+	const steps = workflow('quality-product.yml').jobs.plan!.steps;
+	const download = steps.find(step => step.id === 'download')!;
+	assert.equal(download['continue-on-error'], true);
+	const retry = steps.find(step => step.name === 'Retry downloading the same Quality plan')!;
+	assert.equal(retry.if, "steps.download.outcome == 'failure'");
+	assert.equal(retry.uses, download.uses);
+	assert.deepEqual(retry.with, download.with);
+	assert.ok(steps.indexOf(retry) < steps.findIndex(step => step.id === 'selection'));
 });
 
 test('the duplicate next push records the qualifying PR and skips shared tests', () => {

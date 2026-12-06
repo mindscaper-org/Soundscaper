@@ -250,6 +250,7 @@ jobs:
     name: Deploy framescaper
     needs: [plan, shared]
     if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.shared.result == 'success' &&
       needs.plan.outputs.combined == 'false' &&
       contains(fromJSON(needs.plan.outputs.products), 'framescaper') &&
       github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -263,6 +264,7 @@ jobs:
     name: Deploy soundscaper
     needs: [plan, shared]
     if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.shared.result == 'success' &&
       needs.plan.outputs.combined == 'false' &&
       contains(fromJSON(needs.plan.outputs.products), 'soundscaper') &&
       github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -276,6 +278,7 @@ jobs:
     name: Deploy both Pages sites
     needs: [plan, coverage]
     if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.coverage.result == 'success' &&
       needs.plan.outputs.combined == 'true' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && inputs.deploy_translations == true &&
