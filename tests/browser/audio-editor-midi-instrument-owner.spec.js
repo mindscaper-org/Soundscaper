@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { addMidiNote, midiInstrument, selectMidiOption } from './audio-editor-midi-controls.js';
+import { addMidiNote, midiInstrument, observeMidiNoteAuditions, selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction } from './audio-editor-test-helpers.js';
 import { installNativePluginParameterHost } from './helpers/native-plugin-parameter-host.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
@@ -12,7 +12,9 @@ test('Instrument settings never edits a native instance assigned to a different 
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Add new track', 'MIDI track (beta)']);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
+	const auditions = await observeMidiNoteAuditions(page);
 	await addMidiNote(panel);
+	await expect.poll(auditions).toBe(1);
 	const id = await editor.getAttribute('data-project-id');
 	const instrument = midiInstrument(editor);
 	await selectMidiOption(page, instrument, 'native:gain-install');
@@ -27,6 +29,7 @@ test('Instrument settings never edits a native instance assigned to a different 
 	const before = readMidiTrack((await readTracks())[0]).instrument;
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Add new track', 'MIDI track (beta)']);
 	await addMidiNote(panel);
+	await expect.poll(auditions).toBe(2);
 	await selectMidiOption(page, instrument, 'native:gain-install');
 	await expect.poll(async () => typeof readMidiTrack((await readTracks())[1])?.instrument).toBe('object');
 	await selectMidiOption(page, instrument, 'native:settings');

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test, toneA } from './audio-editor-test-fixtures.js';
-import { addMidiNote, midiInstrument, midiInstrumentLabel, selectMidiOption } from './audio-editor-midi-controls.js';
+import { addMidiNote, midiInstrument, midiInstrumentLabel, observeMidiNoteAuditions, selectMidiOption } from './audio-editor-midi-controls.js';
 import { bootEditor, chooseNestedCommandAction, clipByName, importFiles } from './audio-editor-test-helpers.js';
 
 test('moving a MIDI clip onto an audio track retains piano-roll editing and its instrument', async ({ page }) => {
@@ -11,7 +11,9 @@ test('moving a MIDI clip onto an audio track retains piano-roll editing and its 
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Add new track', 'MIDI track (beta)']);
 	await chooseNestedCommandAction(page, editor, 'Window', ['Piano roll (beta)']);
 	const panel = editor.getByLabel('Piano roll (beta)', { exact: true });
+	const auditions = await observeMidiNoteAuditions(page);
 	await addMidiNote(panel);
+	await expect.poll(auditions).toBe(1);
 	const instrument = midiInstrument(editor);
 	await selectMidiOption(page, instrument, 'square');
 	await expect(instrument).toContainText(midiInstrumentLabel('square'));
