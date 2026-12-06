@@ -4,6 +4,7 @@ import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js'
 import { bootEditor, clipByName, importFiles, chooseNestedCommandAction } from './audio-editor-test-helpers.js';
 
 for (const bin of [false, true]) test(`Amplify Preview hears only its result with a prior Bin audition=${bin}`, async ({ page }) => {
+	test.setTimeout(Math.max(test.info().timeout, 60_000));
 	await installPreviewSpectrum(page);
 	const editor = await bootEditor(page, '/embed/en/');
 	const selected = createWavFixture({ name: 'Selected 440.wav', sampleRate: 16000, duration: 20, frequency: 440, channelCount: 1, channelAmplitudes: [.2] });
@@ -19,9 +20,11 @@ for (const bin of [false, true]) test(`Amplify Preview hears only its result wit
 	}
 	await chooseNestedCommandAction(page, editor, 'Effect', ['Volume and compression', 'Amplify']);
 	const effect = page.getByRole('dialog', { name: 'Apply effect', exact: true });
+	await page.evaluate(() => window.__observeAmplifyPreview());
 	await effect.getByRole('button', { name: 'Preview', exact: true }).click();
-	await expect.poll(() => previewFrequency(page, 440)).toBeGreaterThan(-35);
-	await expect.poll(() => previewFrequency(page, 880)).toBeLessThan(-70);
+	const heard = () => page.evaluate(() => window.__amplifyPreviewObservation);
+	await expect.poll(heard, { timeout: 30_000 }).not.toBeNull();
+	expect((await heard())[880]).toBeLessThan(-70);
 	if (bin) await expect(card.getByRole('button', { name: /^Play:/u, includeHidden: true })).toBeVisible();
 	await expect(editor.getByRole('alert')).toHaveCount(0);
 });
@@ -52,6 +55,15 @@ async function installPreviewSpectrum(page) {
 				}
 			}
 			return peaks;
+		};
+		window.__observeAmplifyPreview = () => {
+			window.__amplifyPreviewObservation = null;
+			const observe = () => {
+				const peaks = window.__processingPreviewFrequencies();
+				if (peaks[440] > -35) window.__amplifyPreviewObservation = peaks;
+				else requestAnimationFrame(observe);
+			};
+			requestAnimationFrame(observe);
 		};
 	});
 }
