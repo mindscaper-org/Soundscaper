@@ -225,15 +225,19 @@ test('assistance domain modules default to the lazy owner, with a named eager ex
 	// optional assistance chunk into the product-ready startup graph and broke its byte
 	// budget three times over. Growing this list is a deliberate claim that eagerly
 	// loaded shell or controller code reads the module.
-	// `local-assistance-semantic-search-bridge.ts` is the one lazy exception: it keeps its
-	// own dedicated lazy owner so indexed search stays apart from the rest of assistance,
-	// so it is named here and asserted lazy rather than eager.
+	const separateLazyOwners = new Map([
+		['src/common/editor/assistance/local-assistance-semantic-search-bridge.ts', 'editor-assistance-semantic-search-runtime'],
+		['src/common/editor/assistance/transcript-source-bodies.ts', 'editor-transcript-editing'],
+	]);
+	for (const [path, owner] of separateLazyOwners) assert.equal(chunkGroupForModulePath(path), owner, path);
 	const exceptions = assistanceDomainModules()
-		.filter((path) => { const owner = chunkGroupForModulePath(path); return owner !== 'editor-optional-assistance' && owner !== 'editor-assistance-model-preflight'; });
+		.filter((path) => {
+			const owner = chunkGroupForModulePath(path);
+			return owner !== 'editor-optional-assistance' && owner !== 'editor-assistance-model-preflight' && !separateLazyOwners.has(path);
+		});
 	assert.deepEqual(exceptions, [
 		'src/common/editor/assistance/assistance-asset-command-v1.ts',
 		'src/common/editor/assistance/assistance-asset-reference-v1.ts',
-		'src/common/editor/assistance/local-assistance-semantic-search-bridge.ts',
 		'src/common/editor/assistance/operation.ts',
 		'src/common/editor/assistance/session-snapshot-asset-inventory.ts',
 		'src/common/editor/assistance/shots.ts',
@@ -242,13 +246,7 @@ test('assistance domain modules default to the lazy owner, with a named eager ex
 		'src/common/editor/assistance/tts-script-body-publication-v1.ts',
 		'src/common/editor/assistance/tts-script-scape-asset-extension-v1.ts',
 	]);
-	assert.equal(
-		chunkGroupForModulePath('src/common/editor/assistance/local-assistance-semantic-search-bridge.ts'),
-		'editor-assistance-semantic-search-runtime',
-	);
-	for (const path of exceptions.filter((candidate) => !candidate.includes('semantic-search'))) {
-		assert.equal(chunkGroupForModulePath(path), 'editor-domain');
-	}
+	for (const path of exceptions) assert.equal(chunkGroupForModulePath(path), 'editor-domain', path);
 });
 
 test('every local assistance controller module keeps the lazy assistance owner', () => {

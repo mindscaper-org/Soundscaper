@@ -178,6 +178,13 @@ const entries: FoundationRuntimeConsumerEvidence[] = [
 		evidence: 'Attribution display and CSV export resolve each persisted clip before reporting the exact current timeline ranges where its source is used.',
 	},
 	{
+		id: 'mix-render-source-transcripts', surface: 'composition',
+		file: 'src/common/editor/controller/track-audio/internal/mix-render/mix-render-transcripts.ts',
+		entryPoint: 'prepareMixRenderTranscripts', inputIdentifier: 'project',
+		projectedIdentifier: 'projected', boundary: 'resolveRuntimeClipProjection',
+		evidence: 'Mix and Render resolves selected clips before comparing their visible source ranges with retained transcripts.',
+	},
+	{
 		id: 'aup4-export-plan',
 		surface: 'interchange',
 		file: 'src/common/editor/aup4-export.js',
