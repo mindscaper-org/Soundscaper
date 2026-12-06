@@ -84,6 +84,7 @@ export const EAGER_CHUNK_GROUPS: ReadonlySet<string> = new Set([
 	'editor-web-bootstrap',
 	'editor-storage-model',
 	'editor-timeline',
+	'framescaper-finishing-actions',
 	'framescaper-project-foundations',
 	// These named groups contain the shared baseline bootstrap runtime and its
 	// source-rebind composition, independently of successor-only project modules.

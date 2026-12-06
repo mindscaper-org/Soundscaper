@@ -21,6 +21,7 @@
  */
 
 import { imagingChunkGroups } from './build-chunk-imaging.mjs';
+import { framescaperCompositionChunkGroups } from './build-chunk-framescaper.mjs';
 import { productProfileChunkGroups } from './build-chunk-product-profiles.mjs';
 import { translationCatalogChunkGroups } from './build-chunk-translation-catalogs.mjs';
 import { EDITOR_UI_CHUNK_GROUPS } from './build-editor-ui-chunks.mjs';
@@ -56,9 +57,6 @@ import {
 	EDITOR_SOURCE_ACTIVATION_CHUNK_TEST,
 	EDITOR_VAMP_ANALYZER_CHUNK_TEST,
 	EDITOR_WEB_BOOTSTRAP_CHUNK_TEST,
-	FRAMESCAPER_PROJECT_COMMAND_CHUNK_TEST,
-	FRAMESCAPER_PROJECT_FOUNDATION_CHUNK_TEST,
-	FRAMESCAPER_SESSION_CLIPBOARD_CHUNK_TEST,
 	FRAMESCAPER_TIMELINE_IMAGE_CHUNK_TEST,
 	PROJECT_INTERCHANGE_FOUNDATION_CHUNK_TEST,
 	SOUNDSCAPER_PROJECT_FOUNDATION_CHUNK_TEST,
@@ -429,28 +427,7 @@ export const chunkGroups = [
 		maxSize: 490_000,
 		includeDependenciesRecursively: false,
 	},
-	{
-		name: 'framescaper-project-foundations',
-		test: FRAMESCAPER_PROJECT_FOUNDATION_CHUNK_TEST,
-		priority: 98,
-		maxSize: 490_000,
-		includeDependenciesRecursively: false,
-	},
-	{
-		name: 'framescaper-project-commands',
-		test: FRAMESCAPER_PROJECT_COMMAND_CHUNK_TEST,
-		priority: 98,
-		minSize: 0,
-		maxSize: 490_000,
-		includeDependenciesRecursively: false,
-	},
-	{
-		name: 'framescaper-session-clipboard',
-		test: FRAMESCAPER_SESSION_CLIPBOARD_CHUNK_TEST,
-		priority: 98,
-		maxSize: 490_000,
-		includeDependenciesRecursively: false,
-	},
+	...framescaperCompositionChunkGroups,
 	{
 		name: 'editor-engine',
 		// The library instrument entry points are imported on demand by the MIDI renderer.

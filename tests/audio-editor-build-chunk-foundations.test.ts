@@ -230,9 +230,11 @@ test('small product-ready foundations have non-recursive semantic owners', () =>
 		assert.equal(chunkGroupForModulePath(path), owner, path);
 	}
 	for (const path of [
+		'src/framescaper/editor-cube-lut-actions-finishing.ts',
+		'src/framescaper/editor-motion-analysis-actions-finishing.ts',
 		'src/framescaper/editor-selected-finishing-authoring-controller.ts',
 	]) {
-		assert.equal(chunkGroupForModulePath(path), null, `${path} must stay with its composition consumer`);
+		assert.equal(chunkGroupForModulePath(path), 'framescaper-finishing-actions', path);
 	}
 	assert.equal(
 		chunkGroupForModulePath('src/framescaper/editor-project-runtime-timeline-image-selection.ts'),
