@@ -16,6 +16,7 @@ const wave = ['uint8', 'int16', 'int24', 'int32', 'float32', 'float64', 'ulaw', 
 const speech = ['gsm610', 'nms16', 'nms24', 'nms32'] as const;
 const delta = ['dwvw12', 'dwvw16', 'dwvw24'] as const;
 const rawSamples = ['int8', ...wave, ...delta, ...speech, 'vox'] as const;
+const appleLossless = ['alac16', 'alac20', 'alac24', 'alac32'] as const;
 
 function descriptor<Id extends string>(
 	id: Id, containerCode: number, label: string, extension: string, mimeType: string,
@@ -32,7 +33,9 @@ function descriptor<Id extends string>(
 export const SNDFILE_EXPORT_FORMATS = {
 	raw: descriptor('raw', 0x04, 'Raw (headerless)', 'raw', 'application/octet-stream', 32, 'int16', rawSamples),
 	caf: descriptor('caf', 0x18, 'Core Audio Format (CAF)', 'caf', 'audio/x-caf', 32, 'int24',
-		[...integer, 'float32', 'float64', 'ulaw', 'alaw', 'alac16', 'alac20', 'alac24', 'alac32']),
+		[...integer, 'float32', 'float64', 'ulaw', 'alaw', ...appleLossless]),
+	'alac-m4a': { ...descriptor('alac-m4a', 0x18, 'Apple Lossless (ALAC / M4A)', 'm4a', 'audio/mp4', 8, 'alac24', appleLossless),
+		container: 'M4A', codec: 'alac', lossless: true },
 	au: descriptor('au', 0x03, 'Sun/NeXT AU', 'au', 'audio/basic', 32, 'int16',
 		[...integer, 'float32', 'float64', 'ulaw', 'alaw', 'g721', 'g72324', 'g72340']),
 	w64: descriptor('w64', 0x0b, 'Sony Wave64', 'w64', 'audio/x-wave64', 32, 'int24', [...wave, 'imaAdpcm', 'msAdpcm', 'gsm610']),

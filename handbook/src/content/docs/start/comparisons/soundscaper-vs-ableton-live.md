@@ -407,7 +407,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | ~ — Import |
 | Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | / |
 | AAC (M4A) | + | ~ — Import :: Import on macOS. AAC sound in exported video is a separate workflow. |
-| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ~ — Import on macOS :: Uses the operating system's ALAC decoder. |
+| Apple Lossless (ALAC in M4A) | + — :: Imports and exports ALAC in M4A with the bundled codec. | ~ — Import on macOS :: Uses the operating system's ALAC decoder. |
 | AAC-LC (ADTS) | + | / — :: Live documents AAC sample import in M4A or MP4 on macOS. |
 | HE-AAC v1 (M4A) | + | ~ — :: Import on macOS. [Ableton delegates AAC-in-M4A decoding to macOS](https://help.ableton.com/hc/en-us/articles/211427589-Supported-Audio-File-Formats), whose [Core Audio identifiers](https://developer.apple.com/documentation/coreaudiotypes/audio-format-identifiers) include HE-AAC. The documented Live exporter has no M4A output. |
 | AC-3 | + | / |

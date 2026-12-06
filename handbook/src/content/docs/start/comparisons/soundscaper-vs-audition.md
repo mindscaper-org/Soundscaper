@@ -407,7 +407,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | + |
 | Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | ? — :: [Adobe](https://helpx.adobe.com/audition/desktop/importing-recording-and-playing/supported-file-formats.html) lists an MPC extension. The older guide describes it as a libsndfile format, which refers to Akai MPC sampler data. A Musepack SV7 or SV8 test file is needed to tell whether Audition also decodes that codec. |
 | AAC (M4A) | + | ~ — Import :: Standalone export requires a separate Adobe Media Encoder handoff. |
-| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ? — :: Adobe lists M4A input without naming the supported lossless codecs. |
+| Apple Lossless (ALAC in M4A) | + — :: Imports and exports ALAC in M4A with the bundled codec. | ? — :: Adobe lists M4A input without naming the supported lossless codecs. |
 | AAC-LC (ADTS) | + | ~ — Import |
 | HE-AAC v1 (M4A) | + | ~ — Import |
 | AC-3 | + | ~ — Import |

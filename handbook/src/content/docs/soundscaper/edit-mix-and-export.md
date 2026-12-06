@@ -380,6 +380,12 @@ again through **Tools → Import raw data**. Choose **Core Audio Format (CAF)**
 for CAF with PCM, G.711, or Apple Lossless audio. **Other audio formats** opens
 the additional file types, including Wave64 and Sun/NeXT AU.
 
+Choose **Apple Lossless (ALAC / M4A)** under **Format** to deliver a lossless
+`.m4a` file. Choose 16-, 20-, 24-, or 32-bit Apple Lossless under **Sample
+format**. Both Apple Lossless exports support up to eight channels and 256 MiB
+of staged PCM. **File → Import** reads Apple Lossless in M4A and CAF on desktop
+and web.
+
 Dither and **Include effect tails up to 10 seconds** start disabled. To export
 a repeating loop, choose **In/Out (looping region)** under **Output**, then enable
 **Render as loop** in **Rendering**. This wraps effect tails, such as reverb or

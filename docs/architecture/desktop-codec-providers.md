@@ -173,8 +173,12 @@ and exact audio packets and records the presented audio interval in an edit list
 File Import uses libsndfile for PCM, floating-point, and supported legacy
 encodings in self-identifying audio containers. Desktop tries the standalone
 PCM helper first. Both surfaces can use the dedicated WASM worker for inputs
-the helper does not cover, including Apple Lossless in CAF. The worker verifies
-its WASM payload and reads the selected file in bounded ranges. BW64 uses the
+the helper does not cover, including Apple Lossless in CAF and M4A. For M4A,
+the importer validates the primary audio track and presents its original ALAC
+packets to libsndfile as CAF. It retains the source clock and supports a single
+continuous presentation edit. Desktop range-backed imports stage just the
+selected packet data. The worker verifies its WASM payload and reads bounded
+ranges. BW64 uses the
 incremental reader on both surfaces. The project importer owns original-file
 attribution, WAV and AIFF markers, and broadcast or ADM metadata. The dedicated
 decoders still handle FLAC, Opus, Vorbis, and G.711 in ordinary WAV files.
@@ -209,9 +213,11 @@ list on both surfaces. **Other audio formats** contains the other bundled
 libsndfile writers. The sample formats and applicable geometry constraints are
 defined in `sndfile-formats.ts`. The export worker converts a mapped PCM
 render with bounded reads and stages the seekable output in OPFS when available.
-Apple Lossless CAF export accepts up to 256 MiB of staged PCM because libsndfile
-retains the encoded packets in the worker while it builds the CAF packet table.
-These writers deliver audio samples. Application-level tags and cue delivery
+**Apple Lossless (ALAC / M4A)** remuxes the CAF encoder’s output into an
+audio-only M4A with its sample table before the packets. Both Apple Lossless
+exports accept up to 256 MiB of staged PCM because libsndfile retains the
+encoded packets in the worker while it builds the CAF packet table. These
+writers deliver audio samples. Application-level tags and cue delivery
 remain in the existing format-specific writers.
 
 Every bundled payload has a pinned upstream archive or revision, license and

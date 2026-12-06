@@ -407,7 +407,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | ~ — Import :: Studio Web lists OGG input. |
 | Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | / |
 | AAC (M4A) | + | + — :: Import and Web mixdown at 128 or 192 kbps. |
-| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ? — :: M4A import is documented. ALAC decoding is unverified. |
+| Apple Lossless (ALAC in M4A) | + — :: Imports and exports ALAC in M4A with the bundled codec. | ? — :: M4A import is documented. ALAC decoding is unverified. |
 | AAC-LC (ADTS) | + | ? — :: The Studio format table lists ACC alongside M4A without specifying the AAC profile or container. |
 | HE-AAC v1 (M4A) | + | ? — :: M4A import is documented. HE-AAC decoding is unverified. |
 | AC-3 | + | / |

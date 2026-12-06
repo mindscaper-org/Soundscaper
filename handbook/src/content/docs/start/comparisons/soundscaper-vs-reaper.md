@@ -407,7 +407,7 @@ Hover for the direction, codec limits, and any extra software required.
 | Ogg Vorbis | + | + |
 | Musepack (MPC) | + — :: Imports SV7 and SV8. Exports mono or stereo SV8 at standard quality (5). | / |
 | AAC (M4A) | + | + — :: OS / FFmpeg encoder. Available encoders and containers depend on the platform and configured video/FFmpeg backend. |
-| Apple Lossless (ALAC in M4A) | ~ — Import :: Requires an available ALAC decoder. | ~ — Import :: Verified decoding an ALAC M4A file in REAPER 7.86 on Linux with FFmpeg 6.1. |
+| Apple Lossless (ALAC in M4A) | + — :: Imports and exports ALAC in M4A with the bundled codec. | ~ — Import :: Verified decoding an ALAC M4A file in REAPER 7.86 on Linux with FFmpeg 6.1. |
 | AAC-LC (ADTS) | + | ~ — Import |
 | HE-AAC v1 (M4A) | + | ~ — Import :: FFmpeg. Import only. |
 | AC-3 | + | ~ — Import :: FFmpeg. Import only. Supported containers include MP4 / Matroska. |

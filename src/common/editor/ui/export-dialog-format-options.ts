@@ -29,7 +29,7 @@ export const OTHER_SNDFILE_FORMAT = 'other-audio-formats';
 const UNCOMPRESSED_AUDIO_HEADERS = ['wav', 'bwf', 'bw64', 'aiff', 'sd2'] as const;
 const COMMON_AUDIO_FORMATS: readonly string[] = ['wav', 'mp3', 'flac', 'opus'];
 const AUDIO_FORMAT_LABEL_KEYS: Readonly<Record<string, string>> = {
-	raw: 'exportFormatRaw',
+	raw: 'exportFormatRaw', 'alac-m4a': 'exportFormatAlac',
 	bwf: 'broadcastWav', wma: 'exportFormatWma', 'aac-m4a': 'exportFormatAac', g722: 'exportFormatTelephony',
 	mlp: 'exportFormatMlp', truehd: 'exportFormatTrueHd', 'aptx-hd': 'exportFormatAptxHd', 'amr-nb': 'exportFormatAmr',
 };
@@ -140,7 +140,7 @@ export function exportDialogCodecMode(format: string, desktop: boolean, copy: Re
 }
 
 function isOtherSndfileFormat(format: string): boolean {
-	return format !== 'raw' && format !== 'caf' && isSndfileExportFormat(format);
+	return format !== 'raw' && format !== 'caf' && format !== 'alac-m4a' && isSndfileExportFormat(format);
 }
 
 export function exportDialogSampleFormatOptions(format: string, desktop: boolean, copy: SampleFormatCopy) {

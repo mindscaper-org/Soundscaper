@@ -8,6 +8,7 @@ export const EXPORT_CODEC_OPTION_COPY = Object.freeze({
 	exportAudioHeader: 'Header',
 	exportAudioEncoding: 'Encoding',
 	exportFormatAac: 'AAC',
+	exportFormatAlac: 'Apple Lossless (ALAC / M4A)',
 	exportFormatAmr: 'AMR',
 	exportAmrMode: 'AMR mode',
 	exportAmrNarrowband: 'AMR-NB',

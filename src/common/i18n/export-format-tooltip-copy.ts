@@ -26,6 +26,7 @@ export const EXPORT_FORMAT_TOOLTIP_COPY: Readonly<Record<string, string>> = Obje
 	'export-format-aptx-hd': 'Lossy 24-bit audio format, also known as Qualcomm aptX™ HD.',
 	'export-format-g722': 'Speech codecs for telephony, including G.711, G.722, G.723.1, and G.726.',
 	'export-format-raw': 'Writes audio without a header. Keep the sample rate, channel count, encoding and byte order for re-import.',
+	'export-format-alac-m4a': 'Apple Lossless audio in an M4A container.',
 	'export-format-caf': 'Apple audio container with PCM, G.711 or Apple Lossless encoding.',
 	'export-format-other-audio-formats': 'Choose an additional file type, such as Wave64 or Sun/NeXT AU.',
 	'export-format-ac3': 'Lossy audio format, also known as Dolby Digital™.',
