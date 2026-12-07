@@ -96,20 +96,22 @@ async function waitFor<T>(description: string, milliseconds: number, read: () =>
 function coordinatorArtifact(context: HandoffContext, runId?: number) {
 	return artifactRun(context, `quality-input-plans-${context.revision}`, coordinator, run => runId === undefined
 		? run.event === context.event && (context.event === 'pull_request' || run.head_branch === context.refName)
-		: run.event === 'workflow_dispatch' || run.event === 'schedule', runId);
+		: run.event === 'workflow_dispatch' || run.event === 'schedule'
+			|| (run.event === 'push' && run.head_branch === 'next' && context.refName === 'next'), runId);
 }
 
 async function waitForProducts(context: HandoffContext, artifactId: number, products: readonly string[]) {
 	const pending = new Set(products);
 	const runs = new Map<string, WorkflowRun>();
 	const received = new Map<string, number>();
+	const expectsDispatch = context.event === 'schedule' || (context.event === 'push' && context.refName === 'next');
 	const launchDeadline = Date.now() + 15 * 60_000;
 	await waitFor('the selected product workflows', 330 * 60_000, () => {
 		for (const product of pending) {
 			const runId = received.get(product);
 			const run = runId === undefined
 				? artifactRun(context, `quality-scope-${artifactId}-${product}`, `.github/workflows/quality-${product}.yml`,
-					candidate => candidate.event === context.event || (candidate.event === 'workflow_dispatch' && context.event === 'schedule'))?.run
+					candidate => candidate.event === (expectsDispatch ? 'workflow_dispatch' : context.event))?.run
 				: github<WorkflowRun>(context, `runs/${runId}`);
 			if (run) received.set(product, run.id);
 			if (run?.status === 'completed') {

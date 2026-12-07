@@ -9,7 +9,7 @@ interface JobResult {
 	readonly outputs?: Readonly<Record<string, string>>;
 }
 
-export function requireQualityWorkflowResults(results: Readonly<Record<string, JobResult>>, event: string): void {
+export function requireQualityWorkflowResults(results: Readonly<Record<string, JobResult>>, event: string, ref: string): void {
 	const plan = results.plan;
 	if (plan?.result !== 'success') throw new Error('Quality planning did not succeed.');
 	const combined = plan.outputs?.combined;
@@ -18,8 +18,13 @@ export function requireQualityWorkflowResults(results: Readonly<Record<string, J
 		|| new Set(products).size !== products.length || products.some(id => !PRODUCT_IDS.includes(id))) {
 		throw new Error('Quality planning did not return valid scopes.');
 	}
-	const dispatch = products.length > 0 && (event === 'workflow_dispatch' || event === 'schedule');
-	for (const [name, expected] of [['shared', 'success'], ['dispatch', dispatch ? 'success' : 'skipped']]) {
+	const needsLaunch = products.length > 0 && (event === 'workflow_dispatch' || event === 'schedule' || (event === 'push' && ref === 'refs/heads/next'));
+	const launch = plan.outputs?.launch ?? '';
+	if (needsLaunch ? !['local', 'dispatch'].includes(launch) : launch !== '') throw new Error('Quality planning did not return a valid product launch mode.');
+	for (const [name, expected] of [
+		['shared', 'success'], ['dispatch', launch === 'dispatch' ? 'success' : 'skipped'],
+		['product-fallback', launch === 'local' ? 'success' : 'skipped'],
+	]) {
 		if (results[name]?.result !== expected) {
 			throw new Error(`Quality job ${name} expected ${expected}, received ${results[name]?.result ?? 'missing'}.`);
 		}
@@ -27,5 +32,6 @@ export function requireQualityWorkflowResults(results: Readonly<Record<string, J
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-	requireQualityWorkflowResults(JSON.parse(process.env.SCAPE_QUALITY_RESULTS ?? '{}') as Record<string, JobResult>, process.env.GITHUB_EVENT_NAME ?? '');
+	requireQualityWorkflowResults(JSON.parse(process.env.SCAPE_QUALITY_RESULTS ?? '{}') as Record<string, JobResult>,
+		process.env.GITHUB_EVENT_NAME ?? '', process.env.GITHUB_REF ?? '');
 }

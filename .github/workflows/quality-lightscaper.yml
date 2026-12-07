@@ -7,7 +7,7 @@ on:
       - 'docs/**'
       - 'tests/browser/handbook/**'
   push:
-    branches: [main, next]
+    branches: [main]
     tags: ['motionscaper-v*', '!motionscaper-v*-*']
     paths-ignore:
       - 'handbook/**'

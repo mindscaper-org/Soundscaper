@@ -44,6 +44,26 @@ test('a cancelled product fails the combined gate while retaining its successful
 	assert.equal(outputs, 'passed=["soundscaper"]\nsoundscaper=12\n');
 });
 
+test('a direct next push hands its exact plan to a separately dispatched product workflow', { skip: process.platform === 'win32' }, context => {
+	const name = `quality-input-plans-${head}`;
+	const match = runHandoff('find-plan', context, {
+		[name]: { artifacts: [artifact(1, name, 11, 21)] },
+		'11': { ...workflow(11, 'quality'), event: 'push', head_branch: 'next' },
+	}, { GITHUB_SHA: head, GITHUB_REF_NAME: 'next', GITHUB_EVENT_NAME: 'workflow_dispatch', SCAPE_QUALITY_HEAD_REPOSITORY: '21',
+		SCAPE_QUALITY_PLAN_RUN: '11', SCAPE_QUALITY_DISPATCH_REVISION: head });
+	assert.equal(match.result.status, 0, match.result.stderr);
+	assert.equal(match.outputs, 'artifact=1\nrun=11\n');
+
+	const receipt = 'quality-scope-1-soundscaper';
+	const qualification = runHandoff('wait-products', context, {
+		[receipt]: { artifacts: [artifact(2, receipt, 12, 21)] },
+		'12': { ...workflow(12, 'quality-soundscaper'), event: 'workflow_dispatch' },
+	}, { GITHUB_SHA: head, GITHUB_REF_NAME: 'next', GITHUB_EVENT_NAME: 'push', SCAPE_QUALITY_HEAD_REPOSITORY: '21',
+		SCAPE_QUALITY_PLAN_ARTIFACT: '1', SCAPE_QUALITY_PRODUCTS: '["soundscaper"]' });
+	assert.equal(qualification.result.status, 0, qualification.result.stderr);
+	assert.equal(qualification.outputs, 'passed=["soundscaper"]\nsoundscaper=12\n');
+});
+
 function runHandoff(command: string, context: TestContext,
 	responses: Readonly<Record<string, unknown>>, environment: NodeJS.ProcessEnv = {}) {
 	const root = mkdtempSync(join(tmpdir(), 'scape-quality-handoff-'));

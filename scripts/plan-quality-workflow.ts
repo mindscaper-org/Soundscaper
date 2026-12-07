@@ -50,6 +50,17 @@ function distributedPlans(collect: ReturnType<typeof prepareRepositoryModulePlan
 	return distributed;
 }
 
+function coversQualityPlan(required: ReadonlyMap<string, RepositoryModulePlan>, candidate: ReadonlyMap<string, RepositoryModulePlan>): boolean {
+	return [...required].every(([scope, plan]) => {
+		const covered = candidate.get(scope);
+		if (covered?.mode !== plan.mode || covered.productGate !== plan.productGate) return false;
+		return (['modules', 'products', 'nodeTests', 'browserTests'] as const).every(field => {
+			const available = new Set(covered[field]);
+			return plan[field].every(value => available.has(value));
+		});
+	});
+}
+
 function planPreparedQuality(collect: ReturnType<typeof prepareRepositoryModulePlans>, repositoryBase: string | null,
 	productBases: Readonly<Record<string, string | null>>, bootstrapBase?: string):
 	ReadonlyMap<string, RepositoryModulePlan> {
@@ -96,17 +107,17 @@ export function writeQualityWorkflowPlan(root: string): void {
 	const collect = prepareRepositoryModulePlans(root);
 	const selected = planPreparedQuality(collect, repositoryBase, bases, process.env.SCAPE_QUALITY_BOOTSTRAP_BASE || undefined);
 	const combined = selected.get('coverage');
+	const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
 	const { SCAPE_CAN_DEFER_TO_PR, GITHUB_REPOSITORY, GITHUB_REPOSITORY_ID, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } = process.env;
-	const equivalentPr = SCAPE_CAN_DEFER_TO_PR === 'true' && GITHUB_REPOSITORY && combined?.mode === 'full'
-		? findEquivalentNextPullRequest(root, GITHUB_REPOSITORY, Number(GITHUB_REPOSITORY_ID), combined.revision,
-			base => collect({ base, productChecks: true }).mode === 'full') : undefined;
+	const equivalentPr = SCAPE_CAN_DEFER_TO_PR === 'true' && GITHUB_REPOSITORY && selected.size > 0
+		? findEquivalentNextPullRequest(root, GITHUB_REPOSITORY, Number(GITHUB_REPOSITORY_ID), revision,
+			base => coversQualityPlan(selected, planPreparedQuality(collect, base, {}))) : undefined;
 	const plans = equivalentPr ? new Map<string, RepositoryModulePlan>() : distributedPlans(collect, selected);
 	const directory = resolve(root, '.wrangler/quality-plans');
 	mkdirSync(directory, { recursive: true });
 	for (const [scope, plan] of plans) writeFileSync(resolve(directory, `${scope}.json`), JSON.stringify(plan) + '\n');
 	const products = [...plans.keys()].filter(id => id !== 'shared');
 	const bootstrap = !equivalentPr && repositoryBase === null && !combined;
-	const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
 	const selection = { schemaVersion: 1, revision, products, combined: !equivalentPr && Boolean(combined), equivalentPr: equivalentPr ?? null };
 	writeFileSync(resolve(directory, 'selection.json'), JSON.stringify(selection) + '\n');
 	if (selection.combined) writeFileSync(resolve(directory, 'coverage.json'), JSON.stringify(combined) + '\n');

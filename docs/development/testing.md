@@ -169,11 +169,14 @@ successful deployment before advancing their push baselines. PRs use their
 base revision. Force pushes, manual dispatches and tagged release checks plan
 the complete set of checks across the separate workflows. Scheduled Quality
 does the same on the default branch at 22:47 UTC.
-Manual dispatch can start the product workflows once their files exist on the
-default branch.
 
-A non-forced push to `next` can defer duplicate testing to an active or
-successful `next`-to-`main` Quality pull request for the same merge tree.
+A push to `next` starts the Quality planner. A non-forced push defers to an
+active or successful `next`-to-`main` pull request when its plan covers the
+same tree and every required scope. In that case the push starts no product
+workflows. If the push needs its own qualification, the planner starts the
+selected product workflows. Until those workflows exist on the default
+branch, GitHub requires the planner to call the selected product suites as
+jobs in its own run. This applies to manual runs during the rollout as well.
 Before `next` has a verified shared result, a push with a known previous tip
 can qualify an owned change independently. The **Product coverage
 (bootstrap)** result certifies those products from fresh builds and tests.

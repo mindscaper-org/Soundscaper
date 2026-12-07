@@ -29,7 +29,7 @@ export function equivalentPullRequestRun(runs: readonly QualityPullRequestRun[],
 }
 
 export function findEquivalentNextPullRequest(root: string, repository: string, repositoryId: number, head: string,
-	requiresFullGate: (base: string) => boolean): number | undefined {
+	coversPushPlan: (base: string) => boolean): number | undefined {
 	try {
 		const runs = JSON.parse(execFileSync('gh', ['api', '--method', 'GET', `repos/${repository}/actions/workflows/quality.yml/runs`,
 			'-f', 'event=pull_request', '-f', `head_sha=${head}`, '-F', 'per_page=20',
@@ -39,7 +39,7 @@ export function findEquivalentNextPullRequest(root: string, repository: string, 
 			// With the advertised PR base already in next, its synthetic merge
 			// commit has the same tree as the head checked out by this push.
 			const sameTree = spawnSync('git', ['merge-base', '--is-ancestor', base, head], { cwd: root }).status === 0;
-			return sameTree && requiresFullGate(base);
+			return sameTree && coversPushPlan(base);
 		});
 	} catch {
 		process.stderr.write('Equivalent pull request Quality could not be verified. Continuing this push.\n');

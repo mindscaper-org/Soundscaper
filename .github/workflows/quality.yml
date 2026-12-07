@@ -54,6 +54,7 @@ jobs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       products: ${{ steps.plan.outputs.products }}
       bootstrap: ${{ steps.plan.outputs.bootstrap }}
+      launch: ${{ steps.launch.outputs.mode }}
       equivalent_pr: ${{ steps.plan.outputs.equivalent_pr }}
     steps:
       - name: Check out source and comparison history
@@ -102,6 +103,27 @@ jobs:
           overwrite: true
           retention-days: 1
 
+      - name: Select how this run starts product checks
+        id: launch
+        if: >-
+          steps.plan.outputs.products != '[]' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/next'))
+        env:
+          SCAPE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+          SCAPE_QUALITY_PRODUCTS: ${{ steps.plan.outputs.products }}
+        run: |
+          set -euo pipefail
+          mode=dispatch
+          products=$(node -p 'JSON.parse(process.env.SCAPE_QUALITY_PRODUCTS).join(" ")')
+          for product in $products; do
+            if ! git cat-file -e "refs/remotes/origin/$SCAPE_DEFAULT_BRANCH:.github/workflows/quality-${product}.yml" 2>/dev/null; then
+              mode=local
+              break
+            fi
+          done
+          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
+
   shared:
     name: Shared
     needs: plan
@@ -115,9 +137,7 @@ jobs:
   dispatch:
     name: Start the selected product workflows
     needs: plan
-    if: >-
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
-      needs.plan.outputs.products != '[]'
+    if: needs.plan.outputs.launch == 'dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -135,14 +155,29 @@ jobs:
               -f plan_run="$GITHUB_RUN_ID" -f source_revision="$GITHUB_SHA"
           done
 
+  product-fallback:
+    # GitHub requires dispatchable workflows to exist on the default branch.
+    name: ${{ matrix.product }} checks before workflow registration
+    needs: plan
+    if: needs.plan.outputs.launch == 'local'
+    strategy:
+      fail-fast: false
+      matrix:
+        product: ${{ fromJSON(needs.plan.outputs.products) }}
+    uses: ./.github/workflows/quality-suites.yml
+    with:
+      scope: ${{ matrix.product }}
+      plan_artifact: ${{ needs.plan.outputs.artifact }}
+      plan_run: ${{ github.run_id }}
+
   coverage:
     name: ${{ needs.plan.outputs.bootstrap == 'true' && 'Product coverage (bootstrap)' || 'Coverage' }}
     if: "!cancelled() && needs.plan.outputs.equivalent_pr == ''"
-    needs: [plan, shared, dispatch]
+    needs: [plan, shared, dispatch, product-fallback]
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     outputs:
-      passed: ${{ steps.products.outputs.passed }}
+      passed: ${{ steps.products.outputs.passed || steps.local-products.outputs.passed }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -156,6 +191,7 @@ jobs:
           SCAPE_QUALITY_RESULTS: ${{ toJSON(needs) }}
         run: node scripts/check-quality-workflow-results.ts
       - name: Collect separately qualified product runs
+        if: needs.plan.outputs.launch != 'local'
         id: products
         env:
           GH_TOKEN: ${{ github.token }}
@@ -164,6 +200,12 @@ jobs:
           SCAPE_QUALITY_PLAN_ARTIFACT: ${{ needs.plan.outputs.artifact }}
           SCAPE_QUALITY_PRODUCTS: ${{ needs.plan.outputs.products }}
         run: node scripts/quality-workflow-handoff.ts wait-products
+      - name: Record products qualified in this run
+        if: needs.plan.outputs.launch == 'local'
+        id: local-products
+        env:
+          SCAPE_QUALITY_PRODUCTS: ${{ needs.plan.outputs.products }}
+        run: printf 'passed=%s\n' "$SCAPE_QUALITY_PRODUCTS" >> "$GITHUB_OUTPUT"
 
       - if: needs.plan.outputs.combined == 'true'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -176,38 +218,38 @@ jobs:
           pattern: coverage-shard-shared-*
           path: coverage/distributed/shared
           merge-multiple: true
-      - if: needs.plan.outputs.combined == 'true' && steps.products.outputs.soundscaper != ''
+      - if: needs.plan.outputs.combined == 'true' && contains(fromJSON(needs.plan.outputs.products), 'soundscaper')
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: coverage-shard-soundscaper-*
           path: coverage/distributed/soundscaper
           merge-multiple: true
           github-token: ${{ github.token }}
-          run-id: ${{ steps.products.outputs.soundscaper }}
-      - if: needs.plan.outputs.combined == 'true' && steps.products.outputs.framescaper != ''
+          run-id: ${{ steps.products.outputs.soundscaper || github.run_id }}
+      - if: needs.plan.outputs.combined == 'true' && contains(fromJSON(needs.plan.outputs.products), 'framescaper')
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: coverage-shard-framescaper-*
           path: coverage/distributed/framescaper
           merge-multiple: true
           github-token: ${{ github.token }}
-          run-id: ${{ steps.products.outputs.framescaper }}
-      - if: needs.plan.outputs.combined == 'true' && steps.products.outputs.motionscaper != ''
+          run-id: ${{ steps.products.outputs.framescaper || github.run_id }}
+      - if: needs.plan.outputs.combined == 'true' && contains(fromJSON(needs.plan.outputs.products), 'motionscaper')
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: coverage-shard-motionscaper-*
           path: coverage/distributed/motionscaper
           merge-multiple: true
           github-token: ${{ github.token }}
-          run-id: ${{ steps.products.outputs.motionscaper }}
-      - if: needs.plan.outputs.combined == 'true' && steps.products.outputs.lightscaper != ''
+          run-id: ${{ steps.products.outputs.motionscaper || github.run_id }}
+      - if: needs.plan.outputs.combined == 'true' && contains(fromJSON(needs.plan.outputs.products), 'lightscaper')
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           pattern: coverage-shard-lightscaper-*
           path: coverage/distributed/lightscaper
           merge-multiple: true
           github-token: ${{ github.token }}
-          run-id: ${{ steps.products.outputs.lightscaper }}
+          run-id: ${{ steps.products.outputs.lightscaper || github.run_id }}
 
       - if: needs.plan.outputs.combined == 'true'
         run: npm install --global npm@12.0.1

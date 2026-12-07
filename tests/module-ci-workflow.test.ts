@@ -12,7 +12,7 @@ interface Step { id?: string; name: string; if?: string; run?: string; uses?: st
 interface Job { needs?: string[] | string; if?: string; uses?: string; with?: Record<string, string>; outputs?: Record<string, string>; steps: Step[]; env?: Record<string, string> }
 const require = createRequire(import.meta.url);
 const { load } = require('js-yaml') as { load: (input: string) => {
-	on: { push: { branches: string[]; tags?: string[] }; pull_request?: object; schedule: { cron: string }[] };
+	on: { push: { branches: string[]; tags?: string[]; 'paths-ignore'?: string[] }; pull_request?: object; schedule: { cron: string }[] };
 	concurrency?: { group: string; 'cancel-in-progress': string };
 	jobs: Record<string, Job>;
 } };
@@ -39,7 +39,7 @@ test('each top-level product workflow can be cancelled separately and admits onl
 	const groups = new Set<string>();
 	for (const product of PRODUCT_IDS) {
 		const entry = workflow(`quality-${product}.yml`);
-		assert.deepEqual(entry.on.push, on.push);
+		assert.deepEqual(entry.on.push, { ...on.push, branches: ['main'] });
 		assert.deepEqual(entry.on.pull_request, on.pull_request);
 		const gate = entry.jobs.qualify!;
 		assert.equal(jobs[product], undefined);
@@ -81,22 +81,26 @@ test('each top-level product workflow can be cancelled separately and admits onl
 
 test('the coverage summary requires the shared results and checks separately completed product runs', () => {
 	assert.equal(jobs.coverage!.if, "!cancelled() && needs.plan.outputs.equivalent_pr == ''");
-	assert.deepEqual(jobs.coverage!.needs, ['plan', 'shared', 'dispatch']);
+	assert.deepEqual(jobs.coverage!.needs, ['plan', 'shared', 'dispatch', 'product-fallback']);
 	const success = { result: 'success' };
 	const skipped = { result: 'skipped' };
 	const result = { plan: { ...success, outputs: { combined: 'false', products: '["soundscaper","lightscaper"]' } },
-		shared: success, dispatch: skipped };
-	requireQualityWorkflowResults(result, 'push');
-	requireQualityWorkflowResults({ ...result, dispatch: success }, 'workflow_dispatch');
-	assert.throws(() => requireQualityWorkflowResults({ ...result, shared: { result: 'failure' } }, 'push'), /shared/u);
-	assert.throws(() => requireQualityWorkflowResults(result, 'schedule'), /dispatch/u);
-	assert.throws(() => requireQualityWorkflowResults({ ...result, plan: skipped }, 'push'), /planning/u);
+		shared: success, dispatch: skipped, 'product-fallback': skipped };
+	requireQualityWorkflowResults(result, 'push', 'refs/heads/main');
+	const planned = (launch: string) => ({ ...result, plan: { ...result.plan, outputs: { ...result.plan.outputs, launch } } });
+	requireQualityWorkflowResults({ ...planned('dispatch'), dispatch: success }, 'push', 'refs/heads/next');
+	requireQualityWorkflowResults({ ...planned('local'), 'product-fallback': success }, 'push', 'refs/heads/next');
+	requireQualityWorkflowResults({ ...planned('dispatch'), dispatch: success }, 'workflow_dispatch', 'refs/heads/main');
+	assert.throws(() => requireQualityWorkflowResults({ ...result, shared: { result: 'failure' } }, 'push', 'refs/heads/main'), /shared/u);
+	assert.throws(() => requireQualityWorkflowResults(planned('dispatch'), 'schedule', 'refs/heads/main'), /dispatch/u);
+	assert.throws(() => requireQualityWorkflowResults(planned('local'), 'push', 'refs/heads/next'), /product-fallback/u);
+	assert.throws(() => requireQualityWorkflowResults({ ...result, plan: skipped }, 'push', 'refs/heads/main'), /planning/u);
 
 	assert.match(jobs.coverage!.steps.find(step => step.id === 'products')!.run!, /wait-products/u);
 	for (const scope of ['shared', ...PRODUCT_IDS]) {
 		const download = jobs.coverage!.steps.find(step => step.with?.pattern === `coverage-shard-${scope}-*`)!;
 		assert.equal(download.with!.path, `coverage/distributed/${scope}`);
-		if (scope !== 'shared') assert.equal(download.with!['run-id'], '${{ steps.products.outputs.' + scope + ' }}');
+		if (scope !== 'shared') assert.equal(download.with!['run-id'], '${{ steps.products.outputs.' + scope + ' || github.run_id }}');
 	}
 	assert.ok(jobs.coverage!.steps.some(step => step.run === 'node scripts/quality-combined-coverage.ts'));
 });
@@ -141,4 +145,9 @@ test('the duplicate next push records the qualifying PR and skips shared tests',
 	assert.equal(jobs.plan!.outputs!.equivalent_pr, '${{ steps.plan.outputs.equivalent_pr }}');
 	assert.match(jobs.shared!.if!, /needs\.plan\.outputs\.equivalent_pr == ''/u);
 	assert.match(jobs.coverage!.if!, /needs\.plan\.outputs\.equivalent_pr == ''/u);
+	const launch = jobs.plan!.steps.find(step => step.id === 'launch')!;
+	assert.match(launch.if!, /steps\.plan\.outputs\.products != '\[\]'/u);
+	assert.equal(jobs.dispatch!.if, "needs.plan.outputs.launch == 'dispatch'");
+	assert.equal(jobs['product-fallback']!.if, "needs.plan.outputs.launch == 'local'");
+	assert.equal(jobs['product-fallback']!.uses, './.github/workflows/quality-suites.yml');
 });
