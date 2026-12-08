@@ -8,6 +8,7 @@ import {
 	VIDEO_BURN_IN_SIDE_MARGIN_FRACTION, videoBurnInFontSubsetIds,
 	type VideoBurnInStage,
 } from '../common/editor/video-caption-burn-in.ts';
+import { createCaptionTimeline } from './video-export-caption-timeline.ts';
 
 // Reuse the editor's Cyrillic subsets at the caption's semibold weight.
 const FONT_URLS: Readonly<Record<string, string>> = Object.freeze({
@@ -31,8 +32,9 @@ export async function createFramescaperCaptionRaster(
 		const lines = Array.from(cue.text, (character) => missing.has(character) ? ' ' : character).join('').split('\n');
 		return { ...cue, lines, height: lines.length * lineHeight + 2 * boxBorderPx };
 	});
+	const timeline = createCaptionTimeline(cues);
 	canvas.width = width;
-	canvas.height = Math.min(height, bottomMarginPx + maximumCaptionStackHeight(cues));
+	canvas.height = Math.min(height, bottomMarginPx + timeline.maximumHeight);
 	const context = canvas.getContext('2d', { willReadFrequently: true });
 	if (!context) throw new Error('Caption burn-in needs a 2D drawing surface.');
 	const fonts = await Promise.all(videoBurnInFontSubsetIds(stage).map(async (subset) => {
@@ -48,7 +50,7 @@ export async function createFramescaperCaptionRaster(
 	context.textBaseline = 'alphabetic';
 	return {
 		draw(rgba, seconds) {
-			const active = cues.filter((cue) => seconds >= cue.startSeconds && seconds < cue.endSeconds);
+			const active = timeline.at(seconds);
 			if (!active.length) return;
 			const stackHeight = active.reduce((sum, cue) => sum + cue.height, 0);
 			const bandHeight = Math.min(canvas.height, bottomMarginPx + stackHeight);
@@ -78,19 +80,6 @@ export async function createFramescaperCaptionRaster(
 			canvas.height = 0;
 		},
 	};
-}
-
-function maximumCaptionStackHeight(cues: readonly { startSeconds: number; endSeconds: number; height: number }[]): number {
-	const changes = cues.flatMap(({ startSeconds, endSeconds, height }) => [
-		{ time: startSeconds, height }, { time: endSeconds, height: -height },
-	]).sort((left, right) => left.time - right.time || left.height - right.height);
-	let height = 0;
-	let maximum = 0;
-	for (const change of changes) {
-		height += change.height;
-		maximum = Math.max(maximum, height);
-	}
-	return maximum;
 }
 
 function fontFamily(subset: string): string {
