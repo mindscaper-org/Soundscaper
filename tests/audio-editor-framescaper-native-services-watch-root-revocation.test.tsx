@@ -64,7 +64,7 @@ test('watch creation requires a new selection when the selected durable root is 
 			reactProps(form).onSubmit?.({ preventDefault() {} });
 			await settle();
 		});
-		assert.deepEqual(requests, []);
+		assert.equal(requests.length, 0);
 		assert.match(dom.container.textContent ?? '', /Root B.*unavailable/u);
 		await act(async () => {
 			rootSelect.value = ROOT_A;

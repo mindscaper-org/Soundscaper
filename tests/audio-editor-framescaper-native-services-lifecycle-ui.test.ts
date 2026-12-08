@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import {
 	createFramescaperNativeServicesStore,
+	type FramescaperNativeQueueProjection,
 	type FramescaperNativeServicesBridge,
 	type FramescaperNativeServicesProjection,
 } from '../src/common/editor/ui/framescaper-native-services-bridge.ts';
@@ -130,7 +131,7 @@ test('closing the destination picker records cancellation and keeps the queue sn
 });
 
 test('polling reuses validated queue rows and checks changed rows for malformed values', async () => {
-	const row = { jobId: JOB_ID, ...PROJECT_IDENTITY, taskKind: 'encoded-export', projectId: 'project-1',
+	const row: FramescaperNativeQueueProjection = { jobId: JOB_ID, ...PROJECT_IDENTITY, taskKind: 'encoded-export', projectId: 'project-1',
 		relativeDestination: 'exports/reel.mov', state: 'running', position: 0, progress: 0.3, attempt: 1, lastFailureCode: null };
 	let queue = [row, { ...row, jobId: '34'.repeat(20), position: 1 }];
 	let changes = 0;
