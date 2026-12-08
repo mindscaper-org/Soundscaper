@@ -24,9 +24,11 @@ Reference video remains in the child; proxy publication reads its audio mix.
 Independent clip pitch and stretch prepare immutable StaffPad cache sources
 in a separate render scope, including when the parent's playback cache is cold.
 
-Each proxy is an ordinary managed PCM source. Refresh creates a new immutable
-source and swaps the link and its timeline/Project Bin placements in one history
-transaction. It never overwrites the old body. Named session snapshots, track
+Each proxy is an ordinary managed PCM source. Refreshing audio creates a new
+immutable source reference and swaps the link and its timeline and Project Bin
+placements in one history transaction. Links that render the same revision and
+range in one refresh share the new stored PCM. A title-only rename updates the
+link using its installed source. Named session snapshots, track
 playlists, undo, saved revisions, and portable archives retain the source
 identities they reference. An undone automatic refresh stays undone within that
 controller session until a different child output is available or the user
@@ -55,9 +57,10 @@ library project. A desktop link created before file references were available
 can be reconnected with **Relink to project file**.
 
 Only committed child documents enter rendering. Dependency admission rejects
-cycles, including through pinned links, and bounds nesting to eight levels and
-256 visited nodes. Recursive freshness includes descendant output digests, so a
-grandchild save invalidates a saved ancestor without requiring an edit to that
+cycles, including through pinned links. A dependency graph can contain up to
+eight nesting levels, 256 distinct project references, and 4,096 saved links.
+Repeated placements share graph inspection. Recursive freshness includes
+descendant output digests, so a grandchild save invalidates a saved ancestor without requiring an edit to that
 ancestor. Pinned and foreign-library descendants consume installed audio.
 
 The controller serializes refresh work. The active editor checks following links

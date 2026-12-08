@@ -106,6 +106,8 @@ export class ScapeImportTransaction {
 	#createOnlyPublicationAttempted = false;
 	#projectWriteAttempted = false;
 	#complete = false;
+	#stagedClose: Promise<void> | null = null;
+	#stagedCloseStarted = false;
 
 	constructor(store: ScapeImportStore, signal?: AbortSignal, replaceAuthority?: ScapeReplaceWriteAuthority, warningOptions: FileSizeWarningOptions = {}) {
 		this.#store = store;
@@ -120,7 +122,7 @@ export class ScapeImportTransaction {
 	}
 
 	trackProvisionalSource(source: StorageRecord): void {
-		if (this.#complete) throw new Error('The Scape import transaction is already complete.');
+		if (this.#complete || this.#stagedCloseStarted) throw new Error('The Scape import transaction is already complete.');
 		if (!isOwnedScapeSource(source)) {
 			throw new TypeError('A Scape provisional PCM source requires exact storage ownership.');
 		}
@@ -134,7 +136,7 @@ export class ScapeImportTransaction {
 	}
 
 	trackProvisionalMedia(publication: OwnedMediaAssetPublication): void {
-		if (this.#complete) throw new Error('The Scape import transaction is already complete.');
+		if (this.#complete || this.#stagedCloseStarted) throw new Error('The Scape import transaction is already complete.');
 		if (!publication || typeof publication !== 'object'
 			|| typeof publication.discardIfCurrent !== 'function') {
 			throw new TypeError('A Scape provisional media publication requires exact ownership.');
@@ -159,6 +161,7 @@ export class ScapeImportTransaction {
 	}
 
 	async publishProject(project: ScapeProjectDocument): Promise<ScapeProjectDocument> {
+		if (this.#stagedCloseStarted) throw new Error('Cannot publish the project after releasing its staged read assets.');
 		if (this.#projectId !== project.id || !this.#projectSnapshot) {
 			throw new Error('The Scape target project was not captured before publication.');
 		}
@@ -230,20 +233,29 @@ export class ScapeImportTransaction {
 	async closeStagedRead(): Promise<void> {
 		if (this.#complete) return;
 		if (this.#projectWriteAttempted) throw new Error('Cannot release assets published to an editable project.');
-		this.#complete = true;
-		const failures = await this.#discardAssets();
-		if (failures.length) throw new AggregateError(failures, 'Could not release staged Scape media.');
+		this.#stagedCloseStarted = true;
+		this.#stagedClose ??= this.#discardAssets(true).then(failures => {
+			if (failures.length) throw new AggregateError(failures, 'Could not release staged Scape media.');
+			this.#complete = true;
+		}).finally(() => { this.#stagedClose = null; });
+		await this.#stagedClose;
 	}
 
-	async #discardAssets(): Promise<unknown[]> {
+	async #discardAssets(retainFailed = false): Promise<unknown[]> {
 		const failures: unknown[] = [];
 		for (const publication of this.#mediaPublications.splice(0).reverse()) {
 			try { await publication.discardIfCurrent(); }
-			catch (error) { failures.push(error); }
+			catch (error) {
+				failures.push(error);
+				if (retainFailed) this.#mediaPublications.unshift(publication);
+			}
 		}
 		for (const source of this.#sourcePublications.splice(0).reverse()) {
 			try { await this.#store.discardSourceIfCurrent(source); }
-			catch (error) { failures.push(error); }
+			catch (error) {
+				failures.push(error);
+				if (retainFailed) this.#sourcePublications.unshift(source);
+			}
 		}
 		return failures;
 	}

@@ -435,3 +435,23 @@ function sourcePublication(sourceId: string): StorageRecord {
 		sourceToken: `${sourceId}:pending:test-generation`,
 	});
 }
+
+test('staged Scape cleanup retries failed exact owners without repeating completed releases', async () => {
+	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: 'scape-stage-close-retry' });
+	await store.ready();
+	try {
+		const transaction = new ScapeImportTransaction(store);
+		const calls: string[] = [];
+		let failed = false;
+		const transient = { ...publication('retry', calls), discardIfCurrent: async () => {
+			calls.push('retry');
+			if (!failed) { failed = true; throw new Error('Temporary cleanup failure'); }
+			return true;
+		} };
+		transaction.trackProvisionalMedia(transient);
+		transaction.trackProvisionalMedia(publication('released', calls));
+		await assert.rejects(transaction.closeStagedRead(), /release staged Scape media/u);
+		await Promise.all([transaction.closeStagedRead(), transaction.closeStagedRead()]);
+		assert.deepEqual(calls, ['media:released', 'retry', 'retry']);
+	} finally { await store.close(); }
+});

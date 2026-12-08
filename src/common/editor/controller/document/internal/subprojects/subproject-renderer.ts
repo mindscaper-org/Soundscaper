@@ -12,6 +12,7 @@ import { resampleChannelsWindowedSinc } from '../../../source/source-audio.ts';
 import { SOURCE_CHUNK_FRAMES } from '../../../../source-pcm-contract.ts';
 import { createAudioSource } from '../../../../project-media-factory.ts';
 import { isAudioMediaKind } from '../../../../audio-media-kind.ts';
+import { clipEffectControlTrackIds } from '../../../../clip-effect-control-tracks.ts';
 import { subprojectContentDigest } from '../../../../subprojects.ts';
 import { applyMediaChannelMapping } from '../../../../media-export.js';
 import { defaultMixerChannelMapV21 } from '../../../../mixer-graph-v21.ts';
@@ -53,7 +54,10 @@ export function createSubprojectRenderer(runtime: SubprojectRendererRuntime) {
 		if (!Number.isSafeInteger(frameCount) || frameCount < 1 || channelCount < 1 || channelCount > 64) throw new RangeError('Invalid subproject publication range.');
 		return { sampleRate, channelCount, frameCount };
 	}
-	async function retainUnavailableDescendants(node: ResolvedSubprojectNode, signal?: AbortSignal): Promise<ResolvedSubprojectNode> {
+	async function retainUnavailableDescendants(node: ResolvedSubprojectNode, signal?: AbortSignal,
+		seen = new Map<ResolvedSubprojectNode, ResolvedSubprojectNode>()): Promise<ResolvedSubprojectNode> {
+		const cached = seen.get(node);
+		if (cached) return cached;
 		const children: ResolvedSubprojectNode['children'][number][] = [];
 		for (const entry of node.children) {
 			signal?.throwIfAborted();
@@ -62,9 +66,9 @@ export function createSubprojectRenderer(runtime: SubprojectRendererRuntime) {
 				continue;
 			}
 			try {
-				const child = await retainUnavailableDescendants(entry.node, signal);
+				const child = await retainUnavailableDescendants(entry.node, signal, seen);
 				if (child.digest !== entry.link.contentDigest) {
-					const projected = projectTrackFolderMediaStateV12(runtime.projectForRuntimeConsumers(child.project));
+					const projected = subprojectAudibleMedia(runtime.projectForRuntimeConsumers(child.project));
 					assertBackgroundRackSupport(projected);
 					const replacements = new Set(child.children.filter(({ link, node }) => node && node.digest !== link.contentDigest)
 						.map(({ link }) => link.sourceId));
@@ -79,9 +83,10 @@ export function createSubprojectRenderer(runtime: SubprojectRendererRuntime) {
 				children.push({ link: entry.link, node: null });
 			}
 		}
-		if (children.every(({ node: child }, index) => child?.digest === node.children[index]?.node?.digest)) return node;
-		const digests = children.map(({ link, node }) => node?.digest ?? link.contentDigest);
-		return { ...node, children, digest: subprojectContentDigest(node.project, digests) };
+		const result = children.every(({ node: child }, index) => child?.digest === node.children[index]?.node?.digest) ? node
+			: { ...node, children, digest: subprojectContentDigest(node.project, children.map(({ link, node }) => node?.digest ?? link.contentDigest)) };
+		seen.set(node, result);
+		return result;
 	}
 	async function requireSourceMetadata(source: SubprojectRenderSource): Promise<StoredSourceMetadata> {
 		const metadata = await runtime.store.getSourceMetadata(source.storageKey);
@@ -124,7 +129,7 @@ export function createSubprojectRenderer(runtime: SubprojectRendererRuntime) {
 	}
 	async function renderOne(project: SubprojectDocument, geometry: SubprojectGeometry, signal?: AbortSignal): Promise<SubprojectRenderedSource> {
 		signal?.throwIfAborted();
-		const projected = projectTrackFolderMediaStateV12(runtime.projectForRuntimeConsumers(project));
+		const projected = subprojectAudibleMedia(runtime.projectForRuntimeConsumers(project));
 		assertBackgroundRackSupport(projected);
 		const renderChannels = Number(projected.masterChannels ?? 2);
 		await runtime.preflight(geometry.frameCount * geometry.channelCount * 4);
@@ -215,6 +220,34 @@ export function createSubprojectRenderer(runtime: SubprojectRendererRuntime) {
 		}
 	}
 	return Object.freeze({ plan, render, retainUnavailableDescendants });
+}
+
+function subprojectAudibleMedia(project: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+	const projected = projectTrackFolderMediaStateV12(project);
+	const engine = projected as EngineProject;
+	if (!engine.tracks?.some(track => track.mute === true)) return projected;
+	const automation = projected.automationLanes as readonly { address?: { kind?: string; parameterId?: string; strip?: { id?: string } } }[] | undefined;
+	const mixer = projected.mixer as { edges?: readonly { enabled?: boolean; position?: string; source?: { kind?: string; id?: string } }[] } | undefined;
+	const controls = new Set(clipEffectControlTrackIds(engine, new Set(engine.tracks.map(track => String(track.id)))));
+	for (const edge of mixer?.edges ?? []) {
+		if (edge.enabled && edge.position === 'pre-fader' && edge.source?.kind === 'track') controls.add(String(edge.source.id));
+	}
+	for (const lane of automation ?? []) {
+		if (lane.address?.kind === 'strip' && lane.address.parameterId === 'mute') controls.add(String(lane.address.strip?.id));
+	}
+	const clips = new Map(engine.clips?.map(clip => [String(clip.id), clip]));
+	const omitted = new Set<string>();
+	const tracks = engine.tracks.map(track => {
+		if (track.type !== 'audio' || track.mute !== true || controls.has(String(track.id))) return track;
+		const clipIds = (track.clipIds ?? []).filter(id => {
+			const clipId = String(id);
+			if (clips.get(clipId)?.effects?.length) return true;
+			omitted.add(clipId);
+			return false;
+		});
+		return { ...track, clipIds };
+	});
+	return omitted.size ? { ...projected, tracks, clips: engine.clips?.filter(clip => !omitted.has(String(clip.id))) } : projected;
 }
 
 interface RenderFailure { readonly error: unknown }

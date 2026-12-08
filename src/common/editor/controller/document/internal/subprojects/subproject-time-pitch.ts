@@ -22,9 +22,10 @@ export async function prepareSubprojectTimePitchSources(project: EngineProject, 
 		finally { await cache.dispose(); }
 	};
 	try {
+		const byId = new Map((project.sources ?? []).map(source => [source.id, source]));
 		for (const clip of project.clips ?? []) {
 			if (clip.kind !== 'audio') continue;
-			const source = project.sources?.find(source => source.id === clip.sourceId) as Readonly<Record<string, unknown>> | undefined;
+			const source = byId.get(clip.sourceId) as Readonly<Record<string, unknown>> | undefined;
 			if (!source) continue;
 			const playback = clipTimePitchPlaybackProjection(project, clip, source);
 			if (!clipNeedsTimePitchRender(playback)) continue;

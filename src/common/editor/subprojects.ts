@@ -90,12 +90,13 @@ export function projectHasSubprojectLinks(project: unknown): boolean {
 }
 
 /** The digest also binds resolved descendants, whose saved ancestors may be unchanged. */
-export function subprojectContentDigest(project: unknown, descendants: readonly string[] = []): string {
+export function subprojectContentDigest(project: unknown, descendants: readonly string[] = [], title?: string): string {
 	const root = record(project);
 	if (!root) throw new TypeError('A subproject document is required.');
 	const metadata = dataSnapshot(record(dataProperty(root, 'metadata')));
 	delete metadata.sessionSnapshots;
 	const audible: Record<string, unknown> = { ...dataSnapshot(root), metadata };
+	if (title !== undefined) audible.title = title;
 	for (const key of ['selection', 'loop', 'snap', 'view', 'updatedAt', 'createdAt', 'revision', 'timeDisplay']) delete audible[key];
 	return bytesToHex(sha256(new TextEncoder().encode(JSON.stringify([canonical(audible), descendants]))));
 }

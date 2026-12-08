@@ -7,11 +7,11 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 
 function fixture(id: string): SubprojectDocument { return createSoundscaperProject({ id }) as SubprojectDocument; }
-function nest(parent: SubprojectDocument, child: string, libraryId = 'library'): SubprojectDocument {
-	const id = `proxy-${child}`;
+function nest(parent: SubprojectDocument, child: string, libraryId = 'library', placement = child): SubprojectDocument {
+	const id = `proxy-${placement}`;
 	return applySoundscaperProjectCommand(parent, { type: 'subproject/install', expected: null,
 		source: { id, kind: 'audio', name: child, sampleRate: 48000, channelCount: 1, frameCount: 4, storageKey: id },
-		link: { id: `link-${child}`, projectId: child, libraryId, title: child, sourceId: id, followLatest: true,
+		link: { id: `link-${placement}`, projectId: child, libraryId, title: child, sourceId: id, followLatest: true,
 			revision: 0, contentDigest: 'a'.repeat(64), sampleRate: 48000, channelCount: 1, frameCount: 4 },
 	}) as SubprojectDocument;
 }
@@ -66,4 +66,39 @@ test('a deleted nested edit falls back to its saved proxy so a sibling’s new m
 	assert.equal(after.children[0]?.node, null);
 	assert.equal(after.children[0]?.link.sourceId, 'proxy-removed');
 	assert.notEqual(after.children[1]?.node?.digest, before.children[1]?.node?.digest);
+});
+
+test('admission shares repeated project branches while preserving every independent placement', async () => {
+	const documents = new Map<string, SubprojectDocument>([['leaf', fixture('leaf')]]);
+	let child = 'leaf';
+	for (let depth = 1; depth <= 4; depth++) {
+		const id = `stage-${depth}`;
+		let document = fixture(id);
+		for (let placement = 0; placement < 5; placement++) document = nest(document, child, 'library', String(placement));
+		documents.set(id, document);
+		child = id;
+	}
+	let reads = 0;
+	const load = async (id: string) => { reads++; return documents.get(id) ?? null; };
+	await assertSubprojectGraphAcyclic(child, 'library', load, ['parent']);
+	assert.equal(reads, 5);
+	reads = 0;
+	const tree = await resolveSubprojectGraph(child, 'library', load, ['parent']);
+	assert.equal(reads, 5);
+	assert.equal(tree.children.length, 5);
+	assert.equal(new Set(tree.children.map(entry => entry.link.sourceId)).size, 5);
+	assert.equal(new Set(tree.children.map(entry => entry.node)).size, 1);
+});
+
+test('a shared branch is depth-checked again if reached on a deeper path', async () => {
+	const leaf = nest(fixture('shared'), 'terminal');
+	const documents = new Map<string, SubprojectDocument>([['shared', leaf], ['terminal', fixture('terminal')]]);
+	let child = 'shared';
+	for (let depth = 5; depth >= 0; depth--) {
+		const id = `branch-${depth}`;
+		documents.set(id, nest(fixture(id), child));
+		child = id;
+	}
+	documents.set('root', nest(nest(fixture('root'), 'shared'), child));
+	await assert.rejects(resolveSubprojectGraph('root', 'library', async id => documents.get(id) ?? null), /depth/u);
 });

@@ -293,3 +293,23 @@ test('failed retirement of one child proxy still retires its sibling and their u
 	assert.deepEqual(attempted, ['subproject-audio-2', 'subproject-audio-1', 'subproject-audio-3']);
 	assert.deepEqual((await f.store.listSources()).map(source => source.id).sort(), ['original', 'subproject-audio-2']);
 });
+
+test('a permanently muted offline lane does not block a healthy child mix', async context => {
+	const f = await fixture(context);
+	const child = applySoundscaperProjectCommand(f.child, { type: 'batch', commands: [
+		{ type: 'track/add', track: { type: 'audio', id: 'muted', name: 'Muted offline media', clipIds: [], mute: true } },
+		{ type: 'source/add', source: { id: 'absent', kind: 'audio', name: 'Offline', storageKey: 'absent',
+			sampleRate: 48_000, channelCount: 1, frameCount: 2 } },
+		{ type: 'clip/add', trackId: 'muted', clip: {
+			id: 'offline-clip', sourceId: 'absent', timelineStartFrame: 0, sourceStartFrame: 0, durationFrames: 2,
+		} },
+	] }) as SubprojectDocument;
+	const node = (project: SubprojectDocument) => resolveSubprojectGraph('child', 'library', async () => project);
+	const geometry = { sampleRate: 48_000, channelCount: 1, frameCount: 2 };
+	const rendered = await f.renderer.render(await node(child), geometry);
+	const chunks = [];
+	for await (const chunk of f.store.readSourceChunks(String(rendered.source.storageKey))) chunks.push(chunk.channels[0]);
+	assert.deepEqual(chunks, [Float32Array.of(.25, -.5)]);
+	const audible = applySoundscaperProjectCommand(child, { type: 'track/update', trackId: 'muted', changes: { mute: false } }) as SubprojectDocument;
+	await assert.rejects(f.renderer.render(await node(audible), geometry), /source media is missing/u);
+});

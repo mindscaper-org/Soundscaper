@@ -28,16 +28,19 @@ export function applySubprojectCommand(value: object, command: SubprojectCommand
 		|| current.sampleRate !== link.sampleRate || current.channelCount !== link.channelCount || current.frameCount !== link.frameCount)) {
 		throw new RangeError('A proxy refresh must preserve its project identity and published range geometry.');
 	}
-	if (source.id !== link.sourceId || (current && current.sourceId === link.sourceId)) throw new RangeError('A refreshed proxy requires a new immutable source.');
+	if (source.id !== link.sourceId) throw new RangeError('A refreshed proxy requires its immutable source.');
 	const sources = project.sources as Record<string, unknown>[];
 	const existing = sources.find(candidate => candidate.id === link.sourceId);
-	if (existing && (current || Object.entries(source).some(([key, entry]) => JSON.stringify(existing[key]) !== JSON.stringify(entry)))) throw new RangeError('The proxy source already exists.');
+	const metadataOnly = command.type === 'subproject/install' && current?.sourceId === link.sourceId
+		&& current.title !== link.title && current.followLatest === link.followLatest;
+	if (existing && ((current && !metadataOnly) || Object.entries(source).some(([key, entry]) => JSON.stringify(existing[key]) !== JSON.stringify(entry)))) throw new RangeError('The proxy source already exists.');
+	if (metadataOnly && !existing) throw new RangeError('The installed proxy source is missing.');
 	if (!existing) addSource(project, source);
 	metadata.subprojects = current
 		? links.map(candidate => candidate.id === id ? { ...link } : candidate)
 		: [...links, { ...link }];
 	validateSubprojectLinks(project);
-	if (current) {
+	if (current && !metadataOnly) {
 		const bin = project.projectBin as { clips?: Record<string, unknown>[] } | undefined;
 		const replaced = new Map([[current.sourceId, link.sourceId]]);
 		for (const clip of [...project.clips as Record<string, unknown>[], ...bin?.clips ?? []]) {

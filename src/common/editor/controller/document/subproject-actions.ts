@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { createAddTrackCommand, createAddClipCommand } from '../../commands/factories.ts';
 import type { AudioEditorCommand } from '../../commands/protocol.ts';
-import { canAccessSubprojectLink, readSubprojectLinks, subprojectFileReference, subprojectFileScope, type SubprojectLink } from '../../subprojects.ts';
+import { canAccessSubprojectLink, readSubprojectLinks, subprojectContentDigest, subprojectFileReference, subprojectFileScope, type SubprojectLink } from '../../subprojects.ts';
+import { collectTakeGroupSourceIds } from '../../take-group-source-references.ts';
+import { collectTrackPlaylistSourceIds } from '../../track-playlist-records.ts';
 import { assertFollowingSubprojectsAvailable, assertSubprojectGraphAcyclic, cacheSubprojectDigests, cacheSubprojectDocumentReads, MissingSubprojectError, resolveSubprojectGraph, type ResolvedSubprojectNode } from './internal/subprojects/subproject-graph.ts';
 import { createSubprojectRenderer, SubprojectRenderUnavailableError, type SubprojectRendererRuntime } from './internal/subprojects/subproject-renderer.ts';
 import { createFileSubprojectReader, type SubprojectFileRuntime } from './internal/subprojects/subproject-files.ts';
@@ -13,7 +15,7 @@ export function createStoredSubprojectActions(runtime: Omit<SubprojectRuntime, '
 }) {
 	const renderer = createSubprojectRenderer(runtime.renderer);
 	if (!runtime.fileRuntime) return createSubprojectActions({ ...runtime, ...renderer });
-	const files = createFileSubprojectReader(runtime.fileRuntime);
+	const files = createFileSubprojectReader(runtime.fileRuntime, runtime.reportError);
 	return createSubprojectActions({ ...runtime, ...renderer, files,
 		render: (node, geometry, signal) => files.withStagedGraph(node, signal, staged => renderer.render(staged, geometry, signal)),
 		retainUnavailableDescendants: undefined });
@@ -42,7 +44,7 @@ export interface SubprojectRuntime {
 	assertGeneration?(token: EditorProjectToken): void;
 	readonly files?: ReturnType<typeof createFileSubprojectReader>;
 	loadProject(id: string): Promise<SubprojectDocument | null>;
-	listProjects(): Promise<readonly { readonly id: string; readonly title?: unknown; readonly schemaFamily?: unknown }[]>;
+	listProjects(): Promise<readonly { readonly id: string; readonly title?: unknown; readonly schemaFamily?: unknown; readonly updatedAt?: unknown }[]>;
 	getLibraryId(): Promise<string>;
 	commit(command: AudioEditorCommand): unknown;
 	createId(prefix: string): string;
@@ -92,9 +94,11 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 	}
 	async function publish(project: SubprojectDocument, expected: SubprojectLink | null,
 		node: ResolvedSubprojectNode, geometry: SubprojectGeometry, libraryId: string, assertCurrent: ReturnType<typeof captureFence>,
-		options: Readonly<{ signal?: AbortSignal; relink?: boolean; force?: boolean; observedDigest?: string; fileId?: string }> = {}): Promise<void> {
-		const { signal, relink, force, observedDigest = node.digest, fileId } = options;
-		const rendered = await runtime.render(node, geometry, signal);
+		options: Readonly<{ signal?: AbortSignal; relink?: boolean; force?: boolean; observedDigest?: string; fileId?: string;
+			reuseSource?: Readonly<Record<string, unknown>> }> = {}): Promise<Readonly<Record<string, unknown>>> {
+		const { signal, relink, force, observedDigest = node.digest, fileId, reuseSource } = options;
+		const rendered = reuseSource ? null : await runtime.render(node, geometry, signal);
+		const source = reuseSource ?? rendered!.source;
 		let committed = false;
 		try {
 			assertCurrent(project);
@@ -104,10 +108,10 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 			if (current.digest !== observedDigest) throw new DOMException('The saved subproject changed before publication.', 'AbortError');
 			const link: SubprojectLink = { ...geometry, id: expected?.id ?? runtime.createId('subproject'),
 				projectId: node.project.id, libraryId: fileId ? subprojectFileScope(fileId) : libraryId, title: node.project.title.slice(0, 256),
-				sourceId: String(rendered.source.id), revision: node.project.revision, contentDigest: node.digest,
+				sourceId: String(source.id), revision: node.project.revision, contentDigest: node.digest,
 				followLatest: expected?.followLatest ?? true };
-			const install: AudioEditorCommand = relink && expected ? { type: 'subproject/relink', expected, link, source: rendered.source }
-				: { type: 'subproject/install', expected, link, source: rendered.source };
+			const install: AudioEditorCommand = relink && expected ? { type: 'subproject/relink', expected, link, source }
+				: { type: 'subproject/install', expected, link, source };
 			if (expected) runtime.commit(install);
 			else {
 				const trackId = runtime.createId('track');
@@ -120,12 +124,15 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 			}
 			committed = true;
 			installed.set(`${project.id}:${link.id}`, node.digest);
-		} finally { if (!committed) await rendered.discard(); }
+			return source;
+		} finally { if (!committed) await rendered?.discard(); }
 	}
 	async function refresh(options: { readonly id?: string; readonly force?: boolean; readonly signal?: AbortSignal },
 		assertCurrent: ReturnType<typeof captureFence>): Promise<void> {
 		const original = assertCurrent(), libraryId = await currentLibraryId();
 		assertCurrent(original);
+		const proxySources = options.force ? null : currentSubprojectPlacementSources(original);
+		const shared = new Map<string, Readonly<Record<string, unknown>>>();
 		let load = loadProject(options.signal);
 		let digestProject = cacheSubprojectDigests(files?.digest);
 		for (const initial of readSubprojectLinks(original)) {
@@ -133,6 +140,7 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 			const project = assertCurrent();
 			const link = readSubprojectLinks(project).find(candidate => candidate.id === initial.id);
 			if (!link || (!link.followLatest && !options.force)) continue;
+			if (proxySources && !proxySources.has(link.sourceId)) continue;
 			if (!canAccessSubprojectLink(link, libraryId, desktopFiles)) {
 				if (options.force) throw new RangeError('Relink this subproject to resume updates.');
 				continue;
@@ -156,7 +164,16 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 					assertCurrent(project);
 					if (alreadyPublished(node.digest)) continue;
 				}
-				await publish(project, link, node, link, libraryId, assertCurrent, { ...options, observedDigest, fileId: subprojectFileReference(link) });
+				const sourceKey = JSON.stringify([node.digest, link.sampleRate, link.channelCount, link.frameCount]);
+				const copy = shared.get(sourceKey);
+				const renamed = !options.force && link.title !== node.project.title.slice(0, 256)
+					&& (files?.digest ?? subprojectContentDigest)(node.project,
+						node.children.map(({ link, node }) => node?.digest ?? link.contentDigest), link.title) === link.contentDigest;
+				const reuseSource = renamed ? project.sources.find(source => source.id === link.sourceId)
+					: copy ? { ...copy, id: runtime.createId('subproject-source') } : undefined;
+				const source = await publish(project, link, node, link, libraryId, assertCurrent,
+					{ ...options, observedDigest, fileId: subprojectFileReference(link), reuseSource });
+				shared.set(sourceKey, source);
 			} catch (error) {
 				if (options.force || !(error instanceof SubprojectRenderUnavailableError)) throw error;
 				assertCurrent(project);
@@ -173,7 +190,8 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 			const projects = desktopFiles ? [] : await runtime.listProjects();
 			const id = assertCurrent().id;
 			return projects.filter(project => project.id !== id && project.schemaFamily === 'soundscaper')
-				.map(project => ({ id: project.id, title: String(project.title ?? project.id) }));
+				.map(project => ({ id: project.id, title: String(project.title ?? project.id),
+					updatedAt: typeof project.updatedAt === 'string' ? project.updatedAt : null }));
 		},
 		insertFile: async (): Promise<void> => {
 			const assertCurrent = captureFence();
@@ -265,6 +283,15 @@ export function createSubprojectActions(runtime: SubprojectRuntime) {
 		},
 	});
 	return actions;
+}
+
+function currentSubprojectPlacementSources(project: SubprojectDocument): ReadonlySet<string> {
+	const ids = collectTrackPlaylistSourceIds(project, collectTakeGroupSourceIds(project));
+	const bin = project.projectBin as { clips?: readonly Readonly<Record<string, unknown>>[] } | undefined;
+	for (const clip of [...project.clips, ...bin?.clips ?? []]) {
+		if (typeof clip.sourceId === 'string') ids.add(clip.sourceId);
+	}
+	return ids;
 }
 
 type SubprojectActions = ReturnType<typeof createSubprojectActions>;

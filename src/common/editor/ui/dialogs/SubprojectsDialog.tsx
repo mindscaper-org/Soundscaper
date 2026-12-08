@@ -25,7 +25,7 @@ export default function SubprojectsDialog({ controller, snapshot, copy, onClose,
 	const desktop = openScapeReference !== undefined;
 	const fileIds = links.map(subprojectFileReference).filter(Boolean).join(' ');
 	const [availableFiles, setAvailableFiles] = useState<ReadonlySet<string>>(new Set());
-	const [candidates, setCandidates] = useState<readonly { id: string; title: string }[]>([]);
+	const [candidates, setCandidates] = useState<Awaited<ReturnType<SubprojectActionFacade['candidates']>>>([]);
 	const [libraryId, setLibraryId] = useState('');
 	const [candidateId, setCandidateId] = useState(''), [selectedId, setSelectedId] = useState(''), [busy, setBusy] = useState(false);
 	const [error, setError] = usePresentationFeedback(copy);
@@ -52,9 +52,11 @@ export default function SubprojectsDialog({ controller, snapshot, copy, onClose,
 	useEffect(() => { if (sessionKey !== openedSession) onClose(); }, [sessionKey, openedSession, onClose]);
 	const blocked = !snapshot.ready || !snapshot.project || selectAudioEditorEditBlock(snapshot).blocked || busy || sessionKey !== openedSession;
 	const selected = links.find(link => link.id === selectedId);
+	const candidateIds = new Set(candidates.map(candidate => candidate.id));
 	const accessible = (link: typeof links[number]) => {
 		const file = subprojectFileReference(link);
-		return canAccessSubprojectLink(link, libraryId, desktop) && (!file || availableFiles.has(file));
+		return canAccessSubprojectLink(link, libraryId, desktop)
+			&& (file ? availableFiles.has(file) : candidateIds.has(link.projectId));
 	};
 	function perform(operation: () => unknown | PromiseLike<unknown>): void {
 		if (blocked || pending.current) return;
@@ -71,7 +73,7 @@ export default function SubprojectsDialog({ controller, snapshot, copy, onClose,
 			{!desktop && <><label className="kw-audio-editor-dialog__field"><EditorControlLabel>{text.candidate}</EditorControlLabel>
 				<select value={candidateId} disabled={blocked} onChange={event => setCandidateId(event.currentTarget.value)}>
 					<option value="">{text.choose}</option>
-					{candidates.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.title}</option>)}
+						{candidates.map(candidate => <option key={candidate.id} value={candidate.id}>{candidateLabel(candidate, candidates)}</option>)}
 				</select>
 			</label>
 			<Button variant="primary" disabled={blocked || !candidateId || links.length >= SUBPROJECT_LIMIT} onClick={() => perform(() => actions.add(candidateId))}>{text.insert}</Button></>}
@@ -84,7 +86,7 @@ export default function SubprojectsDialog({ controller, snapshot, copy, onClose,
 				<div className="audio-editor-dialog-footer">
 					<Button variant="secondary" disabled={blocked || !selected || !accessible(selected)} onClick={() => perform(() => actions.open(selectedId, openScapeReference))}>{text.open}</Button>
 					<Button variant="secondary" disabled={blocked || !selected || !accessible(selected)} onClick={() => perform(() => actions.refresh({ id: selectedId, force: true }))}>{text.refresh}</Button>
-					<Button variant="secondary" disabled={blocked || !selected} onClick={() => perform(() => actions.follow(selectedId, !selected?.followLatest))}>{selected?.followLatest ? text.pin : text.follow}</Button>
+						<Button variant="secondary" disabled={blocked || !selected || (!selected.followLatest && !accessible(selected))} onClick={() => perform(() => actions.follow(selectedId, !selected?.followLatest))}>{selected?.followLatest ? text.pin : text.follow}</Button>
 					<Button variant="secondary" disabled={blocked || !selected || (!desktop && !candidateId)} onClick={() => perform(() => desktop ? actions.relinkFile(selectedId) : actions.relink(selectedId, candidateId))}>{desktop ? text.relinkFile : text.relink}</Button>
 					<Button variant="secondary" disabled={blocked || !selected} onClick={() => perform(() => actions.detach(selectedId))}>{text.detach}</Button>
 				</div>
@@ -93,4 +95,17 @@ export default function SubprojectsDialog({ controller, snapshot, copy, onClose,
 			{error && <p role="alert">{error}</p>}
 		</div>
 	</AudioEditorDialogShell>;
+}
+
+type Candidate = Awaited<ReturnType<SubprojectActionFacade['candidates']>>[number];
+function candidateLabel(candidate: Candidate, candidates: readonly Candidate[]): string {
+	const duplicates = candidates.filter(other => other.id !== candidate.id && other.title === candidate.title);
+	if (!duplicates.length) return candidate.title;
+	const date = candidateDate(candidate.updatedAt);
+	return `${candidate.title} — ${date && duplicates.every(other => candidateDate(other.updatedAt) !== date) ? date : candidate.id}`;
+}
+
+function candidateDate(value: string | null): string | null {
+	const time = value === null ? Number.NaN : Date.parse(value);
+	return Number.isFinite(time) ? new Date(time).toLocaleString() : null;
 }

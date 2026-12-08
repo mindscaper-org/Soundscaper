@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import { readSubprojectLinks, subprojectContentDigest } from '../../../../subprojects.ts';
+import { readSubprojectLinks, subprojectContentDigest, SUBPROJECT_LIMIT } from '../../../../subprojects.ts';
 import type { SubprojectDocument } from '../../subproject-actions.ts';
 import type { ResolvedSubprojectNode } from './subproject-graph.ts';
 
@@ -21,10 +21,8 @@ interface InspectedFile {
 	readonly assetProof?: string;
 }
 
-const MAX_CACHED_FILES = 32;
-
 /** Inspect saved documents on refresh and stage their media only while rendering them. */
-export function createFileSubprojectReader(runtime: SubprojectFileRuntime) {
+export function createFileSubprojectReader(runtime: SubprojectFileRuntime, reportCleanupFailure?: (error: unknown) => void) {
 	const documents = new Map<string, InspectedFile>();
 	const references = new WeakMap<SubprojectDocument, InspectedFile>();
 
@@ -41,25 +39,42 @@ export function createFileSubprojectReader(runtime: SubprojectFileRuntime) {
 			if (!inspected) return null;
 			document = { ...inspected, fileId };
 			documents.delete(fileId);
-			if (documents.size >= MAX_CACHED_FILES) documents.delete(documents.keys().next().value!);
+			if (documents.size >= SUBPROJECT_LIMIT) documents.delete(documents.keys().next().value!);
 			documents.set(fileId, document);
 			references.set(document.project, document);
 		}
 		return document.project.id === expectedId ? document.project : null;
 	}
 
-	function digest(project: SubprojectDocument, descendants: readonly string[]): string {
+	function digest(project: SubprojectDocument, descendants: readonly string[], title?: string): string {
 		const assetProof = references.get(project)?.assetProof;
-		return subprojectContentDigest(project, assetProof === undefined ? descendants : [assetProof, ...descendants]);
+		return subprojectContentDigest(project, assetProof === undefined ? descendants : [assetProof, ...descendants], title);
 	}
 
 	async function withStagedGraph<Value>(root: ResolvedSubprojectNode, signal: AbortSignal | undefined,
 		consume: (node: ResolvedSubprojectNode) => Promise<Value>): Promise<Value> {
-		const staged = new Map<SubprojectDocument, SubprojectDocument>();
+		const staged = new Map<ResolvedSubprojectNode, ResolvedSubprojectNode>();
 		const cleanups: (() => Promise<void>)[] = [];
 		async function visit(node: ResolvedSubprojectNode): Promise<ResolvedSubprojectNode> {
 			signal?.throwIfAborted();
-			let project = staged.get(node.project);
+			const stagedNode = staged.get(node);
+			if (stagedNode) return stagedNode;
+			const project = await open(node);
+			const links = new Map(readSubprojectLinks(project).map(link => [link.id, link]));
+			const children: ResolvedSubprojectNode['children'][number][] = [];
+			for (const child of node.children) {
+				// Resolve each proxy in the rebound document before rendering descendants.
+				const link = links.get(child.link.id);
+				if (!link) throw new ReferenceError('The staged Scape subproject lost a nested link.');
+				children.push({ link, node: child.node && child.node.digest !== link.contentDigest ? await visit(child.node) : null });
+			}
+			const rebound = { ...node, project, children };
+			staged.set(node, rebound);
+			return rebound;
+		}
+		const openedProjects = new Map<SubprojectDocument, SubprojectDocument>();
+		async function open(node: ResolvedSubprojectNode) {
+			let project = openedProjects.get(node.project);
 			if (!project) {
 				const entry = references.get(node.project);
 				if (!entry) throw new Error('The inspected Scape project file is unavailable.');
@@ -69,23 +84,18 @@ export function createFileSubprojectReader(runtime: SubprojectFileRuntime) {
 					throw new DOMException('The Scape subproject changed while opening its media.', 'AbortError');
 				}
 				project = opened.project;
-				staged.set(node.project, project);
+				openedProjects.set(node.project, project);
 			}
-			const children: ResolvedSubprojectNode['children'][number][] = [];
-			const links = readSubprojectLinks(project);
-			for (const child of node.children) {
-				// Staging rebinds source IDs when an active editor owns the same media.
-				// Resolve each proxy in the rebound document before rendering descendants.
-				const link = links.find(link => link.id === child.link.id);
-				if (!link) throw new ReferenceError('The staged Scape subproject lost a nested link.');
-				children.push({ link, node: child.node && child.node.digest !== link.contentDigest ? await visit(child.node) : null });
-			}
-			return { ...node, project, children };
+			return project;
 		}
 		try {
 			return await consume(await visit(root));
 		} finally {
-			await Promise.allSettled(cleanups.reverse().map(close => close()));
+			const results = await Promise.allSettled(cleanups.reverse().map(async close => {
+				try { await close(); } catch { await close(); }
+			}));
+			const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : []);
+			if (failures.length) reportCleanupFailure?.(new AggregateError(failures, 'Could not release staged subproject media.'));
 		}
 	}
 

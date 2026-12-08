@@ -142,3 +142,48 @@ test('a parent still exports its installed audio after its editable child is del
 	const after = await exportSamples(page, editor, { includeTail: false });
 	expect(after).toEqual(before);
 });
+
+test('browser subproject choices disambiguate equal titles and identify a removed child', async ({ page }) => {
+	const editor = await bootEditor(page, '/embed/en/');
+	const children = [];
+	for (let take = 0; take < 2; take++) {
+		await renameProject(page, editor, 'Interview take');
+		await importFiles(editor, [toneA]);
+		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+		children.push(await editor.getAttribute('data-project-id'));
+		await chooseFileAction(page, editor, 'New');
+		await waitForProjectActivation(editor);
+	}
+	await renameProject(page, editor, 'Parent programme');
+	const parentId = await editor.getAttribute('data-project-id');
+	const linkDialog = await openSubprojects(page, editor);
+	const chooser = linkDialog.getByRole('combobox', { name: 'Project to insert or relink', exact: true });
+	const choices = chooser.getByRole('option', { name: /^Interview take — /u });
+	await expect(choices).toHaveCount(2);
+	expect(new Set(await choices.allTextContents()).size).toBe(2);
+	await chooser.selectOption(children[0]);
+	await linkDialog.getByRole('button', { name: 'Insert subproject', exact: true }).click();
+	await expect(linkDialog.getByRole('option', { name: 'Interview take — Automatic updates', exact: true })).toHaveCount(1);
+	await linkDialog.getByRole('button', { name: 'Close', exact: true }).last().click();
+
+	const childTab = editor.getByRole('tab', { name: 'Interview take', exact: true }).first();
+	await childTab.click();
+	await waitForProjectActivation(editor);
+	await expect(editor).toHaveAttribute('data-project-id', children[0]);
+	await chooseNestedCommandAction(page, editor, 'File', ['Project management', 'Delete project']);
+	const confirmation = page.getByRole('dialog', { name: 'Delete this project?', exact: true });
+	await confirmation.getByRole('button', { name: 'Delete permanently', exact: true }).click();
+	await expect(confirmation).toBeHidden();
+	await waitForProjectActivation(editor);
+	if (await editor.getAttribute('data-project-id') !== parentId) {
+		await editor.getByRole('tab', { name: 'Parent programme', exact: true }).click();
+		await waitForProjectActivation(editor);
+	}
+	await expect(editor).toHaveAttribute('data-project-id', parentId);
+	const refreshed = await openSubprojects(page, editor);
+	await refreshed.getByRole('listbox', { name: 'Linked subprojects', exact: true })
+		.selectOption({ label: 'Interview take — Relink required' });
+	await expect(refreshed.getByRole('button', { name: 'Open subproject', exact: true })).toBeDisabled();
+	await expect(refreshed.getByRole('button', { name: 'Refresh audio', exact: true })).toBeDisabled();
+	await expect(refreshed.getByRole('button', { name: 'Pin current audio', exact: true })).toBeEnabled();
+});

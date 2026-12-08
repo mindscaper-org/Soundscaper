@@ -67,7 +67,7 @@ test('desktop follows the saved child file across temporary library replacement'
 	assert.equal(first?.title, 'Saved scene');
 	state.documents.clear();
 	state.setLibrary('new-temporary-library');
-	child = { ...original, title: 'Saved revision', revision: 2 };
+	child = { ...original, title: 'Saved revision', revision: 2, master: { gain: .5 } };
 	version = 'second';
 	await state.actions.refresh();
 	const [next] = readSubprojectLinks(state.project);
@@ -176,7 +176,7 @@ test('idle refresh reads each committed child only once and starts fresh on the 
 	assert.equal(state.renders, 8);
 	state.documents.set('child', { ...state.documents.get('child')!, master: { gain: 0.5 }, revision: 2 });
 	await state.actions.refresh();
-	assert.equal(state.renders, 16);
+	assert.equal(state.renders, 9);
 	assert.ok(readSubprojectLinks(state.project).every(link => link.revision === 2));
 });
 
@@ -333,4 +333,64 @@ for (const returnToOrigin of [false, true]) test(`queued inserts keep their orig
 	assert.equal(state.renders, 1);
 	assert.equal(state.discarded, 1);
 	assert.deepEqual(readSubprojectLinks(state.project), []);
+});
+
+test('renaming a followed child updates its provenance without a new proxy', async () => {
+	const state = fixture();
+	await state.actions.add('child');
+	const [installed] = readSubprojectLinks(state.project);
+	state.documents.set('child', { ...state.documents.get('child')!, title: 'The renamed scene', revision: 1 });
+	await state.actions.refresh();
+	const [current] = readSubprojectLinks(state.project);
+	assert.equal(state.renders, 1);
+	assert.equal(current?.sourceId, installed?.sourceId);
+	assert.equal(current?.title, 'The renamed scene');
+	assert.equal(current?.revision, 1);
+	assert.notEqual(current?.contentDigest, installed?.contentDigest);
+});
+
+test('one child revision and geometry share one refresh body with distinct source identities', async () => {
+	const state = fixture();
+	await state.actions.add('child');
+	await state.actions.add('child');
+	const originals = readSubprojectLinks(state.project);
+	state.documents.set('child', applySoundscaperProjectCommand(state.documents.get('child')!,
+		{ type: 'master/update', changes: { gain: .5 } }) as SubprojectDocument);
+	await state.actions.refresh();
+	const current = readSubprojectLinks(state.project);
+	assert.equal(state.renders, 3);
+	assert.equal(new Set(current.map(link => link.sourceId)).size, 2);
+	assert.ok(current.every(link => !originals.some(original => original.sourceId === link.sourceId)));
+	assert.equal(new Set(current.map(link => state.project.sources.find(source => source.id === link.sourceId)?.storageKey)).size, 1);
+});
+
+test('a following link without a current placement waits for explicit refresh', async () => {
+	const state = fixture();
+	await state.actions.add('child');
+	const [installed] = readSubprojectLinks(state.project);
+	const [clip] = state.project.clips;
+	state.edit({ type: 'clip/remove', clipId: String(clip?.id) });
+	state.documents.set('child', applySoundscaperProjectCommand(state.documents.get('child')!,
+		{ type: 'master/update', changes: { gain: .5 } }) as SubprojectDocument);
+	await state.actions.refresh();
+	assert.equal(state.renders, 1);
+	assert.equal(readSubprojectLinks(state.project)[0]?.sourceId, installed?.sourceId);
+	await state.actions.refresh({ id: installed!.id, force: true });
+	assert.equal(state.renders, 2);
+});
+
+test('desktop inspections reuse unchanged manifests across 36 links', async () => {
+	const references = Array.from({ length: 36 }, (_, index) => ({
+		file: index.toString(16).padStart(48, '0'), project: createSoundscaperProject({ id: `child-${index}` }),
+	}));
+	let reads = 0;
+	const files = createFileSubprojectReader({
+		choose: async () => null, version: async () => 'unchanged',
+		read: async fileId => {
+			reads++;
+			return { version: 'unchanged', project: references.find(reference => reference.file === fileId)!.project as SubprojectDocument };
+		},
+	});
+	for (let poll = 0; poll < 2; poll++) for (const { file, project } of references) assert.equal((await files.load(file, project.id))?.id, project.id);
+	assert.equal(reads, 36);
 });
