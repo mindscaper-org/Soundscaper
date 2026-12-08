@@ -55,11 +55,15 @@ export function normalizeSpreadsheetRange(anchor: SpreadsheetCell, focus: Spread
 	};
 }
 
-/** Plain clipboard text can contain literal quotes inside a single cell. */
+/** A single-line clipboard value may be plain text or one quoted TSV cell. */
 export function parseSpreadsheetClipboard(text: string): string[][] {
 	assertTextLength(text.length);
-	if (!text.startsWith('"') && !/[\t\r\n]/u.test(text)) return [[text]];
-	return parseSpreadsheetTsv(text);
+	if (/[\t\r\n]/u.test(text)) return parseSpreadsheetTsv(text);
+	if (text.startsWith('"')) {
+		try { return parseSpreadsheetTsv(text); }
+		catch { /* An incomplete quoted field can be a literal clip name. */ }
+	}
+	return [[text]];
 }
 
 /** Parse the quoted tab-separated format used by spreadsheet clipboard exports. */

@@ -306,7 +306,7 @@ test.describe('clip spreadsheet', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('pastes a plain-text clip name with embedded quotation marks', async ({ page }) => {
+	test('pastes plain-text clip names with literal quotation marks and round-trips copied cells', async ({ page }) => {
 		const editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [toneA]);
 		const grid = (await openSpreadsheet(page, editor)).getByRole('grid');
@@ -323,6 +323,9 @@ test.describe('clip spreadsheet', () => {
 		await waitForPasteCompletion(grid, name);
 		await pasteText(page, copied);
 		await expect(name).toHaveText(title);
+		await waitForPasteCompletion(grid, name);
+		await pasteText(page, '"Opening voiceover');
+		await expect(name).toHaveText('"Opening voiceover');
 	});
 
 	test('copies and pastes cells, rectangular ranges, columns and full rows as spreadsheet text', async ({ page }) => {

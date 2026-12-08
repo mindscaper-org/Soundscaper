@@ -7,6 +7,7 @@ import {
 	MAX_SPREADSHEET_CELLS,
 	MAX_SPREADSHEET_TEXT_LENGTH,
 	normalizeSpreadsheetRange,
+	parseSpreadsheetClipboard,
 	parseSpreadsheetTsv,
 	planSpreadsheetPaste,
 	serializeSpreadsheetTsv,
@@ -40,6 +41,16 @@ test('TSV rejects broken quoting and nonrectangular data without repairing it', 
 	for (const text of ['"unterminated', '"a"tail', 'a"b', '"a" "b"', 'a\tb\nc', 'a\nb\tc']) {
 		assert.throws(() => parseSpreadsheetTsv(text), Error, text);
 	}
+});
+
+test('clipboard accepts literal leading quotes in plain single-line text and still decodes quoted TSV', () => {
+	for (const name of ['"Opening voiceover', '"Opening" voiceover', '"', '"""']) {
+		assert.deepEqual(parseSpreadsheetClipboard(name), [[name]]);
+		assert.deepEqual(parseSpreadsheetClipboard(serializeSpreadsheetTsv([[name]])), [[name]]);
+	}
+	assert.deepEqual(parseSpreadsheetClipboard('"Quoted name"'), [['Quoted name']]);
+	assert.deepEqual(parseSpreadsheetClipboard('"With\ta tab"'), [['With\ta tab']]);
+	assert.throws(() => parseSpreadsheetClipboard('"Opening\tvoiceover'), /Unclosed quote/u);
 });
 
 test('TSV parsing and serialization bound clipboard size and cell counts', () => {
