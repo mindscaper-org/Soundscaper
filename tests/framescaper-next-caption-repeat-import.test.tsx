@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act } from 'react';
 import FramescaperFinishingDialog from '../src/common/editor/ui/dialogs/FramescaperFinishingDialog.tsx';
+import { normalizeVideoCaptionTrackV1 } from '../src/common/editor/video-caption-track-v27.ts';
 import { createFramescaperProject } from '../src/framescaper/editor-project.ts';
 import { applyFramescaperProjectCommand } from '../src/framescaper/editor-project-commands.ts';
 import { FRAMESCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/framescaper/editor-project-runtime-profile.ts';
@@ -50,8 +51,10 @@ test('reimporting the same sidecar succeeds without issuing a native no-op histo
 		await act(async () => { void reactProps(replacement).onChange({ currentTarget: { checked: true } }); });
 		await choose();
 		assert.equal(commits, 2); assert.notEqual(project, first);
-		assert.equal(project.videoCaptionTracks.length, 1);
-		assert.equal(project.videoCaptionTracks[0]?.cues[0]?.text, 'Updated speech');
+		const tracks = project.videoCaptionTracks;
+		assert.ok(Array.isArray(tracks));
+		assert.equal(tracks.length, 1);
+		assert.equal(normalizeVideoCaptionTrackV1(tracks[0]).cues[0]?.text, 'Updated speech');
 		assert.match(dom.container.textContent, /captions\.ttml:/u);
 	} finally {
 		await act(async () => root.unmount()); dom.restore(); globals.IS_REACT_ACT_ENVIRONMENT = previous;

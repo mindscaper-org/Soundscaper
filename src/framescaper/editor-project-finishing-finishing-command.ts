@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { normalizeAutomationLaneV21, type AutomationLaneV21 } from '../common/editor/automation-lane-v21.ts';
+import { canonicalJsonSha256 } from '../common/canonical-json-sha256.ts';
 import { readClosedDomainField, readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
 import { normalizeMixerGraphV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import { normalizeVideoCaptionTrackV1, type VideoCaptionTrackV1 } from '../common/editor/video-caption-track-v27.ts';
@@ -72,12 +73,11 @@ export interface FramescaperVideoFinishingPresetSetCommandFinishing {
 	readonly finishingPreset: VideoFinishingPresetV1 | null;
 }
 
-export interface FramescaperVideoCaptionTrackSetCommandFinishing {
-	readonly type: 'video-caption-track/set';
-	readonly captionTrackId: string;
-	readonly expectedCaptionTrack: VideoCaptionTrackV1 | null;
-	readonly captionTrack: VideoCaptionTrackV1 | null;
-}
+export type FramescaperVideoCaptionTrackSetCommandFinishing = Readonly<{
+	type: 'video-caption-track/set';
+	captionTrackId: string;
+	captionTrack: VideoCaptionTrackV1 | null;
+}> & (Readonly<{ expectedCaptionTrack: VideoCaptionTrackV1 | null }> | Readonly<{ expectedCaptionTrackSha256: string }>);
 
 export interface FramescaperAutomationLaneSetCommandFinishing {
 	readonly type: 'automation-lane/set';
@@ -162,12 +162,25 @@ export function equalFramescaperOwnedFinishingCollectionValues(
 	return same(optionalNormalized(left, commandSpec), optionalNormalized(right, commandSpec));
 }
 
+/** Use a compact expectation so changing a large track only submits one caption graph. */
+export function createFramescaperCaptionTrackSetCommand(
+	captionTrackId: string, expected: unknown, captionTrack: unknown,
+): FramescaperOwnedFinishingCommand {
+	return snapshotFramescaperOwnedFinishingCommandFinishing({
+		type: 'video-caption-track/set', captionTrackId, captionTrack,
+		...(expected === null ? { expectedCaptionTrack: null } : { expectedCaptionTrackSha256: canonicalJsonSha256(expected) }),
+	});
+}
+
 export function snapshotFramescaperOwnedFinishingCommandFinishing(
 	value: unknown,
 ): FramescaperOwnedFinishingCommandFinishing {
 	const type = commandType(value);
 	if (type === DIALOGUE_CHAIN_ADD) return normalizeFramescaperDialogueChainAddCommandFinishing(value);
 	if (type === 'mixer-graph/set') return snapshotMixer(value);
+	if (type === 'video-caption-track/set' && Object.hasOwn(value as object, 'expectedCaptionTrackSha256')) {
+		return snapshotCaptionTrackWithDigest(value);
+	}
 	const commandSpec = COLLECTION_SPECS[type as CollectionCommandType];
 	if (!commandSpec) throw new RangeError('Framescaper finishing finishing command type is unsupported.');
 	const command = readClosedDomainRecord(value, `Framescaper finishing ${commandSpec.label} command`, [
@@ -207,7 +220,10 @@ export function applyFramescaperOwnedFinishingCommandFinishing(
 	const current = index < 0 ? null : values[index]!;
 	const expected = item[commandSpec.expectedField] ?? null;
 	const replacement = item[commandSpec.valueField] ?? null;
-	if (!same(current, expected)) throw new Error(`The expected finishing ${commandSpec.label} is stale.`);
+	const matches = command.type === 'video-caption-track/set' && 'expectedCaptionTrackSha256' in command
+		? current !== null && canonicalJsonSha256(current) === command.expectedCaptionTrackSha256
+		: same(current, expected);
+	if (!matches) throw new Error(`The expected finishing ${commandSpec.label} is stale.`);
 	if (replacement === null) {
 		if (index < 0) throw new ReferenceError(`The finishing ${commandSpec.label} ${identity} is missing.`);
 		values.splice(index, 1);
@@ -215,6 +231,24 @@ export function applyFramescaperOwnedFinishingCommandFinishing(
 	else if (index < 0) values.push(replacement as Record<string, unknown>);
 	else values[index] = replacement as Record<string, unknown>;
 	project[commandSpec.projectField] = values;
+}
+
+function snapshotCaptionTrackWithDigest(value: unknown): FramescaperVideoCaptionTrackSetCommandFinishing {
+	const command = readClosedDomainRecord(value, 'Framescaper finishing caption track command', [
+		'type', 'captionTrackId', 'expectedCaptionTrackSha256', 'captionTrack',
+	]);
+	const captionTrackId = stableId(field(command, 'captionTrackId'), 'captionTrackId');
+	const expectedCaptionTrackSha256 = field(command, 'expectedCaptionTrackSha256');
+	if (typeof expectedCaptionTrackSha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(expectedCaptionTrackSha256)) {
+		throw new TypeError('The expected caption track digest must be a lowercase SHA-256 digest.');
+	}
+	const replacement = field(command, 'captionTrack');
+	const captionTrack = replacement === null ? null : normalizeVideoCaptionTrackV1(replacement);
+	if (captionTrack !== null) {
+		if (captionTrack.id !== captionTrackId) throw new RangeError('A finishing caption track command cannot change identity.');
+		assertMutation(expectedCaptionTrackSha256, canonicalJsonSha256(captionTrack), 'caption track');
+	}
+	return Object.freeze({ type: 'video-caption-track/set', captionTrackId, expectedCaptionTrackSha256, captionTrack });
 }
 
 function applyDialogueChain(

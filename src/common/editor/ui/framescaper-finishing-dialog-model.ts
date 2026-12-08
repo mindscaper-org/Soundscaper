@@ -17,6 +17,7 @@ import {
 	readProjectSchemaIdentity,
 } from '../project-schema-identity.ts';
 import {
+	createFramescaperCaptionTrackSetCommand,
 	equalFramescaperOwnedFinishingCollectionValues,
 	snapshotFramescaperOwnedFinishingCommand,
 	type FramescaperOwnedFinishingCommand,
@@ -139,10 +140,7 @@ export function importFramescaperCaptionSidecar(input: Readonly<{
 	if (equalFramescaperOwnedFinishingCollectionValues('video-caption-track/set', expected, result.track)) {
 		return Object.freeze({ result, command: null });
 	}
-	const command = snapshotFramescaperOwnedFinishingCommand({
-		type: 'video-caption-track/set', captionTrackId: result.track.id,
-		expectedCaptionTrack: expected, captionTrack: result.track,
-	});
+	const command = createFramescaperCaptionTrackSetCommand(result.track.id, expected, result.track);
 	return Object.freeze({ result, command });
 }
 
@@ -227,6 +225,7 @@ function collectionCommands(
 		const expected = current.get(id) ?? null;
 		const replacement = draft.get(id) ?? null;
 		if (equalFramescaperOwnedFinishingCollectionValues(entry.type, expected, replacement)) return [];
+		if (entry.type === 'video-caption-track/set') return [createFramescaperCaptionTrackSetCommand(id, expected, replacement)];
 		return [snapshotFramescaperOwnedFinishingCommand({
 			type: entry.type,
 			[entry.idField]: id,
