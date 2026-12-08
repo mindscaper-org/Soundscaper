@@ -31,18 +31,19 @@ export function findAudioClippingRegions(channels: readonly Float32Array[], opti
 	const frameCount = channels[0]!.length;
 	// One byte per rendered frame bounds the union independently of how many
 	// overlapping channel runs qualify, without allocating an object per run.
-	const covered = new Uint8Array(frameCount);
+	let covered: Uint8Array | undefined;
 	for (const channel of channels) {
 		let start = -1;
 		for (let frame = 0; frame <= frameCount; frame++) {
 			if (frame < frameCount && Math.abs(channel[frame]!) >= threshold) {
 				if (start < 0) start = frame;
 			} else if (start >= 0) {
-				if (frame - start >= minimumConsecutiveSamples) covered.fill(1, start, frame);
+				if (frame - start >= minimumConsecutiveSamples) (covered ??= new Uint8Array(frameCount)).fill(1, start, frame);
 				start = -1;
 			}
 		}
 	}
+	if (!covered) return Object.freeze([]);
 	const regions: AudioClippingRegion[] = [];
 	let start = -1;
 	let peakAmplitude = 0;

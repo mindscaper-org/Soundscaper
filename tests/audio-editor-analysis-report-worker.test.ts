@@ -51,3 +51,12 @@ test('report workers cancel without retaining borrowed PCM or publishing stale r
 	assert.equal(worker.terminated, true);
 	assert.equal(channels[0]?.byteLength, 64);
 });
+
+test('spectrum worker reports no peak for digital silence', () => {
+	const report = calculateAudioAnalysisReport({
+		kind: 'spectrum', channels: [new Float32Array(4096)], sampleRate: 48_000,
+		scope: 'master', range: { startFrame: 0, endFrame: 4096 }, options: { size: 2048 },
+	});
+	assert.ok('peak' in report);
+	assert.equal(report.peak, null);
+});

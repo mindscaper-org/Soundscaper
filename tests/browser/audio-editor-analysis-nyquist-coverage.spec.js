@@ -40,6 +40,7 @@ test.describe('analysis and Nyquist dialog coverage', () => {
 		await expect(report).toBeVisible({ timeout: 20_000 });
 		await expect(report.locator('[data-delivery-report]')).toContainText('loudness-measurement');
 		await expect(report.locator('[data-delivery-report]')).toContainText(/The selection was measured;/u);
+		await expect(report.locator('[data-delivery-report]')).toContainText('Integrated loudness requires at least 400 ms of audio.');
 		expect(errors).toEqual([]);
 	});
 

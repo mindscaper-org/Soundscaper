@@ -117,6 +117,7 @@ export const REPORT_ITEM_COPY: Readonly<Record<string, string>> = Object.freeze(
 	"reportItem.delivery.target": "Delivery target selected",
 	"reportItem.delivery.unverified-encode": "Unverified encode",
 	"reportItem.delivery.video-transcode": "Video transcode",
+	"reportItem.loudness.selection-too-short": "Integrated loudness requires at least 400 ms of audio. Select a longer range to measure it.",
 	reportItemUnknown: "Additional interchange diagnostic details are available.",
 	reportItemMissingAudio: "Local audio is unavailable: {name}",
 	reportItemDiagnostic: "Original diagnostic",

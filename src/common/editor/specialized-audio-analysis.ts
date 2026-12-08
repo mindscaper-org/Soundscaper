@@ -15,7 +15,7 @@ export function spectrumReport(
 	const spectrum = calculateAudioSpectrum(channels, sampleRate, { size, average: true });
 	type SpectrumBin = (typeof spectrum.bins)[number];
 	const peak = spectrum.bins.reduce<SpectrumBin | null>(
-		(best, bin) => !best || bin.amplitude > best.amplitude ? bin : best,
+		(best, bin) => bin.amplitude > (best?.amplitude ?? 0) ? bin : best,
 		null,
 	);
 	return Object.freeze({ type: 'spectrum', scope, ...range, sampleRate: spectrum.sampleRate, size: spectrum.size, bins: spectrum.bins, peak });

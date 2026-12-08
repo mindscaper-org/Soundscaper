@@ -87,10 +87,15 @@ function ReportAnalysisDialog({ mode, requestId = 0, controller, snapshot, copy,
 		const submission = Symbol('analysis-report-save');
 		reportSaveRef.current = submission;
 		setSavingReport(true);
+		const { report, ...values } = payload;
+		const differenceDb = report?.type === 'contrast' ? report.differenceDb : null;
+		const exportedReport = differenceDb === Infinity || differenceDb === -Infinity
+			? { ...report, differenceDb: null, differenceDbState: differenceDb > 0 ? 'positive-infinity' : 'negative-infinity' }
+			: report;
 		const text = JSON.stringify({
 			schemaVersion: 1,
 			project: { id: project?.id, title: project?.title, sampleRate: project?.sampleRate },
-			mode: analysisMode, ...payload,
+			mode: analysisMode, ...values, report: exportedReport,
 		}, null, 2);
 		void Promise.resolve().then(() => fileService.saveFile({
 			purpose: 'report', suggestedName: `${macroFileName(project?.title || 'soundscaper')}-analysis.json`,
@@ -177,9 +182,10 @@ function SpectrumCurve({ report }) {
 }
 
 function SpectrumPeak({ report, copy }) {
+	if (!report.peak) return copy.spectrumNoPeak;
 	return formatLocalizedTemplate(copy.spectrumPeakDetail, {
-		label: copy.spectrumPeak, frequency: Number(report.peak?.frequency || 0).toFixed(1),
-		level: formatDb(report.peak?.db, 'dB'),
+		label: copy.spectrumPeak, frequency: Number(report.peak.frequency).toFixed(1),
+		level: formatDb(report.peak.db, 'dB'),
 	});
 }
 
@@ -200,9 +206,14 @@ function ContrastResult({ report, copy }) {
 		: Number.isFinite(report.differenceDb) ? `${report.differenceDb.toFixed(2)} dB` : '—';
 	return <section className="audio-editor-analysis-report" data-analysis-report="contrast">
 		<h4>{copy.contrast}</h4>
-		<p>{copy.contrastForeground}: <strong>{formatDb(report.foreground?.rmsDb, 'dBFS')}</strong></p>
-		<p>{copy.contrastBackground}: <strong>{formatDb(report.background?.rmsDb, 'dBFS')}</strong></p>
+		<p>{copy.contrastForeground}: <strong>{formatContrastRms(report.foreground)}</strong></p>
+		<p>{copy.contrastBackground}: <strong>{formatContrastRms(report.background)}</strong></p>
 		<p>{copy.contrastDifference}: <strong>{difference}</strong></p>
 		{report.passes != null && <p role="status">{report.passes ? copy.contrastPass : copy.contrastFail}</p>}
 	</section>;
+}
+
+function formatContrastRms(selection) {
+	if (!selection) return '—';
+	return formatDb(selection.rmsAmplitude === 0 ? -Infinity : selection.rmsDb, 'dBFS');
 }

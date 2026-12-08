@@ -45,6 +45,7 @@ export const ANALYSIS_COPY_BY_LOCALE = Object.freeze({
 			contrast: 'Contrast',
 			contrastSelectionInstructions: 'Select and measure the foreground, then select and measure the background.',
 			spectrumPeak: 'Peak frequency',
+			spectrumNoPeak: 'No peak frequency measured.',
 			spectrumPeakDetail: '{label}: {frequency} Hz · {level}',
 			spectrumConfiguration: '{size} FFT · {sampleRate} Hz',
 			clippingRegions: '{count} clipping regions',

@@ -104,3 +104,49 @@ for (const [previousFailed, description] of [
 		}
 	});
 }
+
+test('Contrast separates an uncaptured role from silence and preserves an infinite result in JSON', async () => {
+	const dom = installReactTestDom();
+	const previousReact = Object.getOwnPropertyDescriptor(globalThis, 'React');
+	Object.defineProperty(globalThis, 'React', { configurable: true, value: React });
+	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+	const previousAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
+	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const project = {
+		id: 'foreground', title: 'Foreground', sampleRate: 48_000,
+		clips: [{ id: 'clip', timelineStartFrame: 0, durationFrames: 48_000 }],
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+		selection: { startFrame: 0, endFrame: 48_000, trackIds: ['track'], clipIds: [] },
+	};
+	const foreground = { rmsDb: -12, rmsAmplitude: 0.25 };
+	const controller = { actions: { analysis: { contrast: () => ({
+		type: 'contrast', foreground, background: { rmsDb: -120, rmsAmplitude: 0 },
+		differenceDb: Infinity, passes: true,
+	}) } } };
+	let saved = '';
+	const { createRoot } = await import('react-dom/client');
+	const root = createRoot(dom.container as unknown as Element);
+	const button = (label: string) => {
+		const match = dom.container.querySelectorAll('button').find(button => button.textContent === label);
+		assert.ok(match);
+		return match;
+	};
+	try {
+		await act(async () => root.render(<AnalysisDialog mode="contrast" controller={controller}
+			snapshot={{ project, ready: true, analysisReport: { type: 'contrast', foreground, background: null } }}
+			copy={ENGLISH_COPY} fileService={{ saveFile: ({ text }: { text: string }) => { saved = text; } }} onClose={() => undefined} />));
+		assert.match(dom.one('[data-analysis-report="contrast"]').textContent, /Background RMS: —/u);
+		await act(async () => reactProps(button(ENGLISH_COPY.captureContrastBackground)).onClick());
+		assert.match(dom.one('[data-analysis-report="contrast"]').textContent, /Background RMS: −∞ dBFS/u);
+		await act(async () => reactProps(button(ENGLISH_COPY.export)).onClick());
+		const { report } = JSON.parse(saved);
+		assert.equal(report.differenceDb, null);
+		assert.equal(report.differenceDbState, 'positive-infinity');
+	} finally {
+		await act(async () => root.unmount());
+		actGlobal.IS_REACT_ACT_ENVIRONMENT = previousAct;
+		if (previousReact) Object.defineProperty(globalThis, 'React', previousReact);
+		else Reflect.deleteProperty(globalThis, 'React');
+		dom.restore();
+	}
+});

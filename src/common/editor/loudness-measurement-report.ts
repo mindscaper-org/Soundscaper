@@ -8,6 +8,7 @@ import {
 	sealDeliveryReport,
 } from './delivery-report.ts';
 import { computeLoudnessNormalization } from './loudness-normalization.ts';
+import { EBU_R128_MOMENTARY_SECONDS } from './ebu-r128.js';
 
 /**
  * Measuring the loudness of a mix or a selection, on demand.
@@ -83,6 +84,16 @@ export function createLoudnessMeasurementReport(request: Readonly<{
 	// No target, so the decision reports the measurement unchanged. Measuring
 	// must never propose a gain: what a delivery would do about the number is
 	// the delivery's decision to make and to report.
-	addDeliveryLoudnessItem(draft, computeLoudnessNormalization(request.measurement, null));
+	const decision = computeLoudnessNormalization(request.measurement, null);
+	if (decision.measuredLoudnessLufs === null
+		&& request.range.endFrame - request.range.startFrame < Math.round(EBU_R128_MOMENTARY_SECONDS * request.sampleRate)) {
+		addDeliveryReportItem(draft, {
+			code: 'loudness.selection-too-short',
+			disposition: 'missing',
+			severity: 'warning',
+			data: { measuredTruePeakDb: decision.measuredTruePeakDb },
+			message: 'Integrated loudness requires at least 400 ms of audio. Select a longer range to measure it.',
+		});
+	} else addDeliveryLoudnessItem(draft, decision);
 	return sealDeliveryReport(draft);
 }

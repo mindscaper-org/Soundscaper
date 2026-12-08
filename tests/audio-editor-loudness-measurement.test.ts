@@ -250,3 +250,14 @@ function authoredSevenPointOneAdm() {
 		bed: { name: 'Bed', layout: '7.1' as const, assignments: [] },
 	};
 }
+
+test('short loudness measurements explain the block duration and retain a true peak', () => {
+	const report = createLoudnessMeasurementReport({
+		measurement: { loudnessValue: null, maxTruePeakLevel: -12 }, sampleRate: SAMPLE_RATE, channelCount: 2,
+		range: { startFrame: 0, endFrame: 4800 }, scope: 'selection',
+	});
+	const item = report.items.find(({ code }) => code === 'loudness.selection-too-short');
+	assert.ok(item);
+	assert.equal(item.data?.measuredTruePeakDb, -12);
+	assert.match(item.message ?? '', /400 ms/u);
+});
