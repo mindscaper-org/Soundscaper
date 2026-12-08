@@ -30,6 +30,8 @@ export function aepCanonicalLabel(value: string, fallback: string): string {
 export function convertNativeAep(document: NativeAepDocument, options: NativeAepConversionOptions): MotionscaperProject {
 	const report: MotionNativeImportEntry[] = [], used = new Set([motionId(options.projectId), options.source.id]);
 	const ids = new Map<number, string>(), media = new Map(options.media.map(binding => [binding.sourceId, binding.asset]));
+	const footage = new Map(document.footage.map(source => [source.id, source]));
+	const compositionsById = new Map(document.compositions.map(comp => [comp.id, comp]));
 	const context: AepConversionContext = { report, budget: { keys: 0 }, numeric: new WeakMap(), allocateId: () => {
 		const id = motionId(options.allocateId()); if (used.has(id)) throw new TypeError('Native AEP destination identity is duplicated.'); used.add(id); return id;
 	}, note(scopeId, propertyPath, code, message, status = 'unsupported') {
@@ -43,12 +45,24 @@ export function convertNativeAep(document: NativeAepDocument, options: NativeAep
 	context.note('native-source', '', 'native-aep', `Native ${document.format.toUpperCase()} import decoded ${String(document.compositions.length)} compositions. Original project bytes remain in this document.`, 'editable');
 	context.note('native-source', '', 'rendering', 'Motion renders in linear Rec.709/sRGB. After Effects color management, motion blur, plug-ins and some compositing features can differ. Review every unsupported entry.');
 	context.note('native-source', '', 'clock-precision', 'Fractional frame and second values are bounded to six decimal places; integer frame counts and recovered NTSC composition rates remain exact.', 'sampled');
+	for (const { sourceId, asset } of options.media) {
+		const source = footage.get(sourceId);
+		if (!source?.byteLength || source.byteLength === asset.byteLength) continue;
+		context.note(`item-${String(sourceId)}`, 'media', 'media-byte-count', `${aepCanonicalLabel(source.name, 'Original media')} is recorded as ${String(source.byteLength)} bytes. Selected file ${asset.name} contains ${String(asset.byteLength)} bytes; review this substitution.`);
+	}
 	const compositions = document.compositions.map(comp => {
-		const scope = `item-${String(comp.id)}`, layerIds = new Map<number, string>(), footage = new Map(document.footage.map(source => [source.id, source]));
+		const scope = `item-${String(comp.id)}`, layerIds = new Map<number, string>();
+		const name = aepCanonicalLabel(comp.name, 'Composition');
 		for (const layer of comp.layers) { if (layerIds.has(layer.id)) throw new TypeError('AEP layer identity is duplicated.'); layerIds.set(layer.id, context.allocateId()); }
 		if (comp.pixelAspect !== 1) context.note(scope, 'pixelAspect', 'pixel-aspect', 'Non-square-pixel source geometry is retained in the AEP; this composition uses square pixels.');
 		if (comp.motionBlur) context.note(scope, 'motionBlur', 'motion-blur', 'AE shutter sampling is retained in the original AEP and needs separate render review.');
 		const hasSolo = comp.layers.some(layer => layer.solo);
+		if (hasSolo) {
+			const hidden = comp.layers.filter(layer => layer.enabled && !layer.solo);
+			const example = hidden.slice(0, 3).map(layer => aepCanonicalLabel(layer.name || footage.get(layer.sourceId)?.name || compositionsById.get(layer.sourceId)?.name || '', `Layer ${String(layer.id)}`)).join(', ');
+			const detail = example ? ` This hid ${String(hidden.length)} previously enabled ${hidden.length === 1 ? 'layer' : 'layers'}: ${example}${hidden.length > 3 ? ', …' : ''}.` : '';
+			context.note(scope, 'solo', 'solo-flattened', `${name}: Solo has been applied to the imported layer visibility.${detail} Adjust layer visibility individually in Timeline.`);
+		}
 		function content(layer: AepLayer): MotionLayerContent {
 			const owner = `${scope}-layer-${String(layer.id)}`, source = footage.get(layer.sourceId), asset = media.get(layer.sourceId);
 			if (layer.nullLayer) return { kind: 'null' };
@@ -63,12 +77,16 @@ export function convertNativeAep(document: NativeAepDocument, options: NativeAep
 			if (layer.kind === 0 && source) {
 				if (asset?.kind === 'image') return { kind: 'image', assetId: asset.id };
 				if (asset?.kind === 'footage') return { kind: 'footage', assetId: asset.id, audioEnabled: false, audioGain: motionScalar(1) };
+				if (asset?.kind === 'audio') {
+					context.note(owner, 'audio', 'audio-unmapped', `${asset.name} is retained as source audio. The imported layer is a named null because AE audio placement and interpretation require a separate mapping.`);
+					return { kind: 'null' };
+				}
 				context.note(owner, '', 'missing-media', source.sequence ? 'Image-sequence collection is not yet mapped. Every original source reference remains in the retained AEP.' : `Select the original media for ${aepCanonicalLabel(source.name, 'this source')} to replace this named null.`); return { kind: 'null' };
 			}
 			context.note(owner, '', 'layer-content', `AE layer type ${String(layer.kind)} has no editable content mapping in this import. Its original data is retained.`); return { kind: 'null' };
 		}
 		const layers = comp.layers.map(layer => {
-			const owner = `${scope}-layer-${String(layer.id)}`, source = footage.get(layer.sourceId), nested = document.compositions.find(item => item.id === layer.sourceId);
+			const owner = `${scope}-layer-${String(layer.id)}`, source = footage.get(layer.sourceId), nested = compositionsById.get(layer.sourceId);
 			const size: readonly [number, number] = [source?.width ?? nested?.width ?? comp.width, source?.height ?? nested?.height ?? comp.height];
 			const text = layer.kind === 3 ? convertAepText(layer, comp, options.fonts ?? [], context) : null;
 			const base = createMotionLayer({ id: layerIds.get(layer.id)!, name: aepCanonicalLabel(layer.name || source?.name || nested?.name || '', 'Layer'), durationFrames: comp.durationFrames, content: text?.content ?? content(layer) });
@@ -76,7 +94,7 @@ export function convertNativeAep(document: NativeAepDocument, options: NativeAep
 			for (const entry of layer.properties) if (!known.has(entry.name) && (entry.chunk.children?.length || entry.chunk.data.length)) context.note(owner, entry.name, 'property-group', 'This AE property group remains in the original source and is not applied to the imported draft.');
 			const blend: Readonly<Record<number, MotionLayer['blendMode']>> = { 2: 'normal', 4: 'add', 5: 'multiply', 6: 'screen', 7: 'overlay', 10: 'darken', 11: 'lighten', 25: 'exclusion', 26: 'difference' };
 			if (!blend[layer.blend]) context.note(owner, 'blend', 'blend-mode', 'This blend mode is unsupported. The imported draft uses normal blending.');
-			if (layer.audioEnabled && !source?.color && layer.kind === 0 && source && source.duration > 0) context.note(owner, 'audio', 'audio', 'Source audio is retained when supplied but muted in this draft; AE audio levels and interpretation require a separate mapping.');
+			if (layer.audioEnabled && !source?.color && layer.kind === 0 && source && source.duration > 0 && media.get(layer.sourceId)?.kind !== 'audio') context.note(owner, 'audio', 'audio', 'Source audio is retained when supplied but muted in this draft; AE audio levels and interpretation require a separate mapping.');
 			if (layer.collapse && layer.kind === 0) context.note(owner, 'collapse', 'collapse-transform', 'Collapse Transformations requires separate review; the imported precomposition uses Motion compositing.');
 			if (layer.parentId && !layerIds.has(layer.parentId)) throw new TypeError('AEP layer parent identity is unresolved.');
 			const matteMode = ({ 1: 'alpha', 2: 'alpha-inverted', 3: 'luma', 4: 'luma-inverted' } as const)[layer.matte?.mode as 1];
@@ -93,7 +111,7 @@ export function convertNativeAep(document: NativeAepDocument, options: NativeAep
 				transform: adjusted, blendMode: blend[layer.blend] ?? 'normal', timeRemap: remapped,
 				masks: convertAepMasks(layer, comp, size, context), matte: matteMode && matteId ? { layerId: matteId, mode: matteMode } : null };
 		});
-		return { id: ids.get(comp.id)!, name: aepCanonicalLabel(comp.name, 'Composition'), width: comp.width, height: comp.height, frameRate: comp.frameRate, durationFrames: comp.durationFrames,
+		return { id: ids.get(comp.id)!, name, width: comp.width, height: comp.height, frameRate: comp.frameRate, durationFrames: comp.durationFrames,
 			background: [0, 0, 0, 0], color: { workingSpace: 'linear-rec709-d65', outputSpace: 'srgb', alphaMode: 'premultiplied' }, layers: materializeAepMattes(layers, scope, context), audio: [],
 			...(comp.workArea ? { workArea: { startFrame: motionAeBoundedClock(comp.workArea[0]).value, endFrame: motionAeBoundedClock(comp.workArea[1]).value } } : {}) } satisfies MotionComposition;
 	});

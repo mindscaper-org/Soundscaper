@@ -72,3 +72,30 @@ test('authored constant Time Remapping freezes source time rather than reverting
 	const project = convert(aepFile([aepList('Fold', [aepComposition(1, 'Time', [aepLayer(10, 2, 'Frozen', [], 0, remap)]), aepComposition(2, 'Nested', [])])]));
 	assert.equal(project.compositions[0]!.layers[0]!.timeRemap?.value, 2); assert.equal(project.compositions[0]!.layers[0]!.timeRemap?.curve, null);
 });
+
+test('native AEP keeps planar rotation renderable and reports ignored X and Y axes', () => {
+	const rotations = [...aepNumeric('ADBE Rotate X', [30]), ...aepNumeric('ADBE Rotate Y', [45]), ...aepNumeric('ADBE Rotate Z', [60])];
+	const planar = aepLayer(10, 3, 'Planar', rotations);
+	const spatial = aepLayer(20, 3, 'Three dimensional', rotations);
+	new DataView(spatial.body.buffer).setUint8(12 + 38, 4);
+	const project = convert(aepFile([aepList('Fold', [aepComposition(1, 'Rotations', [planar, spatial]), aepSolid()])]));
+	const [flat, depth] = project.compositions[0]!.layers;
+	assert.deepEqual(flat?.transform.rotation.value, [0, 0, 60]);
+	assert.deepEqual(depth?.transform.rotation.value, [30, 45, 60]);
+	assert.deepEqual(project.nativeImport?.report.filter(row => row.code === 'planar-rotation').map(row => row.scopeId), ['item-1-layer-10']);
+});
+
+test('native AEP review discloses Solo being flattened into layer visibility', () => {
+	const solo = aepLayer(10, 3, 'Soloed');
+	const enabled = aepLayer(20, 3, 'Also enabled');
+	const disabled = aepLayer(30, 3, 'Disabled');
+	new DataView(solo.body.buffer).setUint8(12 + 38, 8);
+	new DataView(disabled.body.buffer).setUint8(12 + 39, 6);
+	const project = convert(aepFile([aepList('Fold', [aepComposition(1, 'Master picture', [solo, enabled, disabled]), aepSolid()])]));
+	assert.deepEqual(project.compositions[0]!.layers.map(layer => layer.enabled), [true, false, false]);
+	const receipt = project.nativeImport?.report.find(row => row.code === 'solo-flattened');
+	assert.equal(receipt?.scopeId, 'item-1');
+	assert.match(receipt?.message ?? '', /Master picture.*Solo.*visibility/u);
+	assert.match(receipt?.message ?? '', /previously enabled layer.*Also enabled/u);
+	assert.doesNotMatch(receipt?.message ?? '', /Disabled/u);
+});

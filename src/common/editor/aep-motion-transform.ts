@@ -45,8 +45,14 @@ export function convertAepTransform(layer: AepLayer, comp: AepComposition, sourc
 	// AE also writes inactive default-state axis records beside ordinary combined Position.
 	const separated = ['ADBE Position_0', 'ADBE Position_1', 'ADBE Position_2'].some(name => aepNumber(entries, name, context) !== null);
 	const position = vector([0, 1, 2].map(axis => axis === 2 && !layer.threeD ? motionScalar(0) : read(separated ? `ADBE Position_${String(axis)}` : 'ADBE Position', axis === 0 ? comp.width / 2 : axis === 1 ? comp.height / 2 : 0, 1, separated ? 0 : axis)) as [MotionScalarProperty, MotionScalarProperty, MotionScalarProperty]);
+	const scope = `item-${String(comp.id)}-layer-${String(layer.id)}`;
 	const known = new Set(['ADBE Anchor Point', 'ADBE Position', 'ADBE Position_0', 'ADBE Position_1', 'ADBE Position_2', 'ADBE Scale', 'ADBE Rotate X', 'ADBE Rotate Y', 'ADBE Rotate Z', 'ADBE Opacity']);
-	for (const entry of entries) if (!known.has(entry.name)) context.note(`item-${String(comp.id)}-layer-${String(layer.id)}`, entry.name, 'transform', 'This transform channel is retained in the original AEP and is not mapped.');
+	for (const entry of entries) if (!known.has(entry.name)) context.note(scope, entry.name, 'transform', 'This transform channel is retained in the original AEP and is not mapped.');
+	const rotationX = read('ADBE Rotate X', 0), rotationY = read('ADBE Rotate Y', 0);
+	if (!layer.threeD && (rotationX.value || rotationY.value || rotationX.curve || rotationY.curve)) {
+		context.note(scope, 'ADBE Rotate X / Y', 'planar-rotation', 'X and Y rotation remain in the original AEP. The imported 2D layer uses only Z rotation.');
+	}
+	const rotation = vector([layer.threeD ? rotationX : motionScalar(0), layer.threeD ? rotationY : motionScalar(0), read('ADBE Rotate Z', 0)]);
 	return { anchor, position, scale: vector([read('ADBE Scale', 1, 1, 0), read('ADBE Scale', 1, 1, 1), layer.threeD ? read('ADBE Scale', 1, 1, 2) : motionScalar(1)]),
-		rotation: vector([read('ADBE Rotate X', 0), read('ADBE Rotate Y', 0), read('ADBE Rotate Z', 0)]), opacity: read('ADBE Opacity', 1) };
+		rotation, opacity: read('ADBE Opacity', 1) };
 }

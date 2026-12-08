@@ -47,8 +47,13 @@ export function aepSolid(id = 3): AepFixtureChunk {
 	const source = aepBytes(222, view => { view.setUint32(30, 64); view.setUint32(34, 48); view.setUint32(42, 1); }); source.set(encoder.encode('Soli'), 22);
 	return aepList('Item', [aepChunk('idta', aepBytes(64, view => { view.setUint16(0, 7); view.setUint32(16, id); })), aepString(''), aepList('Pin ', [aepChunk('sspc', source), aepChunk('opti', options)])]);
 }
-export function aepImageFixture(): Uint8Array<ArrayBuffer> {
-	const source = aepBytes(222, view => { view.setUint32(30, 1); view.setUint32(34, 1); view.setUint32(42, 1); });
+export function aepImageFixture(options: Readonly<{ width?: number; height?: number; byteLength?: number }> = {}): Uint8Array<ArrayBuffer> {
+	const source = aepBytes(222, view => {
+		view.setUint32(30, options.width ?? 1);
+		view.setUint32(34, options.height ?? 1);
+		view.setUint32(42, 1);
+		view.setUint32(208, options.byteLength ?? 0);
+	});
 	source.set(encoder.encode('File'), 22);
 	const footage = aepList('Item', [aepChunk('idta', aepBytes(64, view => { view.setUint16(0, 7); view.setUint32(16, 3); })), aepString('Pixel.png'),
 		aepList('Pin ', [aepChunk('sspc', source), aepChunk('opti', new Uint8Array(58)), aepList('Als2', [aepChunk('alas', encoder.encode(JSON.stringify({ fullpath: '/never/automatically/open/Pixel.png' })))])])]);

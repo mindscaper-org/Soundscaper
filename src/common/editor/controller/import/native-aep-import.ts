@@ -60,6 +60,9 @@ export function createNativeAepImportService(ports: Readonly<{
 				const decode = ports.prepareMedia ?? (await import('../../motion-media-import.ts')).prepareMotionMedia;
 				const imported = await decode(selected.file, { id: allocateId(), name: selected.name, signal }); signal?.throwIfAborted();
 				if (!(imported.body instanceof Blob) || imported.body.size !== selected.file.size || imported.asset.byteLength !== selected.file.size) throw new TypeError('AEP media decoder returned inconsistent retained bytes.');
+				if (imported.asset.kind === 'audio' && item.width > 0 && item.height > 0) {
+					throw new TypeError(`${imported.asset.name} contains only audio. Select a picture source for ${aepCanonicalLabel(item.name, 'this item')} with matching picture dimensions.`);
+				}
 				if (imported.asset.kind === 'font' || imported.asset.kind === 'attachment' || (imported.asset.kind !== 'audio' && (imported.asset.width !== item.width || imported.asset.height !== item.height))) throw new TypeError('Selected AEP media dimensions or type differ from the source.');
 				bindings.push({ sourceId: item.id, asset: imported.asset }); bodies.push(imported);
 			}
