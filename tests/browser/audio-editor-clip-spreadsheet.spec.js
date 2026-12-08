@@ -2,6 +2,7 @@
 
 import { expect, test, toneA, toneB } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseNestedCommandAction, closeWorkspacePanel, collectClientErrors, dockWorkspacePanel, importFiles, waitForEditor } from './audio-editor-test-helpers.js';
+import { videoTimingProbeMedia } from './fixtures/video-timing-probe-media.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 
 const firstName = toneA.name.replace(/\.[^.]+$/u, '');
@@ -326,6 +327,29 @@ test.describe('clip spreadsheet', () => {
 		await waitForPasteCompletion(grid, name);
 		await pasteText(page, '"Opening voiceover');
 		await expect(name).toHaveText('"Opening voiceover');
+	});
+
+	test('pasting mixed audio and video pitches preserves the trailing blank and rejects the edit atomically', async ({ page }) => {
+		const editor = await bootEditor(page, '/embed/en/');
+		const video = videoTimingProbeMedia.find(({ id }) => id === 'vfr-irregular-webm-v1');
+		await importFiles(editor, [toneA, toneB]);
+		await importFiles(editor, [video.file]);
+		await closeWorkspacePanel(editor, 'video-preview');
+		const grid = (await openSpreadsheet(page, editor)).getByRole('grid');
+		const first = cell(grid, 0, 'pitch'), second = cell(grid, 1, 'pitch'), third = cell(grid, 2, 'pitch');
+		await editCell(grid, 1, 'pitch', 'Pitch (semitones)', '7');
+		await expect(second).toHaveText('7');
+		await expect(third).toHaveText('');
+		await second.click();
+		await third.click({ modifiers: ['Shift'] });
+		const text = await copiedText(page);
+		expect(text.replaceAll('\r\n', '\n')).toBe('7\n""');
+		await first.click();
+		await second.click({ modifiers: ['Shift'] });
+		await pasteText(page, text);
+		await expect(referencedFilesDialog(page).getByRole('alert')).toContainText('Pitch must be between');
+		await expect(first).toHaveText('0');
+		await expect(second).toHaveText('7');
 	});
 
 	test('copies and pastes cells, rectangular ranges, columns and full rows as spreadsheet text', async ({ page }) => {

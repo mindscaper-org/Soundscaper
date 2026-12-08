@@ -117,11 +117,13 @@ export function parseSpreadsheetTsv(text: string): string[][] {
 }
 
 export function serializeSpreadsheetTsv(matrix: SpreadsheetMatrix): string {
-	matrixWidth(matrix);
+	const width = matrixWidth(matrix);
 	let length = 0;
 	return matrix.map((row, rowIndex) => row.map((value, columnIndex) => {
 		assertTextLength(value.length);
-		const encoded = /[\t\r\n"]/u.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+		// A final empty one-cell row would otherwise look like a record terminator.
+		const trailingBlankRow = value === '' && width === 1 && rowIndex > 0 && rowIndex === matrix.length - 1;
+		const encoded = trailingBlankRow || /[\t\r\n"]/u.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 		length += encoded.length + (columnIndex > 0 ? 1 : rowIndex > 0 ? 2 : 0);
 		assertTextLength(length);
 		return encoded;

@@ -37,6 +37,14 @@ test('TSV accepts spreadsheet row separators and preserves trailing empty fields
 	assert.deepEqual(parseSpreadsheetTsv('"a"\t"b"'), [['a', 'b']]);
 });
 
+test('a trailing blank cell in a single-column copy keeps its row', () => {
+	for (const cells of [[['7'], ['']], [[''], ['']], [['7'], [''], ['']]]) {
+		const serialized = serializeSpreadsheetTsv(cells);
+		assert.deepEqual(parseSpreadsheetClipboard(serialized), cells);
+		assert.deepEqual(parseSpreadsheetTsv(`${serialized}\r\n`), cells);
+	}
+});
+
 test('TSV rejects broken quoting and nonrectangular data without repairing it', () => {
 	for (const text of ['"unterminated', '"a"tail', 'a"b', '"a" "b"', 'a\tb\nc', 'a\nb\tc']) {
 		assert.throws(() => parseSpreadsheetTsv(text), Error, text);
