@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { fullQualityMatrices } from './helpers/full-quality-matrices.ts';
 import { extractJob } from './helpers/workflow-jobs.js';
 
 test('Motion stable waits for the separate Quality runs for its tag and builds its own production site', async () => {
@@ -17,7 +18,7 @@ test('Motion stable waits for the separate Quality runs for its tag and builds i
 	for (const variable of ['CONTROLLER_DOMAIN_BASE_REVISION', 'MAINTAINABILITY_BASE_REVISION']) {
 		assert.ok(audits.includes(`${variable}: \u0024{{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'push' && github.ref_type == 'branch' && github.event.before || github.sha }}`), 'own tag has no branch before revision; compare against its exact checkout');
 	}
-	assert.match(extractJob(suites, 'browser'), /project: \[chromium, webkit\]/u);
+	assert.match(extractJob(fullQualityMatrices(suites), 'browser'), /project: \[chromium, webkit\]/u);
 	assert.match(extractJob(suites, 'browser'), /test:browser:motion-links/u);
 	assert.match(extractJob(suites, 'browser'), /test:browser:dual-origin/u);
 	assert.match(extractJob(workflow, 'web'), /needs: \[admit, quality\][\s\S]*motionscaper-release-web\.ts --operation=build/u);
