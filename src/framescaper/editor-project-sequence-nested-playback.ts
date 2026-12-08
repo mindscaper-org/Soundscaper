@@ -12,16 +12,12 @@ import {
 	framescaperProjectFeatureRequirementsForV17Foundation,
 } from './editor-project-feature-requirements-sequence.ts';
 import {
-	flattenFramescaperSequenceSequence,
+	admitFramescaperNestedSequence,
 	type FramescaperExactSequenceFrameSequence,
 	type FramescaperFlattenedSequenceClipSequence,
 } from './editor-project-sequence-nested-sequence.ts';
-import { assertFramescaperProjectSequenceProfile } from './editor-domain-runtime-profile.ts';
 import { materializeFramescaperNestedVideoRetimeSequence } from './editor-project-sequence-nested-retime.ts';
-import {
-	validateFramescaperProjectSequence,
-	type FramescaperProjectSequence,
-} from './editor-project-sequence-validation.ts';
+import type { FramescaperProjectSequence } from './editor-project-sequence-validation.ts';
 
 const TEXT_ENCODER = new TextEncoder();
 const ID_PREFIX = 'framescaper-flat';
@@ -60,9 +56,7 @@ export function materializeFramescaperNestedPlaybackFoundationSequence(
 	profile: EditorProjectRuntimeProfile | unknown,
 	projectValue: FramescaperProjectSequence | unknown,
 ): FramescaperNestedPlaybackFoundationV17 {
-	assertFramescaperProjectSequenceProfile(profile);
-	validateFramescaperProjectSequence(profile, projectValue);
-	const project = projectValue as FramescaperProjectSequence;
+	const { project, flatten } = admitFramescaperNestedSequence(profile, projectValue);
 	assertEmptyCollection(project.trackFolders, 'Nested playback track folders');
 	assertEmptyCollection(project.takeGroups, 'Nested playback take groups');
 	const sources = freezeRecords(project.sources.map((source) => {
@@ -74,7 +68,7 @@ export function materializeFramescaperNestedPlaybackFoundationSequence(
 	const byTrackId = uniqueRecordsById(project.tracks, 'track');
 	const bySequenceId = uniqueRecordsById(project.sequences, 'sequence');
 	const primary = sequenceById(project, project.primarySequenceId);
-	const flattened = flattenFramescaperSequenceSequence(profile, project, project.primarySequenceId);
+	const flattened = flatten();
 	const materialized = flattened.map((occurrence) => materializeClipOccurrence(
 		project,
 		primary,

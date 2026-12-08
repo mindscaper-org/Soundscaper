@@ -107,8 +107,20 @@ export function flattenFramescaperSequenceSequence(
 	projectValue: FramescaperProjectSequence | unknown,
 	rootSequenceIdValue?: string,
 ): readonly Readonly<FramescaperFlattenedSequenceClipSequence>[] {
+	return admitFramescaperNestedSequence(profile, projectValue).flatten(rootSequenceIdValue);
+}
+
+/** Admit a document once for synchronous consumers of the nested ranges. */
+export function admitFramescaperNestedSequence(profile: unknown, projectValue: unknown) {
 	validateFramescaperProjectSequence(profile, projectValue);
 	const project = projectValue as FramescaperProjectSequence;
+	return { project, flatten: (rootSequenceId?: string) => flattenAdmittedSequence(project, rootSequenceId) };
+}
+
+function flattenAdmittedSequence(
+	project: FramescaperProjectSequence,
+	rootSequenceIdValue?: string,
+): readonly Readonly<FramescaperFlattenedSequenceClipSequence>[] {
 	const rootSequenceId = rootSequenceIdValue ?? String(project.primarySequenceId);
 	const sequences = sequenceBindings(project);
 	if (!sequences.has(rootSequenceId)) throw new ReferenceError(`Sequence ${rootSequenceId} is missing.`);

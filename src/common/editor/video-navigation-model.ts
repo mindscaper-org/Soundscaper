@@ -174,20 +174,23 @@ export function resolveAdjacentVideoEditPoint(
 	const pivot = nonNegativeSafeInteger(playheadSample, 'program position');
 	const context = resolveSequenceContext(projectValue, targets.sequenceId);
 	const tracks = editPointTracks(context, targets);
-	const boundaries = new Set<number>();
+	// Point rounding sends a nonnegative half-sample to the higher sample.
+	// Compare in frame units against the first frame rounding to the pivot (or
+	// its successor), including when many frames round to the same sample.
+	const previous = direction === 'previous';
+	const { num, den } = context.sequenceRate;
+	const divisor = 2n * BigInt(context.sampleRate) * BigInt(den);
+	const halfSample = (2n * BigInt(pivot) + (previous ? -1n : 1n)) * BigInt(num);
+	const threshold = halfSample <= 0n ? 0 : Number((halfSample + divisor - 1n) / divisor);
+	let adjacent: number | null = null;
 	for (const clip of videoClipsOnTracks(context, tracks)) {
 		const { start, end } = videoClipRange(clip, context.sequenceId);
-		boundaries.add(start);
-		boundaries.add(end);
+		const candidate = previous ? (end < threshold ? end : start) : (start >= threshold ? start : end);
+		if (previous) {
+			if (candidate < threshold && (adjacent === null || candidate > adjacent)) adjacent = candidate;
+		} else if (candidate >= threshold && (adjacent === null || candidate < adjacent)) adjacent = candidate;
 	}
-	let adjacent: number | null = null;
-	for (const frame of boundaries) {
-		const sample = sequenceFrameBoundarySample(frame, context.sequenceRate, context.sampleRate);
-		if (direction === 'previous') {
-			if (sample < pivot && (adjacent === null || sample > adjacent)) adjacent = sample;
-		} else if (sample > pivot && (adjacent === null || sample < adjacent)) adjacent = sample;
-	}
-	return adjacent;
+	return adjacent === null ? null : sequenceFrameBoundarySample(adjacent, context.sequenceRate, context.sampleRate);
 }
 
 function editPointTracks(

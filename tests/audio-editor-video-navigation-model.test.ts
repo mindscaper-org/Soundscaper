@@ -229,3 +229,12 @@ test('edit points are converted once through the sequence rational rate', () => 
 		sequenceFrameBoundarySample(10, NTSC, 48_000),
 	);
 });
+
+test('edit navigation skips every boundary that rounds onto the pivot sample', () => {
+	const document = project({ num: 96_000, den: 1 });
+	// Frame 5 rounds from sample 2.5 to 3, and frame 15 from 7.5 to 8.
+	assert.equal(resolveAdjacentVideoEditPoint(document, 3, targets(null, false), 'previous'), 0);
+	assert.equal(resolveAdjacentVideoEditPoint(document, 3, targets(null, false), 'next'), 5);
+	assert.equal(resolveAdjacentVideoEditPoint(document, 8, targets(null, false), 'previous'), 5);
+	assert.equal(resolveAdjacentVideoEditPoint(document, 8, targets(null, false), 'next'), 10);
+});

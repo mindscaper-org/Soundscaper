@@ -93,7 +93,6 @@
 		"src/framescaper/editor-project-retime-commands.ts": 583,
 		"src/framescaper/editor-project-sequence-claim-cleanup-repository.ts": 586,
 		"src/framescaper/editor-project-sequence-multicam.ts": 599,
-		"src/framescaper/editor-project-sequence-nested-playback.ts": 551,
 		"src/framescaper/editor-project-unified-render-core.ts": 560,
 		"src/soundscaper/desktop-project-library-renderer.ts": 582,
 		"src/soundscaper/editor-automation-session.ts": 556,
