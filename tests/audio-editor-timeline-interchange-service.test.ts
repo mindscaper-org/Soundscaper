@@ -19,8 +19,8 @@ function timeline(storageKey = 'voice.wav'): File {
 	} });
 	return new File([text], 'edit.otio');
 }
-function companion(): File {
-	return new File([encodeWav([new Float32Array(48_000).fill(0.25)], { sampleRate: 48_000, float: true }) as Uint8Array<ArrayBuffer>], 'voice.wav');
+function companion(name = 'voice.wav'): File {
+	return new File([encodeWav([new Float32Array(48_000).fill(0.25)], { sampleRate: 48_000, float: true }) as Uint8Array<ArrayBuffer>], name);
 }
 function uniqueIds() { let id = 0; return (prefix: string) => `${prefix}-${++id}`; }
 
@@ -72,6 +72,17 @@ test('duplicate companion filenames retain an offline reference instead of choos
 	const fixture = createFixture({ createStableId: uniqueIds() });
 	const result = await createNativeProjectService(fixture.runtime).openInterchange(timeline(), { mediaFiles: [companion(), companion()] });
 	assert.ok(result); assert.ok(result.report.items.some(item => item.disposition === 'missing'));
+});
+
+test('an exact interchange media companion takes precedence over a legacy alias', async () => {
+	const fixture = createFixture({ createStableId: uniqueIds() });
+	const result = await createNativeProjectService(fixture.runtime).openInterchange(timeline('media/original.wav'), {
+		mediaFiles: [companion(), companion('original.wav')],
+	});
+	assert.ok(result);
+	assert.deepEqual(result.companionFiles.map(file => file.name), ['original.wav']);
+	assert.equal(result.project.sources[0]?.name, 'original.wav');
+	assert.equal(result.report.items.some(item => item.disposition === 'missing'), false);
 });
 
 test('the active product constructs imported options in its own project family', async () => {

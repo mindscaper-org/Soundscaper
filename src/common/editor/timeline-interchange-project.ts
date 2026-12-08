@@ -47,6 +47,7 @@ export function buildTimelineInterchangeProject(document: TimelineInterchangeDoc
 	const sources: Record<string, unknown>[] = [], clips: Record<string, unknown>[] = [], tracks: Record<string, unknown>[] = [];
 	const bindings: { mediaId: string; sourceId: string }[] = [];
 	const trackIds = new Map<string, string>();
+	const trackWidths = new Map<string, number>();
 	const folderIds = new Map(document.folders?.map(folder => [folder.id, options.createStableId('folder')]));
 	const sourceByMediaId = new Map<string, Record<string, unknown>>();
 	const allClips = document.tracks.flatMap(track => track.clips);
@@ -88,6 +89,7 @@ export function buildTimelineInterchangeProject(document: TimelineInterchangeDoc
 	for (const track of document.tracks) {
 		const id = options.createStableId('track'); trackIds.set(track.id, id);
 		const clipIds: string[] = [];
+		let width = 1;
 		for (const authored of track.clips) {
 			const source = sourceByMediaId.get(authored.mediaId);
 			if (!source) throw new ReferenceError('Imported clip references an undeclared media item.');
@@ -103,11 +105,13 @@ export function buildTimelineInterchangeProject(document: TimelineInterchangeDoc
 			if (track.kind === 'audio') Object.assign(clip, interchangeClipControls(authored, sampleRate, Number(clip.durationFrames), document.format, draft, document.sampleRate));
 			if (authored.midi) Object.assign(clip, withMidiClipData(clip, authored.midi));
 			clips.push(clip); clipIds.push(clipId);
+			width = Math.max(width, Number(source.channelCount ?? 2));
 			if (shortened) {
 				addDeliveryReportItem(draft, { code: `${document.format}.clip-source-extent-converted`, disposition: 'converted', severity: 'warning', scope: { kind: 'clip', id: clipId }, message: 'The clip was shortened to fit the decoded media extent.' });
 			}
 		}
-		const importedTrack = { id, type: track.kind, name: track.name, ...(track.opaqueExtensions ? { opaqueExtensions: track.opaqueExtensions } : {}), effects: track.effects ?? [], ...(track.color ? { color: track.color } : {}), ...interchangeTrackControls(track, document.format, draft), clipIds };
+		trackWidths.set(id, width);
+		const importedTrack = { id, type: track.kind, name: track.name, ...(track.hidden ? { hidden: true } : {}), ...(track.opaqueExtensions ? { opaqueExtensions: track.opaqueExtensions } : {}), effects: track.effects ?? [], ...(track.color ? { color: track.color } : {}), ...interchangeTrackControls(track, document.format, draft), clipIds };
 		const channel = track.clips.flatMap(({ midi }) => midi ? midiScoreChannels(midi.notes, midi.interchange?.events) : [])[0] ?? 0;
 		tracks.push(track.midi ? withMidiTrackData({ ...importedTrack, height: 142 }, { version: 1, instrument: 'triangle', channel }) : importedTrack);
 		if (track.midi) addDeliveryReportItem(draft, { code: `${document.format}.midi-instrument-converted`, disposition: 'converted', severity: 'warning',
@@ -117,7 +121,6 @@ export function buildTimelineInterchangeProject(document: TimelineInterchangeDoc
 	const trackOrder = new Map(trackNodes.filter(node => node.kind === 'track').map((node, index) => [node.id, index]));
 	tracks.sort((left, right) => trackOrder.get(String(left.id))! - trackOrder.get(String(right.id))!);
 	const folders = new Map(document.folders?.map(folder => [folderIds.get(folder.id)!, folder]));
-	const trackWidths = new Map(tracks.map(track => [String(track.id), Math.max(1, ...clips.filter(clip => (track.clipIds as string[]).includes(String(clip.id))).map(clip => Number(sources.find(source => source.id === clip.sourceId)?.channelCount ?? 2)))]));
 	const production = timelineInterchangeMix(document, trackIds, tracks, sampleRate, options.createStableId, trackWidths, folderIds);
 	for (const issue of production.issues) addDeliveryReportItem(draft, issue);
 	const project: Record<string, unknown> = {

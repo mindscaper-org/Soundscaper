@@ -16,9 +16,11 @@ export function parseOtioTimeline(text: string): TimelineInterchangeDocument {
 	if (schema(root) !== 'Timeline') throw new TypeError('The OTIO document must contain a Timeline.');
 	const issues: TimelineInterchangeDocument['issues'][number][] = [];
 	const media = new Map<string, TimelineInterchangeMedia>();
+	const mediaIds = new Set<string>();
 	const metadata = record(record(root.metadata)[NAMESPACE]);
 	const start = record(root.global_start_time);
 	let visited = 0;
+	let trimmed = false;
 	let firstVideoRate: Rational | undefined;
 	const walk = (node: RecordValue, kind: 'audio' | 'video', name: string, depth: number, midi = false): Segment => {
 		if (depth > TIMELINE_INTERCHANGE_MAXIMUM_DEPTH) throw new RangeError('OTIO nesting depth limit exceeded.');
@@ -48,12 +50,14 @@ export function parseOtioTimeline(text: string): TimelineInterchangeDocument {
 			const availableStart = available.start_time ? time(record(available.start_time)) : ZERO;
 			const relativeSourceStart = range.start_time ? subtractRationals(sourceStart, availableStart) : ZERO;
 			if (relativeSourceStart.num < 0) throw new RangeError('An OTIO source range begins before its media origin.');
-			if (sourceStart.num < 0) throw new RangeError('An OTIO clip source start cannot be negative.');
 			const path = String(reference.target_url ?? '');
 			const key = `${kind}\0${path || String(reference.name ?? node.name ?? visited)}`;
 			let entry = media.get(key);
 			if (!entry) {
-				const id = [...media.values()].some(item => item.id === path) ? `${kind}:${path}` : path || `missing-${visited}`;
+				const preferredId = mediaIds.has(path) ? `${kind}:${path}` : path || `missing-${visited}`;
+				let id = preferredId;
+				for (let suffix = 2; mediaIds.has(id); suffix++) id = `${preferredId}-${suffix}`;
+				mediaIds.add(id);
 				const sourceRate = record(available.duration).rate ?? record(range.duration).rate;
 				entry = { id, path, name: timelineInterchangeMediaName(path, String(reference.name ?? node.name ?? '')), kind,
 					...(kind === 'audio' && (midi || /\.midi?(?:$|[?#])/iu.test(path)) ? { midi: true as const } : {}),
@@ -82,16 +86,20 @@ export function parseOtioTimeline(text: string): TimelineInterchangeDocument {
 			const child = record(childValue);
 			const segment = walk(child, childKind, trackName, depth + 1, childMidi);
 			for (const track of segment.tracks) {
-				const clips = track.clips.map(clip => ({ ...clip, start: addRationals(clip.start, type === 'Track' ? cursor : ZERO) }));
+				const clips = type === 'Track' && cursor.num !== 0
+					? track.clips.map(clip => ({ ...clip, start: addRationals(clip.start, cursor) })) : track.clips;
 				if (type === 'Track' && schema(child) === 'Clip') directClips.push(...clips);
-				else tracks.push({ ...track, clips, mute: Boolean(track.mute || node.enabled === false) });
+				else tracks.push(clips === track.clips && node.enabled !== false ? track
+					: disabledTrack({ ...track, clips }, node.enabled === false));
 			}
 			cursor = type === 'Track' ? addRationals(cursor, segment.duration)
 				: compareRationals(cursor, segment.duration) < 0 ? segment.duration : cursor;
 		}
-		if (directClips.length) tracks.unshift({ id: `track-${index}`, name: trackName, kind: childKind, clips: directClips, mute: node.enabled === false });
+		if (directClips.length) tracks.unshift(disabledTrack({ id: `track-${index}`, name: trackName, kind: childKind, clips: directClips, mute: false }, node.enabled === false));
 		const result = { tracks, duration: cursor };
-		return duration ? trimSegment(result, sourceStart, duration) : result;
+		if (!duration) return result;
+		trimmed = true;
+		return trimSegment(result, sourceStart, duration);
 	};
 	const segment = walk(record(root.tracks), 'video', 'Track', 0);
 	const metadataRate = record(metadata.sequenceRate);
@@ -102,7 +110,15 @@ export function parseOtioTimeline(text: string): TimelineInterchangeDocument {
 	const startFrameCount = roundRational(origin.num, origin.den, 'point');
 	const sampleRate = metadata.sampleRate === undefined ? 48000 : Number(metadata.sampleRate);
 	if (!Number.isSafeInteger(sampleRate) || sampleRate < 1) throw new RangeError('OTIO sample rate must be positive.');
-	return { format: 'otio', title: String(root.name ?? 'OTIO timeline'), sampleRate, rate, dropFrame: Boolean(metadata.dropFrame), startFrameCount, tracks: nativeInterchangePictureOrder(segment.tracks), media: [...media.values()], issues };
+	const sources = [...media.values()];
+	const retained = trimmed ? new Set(segment.tracks.flatMap(track => track.clips.map(clip => clip.mediaId))) : null;
+	return { format: 'otio', title: String(root.name ?? 'OTIO timeline'), sampleRate, rate, dropFrame: Boolean(metadata.dropFrame), startFrameCount,
+		tracks: nativeInterchangePictureOrder(segment.tracks), media: retained ? sources.filter(source => retained.has(source.id)) : sources, issues };
+}
+
+function disabledTrack(track: TimelineInterchangeTrack, disabled: boolean): TimelineInterchangeTrack {
+	if (!disabled) return track;
+	return track.kind === 'video' ? { ...track, hidden: true } : { ...track, mute: true };
 }
 
 function trimSegment(segment: Segment, start: Rational, duration: Rational): Segment {

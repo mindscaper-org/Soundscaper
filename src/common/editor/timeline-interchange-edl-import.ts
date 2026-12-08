@@ -19,6 +19,7 @@ interface Event {
 }
 
 export function parseEdlTimeline(text: string, requestedRate?: Rational): TimelineInterchangeDocument {
+	text = text.replaceAll(/\r\n?/gu, '\n');
 	const dropFrame = /^FCM:\s*DROP FRAME\s*$/imu.test(text);
 	const declaredRate = text.match(/^\*?\s*(?:FPS|FRAME RATE):\s*(\d+)(?:\/(\d+))?\s*$/imu);
 	const rate = normalizeRational(requestedRate ?? (declaredRate
@@ -30,7 +31,7 @@ export function parseEdlTimeline(text: string, requestedRate?: Rational): Timeli
 		`CMX3600 does not declare a frame rate; ${rate.num}/${rate.den} was used.`, 'converted', { rate }));
 	const events: Event[] = [];
 	let previous: Event[] = [];
-	for (const line of text.split(/\r?\n/u)) {
+	for (const line of text.split('\n')) {
 		if (/^\s*\d+\s/u.test(line)) {
 			const match = line.trim().match(/^(\d+)\s+(\S+)\s+(\S+)\s+(C|D|W\d+)(?:\s+\d+)?\s+(\d{2}:\d{2}:\d{2}[:;]\d{2})\s+(\d{2}:\d{2}:\d{2}[:;]\d{2})\s+(\d{2}:\d{2}:\d{2}[:;]\d{2})\s+(\d{2}:\d{2}:\d{2}[:;]\d{2})$/u);
 			if (!match) throw new TypeError('Malformed CMX3600 event record.');
@@ -66,16 +67,16 @@ export function parseEdlTimeline(text: string, requestedRate?: Rational): Timeli
 	if (!Number.isSafeInteger(startFrameCount) || events.some(event => event.recordIn < startFrameCount)) throw new RangeError('EDL sequence origin must precede its events.');
 	const seconds = (frames: number) => divideRationals(frames, rate);
 	const tracks: TimelineInterchangeTrack[] = [];
-	const media: TimelineInterchangeMedia[] = [];
+	const media = new Map<string, TimelineInterchangeMedia>();
 	for (const kind of ['video', 'audio'] as const) {
 		const clips: TimelineInterchangeTrack['clips'][number][] = [];
 		for (const event of events.filter(event => event.kind === kind)) {
 			if (event.reel === 'BL') continue;
 			const path = event.sourceFile ?? event.path, mediaId = `${kind}:${path}`;
-			if (!media.some(item => item.id === mediaId)) media.push({ id: mediaId, path, name: event.name, kind, rate });
+			if (!media.has(mediaId)) media.set(mediaId, { id: mediaId, path, name: event.name, kind, rate });
 			clips.push({ id: event.id, name: event.name, mediaId, start: seconds(event.recordIn - startFrameCount), duration: seconds(event.recordOut - event.recordIn), sourceStart: seconds(event.sourceIn) });
 		}
 		if (clips.length) tracks.push({ id: kind, name: kind === 'video' ? 'Video' : 'Audio', kind, clips });
 	}
-	return { format: 'edl', title: text.match(/^TITLE:\s*(.*?)\s*$/imu)?.[1] || 'EDL timeline', sampleRate: 48000, rate, dropFrame, startFrameCount, tracks, media, issues };
+	return { format: 'edl', title: text.match(/^TITLE:\s*(.*?)\s*$/imu)?.[1] || 'EDL timeline', sampleRate: 48000, rate, dropFrame, startFrameCount, tracks, media: [...media.values()], issues };
 }

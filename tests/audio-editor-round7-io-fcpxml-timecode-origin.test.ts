@@ -5,8 +5,9 @@ import test from 'node:test';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { exportProjectFcpxml } from '../src/common/editor/controller/export/interchange-export-action.ts';
+import { parseFcpxmlTimeline } from '../src/common/editor/timeline-interchange-fcpxml-import.ts';
 
-for (const hours of [0, 1]) test(`FCPXML places ordinary clips in the sequence's ${hours}-hour parent clock`, async () => {
+for (const hours of [-1, 0, 1]) test(`FCPXML places ordinary clips in the sequence's ${hours}-hour parent clock`, async () => {
 	const source = createAudioSource({ id: 'recording', name: 'Recording.wav', sampleRate: 48_000,
 		frameCount: 48_000, channelCount: 2, contentSha256: 'ab'.repeat(32), storageKey: 'media/recording.wav' });
 	const clip = createAudioClip({ id: 'take', title: 'Take', sourceId: source.id,
@@ -14,7 +15,7 @@ for (const hours of [0, 1]) test(`FCPXML places ordinary clips in the sequence's
 	const track = createAudioTrack({ id: 'track', name: 'Dialogue', clipIds: [clip.id] });
 	const project = createSoundscaperProject({ id: 'programme', sources: [source], clips: [clip], tracks: [track],
 		sequences: [{ id: 'main-sequence', name: 'Programme', rate: { num: 25, den: 1 }, trackIds: [track.id],
-			startTimecode: { hours, minutes: 0, seconds: 0, frames: 0, negative: false } }], primarySequenceId: 'main-sequence' });
+			startTimecode: { hours: Math.abs(hours), minutes: 0, seconds: 0, frames: 0, negative: hours < 0 } }], primarySequenceId: 'main-sequence' });
 	const before = structuredClone(project);
 	const result = await exportProjectFcpxml({ getProject: () => project, state: {}, fileService: { saveFile: () => true } });
 	assert.ok(result);
@@ -23,5 +24,8 @@ for (const hours of [0, 1]) test(`FCPXML places ordinary clips in the sequence's
 		'the parent clock includes tcStart; offset minus tcStart must remain one second');
 	assert.match(result.text, /start="0s" duration="1s"/u, 'source trim and clip extent use their own clocks');
 	assert.match(result.text, /<sequence[^>]*duration="2s"/u);
+	const imported = parseFcpxmlTimeline(result.text);
+	assert.equal(imported.startFrameCount, hours * 3600 * 25);
+	assert.deepEqual(imported.tracks[0]?.clips[0]?.start, { num: 1, den: 1 });
 	assert.deepEqual(project, before);
 });

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { parseXmlDocument, childElement, childElements, type XmlElement } from './dawproject-xml.ts';
-import { addRationals, subtractRationals, divideRationals, multiplyRationals, normalizeRational, roundRational, type Rational } from './timeline-time.ts';
+import { addRationals, subtractRationals, divideRationals, compareRationals, multiplyRationals, normalizeRational, roundRational, type Rational } from './timeline-time.ts';
 import { timelineImportIssue, timelineInterchangeMediaName, TIMELINE_INTERCHANGE_MAXIMUM_DEPTH, TIMELINE_INTERCHANGE_MAXIMUM_ITEMS,
 	type TimelineInterchangeDocument, type TimelineInterchangeMedia, type TimelineInterchangeTrack, type TimelineInterchangeClip } from './timeline-interchange-types.ts';
 import { fcpxmlChildWindows, fcpxmlVisibleMediaRange, type FcpxmlImportRanges, type FcpxmlImportWindows } from './fcpxml-import-ranges.ts';
@@ -15,7 +15,13 @@ export function parseFcpxmlTimeline(text: string): TimelineInterchangeDocument {
 	const root = parseXmlDocument(text, undefined, { allowedSimpleDoctype: 'fcpxml' });
 	if (root.name !== 'fcpxml') throw new TypeError('The XML document is not FCPXML.');
 	const issues: TimelineInterchangeDocument['issues'][number][] = [];
-	const resources = new Map(childElement(root, 'resources')?.children.map(item => [item.attributes.id ?? '', item]) ?? []);
+	const resources = new Map<string, XmlElement>();
+	for (const item of childElement(root, 'resources')?.children ?? []) {
+		const id = item.attributes.id;
+		if (!id) continue;
+		if (resources.has(id)) throw new TypeError(`Duplicate FCPXML resource ID: ${id}.`);
+		resources.set(id, item);
+	}
 	const projects = descendants(root, 'project');
 	const project = projects[0];
 	const sequence = project ? childElement(project, 'sequence') : descendants(root, 'sequence')[0];
@@ -31,6 +37,7 @@ export function parseFcpxmlTimeline(text: string): TimelineInterchangeDocument {
 	const media = new Map<string, TimelineInterchangeMedia>();
 	const tracks = new Map<string, { id: string; name: string; kind: 'audio' | 'video'; clips: TimelineInterchangeClip[] }>();
 	let visited = 0;
+	let lastSpineGapEnd: Rational = ZERO;
 	const walk = (container: XmlElement, parentSourceStart: Rational, depth: number, inheritedLane: string, parentRanges: FcpxmlImportRanges, ancestorWindows: FcpxmlImportWindows, inheritedAudio: FcpxmlAudioComponentState = null): void => {
 		if (depth > TIMELINE_INTERCHANGE_MAXIMUM_DEPTH) throw new RangeError('FCPXML nesting depth limit exceeded.');
 		let cursor = parentSourceStart;
@@ -61,6 +68,11 @@ export function parseFcpxmlTimeline(text: string): TimelineInterchangeDocument {
 			const lane = node.attributes.lane ?? inheritedLane;
 			const windows = fcpxmlChildWindows(ancestorWindows, parentRanges, !node.attributes.lane || node.attributes.lane === '0');
 			if (!node.attributes.lane || node.attributes.lane === '0') cursor = addRationals(offset, duration);
+			if (depth === 0 && node.name === 'gap') lastSpineGapEnd = laterTime(lastSpineGapEnd, addRationals(timelineStart, duration));
+			if (node.attributes.enabled === '0') {
+				issues.push(timelineImportIssue('fcpxml', 'disabled-clip-omitted', 'A disabled FCPXML item is omitted; its duration remains a gap.'));
+				continue;
+			}
 			if (node.name === 'asset-clip' || node.name === 'audio' || node.name === 'video') {
 				if (!asset || asset.name !== 'asset') throw new ReferenceError('FCPXML clip references a missing asset resource.');
 				const kinds: ('audio' | 'video')[] = [];
@@ -89,29 +101,39 @@ export function parseFcpxmlTimeline(text: string): TimelineInterchangeDocument {
 					const trackKey = `${kind}:${lane}`;
 					let track = tracks.get(trackKey);
 					if (!track) { track = { id: trackKey, name: `${kind === 'video' ? 'Video' : 'Audio'} ${lane}`, kind, clips: [] }; tracks.set(trackKey, track); }
-					if (node.attributes.enabled === '0') issues.push(timelineImportIssue('fcpxml', 'disabled-clip-omitted', 'A disabled FCPXML clip is omitted.'));
-					else track.clips.push({ id: `clip-${visited}-${kind}`, name: node.attributes.name ?? asset.attributes.name ?? '', mediaId, ...visible,
+					track.clips.push({ id: `clip-${visited}-${kind}`, name: node.attributes.name ?? asset.attributes.name ?? '', mediaId, ...visible,
 						...(kind === 'audio' && audioState === 'muted' ? { muted: true } : {}) });
 				}
-			} else if (node.attributes.enabled === '0') {
-				issues.push(timelineImportIssue('fcpxml', 'disabled-clip-omitted', 'A disabled FCPXML container is omitted; its duration remains a gap.'));
 			} else if (!['clip', 'sync-clip', 'gap'].includes(node.name)) {
 				issues.push(timelineImportIssue('fcpxml', 'item-omitted', `FCPXML ${node.name} is omitted; its duration remains a gap.`));
 			}
-			for (const child of node.children) if (['timeMap', 'marker', 'chapter-marker', 'fadeIn', 'fadeOut'].includes(child.name) || child.name.startsWith('adjust-') || child.name.startsWith('filter-')) {
-				issues.push(timelineImportIssue('fcpxml', child.name === 'timeMap' ? 'time-map-omitted' : 'effect-omitted', `FCPXML ${child.name} is omitted; clips use unity playback and default presentation.`));
+			for (const child of node.children) {
+				if (child.name === 'note' || child.name === 'keyword') {
+					issues.push(timelineImportIssue('fcpxml', `${child.name}-omitted`, `An FCPXML clip ${child.name} was omitted.`));
+				} else if (['timeMap', 'marker', 'chapter-marker', 'fadeIn', 'fadeOut'].includes(child.name) || child.name.startsWith('adjust-') || child.name.startsWith('filter-')) {
+					issues.push(timelineImportIssue('fcpxml', child.name === 'timeMap' ? 'time-map-omitted' : 'effect-omitted', `FCPXML ${child.name} is omitted; clips use unity playback and default presentation.`));
+				}
 			}
-			if (node.attributes.enabled !== '0') walk(node, sourceStart, depth + 1, lane, ranges, windows, audioState);
+			walk(node, sourceStart, depth + 1, lane, ranges, windows, audioState);
 		}
 	};
 	const spine = childElement(sequence, 'spine');
 	if (!spine) throw new TypeError('FCPXML sequence has no spine.');
 	const sequenceWindow = { start: ZERO, ...(sequence.attributes.duration ? { end: xmlTime(sequence.attributes.duration) } : {}) };
 	walk(spine, origin, 0, '0', { audio: { start: ZERO }, video: { start: ZERO } }, { audio: sequenceWindow, video: sequenceWindow });
+	const sequenceEnd = sequenceWindow.end ?? lastSpineGapEnd;
+	if (sequenceEnd.num > 0) {
+		let retainedEnd = ZERO as Rational;
+		for (const track of tracks.values()) for (const clip of track.clips) retainedEnd = laterTime(retainedEnd, addRationals(clip.start, clip.duration));
+		if (compareRationals(sequenceEnd, retainedEnd) > 0) issues.push(timelineImportIssue('fcpxml', 'sequence-tail-omitted',
+			'FCPXML trailing timeline space after the last retained clip was omitted.', 'omitted', { sequenceEnd, retainedEnd }));
+	}
 	return { format: 'fcpxml', title: project?.attributes.name ?? 'FCPXML timeline', sampleRate, rate,
 		dropFrame: sequence.attributes.tcFormat === 'DF', startFrameCount,
 		tracks: nativeInterchangePictureOrder([...tracks.values()], (a, b) => Number(b.id.split(':')[1]) - Number(a.id.split(':')[1])) as TimelineInterchangeTrack[], media: [...media.values()], issues };
 }
+
+function laterTime(first: Rational, second: Rational): Rational { return compareRationals(first, second) >= 0 ? first : second; }
 
 function xmlTime(value: string): Rational {
 	const match = value.match(/^(-?\d+)(?:\/(\d+))?s$/u);

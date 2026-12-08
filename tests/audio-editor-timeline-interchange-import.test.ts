@@ -58,6 +58,17 @@ test('EDL import reads reel comments, record origin and source trims on its decl
 	assert.equal(project.clips[0]?.sourceInFrame, 25);
 });
 
+test('EDL imports identical metadata, companion names and ranges across line endings', () => {
+	const lines = ['TITLE: Cuts', 'FCM: NON-DROP FRAME', '* FPS: 25', '* SEQUENCE START: 90000',
+		'001 REEL V C 00:00:01:00 00:00:03:00 01:00:01:00 01:00:03:00', '* FROM CLIP NAME: Opening', '* SOURCE FILE: camera.mov'];
+	const document = parseTimelineInterchange('cut.edl', lines.join('\n'));
+	assert.equal(document.title, 'Cuts');
+	assert.equal(document.startFrameCount, 90000);
+	assert.equal(document.media[0]?.path, 'camera.mov');
+	assert.deepEqual(document.tracks[0]?.clips[0]?.start, { num: 1, den: 1 });
+	for (const newline of ['\r', '\r\n']) assert.deepEqual(parseTimelineInterchange('cut.edl', lines.join(newline)), document);
+});
+
 test('EDL reports the absent rate and refuses malformed event records', () => {
 	const document = parseTimelineInterchange('cut.edl', 'TITLE: Cuts\n001 AX A C 00:00:00:00 00:00:01:00 00:00:00:00 00:00:01:00\n');
 	assert.ok(document.issues.some(item => item.code === 'edl.rate-assumed'));
@@ -106,6 +117,54 @@ test('OTIO trimmed nested containers clip both boundaries and advance source in-
 	const document = parseTimelineInterchange('cut.otio', JSON.stringify({ OTIO_SCHEMA: 'Timeline.1', tracks: { OTIO_SCHEMA: 'Stack.1', source_range: range(25, 25), children: [{ OTIO_SCHEMA: 'Track.1', kind: 'Video', children: [{ OTIO_SCHEMA: 'Clip.1', source_range: range(0, 100), media_reference: { target_url: 'camera.mov' } }] }] } }));
 	const clip = document.tracks[0]?.clips[0];
 	assert.deepEqual([clip?.start, clip?.duration, clip?.sourceStart], [{ num: 0, den: 1 }, { num: 1, den: 1 }, { num: 1, den: 1 }]);
+});
+
+test('OTIO keeps disabled pictures hidden and resolves a signed media clock to source-local time', () => {
+	const rt = (value: number) => ({ value, rate: 25 });
+	const range = (start: number, duration: number) => ({ start_time: rt(start), duration: rt(duration) });
+	const clip = { OTIO_SCHEMA: 'Clip.1', name: 'Kept angle', source_range: range(-99, 2),
+		media_reference: { target_url: 'angle.mov', available_range: range(-100, 4) } };
+	const timeline = (source = clip) => JSON.stringify({ OTIO_SCHEMA: 'Timeline.1', tracks: { OTIO_SCHEMA: 'Stack.1', children: [
+		{ OTIO_SCHEMA: 'Track.1', kind: 'Video', name: 'Alternate', enabled: false, children: [source] },
+		{ OTIO_SCHEMA: 'Track.1', kind: 'Audio', name: 'Dialogue', enabled: false, children: [source] },
+	] } });
+	const document = parseTimelineInterchange('cut.otio', timeline());
+	const plan = buildTimelineInterchangeProject(document, { createStableId: ids() });
+	const project = createCurrentAudioEditorProject(plan.project);
+	assert.equal(project.clips.find(item => item.kind === 'video')?.sourceInFrame, 1);
+	assert.equal(project.tracks.find(track => track.type === 'video')?.hidden, true);
+	assert.equal(project.tracks.find(track => track.type === 'audio')?.mute, true);
+	assert.throws(() => parseTimelineInterchange('cut.otio', timeline({ ...clip, source_range: range(-101, 2) })), /media origin/u);
+	const longer = parseTimelineInterchange('cut.otio', timeline({ ...clip, source_range: range(-97, 2) }));
+	const shorter = buildTimelineInterchangeProject(longer, { createStableId: ids() });
+	assert.ok(shorter.report.items.some(item => item.code === 'otio.clip-source-extent-converted'));
+});
+
+test('OTIO trims source ownership to the retained edit', () => {
+	const rt = (value: number) => ({ value, rate: 25 });
+	const range = (start: number, duration: number) => ({ start_time: rt(start), duration: rt(duration) });
+	const document = parseTimelineInterchange('cut.otio', JSON.stringify({ OTIO_SCHEMA: 'Timeline.1', tracks: { OTIO_SCHEMA: 'Stack.1', children: [
+		{ OTIO_SCHEMA: 'Track.1', kind: 'Video', source_range: range(4, 4), children: ['removed.mov', 'retained.mov'].map(target_url =>
+			({ OTIO_SCHEMA: 'Clip.1', source_range: range(0, 4), media_reference: { target_url } })) },
+	] } }));
+	assert.deepEqual(document.media.map(media => media.path), ['retained.mov']);
+	assert.equal(document.tracks[0]?.clips[0]?.mediaId, document.media[0]?.id);
+});
+
+test('FCPXML ignores disabled asset owners and discloses omitted annotations and sequence end', () => {
+	const xml = `<fcpxml><resources><format id="f" frameDuration="1/25s"/>
+		<asset id="removed" hasVideo="1" src="removed.mov"/><asset id="retained" hasVideo="1" src="retained.mov"/>
+		</resources><project><sequence format="f" duration="3s"><spine>
+		<asset-clip ref="removed" duration="1s" enabled="0"/>
+		<asset-clip ref="retained" duration="1s"><note>Good take</note><keyword start="0s" duration="1s" value="Selects"/></asset-clip>
+		<gap duration="1s"/></spine></sequence></project></fcpxml>`;
+	const document = parseTimelineInterchange('cut.fcpxml', xml);
+	assert.deepEqual(document.media.map(media => media.path), ['retained.mov']);
+	assert.deepEqual(document.tracks[0]?.clips[0]?.start, { num: 1, den: 1 });
+	assert.deepEqual(document.issues.map(issue => issue.code), [
+		'fcpxml.disabled-clip-omitted', 'fcpxml.note-omitted', 'fcpxml.keyword-omitted', 'fcpxml.sequence-tail-omitted',
+	]);
+	assert.throws(() => parseTimelineInterchange('cut.fcpxml', xml.replace('id="removed"', 'id="retained"')), /duplicate.+retained/iu);
 });
 
 test('interchange source trims respect decoded audio rate and source bounds', () => {

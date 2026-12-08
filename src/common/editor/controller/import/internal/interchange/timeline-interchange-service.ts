@@ -166,7 +166,8 @@ export function createTimelineInterchangeService(runtime: NativeProjectServiceRu
 
 function companionFor(reference: TimelineInterchangeMedia, files: readonly File[]): File | null {
 	const basename = timelineInterchangeMediaName(reference.path);
-	const matches = files.filter(file => file.name === reference.name || file.name === reference.path || file.name === basename || reference.aliases?.includes(file.name));
+	const exact = files.filter(file => file.name === reference.path || file.name === basename);
+	const matches = exact.length ? exact : files.filter(file => file.name === reference.name || reference.aliases?.includes(file.name));
 	return matches.length === 1 ? matches[0]! : null;
 }
 

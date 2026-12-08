@@ -2,9 +2,9 @@
 
 /** FCPXML can retain a native media boundary without crossing a frame grid. */
 export function fcpxmlRationalTime(numerator: bigint, denominator: bigint): string {
-	if (numerator < 0n || denominator <= 0n) throw new RangeError('An FCPXML time requires a non-negative rational.');
+	if (denominator <= 0n) throw new RangeError('An FCPXML time requires a positive denominator.');
 	if (numerator === 0n) return '0s';
-	let divisor = numerator;
+	let divisor = numerator < 0n ? -numerator : numerator;
 	let remainder = denominator;
 	while (remainder) [divisor, remainder] = [remainder, divisor % remainder];
 	const reducedNumerator = numerator / divisor;

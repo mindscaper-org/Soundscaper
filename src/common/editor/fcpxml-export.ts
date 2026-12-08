@@ -87,7 +87,8 @@ export function createFcpxmlExport(request: FcpxmlExportRequest): FcpxmlExportRe
 		throw new RangeError('An FCPXML export requires a positive project sample rate.');
 	}
 	const dropFrame = Boolean(request?.dropFrame);
-	const startFrames = nonNegativeInteger(request?.startFrameCount ?? 0, 'startFrameCount');
+	const startFrames = request?.startFrameCount ?? 0;
+	if (!Number.isSafeInteger(startFrames)) throw new RangeError('startFrameCount must be a safe integer.');
 	const title = String(request?.title ?? project.title ?? 'Timeline');
 	const draft = createDeliveryReport({
 		format: 'fcpxml', container: `FCPXML ${FCPXML_VERSION}`, codec: null,
@@ -251,7 +252,7 @@ export function createFcpxmlExport(request: FcpxmlExportRequest): FcpxmlExportRe
 		`\t\t<event name="${escapeXml(title)}">`,
 		`\t\t\t<project name="${escapeXml(title)}">`,
 		`\t\t\t\t<sequence format="r1" duration="${frameTime(sequenceEndFrames, rate)}"`
-			+ ` tcStart="${frameTime(startFrames, rate)}" tcFormat="${dropFrame ? 'DF' : 'NDF'}"${audioAttributes}>`,
+			+ ` tcStart="${fcpxmlRationalTime(BigInt(startFrames) * BigInt(rate.den), BigInt(rate.num))}" tcFormat="${dropFrame ? 'DF' : 'NDF'}"${audioAttributes}>`,
 		'\t\t\t\t\t<spine>',
 		...spine,
 		'\t\t\t\t\t</spine>',
