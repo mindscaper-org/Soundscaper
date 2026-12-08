@@ -23,9 +23,15 @@ export function distributeQualityPlan(plan: RepositoryModulePlan, policy: Module
 		const declarations = (policy.browserTests ?? []).filter(target => target.files.some(pattern => matchesModulePattern(file, pattern)));
 		const precise = declarations.filter(target => !target.fallbackOrigins);
 		const targets = precise.length ? precise : declarations;
-		const products = new Set(targets.flatMap(target => target.qualityProducts ?? target.products));
+		const products = new Set(targets.flatMap(target => target.products));
 		for (const id of files.get(file)?.modules ?? []) if (PRODUCT_IDS.includes(id)) products.add(id);
-		const row = rows.get(products.size === 1 ? [...products][0]! : 'shared')!;
+		const preferred = targets.flatMap(target => target.qualityProducts ?? []);
+		const eligible = preferred.length ? new Set(preferred) : products;
+		const owners = PRODUCT_IDS.filter(id => eligible.has(id));
+		// Keep product-named workflows with their product. Other declared specs
+		// use the first eligible origin, which also supplies Playwright's base URL.
+		const owner = owners.find(id => file.startsWith(`tests/browser/${id}-`)) ?? owners[0] ?? 'shared';
+		const row = rows.get(owner)!;
 		row.browserTests.push(file);
 		for (const id of targets.length ? targets.flatMap(target => target.products) : PRODUCT_IDS) row.sites.add(id);
 	}
@@ -34,8 +40,9 @@ export function distributeQualityPlan(plan: RepositoryModulePlan, policy: Module
 		if (id !== 'shared' && !nodeTests.length && !browserTests.length) continue;
 		result.set(id, { ...plan, mode: 'focused', modules: id === 'shared' ? [] : [id], productGate: undefined,
 			qualityPartition: id === 'shared' ? 'shared' : 'product',
-			qualityShardLimits: id === 'shared' ? { node: 1, browser: 3, firefox: 2, browserParallel: 3 }
-				: { node: 1, browser: 3, firefox: 1, browserParallel: 1 },
+			qualityShardLimits: id === 'soundscaper' ? { node: 1, browser: 3, firefox: 2, browserParallel: 3 }
+				: id === 'shared' ? { node: 1, browser: 1, firefox: 1, browserParallel: 1 }
+					: { node: 1, browser: 3, firefox: 1, browserParallel: 1 },
 			products: [...sites], nodeTests, browserTests });
 	}
 	return result;

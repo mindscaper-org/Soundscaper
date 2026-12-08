@@ -34,10 +34,11 @@ export function qualityExecution(plan: ModuleTestPlan) {
 	}
 	const node = NODE_TEST_SHARD_IDS.slice(0, full ? 5 : Math.min(limits.node, Math.ceil(plan.nodeTests.length / 300)));
 	const browser = partitions(Math.max(plan.browserTests.length, Number(dualOrigin || links)), full ? 3 : limits.browser, full);
+	const browserProjects = full || plan.browserTests.length > 0 ? ['chromium', 'webkit'] : browser.length > 0 ? ['chromium'] : [];
 	const firefox = partitions(plan.browserTests.length, full ? 4 : limits.firefox, full);
 	const browserParallel = Math.min(limits.browserParallel ?? 6, Math.max(1, 2 * browser.length));
 	if (!Number.isSafeInteger(browserParallel) || browserParallel < 1) throw new Error('Invalid Quality browser concurrency.');
 	const profiles = [...node.map(id => `${id}.json`), ...browser.map(id => `browser-chromium-${id}.json`),
 		...gpu ? ['browser-chromium-lightscaper-gpu.json'] : []];
-	return { node, browser, firefox, browserParallel, gpu, native, links, dualOrigin, sites: PRODUCT_IDS.filter(id => sites.has(id)), profiles };
+	return { node, browser, browserProjects, firefox, browserParallel, gpu, native, links, dualOrigin, sites: PRODUCT_IDS.filter(id => sites.has(id)), profiles };
 }

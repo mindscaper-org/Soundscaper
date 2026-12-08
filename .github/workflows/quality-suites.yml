@@ -30,6 +30,7 @@ jobs:
     outputs:
       node: ${{ steps.execution.outputs.node }}
       browser: ${{ steps.execution.outputs.browser }}
+      browserProjects: ${{ steps.execution.outputs.browserProjects }}
       browserCount: ${{ steps.execution.outputs.browserCount }}
       browserParallel: ${{ steps.execution.outputs.browserParallel }}
       firefox: ${{ steps.execution.outputs.firefox }}
@@ -691,7 +692,7 @@ jobs:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.build.outputs.browserParallel || '1') }}
       matrix:
-        project: [chromium, webkit]
+        project: ${{ fromJSON(needs.build.outputs.browserProjects) }}
         shard: ${{ fromJSON(needs.build.outputs.browser) }}
     runs-on: ubuntu-24.04
     container:

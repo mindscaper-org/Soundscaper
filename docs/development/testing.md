@@ -189,9 +189,11 @@ revision-bound selection produced by **Plan Quality** and runs the tests for
 its selected scope. The planner follows source ownership and consumers in both
 revisions and includes relevant integration tests. A product can still need
 another product's build as a fixture. For changes that require combined
-coverage, each ordinary test has one execution owner. Shared owns tests with
-multiple or unknown owners and the dedicated integration and native checks.
-Shared lint, typechecking, architecture and audits run once.
+coverage, each ordinary test has one execution owner. Declared browser specs
+run in a product workflow. A spec that exercises several products still has
+all of its declared fixture origins. Shared runs unclassified browser specs,
+common Node tests, and dedicated integration and native checks. Shared lint,
+typechecking, architecture and audits run once.
 
 The **Coverage** job waits for all selected workflows and checks the combined
 Node and Chromium evidence when required. For a retry, rerun the affected

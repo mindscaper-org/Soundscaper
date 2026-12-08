@@ -26,6 +26,9 @@ test('a broad change assigns every ordinary test once and keeps special qualific
 	assert.deepEqual([...plans.values()].flatMap(scope => scope.nodeTests).sort(), [...nodeTests].sort());
 	assert.deepEqual([...plans.values()].flatMap(scope => scope.browserTests).sort(), browserTests.filter(file => !file.includes('linked-editors')).sort());
 	assert.deepEqual(plans.get('lightscaper')?.browserTests, ['tests/browser/light.spec.ts']);
+	assert.deepEqual(plans.get('framescaper')?.browserTests, ['tests/browser/integration.spec.ts']);
+	assert.deepEqual(plans.get('framescaper')?.products, ['framescaper', 'motionscaper']);
+	assert.deepEqual(plans.get('shared')?.browserTests, ['tests/browser/unknown.spec.ts']);
 	const shared = qualityExecution(plans.get('shared')!);
 	assert.ok(shared.native && shared.gpu && shared.dualOrigin && shared.links);
 	for (const [id, scope] of plans) {
@@ -35,6 +38,19 @@ test('a broad change assigns every ordinary test once and keeps special qualific
 			assert.ok(!(run.native || run.gpu || run.dualOrigin || run.links));
 		}
 	}
+});
+
+test('ordinary timeline browser tests have a product owner during combined qualification', () => {
+	const policy = parseModulePolicy(JSON.parse(readFileSync(new URL('../config/module-policy.json', import.meta.url), 'utf8')));
+	const file = 'tests/browser/audio-editor-clip-spreadsheet.spec.js';
+	const plan: RepositoryModulePlan = { mode: 'full', nodeTests: [], browserTests: [file], products: [], modules: [], reasons: [],
+		revision: 'head', comparisonRevision: null, schemaVersion: 1, sourceFingerprint: 'fingerprint' };
+	const scopes = distributeQualityPlan(plan, policy, []);
+	assert.deepEqual(scopes.get('soundscaper')?.browserTests, [file]);
+	assert.deepEqual(scopes.get('soundscaper')?.products, ['soundscaper', 'framescaper']);
+	assert.deepEqual(scopes.get('shared')?.browserTests, []);
+	assert.deepEqual(qualityExecution(scopes.get('shared')!).browserProjects, ['chromium']);
+	assert.deepEqual(qualityExecution(scopes.get('soundscaper')!).browserProjects, ['chromium', 'webkit']);
 });
 
 test('ordinary CI prepares the peer origins used by cross-product browser fixtures', () => {
