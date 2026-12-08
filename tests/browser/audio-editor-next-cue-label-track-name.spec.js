@@ -22,3 +22,14 @@ for (const [name, albumTitle, expectedName] of [['   .cue', '', 'Labels']]) {
 		await expect(marker).toHaveAttribute('aria-label', 'Edit labels: Opening cue');
 	});
 }
+
+test('CUE label import discloses omitted performer credits', async ({ page }) => {
+	const editor = await bootEditor(page, '/embed/en/');
+	const choosing = page.waitForEvent('filechooser');
+	await chooseFileAction(page, editor, 'Open');
+	await (await choosing).setFiles({ name: 'Live.cue', mimeType: 'application/x-cue', buffer: Buffer.from(
+		'TITLE "Live set"\nPERFORMER "Album artist"\nFILE "Recording.wav" WAVE\nTRACK 01 AUDIO\n TITLE "Opening cue"\n INDEX 01 00:01:00\n') });
+	await page.locator('[data-cue-import-choice]').getByRole('button', { name: 'Labels', exact: true }).click();
+	await expect(editor.locator('[data-label-id]')).toHaveAttribute('aria-label', 'Edit labels: Opening cue');
+	await expect(editor.locator('[data-status]')).toHaveText('Imported 1 label(s). CUE performer credits were omitted.');
+});

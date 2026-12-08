@@ -113,7 +113,7 @@ const TimelineAnnotationRow = React.memo(function TimelineAnnotationRow({
 			<label className="audio-editor-field"><EditorControlLabel>{copy.annotationName}</EditorControlLabel><input
 				ref={renameRef} disabled={blocked} value={editing ? draftName : annotation.name}
 				onFocus={() => { if (!editing) edit(annotation); }}
-				onChange={(event) => setDraftName(event.target.value)}
+				onChange={setDraftName}
 				onBlur={() => handleRenameBlur(annotation)}
 				onKeyDown={handleRenameKeyDown}
 			/></label>

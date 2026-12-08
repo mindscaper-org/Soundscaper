@@ -105,6 +105,11 @@ export function serializeWebVttLabels(labels, options = {}) {
 	return serializeAudioEditorLabels(labels, { ...options, format: 'vtt' });
 }
 
+export function timedLabelTextDropsBlankLines(title, format) {
+	return (format === 'srt' || format === 'vtt') && /[\r\n]/u.test(title)
+		&& title.replace(/\r\n?/gu, '\n').split('\n').some((line) => blankTimedLabelLine(line, format));
+}
+
 export function serializePodcastChaptersJson(labels, options = {}) {
 	return serializeAudioEditorLabels(labels, { ...options, format: 'json' });
 }
@@ -365,7 +370,7 @@ function serializeTimed(labels, context, format) {
 		// and fall back to the single-space placeholder exactly as the maintained
 		// caption exporter does, which keeps an unnamed label visually empty.
 		const titleLines = label.title.replace(/\r\n?/g, '\n').split('\n')
-			.filter((line) => format === 'vtt' ? !SUBTITLE_SEPARATOR.test(line) : line.trim().length > 0);
+			.filter((line) => !blankTimedLabelLine(line, format));
 		if (format === 'srt' && containsSubRipLabelMarkup(titleLines.join('\n'))) throw labelError('SubRip cannot preserve literal markup in a plain label. Export WebVTT or TXT instead.', 'UNREPRESENTABLE_TEXT', { index });
 		if (titleLines.length === 0) lines.push(' ');
 		for (const line of titleLines) lines.push(format === 'vtt' ? encodeWebVttLabelText(line) : line);
@@ -374,6 +379,10 @@ function serializeTimed(labels, context, format) {
 	let text = lines.join(context.lineEnding);
 	if (format === 'vtt' && labels.length === 0) text += context.lineEnding;
 	return withEncodingOptions(text, context);
+}
+
+function blankTimedLabelLine(line, format) {
+	return format === 'vtt' ? SUBTITLE_SEPARATOR.test(line) : !line.trim();
 }
 
 function webVttLabelIdentifiers(labels) {

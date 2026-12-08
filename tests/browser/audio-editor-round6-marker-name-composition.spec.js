@@ -32,3 +32,25 @@ test('marker renaming retains its composing Enter until the name is complete', a
 	await chooseCommandAction(page, editor, 'Edit', 'Redo');
 	await expect(marker).toHaveText(/^東京の場面/u);
 });
+
+test('marker renaming accepts Unicode joiners and keeps invalid drafts editable', async ({ page }) => {
+	const editor = await bootEditor(page, '/embed/en/');
+	await chooseCommandAction(page, editor, 'Window', 'Markers');
+	const panel = editor.getByRole('region', { name: 'Markers', exact: true });
+	await panel.getByRole('button', { name: '+ New Marker', exact: true }).click();
+	const marker = panel.locator('[data-timeline-annotation]').first();
+	await marker.press('F2');
+	const input = panel.getByRole('textbox', { name: 'Name', exact: true });
+	await input.fill('Family 👨‍👩‍👧‍👦');
+	await input.press('Enter');
+	await expect(marker).toHaveText(/^Family 👨‍👩‍👧‍👦/u);
+	await marker.press('F2');
+	const invalid = 'Invalid\u202ename';
+	await input.fill(invalid);
+	await input.press('Enter');
+	await expect(input).toHaveValue(invalid);
+	await expect(input).toBeFocused();
+	expect(await input.evaluate(field => field.validationMessage)).toMatch(/single line/u);
+	await input.press('Escape');
+	await expect(marker).toHaveText(/^Family 👨‍👩‍👧‍👦/u);
+});

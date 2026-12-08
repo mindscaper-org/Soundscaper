@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
+import { formatPresentationMessage } from '../../../i18n/presentation-message.ts';
 
 import AudioEditorTimeCodeInput from '../AudioEditorTimeCodeInput.tsx';
 import {
@@ -14,6 +15,13 @@ import EditorControlLabel from '../EditorControlLabel.tsx';
 export function LabelManagerRow({ label, sampleRate, frameRate = 24, controller, copy, disabled, run,
 	onRemoving = /** @type {null | ((control: HTMLElement) => void)} */ (null) }) {
 	const [title, setTitle] = useState(label.title || '');
+	const selectAction = copy.select || copy.selection;
+	const startSeconds = (label.startFrame / sampleRate).toFixed(3);
+	const endSeconds = (label.endFrame / sampleRate).toFixed(3);
+	const timing = `${startSeconds}–${endSeconds} ${copy.annotationSecondsUnit}`;
+	const selectName = formatPresentationMessage(copy, {
+		key: 'selectLabelRange', parameters: { action: selectAction, label: title.trim() || copy.untitledLabel, timing },
+	});
 	const mutationDisabled = disabled || label.locked === true;
 	const blurCommitGuard = useRef(createDraftBlurCommitGuard()).current;
 	useEffect(() => {
@@ -75,7 +83,7 @@ export function LabelManagerRow({ label, sampleRate, frameRate = 24, controller,
 					minimum={label.startFrame} disabled={mutationDisabled}
 					onCommit={(value) => updateRange('end', value)} /></label>
 			</div>
-			<Button variant="secondary" disabled={disabled} onClick={() => run(() => controller.actions.labels.select(label.trackId, label.id, { seek: true }))}>{copy.select || copy.selection}</Button>
+			<Button variant="secondary" aria-label={selectName} disabled={disabled} onClick={() => run(() => controller.actions.labels.select(label.trackId, label.id, { seek: true }))}>{selectAction}</Button>
 		</li>
 	);
 }

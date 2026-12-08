@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, importFiles } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseCommandAction, chooseDropdown, chooseNestedCommandAction, disableNativeSavePicker, downloadBytes, importFiles } from './audio-editor-test-helpers.js';
 
 for (const surface of ['timeline', 'manager']) for (const original of ['First line', 'First line\nSecond line']) test(`editing a ${original.includes('\n') ? 'multiline' : 'single-line'} caption in the ${surface} preserves its lines`, async ({ page }) => {
 	const editor = await bootEditor(page, '/embed/en/');
@@ -34,4 +34,29 @@ for (const surface of ['timeline', 'manager']) for (const original of ['First li
 	await expect(marker).toHaveAttribute('aria-label', `Edit labels: ${original}`);
 	await chooseCommandAction(page, editor, 'Edit', 'Redo');
 	await expect(marker).toHaveAttribute('aria-label', `Edit labels: ${edited}`);
+});
+
+test('label export identifies duplicate tracks and reports removed WebVTT blank lines', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	for (const text of ['0.1\t0.2\tFirst track title\n', '0.4\t0.6\tSecond track title\n']) {
+		await importFiles(editor, [{ name: 'Interview.txt', mimeType: 'text/plain', buffer: Buffer.from(text) }]);
+	}
+	await chooseCommandAction(page, editor, 'Edit', 'Manage labels');
+	const panel = editor.locator('[data-workspace-panel="labels"]');
+	await expect(panel.getByRole('button', { name: 'Time selection for First track title (0.100–0.200 s)' })).toBeVisible();
+	const title = panel.getByRole('textbox', { name: /^Label title:/u }).filter({ hasText: 'Second track title' });
+	await title.fill('Second track title\n\nAnother line');
+	await title.press('Enter');
+	await chooseNestedCommandAction(page, editor, 'File', ['Export other', 'Export labels']);
+	const dialog = page.getByRole('dialog', { name: 'Export labels', exact: true });
+	await dialog.getByRole('checkbox', { name: 'Interview (track 1)', exact: true }).uncheck();
+	await expect(dialog.getByRole('checkbox', { name: 'Interview (track 2)', exact: true })).toBeChecked();
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'As WebVTT');
+	const pending = page.waitForEvent('download');
+	await dialog.getByRole('button', { name: 'Export labels', exact: true }).click();
+	const text = Buffer.from(await downloadBytes(await pending)).toString('utf8');
+	expect(text).toContain('Second track title\nAnother line');
+	expect(text).not.toContain('First track title');
+	await expect(editor.locator('[data-status]')).toContainText('The subtitle file omits blank lines within labels.');
 });

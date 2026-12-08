@@ -339,7 +339,7 @@ function TimelineAnnotationLayerSession({
 			autoFocus
 			disabled={blocked}
 			style={{ left: editingLeft, width: Math.max(90, editingWidth) }}
-			onChange={(event) => setDraftName(event.target.value)}
+			onChange={setDraftName}
 			onBlur={() => handleRenameBlur(editingRow.annotation)}
 			onKeyDown={handleRenameKeyDown}
 		/>}

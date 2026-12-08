@@ -2,6 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { resolveSelectionRange } from '../../selection-range.ts';
+import { AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS, isTimelineAnnotationNameValid } from '../../timeline-annotation.ts';
+import { formatPresentationMessage } from '../../../i18n/presentation-message.ts';
 import { expandTimelineMarkerGroups, selectTimelineMarker } from '../../timeline-marker-groups.ts';
 
 import { usePresentationFeedback } from '../presentation-feedback.ts';
@@ -50,6 +52,7 @@ export function useTimelineAnnotationInteractions({
 	const [draftName, setDraftName] = useState('');
 	const [markerMenu, setMarkerMenu] = useState(null);
 	const [status, setStatus] = usePresentationFeedback(copy);
+	const renameFailure = message('invalidTimelineAnnotationName', { limit: AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS.maximumNameCodeUnits });
 
 	const focusCreated = (annotationId) => {
 		const item = itemRefs.current.get(annotationId);
@@ -73,7 +76,7 @@ export function useTimelineAnnotationInteractions({
 		return ids;
 	};
 	const beginRename = (annotation) => {
-		if (blocked) return;
+		if (blocked || editingId === annotation.id) return;
 		setEditingId(annotation.id);
 		setDraftName(annotation.name);
 	};
@@ -87,6 +90,10 @@ export function useTimelineAnnotationInteractions({
 	};
 	const finishRename = (annotation, save, restoreFocus = false) => {
 		if (!blocked && save && draftName !== annotation.name) {
+			if (!isTimelineAnnotationNameValid(draftName)) {
+				setStatus(renameFailure);
+				return;
+			}
 			run(() => {
 				const result = actions.rename([annotation.id], draftName);
 				setStatus(message('timelineAnnotationRenamed', {
@@ -110,6 +117,13 @@ export function useTimelineAnnotationInteractions({
 	const handleRenameKeyDown = (event) => {
 		const intent = consumeTimelineAnnotationRenameKey(event);
 		if (!intent) return;
+		if (!blocked && intent.save && !isTimelineAnnotationNameValid(draftName)) {
+			setStatus(renameFailure);
+			event.currentTarget.setCustomValidity(formatPresentationMessage(copy, renameFailure));
+			event.currentTarget.reportValidity();
+			return;
+		}
+		event.currentTarget.setCustomValidity('');
 		renameCompletionRef.current = intent;
 		event.currentTarget.blur();
 	};
@@ -237,7 +251,10 @@ export function useTimelineAnnotationInteractions({
 		resizeTo,
 		select,
 		selectedEditIds,
-		setDraftName,
+		setDraftName: (event) => {
+			event.currentTarget.setCustomValidity('');
+			setDraftName(event.currentTarget.value);
+		},
 		setStatus,
 		status,
 	};

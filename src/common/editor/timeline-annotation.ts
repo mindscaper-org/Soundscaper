@@ -97,6 +97,7 @@ const MUSICAL_REGION_KEYS = new Set([...COMMON_KEYS, 'startBeat', 'endBeat']);
 const RATIONAL_KEYS = new Set(['num', 'den']);
 const COLOR_SET: ReadonlySet<string> = new Set(AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS);
 const INVALID_CANONICAL_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const INVALID_ANNOTATION_NAME_TEXT = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const EXTENSION_VALIDATION_LIMITS = resolveAudioEditorProjectValidationLimits();
 
 /** Create one canonical persisted V11 annotation without adding derived coordinates. */
@@ -329,16 +330,23 @@ function annotationId(value: unknown, name: string): string {
 }
 
 function annotationName(value: unknown, name: string): string {
-	return canonicalString(value, name, AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS.maximumNameCodeUnits, true);
+	return canonicalString(value, name, AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS.maximumNameCodeUnits, true, INVALID_ANNOTATION_NAME_TEXT);
 }
 
-function canonicalString(value: unknown, name: string, maximumLength: number, allowEmpty: boolean): string {
+export function isTimelineAnnotationNameValid(value: string): boolean {
+	try {
+		annotationName(value, 'Annotation name');
+		return true;
+	} catch { return false; }
+}
+
+function canonicalString(value: unknown, name: string, maximumLength: number, allowEmpty: boolean, forbidden = INVALID_CANONICAL_TEXT): string {
 	if (typeof value !== 'string' || (!allowEmpty && value.length === 0)) {
 		throw new TypeError(`${name} must be ${allowEmpty ? 'a string' : 'a non-empty string'}.`);
 	}
 	if (value !== value.trim()) throw new TypeError(`${name} must be a canonical string.`);
 	if (value.length > maximumLength) throw new RangeError(`${name} length exceeds its maximum.`);
-	if (INVALID_CANONICAL_TEXT.test(value)) {
+	if (forbidden.test(value)) {
 		throw new TypeError(`${name} must be single-line and contain no control or formatting characters.`);
 	}
 	return value;

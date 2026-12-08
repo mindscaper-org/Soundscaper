@@ -2,6 +2,7 @@ import { feedbackFailure, usePresentationFeedback } from '../presentation-feedba
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
+import { formatPresentationMessage } from '../../../i18n/presentation-message.ts';
 
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import {
@@ -14,6 +15,11 @@ import { DesignCheckbox, LabeledDropdown } from './inspector-controls.jsx';
 
 export function LabelExportDialog({ isOpen, controller, snapshot, copy, onClose }) {
 	const tracks = useMemo(() => listLabelExportTracks(snapshot.project), [snapshot.project]);
+	const nameCounts = useMemo(() => {
+		const counts = new Map();
+		for (const { name } of tracks) counts.set(name, (counts.get(name) ?? 0) + 1);
+		return counts;
+	}, [tracks]);
 	const projectIdentity = snapshot.project?.id ?? null;
 	const currentProjectIdentity = useRef(projectIdentity);
 	const stateProjectIdentity = useRef(projectIdentity);
@@ -113,10 +119,12 @@ export function LabelExportDialog({ isOpen, controller, snapshot, copy, onClose 
 					<Button variant="secondary" disabled={exporting || !trackIds.length} onClick={() => setTrackIds([])}>{copy.selectNone}</Button>
 				</div>
 				<div className="audio-editor-label-export-dialog__track-list">
-					{tracks.map((track) => (
+					{tracks.map((track, index) => (
 						<div key={track.id} data-label-export-track={track.id}>
 							<DesignCheckbox
-								label={track.name}
+								label={nameCounts.get(track.name) > 1 ? formatPresentationMessage(copy, {
+									key: 'numberedLabelTrack', parameters: { name: track.name, number: index + 1 },
+								}) : track.name}
 								checked={selectedTrackIds.has(track.id)}
 								disabled={exporting}
 								onChange={(checked) => setTrackIds((current) => toggleLabelExportTrack(current, track.id, checked))}

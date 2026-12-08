@@ -12,7 +12,7 @@ import {
 	parseAudioEditorCueSheet,
 	type CueImportDestination,
 } from '../../../cue-import.ts';
-import { parseAudioEditorLabels, serializeAudioEditorLabels } from '../../../label-io.js';
+import { parseAudioEditorLabels, serializeAudioEditorLabels, timedLabelTextDropsBlankLines } from '../../../label-io.js';
 import { AUDIO_EDITOR_LABEL_MAX_INPUT_BYTES } from '../../../label-input-limits.ts';
 import { AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS } from '../../../timeline-annotation.ts';
 import {
@@ -230,7 +230,9 @@ export function createLabelService(dependencies: LabelServiceDependencies): Read
 					name: parsed.title.trim() ? parsed.title : stripExtension(file.name).trim() || publishedCopyFor(dependencies.copy).labels,
 					labels,
 				}), { selectTrackId: trackId });
-				setLocalizedStatus(dependencies.setStatus, dependencies.copy, "labelsImported", { count: String(labels.length) }, 'success');
+				const omittedPerformers = Boolean(parsed.performer || parsed.cues.some(({ performer }) => performer));
+				setLocalizedStatus(dependencies.setStatus, dependencies.copy, omittedPerformers
+					? 'cueLabelsImportedWithoutPerformers' : 'labelsImported', { count: String(labels.length) }, omittedPerformers ? 'info' : 'success');
 				return Object.freeze({ destination, count: labels.length, trackId });
 			}
 			if (!target.project.primarySequenceId || !Array.isArray(target.project.timelineAnnotations)) {
@@ -297,7 +299,9 @@ export function createLabelService(dependencies: LabelServiceDependencies): Read
 				: null;
 			assertOwnership(ownership);
 			if (isCancelledSave(saved)) return { ...result, cancelled: true };
-			setLocalizedStatus(dependencies.setStatus, dependencies.copy, "labelsExported", { count: String(labels.length) }, 'success');
+			const omittedBlankLines = labels.some(({ title }) => timedLabelTextDropsBlankLines(title, format));
+			setLocalizedStatus(dependencies.setStatus, dependencies.copy, omittedBlankLines
+				? 'timedLabelsExportedWithoutBlankLines' : 'labelsExported', { count: String(labels.length) }, omittedBlankLines ? 'info' : 'success');
 			return result;
 		} finally {
 			ownership.task.finish();

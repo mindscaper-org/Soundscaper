@@ -14,7 +14,7 @@ test('Manage labels Select preserves its authored region when Snap is enabled', 
 	await chooseCommandAction(page, editor, 'Edit', 'Manage labels');
 	const panel = editor.locator('[data-workspace-panel="labels"]');
 	await expect(panel.locator('.timecode__display').last()).toHaveText('00h00m00.800s');
-	const select = panel.getByRole('button', { name: 'Time selection', exact: true });
+	const select = panel.getByRole('button', { name: 'Time selection for Authored region (0.000–0.800 s)', exact: true });
 	const end = editor.getByRole('group', { name: 'Selection end', exact: true }).last().locator('.timecode__display');
 	await chooseCommandAction(page, editor, 'Select', 'Select none');
 	await select.click();
