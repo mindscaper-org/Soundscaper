@@ -171,3 +171,25 @@ test('read ports cannot replace native cancellation observation with signal acce
 	try { await presentation.drain(); assert.equal(touched, 0); assert.equal(painted.length, 1); }
 	finally { await presentation.close().catch(() => undefined); }
 });
+
+test('Compare candidate navigation preserves backing and reader work for the unchanged reference', async () => {
+	const { presentation, painted, cleared } = owner();
+	const reference = canvas(), first = canvas(), second = canvas(), reads: string[] = [];
+	const readPreview = (id: string, tier: 'thumbnail' | 'fit-screen') => { reads.push(id); return Promise.resolve(ready(id, tier)); };
+	try {
+		presentation.setCompareView({ readPreview, photoIds: ['reference', 'first'] });
+		presentation.attachCompare('reference', reference);
+		presentation.attachCompare('first', first);
+		await presentation.drain();
+		cleared.length = 0;
+		presentation.attachCompare('first', null);
+		presentation.attachCompare('second', second);
+		presentation.setCompareView({ readPreview, photoIds: ['reference', 'second'] });
+		await presentation.drain();
+		assert.deepEqual(reads, ['reference', 'first', 'second']);
+		assert.equal(painted.length, 3);
+		assert.equal(cleared.includes(reference), false);
+		assert.equal(reference.width, 1);
+		assert.equal(second.width, 1);
+	} finally { await presentation.close(); }
+});

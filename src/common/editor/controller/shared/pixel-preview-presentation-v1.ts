@@ -198,15 +198,22 @@ export class PixelPreviewPresentationV1 {
 		if (previous?.readPreview === view.readPreview && previous.thumbnailsVisible === view.thumbnailsVisible
 			&& JSON.stringify(previous.fitScreenPhotoIds) === JSON.stringify(view.fitScreenPhotoIds)
 			&& JSON.stringify(previous.photoIds) === JSON.stringify(view.photoIds)) return;
-		this.#cancel(); this.#view = null; this.#statuses.clear(); this.#clearAll();
-		if (view.profile === 'survey') {
-			const desired = new Set(view.photoIds.map(id => targetKey(id, view.fitScreenPhotoIds.includes(id) ? 'fit-screen' : 'thumbnail')));
-			for (const key of this.#targets.keys()) if (!desired.has(key)) this.#targets.delete(key);
-		}
-		this.#view = Object.freeze(view);
-		for (const id of view.fitScreenPhotoIds) this.#addStatus(id, 'fit-screen');
+		const desired: { id: string; tier: PhotoLibraryPreviewTierV1 }[] = view.fitScreenPhotoIds.map(id => ({ id, tier: 'fit-screen' }));
 		if (view.thumbnailsVisible) for (const id of view.photoIds) {
-			if (view.profile !== 'survey' || !view.fitScreenPhotoIds.includes(id)) this.#addStatus(id, 'thumbnail');
+			if (view.profile !== 'survey' || !view.fitScreenPhotoIds.includes(id)) desired.push({ id, tier: 'thumbnail' });
+		}
+		const keys = new Set(desired.map(({ id, tier }) => targetKey(id, tier)));
+		const retained = new Map<string, PixelPreviewTargetStatusV1>();
+		if (view.profile !== 'ordinary' && previous?.readPreview === view.readPreview) for (const key of keys) {
+			const status = this.#statuses.get(key);
+			if (status?.status === 'ready' && this.#targets.get(key)?.bytes) retained.set(key, status);
+		}
+		this.#cancel(); this.#view = null; this.#statuses.clear(); this.#clearAll(retained);
+		if (view.profile === 'survey') for (const key of this.#targets.keys()) if (!keys.has(key)) this.#targets.delete(key);
+		this.#view = Object.freeze(view);
+		for (const { id, tier } of desired) {
+			const key = targetKey(id, tier), status = retained.get(key);
+			if (status) this.#statuses.set(key, status); else this.#addStatus(id, tier);
 		}
 		this.#notify(); this.#wake();
 	}
@@ -256,9 +263,10 @@ export class PixelPreviewPresentationV1 {
 		this.#statuses.set(targetKey(id, tier), { photoId: id, tier, status: 'pending', error: null, notices: Object.freeze([]) });
 	}
 	#cancel(): void { this.#generation += 1; this.#active?.controller.abort(); }
-	#clearAll(): void {
+	#clearAll(retained?: ReadonlyMap<string, PixelPreviewTargetStatusV1>): void {
 		const failures: unknown[] = [];
-		for (const target of this.#targets.values()) {
+		for (const [key, target] of this.#targets) {
+			if (retained?.has(key)) continue;
 			try { this.#ports.clear(target.canvas); target.bytes = 0; }
 			catch (error) { failures.push(error); this.#recordCleanup(error); }
 		}

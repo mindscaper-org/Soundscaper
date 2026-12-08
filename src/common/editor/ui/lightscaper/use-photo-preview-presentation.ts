@@ -30,14 +30,16 @@ export function usePhotoPreviewPresentation(options: PhotoPreviewPresentationOpt
 	useLayoutEffect(() => registerRetirement?.(() => controller.pause()), [controller, registerRetirement]);
 	useLayoutEffect(() => {
 		const unsubscribe = controller.subscribe(setSnapshot);
-		if (surveyIds !== null) controller.setSurveyView({ readPreview, photoIds: JSON.parse(surveyIds) as string[], focusedPhotoId: surveyFocusedPhotoId });
-		else if (referenceId !== null && candidateId !== null) controller.setCompareView({ readPreview, photoIds: [referenceId, candidateId] });
-		else controller.setView({ readPreview, photoIds: JSON.parse(ids) as string[], thumbnailsVisible, fitScreenPhotoId });
 		return () => {
 			unsubscribe();
 			// Pause reuses the same joined owner during StrictMode's effect replay.
 			void controller.pause().catch(() => undefined);
 		};
+	}, [controller]);
+	useLayoutEffect(() => {
+		if (surveyIds !== null) controller.setSurveyView({ readPreview, photoIds: JSON.parse(surveyIds) as string[], focusedPhotoId: surveyFocusedPhotoId });
+		else if (referenceId !== null && candidateId !== null) controller.setCompareView({ readPreview, photoIds: [referenceId, candidateId] });
+		else controller.setView({ readPreview, photoIds: JSON.parse(ids) as string[], thumbnailsVisible, fitScreenPhotoId });
 	}, [controller, readPreview, ids, thumbnailsVisible, fitScreenPhotoId, referenceId, candidateId, surveyIds, surveyFocusedPhotoId]);
 	return { controller, snapshot };
 }

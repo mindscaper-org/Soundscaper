@@ -5,6 +5,7 @@ import type { PhotoLibraryCompareSnapshotV1 } from '../../controller/shared/phot
 import type { PixelPreviewTargetStatusV1 } from '../../controller/shared/pixel-preview-presentation-v1.ts';
 import type { PhotoLibraryRowV1 } from '../../photo-library-session-port-v1.ts';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
+import { usePhotoReviewControlFocus } from './use-photo-review-control-focus.ts';
 import './photo-compare.css';
 
 export interface PhotoCompareDialogCopyV1 {
@@ -59,7 +60,10 @@ export default function PhotoCompareDialog(props: PhotoCompareDialogPropsV1) {
 	const focused = useRef<Readonly<{ generation: unknown; element: HTMLElement }> | null>(null);
 	const [closed, setClosed] = useState(false), pair = readPair(props);
 	const focusId = pair?.candidate.id;
+	const { copy } = props, disabled = props.busy || props.snapshot?.pendingPhotoId != null || !pair;
+	const controlFocus = usePhotoReviewControlFocus(props.generation);
 	useLayoutEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+	useLayoutEffect(() => { if (!closed) controlFocus.restore(disabled, candidate.current, 'data-compare-photo'); });
 	useLayoutEffect(() => {
 		const target = candidate.current;
 		if (closed || focusId === undefined || !target || (focused.current?.element === target && focused.current.generation === props.generation)) return;
@@ -101,12 +105,11 @@ export default function PhotoCompareDialog(props: PhotoCompareDialogPropsV1) {
 		else if (key === 'arrowleft' || key === 'arrowright') { event.preventDefault(); move(key === 'arrowleft' ? -1 : 1); }
 		else if (key === 's' || key === 'enter') { event.preventDefault(); action(key === 's' ? 'swap' : 'promote'); }
 	};
-	const { copy } = props, disabled = props.busy || props.snapshot?.pendingPhotoId != null || !pair;
 	const side = (name: Side, row: PhotoLibraryRowV1) => {
 		const label = name === 'reference' ? copy.photoCompareReference : copy.photoCompareCandidate;
 		const target = props.previewTargets.find(item => item.photoId === row.id), pending = !target || target.status === 'pending';
 		return <section key={name} ref={name === 'candidate' ? candidate : undefined} className="lightscaper-compare-side"
-			data-compare-side={name} role="group" aria-label={`${label}: ${row.fileName}`} tabIndex={0}
+			data-compare-side={name} data-compare-photo={row.id} role="group" aria-label={`${label}: ${row.fileName}`} tabIndex={0}
 			onKeyDown={event => { keyDown(event, row); }}>
 			<h3>{label}</h3><strong className="lightscaper-compare-file">{row.fileName}</strong>
 			<div className="lightscaper-compare-fit" aria-busy={pending}>{props.renderFitScreen(row.id, `${label}: ${row.fileName}`)}</div>
@@ -115,11 +118,11 @@ export default function PhotoCompareDialog(props: PhotoCompareDialogPropsV1) {
 			<p className="lightscaper-compare-facts">{copy.photoRating}: {row.rating} · {copy.photoFlag}: {props.flags[row.flag]} · {copy.photoColorLabel}: {props.colorLabels[row.colorLabel]}</p>
 			<div className="lightscaper-compare-controls">
 				<label>{copy.photoRating}<select data-compare-rating={name} value={row.rating} disabled={disabled}
-					onChange={event => { rate(row, Number(event.currentTarget.value)); }}>{[0, 1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+					onChange={event => { controlFocus.remember(event.currentTarget, row.id); rate(row, Number(event.currentTarget.value)); }}>{[0, 1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
 				<label>{copy.photoFlag}<select data-compare-flag={name} value={row.flag} disabled={disabled}
-					onChange={event => { flag(row, event.currentTarget.value); }}>{FLAGS.map(value => <option key={value} value={value}>{props.flags[value]}</option>)}</select></label>
+					onChange={event => { controlFocus.remember(event.currentTarget, row.id); flag(row, event.currentTarget.value); }}>{FLAGS.map(value => <option key={value} value={value}>{props.flags[value]}</option>)}</select></label>
 				<label>{copy.photoColorLabel}<select data-compare-label={name} value={row.colorLabel} disabled={disabled}
-					onChange={event => { color(row, event.currentTarget.value); }}>{COLORS.map(value => <option key={value} value={value}>{props.colorLabels[value]}</option>)}</select></label>
+					onChange={event => { controlFocus.remember(event.currentTarget, row.id); color(row, event.currentTarget.value); }}>{COLORS.map(value => <option key={value} value={value}>{props.colorLabels[value]}</option>)}</select></label>
 			</div>
 		</section>;
 	};

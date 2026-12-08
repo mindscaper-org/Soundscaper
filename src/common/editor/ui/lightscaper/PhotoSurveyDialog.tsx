@@ -5,6 +5,7 @@ import type { PhotoLibrarySurveySnapshotV1 } from '../../controller/shared/photo
 import type { PixelPreviewTargetStatusV1 } from '../../controller/shared/pixel-preview-presentation-v1.ts';
 import type { PhotoLibraryRowV1 } from '../../photo-library-session-port-v1.ts';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
+import { usePhotoReviewControlFocus } from './use-photo-review-control-focus.ts';
 import './photo-survey.css';
 
 export interface PhotoSurveyDialogCopyV1 {
@@ -60,14 +61,17 @@ export default function PhotoSurveyDialog(props: PhotoSurveyDialogPropsV1) {
 	const focused = useRef<Readonly<{ generation: unknown; element: HTMLElement }> | null>(null);
 	const [closed, setClosed] = useState(false), view = readView(props);
 	const focusId = view ? props.snapshot?.focusedPhotoId : null;
+	const { copy } = props, disabled = props.busy || props.snapshot?.pendingPhotoId != null || view === null;
+	const controlFocus = usePhotoReviewControlFocus(props.generation);
 	useLayoutEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+	useLayoutEffect(() => { if (!closed) controlFocus.restore(disabled, focusId ? tiles.current.get(focusId) : null, 'data-survey-photo'); });
 	useLayoutEffect(() => {
 		const target = focusId ? tiles.current.get(focusId) : undefined;
 		if (closed || !target || (focused.current?.element === target && Object.is(focused.current.generation, props.generation))) return;
 		const active = target.ownerDocument.activeElement;
 		// A control which acquired focus in this tile keeps its native focus when the scalar selection follows it.
 		if (!active || !target.contains(active) || (focused.current !== null && !Object.is(focused.current.generation, props.generation))) {
-			target.focus({ preventScroll: true });
+			target.focus();
 		}
 		if (target.contains(target.ownerDocument.activeElement)) focused.current = { generation: props.generation, element: target };
 	}, [closed, focusId, props.generation]);
@@ -109,7 +113,6 @@ export default function PhotoSurveyDialog(props: PhotoSurveyDialogPropsV1) {
 		else if (key === 'arrowleft' || key === 'arrowright') { event.preventDefault(); move(key === 'arrowleft' ? -1 : 1); }
 		else if (key === 'delete') { event.preventDefault(); remove(row); }
 	};
-	const { copy } = props, disabled = props.busy || props.snapshot?.pendingPhotoId != null || view === null;
 	const tile = (row: PhotoLibraryRowV1) => {
 		const isFocused = row.id === focusId, tier = isFocused ? 'fit-screen' : 'thumbnail';
 		const label = `${isFocused ? copy.photoSurveyFocused : copy.photoSurveyPhoto}: ${row.fileName}`;
@@ -127,11 +130,11 @@ export default function PhotoSurveyDialog(props: PhotoSurveyDialogPropsV1) {
 			<p className="lightscaper-survey-facts">{copy.photoRating}: {row.rating} · {copy.photoFlag}: {props.flags[row.flag]} · {copy.photoColorLabel}: {props.colorLabels[row.colorLabel]}</p>
 			<div className="lightscaper-survey-controls">
 				<label>{copy.photoRating}<select data-survey-rating={row.id} value={row.rating} disabled={disabled}
-					onChange={event => { rate(row, Number(event.currentTarget.value)); }}>{[0, 1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+					onChange={event => { controlFocus.remember(event.currentTarget, row.id); rate(row, Number(event.currentTarget.value)); }}>{[0, 1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
 				<label>{copy.photoFlag}<select data-survey-flag={row.id} value={row.flag} disabled={disabled}
-					onChange={event => { flag(row, event.currentTarget.value); }}>{FLAGS.map(value => <option key={value} value={value}>{props.flags[value]}</option>)}</select></label>
+					onChange={event => { controlFocus.remember(event.currentTarget, row.id); flag(row, event.currentTarget.value); }}>{FLAGS.map(value => <option key={value} value={value}>{props.flags[value]}</option>)}</select></label>
 				<label>{copy.photoColorLabel}<select data-survey-label={row.id} value={row.colorLabel} disabled={disabled}
-					onChange={event => { color(row, event.currentTarget.value); }}>{COLORS.map(value => <option key={value} value={value}>{props.colorLabels[value]}</option>)}</select></label>
+					onChange={event => { controlFocus.remember(event.currentTarget, row.id); color(row, event.currentTarget.value); }}>{COLORS.map(value => <option key={value} value={value}>{props.colorLabels[value]}</option>)}</select></label>
 			</div>
 			<button type="button" data-survey-remove={row.id} disabled={disabled} onClick={() => { remove(row); }}>{copy.photoSurveyRemove}</button>
 		</section>;
