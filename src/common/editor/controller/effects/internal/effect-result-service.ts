@@ -403,13 +403,14 @@ export function createSelectionEffectResultService<Buffer extends AudioBufferLik
 			}
 			assertOperationCurrent();
 			const replacementCommands = exactClipCommands ?? entries.map((entry) => entry.command).filter(isCommand);
+			const phaseSelection = type === 'automatic-phase-correction' ? options.selectionDetails : undefined;
 			const selectionCommand: SelectionCommand = exactClipEntries
 				? {
 					type: 'selection/set',
 					startFrame: 0,
 					endFrame: 0,
-					trackIds: [...new Set(exactClipEntries.map((entry) => entry.target.track.id))],
-					clipIds: exactClipEntries.filter(entry => entry.frameCount > 0).map(entry => entry.target.clipId),
+					trackIds: phaseSelection?.trackIds ?? [...new Set(exactClipEntries.map((entry) => entry.target.track.id))],
+					clipIds: phaseSelection?.clipIds ?? exactClipEntries.filter(entry => entry.frameCount > 0).map(entry => entry.target.clipId),
 					frequencyRange: null,
 				}
 				: {

@@ -342,3 +342,15 @@ for (const materialize of [false, true]) test(`generated destination policy mate
 	assert.equal(events.rangeReplacements.length, materialize ? 1 : 0);
 	assert.equal(events.commits.length, 1);
 });
+
+test('phase correction preserves the exact selection when an aligned clip needs no replacement', async () => {
+	const { events, service } = createHarness();
+	const selectionDetails = { trackIds: ['track-1', 'track-2'], clipIds: ['clip-1', 'clip-2'] };
+	await service.persistAudacityEffectResults([
+		{ target: target('track-1', { clipId: 'clip-1' }), channels: [new Float32Array(4)] },
+	], 'automatic-phase-correction', { selectionDetails });
+	assert.deepEqual(requireBatch(events.commits[0]?.command).commands.at(-1), {
+		type: 'selection/set', startFrame: 0, endFrame: 0, ...selectionDetails, frequencyRange: null,
+	});
+	assert.deepEqual(events.sourcesWritten, ['audacity-effect-1']);
+});
