@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyEditorCommand } from '../src/common/editor/commands.js';
+import { readClipLoop } from '../src/common/editor/audio-clip-loop.ts';
 import { createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
 import { createCurrentAudioEditorProject } from '../src/common/editor/project-current.ts';
 import { createEditorHistory, executeEditorCommand, undoEditorCommand } from '../src/common/editor/history.js';
@@ -189,6 +190,45 @@ test('duration trims source samples while a combined speed and duration paste st
 	assert.equal(next.clips[0].sourceStartFrame, 22_050);
 	assert.equal(next.clips[0].sourceDurationFrames, 132_300);
 	assert.equal(next.clips[0].durationFrames, 72_000);
+});
+
+test('duration trims the trailing edge of reversed audio and honors an explicit source offset', () => {
+	const project = applyEditorCommand(fixture(), { type: 'clip/update', clipId: 'first', changes: { reversed: true } });
+	const shortened = change(project, [{ clipId: 'first', column: 'duration', value: '1' }]).clips[0];
+	assert.equal(shortened.sourceStartFrame, 88_200);
+	assert.equal(shortened.sourceDurationFrames, 44_100);
+	const extended = change(project, [{ clipId: 'first', column: 'duration', value: '3' }]).clips[0];
+	assert.equal(extended.sourceStartFrame, 0);
+	assert.equal(extended.sourceDurationFrames, 132_300);
+	assert.throws(() => change(project, [{ clipId: 'first', column: 'duration', value: '4' }]), /exceed the source file/);
+	const offset = change(project, [
+		{ clipId: 'first', column: 'offset', value: '1.5' },
+		{ clipId: 'first', column: 'duration', value: '1' },
+	]).clips[0];
+	assert.equal(offset.sourceStartFrame, 66_150);
+});
+
+test('loop duration changes repeat coverage without stretching or requiring more source audio', () => {
+	const project = applyEditorCommand(fixture(), { type: 'clip/update', clipId: 'first', changes: {
+		loop: { periodFrames: 96_000, offsetFrames: 24_000, durationFrames: 192_000 },
+	} });
+	const extended = change(project, [{ clipId: 'first', column: 'duration', value: '6' }]).clips[0];
+	assert.equal(extended.durationFrames, 288_000);
+	assert.equal(extended.sourceStartFrame, 44_100);
+	assert.equal(extended.sourceDurationFrames, 88_200);
+	assert.deepEqual(readClipLoop(extended), { periodFrames: 96_000, offsetFrames: 24_000 });
+	const shortened = change(project, [{ clipId: 'first', column: 'duration', value: '1' }]).clips[0];
+	assert.equal(shortened.durationFrames, 48_000);
+	assert.equal(shortened.sourceStartFrame, 66_150);
+	assert.equal(shortened.sourceDurationFrames, 44_100);
+	assert.equal(readClipLoop(shortened), null);
+	const stretched = change(project, [
+		{ clipId: 'first', column: 'duration', value: '6' },
+		{ clipId: 'first', column: 'speed', value: '2' },
+	]).clips[0];
+	assert.equal(stretched.durationFrames, 288_000);
+	assert.equal(stretched.sourceDurationFrames, 88_200);
+	assert.deepEqual(readClipLoop(stretched), { periodFrames: 48_000, offsetFrames: 12_000 });
 });
 
 test('invalid pasted data is refused without changing the project', () => {

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { expect, test, toneA, toneB } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseNestedCommandAction, closeWorkspacePanel, collectClientErrors, dockWorkspacePanel, importFiles, waitForEditor } from './audio-editor-test-helpers.js';
+import { createWavFixture, expect, test, monoTone, toneA, toneB } from './audio-editor-test-fixtures.js';
+import { bootEditor, chooseNestedCommandAction, clipByName, closeWorkspacePanel, collectClientErrors, dockWorkspacePanel, importFiles, waitForEditor } from './audio-editor-test-helpers.js';
 import { videoTimingProbeMedia } from './fixtures/video-timing-probe-media.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 
@@ -219,6 +219,39 @@ test.describe('clip spreadsheet', () => {
 		await page.keyboard.press('ControlOrMeta+z');
 		await expect(cell(grid, 0, 'source')).toHaveText(originalSourceId);
 		expect(errors).toEqual([]);
+	});
+
+	test('pasting a destination track keeps the moved clip selected and focused', async ({ page }) => {
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [toneA, toneB, createWavFixture({ name: 'Third.wav' })]);
+		const grid = (await openSpreadsheet(page, editor)).getByRole('grid');
+		await expect(cell(grid, 0, 'name')).toHaveText(firstName);
+		await expect(cell(grid, 1, 'name')).toHaveText(secondName);
+		const destination = await cell(grid, 2, 'track').textContent();
+		await cell(grid, 0, 'track').click();
+		await pasteText(page, destination);
+		await expect(cell(grid, 0, 'name')).toHaveText(secondName);
+		await expect(cell(grid, 1, 'name')).toHaveText(firstName);
+		await waitForPasteCompletion(grid, cell(grid, 1, 'track'));
+		await expect(cell(grid, 1, 'track')).toHaveAttribute('aria-selected', 'true');
+		await expect(cell(grid, 0, 'track')).toHaveAttribute('aria-selected', 'false');
+	});
+
+	test('edits reversed and looped clip durations from the grid', async ({ page }) => {
+		const editor = await bootEditor(page, '/embed/en/');
+		const loopSource = createWavFixture({ name: 'Loop.wav', duration: 0.8, channelCount: 1 });
+		await importFiles(editor, [monoTone, loopSource]);
+		const loopClip = clipByName(editor, loopSource.name);
+		await loopClip.locator('.clip-header').click();
+		const loopLength = loopClip.getByRole('slider', { name: 'Looped clip length' });
+		await loopLength.press('ArrowRight');
+		const grid = (await openSpreadsheet(page, editor)).getByRole('grid');
+		await cell(grid, 0, 'reversed').getByRole('checkbox').check();
+		await editCell(grid, 0, 'duration', 'Duration (s)', '0.4');
+		await editCell(grid, 1, 'duration', 'Duration (s)', '2.4');
+		await expect(cell(grid, 0, 'offset')).toHaveText('0.4');
+		await expect(cell(grid, 1, 'duration')).toHaveText('2.4');
+		await expect(loopClip.locator('[data-loop-boundary-frame]')).toHaveCount(2);
 	});
 
 	test('shows boolean cells as checkboxes and copies and pastes their text values', async ({ page }) => {

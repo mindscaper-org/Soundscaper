@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -58,6 +58,11 @@ interface PendingPaste {
 	readonly missing: readonly string[];
 }
 
+interface PastedSelection {
+	readonly range: SpreadsheetRange;
+	readonly clipIds: readonly string[];
+}
+
 type CellDraft = SpreadsheetCellDraft;
 const ORIGIN: SpreadsheetCell = { row: 0, column: 0 };
 
@@ -79,7 +84,7 @@ function ClipSpreadsheetSurface({ controller, snapshot, copy, fileService }: Cli
 	const [pendingPaste, setPendingPaste] = useState<PendingPaste | null>(null);
 	const [pasting, setPasting] = useState(false);
 	const tableRef = useRef<HTMLTableElement>(null);
-	const restoreGridFocus = useRef<SpreadsheetCell | 'grid' | null>(null);
+	const [restoreGridFocus, setRestoreGridFocus] = useState<PastedSelection | 'grid' | null>(null);
 	const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
 	const filesRef = useRef<HTMLInputElement>(null);
 	const alive = useRef(true);
@@ -95,6 +100,12 @@ function ClipSpreadsheetSurface({ controller, snapshot, copy, fileService }: Cli
 	const rowIdentity = useSpreadsheetRowIdentity(rows);
 	const rowPresentation = useSpreadsheetRows(rows, labels);
 	const cellIndex = useMemo(createSpreadsheetCellIndex, []);
+	const selectRange = useCallback((next: SpreadsheetRange): void => {
+		setHasSelection(true);
+		setAnchor({ row: next.top, column: next.left });
+		setFocus({ row: next.bottom, column: next.right });
+		cellIndex.focus(next.bottom, next.right, true);
+	}, [cellIndex]);
 	const liveRowActions = useRef<SpreadsheetRowActions>(null);
 	const rowActions = useMemo<SpreadsheetRowActions>(() => ({
 		finishEdit: () => liveRowActions.current!.finishEdit(),
@@ -126,13 +137,13 @@ function ClipSpreadsheetSurface({ controller, snapshot, copy, fileService }: Cli
 	}, [draft?.clipId, draft?.row, draft?.column]);
 	useEffect(() => { if (blocked) { draftRef.current = null; setDraft(null); } }, [blocked]);
 	useEffect(() => {
-		const target = restoreGridFocus.current;
-		if (!pendingPaste && !error && !pasting && target) {
-			restoreGridFocus.current = null;
-			if (target === 'grid') tableRef.current?.focus({ preventScroll: true });
-			else focusCell(target, true);
+		if (!pendingPaste && !error && !pasting && restoreGridFocus) {
+			setRestoreGridFocus(null);
+			const pastedRange = restoreGridFocus === 'grid' ? null : rangeForPastedClips(rows, restoreGridFocus);
+			if (pastedRange) selectRange(pastedRange);
+			else { setHasSelection(false); tableRef.current?.focus({ preventScroll: true }); }
 		}
-	});
+	}, [error, pasting, pendingPaste, restoreGridFocus, rows, selectRange]);
 
 	function clampCell(cell: SpreadsheetCell): SpreadsheetCell {
 		return { row: Math.max(0, Math.min(rows.length - 1, cell.row)), column: Math.max(0, Math.min(columns.length - 1, cell.column)) };
@@ -146,14 +157,6 @@ function ClipSpreadsheetSurface({ controller, snapshot, copy, fileService }: Cli
 		if (!extend || !hasSelection) setAnchor(next);
 		setFocus(next);
 		focusCell(next);
-	}
-	function selectRange(next: SpreadsheetRange, deferFocus = false): void {
-		setHasSelection(true);
-		setAnchor({ row: next.top, column: next.left });
-		const cell = { row: next.bottom, column: next.right };
-		setFocus(cell);
-		if (deferFocus) restoreGridFocus.current = cell;
-		else focusCell(cell, true);
 	}
 	function selectAll(): void {
 		if (rows.length && finishEdit()) selectRange({ top: 0, left: 0, bottom: rows.length - 1, right: columns.length - 1 });
@@ -238,8 +241,10 @@ function ClipSpreadsheetSurface({ controller, snapshot, copy, fileService }: Cli
 			));
 			if (alive.current) {
 				setPendingPaste(null); setError(''); updateDraft(null);
-				if (!pending.plan.newRows.length) selectRange(pending.plan.range, true);
-				else { setHasSelection(false); restoreGridFocus.current = 'grid'; }
+				const { range, newRows } = pending.plan;
+				setRestoreGridFocus(newRows.length ? 'grid' : {
+					range, clipIds: rows.slice(range.top, range.bottom + 1).map(({ id }) => id),
+				});
 			}
 		} catch (cause) { if (alive.current) setError(feedbackFailure(cause)); }
 		finally { if (alive.current) setPasting(false); }
@@ -384,4 +389,14 @@ function ClipSpreadsheetSurface({ controller, snapshot, copy, fileService }: Cli
 			{error && <p role="alert" className="audio-editor-field-error">{error}</p>}
 		</AudioEditorDialogShell>, tableRef.current?.closest('[data-audio-editor]') ?? document.body)}
 	</div>;
+}
+
+function rangeForPastedClips(rows: readonly { readonly id: string }[], { range, clipIds }: PastedSelection): SpreadsheetRange | null {
+	const activeId = clipIds.at(-1);
+	const bottom = rows.findIndex(({ id }) => id === activeId);
+	if (bottom < 0) return null;
+	const top = bottom - clipIds.length + 1;
+	// Keep the rectangular selection only when it still contains exactly the same rows.
+	const contiguous = top >= 0 && clipIds.every((id, index) => rows[top + index]?.id === id);
+	return { ...range, top: contiguous ? top : bottom, bottom };
 }

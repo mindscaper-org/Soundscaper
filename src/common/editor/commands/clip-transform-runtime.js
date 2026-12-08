@@ -221,7 +221,7 @@ function buildClipTransformState(project, transforms) {
 		'trimStartFrames', 'trimEndFrames', 'fadeInFrames', 'fadeOutFrames',
 		'fadeInShape', 'fadeOutShape',
 		'envelope', 'pitchCents', 'speedRatio', 'preserveFormants', 'stretchToTempo', 'linkPitchAndTempo',
-		'renderCacheRevision',
+		'renderCacheRevision', 'loop',
 	]);
 	const clips = firstById(project.clips);
 	const tracks = firstById(project.tracks);
@@ -241,17 +241,19 @@ function buildClipTransformState(project, transforms) {
 		if (hasProjectBinMediaAuthority(project) && track.type !== clip.kind) {
 			throw new RangeError(`A ${clip.kind} clip cannot be transformed onto a ${track.type} track.`);
 		}
-		const changes = transform.changes || {};
-		if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new TypeError('Clip transform changes must be an object.');
-		for (const key of Object.keys(changes)) {
+		const requested = transform.changes || {};
+		if (!requested || typeof requested !== 'object' || Array.isArray(requested)) throw new TypeError('Clip transform changes must be an object.');
+		for (const key of Object.keys(requested)) {
 			if (!allowed.has(key)) throw new RangeError(`Clip field cannot be transformed: ${key}.`);
 		}
+		const { loop, ...changes } = requested;
 		const durationFrames = changes.durationFrames ?? clip.durationFrames;
 		const timelineStartFrame = Object.hasOwn(changes, 'timelineStartFrame')
 			? assertFrame(changes.timelineStartFrame, 'clip transform destination')
 			: clip.timelineStartFrame;
 		const warpSegment = warpSegmentForExtent(project, clip, changes, timelineStartFrame, durationFrames);
-		const loopFields = clipLoopTransformFields(clip, changes);
+		const loopFields = loop === undefined ? clipLoopTransformFields(clip, changes)
+			: clipLoopUpdateFields({ ...clip, ...changes, timelineStartFrame, durationFrames }, loop);
 		let updated = normalizeClipForProject(project, {
 			...clip,
 			...shapesForNewClipFades(clip, changes),

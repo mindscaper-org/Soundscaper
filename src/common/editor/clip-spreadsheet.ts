@@ -6,7 +6,7 @@ import type { AudioEditorCommand, CommandObject } from './commands/protocol.ts';
 import { projectForRuntimeConsumers } from './project-current-runtime.ts';
 import type { RuntimeClipProject } from './runtime-clip-projection.ts';
 import { scaleSampleFrame } from './timeline-time.ts';
-import { readClipLoop } from './audio-clip-loop.ts';
+import { clipHasLoopRepeats, readClipLoop } from './audio-clip-loop.ts';
 import { mapVideoTimelineFrameToSource } from './video-source-time.ts';
 
 export const CLIP_SPREADSHEET_COLUMNS = [
@@ -274,7 +274,7 @@ function planClip(project: SpreadsheetProject, clip: SpreadsheetClip, source: Sp
 	const update: Record<string, unknown> = {};
 	const sourceRate = source.sampleRate || project.sampleRate;
 	const sourceChanged = source.id !== clip.sourceId;
-	const loop = sourceChanged ? null : readClipLoop(clip);
+	const loop = !sourceChanged && clipHasLoopRepeats(clip) ? readClipLoop(clip) : null;
 	const repeats = loop ? clip.durationFrames / loop.periodFrames : 1;
 	const preserveResampledSpan = sourceChanged && sourceRate !== originalSourceRate
 		&& !fields.has('offset') && !fields.has('duration') && !readClipLoop(clip);
@@ -308,11 +308,17 @@ function planClip(project: SpreadsheetProject, clip: SpreadsheetClip, source: Sp
 	}
 	const speedChanged = speedRatio !== clip.speedRatio;
 	const durationRequested = fields.has('duration');
-	if (sourceChanged && !speedChanged && !preserveResampledSpan || durationRequested && (durationFrames !== clip.durationFrames || speedChanged)) {
+	const durationChanged = durationRequested && (durationFrames !== clip.durationFrames || speedChanged);
+	if (loop && durationChanged) {
+		const scale = clip.speedRatio / speedRatio;
+		const periodFrames = Math.max(1, Math.round(loop.periodFrames * scale));
+		transform.loop = { periodFrames, offsetFrames: Math.min(periodFrames - 1, Math.round(loop.offsetFrames * scale)) };
+	} else if (sourceChanged && !speedChanged && !preserveResampledSpan || durationChanged) {
 		sourceDurationFrames = spreadsheetSourceDurationFrames(durationFrames, project.sampleRate, sourceRate, speedRatio, repeats);
+		if (clip.reversed && !sourceChanged && !fields.has('offset')) sourceStartFrame += previousSourceDuration - sourceDurationFrames;
 	} else if (speedChanged) durationFrames = spreadsheetDurationFrames(sourceDurationFrames, sourceRate, project.sampleRate, speedRatio, repeats);
 	if (!Number.isSafeInteger(durationFrames) || durationFrames < 1 || !Number.isSafeInteger(sourceDurationFrames) || sourceDurationFrames < 1) throw new RangeError('Clip duration must contain at least one sample.');
-	if (sourceStartFrame + sourceDurationFrames > source.frameCount) throw new RangeError('Clip offset and duration exceed the source file.');
+	if (sourceStartFrame < 0 || sourceStartFrame + sourceDurationFrames > source.frameCount) throw new RangeError('Clip offset and duration exceed the source file.');
 	set(transform, 'sourceStartFrame', sourceStartFrame);
 	set(transform, 'sourceDurationFrames', sourceDurationFrames);
 	if (sourceChanged) {
