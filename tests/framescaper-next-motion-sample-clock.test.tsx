@@ -18,7 +18,7 @@ test('motion ranges display sample format in the project PCM clock independently
 		timingDecision: { mode: 'conform-cfr-at-ingest', rate: { num: 15, den: 1 } } };
 	const target = { stackId: 'tracking', sourceId: source.id, sourceName: 'camera.webm',
 		startFrame: 0, endFrame: 32, analysisId: 'analysis', freshness: 'missing' as const };
-	const props = { source, sampleRate: 44_100, blocked: false, targets: [target], target, stackId: target.stackId,
+	const props = { source, sampleRate: 44_100, blocked: false, analyzeBlocked: false, rangeIssue: null, checkBody: undefined, targets: [target], target, stackId: target.stackId,
 		startFrame: 0, endFrame: 15, progress: null, pending: false, copy: {},
 		onStack() {}, onStartFrame() {}, onEndFrame() {}, onAnalyze() {}, onCancel() {} };
 	try {

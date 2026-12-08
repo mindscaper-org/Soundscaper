@@ -48,7 +48,7 @@ import {
 import {
 	createFramescaperSelectedOpenFxExactPlanesNativeMedia,
 } from './selected-native-media-openfx-exact-planes.ts';
-import { createFramescaperSelectedMotionAcceleratorFinishing } from './selected-finishing-motion-accelerator.ts';
+import { createFramescaperSelectedMotionAcceleratorFinishing, finishingNeedsMotionAccelerator } from './selected-finishing-motion-accelerator.ts';
 import {
 	loadFramescaperVideoExportFinishingAssetsFinishing,
 } from './video-export-finishing-finishing.ts';
@@ -139,9 +139,7 @@ async function createExecution(options: Options, resource: boolean): Promise<Fra
 			? [[node.modelId, node.nodeId] as const] : []
 	)));
 	const fallbackReasons: string[] = [];
-	const needsAccelerator = finishing.processorStacks.some(({ processors }) => processors.some(
-		({ enabled, kind }) => enabled && kind === 'temporal-denoise',
-	));
+	const needsAccelerator = finishingNeedsMotionAccelerator(finishing);
 	const acceleratorAdmission = needsAccelerator
 		? await createFramescaperSelectedMotionAcceleratorFinishing(options.createAcceleratorCanvas)
 		: Object.freeze({ accelerator: null, fallbackReason: null });

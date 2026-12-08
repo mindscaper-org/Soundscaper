@@ -89,11 +89,11 @@ export function detectShiTomasiFeaturesV1(
 	const minimumDistance = bounded(options?.minimumDistance, 0, 256, 'Shi-Tomasi minimum distance');
 	const { candidates, maximumScore } = collectShiTomasiCandidatesV1(frame);
 	const threshold = maximumScore * quality;
-	candidates.sort((left, right) => right.score - left.score || left.y - right.y || left.x - right.x);
+	const admitted = candidates.filter(({ score }) => score >= threshold);
+	admitted.sort((left, right) => right.score - left.score || left.y - right.y || left.x - right.x);
 	const selected: ShiTomasiFeatureV1[] = [];
 	const distanceSquared = minimumDistance ** 2;
-	for (const candidate of candidates) {
-		if (candidate.score < threshold) break;
+	for (const candidate of admitted) {
 		if (selected.some((feature) => (
 			(feature.x - candidate.x) ** 2 + (feature.y - candidate.y) ** 2 < distanceSquared
 		))) continue;
@@ -144,6 +144,7 @@ function trackPyramidalLucasKanade(
 	const requestedLevels = boundedInteger(options?.pyramidLevels, 1, 8, 'Lucas-Kanade pyramid levels');
 	const maximumIterations = boundedInteger(options?.maximumIterations, 1, 64, 'Lucas-Kanade iteration count');
 	const epsilon = bounded(options?.epsilon, Number.EPSILON, 1, 'Lucas-Kanade epsilon');
+	if (features.length === 0) return Object.freeze([]);
 	const previousPyramid = getPyramid(previous, requestedLevels);
 	const nextPyramid = getPyramid(next, requestedLevels);
 	const levels = Math.min(previousPyramid.length, nextPyramid.length);

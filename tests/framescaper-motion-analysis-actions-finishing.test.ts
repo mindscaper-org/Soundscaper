@@ -112,7 +112,7 @@ test('targets describes a stack with no analysis and clamps its range to the run
 	assert.equal(wide[0]?.sourceName, 'video-source', 'an unnamed source falls back to its identity');
 });
 
-test('targets omits stacks that are malformed, mis-tracked, or aimed at an unusable source', () => {
+test('targets identifies a conflicting stack and omits malformed or unusable stacks', async () => {
 	const disabled = trackingProcessor({ id: 'tracking-off', enabled: false });
 	const held = harness({ projectValue: projectValue({
 		sources: [videoSource(), { kind: 'audio', id: 'audio-source', name: 'Room tone' }],
@@ -127,12 +127,15 @@ test('targets omits stacks that are malformed, mis-tracked, or aimed at an unusa
 		],
 	}) });
 
-	assert.deepEqual(held.actions.targets(), []);
+	assert.deepEqual(held.actions.targets().map(({ stackId, trackingConflict }) => ({ stackId, trackingConflict })),
+		[{ stackId: 'two-trackers', trackingConflict: true }]);
+	await assert.rejects(held.actions.analyze({ ...RUN, processorStackId: 'two-trackers' }), /exactly one enabled tracking/u);
 });
 
 test('targets calls an analysis current only while its source and settings digests still hold', () => {
 	const fresh = harness({ projectValue: projectValue({ videoMotionAnalyses: [analysisReference()] }) });
 	assert.equal(fresh.actions.targets()[0]?.freshness, 'current');
+	assert.deepEqual(fresh.actions.targets().map(({ startFrame, endFrame }) => [startFrame, endFrame]), [[0, 3]]);
 
 	const restaged = harness({ projectValue: projectValue({
 		sources: [videoSource({ contentSha256: OTHER_DIGEST })],
@@ -145,6 +148,17 @@ test('targets calls an analysis current only while its source and settings diges
 	}) });
 	assert.equal(retuned.actions.targets()[0]?.freshness, 'stale');
 	assert.equal(retuned.actions.targets()[0]?.analysisId, 'analysis:stack-1');
+});
+
+test('a long stack identity publishes a bounded reference and its missing body can be detected', async () => {
+	const id = 'x'.repeat(128);
+	const held = harness({ projectValue: projectValue({ videoProcessorStacks: [processorStack({ id })] }) });
+	const reference = await held.actions.analyze({ ...RUN, processorStackId: id });
+	assert.equal(reference.processorStackId, id);
+	assert.match(reference.id, /^analysis-hash:[a-f0-9]{64}$/u);
+	assert.equal(await held.actions.checkBody(reference), 'missing');
+	const stored = harness({ prior: { size: reference.byteLength, sha256: reference.sha256 } });
+	assert.equal(await stored.actions.checkBody(reference), 'available');
 });
 
 test('a second analysis is refused while the first is still in flight', async () => {
@@ -255,7 +269,7 @@ test('analyze reports every phase and keeps running when a progress observer thr
 	assert.equal(reference.startFrame, 0);
 	assert.deepEqual(seen[0], { phase: 'decoding', completed: 0, total: 3 });
 	assert.deepEqual(seen[1], { phase: 'decoding', completed: 2, total: 3 });
-	assert.deepEqual(seen[seen.length - 1], { phase: 'complete', completed: 1, total: 1 });
+	assert.deepEqual(seen[seen.length - 1], { phase: 'complete', completed: 1, total: 1, unmatchedPairs: 2 });
 	assert.deepEqual(new Set(seen.map(({ phase }) => phase)),
 		new Set(['decoding', 'tracking', 'publishing', 'complete']));
 	assert.ok(seen.every((progress) => Object.isFrozen(progress)));

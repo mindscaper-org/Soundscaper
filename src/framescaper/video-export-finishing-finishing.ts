@@ -206,7 +206,7 @@ export async function loadFramescaperVideoExportFinishingAssetsFinishing(
 		if (!stack) throw new ReferenceError('Selected V13 finishing stack is unavailable.');
 		return stack.processors.flatMap((processor) => (
 			processor.enabled && (processor.kind === 'similarity-stabilization'
-				|| processor.kind === 'temporal-denoise')
+				|| processor.kind === 'temporal-denoise') && processor.strength > 0
 				? [requiredAnalysis(analysisById, processor.analysisId)] : []
 		));
 	}), (reference) => reference.id);

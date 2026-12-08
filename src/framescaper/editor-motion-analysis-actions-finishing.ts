@@ -6,10 +6,10 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import {
 	normalizeVideoMotionAnalysisReferenceV1,
 	normalizeVideoProcessorStackV1,
-	requireFreshVideoMotionAnalysisV1,
 	type VideoMotionAnalysisReferenceV1,
 	type VideoProcessorStackV1,
 } from '../common/editor/video-motion-model-v27.ts';
+import { videoMotionAnalysisSettingsMatchV1 } from '../common/editor/video-motion-analysis-body-v1.ts';
 import type {
 	VideoMotionAnalysisFrameStreamV1,
 	VideoMotionAnalysisFrameV1,
@@ -31,6 +31,7 @@ export interface FramescaperMotionAnalysisProgressFinishing {
 	readonly phase: FramescaperMotionAnalysisPhaseFinishing;
 	readonly completed: number;
 	readonly total: number;
+	readonly unmatchedPairs?: number;
 }
 
 export interface FramescaperMotionAnalysisTargetFinishing {
@@ -41,6 +42,8 @@ export interface FramescaperMotionAnalysisTargetFinishing {
 	readonly endFrame: number;
 	readonly analysisId: string;
 	readonly freshness: 'missing' | 'current' | 'stale';
+	readonly reference?: VideoMotionAnalysisReferenceV1;
+	readonly trackingConflict?: true;
 }
 
 export interface FramescaperMotionAnalysisFrameRequestFinishing {
@@ -95,6 +98,7 @@ interface MotionAnalysisPublicationFinishing {
 
 export interface FramescaperMotionAnalysisActionsFinishing {
 	targets(): readonly FramescaperMotionAnalysisTargetFinishing[];
+	checkBody(reference: VideoMotionAnalysisReferenceV1): Promise<'available' | 'missing' | 'invalid'>;
 	analyze(request: Readonly<{
 		readonly processorStackId: string;
 		readonly startFrame: number;
@@ -104,7 +108,7 @@ export interface FramescaperMotionAnalysisActionsFinishing {
 	}>): Promise<VideoMotionAnalysisReferenceV1>;
 }
 
-const MAXIMUM_ANALYSIS_FRAMES = 4_096;
+export const MAXIMUM_FRAMESCAPER_MOTION_ANALYSIS_FRAMES = 4_096;
 const RUNTIMES = new WeakMap<object, FramescaperMotionAnalysisActionsFinishing>();
 
 export function createFramescaperMotionAnalysisActionsFinishing(options: Readonly<{
@@ -126,6 +130,14 @@ export function createFramescaperMotionAnalysisActionsFinishing(options: Readonl
 	let active = false;
 	const runtime: FramescaperMotionAnalysisActionsFinishing = Object.freeze({
 		targets: () => targets(options.owner.project),
+		checkBody: async (reference: VideoMotionAnalysisReferenceV1) => {
+			const metadata = await options.store.getMediaAssetMetadata(reference.storageKey);
+			if (metadata === null) return 'missing' as const;
+			try {
+				assertExistingBody(metadata, reference);
+				return 'available' as const;
+			} catch { return 'invalid' as const; }
+		},
 		analyze: async (request: Parameters<FramescaperMotionAnalysisActionsFinishing['analyze']>[0]) => {
 			if (active) throw new Error('A selected finishing motion analysis is already running.');
 			active = true;
@@ -172,10 +184,11 @@ async function executeAnalysis(
 	const initial = projectRecord(options.owner.project);
 	const projectId = stableId(initial.id, 'finishing project ID');
 	const stack = stackById(initial, request.processorStackId);
+	if (enabledTrackers(stack) !== 1) throw new RangeError('Motion analysis requires exactly one enabled tracking processor.');
 	const source = sourceById(initial, stack.sourceId);
 	const range = analysisRange(request.startFrame, request.endFrame, source);
 	const existing = analysisForStack(initial, stack);
-	const analysisId = existing?.id ?? `analysis:${stack.id}`;
+	const analysisId = existing?.id ?? newAnalysisId(stack.id);
 	const onProgress = (value: FramescaperMotionAnalysisProgressFinishing): void => {
 		try { request.onProgress?.(Object.freeze({ ...value })); }
 		catch { /* Progress observers cannot own analysis or publication. */ }
@@ -218,6 +231,8 @@ async function publishAnalysis(
 	onProgress({ phase: 'publishing', completed: 0, total: 1 });
 	const priorBody = await options.store.getMediaAssetMetadata(result.reference.storageKey);
 	throwIfAborted(signal);
+	const unmatchedPairs = result.body.transforms.filter(({ transform }) => transform.inlierCount < 2).length;
+	const complete = { phase: 'complete' as const, completed: 1, total: 1, unmatchedPairs };
 	let created: MotionAnalysisPublicationFinishing | null = null;
 	if (priorBody === null) {
 		created = await writeAnalysisBody(options.store, result, signal);
@@ -228,7 +243,7 @@ async function publishAnalysis(
 		throwIfAborted(signal);
 		assertCurrent(options.owner.project, projectId, expectedSource, expectedStack, existing);
 		if (JSON.stringify(existing) === JSON.stringify(result.reference)) {
-			onProgress({ phase: 'complete', completed: 1, total: 1 });
+			onProgress(complete);
 			return result.reference;
 		}
 		const command = snapshotFramescaperOwnedFinishingCommandFinishing({
@@ -238,7 +253,7 @@ async function publishAnalysis(
 			motionAnalysis: result.reference,
 		});
 		await options.owner.actions.edit.commit(command);
-		onProgress({ phase: 'complete', completed: 1, total: 1 });
+		onProgress(complete);
 		return result.reference;
 	} catch (error) {
 		if (created) {
@@ -306,28 +321,30 @@ async function writeAnalysisBody(
 
 function targets(value: unknown): readonly FramescaperMotionAnalysisTargetFinishing[] {
 	const project = projectRecord(value);
-	const sources = records(project.sources, 'finishing motion-analysis sources');
-	const analyses = records(project.videoMotionAnalyses, 'finishing motion analyses')
-		.map(normalizeVideoMotionAnalysisReferenceV1);
+	const sources = new Map(records(project.sources, 'finishing motion-analysis sources').map((source) => [source.id, source]));
+	const analyses = new Map(records(project.videoMotionAnalyses, 'finishing motion analyses')
+		.map(normalizeVideoMotionAnalysisReferenceV1).map((reference) => [reference.processorStackId, reference]));
 	return Object.freeze(records(project.videoProcessorStacks, 'finishing processor stacks').flatMap((value) => {
 		let stack: VideoProcessorStackV1;
 		try { stack = normalizeVideoProcessorStackV1(value); } catch { return []; }
-		if (stack.processors.filter(({ kind, enabled }) => kind === 'tracking' && enabled).length !== 1) return [];
-		const source = sources.find(({ id }) => id === stack.sourceId);
+		const trackers = enabledTrackers(stack);
+		if (trackers === 0) return [];
+		const source = sources.get(stack.sourceId);
 		if (!source || source.kind !== 'video') return [];
 		const sourceEndFrame = positiveInteger(source.sourceFrameCount, 'finishing video source frame count');
-		const endFrame = Math.min(sourceEndFrame, MAXIMUM_ANALYSIS_FRAMES);
-		const existing = analyses.find((analysis) => (
-			analysis.sourceId === stack.sourceId && analysis.processorStackId === stack.id
-		)) ?? null;
+		const candidate = analyses.get(stack.id);
+		const existing = candidate?.sourceId === stack.sourceId ? candidate : null;
+		const restoreRange = existing !== null && analysisRangeIssue(existing.startFrame, existing.endFrame, sourceEndFrame) === null;
 		return [Object.freeze({
 			stackId: stack.id,
 			sourceId: stack.sourceId,
 			sourceName: typeof source.name === 'string' && source.name ? source.name : stack.sourceId,
-			startFrame: 0,
-			endFrame,
-			analysisId: existing?.id ?? `analysis:${stack.id}`,
+			startFrame: restoreRange ? existing.startFrame : 0,
+			endFrame: restoreRange ? existing.endFrame : Math.min(sourceEndFrame, MAXIMUM_FRAMESCAPER_MOTION_ANALYSIS_FRAMES),
+			analysisId: existing?.id ?? newAnalysisId(stack.id),
 			freshness: analysisFreshness(existing, source, stack),
+			...(existing ? { reference: existing } : {}),
+			...(trackers > 1 ? { trackingConflict: true as const } : {}),
 		})];
 	}));
 }
@@ -338,15 +355,8 @@ function analysisFreshness(
 	stack: VideoProcessorStackV1,
 ): 'missing' | 'current' | 'stale' {
 	if (analysis === null) return 'missing';
-	try {
-		requireFreshVideoMotionAnalysisV1(analysis, {
-			sourceId: stack.sourceId,
-			processorStackId: stack.id,
-			inputSha256: digest(source.contentSha256, 'finishing motion-analysis source digest'),
-			settingsSha256: settingsDigest(stack),
-		});
-		return 'current';
-	} catch { return 'stale'; }
+	return analysis.inputSha256 === source.contentSha256 && videoMotionAnalysisSettingsMatchV1(analysis.settingsSha256, stack)
+		? 'current' : 'stale';
 }
 
 function assertCurrent(
@@ -400,13 +410,21 @@ function analysisRange(startValue: number, endValue: number, source: Readonly<Re
 	const startFrame = nonNegativeInteger(startValue, 'Motion-analysis start frame');
 	const endFrame = positiveInteger(endValue, 'Motion-analysis end frame');
 	const sourceEnd = positiveInteger(source.sourceFrameCount, 'finishing video source frame count');
-	if (endFrame - startFrame < 2 || endFrame > sourceEnd) {
+	const issue = analysisRangeIssue(startFrame, endFrame, sourceEnd);
+	if (issue === 'short' || issue === 'outside') {
 		throw new RangeError('The motion-analysis range requires at least two contained source frames.');
 	}
-	if (endFrame - startFrame > MAXIMUM_ANALYSIS_FRAMES) {
-		throw new RangeError(`A selected finishing motion-analysis run is limited to ${String(MAXIMUM_ANALYSIS_FRAMES)} frames.`);
+	if (issue === 'long') {
+		throw new RangeError(`A selected finishing motion-analysis run is limited to ${String(MAXIMUM_FRAMESCAPER_MOTION_ANALYSIS_FRAMES)} frames.`);
 	}
 	return Object.freeze({ startFrame, endFrame });
+}
+
+export function analysisRangeIssue(startFrame: number, endFrame: number, sourceEnd: number): 'short' | 'long' | 'outside' | null {
+	if (!Number.isSafeInteger(startFrame) || !Number.isSafeInteger(endFrame) || startFrame < 0 || endFrame > sourceEnd) return 'outside';
+	if (endFrame - startFrame < 2) return 'short';
+	if (endFrame - startFrame > MAXIMUM_FRAMESCAPER_MOTION_ANALYSIS_FRAMES) return 'long';
+	return null;
 }
 
 function assertExistingBody(
@@ -419,8 +437,13 @@ function assertExistingBody(
 	}
 }
 
-function settingsDigest(stack: VideoProcessorStackV1): string {
-	return bytesToHex(sha256(new TextEncoder().encode(JSON.stringify(stack))));
+function enabledTrackers(stack: VideoProcessorStackV1): number {
+	return stack.processors.filter(({ kind, enabled }) => kind === 'tracking' && enabled).length;
+}
+
+function newAnalysisId(stackId: string): string {
+	if (stackId.length <= 119) return `analysis:${stackId}`;
+	return `analysis-hash:${bytesToHex(sha256(new TextEncoder().encode(stackId)))}`;
 }
 
 function projectRecord(value: unknown): Readonly<Record<string, unknown>> {

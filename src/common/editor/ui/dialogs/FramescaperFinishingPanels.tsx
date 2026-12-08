@@ -8,11 +8,14 @@ import React, { useEffect, useState } from 'react';
 import MotionSourceFrameTimeCodeField from './MotionSourceFrameTimeCodeField.tsx';
 import type { VideoCaptionInterchangeFormatV1, VideoCaptionInterchangeLossV1 } from '../../video-caption-interchange-contract-v27.ts';
 import type {
+	analysisRangeIssue,
+	FramescaperMotionAnalysisActionsFinishing,
 	FramescaperMotionAnalysisProgress,
 	FramescaperMotionAnalysisTarget,
 } from '../../../../framescaper/editor-motion-analysis-actions-finishing.ts';
 import type { FramescaperCubeLutTarget } from '../../../../framescaper/editor-cube-lut-actions-finishing.ts';
 import EditorControlLabel from '../EditorControlLabel.tsx';
+import { formatLocalizedTemplate } from '../localization-template.ts';
 
 /**
  * The field panels the Framescaper finishing dialog composes, split out of the
@@ -156,6 +159,7 @@ export function CaptionInterchangeLosses({ copy, losses }: Readonly<{
 
 export function MotionAnalysisControls(props: Readonly<{
 	readonly blocked: boolean;
+	readonly analyzeBlocked: boolean;
 	readonly sampleRate?: number;
 	readonly targets: readonly FramescaperMotionAnalysisTarget[];
 	readonly target: FramescaperMotionAnalysisTarget | null;
@@ -163,6 +167,8 @@ export function MotionAnalysisControls(props: Readonly<{
 	readonly startFrame: number;
 	readonly endFrame: number;
 	readonly source: unknown;
+	readonly rangeIssue: ReturnType<typeof analysisRangeIssue>;
+	readonly checkBody: FramescaperMotionAnalysisActionsFinishing['checkBody'] | undefined;
 	readonly progress: FramescaperMotionAnalysisProgress | null;
 	readonly pending: boolean;
 	readonly copy: Readonly<Record<string, string>>;
@@ -172,6 +178,25 @@ export function MotionAnalysisControls(props: Readonly<{
 	readonly onAnalyze: () => void;
 	readonly onCancel: () => void;
 }>) {
+	const reference = props.target?.freshness === 'current' ? props.target.reference : undefined;
+	const { checkBody, pending, copy } = props;
+	const [checkedBody, setCheckedBody] = useState<{
+		reference: NonNullable<typeof reference>; status: 'available' | 'missing' | 'invalid';
+	} | null>(null);
+	useEffect(() => {
+		if (!reference || !checkBody || pending) return undefined;
+		let current = true;
+		void checkBody(reference).then(
+			(status) => { if (current) setCheckedBody({ reference, status }); },
+			() => { if (current) setCheckedBody({ reference, status: 'invalid' }); },
+		);
+		return () => { current = false; };
+	}, [reference, checkBody, pending]);
+	const bodyStatus = checkedBody?.reference === reference ? checkedBody?.status : undefined;
+	const rangeKeys = { short: 'motionAnalysisRangeShort', long: 'motionAnalysisRangeLong', outside: 'motionAnalysisRangeOutside' } as const;
+	const targetStatus = motionAnalysisStatus(props, reference, bodyStatus);
+	const statusKey = props.target?.trackingConflict ? 'motionAnalysisTrackerConflict'
+		: props.rangeIssue !== null ? rangeKeys[props.rangeIssue] : null;
 	return <fieldset disabled={props.blocked && !props.pending}>
 		<legend>{text(props.copy, 'motionAnalysisExecution', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.motionAnalysisExecution)}</legend>
 		{props.targets.length === 0 ? <p role="status">{
@@ -186,16 +211,16 @@ export function MotionAnalysisControls(props: Readonly<{
 			<label><EditorControlLabel>{text(props.copy, 'motionAnalysisStartFrame', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.motionAnalysisStartFrame)}</EditorControlLabel>
 				<MotionSourceFrameTimeCodeField label={text(props.copy, 'motionAnalysisStartFrame', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.motionAnalysisStartFrame)}
 					value={props.startFrame} source={props.source} sampleRate={props.sampleRate ?? 48_000}
-					minimum={props.target?.startFrame ?? 0} maximum={Math.max(
-						props.target?.startFrame ?? 0, props.endFrame - 1,
-					)} disabled={props.blocked} onChange={props.onStartFrame} /></label>
+					minimum={0} maximum={Math.max(0, props.endFrame - 1)}
+					disabled={props.blocked} onChange={props.onStartFrame} /></label>
 			<label><EditorControlLabel>{text(props.copy, 'motionAnalysisEndFrame', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.motionAnalysisEndFrame)}</EditorControlLabel>
 				<MotionSourceFrameTimeCodeField label={text(props.copy, 'motionAnalysisEndFrame', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.motionAnalysisEndFrame)}
 					value={props.endFrame} source={props.source} sampleRate={props.sampleRate ?? 48_000}
 					minimum={props.startFrame + 1} maximum={Number(record(props.source).sourceFrameCount)}
 					disabled={props.blocked} onChange={props.onEndFrame} /></label>
-			<p role="status">{freshnessLabel(props.copy, props.target?.freshness ?? 'missing')}</p>
-			<button type="button" data-framescaper-motion-analyze disabled={props.blocked} onClick={props.onAnalyze}>{
+			<p role="status">{statusKey === null ? targetStatus : text(copy, statusKey, FRAMESCAPER_FINISHING_ADDITIONAL_COPY[statusKey])}</p>
+			<button type="button" data-framescaper-motion-analyze
+				disabled={props.blocked || props.analyzeBlocked || statusKey !== null} onClick={props.onAnalyze}>{
 				props.target?.freshness === 'missing'
 					? text(props.copy, 'motionAnalysisAnalyze', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.motionAnalysisAnalyze)
 					: text(props.copy, 'motionAnalysisRecompute', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.motionAnalysisRecompute)
@@ -209,6 +234,24 @@ export function MotionAnalysisControls(props: Readonly<{
 				}</div>}
 		</>}
 	</fieldset>;
+}
+
+function motionAnalysisStatus(
+	props: Parameters<typeof MotionAnalysisControls>[0],
+	reference: FramescaperMotionAnalysisTarget['reference'],
+	availability: 'available' | 'missing' | 'invalid' | undefined,
+): string {
+	const { copy, startFrame, endFrame, target } = props;
+	if (!reference) return freshnessLabel(copy, target?.freshness ?? 'missing');
+	if (availability !== 'available') {
+		const key = availability === 'missing' ? 'motionAnalysisBodyMissing'
+			: availability === 'invalid' ? 'motionAnalysisBodyInvalid' : 'motionAnalysisChecking';
+		return text(copy, key, FRAMESCAPER_FINISHING_ADDITIONAL_COPY[key]);
+	}
+	if (reference.startFrame === startFrame && reference.endFrame === endFrame) return freshnessLabel(copy, 'current');
+	return formatLocalizedTemplate(text(copy, 'motionAnalysisDraftRange', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.motionAnalysisDraftRange), {
+		start: reference.startFrame, last: reference.endFrame - 1,
+	});
 }
 
 export function targetToken(target: Readonly<{ readonly kind: string; readonly id: string }>): string {

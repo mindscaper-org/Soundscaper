@@ -82,10 +82,8 @@ export interface UnifiedExactRenderFinishingFrameRequestV13 {
 	/**
 	 * How request.frame's pixels are encoded. Browser capture — canvas 2D
 	 * readback or WebGL readPixels — yields full-range sRGB pixels whatever
-	 * the file's tags say ('canvas-srgb'); the persisted source
-	 * interpretation then gates admission only. The 'source-encoded' default
-	 * decodes with the file interpretation for callers supplying genuinely
-	 * source-encoded pixels.
+	 * the file's tags say ('canvas-srgb'). Non-sRGB overrides require the
+	 * 'source-encoded' path and a caller that supplies the file's code values.
 	 */
 	readonly frameEncoding?: 'source-encoded' | 'canvas-srgb';
 	readonly signal?: AbortSignal;
@@ -99,7 +97,10 @@ export interface ExactFinishingConsumerCore<Plan extends ExactConsumerPlanCore> 
 }
 
 interface ResolutionAuthority {
-	readonly plan: ExactConsumerPlanCore;
+	readonly clips: ReadonlyMap<string, ExactConsumerClipCore>;
+	readonly sources: ReadonlyMap<string, UnifiedExactRenderPlanSource>;
+	readonly visuals: ReadonlyMap<string, UnifiedExactRenderVisualNode>;
+	readonly stacks: ReadonlyMap<string, VideoProcessorStackV1>;
 	readonly finishing: UnifiedExactRenderFinishingNode;
 }
 
@@ -110,7 +111,14 @@ export function createExactFinishingConsumerCore<Plan extends ExactConsumerPlanC
 		(node): node is UnifiedExactRenderFinishingNode => node.kind === 'finishing',
 	);
 	if (finishingNodes.length !== 1) throw new ReferenceError('Selected V13 requires one finishing node.');
-	const authority = Object.freeze({ plan: planValue, finishing: finishingNodes[0]! });
+	const finishing = finishingNodes[0]!;
+	const authority: ResolutionAuthority = {
+		clips: new Map(planValue.nodes.flatMap((node) => node.kind === 'clip' ? [[node.clipId, node]] : [])),
+		sources: new Map(planValue.sources.map((source) => [source.nodeId, source])),
+		visuals: new Map(planValue.nodes.flatMap((node) => node.kind === 'visual' ? [[node.modelId, node]] : [])),
+		stacks: new Map(finishing.processorStacks.map((stack) => [stack.id, stack])),
+		finishing,
+	};
 	return Object.freeze({
 		plan: planValue,
 		resolveLinearFrame: (request: UnifiedExactRenderFinishingFrameRequestV13) => resolveFrame(authority, request, true),
@@ -130,62 +138,60 @@ async function resolveFrame(
 	throwIfAborted(request?.signal);
 	const sourceFrame = nonNegativeInteger(request?.sourceFrame, 'V13 source frame');
 	const sequenceFrame = nonNegativeInteger(request?.sequenceFrame, 'V13 sequence frame');
-	const clip = clipById(authority.plan, stableId(request?.clipId, 'V13 finishing clip ID'));
-	const source = sourceForClip(authority.plan, clip);
+	const clipId = stableId(request?.clipId, 'V13 finishing clip ID');
+	const clip = authority.clips.get(clipId);
+	if (!clip) throw new ReferenceError(`V13 finishing clip ${clipId} is unavailable.`);
+	const source = authority.sources.get(clip.sourceNodeId);
+	if (!source) throw new ReferenceError('The V13 finishing clip source is unavailable.');
 	const interpretation = authority.finishing.sourceInterpretations.find(
 		({ sourceId }) => sourceId === source.sourceId);
 	if (!interpretation) throw new ReferenceError('The V13 source color interpretation is unavailable.');
 	assertManagedVideoColorRenderAdmissionV1(interpretation);
+	if (request.frameEncoding === 'canvas-srgb' && interpretation.provenance === 'user-override'
+		&& (interpretation.transfer !== 'srgb' || interpretation.range !== 'full' || interpretation.matrix !== 'rgb')) {
+		throw new RangeError(`The source color override for ${source.sourceId} requires file-encoded RGB. Browser-decoded frames are full-range sRGB.`);
+	}
 	const presentations = applicablePresentations(authority, clip, source, sequenceFrame,
 		request.presentationScope ?? 'all');
 	let frame = rgbaFrame(request?.frame, 'V13 finishing frame');
 	const analysisCache = new Map<string, VideoMotionAnalysisBodyV1>();
-	const stacks = new Map(authority.finishing.processorStacks.map((stack) => [stack.id, stack]));
 	const processorStacks = new Map<string, VideoProcessorStackV1>();
 	for (const presentation of presentations) {
 		if (presentation.processorStackId === null) continue;
-		const stack = stacks.get(presentation.processorStackId);
+		const stack = authority.stacks.get(presentation.processorStackId);
 		if (!stack || stack.sourceId !== source.sourceId) {
 			throw new ReferenceError('The V13 finishing processor stack does not bind the clip source.');
 		}
 		processorStacks.set(stack.id, stack);
 	}
-	const executable = [...processorStacks.values()].flatMap((stack) => stack.processors.filter((processor) => (
-		processor.enabled && processor.kind !== 'tracking'
+	const executable = [...processorStacks.values()].flatMap((stack) => stack.processors.flatMap((processor) => (
+		processor.enabled && processor.kind !== 'tracking' && processor.strength > 0 ? [{ stack, processor }] : []
 	)));
 	let completed = 0;
-	for (const stack of processorStacks.values()) {
-		for (const processor of stack.processors) {
-			if (!processor.enabled || processor.kind === 'tracking') continue;
-			throwIfAborted(request.signal);
+	for (const { stack, processor } of executable) {
+		throwIfAborted(request.signal);
+		if (processor.kind === 'spatial-denoise') {
+			frame = await spatialDenoise(frame, processor.radius, processor.strength, request.signal);
+		} else {
+			const body = analysisBody(authority, source, stack, processor.analysisId,
+				request.analysisBodies, analysisCache);
+			if (sourceFrame < body.startFrame || sourceFrame >= body.endFrame) {
+				throw new RangeError(`Source frame ${String(sourceFrame)} is outside its motion analysis range [${String(body.startFrame)}, ${String(body.endFrame)}). Recompute motion for the required source range.`);
+			}
 			if (processor.kind === 'similarity-stabilization') {
-				const body = analysisBody(authority, source, stack, processor.analysisId,
-					request.analysisBodies, analysisCache);
-				const motion = adjacentMotion(body, sourceFrame);
 				frame = warpApplied(frame, scaleMotionToFrame(
-					resolveStabilizationTransformV1(motion, processor.strength), body, frame,
+					resolveStabilizationTransformV1(cameraPathAt(body, sourceFrame), processor.strength), body, frame,
 				), request.signal);
-			} else if (processor.kind === 'spatial-denoise') {
-				frame = await spatialDenoise(frame, processor.radius, processor.strength, request.signal);
 			} else {
-				const body = analysisBody(authority, source, stack, processor.analysisId,
-					request.analysisBodies, analysisCache);
 				const temporalNeighbors = await exactTemporalNeighbors(
 					request, clip.clipId, frame, sourceFrame, processor.radius, body,
 				);
-				frame = await temporalDenoise(
-					frame, sourceFrame, temporalNeighbors, body,
-					processor.radius, processor.strength, request.accelerator,
-					request.onAcceleratorFallback, request.signal,
-				);
+				frame = await temporalDenoise(frame, sourceFrame, temporalNeighbors, body, processor.radius,
+					processor.strength, request.accelerator, request.onAcceleratorFallback, request.signal);
 			}
-			completed += 1;
-			request.onProgress?.(Object.freeze({
-				phase: processor.kind,
-				completed,
-				total: executable.length + 1,
-			}));
 		}
+		completed += 1;
+		request.onProgress?.(Object.freeze({ phase: processor.kind, completed, total: executable.length + 1 }));
 	}
 	const managed = linearWorking
 		? managedLinearColor(authority.finishing, source, presentations, frame, request.lutBodies, request.frameEncoding ?? 'source-encoded', request.signal)
@@ -203,9 +209,6 @@ function applicablePresentations(
 	sequenceFrame: number,
 	presentationScope: 'all' | 'source',
 ): readonly VideoVisualPresentationV1[] {
-	const visualById = new Map(authority.plan.nodes.filter(
-		(node): node is UnifiedExactRenderVisualNode => node.kind === 'visual',
-	).map((node) => [node.modelId, node]));
 	return authority.finishing.visualPresentations.filter((presentation) => {
 		if (!presentation.enabled) return false;
 		if (presentation.owner.kind === 'clip') return presentation.owner.id === clip.clipId;
@@ -213,7 +216,7 @@ function applicablePresentations(
 			return presentation.owner.id === source.sourceId;
 		}
 		if (presentation.owner.kind !== 'adjustment-layer' || presentationScope === 'source') return false;
-		const node = visualById.get(presentation.owner.id);
+		const node = authority.visuals.get(presentation.owner.id);
 		if (!node || node.modelKind !== 'adjustment-layer'
 			|| !('kind' in node.authoredState)
 			|| node.authoredState.kind !== 'adjustment-layer') return false;
@@ -414,19 +417,21 @@ function rgbaFrame(value: unknown, name: string): UnifiedExactRenderRgbaFrameV13
 	return Object.freeze({ width, height, pixels: Uint8Array.from(frame.pixels) });
 }
 
-function clipById(plan: ExactConsumerPlanCore, clipId: string): ExactConsumerClipCore {
-	const clip = plan.nodes.find((node): node is ExactConsumerClipCore => (
-		node.kind === 'clip' && node.clipId === clipId
-	));
-	if (!clip) throw new ReferenceError(`V13 finishing clip ${clipId} is unavailable.`);
-	return clip;
+const cameraPaths = new WeakMap<VideoMotionAnalysisBodyV1, VideoSimilarityTransformV1[]>();
+
+function cameraPathAt(body: VideoMotionAnalysisBodyV1, sourceFrame: number): VideoSimilarityTransformV1 {
+	let path = cameraPaths.get(body);
+	if (!path) {
+		path = [identityTransform()];
+		cameraPaths.set(body, path);
+	}
+	const offset = sourceFrame - body.startFrame;
+	while (path.length <= offset) {
+		path.push(composeMotion(path[path.length - 1]!, body.transforms[path.length - 1]!.transform));
+	}
+	return path[offset]!;
 }
 
-function sourceForClip(plan: ExactConsumerPlanCore, clip: ExactConsumerClipCore): UnifiedExactRenderPlanSource {
-	const source = plan.sources.find(({ nodeId }) => nodeId === clip.sourceNodeId);
-	if (!source) throw new ReferenceError('The V13 finishing clip source is unavailable.');
-	return source;
-}
 function identityTransform(): VideoSimilarityTransformV1 {
 	return Object.freeze({
 		scale: 1, rotationRadians: 0, translateX: 0, translateY: 0,

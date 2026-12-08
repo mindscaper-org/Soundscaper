@@ -19,8 +19,8 @@ import type {
 } from '../common/editor/storage/media-asset-write-contract.ts';
 import {
 	requireVideoMotionAnalysisBodyV1,
-	videoMotionSettingsSha256V1,
-} from '../common/editor/video-motion-analysis-v27.ts';
+	videoMotionTrackingSettingsSha256V1,
+} from '../common/editor/video-motion-analysis-body-v1.ts';
 import { validateVideoTimingAssetBytes } from '../common/editor/video-timing-asset.ts';
 import {
 	validateFramescaperScapeAssetReferenceBytesFinishing,
@@ -102,8 +102,8 @@ function motionMaterial(
 	if (!target || !stack || target.sourceId !== stack.sourceId) {
 		throw new Error('The finishing motion analysis could not follow its rebound source identity.');
 	}
-	const settingsSha256 = videoMotionSettingsSha256V1(stack);
-	const changed = target.sourceId !== original.sourceId || settingsSha256 !== original.settingsSha256;
+	const changed = target.sourceId !== original.sourceId;
+	const settingsSha256 = changed ? videoMotionTrackingSettingsSha256V1(stack) : original.settingsSha256;
 	const bytes = changed ? UTF8.encode(JSON.stringify({
 		...original, sourceId: target.sourceId, settingsSha256,
 	})) : archiveBytes;

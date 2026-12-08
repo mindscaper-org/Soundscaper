@@ -6,8 +6,8 @@ import test from 'node:test';
 import {
 	analyzeVideoMotionV1,
 	requireVideoMotionAnalysisBodyV1,
-	videoMotionSettingsSha256V1,
 } from '../src/common/editor/video-motion-analysis-v27.ts';
+import { videoMotionTrackingSettingsSha256V1 } from '../src/common/editor/video-motion-analysis-body-v1.ts';
 import { createGrayVideoFrameV1 } from '../src/common/editor/video-motion-processing-v27.ts';
 
 const SHA_A = 'a1'.repeat(32);
@@ -77,7 +77,13 @@ test('built-in tracking produces a deterministic digest-bound analysis with prog
 	assert.equal(result.reference.startFrame, 10);
 	assert.equal(result.reference.endFrame, 13);
 	assert.equal(result.reference.byteLength, result.bytes.byteLength);
-	assert.equal(result.reference.settingsSha256, videoMotionSettingsSha256V1(stack()));
+	assert.equal(result.reference.settingsSha256, videoMotionTrackingSettingsSha256V1(stack()));
+	const edited = { ...stack(), processors: stack().processors.map((processor) => (
+		processor.kind === 'similarity-stabilization' ? { ...processor, strength: 0.25 } : processor
+	)) };
+	assert.equal(requireVideoMotionAnalysisBodyV1(result.reference, result.bytes, {
+		inputSha256: SHA_A, processorStack: edited,
+	}).settingsSha256, result.reference.settingsSha256);
 	assert.equal(result.body.analysisWidth, 24);
 	assert.equal(result.body.analysisHeight, 24);
 	assert.equal(result.body.transforms.length, 2);

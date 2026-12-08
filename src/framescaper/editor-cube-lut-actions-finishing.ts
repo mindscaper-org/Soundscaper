@@ -202,16 +202,18 @@ function targetSnapshot(
 
 function targets(projectValue: unknown): readonly FramescaperCubeLutTargetFinishing[] {
 	const project = projectRecord(projectValue);
+	const presets = records(project.videoFinishingPresets, 'finishing finishing presets').map(normalizeVideoFinishingPresetV1);
+	const names = new Map<string, number>();
+	for (const { name } of presets) names.set(name, (names.get(name) ?? 0) + 1);
 	return Object.freeze([
 		...records(project.videoVisualPresentations, 'finishing visual presentations').map((value) => {
 			const presentation = normalizeVideoVisualPresentationV1(value);
 			return Object.freeze({ kind: 'presentation' as const, id: presentation.id,
 				label: `Presentation ${presentation.id}` });
 		}),
-		...records(project.videoFinishingPresets, 'finishing finishing presets').map((value) => {
-			const preset = normalizeVideoFinishingPresetV1(value);
-			return Object.freeze({ kind: 'preset' as const, id: preset.id, label: `Preset ${preset.name}` });
-		}),
+		...presets.map(({ id, name }) => Object.freeze({
+			kind: 'preset' as const, id, label: (names.get(name) ?? 0) > 1 ? `Preset ${name} — ${id}` : `Preset ${name}`,
+		})),
 	]);
 }
 

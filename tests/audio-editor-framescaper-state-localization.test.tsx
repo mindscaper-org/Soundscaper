@@ -37,7 +37,8 @@ test('selected visual kind and blend labels translate while stored option values
 
 test('motion analysis progress translates its live phase and reorders literal counts', () => {
 	const target = { stackId: 'stack', sourceId: 'source', sourceName: 'Authored $&', startFrame: 0, endFrame: 10, analysisId: 'analysis', freshness: 'missing' as const };
-	const markup = renderToStaticMarkup(<MotionAnalysisControls blocked={false} targets={[target]} target={target} stackId="stack"
+	const markup = renderToStaticMarkup(<MotionAnalysisControls blocked={false} analyzeBlocked={false} rangeIssue={null}
+		checkBody={undefined} targets={[target]} target={target} stackId="stack"
 		startFrame={0} endFrame={10} source={{ id: 'source', kind: 'video', sourceFrameCount: 10, frameRate: { num: 30, den: 1 }, timingDecision: { mode: 'conform-cfr-at-ingest', rate: { num: 30, den: 1 } } }}
 		progress={{ phase: 'decoding', completed: 0, total: 10 }} pending={true} copy={{ motionPhaseDecoding: 'Dekodieren', motionProgress: '{completed} von {total}: {phase}' }}
 		onStack={noop} onStartFrame={noop} onEndFrame={noop} onAnalyze={noop} onCancel={noop} />);

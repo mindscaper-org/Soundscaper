@@ -110,6 +110,14 @@ test('targets refuses a foreign project family and a collection that is not an a
 	);
 });
 
+test('presets sharing a display name have distinct LUT destination labels', () => {
+	const runner = harness({ project: project({
+		videoFinishingPresets: [preset(), { ...preset(), id: 'alternate' }],
+	}) });
+	assert.deepEqual(runner.actions.targets().filter(({ kind }) => kind === 'preset').map(({ label }) => label),
+		['Preset Warm highlights — preset-1', 'Preset Warm highlights — alternate']);
+});
+
 test('importing into a visual presentation writes the digest body once and publishes the graded presentation', async () => {
 	const runner = harness();
 

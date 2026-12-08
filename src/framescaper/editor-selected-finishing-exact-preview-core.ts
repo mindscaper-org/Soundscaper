@@ -350,7 +350,8 @@ function temporalSourceIds(
 	return new Set(finishing.visualPresentations.flatMap((item) => {
 		if (!item.enabled || item.processorStackId === null) return [];
 		const stack = stacks.get(item.processorStackId);
-		if (!stack?.processors.some((processor) => processor.enabled && processor.kind === 'temporal-denoise')) {
+		if (!stack?.processors.some((processor) => processor.enabled && processor.kind === 'temporal-denoise'
+			&& processor.strength > 0)) {
 			return [];
 		}
 		if (item.owner.kind === 'source') return [item.owner.id];

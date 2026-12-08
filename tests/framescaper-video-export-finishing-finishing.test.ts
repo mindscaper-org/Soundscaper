@@ -130,7 +130,7 @@ test('auxiliary assets with no store refuse the export before any body is read',
 test('a presentation or processor naming an absent stack or analysis is refused by reference', async () => {
 	const stack = {
 		id: 'stack-1', sourceId: 'video-source',
-		processors: [{ id: 'spatial-1', kind: 'similarity-stabilization', enabled: true, analysisId: 'analysis-1' }],
+		processors: [{ id: 'spatial-1', kind: 'similarity-stabilization', enabled: true, analysisId: 'analysis-1', strength: 1 }],
 	};
 
 	await assert.rejects(

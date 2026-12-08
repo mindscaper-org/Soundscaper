@@ -226,14 +226,13 @@ test('a temporal denoise stack attempts the motion accelerator and records why i
 	assert.equal(disposition.active, false);
 	assert.equal(disposition.fallbackReasons.length, 1, 'a refused canvas names exactly one reason');
 	await execution.dispose();
-});
 
-test('an execution with no motion processors never attempts the accelerator at all', async () => {
-	const { execution } = await harness();
-
-	assert.deepEqual(execution.acceleratorDisposition(),
-		{ attempted: false, active: false, fallbackReasons: [] });
-	await execution.dispose();
+	const { execution: unassigned } = await harness({
+		options: baseOptions({ finishing: { processorStacks: [stack], motionAnalyses: [analysis.reference] } }),
+		createAcceleratorCanvas: () => { throw new Error('an unassigned stack should not create a canvas'); },
+	});
+	assert.deepEqual(unassigned.acceleratorDisposition(), { attempted: false, active: false, fallbackReasons: [] });
+	await unassigned.dispose();
 });
 
 test('one media layer composites its captured pixels and reports the finishing node consumed', async () => {

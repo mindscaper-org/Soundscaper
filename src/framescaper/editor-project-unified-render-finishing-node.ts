@@ -1,15 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { compareCodeUnits } from '../common/editor/code-unit-order.ts';
-import type { UnifiedExactRenderFinishingNode } from '../common/editor/unified-exact-render-plan.ts';
+import type { UnifiedExactRenderFinishingNode, UnifiedExactRenderVisualNode } from '../common/editor/unified-exact-render-plan.ts';
 import type { FramescaperProjectFinishing } from './editor-project-finishing.ts';
-import { generatedNodeId } from './editor-project-unified-render-core.ts';
+import { generatedNodeId, type FramescaperUnifiedRenderFoundation } from './editor-project-unified-render-core.ts';
 
 export function createFramescaperUnifiedFinishingNode(
 	project: FramescaperProjectFinishing,
-	projectIdentities: ReadonlySet<string>,
-	sequenceId: string,
+	foundation: FramescaperUnifiedRenderFoundation,
+	visualNodes: readonly UnifiedExactRenderVisualNode[],
 ): UnifiedExactRenderFinishingNode {
+	const sequenceId = foundation.authority.sequenceId;
 	const colorContexts = project.videoColorContexts.filter((context) => context.sequenceId === sequenceId);
 	if (colorContexts.length !== 1) throw new ReferenceError('finishing render requires exactly one sequence color context.');
 	const audioTracks = records(project.tracks, 'finishing render tracks').filter((track) => track.type === 'audio')
@@ -18,13 +19,33 @@ export function createFramescaperUnifiedFinishingNode(
 			effectIds: effectIds(track.effects),
 		})).sort(compareIds);
 	const master = record(project.master, 'finishing render master');
+	const sourceIdByNodeId = new Map(Array.from(foundation.sourceNodeIdById, ([sourceId, nodeId]) => [nodeId, sourceId]));
+	const clipIds = new Set<string>();
+	const sourceIds = new Set<string>();
+	for (const node of foundation.baseNodes) {
+		if (node.kind !== 'clip') continue;
+		clipIds.add(String(node.clipId));
+		const sourceId = sourceIdByNodeId.get(String(node.sourceNodeId));
+		if (sourceId !== undefined) sourceIds.add(sourceId);
+	}
+	const modelIds = new Set<string>();
+	for (const node of visualNodes) {
+		modelIds.add(node.modelId);
+		if (!('source' in node.authoredState)) continue;
+		clipIds.add(node.authoredState.clip.id);
+		sourceIds.add(node.authoredState.source.id);
+	}
 	return {
 		kind: 'finishing',
-		nodeId: generatedNodeId('finishing', sequenceId, projectIdentities),
+		nodeId: generatedNodeId('finishing', sequenceId, foundation.projectIdentities),
 		sequenceId,
 		colorContext: colorContexts[0]!,
 		sourceInterpretations: [...project.videoSourceColorInterpretations].sort(compareSourceIds),
-		visualPresentations: [...project.videoVisualPresentations].sort(compareIds),
+		visualPresentations: project.videoVisualPresentations.filter(({ owner }) => {
+			if (owner.kind === 'source' || owner.kind === 'generator') return sourceIds.has(owner.id);
+			if (owner.kind === 'clip') return clipIds.has(owner.id);
+			return modelIds.has(owner.id);
+		}).sort(compareIds),
 		processorStacks: [...project.videoProcessorStacks].sort(compareIds),
 		motionAnalyses: [...project.videoMotionAnalyses].sort(compareIds),
 		captionTracks: project.videoCaptionTracks

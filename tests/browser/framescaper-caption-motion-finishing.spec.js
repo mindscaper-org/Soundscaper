@@ -109,19 +109,31 @@ test('Framescaper v1 imports and exports caption files and publishes built-in mo
 	const finishing = JSON.parse(await document.inputValue());
 	finishing.videoProcessorStacks = [trackingStack(source.sourceId)];
 	await document.fill(JSON.stringify(finishing, null, 2));
+	await expect(dialog.getByRole('button', { name: 'Discard document edits', exact: true })).toBeVisible();
 	await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
 	await expect(dialog.getByRole('status').last()).toHaveText('Finishing state updated.');
 	await expect(dialog.getByRole('combobox', { name: 'Motion-analysis target', exact: true })).toBeVisible();
 	await directTimecodeInput(dialog, 'Start frame').fill('0');
+	await directTimecodeInput(dialog, 'End frame').fill('1');
+	await expect(dialog.getByRole('button', { name: 'Analyze motion', exact: true })).toBeDisabled();
+	await expect(dialog.getByText('Choose at least two source frames.', { exact: true })).toBeVisible();
 	await directTimecodeInput(dialog, 'End frame').fill('2');
+	await document.fill((await document.inputValue()).replace('"maximumFeatures": 32', '"maximumFeatures": 64'));
+	await expect(dialog.getByRole('button', { name: 'Analyze motion', exact: true })).toBeDisabled();
+	await dialog.getByRole('button', { name: 'Discard document edits', exact: true }).click();
 	await dialog.getByRole('button', { name: 'Analyze motion', exact: true }).click();
 	await expect(dialog.getByRole('status').last()).toHaveText(
-		'Motion analysis published and current.', { timeout: 60_000 },
+		/^Motion analysis published/u, { timeout: 60_000 },
 	);
 	await expect(dialog.getByRole('button', { name: 'Recompute motion', exact: true })).toBeVisible();
+	await directTimecodeInput(dialog, 'End frame').fill('3');
+	await expect(dialog.getByText(/The saved analysis covers source frames 0 through 1/u)).toBeVisible();
+	await closeFinishing(dialog);
+	dialog = await openFinishing(page, editor, 'Analyze', /^Motion Tracking/u, 'Motion Tracking');
+	await expect(directTimecodeInput(dialog, 'End frame')).toHaveValue('2');
 	await dialog.getByRole('button', { name: 'Recompute motion', exact: true }).click();
 	await expect(dialog.getByRole('status').last()).toHaveText(
-		'Motion analysis published and current.', { timeout: 60_000 },
+		/^Motion analysis published/u, { timeout: 60_000 },
 	);
 	await closeFinishing(dialog);
 

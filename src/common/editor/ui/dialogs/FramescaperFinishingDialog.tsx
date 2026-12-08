@@ -40,6 +40,7 @@ import {
 	createFramescaperDialogueChain,
 } from '../../../../framescaper/editor-audio-dialogue-chain-finishing.ts';
 import {
+	analysisRangeIssue,
 	framescaperMotionAnalysisActionsFor,
 	type FramescaperMotionAnalysisProgress,
 } from '../../../../framescaper/editor-motion-analysis-actions-finishing.ts';
@@ -75,8 +76,7 @@ export default function FramescaperFinishingDialog({
 	const model = useMemo(() => createFramescaperFinishingDialogModel({ surface, project, copy }), [
 		project, surface, copy,
 	]);
-	const [documentText, setDocumentText] = useState(model.documentText);
-	const [captionDraft, setCaptionDraft] = useState<{ baseline: string; text: string } | null>(null);
+	const [documentDraft, setDocumentDraft] = useState<{ baseline: string; text: string } | null>(null);
 	const [pending, setPending] = useState(false);
 	const [status, setStatus] = usePresentationFeedback(copy, FRAMESCAPER_FINISHING_ADDITIONAL_COPY, 'framescaperFinishing');
 	const [error, setError] = usePresentationFeedback(copy, FRAMESCAPER_FINISHING_ADDITIONAL_COPY, 'framescaperFinishing');
@@ -117,16 +117,12 @@ export default function FramescaperFinishingDialog({
 		?? cubeLutTargets[0] ?? null;
 
 	useEffect(() => {
-		if (surface !== 'captions') setDocumentText(model.documentText);
-	}, [model.documentText, operationScope, surface]);
-
-	useEffect(() => {
 		setPending(false);
 		setStatus('');
 		setError('');
 		setCaptionFormat('srt');
 		setCaptionSidecar('');
-		setCaptionDraft(null);
+		setDocumentDraft(null);
 		setReplaceCaptionTrack(false);
 		setCaptionLosses([]);
 	}, [operationScope, setError, setStatus]);
@@ -145,8 +141,15 @@ export default function FramescaperFinishingDialog({
 	const blocked = pending || editingBlocked || readOnly;
 	const exportBlocked = pending || (editingBlocked && !readOnly);
 	const editingCaptions = surface === 'captions';
-	const displayedDocument = editingCaptions ? captionDraft?.text ?? model.documentText : documentText;
-	const captionDraftDirty = editingCaptions && captionDraft !== null && captionDraft.text !== model.documentText;
+	const displayedDocument = documentDraft?.text ?? model.documentText;
+	const documentDirty = displayedDocument !== model.documentText;
+	const captionDraftDirty = editingCaptions && documentDirty;
+	const finishingDraftDirty = (surface === 'motion-tracking' || surface === 'grading-presets')
+		&& documentDirty;
+	const motionSource = motionTarget ? records(record(project).sources).find(({ id }) => id === motionTarget.sourceId)
+		: undefined;
+	const motionRangeIssue = motionTarget === null ? null
+		: analysisRangeIssue(motionStartFrame, motionEndFrame, Number(motionSource?.sourceFrameCount));
 	const claimOperation = (): (() => boolean) => {
 		const owner = operationOwnerRef.current;
 		const invocation = {};
@@ -169,12 +172,12 @@ export default function FramescaperFinishingDialog({
 			.finally(() => { if (current()) setPending(false); });
 	};
 	const applyDocument = (): void => {
-		if (captionDraftDirty && captionDraft.baseline !== model.documentText) {
-			setError({ key: 'captionDraftChanged' });
+		if (documentDirty && documentDraft?.baseline !== model.documentText) {
+			setError({ key: editingCaptions ? 'captionDraftChanged' : 'finishingDraftChanged' });
 			return;
 		}
 		perform(() => controller.actions.edit.commit(createFramescaperFinishingCommand(surface, project, displayedDocument)), () => {
-			setCaptionDraft(null);
+			setDocumentDraft(null);
 			return { key: 'framescaperFinishingApplied' };
 		});
 	};
@@ -235,6 +238,7 @@ export default function FramescaperFinishingDialog({
 	}, () => captionImportSummary, true);
 	let cubeLutSummary: PresentationFeedback = '';
 	const importCubeLutFile = (file?: Blob): void => {
+		if (blocked || finishingDraftDirty) return;
 		if (!file && !fileService.isDesktop) {
 			cubeLutFileRef.current?.click();
 			return;
@@ -266,17 +270,8 @@ export default function FramescaperFinishingDialog({
 		}, () => cubeLutSummary);
 	};
 	const analyzeMotion = (): void => {
-		if (!motionRuntime || !motionTarget || blocked) return;
-		let startFrame: number;
-		let endFrame: number;
-		try {
-			startFrame = inputFrame(motionStartFrame, 'Motion-analysis start frame');
-			endFrame = inputFrame(motionEndFrame, 'Motion-analysis end frame');
-		} catch (rangeError) {
-			setStatus('');
-			setError(feedbackFailure(rangeError));
-			return;
-		}
+		if (!motionRuntime || !motionTarget || blocked || finishingDraftDirty
+			|| motionTarget.trackingConflict || motionRangeIssue !== null) return;
 		const abort = new AbortController();
 		motionAbortRef.current = abort;
 		const current = claimOperation();
@@ -284,23 +279,21 @@ export default function FramescaperFinishingDialog({
 		setMotionProgress(null);
 		setStatus('');
 		setError('');
+		let unmatchedPairs = 0;
 		const operation = runAwaitedAudioEditorOperation(run, () => motionRuntime.analyze({
 			processorStackId: motionTarget.stackId,
-			startFrame,
-			endFrame,
+			startFrame: motionStartFrame,
+			endFrame: motionEndFrame,
 			signal: abort.signal,
-			onProgress: progress => { if (current()) setMotionProgress(progress); },
+			onProgress: progress => {
+				if (progress.phase === 'complete') unmatchedPairs = progress.unmatchedPairs ?? 0;
+				if (current()) setMotionProgress(progress);
+			},
 		}));
-		void operation.then((reference) => {
-			if (!current()) return;
-			setDocumentText(JSON.stringify({
-				videoProcessorStacks: processorStacks(project),
-				videoMotionAnalyses: [
-					...motionAnalyses(project).filter(({ id }) => id !== reference.id),
-					reference,
-				],
-			}, null, '\t'));
-			setStatus({ key: 'motionAnalysisPublished' });
+		void operation.then(() => {
+			if (current()) setStatus(unmatchedPairs === 0 ? { key: 'motionAnalysisPublished' }
+				: unmatchedPairs === 1 ? { key: 'motionAnalysisUnmatchedOne' }
+					: { key: 'motionAnalysisUnmatched', parameters: { count: unmatchedPairs } });
 		}, (operationError: unknown) => {
 			if (!current()) return;
 			if ((operationError as Error)?.name === 'AbortError') {
@@ -352,6 +345,9 @@ export default function FramescaperFinishingDialog({
 	>
 		<div className="audio-editor-framescaper-finishing">
 			<p>{model.description}</p>
+			{surface === 'color-management' && <p>{
+				text(copy, 'finishingBrowserSourceColor', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.finishingBrowserSourceColor)
+			}</p>}
 			{(editingBlocked || readOnly) && <p role="status">{
 				text(copy, 'finishingReadOnly', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.finishingReadOnly)
 			}</p>}
@@ -362,18 +358,21 @@ export default function FramescaperFinishingDialog({
 						spellCheck={false} value={displayedDocument} disabled={blocked}
 						onChange={(event) => {
 							const value = event.currentTarget.value;
-							if (editingCaptions) setCaptionDraft(value === model.documentText ? null : { baseline: captionDraft?.baseline ?? model.documentText, text: value });
-							else setDocumentText(value);
+							setDocumentDraft(value === model.documentText ? null : {
+								baseline: documentDraft?.baseline ?? model.documentText, text: value,
+							});
 						}} />
 				</label>
 				<button type="button" disabled={blocked} onClick={applyDocument}>{
 					text(copy, 'apply', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.apply)
 				}</button>
-				{captionDraftDirty && <>
-					<button type="button" disabled={blocked} onClick={() => { setCaptionDraft(null); setError(''); }}>
-						{text(copy, 'captionDiscardDraft', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionDiscardDraft)}
+				{documentDirty && <>
+					<button type="button" disabled={blocked} onClick={() => { setDocumentDraft(null); setError(''); }}>
+						{editingCaptions ? text(copy, 'captionDiscardDraft', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionDiscardDraft)
+							: text(copy, 'finishingDiscardDraft', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.finishingDiscardDraft)}
 					</button>
-					<p>{text(copy, 'captionResolveDraft', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionResolveDraft)}</p>
+					{captionDraftDirty && <p>{text(copy, 'captionResolveDraft', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionResolveDraft)}</p>}
+					{finishingDraftDirty && <p>{text(copy, 'finishingResolveDraft', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.finishingResolveDraft)}</p>}
 				</>}
 			</>}
 			{surface === 'captions' && <CaptionSidecarEditor
@@ -402,7 +401,7 @@ export default function FramescaperFinishingDialog({
 				fileRef={captionFileRef}
 			/>}
 			{surface === 'grading-presets' && <CubeLutControls
-				blocked={blocked}
+				blocked={blocked || finishingDraftDirty}
 				targets={cubeLutTargets}
 				target={cubeLutTarget}
 				copy={copy}
@@ -412,13 +411,16 @@ export default function FramescaperFinishingDialog({
 			/>}
 			{surface === 'motion-tracking' && <MotionAnalysisControls
 				blocked={blocked}
+				analyzeBlocked={finishingDraftDirty}
 				sampleRate={projectSampleRate(project)}
 				targets={motionTargets}
 				target={motionTarget}
 				stackId={motionStackId}
 				startFrame={motionStartFrame}
 				endFrame={motionEndFrame}
-				source={records(record(project).sources).find(({ id }) => id === motionTarget?.sourceId)}
+				source={motionSource}
+				rangeIssue={motionRangeIssue}
+				checkBody={motionRuntime?.checkBody}
 				progress={motionProgress}
 				pending={pending && motionAbortRef.current !== null}
 				copy={copy}
@@ -451,23 +453,9 @@ function captionTracks(value: unknown): Array<Record<string, unknown>> {
 	return records(record(value).videoCaptionTracks);
 }
 
-function processorStacks(value: unknown): Array<Record<string, unknown>> {
-	return records(record(value).videoProcessorStacks);
-}
-
-function motionAnalyses(value: unknown): Array<Record<string, unknown>> {
-	return records(record(value).videoMotionAnalyses);
-}
-
 function lossSummary(count: number): Exclude<PresentationFeedback, string | { failure: unknown }> {
 	return count === 0 ? { key: 'captionNoLosses' } : count === 1 ? { key: 'captionOneLoss' }
 		: { key: 'captionManyLosses', parameters: { count } };
-}
-
-function inputFrame(value: string | number, name: string): number {
-	const frame = Number(value);
-	if (!Number.isSafeInteger(frame) || frame < 0) throw new RangeError(`${name} must be a non-negative integer.`);
-	return frame;
 }
 
 function projectSampleRate(value: unknown): number {

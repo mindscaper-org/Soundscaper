@@ -18,7 +18,7 @@ export function createFramescaperProjectUnifiedExactRenderPlanV16(profile: unkno
 	const authority = snapshotFramescaperUnifiedExactVisualRenderAuthority(authorityValue);
 	const foundation = createFramescaperUnifiedRenderFoundation(project, authority);
 	const visual = createFramescaperUnifiedVisualRenderNodes(foundation, authority);
-	const finishing = createFramescaperUnifiedFinishingNode(project, foundation.projectIdentities, authority.sequenceId);
+	const finishing = createFramescaperUnifiedFinishingNode(project, foundation, visual.nodes);
 	return createUnifiedExactRenderPlanV16({ ...foundation.rawPlanBase, version: 16,
 		nodes: [...foundation.baseNodes, ...visual.nodes, finishing] }, snapshotFramescaperUnifiedRenderTimingSidecars(foundation));
 }

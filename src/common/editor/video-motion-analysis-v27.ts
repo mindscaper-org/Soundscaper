@@ -24,7 +24,7 @@ import {
 import {
 	encodeVideoMotionAnalysisBodyV1 as encodedBody,
 	normalizeVideoMotionAnalysisBodyV1 as normalizeBody,
-	videoMotionSettingsSha256V1,
+	videoMotionTrackingSettingsSha256V1,
 	type VideoMotionAnalysisBodyV1,
 	type VideoMotionAnalysisTransformV1,
 } from './video-motion-analysis-body-v1.ts';
@@ -81,7 +81,7 @@ export async function analyzeVideoMotionV1(
 	const tracking = trackingProcessor(stack);
 	const trackPair = createAdjacentLucasKanadeTrackerV1();
 	const { count, frames } = analysisFrames(request?.frames);
-	const settingsSha256 = videoMotionSettingsSha256V1(stack);
+	const settingsSha256 = videoMotionTrackingSettingsSha256V1(stack);
 	const transforms: VideoMotionAnalysisTransformV1[] = [];
 	let previous: VideoMotionAnalysisFrameV1 | undefined;
 	let analysisWidth = 0, analysisHeight = 0, startFrame = 0;

@@ -5,8 +5,10 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
+	normalizeVideoMotionAnalysisReferenceV1,
 	normalizeVideoProcessorStackV1,
 	type VideoMotionAnalysisReferenceV1,
+	type VideoProcessorStackV1,
 	requireFreshVideoMotionAnalysisV1,
 } from './video-motion-model-v27.ts';
 import type { VideoSimilarityTransformV1 } from './video-motion-processing-v27.ts';
@@ -38,7 +40,26 @@ const SHA256 = /^[a-f0-9]{64}$/u;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 
 export function videoMotionSettingsSha256V1(stackValue: unknown): string {
-	const stack = normalizeVideoProcessorStackV1(stackValue);
+	return settingsDigest(normalizeVideoProcessorStackV1(stackValue));
+}
+
+export function videoMotionTrackingSettingsSha256V1(stackValue: unknown): string {
+	return settingsDigest(trackingStack(normalizeVideoProcessorStackV1(stackValue)));
+}
+
+export function videoMotionAnalysisSettingsMatchV1(settingsSha256: string, stack: VideoProcessorStackV1): boolean {
+	const tracking = trackingStack(stack);
+	// Older bodies hashed the entire stack. Admit them while that snapshot holds.
+	return settingsSha256 === settingsDigest(tracking)
+		|| (tracking !== stack && settingsSha256 === settingsDigest(stack));
+}
+
+function trackingStack(stack: VideoProcessorStackV1): VideoProcessorStackV1 {
+	const processors = stack.processors.filter(({ kind, enabled }) => kind === 'tracking' && enabled);
+	return processors.length === stack.processors.length ? stack : { ...stack, processors };
+}
+
+function settingsDigest(stack: VideoProcessorStackV1): string {
 	return bytesToHex(sha256(UTF8.encode(JSON.stringify(stack))));
 }
 
@@ -51,13 +72,14 @@ export function requireVideoMotionAnalysisBodyV1(
 	expected: Readonly<{ readonly inputSha256: string; readonly processorStack: unknown }>,
 ): VideoMotionAnalysisBodyV1 {
 	const stack = normalizeVideoProcessorStackV1(expected?.processorStack);
-	const settingsSha256 = videoMotionSettingsSha256V1(stack);
-	const reference = requireFreshVideoMotionAnalysisV1(referenceValue, {
-		sourceId: stack.sourceId,
-		processorStackId: stack.id,
-		inputSha256: expected?.inputSha256,
-		settingsSha256,
+	const reference = normalizeVideoMotionAnalysisReferenceV1(referenceValue);
+	requireFreshVideoMotionAnalysisV1(reference, {
+		sourceId: stack.sourceId, processorStackId: stack.id,
+		inputSha256: expected?.inputSha256, settingsSha256: reference.settingsSha256,
 	});
+	if (!videoMotionAnalysisSettingsMatchV1(reference.settingsSha256, stack)) {
+		throw new RangeError('The motion analysis is stale because its settings digest changed.');
+	}
 	const encoded = analysis instanceof Uint8Array;
 	const body = encoded ? decodeAnalysisBody(analysis, reference) : analysis;
 	if (!encoded) {

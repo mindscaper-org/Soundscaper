@@ -4,10 +4,20 @@ import type {
 	DisposableVideoMotionWebGl2AcceleratorV1,
 	VideoMotionWebGl2FallbackReasonV1,
 } from '../common/editor/video-motion-webgl2-v27.ts';
+import type { UnifiedExactRenderFinishingNode } from '../common/editor/unified-exact-render-plan.ts';
 
 export interface FramescaperSelectedMotionAcceleratorAdmissionFinishing {
 	readonly accelerator: DisposableVideoMotionWebGl2AcceleratorV1 | null;
 	readonly fallbackReason: VideoMotionWebGl2FallbackReasonV1 | null;
+}
+
+export function finishingNeedsMotionAccelerator(finishing: UnifiedExactRenderFinishingNode): boolean {
+	const assignedStackIds = new Set(finishing.visualPresentations.flatMap(({ enabled, processorStackId }) => (
+		enabled && processorStackId !== null ? [processorStackId] : []
+	)));
+	return finishing.processorStacks.some(({ id, processors }) => assignedStackIds.has(id) && processors.some(
+		(processor) => processor.enabled && processor.kind === 'temporal-denoise' && processor.strength > 0,
+	));
 }
 
 /** Lazy, non-visible admission boundary shared by selected preview and export. */

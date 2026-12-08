@@ -49,7 +49,7 @@ test('Motion Tracking analyzes a bounded window beyond source frame4096', async 
 		await expect(field.locator('.timecode-digit')).toHaveText([...String(frame).padStart(12, '0')]);
 	}
 	await dialog.getByRole('button', { name: 'Analyze motion', exact: true }).click();
-	await expect(dialog.getByRole('status').last()).toHaveText('Motion analysis published and current.', { timeout: 30_000 });
+	await expect(dialog.getByRole('status').last()).toHaveText(/^Motion analysis published/u, { timeout: 30_000 });
 	const saved = JSON.parse(await document.inputValue()).videoMotionAnalyses[0];
 	expect([saved.startFrame, saved.endFrame]).toEqual([6_000, 6_002]);
 });

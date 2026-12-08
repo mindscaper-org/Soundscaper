@@ -11,6 +11,7 @@ import { warpApplied } from '../src/common/editor/unified-exact-render-finishing
 import { analyzeVideoMotionV1, requireVideoMotionAnalysisBodyV1 } from '../src/common/editor/video-motion-analysis-v27.ts';
 import { createGrayVideoFrameV1 } from '../src/common/editor/video-motion-processing-v27.ts';
 import { createFramescaperProjectUnifiedExactRenderPlanFinishing } from '../src/framescaper/editor-project-unified-render-plan-finishing.ts';
+import { createFramescaperProjectUnifiedExactRenderPlanV16 } from '../src/framescaper/editor-project-unified-render-plan-v16.ts';
 import { FRAMESCAPER_FINISHING_PROJECT_RUNTIME_PROFILE } from '../src/framescaper/editor-domain-runtime-profile.ts';
 import {
 	createFramescaperProjectFinishing,
@@ -159,7 +160,10 @@ test('similarity stabilization consumes only an authenticated fresh source-domai
 	const analysis = await analyzeVideoMotionV1({
 		analysisId: 'analysis-1', inputSha256: SOURCE_SHA,
 		processorStack: trackingStack,
-		frames: [{ frameNumber: 0, frame: before }, { frameNumber: 1, frame: after }],
+		frames: [
+			{ frameNumber: 0, frame: before }, { frameNumber: 1, frame: after },
+			{ frameNumber: 2, frame: square(2, 2) },
+		],
 	});
 	const project = createFramescaperProjectFinishing(PROFILE, {
 		...framescaperV20Options(), videoTransitionsByTrackId: { 'video-track': [] },
@@ -181,6 +185,11 @@ test('similarity stabilization consumes only an authenticated fresh source-domai
 		analysisBodies: new Map([['analysis-1', analysis.bytes]]),
 	});
 	assert.ok(centroidX(stabilized) < centroidX(frame) - 0.5);
+	const third = await consumer.resolveFrame({
+		clipId: 'video-clip', sourceFrame: 2, sequenceFrame: 2, frame: grayRgba(square(2, 2)),
+		analysisBodies: new Map([['analysis-1', analysis.bytes]]),
+	});
+	assert.ok(Math.abs(centroidX(third) - centroidX(stabilized)) < 0.5);
 	const admitted = requireVideoMotionAnalysisBodyV1(analysis.reference, analysis.bytes, {
 		inputSha256: SOURCE_SHA, processorStack: trackingStack,
 	});
@@ -254,6 +263,34 @@ test('temporal denoise requests an exact symmetric frame-addressed neighborhood'
 		clipId: 'video-clip', sourceFrame: 2, sequenceFrame: 2, frame: current,
 		analysisBodies: new Map([['analysis-1', analysis.bytes]]),
 	}), /temporal neighbor 0.*unavailable/iu);
+	requested.length = 0;
+	for (const sourceFrame of [5, 7]) {
+		await assert.rejects(() => consumer.resolveFrame({
+			clipId: 'video-clip', sourceFrame, sequenceFrame: sourceFrame, frame: current,
+			analysisBodies: new Map([['analysis-1', analysis.bytes]]),
+			resolveTemporalFrame({ sourceFrame }) {
+				requested.push(sourceFrame);
+				return current;
+			},
+		}), /source frame.*outside its motion analysis range/iu);
+	}
+	assert.deepEqual(requested, []);
+
+	const idleProject = createFramescaperProjectFinishing(PROFILE, {
+		...framescaperV20Options(), videoTransitionsByTrackId: { 'video-track': [] },
+		finishing: {
+			...finishing({ processors: [processors[0], { ...processors[1], strength: 0 }], grade: null }),
+			motionAnalyses: [analysis.reference],
+		},
+	});
+	const idlePlan = createFramescaperProjectUnifiedExactRenderPlanFinishing(PROFILE, idleProject, {
+		...renderAuthority(idleProject, 10), visualFreshnessByModelId: new Map(),
+	});
+	const unchanged = await createUnifiedExactRenderFinishingExportConsumerV13(idlePlan).resolveFrame({
+		clipId: 'video-clip', sourceFrame: 2, sequenceFrame: 2, frame: current,
+		frameEncoding: 'canvas-srgb',
+	});
+	assert.deepEqual(unchanged, current);
 });
 
 test('canvas-readback frames decode as canvas sRGB while the file interpretation still gates admission', async () => {
@@ -289,6 +326,46 @@ test('canvas-readback frames decode as canvas sRGB while the file interpretation
 		[...resolved.pixels], [...input.pixels],
 		'an ungraded readback frame round-trips identically through managed color',
 	);
+});
+
+test('a range-limited file color override requires file-encoded RGB', async () => {
+	const authored = finishing({ processors: [], grade: null });
+	const project = createFramescaperProjectFinishing(PROFILE, {
+		...framescaperV20Options(), videoTransitionsByTrackId: { 'video-track': [] },
+		finishing: { ...authored, sourceColorInterpretations: [{
+			schemaVersion: 1, sourceId: 'video-source', sourceKind: 'video',
+			primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', range: 'limited', provenance: 'user-override',
+		}] },
+	});
+	const consumer = createUnifiedExactRenderFinishingExportConsumerV13(
+		createFramescaperProjectUnifiedExactRenderPlanFinishing(PROFILE, project, {
+			...renderAuthority(project, 10), visualFreshnessByModelId: new Map(),
+		}),
+	);
+	const request = { clipId: 'video-clip', sourceFrame: 0, sequenceFrame: 0, frame: rgba(3, 1, [16, 128, 235]) };
+	await assert.rejects(() => consumer.resolveFrame({ ...request, frameEncoding: 'canvas-srgb' }), /requires file-encoded RGB/u);
+	assert.notDeepEqual((await consumer.resolveFrame(request)).pixels, request.frame.pixels);
+});
+
+test('a grade on a later clip is excluded from a selected range in both exact plans', () => {
+	const options = framescaperV20Options();
+	const first = options.clips[0]!;
+	options.clips.push({ ...first, id: 'later-clip', sequenceStartFrame: 12 });
+	options.tracks[0]!.clipIds.push('later-clip');
+	const authored = finishing({ processors: [], grade: null });
+	const project = createFramescaperProjectFinishing(PROFILE, {
+		...options, videoTransitionsByTrackId: { 'video-track': [] },
+		finishing: { ...authored, visualPresentations: [{
+			...authored.visualPresentations[0], owner: { kind: 'clip', id: 'later-clip' },
+		}] },
+	});
+	for (const planBuilder of [createFramescaperProjectUnifiedExactRenderPlanFinishing, createFramescaperProjectUnifiedExactRenderPlanV16]) {
+		const authority = { ...renderAuthority(project, 22), visualFreshnessByModelId: new Map() };
+		const full = planBuilder(PROFILE, project, authority);
+		assert.equal(full.nodes.find((node) => node.kind === 'finishing')?.visualPresentations.length, 1);
+		const selected = planBuilder(PROFILE, project, { ...authority, sampleDuration: 48_000 });
+		assert.deepEqual(selected.nodes.find((node) => node.kind === 'finishing')?.visualPresentations, []);
+	}
 });
 
 function finishing(input: Readonly<{ processors: readonly unknown[]; grade: unknown }>) {
