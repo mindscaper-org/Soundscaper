@@ -97,3 +97,9 @@ test('Record at speed saves the original audio with a tape-style clip rate', asy
 	expect(Math.abs(clip.sourceDurationFrames - 2 * clip.durationFrames)).toBeLessThanOrEqual(1);
 	expect(errors).toEqual([]);
 });
+
+test('German Record options show the localized recording-speed command', async ({ page }) => {
+	const editor = await bootEditor(page, '/embed/de/', { showProjectBin: false });
+	await editor.getByRole('button', { name: 'Optionen für Aufnahme', exact: true }).click();
+	await expect(editor.getByRole('button', { name: 'Mit Wiedergabegeschwindigkeit aufnehmen', exact: true })).toBeVisible();
+});
