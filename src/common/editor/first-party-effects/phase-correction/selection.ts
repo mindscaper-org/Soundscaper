@@ -4,13 +4,14 @@ import { assertAudacityEffectOutput } from '../../audacity-effects/pcm-channel-v
 import { initializePffft } from '../../pffft.js';
 import { normalizePhaseCorrectionParams, type PhaseCorrectionParams } from './definition.ts';
 import { phaseCorrectionPeakBytes } from './contract.ts';
-import { createPhaseWindowEstimator, type PhaseWindowEstimate } from './correlation.ts';
+import { createPhaseWindowEstimator, maximumPhaseComparisonLag, type PhaseWindowEstimate } from './correlation.ts';
 
 export interface PhaseCorrectionAnalysis {
 	readonly status: 'correctable' | 'aligned' | 'uncertain';
 	readonly lagSamples: number;
 	readonly confidence: number;
 	readonly windowsAnalyzed: number;
+	readonly searchedMaximumSamples?: number;
 }
 
 export interface PhaseCorrectionContext {
@@ -42,13 +43,19 @@ async function analyzePhaseInput(input: readonly Float32Array[], sampleRate: num
 	normalized: PhaseCorrectionParams, context: PhaseCorrectionContext): Promise<PhaseCorrectionAnalysis> {
 	const frames = input[0]!.length;
 	const uncertain: PhaseCorrectionAnalysis = { status: 'uncertain', lagSamples: 0, confidence: 0, windowsAnalyzed: 0 };
-	if (frames < 256 || normalized.maximumShiftMs === 0) return uncertain;
+	if (normalized.maximumShiftMs === 0) return uncertain;
+	if (frames < 256) return { ...uncertain, searchedMaximumSamples: 0 };
 	await initializePffft();
 	assertCurrent(context);
 	let windowFrames = 256;
 	while (windowFrames * 2 <= Math.min(frames, sampleRate * .086)) windowFrames *= 2;
 	const count = Math.min(9, Math.max(1, Math.ceil(frames / windowFrames)));
 	const maximumShift = normalized.maximumShiftMs * sampleRate / 1000;
+	const maximumComparisonLag = maximumPhaseComparisonLag(windowFrames);
+	const uncertainResult = (windowsAnalyzed: number): PhaseCorrectionAnalysis => ({
+		...uncertain, windowsAnalyzed,
+		...(maximumComparisonLag < maximumShift ? { searchedMaximumSamples: maximumComparisonLag } : {}),
+	});
 	const estimateWindow = createPhaseWindowEstimator(windowFrames, Math.ceil(maximumShift));
 	const confidenceFloor = normalized.minimumConfidence / 100;
 	const reliable: PhaseWindowEstimate[] = [];
@@ -64,13 +71,13 @@ async function analyzePhaseInput(input: readonly Float32Array[], sampleRate: num
 		context.onProgress?.((index + 1) / count * .5);
 	}
 	assertCurrent(context);
-	if (!reliable.length || reliable.length < windowsAnalyzed * .75) return { ...uncertain, windowsAnalyzed };
+	if (!reliable.length || reliable.length < windowsAnalyzed * .75) return uncertainResult(windowsAnalyzed);
 	reliable.sort((a, b) => a.lag - b.lag);
 	const lag = reliable[Math.floor(reliable.length / 2)]!.lag;
-	if (Math.abs(lag) > maximumShift) return { ...uncertain, windowsAnalyzed };
+	if (Math.abs(lag) > maximumShift) return uncertainResult(windowsAnalyzed);
 	let confidence = 1;
 	for (const estimate of reliable) {
-		if (Math.abs(estimate.lag - lag) > .5) return { ...uncertain, windowsAnalyzed };
+		if (Math.abs(estimate.lag - lag) > .5) return uncertainResult(windowsAnalyzed);
 		confidence = Math.min(confidence, estimate.confidence);
 	}
 	return { status: Math.abs(lag) < .025 ? 'aligned' : 'correctable', lagSamples: lag,

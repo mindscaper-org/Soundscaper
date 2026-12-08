@@ -38,7 +38,7 @@ export interface SelectionEffectWorkerContext extends Readonly<Record<string, un
 }
 
 export interface SelectionEffectWorkerRequest extends Readonly<Record<string, unknown>> {
-	readonly operation: 'apply' | 'capture-noise-profile' | 'apply-chain';
+	readonly operation: 'apply' | 'capture-noise-profile' | 'apply-chain' | 'analyze-phase-correction';
 	readonly steps?: readonly SelectionEffectChainStep[];
 	readonly effectType?: string;
 	readonly channels: Float32Array[];
@@ -177,6 +177,18 @@ export function createSelectionEffectWorkerService(runtime: SelectionEffectWorke
 		}
 		const workersAvailable = workerIsAvailable(runtime);
 		if (!workersAvailable) {
+			if (request.operation === 'analyze-phase-correction') {
+				const { analyzePhaseCorrection } = await import('../../../first-party-effects/phase-correction/selection.ts');
+				runtime.assertProject(projectToken);
+				throwIfAborted(options.signal);
+				const phaseCorrectionAnalysis = await analyzePhaseCorrection(request.channels, request.sampleRate, request.params, {
+					isCancelled: () => options.signal?.aborted === true,
+					onProgress: options.onProgress ?? runtime.onProgress,
+				});
+				runtime.assertProject(projectToken);
+				throwIfAborted(options.signal);
+				return { phaseCorrectionAnalysis };
+			}
 			if (request.operation === 'capture-noise-profile') {
 				await runtime.initializePffft();
 				runtime.assertProject(projectToken);

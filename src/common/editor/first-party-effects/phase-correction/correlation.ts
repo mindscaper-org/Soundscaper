@@ -8,6 +8,10 @@ export interface PhaseWindowEstimate {
 	readonly reliable: boolean;
 }
 
+export function maximumPhaseComparisonLag(frames: number): number {
+	return Math.floor(frames / 2) - 2;
+}
+
 /** Linear normalized cross-correlation; positive lag means that right arrives late. */
 export function createPhaseWindowEstimator(frames: number, maximumLag: number) {
 	let size = 32;
@@ -17,7 +21,7 @@ export function createPhaseWindowEstimator(frames: number, maximumLag: number) {
 	const lp = new Float64Array(frames + 1), rp = new Float64Array(frames + 1);
 	const halfWindow = frames / 2;
 	// Use one guard sample so a peak at the requested limit has a neighbor.
-	const limit = Math.min(maximumLag + 1, Math.floor(halfWindow) - 1);
+	const limit = Math.min(maximumLag + 1, maximumPhaseComparisonLag(frames) + 1);
 	const offset = limit + 16;
 	const correlations = new Float64Array(offset * 2 + 1);
 	return function estimate(left: Float32Array, right: Float32Array, start: number): PhaseWindowEstimate | null {

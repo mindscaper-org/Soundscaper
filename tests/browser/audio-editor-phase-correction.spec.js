@@ -98,6 +98,21 @@ test.describe('Automatic phase correction', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test('Apply keeps an aligned selection on its original source', async ({ page }) => {
+		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+		const audio = stereoOffsetFixture(0, 48000);
+		await importFiles(editor, [audio]);
+		await chooseCommandAction(page, editor, 'Select', 'Select all');
+		await chooseNestedCommandAction(page, editor, 'Effect', ['Noise removal and repair', 'Automatic phase correction']);
+		const dialog = page.getByRole('dialog', { name: 'Apply effect', exact: true });
+		await dialog.getByRole('button', { name: 'Analyze', exact: true }).click();
+		await expect(dialog.getByRole('status', { name: 'Phase analysis results', exact: true })).toContainText('already aligned');
+		await dialog.getByRole('button', { name: 'Apply to selection', exact: true }).click();
+		await expect(dialog).toBeHidden();
+		await expect(clipByName(editor, audio.name)).toHaveCount(1);
+		expect(await effectSourceMetadata(page)).toEqual([]);
+	});
+
 	test('mono input is refused without publishing a replacement', async ({ page }) => {
 		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 		const audio = createWavFixture({ name: 'mono voice.wav', frequency: 440, duration: 1, channelCount: 1 });

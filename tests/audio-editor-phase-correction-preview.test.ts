@@ -12,7 +12,7 @@ import { mixNyquistPreviewChannels } from '../src/common/editor/controller/effec
 import { phaseCorrectionPreviewReports } from '../src/common/editor/first-party-effects/phase-correction/preview-contract.ts';
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 
-function fixture(cancelAfterRender = false) {
+function fixture(cancelAfterRender = false, includeLaterClip = false) {
 	const rate = 8000, frames = rate * 8;
 	let seed = 19;
 	const left = Float32Array.from({ length: frames }, () => {
@@ -36,7 +36,9 @@ function fixture(cancelAfterRender = false) {
 		abortError: () => new DOMException('cancelled', 'AbortError'), assertAudacityEffectOutput,
 		audacityEffectMemoryError: () => new Error('memory limit'),
 		audacityEffectTargets: () => [{ track: { id: 'track', name: 'Stereo recording' }, startFrame: 0,
-			endFrame: frames, durationFrames: frames, channelCount: 2 }],
+			endFrame: frames, durationFrames: frames, channelCount: 2 }, ...(includeLaterClip
+				? [{ track: { id: 'later', name: 'Later clip' }, startFrame: rate * 10,
+					endFrame: rate * 12, durationFrames: rate * 2, channelCount: 2 }] : [])],
 		audacitySpectralEffectContext: () => null,
 		bufferFromChannels: async (channels: Float32Array[]) => { played.push(channels); return { channels }; },
 		cancelAudacityEffectPreview() { state.audacityPreviewGeneration++; }, copy: ENGLISH_COPY,
@@ -51,7 +53,8 @@ function fixture(cancelAfterRender = false) {
 		renderDryTrackRange: async (_track: string, start: number, end: number) => {
 			renders.push(end - start);
 			if (cancelAfterRender) state.audacityPreviewGeneration++;
-			return [left.slice(start, end), right.slice(start, end)];
+			const offset = _track === 'later' ? rate * 10 : 0;
+			return [left.slice(start - offset, end - offset), right.slice(start - offset, end - offset)];
 		},
 		resolveInteractiveAudacityParams: (_type: string, params: unknown) => params,
 		runSelectionEffectWorker: (request: SelectionEffectWorkerRequest) => { jobs.push(request); return worker.runSelectionEffectWorker(request); },
@@ -66,7 +69,7 @@ test('Analyze uses the whole selection, returns the worker report, and leaves pl
 	assert.deepEqual(f.renders, [f.frames]);
 	assert.equal(reports?.[0]?.analysis.lagSamples, 12);
 	assert.equal(reports?.[0]?.trackName, 'Stereo recording');
-	assert.equal(f.jobs[0]?.context?.phaseCorrectionAnalyzeOnly, true);
+	assert.equal(f.jobs[0]?.operation, 'analyze-phase-correction');
 	assert.deepEqual(f.played, []);
 	assert.equal(f.state.audacityPreviewSource, null);
 	assert.equal(f.state.audacityEffectProcessing, false);
@@ -86,6 +89,7 @@ test('original and mono audition settings do not enter the effect parameters or 
 	const f = fixture();
 	await f.preview({ phaseCorrection: { source: 'original', mono: true } });
 	assert.equal(f.jobs.length, 0);
+	assert.deepEqual(f.renders, [f.rate * 6]);
 	const expected = f.left.slice(0, f.rate * 6).map((sample, frame) => (sample + f.right[frame]!) / 2);
 	assert.deepEqual(f.played[0]?.[0], expected);
 	assert.deepEqual(f.played[0]?.[1], expected);
@@ -110,4 +114,14 @@ test('worker context admits only the analysis flag and the report parser rejects
 		{ phaseCorrectionAnalysis: [{ trackName: 'bad', sampleRate: 0, analysis: {} }] }]) {
 		assert.equal(phaseCorrectionPreviewReports(response), null);
 	}
+});
+
+test('Analyze includes exact selections outside the audition window without retaining PCM output', async () => {
+	const f = fixture(false, true);
+	const reports = phaseCorrectionPreviewReports(await f.preview({ phaseCorrection: { analyzeOnly: true } }));
+	assert.deepEqual(f.renders, [f.frames, f.rate * 2]);
+	assert.deepEqual(reports?.map(report => [report.trackName, report.analysis.lagSamples]),
+		[['Stereo recording', 12], ['Later clip', 12]]);
+	assert.deepEqual(f.jobs.map(job => job.operation), ['analyze-phase-correction', 'analyze-phase-correction']);
+	assert.deepEqual(f.played, []);
 });

@@ -43,7 +43,13 @@ export default function PhaseCorrectionAudition({ copy, disabled, options, repor
 							milliseconds: number.format(Math.abs(analysis.lagSamples) / sampleRate * 1000),
 							confidence: number.format(analysis.confidence * 100),
 						});
-				return <p key={index}><strong>{trackName}: </strong>{message}</p>;
+				const limit = analysis.searchedMaximumSamples;
+				const detail = limit === 0 ? text('effectPhaseCorrectionTooShort')
+					: limit === undefined ? null
+						: formatLocalizedTemplate(text('effectPhaseCorrectionLimitedSearch'), {
+							milliseconds: number.format(limit / sampleRate * 1000),
+						});
+				return <p key={index}><strong>{trackName}: </strong>{message}{detail && <> {detail}</>}</p>;
 			})}
 		</div>}
 	</section>;

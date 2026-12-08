@@ -23,7 +23,9 @@ export function phaseCorrectionPreviewReports(result: unknown): readonly PhaseCo
 		const value = report as Partial<PhaseCorrectionPreviewReport>;
 		if (typeof value.trackName !== 'string' || !Number.isFinite(value.sampleRate) || Number(value.sampleRate) <= 0
 			|| !value.analysis || !['correctable', 'aligned', 'uncertain'].includes(value.analysis.status)
-			|| !Number.isFinite(value.analysis.lagSamples) || !Number.isFinite(value.analysis.confidence)) return null;
+			|| !Number.isFinite(value.analysis.lagSamples) || !Number.isFinite(value.analysis.confidence)
+			|| (value.analysis.searchedMaximumSamples !== undefined
+				&& (!Number.isSafeInteger(value.analysis.searchedMaximumSamples) || value.analysis.searchedMaximumSamples < 0))) return null;
 	}
 	return reports as PhaseCorrectionPreviewReport[];
 }

@@ -12,6 +12,14 @@ globalThis.onmessage = async ({ data }) => {
 	try {
 		const channels = (data.channels || []).map(asFloat32Array);
 		if (data.effectType === 'match-eq') registerSelectionWorkerPcm(channels);
+		if (data.operation === 'analyze-phase-correction') {
+			const { analyzePhaseCorrection } = await import('./first-party-effects/phase-correction/selection.ts');
+			const phaseCorrectionAnalysis = await analyzePhaseCorrection(channels, data.sampleRate, data.params, {
+				onProgress: (progress) => globalThis.postMessage({ type: 'progress', requestId: data.requestId, ratio: progress }),
+			});
+			globalThis.postMessage({ type: 'result', requestId: data.requestId, phaseCorrectionAnalysis });
+			return;
+		}
 		if (data.operation === 'capture-noise-profile') {
 			await initializePffft();
 			const profile = captureAudacityNoiseProfile(channels, data.sampleRate, data.params || {});

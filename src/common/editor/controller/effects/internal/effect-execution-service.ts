@@ -265,6 +265,10 @@ export function createSelectionEffectExecutionService(runtime: SelectionEffectEx
 						runIndependentSelectionEffects: runtime.getPreparedAudioAuthority?.() ? runtime.runIndependentSelectionEffects : undefined,
 					});
 				}
+				if (type === 'automatic-phase-correction' && results.length === 0) {
+					setLocalizedStatus(setStatus, copy, 'effectPhaseCorrectionNoChanges', undefined, 'success');
+					return;
+				}
 				await persistAudacityEffectResults(results, type, {
 					allowIndependentLengths: type === 'audacity-truncate-silence' && params.independent === true,
 					assertCurrent: () => assertSelectionEffectOwnership(runtime, ownership),

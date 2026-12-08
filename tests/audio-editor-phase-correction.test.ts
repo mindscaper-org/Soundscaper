@@ -181,3 +181,10 @@ test('long phase analysis reuses its four FFT planes across all nine windows', a
 		globalThis.Float64Array = native;
 	}
 });
+
+test('short phase analysis identifies its reduced comparison-lag range', async () => {
+	const left = noise(256);
+	const analysis = await analyzePhaseCorrection([left, delayed(left, 150)], RATE, { maximumShiftMs: 4 });
+	assert.equal(analysis.status, 'uncertain');
+	assert.equal(analysis.searchedMaximumSamples, 126);
+});

@@ -55,16 +55,21 @@ export async function processIndependentSelectionTargets<TargetValue extends Tar
 		return { operation: 'apply', effectType: options.effectType, channels, sampleRate: options.sampleRate, params, context };
 	}
 	const output: Array<Readonly<{ target: TargetValue; channels: Float32Array[] | undefined }>> = [];
+	const collect = (target: TargetValue, result: SelectionEffectWorkerResult): void => {
+		if (options.effectType === 'automatic-phase-correction'
+			&& result.phaseCorrectionAnalysis && result.phaseCorrectionAnalysis.status !== 'correctable') return;
+		output.push({ target, channels: result.channels });
+	};
 	if (options.runIndependentSelectionEffects && options.dryResults.length > 1) {
 		const requests: SelectionEffectWorkerRequest[] = [];
 		for (const dry of options.dryResults) requests.push(await prepare(dry));
 		const results = await options.runIndependentSelectionEffects(requests, { pcmOwnership: 'transfer', assertCurrent: options.assertCurrent });
 		options.assertCurrent();
-		for (const [index, dry] of options.dryResults.entries()) output.push({ target: dry.target, channels: results[index]?.channels });
+		for (const [index, dry] of options.dryResults.entries()) collect(dry.target, results[index] ?? {});
 	} else {
 		for (const dry of options.dryResults) {
 			const result = await options.runSelectionEffectWorker(await prepare(dry), { pcmOwnership: 'transfer' });
-			options.assertCurrent(); output.push({ target: dry.target, channels: result.channels });
+			options.assertCurrent(); collect(dry.target, result);
 		}
 	}
 	return output;

@@ -62,6 +62,7 @@ export function createSelectionEffectPreviewService(runtime: SelectionEffectPrev
 		if ('controlTrackId' in request) setAudacityControlTrack(request.controlTrackId);
 		const type = state.audacityEffectType;
 		const phaseCorrection = type === 'automatic-phase-correction';
+		const analyzePhaseOnly = phaseCorrection && request.phaseCorrection?.analyzeOnly === true;
 		const matchEq = type === 'match-eq';
 		let params = normalizeAudioSelectionEffectParams(type, currentAudacityEffectParams());
 		const definition = { ...AUDIO_SELECTION_EFFECT_DEFINITIONS[type], lengthChanging: selectionEffectChangesLength(
@@ -80,7 +81,8 @@ export function createSelectionEffectPreviewService(runtime: SelectionEffectPrev
 		const placeExactClips = Boolean(definition.lengthChanging) && fullTargets.length > 1
 			&& fullTargets.every((target: RuntimeValue) => target.clipId && !target.sourceId);
 		// Whole-range transforms must run before trimming the six-second audition.
-		const processCompleteSelection = matchEq || phaseCorrection || placeExactClips || ['audacity-normalize', 'audacity-loudness-normalization',
+		const processCompleteSelection = matchEq || analyzePhaseOnly
+			|| (phaseCorrection && request.phaseCorrection?.source !== 'original') || placeExactClips || ['audacity-normalize', 'audacity-loudness-normalization',
 			'audacity-fade-in', 'audacity-fade-out', 'audacity-reverse', 'audacity-legacy-compressor', 'audacity-auto-duck', 'audacity-truncate-silence'].includes(type)
 			|| (type === 'audacity-sliding-stretch' && (params.startTempoPercent !== params.endTempoPercent
 				|| params.startPitchSemitones !== params.endPitchSemitones));
@@ -90,7 +92,7 @@ export function createSelectionEffectPreviewService(runtime: SelectionEffectPrev
 			spectralSelection: audacitySpectralEffectContext(full, definition),
 		}));
 		const targets: PreviewTarget[] = fullPreviewTargets.map(({ full, fullIndex, spectralSelection }) => {
-			if (placeExactClips) return { full, fullIndex, spectralSelection, preview: full, offsetFrames: full.startFrame - previewStartFrame };
+			if (placeExactClips || analyzePhaseOnly) return { full, fullIndex, spectralSelection, preview: full, offsetFrames: full.startFrame - previewStartFrame };
 			if (matchEq && (request.matchEq?.analyzeOnly || request.matchEq?.captureReference)) return {
 				full, fullIndex, spectralSelection, preview: full, offsetFrames: full.startFrame - previewStartFrame,
 			};
@@ -222,7 +224,6 @@ export function createSelectionEffectPreviewService(runtime: SelectionEffectPrev
 				const effectContext: RuntimeValue = {};
 				if (matchEq) Object.assign(effectContext, { matchEqAnalyzeOnly: request.matchEq?.analyzeOnly === true,
 					matchEqCaptureReference: request.matchEq?.captureReference === true });
-				if (phaseCorrection && request.phaseCorrection?.analyzeOnly) effectContext.phaseCorrectionAnalyzeOnly = true;
 				if (type === 'auto-tune') Object.assign(effectContext, autoTuneSelectionContext(getProject(), params, preview.startFrame, channels[0].length, sampleRate));
 				if (spectralSelection) effectContext.spectralSelection = spectralSelection;
 				if (definition.requiresControlTrack) {
@@ -247,19 +248,20 @@ export function createSelectionEffectPreviewService(runtime: SelectionEffectPrev
 					);
 				}
 				const result = await runSelectionEffectWorker({
-					operation: 'apply', effectType: type, channels, sampleRate,
+					operation: analyzePhaseOnly ? 'analyze-phase-correction' : 'apply', effectType: type, channels, sampleRate,
 					params: independentTrackEffectParams(type, params), context: effectContext,
 				});
 				requireCurrentPreview();
+				if (phaseCorrection && result.phaseCorrectionAnalysis) phaseReports.push({
+					trackName: preview.track.name, sampleRate, analysis: result.phaseCorrectionAnalysis,
+				});
+				if (analyzePhaseOnly) continue;
 				assertAudacityEffectOutput(result.channels);
 				resultChannelSets.push(matchEq && !request.matchEq?.analyzeOnly && !request.matchEq?.captureReference
 					? levelMatchEqPreview(result.channels, channels, maximumFrames) : result.channels);
 				if (matchEq && result.matchEqAnalysis) matchReports.push({ trackName: preview.track.name, sampleRate, analysis: result.matchEqAnalysis });
-				if (phaseCorrection && result.phaseCorrectionAnalysis) phaseReports.push({
-					trackName: preview.track.name, sampleRate, analysis: result.phaseCorrectionAnalysis,
-				});
 			}
-			if (phaseCorrection && request.phaseCorrection?.analyzeOnly) {
+			if (analyzePhaseOnly) {
 				setLocalizedStatus(setStatus, copy, 'effectPhaseCorrectionAnalyzed', undefined, 'success');
 				return { phaseCorrectionAnalysis: phaseReports };
 			}
