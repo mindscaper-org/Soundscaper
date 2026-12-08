@@ -62,6 +62,7 @@ export function createMicrophoneBleedService(deps: Dependencies) {
 			&& (!selectedClips || selectedClips.has(clip.id)) && clip.kind !== 'video' && clip.kind !== 'image'
 			&& clip.timelineStartFrame < rangeEnd && clip.timelineStartFrame + clip.durationFrames > rangeStart));
 		if (clips.some(track => !track.length)) throw createLocalizedError(Error, deps.copy, 'microphoneBleedSelectionRequired');
+		if (settings.maximumReductionDb === 0) return { changedClipCount: 0 };
 		const task = deps.lifetime.startTask('microphone-bleed', { scope: EDITOR_PROJECT_TASK_SCOPE });
 		const cancel = (): void => { task.abort(signal?.reason); };
 		const assertCurrent = (): void => {

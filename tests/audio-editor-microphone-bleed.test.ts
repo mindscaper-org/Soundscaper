@@ -107,3 +107,18 @@ test('48 kHz speech-shaped copies survive a non-grid delay and modest microphone
 	const result = analyzeMicrophoneBleedBlock({ tracks: [[a], [b]], sampleRate: 48000, offsetFrames: 0, frameCount: a.length, options: {} });
 	assert.ok(result[1]!.slice(5, -5).filter(Boolean).length > result[1]!.slice(5, -5).length * .9);
 });
+
+test('the six-decibel dominance threshold counts a 6.01 dB reference but not 5.99 dB', () => {
+	const sampleRate = 48_000;
+	let seed = 17;
+	const reference = Float32Array.from({ length: sampleRate }, () => {
+		seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+		return seed / 2 ** 32;
+	});
+	const decisions = (decibels: number) => analyzeMicrophoneBleedBlock({
+		tracks: [[reference], [Float32Array.from(reference, value => value * 10 ** (-decibels / 20))]],
+		sampleRate, offsetFrames: 0, frameCount: reference.length, options: {},
+	})[1]!;
+	assert.ok(decisions(6.01).some(Boolean));
+	assert.ok(decisions(5.99).every(value => !value));
+});

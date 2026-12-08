@@ -88,6 +88,7 @@ test('an unchanged result authors no history and wide channel layouts stop befor
 	const f = fixture();
 	assert.deepEqual(await createMicrophoneBleedService(f.deps)({ maximumReductionDb: 0 }), { changedClipCount: 0 });
 	assert.deepEqual(f.commands, []);
+	assert.deepEqual(f.reads, []);
 	let renders = 0;
 	await assert.rejects(createMicrophoneBleedService({ ...f.deps, render: async (_track, start, end) => {
 		renders++;

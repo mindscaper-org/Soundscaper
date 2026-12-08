@@ -15,6 +15,7 @@ export interface MicrophoneBleedBlock {
 }
 export const MICROPHONE_BLEED_MAXIMUM_TRACKS = 8;
 export const MICROPHONE_BLEED_MAXIMUM_POINTS = 100_000;
+const REFERENCE_ENERGY_RATIO = 10 ** (6 / 10);
 
 export function normalizeMicrophoneBleedOptions(options: MicrophoneBleedOptions = {}): Required<MicrophoneBleedOptions> {
 	const bounded = (value: number | undefined, fallback: number, minimum: number, maximum: number): number => {
@@ -50,13 +51,14 @@ export function analyzeMicrophoneBleedBlock(request: MicrophoneBleedBlock): bool
 	const decimated = tracks.map(channels => channels.map(channel => {
 		const output = new Float32Array(Math.ceil(length / stride));
 		for (let index = 0; index < output.length; index++) {
-			let sum = 0, count = 0;
-			for (let frame = index * stride; frame < Math.min(length, (index + 1) * stride); frame++) {
+			let sum = 0;
+			const start = index * stride, end = Math.min(length, start + stride);
+			for (let frame = start; frame < end; frame++) {
 				const value = channel[frame]!;
 				if (!Number.isFinite(value)) throw new RangeError('Microphone-bleed PCM must be finite.');
-				sum += value; count++;
+				sum += value;
 			}
-			output[index] = sum / count;
+			output[index] = sum / (end - start);
 		}
 		return output;
 	}));
@@ -67,8 +69,12 @@ export function analyzeMicrophoneBleedBlock(request: MicrophoneBleedBlock): bool
 		const center = Math.floor((offsetFrames + frame + hop / 2) / stride);
 		const start = Math.max(lagLimit, center - Math.floor(hop / stride));
 		const end = Math.min(decimated[0]![0]!.length - lagLimit, center + Math.floor(hop / stride));
-		const windows = decimated.map(channels => channels.map(channel => centered(channel, start, end))
-			.sort((a, b) => b.energy - a.energy)[0]!);
+		const windows = decimated.map(channels => {
+			const left = centered(channels[0]!, start, end);
+			if (!channels[1]) return left;
+			const right = centered(channels[1], start, end);
+			return right.energy > left.energy ? right : left;
+		});
 		// All targets see the same selected reference channel and frame bounds in this hop.
 		shiftedWindows.fill(undefined);
 		for (const [index, window] of windows.entries()) shiftedWindows[index * lagCount + lagLimit] = window;
@@ -79,7 +85,7 @@ export function analyzeMicrophoneBleedBlock(request: MicrophoneBleedBlock): bool
 				for (let other = 0; other < tracks.length && !duck; other++) {
 					const reference = windows[other]!;
 					// Six dB of dominance is required in addition to waveform agreement.
-					if (other === target || reference.energy < local.energy * 4) continue;
+					if (other === target || reference.energy < local.energy * REFERENCE_ENERGY_RATIO) continue;
 					for (let lag = -lagLimit; lag <= lagLimit && !duck; lag++) {
 						const cacheIndex = other * lagCount + lag + lagLimit;
 						const shifted = shiftedWindows[cacheIndex] ??= centered(reference.channel, start + lag, end + lag);
