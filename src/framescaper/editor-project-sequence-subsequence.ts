@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { CurrentAudioEditorMutationCommandV2 } from '../common/editor/commands/clipboard-command-v2.ts';
+import { conformNestedSequenceFrame } from '../common/editor/nested-sequence-rate.ts';
 import { assertFramescaperProjectSequenceProfile } from './editor-domain-runtime-profile.ts';
 import type { FramescaperMulticameraCommandSequence } from './editor-project-sequence-multicam.ts';
 import type { FramescaperSequenceCommandSequence } from './editor-project-sequence-sequence.ts';
@@ -170,24 +171,13 @@ export function conformFramescaperSubsequenceRatesSequence(
 		const nextParent = nextRates.get(placement.sequenceId);
 		const nextSource = nextRates.get(placement.sourceSequenceId);
 		if (!nextParent || !nextSource) throw new ReferenceError('A nested placement lost its sequence.');
-		const sequenceStartFrame = conformFrame(placement.sequenceStartFrame, parent, nextParent);
-		const sequenceEndFrame = conformFrame(placement.sequenceStartFrame + placement.sequenceFrameCount, parent, nextParent);
-		const sourceInFrame = conformFrame(placement.sourceInFrame, source, nextSource);
-		const sourceEndFrame = conformFrame(placement.sourceInFrame + placement.sourceFrameCount, source, nextSource);
+		const sequenceStartFrame = conformNestedSequenceFrame(placement.sequenceStartFrame, parent, nextParent);
+		const sequenceEndFrame = conformNestedSequenceFrame(placement.sequenceStartFrame + placement.sequenceFrameCount, parent, nextParent);
+		const sourceInFrame = conformNestedSequenceFrame(placement.sourceInFrame, source, nextSource);
+		const sourceEndFrame = conformNestedSequenceFrame(placement.sourceInFrame + placement.sourceFrameCount, source, nextSource);
 		return { ...placement, sequenceStartFrame, sequenceFrameCount: sequenceEndFrame - sequenceStartFrame,
 			sourceInFrame, sourceFrameCount: sourceEndFrame - sourceInFrame };
 	});
-}
-
-function conformFrame(frame: number, previous: SequenceRate, next: SequenceRate): number {
-	const numerator = BigInt(frame) * BigInt(previous.den) * BigInt(next.num);
-	const denominator = BigInt(previous.num) * BigInt(next.den);
-	if (numerator % denominator !== 0n) {
-		throw new RangeError('Changing the sequence rate would move a nested placement off its exact frame grid.');
-	}
-	const conformed = numerator / denominator;
-	if (conformed > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError('The nested placement frame exceeds the safe-integer range.');
-	return Number(conformed);
 }
 
 /** Fence the flattened expansion of an acyclic depth-fenced graph without enumerating its paths. */

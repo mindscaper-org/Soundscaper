@@ -53,6 +53,7 @@ type DataRecord = Readonly<Record<string, unknown>>;
 export interface VideoRetimeProgramState {
 	readonly project: DataRecord;
 	readonly bridge: VideoRetimeProgramOrdinalBridge;
+	readonly nestedPlayback?: () => Pick<VideoRetimeProgramState, 'project' | 'bridge'>;
 }
 
 export interface VideoEditServiceDependencies {
@@ -225,14 +226,17 @@ export function createVideoEditService(
 	 * Match-frame only reads it; replace also has to place onto the lane it
 	 * lifts, so it requires the two to be the same lane.
 	 */
-	function programFrame(resolvedTargets: VideoEditTargets): ProgramFrame {
+	function programFrame(resolvedTargets: VideoEditTargets, allowNestedPlayback = false): ProgramFrame {
 		const retimeState = dependencies.getVideoRetimeProgramState?.();
 		const project = retimeState?.project ?? dependencies.getProject();
-		const frame = resolveProgramFrame(project, {
+		const request = {
 			sample: Math.max(0, Math.trunc(dependencies.getPositionFrames())),
 			sequenceId: resolvedTargets.sequenceId,
 			videoTrackId: resolvedTargets.videoTrackId,
-		}, retimeState?.bridge);
+		};
+		const authored = resolveProgramFrame(project, request, retimeState?.bridge);
+		const playback = !authored && allowNestedPlayback ? retimeState?.nestedPlayback?.() : null;
+		const frame = playback ? resolveProgramFrame(playback.project, request, playback.bridge) : authored;
 		if (!frame) {
 			throw new ThreePointEditError(
 				'no-program-clip',
@@ -318,7 +322,8 @@ export function createVideoEditService(
 		 */
 		matchFrame(request: VideoEditRequest = {}): VideoMatchFrame {
 			dependencies.lifetime.assertActive();
-			const frame = programFrame(targets(request.sequenceId));
+			const sequenceId = request.sequenceId ?? dependencies.getProject().primarySequenceId;
+			const frame = programFrame(targets(typeof sequenceId === 'string' ? sequenceId : null), true);
 			return Object.freeze({
 				clipId: frame.clipId,
 				trackId: frame.trackId,

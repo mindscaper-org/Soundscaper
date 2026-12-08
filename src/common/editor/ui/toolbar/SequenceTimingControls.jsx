@@ -17,17 +17,7 @@ import { createDraftBlurCommitGuard, draftBlurShouldCommit } from '../draft-blur
 import { handleSequenceFieldKeyDown } from './sequence-timing-field-keyboard.ts';
 import EditorControlLabel from '../EditorControlLabel.tsx';
 
-const RATE_PRESETS = Object.freeze([
-	{ id: '24000/1001', label: '23.976', rate: { num: 24_000, den: 1_001 } },
-	{ id: '24/1', label: '24', rate: { num: 24, den: 1 } },
-	{ id: '25/1', label: '25', rate: { num: 25, den: 1 } },
-	{ id: '30000/1001', label: '29.97', rate: { num: 30_000, den: 1_001 } },
-	{ id: '30/1', label: '30', rate: { num: 30, den: 1 } },
-	{ id: '48/1', label: '48', rate: { num: 48, den: 1 } },
-	{ id: '50/1', label: '50', rate: { num: 50, den: 1 } },
-	{ id: '60000/1001', label: '59.94', rate: { num: 60_000, den: 1_001 } },
-	{ id: '60/1', label: '60', rate: { num: 60, den: 1 } },
-]);
+import SequenceRateField from './SequenceRateField.tsx';
 
 /** Framescaper frame navigation beside the shared time display. */
 export function SequenceTimingControls({ project, snapshot, controller, copy, run, blocked = false }) {
@@ -89,7 +79,6 @@ export function SequenceTimingProjectProperties({ project, snapshot, controller,
 }
 
 function SequenceTimingEditor({ project, view, disabled, controller, copy, run }) {
-	const rateId = `${String(view.rate.num)}/${String(view.rate.den)}`;
 	const dropFrameAvailable = isSequenceDropFrameRate(view.rate);
 	const [startTimecodeError, setStartTimecodeError] = React.useState(false);
 	const [nameDraft, setNameDraft] = React.useState(view.name);
@@ -126,27 +115,14 @@ function SequenceTimingEditor({ project, view, disabled, controller, copy, run }
 				}}
 			/>
 		</label>
-		<label>
-			<EditorControlLabel>{copy.sequenceRate}</EditorControlLabel>
-			<select
-				value={RATE_PRESETS.some((preset) => preset.id === rateId) ? rateId : ''}
-				data-sequence-rate={rateId}
-				disabled={disabled}
-				onChange={(event) => {
-					const preset = RATE_PRESETS.find(({ id }) => id === event.currentTarget.value);
-					if (!preset) return;
-					update({
-						rate: preset.rate,
-						...(isSequenceDropFrameRate(preset.rate) ? {} : { dropFrame: false }),
-					});
-				}}
-			>
-				{!RATE_PRESETS.some((preset) => preset.id === rateId) && <option value="">{rateId}</option>}
-				{RATE_PRESETS.map((preset) => (
-					<option key={preset.id} value={preset.id}>{preset.label}</option>
-				))}
-			</select>
-		</label>
+		<SequenceRateField
+			rate={view.rate}
+			sequenceId={view.id}
+			placements={project.subsequences}
+			disabled={disabled}
+			copy={copy}
+			onCommit={(rate) => update({ rate, ...(isSequenceDropFrameRate(rate) ? {} : { dropFrame: false }) })}
+		/>
 		<label className="kw-audio-editor__sequence-drop-frame">
 			<input
 				type="checkbox"
@@ -171,11 +147,17 @@ function SequenceTimingEditor({ project, view, disabled, controller, copy, run }
 				onKeyDown={(event) => handleSequenceFieldKeyDown(event, timecodeBlurGuard, startLabel, () => setStartTimecodeError(false))}
 				onBlur={(event) => {
 					if (!draftBlurShouldCommit(timecodeBlurGuard)) return;
-					const value = event.currentTarget.value.trim();
-					if (value === startLabel) return setStartTimecodeError(false);
-					if (!parsesAt(value, view)) return setStartTimecodeError(true);
+					const input = event.currentTarget;
+					let timecode;
+					try {
+						timecode = parseSequenceTimecode(input.value.trim(), view.rate, view.dropFrame);
+					} catch {
+						setStartTimecodeError(true);
+						return;
+					}
 					setStartTimecodeError(false);
-					update({ startTimecode: parseSequenceTimecode(value, view.rate, view.dropFrame) });
+					input.value = formatSequenceTimecode(timecode, view.rate, view.dropFrame);
+					if (input.value !== startLabel) update({ startTimecode: timecode });
 				}}
 			/>
 		</label>
@@ -193,14 +175,4 @@ function SequenceTimingEditor({ project, view, disabled, controller, copy, run }
 			<EditorControlLabel>{copy.sequenceTimecodeRuler}</EditorControlLabel>
 		</label>
 	</div>;
-}
-
-/** Only a label this sequence's rate can produce is worth committing. */
-function parsesAt(value, view) {
-	try {
-		parseSequenceTimecode(value, view.rate, view.dropFrame);
-		return true;
-	} catch {
-		return false;
-	}
 }

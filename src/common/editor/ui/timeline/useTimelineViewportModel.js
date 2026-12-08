@@ -11,6 +11,8 @@ import {
 import { editorTimelineDurationFrames } from '../../project.js';
 import { resolveRuntimeProjectProjection } from '../../runtime-clip-projection.ts';
 import { useAudioEditorTelemetrySelector } from '../DesignSystemRuntime.jsx';
+import { readFramescaperNestedSequenceOptions } from '../framescaper-nested-sequence-menu.ts';
+import { layoutPrimaryNestedSequenceLane } from './FramescaperNestedSequenceLane.tsx';
 import {
 	DEFAULT_TRACK_HEIGHT as TRACK_HEIGHT,
 	AUTOMATION_CONTROLS_HEIGHT,
@@ -59,6 +61,8 @@ export function useTimelineViewportModel({
 		trackResizePreview,
 	} = state;
 	const persistedProject = snapshot.project;
+	const nestedSequenceLane = useMemo(() => persistedProject?.subsequences?.length
+		? layoutPrimaryNestedSequenceLane(readFramescaperNestedSequenceOptions(persistedProject)) : null, [persistedProject]);
 	const project = useMemo(
 		() => runtimeProject ?? (persistedProject ? resolveRuntimeProjectProjection(persistedProject) : null),
 		[persistedProject, runtimeProject],
@@ -130,6 +134,7 @@ export function useTimelineViewportModel({
 	const documentDurationFrames = useTimelineDocumentDuration(project, sampleRate, editorTimelineDurationFrames);
 	const durationFrames = Math.max(
 		documentDurationFrames,
+		nestedSequenceLane?.endSample ?? 0,
 		...recordingPreviews.map((preview) => preview.startFrame + preview.durationFrames),
 	);
 	const durationSeconds = framesToSeconds(durationFrames, { sampleRate });
@@ -199,6 +204,7 @@ export function useTimelineViewportModel({
 
 	return {
 		project,
+		nestedSequenceLane,
 		transportState,
 		isFlatNavigation,
 		timelineRulerTabIndex,

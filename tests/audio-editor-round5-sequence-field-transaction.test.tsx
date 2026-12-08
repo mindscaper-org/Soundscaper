@@ -48,6 +48,17 @@ test('sequence fields retain composition and invalid timecode admission', async 
 	} finally { await fixture.cleanup(); }
 });
 
+test('an equivalent start timecode canonicalizes the input without publishing an edit', async () => {
+	const fixture = await mountSequenceFields();
+	try {
+		const input = fixture.field('timecode');
+		await fixture.change(input, '0:0:0;0');
+		await fixture.key(input, 'Enter');
+		assert.deepEqual(fixture.updates, []);
+		assert.equal(input.value, '00:00:00:00');
+	} finally { await fixture.cleanup(); }
+});
+
 for (const name of ['Opening\nRoom', 'Opening\r\nRoom', '  Opening Room  ']) {
 	test(`sequence name retains admitted text through blur: ${JSON.stringify(name)}`, async () => {
 		const fixture = await mountSequenceFields(name);

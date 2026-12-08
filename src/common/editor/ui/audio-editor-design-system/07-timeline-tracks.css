@@ -135,6 +135,47 @@
 	contain: layout paint;
 }
 
+.audio-editor-nested-sequence-lane {
+	position: relative;
+	border-bottom: 1px solid var(--stage-line);
+}
+
+.audio-editor-nested-sequence-lane__name {
+	position: sticky;
+	z-index: 1;
+	left: 0;
+	display: grid;
+	align-items: center;
+	height: 100%;
+	padding-inline: 8px;
+	background: var(--stage-raised);
+}
+
+.audio-editor-nested-sequence-lane__content {
+	position: absolute;
+	inset-block: 0;
+	right: 0;
+	overflow: hidden;
+}
+
+.audio-editor-nested-sequence-lane__placement {
+	position: absolute;
+	height: 26px;
+	overflow: hidden;
+	padding-inline: 4px;
+	border: 1px solid var(--accent);
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--accent) 18%, var(--stage-raised));
+	color: inherit;
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.audio-editor-nested-sequence-lane__placement[aria-pressed='true'] {
+	box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 /* Audacity rings a selected track once, from the outer edge of its header to
    the end of its lane, so the two halves of a row read as one track. The bars
    run the whole row under the sticky header, which paints its own matching

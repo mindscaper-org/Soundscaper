@@ -5,8 +5,10 @@ import test from 'node:test';
 import { createMenuActionFixture } from './helpers/application-menu-fixture.ts';
 
 import {
-	createFramescaperNestedSequenceMenuItems,
+	createFramescaperNestedSequenceMenuItems, createNestedSequenceEdit,
+	nestedSequenceFrameAtPlayhead, readFramescaperNestedSequenceOptions,
 } from '../src/common/editor/ui/framescaper-nested-sequence-menu.ts';
+import { layoutPrimaryNestedSequenceLane } from '../src/common/editor/ui/timeline/FramescaperNestedSequenceLane.tsx';
 import type { FramescaperProjectCommandSequence } from '../src/framescaper/editor-project-sequence-subsequence.ts';
 import createApplicationMenus from '../src/common/editor/ui/application-menus.js';
 import { createWorkspaceApplicationMenus } from '../src/common/editor/ui/workspace/workspace-application-menu-runtime.js';
@@ -22,13 +24,16 @@ const COPY = Object.freeze({
 	updateNestedSequence: 'Move nested sequence',
 	removeNestedSequence: 'Remove nested sequence',
 	deleteSequence: 'Delete shared sequence',
+	sharedSequenceDefaultName: 'Shared sequence {number}',
 });
 
-test('Framescaper exposes sequence and placement authoring leaves with exact commands', () => {
+test('Framescaper opens sequence and placement dialogs and localizes the durable default name', () => {
 	const calls: unknown[] = [];
+	const opened: string[] = [];
 	const items = createFramescaperNestedSequenceMenuItems({
-		productId: 'framescaper', project: project(), editingBlocked: false, copy: COPY,
-	}, { execute: (command) => calls.push(command) });
+		productId: 'framescaper', project: project(), editingBlocked: false,
+		copy: { ...COPY, sharedSequenceDefaultName: 'Gemeinsame Sequenz {number}' },
+	}, { execute: (command) => calls.push(command), open: (operation) => { opened.push(operation); } });
 	assert.ok(items);
 	assert.equal(items.id, 'nested-sequences');
 	assert.equal(items.label, 'Nested sequences');
@@ -44,26 +49,14 @@ test('Framescaper exposes sequence and placement authoring leaves with exact com
 		{
 			type: 'sequence/create',
 			sequence: {
-				id: 'shared-sequence-1', name: 'Shared sequence 1', rate: { num: 30, den: 1 },
+				id: 'shared-sequence-1', name: 'Gemeinsame Sequenz 1', rate: { num: 30, den: 1 },
 				dropFrame: false,
 				startTimecode: { negative: false, hours: 0, minutes: 0, seconds: 0, frames: 0 },
 				trackIds: [], trackNodes: [],
 			},
 		},
-		{
-			type: 'subsequence/add',
-			subsequence: {
-				id: 'nested-main-shared-1', sequenceId: 'main', sourceSequenceId: 'shared',
-				sequenceStartFrame: 0, sequenceFrameCount: 30,
-				sourceInFrame: 0, sourceFrameCount: 24,
-			},
-		},
-		{
-			type: 'subsequence/update', subsequenceId: 'nested-existing',
-			changes: { sequenceStartFrame: 60 },
-		},
-		{ type: 'subsequence/remove', subsequenceId: 'nested-existing' },
 	]);
+	assert.deepEqual(opened, ['add', 'update', 'remove']);
 	assert.equal(Object.isFrozen(items), true);
 	assert.equal(Object.isFrozen(items.items), true);
 });
@@ -72,13 +65,13 @@ test('a fresh Framescaper project can create its first secondary sequence while 
 	const calls: unknown[] = [];
 	assert.equal(createFramescaperNestedSequenceMenuItems({
 		productId: 'soundscaper', project: project(), editingBlocked: false, copy: COPY,
-	}, { execute: (command) => calls.push(command) }), null);
+	}, { execute: (command) => calls.push(command), open: () => assert.fail('disabled dialog') }), null);
 	const fresh = {
 		...project(), sequences: [sequence('main', 30)], subsequences: [],
 	};
 	const freshItems = createFramescaperNestedSequenceMenuItems({
 		productId: 'framescaper', project: fresh, editingBlocked: false, copy: COPY,
-	}, { execute: (command) => calls.push(command) });
+	}, { execute: (command) => calls.push(command), open: () => assert.fail('disabled dialog') });
 	assert.ok(freshItems);
 	assert.deepEqual(freshItems.items.map(({ id, disabled }) => ({ id, disabled })), [
 		{ id: 'nested-sequence-create', disabled: false },
@@ -96,7 +89,7 @@ test('a fresh Framescaper project can create its first secondary sequence while 
 	] as const) {
 		const items = createFramescaperNestedSequenceMenuItems({
 			productId: 'framescaper', project: value, editingBlocked: name === 'blocked', copy: COPY,
-		}, { execute: (command) => calls.push(command) });
+		}, { execute: (command) => calls.push(command), open: () => assert.fail('disabled dialog') });
 		assert.ok(items, name);
 		assert.equal(items.items.every(({ disabled }) => disabled), true, name);
 		for (const item of items.items) item.onClick();
@@ -104,38 +97,85 @@ test('a fresh Framescaper project can create its first secondary sequence while 
 	assert.equal(calls.length, 1);
 });
 
-test('the existing Tracks submenu reaches the injected baseline controller actions only in Framescaper', () => {
-	const calls: unknown[] = [];
-	const controller = {
-		actions: { sequences: {
-			createSequence: (value: unknown) => calls.push(['create-sequence', value]),
-			addNested: (value: unknown) => calls.push(['add', value]),
-			updateNested: (id: unknown, changes: unknown) => calls.push(['update', id, changes]),
-			removeNested: (id: unknown) => calls.push(['remove', id]),
-			deleteSequence: (id: unknown) => calls.push(['delete-sequence', id]),
-		} },
+test('explicit targets and frame ranges determine the nested edits', () => {
+	const fixture = project();
+	const extra = {
+		...fixture,
+		sequences: [...fixture.sequences as unknown[], sequence('alternate', 24), {
+			...sequence('mixed', 30), rate: { num: 30_000, den: 1_001 },
+		}],
+		subsequences: [...fixture.subsequences as Record<string, unknown>[], {
+			...(fixture.subsequences as Record<string, unknown>[])[0], id: 'later', sequenceStartFrame: 90,
+		}],
 	};
-	const menus = createWorkspaceApplicationMenus(workspaceInput('framescaper', controller));
+	const options = readFramescaperNestedSequenceOptions(extra);
+	assert.ok(options);
+	const start = nestedSequenceFrameAtPlayhead(options, 48_001);
+	assert.equal(start, 30);
+	assert.deepEqual(createNestedSequenceEdit(options, 'add', 'alternate', String(start), '31'), {
+		command: { type: 'subsequence/add', subsequence: {
+			id: 'nested-main-alternate-1', sequenceId: 'main', sourceSequenceId: 'alternate',
+			sequenceStartFrame: 30, sequenceFrameCount: 30, sourceInFrame: 0, sourceFrameCount: 24,
+		} },
+		alignedDuration: 30,
+	});
+	assert.equal(createNestedSequenceEdit(options, 'add', 'mixed', '30', '30')?.alignedDuration, 1001);
+	assert.deepEqual(createNestedSequenceEdit(options, 'update', 'later', '120', '')?.command, {
+		type: 'subsequence/update', subsequenceId: 'later', changes: { sequenceStartFrame: 120 },
+	});
+	assert.deepEqual(createNestedSequenceEdit(options, 'remove', 'later', '', '')?.command, {
+		type: 'subsequence/remove', subsequenceId: 'later',
+	});
+	assert.equal(createNestedSequenceEdit(options, 'update', 'later', '90', ''), null);
+	assert.equal(createNestedSequenceEdit(options, 'add', 'missing', '30', '30'), null);
+	assert.equal(createNestedSequenceEdit(options, 'delete', 'shared', '', ''), null);
+	assert.deepEqual(createNestedSequenceEdit(options, 'delete', 'mixed', '', '')?.command, {
+		type: 'sequence/delete', sequenceId: 'mixed',
+	});
+});
+
+test('a placement beyond the transport sample grid stays editable without preventing timeline layout', () => {
+	const base = project();
+	const [placement] = base.subsequences as Record<string, unknown>[];
+	const options = readFramescaperNestedSequenceOptions({
+		...base, subsequences: [placement, { ...placement, id: 'far-away', sequenceStartFrame: Number.MAX_SAFE_INTEGER - 30 }],
+	});
+	assert.ok(options);
+	assert.deepEqual(layoutPrimaryNestedSequenceLane(options)?.items.map(({ occurrence }) => occurrence.id), ['nested-existing']);
+	assert.deepEqual(createNestedSequenceEdit(options, 'update', 'far-away', '90', '')?.command, {
+		type: 'subsequence/update', subsequenceId: 'far-away', changes: { sequenceStartFrame: 90 },
+	});
+});
+
+test('the existing Tracks submenu opens the scoped authoring dialog only in Framescaper', () => {
+	const calls: unknown[] = [];
+	const requested: unknown[] = [];
+	const controller = {
+		getTelemetrySnapshot: () => ({ positionFrame: 48_000 }),
+		actions: { sequences: { createSequence: (value: unknown) => calls.push(value) } },
+	};
+	const input = workspaceInput('framescaper', controller, {
+		setDialog: (type: unknown) => { calls.push(type); },
+		setDialogValue: (request: unknown) => { requested.push(request); },
+	});
+	const menus = createWorkspaceApplicationMenus(input);
 	const nested = menuItem(menus, 'nested-sequences');
 	assert.equal(menuItem(topLevelMenu(menus, 'tracks').items ?? [], 'nested-sequences'), nested);
 	for (const item of nested.items ?? []) item.onClick?.();
 	assert.deepEqual(calls, [
-		['create-sequence', {
+		{
 			id: 'shared-sequence-1', name: 'Shared sequence 1', rate: { num: 30, den: 1 },
 			dropFrame: false,
 			startTimecode: { negative: false, hours: 0, minutes: 0, seconds: 0, frames: 0 },
 			trackIds: [], trackNodes: [],
-		}],
-		['add', {
-			id: 'nested-main-shared-1', sequenceId: 'main', sourceSequenceId: 'shared',
-			sequenceStartFrame: 0, sequenceFrameCount: 30, sourceInFrame: 0, sourceFrameCount: 24,
-		}],
-		['update', 'nested-existing', { sequenceStartFrame: 60 }],
-		['remove', 'nested-existing'],
+		},
+		'nested-sequence', 'nested-sequence', 'nested-sequence',
 	]);
+	assert.deepEqual(requested, ['add', 'update', 'remove'].map((operation) => ({
+		operation, playhead: 48_000, projectSession: JSON.stringify(['nested-menu', null]),
+	})));
 	assert.equal(findMenuItem(
-		createApplicationMenus(applicationMenuInput('soundscaper')),
-		'nested-sequences',
+		createApplicationMenus(applicationMenuInput('soundscaper')), 'nested-sequences',
 	), null);
 });
 
@@ -271,11 +311,12 @@ interface MenuItem {
 	readonly resolve?: () => Readonly<{ readonly disabled: boolean }>;
 }
 
-function workspaceInput(productId: string, controller: object) {
+function workspaceInput(productId: string, controller: object, overrides: Record<string, unknown> = {}) {
 	return new Proxy({
 		...applicationMenuInput(productId), controller,
 		fileService: { isDesktop: false }, parityRuntime: { actions: null },
 		run: (operation: () => unknown) => operation(),
+		...overrides,
 	}, {
 		get(target, property, receiver) {
 			return Reflect.has(target, property)

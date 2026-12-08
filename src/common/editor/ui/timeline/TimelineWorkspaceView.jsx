@@ -18,7 +18,7 @@ import {
 import { timelineAnnotationCreateKind } from './timeline-annotation-ui-model.ts';
 import { useTimelineRulerModels } from './useTimelineRulerModels.ts';
 import { timelineSelectedTrackIds } from './track-selection-scope.ts';
-import { TimelineGridLines } from './TimelineGridLines.jsx';
+import { TimelineWorkspaceGrid } from './TimelineGridLines.jsx';
 import { OutputTrackDock } from './OutputTrackRows.jsx';
 import {
 	BoundarySnapGuides,
@@ -32,6 +32,7 @@ import {
 import { TimelinePlaybackProjection } from './TimelinePlaybackProjection.tsx';
 import { ContainerAddTrackFlyout } from './TimelineFlyouts.jsx';
 import { TimelineMenus } from './TimelineMenus.jsx';
+import FramescaperNestedSequenceLane from './FramescaperNestedSequenceLane.tsx';
 import { useTimelineClipUploadDrag } from './useTimelineClipUploadDrag.ts';
 import { useTimelinePointerPositionIndicators } from './useTimelinePointerPositionIndicators.js';
 
@@ -56,7 +57,7 @@ export function TimelineWorkspaceView({
 	overlayTarget,
 }) {
 	const {
-		project,
+		project, nestedSequenceLane,
 		isFlatNavigation,
 		timelineRulerTabIndex,
 		trackBaseTabIndex,
@@ -350,16 +351,7 @@ export function TimelineWorkspaceView({
 						/>}
 					</div>
 
-					<TimelineGridLines
-						scale={rulerScale} mappedTicks={mappedTicks}
-						pixelsPerSecond={pixelsPerSecond}
-						scrollX={contentScrollX}
-						viewportWidth={viewportWidth}
-						height={Math.max(1, scrollViewportHeight - rulerRowHeight)}
-						sampleRate={sampleRate}
-						top={rulerRowHeight}
-						left={panelWidth}
-					/>
+					<TimelineWorkspaceGrid geometry={geometry} scale={rulerScale} mappedTicks={mappedTicks} />
 
 					<ContainerAddTrackFlyout
 						isOpen={Boolean(addTrackFlyout)}
@@ -379,6 +371,10 @@ export function TimelineWorkspaceView({
 						onClose={closeAddTrackFlyout}
 					/>
 
+					{nestedSequenceLane && <FramescaperNestedSequenceLane key={project.id} layout={nestedSequenceLane}
+						copy={copy} panelWidth={panelWidth} samplesPerPixel={sampleRate / pixelsPerSecond}
+						scrollX={contentScrollX} viewportWidth={viewportWidth}
+						onSeek={(sample) => run(() => controller.actions.transport.seek(sample))} />}
 					<TrackListView
 						project={project} searchRevealRequest={selection.searchRevealRequest}
 						controller={controller}

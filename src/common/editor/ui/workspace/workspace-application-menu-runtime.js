@@ -13,6 +13,7 @@ import { createVideoTrimApplicationMenuActions } from './video-trim-application-
 import { createParallelStackMenuRuntime } from './parallel-stack-menu-runtime.ts';
 import { createBlenderWorkspaceMenuPort } from './blender-workspace-menu.ts';
 import { chooseWorkspaceLegacyVideo } from './legacy-video-menu-action.ts';
+import { editorProjectEditSessionKey } from '../project-edit-session-key.ts';
 import {
 	createProductWorkspaceApplicationMenuRuntime,
 	useProductNativeServicesMenuRefresh,
@@ -206,22 +207,12 @@ export function createWorkspaceApplicationMenus({
 							throw new TypeError('The multicamera menu command is unsupported.');
 					}
 				}),
-				executeNestedSequenceCommand: (command) => run(() => {
-					switch (command?.type) {
-						case 'sequence/create':
-							return controller.actions.sequences.createSequence(command.sequence);
-						case 'sequence/delete':
-							return controller.actions.sequences.deleteSequence(command.sequenceId);
-						case 'subsequence/add':
-							return controller.actions.sequences.addNested(command.subsequence);
-						case 'subsequence/update':
-							return controller.actions.sequences.updateNested(command.subsequenceId, command.changes);
-						case 'subsequence/remove':
-							return controller.actions.sequences.removeNested(command.subsequenceId);
-						default:
-							throw new TypeError('The nested-sequence menu command is unsupported.');
-					}
-				}),
+				createSharedSequence: (command) => run(() => controller.actions.sequences.createSequence(command.sequence)),
+				openNestedSequenceDialog: (operation) => {
+					setDialogValue({ operation, playhead: controller.getTelemetrySnapshot?.().positionFrame ?? 0,
+						projectSession: editorProjectEditSessionKey(controller, project?.id) });
+					setDialog('nested-sequence');
+				},
 				openAudioWarp: () => openSurface('audio-warp'),
 				openVideoComposition: () => openSurface('video-composition'),
 				openVideoKeyframes: () => openSurface('video-keyframes'),

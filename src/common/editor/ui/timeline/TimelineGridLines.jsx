@@ -9,6 +9,15 @@ import { createTimelineGridLines } from './timeline-grid-model.ts';
 const MAXIMUM_CANVAS_DIMENSION = 32_000;
 const MINOR_LINE_ALPHA = 0.45;
 
+/** Use the same dimensions as the main ruler and scroll viewport. */
+export function TimelineWorkspaceGrid({ geometry, scale, mappedTicks }) {
+	return <TimelineGridLines scale={scale} mappedTicks={mappedTicks}
+		pixelsPerSecond={geometry.pixelsPerSecond} scrollX={geometry.contentScrollX}
+		viewportWidth={geometry.viewportWidth} sampleRate={geometry.sampleRate}
+		height={Math.max(1, geometry.scrollViewportHeight - geometry.rulerRowHeight)}
+		top={geometry.rulerRowHeight} left={geometry.panelWidth} />;
+}
+
 /**
  * Vertical grid lines behind the track lanes, one per visible ruler tick.
  *

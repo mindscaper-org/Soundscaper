@@ -35,15 +35,19 @@ export function createVideoRetimeProgramStateResolver(
 				dependencies.projectRuntime.projectForCommandConsumers(owner),
 				'video retime command project',
 			);
+			const playback = record(
+				dependencies.projectRuntime.projectForRuntimeConsumers(owner),
+				'video retime runtime project',
+			);
+			let nestedState: Pick<VideoRetimeProgramState, 'project' | 'bridge'> | undefined;
 			state = Object.freeze({
 				project,
-				bridge: createBridge(
-					project,
-					record(
-						dependencies.projectRuntime.projectForRuntimeConsumers(owner),
-						'video retime runtime project',
-					),
-				),
+				bridge: createBridge(project, playback),
+				...(Array.isArray(owner.subsequences) && owner.subsequences.length > 0 ? {
+					nestedPlayback: () => nestedState ??= Object.freeze({
+						project: playback, bridge: createBridge(playback, playback),
+					}),
+				} : {}),
 			});
 			ownerProject = currentProject;
 		}

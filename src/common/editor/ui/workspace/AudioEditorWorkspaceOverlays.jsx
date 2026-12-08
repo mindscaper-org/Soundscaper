@@ -35,6 +35,8 @@ const FramescaperVideoProxyDialog = FRAMESCAPER_BUILD
 	? lazyEditorModule(() => import('../dialogs/FramescaperVideoProxyDialog.tsx')) : null;
 const FramescaperFinishingDialog = FRAMESCAPER_BUILD
 	? lazyEditorModule(() => import('../dialogs/FramescaperFinishingDialog.tsx')) : null;
+const FramescaperNestedSequenceDialog = FRAMESCAPER_BUILD
+	? lazyEditorModule(() => import('../dialogs/FramescaperNestedSequenceDialog.tsx')) : null;
 const FramescaperVisualInspectorDialog = FRAMESCAPER_BUILD
 	? lazyEditorModule(() => import('../dialogs/FramescaperVisualInspectorDialog.tsx')) : null;
 const FramescaperSelectedVisualAuthoringDialog = FRAMESCAPER_BUILD
@@ -515,7 +517,10 @@ export default function AudioEditorWorkspaceOverlays({ model }) {
 				setActiveSurface={setActiveSurface} />
 			{dialog === 'about' && <AboutDialog title={aboutLabel} productId={productId}
 				copy={copy} onClose={() => setDialog(null)} />}
-			{dialog && dialog !== 'about' && dialog !== 'project-compatibility' && (
+			{dialog === 'nested-sequence' && FramescaperNestedSequenceDialog && <FramescaperNestedSequenceDialog
+				request={dialogValue} project={snapshot.project} blocked={editBlocked} copy={copy} locale={locale}
+				controller={controller} run={run} onClose={() => setDialog(null)} />}
+			{dialog && !['about', 'project-compatibility', 'nested-sequence'].includes(dialog) && (
 				<EditorDialog
 					fileService={fileService}
 					type={dialog}

@@ -29,8 +29,9 @@ export function createApplicationMenuProductItems({
 			updateNestedSequence: copy.updateNestedSequence,
 			removeNestedSequence: copy.removeNestedSequence,
 			deleteSequence: copy.deleteSequence,
+			sharedSequenceDefaultName: copy.sharedSequenceDefaultName,
 		},
-	}, { execute: actions.executeNestedSequenceCommand });
+	}, { execute: actions.createSharedSequence, open: actions.openNestedSequenceDialog });
 	const multicamera = createFramescaperMulticameraMenuItems({
 		productId, project, editingBlocked: editBlocked, copy: {
 			multicamera: copy.multicamera,

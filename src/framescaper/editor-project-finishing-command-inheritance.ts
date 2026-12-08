@@ -18,6 +18,7 @@ import {
 } from './editor-project-finishing-validation.ts';
 import { reconcileInheritedFramescaperProjectStateFinishing } from './editor-project-finishing-inherited-state.ts';
 import { assertJoinedCameraFinishing } from './editor-join-finishing-admission.ts';
+import { isFramescaperSequenceCommandSequence } from './editor-project-sequence-sequence.ts';
 
 /** Apply one maintained visual command without allowing it to observe or erase finishing state. */
 export function applyInheritedFramescaperProjectCommandFinishing(
@@ -28,6 +29,10 @@ export function applyInheritedFramescaperProjectCommandFinishing(
 ): FramescaperProjectFinishing {
 	validateFramescaperProjectFinishing(profile, project);
 	assertJoinedCameraFinishing(project, command);
+	if (isFramescaperSequenceCommandSequence(command) && command.type === 'sequence/delete'
+		&& project.videoCaptionTracks.some(({ sequenceId }) => sequenceId === command.sequenceId)) {
+		throw new RangeError(`Sequence ${command.sequenceId} contains caption tracks and cannot be deleted.`);
+	}
 	const foundation = framescaperProjectVisualFoundationFinishing(profile, project);
 	const finishing = project as unknown as Readonly<Record<string, unknown>>;
 	// Compatible inherited strip commands must start from the accepted curves.

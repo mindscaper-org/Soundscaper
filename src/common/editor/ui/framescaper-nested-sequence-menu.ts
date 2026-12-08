@@ -1,8 +1,19 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { isFramescaperSequenceProjectSchema } from '../project-schema-version.ts';
+import { sequenceFrameAtSample } from '../sequence-frame-navigation.ts';
+import type { SequenceRationalRate, SequenceTimecode } from '../sequence-timecode.ts';
+import { formatLocalizedTemplate } from './localization-template.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
+
+interface SharedSequence extends DataRecord {
+	readonly id: string;
+	readonly name: string;
+	readonly rate: SequenceRationalRate;
+	readonly dropFrame: boolean;
+	readonly startTimecode: SequenceTimecode;
+}
 
 interface NestedSequenceValue extends DataRecord {
 	readonly id: string;
@@ -13,6 +24,16 @@ interface NestedSequenceValue extends DataRecord {
 	readonly sourceInFrame: number;
 	readonly sourceFrameCount: number;
 }
+
+export interface NestedSequenceOccurrence {
+	readonly id: string;
+	readonly parent: SharedSequence;
+	readonly source: SharedSequence;
+	readonly start: number;
+	readonly length: number;
+}
+
+export type NestedSequenceOperation = 'add' | 'update' | 'remove' | 'delete';
 
 export type FramescaperNestedSequenceMenuCommand =
 	| Readonly<{ readonly type: 'sequence/create'; readonly sequence: DataRecord }>
@@ -32,198 +53,183 @@ export interface FramescaperNestedSequenceMenuCopy {
 	readonly updateNestedSequence: string;
 	readonly removeNestedSequence: string;
 	readonly deleteSequence: string;
-}
-
-export interface FramescaperNestedSequenceMenuInput {
-	readonly productId: string;
-	readonly project: unknown;
-	readonly editingBlocked: boolean;
-	readonly copy: FramescaperNestedSequenceMenuCopy;
+	readonly sharedSequenceDefaultName: string;
 }
 
 export interface FramescaperNestedSequenceMenuActions {
-	execute(command: FramescaperNestedSequenceMenuCommand): unknown;
+	execute(command: Extract<FramescaperNestedSequenceMenuCommand, { type: 'sequence/create' }>): unknown;
+	open(operation: NestedSequenceOperation): void;
 }
 
-export interface FramescaperNestedSequenceMenuLeaf {
-	readonly id: string;
-	readonly label: string;
-	readonly disabled: boolean;
-	onClick(): unknown;
+export const NESTED_SEQUENCE_OPERATION_COPY = Object.freeze({
+	add: 'addNestedSequence', update: 'updateNestedSequence',
+	remove: 'removeNestedSequence', delete: 'deleteSequence',
+} as const);
+
+export interface NestedSequenceOptions {
+	readonly primary: SharedSequence;
+	readonly sources: readonly SharedSequence[];
+	readonly occurrences: readonly NestedSequenceOccurrence[];
+	readonly deletable: readonly SharedSequence[];
+	readonly sequenceIds: ReadonlySet<string>;
+	readonly sampleRate: number;
 }
 
-export interface FramescaperNestedSequenceMenu {
-	readonly id: 'nested-sequences';
-	readonly label: string;
-	readonly disabled: boolean;
-	readonly items: readonly Readonly<FramescaperNestedSequenceMenuLeaf>[];
+export function readFramescaperNestedSequenceOptions(value: unknown): NestedSequenceOptions | null {
+	const project = record(value);
+	if (!project || !isFramescaperSequenceProjectSchema(project)) return null;
+	const sequences = records(project.sequences).map(sharedSequence).filter((value) => value !== null);
+	const byId = new Map(sequences.map((sequence) => [sequence.id, sequence]));
+	const primary = byId.get(String(project.primarySequenceId));
+	const sampleRate = safeInteger(project.sampleRate, 1);
+	if (!primary || sampleRate === null) return null;
+	const placements = records(project.subsequences);
+	const occurrences = placements.flatMap((placement): NestedSequenceOccurrence[] => {
+		const id = string(placement.id);
+		const parent = byId.get(String(placement.sequenceId));
+		const source = byId.get(String(placement.sourceSequenceId));
+		const start = safeInteger(placement.sequenceStartFrame, 0);
+		const length = safeInteger(placement.sequenceFrameCount, 1);
+		return id && parent && source && start !== null && length !== null
+			? [{ id, parent, source, start, length }] : [];
+	});
+	const incoming = new Map<string, string[]>();
+	const referenced = new Set<string>();
+	for (const { parent, source } of occurrences) {
+		const parents = incoming.get(source.id) ?? [];
+		parents.push(parent.id);
+		incoming.set(source.id, parents);
+		referenced.add(parent.id);
+		referenced.add(source.id);
+	}
+	for (const field of ['clips', 'timelineAnnotations', 'takeGroups', 'multicameraGroups', 'videoCaptionTracks', 'videoAdjustmentLayers']) {
+		for (const item of records(project[field])) referenced.add(String(item.sequenceId));
+	}
+	for (const item of records(record(project.projectBin)?.clips)) referenced.add(String(item.sequenceId));
+
+	// An ancestor of the programme cannot be placed inside it.
+	const ancestors = new Set([primary.id]);
+	for (const id of ancestors) for (const parent of incoming.get(id) ?? []) ancestors.add(parent);
+	return {
+		primary, sampleRate, occurrences, sequenceIds: new Set(byId.keys()),
+		sources: sequences.filter(({ id }) => !ancestors.has(id)),
+		deletable: sequences.filter(({ id, trackIds, trackNodes }) => (
+			id !== primary.id && !referenced.has(id) && emptyArray(trackIds) && emptyArray(trackNodes)
+		)),
+	};
 }
 
-/** Create an empty shared sequence, then author one deterministic opt-in placement. */
 export function createFramescaperNestedSequenceMenuItems(
-	input: FramescaperNestedSequenceMenuInput,
+	input: Readonly<{ productId: string; project: unknown; editingBlocked: boolean; copy: FramescaperNestedSequenceMenuCopy }>,
 	actions: FramescaperNestedSequenceMenuActions,
-): Readonly<FramescaperNestedSequenceMenu> | null {
+) {
 	if (input.productId !== 'framescaper') return null;
-	const project = record(input.project);
-	const exactAuthority = isFramescaperSequenceProjectSchema(project);
-	const sequences = records(project?.sequences);
-	const subsequences = records(project?.subsequences);
-	const primaryId = typeof project?.primarySequenceId === 'string' ? project.primarySequenceId : null;
-	const parent = sequences.find(({ id }) => id === primaryId) ?? null;
-	const source = sequences.find(({ id }) => id !== primaryId) ?? null;
-	const existing = subsequences[0] ?? null;
-	const createCommand = exactAuthority && !input.editingBlocked && parent
-		? createCommandFor(parent, sequences)
-		: null;
-	const addCommand = exactAuthority && !input.editingBlocked && parent && source
-		? addCommandFor(parent, source, subsequences)
-		: null;
-	const updateCommand = exactAuthority && !input.editingBlocked && existing
-		? updateCommandFor(existing)
-		: null;
-	const removeCommand = exactAuthority && !input.editingBlocked && existing
-		? removeCommandFor(existing)
-		: null;
-	const deletable = project ? sequences.find((sequence) => (
-		sequence.id !== primaryId && canDeleteSequence(project, sequence, subsequences)
-	)) ?? null : null;
-	const deleteCommand = exactAuthority && !input.editingBlocked && deletable
-		? deleteCommandFor(deletable)
-		: null;
+	const options = readFramescaperNestedSequenceOptions(input.project);
+	const available = {
+		add: Boolean(options?.sources.length), update: Boolean(options?.occurrences.length),
+		remove: Boolean(options?.occurrences.length), delete: Boolean(options?.deletable.length),
+	};
 	const items = Object.freeze([
-		leaf('nested-sequence-create', input.copy.createSequence, createCommand, actions),
-		leaf('nested-sequence-add', input.copy.addNestedSequence, addCommand, actions),
-		leaf('nested-sequence-update', input.copy.updateNestedSequence, updateCommand, actions),
-		leaf('nested-sequence-remove', input.copy.removeNestedSequence, removeCommand, actions),
-		leaf('nested-sequence-delete', input.copy.deleteSequence, deleteCommand, actions),
+		menuItem('create', input.copy.createSequence, input.editingBlocked || !options, () => {
+			if (options) return actions.execute(createSharedSequence(options, input.copy.sharedSequenceDefaultName));
+		}),
+		...Object.entries(NESTED_SEQUENCE_OPERATION_COPY).map(([key, copyKey]) => {
+			const operation = key as NestedSequenceOperation;
+			return menuItem(operation, input.copy[copyKey], input.editingBlocked || !available[operation],
+				() => actions.open(operation));
+		}),
 	]);
 	return Object.freeze({
-		id: 'nested-sequences',
-		label: input.copy.nestedSequences,
+		id: 'nested-sequences', label: input.copy.nestedSequences,
 		disabled: items.every(({ disabled }) => disabled),
 		items,
 	});
 }
 
-function createCommandFor(
-	primary: DataRecord,
-	sequences: readonly DataRecord[],
-): FramescaperNestedSequenceMenuCommand | null {
-	const primaryRate = rate(primary.rate);
-	const startTimecode = timecode(primary.startTimecode);
-	if (!primaryRate || typeof primary.dropFrame !== 'boolean' || !startTimecode) return null;
-	const ids = new Set(sequences.map(({ id }) => id));
-	let suffix = 1;
-	let id = `shared-sequence-${String(suffix)}`;
-	while (ids.has(id)) { suffix += 1; id = `shared-sequence-${String(suffix)}`; }
+function menuItem(operation: 'create' | NestedSequenceOperation, label: string, disabled: boolean, activate: () => unknown) {
 	return Object.freeze({
-		type: 'sequence/create',
+		id: `nested-sequence-${operation}`, label, disabled,
+		onClick: () => disabled ? undefined : activate(),
+	});
+}
+
+function createSharedSequence(options: NestedSequenceOptions, nameTemplate: string) {
+	const { primary, sequenceIds } = options;
+	let suffix = 1;
+	while (sequenceIds.has(`shared-sequence-${suffix}`)) suffix += 1;
+	return Object.freeze({
+		type: 'sequence/create' as const,
 		sequence: Object.freeze({
-			id,
-			name: `Shared sequence ${String(suffix)}`,
-			rate: Object.freeze(primaryRate),
+			id: `shared-sequence-${suffix}`,
+			name: formatLocalizedTemplate(nameTemplate, { number: suffix }),
+			rate: Object.freeze(primary.rate),
 			dropFrame: primary.dropFrame,
-			startTimecode: Object.freeze(startTimecode),
+			startTimecode: Object.freeze(primary.startTimecode),
 			trackIds: Object.freeze([]),
 			trackNodes: Object.freeze([]),
 		}),
 	});
 }
 
-function addCommandFor(
-	parent: DataRecord,
-	source: DataRecord,
-	existing: readonly DataRecord[],
-): FramescaperNestedSequenceMenuCommand | null {
-	const parentId = string(parent.id);
-	const sourceId = string(source.id);
-	const parentRate = rate(parent.rate);
-	const sourceRate = rate(source.rate);
-	if (!parentId || !sourceId || !parentRate || !sourceRate) return null;
-	const counts = frameCounts(parentRate, sourceRate);
-	if (!counts) return null;
-	let suffix = 1;
-	const ids = new Set(existing.map(({ id }) => id));
-	let id = `nested-${parentId}-${sourceId}-${String(suffix)}`;
-	while (ids.has(id)) { suffix += 1; id = `nested-${parentId}-${sourceId}-${String(suffix)}`; }
-	return Object.freeze({
-		type: 'subsequence/add',
-		subsequence: Object.freeze({
-			id, sequenceId: parentId, sourceSequenceId: sourceId,
-			sequenceStartFrame: 0, sequenceFrameCount: counts.parent,
-			sourceInFrame: 0, sourceFrameCount: counts.source,
-		}),
-	});
+export function nestedSequenceFrameAtPlayhead(options: NestedSequenceOptions, sample: number): number {
+	return sequenceFrameAtSample(sample, options.primary.rate, options.sampleRate);
 }
 
-function updateCommandFor(value: DataRecord): FramescaperNestedSequenceMenuCommand | null {
-	const id = string(value.id);
-	const start = safeInteger(value.sequenceStartFrame, 0);
-	const count = safeInteger(value.sequenceFrameCount, 1);
-	if (!id || start === null || count === null || !Number.isSafeInteger(start + count)) return null;
-	return Object.freeze({
-		type: 'subsequence/update', subsequenceId: id,
-		changes: Object.freeze({ sequenceStartFrame: start + count }),
-	});
-}
-
-function removeCommandFor(value: DataRecord): FramescaperNestedSequenceMenuCommand | null {
-	const id = string(value.id);
-	return id ? Object.freeze({ type: 'subsequence/remove', subsequenceId: id }) : null;
-}
-
-function deleteCommandFor(value: DataRecord): FramescaperNestedSequenceMenuCommand | null {
-	const sequenceId = string(value.id);
-	return sequenceId ? Object.freeze({ type: 'sequence/delete', sequenceId }) : null;
-}
-
-function canDeleteSequence(
-	project: DataRecord,
-	sequence: DataRecord,
-	subsequences: readonly DataRecord[],
-): boolean {
-	const sequenceId = string(sequence.id);
-	if (!sequenceId || !emptyArray(sequence.trackIds) || !emptyArray(sequence.trackNodes)) return false;
-	if (subsequences.some((placement) => (
-		placement.sequenceId === sequenceId || placement.sourceSequenceId === sequenceId
-	))) return false;
-	for (const field of ['clips', 'timelineAnnotations', 'takeGroups', 'multicameraGroups']) {
-		if (records(project[field]).some((value) => value.sequenceId === sequenceId)) return false;
+export function createNestedSequenceEdit(
+	options: NestedSequenceOptions,
+	operation: NestedSequenceOperation,
+	targetId: string,
+	startText: string,
+	durationText: string,
+): Readonly<{ command: FramescaperNestedSequenceMenuCommand; alignedDuration?: number }> | null {
+	if (operation === 'delete') {
+		return options.deletable.some(({ id }) => id === targetId)
+			? { command: { type: 'sequence/delete', sequenceId: targetId } } : null;
 	}
-	const bin = record(project.projectBin);
-	return !records(bin?.clips).some((clip) => clip.sequenceId === sequenceId);
+	if (operation === 'add') {
+		return createNestedPlacement(options, targetId, parseFrame(startText, 0), parseFrame(durationText, 1));
+	}
+	const occurrence = options.occurrences.find(({ id }) => id === targetId);
+	if (!occurrence) return null;
+	if (operation === 'remove') return { command: { type: 'subsequence/remove', subsequenceId: occurrence.id } };
+	const start = parseFrame(startText, 0);
+	return start === null || start === occurrence.start || !Number.isSafeInteger(start + occurrence.length) ? null
+		: { command: { type: 'subsequence/update', subsequenceId: occurrence.id, changes: { sequenceStartFrame: start } } };
 }
 
-function leaf(
-	id: string,
-	label: string,
-	command: FramescaperNestedSequenceMenuCommand | null,
-	actions: FramescaperNestedSequenceMenuActions,
-): Readonly<FramescaperNestedSequenceMenuLeaf> {
-	return Object.freeze({
-		id, label, disabled: command === null,
-		onClick: () => command === null ? undefined : actions.execute(command),
-	});
+function createNestedPlacement(options: NestedSequenceOptions, sourceId: string, start: number | null, duration: number | null) {
+	const source = options.sources.find(({ id }) => id === sourceId);
+	if (!source || start === null || duration === null) return null;
+	const parent = options.primary;
+	const counts = alignedFrameCounts(parent.rate, source.rate, duration);
+	if (!counts || !Number.isSafeInteger(start + counts.parent)) return null;
+	const ids = new Set(options.occurrences.map(({ id }) => id));
+	const prefix = `nested-${parent.id}-${sourceId}-`;
+	let suffix = 1;
+	while (ids.has(prefix + String(suffix))) suffix += 1;
+	const command: FramescaperNestedSequenceMenuCommand = {
+		type: 'subsequence/add',
+		subsequence: {
+			id: prefix + String(suffix), sequenceId: parent.id, sourceSequenceId: sourceId,
+			sequenceStartFrame: start, sequenceFrameCount: counts.parent,
+			sourceInFrame: 0, sourceFrameCount: counts.source,
+		},
+	};
+	return { command, alignedDuration: counts.parent };
 }
 
-function frameCounts(
-	parent: Readonly<{ readonly num: number; readonly den: number }>,
-	source: Readonly<{ readonly num: number; readonly den: number }>,
-): Readonly<{ readonly parent: number; readonly source: number }> | null {
+function alignedFrameCounts(parent: SequenceRationalRate, source: SequenceRationalRate, duration: number) {
 	const parentUnit = BigInt(parent.num) * BigInt(source.den);
 	const sourceUnit = BigInt(source.num) * BigInt(parent.den);
 	const divisor = greatestCommonDivisor(parentUnit, sourceUnit);
 	const baseParent = parentUnit / divisor;
 	const baseSource = sourceUnit / divisor;
-	const oneSecondParentFrames = (BigInt(parent.num) + BigInt(parent.den) - 1n) / BigInt(parent.den);
-	const scale = (oneSecondParentFrames + baseParent - 1n) / baseParent;
+	const nearest = (2n * BigInt(duration) + baseParent) / (2n * baseParent);
+	const scale = nearest > 0n ? nearest : 1n;
 	const parentFrames = baseParent * scale;
 	const sourceFrames = baseSource * scale;
-	if (parentFrames > BigInt(Number.MAX_SAFE_INTEGER) || sourceFrames > BigInt(Number.MAX_SAFE_INTEGER)) {
-		return null;
-	}
-	return Object.freeze({ parent: Number(parentFrames), source: Number(sourceFrames) });
+	if (parentFrames > BigInt(Number.MAX_SAFE_INTEGER) || sourceFrames > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+	return { parent: Number(parentFrames), source: Number(sourceFrames) };
 }
 
 function greatestCommonDivisor(left: bigint, right: bigint): bigint {
@@ -231,6 +237,19 @@ function greatestCommonDivisor(left: bigint, right: bigint): bigint {
 	let b = right;
 	while (b !== 0n) [a, b] = [b, a % b];
 	return a;
+}
+
+function sharedSequence(value: DataRecord): SharedSequence | null {
+	const id = string(value.id);
+	const name = string(value.name);
+	const frameRate = rate(value.rate);
+	const startTimecode = timecode(value.startTimecode);
+	return id && name && frameRate && typeof value.dropFrame === 'boolean' && startTimecode
+		? { ...value, id, name, rate: frameRate, startTimecode, dropFrame: value.dropFrame } : null;
+}
+
+function parseFrame(value: string, minimum: number): number | null {
+	return /^\d{1,16}$/u.test(value.trim()) ? safeInteger(Number(value), minimum) : null;
 }
 
 function rate(value: unknown): Readonly<{ readonly num: number; readonly den: number }> | null {
