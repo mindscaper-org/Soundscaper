@@ -99,12 +99,16 @@ export function handleWorkspaceKeyboard(
 		return;
 	}
 	const shortcutAction = matchAudioEditorShortcut(event, snapshot.preferences?.shortcuts || {});
-	if (shortcutAction && typeof Element !== 'undefined' && event.target instanceof Element
-		&& event.target.closest('[data-clip-source-editor]')) {
-		const command = audacityActionDefinition(resolveAudacityActionId(shortcutAction))?.handler;
-		if (command?.startsWith('edit.') && command !== 'edit.undo' && command !== 'edit.redo') {
-			event.preventDefault();
-			return;
+	if (shortcutAction && typeof Element !== 'undefined' && event.target instanceof Element) {
+		const sourceEditor = event.target.closest('[data-clip-source-editor]');
+		const noteEditor = event.target.closest('[data-midi-note-editor]');
+		if (sourceEditor || noteEditor) {
+			const command = audacityActionDefinition(resolveAudacityActionId(shortcutAction))?.handler;
+			const sourceEdit = sourceEditor && command?.startsWith('edit.') && command !== 'edit.undo' && command !== 'edit.redo';
+			if (sourceEdit || (noteEditor && command?.startsWith('edit.cut'))) {
+				event.preventDefault();
+				return;
+			}
 		}
 	}
 	if (targetDisposition === 'modified-control' && resolveAudacityActionId(shortcutAction) === 'split-tool') return;

@@ -244,6 +244,13 @@ function PianoRollEditor({ controller, snapshot, copy: inputCopy, blocked, run, 
 	const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
 		if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
 		const key = event.key.toLowerCase();
+		if (key === 'escape' && !event.shiftKey && !event.defaultPrevented && !event.nativeEvent.isComposing
+			&& event.nativeEvent.keyCode !== 229 && gesture.current && gesturePreviewNote.current !== undefined) {
+			event.preventDefault();
+			event.stopPropagation();
+			retireNoteGesture();
+			return;
+		}
 		const target = event.target instanceof Element ? event.target : null;
 		const notePicker = target?.closest('[role="combobox"]');
 		if ((key === 'delete' || key === 'backspace') && (target?.closest('.piano-roll-velocity-lane')
@@ -260,7 +267,7 @@ function PianoRollEditor({ controller, snapshot, copy: inputCopy, blocked, run, 
 	};
 	const sampleAlignedSeconds = (seconds: number, minimumFrames: number) => Math.max(minimumFrames, Math.round(seconds * sampleRate)) / sampleRate;
 
-	return <div ref={panelRef} className="kw-audio-editor__piano-roll" aria-label={copy.pianoRoll} onKeyDown={keyDown}>
+	return <div ref={panelRef} className="kw-audio-editor__piano-roll" data-midi-note-editor aria-label={copy.pianoRoll} onKeyDown={keyDown}>
 		<div ref={controlsRef} className="kw-audio-editor__piano-roll-controls">
 			<label><EditorControlLabel>{copy.snap}</EditorControlLabel>
 				<Dropdown ariaLabel={copy.snap} options={GRID_OPTIONS} value={String(subdivision)}
