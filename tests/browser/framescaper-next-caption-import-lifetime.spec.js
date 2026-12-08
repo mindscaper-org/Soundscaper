@@ -35,7 +35,6 @@ test('an OS-opened Framescaper project can import captions while an outgoing rea
 	const sidecar = dialog.getByRole('textbox', { name: 'Sidecar text', exact: true });
 	const document = dialog.locator('[data-framescaper-finishing-document]');
 	await sidecar.fill('Unsaved outgoing sidecar');
-	await document.fill('[{"id":"unsaved-outgoing-caption"}]');
 	await dialog.locator('[data-framescaper-caption-file]').setInputFiles({ name: 'delayed.srt', mimeType: 'application/x-subrip', buffer: Buffer.from(body.toString().replace('Incoming caption', 'Outgoing stale caption')) });
 	await expect.poll(() => page.evaluate(() => globalThis.__nextCaptionReadPending)).toBe(true);
 	await page.evaluate(base64 => {

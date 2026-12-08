@@ -19,6 +19,7 @@ test('Caption Tracks can reimport an unchanged sidecar and still accept a later 
 	};
 	await chooser('first.ttml', text);
 	await chooser('same.ttml', text);
+	await dialog.getByRole('checkbox', { name: 'Replace selected track' }).check();
 	await chooser('updated.ttml', text.replace('Speech', 'Updated speech'));
 	await expect(dialog.locator('[data-framescaper-finishing-document]')).toHaveValue(/Updated speech/u);
 });

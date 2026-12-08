@@ -28,6 +28,46 @@ const CAPTION_VIDEO = [
 	'F9u7YSJNjFwA2lU4DQ==',
 ].join('');
 
+test('caption imports protect saved tracks and pending edits and expose export losses', async ({ page }) => {
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/framescaper/embed/en/');
+	const dialog = await openFinishing(page, editor, 'Tracks', /^Caption Tracks/u, 'Caption Tracks');
+	const document = dialog.getByRole('textbox', { name: 'Canonical finishing document' });
+	const status = dialog.getByRole('status');
+	const chooseSidecar = (name, body) => dialog.locator('[data-framescaper-caption-file]').setInputFiles({
+		name, mimeType: 'text/vtt', buffer: Buffer.from(`WEBVTT\n\n00:00.000 --> 00:01.000\n${body}\n`),
+	});
+	await chooseSidecar('original.vtt', '<v Speaker><i>Original</i>');
+	await expect(status).toContainText('original.vtt');
+	await expect(document).toHaveValue(/Original/u);
+	await chooseSidecar('translation.vtt', 'Translation');
+	await expect(status).toContainText('Use a new track ID');
+	await expect(document).toHaveValue(/Original/u);
+	await expect(document).not.toHaveValue(/Translation/u);
+
+	await document.fill((await document.inputValue()).replace('Original', 'Edited original'));
+	await expect(dialog.getByRole('button', { name: 'Choose sidecar file' })).toBeDisabled();
+	await expect(dialog.getByRole('button', { name: 'Import sidecar text' })).toBeDisabled();
+	await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
+	await expect(status).toHaveText('Finishing state updated.');
+	await dialog.getByRole('textbox', { name: 'Track ID' }).fill('translation');
+	await chooseSidecar('translation.vtt', 'Translation');
+	await expect(status).toContainText('translation.vtt');
+	await expect(document).toHaveValue(/Edited original[\s\S]*Translation/u);
+	await document.fill((await document.inputValue()).replace('Edited original', 'Unapplied change'));
+	await dialog.getByRole('button', { name: 'Discard caption document edits' }).click();
+	await expect(document).toHaveValue(/Edited original[\s\S]*Translation/u);
+
+	await dialog.getByRole('textbox', { name: 'Track ID' }).fill('captions-1');
+	await dialog.getByRole('combobox', { name: 'Format', exact: true }).selectOption('srt');
+	const [download] = await Promise.all([
+		page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export selected track' }).click(),
+	]);
+	expect(await readFile(await download.path(), 'utf8')).toContain('<i>Edited original</i>');
+	await dialog.getByText('Interchange loss details', { exact: true }).click();
+	await expect(dialog.getByText(/SRT cannot preserve the caption speaker/u)).toBeVisible();
+});
+
 test('Framescaper v1 imports and exports caption files and publishes built-in motion analysis', async ({ page }) => {
 	test.setTimeout(180_000);
 	await disableNativeSavePicker(page);

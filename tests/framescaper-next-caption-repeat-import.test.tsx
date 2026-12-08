@@ -43,7 +43,15 @@ test('reimporting the same sidecar succeeds without issuing a native no-op histo
 		assert.doesNotMatch(dom.container.textContent, /must mutate state|no-op commands/u);
 		assert.equal(commits, 1); assert.equal(project, first);
 		content = sidecar('Updated speech'); await choose();
+		assert.equal(commits, 1); assert.equal(project, first);
+		assert.match(dom.container.textContent, /Use a new track ID/u);
+		const replacement = dom.container.querySelectorAll('input').find(input => input.type === 'checkbox');
+		assert.ok(replacement);
+		await act(async () => { void reactProps(replacement).onChange({ currentTarget: { checked: true } }); });
+		await choose();
 		assert.equal(commits, 2); assert.notEqual(project, first);
+		assert.equal(project.videoCaptionTracks.length, 1);
+		assert.equal(project.videoCaptionTracks[0]?.cues[0]?.text, 'Updated speech');
 		assert.match(dom.container.textContent, /captions\.ttml:/u);
 	} finally {
 		await act(async () => root.unmount()); dom.restore(); globals.IS_REACT_ACT_ENVIRONMENT = previous;

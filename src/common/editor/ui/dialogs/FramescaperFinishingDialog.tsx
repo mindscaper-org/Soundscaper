@@ -12,6 +12,7 @@ import { DialogFooter } from '@soundscaper/design-system/Footer';
 
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import {
+	CaptionInterchangeLosses,
 	CaptionSidecarEditor,
 	CubeLutControls,
 	MotionAnalysisControls,
@@ -28,7 +29,7 @@ import {
 	importFramescaperCaptionSidecar,
 } from '../framescaper-finishing-dialog-model.ts';
 import type { FramescaperFinishingSurface } from '../framescaper-finishing-menu.ts';
-import type { VideoCaptionInterchangeFormatV1 } from '../../video-caption-interchange-contract-v27.ts';
+import type { VideoCaptionInterchangeFormatV1, VideoCaptionInterchangeLossV1 } from '../../video-caption-interchange-contract-v27.ts';
 import {
 	openFramescaperCaptionSidecarFile,
 	saveFramescaperCaptionSidecarFile,
@@ -75,6 +76,7 @@ export default function FramescaperFinishingDialog({
 		project, surface, copy,
 	]);
 	const [documentText, setDocumentText] = useState(model.documentText);
+	const [captionDraft, setCaptionDraft] = useState<{ baseline: string; text: string } | null>(null);
 	const [pending, setPending] = useState(false);
 	const [status, setStatus] = usePresentationFeedback(copy, FRAMESCAPER_FINISHING_ADDITIONAL_COPY, 'framescaperFinishing');
 	const [error, setError] = usePresentationFeedback(copy, FRAMESCAPER_FINISHING_ADDITIONAL_COPY, 'framescaperFinishing');
@@ -82,6 +84,8 @@ export default function FramescaperFinishingDialog({
 	const { captionTrackId, setCaptionTrackId, captionSequenceId, setCaptionSequenceId,
 		captionTrackName, setCaptionTrackName, captionLanguage, setCaptionLanguage } = useCaptionTrackFields(project);
 	const [captionSidecar, setCaptionSidecar] = useState('');
+	const [replaceCaptionTrack, setReplaceCaptionTrack] = useState(false);
+	const [captionLosses, setCaptionLosses] = useState<readonly VideoCaptionInterchangeLossV1[]>([]);
 	const [profiledNoiseReduction, setProfiledNoiseReduction] = useState(false);
 	const [noiseProfileText, setNoiseProfileText] = useState('');
 	const captionFileRef = useRef<HTMLInputElement | null>(null);
@@ -113,8 +117,8 @@ export default function FramescaperFinishingDialog({
 		?? cubeLutTargets[0] ?? null;
 
 	useEffect(() => {
-		setDocumentText(model.documentText);
-	}, [model.documentText, operationScope]);
+		if (surface !== 'captions') setDocumentText(model.documentText);
+	}, [model.documentText, operationScope, surface]);
 
 	useEffect(() => {
 		setPending(false);
@@ -122,6 +126,9 @@ export default function FramescaperFinishingDialog({
 		setError('');
 		setCaptionFormat('srt');
 		setCaptionSidecar('');
+		setCaptionDraft(null);
+		setReplaceCaptionTrack(false);
+		setCaptionLosses([]);
 	}, [operationScope, setError, setStatus]);
 	useEffect(() => {
 		setMotionStackId(motionTarget?.stackId ?? '');
@@ -137,6 +144,9 @@ export default function FramescaperFinishingDialog({
 
 	const blocked = pending || editingBlocked || readOnly;
 	const exportBlocked = pending || (editingBlocked && !readOnly);
+	const editingCaptions = surface === 'captions';
+	const displayedDocument = editingCaptions ? captionDraft?.text ?? model.documentText : documentText;
+	const captionDraftDirty = editingCaptions && captionDraft !== null && captionDraft.text !== model.documentText;
 	const claimOperation = (): (() => boolean) => {
 		const owner = operationOwnerRef.current;
 		const invocation = {};
@@ -144,80 +154,85 @@ export default function FramescaperFinishingDialog({
 		return () => captionLifetimeRef.current && operationOwnerRef.current === owner
 			&& owner.operation === invocation;
 	};
-	const perform = (operation: () => unknown, success: PresentationFeedback | (() => PresentationFeedback), readOperation = false): void => {
+	const perform = (operation: (current: () => boolean) => unknown, success: PresentationFeedback | (() => PresentationFeedback), readOperation = false): void => {
 		if (readOperation ? exportBlocked : blocked) return;
 		const current = claimOperation();
 		setPending(true);
 		setStatus('');
 		setError('');
-		void runAwaitedAudioEditorOperation(run, operation)
+		if (editingCaptions) setCaptionLosses([]);
+		void runAwaitedAudioEditorOperation(run, () => operation(current))
 			.then(() => { if (current()) setStatus(typeof success === 'function' ? success() : success); })
 			.catch((operationError: unknown) => {
 				if (current()) setError(feedbackFailure(operationError));
 			})
 			.finally(() => { if (current()) setPending(false); });
 	};
-	const applyDocument = (): void => perform(() => controller.actions.edit.commit(
-		createFramescaperFinishingCommand(surface, project, documentText),
-	), { key: 'framescaperFinishingApplied' });
+	const applyDocument = (): void => {
+		if (captionDraftDirty && captionDraft.baseline !== model.documentText) {
+			setError({ key: 'captionDraftChanged' });
+			return;
+		}
+		perform(() => controller.actions.edit.commit(createFramescaperFinishingCommand(surface, project, displayedDocument)), () => {
+			setCaptionDraft(null);
+			return { key: 'framescaperFinishingApplied' };
+		});
+	};
 	let captionImportSummary: PresentationFeedback = '';
-	const importSidecar = (): void => perform(() => {
+	const commitSidecar = async (current: () => boolean, format: VideoCaptionInterchangeFormatV1, sidecar: string, prefix?: string): Promise<void> => {
 		const imported = importFramescaperCaptionSidecar({
-			project, format: captionFormat, text: captionSidecar,
+			project, format, text: sidecar,
 			trackId: captionTrackId, sequenceId: captionSequenceId,
 			trackName: captionTrackName, language: captionLanguage,
 		});
-		const result = imported.command === null ? undefined : controller.actions.edit.commit(imported.command);
-		setCaptionTrackId(imported.result.track.id);
-		setDocumentText(JSON.stringify([
-			...captionTracks(project).filter(({ id }) => id !== imported.result.track.id),
-			imported.result.track,
-		], null, '\t'));
-		captionImportSummary = lossSummary(imported.result.losses.length);
-		return result;
-	}, () => captionImportSummary);
+		const id = imported.result.track.id;
+		if (imported.command !== null && captionTracks(project).some(track => track.id === id)
+			&& (!replaceCaptionTrack || id !== captionTrackId)) {
+			captionImportSummary = { key: 'captionReplacementRequired', prefix };
+			return;
+		}
+		if (imported.command !== null) await controller.actions.edit.commit(imported.command);
+		if (!current()) return;
+		setCaptionTrackId(id);
+		setReplaceCaptionTrack(false);
+		setCaptionLosses(imported.result.losses);
+		captionImportSummary = { ...lossSummary(imported.result.losses.length), prefix };
+	};
+	const importSidecar = (): void => {
+		if (!captionDraftDirty) perform(current => commitSidecar(current, captionFormat, captionSidecar), () => captionImportSummary);
+	};
 	const applyCaptionFile = (file?: Blob): void => {
+		if (captionDraftDirty) return;
 		if (!file && !fileService.isDesktop) {
 			captionFileRef.current?.click();
 			return;
 		}
-		const owner = operationOwnerRef.current;
-		perform(async () => {
+		perform(async (current) => {
 			const opened = await openFramescaperCaptionSidecarFile({
 				...(file ? { file } : {}), fileService,
 			});
-			if (!captionLifetimeRef.current || operationOwnerRef.current !== owner) return;
+			if (!current()) return;
 			if (opened === null) {
 				captionImportSummary = { key: 'captionFileSelectionCancelled' };
 				return;
 			}
 			setCaptionFormat(opened.format);
 			setCaptionSidecar(opened.text);
-			const imported = importFramescaperCaptionSidecar({
-				project, format: opened.format, text: opened.text,
-				trackId: captionTrackId, sequenceId: captionSequenceId,
-				trackName: captionTrackName, language: captionLanguage,
-			});
-			if (imported.command !== null) await controller.actions.edit.commit(imported.command);
-			setCaptionTrackId(imported.result.track.id);
-			setDocumentText(JSON.stringify([
-				...captionTracks(project).filter(({ id }) => id !== imported.result.track.id),
-				imported.result.track,
-			], null, '\t'));
-			captionImportSummary = { ...lossSummary(imported.result.losses.length), prefix: `${opened.fileName}: ` };
+			await commitSidecar(current, opened.format, opened.text, `${opened.fileName}: `);
 		}, () => captionImportSummary);
 	};
-	const exportSidecar = (): void => perform(async () => {
-			const exported = exportFramescaperCaptionSidecar({
-				project, trackId: captionTrackId, format: captionFormat,
-			});
-			setCaptionSidecar(exported.text);
-			const saved = await saveFramescaperCaptionSidecarFile({
-				fileService, format: captionFormat, trackId: captionTrackId, text: exported.text,
-			});
-			captionImportSummary = record(saved).cancelled === true
-				? { key: 'captionFileSaveCancelled' } : lossSummary(exported.losses.length);
-		}, () => captionImportSummary, true);
+	const exportSidecar = (): void => perform(async (current) => {
+		const exported = exportFramescaperCaptionSidecar({
+			project, trackId: captionTrackId, format: captionFormat,
+		});
+		setCaptionSidecar(exported.text);
+		const saved = await saveFramescaperCaptionSidecarFile({
+			fileService, format: captionFormat, trackId: captionTrackId, text: exported.text,
+		});
+		const cancelled = record(saved).cancelled === true;
+		if (current() && !cancelled) setCaptionLosses(exported.losses);
+		captionImportSummary = cancelled ? { key: 'captionFileSaveCancelled' } : lossSummary(exported.losses.length);
+	}, () => captionImportSummary, true);
 	let cubeLutSummary: PresentationFeedback = '';
 	const importCubeLutFile = (file?: Blob): void => {
 		if (!file && !fileService.isDesktop) {
@@ -343,17 +358,29 @@ export default function FramescaperFinishingDialog({
 			{model.documentEditable && <>
 				<label>
 					<EditorControlLabel>{text(copy, 'finishingDocument', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.finishingDocument)}</EditorControlLabel>
-					<textarea data-framescaper-finishing-document rows={18} maxLength={4 * 1024 * 1024}
-						spellCheck={false} value={documentText} disabled={blocked}
-						onChange={(event) => setDocumentText(event.currentTarget.value)} />
+					<textarea data-framescaper-finishing-document rows={18} maxLength={model.documentCharacterLimit}
+						spellCheck={false} value={displayedDocument} disabled={blocked}
+						onChange={(event) => {
+							const value = event.currentTarget.value;
+							if (editingCaptions) setCaptionDraft(value === model.documentText ? null : { baseline: captionDraft?.baseline ?? model.documentText, text: value });
+							else setDocumentText(value);
+						}} />
 				</label>
 				<button type="button" disabled={blocked} onClick={applyDocument}>{
 					text(copy, 'apply', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.apply)
 				}</button>
+				{captionDraftDirty && <>
+					<button type="button" disabled={blocked} onClick={() => { setCaptionDraft(null); setError(''); }}>
+						{text(copy, 'captionDiscardDraft', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionDiscardDraft)}
+					</button>
+					<p>{text(copy, 'captionResolveDraft', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionResolveDraft)}</p>
+				</>}
 			</>}
 			{surface === 'captions' && <CaptionSidecarEditor
 				blocked={blocked}
 				exportBlocked={exportBlocked}
+				importBlocked={blocked || captionDraftDirty}
+				replaceSelectedTrack={replaceCaptionTrack}
 				format={captionFormat}
 				trackId={captionTrackId}
 				sequenceId={captionSequenceId}
@@ -363,7 +390,8 @@ export default function FramescaperFinishingDialog({
 				project={project}
 				copy={copy}
 				onFormat={setCaptionFormat}
-				onTrackId={setCaptionTrackId}
+				onTrackId={id => { setCaptionTrackId(id); setReplaceCaptionTrack(false); }}
+				onReplaceSelectedTrack={setReplaceCaptionTrack}
 				onSequenceId={setCaptionSequenceId}
 				onTrackName={setCaptionTrackName}
 				onLanguage={setCaptionLanguage}
@@ -414,6 +442,7 @@ export default function FramescaperFinishingDialog({
 				{!selectedAudioTrack && <p role="status">{text(copy, 'selectAudioTrack', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.selectAudioTrack)}</p>}
 			</fieldset>}
 			<div role="status" aria-live="polite" aria-atomic="true">{error || status}</div>
+			{captionLosses.length > 0 && <CaptionInterchangeLosses copy={copy} losses={captionLosses} />}
 		</div>
 	</AudioEditorDialogShell>;
 }

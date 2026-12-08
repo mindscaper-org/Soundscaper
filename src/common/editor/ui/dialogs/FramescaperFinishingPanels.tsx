@@ -3,10 +3,10 @@
 import { motionProgressLabel } from './framescaper-motion-progress-label.ts';
 import { FRAMESCAPER_FINISHING_ADDITIONAL_COPY } from '../../../i18n/editor-framescaper-finishing-additional-copy.ts';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 import MotionSourceFrameTimeCodeField from './MotionSourceFrameTimeCodeField.tsx';
-import type { VideoCaptionInterchangeFormatV1 } from '../../video-caption-interchange-contract-v27.ts';
+import type { VideoCaptionInterchangeFormatV1, VideoCaptionInterchangeLossV1 } from '../../video-caption-interchange-contract-v27.ts';
 import type {
 	FramescaperMotionAnalysisProgress,
 	FramescaperMotionAnalysisTarget,
@@ -65,6 +65,8 @@ export function CubeLutControls(props: Readonly<{
 export function CaptionSidecarEditor(props: Readonly<{
 	readonly blocked: boolean;
 	readonly exportBlocked: boolean;
+	readonly importBlocked: boolean;
+	readonly replaceSelectedTrack: boolean;
 	readonly format: VideoCaptionInterchangeFormatV1;
 	readonly trackId: string;
 	readonly sequenceId: string;
@@ -75,6 +77,7 @@ export function CaptionSidecarEditor(props: Readonly<{
 	readonly copy: Readonly<Record<string, string>>;
 	readonly onFormat: (value: VideoCaptionInterchangeFormatV1) => void;
 	readonly onTrackId: (value: string) => void;
+	readonly onReplaceSelectedTrack: (value: boolean) => void;
 	readonly onSequenceId: (value: string) => void;
 	readonly onTrackName: (value: string) => void;
 	readonly onLanguage: (value: string) => void;
@@ -102,9 +105,14 @@ export function CaptionSidecarEditor(props: Readonly<{
 			onChange={(event) => props.onLanguage(event.currentTarget.value)} /></label>
 		<label><EditorControlLabel>{text(props.copy, 'captionSidecarText', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionSidecarText)}</EditorControlLabel><textarea rows={10} maxLength={16 * 1024 * 1024} disabled={props.blocked}
 			value={props.sidecar} onChange={(event) => props.onSidecar(event.currentTarget.value)} /></label>
-		<div><button type="button" disabled={props.blocked} onClick={() => { props.onChooseFile(); }}>{
+		{hasExportTrack && !props.blocked && <label>
+			<input type="checkbox" checked={props.replaceSelectedTrack} disabled={props.importBlocked}
+				onChange={event => props.onReplaceSelectedTrack(event.currentTarget.checked)} />
+			<EditorControlLabel>{text(props.copy, 'captionReplaceSelectedTrack', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionReplaceSelectedTrack)}</EditorControlLabel>
+		</label>}
+		<div><button type="button" disabled={props.importBlocked} onClick={() => { props.onChooseFile(); }}>{
 			text(props.copy, 'captionChooseSidecarFile', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionChooseSidecarFile)
-		}</button><button type="button" disabled={props.blocked} onClick={props.onImport}>{
+		}</button><button type="button" disabled={props.importBlocked} onClick={props.onImport}>{
 			text(props.copy, 'captionImportSidecar', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionImportSidecar)
 		}</button><button type="button" disabled={!hasExportTrack} onClick={props.onExport}>{
 			text(props.copy, 'captionExportSelectedTrack', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionExportSelectedTrack)
@@ -117,6 +125,33 @@ export function CaptionSidecarEditor(props: Readonly<{
 			}} /></div>
 		<p>{text(props.copy, 'captionBurnInExport', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionBurnInExport)}</p>
 	</fieldset>;
+}
+
+const CAPTION_LOSS_PAGE_SIZE = 20;
+
+export function CaptionInterchangeLosses({ copy, losses }: Readonly<{
+	copy: Readonly<Record<string, string>>;
+	losses: readonly VideoCaptionInterchangeLossV1[];
+}>) {
+	const [page, setPage] = useState(0);
+	useEffect(() => { setPage(0); }, [losses]);
+	const start = page * CAPTION_LOSS_PAGE_SIZE;
+	const end = Math.min(start + CAPTION_LOSS_PAGE_SIZE, losses.length);
+	return <details>
+		<summary>{text(copy, 'captionLossDetails', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionLossDetails)}</summary>
+		<ol start={start + 1}>{losses.slice(start, end).map(({ path, code, message }, index) => (
+			<li key={`${path}:${code}:${start + index}`}><code>{path}</code> {message}</li>
+		))}</ol>
+		{losses.length > CAPTION_LOSS_PAGE_SIZE && <div>
+			<button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>
+				{text(copy, 'captionLossPrevious', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionLossPrevious)}
+			</button>
+			<span aria-live="polite">{start + 1}–{end} / {losses.length}</span>
+			<button type="button" disabled={end >= losses.length} onClick={() => setPage(page + 1)}>
+				{text(copy, 'captionLossNext', FRAMESCAPER_FINISHING_ADDITIONAL_COPY.captionLossNext)}
+			</button>
+		</div>}
+	</details>;
 }
 
 export function MotionAnalysisControls(props: Readonly<{

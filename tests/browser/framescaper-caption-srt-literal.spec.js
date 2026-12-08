@@ -17,6 +17,7 @@ test('Caption Tracks safely delivers ordinary and literal sidecars through the e
 				+ 'xml:id="captions" xml:lang="en" xml:space="preserve" ttp:timeBase="media" '
 				+ 'ttp:contentProfiles="http://www.w3.org/ns/ttml/profile/imsc1.1/text" ttp:tickRate="1000">'
 				+ `<body><div><p xml:id="cue" begin="0t" end="1000t">${body}</p></div></body></tt>`;
+			if (literal) await dialog.getByRole('checkbox', { name: 'Replace selected track' }).check();
 			await dialog.locator('[data-framescaper-caption-file]').setInputFiles({ name: 'Literal.ttml',
 				mimeType: 'application/ttml+xml', buffer: Buffer.from(xml) });
 			await expect(dialog.getByRole('status')).toHaveText('Literal.ttml: No interchange losses.');
@@ -37,6 +38,7 @@ test('Caption Tracks safely delivers ordinary and literal sidecars through the e
 			const download = await downloading;
 			const bytes = await downloadBytes(download);
 			await download.delete();
+			await dialog.getByRole('checkbox', { name: 'Replace selected track' }).check();
 			await dialog.locator('[data-framescaper-caption-file]').setInputFiles({ name: literal ? 'Delivered.vtt' : 'Delivered.srt',
 				mimeType: literal ? 'text/vtt' : 'application/x-subrip', buffer: Buffer.from(bytes) });
 			await expect(dialog.getByRole('status')).toContainText('Delivered.');

@@ -18,6 +18,7 @@ test('reopening a caption track preserves its authored name and language fields'
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Caption Tracks']);
 	await expect(dialog.getByRole('textbox', { name: 'Track name', exact: true })).toHaveValue('French dialogue');
 	await expect(dialog.getByRole('textbox', { name: 'Language', exact: true })).toHaveValue('fr');
+	await dialog.getByRole('checkbox', { name: 'Replace selected track' }).check();
 	await dialog.getByRole('textbox', { name: 'Sidecar text', exact: true })
 		.fill('1\n00:00:00,000 --> 00:00:01,000\nBonsoir\n');
 	await dialog.getByRole('button', { name: 'Import sidecar text', exact: true }).click();

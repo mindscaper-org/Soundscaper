@@ -28,6 +28,7 @@ export interface FramescaperFinishingDialogModel {
 	readonly title: string;
 	readonly description: string;
 	readonly documentText: string;
+	readonly documentCharacterLimit: number;
 	readonly documentEditable: boolean;
 }
 
@@ -78,11 +79,13 @@ export function createFramescaperFinishingDialogModel(input: Readonly<{
 	const copy = resolveEditorCopyScope(`framescaperFinishing.surfaces.${input.surface}`,
 		FRAMESCAPER_FINISHING_SURFACE_COPY[input.surface], input.copy);
 	const document = finishingDocument(input.surface, project);
+	const documentText = document === null ? '' : JSON.stringify(document, null, '\t');
 	return Object.freeze({
 		surface: input.surface,
 		title: copy.title,
 		description: copy.description,
-		documentText: document === null ? '' : JSON.stringify(document, null, '\t'),
+		documentText,
+		documentCharacterLimit: documentCharacterLimit(input.surface, documentText.length),
 		documentEditable: document !== null,
 	});
 }
@@ -96,7 +99,10 @@ export function createFramescaperFinishingCommand(
 	if (surface === 'dialogue-chain' || surface === 'visual-inspector') {
 		throw new RangeError('The dialogue chain uses its dedicated deterministic action.');
 	}
-	const parsed = parseDocument(documentText);
+	const maximum = surface === 'captions' && typeof documentText === 'string' && documentText.length > MAXIMUM_DOCUMENT_CHARACTERS
+		? documentCharacterLimit(surface, JSON.stringify(project.videoCaptionTracks, null, '\t').length)
+		: MAXIMUM_DOCUMENT_CHARACTERS;
+	const parsed = parseDocument(documentText, maximum);
 	const commands = surfaceCommands(surface, project, parsed);
 	if (commands.length === 0) throw new RangeError('The finishing document contains no changes.');
 	if (commands.length === 1) return commands[0]!;
@@ -258,9 +264,13 @@ function collection(
 	return Object.freeze({ field, identity, type, idField, expectedField, valueField });
 }
 
-function parseDocument(value: string): unknown {
-	if (typeof value !== 'string' || value.length === 0 || value.length > MAXIMUM_DOCUMENT_CHARACTERS) {
-		throw failure(new RangeError('The finishing document is empty or exceeds its size limit.'), 'editor-input', 'finishing-document-size', 'finishingDocumentSize', { maximum: MAXIMUM_DOCUMENT_CHARACTERS });
+function documentCharacterLimit(surface: FramescaperFinishingSurface, savedLength: number): number {
+	return MAXIMUM_DOCUMENT_CHARACTERS + (surface === 'captions' ? savedLength : 0);
+}
+
+function parseDocument(value: string, maximum: number): unknown {
+	if (typeof value !== 'string' || value.length === 0 || value.length > maximum) {
+		throw failure(new RangeError('The finishing document is empty or exceeds its size limit.'), 'editor-input', 'finishing-document-size', 'finishingDocumentSize', { maximum });
 	}
 	try {
 		return JSON.parse(value) as unknown;
