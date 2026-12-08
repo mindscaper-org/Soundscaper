@@ -4,7 +4,7 @@ import { compileMotionProperty } from '../../motion-property-evaluation.ts';
 import { normalizeMotionPath, type MotionPathProperty, type MotionVector2 } from '../../motion-property.ts';
 import type { MotionSpatialProperty } from '../../motion-spatial-edit.ts';
 import { compareRationals, type Rational } from '../../timeline-time.ts';
-import { graphFrame } from './motion-graph-geometry.ts';
+import { motionPositionTrace } from './motion-position-trace.ts';
 import { formatMotionExactInput } from './motion-exact-input.ts';
 export type MotionPlaneProperty = MotionPathProperty | MotionSpatialProperty;
 export type MotionPlaneAction = { readonly type: 'base' } | { readonly type: 'key'; readonly position: Rational }
@@ -43,6 +43,5 @@ export function motionPlaneGeometry(property: MotionPlaneProperty, options: { re
 			|| compareRationals(xs.control1.position, ys.control1.position) !== 0 || compareRationals(xs.control2.position, ys.control2.position) !== 0) continue;
 		for (const handle of [1, 2] as const) { const key = handle === 1 ? 'control1' : 'control2'; points.unshift({ id: `handle:${prefix}:${handle}`, label: `${options.copy.motionscaperGraphHandle} ${handle}`, point: [xs[key].value, ys[key].value], connector: point(handle === 1 ? from : end), kind: 'handle', action: { type: 'handle', position: from, handle } }); }
 	}
-	const end = Math.max(options.duration, ...positions.map((position) => position.num / position.den));
-	return { path: Array.from({ length: 161 }, (_, index) => `${index === 0 ? 'M' : 'L'}${point(graphFrame(end * index / 160)).join(',')}`).join(''), points };
+	return { path: options.allHandles ? '' : motionPositionTrace(property.curves, positions, options.duration, point), points };
 }

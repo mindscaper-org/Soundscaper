@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { MotionShapeOperator, MotionTextAnimator } from '../common/editor/motion-authoring-operators.ts';
+import { normalizeMotionShapeOperator, type MotionShapeOperator, type MotionTextAnimator } from '../common/editor/motion-authoring-operators.ts';
+import { assertMotionRepeaterScalePowers } from '../common/editor/motion-shape-operator-plan.ts';
 import { freezeMotionValue, motionArray, motionId, motionInteger } from '../common/editor/motion-values.ts';
 import { normalizeMotionscaperProject } from './editor-project-validation.ts';
 import { applyMotionscaperCommands, type MotionscaperProjectCommand } from './editor-project-commands.ts';
@@ -20,6 +21,15 @@ export function createMotionscaperOperatorCommands(options: Readonly<{ project: 
 	let next: typeof layer;
 	if (options.target === 'shape') {
 		if (layer.kind !== 'shapes') throw new TypeError('Shape operators require a shapes layer.');
+		if (options.edit.type === 'add' || options.edit.type === 'replace') {
+			const operator = normalizeMotionShapeOperator(options.edit.value);
+			if (operator.kind === 'repeater' && operator.enabled) {
+				const { copies, offset, transform: { scale } } = operator;
+				if (!copies.curve && !copies.expression?.enabled && !offset.curve && !offset.expression?.enabled && !scale.curves.some(Boolean) && !scale.expression?.enabled) {
+					assertMotionRepeaterScalePowers(scale.value, offset.value, copies.value);
+				}
+			}
+		}
 		next = { ...layer, operators: editOperators(layer.operators ?? [], options.edit) };
 	} else {
 		if (layer.kind !== 'text') throw new TypeError('Text animators require a text layer.');

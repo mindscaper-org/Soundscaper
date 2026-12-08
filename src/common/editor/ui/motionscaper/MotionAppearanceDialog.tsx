@@ -47,7 +47,7 @@ export default function MotionAppearanceDialog({ copy, project, busy, canUndo, c
 		</fieldset>
 		<p>{copy.motionscaperAppearanceHint}</p>
 		{layer?.kind === 'text' && <MotionTextAppearance key={layer.id} copy={copy} document={layer.document} fonts={project.assets.filter(asset => asset.kind === 'font')} revision={project.revision} disabled={disabled} onEdit={edit} onError={failed} onImportFont={importFont} />}
-		{layer?.kind === 'shapes' && <MotionShapeAppearance key={layer.id} copy={copy} shapes={layer.shapes} revision={project.revision} disabled={disabled} onEdit={edit} onError={failed} />}
+		{layer?.kind === 'shapes' && <MotionShapeAppearance key={`${composition.id}/${layer.id}`} copy={copy} shapes={layer.shapes} disabled={disabled} onEdit={edit} onError={failed} />}
 		{layer?.kind === 'solid' && <MotionSolidAppearance key={`${layer.id}/${project.revision}`} copy={copy} layer={layer} disabled={disabled} onEdit={edit} onError={failed} />}
 		{!layer && <p>{copy.motionscaperAppearanceEmpty}</p>}
 		{error && <p role="alert">{copy.motionscaperEditFailed} {error}</p>}

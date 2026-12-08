@@ -52,3 +52,25 @@ test('menu gradients and strokes change actual pixels and retain appearance on r
 	await dialog.getByRole('combobox', { name: 'Fill type', exact: true }).selectOption('radial-gradient'); await dialog.getByRole('spinbutton', { name: 'Gradient center X', exact: true }).fill('90'); await dialog.getByRole('spinbutton', { name: 'Gradient center Y', exact: true }).fill('40'); await dialog.getByRole('spinbutton', { name: 'Gradient radius', exact: true }).fill('40'); await dialog.getByRole('button', { name: 'Apply Fill', exact: true }).click(); await close(page); const radial = await pixels(page); expect(radial).not.toEqual(gradient);
 	await menu(page, 'Layer', 'Text and Appearance'); await dialog.getByRole('button', { name: 'Undo', exact: true }).click(); await close(page); expect(await pixels(page)).toEqual(gradient);
 });
+
+test('blank fill opacity is rejected and completing the fill preserves the stroke draft', async ({ page }) => {
+	await create(page, 'New Rectangle');
+	await menu(page, 'Layer', 'Text and Appearance');
+	const root = page.getByRole('dialog', { name: 'Text and Appearance', exact: true });
+	const stroke = root.getByRole('group', { name: 'Stroke', exact: true });
+	await stroke.getByLabel('Draw stroke', { exact: true }).check();
+	const width = stroke.getByRole('spinbutton', { name: 'Stroke width', exact: true });
+	await width.fill('9');
+	const fill = root.getByRole('group', { name: 'Fill type', exact: true });
+	const opacity = fill.getByRole('spinbutton', { name: 'Color opacity', exact: true });
+	await opacity.fill('');
+	await expect(opacity).toHaveValue('');
+	await fill.getByRole('button', { name: 'Apply Fill', exact: true }).click();
+	await expect(root.getByRole('alert')).toContainText('Enter a finite number');
+	await opacity.fill('0.5');
+	await fill.getByRole('button', { name: 'Apply Fill', exact: true }).click();
+	await expect(root.getByRole('alert')).toHaveCount(0);
+	await expect(width).toHaveValue('9');
+	await close(page);
+	expect((await pixels(page))[(30 * 200 + 30) * 4 + 3]).toBe(128);
+});

@@ -5,7 +5,7 @@ import type { MotionAsset } from '../../motion-asset.ts';
 import type { MotionTextDocument, MotionTextRun } from '../../motion-composition.ts';
 import { motionColor, motionScalar } from '../../motion-property.ts';
 import type { MotionscaperAppearanceEdit } from '../../../../motionscaper/editor-appearance-commands.ts';
-import { MotionAppearanceColor, MotionAppearanceNumber, type MotionAppearanceCopy } from './MotionAppearanceFields.tsx';
+import { MotionAppearanceColor, MotionAppearanceNumber, motionAppearanceColorDraft, parseMotionAppearanceColor, type MotionAppearanceCopy } from './MotionAppearanceFields.tsx';
 import { parseMotionNumberInput } from './motion-exact-input.ts';
 type Props = Readonly<{ copy: MotionAppearanceCopy; document: MotionTextDocument; fonts: readonly MotionAsset[]; revision: number; disabled: boolean;
 	onEdit: (edit: MotionscaperAppearanceEdit) => void; onError: (error: unknown) => void; onImportFont: (file: File, style: string, edit: Extract<MotionscaperAppearanceEdit, { type: 'text-run' }>) => void }>;
@@ -25,8 +25,8 @@ export default function MotionTextAppearance(props: Props) {
 }
 function TextRunForm({ copy, run, index, fonts, disabled, onEdit, onError, onImportFont }: Props & Readonly<{ run: MotionTextRun; index: number }>) {
 	const [text, setText] = useState(run.text); const [font, setFont] = useState(run.fontAssetId); const [size, setSize] = useState(String(run.fontSize.value));
-	const [tracking, setTracking] = useState(String(run.tracking.value)); const [color, setColor] = useState(run.color.value); const [style, setStyle] = useState('Regular');
-	const draft = (): Extract<MotionscaperAppearanceEdit, { type: 'text-run' }> => ({ type: 'text-run', index, text, fontAssetId: font, fontSize: parseMotionNumberInput(size), tracking: parseMotionNumberInput(tracking), color });
+	const [tracking, setTracking] = useState(String(run.tracking.value)); const [color, setColor] = useState(() => motionAppearanceColorDraft(run.color.value)); const [style, setStyle] = useState('Regular');
+	const draft = (): Extract<MotionscaperAppearanceEdit, { type: 'text-run' }> => ({ type: 'text-run', index, text, fontAssetId: font, fontSize: parseMotionNumberInput(size), tracking: parseMotionNumberInput(tracking), color: parseMotionAppearanceColor(color) });
 	const submit = () => { try { onEdit(draft()); } catch (error) { onError(error); } };
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperTextRun} {index + 1}</legend>
 		<label>{copy.motionscaperTextContent}<textarea value={text} maxLength={65536} onChange={event => setText(event.currentTarget.value)} /></label>

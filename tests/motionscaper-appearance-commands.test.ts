@@ -37,6 +37,8 @@ test('M06 fill and stroke authoring validates gradient geometry and stroke width
 	const layer = gradient.compositions[0]!.layers[0]!; if (layer.kind !== 'shapes') throw new Error('shape'); assert.equal(layer.shapes[0]!.fill!.kind, 'linear-gradient');
 	edit({ type: 'stroke', shapeId: 'box', stroke: { color: [0, 1, 0, 1], width: 3, lineCap: 'round', lineJoin: 'bevel' } });
 	assert.throws(() => edit({ type: 'fill', shapeId: 'box', kind: 'radial-gradient', radius: -1 }), /radius/iu);
+	assert.throws(() => edit({ type: 'fill', shapeId: 'box', kind: 'linear-gradient', start: [8, 8], end: [8, 8] }), /endpoints/iu);
+	assert.throws(() => edit({ type: 'fill', shapeId: 'box', kind: 'radial-gradient', radius: 40000 }), /radius/iu);
 	assert.throws(() => edit({ type: 'stroke', shapeId: 'box', stroke: { color: [0, 1, 0, 1], width: -1, lineCap: 'round', lineJoin: 'bevel' } }), /width/iu);
 });
 
@@ -49,4 +51,18 @@ test('M06 appearance changes retain animated color channels and refuse destructi
 	const next = changed.compositions[0]!.layers[0]!; if (next.kind !== 'shapes' || next.shapes[0]!.fill?.kind !== 'color') throw new Error('Expected color');
 	assert.deepEqual(next.shapes[0]!.fill.expression, color.expression);
 	assert.throws(() => createMotionscaperAppearanceCommands({ ...options, edit: { type: 'fill', shapeId: 'box', kind: 'linear-gradient' } }), /animation/iu);
+});
+
+test('removing a retained animated gradient stop requires clearing its animation explicitly', () => {
+	const stops = [{ id: 'first', offset: motionScalar(0), color: motionColor([1, 0, 0, 1]) },
+		{ id: 'animated', offset: { ...motionScalar(0.5), curve: { anchors: [{ position: r(0), value: 0.5 }, { position: r(10), value: 0.75 }], segments: [{ kind: 'linear' as const }] } }, color: motionColor([1, 1, 0, 1]) },
+		{ id: 'last', offset: motionScalar(1), color: motionColor([0, 1, 0, 1]) }];
+	const shape = createMotionLayer({ id: 'shape', name: 'Shape', durationFrames: 300, content: { kind: 'shapes', shapes: [{ id: 'box',
+		path: motionRectanglePath({ x: 0, y: 0, width: 20, height: 20 }), stroke: null,
+		fill: { kind: 'linear-gradient', start: motionVector([0, 0]), end: motionVector([20, 0]), stops } }] } });
+	const project = { ...base, compositions: [{ ...base.compositions[0]!, layers: [shape] }] };
+	const edit = (values: typeof stops) => createMotionscaperAppearanceCommands({ project, compositionId: 'main', layerId: 'shape',
+		edit: { type: 'fill', shapeId: 'box', kind: 'linear-gradient', stops: values.map(({ id, offset, color }) => ({ id, offset: offset.value, color: color.value })) } });
+	assert.doesNotThrow(() => edit(stops));
+	assert.throws(() => edit([stops[0]!, stops[2]!]), /gradient stop.*animation/iu);
 });

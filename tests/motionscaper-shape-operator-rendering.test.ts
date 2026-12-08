@@ -110,3 +110,52 @@ test('native operator paths are released after successful rendering and a failed
 		assert.ok(paths.size >= 10); assert.ok([...paths].every((path) => path.isDeleted()));
 	}
 });
+
+test('subtractive bounds exclude disjoint operands while transparent repeater copies retain later operator geometry', async () => {
+	const subtract = { ...createMotionShapeOperator({ id: 'cut', kind: 'boolean' }), mode: 'subtract' as const };
+	const distant = { ...rect('distant'), path: motionRectanglePath({ x: 10000, y: 10000, width: 8, height: 8 }) };
+	const original = await renderMotionCompositionFrame(frame([]), { rasterizer: raster });
+	const difference = await renderMotionCompositionFrame(frame([subtract], [rect('one'), distant]), { rasterizer: raster });
+	assert.deepEqual(difference.pixels, original.pixels);
+
+	const copies = { ...repeat, copies: motionScalar(2), endOpacity: motionScalar(0), transform: { ...repeat.transform, position: motionVector([10000, 10000]) } };
+	const visible = await renderMotionCompositionFrame(frame([copies]), { rasterizer: raster });
+	assert.deepEqual(visible.pixels, original.pixels);
+	const overlapping = { ...copies, transform: { ...copies.transform, position: motionVector([4, 0]) } };
+	const cut = await renderMotionCompositionFrame(frame([overlapping, subtract]), { rasterizer: raster });
+	assert.equal(alpha(cut, 2), 1); assert.equal(alpha(cut, 6), 0);
+});
+
+test('zero trim clears generated bounds and wrapped closed trim preserves a stroked join', async () => {
+	const copies = { ...repeat, copies: motionScalar(2), transform: { ...repeat.transform, position: motionVector([10000, 10000]) } };
+	const trim = { ...createMotionShapeOperator({ id: 'trim', kind: 'trim-paths' }), start: motionScalar(0.25), end: motionScalar(0.25) };
+	const emptyFrame = frame([copies, trim]);
+	const empty = await renderMotionCompositionFrame(emptyFrame, { rasterizer: raster });
+	assert.ok(empty.pixels.every((value) => value === 0));
+	assert.deepEqual(new Set(empty.consumedOperationIds), new Set(emptyFrame.requiredOperationIds));
+
+	const rectangle = rect('stroke', 6);
+	const path = rectangle.path;
+	const stroke = { ...rectangle, fill: null, stroke: { width: motionScalar(4), color: motionColor([1, 1, 1, 1]), lineCap: 'butt' as const, lineJoin: 'miter' as const } };
+	const shifted = { ...stroke, path: { ...path, value: { ...path.value, vertices: [path.value.vertices.at(-1)!, ...path.value.vertices.slice(0, -1)] } } };
+	const half = { ...trim, start: motionScalar(0), end: motionScalar(0.5) };
+	const wrapped = await renderMotionCompositionFrame(frame([{ ...half, offset: motionScalar(0.75) }], [stroke]), { rasterizer: raster });
+	const reference = await renderMotionCompositionFrame(frame([half], [shifted]), { rasterizer: raster });
+	assert.deepEqual(wrapped.pixels, reference.pixels);
+});
+
+test('open Boolean admission uses emitted native point counts', async () => {
+	const shapes = Array.from({ length: 55 }, (_, index): MotionShape => {
+		const x = index % 8 * 8, y = Math.floor(index / 8) * 4;
+		const shape = rect(`open-${index}`);
+		const vertices = ([[x, y], [x + 5, y], [x + 2, y + 4]] as const).map(point => ({ point, inTangent: [0, 0] as const, outTangent: [0, 0] as const }));
+		return { ...shape, path: { ...shape.path, value: { closed: false, vertices } } };
+	});
+	const plain = await renderMotionCompositionFrame(frame([], shapes), { rasterizer: raster });
+	const union = await renderMotionCompositionFrame(frame([createMotionShapeOperator({ id: 'union', kind: 'boolean' })], shapes), { rasterizer: raster });
+	for (let index = 0; index < 55; index++) {
+		const x = index % 8 * 8 + 2, y = Math.floor(index / 8) * 4 + 1;
+		assert.equal(alpha(union, x, y), 1);
+		assert.equal(alpha(union, x, y), alpha(plain, x, y));
+	}
+});

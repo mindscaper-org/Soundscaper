@@ -2,7 +2,6 @@
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionLayer } from '../../motion-composition.ts';
-import { motionColor } from '../../motion-property.ts';
 import { motionEllipsePath, motionPolygonPath, motionRectanglePath } from '../../motion-shape-primitives.ts';
 import type { MotionscaperShapeEdit } from '../../../../motionscaper/editor-shape-commands.ts';
 import { parseMotionNumberInput } from './motion-exact-input.ts';
@@ -18,7 +17,7 @@ export default function MotionShapeCollection({ copy, layer, disabled, onEdit, o
 		if (width <= 0 || height <= 0 || width > 32768 || height > 32768) throw new RangeError(copy.motionscaperLayerInvalid);
 		const path = kind === 'rectangle' ? motionRectanglePath({ x, y, width, height }) : kind === 'ellipse' ? motionEllipsePath({ center: [x + width / 2, y + height / 2], radius: [width / 2, height / 2] })
 			: motionPolygonPath({ center: [x + width / 2, y + height / 2], radius: Math.min(width, height) / 2, innerRadius: Math.min(width, height) / 5, points: 5 });
-		const id = crypto.randomUUID(); onEdit({ type: 'add', index: layer.shapes.length, value: { id, path, fill: current.fill ?? motionColor([1, 1, 1, 1]), stroke: current.stroke } }); setSelected(id);
+		const id = crypto.randomUUID(); onEdit({ type: 'add', index: layer.shapes.length, value: { id, path, fill: current.fill, stroke: current.stroke } }); setSelected(id);
 	} catch (error) { onError(error); } };
 	const reorder = (delta: number) => { const ids = layer.shapes.map(({ id }) => id); [ids[index], ids[index + delta]] = [ids[index + delta]!, ids[index]!]; onEdit({ type: 'reorder', ids }); };
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperShapesCollection}</legend>

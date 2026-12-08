@@ -41,6 +41,16 @@ export function setMotionPathKey(property: MotionPathProperty, key: Readonly<{ p
 		segments: [...property.segments.slice(0, after - 1), normalize(split.segments[0]!, 0, amount), normalize(split.segments[1]!, amount, 1), ...property.segments.slice(after)] };
 }
 export function mergeMotionPathKeys(target: MotionPathProperty, source: MotionPathProperty): MotionPathProperty {
+	const sourceFirst = source.keyframes[0], sourceLast = source.keyframes.at(-1);
+	const targetFirst = target.keyframes[0], targetLast = target.keyframes.at(-1);
+	if (!sourceFirst || !sourceLast) return target;
+	if (!targetFirst || !targetLast) return { ...target, keyframes: source.keyframes, segments: source.segments };
+	if (compareRationals(sourceLast.position, targetFirst.position) < 0) {
+		return { ...target, keyframes: [...source.keyframes, ...target.keyframes], segments: [...source.segments, 'linear', ...target.segments] };
+	}
+	if (compareRationals(targetLast.position, sourceFirst.position) < 0) {
+		return { ...target, keyframes: [...target.keyframes, ...source.keyframes], segments: [...target.segments, 'linear', ...source.segments] };
+	}
 	let merged = target; for (const key of source.keyframes) merged = setMotionPathKey(merged, key);
 	const sourceIndexes = new Map(source.keyframes.map((key, index) => [motionKeyPositionId(key.position), index]));
 	return { ...merged, segments: merged.segments.map((shape, index) => {

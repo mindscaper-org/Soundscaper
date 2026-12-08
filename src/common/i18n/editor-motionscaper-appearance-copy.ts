@@ -40,6 +40,7 @@ const ENTRIES = [
 	['motionscaperGradientOffset', 'Stop position', 'Position des Stopps'],
 	['motionscaperGradientAdd', 'Add Gradient Stop', 'Verlaufsstopp hinzufügen'],
 	['motionscaperGradientRemove', 'Remove Stop', 'Stopp entfernen'],
+	['motionscaperGradientStopAnimated', 'Remove this stop’s keyframes or expression before deleting it.', 'Entferne vor dem Löschen des Verlaufsstopps seine Schlüsselbilder oder seinen Ausdruck.'],
 	['motionscaperColorAlpha', 'Color opacity', 'Farbdeckkraft'],
 	['motionscaperStroke', 'Stroke', 'Kontur'],
 	['motionscaperStrokeEnabled', 'Draw stroke', 'Kontur zeichnen'],

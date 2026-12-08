@@ -4,7 +4,7 @@ import type { MotionLayer, MotionShape } from './motion-composition.ts';
 import type { EvaluatedMotionState } from './motion-property-evaluation.ts';
 import { motionCanvasKitPath } from './motion-canvaskit-path.ts';
 import { withMotionCanvasKitPaint } from './motion-canvaskit-paint.ts';
-import { MOTION_SHAPE_IDENTITY, inverseMotionShapeMatrix, motionRepeaterMatrix, multiplyMotionShapeMatrices, planMotionShapeOperators, type MotionShapeMatrix, type MotionEvaluatedShapeOperator } from './motion-shape-operator-plan.ts';
+import { MOTION_SHAPE_IDENTITY, inverseMotionShapeMatrix, motionRepeaterMatrix, motionRepeaterOpacity, multiplyMotionShapeMatrices, planMotionShapeOperators, type MotionShapeMatrix, type MotionEvaluatedShapeOperator } from './motion-shape-operator-plan.ts';
 
 interface Record { readonly path: Path; readonly style: EvaluatedMotionState<MotionShape>; readonly matrix: MotionShapeMatrix; readonly opacity: number }
 
@@ -21,17 +21,24 @@ export function drawMotionCanvasKitShapes(kit: CanvasKit, canvas: Canvas, state:
 			if (operator.kind === 'repeater') {
 				const next: Record[] = [];
 				for (let index = 0; index < Math.ceil(operator.copies); index++) {
-					const matrix = motionRepeaterMatrix(operator, index); const progress = operator.copies <= 1 ? 0 : Math.min(1, index / (operator.copies - 1));
-					const opacity = (operator.startOpacity + (operator.endOpacity - operator.startOpacity) * progress) * Math.min(1, operator.copies - index);
+					const matrix = motionRepeaterMatrix(operator, index), opacity = motionRepeaterOpacity(operator, index);
 					for (const record of records) next.push({ ...record, path: own(record.path.copy()), matrix: multiplyMotionShapeMatrices(matrix, record.matrix), opacity: record.opacity * opacity });
 				}
 				for (const record of records) drop(record.path); records = next;
 			} else if (operator.kind === 'trim-paths') {
+				const extent = Math.abs(operator.end - operator.start);
+				if (extent === 0) {
+					for (const record of records) drop(record.path);
+					records = [];
+					continue;
+				}
 				const paths = records.map((record) => own(transformed(kit, record.path, record.matrix)));
-				const lengths = paths.map((path) => length(kit, path)); const total = lengths.reduce((sum, v) => sum + v, 0); let start = 0;
+				const lengths = operator.mode === 'simultaneous' ? paths.map(path => length(kit, path)) : null;
+				const total = lengths?.reduce((sum, value) => sum + value, 0) ?? 0; let start = 0;
 				records = records.map((record, index) => {
-					const result = own(trim(kit, paths[index]!, operator, operator.mode === 'simultaneous' ? start / total : 0, operator.mode === 'simultaneous' ? lengths[index]! / total : 1));
-					start += lengths[index]!; const path = own(transformed(kit, result, inverseMotionShapeMatrix(record.matrix))); drop(result); drop(record.path); drop(paths[index]!); return { ...record, path };
+					const pathLength = lengths?.[index] ?? 0;
+					const result = own(trim(kit, paths[index]!, operator, lengths ? start / total : 0, lengths ? pathLength / total : 1));
+					start += pathLength; const path = own(transformed(kit, result, inverseMotionShapeMatrix(record.matrix))); drop(result); drop(record.path); drop(paths[index]!); return { ...record, path };
 				});
 			} else if (records.length > 1) {
 				if (records.reduce((sum, record) => sum + record.path.countPoints(), 0) > 512) throw new RangeError('Motion boolean input exceeds its 512-point intersection budget; simplify the shapes.');
@@ -64,7 +71,13 @@ export function drawMotionCanvasKitShapes(kit: CanvasKit, canvas: Canvas, state:
 	} finally { for (const path of owned) path.delete(); }
 }
 function transformed(kit: CanvasKit, path: Path, m: MotionShapeMatrix): Path {
-	const builder = new kit.PathBuilder(); const [a, b, c, d, x, y] = m;
+	const [a, b, c, d, x, y] = m;
+	if (a === 1 && b === 0 && c === 0 && d === 1 && x === 0 && y === 0) {
+		const copy = path.copy();
+		copy.setFillType(kit.FillType.Winding);
+		return copy;
+	}
+	const builder = new kit.PathBuilder();
 	try { if (!builder.addPath(path, [a, c, x, b, d, y, 0, 0, 1])) throw new Error('Motion shape transform failed.'); return builder.detach(); } finally { builder.delete(); }
 }
 function length(kit: CanvasKit, path: Path): number {
@@ -73,16 +86,36 @@ function length(kit: CanvasKit, path: Path): number {
 }
 function trim(kit: CanvasKit, path: Path, operator: Extract<MotionEvaluatedShapeOperator, { kind: 'trim-paths' }>, start: number, span: number): Path {
 	const lo = Math.min(operator.start, operator.end); const extent = Math.abs(operator.end - operator.start);
-	if (extent === 1) return path.copy(); const beginning = ((lo + operator.offset) % 1 + 1) % 1;
+	if (extent === 1) return path.copy();
+	const beginning = ((lo + operator.offset) % 1 + 1) % 1;
 	const windows = beginning + extent <= 1 ? [[beginning, beginning + extent]] : [[beginning, 1], [0, beginning + extent - 1]];
 	const builder = new kit.PathBuilder();
+	let lastEnd = -1;
 	try {
 		for (const [from, to] of windows) {
 			const first = Math.max(0, (from! - start) / span); const last = Math.min(1, (to! - start) / span);
 			if (!Number.isFinite(first) || !Number.isFinite(last) || first >= last) continue;
 			const segment = first === 0 && last === 1 ? path.copy() : path.makeTrimmed(first, last, false); if (!segment) throw new Error(`Motion cubic path trimming failed (${first}, ${last}).`);
-			try { builder.addPath(segment); } finally { segment.delete(); }
+			try {
+				const extend = lastEnd === 1 && first === 0 && isSingleClosedContour(kit, path);
+				builder.addPath(segment, extend);
+				lastEnd = last;
+			} finally { segment.delete(); }
 		}
 		return builder.detach();
 	} finally { builder.delete(); }
+}
+
+function isSingleClosedContour(kit: CanvasKit, path: Path): boolean {
+	const iterator = new kit.ContourMeasureIter(path, false, 1);
+	try {
+		const first = iterator.next();
+		if (!first) return false;
+		try {
+			if (!first.isClosed()) return false;
+			const second = iterator.next();
+			second?.delete();
+			return second === null;
+		} finally { first.delete(); }
+	} finally { iterator.delete(); }
 }

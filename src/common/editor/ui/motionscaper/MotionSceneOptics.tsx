@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
-import { MotionAppearanceColor, MotionAppearanceNumber, type MotionAppearanceCopy } from './MotionAppearanceFields.tsx';
+import { MotionAppearanceColor, MotionAppearanceNumber, motionAppearanceColorDraft, parseMotionAppearanceColor, type MotionAppearanceCopy } from './MotionAppearanceFields.tsx';
 import { MotionSceneCheckbox, type MotionSceneFormProps } from './MotionSceneFields.tsx';
 import { parseMotionNumberInput } from './motion-exact-input.ts';
 export function MotionSceneCamera({ copy, layer, disabled, onEdit, onError }: MotionSceneFormProps) {
@@ -23,10 +23,10 @@ export function MotionSceneLightType({ copy, value, onChange }: Readonly<{ copy:
 }
 export function MotionSceneLight({ copy, layer, disabled, onEdit, onError }: MotionSceneFormProps) {
 	if (layer.kind !== 'light') throw new TypeError('Light form requires a light.');
-	const [lightType, setType] = useState(layer.lightType), [color, setColor] = useState(layer.color.value), [castsShadows, setShadows] = useState(layer.castsShadows);
+	const [lightType, setType] = useState(layer.lightType), [color, setColor] = useState(() => motionAppearanceColorDraft(layer.color.value)), [castsShadows, setShadows] = useState(layer.castsShadows);
 	const [fields, setFields] = useState<Readonly<Record<string, string>>>({}); const kinds = ['intensity', 'coneAngle', 'coneFeather'] as const;
 	const value = (key: typeof kinds[number]) => fields[key] ?? String(layer[key].value); const number = (key: typeof kinds[number]) => parseMotionNumberInput(value(key));
-	const submit = () => { try { onEdit({ type: 'light', lightType, color, castsShadows, intensity: number('intensity'), coneAngle: number('coneAngle'), coneFeather: number('coneFeather') }); } catch (error) { onError(error); } };
+	const submit = () => { try { onEdit({ type: 'light', lightType, color: parseMotionAppearanceColor(color), castsShadows, intensity: number('intensity'), coneAngle: number('coneAngle'), coneFeather: number('coneFeather') }); } catch (error) { onError(error); } };
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperSceneLight}</legend>
 		<MotionSceneLightType copy={copy} value={lightType} onChange={setType} /><MotionAppearanceColor copy={copy} value={color} onChange={setColor} /><MotionSceneCheckbox label={copy.motionscaperSceneCastsShadows} value={castsShadows} onChange={setShadows} />
 		{kinds.map(key => <MotionAppearanceNumber key={key} label={copy[`motionscaperScene${key[0].toUpperCase()}${key.slice(1)}`]} value={value(key)} min={0} max={key === 'intensity' ? 64 : key === 'coneAngle' ? 180 : 1} onChange={value => setFields({ ...fields, [key]: value })} />)}

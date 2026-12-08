@@ -19,7 +19,9 @@ export default function MotionPlaneEditor({ copy, geometry, bounds, selected, di
 	const move = (event: PointerEvent<SVGSVGElement>) => {
 		const active = drag.current, box = svg.current?.getBoundingClientRect(); if (!active || active.pointerId !== event.pointerId || !box) return;
 		const precision = event.altKey ? 1000 : 1;
-		active.value = [Math.round((active.point.point[0] + (event.clientX - active.x) / box.width * WIDTH / xScale) * precision) / precision, Math.round((active.point.point[1] + (event.clientY - active.y) / box.height * HEIGHT / yScale) * precision) / precision];
+		const dx = event.clientX - active.x, dy = event.clientY - active.y;
+		const moved = (coordinate: number, clientDelta: number, scale: number) => clientDelta === 0 ? coordinate : Math.round((coordinate + clientDelta * scale) * precision) / precision;
+		active.value = [moved(active.point.point[0], dx, WIDTH / box.width / xScale), moved(active.point.point[1], dy, HEIGHT / box.height / yScale)];
 		active.changed = active.changed || Math.abs(event.clientX - active.x) + Math.abs(event.clientY - active.y) > 2;
 		onPreview(active.point.id, active.value);
 	};
@@ -41,11 +43,16 @@ export default function MotionPlaneEditor({ copy, geometry, bounds, selected, di
 			<text x={x(a)} y={HEIGHT - 8} textAnchor="middle">{Number(a.toPrecision(4))}</text><text x={PAD - 5} y={y(b)} textAnchor="end">{Number(b.toPrecision(4))}</text>
 		</g>; })}
 		<path d={geometry.path} transform={`translate(${PAD - minimumX * xScale},${PAD - minimumY * yScale}) scale(${xScale},${yScale})`} className="motionscaper-graph-curve" vectorEffect="non-scaling-stroke" />
-		{geometry.points.map((point) => <g key={point.id}>
-			{point.connector && <line x1={x(point.connector[0])} y1={y(point.connector[1])} x2={x(point.point[0])} y2={y(point.point[1])} className="motionscaper-graph-tangent" />}
-			<circle cx={x(point.point[0])} cy={y(point.point[1])} r={point.kind === 'anchor' ? 6 : 5} role="button" aria-label={point.label} aria-pressed={point.id === selected} aria-disabled={disabled} tabIndex={disabled ? -1 : 0}
-				className={point.kind === 'anchor' ? 'motionscaper-graph-key' : 'motionscaper-graph-handle'} data-motion-plane-point={point.id} data-motion-plane-kind={point.kind} data-motion-point-x={point.point[0]} data-motion-point-y={point.point[1]}
-				onPointerDown={(event) => begin(event, point)} onKeyDown={(event) => keyboard(event, point)} />
-		</g>)}
+		{geometry.points.map((point) => {
+			const tangent = point.action.type === 'vertex' ? point.action.part : 'point';
+			const collapsed = point.connector && tangent !== 'point' && point.point[0] === point.connector[0] && point.point[1] === point.connector[1];
+			const centerX = x(point.point[0]) + (collapsed ? (tangent === 'inTangent' ? -14 : 14) : 0), centerY = y(point.point[1]);
+			return <g key={point.id}>
+				{point.connector && <line x1={x(point.connector[0])} y1={y(point.connector[1])} x2={centerX} y2={centerY} className="motionscaper-graph-tangent" />}
+				<circle cx={centerX} cy={centerY} r={point.kind === 'anchor' ? 6 : 5} role="button" aria-label={point.label} aria-pressed={point.id === selected} aria-disabled={disabled} tabIndex={disabled ? -1 : 0}
+					className={point.kind === 'anchor' ? 'motionscaper-graph-key' : 'motionscaper-graph-handle'} data-motion-plane-point={point.id} data-motion-plane-kind={point.kind} data-motion-point-x={point.point[0]} data-motion-point-y={point.point[1]}
+					onPointerDown={(event) => begin(event, point)} onKeyDown={(event) => keyboard(event, point)} />
+			</g>;
+		})}
 	</svg>;
 }

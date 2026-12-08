@@ -105,3 +105,26 @@ test('incompatible morph paste preserves the path and leaves the preceding topol
 	await expect(dialog.getByRole('checkbox', { name: 'Keyframe 30', exact: true })).toHaveCount(1);
 	await expect(dialog.locator('[data-motion-plane-point="vertex:2"]')).toHaveAttribute('data-motion-point-x', '90');
 });
+
+test('collapsed tangents can be selected independently and a vertical drag preserves fractional X', async ({ page }) => {
+	await create(page);
+	const root = page.getByRole('dialog', { name: 'Paths and Motion', exact: true });
+	await root.getByRole('combobox', { name: 'Property', exact: true }).selectOption({ label: 'Shape 1: Path' });
+	const anchor = root.locator('[data-motion-plane-point="vertex:0"]');
+	await anchor.click();
+	for (const name of ['Incoming handle 1', 'Outgoing handle 1']) {
+		const handle = root.getByRole('button', { name, exact: true });
+		await handle.click();
+		await expect(handle).toHaveAttribute('aria-pressed', 'true');
+	}
+	await anchor.click();
+	await root.getByLabel('Point X', { exact: true }).fill('10.25');
+	await root.getByRole('button', { name: 'Apply Point', exact: true }).click();
+	await expect(anchor).toHaveAttribute('data-motion-point-x', '10.25');
+	await anchor.scrollIntoViewIfNeeded();
+	const bounds = (await anchor.boundingBox())!;
+	const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+	await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 23, { steps: 4 }); await page.mouse.up();
+	await expect(anchor).not.toHaveAttribute('data-motion-point-y', '0');
+	await expect(anchor).toHaveAttribute('data-motion-point-x', '10.25');
+});

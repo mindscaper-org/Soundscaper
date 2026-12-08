@@ -3,7 +3,7 @@ import type { MotionComposition, MotionLayer, MotionShape, MotionTextRun, Motion
 import type { MotionAsset } from '../common/editor/motion-asset.ts';
 import { normalizeMotionAsset } from '../common/editor/motion-asset.ts';
 import type { MotionFill, MotionGradientStop } from '../common/editor/motion-fill.ts';
-import { normalizeMotionFill } from '../common/editor/motion-fill.ts';
+import { assertMotionGradientGeometry, motionGradientStopHasAnimation, normalizeMotionFill } from '../common/editor/motion-fill.ts';
 import { motionLayerProperties } from '../common/editor/motion-project-graph.ts';
 import { remapMotionTextRunLinks } from '../common/editor/motion-text-run-links.ts';
 import { motionColor, motionScalar, motionVector, type MotionColor, type MotionVector2, type MotionProperty, type MotionScalarProperty, type MotionColorProperty, type MotionVector2Property } from '../common/editor/motion-property.ts';
@@ -86,6 +86,15 @@ function fill(previous: MotionFill | null, edit: MotionAppearanceFillEdit): Moti
 	const stops: readonly MotionGradientStop[] = edit.stops === undefined ? (oldStops.length ? oldStops : [{ id: 'start', offset: motionScalar(0), color: previous?.kind === 'color' ? previous : motionColor([1, 1, 1, 1]) }, { id: 'end', offset: motionScalar(1), color: motionColor([0, 0, 0, 1]) }])
 		: motionArray(edit.stops, 64, 'gradient stops', 2).map(value => { const stop = motionRecord(value, ['id', 'offset', 'color'], 'gradient stop'); const prior = oldStops.find(value => value.id === stop.id); return { id: motionId(stop.id), offset: scalar(prior?.offset ?? motionScalar(0), motionNumber(stop.offset, 'gradient offset', 0, 1), 'gradient offset', 0, 1), color: color(prior?.color ?? motionColor([1, 1, 1, 1]), stop.color as MotionColor) }; });
 	if (stops.some((stop, index) => index > 0 && stop.offset.value < stops[index - 1]!.offset.value)) throw new RangeError('Gradient stop offsets must be ordered.');
-	return normalizeMotionFill(edit.kind === 'linear-gradient' ? { kind: edit.kind, start: vector(previous?.kind === edit.kind ? previous.start : motionVector([0, 0]), edit.start), end: vector(previous?.kind === edit.kind ? previous.end : motionVector([100, 0]), edit.end), stops }
-		: { kind: edit.kind, center: vector(previous?.kind === edit.kind ? previous.center : motionVector([0, 0]), edit.center), radius: scalar(previous?.kind === edit.kind ? previous.radius : motionScalar(100), edit.radius, 'gradient radius', 0.001, 65536), stops });
+	const retained = new Set(stops.map(stop => stop.id));
+	if (oldStops.some(stop => !retained.has(stop.id) && motionGradientStopHasAnimation(stop))) throw new Error('Removing this gradient stop would remove animation. Delete its keyframes or expression first.');
+	if (edit.kind === 'linear-gradient') {
+		const start = vector(previous?.kind === edit.kind ? previous.start : motionVector([0, 0]), edit.start);
+		const end = vector(previous?.kind === edit.kind ? previous.end : motionVector([100, 0]), edit.end);
+		assertMotionGradientGeometry({ kind: edit.kind, start: start.value, end: end.value });
+		return normalizeMotionFill({ kind: edit.kind, start, end, stops });
+	}
+	const radius = scalar(previous?.kind === edit.kind ? previous.radius : motionScalar(100), edit.radius, 'gradient radius', 0, 32768);
+	assertMotionGradientGeometry({ kind: edit.kind, radius: radius.value });
+	return normalizeMotionFill({ kind: edit.kind, center: vector(previous?.kind === edit.kind ? previous.center : motionVector([0, 0]), edit.center), radius, stops });
 }

@@ -51,3 +51,15 @@ test('M06 shape operator authoring is one undoable edit and rejects wrong-kind d
 	assert.equal(layer.kind === 'shapes' && layer.operators?.[0]?.kind, 'repeater'); assert.equal(changed.revision, 1); assert.equal(history.undo(), true); assert.deepEqual(history.snapshot().project.compositions, project.compositions);
 	assert.throws(() => createMotionscaperOperatorCommands({ project, compositionId: 'main', layerId: 'shape', target: 'text', edit: { type: 'add', value: createMotionTextAnimator('animation'), index: 0 } }), /text/iu);
 });
+
+test('repeater authoring refuses unreachable scale powers and permits valid mirrored copies', () => {
+	const project = shapes();
+	const repeat = createMotionShapeOperator({ id: 'repeat', kind: 'repeater' });
+	const authored = { ...repeat, copies: motionScalar(2), transform: { ...repeat.transform, scale: motionVector([-1, 1]) } };
+	const add = (value: typeof repeat) => createMotionscaperOperatorCommands({ project, compositionId: 'main', layerId: 'shape',
+		target: 'shape', edit: { type: 'add', value, index: 0 } });
+	assert.doesNotThrow(() => add(authored));
+	assert.throws(() => add({ ...authored, offset: motionScalar(0.5) }), /scale.*offset/iu);
+	assert.doesNotThrow(() => add({ ...authored, enabled: false, offset: motionScalar(0.5) }));
+	assert.doesNotThrow(() => add({ ...authored, copies: motionScalar(0), offset: motionScalar(0.5) }));
+});

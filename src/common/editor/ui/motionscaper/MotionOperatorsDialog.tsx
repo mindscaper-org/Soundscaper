@@ -20,6 +20,8 @@ export default function MotionOperatorsDialog({ copy, project, busy, canUndo, ca
 	const composition = project.compositions.find(({ id }) => id === compositionId) ?? project.compositions[0]!;
 	const layers = composition.layers.filter((entry) => entry.kind === 'shapes' || entry.kind === 'text'); const layer = layers.find(({ id }) => id === layerId) ?? layers[0];
 	const values: readonly (MotionShapeOperator | MotionTextAnimator)[] = layer?.kind === 'shapes' ? layer.operators ?? [] : layer?.document.animators ?? [];
+	const closesOpenPaths = layer?.kind === 'shapes' && kind === 'boolean' && (layer.shapes.some(shape => !shape.path.value.closed)
+		|| layer.operators?.some(operator => operator.enabled && operator.kind === 'trim-paths'));
 	const value = values.find(({ id }) => id === selected) ?? values[0]; const index = value ? values.indexOf(value) : -1; const disabled = busy || working;
 	const failed = (failure: unknown) => setError(failure instanceof Error ? failure.message : copy.motionscaperFailed!);
 	const run = async (operation: () => Promise<void>) => { setError(null); setWorking(true); try { await operation(); } catch (failure) { failed(failure); } finally { setWorking(false); } };
@@ -46,14 +48,15 @@ export default function MotionOperatorsDialog({ copy, project, busy, canUndo, ca
 		{layer && <>
 			<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{layer.kind === 'shapes' ? copy.motionscaperShapeOperators : copy.motionscaperTextAnimators}</legend>
 				{layer.kind === 'shapes' && <label>{copy.motionscaperOperatorType}<select value={kind} onChange={(event) => setKind(event.currentTarget.value as MotionShapeOperator['kind'])}>{(['trim-paths', 'repeater', 'boolean'] as const).map((entry) => <option key={entry} value={entry}>{copy[`motionscaperOperatorKind_${entry}`]}</option>)}</select></label>}
-				<Button variant="secondary" onClick={add}>{layer.kind === 'shapes' ? copy.motionscaperAddOperator : copy.motionscaperAddAnimator}</Button>
+				<Button variant="secondary" onClick={add}>{layer.kind === 'text' ? copy.motionscaperAddAnimator : closesOpenPaths ? copy.motionscaperAddBooleanAreas : copy.motionscaperAddOperator}</Button>
 				<Button variant="secondary" disabled={index <= 0} onClick={() => reorder(-1)}>{copy.motionscaperMoveEarlier}</Button><Button variant="secondary" disabled={index < 0 || index >= values.length - 1} onClick={() => reorder(1)}>{copy.motionscaperMoveLater}</Button>
 				<Button variant="secondary" disabled={!value} onClick={remove}>{layer.kind === 'shapes' ? copy.motionscaperRemoveOperator : copy.motionscaperRemoveAnimator}</Button>
+				{closesOpenPaths && <p>{copy.motionscaperBooleanClosesPaths}</p>}
 			</fieldset>
 			<ul className="motionscaper-keyframe-list">{values.map((entry, offset) => <li key={entry.id} data-motion-operator>
 				<label><input type="radio" name="motion-operator-selection" checked={value?.id === entry.id} disabled={disabled} onChange={() => setSelected(entry.id)} />{offset + 1}: {'kind' in entry ? copy[`motionscaperOperatorKind_${entry.kind}`] : copy.motionscaperAnimator}</label>
 			</li>)}</ul>
-			{value && <MotionOperatorForm key={`${layer.id}/${value.id}/${project.revision}`} copy={copy} layer={layer} index={index} disabled={disabled} onSubmit={replace} onError={failed} />}
+			{value && <MotionOperatorForm key={`${composition.id}/${layer.id}/${JSON.stringify(value)}`} copy={copy} layer={layer} index={index} disabled={disabled} onSubmit={replace} onError={failed} />}
 		</>}
 		{!layer && <p>{copy.motionscaperOperatorsEmpty}</p>}
 		{error && <p role="alert">{copy.motionscaperEditFailed} {error}</p>}

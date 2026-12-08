@@ -86,10 +86,13 @@ function normalizeCurve(value: unknown): CompiledInterpolationCurve | null {
 	return compileInterpolationCurve(record);
 }
 
+export const motionPathMinimumVertices = (closed: boolean): number => closed ? 3 : 2;
+export const MOTION_PATH_MAXIMUM_VERTICES = 4096;
+
 export function normalizeMotionPath(value: unknown): MotionPath {
 	const record = motionRecord(value, ['closed', 'vertices'], 'motion path');
 	const closed = motionBoolean(record.closed, 'path closed');
-	const vertices = motionArray(record.vertices, 4096, 'path vertices', closed ? 3 : 2).map((item) => {
+	const vertices = motionArray(record.vertices, MOTION_PATH_MAXIMUM_VERTICES, 'path vertices', motionPathMinimumVertices(closed)).map((item) => {
 		const vertex = motionRecord(item, ['point', 'inTangent', 'outTangent'], 'path vertex');
 		return { point: vector2(vertex.point), inTangent: vector2(vertex.inTangent), outTangent: vector2(vertex.outTangent) };
 	});

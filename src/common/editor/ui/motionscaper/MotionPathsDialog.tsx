@@ -11,7 +11,7 @@ import { motionLayerProperties } from '../../motion-project-graph.ts';
 import { editMotionPath } from '../../motion-path-edit.ts';
 import { enableMotionSpatialBezier, setMotionSpatialHandle, setMotionSpatialKey } from '../../motion-spatial-edit.ts';
 import { editMotionKeyframes, type MotionKeyframeClipboard } from '../../motion-keyframe-edit.ts';
-import { motionPropertyOfKind, type MotionVector2 } from '../../motion-property.ts';
+import { MOTION_PATH_MAXIMUM_VERTICES, motionPathMinimumVertices, motionPropertyOfKind, type MotionVector2 } from '../../motion-property.ts';
 import { compileMotionProperty } from '../../motion-property-evaluation.ts';
 import type { Rational } from '../../timeline-time.ts';
 import { motionPlaneGeometry, type MotionPlaneProperty } from './motion-plane-geometry.ts';
@@ -32,7 +32,9 @@ export default function MotionPathsDialog({ copy, project, busy, canUndo, canRed
 	const composition = project.compositions.find((entry) => entry.id === compositionId) ?? project.compositions[0]!;
 	const layer = composition.layers.find((entry) => entry.id === layerId) ?? composition.layers[0];
 	const properties = layer ? motionLayerProperties(layer).filter((entry): entry is typeof entry & { readonly property: MotionPlaneProperty } => entry.property.kind === 'path' || (entry.path === 'transform.position' && (entry.property.kind === 'vector2' || entry.property.kind === 'vector3'))) : [];
-	const current = properties.find((entry) => entry.path === path) ?? properties[0], property = current?.property;
+	const current = properties.find((entry) => entry.path === path) ?? properties[0];
+	const expressionDriven = current?.property.expression?.enabled === true;
+	const property = expressionDriven ? undefined : current?.property;
 	const position = useMemo((): Rational | null => { try { const value = exact(frame); return value.num < 0 ? null : value; } catch { return null; } }, [frame]);
 	const options = useMemo(() => ({ duration: composition.durationFrames, position: target === 'key' ? position ?? { num: 0, den: 1 } : null, selected, copy }), [composition.durationFrames, target, position, selected, copy]);
 	const geometry = useMemo(() => property ? motionPlaneGeometry(property, options) : { path: '', points: [] }, [property, options]);
@@ -49,6 +51,12 @@ export default function MotionPathsDialog({ copy, project, busy, canUndo, canRed
 	const draftKey = `${project.revision}/${composition.id}/${layer?.id}/${current?.path}/${frame}/${target}/${active?.id}`;
 	const coordinates = pointDraft?.key === draftKey ? pointDraft : { x: String(active?.point[0] ?? 0), y: String(active?.point[1] ?? 0) };
 	const disabled = busy || working;
+	const vertex = active?.action.type === 'vertex' ? active.action.vertex : null;
+	const topology = property?.kind === 'path' ? property.value : null;
+	const lastOpenPoint = topology && !topology.closed && vertex === topology.vertices.length - 1;
+	const maximumPoints = topology?.vertices.length === MOTION_PATH_MAXIMUM_VERTICES;
+	const minimumPoints = topology && topology.vertices.length <= motionPathMinimumVertices(topology.closed);
+	const cannotClose = topology && !topology.closed && topology.vertices.length < motionPathMinimumVertices(true);
 	const reset = () => { setSelected(''); setDraft(null); setPointDraft(null); setError(null); };
 	const run = async (operation: () => Promise<void>) => { setWorking(true); setError(null); try { await operation(); } catch (failure) { setError(failure instanceof Error ? failure.message : copy.motionscaperFailed!); } finally { setWorking(false); } };
 	const commit = (create: () => MotionPlaneProperty) => {
@@ -95,13 +103,16 @@ export default function MotionPathsDialog({ copy, project, busy, canUndo, canRed
 				</> : <>
 					<label>{copy.motionscaperPathTarget}<select value={target} onChange={(event) => { setTarget(event.currentTarget.value as 'base' | 'key'); setDraft(null); }}><option value="base">{copy.motionscaperPathBase}</option><option value="key">{copy.motionscaperPathKey}</option></select></label>
 					<Button variant="secondary" disabled={!position} onClick={() => commit(() => motionPropertyOfKind(editMotionKeyframes(property, { type: 'set-key', position: position!, value: compileMotionProperty(property)(position!) }), 'path'))}>{copy.motionscaperSetPathKey}</Button>
-					<Button variant="secondary" disabled={!active || active.action.type !== 'vertex'} onClick={() => commit(() => editMotionPath(property, { type: 'insert', after: active!.action.type === 'vertex' ? active!.action.vertex : 0 }))}>{copy.motionscaperInsertPathPoint}</Button>
-					<Button variant="secondary" disabled={!active || active.action.type !== 'vertex'} onClick={() => commit(() => editMotionPath(property, { type: 'remove', vertex: active!.action.type === 'vertex' ? active!.action.vertex : 0 }))}>{copy.motionscaperRemovePathPoint}</Button>
-					<label><input type="checkbox" checked={property.value.closed} onChange={(event) => { const closed = event.currentTarget.checked; commit(() => editMotionPath(property, { type: 'closed', closed })); }} />{copy.motionscaperClosedPath}</label>
+					<Button variant="secondary" disabled={vertex === null || Boolean(lastOpenPoint) || maximumPoints} onClick={() => commit(() => editMotionPath(property, { type: 'insert', after: vertex! }))}>{copy.motionscaperInsertPathPoint}</Button>
+					<Button variant="secondary" disabled={vertex === null || Boolean(minimumPoints)} onClick={() => commit(() => editMotionPath(property, { type: 'remove', vertex: vertex! }))}>{copy.motionscaperRemovePathPoint}</Button>
+					<label><input type="checkbox" disabled={Boolean(cannotClose)} checked={property.value.closed} onChange={(event) => { const closed = event.currentTarget.checked; commit(() => editMotionPath(property, { type: 'closed', closed })); }} />{copy.motionscaperClosedPath}</label>
+					{minimumPoints && <p>{topology!.closed ? copy.motionscaperClosedPathMinimum : copy.motionscaperOpenPathMinimum}</p>}
+					{lastOpenPoint && <p>{copy.motionscaperInsertPathEarlier}</p>}
+					{maximumPoints && <p>{copy.motionscaperPathMaximum}</p>}
 				</>}
 			</fieldset>
 			{property.kind === 'path' && <MotionPathKeyframes key={`${composition.id}/${layer?.id}/${current?.path}`} copy={copy} property={property} frameRate={composition.frameRate} position={position} disabled={disabled} clipboard={clipboard} onCopy={onCopyKeys} onEdit={commit} onError={(failure) => setError(failure instanceof Error ? failure.message : copy.motionscaperFailed!)} />}
-		</> : <p>{copy.motionscaperNoLayers}</p>}
+		</> : <p>{expressionDriven ? copy.motionscaperExpressionPathReadOnly : copy.motionscaperNoLayers}</p>}
 		{error && <p role="alert">{copy.motionscaperEditFailed} {error}</p>}
 	</AudioEditorDialogShell>;
 }

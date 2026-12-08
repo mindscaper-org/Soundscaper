@@ -62,7 +62,13 @@ function evaluatePath(property: MotionPathProperty, position: Rational, curves: 
 	if (!first || !last) return property.value;
 	if (compareRationals(position, first.position) <= 0) return first.value;
 	if (compareRationals(position, last.position) >= 0) return last.value;
-	const endIndex = property.keyframes.findIndex((key) => compareRationals(key.position, position) > 0);
+	let low = 1, high = property.keyframes.length - 1;
+	while (low < high) {
+		const middle = Math.floor((low + high) / 2);
+		if (compareRationals(property.keyframes[middle]!.position, position) <= 0) low = middle + 1;
+		else high = middle;
+	}
+	const endIndex = low;
 	const start = property.keyframes[endIndex - 1]!;
 	const end = property.keyframes[endIndex]!;
 	const amount = evaluateInterpolationCurveAtExactPosition(curves[endIndex - 1]!, position);

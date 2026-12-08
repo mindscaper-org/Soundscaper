@@ -23,10 +23,10 @@ export function editMotionPath(input: MotionPathProperty, edit: MotionPathEdit):
 			: motionPropertyOfKind(editMotionKeyframes(property, { type: 'set-key', position: edit.position, value }), 'path');
 	}
 	const transform = (path: MotionPath): MotionPath => {
-		if (edit.type === 'closed') return normalizeMotionPath({ ...path, closed: edit.closed });
+		if (edit.type === 'closed') return { ...path, closed: edit.closed };
 		if (edit.type === 'insert') return split(path, motionInteger(edit.after, 'path segment', 0, path.vertices.length - (path.closed ? 1 : 2)));
 		const index = motionInteger(edit.vertex, 'path vertex', 0, path.vertices.length - 1);
-		return normalizeMotionPath({ ...path, vertices: path.vertices.filter((_, offset) => offset !== index) });
+		return { ...path, vertices: path.vertices.filter((_, offset) => offset !== index) };
 	};
 	return motionPropertyOfKind({ ...property, value: transform(property.value), keyframes: property.keyframes.map((key) => ({ ...key, value: transform(key.value) })) }, 'path');
 }
@@ -39,5 +39,5 @@ function split(path: MotionPath, index: number): MotionPath {
 	const left = middle(first, second), right = middle(second, third), point = middle(left, right);
 	const vertices = path.vertices.map((vertex, offset) => offset === index ? { ...vertex, outTangent: difference(first, a.point) } : offset === next ? { ...vertex, inTangent: difference(third, b.point) } : vertex);
 	vertices.splice(index + 1, 0, { point, inTangent: difference(left, point), outTangent: difference(right, point) });
-	return normalizeMotionPath({ ...path, vertices });
+	return { ...path, vertices };
 }

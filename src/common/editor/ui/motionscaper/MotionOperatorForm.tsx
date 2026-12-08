@@ -26,7 +26,7 @@ export default function MotionOperatorForm({ copy, layer, index, disabled, onSub
 		const values = property.kind === 'scalar' ? [property.value] : property.value;
 		const relative = path.slice(prefix.length).replaceAll('.', '_');
 		const label = copy[`motionscaperOperatorField_${relative}`] ?? copy[`motionscaperProperty_${relative}`] ?? relative;
-		return values.map((value, channel) => ({ id: `${path}:${channel}`, label: values.length === 1 ? label : `${label} ${copy[`motionscaperChannel_${property.kind === 'color' ? ['r', 'g', 'b', 'a'][channel] : ['x', 'y', 'z'][channel]}`]}`, value }));
+		return values.map((value, channel) => ({ id: `${path.slice(prefix.length)}:${channel}`, label: values.length === 1 ? label : `${label} ${copy[`motionscaperChannel_${property.kind === 'color' ? ['r', 'g', 'b', 'a'][channel] : ['x', 'y', 'z'][channel]}`]}`, value }));
 	});
 	const submit = () => {
 		try {
@@ -34,7 +34,8 @@ export default function MotionOperatorForm({ copy, layer, index, disabled, onSub
 			for (const { path, property } of properties) {
 				if (property.kind === 'path') continue;
 				const values = property.kind === 'scalar' ? [property.value] : property.value;
-				const changed = values.map((value, channel) => fields[`${path}:${channel}`] === undefined ? value : parseMotionNumberInput(fields[`${path}:${channel}`]!));
+				const relative = path.slice(prefix.length);
+				const changed = values.map((value, channel) => fields[`${relative}:${channel}`] === undefined ? value : parseMotionNumberInput(fields[`${relative}:${channel}`]!));
 				next = replaceMotionLayerProperty(next, path, normalizeMotionProperty({ ...property, value: property.kind === 'scalar' ? changed[0] : changed }));
 			}
 			if (next.kind === 'shapes') {
@@ -58,6 +59,7 @@ export default function MotionOperatorForm({ copy, layer, index, disabled, onSub
 		</>}
 		{rows.map((row) => <label key={row.id}>{row.label}<input value={fields[row.id] ?? String(row.value)} onChange={(event) => setFields({ ...fields, [row.id]: event.currentTarget.value })} /></label>)}
 		<p>{copy.motionscaperOperatorValuesHint}</p>
+		{'kind' in operator && operator.kind === 'boolean' && <p>{copy.motionscaperBooleanClosesPaths}</p>}
 		<Button variant="secondary" onClick={submit}>{layer.kind === 'shapes' ? copy.motionscaperApplyOperator : copy.motionscaperApplyAnimator}</Button>
 	</fieldset>;
 }
