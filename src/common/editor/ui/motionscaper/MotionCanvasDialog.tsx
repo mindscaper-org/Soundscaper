@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type P
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
-import { beginMotionscaperCanvasTransform, motionscaperCanvasScene, hitMotionscaperCanvas, type MotionCanvasMode, type MotionCanvasTransformGesture } from '../../../../motionscaper/editor-canvas-transform.ts';
+import { beginMotionscaperCanvasTransform, hitMotionscaperCanvas, type MotionCanvasMode, type MotionCanvasTransformGesture } from '../../../../motionscaper/editor-canvas-transform.ts';
 import type { MotionscaperProject } from '../../../../motionscaper/editor-project-types.ts';
 import type { MotionscaperProjectCommand } from '../../../../motionscaper/editor-project-commands.ts';
 import type { MotionAssetReader } from '../../../../motionscaper/editor-render-resources.ts';
@@ -11,6 +11,7 @@ import type { MotionVector2 } from '../../motion-property.ts';
 import { compareRationals, type Rational } from '../../timeline-time.ts';
 import { formatMotionExactInput, parseMotionExactInput } from './motion-exact-input.ts';
 import { useMotionCanvasPreview } from './use-motion-canvas-preview.ts';
+import { useMotionCanvasGeometry } from './use-motion-canvas-geometry.ts';
 interface Drag { readonly gesture: MotionCanvasTransformGesture; readonly pointer: number; readonly start: MotionVector2; point: MotionVector2; moved: boolean; valid: boolean }
 export default function MotionCanvasDialog({ copy, project, store, busy, canUndo, canRedo, onEdit, onUndo, onRedo, onClose }: Readonly<{
 	copy: Readonly<Record<string, string>>; project: MotionscaperProject; store: MotionAssetReader; busy: boolean; canUndo: boolean; canRedo: boolean;
@@ -25,7 +26,7 @@ export default function MotionCanvasDialog({ copy, project, store, busy, canUndo
 	const shown = draft ?? project; const request = useMemo(() => ({ project: shown, compositionId: composition.id, frame }), [shown, composition.id, frame]);
 	const base = useMemo(() => ({ project, compositionId: composition.id, frame }), [project, composition.id, frame]);
 	const preview = useMotionCanvasPreview(canvas, request, store, base);
-	const model = useMemo(() => { try { return { scene: motionscaperCanvasScene(request), error: null }; } catch (failure) { return { scene: null, error: failure instanceof Error ? failure.message : String(failure) }; } }, [request]);
+	const model = useMotionCanvasGeometry(request, store);
 	const geometry = model.scene?.layers.find(layer => layer.layerId === selected); const disabled = busy || writing;
 	useEffect(() => {
 		const active = drag.current; drag.current = null;
@@ -44,6 +45,13 @@ export default function MotionCanvasDialog({ copy, project, store, busy, canUndo
 	const handleRadius = 6 * pixelUnit;
 	const cancel = () => { const active = drag.current; drag.current = null; if (active && overlay.current?.hasPointerCapture(active.pointer)) overlay.current.releasePointerCapture(active.pointer); setDraft(null); };
 	const run = async (operation: () => Promise<void>) => { setWriting(true); setError(null); try { await operation(); } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); } finally { setWriting(false); setDraft(null); } };
+	const createGesture = (layerId: string, mode: MotionCanvasMode, start: MotionVector2) => beginMotionscaperCanvasTransform({
+		project, compositionId: composition.id, layerId, frame, mode, start, expression: { preparedAudio: model.preparedAudio },
+	});
+	const commit = (gesture: MotionCanvasTransformGesture, point: MotionVector2) => run(async () => {
+		const commands = gesture.commit(current.current, point);
+		if (commands.length) await onEdit(commands);
+	});
 	const point = (event: PointerEvent<SVGSVGElement>): MotionVector2 => {
 		const matrix = overlay.current?.getScreenCTM(); if (!matrix) throw new Error(copy.motionscaperCanvasInactive);
 		const value = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse()); return [value.x, value.y];
@@ -53,18 +61,18 @@ export default function MotionCanvasDialog({ copy, project, store, busy, canUndo
 		try {
 			const at = point(event); const handle = (event.target as Element).closest('[data-motion-canvas-handle]')?.getAttribute('data-motion-canvas-handle') as MotionCanvasMode | null;
 			const layerId = handle ? selected : hitMotionscaperCanvas(model.scene, at); setSelected(layerId ?? ''); setError(null); if (!layerId) return;
-			const gesture = beginMotionscaperCanvasTransform({ project, compositionId: composition.id, layerId, frame, mode: handle ?? 'move', start: at });
+			const gesture = createGesture(layerId, handle ?? 'move', at);
 			drag.current = { gesture, pointer: event.pointerId, start: at, point: at, moved: false, valid: true }; overlay.current?.focus({ preventScroll: true }); overlay.current?.setPointerCapture(event.pointerId); event.preventDefault();
 		} catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
 	};
 	const move = (event: PointerEvent<SVGSVGElement>) => {
 		const active = drag.current; if (!active || active.pointer !== event.pointerId) return;
-		try { const at = point(event); const candidate = active.gesture.preview(at); active.point = at; active.valid = true; setError(null); active.moved ||= Math.hypot(at[0] - active.start[0], at[1] - active.start[1]) > 0.25; if (active.moved) setDraft(candidate.project); }
+		try { const at = point(event); const candidate = active.gesture.preview(at); active.point = at; active.valid = true; setError(null); active.moved ||= Math.hypot(at[0] - active.start[0], at[1] - active.start[1]) > 0.25; if (active.moved) setDraft(candidate.commands.length ? candidate.project : null); }
 		catch (failure) { active.valid = false; setError(failure instanceof Error ? failure.message : String(failure)); }
 	};
 	const finish = (event: PointerEvent<SVGSVGElement>) => {
 		const active = drag.current; if (!active || active.pointer !== event.pointerId) return; drag.current = null; overlay.current?.releasePointerCapture(event.pointerId);
-		if (active.moved && active.valid) void run(() => onEdit(active.gesture.commit(current.current, active.point))); else setDraft(null);
+		if (active.moved && active.valid) void commit(active.gesture, active.point); else setDraft(null);
 	};
 	const keyboard = (event: KeyboardEvent<SVGSVGElement>) => {
 		if (event.key === 'Escape' && drag.current) { cancel(); event.stopPropagation(); event.preventDefault(); return; }
@@ -72,7 +80,8 @@ export default function MotionCanvasDialog({ copy, project, store, busy, canUndo
 		event.preventDefault(); const mode = (event.target as Element).closest('[data-motion-canvas-handle]')?.getAttribute('data-motion-canvas-handle') as MotionCanvasMode | null;
 		const from = mode === 'rotate' ? rotationHandle : mode === 'scale' ? geometry.corners[geometry.scaleCorner]! : geometry.anchor;
 		const step = event.shiftKey ? 10 : 1; const target: MotionVector2 = [from[0] + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0), from[1] + (event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0)];
-		void run(() => onEdit(beginMotionscaperCanvasTransform({ project, compositionId: composition.id, layerId: selected, frame, mode: mode ?? 'move', start: from }).commit(current.current, target)));
+		try { void commit(createGesture(selected, mode ?? 'move', from), target); }
+		catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
 	};
 	const changeFrame = (text: string) => { setFrameText(text); try { const value = parseMotionExactInput(text); if (value.num < 0 || compareRationals(value, composition.durationFrames) >= 0) throw new RangeError(); cancel(); setFrame(value); setError(null); setFrameInvalid(false); } catch { setFrameInvalid(true); } };
 	const points = geometry?.corners.map(value => value.join(',')).join(' '); const scaleHandle = geometry?.corners[geometry.scaleCorner];

@@ -8,6 +8,7 @@ import { freezeMotionValue } from '../common/editor/motion-values.ts';
 import type { MotionLayer } from '../common/editor/motion-composition.ts';
 import type { MotionVector2 } from '../common/editor/motion-property.ts';
 import type { MotionEvaluatedLayer } from '../common/editor/motion-composition-evaluation.ts';
+import type { MotionExpressionQueryOptions } from '../common/editor/motion-expression-runtime.ts';
 import { compileMotionscaperProject } from './editor-project-evaluation.ts';
 import { createMotionscaperRevision } from './editor-project-revision.ts';
 import { applyMotionscaperCommands, type MotionscaperProjectCommand } from './editor-project-commands.ts';
@@ -20,48 +21,49 @@ export interface MotionCanvasLayerGeometry {
 	readonly editable: boolean; readonly reason: string | null;
 }
 export interface MotionCanvasScene { readonly revisionDigest: string; readonly width: number; readonly height: number; readonly layers: readonly MotionCanvasLayerGeometry[] }
-interface SceneOptions { readonly project: unknown; readonly compositionId: string; readonly frame: Rational }
+interface SceneOptions { readonly project: unknown; readonly compositionId: string; readonly frame: Rational; readonly expression?: MotionExpressionQueryOptions }
 interface SceneContext { readonly project: MotionscaperProject; readonly layers: readonly MotionEvaluatedLayer[]; readonly revisionDigest: string; readonly width: number; readonly height: number }
 function context(options: SceneOptions): SceneContext {
 	const revision = createMotionscaperRevision(options.project); const composition = revision.project.compositions.find(item => item.id === options.compositionId);
 	if (!composition) throw new Error('The canvas composition is unavailable.');
 	if (compareRationals(options.frame, { num: 0, den: 1 }) < 0 || compareRationals(options.frame, composition.durationFrames) >= 0) throw new RangeError('Choose a canvas frame within the authored composition.');
-	const frame = compileMotionscaperProject(revision.project).evaluate({ compositionId: composition.id, time: divideRationals(options.frame, composition.frameRate) });
+	const frame = compileMotionscaperProject(revision.project).evaluate({ compositionId: composition.id, time: divideRationals(options.frame, composition.frameRate) }, options.expression);
 	return { project: revision.project, layers: frame.layers, revisionDigest: revision.digest, width: frame.width, height: frame.height };
 }
 const xy = (value: readonly number[]): MotionVector2 => [value[0]!, value[1]!];
 function checkPoint(point: MotionVector2): void { if (point.length !== 2 || point.some(value => !Number.isFinite(value) || Math.abs(value) > 1e9)) throw new RangeError('Canvas coordinates must remain finite and bounded.'); }
-function writableTransform(project: MotionscaperProject, compositionId: string, layer: MotionLayer): void {
-	const composition = project.compositions.find(item => item.id === compositionId)!;
-	for (let ancestor: MotionLayer | undefined = layer; ancestor; ancestor = composition.layers.find(item => item.id === ancestor!.parentId)) {
+function writableTransform(layers: ReadonlyMap<string, MotionLayer>, layer: MotionLayer): void {
+	for (let ancestor: MotionLayer | undefined = layer; ancestor; ancestor = ancestor.parentId ? layers.get(ancestor.parentId) : undefined) {
 		if (ancestor.is3D) throw new Error('Use 3D Scene and Quality to edit this layer or its 3D parent.');
 	}
 	for (const property of [layer.transform.position, layer.transform.anchor, layer.transform.scale, layer.transform.rotation]) {
 		if (property.expression?.enabled || property.curves.some(Boolean)) throw new Error('Use Properties and Keyframes for animated or expression-driven transforms.');
 	}
 }
-function localBounds(layer: MotionEvaluatedLayer, project: MotionscaperProject, width: number, height: number): MotionLocalSourceBounds | null {
+function localBounds(layer: MotionEvaluatedLayer, assets: ReadonlyMap<string, MotionscaperProject['assets'][number]>, width: number, height: number): MotionLocalSourceBounds | null {
 	if (layer.state.kind === 'camera' || layer.state.kind === 'light') return null;
 	if (layer.state.kind === 'null') return { origin: [-8, -8], width: 16, height: 16, empty: false };
 	if (layer.state.kind === 'adjustment') return { origin: [0, 0], width, height, empty: false };
 	if (layer.state.kind === 'precomp') {
 		const nested = layer.precomposition; return nested ? { origin: [0, 0], width: nested.width, height: nested.height, empty: false } : null;
 	}
-	return motionLocalSourceBounds(layer.state, new Map(project.assets.map(asset => [asset.id, asset])));
+	return motionLocalSourceBounds(layer.state, assets);
 }
 export function motionscaperCanvasScene(options: SceneOptions): MotionCanvasScene {
 	const scene = context(options); const authored = scene.project.compositions.find(item => item.id === options.compositionId)!;
+	const assets = new Map(scene.project.assets.map(asset => [asset.id, asset]));
+	const authoredLayers = new Map(authored.layers.map(layer => [layer.id, layer]));
 	const matteIds = new Set(scene.layers.flatMap(layer => layer.state.matte ? [layer.state.matte.layerId] : []));
 	const layers: MotionCanvasLayerGeometry[] = [];
 	for (const layer of scene.layers) {
 		if (layer.state.is3D || matteIds.has(layer.state.id) || !layer.sourceAvailable) continue;
 		try { assertMotion2DMatrix(layer.worldMatrix); } catch { continue; }
-		const bounds = localBounds(layer, scene.project, scene.width, scene.height); if (!bounds || bounds.empty) continue;
+		const bounds = localBounds(layer, assets, scene.width, scene.height); if (!bounds || bounds.empty) continue;
 		const [x, y] = bounds.origin; const point = (a: number, b: number): MotionVector2 => xy(transformMotionPoint(layer.worldMatrix, [a, b, 0]));
 		const corners = [point(x, y), point(x + bounds.width, y), point(x + bounds.width, y + bounds.height), point(x, y + bounds.height)] as const;
 		const anchor = xy(transformMotionPoint(layer.worldMatrix, layer.state.transform.anchor));
 		let reason: string | null = null; let inverseWorld: MotionMatrix4 | null = null;
-		try { writableTransform(scene.project, options.compositionId, authored.layers.find(item => item.id === layer.state.id)!); inverseWorld = inverseMotionAffineMatrix(layer.worldMatrix); }
+		try { writableTransform(authoredLayers, authoredLayers.get(layer.state.id)!); inverseWorld = inverseMotionAffineMatrix(layer.worldMatrix); }
 		catch (failure) { reason = failure instanceof Error ? failure.message : String(failure); try { inverseWorld = inverseMotionAffineMatrix(layer.worldMatrix); } catch { /* No hit testing a singular layer. */ } }
 		const top = [(corners[0][0] + corners[1][0]) / 2, (corners[0][1] + corners[1][1]) / 2] as const;
 		const dx = top[0] - anchor[0], dy = top[1] - anchor[1], distance = Math.hypot(dx, dy);
@@ -90,9 +92,10 @@ export interface MotionCanvasTransformGesture {
 export function beginMotionscaperCanvasTransform(options: SceneOptions & Readonly<{ layerId: string; mode: MotionCanvasMode; start: MotionVector2 }>): MotionCanvasTransformGesture {
 	if (!['move', 'scale', 'rotate'].includes(options.mode)) throw new RangeError('Choose a supported canvas transform.');
 	checkPoint(options.start); const scene = context(options); const composition = scene.project.compositions.find(item => item.id === options.compositionId)!;
-	const layer = composition.layers.find(item => item.id === options.layerId); const evaluated = scene.layers.find(item => item.state.id === options.layerId);
+	const layers = new Map(composition.layers.map(layer => [layer.id, layer]));
+	const layer = layers.get(options.layerId); const evaluated = scene.layers.find(item => item.state.id === options.layerId);
 	if (!layer || !evaluated || layer.kind === 'camera' || layer.kind === 'light') throw new Error('Select a layer visible at the current canvas frame.');
-	writableTransform(scene.project, composition.id, layer); assertMotion2DMatrix(evaluated.worldMatrix);
+	writableTransform(layers, layer); assertMotion2DMatrix(evaluated.worldMatrix);
 	const parent = multiplyMotionMatrices(evaluated.worldMatrix, inverseMotionAffineMatrix(motionTransformMatrix(evaluated.state.transform)));
 	const inverseParent = inverseMotionAffineMatrix(parent); const start = transformMotionPoint(inverseParent, [...options.start, 0]);
 	const position = layer.transform.position.value; const rotation = layer.transform.rotation.value; const scale = layer.transform.scale.value;
@@ -103,9 +106,10 @@ export function beginMotionscaperCanvasTransform(options: SceneOptions & Readonl
 			const delta = transformMotionDirection(inverseParent, [point[0] - options.start[0], point[1] - options.start[1], 0]);
 			transform = { ...transform, position: { ...transform.position, value: [position[0] + delta[0], position[1] + delta[1], position[2]] } };
 		} else if (options.mode === 'rotate') {
-			if (Math.hypot(start[0] - position[0], start[1] - position[1]) < 1e-8 || Math.hypot(target[0] - position[0], target[1] - position[1]) < 1e-8) throw new RangeError('Move the rotation handle away from the layer anchor.');
-			const radians = Math.atan2(target[1] - position[1], target[0] - position[0]) - Math.atan2(start[1] - position[1], start[0] - position[0]);
-			transform = { ...transform, rotation: { ...transform.rotation, value: [rotation[0], rotation[1], rotation[2] + radians * 180 / Math.PI] } };
+			const fromX = start[0] - position[0], fromY = start[1] - position[1], toX = target[0] - position[0], toY = target[1] - position[1];
+			if (Math.hypot(fromX, fromY) < 1e-8 || Math.hypot(toX, toY) < 1e-8) throw new RangeError('Move the rotation handle away from the layer anchor.');
+			const radians = Math.atan2(fromX * toY - fromY * toX, fromX * toX + fromY * toY);
+			if (Math.abs(radians) > 1e-12) transform = { ...transform, rotation: { ...transform.rotation, value: [rotation[0], rotation[1], rotation[2] + radians * 180 / Math.PI] } };
 		} else {
 			const a = unrotate(start), b = unrotate(target);
 			if (a.some(value => Math.abs(value) < 1e-8)) throw new RangeError('Choose a scale handle away from the layer anchor axes.');
@@ -113,6 +117,8 @@ export function beginMotionscaperCanvasTransform(options: SceneOptions & Readonl
 			if ([x, y].some(value => !Number.isFinite(value) || Math.abs(value) < 1e-6 || Math.abs(value) > 1e6)) throw new RangeError('Canvas scale must stay finite and nonsingular.');
 			transform = { ...transform, scale: { ...transform.scale, value: [x, y, scale[2]] } };
 		}
+		if (transform.position.value.every((value, index) => value === position[index]) && transform.rotation.value.every((value, index) => value === rotation[index])
+			&& transform.scale.value.every((value, index) => value === scale[index])) return freezeMotionValue({ project: scene.project, commands: [] });
 		const commands: readonly MotionscaperProjectCommand[] = [{ type: 'layer/replace', compositionId: composition.id, layer: { ...layer, transform } }];
 		return freezeMotionValue({ project: applyMotionscaperCommands(scene.project, commands), commands });
 	};

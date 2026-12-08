@@ -80,3 +80,23 @@ test('canvas admission rejects unsupported modes and frames outside the authored
 	assert.throws(() => beginMotionscaperCanvasTransform({ project, ...options, mode: 'skew' as 'move', start: [0, 0] }), /supported/);
 	for (const frame of [r(-1), r(300)]) assert.throws(() => motionscaperCanvasScene({ project, compositionId: 'main', frame }), /frame/);
 });
+
+test('canvas rotation uses the short arc across the negative x axis', () => {
+	const original = scene();
+	const composition = original.compositions[0]!;
+	const [solid] = composition.layers;
+	const project = { ...original, compositions: [{ ...composition, layers: [{ ...solid!, parentId: null,
+		transform: { ...solid!.transform, position: motionVector([0, 0, 0]), rotation: motionVector([0, 0, -91]) } }] }] };
+	const gesture = beginMotionscaperCanvasTransform({ project, ...options, mode: 'rotate', start: [-20, -1] });
+	const result = gesture.preview([-20, 1]);
+	close(result.project.compositions[0]!.layers[0]!.transform.rotation.value[2], -91 - 2 * Math.atan(1 / 20) * 180 / Math.PI);
+});
+
+test('canvas rotation skips committing a movement directly along the anchor radius', () => {
+	const project = scene();
+	const [layer] = motionscaperCanvasScene({ project, ...options }).layers;
+	assert.ok(layer);
+	const [x, y] = layer.anchor;
+	const gesture = beginMotionscaperCanvasTransform({ project, ...options, mode: 'rotate', start: [x, y - 20] });
+	assert.deepEqual(gesture.commit(project, [x, y - 30]), []);
+});

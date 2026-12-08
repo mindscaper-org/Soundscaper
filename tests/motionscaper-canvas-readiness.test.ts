@@ -32,11 +32,12 @@ async function mountedCanvas(immediate = false) {
 	type Render = Extract<MotionPreviewWorkerRequest, { type: 'render' }>;
 	class ControlledWorker extends EventTarget {
 		retained: MotionscaperProject = value;
+		projectLoads = 0;
 		pending: Render | null = null;
 		terminated = false;
 		constructor() { super(); workers.push(this); }
 		postMessage(message: MotionPreviewWorkerRequest) {
-			if (message.type === 'project') { this.retained = message.project; this.emit({ type: 'ready', requestId: message.requestId, backend: 'worker-cpu' }); }
+			if (message.type === 'project') { this.projectLoads++; this.retained = message.project; this.emit({ type: 'ready', requestId: message.requestId, backend: 'worker-cpu' }); }
 			else if (message.type === 'render') { this.pending = message; firstRender(); if (immediate) this.paint(); }
 			else if (message.type === 'cancel') { this.pending = null; this.emit({ type: 'error', requestId: message.requestId, name: 'AbortError', message: 'Cancelled.' }); }
 		}
@@ -126,6 +127,18 @@ test('Canvas paint failure revokes editing authority from the previously painted
 		assert.match(canvas.dom.one('[role="alert"]').textContent, /Canvas paint failed/);
 		await canvas.key(); assert.equal(canvas.edits.length, 0);
 		assert.equal(canvas.status(), copy.motionscaperWorking);
+	} finally { await canvas.close(); }
+});
+
+test('Canvas frame and composition seeks retain an unchanged installed project', async () => {
+	const canvas = await mountedCanvas();
+	try {
+		await canvas.paint();
+		await canvas.seek('1'); await canvas.paint();
+		await canvas.composition(); await canvas.paint();
+		assert.equal(canvas.workers[0]!.projectLoads, 1);
+		await canvas.render(project('Replacement')); await canvas.paint();
+		assert.equal(canvas.workers[0]!.projectLoads, 2);
 	} finally { await canvas.close(); }
 });
 

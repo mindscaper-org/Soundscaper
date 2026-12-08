@@ -19,6 +19,7 @@ export function useMotionCanvasPreview(canvas: RefObject<HTMLCanvasElement | nul
 	const submit = useRef<((request: CanvasRequest) => void) | null>(null); const latest = useRef({ request, session }); latest.current = { request, session };
 	useEffect(() => {
 		let disposed = false; let client: MotionPreviewClient | null = null; let pending: CanvasRequest | null = null; let active: CanvasRequest | null = null; let draining = false;
+		let installedProject: MotionscaperProject | null = null;
 		const current = (next: CanvasRequest | null) => !disposed && latest.current.session === session && latest.current.request === next;
 		const report = (error: unknown) => { if (!disposed && latest.current.session === session) { setPainted(null); setFailure({ session, message: error instanceof Error ? error.message : String(error) }); } };
 		const loadAsset = (asset: Parameters<typeof loadMotionscaperAssetBytes>[0], signal?: AbortSignal) => loadMotionscaperAssetBytes(asset, store, signal);
@@ -31,13 +32,21 @@ export function useMotionCanvasPreview(canvas: RefObject<HTMLCanvasElement | nul
 					const next = pending; pending = null; active = next; setFailure(null);
 					const composition = next.project.compositions.find(item => item.id === next.compositionId); if (!composition) continue;
 					try {
-						await client.setProject(next.project, loadAsset, provider.decodeFootage);
+						if (installedProject !== next.project) {
+							installedProject = null;
+							await client.setProject(next.project, loadAsset, provider.decodeFootage);
+							if (client.snapshot().status === 'paused') installedProject = next.project;
+						}
 						if (!pending && current(next)) await client.seek({ compositionId: next.compositionId, time: divideRationals(next.frame, composition.frameRate) });
 					} catch (error) { if (!pending && current(next)) report(error); }
 				}
 			} finally { draining = false; active = null; }
 		};
-		submit.current = next => { pending = next; client?.pause(); void drain(); };
+		submit.current = next => {
+			pending = next;
+			if (active?.project !== next.project || installedProject === next.project) client?.pause();
+			void drain();
+		};
 		void (async () => {
 			try {
 				client = await createMotionPreviewClient({ onState: state => { if (current(active) && state.status === 'error') report(state.error); },
