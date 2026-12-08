@@ -28,8 +28,8 @@ import {
 } from '../common/editor/video-visual-presentation-v27.ts';
 import { normalizeFramescaperAudioFinishingFinishing } from './editor-audio-finishing-finishing.ts';
 import {
+	cloneFramescaperVisualFoundationFields,
 	framescaperProjectFeatureRequirementsForVisualFoundationFinishing,
-	stripFramescaperProjectFinishingState,
 	validateFramescaperProjectFeatureRequirementsFinishing,
 } from './editor-project-feature-requirements-finishing.ts';
 import { assertFramescaperProjectFinishingProfile } from './editor-domain-runtime-profile.ts';
@@ -94,8 +94,7 @@ export function framescaperProjectVisualFoundationFinishing(
 ): FramescaperProjectVisual {
 	assertFramescaperProjectFinishingProfile(profile);
 	const candidate = exactProject(project);
-	const result = structuredClone(candidate) as Record<string, unknown>;
-	stripFramescaperProjectFinishingState(result);
+	const result = cloneFramescaperVisualFoundationFields(candidate);
 	result.featureRequirements = framescaperProjectFeatureRequirementsForVisualFoundationFinishing(
 		profile,
 		candidate,

@@ -49,8 +49,7 @@ export function reconcileFramescaperProjectFeatureRequirementsFinishing(
 	const candidate = record(project, 'Framescaper finishing project');
 	const manifest = normalizeManifest(candidate);
 	assertNoPublisherConflict(manifest);
-	const foundation = structuredClone(candidate) as Record<string, unknown>;
-	stripFramescaperProjectFinishingState(foundation);
+	const foundation = cloneFramescaperVisualFoundationFields(candidate);
 	stripOwnedDialogueChains(foundation, data(candidate, 'sampleRate'));
 	foundation.featureRequirements = withoutOwned(manifest);
 	const baseline = reconcileFramescaperProjectFeatureRequirementsVisual(
@@ -142,8 +141,7 @@ export function framescaperProjectFeatureRequirementsForVisualFoundationFinishin
 ): ProjectFeatureRequirementsManifest {
 	assertFramescaperProjectFinishingProfile(profile);
 	const candidate = record(project, 'Framescaper finishing project');
-	const foundation = structuredClone(candidate) as Record<string, unknown>;
-	stripFramescaperProjectFinishingState(foundation);
+	const foundation = cloneFramescaperVisualFoundationFields(candidate);
 	foundation.featureRequirements = withoutOwned(normalizeManifest(candidate));
 	return reconcileFramescaperProjectFeatureRequirementsVisual(
 		FRAMESCAPER_VISUAL_PROJECT_CANDIDATE_PROFILE,
@@ -151,15 +149,18 @@ export function framescaperProjectFeatureRequirementsForVisualFoundationFinishin
 	);
 }
 
-export function stripFramescaperProjectFinishingState(project: Record<string, unknown>): void {
+export function cloneFramescaperVisualFoundationFields(candidate: Record<string, unknown>): Record<string, unknown> {
+	const inherited = { ...candidate };
+	for (const field of FRAMESCAPER_FINISHING_STATE_FIELDS) delete inherited[field];
+	const project = structuredClone(inherited);
 	project.schemaVersion =  1;
-	for (const field of FRAMESCAPER_FINISHING_STATE_FIELDS) delete project[field];
 	project.mixer = { groups: [], sends: [], routes: {} };
 	for (const track of records(project.tracks, 'tracks')) {
 		if (track.type === 'audio') track.envelope = [];
 	}
 	const master = record(project.master, 'master');
 	master.envelope = [];
+	return project;
 }
 
 /** Return authored strip curves to a detached consumer or inherited command view. */
