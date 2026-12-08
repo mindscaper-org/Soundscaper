@@ -2,6 +2,7 @@
 
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/browser-coverage-fixture.js';
+import { motionWavFixture } from '../helpers/motion-media-fixture.ts';
 
 async function menu(page: Page, top: string, command: string): Promise<void> {
 	await page.getByRole('menuitem', { name: top, exact: true }).click();
@@ -37,6 +38,7 @@ test('menu-opened motion preview paints real alpha pixels, seeks, plays and rele
 	expect(await pixels()).toEqual([[255, 0, 0, 128], [0, 0, 0, 0]]);
 	await dialog.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect(dialog.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+	await expect(dialog.getByRole('status')).toHaveText('Playing');
 	await expect.poll(async () => Number(await canvas.getAttribute('data-motion-frame'))).toBeGreaterThan(10);
 	await dialog.getByRole('button', { name: 'Pause', exact: true }).click();
 	await expect(dialog.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
@@ -45,4 +47,29 @@ test('menu-opened motion preview paints real alpha pixels, seeks, plays and rele
 	await expect(dialog).toHaveCount(0);
 	await expect.poll(() => page.workers().length).toBe(0);
 	await expect(page.getByRole('menuitem', { name: 'View', exact: true })).toBeFocused();
+});
+
+test('audio preview stops naturally at a fractional exclusive work-area end', async ({ page }) => {
+	await page.goto('/embed/en/');
+	await menu(page, 'File', 'New Composition');
+	await page.getByLabel('Width', { exact: true }).fill('32');
+	await page.getByLabel('Height', { exact: true }).fill('32');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'File', 'Import Media');
+	await page.getByLabel('Media file', { exact: true }).setInputFiles({ name: 'Pulse.wav', mimeType: 'audio/wav', buffer: Buffer.from(motionWavFixture(1, 48000)) });
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'View', 'Timeline');
+	const timeline = page.getByRole('dialog', { name: 'Timeline', exact: true });
+	await timeline.getByLabel('Work area end (exclusive)', { exact: true }).fill('13/2');
+	await timeline.getByRole('button', { name: 'Set Work Area', exact: true }).click();
+	await expect(timeline.locator('[data-motion-work-area]')).toHaveAttribute('data-motion-work-end', '13/2');
+	await timeline.getByRole('button', { name: 'Close', exact: true }).last().click();
+	await menu(page, 'View', 'Composition Preview');
+	const preview = page.getByRole('dialog', { name: 'Composition Preview', exact: true });
+	const play = preview.getByRole('button', { name: 'Play', exact: true });
+	await expect(play).toBeEnabled(); await play.click();
+	await expect(preview.locator('canvas')).toHaveAttribute('data-motion-frame', /^[1-6]$/u);
+	await expect(play).toBeEnabled();
+	await expect(preview.getByRole('status')).toHaveText('Preview ready');
 });

@@ -44,5 +44,5 @@ export interface MotionPreviewOptions {
 	readonly maximumAssetBytes?: number;
 	readonly maximumWorkingBytes?: number;
 	readonly backendFactory?: () => Promise<MotionPreviewBackend>;
-	readonly clock?: Readonly<{ now(): number; schedule(callback: () => void, delayMs: number): unknown; cancel(token: unknown): void }>;
+	readonly clock?: Readonly<{ now(): number; hasEnded?(): boolean; schedule(callback: () => void, delayMs: number): unknown; cancel(token: unknown): void }>;
 }

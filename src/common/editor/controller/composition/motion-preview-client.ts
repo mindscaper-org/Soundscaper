@@ -8,13 +8,13 @@ import { createMotionPreviewCache } from './internal/motion-preview-cache.ts';
 import type { MotionPreviewClient, MotionPreviewFrame, MotionPreviewOptions, MotionPreviewState } from './motion-preview-types.ts';
 
 interface PreviewJob { readonly compositionId: string; readonly time: Rational; readonly generation: number; readonly quality: MotionPreviewQuality; resolve(): void; reject(error: unknown): void }
-interface Playback { readonly compositionId: string; readonly start: Rational; readonly end: Rational; readonly rate: Rational; readonly startedMs: number; readonly quality: MotionPreviewQuality; index: number }
+interface Playback { readonly compositionId: string; readonly start: Rational; readonly end: Rational; readonly durationMs: number; readonly rate: Rational; readonly startedMs: number; readonly quality: MotionPreviewQuality; index: number }
 
 /** One in-flight render and one replaceable pending seek; superseded work cannot publish pixels. */
 export async function createMotionPreviewClient(options: MotionPreviewOptions): Promise<MotionPreviewClient> {
 	const cache = createMotionPreviewCache(options.maximumCacheBytes ?? 32 * 1024 * 1024);
 	const backend = await (options.backendFactory ? options.backendFactory() : import('./motion-preview-backend.ts').then((module) => module.createMotionPreviewBackend(options)));
-	const clock = options.clock ?? { now: () => performance.now(), schedule: (callback: () => void, delay: number) => setTimeout(callback, delay), cancel: (token: unknown) => clearTimeout(token as ReturnType<typeof setTimeout>) };
+	const clock: NonNullable<MotionPreviewOptions['clock']> = options.clock ?? { now: () => performance.now(), schedule: (callback: () => void, delay: number) => setTimeout(callback, delay), cancel: (token: unknown) => clearTimeout(token as ReturnType<typeof setTimeout>) };
 	let project: MotionscaperProject | null = null; let disposed = false; let generation = 0;
 	let flight: Promise<void> | null = null; let pending: PreviewJob | null = null;
 	let renderAbort: AbortController | null = null; let loadingAbort: AbortController | null = null;
@@ -47,7 +47,9 @@ export async function createMotionPreviewClient(options: MotionPreviewOptions): 
 			const end = normalizeRational(request.endTime, { maximumDenominator: Number.MAX_SAFE_INTEGER });
 			if (start.num < 0 || compareRationals(start, end) >= 0 || compareRationals(end, divideRationals(composition.durationFrames, composition.frameRate)) > 0) throw new RangeError('Motion preview playback range must fit the composition.');
 			const quality = qualityFor(composition, start, request.quality);
-			invalidate(); playback = { quality, compositionId: request.compositionId, start, end, rate: composition.frameRate, startedMs: clock.now(), index: -1 };
+			const durationNumerator = BigInt(end.num) * BigInt(start.den) - BigInt(start.num) * BigInt(end.den);
+			const durationMs = Number(durationNumerator) / (start.den * end.den) * 1000;
+			invalidate(); playback = { quality, compositionId: request.compositionId, start, end, durationMs, rate: composition.frameRate, startedMs: clock.now(), index: -1 };
 			update({ status: 'playing', error: null }); schedulePlayback();
 		},
 		pause() { if (!disposed) { invalidate(); update({ status: project ? 'paused' : 'idle' }); } },
@@ -111,9 +113,10 @@ export async function createMotionPreviewClient(options: MotionPreviewOptions): 
 	function schedulePlayback(): void {
 		const current = playback; if (!current || disposed || flight || pending) return;
 		const elapsed = Math.max(0, clock.now() - current.startedMs);
+		if (elapsed >= current.durationMs || clock.hasEnded?.()) { playback = null; update({ status: 'paused' }); return; }
 		const index = Math.floor(elapsed * current.rate.num / (1000 * current.rate.den));
 		if (index <= current.index) {
-			const delay = (current.index + 1) * 1000 * current.rate.den / current.rate.num - elapsed;
+			const delay = Math.min((current.index + 1) * 1000 * current.rate.den / current.rate.num, current.durationMs) - elapsed;
 			timer = clock.schedule(() => { timer = null; schedulePlayback(); }, Math.max(1, delay)); return;
 		}
 		const time = addRationals(current.start, divideRationals(index, current.rate));

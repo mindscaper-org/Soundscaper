@@ -312,6 +312,7 @@ const ENTRIES = [
 	['motionscaperPlay', 'Play', 'Wiedergabe'],
 	['motionscaperPause', 'Pause', 'Pause'],
 	['motionscaperPreviewReady', 'Preview ready', 'Vorschau bereit'],
+	['motionscaperPreviewPlaying', 'Playing', 'Wiedergabe läuft'],
 	['motionscaperPreviewFailed', 'The composition could not be rendered.', 'Die Komposition konnte nicht gerendert werden.'],
 	['motionscaperRetry', 'Retry', 'Erneut versuchen'],
 	['motionscaperMaskPath', 'Mask', 'Maske'],

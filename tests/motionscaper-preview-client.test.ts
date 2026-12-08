@@ -100,3 +100,31 @@ test('M09 preview cache separates explicit temporal and lens quality and validat
 		await assert.rejects(client.seek({ compositionId: 'main', time: 0, quality: { temporalSamples: 5 } }), /quality|samples/iu); assert.equal(requested.length, 3);
 	} finally { client.dispose(); }
 });
+
+test('audio-clock preview stops at a fractional range end without waiting for the next picture frame', async () => {
+	let now = 0;
+	let scheduled: (() => void) | null = null;
+	const frames: MotionPreviewFrame[] = [];
+	const backend: MotionPreviewBackend = { setProject: () => Promise.resolve('host-cpu'), dispose() {}, render: request => Promise.resolve(pixels(request)) };
+	const client = await createMotionPreviewClient({ backendFactory: () => Promise.resolve(backend), onFrame: frame => frames.push(frame), onState() {},
+		clock: { now: () => now, schedule(callback) { scheduled = callback; return callback; }, cancel() { scheduled = null; } } });
+	const advance = async (ms: number) => {
+		const timer = scheduled;
+		assert.ok(timer);
+		scheduled = null;
+		now = ms;
+		timer();
+		await settle();
+	};
+	try {
+		await client.setProject(project(), assets);
+		client.play({ compositionId: 'main', startTime: 0, endTime: { num: 1, den: 20 } });
+		await settle();
+		await advance(34);
+		assert.equal(frames.length, 2);
+		await advance(50);
+		assert.equal(client.snapshot().status, 'paused');
+		assert.equal(scheduled, null);
+		assert.equal(frames.length, 2);
+	} finally { client.dispose(); }
+});

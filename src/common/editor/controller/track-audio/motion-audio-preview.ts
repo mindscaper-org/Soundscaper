@@ -33,7 +33,7 @@ export function createMotionAudioPreview(options: MotionAudioPreviewOptions) {
 	let status: MotionAudioPreviewState['status'] = 'paused'; let generation = 0; let current: Playback | null = null;
 	let flight: Promise<void> | null = null; let disposed = false; let played = 0; let underruns = 0; let errorMessage: string | null = null;
 	let startTime: Rational = { num: 0, den: 1 }; let scheduledUntil = 0; const queued = new Set<Scheduled>();
-	const clock = { now: () => output ? samplePosition() / output.sampleRate * 1000 : 0,
+	const clock = { now: () => output ? samplePosition() / output.sampleRate * 1000 : 0, hasEnded: () => status === 'ended',
 		schedule: (callback: () => void, delayMs: number): unknown => setTimeout(callback, delayMs), cancel: (token: unknown) => clearTimeout(token as ReturnType<typeof setTimeout>) };
 	return {
 		clock,
