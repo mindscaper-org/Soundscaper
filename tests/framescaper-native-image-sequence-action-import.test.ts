@@ -45,8 +45,8 @@ const TRANSACTION = 'f'.repeat(40);
 const INVENTORY_PREFIX = 'image-sequence-inventory-sha256:';
 const PACK_PREFIX = 'image-sequence-pack-sha256:';
 const FRAMES = Object.freeze([
-	Object.freeze({ name: 'shot.0001.png', bytes: Uint8Array.of(1, 2, 3) }),
-	Object.freeze({ name: 'shot.0002.png', bytes: Uint8Array.of(4, 5, 6, 7) }),
+	Object.freeze({ name: 'Été A-roll.0001.png', bytes: Uint8Array.of(1, 2, 3) }),
+	Object.freeze({ name: 'Été A-roll.0002.png', bytes: Uint8Array.of(4, 5, 6, 7) }),
 ]);
 const CHARACTERISTICS = Object.freeze({
 	backend: 'framescaper-media-host', codedWidth: 1_920, codedHeight: 1_080,
@@ -231,6 +231,8 @@ test('an admitted image sequence commits its source and bin clip and settles the
 	assert.equal(source!.type, 'video-source/professional-add');
 	const admitted = source!.source as Data;
 	assert.equal(admitted.id, 'minted-1');
+	assert.equal(admitted.name, 'Été A-roll');
+	assert.equal((binClip!.clip as Data).title, 'Été A-roll');
 	assert.equal((admitted.imageSequence as Data).frameCount, FRAMES.length);
 	assert.equal(binClip!.type, 'project-bin/add');
 	assert.deepEqual(

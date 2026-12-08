@@ -2,9 +2,6 @@
 
 /** Pathless candidate-only composition for File > Import > Image Sequence…. */
 
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
-
 import {
 	assertNativeMediaCapabilitySnapshotV1,
 	isNativeMediaCapabilityUsable,
@@ -15,14 +12,12 @@ import {
 	createNativeMediaImageSequenceInventoryV25,
 	createNativeMediaImageSequenceSourceV25,
 	NATIVE_MEDIA_IMAGE_SEQUENCE_MAXIMUM_FRAME_BYTES,
+	nativeMediaImageSequenceSourceName,
 	type NativeMediaImageSequenceInventoryReferenceV25,
 	type NativeMediaImageSequenceSourcePackReferenceV25,
 	type NativeMediaImageSequenceSourcePackWriterV25,
 } from '../common/editor/native-media-image-sequence-v25.ts';
-import {
-	NATIVE_MEDIA_IMAGE_SEQUENCE_PACK_MAXIMUM_CHUNK_BYTES,
-	createNativeMediaImageSequenceSourcePackV25,
-} from '../common/editor/native-media-image-sequence-pack-v25.ts';
+import { createNativeMediaImageSequenceSourcePackV25 } from '../common/editor/native-media-image-sequence-pack-v25.ts';
 import {
 	NATIVE_MEDIA_IMAGE_SEQUENCE_MAXIMUM_FRAMES,
 	resolveNativeMediaImageSequence,
@@ -46,6 +41,7 @@ import { assertFramescaperProjectIdentity } from './editor-project-identity.ts';
 import { assertFramescaperProjectRuntimeProfile } from './editor-project-runtime-profile.ts';
 import type { FramescaperProject } from './editor-project.ts';
 import type { FramescaperProjectNativeMedia } from './editor-project-native-media-validation.ts';
+import { withFramescaperImageSequenceFrames, type OpenFramescaperImageSequenceSpool } from './editor-native-image-sequence-frames.ts';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 // Both the current editor and the native-media owner admit projects to this importer.
@@ -67,7 +63,7 @@ const ADMISSION_RESPONSE_KEYS = Object.freeze([
 export interface FramescaperSelectedImageSequenceFile {
 	readonly name: string;
 	readonly byteLength: number;
-	/** A fresh pathless byte stream; composition reads it once to hash and once to pack. */
+	/** A fresh pathless byte stream. Composition can replay it when local staging is unavailable. */
 	chunks(): Iterable<Uint8Array> | AsyncIterable<Uint8Array>;
 }
 
@@ -97,6 +93,7 @@ export interface FramescaperImageSequenceNativeAdmissionRequest {
 export interface FramescaperImageSequenceImportPorts {
 	capabilities(): Awaitable<unknown>;
 	createSourcePackWriter(): Awaitable<NativeMediaImageSequenceSourcePackWriterV25>;
+	openFrameSpool?: OpenFramescaperImageSequenceSpool;
 	publishInventory(
 		bytes: Uint8Array,
 		reference: NativeMediaImageSequenceInventoryReferenceV25,
@@ -142,77 +139,65 @@ export async function composeFramescaperImageSequenceImport(
 	if (selectedValue === null) return;
 	const selected = selection(selectedValue);
 	await settleImageSequenceSelection((async () => {
-	const resolved = resolveNativeMediaImageSequence({
-		fileNames: selected.files.map(({ name }) => name),
-		frameRate: selected.frameRate,
-	});
-	const byName = new Map(selected.files.map((file) => [file.name, file]));
-	const orderedFiles = resolved.frames.map(({ fileName }) => byName.get(fileName)!);
-	const entries = [];
-	for (let index = 0; index < resolved.frames.length; index += 1) {
-		const frame = resolved.frames[index]!;
-		const file = orderedFiles[index]!;
-		entries.push(Object.freeze({
-			fileName: frame.fileName,
-			frameNumber: frame.frameNumber,
-			byteLength: file.byteLength,
-			sha256: await digestFile(file),
-		}));
-	}
-	const inventory = createNativeMediaImageSequenceInventoryV25(resolved, entries);
-	const writer = await options.ports.createSourcePackWriter();
-	assertWriter(writer);
-	let inventoryPublished = false;
-	try {
-		const sourcePack = await createNativeMediaImageSequenceSourcePackV25({
-			inventory: inventory.reference,
-			entries,
-			frameRate: resolved.frameRate,
-			frameChunks: (index) => orderedFiles[index]!.chunks(),
-			write: (chunk) => writer.write(chunk),
+		const resolved = resolveNativeMediaImageSequence({
+			fileNames: selected.files.map(({ name }) => name),
+			frameRate: selected.frameRate,
 		});
-		await writer.commit(sourcePack);
-		await options.ports.publishInventory(inventory.bytes.slice(), inventory.reference);
-		inventoryPublished = true;
-		await assertRuntimeCapability(options.ports);
-		const request = admissionRequest({
-			project: options.project,
-			sourceId: selected.sourceId,
-			extension: resolved.extension,
-			frameRate: resolved.frameRate,
-			frameCount: resolved.frameCount,
-			inventory: inventory.reference,
-			sourcePack,
+		await withFramescaperImageSequenceFrames(resolved, selected.files, options.ports.openFrameSpool, async (entries, frameChunks) => {
+			const inventory = createNativeMediaImageSequenceInventoryV25(resolved, entries);
+			const writer = await options.ports.createSourcePackWriter();
+			assertWriter(writer);
+			let inventoryPublished = false;
+			try {
+				const sourcePack = await createNativeMediaImageSequenceSourcePackV25({
+					inventory: inventory.reference,
+					entries,
+					frameRate: resolved.frameRate,
+					frameChunks,
+					write: (chunk) => writer.write(chunk),
+				});
+				await writer.commit(sourcePack);
+				await options.ports.publishInventory(inventory.bytes.slice(), inventory.reference);
+				inventoryPublished = true;
+				await assertRuntimeCapability(options.ports);
+				const request = admissionRequest({
+					project: options.project,
+					sourceId: selected.sourceId,
+					extension: resolved.extension,
+					frameRate: resolved.frameRate,
+					frameCount: resolved.frameCount,
+					inventory: inventory.reference,
+					sourcePack,
+				});
+				const characteristics = admissionCharacteristics(await options.ports.admit(request), request);
+				const descriptor = createNativeMediaImageSequenceSourceV25({
+					id: selected.sourceId,
+					name: selected.name,
+					selection: resolved,
+					inventory: inventory.reference,
+					sourcePack,
+					characteristics,
+				});
+				await options.commit(
+					projectSource(options.project, descriptor),
+					framescaperImageSequenceProjectBinClip(options.project, selected.projectBinClipId, descriptor),
+				);
+				try { await options.ports.complete?.(request); }
+				catch { /* The main-owned recovery manifest settles an acknowledged project commit. */ }
+			} catch (error) {
+				if (error instanceof FramescaperImageSequencePublishedError) throw error;
+				const failures: unknown[] = [error];
+				if (inventoryPublished) {
+					try { await options.ports.cleanupInventory(inventory.reference); }
+					catch (cleanupError) { failures.push(cleanupError); }
+				}
+				try { await writer.discard(); }
+				catch (cleanupError) { failures.push(cleanupError); }
+				if (failures.length > 1) throw new AggregateError(
+					failures, 'Image-sequence import and rollback failed.', { cause: error });
+				throw error;
+			}
 		});
-		const characteristics = admissionCharacteristics(await options.ports.admit(request), request);
-		const descriptor = createNativeMediaImageSequenceSourceV25({
-			id: selected.sourceId,
-			name: selected.name,
-			selection: resolved,
-			inventory: inventory.reference,
-			sourcePack,
-			characteristics,
-		});
-		await options.commit(
-			projectSource(options.project, descriptor),
-			framescaperImageSequenceProjectBinClip(options.project, selected.projectBinClipId, descriptor),
-		);
-		try { await options.ports.complete?.(request); }
-		catch { /* The main-owned recovery manifest settles an acknowledged project commit. */ }
-	}
-	catch (error) {
-		if (error instanceof FramescaperImageSequencePublishedError) throw error;
-		const failures: unknown[] = [error];
-		if (inventoryPublished) {
-			try { await options.ports.cleanupInventory(inventory.reference); }
-			catch (cleanupError) { failures.push(cleanupError); }
-		}
-		try { await writer.discard(); }
-		catch (cleanupError) { failures.push(cleanupError); }
-		if (failures.length > 1) throw new AggregateError(
-			failures, 'Image-sequence import and rollback failed.', { cause: error });
-		throw error;
-	}
 	})(), selected.release);
 }
 
@@ -266,7 +251,7 @@ function selection(value: unknown): FramescaperImageSequenceSelection {
 	return Object.freeze({
 		sourceId: stableId(record.sourceId, 'source ID'),
 		projectBinClipId: stableId(record.projectBinClipId, 'Project Bin clip ID'),
-		name: stableId(record.name, 'source name'),
+		name: nativeMediaImageSequenceSourceName(record.name),
 		frameRate: record.frameRate as NativeMediaImageSequenceRateV1,
 		files: Object.freeze(record.files.map(selectedFile)),
 		release: record.release as () => Awaitable<void>,
@@ -291,29 +276,6 @@ function selectedFile(value: unknown): FramescaperSelectedImageSequenceFile {
 		chunks: record.chunks as FramescaperSelectedImageSequenceFile['chunks'],
 	});
 }
-
-async function digestFile(file: FramescaperSelectedImageSequenceFile): Promise<string> {
-	const digest = sha256.create();
-	let total = 0;
-	const chunks = file.chunks();
-	if (!chunks || !(Symbol.iterator in Object(chunks) || Symbol.asyncIterator in Object(chunks))) {
-		throw new TypeError('A selected image-sequence file stream is not iterable.');
-	}
-	for await (const chunk of chunks) {
-		if (!(chunk instanceof Uint8Array) || chunk.byteLength === 0
-			|| chunk.byteLength > NATIVE_MEDIA_IMAGE_SEQUENCE_PACK_MAXIMUM_CHUNK_BYTES) {
-			throw new TypeError('A selected image-sequence file chunk is empty, oversized, or not bytes.');
-		}
-		total += chunk.byteLength;
-		if (!Number.isSafeInteger(total) || total > file.byteLength) {
-			throw new RangeError('A selected image-sequence file exceeds its declared length.');
-		}
-		digest.update(chunk);
-	}
-	if (total !== file.byteLength) throw new RangeError('A selected image-sequence file has a short byte stream.');
-	return bytesToHex(digest.digest());
-}
-
 function admissionRequest(input: Readonly<{
 	project: CandidateProject;
 	sourceId: string;

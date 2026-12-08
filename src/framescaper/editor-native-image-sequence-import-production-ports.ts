@@ -18,6 +18,7 @@ import {
 	FRAMESCAPER_PROJECT_SCHEMA_FAMILY,
 	PROJECT_SCHEMA_VERSION,
 } from '../common/editor/project-schema-identity.ts';
+import { createFramescaperNativeOpfsByteSpool } from './native-render-opfs-spool.ts';
 
 export type { FramescaperImageSequenceNativeAdmissionRequest } from
 	'./editor-native-image-sequence-import.ts';
@@ -78,6 +79,12 @@ export function createFramescaperImageSequenceProductionPortsProfessionalMedia(
 	};
 	return Object.freeze({
 		capabilities: () => options.bridge.capabilities(),
+		openFrameSpool: async (bytes: number) => {
+			if (typeof globalThis.navigator?.storage?.getDirectory !== 'function') return null;
+			return createFramescaperNativeOpfsByteSpool(
+				NATIVE_MEDIA_IMAGE_SEQUENCE_PACK_MAXIMUM_CHUNK_BYTES, bytes, new AbortController().signal,
+			);
+		},
 		async readCommittedBody(request: Parameters<FramescaperImageSequenceProductionPortsProfessionalMedia['readCommittedBody']>[0]) {
 			const id = activeTransaction(transactionId, disposed);
 			const reference = request.asset === 'pack' ? packReference : inventoryReference;

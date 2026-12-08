@@ -9,6 +9,7 @@ import type {
 	NativeMediaImageSequenceRateV1,
 } from '../common/editor/native-media-image-sequence.ts';
 import { resolveNativeMediaImageSequence } from '../common/editor/native-media-image-sequence.ts';
+import { nativeMediaImageSequenceSourceName } from '../common/editor/native-media-image-sequence-v25.ts';
 import type {
 	FramescaperNativeServicesBridge,
 } from '../common/editor/ui/framescaper-native-services-bridge.ts';
@@ -24,7 +25,7 @@ export interface SelectFramescaperDesktopImageSequenceProfessionalMediaOptions {
 		'selectImageSequence' | 'readImageSequenceFile' | 'releaseImageSequence'> | unknown;
 	readonly sourceId: string;
 	readonly projectBinClipId: string;
-	readonly name: string;
+	readonly name?: string;
 	readonly frameRate: NativeMediaImageSequenceRateV1;
 	readonly maximumChunkBytes?: number;
 }
@@ -41,7 +42,7 @@ export async function selectFramescaperDesktopImageSequenceProfessionalMedia(
 	const maximumChunkBytes = chunkCeiling(options.maximumChunkBytes);
 	const sourceId = stableId(options.sourceId, 'source ID');
 	const projectBinClipId = stableId(options.projectBinClipId, 'Project Bin clip ID');
-	const name = stableId(options.name, 'source name');
+	const explicitName = options.name === undefined ? undefined : nativeMediaImageSequenceSourceName(options.name);
 	const frameRate = exactRate(options.frameRate);
 	const selected = await bridge.selectImageSequence();
 	if (selected === null) return null;
@@ -55,15 +56,20 @@ export async function selectFramescaperDesktopImageSequenceProfessionalMedia(
 		});
 		return releasePromise;
 	};
+	let name: string;
 	try {
-		resolveNativeMediaImageSequence({
+		const resolved = resolveNativeMediaImageSequence({
 			fileNames: selection.files.map((file) => file.name), frameRate,
 		});
+		const stem = resolved.stem.replace(/\p{Cc}/gu, ' ').trim().replace(/[._-]+$/u, '').trimEnd();
+		name = explicitName ?? nativeMediaImageSequenceSourceName(stem || String(resolved.firstFrameNumber)
+			.padStart(resolved.frameNumberWidth, '0'));
 	} catch (error) {
 		await release();
 		throw error;
 	}
-	const completed = selection.files.map(() => 0);
+	const completed = new Uint8Array(selection.files.length);
+	let remaining = completed.length;
 	return Object.freeze({
 		sourceId,
 		projectBinClipId,
@@ -77,8 +83,9 @@ export async function selectFramescaperDesktopImageSequenceProfessionalMedia(
 				bridge, selectionId: selection.selectionId, file,
 				maximumChunkBytes,
 				onComplete: async () => {
-					completed[index] = (completed[index] ?? 0) + 1;
-					if (completed.every((count) => count >= 2)) await release();
+					if (completed[index] === 2) return;
+					completed[index] = completed[index]! + 1;
+					if (completed[index] === 2 && --remaining === 0) await release();
 				},
 				onIncomplete: release,
 			}),

@@ -253,7 +253,7 @@ export function createNativeMediaImageSequenceSourceV25(
 		sourceType: 'image-sequence',
 		version: 1,
 		id: identifier(request.id, 'source ID'),
-		name: identifier(request.name, 'source name'),
+		name: nativeMediaImageSequenceSourceName(request.name),
 		stem: request.selection.stem,
 		extension: request.selection.extension,
 		frameNumberWidth: request.selection.frameNumberWidth,
@@ -291,7 +291,7 @@ export function normalizeNativeMediaImageSequenceSourceV25(
 		sourceType: 'image-sequence',
 		version: 1,
 		id: identifier(source.id, 'source ID'),
-		name: identifier(source.name, 'source name'),
+		name: nativeMediaImageSequenceSourceName(source.name),
 		stem: sequenceStem(source.stem),
 		extension,
 		frameNumberWidth: nonNegativeInteger(source.frameNumberWidth, 'frameNumberWidth', 32),
@@ -513,6 +513,15 @@ function plainFileName(value: unknown): string {
 function identifier(value: unknown, name: string): string {
 	if (typeof value !== 'string' || !ID.test(value) || value.trim() !== value) {
 		throw new NativeMediaImageSequenceV25Error(`Image-sequence ${name} is invalid.`);
+	}
+	return value;
+}
+
+export function nativeMediaImageSequenceSourceName(value: unknown): string {
+	if (typeof value !== 'string' || value.trim() !== value || !value || /\p{Cc}/u.test(value)
+		|| value === '.' || value === '..' || TEXT_ENCODER.encode(value).byteLength > 512
+		|| value.includes('/') || value.includes('\\') || !hasOnlyUnicodeScalars(value)) {
+		throw new NativeMediaImageSequenceV25Error('Candidate source name is invalid.');
 	}
 	return value;
 }

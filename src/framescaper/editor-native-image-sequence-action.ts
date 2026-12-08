@@ -140,7 +140,7 @@ async function importCurrentSequence(
 		project,
 		select: async () => {
 			const selected = await selectFramescaperDesktopImageSequenceProfessionalMedia({
-				bridge, sourceId, projectBinClipId, name: 'Image-Sequence', frameRate: request.frameRate,
+				bridge, sourceId, projectBinClipId, frameRate: request.frameRate,
 			});
 			cancelled = selected === null;
 			return selected;

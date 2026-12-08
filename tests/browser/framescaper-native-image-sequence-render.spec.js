@@ -30,11 +30,13 @@ for (const delivery of ['encoded-mov', 'webm-vp8', 'webm-vp9', 'webm-vp9-alpha',
 		await action.click();
 		await expect(action.locator('xpath=ancestor::section[1]').getByRole('status'))
 			.toContainText(/complete/iu, WORKFLOW);
+		const pickerReads = await page.evaluate(() => globalThis.__nativeSequenceJourney.pickerReads);
+		expect(pickerReads).toEqual(['1'.repeat(40), '2'.repeat(40)]);
 		await dialog.locator('button').filter({ hasText: /^Close$/u }).click();
 
 		const card = editor.locator('[data-project-bin-item]').first();
 		await expect(card).toBeVisible(WORKFLOW);
-		await expect(card.locator('[data-project-bin-name]')).toHaveValue('Image-Sequence', WORKFLOW);
+		await expect(card.locator('[data-project-bin-name]')).toHaveValue('shot', WORKFLOW);
 		await card.getByRole('button', { name: /Add to timeline:/u }).click();
 		await expect(editor).toHaveAttribute('data-clip-count', '1', WORKFLOW);
 		await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved', WORKFLOW);
@@ -182,6 +184,7 @@ async function installNativeImageSequenceFixture(page, cancelImageSelection = fa
 		const STAGE_ID = 'b'.repeat(40);
 		const journey = {
 			snapshots: 0,
+			pickerReads: [],
 			fileChoices: [],
 			importOperations: [],
 			selectionReleases: 0,
@@ -259,6 +262,7 @@ async function installNativeImageSequenceFixture(page, cancelImageSelection = fa
 				})),
 			}),
 			readImageSequenceFile: async ({ fileId, offset, length }) => {
+				journey.pickerReads.push(fileId);
 				const file = sourceFrames.find((candidate) => candidate.fileId === fileId);
 				if (!file) throw new Error('Unknown image-sequence fixture file.');
 				return file.bytes.slice(offset, offset + length);
