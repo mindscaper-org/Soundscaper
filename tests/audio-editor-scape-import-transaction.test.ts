@@ -440,7 +440,9 @@ test('staged Scape cleanup retries failed exact owners without repeating complet
 	const store = createProjectStore({ indexedDB: null, preferOpfs: false, databaseName: 'scape-stage-close-retry' });
 	await store.ready();
 	try {
-		const transaction = new ScapeImportTransaction(store);
+		const importStore: unknown = store;
+		assertScapeImportStore(importStore);
+		const transaction = new ScapeImportTransaction(importStore);
 		const calls: string[] = [];
 		let failed = false;
 		const transient = { ...publication('retry', calls), discardIfCurrent: async () => {

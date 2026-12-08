@@ -71,7 +71,9 @@ test('caption drafts never prepare hidden motion or LUT target inventories', asy
 	const controller = { actions: { edit: { commit: () => undefined } } };
 	let inventories = 0;
 	const targets = () => { inventories++; return []; };
-	bindFramescaperMotionAnalysisActionsFinishing(controller, { targets, analyze: async () => { throw new Error('unused'); } });
+	bindFramescaperMotionAnalysisActionsFinishing(controller, {
+		targets, checkBody: async () => { throw new Error('unused'); }, analyze: async () => { throw new Error('unused'); },
+	});
 	bindFramescaperCubeLutActionsFinishing(controller, { targets, importCubeLut: async () => { throw new Error('unused'); } });
 	const project = createFramescaperProject(FRAMESCAPER_PROJECT_RUNTIME_PROFILE, { id: 'captions' });
 	const dom = installReactTestDom();

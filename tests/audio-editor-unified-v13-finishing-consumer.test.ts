@@ -8,6 +8,7 @@ import {
 	createUnifiedExactRenderFinishingPreviewConsumerV13,
 } from '../src/common/editor/unified-exact-render-finishing-consumers-v13.ts';
 import { warpApplied } from '../src/common/editor/unified-exact-render-finishing-motion-v13.ts';
+import type { UnifiedExactRenderFinishingNode } from '../src/common/editor/unified-exact-render-plan.ts';
 import { analyzeVideoMotionV1, requireVideoMotionAnalysisBodyV1 } from '../src/common/editor/video-motion-analysis-v27.ts';
 import { createGrayVideoFrameV1 } from '../src/common/editor/video-motion-processing-v27.ts';
 import { createFramescaperProjectUnifiedExactRenderPlanFinishing } from '../src/framescaper/editor-project-unified-render-plan-finishing.ts';
@@ -349,9 +350,10 @@ test('a range-limited file color override requires file-encoded RGB', async () =
 
 test('a grade on a later clip is excluded from a selected range in both exact plans', () => {
 	const options = framescaperV20Options();
-	const first = options.clips[0]!;
-	options.clips.push({ ...first, id: 'later-clip', sequenceStartFrame: 12 });
-	options.tracks[0]!.clipIds.push('later-clip');
+	const clips = options.clips as Record<string, unknown>[];
+	const tracks = options.tracks as { clipIds: string[] }[];
+	clips.push({ ...clips[0]!, id: 'later-clip', sequenceStartFrame: 12 });
+	tracks[0]!.clipIds.push('later-clip');
 	const authored = finishing({ processors: [], grade: null });
 	const project = createFramescaperProjectFinishing(PROFILE, {
 		...options, videoTransitionsByTrackId: { 'video-track': [] },
@@ -359,12 +361,14 @@ test('a grade on a later clip is excluded from a selected range in both exact pl
 			...authored.visualPresentations[0], owner: { kind: 'clip', id: 'later-clip' },
 		}] },
 	});
+	const presentations = (nodes: readonly { kind: string }[]) =>
+		nodes.find((node): node is UnifiedExactRenderFinishingNode => node.kind === 'finishing')?.visualPresentations;
 	for (const planBuilder of [createFramescaperProjectUnifiedExactRenderPlanFinishing, createFramescaperProjectUnifiedExactRenderPlanV16]) {
 		const authority = { ...renderAuthority(project, 22), visualFreshnessByModelId: new Map() };
 		const full = planBuilder(PROFILE, project, authority);
-		assert.equal(full.nodes.find((node) => node.kind === 'finishing')?.visualPresentations.length, 1);
+		assert.equal(presentations(full.nodes)?.length, 1);
 		const selected = planBuilder(PROFILE, project, { ...authority, sampleDuration: 48_000 });
-		assert.deepEqual(selected.nodes.find((node) => node.kind === 'finishing')?.visualPresentations, []);
+		assert.deepEqual(presentations(selected.nodes), []);
 	}
 });
 

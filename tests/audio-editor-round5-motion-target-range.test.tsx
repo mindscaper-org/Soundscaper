@@ -25,6 +25,7 @@ test('a tracking target appearing in the mounted finishing dialog initializes it
 		videoProcessorStacks: [], videoMotionAnalyses: [] };
 	const controller = { actions: { edit: { commit() {} } } };
 	bindFramescaperMotionAnalysisActionsFinishing(controller, { targets: () => targets,
+		checkBody: async () => { throw new Error('This fixture has no saved analysis.'); },
 		analyze: async () => { throw new Error('This field lifecycle does not render media.'); } });
 	const render = (): void => { root.render(<FramescaperFinishingDialog surface="motion-tracking"
 		controller={controller} project={project} fileService={{}} editingBlocked={false} readOnly={false}
