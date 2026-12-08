@@ -16,6 +16,7 @@ const ENTRIES = [
 	['motionscaperQueueDownload', 'Download Again', 'Erneut herunterladen'],
 	['motionscaperQueueRemove', 'Remove Job', 'Auftrag entfernen'],
 	['motionscaperQueueAttempt', 'Attempt', 'Versuch'],
+	['motionscaperMp4CanvasInvalid', 'MP4 delivery requires even canvas dimensions.', 'Für die MP4-Ausgabe müssen Breite und Höhe der Komposition gerade sein.'],
 	['motionscaperQueueRevision', 'Submitted revision', 'Eingereichte Revision'],
 	['motionscaperQueueContinues', 'This job continues when you close the dialog. File → Render Queue shows all jobs.', 'Dieser Auftrag läuft nach dem Schließen weiter. Datei → Render-Warteschlange zeigt alle Aufträge.'],
 ] as const;

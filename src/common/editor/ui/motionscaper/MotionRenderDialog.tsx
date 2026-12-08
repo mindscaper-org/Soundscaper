@@ -10,6 +10,7 @@ import type { MotionscaperProject } from '../../../../motionscaper/editor-projec
 import type { MotionscaperDeliveryQueue } from '../../../../motionscaper/editor-delivery-queue.ts';
 import { chooseMotionRenderDestination, downloadMotionRender } from './motion-render-download.ts';
 import { motionCompositionHasAudio } from '../../motion-composition-audio.ts';
+import { motionVideoCanvasSupported } from '../../motion-video-delivery.ts';
 import { motionExpressionErrorMessage } from '../../motion-expression-error-message.ts';
 import { motionscaperDesktopDelivery } from '../../../../motionscaper/desktop-delivery-adapter.ts';
 import type { MOTION_PRORES_DELIVERY_PROFILE } from '../../../../motionscaper/desktop-delivery-contract.ts';
@@ -24,6 +25,7 @@ export default function MotionRenderDialog({ copy, project, queue, onClose }: Re
 	const area = motionWorkAreaOutputFrames(composition);
 	const id = useId(); const cancellation = useRef<AbortController | null>(null); const mounted = useRef(true);
 	const [format, setFormat] = useState<Format>('png'); const [firstFrame, setFirstFrame] = useState(area.firstFrame); const [endFrame, setEndFrame] = useState(area.endFrame);
+	const unsupportedCanvas = format === 'mp4' && !motionVideoCanvasSupported(format, composition.width, composition.height);
 	const [nativeProfile, setNativeProfile] = useState<typeof MOTION_PRORES_DELIVERY_PROFILE | null>(null);
 	const [excludeAudio, setExcludeAudio] = useState(false);
 	const authoredAudio = motionCompositionHasAudio(project, composition.id);
@@ -46,6 +48,7 @@ export default function MotionRenderDialog({ copy, project, queue, onClose }: Re
 		let writable: WritableStream<Uint8Array> | undefined;
 		try {
 			if (!Number.isSafeInteger(firstFrame) || !Number.isSafeInteger(endFrame) || firstFrame < 0 || endFrame <= firstFrame || endFrame > composition.durationFrames) throw new Error(copy.motionscaperRenderRangeInvalid);
+			if (unsupportedCanvas) throw new Error(copy.motionscaperMp4CanvasInvalid);
 			writable = await chooseMotionRenderDestination(project.title, format, copy.motionscaperRender);
 			controller.signal.throwIfAborted();
 			const channel = (offset: number) => decodeMotionChannel(Number.parseInt(background.slice(offset, offset + 2), 16) / 255, 'srgb');
@@ -70,7 +73,7 @@ export default function MotionRenderDialog({ copy, project, queue, onClose }: Re
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<>
 			<Button variant="secondary" onClick={onClose}>{copy.motionscaperClose}</Button>
 			{busy && <Button variant="secondary" onClick={() => { cancellation.current?.abort(); if (jobId) void queue.cancel(jobId).catch(failure => setError(failure instanceof Error ? failure.message : copy.motionscaperFailed)); }}>{copy.motionscaperCancel}</Button>}
-			<Button variant="primary" disabled={busy || empty || (format === 'prores' && authoredAudio && nativeProfile?.audio !== 'pcm-s24le' && !excludeAudio)} type="submit" form={id}>{copy.motionscaperRender}</Button>
+			<Button variant="primary" disabled={busy || empty || unsupportedCanvas || (format === 'prores' && authoredAudio && nativeProfile?.audio !== 'pcm-s24le' && !excludeAudio)} type="submit" form={id}>{copy.motionscaperRender}</Button>
 		</>} />}>
 		<form id={id} onSubmit={submit} className="motionscaper-settings-form"><fieldset disabled={busy}>
 			<label htmlFor={`${id}-composition`}>{copy.motionscaperComposition}</label><select id={`${id}-composition`} value={composition.id} onChange={(event) => selectComposition(event.currentTarget.value)}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select>
@@ -83,6 +86,7 @@ export default function MotionRenderDialog({ copy, project, queue, onClose }: Re
 			<div className="motionscaper-preview-controls"><Button variant="secondary" onClick={() => { setFirstFrame(area.firstFrame); setEndFrame(area.endFrame); }}>{copy.motionscaperUseWorkArea}</Button><Button variant="secondary" onClick={() => { setFirstFrame(0); setEndFrame(composition.durationFrames); }}>{copy.motionscaperUseFullComposition}</Button></div>
 			<p>{copy.motionscaperWorkAreaOutputHint}</p>
 			{empty && <p role="alert">{copy.motionscaperWorkAreaNoSamples}</p>}
+			{unsupportedCanvas && <p role="alert">{copy.motionscaperMp4CanvasInvalid}</p>}
 			{(format === 'mp4' || format === 'webm') && <><label className="motionscaper-number-field"><span>{copy.motionscaperRenderBackground}</span><input type="color" value={background} onChange={(event) => setBackground(event.currentTarget.value)} /></label><p>{copy.motionscaperVideoOpaque}</p></>}
 			{format === 'png' && <p>{copy.motionscaperPngWithoutAudio}</p>}
 			{format === 'prores' && <><p>{copy.motionscaperProresProfile}</p><p>{nativeProfile?.audio === 'pcm-s24le' && !excludeAudio ? copy.motionscaperNativePcm : copy.motionscaperNativeWithoutAudio}</p>

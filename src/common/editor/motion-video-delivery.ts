@@ -35,13 +35,16 @@ export interface MotionVideoDelivery {
 	readonly plan: MotionRenderPlan; readonly format: MotionVideoFormat;
 	readonly bitrate: number; readonly background: MotionVideoBackground;
 }
+export function motionVideoCanvasSupported(format: MotionVideoFormat, width: number, height: number): boolean {
+	return format !== 'mp4' || width % 2 === 0 && height % 2 === 0;
+}
 /** The pinned muxer retains packet indexes: admit that finite closure before acquiring output. */
 export function normalizeMotionVideoDelivery(options: { readonly plan: MotionRenderPlan; readonly format: MotionVideoFormat;
 	readonly bitrate?: number; readonly background?: MotionVideoBackground }): MotionVideoDelivery {
 	const plan = normalizeMotionRenderPlan(options.plan);
 	if (options.format !== 'mp4' && options.format !== 'webm') throw new TypeError('Unknown motion video container.');
 	if (plan.frameCount > 32768) throw new RangeError('The selected video range is too long for browser export. Choose a shorter work area or a PNG sequence.');
-	if (options.format === 'mp4' && (plan.width % 2 !== 0 || plan.height % 2 !== 0)) throw new RangeError('MP4 delivery requires even canvas dimensions.');
+	if (!motionVideoCanvasSupported(options.format, plan.width, plan.height)) throw new RangeError('MP4 delivery requires even canvas dimensions.');
 	const rate = plan.frameRate.num / plan.frameRate.den;
 	if (rate > 240 || rate < 0.001) throw new RangeError('Browser video delivery requires a frame rate between 0.001 and 240 fps.');
 	const background = [...options.background ?? [0, 0, 0]] as [number, number, number];

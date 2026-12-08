@@ -107,3 +107,18 @@ test('a running render can be cancelled and restarted without publishing partial
 	const pending = page.waitForEvent('download'); await dialog.getByRole('button', { name: 'Render', exact: true }).click(); await pending;
 	await expect(dialog.getByRole('status')).toHaveText('Render complete'); expect(downloads).toHaveLength(1);
 });
+
+test('MP4 canvas admission refuses odd dimensions before requesting a destination', async ({ page }) => {
+	await page.addInitScript(() => { Object.defineProperty(globalThis, 'showSaveFilePicker', { value: () => { throw new Error('Unexpected destination picker'); }, configurable: true }); });
+	await page.goto('/embed/en/'); await menu(page, 'File', 'New Composition');
+	await page.getByLabel('Width', { exact: true }).fill('33'); await page.getByLabel('Height', { exact: true }).fill('35');
+	await page.getByRole('button', { name: 'Create', exact: true }).click(); await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'File', 'Render'); const dialog = page.getByRole('dialog', { name: 'Render Composition', exact: true });
+	const output = dialog.getByLabel('Output format', { exact: true });
+	const render = dialog.getByRole('button', { name: 'Render', exact: true });
+	await output.selectOption('mp4');
+	await expect(dialog.getByRole('alert')).toHaveText('MP4 delivery requires even canvas dimensions.');
+	await expect(render).toBeDisabled();
+	await output.selectOption('png');
+	await expect(render).toBeEnabled();
+});

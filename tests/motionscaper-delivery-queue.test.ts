@@ -67,3 +67,18 @@ test('successful output publication wins over a late cancellation and metadata a
 	const bounded = createMotionscaperDeliveryQueue({ store: { readAsset: async () => null }, maximumIntentBytes: 10 });
 	assert.throws(() => bounded.enqueue(intent), /intent memory limit/); assert.equal(bounded.snapshot().length, 0); await bounded.dispose();
 });
+
+test('dismissing the native destination is a cancellation while output failures remain failures', async () => {
+	const cancellation = new DOMException('Native export was cancelled.', 'AbortError');
+	const queue = createMotionscaperDeliveryQueue({ store: { readAsset: async () => null }, deliver: async options => {
+		if (options.format === 'prores') throw cancellation;
+		throw new DOMException('The destination could not be opened.', 'NotAllowedError');
+	} });
+	try {
+		const native = queue.enqueue({ ...intent, format: 'prores' });
+		await assert.rejects(native.completion, error => error === cancellation);
+		const browser = queue.enqueue(intent);
+		await assert.rejects(browser.completion, /could not be opened/u);
+		assert.deepEqual(queue.snapshot().map(job => job.status), ['cancelled', 'failed']);
+	} finally { await queue.dispose(); }
+});

@@ -14,14 +14,15 @@ export default function MotionRenderQueueDialog({ copy, queue, onClose }: Readon
 	};
 	const retry = async (id: string) => {
 		const intent = queue.intent(id); let writable: WritableStream<Uint8Array> | undefined;
+		let handle: ReturnType<MotionscaperDeliveryQueue['retry']>;
 		setChoosing(true);
 		try {
 			writable = await chooseMotionRenderDestination(intent.project.title, intent.format, copy.motionscaperRender);
-			const handle = queue.retry(id, writable); writable = undefined; setChoosing(false);
-			const result = await handle.completion;
-			if (result instanceof Blob) downloadMotionRender(result, intent.project.title, intent.format);
+			handle = queue.retry(id, writable); writable = undefined;
 		} catch (failure) { if (writable) await writable.abort(failure); throw failure; }
 		finally { setChoosing(false); }
+		const result = await handle.completion;
+		if (result instanceof Blob) downloadMotionRender(result, intent.project.title, intent.format);
 	};
 	return <AudioEditorDialogShell title={copy.motionscaperRenderQueue} onClose={choosing ? undefined : onClose} width={680}
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button disabled={choosing} onClick={onClose}>{copy.motionscaperClose}</Button>} />}>

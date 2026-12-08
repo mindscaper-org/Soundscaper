@@ -102,7 +102,8 @@ export class MotionscaperDeliveryQueue {
 					try { if (!handedToDelivery) await job.intent.writable?.abort(error); } catch (failure) { failures.push(failure); job.cleanupRequired = true; }
 					const failure = aggregateScapeErrors(error, failures, 'Motion render admission and destination cleanup failed.');
 					job.cleanup = pendingMotionDeliveryCleanup(failure); job.cleanupRequired ||= job.cleanup.length > 0;
-					this.#update(job, { status: job.controller.signal.aborted ? 'cancelled' : 'failed', error: motionExpressionErrorMessage(failure, job.intent.project) ?? (failure instanceof Error ? failure.message : String(failure)), cleanupRequired: job.cleanupRequired }); job.reject(failure);
+					const cancelled = job.controller.signal.aborted || failure instanceof DOMException && failure.name === 'AbortError';
+					this.#update(job, { status: cancelled ? 'cancelled' : 'failed', error: motionExpressionErrorMessage(failure, job.intent.project) ?? (failure instanceof Error ? failure.message : String(failure)), cleanupRequired: job.cleanupRequired }); job.reject(failure);
 				} finally { this.#active = null; }
 			}
 		} finally { this.#draining = null; }
