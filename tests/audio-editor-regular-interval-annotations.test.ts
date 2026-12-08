@@ -10,6 +10,9 @@ import {
 	createCurrentAudioEditorProject,
 } from '../src/common/editor/project-current.ts';
 import type { TimelineAnnotationV11 } from '../src/common/editor/timeline-annotation.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperProjectHistory, executeSoundscaperProjectCommand, redoSoundscaperProjectCommand,
+	undoSoundscaperProjectCommand } from '../src/soundscaper/editor-project-history.ts';
 
 const NOW = new Date('2026-08-09T14:00:00.000Z');
 
@@ -119,6 +122,27 @@ test('controller composes the planner into exactly one project commit', () => {
 	}), ['timeline-annotation-1', 'timeline-annotation-2', 'timeline-annotation-3']);
 	assert.equal(commands.length, 1);
 	assert.equal((commands[0] as { readonly type: string }).type, 'batch');
+});
+
+test('Soundscaper applies a large interval marker batch in one history step within the CPU budget', () => {
+	const project = createSoundscaperProject({ id: 'regular-sound-history', now: NOW });
+	const count = 1_000;
+	const plan = createRegularIntervalAnnotationCommand(project, {
+		kind: 'marker', anchor: 'sample', sequenceId: project.primarySequenceId,
+		startFrame: 0, endFrame: count * 24_000, intervalFrames: 24_000, namePrefix: 'Cue', color: 'auto',
+	}, sequentialIds());
+	const initial = createSoundscaperProjectHistory(project);
+	const started = process.cpuUsage();
+	const edited = executeSoundscaperProjectCommand(initial, plan.command, { now: NOW });
+	const { user, system } = process.cpuUsage(started);
+	const cpuMs = (user + system) / 1_000;
+	assert.ok(cpuMs < 3_000, `Creating ${String(count)} Soundscaper markers used ${String(Math.round(cpuMs))} ms CPU`);
+	assert.equal(edited.undoStack.length, 1);
+	assert.equal(edited.present.revision, project.revision + 1);
+	assert.deepEqual(edited.present.timelineAnnotations, annotations(plan.command));
+	const undone = undoSoundscaperProjectCommand(edited, { now: NOW });
+	assert.deepEqual(undone.present.timelineAnnotations, []);
+	assert.deepEqual(redoSoundscaperProjectCommand(undone, { now: NOW }).present.timelineAnnotations, edited.present.timelineAnnotations);
 });
 
 test('rejects unsafe ranges, capacity overflow, schema mismatches, and unstable identities before mutation', () => {
