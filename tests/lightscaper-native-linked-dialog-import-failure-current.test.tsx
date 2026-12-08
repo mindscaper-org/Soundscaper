@@ -39,6 +39,12 @@ void test('Linked dialog displays actual per-file Current refusal while retainin
   const alert=view.dom.find('[role="alert"]')?.textContent??'';assert.ok(alert.includes(failed.fileName),'Actual per-file refusal must identify its real filename.');assert.ok(alert.includes(failed.message),'The returned owning refusal message must be visible.');
   const page=await currentSession.readPage();assert.equal(page.totalCount,1);assert.equal(page.rows[0]?.id,imported.photoId);const stored=await f.catalog.loadPhoto(f.catalogId,imported.photoId);assert.ok(stored);assert.equal(stored.original.retention,'linked');
   const roots=await f.media.catalogOriginals.readPage({catalogId:f.catalogId});assert.equal(roots.roots.length,1);assert.equal(roots.roots[0]?.photoId,imported.photoId);assert.equal(roots.roots[0]?.importId,null);assert.equal(f.workers.active(),0);
+  const checked=[...view.dom.container.querySelectorAll('[data-photo-linked-entry]')]
+   .filter(node=>node.checked).map(node=>(node.closest('label')?.textContent??'').trim());
+  assert.deepEqual(checked,[failed.fileName]);
+  await event('[data-photo-linked-import]','onClick');
+  assert.deepEqual(observed.slice(2).map(item=>[item.fileName,item.status]),[[failed.fileName,'failed']]);
+  assert.deepEqual((await currentSession.readPage()).rows.map(row=>row.id),[imported.photoId]);
   await event('[data-photo-linked-close]','onClick');await waitFor(async()=>{await act(async()=>{await join();});return closed;},'actual linked scan and dialog close');
  }finally{
   await act(async()=>{await commands?.cancelAndJoin();await join();});await mounted?.dispose();await Promise.allSettled([...retirements].map(close=>close()));unregister();await session?.close();Object.defineProperty(Kernel.prototype,'importFiles',descriptor);

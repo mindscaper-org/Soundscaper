@@ -44,6 +44,16 @@ for(const strict of [false,true])void test(`Actual linked dialog serializes init
   });
   assert.deepEqual([...current.dom.container.querySelectorAll('[data-photo-linked-entry]')].map(node=>(node.closest('label')?.textContent??'').trim()).sort(),['Workflow native.DNG','photo.bin'].sort());
   assert.equal(current.dom.find('[role="alert"]')?.textContent??null,null);assert.equal(maximum,1);assert.ok(calls>=2);
+  const selectedGrant:unknown=reactProps(current.dom.one('[data-photo-linked-grant]')).value;
+  assert.ok(typeof selectedGrant==='string'&&selectedGrant.length>0);
+  await event('[data-photo-linked-entry]','onChange',{currentTarget:{checked:true}});
+  assert.equal(reactProps(current.dom.one('[data-photo-linked-import]')).disabled,false);
+  await event('[data-photo-linked-grant]','onChange',{currentTarget:{value:''}});
+  assert.equal(reactProps(current.dom.one('[data-photo-linked-grant]')).value,'');
+  assert.equal(current.dom.container.querySelectorAll('[data-photo-linked-entry]').length,0);
+  assert.equal(reactProps(current.dom.one('[data-photo-linked-import]')).disabled,true);
+  await event('[data-photo-linked-grant]','onChange',{currentTarget:{value:selectedGrant}});
+  assert.equal(current.dom.container.querySelectorAll('[data-photo-linked-entry]').length,2);
   await event('[data-photo-linked-check]','onClick');
   await waitFor(async()=>{await act(async()=>{await joinCommands();});return !reactProps(current.dom.one('[data-photo-linked-watch]')).disabled;},'actual bounded empty-catalog inspection');
   const beforeWatch=calls;await event('[data-photo-linked-watch]','onChange',{currentTarget:{checked:true}});
