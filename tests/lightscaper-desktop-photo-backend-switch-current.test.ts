@@ -42,3 +42,15 @@ void test('Switch books ownership before safety/fence reentry, and missing match
  const unregister = owner.register({ safety: () => 'ready', fence: () => { nested = owner.select('native'); }, retireAndJoin: async () => {}, target: null });
  const work = owner.select('native'); assert.equal(nested, work); await work; unregister(); await owner.close();
 });
+
+void test('A refused native management command can reopen after verified retirement', async () => {
+ const owner = new Switch({ nativeAvailable: true }), reason = new Error('Temporary SQLite writer lock');
+ const workspace = { safety: () => 'ready' as const, fence() {}, async retireAndJoin() {}, target: null };
+ owner.register(workspace);
+ await assert.rejects(owner.retireAndRun(async () => ({ retryableFailure: reason })), reason);
+ assert.equal(owner.snapshot().epoch, 1);
+ assert.equal(owner.snapshot().failed, false);
+ owner.register(workspace);
+ assert.equal(await owner.select('native'), true);
+ await owner.close();
+});

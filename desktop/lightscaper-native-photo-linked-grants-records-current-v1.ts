@@ -4,6 +4,7 @@ import { readClosedDomainField as field, readClosedDomainRecord as record } from
 import { captureNativePath, captureIdentity } from './lightscaper-native-photo-granted-filesystem-codec-current-v1.ts';
 import type { NativePath, NativeFileIdentity } from './lightscaper-native-photo-granted-filesystem-current-v1.ts';
 import { createLinkedGrantCleanupFailureCurrentV1 as cleanup } from './lightscaper-native-photo-linked-grants-failures-current-v1.ts';
+import { LINKED_GRANT_WRITE_LOCKED_MESSAGE } from '../src/lightscaper/desktop-photo-linked-management-contract-current-v1.ts';
 export interface LightscaperNativePhotoLinkedGrantCurrentV1 { readonly grantId: string; readonly displayName: string; readonly revision: number; readonly revoked: boolean }
 export type LinkedGrantSelectionCurrentV1 = Readonly<{ path: NativePath; displayName: string }>;
 export type LinkedGrantRowCurrentV1 = Readonly<{ grant: Readonly<LightscaperNativePhotoLinkedGrantCurrentV1>; path: NativePath; identity: NativeFileIdentity }>;
@@ -38,10 +39,10 @@ export function readLinkedGrantCurrentV1(db: DatabaseSync, grantId: string): Lin
 	return Object.freeze({ grant, path: captureNativePath({ encoding: row.path_encoding, bytes: row.native_path }, true), identity: captureIdentity({ volume: row.volume_identity, object: row.object_identity }) });
 }
 export function readLinkedGrantPageCurrentV1(db: DatabaseSync, after: string | null) {
-	idle(db); const rows = after === null ? db.prepare(`SELECT ${SUMMARY} FROM ${TABLE} ORDER BY grant_id LIMIT 64`).all()
-		: db.prepare(`SELECT ${SUMMARY} FROM ${TABLE} WHERE grant_id>? ORDER BY grant_id LIMIT 64`).all(after);
-	const grants = Object.freeze(rows.map(summary));
-	return Object.freeze({ grants, afterGrantId: grants.length === 64 ? grants[63]!.grantId : null });
+	idle(db); const rows = after === null ? db.prepare(`SELECT ${SUMMARY} FROM ${TABLE} ORDER BY grant_id LIMIT 65`).all()
+		: db.prepare(`SELECT ${SUMMARY} FROM ${TABLE} WHERE grant_id>? ORDER BY grant_id LIMIT 65`).all(after);
+	const grants = Object.freeze(rows.slice(0, 64).map(summary));
+	return Object.freeze({ grants, afterGrantId: rows.length > 64 ? grants[63]!.grantId : null });
 }
 export function insertLinkedGrantCurrentV1(db: DatabaseSync, grantId: string, selected: LinkedGrantSelectionCurrentV1, identity: NativeFileIdentity,
 	check: () => void, acknowledge: () => void): Readonly<LightscaperNativePhotoLinkedGrantCurrentV1> {
@@ -68,10 +69,16 @@ export function revokeLinkedGrantCurrentV1(db: DatabaseSync, grantId: string, ch
 		if (!after) throw new Error('Native revoked grant disappeared.'); const saved = summary(after);
 		if (!saved.revoked || saved.revision !== before.revision + 1 || saved.displayName !== before.displayName || saved.grantId !== before.grantId) throw new Error('Native grant revocation was not exact.');
 		return true;
-	}, check, acknowledge);
+	}, check, acknowledge, true);
 }
-function transaction<Result>(db: DatabaseSync, run: () => Result, check: () => void, acknowledge: () => void): Result {
-	idle(db); check(); db.exec('BEGIN IMMEDIATE');
+function transaction<Result>(db: DatabaseSync, run: () => Result, check: () => void, acknowledge: () => void, retryableBegin = false): Result {
+	idle(db); check();
+	try { db.exec('BEGIN IMMEDIATE'); }
+	catch (error) {
+		const code = error instanceof Error ? Object.getOwnPropertyDescriptor(error, 'errcode')?.value : undefined;
+		if (retryableBegin && !db.isTransaction && (code === 5 || code === 6)) throw new Error(LINKED_GRANT_WRITE_LOCKED_MESSAGE, { cause: error });
+		throw error;
+	}
 	try { check(); const result = run(); check(); db.exec('COMMIT'); if (result !== false) acknowledge(); return result; }
 	catch (primary) { try { if (db.isTransaction) db.exec('ROLLBACK'); } catch (failure) { throw cleanup([primary, failure], 'Native grant rollback failed.'); } throw primary; }
 }

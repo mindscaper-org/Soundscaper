@@ -12,6 +12,7 @@ import { PhotoLibraryDebugSoakContextCurrentV1 } from '../../common/editor/ui/li
 import PhotoLibraryDebugSoakMenuCurrentV1 from '../../common/editor/ui/lightscaper/PhotoLibraryDebugSoakMenuCurrentV1.tsx';
 import PhotoLibraryBackendMenuCurrentV1 from '../../common/editor/ui/lightscaper/PhotoLibraryBackendMenuCurrentV1.tsx';
 import { captureDesktopPhotoBackendPortsCurrentV1, createDesktopPhotoBackendFactoriesCurrentV1 } from '../desktop-photo-library-backend-current-v1.ts';
+import { isLinkedGrantWriteLocked } from '../desktop-photo-linked-management-contract-current-v1.ts';
 import { bundledSiteCopyForLocale } from '../../common/i18n/site-copy.js';
 import type { CreatePhotoLibraryDevelopProxyRuntimeV3 } from '../../common/editor/photo-library-develop-proxy-port-v3.ts';
 
@@ -36,7 +37,9 @@ export default function LightscaperBootstrap(props: LightscaperAppPropsCurrentV1
 		async revoke(grantId){if(!native||backend.snapshot().backend!=='native')throw new Error('Linked management requires the selected native backend.');
 			const transitioned=await backend.retireAndRun(async()=>{const session=await native.createSession();let failed=false,primary:unknown;
 				try{const runtime=(await import('../desktop-photo-linked-library-current-v1.ts')).getDesktopPhotoLinkedLibraryCurrentV1(session);if(!runtime)throw new Error('Native linked management is unavailable.');await runtime.revoke(grantId);}
-				catch(error){failed=true;primary=error;}try{await session.close();}catch(cleanup){throw new AggregateError([...(failed?[primary]:[]),cleanup],'Linked revocation Session did not retire.',{cause:cleanup});}if(failed)throw primary;
+				catch(error){failed=true;primary=error;}try{await session.close();}catch(cleanup){throw new AggregateError([...(failed?[primary]:[]),cleanup],'Linked revocation Session did not retire.',{cause:cleanup});}
+				if (isLinkedGrantWriteLocked(primary)) return { retryableFailure: primary };
+				if(failed)throw primary;
 			});if(!transitioned)throw new Error('Close photo dialogs and finish pending work before revoking a folder.');
 		},
 	}),[native,backend]);

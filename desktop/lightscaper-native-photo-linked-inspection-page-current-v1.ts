@@ -18,7 +18,8 @@ export async function readLightscaperNativePhotoLinkedInspectionPageCurrentV1(ca
  }
  const page=await catalog.readSummaryPage(catalogId,{continuation,signal}),rows=[],fences:Readonly<{id:string;digest:string}>[]=[];
  for(const summary of page.items){signal.throwIfAborted();const document=photo(await catalog.loadPhoto(catalogId,summary.photoId));if(document.id!==summary.photoId||document.catalogId!==catalogId||document.revision!==summary.photoRevision)throw new Error('Linked inspection Photo projection changed.');
-  fences.push(Object.freeze({id:document.id,digest:hash(document)}));if(document.original.retention!=='linked')continue;
+  if(document.original.retention!=='linked')continue;
+  fences.push(Object.freeze({id:document.id,digest:hash(document)}));
   const original=document.original,request=binding({catalogId,importId:null,photoId:document.id,assetId:original.storageKey,sourceId:original.id,sha256:original.contentSha256,size:original.byteLength,name:original.name,mimeType:original.mimeType});
   const inspected=await linked.inspect(request,{signal});signal.throwIfAborted();rows.push(Object.freeze({...inspected,photoId:document.id,photoRevision:document.revision,fileName:document.metadata.fileName,binding:request}));
  }

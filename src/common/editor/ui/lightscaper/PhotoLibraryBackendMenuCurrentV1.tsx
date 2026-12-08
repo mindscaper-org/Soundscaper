@@ -14,11 +14,12 @@ export default function PhotoLibraryBackendMenuCurrentV1({ locale }: Readonly<{ 
 function BackendMenu({ owner, locale }: Readonly<{ owner: NonNullable<ContextType<typeof LightscaperPhotoBackendContextCurrentV1>>; locale: string }>) {
 	const snapshot = useSyncExternalStore(owner.subscribe, owner.snapshot, owner.snapshot), copy = lightscaperPhotoBackendCopyCurrentV1(locale);
 	const focusAfterSwitch = useRef(false), target = snapshot.target instanceof HTMLElement ? snapshot.target : null;
+	const fileMenu = target?.closest<HTMLDetailsElement>('details[name="lightscaper-application-menu"]');
 	const disabled = !snapshot.ready || snapshot.busy || snapshot.failed || snapshot.safety !== 'ready';
 	useEffect(() => {
 		if (!focusAfterSwitch.current || !target || !snapshot.ready || snapshot.busy) return;
-		focusAfterSwitch.current = false; target.querySelector<HTMLElement>(`[data-photo-backend-choice="${snapshot.backend}"]`)?.focus();
-	}, [target, snapshot.ready, snapshot.busy, snapshot.backend]);
+		focusAfterSwitch.current = false; fileMenu?.querySelector('summary')?.focus();
+	}, [target, fileMenu, snapshot.ready, snapshot.busy]);
 	if (!snapshot.nativeAvailable || !target) return null;
 	const select = (backend: Backend, keyboard: boolean): void => {
 		if (disabled || backend === snapshot.backend) return;
@@ -34,7 +35,12 @@ function BackendMenu({ owner, locale }: Readonly<{ owner: NonNullable<ContextTyp
 		if (next === snapshot.backend) target.querySelector<HTMLElement>(`[data-photo-backend-choice="${next}"]`)?.focus();
 		else select(next, true);
 	};
-	return createPortal(<details className="lightscaper-backend-submenu" data-photo-backend-menu>
+	return createPortal(<details className="lightscaper-backend-submenu" data-photo-backend-menu onKeyDown={event => {
+		if (event.key !== 'Escape') return;
+		event.preventDefault(); event.stopPropagation();
+		const menu = event.currentTarget, open = menu.open ? menu : fileMenu;
+		if (open?.open) { open.open = false; open.querySelector('summary')?.focus(); }
+	}}>
 		<summary className="application-header__menu-item">{copy.photoBackendTitle}</summary>
 		<div className="lightscaper-menu-items" role="radiogroup" aria-label={copy.photoBackendTitle}>
 			{(['web', 'native'] as const).map(backend => <button key={backend} type="button" role="radio" data-photo-backend-choice={backend}

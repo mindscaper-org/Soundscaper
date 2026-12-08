@@ -3,6 +3,10 @@ import {readClosedDomainRecord as record,readClosedDomainField as field,readClos
 import {normalizeCatalogOriginalRepairBindingV1,type CatalogOriginalRepairBindingV1 as Binding} from '../common/editor/storage/media-catalog-original-repair-contract.ts';
 import {id,integer,name} from './catalog/value-validation.ts';
 import {desktopPhotoLinkedIdCurrentV1 as token} from './desktop-photo-linked-contract-current-v1.ts';
+export const LINKED_GRANT_WRITE_LOCKED_MESSAGE = 'The linked folder permissions database is locked. Try revoking the folder again.';
+export function isLinkedGrantWriteLocked(error: unknown): boolean {
+	return error instanceof Error && error.message.endsWith(LINKED_GRANT_WRITE_LOCKED_MESSAGE);
+}
 export interface DesktopPhotoLinkedInspectionCurrentV1{readonly locatorRevision:number;readonly grantId:string;readonly status:'present'|'unavailable';readonly reason:'grant-missing'|'grant-revoked'|'root-missing'|'file-missing'|null}
 export interface DesktopPhotoLinkedOriginalRowCurrentV1 extends DesktopPhotoLinkedInspectionCurrentV1{readonly photoId:string;readonly photoRevision:number;readonly fileName:string;readonly binding:Readonly<Binding>}
 export interface DesktopPhotoLinkedOriginalPageCurrentV1{readonly catalogId:string;readonly catalogRevision:number;readonly rows:readonly Readonly<DesktopPhotoLinkedOriginalRowCurrentV1>[];readonly cursor:string|null}
