@@ -39,13 +39,14 @@ for (const format of ['webvtt', 'imsc1.1'] as const) {
 	});
 }
 
-test('legitimate SRT emphasis still imports and exports text with the existing style-omission report', async () => {
-	const { project, track, input } = await caption('1\n00:00:00,000 --> 00:00:01,000\n<b>Styled</b>\n', 'srt');
-	assert.equal(track.cues[0]?.text, 'Styled');
-	assert.equal(track.styles[0]?.fontWeight, 'bold');
+test('whole-cue SRT emphasis survives export and reimport', async () => {
+	const body = '<b><i><u>Styled & literal\nSecond line</u></i></b>';
+	const { project, track, input } = await caption(`1\n00:00:00,000 --> 00:00:01,000\n${body}\n`, 'srt');
 	const exported = exportFramescaperCaptionSidecar({ project, trackId: track.id, format: 'srt' });
-	assert.ok(exported.losses.some(loss => loss.code === 'style-omitted'));
-	assert.equal(importFramescaperCaptionSidecar({ ...input, format: 'srt', text: exported.text }).result.track.cues[0]?.text, 'Styled');
+	assert.ok(exported.text.includes(body));
+	const reopened = importFramescaperCaptionSidecar({ ...input, format: 'srt', text: exported.text }).result.track;
+	assert.equal(reopened.cues[0]?.text, 'Styled & literal\nSecond line');
+	assert.deepEqual(reopened.styles, track.styles);
 });
 
 async function caption(text: string, format: 'imsc1.1' | 'srt' = 'imsc1.1') {

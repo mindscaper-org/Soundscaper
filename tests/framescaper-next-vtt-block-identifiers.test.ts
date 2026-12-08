@@ -64,3 +64,13 @@ test('NOTE with following annotation is still a comment in both importers', () =
 		trackId: 'captions', sequenceId: project.primarySequenceId, trackName: 'Dialogue', language: 'en' });
 	assert.deepEqual(result.result.track.cues.map(cue => cue.text), ['Dialogue']);
 });
+
+test('fallback IDs skip reserved later IDs and advance past prior unnamed cues', () => {
+	const cue = (index: number, id = '') => `${id ? `${id}\n` : ''}00:0${index}.000 --> 00:0${index + 1}.000\nCaption`;
+	const text = `WEBVTT\n\n${[cue(0), cue(1), cue(2, 'cue-1'), cue(3, 'cue-2'), cue(4, 'cue-1'), cue(5)].join('\n\n')}\n`;
+	const project = createFramescaperProject(PROFILE, { id: 'vtt-fallback-ids' });
+	const { result } = importFramescaperCaptionSidecar({ project, format: 'webvtt', text,
+		trackId: 'captions', sequenceId: project.primarySequenceId, trackName: 'Dialogue', language: 'en' });
+	assert.deepEqual(result.track.cues.map(({ id }) => id), ['cue-3', 'cue-4', 'cue-1', 'cue-2', 'cue-5', 'cue-6']);
+	assert.deepEqual(result.losses.map(({ path, code }) => [path, code]), [['cues.4.id', 'cue-identity-normalized']]);
+});

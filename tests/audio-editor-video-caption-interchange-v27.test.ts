@@ -164,7 +164,7 @@ test('SRT and WebVTT report every model field their maintained subsets omit', ()
 	const source = captionTrack();
 	const expected = {
 		srt: [
-			'track-metadata-omitted', 'cue-identity-omitted', 'style-omitted',
+			'track-metadata-omitted', 'cue-identity-omitted', 'style-properties-omitted',
 			'region-omitted', 'speaker-omitted', 'word-timing-omitted',
 		],
 		webvtt: [

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+	exportVideoCaptionTrackV1,
 	normalizeVideoCaptionTrackV1,
 	type VideoCaptionTrackV1,
 } from '../src/common/editor/video-caption-track-v27.ts';
@@ -121,7 +122,7 @@ test('caption cue order is canonical and identities cannot collide', () => {
 	}), /identity.*duplicated|duplicate/iu);
 });
 
-test('caption cue identity tie-breaks use code-unit order, not host collation', () => {
+test('caption cues with identical times keep their authored order', () => {
 	const track = captionTrack();
 	const tied = (id: string) => ({
 		...track.cues[0]!, id, startFrame: 0, endFrame: 24_000, words: [],
@@ -130,5 +131,7 @@ test('caption cue identity tie-breaks use code-unit order, not host collation', 
 		...track,
 		cues: [tied('alpha'), tied('Zebra')],
 	});
-	assert.deepEqual(normalized.cues.map((cue) => cue.id), ['Zebra', 'alpha']);
+	assert.deepEqual(normalized.cues.map((cue) => cue.id), ['alpha', 'Zebra']);
+	const exported = exportVideoCaptionTrackV1(normalized, { format: 'webvtt', sampleRate: 48_000 });
+	assert.match(exported.text, /\nalpha\n[\s\S]*\nZebra\n/u);
 });

@@ -53,6 +53,7 @@ interface TextImportState {
 	readonly speakerIds: Map<string, string>;
 	readonly cueIds: Set<string>;
 	readonly reservedCueIds: ReadonlySet<string>;
+	nextFallbackCueSuffix: number;
 }
 
 export function importCaptionInterchangeV1(
@@ -80,6 +81,7 @@ export function importCaptionInterchangeV1(
 		speakerIds: new Map(),
 		cueIds: new Set(),
 		reservedCueIds: new Set(sources.map(({ identifier }) => identifier).filter((id): id is string => id !== null && STABLE_ID.test(id))),
+		nextFallbackCueSuffix: 1,
 	};
 	const cues = sources.map((source, index) => materializeTextCue(source, index, format, state));
 	const track = normalize({
@@ -111,11 +113,11 @@ export function exportCaptionInterchangeV1(
 	)];
 	reportUnreferencedDefinitions(track, format, losses);
 	const webVttIdentities = format === 'webvtt' ? createWebVttCueIdentities(track, losses) : null;
-	const definitions = format === 'webvtt' ? { styles: new Map(track.styles.map(style => [style.id, style])),
-		speakers: new Map(track.speakers.map(speaker => [speaker.id, speaker])) } : null;
+	const styles = new Map(track.styles.map(style => [style.id, style]));
+	const definitions = { styles, speakers: new Map(track.speakers.map(speaker => [speaker.id, speaker])) };
 	const blocks = track.cues.map((cue, index) => format === 'srt'
-		? exportSrtCue(cue, index, sampleRate, losses)
-		: exportWebVttCue(cue, webVttIdentities?.get(cue.id) ?? cue.id, definitions!, sampleRate, losses));
+		? exportSrtCue(cue, index, cue.styleId === null ? undefined : styles.get(cue.styleId), sampleRate, losses)
+		: exportWebVttCue(cue, webVttIdentities?.get(cue.id) ?? cue.id, definitions, sampleRate, losses));
 	const text = format === 'srt'
 		? `${blocks.join('\n\n')}${blocks.length > 0 ? '\n' : ''}`
 		: `WEBVTT\n\n${blocks.join('\n\n')}${blocks.length > 0 ? '\n' : ''}`;
@@ -247,12 +249,13 @@ function materializeTextCue(
 function exportSrtCue(
 	cue: VideoCaptionCueV1,
 	index: number,
+	style: VideoCaptionStyleV1 | undefined,
 	sampleRate: number,
 	losses: VideoCaptionInterchangeLossV1[],
 ): string {
 	losses.push(captionLoss('cue-identity-omitted', `cues.${cue.id}.id`, 'SRT uses a numeric cue sequence.', { id: cue.id }));
 	const timing = exportMillisecondTiming(cue, sampleRate, 'srt', losses);
-	if (cue.styleId !== null) losses.push(captionLoss('style-omitted', `cues.${cue.id}.styleId`, 'SRT cannot preserve the caption style.', { id: cue.styleId }));
+	if (style) losses.push(captionLoss('style-properties-omitted', `cues.${cue.id}.styleId`, 'SRT preserves whole-cue emphasis and omits the remaining style information.', { id: style.id }));
 	if (cue.regionId !== null) losses.push(captionLoss('region-omitted', `cues.${cue.id}.regionId`, 'SRT cannot preserve the caption region.', { id: cue.regionId }));
 	if (cue.speakerId !== null) losses.push(captionLoss('speaker-omitted', `cues.${cue.id}.speakerId`, 'SRT cannot preserve the caption speaker.', { id: cue.speakerId }));
 	if (cue.words.length > 0) losses.push(captionLoss('word-timing-omitted', `cues.${cue.id}.words`, 'SRT cannot preserve word timing.', { count: cue.words.length }));
@@ -263,7 +266,7 @@ function exportSrtCue(
 	if (body !== cue.text) {
 		losses.push(captionLoss('text-lines-normalized', `cues.${cue.id}.text`, 'SRT cannot preserve leading, trailing, or blank caption lines.', {}));
 	}
-	return `${index + 1}\n${timing}\n${body}`;
+	return `${index + 1}\n${timing}\n${style ? wrapCaptionEmphasis(body, style) : body}`;
 }
 
 function exportWebVttCue(
@@ -286,9 +289,7 @@ function exportWebVttCue(
 	let body = escapePassiveText(passiveText);
 	if (style !== null) {
 		losses.push(captionLoss('style-properties-omitted', `cues.${cue.id}.styleId`, 'WebVTT preserves emphasis and alignment but not the complete caption style.', { id: style.id }));
-		if (style.textDecoration === 'underline') body = `<u>${body}</u>`;
-		if (style.fontStyle === 'italic') body = `<i>${body}</i>`;
-		if (style.fontWeight === 'bold') body = `<b>${body}</b>`;
+		body = wrapCaptionEmphasis(body, style);
 	}
 	if (cue.regionId !== null) losses.push(captionLoss('region-omitted', `cues.${cue.id}.regionId`, 'The maintained WebVTT subset does not approximate safe-area regions.', { id: cue.regionId }));
 	if (speaker !== null && !/[\r\n]/u.test(speaker.name)) {
@@ -299,6 +300,13 @@ function exportWebVttCue(
 	}
 	if (cue.words.length > 0) losses.push(captionLoss('word-timing-omitted', `cues.${cue.id}.words`, 'WebVTT cannot preserve exact sample-frame word timing.', { count: cue.words.length }));
 	return `${identifier}\n${timing}\n${body}`;
+}
+
+function wrapCaptionEmphasis(body: string, style: VideoCaptionStyleV1): string {
+	if (style.textDecoration === 'underline') body = `<u>${body}</u>`;
+	if (style.fontStyle === 'italic') body = `<i>${body}</i>`;
+	if (style.fontWeight === 'bold') body = `<b>${body}</b>`;
+	return body;
 }
 
 function createWebVttCueIdentities(
@@ -434,7 +442,7 @@ function textStyleId(
 		textDecoration: markup.underline ? 'underline' : 'none',
 		textAlign: align ?? 'center',
 	}));
-	state.losses.push(captionLoss('style-properties-defaulted', `styles.${id}`, 'The source carries only WebVTT emphasis/alignment; remaining style properties use bounded defaults.'));
+	state.losses.push(captionLoss('style-properties-defaulted', `styles.${id}`, 'Style properties absent from the source use defaults.'));
 	return id;
 }
 
@@ -452,8 +460,9 @@ function uniqueCueId(preferred: string | null, index: number, state: TextImportS
 		state.cueIds.add(preferred);
 		return preferred;
 	}
-	let suffix = index + 1;
+	let suffix = Math.max(index + 1, state.nextFallbackCueSuffix);
 	while (state.cueIds.has(`cue-${suffix}`) || state.reservedCueIds.has(`cue-${suffix}`)) suffix += 1;
+	state.nextFallbackCueSuffix = suffix + 1;
 	const id = `cue-${suffix}`;
 	state.cueIds.add(id);
 	if (preferred !== null) state.losses.push(captionLoss('cue-identity-normalized', `cues.${index}.id`, 'A WebVTT cue identifier was not a unique stable ID.', { source: preferred, id }));
