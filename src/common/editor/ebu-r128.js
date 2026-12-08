@@ -4,7 +4,7 @@ export const EBU_R128_FLOOR_DB = -120;
 export const EBU_R128_MAXIMUM_CHANNELS = 8;
 
 const ABSOLUTE_GATE_LUFS = -70;
-const MOMENTARY_SECONDS = 0.4;
+export const EBU_R128_MOMENTARY_SECONDS = 0.4;
 const SHORT_TERM_SECONDS = 3;
 const UPDATE_SECONDS = 0.1;
 const LRA_UPDATE_SECONDS = 0.1;
@@ -98,18 +98,22 @@ function createMeter(options) {
 		throw new RangeError('A non-negative loudness weight is required for every channel.');
 	}
 
-	const momentaryFrames = Math.max(1, Math.round(sampleRate * MOMENTARY_SECONDS));
+	const momentaryFrames = Math.max(1, Math.round(sampleRate * EBU_R128_MOMENTARY_SECONDS));
 	const shortTermFrames = Math.max(momentaryFrames, Math.round(sampleRate * SHORT_TERM_SECONDS));
 	const updateFrames = Math.max(1, Math.round(sampleRate * UPDATE_SECONDS));
 	const lraUpdateFrames = Math.max(1, Math.round(sampleRate * LRA_UPDATE_SECONDS));
 	const applyWeighting = createEbuWeighting(sampleRate, channelCount, options.weightingModule);
 	const liveWindow = createEnergyWindow(shortTermFrames, momentaryFrames);
 	const programmeWindow = createEnergyWindow(shortTermFrames, momentaryFrames);
-	const integratedWindow = createEnergyWindow(momentaryFrames, momentaryFrames);
 	const liveTruePeak = Array.from({ length: channelCount }, createTruePeakState);
-	const integratedBlocks = createLoudnessHistogram();
+	// Finite renders know their block count and can gate their exact energies.
+	const integratedBlocks = options.exactProgrammeFrames === undefined ? createLoudnessHistogram()
+		: createExactIntegratedBlocks(Math.max(0, Math.floor((options.exactProgrammeFrames - momentaryFrames) / updateFrames) + 1));
+	const programmeTruePeakStart = Array.from({ length: channelCount }, createTruePeakState);
 	const lraBlocks = createLoudnessHistogram();
 	let running = Boolean(options.running);
+	let programmePeakRestart = 0;
+	let programmeAudioSkipped = false;
 	let liveFrames = 0;
 	let programmeFrames = 0;
 	let nextLiveUpdate = updateFrames;
@@ -139,6 +143,7 @@ function createMeter(options) {
 				if (!Number.isFinite(sample)) throw new RangeError('PCM samples must be finite.');
 			}
 		}
+		if (frames && !running) programmeAudioSkipped = true;
 		for (let offset = 0; offset < frames;) {
 			const count = Math.min(EBU_WEIGHTING_BLOCK_FRAMES, frames - offset, nextLiveUpdate - liveFrames);
 			const energy = applyWeighting(channels, offset, count, inputGain, weights);
@@ -153,14 +158,20 @@ function createMeter(options) {
 					framePeak = Math.max(framePeak, Math.abs(sample));
 					frameSquares += sample * sample;
 					const truePeak = pushTruePeak(liveTruePeak[channel], sample);
-					if (running) maximumTruePeak = Math.max(maximumTruePeak, truePeak);
+					if (running) {
+						const programmePeak = programmePeakRestart ? pushTruePeak(programmeTruePeakStart[channel], sample) : truePeak;
+						maximumTruePeak = Math.max(maximumTruePeak, programmePeak);
+					}
 				}
 				livePeak = Math.max(livePeak, framePeak);
 				liveSquares += frameSquares;
 				liveSquareSamples += channelCount;
 				liveWindow.push(weightedEnergy);
 				liveFrames += 1;
-				if (running) pushProgrammeEnergy(weightedEnergy);
+				if (running) {
+					if (programmePeakRestart) programmePeakRestart -= 1;
+					pushProgrammeEnergy(weightedEnergy);
+				}
 				if (liveFrames >= nextLiveUpdate) {
 					nextLiveUpdate += updateFrames;
 					lastLivePeak = livePeak;
@@ -180,11 +191,10 @@ function createMeter(options) {
 
 	function pushProgrammeEnergy(energy) {
 		programmeWindow.push(energy);
-		integratedWindow.push(energy);
 		programmeFrames += 1;
 		if (programmeFrames >= momentaryFrames
 			&& (programmeFrames - momentaryFrames) % updateFrames === 0) {
-			integratedBlocks.push(integratedWindow.momentaryEnergy());
+			integratedBlocks.push(programmeWindow.momentaryEnergy());
 		}
 		if (programmeFrames >= nextProgrammeUpdate) {
 			nextProgrammeUpdate += updateFrames;
@@ -218,7 +228,8 @@ function createMeter(options) {
 		const peak = liveSquareSamples ? livePeak : lastLivePeak;
 		const rms = liveSquareSamples ? Math.sqrt(liveSquares / liveSquareSamples) : lastLiveRms;
 		const programmeTruePeak = finishTruePeak && running
-			? completedTruePeakMaximum(liveTruePeak, maximumTruePeak) : maximumTruePeak;
+			? completedTruePeakMaximum(programmePeakRestart ? programmeTruePeakStart : liveTruePeak, maximumTruePeak)
+			: maximumTruePeak;
 		// A finite report includes the final complete sliding windows, even when
 		// its last frame falls between the 10 Hz live updates. Gating stays on its
 		// established block grid, and this read must not change live continuation.
@@ -253,14 +264,25 @@ function createMeter(options) {
 		});
 	}
 
+	function restartProgrammePeakHistory() {
+		// Once all FIR taps contain programme samples again, reuse the live history.
+		programmePeakRestart = TRUE_PEAK_FIR.length;
+		programmeAudioSkipped = false;
+		for (const state of programmeTruePeakStart) {
+			state.history.fill(0);
+			state.writeIndex = state.nonzero = state.peak = 0;
+		}
+	}
+
 	function setRunning(value) {
 		running = Boolean(value);
+		if (running && programmeAudioSkipped) restartProgrammePeakHistory();
 		return api;
 	}
 
 	function reset() {
 		programmeWindow.reset();
-		integratedWindow.reset();
+		restartProgrammePeakHistory();
 		integratedBlocks.reset();
 		lraBlocks.reset();
 		programmeFrames = 0;
@@ -280,6 +302,19 @@ function createMeter(options) {
 		get running() { return running; },
 	});
 	return api;
+}
+
+function createExactIntegratedBlocks(blockCount) {
+	const energies = new Float64Array(blockCount);
+	let count = 0;
+	return {
+		push(energy) {
+			if (count >= energies.length) throw new RangeError('PCM exceeds the declared loudness programme length.');
+			energies[count++] = energy;
+		},
+		integratedLufs: () => calculateEbuIntegratedLufs(energies.subarray(0, count)),
+		reset() { count = 0; },
+	};
 }
 
 function createLoudnessHistogram() {
@@ -419,13 +454,17 @@ function pushTruePeak(state, sample) {
 	if (state.writeIndex === state.history.length) state.writeIndex = 0;
 	let peak = Math.abs(sample);
 	const indices = TRUE_PEAK_INDICES[state.writeIndex];
-	for (let phase = 0; state.nonzero && phase < 4; phase += 1) {
-		let interpolated = 0;
+	if (state.nonzero) {
+		let phaseOne = 0, phaseTwo = 0, phaseThree = 0, phaseFour = 0;
 		for (let tap = 0; tap < TRUE_PEAK_FIR.length; tap += 1) {
-			const index = indices[tap];
-			interpolated += state.history[index] * TRUE_PEAK_FIR[tap][phase];
+			const historySample = state.history[indices[tap]];
+			const coefficients = TRUE_PEAK_FIR[tap];
+			phaseOne += historySample * coefficients[0];
+			phaseTwo += historySample * coefficients[1];
+			phaseThree += historySample * coefficients[2];
+			phaseFour += historySample * coefficients[3];
 		}
-		peak = Math.max(peak, Math.abs(interpolated));
+		peak = Math.max(peak, Math.abs(phaseOne), Math.abs(phaseTwo), Math.abs(phaseThree), Math.abs(phaseFour));
 	}
 	state.peak = Math.max(state.peak, peak);
 	return peak;

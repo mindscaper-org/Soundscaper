@@ -363,3 +363,15 @@ test('an authored 7.1 BWF capture gives rear surrounds unity loudness weight', a
 		`rear-only BWF measured ${String(bext.loudnessValue)} instead of ${String(expectedLoudness)}`,
 	);
 });
+
+test('finite loudness normalization uses exact energies at the relative gate', () => {
+	const rate = 8000, frames = rate * 2;
+	const samples = Float32Array.from({ length: frames }, (_, frame) =>
+		(frame < rate ? .4 : .4 * .23) * Math.sin(frame * Math.PI / 4));
+	const tone = Float32Array.from(samples, frame => frame * .72);
+	const result = normalizeRenderedLoudness({
+		channels: [tone], sampleRate: rate, target: { integratedLufs: -23, truePeakCeilingDb: -1 },
+	});
+	assert.ok(result.decision && result.decision.measuredLoudnessLufs !== null);
+	assert.ok(Math.abs(result.decision.measuredLoudnessLufs - (-16.847250448132954)) < 1e-8);
+});

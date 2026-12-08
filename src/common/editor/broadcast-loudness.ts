@@ -21,6 +21,7 @@ export function measureProgrammeLoudness(
 	const meter = createFixedWeightEbuR128Meter({
 		sampleRate,
 		channelCount: channels.length,
+		exactProgrammeFrames: channels[0]?.length ?? 0,
 		channelWeights: options.channelWeights,
 		running: true,
 	});

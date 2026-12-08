@@ -477,3 +477,20 @@ function assertTruePeakTolerance(actual, expected, label) {
 		`${label}: expected ${expected} +0.2/-0.4 dBTP, received ${actual}`,
 	);
 }
+
+test('programme true peak excludes pre-reset PCM and standby PCM', () => {
+	const options = { sampleRate: TRUE_PEAK_SAMPLE_RATE, channelCount: 1 };
+	const silence = new Float32Array(128);
+	const transient = new Float32Array(128);
+	transient[127] = 1;
+	const restarted = createEbuR128Meter({ ...options, running: true });
+	restarted.push([transient]);
+	restarted.reset();
+	restarted.push([silence]);
+	assert.equal(restarted.snapshot().loudness.maximumTruePeakDbtp, -120);
+	const continued = createEbuR128Meter({ ...options, running: false });
+	continued.push([transient]);
+	continued.setRunning(true);
+	continued.push([silence]);
+	assert.equal(continued.snapshot().loudness.maximumTruePeakDbtp, -120);
+});
