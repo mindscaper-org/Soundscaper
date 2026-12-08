@@ -27,7 +27,7 @@ test('Framescaper v1 exposes native work only through menus and retains its watc
 	await page.keyboard.press('Escape');
 
 	let tools = await openNestedCommandMenu(page, editor, 'Tools', []);
-	await expect(getMenuItem(tools, 'Background jobs')).toBeDisabled();
+	await expect(getMenuItem(tools, 'Background jobs')).toBeEnabled();
 	await expect(getMenuItem(tools, 'Watch folders')).toBeDisabled();
 	await page.keyboard.press('Escape');
 	await openNativePreferences(page, editor, 'Advanced', 'Native media and scratch');
@@ -59,6 +59,10 @@ test('Framescaper v1 exposes native work only through menus and retains its watc
 	await quality.selectOption('high');
 	await delivery.selectOption('webm-vp9-alpha');
 	await expect(quality).toHaveValue('high');
+	await delivery.selectOption('png');
+	const alpha = dialog.getByRole('checkbox', { name: 'Preserve alpha', exact: true });
+	await expect(alpha).toBeChecked();
+	await expect(alpha).toBeDisabled();
 	await dialog.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: /^Close$/u }).click();
 
 	tools = await openNestedCommandMenu(page, editor, 'Tools', []);
@@ -68,6 +72,7 @@ test('Framescaper v1 exposes native work only through menus and retains its watc
 	dialog = page.locator('[data-framescaper-native-services-dialog="true"]');
 	const queueRow = dialog.locator(`[data-native-queue-job="${'12'.repeat(20)}"]`);
 	await expect(queueRow).toContainText('exports/reel.mov');
+	await expect(queueRow).toContainText('Destination folder Media');
 	await queueRow.getByRole('button', { name: 'Pause', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => globalThis.__framescaperNativeCalls)).toContainEqual([
 		'control', 'pause',
@@ -82,8 +87,11 @@ test('Framescaper v1 exposes native work only through menus and retains its watc
 	dialog = page.locator('[data-framescaper-native-services-dialog="true"]');
 	const proxies = dialog.getByRole('checkbox', { name: 'Generate proxies', exact: true });
 	await expect(proxies).toBeVisible();
+	const addWatch = dialog.getByRole('button', { name: 'Add watch folder', exact: true });
+	await expect(addWatch).toBeDisabled();
+	await dialog.getByRole('combobox', { name: 'Authorized output folders' }).selectOption('ab'.repeat(16));
 	await proxies.check();
-	await dialog.getByRole('button', { name: 'Add watch folder', exact: true }).click();
+	await addWatch.click();
 	const projectId = await editor.getAttribute('data-project-id');
 	await expect.poll(() => page.evaluate(() => globalThis.__framescaperNativeCalls
 		.find(([kind]) => kind === 'createWatch'))).toEqual([
@@ -93,7 +101,10 @@ test('Framescaper v1 exposes native work only through menus and retains its watc
 			extensions: ['wav', 'mp3', 'mp4', 'mov'], importMode: 'link', generateProxies: true,
 		},
 	]);
-	await expect(dialog.getByRole('list', { name: 'Watch folders' })).toContainText('Generate');
+	const watchRules = dialog.getByRole('list', { name: 'Watch folders' });
+	await expect(watchRules).toContainText('Generate');
+	await expect(watchRules).toContainText(projectId);
+	await expect(watchRules.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled();
 });
 
 test('Tools proxy commands open the usable manager directly', async ({ page }) => {

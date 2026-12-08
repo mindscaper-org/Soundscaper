@@ -17,7 +17,7 @@ import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
 const ROOT_A = 'aa'.repeat(16);
 const ROOT_B = 'bb'.repeat(16);
 
-test('watch creation falls back when the selected durable root is revoked', async () => {
+test('watch creation requires a new selection when the selected durable root is revoked', async () => {
 	const dom = installReactTestDom();
 	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
@@ -60,6 +60,16 @@ test('watch creation falls back when the selected durable root is revoked', asyn
 			await settle();
 		});
 		const form = dom.one('form');
+		await act(async () => {
+			reactProps(form).onSubmit?.({ preventDefault() {} });
+			await settle();
+		});
+		assert.deepEqual(requests, []);
+		assert.match(dom.container.textContent ?? '', /Root B.*unavailable/u);
+		await act(async () => {
+			rootSelect.value = ROOT_A;
+			reactProps(rootSelect).onChange?.({ currentTarget: rootSelect });
+		});
 		await act(async () => {
 			reactProps(form).onSubmit?.({ preventDefault() {} });
 			await settle();

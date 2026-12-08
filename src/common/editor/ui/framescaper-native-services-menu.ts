@@ -188,7 +188,7 @@ export function createFramescaperNativeServicesMenuItems(
 			displayUsable && hasProject && projectCapability('videoPlayback'),
 		)]),
 		tools: Object.freeze([
-			leaf('framescaper-background-jobs', copy.backgroundJobs, 'background-jobs', queueUsable),
+			leaf('framescaper-background-jobs', copy.backgroundJobs, 'background-jobs', true),
 			leaf('framescaper-watch-folders', copy.watchFolders, 'watch-folders',
 				mutable && projectCapability('videoImport') && watchUsable && watchCrudAvailable),
 			branch('framescaper-proxies', copy.proxies, [

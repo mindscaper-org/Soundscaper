@@ -243,10 +243,11 @@ export class FramescaperNativeServicesLifecycleV3 {
 		const { jobId } = framescaperNativeLifecycleIdRequest(value, 'jobId');
 		const current = this.#queue.read(jobId);
 		if (current === null) throw new Error('The native queue job does not exist.');
-		if (current.state !== 'needs-authorization') {
+		const oldRoot = this.#roots.read(current.rootGrantId);
+		if (current.state !== 'needs-authorization' && !(current.state === 'paused'
+			&& current.lastFailureCode === 'awaiting-carrier-regeneration' && oldRoot && oldRoot.revokedAtMs !== null)) {
 			throw new Error('Only a queue job awaiting destination authorization may replace its root grant.');
 		}
-		const oldRoot = this.#roots.read(current.rootGrantId);
 		if (oldRoot === null) throw new Error('The former destination identity is unavailable for comparison.');
 		const selection = await this.#selectRoot();
 		if (selection === null) return null;

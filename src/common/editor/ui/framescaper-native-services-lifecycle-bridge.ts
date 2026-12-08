@@ -125,7 +125,10 @@ export interface FramescaperNativeServicesLifecycleBridge {
 export interface FramescaperNativeServicesLifecycleStore<Snapshot> {
 	enqueue(request: FramescaperNativeQueueEnqueueRendererRequest): Promise<Snapshot>;
 	selectRoot(): Promise<Snapshot>;
-	reauthorizeQueueRoot(request: Readonly<{ readonly jobId: string }>): Promise<Snapshot>;
+	reauthorizeQueueRoot(request: Readonly<{ readonly jobId: string }>): Promise<Readonly<{
+		readonly snapshot: Snapshot;
+		readonly cancelled: boolean;
+	}>>;
 	revalidateRoot(request: Readonly<{ readonly grantId: string }>): Promise<Snapshot>;
 	revokeRoot(request: Readonly<{ readonly grantId: string }>): Promise<Snapshot>;
 	createWatch(request: FramescaperNativeWatchCreateRendererRequest): Promise<Snapshot>;
@@ -179,9 +182,13 @@ export function createFramescaperNativeServicesLifecycleStore<Snapshot>(
 			run('enqueue', queueEnqueueRequest(value), recordResult)
 		),
 		selectRoot: async () => run('selectRoot', undefined, optionalRootResult),
-		reauthorizeQueueRoot: async (value: Readonly<{ jobId: string }>) => run(
-			'reauthorizeQueueRoot', idRequest(value, 'jobId', JOB_ID), optionalRecordResult,
-		),
+		reauthorizeQueueRoot: async (value: Readonly<{ jobId: string }>) => {
+			let cancelled = false;
+			const snapshot = await run('reauthorizeQueueRoot', idRequest(value, 'jobId', JOB_ID), (result) => {
+				cancelled = optionalRecordResult(result) === null;
+			});
+			return Object.freeze({ snapshot, cancelled });
+		},
 		revalidateRoot: async (value: Readonly<{ grantId: string }>) => run(
 			'revalidateRoot', idRequest(value, 'grantId', OPAQUE_ID), trueResult,
 		),

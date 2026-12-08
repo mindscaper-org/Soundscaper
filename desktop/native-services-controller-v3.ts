@@ -4,6 +4,7 @@ import {
 	projectDurableRootGrant, type DurableRootGrantProjectionV1,
 } from '../src/common/editor/native-durable-root-grant.ts';
 import type { NativeQueueRecordV3 } from '../src/common/editor/native-queue-record-v3.ts';
+import { createNativeMediaPlanEnvelopeWithDeferredTimingReferencesV2 } from '../src/common/editor/native-media-plan-envelope-v2.ts';
 import type { NativeQueueReservationsV1, NativeQueueTaskKind } from '../src/common/editor/native-queue-record.ts';
 import {
 	NATIVE_MEDIA_CAPABILITY_IDS,
@@ -247,6 +248,23 @@ export class FramescaperNativeServicesControllerV3 {
 		return this.#track(this.#requireLifecycle().reauthorizeQueueRoot(request).then(
 			(result) => result === null ? null : framescaperNativeQueueProjection(result),
 		));
+	}
+
+	carrierRecoveryDelivery(value: unknown) {
+		this.#assertOpen();
+		const { jobId } = framescaperNativeLifecycleIdRequest(value, 'jobId');
+		const record = this.#queue.read(jobId);
+		if (record?.state !== 'paused' || record.lastFailureCode !== 'awaiting-carrier-regeneration' || record.planVersion !== 14) {
+			throw new Error('The native queue job is no longer awaiting carrier regeneration.');
+		}
+		this.#authorizeQueue(record.taskKind, record.projectId);
+		const envelope = createNativeMediaPlanEnvelopeWithDeferredTimingReferencesV2(JSON.parse(record.planPayload) as unknown);
+		if (envelope.planVersion !== 14 || envelope.fingerprint !== record.planFingerprint) {
+			throw new Error('The paused native queue job lost its exact plan identity.');
+		}
+		return Object.freeze({ quality: envelope.plan.output.quality, sampleDuration: envelope.plan.timebase.sampleDuration,
+			planFingerprint: record.planFingerprint,
+			projectRevision: record.projectRevision, rootGrantId: record.rootGrantId });
 	}
 
 	revokeRoot(value: unknown): boolean {

@@ -87,6 +87,7 @@ export interface FramescaperNativeServicesMainPreloadBridge {
 	readonly reauthorizeQueueRoot: (
 		request: Readonly<{ jobId: string }>,
 	) => Promise<FramescaperNativeQueueProjection | null>;
+	readonly carrierRecoveryDelivery: (request: Readonly<{ jobId: string }>) => Promise<unknown>;
 	readonly revalidateRoot: (request: Readonly<{ grantId: string }>) => Promise<boolean>;
 	readonly revokeRoot: (request: Readonly<{ grantId: string }>) => Promise<boolean>;
 	readonly createWatch: (
@@ -212,6 +213,10 @@ export function createFramescaperNativeServicesMainPreloadBridge(
 				if (result === null) return null;
 				assertFramescaperNativeQueueProjection(result);
 				return result;
+			},
+			async carrierRecoveryDelivery(requestValue: Readonly<{ jobId: string }>) {
+				const request = framescaperNativeLifecycleIdRequest(requestValue, 'jobId');
+				return clone(await invoke(FRAMESCAPER_NATIVE_SERVICES_MAIN_CHANNELS.carrierRecoveryDelivery, request));
 			},
 			async revalidateRoot(requestValue: Readonly<{ grantId: string }>): Promise<boolean> {
 				const request = framescaperNativeLifecycleIdRequest(requestValue, 'grantId');

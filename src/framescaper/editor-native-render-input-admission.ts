@@ -49,7 +49,7 @@ export function currentFramescaperNativeRenderPlanNativeMedia(
 		envelope.plan as UnifiedExactRenderPlanV14,
 	);
 	const expected = createFramescaperProjectUnifiedExactRenderPlanNativeMedia(
-		profile, project, createFramescaperNativeRenderPlanAuthorityNativeMedia(project, delivery), delivery,
+		profile, project, createFramescaperNativeRenderPlanAuthorityNativeMedia(project, delivery, envelope.plan.timebase.sampleDuration), delivery,
 	);
 	if (canonicalizeNativeMediaPlan(expected) !== request.planPayload
 		|| fingerprintNativeMediaPlan(expected).sha256 !== request.planFingerprint) {

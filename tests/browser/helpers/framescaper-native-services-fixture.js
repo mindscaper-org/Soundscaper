@@ -18,7 +18,7 @@ export async function installNativeServicesFixture(page, { watchedVideo = null, 
 		const queueRow = () => ({
 			jobId: '12'.repeat(20), taskKind: 'encoded-export',
 			schemaFamily: 'framescaper', schemaVersion: 1, projectId: 'browser-v28',
-			relativeDestination: 'exports/reel.mov', state: queueState,
+			rootGrantId: 'ab'.repeat(16), relativeDestination: 'exports/reel.mov', state: queueState,
 			position: 0, progress: null, attempt: 0, lastFailureCode: null,
 		});
 		const capability = (domain, id, userEnabled = preferences.nativeMediaEnabled) => ({

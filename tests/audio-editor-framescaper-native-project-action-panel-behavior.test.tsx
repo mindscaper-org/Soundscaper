@@ -6,6 +6,7 @@ import test from 'node:test';
 import React, { act } from 'react';
 
 import type { FramescaperOpenFxPluginProjectionV1 } from '../src/common/editor/native-ofx-service-contract.ts';
+import { resolveNativeMediaImageSequence } from '../src/common/editor/native-media-image-sequence.ts';
 import FramescaperOpenFxAddPanel from '../src/common/editor/ui/dialogs/FramescaperOpenFxAddPanel.tsx';
 import FramescaperOpenFxManagePanel from '../src/common/editor/ui/dialogs/FramescaperOpenFxManagePanel.tsx';
 import FramescaperNativeProjectActionPanel from '../src/common/editor/ui/dialogs/FramescaperNativeProjectActionPanel.tsx';
@@ -18,7 +19,7 @@ import { createFramescaperNativeProjectActionSubsetRuntime } from '../src/common
 import type { FramescaperNativeOpenFxAuthoringRuntimeNativeMedia } from '../src/framescaper/editor-native-openfx-action.ts';
 import type { FramescaperOpenFxAuthoringModelNativeMedia } from '../src/framescaper/editor-native-openfx-authoring-model.ts';
 
-test('mounted delivery form submits exact 60000/1001 intent and reports alpha refusal', async () => {
+test('mounted delivery form defaults to the sequence cadence and retains exact overrides and required alpha', async () => {
 	const dom = installTestDom();
 	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
@@ -28,7 +29,6 @@ test('mounted delivery form submits exact 60000/1001 intent and reports alpha re
 		['render-queue-enqueue'], {
 			'render-queue-enqueue': async (request) => {
 				calls.push(request);
-				if (record(request).preserveAlpha === false) throw new Error('Alpha delivery was refused.');
 			},
 		},
 	);
@@ -40,6 +40,7 @@ test('mounted delivery form submits exact 60000/1001 intent and reports alpha re
 			surface="render-queue-enqueue"
 			projectActions={runtime}
 			title="Add to render queue"
+			sequenceRate={{ num: 30_000, den: 1_001 }}
 		/>));
 		const select = dom.one('[data-framescaper-render-delivery="true"]');
 		const numerator = dom.one('[data-framescaper-render-rate-num="true"]');
@@ -48,26 +49,49 @@ test('mounted delivery form submits exact 60000/1001 intent and reports alpha re
 		const form = dom.one('form');
 		assert.ok(alpha);
 		await change(select, 'openexr');
-		await change(numerator, '60000');
-		await change(denominator, '1001');
+		assert.equal(alpha.getAttribute('disabled'), '');
 		await submit(form);
 		assert.deepEqual(calls[0], {
 			kind: 'image-sequence', format: 'openexr',
-			frameRate: { num: 60_000, den: 1_001 }, preserveAlpha: true,
+			frameRate: { num: 30_000, den: 1_001 }, preserveAlpha: true,
 		});
-		await check(alpha, false);
+		await change(numerator, '60000');
+		await change(denominator, '1001');
 		await submit(form);
 		assert.deepEqual(calls[1], {
 			kind: 'image-sequence', format: 'openexr',
-			frameRate: { num: 60_000, den: 1_001 }, preserveAlpha: false,
+			frameRate: { num: 60_000, den: 1_001 }, preserveAlpha: true,
 		});
-		assert.match(dom.one('[role="status"]').textContent, /alpha delivery was refused/iu);
 		await change(select, 'webm-av1');
 		await submit(form);
 		assert.deepEqual(calls[2], { kind: 'encoded-webm', codec: 'av1', quality: 'draft' });
 		await change(select, 'webm-vp9-alpha');
 		await submit(form);
 		assert.deepEqual(calls[3], { kind: 'encoded-webm', codec: 'vp9-alpha', quality: 'draft' });
+	} finally {
+		await act(async () => root.unmount());
+		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		dom.restore();
+	}
+});
+
+test('the image-sequence import reports the missing frame number', async () => {
+	const dom = installTestDom();
+	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+	const priorAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
+	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const runtime = createFramescaperNativeProjectActionSubsetRuntime(['image-sequence-import'], {
+		'image-sequence-import': () => {
+			resolveNativeMediaImageSequence({ fileNames: ['shot.117.png', 'shot.119.png'], frameRate: { num: 24, den: 1 } });
+		},
+	});
+	const { createRoot } = await import('react-dom/client');
+	const root = createRoot(dom.container as unknown as Element);
+	try {
+		await act(async () => root.render(<FramescaperNativeProjectActionPanel copy={FRAMESCAPER_NATIVE_SERVICES_COPY}
+			surface="image-sequence-import" projectActions={runtime} title="Image sequence" />));
+		await submit(dom.one('form'));
+		assert.match(dom.one('[role="status"]').textContent, /missing frames.*\b118\b/iu);
 	} finally {
 		await act(async () => root.unmount());
 		actGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
@@ -220,13 +244,6 @@ async function change(node: TestElement, value: string): Promise<void> {
 	});
 }
 
-async function check(node: TestElement, checked: boolean): Promise<void> {
-	await act(async () => {
-		node.checked = checked;
-		props(node).onChange({ currentTarget: node, target: node });
-	});
-}
-
 async function submit(node: TestElement): Promise<void> {
 	await act(async () => {
 		props(node).onSubmit({ preventDefault() {} });
@@ -240,11 +257,6 @@ function props(node: TestElement): Record<string, (...args: unknown[]) => unknow
 	));
 	assert.equal(typeof key, 'string');
 	return node[key as keyof TestElement] as Record<string, (...args: unknown[]) => unknown>;
-}
-
-function record(value: unknown): Readonly<Record<string, unknown>> {
-	assert.ok(value && typeof value === 'object' && !Array.isArray(value));
-	return value as Readonly<Record<string, unknown>>;
 }
 
 interface TestDom {

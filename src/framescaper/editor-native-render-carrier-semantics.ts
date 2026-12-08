@@ -39,7 +39,7 @@ function assertExactV13CarrierFoundation(
 	const delivery = framescaperNativeRenderDeliveryRequestFromPlanNativeMedia(plan);
 	const expected = createFramescaperProjectUnifiedExactRenderPlanFinishing(
 		FRAMESCAPER_FINISHING_PROJECT_RUNTIME_PROFILE, inherited,
-		carrierRenderAuthority(project, delivery, framescaperNativeCarrierPlanningRateNativeMedia(plan.output.frameRate)),
+		carrierRenderAuthority(project, delivery, framescaperNativeCarrierPlanningRateNativeMedia(plan.output.frameRate), plan.timebase.sampleDuration),
 	);
 	const projected = structuredClone(plan) as unknown as Record<string, unknown>;
 	projected.version = 13;
@@ -98,8 +98,9 @@ function carrierRenderAuthority(
 	project: FramescaperProjectNativeMedia,
 	deliveryRequest: FramescaperNativeRenderDeliveryRequestNativeMedia,
 	outputRate: Readonly<{ readonly num: number; readonly den: number }>,
+	sampleDuration: number,
 ) {
-	const delivery = createFramescaperNativeRenderPlanAuthorityNativeMedia(project, deliveryRequest);
+	const delivery = createFramescaperNativeRenderPlanAuthorityNativeMedia(project, deliveryRequest, sampleDuration);
 	return Object.freeze({
 		...delivery, outputRate, includeAudio: false, audioLayout: null,
 		format: Object.freeze({ container: 'mp4' as const, extension: 'mp4' as const, mimeType: 'video/mp4' as const }),

@@ -186,6 +186,7 @@ export const IPC = Object.freeze({
 	framescaperNativeEnqueue: 'framescaper:v1:native-services:queue:enqueue',
 	framescaperNativeSelectRoot: 'framescaper:v1:native-services:root:select',
 	framescaperNativeReauthorizeQueueRoot: 'framescaper:v1:native-services:queue:reauthorize-root',
+	framescaperNativeCarrierRecoveryDelivery: 'framescaper:v1:native-services:queue:carrier-recovery-delivery',
 	framescaperNativeRevalidateRoot: 'framescaper:v1:native-services:root:revalidate',
 	framescaperNativeRevokeRoot: 'framescaper:v1:native-services:root:revoke',
 	framescaperNativeCreateWatch: 'framescaper:v1:native-services:watch:create',

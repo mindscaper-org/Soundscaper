@@ -30,6 +30,7 @@ export const FRAMESCAPER_NATIVE_SERVICES_MAIN_CHANNELS = Object.freeze({
 	remove: 'framescaper:v1:native-services:queue:remove',
 	enqueue: 'framescaper:v1:native-services:queue:enqueue',
 	reauthorizeQueueRoot: 'framescaper:v1:native-services:queue:reauthorize-root',
+	carrierRecoveryDelivery: 'framescaper:v1:native-services:queue:carrier-recovery-delivery',
 	selectRoot: 'framescaper:v1:native-services:root:select',
 	revalidateRoot: 'framescaper:v1:native-services:root:revalidate',
 	revokeRoot: 'framescaper:v1:native-services:root:revoke',
@@ -257,6 +258,10 @@ export function registerFramescaperNativeServicesMainIpc(
 				throw new Error('This desktop generation cannot reauthorize a queued destination.');
 			}
 			return controller.reauthorizeQueueRoot(request);
+		});
+		register(FRAMESCAPER_NATIVE_SERVICES_MAIN_CHANNELS.carrierRecoveryDelivery, (_event, request) => {
+			if (!('carrierRecoveryDelivery' in controller)) throw new Error('This desktop generation cannot read the queued delivery.');
+			return controller.carrierRecoveryDelivery(request);
 		});
 		register(FRAMESCAPER_NATIVE_SERVICES_MAIN_CHANNELS.revalidateRoot, (_event, request) => (
 			controller.revalidateRoot(request)

@@ -9,15 +9,17 @@ import type {
 	FramescaperNativeProjectActionSurface,
 } from '../framescaper-native-project-actions.ts';
 import { findNativeLegacyVideoFormat, NATIVE_LEGACY_VIDEO_FORMATS } from '../../native-legacy-video-formats.ts';
+import { NativeMediaImageSequenceError, type NativeMediaImageSequenceRateV1 } from '../../native-media-image-sequence.ts';
 import EditorControlLabel from '../EditorControlLabel.tsx';
 
 export default function FramescaperNativeProjectActionPanel({
-	copy, surface, projectActions, title,
+	copy, surface, projectActions, title, sequenceRate,
 }: Readonly<{
 	readonly copy: FramescaperNativeServicesCopy;
 	readonly surface: FramescaperNativeProjectActionSurface;
 	readonly projectActions: FramescaperNativeProjectActionRuntime;
 	readonly title: string;
+	readonly sequenceRate?: NativeMediaImageSequenceRateV1;
 }>) {
 	const [status, setStatus] = useState<'ready' | 'working' | 'complete'>('ready');
 	const [error, setError] = usePresentationFeedback(copy);
@@ -28,7 +30,8 @@ export default function FramescaperNativeProjectActionPanel({
 			(result) => setStatus(result?.cancelled ? 'ready' : 'complete'),
 			(failure: unknown) => {
 				setStatus('ready');
-				setError(feedbackFailure(failure));
+				setError(failure instanceof NativeMediaImageSequenceError && failure.detail.length > 0
+					? `${failure.message} ${failure.detail.join(', ')}` : feedbackFailure(failure));
 			},
 		);
 	};
@@ -39,7 +42,7 @@ export default function FramescaperNativeProjectActionPanel({
 		return <ImageSequenceImportPanel {...{ copy, title, status, statusLine, run }} />;
 	}
 	if (surface === 'render-queue-enqueue') {
-		return <RenderQueueDeliveryPanel {...{ copy, title, status, statusLine, run }} />;
+		return <RenderQueueDeliveryPanel {...{ copy, title, status, statusLine, run, sequenceRate }} />;
 	}
 	return <section aria-label={title}>
 		{statusLine}
@@ -78,15 +81,16 @@ function ImageSequenceImportPanel({
 }
 
 function RenderQueueDeliveryPanel({
-	copy, title, status, statusLine, run,
-}: SpecializedPanelProps) {
+	copy, title, status, statusLine, run, sequenceRate = { num: 24, den: 1 },
+}: SpecializedPanelProps & Readonly<{ sequenceRate?: NativeMediaImageSequenceRateV1 }>) {
 	const [delivery, setDelivery] = useState<'encoded-mov' | 'png' | 'tiff' | 'openexr'
 		| 'webm-vp8' | 'webm-vp9' | 'webm-vp9-alpha' | 'webm-av1'
 		| (typeof NATIVE_LEGACY_VIDEO_FORMATS)[number]['id']>('encoded-mov');
 	const [quality, setQuality] = useState<'draft' | 'balanced' | 'high'>('draft');
-	const [num, setNum] = useState('24');
-	const [den, setDen] = useState('1');
-	const [preserveAlpha, setPreserveAlpha] = useState(true);
+	const [num, setNum] = useState<string>();
+	const [den, setDen] = useState<string>();
+	const numerator = num ?? String(sequenceRate.num);
+	const denominator = den ?? String(sequenceRate.den);
 	const sequence = delivery === 'png' || delivery === 'tiff' || delivery === 'openexr';
 	const webm = delivery.startsWith('webm-');
 	const legacy = findNativeLegacyVideoFormat(delivery);
@@ -94,7 +98,7 @@ function RenderQueueDeliveryPanel({
 		event.preventDefault();
 		run(sequence ? {
 			kind: 'image-sequence', format: delivery,
-			frameRate: frameRateFromInputs(num, den), preserveAlpha,
+			frameRate: frameRateFromInputs(numerator, denominator), preserveAlpha: true,
 		} : legacy ? { kind: 'encoded-legacy-video', format: legacy.id } : webm ? { kind: 'encoded-webm', codec: delivery.slice(5), quality } : { kind: 'encoded-mov' });
 	};
 	return <section aria-label={title}>
@@ -125,10 +129,10 @@ function RenderQueueDeliveryPanel({
 			</label></p>}
 			<fieldset disabled={!sequence}>
 				<legend>{copy.renderImageSequenceSettings}</legend>
-				<RationalRateFields {...{ copy, num, den, setNum, setDen }} prefix="render" />
-				<p><label><input type="checkbox" checked={preserveAlpha}
-					onChange={(event) => setPreserveAlpha(event.currentTarget.checked)} />
-					<EditorControlLabel>{copy.renderPreserveAlpha}</EditorControlLabel></label></p>
+				<RationalRateFields {...{ copy, setNum, setDen }} num={numerator} den={denominator} prefix="render" />
+				<p><label><input type="checkbox" checked disabled />
+				<EditorControlLabel>{copy.renderPreserveAlpha}</EditorControlLabel></label></p>
+				{sequence && <p>{copy.renderAlphaRequired}</p>}
 			</fieldset>
 			<p><button type="submit" disabled={status === 'working'}
 				data-framescaper-native-project-action="render-queue-enqueue"

@@ -507,6 +507,12 @@ progress. Recovery revalidates project revision, sources, plan, roots, payload,
 scratch, and authorization before dispatch. Encoded outputs use atomic restart;
 only image sequences with verified existing frames may use frame checkpoints.
 
+New native encoded deliveries keep programme audio through its final sample,
+including after the final picture. Existing queued renders keep their saved
+range and encoding quality during carrier regeneration. The native queue rejects
+edits with nested sequence placements before requesting a destination. Numbered
+image-sequence delivery defaults to the programme frame rate and preserves alpha.
+
 Durable roots keep their paths private to main and require identity,
 containment, and revocation checks at startup and use. Watch services treat
 filesystem notifications as hints and bounded reconciliation as authoritative;

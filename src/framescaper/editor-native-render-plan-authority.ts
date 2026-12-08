@@ -18,6 +18,7 @@ import { createFramescaperVideoExportVisualFreshnessFinishing } from './video-ex
 export function createFramescaperNativeRenderPlanAuthorityNativeMedia(
 	project: FramescaperProjectNativeMedia,
 	deliveryValue?: FramescaperNativeRenderDeliveryRequestNativeMedia,
+	queuedSampleDuration?: number,
 ) {
 	const delivery = snapshotFramescaperNativeRenderDeliveryRequestNativeMedia(deliveryValue);
 	const profile = framescaperNativeMediaNativeDeliveryProfile(delivery);
@@ -25,6 +26,9 @@ export function createFramescaperNativeRenderPlanAuthorityNativeMedia(
 	const sequenceId = stableId(project.primarySequenceId, 'primary sequence ID');
 	const sequence = records(project.sequences, 'sequences').find(({ id }) => id === sequenceId);
 	if (!sequence) throw new ReferenceError('The selected nativeMedia primary sequence is unavailable.');
+	if (records(project.subsequences, 'subsequences').some((placement) => placement.sequenceId === sequenceId)) {
+		throw new RangeError('The native render queue cannot include nested sequences. Replace the nested placements with clips before queueing this edit.');
+	}
 	const rate = rational(sequence.rate, 'primary sequence rate');
 	const sampleRate = integer(project.sampleRate, 'project sample rate', 1);
 	const endFrame = records(project.clips, 'clips').reduce((maximum, clip) => (
@@ -35,9 +39,16 @@ export function createFramescaperNativeRenderPlanAuthorityNativeMedia(
 			)) : maximum
 	), 0);
 	if (endFrame < 1) throw new Error('The selected nativeMedia sequence has no renderable picture duration.');
-	const sampleDuration = sequenceFrameBoundarySample(endFrame, rate, sampleRate);
 	const legacy = delivery.kind === 'encoded-legacy-video' ? nativeLegacyVideoFormatForProfile(profile) : undefined;
-	const includeAudio = dispatch.audioEncoder !== null && sequenceHasAudio(project, sequence);
+	const audioEnd = dispatch.audioEncoder === null ? 0 : sequenceAudioEnd(project, sequence);
+	const includeAudio = audioEnd > 0;
+	const pictureDuration = sequenceFrameBoundarySample(endFrame, rate, sampleRate);
+	const fullDuration = Math.max(pictureDuration, audioEnd);
+	// Older exact plans ended at the picture boundary even when their audio continued.
+	if (queuedSampleDuration !== undefined && queuedSampleDuration !== pictureDuration && queuedSampleDuration !== fullDuration) {
+		throw new Error('The saved native render range no longer matches the current project.');
+	}
+	const sampleDuration = queuedSampleDuration ?? fullDuration;
 	const masterChannels = integer(project.masterChannels, 'project master channels', 1);
 	const audioLayout = includeAudio
 		? masterChannels === 1 ? 'mono' as const
@@ -77,13 +88,17 @@ export function createFramescaperNativeRenderPlanAuthorityNativeMedia(
 	});
 }
 
-function sequenceHasAudio(project: FramescaperProjectNativeMedia, sequence: Record<string, unknown>): boolean {
+function sequenceAudioEnd(project: FramescaperProjectNativeMedia, sequence: Record<string, unknown>): number {
 	const trackIds = new Set(ids(sequence.trackIds, 'primary sequence track IDs'));
-	const audioClipIds = new Set(records(project.clips, 'clips')
-		.filter(({ kind }) => kind === 'audio').map(({ id }) => stableId(id, 'audio clip ID')));
-	return records(project.tracks, 'tracks').some((track) => track.type === 'audio'
-		&& trackIds.has(stableId(track.id, 'audio track ID'))
-		&& ids(track.clipIds, 'audio track clip IDs').some((id) => audioClipIds.has(id)));
+	const clipIds = new Set(records(project.tracks, 'tracks')
+		.filter((track) => track.type === 'audio' && trackIds.has(stableId(track.id, 'audio track ID')))
+		.flatMap((track) => ids(track.clipIds, 'audio track clip IDs')));
+	return records(project.clips, 'clips').reduce((end, clip) => clip.kind === 'audio'
+		&& clipIds.has(stableId(clip.id, 'audio clip ID'))
+		? Math.max(end, safeAdd(
+			integer(clip.timelineStartFrame, 'audio clip start', 0),
+			integer(clip.durationFrames, 'audio clip duration', 1),
+		)) : end, 0);
 }
 
 function ids(value: unknown, name: string): string[] {

@@ -7,7 +7,7 @@ import { assertFramescaperNativeQueueProjection, type FramescaperNativeQueueProj
 /** Decode exactly the scalar status columns; full plans remain owned by execution and mutations. */
 export function nativeQueueStatusProjection(row: Record<string, unknown>): FramescaperNativeQueueProjection {
 	const result = { jobId: row.job_id, schemaFamily: row.schema_family, schemaVersion: row.schema_version,
-		taskKind: row.task_kind, projectId: row.project_id, relativeDestination: row.relative_destination, state: row.state,
+		taskKind: row.task_kind, projectId: row.project_id, rootGrantId: row.root_grant_id, relativeDestination: row.relative_destination, state: row.state,
 		position: row.position, progress: row.progress, attempt: row.attempt, lastFailureCode: row.last_failure_code };
 	assertFramescaperNativeQueueProjection(result);
 	if (!(NATIVE_QUEUE_TASK_KINDS as readonly unknown[]).includes(result.taskKind)

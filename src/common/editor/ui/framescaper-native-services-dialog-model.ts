@@ -51,6 +51,7 @@ export interface FramescaperNativeServicesDialogState {
 	readonly snapshot: FramescaperNativeServicesRendererSnapshot | null;
 	readonly pending: string | null;
 	readonly completed: string | null;
+	readonly cancelled: boolean;
 	readonly error: string;
 }
 
@@ -60,6 +61,7 @@ export type FramescaperNativeServicesDialogEvent =
 		readonly type: 'settled';
 		readonly action: FramescaperNativeServicesDialogAction;
 		readonly snapshot: FramescaperNativeServicesRendererSnapshot;
+		readonly cancelled?: boolean;
 	}>
 	| Readonly<{
 		readonly type: 'failed';
@@ -72,6 +74,7 @@ export const EMPTY_FRAMESCAPER_NATIVE_SERVICES_DIALOG_STATE:
 		snapshot: null,
 		pending: null,
 		completed: null,
+		cancelled: false,
 		error: '',
 	});
 
@@ -107,15 +110,16 @@ export function reduceFramescaperNativeServicesDialog(
 ): FramescaperNativeServicesDialogState {
 	const key = framescaperNativeServicesActionKey(event.action);
 	if (event.type === 'begin') {
-		return Object.freeze({ ...state, pending: key, completed: null, error: '' });
+		return Object.freeze({ ...state, pending: key, completed: null, cancelled: false, error: '' });
 	}
 	if (event.type === 'failed') {
-		return Object.freeze({ ...state, pending: null, completed: null, error: event.message });
+		return Object.freeze({ ...state, pending: null, completed: null, cancelled: false, error: event.message });
 	}
 	return Object.freeze({
 		snapshot: event.snapshot,
 		pending: null,
-		completed: key,
+		completed: event.cancelled ? null : key,
+		cancelled: event.cancelled === true,
 		error: '',
 	});
 }
@@ -126,6 +130,10 @@ export async function runFramescaperNativeServicesAction(
 	projectActions: FramescaperNativeProjectActionRuntime | null = null,
 ): Promise<FramescaperNativeServicesDialogEvent> {
 	try {
+		if (action.type === 'queue-reauthorize-root') {
+			const result = await store.reauthorizeQueueRoot({ jobId: action.jobId });
+			return Object.freeze({ type: 'settled' as const, action, ...result });
+		}
 		const snapshot = await perform(store, action, projectActions);
 		return Object.freeze({ type: 'settled' as const, action, snapshot });
 	} catch (error) {
@@ -140,10 +148,11 @@ export async function runFramescaperNativeServicesAction(
 export function framescaperNativeQueueUiActions(
 	job: FramescaperNativeQueueProjection,
 	runtimeUsable: boolean,
+	destinationRevoked = false,
 ): readonly FramescaperNativeQueueUiAction[] {
 	if (job.state === 'completed') return Object.freeze(['remove']);
 	if (job.state === 'paused' && job.lastFailureCode === 'awaiting-carrier-regeneration') {
-		return Object.freeze(runtimeUsable ? ['regenerate-carrier', 'cancel'] : ['cancel']);
+		return Object.freeze(runtimeUsable ? [destinationRevoked ? 'reauthorize-root' : 'regenerate-carrier', 'cancel'] : ['cancel']);
 	}
 	if (job.state === 'needs-authorization') {
 		return Object.freeze(runtimeUsable ? ['reauthorize-root', 'cancel'] : ['cancel']);
@@ -165,7 +174,7 @@ export function framescaperNativeQueueUiActions(
 
 async function perform(
 	store: FramescaperNativeServicesStore,
-	action: FramescaperNativeServicesDialogAction,
+	action: Exclude<FramescaperNativeServicesDialogAction, { type: 'queue-reauthorize-root' }>,
 	projectActions: FramescaperNativeProjectActionRuntime | null,
 ): Promise<FramescaperNativeServicesRendererSnapshot> {
 	if (action.type === 'refresh') return store.refresh();
@@ -178,9 +187,6 @@ async function perform(
 		}
 		await runFramescaperNativeCarrierRegeneration(projectActions, action.jobId);
 		return store.refresh();
-	}
-	if (action.type === 'queue-reauthorize-root') {
-		return store.reauthorizeQueueRoot({ jobId: action.jobId });
 	}
 	if (action.type === 'queue-control') {
 		return store.control({ jobId: action.jobId, action: action.action });

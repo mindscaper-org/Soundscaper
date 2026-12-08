@@ -98,7 +98,7 @@ export class FramescaperNativeQueueRepository {
 	/** Status consumers do not need source inventories, reservations, or canonical plan bodies. */
 	listStatusProjections(): readonly FramescaperNativeQueueProjection[] {
 		const rows = this.#database.prepare(`SELECT job_id,schema_family,schema_version,task_kind,project_id,
-			relative_destination,state,position,progress,attempt,last_failure_code FROM render_queue_jobs
+			root_grant_id,relative_destination,state,position,progress,attempt,last_failure_code FROM render_queue_jobs
 			ORDER BY position,created_at_ms,job_id LIMIT ${String(MAXIMUM_QUEUE_ROWS + 1)}`).all() as Record<string, unknown>[];
 		if (rows.length > MAXIMUM_QUEUE_ROWS) throw new RangeError('The native render queue exceeds its row ceiling.');
 		return Object.freeze(rows.map(nativeQueueStatusProjection));
@@ -134,16 +134,19 @@ export class FramescaperNativeQueueRepository {
 		const selection = admitFramescaperNativeRootSelection(selectionValue);
 		return withFramescaperNativeServicesWriterMutation(this.#database, lease, atMs, () => {
 			const current = this.#require(expected.jobId);
+			const pausedCarrier = current.state === 'paused' && current.lastFailureCode === 'awaiting-carrier-regeneration';
 			if (current.updatedAtMs !== expected.updatedAtMs
 				|| current.rootGrantId !== expected.rootGrantId
-				|| current.state !== 'needs-authorization') {
+				|| current.state !== expected.state || current.lastFailureCode !== expected.lastFailureCode
+				|| current.state !== 'needs-authorization' && !pausedCarrier) {
 				throw new Error('The native queue job changed before root reauthorization committed.');
 			}
 			const former = this.#database.prepare(`
-				SELECT root_path, volume_identity, directory_identity
+				SELECT root_path, volume_identity, directory_identity, revoked_at_ms
 				FROM durable_root_grants WHERE grant_id = ?
 			`).get(current.rootGrantId) as Record<string, unknown> | undefined;
 			if (!former
+				|| pausedCarrier && former.revoked_at_ms === null
 				|| former.root_path !== selection.rootPath
 				|| former.volume_identity !== selection.volumeIdentity
 				|| former.directory_identity !== selection.directoryIdentity) {
@@ -162,7 +165,8 @@ export class FramescaperNativeQueueRepository {
 				selection.grantId, selection.rootPath, selection.volumeIdentity,
 				selection.directoryIdentity, selection.authorizedAtMs,
 			);
-			const next = applyNativeQueueTransition(current, {
+			const next = pausedCarrier ? Object.freeze({ ...current, rootGrantId: selection.grantId, updatedAtMs: atMs })
+				: applyNativeQueueTransition(current, {
 				kind: 'authorize', rootGrantId: selection.grantId,
 			}, atMs).record;
 			assertNativeQueueRecordV3(next);

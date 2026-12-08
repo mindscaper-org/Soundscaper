@@ -10,6 +10,8 @@ import {
 } from '../src/common/editor/ui/framescaper-native-services-bridge.ts';
 import {
 	framescaperNativeServicesActionKey,
+	EMPTY_FRAMESCAPER_NATIVE_SERVICES_DIALOG_STATE,
+	reduceFramescaperNativeServicesDialog,
 	runFramescaperNativeServicesAction,
 } from '../src/common/editor/ui/framescaper-native-services-dialog-model.ts';
 import {
@@ -114,6 +116,40 @@ test('dialog action model owns watch, root, and scratch mutations', async () => 
 	assert.equal((await runFramescaperNativeServicesAction(store, {
 		type: 'scratch-cleanup',
 	})).type, 'settled');
+});
+
+test('closing the destination picker records cancellation and keeps the queue snapshot', async () => {
+	const fixture = lifecycleBridge();
+	const store = createFramescaperNativeServicesStore({ ...fixture.bridge, reauthorizeQueueRoot: async () => null });
+	const action = { type: 'queue-reauthorize-root', jobId: JOB_ID } as const;
+	const event = await runFramescaperNativeServicesAction(store, action);
+	const state = reduceFramescaperNativeServicesDialog(EMPTY_FRAMESCAPER_NATIVE_SERVICES_DIALOG_STATE, event);
+	assert.equal(state.cancelled, true);
+	assert.equal(state.completed, null);
+	assert.equal(state.snapshot, store.getSnapshot());
+});
+
+test('polling reuses validated queue rows and checks changed rows for malformed values', async () => {
+	const row = { jobId: JOB_ID, ...PROJECT_IDENTITY, taskKind: 'encoded-export', projectId: 'project-1',
+		relativeDestination: 'exports/reel.mov', state: 'running', position: 0, progress: 0.3, attempt: 1, lastFailureCode: null };
+	let queue = [row, { ...row, jobId: '34'.repeat(20), position: 1 }];
+	let changes = 0;
+	const fixture = lifecycleBridge();
+	const store = createFramescaperNativeServicesStore({ ...fixture.bridge, snapshot: async () => ({
+		snapshotVersion: 1, runtimeAvailable: true, nativeMediaEnabled: true, queue, roots: [], watchRules: [],
+	}) });
+	store.subscribe(() => { changes += 1; });
+	const first = await store.refresh();
+	queue = queue.map((item) => ({ ...item }));
+	assert.equal(await store.refresh(), first);
+	queue = [queue[0]!, { ...queue[1]!, progress: 0.6 }];
+	const second = await store.refresh();
+	assert.equal(second.services.queue[0], first.services.queue[0]);
+	assert.notEqual(second.services.queue[1], first.services.queue[1]);
+	queue = [queue[0]!, { ...queue[1]!, progress: 2 }];
+	await assert.rejects(() => store.refresh(), /progress value is invalid/u);
+	assert.equal(store.getSnapshot(), second);
+	assert.equal(changes, 2);
 });
 
 test('queue enqueue is exposed only for an exact canonical plan identity', async () => {

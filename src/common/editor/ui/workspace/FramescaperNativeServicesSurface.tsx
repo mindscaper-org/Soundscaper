@@ -274,10 +274,23 @@ export function framescaperNativeServicesDialogContextForProject(
 		? idValue : null;
 	const targetAvailable = projectId !== null
 		&& framescaperProjectWatchTargetAvailable(project, authority);
+	const primarySequenceId = ownData(row, 'primarySequenceId');
+	const sequences = ownData(row, 'sequences');
+	const sequence = typeof primarySequenceId === 'string' && Array.isArray(sequences)
+		? sequences.find((item: unknown) => item && typeof item === 'object'
+			&& ownData(item as Readonly<Record<string, unknown>>, 'id') === primarySequenceId) as Readonly<Record<string, unknown>> | undefined
+		: undefined;
+	const rate = ownData(sequence ?? null, 'rate');
+	const rateRecord = rate && typeof rate === 'object' ? rate as Readonly<Record<string, unknown>> : null;
+	const num = ownData(rateRecord, 'num');
+	const den = ownData(rateRecord, 'den');
+	const sequenceRate = typeof num === 'number' && Number.isSafeInteger(num) && num > 0
+		&& typeof den === 'number' && Number.isSafeInteger(den) && den > 0 ? Object.freeze({ num, den }) : undefined;
 	return Object.freeze({
 		projectId,
 		binId: targetAvailable ? FRAMESCAPER_PROJECT_WATCH_BIN_ID : null,
 		allowProxyGeneration: targetAvailable && authority.proxyGenerationAvailable,
+		...(sequenceRate && { sequenceRate }),
 	});
 }
 

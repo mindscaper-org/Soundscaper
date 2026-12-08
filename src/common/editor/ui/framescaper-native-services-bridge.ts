@@ -11,18 +11,11 @@
 
 import { shareNativeServiceSnapshot } from './native-service-snapshot-sharing.ts';
 import {
-	assertNativeMediaRelativeDestination,
-} from '../native-media-atomic-publication.ts';
-import {
 	assertNativeMediaCapabilitySnapshotV1,
 	type NativeMediaCapabilitySnapshotV1,
 } from '../native-media-capability-snapshot.ts';
-import {
-	NATIVE_QUEUE_STATES,
-	NATIVE_QUEUE_TASK_KINDS,
-	type NativeQueueState,
-	type NativeQueueTaskKind,
-} from '../native-queue-record.ts';
+import { normalizeQueue, normalizeQueueProjection, type FramescaperNativeQueueProjection } from './framescaper-native-queue-projection.ts';
+export type { FramescaperNativeQueueProjection } from './framescaper-native-queue-projection.ts';
 import type { ExternalDisplayDescriptorV1 } from '../native-external-display.ts';
 import type { FramescaperNativeImageSequenceBridge } from './framescaper-native-image-sequence-bridge.ts';
 import type { FramescaperNativeOpenFxBridge } from './framescaper-native-openfx-bridge.ts';
@@ -97,20 +90,6 @@ export const DEFAULT_FRAMESCAPER_NATIVE_SERVICE_PREFERENCES:
 		ofxConsentEnabled: false,
 	});
 
-export interface FramescaperNativeQueueProjection {
-	readonly jobId: string;
-	readonly schemaFamily: typeof FRAMESCAPER_PROJECT_SCHEMA_FAMILY;
-	readonly schemaVersion: typeof PROJECT_SCHEMA_VERSION;
-	readonly taskKind: NativeQueueTaskKind;
-	readonly projectId: string;
-	readonly relativeDestination: string;
-	readonly state: NativeQueueState;
-	readonly position: number;
-	readonly progress: number | null;
-	readonly attempt: number;
-	readonly lastFailureCode: string | null;
-}
-
 export interface FramescaperNativeServicesProjection {
 	readonly snapshotVersion: 1;
 	readonly runtimeAvailable: boolean;
@@ -142,6 +121,7 @@ export interface FramescaperNativeServicesBridge
 	}>): Promise<readonly FramescaperNativeQueueProjection[]>;
 	remove(request: Readonly<{ readonly jobId: string }>): Promise<boolean>;
 	/** Optional authenticated extensions. Absence means unavailable, never on. */
+	carrierRecoveryDelivery?(request: Readonly<{ jobId: string }>): Promise<unknown>;
 	capabilities?(): Promise<NativeMediaCapabilitySnapshotV1>;
 	preferences?(): Promise<FramescaperNativeServicePreferences>;
 	setPreference?(request: Readonly<{
@@ -199,7 +179,7 @@ export interface FramescaperNativeServicesStore
 const REQUIRED_METHODS = Object.freeze(['snapshot', 'control', 'reorder', 'remove'] as const);
 const OPTIONAL_METHODS = Object.freeze([
 	'capabilities', 'preferences', 'setPreference', 'externalDisplays', 'setExternalDisplay',
-	'presentExternalDisplay', 'abandonRenderInputs',
+	'presentExternalDisplay', 'abandonRenderInputs', 'carrierRecoveryDelivery',
 	...FRAMESCAPER_NATIVE_PROJECT_ASSET_METHODS,
 	...FRAMESCAPER_NATIVE_LIVE_RENDER_METHODS,
 		'selectImageSequence', 'readImageSequenceFile', 'releaseImageSequence',
@@ -247,7 +227,7 @@ export function createFramescaperNativeServicesStore(
 			bridge.preferences?.().catch(() => null) ?? Promise.resolve(null),
 			bridge.externalDisplays?.().catch(() => null) ?? Promise.resolve(null),
 		]);
-		const services = normalizeServicesSnapshot(servicesValue);
+		const services = normalizeServicesSnapshot(servicesValue, snapshot?.services.queue);
 		const capabilitySnapshot = normalizeCapabilitySnapshot(capabilityValue);
 		const preferences = preferencesValue === null
 			? Object.freeze({
@@ -369,7 +349,7 @@ export function framescaperNativeServicesStoreFor(
 	return store;
 }
 
-function normalizeServicesSnapshot(value: unknown): FramescaperNativeServicesProjection {
+function normalizeServicesSnapshot(value: unknown, previousQueue?: readonly FramescaperNativeQueueProjection[]): FramescaperNativeServicesProjection {
 	const row = closedRecord(value, [
 		'snapshotVersion', 'runtimeAvailable', 'nativeMediaEnabled', 'queue', 'roots', 'watchRules',
 	], 'Framescaper native-services snapshot');
@@ -381,42 +361,9 @@ function normalizeServicesSnapshot(value: unknown): FramescaperNativeServicesPro
 		snapshotVersion: 1,
 		runtimeAvailable: row.runtimeAvailable,
 		nativeMediaEnabled: row.nativeMediaEnabled,
-		queue: boundedArray(row.queue, 100_000, 'queue').map(normalizeQueueProjection),
+		queue: normalizeQueue(row.queue, previousQueue),
 		roots: boundedArray(row.roots, 1_024, 'roots').map(normalizeRootProjection),
 		watchRules: boundedArray(row.watchRules, 1_024, 'watch rules').map(normalizeWatchProjection),
-	});
-}
-
-function normalizeQueueProjection(value: unknown): FramescaperNativeQueueProjection {
-	const identity = readProjectSchemaIdentity(value);
-	if (identity.schemaFamily !== FRAMESCAPER_PROJECT_SCHEMA_FAMILY
-		|| identity.schemaVersion !== PROJECT_SCHEMA_VERSION) {
-		throw new RangeError('A Framescaper native queue row requires the current project schema.');
-	}
-	const row = closedRecord(value, [
-		'jobId', 'schemaFamily', 'schemaVersion', 'taskKind', 'projectId',
-		'relativeDestination', 'state', 'position',
-		'progress', 'attempt', 'lastFailureCode',
-	], 'Framescaper native queue row');
-	const jobId = exactJobId(row.jobId);
-	const taskKind = member(row.taskKind, NATIVE_QUEUE_TASK_KINDS, 'queue task kind');
-	const state = member(row.state, NATIVE_QUEUE_STATES, 'queue state');
-	const projectId = boundedText(row.projectId, 'project id');
-	assertNativeMediaRelativeDestination(row.relativeDestination);
-	const position = nonNegativeInteger(row.position, 'position');
-	const attempt = nonNegativeInteger(row.attempt, 'attempt');
-	if (row.progress !== null && (typeof row.progress !== 'number'
-		|| !Number.isFinite(row.progress) || row.progress < 0 || row.progress > 1)) {
-		throw new TypeError('A Framescaper native queue progress value is invalid.');
-	}
-	const failure = row.lastFailureCode === null ? null : boundedText(row.lastFailureCode, 'failure code');
-	return Object.freeze({
-		schemaFamily: FRAMESCAPER_PROJECT_SCHEMA_FAMILY,
-		schemaVersion: PROJECT_SCHEMA_VERSION,
-		jobId, taskKind, projectId,
-		relativeDestination: row.relativeDestination as string,
-		state, position, progress: row.progress as number | null,
-		attempt, lastFailureCode: failure,
 	});
 }
 

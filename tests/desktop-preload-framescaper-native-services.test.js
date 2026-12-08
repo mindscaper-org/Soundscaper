@@ -437,13 +437,15 @@ test('root, watch, scratch, publication, checkpoint, and display lifecycle stay 
 		activeDisplayId: null,
 	};
 	const fixture = await loadPreload([
-		root, snapshot().queue[0], true, true, watch, { ...watch, enabled: false }, true, snapshot(), [JOB_ID], 'released',
+		root, { ...snapshot().queue[0], rootGrantId: root.grantId }, { quality: 'high' }, true, true,
+		watch, { ...watch, enabled: false }, true, snapshot(), [JOB_ID], 'released',
 		{ outcome: 'published', relativeDestination: 'exports/programme.mov', byteLength: 12, sha256: '12'.repeat(32) },
 		{ verifiedFrameCount: 1, plannedFrameCount: 1, complete: true },
 		display, { ...display, activeDisplayId: 'display-2' }, { ...display, activeDisplayId: 'display-2' },
 	]);
 	assert.equal((await fixture.bridge.nativeServices.selectRoot()).grantId, root.grantId);
-	assert.equal((await fixture.bridge.nativeServices.reauthorizeQueueRoot({ jobId: JOB_ID })).jobId, JOB_ID);
+	assert.equal((await fixture.bridge.nativeServices.reauthorizeQueueRoot({ jobId: JOB_ID })).rootGrantId, root.grantId);
+	assert.deepEqual(await fixture.bridge.nativeServices.carrierRecoveryDelivery({ jobId: JOB_ID }), { quality: 'high' });
 	assert.equal(await fixture.bridge.nativeServices.revalidateRoot({ grantId: root.grantId }), true);
 	assert.equal(await fixture.bridge.nativeServices.revokeRoot({ grantId: root.grantId }), true);
 	assert.equal((await fixture.bridge.nativeServices.createWatch({
@@ -468,7 +470,7 @@ test('root, watch, scratch, publication, checkpoint, and display lifecycle stay 
 		rgbaSha256: createHash('sha256').update(rgba).digest('hex'), rgba });
 	assert.deepEqual(fixture.invocations.map(([channel]) => channel), [
 		'framescaper:v1:native-services:root:select', 'framescaper:v1:native-services:queue:reauthorize-root',
-		'framescaper:v1:native-services:root:revalidate',
+		'framescaper:v1:native-services:queue:carrier-recovery-delivery', 'framescaper:v1:native-services:root:revalidate',
 		'framescaper:v1:native-services:root:revoke', 'framescaper:v1:native-services:watch:create',
 		'framescaper:v1:native-services:watch:enabled', 'framescaper:v1:native-services:watch:remove',
 		'framescaper:v1:native-services:watch:reconcile', 'framescaper:v1:native-services:scratch:cleanup',

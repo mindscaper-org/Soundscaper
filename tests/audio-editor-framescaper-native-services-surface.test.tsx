@@ -172,14 +172,18 @@ test('an awaiting live carrier exposes only exact regeneration and cancellation'
 
 test('a queue row with a revoked destination exposes pathless root reauthorization', () => {
 	const base = rendererSnapshot({ runtimeAvailable: true, nativeMediaEnabled: true });
-	const queue = [{ ...queueRow('needs-authorization'), lastFailureCode: 'root-revoked' }];
+	const rootGrantId = 'ab'.repeat(16);
+	const queue = [{ ...queueRow('paused'), rootGrantId, lastFailureCode: 'awaiting-carrier-regeneration' }];
+	const roots = [{ grantId: rootGrantId, displayName: 'Editorial exports', revoked: true }];
 	const markup = renderToStaticMarkup(<FramescaperNativeServicesDialog
 		bridge={fakeBridge({ reauthorizeQueueRoot: () => Promise.resolve(queue[0]) }).bridge}
 		initialSurface="background-jobs"
-		initialSnapshot={{ ...base, services: { ...base.services, queue } }}
+		initialSnapshot={{ ...base, services: { ...base.services, queue, roots } }}
 		onClose={() => undefined}
 	/>);
 	assert.match(markup, />Reauthorize destination folder</u);
+	assert.match(markup, /Editorial exports/u);
+	assert.ok(markup.includes(`<code>${JOB_ID}</code>`));
 	assert.match(markup, />Cancel</u);
 	assert.doesNotMatch(markup, />Resume</u);
 	assert.doesNotMatch(markup, />Retry</u);

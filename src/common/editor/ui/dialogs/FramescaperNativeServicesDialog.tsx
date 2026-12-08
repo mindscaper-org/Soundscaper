@@ -54,6 +54,7 @@ import {
 } from '../framescaper-native-project-actions.ts';
 import type { FramescaperNativeServiceSurface } from '../framescaper-native-services-menu.ts';
 import EditorControlLabel from '../EditorControlLabel.tsx';
+import type { NativeMediaImageSequenceRateV1 } from '../../native-media-image-sequence.ts';
 
 export interface FramescaperNativeServicesDialogProps {
 	readonly bridge: FramescaperNativeServicesBridge;
@@ -71,6 +72,7 @@ export interface FramescaperNativeServicesDialogContext {
 	readonly projectId: string | null;
 	readonly binId: string | null;
 	readonly allowProxyGeneration: boolean;
+	readonly sequenceRate?: NativeMediaImageSequenceRateV1;
 }
 
 export default function FramescaperNativeServicesDialog(props: FramescaperNativeServicesDialogProps) {
@@ -121,7 +123,8 @@ function NativeServicesDialog({
 	>
 		<div className="audio-editor-framescaper-native-services">
 			<p role="status" aria-live="polite" aria-busy={busy ? 'true' : undefined}>
-				{state.error || (busy ? copy.working : state.completed === null ? '' : copy.operationComplete)}
+				{state.error || (busy ? copy.working : state.cancelled ? copy.operationCancelled
+					: state.completed === null ? '' : copy.operationComplete)}
 			</p>
 			<p>
 				<Button
@@ -165,7 +168,7 @@ function SurfacePanel({
 }>) {
 	if (surface === 'background-jobs') {
 		return <QueuePanel copy={copy} snapshot={snapshot} busy={busy} perform={perform}
-			projectActions={projectActions} />;
+			projectActions={projectActions} projectId={context.projectId} />;
 	}
 	if (surface === 'watch-folders') {
 		return <WatchPanel {...{ copy, snapshot, busy, perform, context, lifecycleMethods }} />;
@@ -190,7 +193,7 @@ function SurfacePanel({
 	if (isFramescaperNativeProjectActionSurface(surface)) {
 		return projectActions?.surfaces.includes(surface) === true
 			? <FramescaperNativeProjectActionPanel {...{ copy, surface, projectActions }}
-				title={surfaceTitle(copy, surface)} />
+				title={surfaceTitle(copy, surface)} sequenceRate={context.sequenceRate} />
 			: <CapabilityPanel copy={copy} snapshot={snapshot} surface={surface} />;
 	}
 	return <CapabilityPanel copy={copy} snapshot={snapshot} surface={surface} />;
@@ -205,35 +208,42 @@ function RuntimeNotice({ copy, snapshot }: Readonly<{
 	return null;
 }
 
-function QueuePanel({ copy, snapshot, busy, perform, projectActions }: Readonly<{
+function QueuePanel({ copy, snapshot, busy, perform, projectActions, projectId }: Readonly<{
 	copy: FramescaperNativeServicesCopy;
 	snapshot: FramescaperNativeServicesRendererSnapshot;
 	busy: boolean;
 	perform: (action: FramescaperNativeServicesDialogAction) => void;
 	projectActions: FramescaperNativeProjectActionRuntime | null;
+	projectId: string | null;
 }>) {
 	const queue = snapshot.services.queue;
 	if (queue.length === 0) return <p>{copy.noQueueJobs}</p>;
 	const pending = queue.filter(reorderable);
 	const pendingIndices = new Map(pending.map((job, index) => [job, index]));
 	const pendingIndex = (job: FramescaperNativeQueueProjection) => pendingIndices.get(job) ?? -1;
+	const roots = new Map(snapshot.services.roots.map((root) => [root.grantId, root]));
 	const runtimeUsable = snapshot.services.runtimeAvailable && snapshot.services.nativeMediaEnabled;
 	return <ol aria-label={copy.backgroundJobs}>
 		{queue.map((job) => <li key={job.jobId} data-native-queue-job={job.jobId}>
 			<p><strong>{job.relativeDestination}</strong></p>
+			<p>{copy.queueJobId} <code>{job.jobId}</code></p>
+			{job.rootGrantId && roots.has(job.rootGrantId) && (
+				<p>{copy.queueDestinationFolder} {roots.get(job.rootGrantId)?.displayName}</p>)}
 			<p>{`${copy.queueState}: ${nativeQueueStateLabel(job.state, copy)}`}</p>
 			{job.progress !== null && <p>{`${copy.queueProgress}: ${String(Math.round(job.progress * 100))}%`}</p>}
 			{job.lastFailureCode !== null && <p>{job.lastFailureCode === 'web-core-required'
 				? copy.queueWebCoreRequired : job.lastFailureCode}</p>}
+			{runtimeUsable && job.state === 'paused' && job.lastFailureCode === 'awaiting-carrier-regeneration'
+				&& job.projectId !== projectId && <p>{copy.queueOpenProject.replace('{projectId}', job.projectId)}</p>}
 			<div className="kw-audio-editor-dialog__actions">
-				{framescaperNativeQueueUiActions(job, runtimeUsable).map((action) => (
+				{framescaperNativeQueueUiActions(job, runtimeUsable, roots.get(job.rootGrantId ?? '')?.revoked).map((action) => (
 					<QueueActionButton
 						key={action}
 						action={action}
 						job={job}
 						copy={copy}
-							disabled={busy || action === 'regenerate-carrier'
-								&& !hasFramescaperNativeCarrierRegeneration(projectActions)}
+						disabled={busy || action === 'regenerate-carrier' && (job.projectId !== projectId
+							|| !hasFramescaperNativeCarrierRegeneration(projectActions))}
 						perform={perform}
 					/>
 				))}
@@ -282,11 +292,13 @@ function WatchPanel({ copy, snapshot, busy, perform, context, lifecycleMethods }
 	lifecycleMethods: readonly FramescaperNativeServicesLifecycleMethod[];
 }>) {
 	const [extensions, setExtensions] = useState('wav, mp3, mp4, mov');
-	const [selectedRootId, setSelectedRootId] = useState('');
+	const [selectedRoot, setSelectedRoot] = useState<Readonly<{ grantId: string; displayName: string }> | null>(null);
 	const [importMode, setImportMode] = useState<'link' | 'copy'>('link');
 	const [generateProxies, setGenerateProxies] = useState(false);
+	const rootsById = new Map(snapshot.services.roots.map((root) => [root.grantId, root]));
 	const roots = snapshot.services.roots.filter((root) => !root.revoked);
-	const grantId = roots.find((root) => root.grantId === selectedRootId)?.grantId ?? roots[0]?.grantId ?? '';
+	const missingSelection = selectedRoot !== null && rootsById.get(selectedRoot.grantId)?.revoked !== false;
+	const grantId = missingSelection ? '' : selectedRoot?.grantId ?? '';
 	const canCreate = lifecycleMethods.includes('createWatch')
 		&& context.projectId !== null && grantId !== '';
 	const create = (): void => {
@@ -304,7 +316,12 @@ function WatchPanel({ copy, snapshot, busy, perform, context, lifecycleMethods }
 			<label className="kw-audio-editor-dialog__field">
 				<EditorControlLabel>{copy.nativeRoots}</EditorControlLabel>
 				<select value={grantId} disabled={busy || roots.length === 0}
-					onChange={(event) => setSelectedRootId(event.currentTarget.value)}>
+					onChange={(event) => {
+						const root = rootsById.get(event.currentTarget.value);
+						if (root && !root.revoked) setSelectedRoot(root);
+					}}>
+					<option value="" disabled>{missingSelection
+						? `${selectedRoot.displayName} (${copy.rootRevoked})` : copy.watchChooseRoot}</option>
 					{roots.map((root) => <option key={root.grantId} value={root.grantId}>
 						{root.displayName}
 					</option>)}
@@ -330,7 +347,8 @@ function WatchPanel({ copy, snapshot, busy, perform, context, lifecycleMethods }
 			</label>}
 			<p>{context.projectId === null
 				? copy.watchProjectUnavailable
-				: roots.length === 0 ? copy.watchRootUnavailable : ''}</p>
+				: missingSelection ? copy.watchSelectedRootUnavailable.replace('{folder}', selectedRoot.displayName)
+					: roots.length === 0 ? copy.watchRootUnavailable : ''}</p>
 			<div className="kw-audio-editor-dialog__actions">
 				<Button type="submit" disabled={busy || !canCreate}>{copy.watchCreate}</Button>
 				<Button variant="secondary" disabled={busy || !lifecycleMethods.includes('reconcileWatch')}
@@ -341,16 +359,20 @@ function WatchPanel({ copy, snapshot, busy, perform, context, lifecycleMethods }
 			? <p>{copy.noWatchFolders}</p>
 			: <ul aria-label={copy.watchFolders}>
 				{snapshot.services.watchRules.map((rule) => <li key={rule.ruleId}>
-					<strong>{rule.extensions.map((extension) => `.${extension}`).join(', ')}</strong>
-					{' — '}{rule.importMode === 'link' ? copy.watchLinked : copy.watchCopied}
-					{rule.generateProxies ? ` — ${copy.proxyGenerate}` : ''}
+					<strong>{rootsById.get(rule.grantId)?.displayName ?? rule.grantId}</strong>
+					<p>{copy.watchProject} <code>{rule.projectId}</code>
+						{rule.binId !== null && <> · {copy.watchBin} <code>{rule.binId}</code></>}</p>
+					<p>{rule.extensions.map((extension) => `.${extension}`).join(', ')}
+						{' · '}{rule.importMode === 'link' ? copy.watchLinked : copy.watchCopied}
+						{rule.generateProxies ? ` · ${copy.proxyGenerate}` : ''}</p>
+					{rule.enabled && <p>{copy.watchDisableBeforeRemoving}</p>}
 					<div className="kw-audio-editor-dialog__actions">
 						<Button variant="secondary" disabled={busy || !lifecycleMethods.includes('setWatchEnabled')}
 							onClick={() => perform({ type: 'watch-set-enabled', ruleId: rule.ruleId,
 								enabled: !rule.enabled })}>
 							{rule.enabled ? copy.watchDisable : copy.watchEnable}
 						</Button>
-						<Button variant="secondary" disabled={busy || !lifecycleMethods.includes('removeWatch')}
+						<Button variant="secondary" disabled={busy || rule.enabled || !lifecycleMethods.includes('removeWatch')}
 							onClick={() => perform({ type: 'watch-remove', ruleId: rule.ruleId })}>
 							{copy.watchRemove}
 						</Button>

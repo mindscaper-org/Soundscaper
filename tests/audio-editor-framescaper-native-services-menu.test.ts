@@ -194,7 +194,7 @@ test('with the tier switched off the user can still reach the pane that turns it
 		enabled.filter((surface) => FRAMESCAPER_ALWAYS_REACHABLE_SURFACES.includes(surface)).sort(),
 		[...FRAMESCAPER_ALWAYS_REACHABLE_SURFACES].sort(),
 	);
-	assert.equal(enabled.includes('background-jobs'), false);
+	assert.equal(enabled.includes('background-jobs'), true);
 	assert.equal(enabled.includes('render-queue-enqueue'), false);
 	assert.equal(enabled.includes('ofx-add'), false);
 });

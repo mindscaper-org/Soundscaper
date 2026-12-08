@@ -45,6 +45,7 @@ export interface FramescaperNativeQueueProjection {
 	readonly taskKind: NativeQueueTaskKind;
 	readonly projectId: string;
 	readonly relativeDestination: string;
+	readonly rootGrantId?: string;
 	readonly state: NativeQueueState;
 	readonly position: number;
 	readonly progress: number | null;
@@ -153,6 +154,7 @@ export function framescaperNativeQueueProjection(record: Readonly<{
 	jobId: string; schemaFamily: typeof FRAMESCAPER_PROJECT_SCHEMA_FAMILY;
 	schemaVersion: typeof PROJECT_SCHEMA_VERSION;
 	taskKind: NativeQueueTaskKind; projectId: string; relativeDestination: string;
+	rootGrantId?: string;
 	state: NativeQueueState; position: number; progress: number | null; attempt: number;
 	lastFailureCode: string | null;
 }>): FramescaperNativeQueueProjection {
@@ -160,6 +162,7 @@ export function framescaperNativeQueueProjection(record: Readonly<{
 		jobId: record.jobId, schemaFamily: record.schemaFamily, schemaVersion: record.schemaVersion,
 		taskKind: record.taskKind, projectId: record.projectId,
 		relativeDestination: record.relativeDestination, state: record.state,
+		...(record.rootGrantId !== undefined && { rootGrantId: record.rootGrantId }),
 		position: record.position, progress: record.progress, attempt: record.attempt,
 		lastFailureCode: record.lastFailureCode,
 	});
@@ -184,7 +187,10 @@ export function assertFramescaperNativeQueueProjection(
 	const row = closedRecord(value, [
 		'jobId', 'schemaFamily', 'schemaVersion', 'taskKind', 'projectId', 'relativeDestination', 'state',
 		'position', 'progress', 'attempt', 'lastFailureCode',
+		...(value && Object.hasOwn(value, 'rootGrantId') ? ['rootGrantId' as const] : []),
 	], 'native queue projection');
+	if (Object.hasOwn(row, 'rootGrantId') && (typeof row.rootGrantId !== 'string'
+		|| !/^[a-f0-9]{16,64}$/u.test(row.rootGrantId))) throw new TypeError('Invalid native queue root grant id.');
 	exactJobId(row.jobId);
 	for (const key of ['taskKind', 'projectId', 'relativeDestination', 'state'] as const) boundedText(row[key], key);
 	for (const key of ['position', 'attempt'] as const) nonNegative(row[key], key);

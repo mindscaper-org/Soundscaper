@@ -2,7 +2,6 @@
 
 /** Menu-only selected-baseline admission of one exact V14 render queue job. */
 
-import { findNativeLegacyVideoFormat, NATIVE_LEGACY_VIDEO_FORMATS } from '../common/editor/native-legacy-video-formats.ts';
 import { canonicalizeNativeMediaPlan } from '../common/editor/native-media-plan-canonical-form.ts';
 import { createNativeMediaPlanEnvelopeV2, createNativeMediaPlanEnvelopeWithDeferredTimingReferencesV2 } from '../common/editor/native-media-plan-envelope-v2.ts';
 import { nativeMediaV14RequiresEvaluatedCarrier } from '../common/editor/native-media-v14-render-family.ts';
@@ -47,6 +46,10 @@ import type {
 	FramescaperNativeRenderInputStreamNativeMedia,
 } from './editor-native-render-input-stream-core.ts';
 import { FRAMESCAPER_NATIVE_MEDIA_RENDER_QUEUE_RESERVATIONS } from './editor-native-render-queue-reservations.ts';
+import {
+	framescaperNativeQueueDestination, recoverFramescaperQueueDelivery,
+	type FramescaperCarrierRecovery, type FramescaperQueueDelivery,
+} from './editor-native-render-queue-recovery.ts';
 import type { FramescaperNativeRgbaFramePackV1Sink } from './native-render-frame-pack-v1.ts';
 import { createFramescaperProjectUnifiedExactRenderPlanNativeMedia } from './editor-project-unified-render-plan-native-media.ts';
 import { cloneFramescaperProjectNativeMedia, type FramescaperProjectNativeMedia } from './editor-project-native-media.ts';
@@ -68,13 +71,10 @@ export interface FramescaperNativeRenderQueueProjectOwnerNativeMedia {
 	}>) => Promise<FramescaperNativeRenderInputStreamNativeMedia>;
 }
 
-interface QueueSnapshotNativeMedia {
-	readonly projectId: string;
-	readonly projectRevision: number;
+interface QueueSnapshotNativeMedia extends FramescaperQueueDelivery {
 	readonly planFingerprint: string;
 	readonly planPayload: string;
 	readonly inputFingerprints: readonly NativeQueueInputFingerprintV1[];
-	readonly delivery: FramescaperNativeRenderDeliveryRequestNativeMedia;
 }
 
 /** Bind without creating chrome; the existing File > Export menu is the only caller. */
@@ -95,48 +95,60 @@ export function createFramescaperNativeRenderQueueActionRuntimeNativeMedia(
 	if (!owner || (typeof owner !== 'object' && typeof owner !== 'function')) {
 		throw new TypeError('The selected nativeMedia render queue requires its controller owner.');
 	}
-	const enqueue = serialize((request: Readonly<{
+	const enqueue = serialize(async (request: Readonly<{
 		readonly delivery: FramescaperNativeRenderDeliveryRequestNativeMedia;
-		readonly restartJobId: string | null;
-	}>) => (
-		enqueueCurrentProject(profile, owner, request.delivery, request.restartJobId)
-	));
+	} | { readonly restartJobId: string }>) => {
+		const bridge = exactBridge();
+		if ('delivery' in request) return enqueueCurrentProject(bridge, profile, owner, request.delivery);
+		const services = await createFramescaperNativeServicesStore(bridge).refresh();
+		assertQueueRuntime(services);
+		const project = cloneFramescaperProjectNativeMedia(profile, owner.projectForNativeRenderQueue?.() ?? owner.project);
+		const job = services.services.queue.find((row) => row.jobId === request.restartJobId && row.state === 'paused'
+			&& row.lastFailureCode === 'awaiting-carrier-regeneration' && row.projectId === project.id);
+		if (!job) throw new Error('The selected nativeMedia carrier regeneration no longer matches its exact paused queue job.');
+		const revision = integer(project.revision, 'project revision', 0);
+		const { delivery, recovery } = await recoverFramescaperQueueDelivery(bridge, job, revision);
+		return enqueueCurrentProject(bridge, profile, owner, delivery, request.restartJobId, recovery);
+	});
 	const runtime = createFramescaperNativeProjectActionSubsetRuntime(SURFACES, {
 		'render-queue-enqueue': (request) => enqueue({
-			delivery: snapshotFramescaperNativeRenderDeliveryRequestNativeMedia(request), restartJobId: null,
+			delivery: snapshotFramescaperNativeRenderDeliveryRequestNativeMedia(request),
 		}),
 	});
 	bindFramescaperNativeCarrierRegeneration(runtime,
-		async (jobId) => { await enqueue({
-			delivery: await recoverableDelivery(profile, owner, jobId), restartJobId: jobId,
-		}); });
+		async (jobId) => { await enqueue({ restartJobId: jobId }); });
 	return runtime;
 }
 
 async function enqueueCurrentProject(
+	bridge: FramescaperNativeServicesBridge,
 	profile: unknown,
 	owner: FramescaperNativeRenderQueueProjectOwnerNativeMedia,
 	delivery: FramescaperNativeRenderDeliveryRequestNativeMedia,
 	expectedRestartJobId: string | null = null,
+	recovery: FramescaperCarrierRecovery | null = null,
 ): Promise<FramescaperNativeProjectActionResult> {
-	const bridge = exactBridge();
-	const snapshotCurrent = () => queueSnapshot(profile, owner.projectForNativeRenderQueue?.() ?? owner.project, delivery);
+	const snapshotCurrent = () => queueSnapshot(profile, owner.projectForNativeRenderQueue?.() ?? owner.project, delivery, recovery?.sampleDuration);
 	const first = snapshotCurrent();
 	const store = createFramescaperNativeServicesStore(bridge);
 	const services = await store.refresh();
 	assertQueueRuntime(services);
-	const restartJobId = recoverableCarrierJob(first, services.services.queue);
+	const restartJobId = recoverableCarrierJob(first, services.services.queue, recovery?.jobId);
 	if (expectedRestartJobId !== null && restartJobId !== expectedRestartJobId) {
 		throw new Error('The selected nativeMedia carrier regeneration no longer matches its exact paused queue job.');
 	}
 	if (!bridge.selectRoot || !bridge.revalidateRoot || !bridge.enqueue) {
 		throw new Error('This authenticated desktop bridge cannot enqueue selected V14 renders.');
 	}
-	const selected = await bridge.selectRoot.call(bridge);
-	if (selected === null) return Object.freeze({ cancelled: true });
-	const root = exactRoot(selected);
-	if (root.revoked || await bridge.revalidateRoot.call(
-		bridge, Object.freeze({ grantId: root.grantId }),
+	if (recovery !== null && first.planFingerprint !== recovery.planFingerprint) {
+		throw new Error('The paused carrier plan differs from the current project. Add a new render to the queue.');
+	}
+	const selected = recovery === null ? await bridge.selectRoot.call(bridge) : null;
+	if (recovery === null && selected === null) return Object.freeze({ cancelled: true });
+	const root = recovery === null ? exactRoot(selected) : null;
+	const grantId = recovery?.rootGrantId ?? root!.grantId;
+	if (root?.revoked || await bridge.revalidateRoot.call(
+		bridge, Object.freeze({ grantId }),
 	) !== true) throw new Error('The selected native destination root is not authorized.');
 	if (exactBridge() !== bridge) throw new Error('The authenticated desktop bridge changed during root selection.');
 	assertQueueRuntime(await store.refresh());
@@ -154,7 +166,7 @@ async function enqueueCurrentProject(
 		const lifecycle = createFramescaperNativeServicesLifecycleStore(
 			bridge, async (operation): Promise<void> => { await operation(); },
 		);
-		await lifecycle.enqueue(queueRequest(first, root.grantId, prepared));
+		await lifecycle.enqueue(queueRequest(first, grantId, prepared));
 		enqueued = true;
 		if (prepared) await streamSelectedNativeMediaLiveCarrier(bridge, prepared);
 	} catch (error) {
@@ -333,9 +345,10 @@ function queueSnapshot(
 	profile: unknown,
 	projectValue: unknown,
 	delivery: FramescaperNativeRenderDeliveryRequestNativeMedia,
+	queuedSampleDuration?: number,
 ): QueueSnapshotNativeMedia {
 	const project = cloneFramescaperProjectNativeMedia(profile, projectValue);
-	const authority = createFramescaperNativeRenderPlanAuthorityNativeMedia(project, delivery);
+	const authority = createFramescaperNativeRenderPlanAuthorityNativeMedia(project, delivery, queuedSampleDuration);
 	const plan = createFramescaperProjectUnifiedExactRenderPlanNativeMedia(
 		profile, project, authority, delivery,
 	);
@@ -383,7 +396,7 @@ function queueRequest(
 		planFingerprint: snapshot.planFingerprint, planPayload: snapshot.planPayload,
 		projectId: snapshot.projectId, projectRevision: snapshot.projectRevision,
 		inputFingerprints: snapshot.inputFingerprints, rootGrantId,
-		relativeDestination: renderDestination(snapshot),
+		relativeDestination: framescaperNativeQueueDestination(snapshot),
 		reservations: Object.freeze({
 			...FRAMESCAPER_NATIVE_MEDIA_RENDER_QUEUE_RESERVATIONS,
 			scratchBytes: prepared?.scratchByteLength ?? 0,
@@ -400,74 +413,17 @@ function queueRequest(
 function recoverableCarrierJob(
 	snapshot: QueueSnapshotNativeMedia,
 	queue: FramescaperNativeServicesRendererSnapshot['services']['queue'],
+	exactJobId?: string,
 ): string | null {
 	const taskKind = snapshot.delivery.kind === 'image-sequence'
 		? 'image-sequence-export' : 'encoded-export';
-	const candidates = queue.filter((row) => row.state === 'paused'
+	const destination = framescaperNativeQueueDestination(snapshot);
+	const candidates = queue.filter((row) => (exactJobId === undefined || row.jobId === exactJobId) && row.state === 'paused'
 		&& row.lastFailureCode === 'awaiting-carrier-regeneration'
 		&& row.taskKind === taskKind && row.projectId === snapshot.projectId
-		&& row.relativeDestination === renderDestination(snapshot));
+		&& row.relativeDestination === destination);
 	if (candidates.length > 1) throw new Error('Selected nativeMedia recovery found ambiguous paused carrier jobs.');
 	return candidates[0]?.jobId ?? null;
-}
-
-async function recoverableDelivery(
-	profile: unknown,
-	owner: FramescaperNativeRenderQueueProjectOwnerNativeMedia,
-	jobId: string,
-): Promise<FramescaperNativeRenderDeliveryRequestNativeMedia> {
-	const bridge = exactBridge();
-	const services = await createFramescaperNativeServicesStore(bridge).refresh();
-	assertQueueRuntime(services);
-	const project = cloneFramescaperProjectNativeMedia(profile, owner.project);
-	const row = services.services.queue.find((candidate) => candidate.jobId === jobId
-		&& candidate.state === 'paused'
-		&& candidate.lastFailureCode === 'awaiting-carrier-regeneration'
-		&& candidate.projectId === project.id);
-	if (!row) throw new Error('The selected nativeMedia carrier regeneration no longer matches its exact paused queue job.');
-	let delivery: FramescaperNativeRenderDeliveryRequestNativeMedia;
-	if (row.taskKind === 'encoded-export') {
-		const legacy = NATIVE_LEGACY_VIDEO_FORMATS.find(({ id, format }) =>
-			row.relativeDestination === `renders/framescaper-${project.id}-r${String(project.revision)}-${id}.${format.extension}`);
-		delivery = snapshotFramescaperNativeRenderDeliveryRequestNativeMedia(legacy
-			? { kind: 'encoded-legacy-video', format: legacy.id }
-			: undefined);
-	} else if (row.taskKind === 'image-sequence-export') {
-		const prefix = `renders/framescaper-${project.id}-r${String(project.revision)}-`;
-		const suffix = row.relativeDestination.startsWith(prefix)
-			? row.relativeDestination.slice(prefix.length) : '';
-		const match = /^(?<num>[1-9][0-9]{0,6})-(?<den>[1-9][0-9]{0,6})-(?<format>png|tiff|openexr)$/u
-			.exec(suffix);
-		if (!match?.groups) {
-			throw new Error('The selected nativeMedia image-sequence recovery destination lost its exact delivery intent.');
-		}
-		delivery = snapshotFramescaperNativeRenderDeliveryRequestNativeMedia({
-			kind: 'image-sequence', format: match.groups.format,
-			frameRate: { num: Number(match.groups.num), den: Number(match.groups.den) },
-			preserveAlpha: true,
-		});
-	} else {
-		throw new Error('The selected nativeMedia carrier regeneration has an unsupported queue task.');
-	}
-	const snapshot = queueSnapshot(profile, project, delivery);
-	if (row.relativeDestination !== renderDestination(snapshot)) {
-		throw new Error('The selected nativeMedia carrier regeneration destination is stale.');
-	}
-	return delivery;
-}
-
-function renderDestination(
-	snapshot: Pick<QueueSnapshotNativeMedia, 'projectId' | 'projectRevision' | 'delivery'>,
-): string {
-	const prefix = `renders/framescaper-${snapshot.projectId}-r${String(snapshot.projectRevision)}`;
-	if (snapshot.delivery.kind === 'encoded-legacy-video') {
-		const { id, format } = findNativeLegacyVideoFormat(snapshot.delivery.format)!;
-		return `${prefix}-${id}.${format.extension}`;
-	}
-	return snapshot.delivery.kind === 'encoded-mov' ? `${prefix}.mov`
-		: snapshot.delivery.kind === 'encoded-webm' ? `${prefix}-${snapshot.delivery.codec}.webm`
-		: `${prefix}-${String(snapshot.delivery.frameRate.num)}-${String(
-			snapshot.delivery.frameRate.den)}-${snapshot.delivery.format}`;
 }
 
 function exactBridge(): FramescaperNativeServicesBridge {

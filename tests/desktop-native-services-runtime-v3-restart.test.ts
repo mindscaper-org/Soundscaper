@@ -58,15 +58,16 @@ test('graceful V3 shutdown leaves active atomic work recoverable instead of canc
 	}, first.lease.lease(), now);
 	const profile = FRAMESCAPER_NATIVE_MEDIA_PROJECT_RUNTIME_PROFILE;
 	const project = createFramescaperProjectNativeMedia(profile, framescaperV20Options());
+	const delivery = { kind: 'encoded-webm', codec: 'vp9', quality: 'high' } as const;
 	const plan = createFramescaperProjectUnifiedExactRenderPlanNativeMedia(
-		profile, project, createFramescaperNativeRenderPlanAuthorityNativeMedia(project),
+		profile, project, createFramescaperNativeRenderPlanAuthorityNativeMedia(project, delivery), delivery,
 	);
 	const record = createNativeQueueRecordV3({
 		schemaFamily: 'framescaper', schemaVersion: 1,
 		jobId: 'cd'.repeat(20), taskKind: 'encoded-export', plan,
 		projectId: String(project.id), projectRevision: Number(project.revision),
 		inputFingerprints: [{ sourceId: 'video-source', sha256: '12'.repeat(32) }],
-		rootGrantId: grantId, relativeDestination: 'output.mov', reservations: {
+		rootGrantId: grantId, relativeDestination: 'output.webm', reservations: {
 			cpuCores: 1, processTreeRssBytes: 1_024, scratchBytes: 0,
 			minimumFreeBytes: 0, hardwareBackend: null,
 		}, position: 0, createdAtMs: ++now,
@@ -97,6 +98,10 @@ test('graceful V3 shutdown leaves active atomic work recoverable instead of canc
 		await second.ready;
 		assert.equal(second.queue.read(record.jobId)?.state, 'paused');
 		assert.equal(second.queue.read(record.jobId)?.lastFailureCode, 'awaiting-carrier-regeneration');
+		assert.deepEqual(second.controller.carrierRecoveryDelivery({ jobId: record.jobId }), {
+			quality: 'high', sampleDuration: plan.timebase.sampleDuration, planFingerprint: record.planFingerprint,
+			projectRevision: record.projectRevision, rootGrantId: record.rootGrantId,
+		});
 		const resumed = await second.controller.resumeRegeneratedQueue({
 			schemaFamily: record.schemaFamily, schemaVersion: record.schemaVersion,
 			taskKind: record.taskKind, planVersion: record.planVersion,
@@ -108,6 +113,7 @@ test('graceful V3 shutdown leaves active atomic work recoverable instead of canc
 		});
 		assert.equal(resumed?.state, 'queued');
 		assert.equal(resumed?.lastFailureCode, null);
+		assert.throws(() => second.controller.carrierRecoveryDelivery({ jobId: record.jobId }), /no longer awaiting/u);
 	} finally { await second.close(); }
 });
 
@@ -368,7 +374,7 @@ test('explicit pathless root reauthorization replaces only an identical revoked 
 			return Object.freeze({
 				projectRevisionMatches: true, planFingerprintMatches: true,
 				inputFingerprintsMatch: true, rootGrantAuthorized: rootAuthorized,
-				rootGrantValid: candidate?.grantId === newGrantId,
+				rootGrantValid: selection !== null && candidate?.grantId === selection.grantId,
 				helperBuildMatches: true, scratchIdentityMatches: true,
 			});
 		},
@@ -424,6 +430,14 @@ test('explicit pathless root reauthorization replaces only an identical revoked 
 		assert.notEqual(runtime.roots.read(oldGrantId)?.revokedAtMs, null,
 			'the old grant remains durably revoked');
 		assert.equal(revalidations, 2);
+
+		const paused = enqueueCarrier(runtime, oldGrantId, '99'.repeat(20), ++now);
+		runtime.queue.control(paused.jobId, { kind: 'await-carrier-regeneration' }, runtime.lease.lease(), ++now);
+		selection = Object.freeze({ ...selection, grantId: 'aa'.repeat(16), authorizedAtMs: ++now });
+		const renewed = await runtime.controller.reauthorizeQueueRoot({ jobId: paused.jobId });
+		assert.equal(renewed?.state, 'paused');
+		assert.equal(renewed?.lastFailureCode, 'awaiting-carrier-regeneration');
+		assert.equal(renewed?.rootGrantId, selection.grantId);
 	} finally { await runtime.close(); }
 });
 
