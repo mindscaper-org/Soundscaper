@@ -20,3 +20,10 @@ test('Motion I420 averages chroma in encoded coordinates and retains odd canvas 
 	assert.deepEqual([...motionVideoI420Pixels(odd, [0, 0, 0])], [63, 173, 32, 72, 240, 133, 118]);
 	assert.throws(() => motionVideoI420Pixels(surface, [0, Number.NaN, 0]), /background/u);
 });
+
+test('Motion I420 keeps the contribution from admitted nonzero RGB even with zero alpha', () => {
+	const surface = createMotionSurface(2, 1);
+	surface.pixels[4] = 1e-6;
+	const gray = (1.5 - 1e-4) / (219 * 4.5);
+	assert.deepEqual([...motionVideoI420Pixels(surface, [gray, gray, gray])], [17, 18, 128, 128]);
+});

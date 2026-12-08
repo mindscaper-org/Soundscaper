@@ -7,6 +7,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 
 export const MOTION_NATIVE_FRAME_CHUNK_BYTES = 4 * 1024 * 1024;
+const HOST_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 const MAGIC = new TextEncoder().encode('motionscaper-linear-rgba-frame-pack-v1\n');
 const MAXIMUM_HEADER_BYTES = 64 * 1024;
 const FIXED_FRAME_BYTES = 16;
@@ -68,8 +69,12 @@ export async function createMotionNativeFrameWriter(plan: MotionNativeFramePlan,
 				for (let offset = 0; offset < surface.pixels.length; offset += MOTION_NATIVE_FRAME_CHUNK_BYTES / 4) {
 					active();
 					const count = Math.min(MOTION_NATIVE_FRAME_CHUNK_BYTES / 4, surface.pixels.length - offset);
-					const bytes = new Uint8Array(count * 4); const data = new DataView(bytes.buffer);
-					for (let sample = 0; sample < count; sample++) data.setFloat32(sample * 4, surface.pixels[offset + sample]!, true);
+					const bytes = new Uint8Array(count * 4);
+					if (HOST_LITTLE_ENDIAN) bytes.set(new Uint8Array(surface.pixels.buffer, surface.pixels.byteOffset + offset * 4, bytes.length));
+					else {
+						const data = new DataView(bytes.buffer);
+						for (let sample = 0; sample < count; sample++) data.setFloat32(sample * 4, surface.pixels[offset + sample]!, true);
+					}
 					frameDigest.update(bytes); await writeBytes(bytes);
 				}
 				active(); await writeBytes(frameDigest.digest());
@@ -111,13 +116,17 @@ export async function openMotionNativeFrameReader(source: ScapeArchiveByteSource
 			if (data.getBigUint64(0, true) !== BigInt(index) || data.getBigUint64(8, true) !== BigInt(samples * 4)) throw new Error('Motion frame record disagrees with its ordinal or payload length.');
 			offset += FIXED_FRAME_BYTES;
 			const pixels = new Float32Array(samples);
+			const nativeBytes = HOST_LITTLE_ENDIAN ? new Uint8Array(pixels.buffer) : null;
 			const digest = sha256.create();
 			for (let sample = 0; sample < samples; sample += MOTION_NATIVE_FRAME_CHUNK_BYTES / 4) {
 				const length = Math.min(MOTION_NATIVE_FRAME_CHUNK_BYTES, (samples - sample) * 4);
 				const chunk = await readScapeArchiveByteRange(source, { offset, length, signal: frameSignal });
-				const floats = new DataView(chunk.buffer, chunk.byteOffset, chunk.length);
 				digest.update(chunk);
-				for (let i = 0; i < length / 4; i++) pixels[sample + i] = floats.getFloat32(i * 4, true);
+				if (nativeBytes) nativeBytes.set(chunk, sample * 4);
+				else {
+					const floats = new DataView(chunk.buffer, chunk.byteOffset, chunk.length);
+					for (let i = 0; i < length / 4; i++) pixels[sample + i] = floats.getFloat32(i * 4, true);
+				}
 				offset += length;
 			}
 			const expectedDigest = await readScapeArchiveByteRange(source, { offset, length: FRAME_DIGEST_BYTES, signal: frameSignal });

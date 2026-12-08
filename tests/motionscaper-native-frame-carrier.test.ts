@@ -60,3 +60,16 @@ test('native motion carrier bounds encoding chunks and cancellation aborts incom
 	signal.abort(); await assert.rejects(cancelled.write(0, createMotionSurface(2, 1)), /abort/iu);
 	assert.equal(aborted, true);
 });
+
+test('native motion carrier writes the exact selected float view at a nonzero byte offset', async () => {
+	const values = new Float32Array([1, 0.125, 0, 0, 0.5, 0, 0.25, 0, 0.5, 1]);
+	const frame = { ...createMotionSurface(2, 1), pixels: values.subarray(1, 9) };
+	const output = sink();
+	const writer = await createMotionNativeFrameWriter({ ...plan, frameCount: 1 }, output.writable);
+	await writer.write(0, frame); await writer.finish();
+	const raw = Buffer.alloc(frame.pixels.byteLength);
+	for (const [index, value] of frame.pixels.entries()) raw.writeFloatLE(value, index * 4);
+	assert.deepEqual(output.bytes().subarray(-32 - raw.length, -32), raw);
+	const reader = await openMotionNativeFrameReader(source(output.bytes()), plan.identity);
+	assert.deepEqual((await reader.read(0)).pixels, frame.pixels);
+});
