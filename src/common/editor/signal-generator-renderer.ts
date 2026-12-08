@@ -3,6 +3,7 @@
 import { generatorValidationFailure as failure, generatorFieldMessage } from './generator-validation-failure.ts';
 import { encodeMorseCode, morseCodeDotSeconds, morseCodeKeying } from './morse-code.ts';
 import { createNoiseBlockRenderer } from './signal-generator-noise.ts';
+import { dtmfToneFitsSample, inspectDtmfSequence } from './dtmf-sequence.ts';
 
 export const AUDIO_EDITOR_GENERATOR_TYPES = Object.freeze(['silence', 'tone', 'chirp', 'noise', 'dtmf', 'morse'] as const);
 export type AudioEditorGeneratorType = typeof AUDIO_EDITOR_GENERATOR_TYPES[number];
@@ -66,9 +67,11 @@ function prepareFixed(type: string, options: Options, sampleRate: number, channe
 		const amplitude = finiteInRange(options.amplitude ?? 0.8, 0, 1, 'amplitude');
 		const frequency = finiteInRange(options.frequency ?? 440, 0.01, sampleRate / 2, 'frequency');
 		const waveform = enumValue(options.waveform ?? 'sine', WAVEFORMS, 'waveform');
-		const oscillate = waveformOscillator(waveform, frequency === sampleRate / 2);
-		let phase = 0;
 		const step = frequency / sampleRate;
+		const oscillate = waveform === 'sawtooth' && step < 0.5
+			? (phase: number) => correctedSawtooth(phase, step)
+			: waveformOscillator(waveform, step === 0.5);
+		let phase = 0;
 		return monoSignal(frameCount, channelCount, (frames) => {
 			const output = new Float32Array(frames);
 			let currentPhase = phase;
@@ -137,9 +140,15 @@ function prepareConstantChirp(frameCount: number, channelCount: number, step: nu
 }
 
 function prepareDtmf(options: Options, sampleRate: number, channelCount: number): PreparedSignal {
-	const sequence = String(options.sequence ?? '123').toUpperCase().replace(/[\s,-]+/g, '');
-	if (!sequence.length || [...sequence].some((symbol) => !DTMF[symbol])) throw failure(new RangeError('DTMF sequence contains an unsupported symbol.'), sequence.length ? 'generatorDtmfSymbol' : 'generatorDtmfEmpty');
-	const toneSeconds = finiteInRange(options.toneSeconds ?? 0.1, 1 / sampleRate, MAX_SECONDS, 'toneSeconds');
+	const { sequence, error } = inspectDtmfSequence(options.sequence ?? '123');
+	if (error) throw failure(new RangeError('DTMF sequence contains an unsupported symbol.'), error);
+	const toneSeconds = finiteInRange(options.toneSeconds ?? 0.1, 0, MAX_SECONDS, 'toneSeconds');
+	const minimumTone = 1 / sampleRate;
+	const rejectShortTone = () => {
+		throw failure(new RangeError(`toneSeconds must be between ${minimumTone} and ${MAX_SECONDS}.`),
+			'generatorBounds', { field: generatorFieldMessage('toneSeconds'), minimum: minimumTone, maximum: MAX_SECONDS });
+	};
+	if (!dtmfToneFitsSample(toneSeconds, sampleRate)) rejectShortTone();
 	const silenceSeconds = finiteInRange(options.silenceSeconds ?? 0.05, 0, MAX_SECONDS, 'silenceSeconds');
 	const amplitude = finiteInRange(options.amplitude ?? 0.8, 0, 1, 'amplitude');
 	const toneFrames = boundedFrameCount(toneSeconds, sampleRate);
@@ -176,7 +185,8 @@ function prepareDtmf(options: Options, sampleRate: number, channelCount: number)
 		const fadeFrames = Math.min(Math.round(sampleRate * 0.005), Math.floor(symbolFrames / 2));
 		for (let index = 0; index < frames; index += 1) {
 			const frame = start + index;
-			const fade = fadeFrames ? Math.min(1, (frame + 1) / fadeFrames, (symbolFrames - frame) / fadeFrames) : 1;
+			const fade = frame + 1 < fadeFrames ? (frame + 1) / fadeFrames
+				: symbolFrames - frame < fadeFrames ? (symbolFrames - frame) / fadeFrames : 1;
 			output[destination + index] = amplitude * fade * 0.5 * (
 				Math.sin(lowAngular * frame / sampleRate) + Math.sin(highAngular * frame / sampleRate)
 			);
@@ -288,6 +298,20 @@ function waveformOscillator(waveform: Waveform, atNyquist: boolean): (phase: num
 	if (waveform === 'sawtooth') return (phase) => phase * 2 - 1;
 	const carrier = sineCarrier(atNyquist);
 	return (phase) => carrier(phase * Math.PI * 2);
+}
+
+/** Use a symmetric polynomial correction around the phase discontinuity. */
+function correctedSawtooth(phase: number, step: number): number {
+	const value = phase * 2 - 1;
+	if (phase < step) {
+		const edge = phase / step - 1;
+		return value + edge * edge;
+	}
+	if (phase > 1 - step) {
+		const edge = (phase - 1) / step + 1;
+		return value - edge * edge;
+	}
+	return value;
 }
 
 function sineCarrier(atNyquist: boolean): (angle: number) => number {

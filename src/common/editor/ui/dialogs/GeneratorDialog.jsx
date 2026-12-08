@@ -9,6 +9,9 @@ import { TextInput } from '@soundscaper/design-system/TextInput';
 
 import { useGeneratorFormatters, useMorseSummary } from './useGeneratorPresentation.ts';
 import { resolveSelectionRange } from '../../selection-range.ts';
+import { snapAudioEditorFrameWithProject } from '../../snap-grid.js';
+import { dtmfToneFitsSample, inspectDtmfSequence } from '../../dtmf-sequence.ts';
+import { FILE_VALIDATION_COPY } from '../../../i18n/editor-file-validation-copy.ts';
 import { selectAudioEditorEditBlock } from '../../edit-blocking.ts';
 import {
 	GeneratorKnob,
@@ -21,7 +24,7 @@ import AudioEditorTimeCodeInput from '../AudioEditorTimeCodeInput.tsx';
 import EditorMusicalTimeCodeProvider from '../EditorMusicalTimeCodeProvider.tsx';
 import EditorHelpTooltip from '../EditorHelpTooltip.tsx';
 import { runAwaitedAudioEditorOperation } from '../workspace/audio-editor-workspace-runner.ts';
-import { generatorReplacementTargetLocked } from './generator-replacement-admission.ts';
+import { generatorSelectionRestriction } from '../../generator-selection-admission.ts';
 import EditorControlLabel from '../EditorControlLabel.tsx';
 
 // Real hand-sent Morse runs from a beginner's five words per minute to about
@@ -32,8 +35,9 @@ export default function GeneratorDialog({ type, controller, snapshot = {}, copy,
 	const formId = useId();
 	const project = controller.project;
 	const sampleRate = project?.sampleRate || 48_000;
-	const durationOrigin = resolveSelectionRange(project)?.startFrame
-		?? controller.getTelemetrySnapshot?.().positionFrame ?? 0;
+	const selection = resolveSelectionRange(project);
+	const playhead = Math.round(controller.getTelemetrySnapshot?.().positionFrame ?? 0);
+	const durationOrigin = selection?.startFrame ?? (project ? snapAudioEditorFrameWithProject(playhead, project) : playhead);
 	const [params, setParams] = useState(() => generatorDefaults(type, project));
 	useEffect(() => setParams(generatorDefaults(type, controller.project)), [controller, type]);
 	const [pending, setPending] = useState(false);
@@ -56,16 +60,19 @@ export default function GeneratorDialog({ type, controller, snapshot = {}, copy,
 	const labels = generatorLayoutLabels(copy);
 	const waveformOptions = generatorWaveformOptions(copy);
 	const dtmfTiming = generatorDtmfTiming(params);
-	const invalidDtmfTiming = type === 'dtmf' && dtmfTiming.toneSeconds < 1 / sampleRate;
+	const dtmfError = type === 'dtmf' ? dtmfTiming.error : null;
+	const dtmfScale = Math.round(dtmfTiming.totalSeconds * sampleRate) / (dtmfTiming.totalSeconds * sampleRate);
+	const invalidDtmfTiming = type === 'dtmf' && !dtmfError
+		&& !dtmfToneFitsSample(dtmfTiming.toneSeconds, sampleRate, Math.min(1, dtmfScale));
 	// Let digit entry pass through zero without injecting an invisible sample.
 	const invalidDuration = params.durationSeconds !== undefined && !(params.durationSeconds >= 1 / sampleRate);
 	// A half-typed message must not break the preview, so the summary reports
 	// what cannot be sent instead of throwing the way the encoder does.
 	const morse = useMorseSummary(type, params.text, params.wordsPerMinute);
 	const formatters = useGeneratorFormatters(type, locale);
-	const unsendable = Boolean(morse && (morse.empty || morse.unsupported.length));
-	const editBlocked = selectAudioEditorEditBlock(snapshot).blocked
-		|| generatorReplacementTargetLocked(project, snapshot.selectedTrackId);
+	const unsendable = Boolean(dtmfError || (morse && (morse.empty || morse.unsupported.length)));
+	const restriction = generatorSelectionRestriction(project, snapshot.selectedTrackId, null, selection);
+	const editBlocked = selectAudioEditorEditBlock(snapshot).blocked || Boolean(restriction);
 	// The generate button sits in the shared footer, outside the form, so both
 	// it and an Enter press inside a field run this one handler.
 	const generate = () => {
@@ -143,6 +150,7 @@ export default function GeneratorDialog({ type, controller, snapshot = {}, copy,
 			return {
 				...current,
 				sequence,
+				dutyPercent: currentTiming.dutyPercent,
 				durationSeconds: next.totalSeconds,
 				toneSeconds: next.toneSeconds,
 				silenceSeconds: next.silenceSeconds,
@@ -182,6 +190,7 @@ export default function GeneratorDialog({ type, controller, snapshot = {}, copy,
 				}}>
 					<div className="kw-audio-editor-generator__content">
 						{invalidDtmfTiming && <p role="alert">{copy.generatorDtmfSampleRequired}</p>}
+						{(dtmfError || restriction) && <p role="alert">{copy[dtmfError || restriction] ?? FILE_VALIDATION_COPY[dtmfError || restriction]}</p>}
 						{type === 'tone' && (
 							<div className="kw-audio-editor-generator__standard-grid" data-generator-layout="tone">
 								<GeneratorSelect label={copy.generatorWaveform} value={params.waveform} onChange={(value) => update('waveform', value)} options={waveformOptions} />
@@ -316,7 +325,7 @@ export default function GeneratorDialog({ type, controller, snapshot = {}, copy,
 										<div className="audio-editor-helped-field">
 											<label className="kw-audio-editor-dialog__field" data-generator-field="sequence">
 												<EditorControlLabel>{copy.generatorSequence}</EditorControlLabel>
-												<TextInput value={params.sequence} onChange={updateDtmfSequence} />
+												<TextInput value={params.sequence} aria-invalid={Boolean(dtmfError)} onChange={updateDtmfSequence} />
 											</label>
 											<EditorHelpTooltip
 												subject={copy.generatorSequence}
@@ -343,7 +352,8 @@ export default function GeneratorDialog({ type, controller, snapshot = {}, copy,
 									<PreferencePanel title={labels.toneSilenceRatio} className="kw-audio-editor-generator__card kw-audio-editor-generator__ratio-card">
 										<div className="kw-audio-editor-generator__ratio-control">
 											<GeneratorKnob
-												value={dtmfTiming.dutyPercent}
+												value={dtmfTiming.effectiveDutyPercent}
+												disabled={dtmfTiming.symbolCount === 1}
 												defaultValue={generatorDtmfTiming(generatorDefaults('dtmf')).dutyPercent}
 												label={labels.dutyCycle}
 												onChange={(value) => updateDtmfTiming({ dutyPercent: value })}
@@ -351,7 +361,8 @@ export default function GeneratorDialog({ type, controller, snapshot = {}, copy,
 											<GeneratorNumberField
 												name="dutyPercent"
 												label={labels.dutyCycle}
-												value={dtmfTiming.dutyPercent}
+												value={dtmfTiming.effectiveDutyPercent}
+												disabled={dtmfTiming.symbolCount === 1}
 												min={1}
 												max={100}
 												step={1}
@@ -360,7 +371,7 @@ export default function GeneratorDialog({ type, controller, snapshot = {}, copy,
 										</div>
 										<Separator />
 										<dl className="kw-audio-editor-generator__timing-summary">
-											<div><dt>{labels.dutyCycle}</dt><dd>{formatters.number?.format(dtmfTiming.dutyPercent)}%</dd></div>
+											<div><dt>{labels.dutyCycle}</dt><dd>{formatters.number?.format(dtmfTiming.effectiveDutyPercent)}%</dd></div>
 											<div><dt>{copy.generatorToneDuration}</dt><dd>{formatters.seconds?.format(dtmfTiming.toneSeconds)}</dd></div>
 											<div><dt>{copy.generatorSilenceDuration}</dt><dd>{formatters.seconds?.format(dtmfTiming.silenceSeconds)}</dd></div>
 										</dl>
@@ -376,7 +387,8 @@ export default function GeneratorDialog({ type, controller, snapshot = {}, copy,
 }
 
 function generatorDtmfTiming(params) {
-	const symbolCount = generatorDtmfSymbolCount(params.sequence);
+	const { sequence, error } = inspectDtmfSequence(params.sequence);
+	const symbolCount = Math.max(1, sequence.length);
 	const toneSeconds = Number(params.toneSeconds) || 0;
 	const silenceSeconds = Number(params.silenceSeconds) || 0;
 	const dutyPercent = params.dutyPercent ?? (toneSeconds + silenceSeconds > 0
@@ -385,15 +397,16 @@ function generatorDtmfTiming(params) {
 	const totalSeconds = params.durationSeconds ?? 30;
 	const durations = generatorDtmfDurations(totalSeconds, dutyPercent, symbolCount);
 	return {
+		error,
 		symbolCount,
 		...durations,
 		dutyPercent,
+		effectiveDutyPercent: symbolCount === 1 ? 100 : dutyPercent,
 	};
 }
 
 function generatorDtmfSymbolCount(sequence) {
-	const normalized = String(sequence ?? '').toUpperCase().replace(/[\s,-]+/g, '');
-	return Math.max(1, normalized.length);
+	return Math.max(1, inspectDtmfSequence(sequence).sequence.length);
 }
 
 export function generatorDtmfDurations(totalSeconds, dutyPercent, symbolCount) {

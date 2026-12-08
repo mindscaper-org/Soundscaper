@@ -9,7 +9,9 @@ import type { AudioEditorCommand } from '../../commands/protocol.ts';
 import type { LabeledAudioRegion } from '../../labeled-audio-regions.ts';
 import { generateAudioEditorSignal } from '../../generators.js';
 import { createAudioTrackChannelCounter } from '../../project-audio-factory.js';
-import { resolveSelectionRange } from '../../selection-range.ts';
+import { resolveSelectionRange, type SelectionRange } from '../../selection-range.ts';
+import { generatorSelectionRestriction } from '../../generator-selection-admission.ts';
+import { FILE_VALIDATION_COPY } from '../../../i18n/editor-file-validation-copy.ts';
 import { generatorName, normalizeProjectSampleRate } from '../shared/app-helpers.ts';
 import {
 	EditorProjectChangedError,
@@ -259,6 +261,9 @@ export function createAudioGeneratorService<Context, Target extends AudioGenerat
 			assertOwnership(ownership);
 			const project = ownership.project;
 			const selection = activeSelection(project);
+			const restriction = generatorSelectionRestriction(project, dependencies.state.selectedTrackId, options.trackId, selection);
+			if (restriction) throw createLocalizedError(RangeError, dependencies.copy, restriction, undefined,
+				{ fallback: FILE_VALIDATION_COPY[restriction] });
 			let targetTrack = findTrack(project, options.trackId || dependencies.state.selectedTrackId);
 			if (targetTrack?.type !== 'audio') {
 				targetTrack = project.tracks.find((track) => track.type === 'audio'
@@ -267,6 +272,8 @@ export function createAudioGeneratorService<Context, Target extends AudioGenerat
 			const sampleRate = normalizeProjectSampleRate(project.sampleRate);
 			const durationSeconds = options.durationSeconds
 				?? (selection ? (selection.endFrame - selection.startFrame) / sampleRate : 30);
+			const insertionFrame = selection && targetTrack?.type === 'audio' ? selection.startFrame
+				: dependencies.snapFrame(options.atFrame ?? selection?.startFrame ?? dependencies.getPositionFrames());
 			const countChannels = createAudioTrackChannelCounter(project);
 			const channelCount = Number(options.channelCount || countChannels(targetTrack, project.masterChannels || 2));
 			processing = markProcessing();
@@ -297,7 +304,7 @@ export function createAudioGeneratorService<Context, Target extends AudioGenerat
 					stream: stream ?? undefined,
 					ownership: { signal: ownership.task.signal, assertCurrent: () => assertOwnership(ownership) },
 					prepare: source => prepareGeneratorCommand(project, group.selection, group.track,
-						generated.frameCount, source, name, options),
+						generated.frameCount, source, name, options, insertionFrame),
 					accept: (_source, prepared) => {
 						preparedGroups.push(prepared);
 						// Retain every earlier publisher's rollback boundary until the complete edit commits.
@@ -335,6 +342,7 @@ export function createAudioGeneratorService<Context, Target extends AudioGenerat
 		source: Readonly<Record<string, unknown>>,
 		name: string,
 		options: AudioGeneratorOptions,
+		startFrame: number,
 	): Readonly<{ command: AudioEditorCommand; trackId: string; clipId: string }> {
 		const project = projectForAudioGeneratorCommands(persistedProject, dependencies.getCommandProject);
 		if (selection && targetTrack?.type === 'audio') {
@@ -342,9 +350,6 @@ export function createAudioGeneratorService<Context, Target extends AudioGenerat
 				options.trackId, dependencies.createId);
 		}
 
-		const startFrame = dependencies.snapFrame(
-			options.atFrame ?? selection?.startFrame ?? dependencies.getPositionFrames(),
-		);
 		const endFrame = startFrame + frameCount;
 		const commands: AudioEditorCommand[] = [createAddSourceCommand(source)];
 		let trackId = targetTrack?.id ?? '';
@@ -412,7 +417,7 @@ export function createAudioGeneratorService<Context, Target extends AudioGenerat
 	}
 }
 
-function activeSelection(project: AudioGeneratorDocument): AudioGeneratorSelection | null {
+function activeSelection(project: AudioGeneratorDocument): SelectionRange | null {
 	return resolveSelectionRange(project);
 }
 

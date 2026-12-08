@@ -75,10 +75,9 @@ export function createNoiseBlockRenderer(frameCount: number, channelCount: numbe
 				random = xorshift(random);
 				const white = random / 0x8000_0000 - 1;
 				counter += 1;
-				let zeroes = 0;
-				let value = counter;
-				while ((value & 1) === 0 && zeroes < pinkBins.length) { zeroes += 1; value >>= 1; }
-				if (zeroes < pinkBins.length) {
+				const lowBit = counter & -counter;
+				const zeroes = 31 - Math.clz32(lowBit);
+				if (lowBit && zeroes < pinkBins.length) {
 					random = xorshift(random);
 					const next = random / 0x8000_0000 - 1;
 					pinkTotal += next - pinkBins[zeroes]!;

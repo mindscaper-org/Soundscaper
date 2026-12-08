@@ -60,21 +60,25 @@ export function morseCodeDotSeconds(wordsPerMinute: unknown): number {
 /** The characters of a message Morse code has no signal for, in order of first appearance. */
 export function morseCodeUnsupportedCharacters(text: unknown): readonly string[] {
 	const seen = new Set<string>();
-	for (const character of String(text ?? '').toUpperCase()) {
-		if (!/\s/u.test(character) && !MORSE_CODE_ALPHABET[character]) seen.add(character);
+	for (const character of String(text ?? '')) {
+		if (!/\s/u.test(character) && !codeForMorseCharacter(character)) seen.add(character);
 	}
 	return Object.freeze([...seen]);
 }
 
 /** Split a message into words of encoded characters, rejecting anything unsendable. */
 export function encodeMorseCode(text: unknown): MorseCodeWords {
-	const words = String(text ?? '').toUpperCase().trim().split(/\s+/u).filter(Boolean);
+	const words = String(text ?? '').trim().split(/\s+/u).filter(Boolean);
 	if (!words.length) throw new RangeError('A Morse message must contain at least one character.');
 	return Object.freeze(words.map((word) => Object.freeze([...word].map((character) => {
-		const code = MORSE_CODE_ALPHABET[character];
+		const code = codeForMorseCharacter(character);
 		if (!code) throw new RangeError(`Morse message contains an unsupported character: ${character}.`);
 		return code;
 	}))));
+}
+
+function codeForMorseCharacter(character: string): string | undefined {
+	return MORSE_CODE_ALPHABET[character >= 'a' && character <= 'z' ? character.toUpperCase() : character];
 }
 
 /** Write encoded words the way Morse is transcribed: characters spaced, words divided by a slash. */
@@ -108,7 +112,16 @@ export function morseCodeKeying(words: MorseCodeWords): readonly MorseCodeSegmen
 
 /** The length of an encoded message in Morse time units. */
 export function morseCodeUnitCount(words: MorseCodeWords): number {
-	return morseCodeKeying(words).reduce((total, segment) => total + segment.units, 0);
+	let units = Math.max(0, words.length - 1) * MORSE_CODE_UNITS.wordGap;
+	for (const characters of words) {
+		units += Math.max(0, characters.length - 1) * MORSE_CODE_UNITS.characterGap;
+		for (const code of characters) {
+			const symbols = [...code];
+			units += Math.max(0, symbols.length - 1) * MORSE_CODE_UNITS.symbolGap;
+			for (const symbol of symbols) units += symbol === '-' ? MORSE_CODE_UNITS.dash : MORSE_CODE_UNITS.dot;
+		}
+	}
+	return units;
 }
 
 /**

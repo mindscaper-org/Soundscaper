@@ -14,7 +14,7 @@ import { LabeledRadio } from '@soundscaper/design-system/LabeledRadio';
 import { NumberStepper } from '@soundscaper/design-system/NumberStepper';
 import EditorControlLabel from '../EditorControlLabel.tsx';
 
-export function GeneratorNumberField({ name, label, ariaLabel = label, value, min, max, step, onChange }) {
+export function GeneratorNumberField({ name, label, ariaLabel = label, value, min, max, step, disabled = false, onChange }) {
 	const inputRef = useRef(null);
 	const valueRef = useRef(value);
 	const [draft, setDraft] = useState(() => String(value));
@@ -43,6 +43,7 @@ export function GeneratorNumberField({ name, label, ariaLabel = label, value, mi
 				min={min}
 				max={max}
 				step={step}
+				disabled={disabled}
 				width="100%"
 				onChange={(next) => {
 					setDraft(next);
@@ -120,10 +121,10 @@ export function GeneratorRadioGroup({ label, value, onChange, options }) {
 	);
 }
 
-export function GeneratorKnob({ value, defaultValue, label, minimum = 1, maximum = 100, onChange }) {
+export function GeneratorKnob({ value, defaultValue, label, minimum = 1, maximum = 100, disabled = false, onChange }) {
 	return (
 		<div className="kw-audio-editor-generator__knob">
-			<Knob value={value} defaultValue={defaultValue} min={minimum} max={maximum} step={1} label={label} mode="unipolar" onChange={onChange} />
+			<Knob value={value} defaultValue={defaultValue} min={minimum} max={maximum} step={1} label={label} mode="unipolar" disabled={disabled} onChange={onChange} />
 		</div>
 	);
 }

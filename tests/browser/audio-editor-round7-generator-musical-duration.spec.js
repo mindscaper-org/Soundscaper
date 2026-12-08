@@ -2,10 +2,10 @@
 
 import { createWavFixture, expect, test } from './audio-editor-test-fixtures.js';
 import { showClipTimingFields, bootEditor, chooseCommandAction, clipField, closeWorkspacePanel, collectClientErrors,
-	importFiles, openClipProperties } from './audio-editor-test-helpers.js';
+	importFiles, openClipProperties, showToolbarButton } from './audio-editor-test-helpers.js';
 import { persistedProject } from './helpers/complex-editing-workflows.js';
 
-test('one generated bar follows the tempo at its ordinary insertion playhead', async ({ page }) => {
+test('one generated bar follows the tempo at the snapped insertion playhead', async ({ page }) => {
 	const errors = collectClientErrors(page);
 	const editor = await bootEditor(page, '/en/');
 	const projectId = await editor.getAttribute('data-project-id');
@@ -56,9 +56,14 @@ test('one generated bar follows the tempo at its ordinary insertion playhead', a
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
 	const playhead = editor.locator('[data-editor-tool-toolbar] [data-time-display]');
 	await playhead.locator('.timecode-digit').nth(5).click();
-	await page.keyboard.press('4');
+	await page.keyboard.type('375');
 	await page.keyboard.press('Enter');
-	await expect(playhead.locator('.timecode-digit')).toHaveText(['0', '0', '0', '0', '0', '4', '0', '0']);
+	await expect(playhead.locator('.timecode-digit')).toHaveText(['0', '0', '0', '0', '0', '3', '7', '5']);
+	await showToolbarButton(page, editor, 'Snap');
+	await editor.getByRole('checkbox', { name: 'Snap', exact: true }).check();
+	await editor.locator('[data-snap-interval]').click();
+	await page.locator('.kw-audio-editor__snap-menu').getByText('1/4', { exact: true }).click();
+	await expect(playhead.locator('.timecode-digit')).toHaveText(['0', '0', '0', '0', '0', '3', '7', '5']);
 	properties = await generateBar();
 	await expect(clipField(properties, 'durationFrame')).toHaveValue('2');
 	clipId = await properties.locator('[data-clip-properties-active-clip]').getAttribute('data-clip-properties-active-clip');

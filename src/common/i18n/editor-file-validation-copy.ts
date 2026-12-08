@@ -2,6 +2,9 @@
 export const FILE_VALIDATION_COPY = Object.freeze({
 	generatorDtmfSymbol: 'The DTMF sequence contains an unsupported symbol. Use 0–9, A–D, * or #.',
 	generatorDtmfEmpty: 'Enter at least one DTMF symbol: 0–9, A–D, * or #.',
+	generatorLockedDestination: 'Unlock the destination audio track to generate audio here.',
+	generatorContinuousSelection: 'Select a continuous time range to generate audio across separate clips.',
+	generatorSpectralSelection: 'Clear the frequency selection before generating audio across the full spectrum.',
 	generatorBounds: '{field} must be between {minimum} and {maximum}.',
 	generatorPositive: '{field} must be a positive whole number.', generatorChoice: '{field} has an unsupported choice.',
 	generatorParameter: 'Generator parameter', generatorOutputTooLarge: 'The generated audio exceeds the supported length. Reduce its duration or sample rate.',
