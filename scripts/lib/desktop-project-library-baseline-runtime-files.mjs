@@ -150,6 +150,7 @@ export const DESKTOP_PROJECT_LIBRARY_BASELINE_RUNTIME_FILES = Object.freeze([
 	'src/framescaper/editor-project-retime-structural-admission.js',
 	'src/framescaper/editor-project-retime-validation.js',
 	'src/framescaper/editor-project-retime.js',
+	'src/common/editor/nested-sequence-rate.js',
 	'src/framescaper/editor-project-sequence-multicam.js',
 	'src/framescaper/editor-project-sequence-sequence.js',
 	'src/framescaper/editor-project-sequence-subsequence.js',
