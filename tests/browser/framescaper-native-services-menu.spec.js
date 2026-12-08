@@ -151,6 +151,7 @@ test('a native watch claim imports one video into the Project Bin and acknowledg
 	await getMenuItem(tools, 'Watch folders').click();
 	dialog = page.locator('[data-framescaper-native-services-dialog="true"]');
 	await expect(dialog.getByRole('checkbox', { name: 'Generate proxies', exact: true })).not.toBeChecked();
+	await dialog.getByRole('combobox', { name: 'Authorized output folders' }).selectOption('ab'.repeat(16));
 	await dialog.getByRole('button', { name: 'Add watch folder', exact: true }).click();
 	// Completion follows the video probe and durable save, which can exceed the
 	// default assertion budget on a loaded WebKit CI worker.
