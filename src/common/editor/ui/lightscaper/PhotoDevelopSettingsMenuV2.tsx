@@ -7,6 +7,7 @@ import type { PhotoLibraryDevelopSettingsWorkflowV2, PhotoDevelopSettingsSourceV
 export interface PhotoDevelopSettingsMenuPropsV2 {
 	readonly locale: string; readonly owner: PhotoLibraryDevelopSettingsWorkflowV2; readonly snapshot: PhotoDevelopSettingsWorkflowSnapshotV2;
 	readonly source: PhotoDevelopSettingsSourceV2; readonly selectedIds: readonly string[]; readonly disabled: boolean; readonly dirty: boolean;
+	readonly quickActiveVersionName?: string;
 	readonly isCurrent: () => boolean; readonly onChanged: () => Promise<unknown>;
 	readonly resolution?: Readonly<{ value: PhotoDevelopResolutionV1; fullAvailable: boolean; onChange: (value: PhotoDevelopResolutionV1) => void }>;
 	readonly repairs?: Readonly<{ available: boolean; onOpen: () => void }>;

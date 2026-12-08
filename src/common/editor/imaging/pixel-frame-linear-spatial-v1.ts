@@ -10,7 +10,7 @@ import { postCropVignetteWeightV1, preparePostCropVignetteEffectV1 } from '../vi
 import { captureRepairSignalV1, checkRepairSignalV1 } from './pixel-frame-repair-lifetime-v1.ts';
 import { captureLinearKernelDescriptorV1, captureLinearKernelPlanesV1, captureLinearKernelScratchV1, writeLinearKernelPixelV1,
 	linearKernelEncodedV1 as encoded, linearKernelDecodedV1 as decoded, type LinearKernelDescriptorV1 } from './linear-kernel-planes-v1.ts';
-import { LINEAR_BINOMIAL3_V1, LINEAR_BINOMIAL5_V1, LINEAR_BINOMIAL7_V1, linearSpatialLumaV1, linearSpatialMeanV1, linearSpatialDarkV1, linearSpatialUnitV1 } from './linear-spatial-neighborhood-v1.ts';
+import { LINEAR_BINOMIAL3_V1, LINEAR_BINOMIAL5_V1, LINEAR_BINOMIAL7_V1, linearSpatialLumaV1, linearSpatialMeanV1, linearSpatialDarkV1, linearSpatialUnitV1, writeLinearSpatialSharpenMeanV1 } from './linear-spatial-neighborhood-v1.ts';
 import { writeLinearSpatialNoiseV1 } from './linear-spatial-noise-v1.ts';
 
 type Spatial = ReturnType<typeof prepareDetailSharpenEffectV1> | ReturnType<typeof prepareClarityEffectV1> | ReturnType<typeof prepareNoiseReductionEffectV1>
@@ -64,15 +64,12 @@ export async function writeLinearSpatialEffectV1(prepared: PreparedLinearSpatial
 			rgb.red = red; rgb.green = green; rgb.blue = blue;
 			switch (effect.type) {
 				case 'detail-sharpen-v1':
-					for (let channel = 0; channel < 3; channel++) {
-						const original = channel === 0 ? red : channel === 1 ? green : blue;
-						const delta = original - linearSpatialMeanV1(source, width, height, x, y, LINEAR_BINOMIAL3_V1, channel as 0 | 1 | 2);
-						const result = Math.abs(delta) * 255 <= effect.threshold ? original : original + delta * effect.gainQ8 / 256;
-						if (channel === 0) rgb.red = result; else if (channel === 1) rgb.green = result; else rgb.blue = result;
-					} break;
+					writeLinearSpatialSharpenMeanV1(source, width, height, x, y, rgb);
+					rgb.red = sharpen(red, rgb.red, effect); rgb.green = sharpen(green, rgb.green, effect); rgb.blue = sharpen(blue, rgb.blue, effect); break;
 				case 'clarity-v1': {
-					const luma = linearSpatialLumaV1(red, green, blue), blur = linearSpatialMeanV1(source, width, height, x, y, LINEAR_BINOMIAL7_V1, -1);
-					const gate = linearSpatialUnitV1(2 * Math.min(luma, 1 - luma) * 255 / 254), delta = (luma - blur) * effect.gainQ8 / 256 * gate;
+					const luma = linearSpatialLumaV1(red, green, blue), gate = linearSpatialUnitV1(2 * Math.min(luma, 1 - luma) * 255 / 254);
+					if (gate === 0) break;
+					const blur = linearSpatialMeanV1(source, width, height, x, y, LINEAR_BINOMIAL7_V1, -1), delta = (luma - blur) * effect.gainQ8 / 256 * gate;
 					rgb.red += delta; rgb.green += delta; rgb.blue += delta; break;
 				}
 				case 'texture-v1': {
@@ -103,4 +100,9 @@ export async function writeLinearSpatialEffectV1(prepared: PreparedLinearSpatial
 		if (++processed === 2048) { processed = 0; await new Promise<void>(resolve => { setTimeout(resolve, 0); }); check(); }
 	}
 	check();
+}
+
+function sharpen(original: number, mean: number, effect: ReturnType<typeof prepareDetailSharpenEffectV1>): number {
+	const delta = original - mean;
+	return Math.abs(delta) * 255 <= effect.threshold ? original : original + delta * effect.gainQ8 / 256;
 }

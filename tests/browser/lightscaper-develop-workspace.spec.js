@@ -134,6 +134,31 @@ for (const locale of ['en', 'de']) {
 		expect(await pixels(before, [2, 2])).toEqual(beforePixels); expect(await pixels(after, [1, 2])).toEqual(rendered); expect(await observe(page, photoId)).toEqual(saved);
 		await keyboard(page, dialog.getByRole('button', { name: `${messages.deleteSnapshot}: Warm crop`, exact: true }));
 		await expect(dialog.getByRole('button', { name: `${messages.restoreSnapshot}: Warm crop`, exact: true })).toHaveCount(0);
+		const receipt = dialog.locator('[data-photo-develop-ack]');
+		await expect(receipt).toContainText(`${messages.snapshotDeleted}: Warm crop`);
+		const balance = dialog.locator('[data-photo-develop-effect="white-balance-v1"]');
+		const moveDown = balance.locator('[data-photo-develop-move]').last();
+		await keyboard(page, moveDown); await keyboard(page, moveDown);
+		await expect(balance.locator('[data-photo-develop-move]').first()).toBeFocused();
+		await expect(receipt).toHaveCount(0);
+		await keyboard(page, dialog.getByRole('button', { name: messages.discard, exact: true }));
+		const copyId = saved.photo.versions.find(value => value.id !== masterVersionId).id;
+		await choose(page, version, copyId);
+		const renameField = dialog.getByLabel(messages.renameCopyName, { exact: true });
+		await expect(renameField).toHaveValue('Alternative');
+		const rename = dialog.getByRole('button', { name: messages.renameCopy, exact: true });
+		await expect(rename).toBeDisabled(); await renameField.fill('Abandoned title');
+		await choose(page, version, masterVersionId); await choose(page, version, copyId);
+		await expect(renameField).toHaveValue('Alternative'); await renameField.fill('Renamed alternative'); await keyboard(page, rename);
+		await expect(version.locator('option').last()).toHaveText('Renamed alternative');
+		const remove = dialog.getByRole('button', { name: messages.deleteCopy, exact: true });
+		await keyboard(page, remove);
+		const confirmation = page.getByRole('alertdialog', { name: `${messages.deleteCopy}: Renamed alternative`, exact: true });
+		await expect(confirmation.getByRole('button', { name: messages.cancel, exact: true })).toBeFocused();
+		await page.keyboard.press('Escape'); await expect(confirmation).toHaveCount(0);
+		await expect(version.locator('option')).toHaveCount(2);
+		await keyboard(page, remove); await keyboard(page, confirmation.getByRole('button', { name: messages.deleteCopy, exact: true }));
+		await expect(version.locator('option')).toHaveCount(1); await expect(version).toBeFocused();
 		await closeDevelop(); expect(errors).toEqual([]);
 
 		function exact(key) { return `${messages.shared.videoEffectExactValue}: ${messages.shared[key]}`; }

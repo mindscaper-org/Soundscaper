@@ -64,6 +64,7 @@ export default function PhotoDevelopMaskManagerV1(props: PhotoDevelopMaskManager
 	const operands = form.draft.masks.filter(mask => mask.id !== form.maskId);
 	const operand = operands.find(mask => mask.id === form.operandMaskId);
 	const bindings = form.draft.maskBindings.filter(binding => binding.maskId === form.maskId).map(binding => binding.effectId);
+	const canOverlay = props.overlayAvailable !== false && selected !== undefined && effects.some(effect => bindings.includes(effect.id));
 	const label = (type: string) => { const definition = videoEffectDefinitionV2(type); return messages.shared[definition.labelKey] ?? definition.label; };
 	const close = () => { if (presented()) { live.current = false; Reflect.apply(props.onClose, props, []); } };
 	const edit = (command: ImageDevelopMaskManagementCommandV3) => {
@@ -72,15 +73,16 @@ export default function PhotoDevelopMaskManagerV1(props: PhotoDevelopMaskManager
 			const draft = manageImageDevelopMasksCurrentV1(form.draft, command);
 			const maskId = command.type === 'duplicate' ? command.duplicateId : command.type === 'remove' ? draft.masks[0]?.id ?? '' : form.maskId;
 			const sameSelection = maskId === form.maskId, chosen = draft.maskBindings.some(binding => binding.maskId === maskId && binding.effectId === form.overlayEffect);
+			const stillBound = draft.maskBindings.some(binding => binding.maskId === maskId);
 			const name = command.type === 'bindings' || command.type === 'compose' ? form.name : graphName(draft.masks.find(mask => mask.id === maskId));
 			const operandMaskId = sameSelection && draft.masks.some(mask => mask.id === form.operandMaskId && mask.id !== maskId) ? form.operandMaskId : '';
-			update({ ...form, draft, maskId, operandMaskId, name, nameInvalid: false, invalid: false, showOverlay: sameSelection && form.showOverlay,
+			update({ ...form, draft, maskId, operandMaskId, name, nameInvalid: false, invalid: false, showOverlay: sameSelection && stillBound && form.showOverlay,
 				overlayEffect: sameSelection && chosen ? form.overlayEffect : '', displayMode: sameSelection && chosen ? form.displayMode : 'color' });
 		} catch { update({ ...form, nameInvalid: command.type === 'rename', invalid: command.type !== 'rename' }); }
 	};
 	const apply = () => {
 		if (!current()) return;
-		const showOverlay = props.overlayAvailable !== false && form.showOverlay;
+		const showOverlay = canOverlay && form.showOverlay;
 		if (showOverlay && (!selected || !bindings.includes(form.overlayEffect) || !effects.some(effect => effect.id === form.overlayEffect))) {
 			update({ ...form, invalid: true }); return;
 		}
@@ -138,8 +140,8 @@ export default function PhotoDevelopMaskManagerV1(props: PhotoDevelopMaskManager
 						}} />{name}</label>;
 				})}
 			</fieldset>
-			{props.overlayAvailable !== false && <label><input type="checkbox" aria-label={text.showOverlay} checked={form.showOverlay} disabled={props.disabled || !selected}
-				onChange={event => { if (current() && selected && props.overlayAvailable !== false) update({ ...form, showOverlay: event.currentTarget.checked, overlayEffect: '', displayMode: 'color', invalid: false }); }} />{text.showOverlay}</label>}
+			{props.overlayAvailable !== false && <label><input type="checkbox" aria-label={text.showOverlay} checked={canOverlay && form.showOverlay} disabled={props.disabled || !canOverlay}
+				onChange={event => { if (current() && canOverlay) update({ ...form, showOverlay: event.currentTarget.checked, overlayEffect: '', displayMode: 'color', invalid: false }); }} />{text.showOverlay}</label>}
 			{props.overlayAvailable !== false && form.showOverlay && <label className="lightscaper-mask-management-selection">{text.displayMode}<select aria-label={text.displayMode}
 				value={form.displayMode} disabled={props.disabled} onChange={event => {
 					if (!current()) return; const displayMode = event.currentTarget.value;

@@ -183,3 +183,15 @@ test('CA retains opaque failed-consumer authority plus physical transfer cleanup
 	if (failed.ok) assert.fail('Failed consumer delivered.');
 	assert.ok(Object.is(failed.error, reason.proxy)); assert.equal(reads, 0); assert.ok(output?.every(value => value === 0)); assert.deepEqual(source.pixels, before);
 });
+
+test('equal nonzero native shifts retain the separate channel samples and alpha bits', async () => {
+	const source = floats([-0, .74, 3, 0, -.2, -0, 0.4, .37, 1.8, .91, -.5, .82, -0.75, .2, .65, 1]);
+	const together = new Float32Array(source.pixels.length), red = new Float32Array(together.length), blue = new Float32Array(together.length);
+	for (const shift of [-100, 71]) {
+		await write(prepare(shift, shift, source.descriptor, LIMITS), source, together);
+		await write(prepare(shift, 0, source.descriptor, LIMITS), source, red);
+		await write(prepare(0, shift, source.descriptor, LIMITS), source, blue);
+		for (let index = 2; index < red.length; index += 4) red[index] = blue[index]!;
+		assert.deepEqual(new Uint8Array(together.buffer), new Uint8Array(red.buffer));
+	}
+});

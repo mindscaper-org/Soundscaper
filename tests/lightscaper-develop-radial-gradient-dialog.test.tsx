@@ -118,7 +118,7 @@ test('unbound, nonfinite/out-of-bounds center, nonpositive radii and invalid fal
 		for (const [label, bad, good] of [[f.text.centerX, '1000001', '0.5'], [f.text.centerY, 'Infinity', '0.5'], [f.text.radiusX, '0', '0.5'],
 			[f.text.radiusY, '-1', '0.5'], [f.text.radiusX, 'NaN', '0.5'], [f.text.innerFraction, '1', '0'], [f.text.innerFraction, '-0.1', '0'], [f.text.innerFraction, '', '0']] as const) {
 			await f.change(label, bad); await f.click(f.text.apply); assert.equal(f.applied.length, 0);
-			assert.equal(f.dom.one('[role="alert"]').textContent, f.text.invalid); await f.change(label, good);
+			assert.equal(f.dom.one('[role="alert"]').textContent, label === f.text.innerFraction ? f.text.invalidInnerFraction : f.text.invalid); await f.change(label, good);
 		}
 		await f.click(f.text.apply); assert.equal(f.applied.length, 1);
 	} finally { await f.dispose(); }
@@ -155,5 +155,24 @@ test('a retained ID changing graph kind cannot be rewritten or removed by radial
 		assert.equal(f.control(linear.startX).value, '0');
 		assert.equal(f.dom.container.querySelectorAll('input').some(node => node.getAttribute('aria-label') === f.text.centerX), false);
 		await f.click(f.text.close); assert.equal(f.closed(), 1);
+	} finally { await f.dispose(); }
+});
+
+test('retained gradients keep pending values per mask and an unbound draft can be reshaped', async () => {
+	const initial = normalizeImageDevelopStateV1OrV2({ ...recipe(),
+		masks: [radial(), { ...radial(), id: 'alternate' }], maskBindings: [{ effectId: 'warm', maskId: 'mask' }] });
+	const f = await fixture('en', initial);
+	try {
+		await f.change(f.text.gradient, 'alternate');
+		await f.change(f.text.centerX, '0.37');
+		await f.change(f.text.gradient, 'mask');
+		assert.equal(f.control(f.text.centerX).value, '0.5');
+		await f.change(f.text.gradient, 'alternate');
+		assert.equal(f.control(f.text.centerX).value, '0.37');
+		assert.ok(f.enabled().every(control => control.hasAttribute('disabled')));
+		await f.click(f.text.apply);
+		assert.deepEqual(f.applied[0]?.value.maskBindings, initial.maskBindings);
+		const node = f.applied[0]?.value.masks.find(mask => mask.id === 'alternate')?.nodes[0];
+		assert.equal(node?.kind === 'radial-gradient' && node.center.x, 0.37);
 	} finally { await f.dispose(); }
 });

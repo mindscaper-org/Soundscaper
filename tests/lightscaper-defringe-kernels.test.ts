@@ -64,7 +64,7 @@ test('Constant colors remain exactly unchanged for arbitrary alpha; neutral edge
 for (const primaries of ['srgb', 'bt709'] as const) test(`Native ${primaries} Defringe uses continuous signed/HDR encoded correction and rounds once into Float32`, async () => {
 	const source = floats([-.25, -.25, -.25, .25, 4, -1e-30, 4, .375, 1, 1, 1, 1], primaries), before = new Uint8Array(source.pixels.buffer).slice();
 	const target = new Float32Array(12), plan = prepare(effect(25), source.descriptor, LIMITS);
-	assert.equal(plan.scratchBytes, 0); assert.equal(plan.byteLength, 48); assert.ok(Object.isFrozen(plan));
+	assert.equal(plan.scratchBytes, 3 * 3 * 3 * 8); assert.equal(plan.byteLength, 48); assert.ok(Object.isFrozen(plan));
 	await write(plan, source, target);
 	const r = encoded(4), g = encoded(source.pixels[5]!), y = (73 * r + 183 * g) / 256;
 	const expected = Float32Array.from([-.25, -.25, -.25, .25, decoded(r + .25 * (y - r)), decoded(g + .25 * (y - g)), decoded(r + .25 * (y - r)), .375, 1, 1, 1, 1]);

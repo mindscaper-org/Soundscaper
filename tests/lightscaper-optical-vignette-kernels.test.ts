@@ -65,7 +65,7 @@ for (const primaries of ['srgb', 'bt709'] as const) test(`Native optical ${prima
 	const before = new Uint8Array(source.pixels.buffer).slice();
 	for (const amount of [100, -100]) {
 		const target = new Float32Array(16), plan = prepare(effect(amount), source.descriptor, LIMITS);
-		assert.ok(Object.isFrozen(plan)); assert.equal(plan.sampleCount, 16); assert.equal(plan.byteLength, 64); assert.equal(plan.scratchBytes, 0);
+		assert.ok(Object.isFrozen(plan)); assert.equal(plan.sampleCount, 16); assert.equal(plan.byteLength, 64); assert.equal(plan.scratchBytes, 8);
 		await write(plan, source, target);
 		const expected = source.pixels.slice(), multiplier = 2 ** (amount / 200);
 		for (const index of [0, 4, 8]) for (let channel = 0; channel < 3; channel++) {

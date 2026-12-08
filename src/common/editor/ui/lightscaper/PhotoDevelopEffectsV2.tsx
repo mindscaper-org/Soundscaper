@@ -20,6 +20,17 @@ export default function PhotoDevelopEffectsV2(props: Readonly<{ effects: readonl
 	const token = {}, rendered = useRef<object | null>(token);
 	useLayoutEffect(() => { rendered.current = token; return () => { if (rendered.current === token) rendered.current = null; }; });
 	const authored = useRef<Readonly<{ owner: PhotoDevelopEffectsAuthoringPortV1; effects: readonly VideoEffectLeafV2[] }> | null>(null);
+	const reorder = useRef<Readonly<{ owner: PhotoDevelopEffectsAuthoringPortV1; row: HTMLElement; id: string; index: number; direction: -1 | 1 }> | null>(null);
+	const [position, setPosition] = useState('');
+	useLayoutEffect(() => {
+		const moved = reorder.current;
+		if (!moved) return;
+		reorder.current = null;
+		if (moved.owner !== owner || effects[moved.index]?.id !== moved.id || !moved.row.isConnected) return;
+		const controls = moved.row.querySelectorAll<HTMLButtonElement>('[data-photo-develop-move]');
+		const preferred = controls[moved.direction === -1 ? 0 : 1], other = controls[moved.direction === -1 ? 1 : 0];
+		if (preferred?.disabled) other?.focus();
+	}, [owner, effects]);
 	const label = (effectType: string) => effectType === 'develop-geometry-v1' ? messages.geometry
 		: messages.shared[videoEffectDefinitionV2(effectType).labelKey] ?? videoEffectDefinitionV2(effectType).label;
 	const current = () => rendered.current === token && !disabled && props.isCurrent();
@@ -27,6 +38,14 @@ export default function PhotoDevelopEffectsV2(props: Readonly<{ effects: readonl
 	const refusal = useRef<Readonly<{ owner: PhotoDevelopEffectsAuthoringPortV1; effect: VideoEffectLeafV2; name: string }> | null>(null);
 	const retain = () => { const next = owner.snapshot().draft?.effects; authored.current = next ? { owner, effects: next } : null; };
 	const set = (next: readonly VideoEffectLeafV2[]) => { if (current() && owner.snapshot().draft?.effects === effects) { owner.setEffects(next); retain(); } };
+	const move = (index: number, direction: -1 | 1, button: HTMLButtonElement) => {
+		const target = index + direction, effect = effects[index], neighbor = effects[target];
+		if (!effect || !neighbor || !currentEffect(effect)) return;
+		const row = button.closest('li');
+		if (row && document.activeElement === button) reorder.current = { owner, row, id: effect.id, index: target, direction };
+		const next = [...effects]; next[target] = effect; next[index] = neighbor; set(next);
+		setPosition(`${label(effect.type)}. ${messages.adjustmentPosition} ${String(target + 1)} / ${String(effects.length)}`);
+	};
 	// Several mounted controls can write before React publishes the next parent
 	// snapshot. Follow only this component's own accepted effects reference;
 	// external replacement and callbacks from an older render stay refused.
@@ -53,6 +72,7 @@ export default function PhotoDevelopEffectsV2(props: Readonly<{ effects: readonl
 		if (matches && refusal.current === previous) { refusal.current = null; setError(''); }
 	};
 	return <section aria-label={messages.adjustments} data-photo-develop-effects>
+		{position && <p role="status">{position}</p>}
 		<h3>{messages.adjustments}</h3>
 		<label>{messages.choose}<select value={type} disabled={disabled} onChange={event => { if (currentEffect(effects[0]!)) setType(event.currentTarget.value); }}>
 			{TYPES.map(value => <option key={value} value={value}>{label(value)}</option>)}
@@ -68,12 +88,8 @@ export default function PhotoDevelopEffectsV2(props: Readonly<{ effects: readonl
 					<label><input type="checkbox" checked={effect.enabled} onChange={event => {
 						set(effects.map(candidate => candidate.id === effect.id ? { ...candidate, enabled: event.currentTarget.checked } : candidate));
 					}} />{title}</label>
-					<button type="button" disabled={index === 0} aria-label={`${messages.up}: ${title}`} onClick={() => {
-						const next = [...effects]; [next[index - 1], next[index]] = [next[index]!, next[index - 1]!]; set(next);
-					}}>↑</button>
-					<button type="button" disabled={index === effects.length - 1} aria-label={`${messages.down}: ${title}`} onClick={() => {
-						const next = [...effects]; [next[index], next[index + 1]] = [next[index + 1]!, next[index]!]; set(next);
-					}}>↓</button>
+				<button type="button" data-photo-develop-move disabled={index === 0} aria-label={`${messages.up}: ${title}`} onClick={event => { move(index, -1, event.currentTarget); }}>↑</button>
+				<button type="button" data-photo-develop-move disabled={index === effects.length - 1} aria-label={`${messages.down}: ${title}`} onClick={event => { move(index, 1, event.currentTarget); }}>↓</button>
 					<button type="button" aria-label={`${messages.remove}: ${title}`} onClick={() => { set(effects.filter(candidate => candidate.id !== effect.id)); }}>×</button>
 					{!supported && <p>{messages.unsupported}</p>}
 					{effect.type === 'cube-lut-profile-v1' ? <PhotoDevelopCubeLutV2 effect={effect} effects={effects} owner={owner} copy={messages.shared}

@@ -28,7 +28,7 @@ import type { ImageDevelopMaskOverlaySelectionV1 } from '../../imaging/image-dev
 import type { PhotoDevelopWorkspacePropsV2 } from './PhotoDevelopWorkspaceV2.tsx';
 import PhotoDevelopPreviewCurrentV1, { type PhotoDevelopPreviewPropsCurrentV1 } from './PhotoDevelopPreviewCurrentV1.tsx';
 import PhotoDevelopLocalAdjustmentsMenuV1 from './PhotoDevelopLocalAdjustmentsMenuV1.tsx';
-import type { PhotoLibraryDevelopPortV2 } from '../../photo-library-develop-port-v2.ts';
+import type { PhotoLibraryDevelopCommandV2, PhotoLibraryDevelopPortV2 } from '../../photo-library-develop-port-v2.ts';
 import type { PhotoLibraryDevelopOriginalPortV1 } from '../../photo-library-develop-original-port-v1.ts';
 import type { ImageDevelopStateThroughV4 } from '../../imaging/image-develop-state-v4.ts';
 import { prepareImageDevelopAuthoringCurrentV1, retainImageDevelopRawDevelopmentCurrentV1 } from '../../imaging/image-develop-authoring-current-v1.ts';
@@ -87,6 +87,11 @@ export default function PhotoDevelopWorkspaceKernelV1(props: Props) {
 	const [quality, setQuality] = useState(() => ({ owner, photoId: props.photoId, value: 'original' as PhotoDevelopInputQualityCurrentV1, revision: null as number | null }));
 	const previewRenderer = usePhotoDevelopPreviewRendererCurrentV1(owner, props.photoId);
 	const [snapshotName, setSnapshotName] = useState(''), [copyName, setCopyName] = useState('');
+	const [rename, setRename] = useState<Readonly<{ owner: typeof owner; versionId: string; name: string; value: string }> | null>(null);
+	const [deleteCopy, setDeleteCopy] = useState<Readonly<{ owner: typeof owner; document: NonNullable<typeof snapshot.document>; name: string }> | null>(null);
+	const [snapshotAcknowledgement, setSnapshotAcknowledgement] = useState<Readonly<{ receipt: NonNullable<typeof snapshot.receipt>; message: string }> | null>(null);
+	const [stoppedAutoSync, setStoppedAutoSync] = useState<typeof owner | null>(null);
+	const versionChooser = useRef<HTMLSelectElement | null>(null), restoreVersionFocus = useRef<typeof owner | null>(null);
 	const predecessor = useRef<Promise<void>>(Promise.resolve());
 	const [entryFailure, setEntryFailure] = useState(() => ({ owner, failed: false }));
 	const [resolution, setResolution] = useState(() => ({ owner, photoId: props.photoId, value: 'proxy' as PhotoDevelopResolutionV1 }));
@@ -220,6 +225,18 @@ export default function PhotoDevelopWorkspaceKernelV1(props: Props) {
 		return () => { active = false; stop.abort(); legacyToken.current = null; };
 	}, [profile, executeLegacyDevelop, currentSettingsOwner, legacySettingsOwner, owner, document, draft]);
 	const busy = snapshot.busy || settings?.snapshot.busy === true || importing || availability.pending, disabled = busy || !document;
+	const selectedVersion = document?.versions.find(version => version.id === document.versionId);
+	const virtualCopy = selectedVersion?.kind === 'virtual-copy' ? selectedVersion : undefined;
+	const renameValue = rename && rename.owner === owner && rename.versionId === virtualCopy?.id && rename.name === virtualCopy.name ? rename.value : virtualCopy?.name ?? '';
+	const activeVersionName = document?.versionId !== document?.activeVersionId
+		? document?.versions.find(version => version.id === document.activeVersionId)?.name : undefined;
+	const pendingDeletion = deleteCopy?.owner === owner && deleteCopy.document === document ? deleteCopy : null;
+	useEffect(() => {
+		if (restoreVersionFocus.current === owner && versionChooser.current && !busy) {
+			restoreVersionFocus.current = null; versionChooser.current.focus();
+		}
+	}, [owner, busy, document]);
+	useEffect(() => { if (settings?.snapshot.autoSync) setStoppedAutoSync(null); }, [settings?.snapshot.autoSync]);
 	type LocalKind = NonNullable<PhotoDevelopGradientDialogPropsV1['kind'] | PhotoDevelopRangeMaskDialogPropsV1['kind']> | 'brush' | 'masks' | 'repairs' | 'raw-development' | 'soft-proof' | 'preview-renderer';
 	type LocalEntry = Readonly<{ kind: LocalKind; owner: typeof owner; document: NonNullable<typeof document>; draft: NonNullable<typeof draft> }>;
 	const [localEntry, setLocalEntry] = useState<LocalEntry | null>(null);
@@ -296,19 +313,24 @@ export default function PhotoDevelopWorkspaceKernelV1(props: Props) {
 	useEffect(() => { if (overlay && !selectedOverlay) setOverlay(null); }, [overlay, selectedOverlay]);
 	const catalogId = document?.catalogId ?? props.catalogId;
 	const now = () => new Date().toISOString();
+	const applySnapshot = (command: Extract<PhotoLibraryDevelopCommandV2, { type: 'save-develop-snapshot' | 'restore-develop-snapshot' | 'delete-develop-snapshot' }>, message: string) => {
+		run(async () => { const receipt = await owner.apply(command); if (receipt && mounted()) setSnapshotAcknowledgement({ receipt, message }); });
+	};
 	return <AudioEditorDialogShell title={`${messages.title}: ${props.label}`} onClose={close} className="lightscaper-dialog lightscaper-develop-dialog"
 		overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}>
 		<div data-photo-develop-workspace><p>{messages.description}</p>
 			{entryFailure.owner === owner && entryFailure.failed && <p role="alert">{messages.previewFailed}</p>}
 			{busy && <p role="status">{messages.working}</p>}{(snapshot.error || availability.failed) && <p role="alert">{snapshot.error ?? messages.previewFailed}</p>}
 			{snapshot.dirty && <p role="status">{messages.dirty}</p>}
-			{snapshot.receipt && <div role="status" data-photo-develop-ack><p>{messages.acknowledged}</p>
+			{snapshot.receipt && (!snapshot.dirty || snapshot.receipt.notices.length > 0 || snapshot.notice) && <div role="status" data-photo-develop-ack>
+				{!snapshot.dirty && <p>{snapshotAcknowledgement?.receipt === snapshot.receipt ? snapshotAcknowledgement.message : messages.acknowledged}</p>}
 				{snapshot.receipt.notices.includes('cleanup-failed') && <p>{messages.cleanupFailed}</p>}
 				{snapshot.notice === 'refresh-failed' && <p>{messages.refreshFailed}</p>}</div>}
 			{document && draft && <>
+				{stoppedAutoSync === owner && !settings?.snapshot.autoSync && <p role="status">{photoDevelopSettingsCopy(props.locale, profile).autoVersionChanged}</p>}
 				{currentSettings && catalogId && <PhotoDevelopSettingsMenuCurrentV1 locale={props.locale} owner={currentSettings.owner} snapshot={currentSettings.snapshot}
 					source={{ schemaVersion: 3, catalogId, photoId: document.photoId, versionId: document.versionId, revision: document.revision, develop: draft }}
-					selectedIds={props.selectedIds ?? [document.photoId]} disabled={busy} dirty={snapshot.dirty}
+					selectedIds={props.selectedIds ?? [document.photoId]} disabled={busy} dirty={snapshot.dirty} quickActiveVersionName={activeVersionName}
 						isCurrent={() => mounted() && parentAvailable() && owner.snapshot().document === document && owner.snapshot().draft === draft} onChanged={() => owner.reload()} withWritePreviewRetirement={withSettingsWrite}
 					resolution={{ value: effectiveResolution, fullAvailable: props.withOriginalFrame !== undefined && inputQuality === 'original' && !availability.pending && !availability.failed,
 						onChange: value => { if (current() && parentAvailable() && renderedResolution.current === selectedResolution) setResolution({ owner, photoId: props.photoId, value }); } }}
@@ -316,7 +338,7 @@ export default function PhotoDevelopWorkspaceKernelV1(props: Props) {
 					inputQuality={{ value: inputQuality, onChange: changeInputQuality }} previewRenderer={{ onOpen: () => { if (!activeLocal.current) openLocal('preview-renderer'); } }} />}
 				{!currentSettings && legacySettings && legacyEligible && legacyDraft && catalogId && <PhotoDevelopSettingsMenuV2 locale={props.locale} owner={legacySettings.owner} snapshot={legacySettings.snapshot}
 					source={{ schemaVersion: 2, catalogId, photoId: document.photoId, versionId: document.versionId, revision: document.revision, develop: legacyDraft }}
-					selectedIds={props.selectedIds ?? [document.photoId]} disabled={busy} dirty={snapshot.dirty}
+					selectedIds={props.selectedIds ?? [document.photoId]} disabled={busy} dirty={snapshot.dirty} quickActiveVersionName={activeVersionName}
 					isCurrent={() => mounted() && parentAvailable() && owner.snapshot().document === document && (profile === 'legacy2'
 						|| legacyToken.current === legacyProof && owner.snapshot().draft === draft && draft.processVersion < 3)} onChanged={() => owner.reload()}
 					resolution={{ value: effectiveResolution, fullAvailable: props.withOriginalFrame !== undefined && inputQuality === 'original' && !availability.pending && !availability.failed,
@@ -331,8 +353,13 @@ export default function PhotoDevelopWorkspaceKernelV1(props: Props) {
 						resolution={{ value: effectiveResolution, fullAvailable: props.withOriginalFrame !== undefined && inputQuality === 'original' && !availability.pending && !availability.failed,
 							onChange: value => { if (current() && parentAvailable() && renderedResolution.current === selectedResolution) setResolution({ owner, photoId: props.photoId, value }); } }}
 						repairs={profile === 'current3' ? { available: props.withOriginalFrame !== undefined, onOpen: () => { openLocal('repairs'); } } : undefined} /></details>}
-				<label>{messages.version}<select value={document.versionId} disabled={busy || snapshot.dirty} onChange={event => {
-					const id = event.currentTarget.value; run(() => owner.open(props.photoId, id));
+				<label>{messages.version}<select ref={versionChooser} value={document.versionId} disabled={busy || snapshot.dirty} onChange={event => {
+					const id = event.currentTarget.value;
+					if (id === document.versionId || !document.versions.some(version => version.id === id)) return;
+					run(() => {
+						if (settingsOwner?.snapshot().autoSync) { settingsOwner.clearAutoSync(); setStoppedAutoSync(owner); }
+						setRename(null); return owner.open(props.photoId, id);
+					});
 				}}>{document.versions.map(version => <option key={version.id} value={version.id}>{version.name}</option>)}</select></label>
 				<button type="button" disabled={busy || snapshot.dirty || document.activeVersionId === document.versionId}
 					onClick={() => { run(() => owner.apply({ type: 'activate-version', versionId: document.versionId })); }}>{messages.useVersion}</button>
@@ -348,24 +375,41 @@ export default function PhotoDevelopWorkspaceKernelV1(props: Props) {
 					}}>{document.history.entries.map(entry => <option key={entry.index} value={entry.index}>{entry.label}</option>)}</select></label>
 				</section><section aria-label={messages.snapshots}><h3>{messages.snapshots}</h3>
 					<label>{messages.snapshotName}<input value={snapshotName} maxLength={256} disabled={busy} onChange={event => { if (mounted()) setSnapshotName(event.currentTarget.value); }} /></label>
-					<button type="button" disabled={busy || snapshot.dirty || !snapshotName.trim()} onClick={() => { run(() => owner.apply({ type: 'save-develop-snapshot', versionId: document.versionId,
-						id: crypto.randomUUID(), name: snapshotName.trim(), createdAt: now() })); }}>{messages.saveSnapshot}</button>
+					<button type="button" disabled={busy || snapshot.dirty || !snapshotName.trim()} onClick={() => {
+						const name = snapshotName.trim(); applySnapshot({ type: 'save-develop-snapshot', versionId: document.versionId,
+							id: crypto.randomUUID(), name, createdAt: now() }, `${messages.snapshotSaved}: ${name}`);
+					}}>{messages.saveSnapshot}</button>
 					<ul>{document.snapshots.map(saved => <li key={saved.id}>{saved.name}
 						<button type="button" disabled={busy || snapshot.dirty} aria-label={`${messages.restoreSnapshot}: ${saved.name}`} onClick={() => {
-							run(() => owner.apply({ type: 'restore-develop-snapshot', versionId: document.versionId, snapshotId: saved.id, label: messages.restoreLabel, createdAt: now() }));
+							applySnapshot({ type: 'restore-develop-snapshot', versionId: document.versionId, snapshotId: saved.id, label: messages.restoreLabel, createdAt: now() }, `${messages.snapshotRestored}: ${saved.name}`);
 						}}>{messages.restoreSnapshot}</button>
 						<button type="button" disabled={busy || snapshot.dirty} aria-label={`${messages.deleteSnapshot}: ${saved.name}`} onClick={() => {
-							run(() => owner.apply({ type: 'delete-develop-snapshot', versionId: document.versionId, snapshotId: saved.id }));
+							applySnapshot({ type: 'delete-develop-snapshot', versionId: document.versionId, snapshotId: saved.id }, `${messages.snapshotDeleted}: ${saved.name}`);
 						}}>{messages.deleteSnapshot}</button></li>)}</ul>
 				</section><section><label>{messages.copyName}<input value={copyName} maxLength={256} disabled={busy} onChange={event => { if (mounted()) setCopyName(event.currentTarget.value); }} /></label>
-					<button type="button" disabled={busy || snapshot.dirty || !copyName.trim()} onClick={() => { run(() => owner.apply({ type: 'create-virtual-copy', sourceVersionId: document.versionId,
+					<p>{messages.createActiveCopy}</p><button type="button" disabled={busy || snapshot.dirty || !copyName.trim()} onClick={() => { run(() => owner.apply({ type: 'create-virtual-copy', sourceVersionId: document.versionId,
 						id: crypto.randomUUID(), name: copyName.trim(), createdAt: now() })); }}>{messages.createCopy}</button>
-					<button type="button" disabled={busy || snapshot.dirty || !copyName.trim() || document.versions.find(version => version.id === document.versionId)?.kind !== 'virtual-copy'}
-						onClick={() => { run(() => owner.apply({ type: 'rename-virtual-copy', versionId: document.versionId, name: copyName.trim() })); }}>{messages.renameCopy}</button>
-					<button type="button" disabled={busy || snapshot.dirty || document.versions.find(version => version.id === document.versionId)?.kind !== 'virtual-copy'}
-						onClick={() => { run(() => owner.apply({ type: 'delete-virtual-copy', versionId: document.versionId })); }}>{messages.deleteCopy}</button>
+					{virtualCopy && <label>{messages.renameCopyName}<input value={renameValue} maxLength={256} disabled={busy} onChange={event => {
+						if (mounted()) setRename({ owner, versionId: virtualCopy.id, name: virtualCopy.name, value: event.currentTarget.value });
+					}} /></label>}
+					<button type="button" disabled={busy || snapshot.dirty || !virtualCopy || !renameValue.trim() || renameValue.trim() === virtualCopy.name}
+						onClick={() => { run(() => owner.apply({ type: 'rename-virtual-copy', versionId: document.versionId, name: renameValue.trim() })); }}>{messages.renameCopy}</button>
+					<button type="button" disabled={busy || snapshot.dirty || !virtualCopy}
+						onClick={() => { if (current() && !busy && !snapshot.dirty && virtualCopy) setDeleteCopy({ owner, document, name: virtualCopy.name }); }}>{messages.deleteCopy}</button>
 				</section></div>
 			</>}
+			{pendingDeletion && <AudioEditorDialogShell title={`${messages.deleteCopy}: ${pendingDeletion.name}`} role="alertdialog"
+				className="lightscaper-dialog" overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}
+				initialFocus="[data-develop-delete-copy-cancel]" onClose={() => { setDeleteCopy(null); }}>
+				<p>{messages.deleteCopyDetails}</p><div className="lightscaper-develop-actions">
+					<button type="button" data-develop-delete-copy-cancel onClick={() => { setDeleteCopy(null); }}>{messages.cancel}</button>
+					<button type="button" disabled={busy || snapshot.dirty} onClick={() => { run(async () => {
+						setDeleteCopy(null);
+						restoreVersionFocus.current = owner;
+						await owner.apply({ type: 'delete-virtual-copy', versionId: pendingDeletion.document.versionId });
+					}); }}>{messages.deleteCopy}</button>
+				</div>
+			</AudioEditorDialogShell>}
 			{localEntry && document && draft && authoringDraft && localEntry.owner === owner && localEntry.document === document && localEntry.draft === draft
 				&& (localEntry.kind === 'preview-renderer'
 					? <Suspense fallback={<p role="status">{messages.working}</p>}><PhotoDevelopPreviewRendererDialogCurrentV1 value={previewRenderer.value} locale={props.locale} disabled={busy}

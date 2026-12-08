@@ -80,11 +80,12 @@ export class PhotoLibraryDevelopSettingsWorkflowKernelV1<Profile extends PhotoDe
 	subscribe(listener: (view: PhotoDevelopSettingsWorkflowSnapshotForProfileV1<Profile>) => void): () => void {
 		this.#listener = listener; listener(this.#view); return () => { if (this.#listener === listener) this.#listener = null; };
 	}
-	copy(value: SettingsSourceForProfileV1<Profile>, selection: SettingsSelectionForProfileV1<Profile>): Promise<null> {
+	copy(value: SettingsSourceForProfileV1<Profile>, selection: SettingsSelectionForProfileV1<Profile>): Promise<SettingsPacketForProfileV1<Profile> | null> {
 		return this.#run(() => ({ source: this.#source(value), selection: this.#selection(selection) }), async (context, input) => {
 			const port = await this.#acquire(context); if (!port) return null;
 			const clipboard = await this.#copy(context, port, input.source, input.selection);
-			if (this.#admittedCurrent(context)) this.#publish({ clipboard }); return null;
+			if (!this.#admittedCurrent(context)) return null;
+			this.#publish({ clipboard }); return clipboard;
 		});
 	}
 	paste(value: SettingsSourceForProfileV1<Profile>, label: string): Promise<SettingsReceiptForProfileV1<Profile> | null> {

@@ -29,6 +29,7 @@ type Form = CommonForm & (Readonly<{ kind: 'linear-gradient'; startX: string; st
 export default function PhotoDevelopGradientDialogV1(props: PhotoDevelopGradientDialogPropsV1) {
 	const kind = props.kind ?? 'linear-gradient', text = photoDevelopLocalAdjustmentsCopy(props.locale, kind), messages = photoDevelopCopy(props.locale);
 	const [form, setForm] = useState<Form>(() => initial(props.develop, '', kind)), [error, setError] = useState(false);
+	const drafts = useRef(new Map<string, Form>()), innerField = useRef<HTMLInputElement | null>(null);
 	const latest = useRef(props); latest.current = props;
 	const rendered = useRef(form); rendered.current = form;
 	const live = useRef(true);
@@ -37,12 +38,15 @@ export default function PhotoDevelopGradientDialogV1(props: PhotoDevelopGradient
 	const update = (next: Form) => { if (current()) { setForm(next); setError(false); } };
 	const effects = props.develop.effects.filter(effect => effect.type !== IMAGE_GEOMETRY_VIDEO_EFFECT_TYPE_V1 && effect.type !== LENS_DISTORTION_EFFECT_TYPE_V1);
 	const gradients = props.develop.masks.filter(mask => mask.inputs.length === 0 && mask.nodes.length === 1 && mask.nodes[0]?.kind === kind);
+	const invalidInner = form.kind === 'radial-gradient' && !validFraction(form.innerFraction);
+	useEffect(() => { innerField.current?.setCustomValidity?.(invalidInner ? text.invalidInnerFraction : ''); }, [invalidInner, text.invalidInnerFraction]);
 	const label = (type: string) => { const definition = videoEffectDefinitionV2(type); return messages.shared[definition.labelKey] ?? definition.label; };
 	const close = () => { if (live.current && latest.current === props && props.isCurrent()) Reflect.apply(props.onClose, props, []); };
 	const apply = () => {
 		if (!current() || form.maskId !== '' && !gradients.some(mask => mask.id === form.maskId)) return;
+		if (invalidInner) { setError(true); innerField.current?.reportValidity?.(); return; }
 		try {
-			if (form.bindings.length === 0
+			if (form.maskId === '' && form.bindings.length === 0
 				|| form.bindings.some(id => !effects.some(effect => effect.id === id))
 				|| form.showOverlay && !form.bindings.includes(form.overlayEffect)) throw new RangeError('Invalid gradient selection.');
 			const retained = gradients.find(mask => mask.id === form.maskId), maskId = retained?.id ?? crypto.randomUUID(), nodeId = retained?.outputNodeId ?? crypto.randomUUID();
@@ -55,7 +59,8 @@ export default function PhotoDevelopGradientDialogV1(props: PhotoDevelopGradient
 				masks: [...props.develop.masks.filter(mask => mask.id !== maskId), graph],
 				maskBindings: [...props.develop.maskBindings.filter(binding => binding.maskId !== maskId && !form.bindings.includes(binding.effectId)),
 					...form.bindings.map(effectId => ({ effectId, maskId }))],
-				effects: props.develop.effects.map(effect => Object.hasOwn(form.enabled, effect.id) ? { ...effect, enabled: form.enabled[effect.id] } : effect) });
+				effects: props.develop.effects.map(effect => form.bindings.includes(effect.id) && Object.hasOwn(form.enabled, effect.id)
+					? { ...effect, enabled: form.enabled[effect.id] } : effect) });
 			if (!current()) return;
 			Reflect.apply(props.onApply, props, [value, form.showOverlay ? Object.freeze({ maskId, effectId: form.overlayEffect }) : null]);
 		} catch { if (current()) setError(true); }
@@ -78,10 +83,14 @@ export default function PhotoDevelopGradientDialogV1(props: PhotoDevelopGradient
 			data-photo-develop-radial-gradient={kind === 'radial-gradient' ? true : undefined}><p>{text.coordinates}</p><p>{text.bindingPolicy}</p>
 			<label>{text.gradient}<select value={form.maskId} disabled={props.disabled} aria-label={text.gradient} onChange={event => {
 				const id = event.currentTarget.value;
-				if (current() && (id === '' || gradients.some(mask => mask.id === id))) { setForm(initial(props.develop, id, kind)); setError(false); }
+				if (current() && (id === '' || gradients.some(mask => mask.id === id))) {
+					drafts.current.set(form.maskId, form);
+					update(drafts.current.get(id) ?? initial(props.develop, id, kind));
+				}
 			}}><option value="">{text.newGradient}</option>{gradients.map(mask => <option key={mask.id} value={mask.id}>{mask.schemaVersion === 2 ? `${mask.name} (${mask.id})` : mask.id}</option>)}</select></label>
 			<fieldset disabled={props.disabled}><legend>{text.title}</legend>
 				{fields.map(([key, caption, value, minimum, maximum]) => <label key={key}>{caption}<input type="number" min={minimum} max={maximum}
+					ref={key === 'innerFraction' ? innerField : undefined} aria-invalid={key === 'innerFraction' && invalidInner || undefined}
 					step="any" value={value} aria-label={caption} onChange={event => { update({ ...form, [key]: event.currentTarget.value }); }} /></label>)}
 			</fieldset>
 			<fieldset disabled={props.disabled}><legend>{text.bindings}</legend>{effects.length === 0 && <p>{text.noEffects}</p>}
@@ -91,7 +100,9 @@ export default function PhotoDevelopGradientDialogV1(props: PhotoDevelopGradient
 						update({ ...form, bindings, overlayEffect: bindings.includes(form.overlayEffect) ? form.overlayEffect : '' });
 					}} />{name}</label>
 					<label><input type="checkbox" checked={form.enabled[effect.id] ?? effect.enabled} aria-label={`${text.effectEnabled}: ${name}`}
-						onChange={event => { update({ ...form, enabled: { ...form.enabled, [effect.id]: event.currentTarget.checked } }); }} />{text.effectEnabled}</label>
+						disabled={!form.bindings.includes(effect.id)} onChange={event => {
+							if (form.bindings.includes(effect.id)) update({ ...form, enabled: { ...form.enabled, [effect.id]: event.currentTarget.checked } });
+						}} />{text.effectEnabled}</label>
 				</div>; })}
 			</fieldset>
 			<label><input type="checkbox" checked={form.showOverlay} disabled={props.disabled} aria-label={text.showOverlay}
@@ -101,7 +112,7 @@ export default function PhotoDevelopGradientDialogV1(props: PhotoDevelopGradient
 				<option value="">{text.chooseEffect}</option>{effects.filter(effect => form.bindings.includes(effect.id)).map(effect =>
 					<option key={effect.id} value={effect.id}>{label(effect.type)} ({effects.indexOf(effect) + 1})</option>)}
 			</select></label>}
-			{error && <p role="alert">{text.invalid}</p>}
+			{error && <p role="alert">{invalidInner ? text.invalidInnerFraction : text.invalid}</p>}
 			<div className="lightscaper-develop-actions"><button type="button" disabled={props.disabled || effects.length === 0} onClick={apply}>{text.apply}</button>
 				<button type="button" disabled={props.disabled || !form.maskId} onClick={remove}>{text.remove}</button><button type="button" onClick={close}>{text.close}</button></div>
 		</div>
@@ -115,8 +126,9 @@ function positiveCoordinate(value: string): number {
 	const number = coordinate(value); if (number <= 0) throw new RangeError('Invalid gradient radius.'); return number;
 }
 function fraction(value: string): number {
-	const number = coordinate(value); if (number < 0 || number >= 1) throw new RangeError('Invalid gradient falloff.'); return number;
+	if (!validFraction(value)) throw new RangeError('Invalid gradient falloff.'); return Number(value);
 }
+function validFraction(value: string): boolean { return value.trim() !== '' && Number(value) >= 0 && Number(value) < 1; }
 function initial(develop: ImageDevelopStateCurrentV1, maskId: string, kind: Kind): Form {
 	const mask = develop.masks.find(value => value.id === maskId), node = mask?.nodes[0];
 	const common = { maskId, bindings: develop.maskBindings.filter(binding => binding.maskId === maskId).map(binding => binding.effectId), enabled: {}, showOverlay: false, overlayEffect: '' };

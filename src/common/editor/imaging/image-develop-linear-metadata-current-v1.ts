@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+
+import { linearDefringeRowScratchBytes, linearVignetteRowScratchBytes } from './image-linear-optics-scratch.ts';
 import { readClosedDomainField as field, readClosedDomainRecord as record } from '../../foundation/closed-domain-value.ts';
 import { captureLinearDevelopAuthoredSlotsCurrentV1, type LinearDevelopAuthoredSlotsCurrentV1 } from './image-develop-linear-authored-slots-current-v1.ts';
 import { normalizeImageDevelopStateCurrentV1 } from './image-develop-state-current-v1.ts';
@@ -114,11 +116,11 @@ function prepareDevelopMetadata(value: unknown, profileValue: ImageDevelopFrameP
 		const incoming = current, metadataIndex = stages.length;
 		if (effect.type === OPTICAL_VIGNETTE_EFFECT_TYPE_V1) {
 			const optical = prepareOpticalVignetteEffectV1(effect), active = optical.enabled && !optical.neutral;
-			if (active) charge(current.width * current.height * 16);
+			if (active) charge(current.width * current.height * 16, linearVignetteRowScratchBytes(current.width));
 			stages.push(Object.freeze({ kind: 'optical-vignette', effect, active }));
 		} else if (effect.type === DEFRINGE_EFFECT_TYPE_V1) {
 			const defringe = prepareDefringeEffectV1(effect), active = defringe.enabled && !defringe.neutral;
-			if (active) charge(current.width * current.height * 16);
+			if (active) charge(current.width * current.height * 16, linearDefringeRowScratchBytes(current.width));
 			stages.push(Object.freeze({ kind: 'defringe', effect, active }));
 		} else if (effect.type === CHROMATIC_ABERRATION_EFFECT_TYPE_V1) {
 			const correction = prepareChromaticAberrationEffectV1(effect);

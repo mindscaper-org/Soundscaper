@@ -16,16 +16,7 @@ const SIZE = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength'
 export async function blendLinearMaskCurrentV1(source: Readonly<LinearWorkingPixelFrameV1>, target: Float32Array<ArrayBuffer>,
 	coverage: Uint8Array<ArrayBuffer>, policy: LinearMaskBlendPolicyCurrentV1, signal?: AbortSignal): Promise<void> {
 	if (policy.kind === 'unchanged-components') return blendUnchanged(source, target, coverage, signal);
-	await blendLinearMaskCoverageV1(source, target, coverage, signal);
-	if (policy.kind !== 'ca-copy') return;
-	const check = () => { checkRepairSignalV1(signal); }, budget = new RepairTaskBudgetV1(check);
-	for (let offset = 0; offset < target.length; offset += 4) {
-		target[offset + 1] = source.pixels[offset + 1]!;
-		if (policy.copyRed) target[offset] = source.pixels[offset]!;
-		if (policy.copyBlue) target[offset + 2] = source.pixels[offset + 2]!;
-		if (budget.visit()) await budget.yield();
-	}
-	check();
+	await blendLinearMaskCoverageV1(source, target, coverage, signal, policy.kind === 'ca-copy' ? policy : undefined);
 }
 
 /** Exact extraction of Current's existing unchanged-component finisher. */

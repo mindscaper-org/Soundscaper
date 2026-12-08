@@ -34,3 +34,16 @@ export function linearSpatialDarkV1(source: Float32Array<ArrayBuffer>, width: nu
 	}
 	return linearSpatialUnitV1(dark);
 }
+
+export function writeLinearSpatialSharpenMeanV1(source: Float32Array<ArrayBuffer>, width: number, height: number, x: number, y: number,
+	mean: { red: number; green: number; blue: number }): void {
+	let red = 0, green = 0, blue = 0, weight = 0;
+	for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+		const offset = linearSpatialOffsetV1(width, height, x + dx, y + dy), alpha = source[offset + 3]!;
+		if (alpha === 0) continue;
+		const w = alpha * LINEAR_BINOMIAL3_V1[dx + 1]! * LINEAR_BINOMIAL3_V1[dy + 1]!;
+		weight += w;
+		red += w * encoded(source[offset]!); green += w * encoded(source[offset + 1]!); blue += w * encoded(source[offset + 2]!);
+	}
+	mean.red = red / weight; mean.green = green / weight; mean.blue = blue / weight;
+}

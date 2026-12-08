@@ -54,11 +54,17 @@ for (const locale of ['en', 'de']) {
 		await expect.poll(() => pixels(dialog.getByRole('img', { name: develop.after, exact: true }))).toEqual(Array.from({ length: 4 }, () => [137, 0, 0, 255]).flat());
 		await save(); await settingsAction(messages.copy);
 		let options = page.getByRole('dialog', { name: messages.copy, exact: true }); await partialWhiteBalance(options);
+		await closeOptions(options); await settingsAction(messages.sync);
+		options = page.getByRole('dialog', { name: messages.sync, exact: true });
+		await expect(options.getByRole('checkbox', { name: messages.geometry, exact: true })).toBeChecked();
+		await closeOptions(options); await settingsAction(messages.copy);
+		options = page.getByRole('dialog', { name: messages.copy, exact: true }); await partialWhiteBalance(options);
 		await keyboard(page, options.getByRole('button', { name: messages.confirmCopy, exact: true })); await expect(options).toHaveCount(0);
 		await settingsAction(messages.sync); options = page.getByRole('dialog', { name: messages.sync, exact: true });
 		await partialWhiteBalance(options); await keyboard(page, options.getByRole('button', { name: messages.confirmSync, exact: true }));
 		await settled(); await expect(options).toBeVisible(); await closeOptions(options);
 		await settingsAction(messages.auto); options = page.getByRole('dialog', { name: messages.auto, exact: true });
+		await partialWhiteBalance(options);
 		await keyboard(page, options.getByRole('button', { name: messages.confirmAuto, exact: true })); await expect(options).toHaveCount(0);
 		await number('videoEffectParamTemperature', '0.5'); await save(); await settled();
 		const synced = await observe(page, ids); expect(synced.photos.map(({ photo }) => photo.revision)).toEqual([2, 2, 2]);
@@ -69,7 +75,9 @@ for (const locale of ['en', 'de']) {
 		}
 		await settingsAction(messages.stopAuto); await settingsAction(messages.quick);
 		options = page.getByRole('dialog', { name: messages.quick, exact: true }); await options.getByRole('spinbutton', { name: messages.delta, exact: true }).fill('0.5');
-		await keyboard(page, options.getByRole('button', { name: messages.applyQuick, exact: true })); await settled(); await closeOptions(options);
+		await keyboard(page, options.getByRole('button', { name: messages.applyQuick, exact: true })); await settled();
+		await expect(options.getByRole('region', { name: messages.batch, exact: true })).toContainText(messages.applied);
+		await closeOptions(options);
 		await settingsAction(messages.presets); options = page.getByRole('dialog', { name: messages.presets, exact: true });
 		await checked(page, options.getByRole('checkbox', { name: messages.all, exact: true }), true);
 		await checked(page, options.getByRole('checkbox', { name: messages.geometry, exact: true }), true); await checked(page, options.getByRole('checkbox', { name: messages.local, exact: true }), true);

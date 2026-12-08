@@ -131,8 +131,9 @@ test('overlay is explicit, uses only a selected-mask binding and is cleared when
 			await f.change(f.text.overlayEffect, bad); await f.click(f.text.apply); assert.equal(f.applied.length, 0);
 		}
 		await f.change(f.text.overlayEffect, 'warm'); await f.bind('warm', false);
-		assert.equal(f.value(f.text.overlayEffect), ''); await f.click(f.text.apply); assert.equal(f.applied.length, 0);
-		await f.bind('warm', true); await f.change(f.text.overlayEffect, 'warm'); await f.click(f.text.apply);
+		assert.equal(f.control(f.text.showOverlay).hasAttribute('disabled'), true); await f.click(f.text.apply);
+		assert.equal(f.applied.pop()?.overlay, null);
+		await f.bind('warm', true); await f.change(f.text.showOverlay, true); await f.change(f.text.overlayEffect, 'warm'); await f.click(f.text.apply);
 		assert.deepEqual(f.applied[0]!.overlay, { maskId: 'linear', effectId: 'warm' });
 		await f.change(f.text.mask, 'brush'); assert.equal(f.control(f.text.showOverlay).checked, false);
 	} finally { await f.dispose(); }
@@ -305,4 +306,17 @@ test('retained Rename and name input handlers reject old forms, recipe replaceme
 		await f.click(f.text.close); await act(async () => { rename?.({}); }); assert.equal(f.applied.length, 0); assert.equal(f.closed(), 1);
 	} finally { await f.dispose(); }
 	await act(async () => { rename?.({}); change?.({ currentTarget: { value: 'Unmounted' } }); }); assert.equal(f.applied.length, 0);
+});
+
+test('an unbound duplicate can be applied without offering an impossible overlay', async () => {
+	const f = await fixture();
+	try {
+		await f.change(f.text.mask, 'linear');
+		assert.equal(f.control(f.text.showOverlay).hasAttribute('disabled'), false);
+		await f.click(f.text.duplicate);
+		assert.equal(f.control(f.text.showOverlay).hasAttribute('disabled'), true);
+		await f.click(f.text.apply);
+		assert.equal(f.applied[0]?.overlay, null);
+		assert.deepEqual(f.applied[0]?.value.maskBindings, recipe().maskBindings);
+	} finally { await f.dispose(); }
 });
