@@ -151,7 +151,7 @@ export function ExportDialog({
 		&& !videoFormat
 		&& settings.mode === 'mix'
 		&& settings.adm?.mode === 'authored';
-	const { outputValue, outputOptions, outputNoLabelsHint } = useExportDialogOutput({
+	const { outputValue, outputOptions, outputNoLabelsHint, labelChapterOptions, chapterLabelTrackId } = useExportDialogOutput({
 		project: snapshot.project, copy, hasSelection, hasLoop,
 		sequences: snapshot.masteringSequences?.sequences, settings, setSettings,
 	});
@@ -256,7 +256,7 @@ export function ExportDialog({
 			? parseJsonObject(settings.metadataCustom, copy.customMetadata, copy)
 			: {};
 		const metadata = compactFields(exportDialogMetadataFields(settings, customMetadata));
-		const request = createExportDialogRequest(admittedSettings, {
+		const request = createExportDialogRequest({ ...admittedSettings, chapterLabelTrackId }, {
 			metadata: exportDialogMetadata(admittedSettings.format, desktop, metadata), desktop,
 			captionDeliveryUnavailable, captionBurnInOnly, project: selectionProject,
 			bext: admittedSettings.bext,
@@ -398,6 +398,9 @@ export function ExportDialog({
 						})) : []),
 					]} />
 					<LabeledDropdown label={copy.exportMode} hook="output" value={outputValue} onChange={chooseOutput} disabled={settingsDisabled || admPassthrough} options={outputOptions} />
+					{labelChapterOptions.length > 0 && <LabeledDropdown label={copy.embeddedChapterTrack} hook="chapterLabelTrack"
+						value={chapterLabelTrackId} onChange={(value) => set('chapterLabelTrackId', value)}
+						disabled={settingsDisabled} options={labelChapterOptions} />}
 					<ExportOutputHints copy={copy} project={snapshot.project} noLabelsHint={outputNoLabelsHint} singleFileOnly={videoFormat || ['bw64', 'sd2'].includes(settings.format)} />
 				</section>
 				<Separator />

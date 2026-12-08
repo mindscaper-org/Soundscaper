@@ -103,6 +103,13 @@ Single-file **Embed chapters** delivery reads timeline markers, one label
 track, or all label tracks. MP3 and AAC/M4A write chapter metadata. WAV, BWF,
 authored BW64 and AIFF write cue or point-marker metadata using their existing
 container writers. Pristine BW64 passthrough delivers its original cue chunks.
+The export dialog checks chapter availability for each source over the selected
+range and uses the same timestamp and topology admission as the compressed
+chapter writers.
+
+Split label chapters write a separate file for each chapter from the selected
+label track. The dialog initially selects the first track with chapters in the
+delivery range.
 
 ### Mastering sequences
 

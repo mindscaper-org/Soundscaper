@@ -3,6 +3,8 @@
 import { useEffect, useMemo, type Dispatch, type SetStateAction } from 'react';
 
 import { exportChapterCount } from '../export-chapters.ts';
+import { listLabelExportTracks } from './label-export-dialog-model.ts';
+import { formatPresentationMessage } from '../../i18n/presentation-message.ts';
 import { exportClipCount } from '../export-clip-boundaries.ts';
 import { exportSequenceProject } from '../export-sequence-project.ts';
 import { isVideoExportDialogFormat } from './export-dialog-model.js';
@@ -37,7 +39,15 @@ export function useExportDialogOutput<Settings extends DataRecord>({
 	const masteringSequences = useMemo(() => singleFileOnly ? [] : sequences ?? [], [sequences, singleFileOnly]);
 	const deliveredProject = useMemo(() => project !== null && typeof project === 'object'
 		? exportSequenceProject(project) : project, [project]);
-	const labelChapterCount = useMemo(() => exportChapterCount(deliveredProject, 'labels'), [deliveredProject]);
+	const labelTracks = useMemo(() => typeof deliveredProject === 'object' && deliveredProject !== null
+		? listLabelExportTracks(deliveredProject).filter(({ labelCount }) => labelCount > 0).map((track, index) => ({
+			...track, number: index + 1, chapters: exportChapterCount(deliveredProject, 'labels', track.id),
+		})) : [], [deliveredProject]);
+	const selectedTrack = labelTracks.find(({ id, chapters }) => id === settings.chapterLabelTrackId && chapters > 0)
+		?? labelTracks.find(({ chapters }) => chapters > 0);
+	const fallbackLabelChapterCount = useMemo(() => labelTracks.length ? 0
+		: exportChapterCount(deliveredProject, 'labels'), [deliveredProject, labelTracks]);
+	const labelChapterCount = selectedTrack?.chapters ?? fallbackLabelChapterCount;
 	const markerChapterCount = useMemo(() => exportChapterCount(deliveredProject, 'markers'), [deliveredProject]);
 	const audioClipCount = useMemo(() => exportClipCount(deliveredProject), [deliveredProject]);
 	const context = {
@@ -69,5 +79,13 @@ export function useExportDialogOutput<Settings extends DataRecord>({
 		if (!chosen?.deliverable) setSettings((current) => ({ ...current, masteringSequenceId: '' }));
 	}, [masteringSequences, settings.masteringSequenceId, setSettings]);
 
-	return { outputValue, outputOptions, outputNoLabelsHint };
+	const labelChapterOptions = settings.mode === 'chapters' && settings.chapterSource !== 'markers' && selectedTrack
+		? labelTracks.map(({ id, name, number, chapters }) => {
+			const label = labelTracks.some(track => track.id !== id && track.name === name)
+				? formatPresentationMessage(copy, { key: 'numberedLabelTrack', parameters: { name, number } }) : name;
+			return chapters ? { value: id, label } : { value: id, disabled: true, label: formatPresentationMessage(copy, {
+				key: 'embeddedChapterTrackOutsideRange', parameters: { name: label },
+			}) };
+		}) : [];
+	return { outputValue, outputOptions, outputNoLabelsHint, labelChapterOptions, chapterLabelTrackId: selectedTrack?.id };
 }

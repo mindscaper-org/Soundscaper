@@ -62,16 +62,21 @@ export function createEmbeddedChapterEncoding<Encoding extends DataRecord>(
 	const chapters = resolveEmbeddedExportChapters(project, range, sampleRate, { ...output, track });
 	if (chapters.length === 0) throw new RangeError(track === 'markers'
 		? 'No markers occur in the exported range.' : 'No labels occur in the exported range.');
-	if (encoding.format === 'aac-m4a' || encoding.format === 'he-aac-m4a') {
-		const projectRate = Number(project && typeof project === 'object' && 'sampleRate' in project ? project.sampleRate : NaN);
-		const end = output?.deliveryOutputFrames ?? output?.rangeOutputFrames
-			?? scaleSampleFrame(range.endFrame - range.startFrame, projectRate, sampleRate, 'point');
-		if (chapters.some((chapter, index) => chapter.endFrame !== (chapters[index + 1]?.startFrame ?? end))) {
-			throw new RangeError('M4A chapter metadata cannot preserve independent chapter ends. Export MP3 or use contiguous chapters ending at the audio end.');
-		}
-	}
+	const projectRate = Number(project && typeof project === 'object' && 'sampleRate' in project ? project.sampleRate : NaN);
+	const end = output?.deliveryOutputFrames ?? output?.rangeOutputFrames
+		?? scaleSampleFrame(range.endFrame - range.startFrame, projectRate, sampleRate, 'point');
 	return Object.freeze({
 		...encoding,
-		...embeddedChapterEncodingFields(encoding.format, chapters, sampleRate),
+		...admitEmbeddedChapterTimeline(encoding.format, chapters, sampleRate, end),
 	});
+}
+
+export function admitEmbeddedChapterTimeline(
+	format: unknown, chapters: readonly EmbeddedExportChapter[], sampleRate: number, outputFrames: number,
+) {
+	if ((format === 'aac-m4a' || format === 'he-aac-m4a')
+		&& chapters.some((chapter, index) => chapter.endFrame !== (chapters[index + 1]?.startFrame ?? outputFrames))) {
+		throw new RangeError('M4A chapter metadata cannot preserve independent chapter ends. Export MP3 or use contiguous chapters ending at the audio end.');
+	}
+	return embeddedChapterEncodingFields(format, chapters, sampleRate);
 }

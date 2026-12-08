@@ -41,9 +41,8 @@ interface ExportChapterRange {
 /**
  * The chapters a split delivery writes.
  *
- * The boundaries come from the source the delivery names: the first populated
- * label track for a label split, the maintained timeline annotations for a
- * marker split. A region delivers exactly its own span; a point boundary opens
+ * A label split uses the selected track or the first populated track by default.
+ * A marker split uses the maintained timeline annotations. A region delivers exactly its own span; a point boundary opens
  * a chapter that runs to the next boundary, or to the end of the delivered
  * range — and no further than the end of a region it was dropped inside, whose
  * tail is already delivered under the region's own name. Everything is then
@@ -54,8 +53,9 @@ export function resolveExportChapters(
 	projectValue: unknown,
 	range: ExportChapterRange,
 	source: ExportChapterSource = 'labels',
+	labelTrackId?: string,
 ): readonly ExportChapter[] {
-	const boundaries = chapterBoundaries(projectValue, chapterSource(source));
+	const boundaries = chapterBoundaries(projectValue, chapterSource(source), labelTrackId);
 	if (boundaries.length === 0) {
 		throw new RangeError(source === 'markers'
 			? 'A chapter delivery needs at least one marker to split on; this project has none.'
@@ -109,13 +109,13 @@ export function resolveExportChapters(
  * rejects, or one whose boundaries all fall outside that span — is reported as
  * having none rather than failing the surface that asked.
  */
-export function exportChapterCount(projectValue: unknown, source: ExportChapterSource = 'labels'): number {
+export function exportChapterCount(projectValue: unknown, source: ExportChapterSource = 'labels', labelTrackId?: string): number {
 	try {
 		const resolved = chapterSource(source);
 		const range = chapterDeliveryRange(projectValue);
 		return range === null
-			? chapterBoundaries(projectValue, resolved).length
-			: resolveExportChapters(projectValue, range, resolved).length;
+			? chapterBoundaries(projectValue, resolved, labelTrackId).length
+			: resolveExportChapters(projectValue, range, resolved, labelTrackId).length;
 	} catch {
 		return 0;
 	}
@@ -149,9 +149,9 @@ function chapterDeliveryRange(projectValue: unknown): ExportChapterRange | null 
 	}
 }
 
-function chapterBoundaries(projectValue: unknown, source: ExportChapterSource): readonly ChapterBoundary[] {
+function chapterBoundaries(projectValue: unknown, source: ExportChapterSource, labelTrackId?: string): readonly ChapterBoundary[] {
 	const project = dataRecord(projectValue);
-	const boundaries = source === 'markers' ? annotationBoundaries(project) : labelTrackBoundaries(project);
+	const boundaries = source === 'markers' ? annotationBoundaries(project) : labelTrackBoundaries(project, labelTrackId);
 	return Object.freeze([...boundaries].sort((left, right) => (
 		left.startFrame - right.startFrame || left.endFrame - right.endFrame
 	)));
@@ -205,11 +205,12 @@ function annotationBoundaries(project: DataRecord): readonly ChapterBoundary[] {
 	}));
 }
 
-function labelTrackBoundaries(project: DataRecord): readonly ChapterBoundary[] {
+function labelTrackBoundaries(project: DataRecord, labelTrackId?: string): readonly ChapterBoundary[] {
 	const tracks = Array.isArray(project.tracks) ? project.tracks : [];
 	const track = tracks
 		.map((value) => dataRecord(value))
-		.find((candidate) => candidate.type === 'label' && Array.isArray(candidate.labels) && candidate.labels.length > 0);
+		.find((candidate) => candidate.type === 'label' && (labelTrackId === undefined || candidate.id === labelTrackId)
+			&& Array.isArray(candidate.labels) && candidate.labels.length > 0);
 	if (!track) return [];
 	const labels = track.labels as readonly unknown[];
 	const resolved = labels.some(value => dataRecord(value).anchor === 'musical')

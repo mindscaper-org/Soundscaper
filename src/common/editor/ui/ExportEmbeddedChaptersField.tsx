@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { useMemo } from 'react';
+import { formatPresentationMessage } from '../../i18n/presentation-message.ts';
 import EditorHelpTooltip from './EditorHelpTooltip.tsx';
 import PreferenceCheckbox from './EditorPreferenceCheckbox.tsx';
 import { LabeledDropdown } from './inspector/inspector-controls.jsx';
@@ -10,6 +12,12 @@ interface ExportEmbeddedChaptersFieldProps {
 		embedLabelChapters: string;
 		embedLabelChaptersHint: string;
 		embedLabelChaptersNoLabels: string;
+		embedLabelChaptersOtherSource: string;
+		embedLabelChaptersMp3Timing: string;
+		embedLabelChaptersM4aConstraints: string;
+		embedLabelChaptersCueConstraints: string;
+		embeddedChapterTrackOutsideRange: string;
+		embeddedChapterTrackIncompatible: string;
 		embeddedChapterTrack: string;
 		embeddedChapterAllLabelTracks: string;
 		panelMarkers: string;
@@ -26,8 +34,24 @@ interface ExportEmbeddedChaptersFieldProps {
 export default function ExportEmbeddedChaptersField({
 	copy, settings, project, exporting, onChange,
 }: ExportEmbeddedChaptersFieldProps) {
-	if (!exportDialogSupportsEmbeddedChapters(settings)) return null;
-	const { tracks, track, available, checked } = exportDialogEmbeddedChapterModel(project, settings);
+	const supported = exportDialogSupportsEmbeddedChapters(settings);
+	const { format, sampleRate, range, includeTail, renderAsLoop, embeddedChapterTrack, embedChapters, embedLabelChapters } = settings;
+	const model = useMemo(() => supported ? exportDialogEmbeddedChapterModel(project, {
+		format, sampleRate, range, includeTail, renderAsLoop, embeddedChapterTrack, embedChapters, embedLabelChapters,
+	}) : null, [project, supported, format, sampleRate, range, includeTail, renderAsLoop, embeddedChapterTrack, embedChapters, embedLabelChapters]);
+	if (!model) return null;
+	const { tracks, track, available, checked, selected } = model;
+	const options = tracks.map(({ value, name, availability }) => {
+		const trackName = value === 'markers' ? copy.panelMarkers
+			: value === 'all-label-tracks' ? copy.embeddedChapterAllLabelTracks : name || copy.labels;
+		const key = availability === 'outside-range' ? 'embeddedChapterTrackOutsideRange' : 'embeddedChapterTrackIncompatible';
+		return { value, label: availability === 'available' ? trackName
+			: formatPresentationMessage(copy, { key, parameters: { name: trackName } }) };
+	});
+	const hint = selected === 'incompatible'
+		? format === 'mp3' ? copy.embedLabelChaptersMp3Timing
+			: format === 'aac-m4a' || format === 'he-aac-m4a' ? copy.embedLabelChaptersM4aConstraints : copy.embedLabelChaptersCueConstraints
+		: tracks.some(option => option.availability === 'available') ? copy.embedLabelChaptersOtherSource : copy.embedLabelChaptersNoLabels;
 	return <>
 		<div className="audio-editor-export-check" data-export-field="embedLabelChapters">
 			<span aria-hidden="true" />
@@ -44,9 +68,8 @@ export default function ExportEmbeddedChaptersField({
 		{tracks.length > 1 && <div className="audio-editor-export-chapter-track">
 			<LabeledDropdown label={copy.embeddedChapterTrack} hook="embeddedChapterTrack" value={track}
 				onChange={(value: string) => onChange('embeddedChapterTrack', value)} disabled={exporting}
-				options={tracks.map(({ value, name }) => ({ value, label: value === 'markers' ? copy.panelMarkers
-					: value === 'all-label-tracks' ? copy.embeddedChapterAllLabelTracks : name || copy.labels }))} />
+				options={options} />
 		</div>}
-		{!available && <p className="audio-editor-panel-hint" data-export-chapters-hint>{copy.embedLabelChaptersNoLabels}</p>}
+		{!available && <p className="audio-editor-panel-hint" data-export-chapters-hint>{hint}</p>}
 	</>;
 }

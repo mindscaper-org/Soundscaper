@@ -8,6 +8,13 @@ const LABEL_EXPORT_COPY_ENTRIES = Object.freeze([
 	['embedLabelChaptersNoLabels', 'Add markers or labels in the export range to embed chapters.'],
 	['embeddedChapterTrack', 'Chapter track'],
 	['embeddedChapterAllLabelTracks', 'All label tracks'],
+	['numberedLabelTrack', '{name} (track {number})'],
+	['embedLabelChaptersOtherSource', 'Choose a chapter track with markers or labels in the export range.'],
+	['embeddedChapterTrackOutsideRange', '{name} (outside export range)'],
+	['embeddedChapterTrackIncompatible', '{name} (incompatible with format)'],
+	['embedLabelChaptersMp3Timing', 'MP3 stores chapter times in milliseconds. Use distinct start and end times within the ID3 time limit, or choose another format.'],
+	['embedLabelChaptersM4aConstraints', 'M4A requires contiguous chapters ending with the audio, with up to 255 chapters and 255 UTF-8 bytes per title. Adjust the labels or try MP3.'],
+	['embedLabelChaptersCueConstraints', 'The selected track does not fit this format’s cue metadata limits. Choose a different track or format.'],
 ]);
 
 export const LABEL_EXPORT_COPY_BY_LOCALE = Object.freeze({

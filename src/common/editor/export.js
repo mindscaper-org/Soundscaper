@@ -1,5 +1,4 @@
 import { exportRendersAsLoop } from './export-loop.ts';
-import { projectEffectTailFrames } from './effects.js';
 import { fitExportFileName } from './export-name-byte-budget.ts';
 import { createBwfExportMetadata, projectBextMetadata } from './broadcast-wave-project.ts';
 import { createMasteringSequenceBext } from './mastering-sequence-bext.ts';
@@ -36,7 +35,7 @@ import { resolveMasteringSequenceExport } from './mastering-sequence-export.ts';
 import { cartForMasteringSequence } from './mastering-sequence-cart.ts';
 import {
 	createExportPlanAdmission,
-	deliversMasterMix,
+	exportEffectTailFrames,
 	resolveExportLoudnessNormalization,
 } from './export-plan-admission.js';
 import { inheritTrackFolderMediaStateProjectionV12 } from './track-folder-media-runtime.ts';
@@ -209,7 +208,7 @@ export function createExportPlan(project, options = {}) {
 	const sampleRate = encoding.sampleRate;
 	const requestedRange = resolveExportRange(runtimeProject, options.range || 'project');
 	const spans = mode === 'chapters'
-		? resolveExportChapters(runtimeProject, requestedRange, options.chapterSource ?? 'labels')
+		? resolveExportChapters(runtimeProject, requestedRange, options.chapterSource ?? 'labels', options.chapterLabelTrackId)
 		: mode === 'clips' ? resolveExportClips(runtimeProject, requestedRange) : null;
 	const range = spans
 		? normalizeFrameRange(Math.min(...spans.map((span) => span.startFrame)), Math.max(...spans.map((span) => span.endFrame)), 'export spans')
@@ -275,7 +274,7 @@ export function createExportPlan(project, options = {}) {
 	// Sequences, chapters and clips deliver their authored extents without tails.
 	const tailFrames = masteringSequence || spans
 		? 0
-		: determineTailFrames(runtimeProject, mode, renderAsLoop || options.includeTail === true);
+		: exportEffectTailFrames(runtimeProject, mode, renderAsLoop || options.includeTail === true);
 	const outputFrameCount = (durationFrames) => scaleSampleFrame(
 		durationFrames, runtimeProject.sampleRate, sampleRate, 'enclosingEnd',
 	);
@@ -515,15 +514,6 @@ export function resolveExportRange(project, requestedRange) {
 		return normalizeFrameRange(requestedRange.startFrame, requestedRange.endFrame, 'export range');
 	}
 	throw new RangeError('Export range must be project, selection, or an explicit frame range.');
-}
-
-function determineTailFrames(project, mode, includeTail) {
-	if (!includeTail) return 0;
-	return projectEffectTailFrames(project, {
-		includeMaster: deliversMasterMix(mode),
-		respectMuteSolo: deliversMasterMix(mode),
-		maximumSeconds: 10,
-	});
 }
 
 function exportExtension(format) {

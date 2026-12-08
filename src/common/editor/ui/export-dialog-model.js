@@ -109,6 +109,8 @@ export function createExportDialogRequest(settings, options = {}) {
 	return {
 		mode: settings.format === 'bw64' ? 'mix' : settings.mode,
 		...(settings.mode === 'chapters' ? { chapterSource: settings.chapterSource === 'markers' ? 'markers' : 'labels' } : {}),
+		...(settings.mode === 'chapters' && settings.chapterSource !== 'markers' && settings.chapterLabelTrackId
+			? { chapterLabelTrackId: settings.chapterLabelTrackId } : {}),
 		range,
 		format: settings.format,
 		...(['bwf', 'bw64'].includes(settings.format) ? { bext: options.bext ?? settings.bext } : {}),

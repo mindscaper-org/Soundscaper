@@ -65,3 +65,30 @@ test('downsampled region labels that collapse in the encoder stay unavailable in
 		await fixture.unmount();
 	}
 });
+
+test('chapter controls reject MP3 timestamps and M4A gaps before starting export', async () => {
+	const tiny = await mountedExportDialog({
+		labels: [{ id: 'short', title: 'Short region', startFrame: 0, endFrame: 4 }],
+	});
+	try {
+		await tiny.chooseFormat('MP3');
+		assert.equal(tiny.chapterCheckbox().getAttribute('aria-disabled'), 'true');
+		assert.equal(tiny.dom.one('[data-export-chapters-hint]').textContent, ENGLISH_COPY.embedLabelChaptersMp3Timing);
+		assert.equal(tiny.requests.length, 0);
+	} finally {
+		await tiny.unmount();
+	}
+	const gap = await mountedExportDialog({
+		labels: [{ id: 'first', title: 'Region', startFrame: 0, endFrame: 48 },
+			{ id: 'second', title: 'Next', startFrame: 96, endFrame: 96 }],
+	});
+	try {
+		await gap.chooseFormat('AAC');
+		assert.equal(gap.chapterCheckbox().getAttribute('aria-disabled'), 'true');
+		assert.equal(gap.dom.one('[data-export-chapters-hint]').textContent, ENGLISH_COPY.embedLabelChaptersM4aConstraints);
+		await gap.chooseFormat('MP3');
+		assert.notEqual(gap.chapterCheckbox().getAttribute('aria-disabled'), 'true');
+	} finally {
+		await gap.unmount();
+	}
+});

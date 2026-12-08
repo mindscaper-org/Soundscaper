@@ -50,6 +50,7 @@ export interface EditorExportSettings {
 	readonly mode: 'mix' | 'stems' | 'chapters' | 'clips';
 	/** What a chapter split cuts on; meaningful only when the mode is chapters. */
 	readonly chapterSource: 'labels' | 'markers';
+	readonly chapterLabelTrackId?: string;
 	readonly range: 'project' | 'selection' | 'loop' | EditorExportFrameRange;
 	readonly format: EditorExportFormat;
 	readonly bitDepth: WavBitDepth;
@@ -122,6 +123,7 @@ export function normalizeEditorExportSettings(
 			? 'mix'
 			: value.mode,
 		chapterSource: value.chapterSource === 'markers' ? 'markers' : 'labels',
+		...(typeof value.chapterLabelTrackId === 'string' && value.chapterLabelTrackId ? { chapterLabelTrackId: value.chapterLabelTrackId } : {}),
 		range: normalizeExportRange(value.range),
 		format,
 		bitDepth,

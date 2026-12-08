@@ -6,6 +6,7 @@ import { normalizeLoudnessNormalizationTarget } from './loudness-normalization.t
 import { createExportClipProject } from './export-clips.ts';
 import { estimateExportSourceWorkingSetBytes } from './export-source-working-set.ts';
 import { isSoundscaperProductionProject } from './project-schema-version.ts';
+import { projectEffectTailFrames } from './effects.js';
 
 /**
  * What an export plan refuses, and what it sizes itself for.
@@ -17,6 +18,15 @@ import { isSoundscaperProductionProject } from './project-schema-version.ts';
 
 export function deliversMasterMix(mode) {
 	return mode !== 'stems' && mode !== 'clips';
+}
+
+export function exportEffectTailFrames(project, mode, includeTail) {
+	if (!includeTail) return 0;
+	return projectEffectTailFrames(project, {
+		includeMaster: deliversMasterMix(mode),
+		respectMuteSolo: deliversMasterMix(mode),
+		maximumSeconds: 10,
+	});
 }
 
 /** Reuse each isolated output only within this synchronous planning invocation. */

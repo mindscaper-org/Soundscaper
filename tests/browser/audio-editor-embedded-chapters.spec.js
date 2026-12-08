@@ -2,7 +2,7 @@
 
 import { expect, test, createWavFixture } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, chooseCommandAction, chooseDropdown, chooseNestedCommandAction, closeDialog, collectClientErrors,
+	bootEditor, chooseCommandAction, chooseDropdown, chooseFileAction, chooseNestedCommandAction, closeDialog, collectClientErrors,
 	disableNativeSavePicker, importFiles, openExportDialog, readDownloadBytes,
 	registerAudioEditorHooks, waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
@@ -25,6 +25,44 @@ async function addChapterLabel(page, editor, name) {
 
 test.describe('embedded audio chapters', () => {
 	registerAudioEditorHooks();
+
+	test('chapter picker identifies the source outside the selection and offers an in-range track', async ({ page }) => {
+		await disableNativeSavePicker(page);
+		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+		await importFiles(editor, [createWavFixture({ name: 'Take.wav', frequency: 330, duration: 1 })]);
+		await importFiles(editor, [{
+			name: 'Edited chapters.txt', mimeType: 'text/plain', buffer: Buffer.from('0.2\t0.4\tValid chapter\n'),
+		}]);
+		const choosing = page.waitForEvent('filechooser');
+		await chooseFileAction(page, editor, 'Import');
+		await (await choosing).setFiles({
+			name: 'Later.cue', mimeType: 'application/x-cue',
+			buffer: Buffer.from('TRACK 01 AUDIO\n TITLE "Later"\n INDEX 01 00:00:60'),
+		});
+		await page.getByRole('dialog', { name: 'Import', exact: true }).getByRole('button', { name: 'Markers', exact: true }).click();
+		await expect(editor.locator('[data-status]')).toHaveText('Markers: 1');
+		await chooseCommandAction(page, editor, 'Select', 'Select all');
+		const end = editor.getByRole('group', { name: 'Selection end', exact: true });
+		await end.locator('.timecode__display').dblclick();
+		await end.locator('input').fill('0.5');
+		await end.locator('input').press('Enter');
+		const dialog = await openExportDialog(page, editor);
+		await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), 'Current selection');
+		const track = dialog.getByRole('group', { name: 'Chapter track', exact: true });
+		await expect(track.getByRole('button')).toHaveAccessibleName('Chapter track: Markers (outside export range)');
+		await expect(dialog.locator('[data-export-chapters-hint]'))
+			.toHaveText('Choose a chapter track with markers or labels in the export range.');
+		const chapters = dialog.getByRole('checkbox', { name: 'Embed chapters', exact: true });
+		await expect(chapters).toBeDisabled();
+		await chooseDropdown(page, track, 'Edited chapters');
+		await chapters.check();
+		await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+		const download = dialog.locator('[data-export-download]');
+		await expect(download).toBeVisible();
+		const bytes = Buffer.from(await readDownloadBytes(page, download));
+		expect(bytes.includes(Buffer.from('cue '))).toBe(true);
+		expect(bytes.includes(Buffer.from('Valid chapter'))).toBe(true);
+	});
 
 	test('chapter controls retain label-free feedback and opt-in native MP3 delivery', async ({ page }) => {
 		const caseTimeout = test.info().timeout;
