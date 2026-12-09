@@ -55,7 +55,16 @@ for(const strict of [false,true])void test(`Actual linked dialog serializes init
   await event('[data-photo-linked-grant]','onChange',{currentTarget:{value:selectedGrant}});
   assert.equal(current.dom.container.querySelectorAll('[data-photo-linked-entry]').length,2);
   await event('[data-photo-linked-check]','onClick');
-  await waitFor(async()=>{await act(async()=>{await joinCommands();});return !reactProps(current.dom.one('[data-photo-linked-watch]')).disabled;},'actual bounded empty-catalog inspection');
+  assert.ok(current.dom.container.querySelectorAll('[role="status"]').some(node=>node.textContent==='No linked Originals are on this page.'));
+  assert.equal(reactProps(current.dom.one('[data-photo-linked-watch]')).disabled,true);
+  const rawEntry=current.dom.container.querySelectorAll('[data-photo-linked-entry]').find(node=>node.closest('label')?.textContent.trim()==='Workflow native.DNG');
+  assert.ok(rawEntry);
+  await act(async()=>{reactProps(rawEntry).onChange({currentTarget:{checked:true}});});
+  await event('[data-photo-linked-import]','onClick');
+  assert.equal(current.dom.one('[data-photo-linked-notice]').textContent,'Imported 1 photos in place.');
+  await event('[data-photo-linked-check]','onClick');
+  assert.equal(current.dom.container.querySelectorAll('[data-photo-linked-original]').length,1);
+  assert.equal(reactProps(current.dom.one('[data-photo-linked-watch]')).disabled,false);
   const beforeWatch=calls;await event('[data-photo-linked-watch]','onChange',{currentTarget:{checked:true}});
   await waitFor(async()=>{await act(async()=>{await joinCommands();});return calls>beforeWatch;},'actual displayed-page watch remains usable after effect replay');
   await event('[data-photo-linked-close]','onClick');
