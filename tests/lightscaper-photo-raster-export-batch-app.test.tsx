@@ -254,7 +254,7 @@ for (const scenario of ['pending', 'started', 'unrelated-conflict'] as const) te
 		m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...props} />);
 		flush = async (action = () => undefined) => { await act(async () => { action(); await settle(); }); };
 		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-journal]') !== null || m.dom.find('[role="alert"]') !== null; }, 'reopened journal or refusal');
-		assert.ok(m.dom.find('[data-photo-export-journal]'), m.dom.find('[role="alert"]')?.textContent);
+		assert.ok(m.dom.find('[data-photo-export-journal]'), m.dom.find('[role="alert"]')?.textContent ?? 'Expected the reopened journal.');
 		assert.equal(f.blobs.length, 2); assert.equal(m.dom.container.querySelectorAll('[data-journal-state="already-committed"]').length, 1);
 		assert.equal(m.dom.container.querySelectorAll('[data-photo-journal-job]').length, 2); assert.equal(m.dom.find('[data-photo-batch-export-replace]'), null);
 		assert.deepEqual(reopenedReads, ['one'], 'Recovery reads only the unfinished member’s saved binding');
@@ -294,7 +294,7 @@ test('a stale replacement selection leaves fully committed history visible with 
 	const flush = async (action: () => void = () => undefined) => { await act(async () => { action(); await settle(); }); };
 	const key = 'photo-library:raster-export-journal:v1:catalog';
 	try {
-		await waitFor(async () => { await flush(); return reactProps(m.dom.one('[data-photo-batch-export-start]')).disabled === false; }, 'fresh queue ready');
+		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-batch-export-start]')?.disabled === false; }, 'fresh queue ready');
 		await m.event('[data-photo-batch-export-start]', 'onClick');
 		await waitFor(async () => { await flush(); return f.events.includes('settled'); }, 'fully committed queue');
 		const saved = await f.repository.get(key);
@@ -309,7 +309,7 @@ test('a stale replacement selection leaves fully committed history visible with 
 			} };
 		m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...props} />);
 		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-journal]') !== null || m.dom.find('[role="alert"]') !== null; }, 'retained history or refusal');
-		assert.ok(m.dom.find('[data-photo-export-journal]'), m.dom.find('[role="alert"]')?.textContent);
+		assert.ok(m.dom.find('[data-photo-export-journal]'), m.dom.find('[role="alert"]')?.textContent ?? 'Expected the retained history.');
 		assert.equal(m.dom.container.querySelectorAll('[data-journal-state="already-committed"]').length, 2);
 		assert.equal(reactProps(m.dom.one('[data-photo-batch-export-start]')).disabled, true);
 		assert.equal(m.dom.find('[data-photo-batch-export-replace]'), null);
@@ -368,7 +368,7 @@ test('explicitly forgetting an unfinished journal prepares the captured fresh se
 		assert.equal(reactProps(m.dom.one('[data-photo-batch-export-start]')).disabled, true);
 		assert.equal(await f.repository.get('photo-library:raster-export-journal:v1:catalog'), undefined);
 		release.resolve();
-		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-journal]') === null && reactProps(m.dom.one('[data-photo-batch-export-start]')).disabled === false; }, 'fresh selection ready after discard');
+		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-journal]') === null && m.dom.find('[data-photo-batch-export-start]')?.disabled === false; }, 'fresh selection ready after discard');
 		assert.equal(freshReads, 1);
 		assert.equal(await f.repository.get('photo-library:raster-export-journal:v1:catalog'), undefined);
 		assert.equal(f.blobs.length, 2);
