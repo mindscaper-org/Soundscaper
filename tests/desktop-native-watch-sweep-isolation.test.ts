@@ -96,6 +96,38 @@ test('a disabled or revoked watch rule cannot offer bytes after its active probe
 	}
 });
 
+test('a bulk watch sweep reads project state only for settled, readable, unrecorded files', async (context) => {
+	const scope = setup(context);
+	const grantId = 'c'.repeat(32);
+	const ruleId = 'f'.repeat(32);
+	scope.roots.authorize({
+		grantId, rootPath: '/authorized', volumeIdentity: 'volume', directoryIdentity: 'directory', authorizedAtMs: 0,
+	}, scope.lease, 0);
+	scope.addRule(ruleId, grantId);
+	scope.repository.recordImport(ruleId, 'camera-62', DIGEST, 0, scope.lease);
+	const entries = Array.from({ length: 64 }, (_, index) => ({
+		name: `camera-${index}.mov`, fileIdentity: `camera-${index}`, sizeBytes: 120,
+		modifiedAtMs: 0, isDirectory: false, symbolicLink: false,
+	}));
+	let projectReads = 0;
+	const offered: string[] = [];
+	const reconciler = new FramescaperNativeWatchReconciler({
+		...scope.ports, scan: async () => entries,
+		probe: async (entry) => entry === entries[63]
+			? { succeeded: false, contentSha256: null }
+			: { succeeded: true, contentSha256: DIGEST },
+		projectState: () => { projectReads += 1; return WORKSPACE; },
+		importFile: async ({ entry }) => { offered.push(entry.name); return true; },
+	});
+	assert.equal((await reconciler.reconcile(0)).imports, 0);
+	assert.equal(projectReads, 0);
+	const second = await reconciler.reconcile(2_000);
+	assert.equal(second.imports, 62);
+	assert.equal(second.duplicates, 1);
+	assert.equal(projectReads, 62);
+	assert.deepEqual(offered, entries.slice(0, 62).map(({ name }) => name));
+});
+
 function setup(context: TestContext) {
 	const database = new DatabaseSync(':memory:');
 	context.after(() => { database.close(); });

@@ -7,7 +7,7 @@ import {
 import { createHash, randomBytes } from 'node:crypto';
 import { isAbsolute, join, normalize } from 'node:path';
 
-import type { WatchRuleV1 } from '../src/common/editor/native-watch-rule.ts';
+import { watchRuleAdmitsEntry, type WatchRuleV1 } from '../src/common/editor/native-watch-rule.ts';
 import type {
 	FramescaperNativePublicationPort,
 	NativeImageSequenceCheckpointFrameV1,
@@ -143,18 +143,23 @@ export function createFramescaperNativeServicesNodePorts(
 	};
 
 	const watchScan = async (
-		_rule: WatchRuleV1,
+		rule: WatchRuleV1,
 		root: FramescaperNativeRootGrant,
 	): Promise<readonly FramescaperNativeWatchEntry[]> => {
 		await assertDirectoryIdentity(root);
 		watchPaths.clear();
 		const entries: FramescaperNativeWatchEntry[] = [];
 		const directory = await opendir(root.rootPath);
+		let examined = 0;
 		try {
 			for await (const directoryEntry of directory) {
-				if (entries.length >= MAXIMUM_SCAN_ENTRIES) {
+				if (examined >= MAXIMUM_SCAN_ENTRIES) {
 					throw new RangeError('A native watch directory exceeds its entry ceiling.');
 				}
+				examined += 1;
+				if (directoryEntry.isFile() && !watchRuleAdmitsEntry(rule, {
+					name: directoryEntry.name, depth: 0, isDirectory: false, isSymbolicLink: false,
+				})) continue;
 				const entryPath = join(root.rootPath, directoryEntry.name);
 				const stat = await lstat(entryPath, { bigint: true });
 				const entry = Object.freeze({
