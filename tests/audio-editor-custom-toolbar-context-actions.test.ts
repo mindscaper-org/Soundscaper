@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { createClipboardCustody } from './helpers/clipboard-source-custody.ts';
+import { clipboardProject, createClipboardCustody } from './helpers/clipboard-source-custody.ts';
 import { collectCustomToolbarButtonActions } from '../src/common/editor/ui/toolbar/custom-toolbar-button-actions.ts';
 import {
 	createCustomToolbarContextMenus,
@@ -227,13 +227,15 @@ test('whole-track clip selection publishes one final grouped selection', async c
 	await open(project, new Map([['audio', [new Float32Array(128)]]]));
 	controller.actions.timeline.selectClip('unrelated');
 	controller.actions.timeline.selectClip('clip-63', { additive: true });
-	const history = structuredClone(controller.getSnapshot().history);
-	const actions = collectCustomToolbarButtonActions(createCustomToolbarContextMenus({ snapshot: controller.getSnapshot(), controller,
+	const snapshot = controller.getSnapshot();
+	const history = structuredClone(snapshot.history);
+	const actions = collectCustomToolbarButtonActions(createCustomToolbarContextMenus({
+		snapshot: { ...snapshot, project: clipboardProject(snapshot.project) }, controller,
 		copy: ENGLISH_COPY, productId: 'soundscaper', capabilities: { audioEffects: true } }));
 	const select = actions.find(item => item.actionId === 'clip-select-track-clips');
 	assert.ok(select?.onClick);
 	const published: number[] = [];
-	const unsubscribe = controller.subscribe(() => { published.push(controller.project?.selection.clipIds.length ?? 0); });
+	const unsubscribe = controller.subscribe(() => { published.push(controller.project?.selection.clipIds?.length ?? 0); });
 	try { await select.onClick(); } finally { unsubscribe(); }
 	assert.deepEqual(controller.project?.selection, {
 		startFrame: 0, endFrame: 0, clipIds: [...ids, 'companion'], trackIds: ['voice', 'other'], annotationIds: [], frequencyRange: null,
