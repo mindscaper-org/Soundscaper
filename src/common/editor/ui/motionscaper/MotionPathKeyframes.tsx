@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { copyMotionKeyframes, editMotionKeyframes, pasteMotionKeyframes, type MotionKeyframeClipboard, type MotionKeyframeEdit } from '../../motion-keyframe-edit.ts';
@@ -29,21 +30,21 @@ export default function MotionPathKeyframes({ copy, property, frameRate, positio
 	const handleValue = (index: number) => handles[index] ?? handleDefault(index);
 	return <>
 		<ul className="motionscaper-keyframe-list">{rows.map(({ key, kind }) => <li key={format(key.position)} data-motion-path-keyframe data-motion-interpolation={kind}>
-			<label><input type="checkbox" disabled={disabled} checked={chosen.some((position) => compareRationals(position, key.position) === 0)} onChange={(event) => {
+			<label><EditorInput type="checkbox" disabled={disabled} checked={chosen.some((position) => compareRationals(position, key.position) === 0)} onChange={(event) => {
 				setSelected(event.currentTarget.checked ? [...chosen, key.position] : chosen.filter((position) => compareRationals(position, key.position) !== 0)); setHandles({});
 			}} />{copy.motionscaperKeyframe} {format(key.position)}</label>
 			<span>{copy[`motionscaperInterpolation_${kind}`]}</span>
 		</li>)}</ul>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperKeyframes}</legend>
-			<label>{copy.motionscaperMoveFrames}<input value={delta} onChange={(event) => setDelta(event.currentTarget.value)} /></label>
+			<label>{copy.motionscaperMoveFrames}<EditorInput value={delta} onChange={(event) => setDelta(event.currentTarget.value)} /></label>
 			<Button variant="secondary" disabled={chosen.length === 0} onClick={() => edit(() => ({ type: 'move-keys', positions: chosen, deltaFrames: exact(delta) }))}>{copy.motionscaperMove}</Button>
 			<Button variant="secondary" disabled={chosen.length === 0} onClick={() => edit(() => ({ type: 'delete-keys', positions: chosen }))}>{copy.motionscaperDeleteKeys}</Button>
 			<Button variant="secondary" disabled={chosen.length === 0} onClick={() => { try { onCopy(copyMotionKeyframes(property, chosen, frameRate)); } catch (error) { onError(error); } }}>{copy.motionscaperCopyKeys}</Button>
 			<Button variant="secondary" disabled={!clipboard || !position} onClick={() => onEdit(() => motionPropertyOfKind(pasteMotionKeyframes(property, clipboard!, { atFrame: position!, frameRate, mode: 'merge' }), 'path'), () => setSelected([]))}>{copy.motionscaperPasteKeys}</Button>
 		</fieldset>
 		<fieldset disabled={disabled || !first || !last} className="motionscaper-timeline-actions"><legend>{copy.motionscaperInterpolation}</legend>
-			<label>{copy.motionscaperInterpolation}<select value={shape} onChange={(event) => setShape(event.currentTarget.value as InterpolationShape['kind'])}>{(['hold', 'linear', 'eased', 'bezier'] as const).map((kind) => <option key={kind} value={kind}>{copy[`motionscaperInterpolation_${kind}`]}</option>)}</select></label>
-			{shape === 'bezier' && [0, 1, 2, 3].map((index) => <label key={index}>{copy[`motionscaperBezier_${index}`]}<input value={handleValue(index)} onChange={(event) => setHandles({ ...handles, [index]: event.currentTarget.value })} /></label>)}
+			<label>{copy.motionscaperInterpolation}<EditorSelect value={shape} onChange={(event) => setShape(event.currentTarget.value as InterpolationShape['kind'])}>{(['hold', 'linear', 'eased', 'bezier'] as const).map((kind) => <option key={kind} value={kind}>{copy[`motionscaperInterpolation_${kind}`]}</option>)}</EditorSelect></label>
+			{shape === 'bezier' && [0, 1, 2, 3].map((index) => <label key={index}>{copy[`motionscaperBezier_${index}`]}<EditorInput value={handleValue(index)} onChange={(event) => setHandles({ ...handles, [index]: event.currentTarget.value })} /></label>)}
 			<Button variant="secondary" onClick={() => edit(() => ({ type: 'interpolation', fromPosition: first!.position, shape: shape === 'bezier'
 				? { kind: shape, control1: { position: exact(handleValue(0)), value: number(handleValue(1)) }, control2: { position: exact(handleValue(2)), value: number(handleValue(3)) } } : { kind: shape } }))}>{copy.motionscaperApplyInterpolation}</Button>
 		</fieldset>

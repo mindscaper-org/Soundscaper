@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorSelect } from '../EditorNativeControls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -41,8 +42,8 @@ export default function MotionAppearanceDialog({ copy, project, busy, canUndo, c
 	return <AudioEditorDialogShell title={copy.motionscaperAppearance} onClose={disabled ? undefined : onClose} width={940} initialFocus="[data-motion-appearance-layer]" bodyClassName="kw-audio-editor-dialog__body audio-editor-controlled-dialog__body motionscaper-property-body"
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" disabled={disabled} onClick={onClose}>{copy.motionscaperClose}</Button>} />}>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperPropertySelection}</legend>
-			<label>{copy.motionscaperComposition}<select value={composition.id} onChange={event => { setCompositionId(event.currentTarget.value); setLayerId(''); }}>{project.compositions.map(value => <option key={value.id} value={value.id}>{value.name}</option>)}</select></label>
-			<label>{copy.motionscaperLayerMenu}<select data-motion-appearance-layer value={layer?.id ?? ''} onChange={event => setLayerId(event.currentTarget.value)}>{layers.map(value => <option key={value.id} value={value.id}>{value.name}</option>)}</select></label>
+			<label>{copy.motionscaperComposition}<EditorSelect value={composition.id} onChange={event => { setCompositionId(event.currentTarget.value); setLayerId(''); }}>{project.compositions.map(value => <option key={value.id} value={value.id}>{value.name}</option>)}</EditorSelect></label>
+			<label>{copy.motionscaperLayerMenu}<EditorSelect data-motion-appearance-layer value={layer?.id ?? ''} onChange={event => setLayerId(event.currentTarget.value)}>{layers.map(value => <option key={value.id} value={value.id}>{value.name}</option>)}</EditorSelect></label>
 			<Button variant="secondary" disabled={!canUndo} onClick={() => { void run(onUndo); }}>{copy.motionscaperUndo}</Button><Button variant="secondary" disabled={!canRedo} onClick={() => { void run(onRedo); }}>{copy.motionscaperRedo}</Button>
 		</fieldset>
 		<p>{copy.motionscaperAppearanceHint}</p>

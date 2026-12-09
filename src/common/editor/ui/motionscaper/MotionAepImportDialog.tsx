@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput } from '../EditorNativeControls.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -52,12 +53,12 @@ export default function MotionAepImportDialog({ store, copy, busy, onOpen, onClo
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<>{working && <Button variant="secondary" onClick={() => active.current?.abort()}>{copy.motionscaperCancel}</Button>}<Button variant="secondary" disabled={disabled || cleanupRequired} onClick={onClose}>{copy.motionscaperClose}</Button></>} />}>
 		<p>{copy.motionscaperAepHint}</p><p>{copy.motionscaperAepCustody}</p><p>{copy.motionscaperAepLimits}</p>
 		<fieldset disabled={disabled || cleanupRequired || Boolean(importedId)}><legend>{copy.motionscaperAepSource}</legend>
-			<label htmlFor={`${id}-project`}>{copy.motionscaperAepSource}</label><input id={`${id}-project`} type="file" accept=".aep,.aepx" onChange={event => {
+			<label htmlFor={`${id}-project`}>{copy.motionscaperAepSource}</label><EditorInput id={`${id}-project`} type="file" accept=".aep,.aepx" onChange={event => {
 				reset(); setFile(event.currentTarget.files?.[0] ?? null); setSources([]); setMedia(new Map()); setFontNames([]); setFonts(new Map());
 			}} />{file && <p>{file.name}</p>}
-			{sources.map(source => <label key={source.id}>{copy.motionscaperAepMedia} — {source.name}<input type="file" disabled={source.sequence}
+			{sources.map(source => <label key={source.id}>{copy.motionscaperAepMedia} — {source.name}<EditorInput type="file" disabled={source.sequence}
 				onChange={event => { const selected = event.currentTarget.files?.[0]; reset(); setMedia(before => { const next = new Map(before); if (selected) next.set(source.id, selected); else next.delete(source.id); return next; }); }} /></label>)}
-			{fontNames.map(name => <label key={name}>{copy.motionscaperAeTextFontFile} — {name}<input type="file" accept=".ttf,.otf,.woff,.woff2" onChange={event => {
+			{fontNames.map(name => <label key={name}>{copy.motionscaperAeTextFontFile} — {name}<EditorInput type="file" accept=".ttf,.otf,.woff,.woff2" onChange={event => {
 				const selected = event.currentTarget.files?.[0]; reset(); setFonts(before => { const next = new Map(before); if (selected) next.set(name, selected); else next.delete(name); return next; });
 			}} /></label>)}
 			<Button variant="secondary" disabled={!file} onClick={() => { void review(); }}>{copy.motionscaperAeReview}</Button>
@@ -69,7 +70,7 @@ export default function MotionAepImportDialog({ store, copy, busy, onOpen, onClo
 			{report.length > 50 && <div><Button variant="secondary" disabled={!page} onClick={() => setPage(value => value - 1)}>{copy.motionscaperAePrevious}</Button><span>{page + 1}/{Math.ceil(report.length / 50)}</span><Button variant="secondary" disabled={(page + 1) * 50 >= report.length} onClick={() => setPage(value => value + 1)}>{copy.motionscaperAeNext}</Button></div>}
 			<Button variant="secondary" disabled={disabled} onClick={() => download(new Blob([JSON.stringify(prepared.project.nativeImport)], { type: 'application/json' }), 'Motionscaper-AEP-Import-Report.json')}>{copy.motionscaperAepReport}</Button>
 			{file && <Button variant="secondary" disabled={disabled} onClick={() => download(file, file.name)}>{copy.motionscaperAepOriginal}</Button>}
-			<label><input type="checkbox" disabled={disabled || cleanupRequired || Boolean(importedId)} checked={acknowledged} onChange={event => setAcknowledged(event.currentTarget.checked)} />{copy.motionscaperAeAcknowledge}</label>
+			<label><EditorInput type="checkbox" disabled={disabled || cleanupRequired || Boolean(importedId)} checked={acknowledged} onChange={event => setAcknowledged(event.currentTarget.checked)} />{copy.motionscaperAeAcknowledge}</label>
 			<Button variant="secondary" disabled={disabled || cleanupRequired || (!acknowledged && !importedId)} onClick={() => { void publish(); }}>{importedId ? copy.motionscaperAeOpenImported : copy.motionscaperAeImport}</Button>
 		</section>}
 		{cleanupRequired && <div role="alert">{copy.motionscaperAeCleanupRequired}<Button variant="secondary" disabled={disabled} onClick={() => { void run(async () => { if (prepared) { await service.retryCleanup(prepared); setCleanupRequired(false); } }); }}>{copy.motionscaperAeRetryCleanup}</Button></div>}

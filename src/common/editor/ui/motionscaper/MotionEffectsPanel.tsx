@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionEffect } from '../../motion-composition.ts';
@@ -17,10 +18,10 @@ export default function MotionEffectsPanel({ copy, effects, width, height, revis
 	const add = () => { try { const id = crypto.randomUUID(); onEdit({ type: 'effect', change: { type: 'add', value: createMotionAuthoredEffect({ id, type, width, height }), index: effects.length } }); setSelected(id); } catch (error) { onError(error); } };
 	return <section>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.videoEffects}</legend>
-			<label>{copy.motionscaperEffect}<select value={value?.id ?? ''} onChange={(event) => setSelected(event.currentTarget.value)}>{effects.map((entry, offset) => <option data-motion-effect key={entry.id} value={entry.id}>{offset + 1}: {motionEffectLabel(entry.type, copy)}</option>)}</select></label>
+			<label>{copy.motionscaperEffect}<EditorSelect value={value?.id ?? ''} onChange={(event) => setSelected(event.currentTarget.value)}>{effects.map((entry, offset) => <option data-motion-effect key={entry.id} value={entry.id}>{offset + 1}: {motionEffectLabel(entry.type, copy)}</option>)}</EditorSelect></label>
 			<Button variant="secondary" disabled={index <= 0} onClick={() => reorder(-1)}>{copy.motionscaperMoveEarlier}</Button><Button variant="secondary" disabled={index < 0 || index >= effects.length - 1} onClick={() => reorder(1)}>{copy.motionscaperMoveLater}</Button>
 			<Button variant="secondary" disabled={!value} onClick={() => { if (value) onEdit({ type: 'effect', change: { type: 'remove', id: value.id } }); }}>{copy.motionscaperRemoveEffect}</Button>
-			<label>{copy.motionscaperEffectType}<select value={type} onChange={(event) => setType(event.currentTarget.value)}>{[...VIDEO_EFFECT_TYPES, 'corner-pin'].map((entry) => <option key={entry} value={entry}>{motionEffectLabel(entry, copy)}</option>)}</select></label>
+			<label>{copy.motionscaperEffectType}<EditorSelect value={type} onChange={(event) => setType(event.currentTarget.value)}>{[...VIDEO_EFFECT_TYPES, 'corner-pin'].map((entry) => <option key={entry} value={entry}>{motionEffectLabel(entry, copy)}</option>)}</EditorSelect></label>
 			<Button variant="secondary" onClick={add}>{copy.motionscaperAddEffect}</Button>
 		</fieldset>
 		{value && <EffectForm key={`${value.id}/${revision}`} copy={copy} value={value} disabled={disabled} onError={onError} onSubmit={(next) => onEdit({ type: 'effect', change: { type: 'replace', value: next } })} />}
@@ -44,12 +45,12 @@ function EffectForm({ copy, value, disabled, onSubmit, onError }: Readonly<{ cop
 		}); onSubmit({ ...value, enabled, parameters });
 	} catch (error) { onError(error); } };
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperEffectSettings}</legend>
-		<label><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.currentTarget.checked)} />{copy.motionscaperEffectEnabled}</label>
+		<label><EditorInput type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.currentTarget.checked)} />{copy.motionscaperEffectEnabled}</label>
 		{rows.map((row) => {
 			const field = fields[row.key] ?? (row.descriptor?.control === 'color' ? `#${row.number.toString(16).padStart(6, '0')}` : String(row.number));
 			return <label key={row.key}>{row.label}{row.descriptor?.control === 'select'
-				? <select value={field} onChange={(event) => setFields({ ...fields, [row.key]: event.currentTarget.value })}>{row.descriptor.options?.map((option: { value: number; labelKey: string }) => <option key={option.value} value={option.value}>{copy[option.labelKey]}</option>)}</select>
-				: <input type={row.descriptor?.control === 'color' ? 'color' : 'number'} step={row.descriptor?.step ?? 'any'} min={row.descriptor?.min} max={row.descriptor?.max} value={field} onChange={(event) => setFields({ ...fields, [row.key]: event.currentTarget.value })} />}</label>;
+				? <EditorSelect value={field} onChange={(event) => setFields({ ...fields, [row.key]: event.currentTarget.value })}>{row.descriptor.options?.map((option: { value: number; labelKey: string }) => <option key={option.value} value={option.value}>{copy[option.labelKey]}</option>)}</EditorSelect>
+				: <EditorInput type={row.descriptor?.control === 'color' ? 'color' : 'number'} step={row.descriptor?.step ?? 'any'} min={row.descriptor?.min} max={row.descriptor?.max} value={field} onChange={(event) => setFields({ ...fields, [row.key]: event.currentTarget.value })} />}</label>;
 		})}
 		<Button variant="secondary" onClick={submit}>{copy.motionscaperApplyEffect}</Button><p>{copy.motionscaperEffectHint}</p>
 	</fieldset>;

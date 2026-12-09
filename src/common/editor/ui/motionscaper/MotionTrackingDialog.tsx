@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -95,23 +96,23 @@ export default function MotionTrackingDialog({ copy, project, store, busy, canUn
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<>{active.current && <Button variant="secondary" onClick={() => active.current?.abort()}>{copy.motionscaperCancel}</Button>}<Button variant="secondary" disabled={disabled} onClick={onClose}>{copy.motionscaperClose}</Button></>} />}>
 		<p>{copy.motionscaperTrackingHint}</p>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperTrackingAnalysis}</legend>
-			<label htmlFor={`${id}-composition`}>{copy.motionscaperComposition}</label><select id={`${id}-composition`} value={composition.id} onChange={event => { setCompositionId(event.currentTarget.value); setSourceId(''); setAnalysisId(''); }}>
+			<label htmlFor={`${id}-composition`}>{copy.motionscaperComposition}</label><EditorSelect id={`${id}-composition`} value={composition.id} onChange={event => { setCompositionId(event.currentTarget.value); setSourceId(''); setAnalysisId(''); }}>
 				{project.compositions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-			</select>
-			<label htmlFor={`${id}-analysis`}>{copy.motionscaperTrackingAnalysis}</label><select id={`${id}-analysis`} value={result?.id ?? ''} onChange={event => setAnalysisId(event.currentTarget.value)}>
+			</EditorSelect>
+			<label htmlFor={`${id}-analysis`}>{copy.motionscaperTrackingAnalysis}</label><EditorSelect id={`${id}-analysis`} value={result?.id ?? ''} onChange={event => setAnalysisId(event.currentTarget.value)}>
 				<option value="">{copy.motionscaperTrackingNew}</option>{composition.tracking?.map(item => <option key={item.id} value={item.id}>{copy[`motionscaperTrackingMode_${item.settings.mode}`]} · {item.settings.firstFrame}–{item.settings.firstFrame + item.settings.frameCount - 1}</option>)}
-			</select>
-			<label htmlFor={`${id}-source`}>{copy.motionscaperTrackingSource}</label><select id={`${id}-source`} value={sourceLayer?.id ?? ''} disabled={Boolean(result)} onChange={event => setSourceId(event.currentTarget.value)}>
+			</EditorSelect>
+			<label htmlFor={`${id}-source`}>{copy.motionscaperTrackingSource}</label><EditorSelect id={`${id}-source`} value={sourceLayer?.id ?? ''} disabled={Boolean(result)} onChange={event => setSourceId(event.currentTarget.value)}>
 				{composition.layers.filter(item => item.kind === 'footage').map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-			</select>
+			</EditorSelect>
 			<Button variant="secondary" disabled={!canUndo} onClick={() => { void run(onUndo); }}>{copy.motionscaperUndo}</Button>
 			<Button variant="secondary" disabled={!canRedo} onClick={() => { void run(onRedo); }}>{copy.motionscaperRedo}</Button>
 		</fieldset>
 		{!result && <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperTrackingMode}</legend>
-			<label htmlFor={`${id}-mode`}>{copy.motionscaperTrackingMode}</label><select id={`${id}-mode`} value={mode} onChange={event => setMode(event.currentTarget.value as Mode)}>{(['point', 'planar', 'stabilize'] as const).map(value => <option key={value} value={value}>{copy[`motionscaperTrackingMode_${value}`]}</option>)}</select>
-			<label>{copy.motionscaperFirstFrame}<input type="number" min={0} step={1} value={first} onChange={event => setFirst(event.currentTarget.value)} /></label>
-			<label>{copy.motionscaperTrackingCount}<input type="number" min={1} max={4096} step={1} value={count} onChange={event => setCount(event.currentTarget.value)} /></label>
-			<label>{copy.motionscaperTrackingPyramid}<input type="number" min={1} max={4} step={1} value={levels} onChange={event => setLevels(event.currentTarget.value)} /></label>
+			<label htmlFor={`${id}-mode`}>{copy.motionscaperTrackingMode}</label><EditorSelect id={`${id}-mode`} value={mode} onChange={event => setMode(event.currentTarget.value as Mode)}>{(['point', 'planar', 'stabilize'] as const).map(value => <option key={value} value={value}>{copy[`motionscaperTrackingMode_${value}`]}</option>)}</EditorSelect>
+			<label>{copy.motionscaperFirstFrame}<EditorInput type="number" min={0} step={1} value={first} onChange={event => setFirst(event.currentTarget.value)} /></label>
+			<label>{copy.motionscaperTrackingCount}<EditorInput type="number" min={1} max={4096} step={1} value={count} onChange={event => setCount(event.currentTarget.value)} /></label>
+			<label>{copy.motionscaperTrackingPyramid}<EditorInput type="number" min={1} max={4} step={1} value={levels} onChange={event => setLevels(event.currentTarget.value)} /></label>
 			<Button variant="secondary" disabled={!source} onClick={() => { void analyze(); }}>{copy.motionscaperTrackingAnalyze}</Button>
 		</fieldset>}
 		{!source && <p>{copy.motionscaperTrackingNoSource}</p>}
@@ -119,21 +120,21 @@ export default function MotionTrackingDialog({ copy, project, store, busy, canUn
 		{source && Number.isSafeInteger(previewFrame) && previewFrame >= 0 && <MotionTrackingFrame copy={copy} source={source} store={store} frame={previewFrame} points={points} disabled={disabled} onPoints={setPoints} />}
 		{source && <><p>{copy.motionscaperTrackingPointHint}</p><fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperTrackingPoint}</legend>
 			{points.map((point, index) => <span key={index}>{([0, 1] as const).map(channel => <label key={channel}>{copy.motionscaperTrackingPoint} {index + 1} {channel === 0 ? copy.motionscaperChannel_x : copy.motionscaperChannel_y}
-				<input type="number" step="any" value={point[channel]} onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPoints(points.map((entry, offset) => offset === index ? channel === 0 ? [value, entry[1]] : [entry[0], value] : entry)); }} />
+				<EditorInput type="number" step="any" value={point[channel]} onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPoints(points.map((entry, offset) => offset === index ? channel === 0 ? [value, entry[1]] : [entry[0], value] : entry)); }} />
 			</label>)}</span>)}
 		</fieldset></>}
 		{result && <>
 			<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperTrackingSamples}</legend>
-				<label>{copy.motionscaperFrame}<input type="number" min={result.settings.firstFrame} max={result.settings.firstFrame + result.settings.frameCount - 1} step={1} value={frame} onChange={event => selectFrame(event.currentTarget.valueAsNumber)} /></label>
+				<label>{copy.motionscaperFrame}<EditorInput type="number" min={result.settings.firstFrame} max={result.settings.firstFrame + result.settings.frameCount - 1} step={1} value={frame} onChange={event => selectFrame(event.currentTarget.valueAsNumber)} /></label>
 				<span data-motion-tracking-sample-status={sample?.status}>{copy[`motionscaperTrackingStatus_${sample?.status ?? 'lost'}`]}</span>
 				<Button variant="secondary" onClick={() => { void edit({ type: 'correct', compositionId: composition.id, analysisId: result.id, frame, points }); }}>{copy.motionscaperTrackingCorrect}</Button>
 				<Button variant="secondary" onClick={() => { void edit({ type: 'remove', compositionId: composition.id, analysisId: result.id }); }}>{copy.motionscaperTrackingRemove}</Button>
 			</fieldset>
 			<p>{copy.motionscaperTrackingUnresolved}: <span data-motion-tracking-lost>{result.samples.filter(item => item.status === 'lost').length}</span></p>
 			<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperTrackingApply}</legend>
-				<label htmlFor={`${id}-target`}>{copy.motionscaperTrackingTarget}</label><select id={`${id}-target`} value={target?.id ?? ''} onChange={event => setTargetId(event.currentTarget.value)}>{composition.layers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-				{activeMode === 'stabilize' && <label>{copy.motionscaperTrackingStrength}<input type="number" min={0} max={1} step={0.1} value={strength} onChange={event => setStrength(event.currentTarget.value)} /></label>}
-				<label><input type="checkbox" checked={replace} onChange={event => setReplace(event.currentTarget.checked)} />{copy.motionscaperTrackingReplace}</label>
+				<label htmlFor={`${id}-target`}>{copy.motionscaperTrackingTarget}</label><EditorSelect id={`${id}-target`} value={target?.id ?? ''} onChange={event => setTargetId(event.currentTarget.value)}>{composition.layers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</EditorSelect>
+				{activeMode === 'stabilize' && <label>{copy.motionscaperTrackingStrength}<EditorInput type="number" min={0} max={1} step={0.1} value={strength} onChange={event => setStrength(event.currentTarget.value)} /></label>}
+				<label><EditorInput type="checkbox" checked={replace} onChange={event => setReplace(event.currentTarget.checked)} />{copy.motionscaperTrackingReplace}</label>
 				<Button variant="secondary" disabled={!target} onClick={apply}>{copy.motionscaperTrackingApply}</Button>
 			</fieldset>
 			{!problems.length && <p>{copy.motionscaperTrackingReady}</p>}

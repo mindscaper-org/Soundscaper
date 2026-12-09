@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput } from '../EditorNativeControls.tsx';
 import { useId, useState, type FormEvent } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -37,9 +38,9 @@ export default function MotionProjectSettingsDialog({ copy, settings, create, bu
 		<form id={id} onSubmit={submit} className="motionscaper-settings-form">
 			<fieldset disabled={busy}>
 				<label htmlFor={`${id}-title`}>{copy.motionscaperTitleLabel}</label>
-				<input id={`${id}-title`} data-motion-title value={title} maxLength={512} required onChange={(event) => setTitle(event.currentTarget.value)} />
+				<EditorInput id={`${id}-title`} data-motion-title value={title} maxLength={512} required onChange={(event) => setTitle(event.currentTarget.value)} />
 				{fields.map(([key, label, maximum]) => <label key={key} className="motionscaper-number-field">
-					<span>{label}</span><input type="number" min={1} max={maximum} step={1} required value={values[key]}
+					<span>{label}</span><EditorInput type="number" min={1} max={maximum} step={1} required value={values[key]}
 						onChange={(event) => setValues({ ...values, [key]: event.currentTarget.value })} />
 				</label>)}
 			</fieldset>

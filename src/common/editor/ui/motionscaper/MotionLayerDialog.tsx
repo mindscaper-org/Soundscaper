@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorSelect, EditorTextarea } from '../EditorNativeControls.tsx';
 import { useId, useState, type FormEvent } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -35,19 +36,19 @@ export default function MotionLayerDialog({ copy, kind, composition, composition
 			<Button variant="secondary" disabled={busy} onClick={onClose}>{copy.motionscaperCancel}</Button>
 			<Button variant="primary" disabled={busy} type="submit" form={id}>{copy.motionscaperCreate}</Button>
 		</>} />}>
-		{compositionChoices && compositionChoices.length > 1 && <label>{copy.motionscaperTargetComposition}<select value={composition.id} disabled={busy} onChange={(event) => onCompositionChange?.(event.currentTarget.value)}>{compositionChoices.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>}
+		{compositionChoices && compositionChoices.length > 1 && <label>{copy.motionscaperTargetComposition}<EditorSelect value={composition.id} disabled={busy} onChange={(event) => onCompositionChange?.(event.currentTarget.value)}>{compositionChoices.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</EditorSelect></label>}
 		<form id={id} onSubmit={submit} className="motionscaper-settings-form"><fieldset disabled={busy}>
-			<label>{copy.motionscaperLayerName}<input data-motion-layer-name value={draft.name} maxLength={512} required
+			<label>{copy.motionscaperLayerName}<EditorInput data-motion-layer-name value={draft.name} maxLength={512} required
 				onChange={(event) => setDraft({ ...draft, name: event.currentTarget.value })} /></label>
 			{fields.map(([key, label, min, max]) => <label key={key} className="motionscaper-number-field"><span>{label}</span>
-				<input type="number" min={min} max={max} step="any" required value={draft[key]}
+				<EditorInput type="number" min={min} max={max} step="any" required value={draft[key]}
 					onChange={(event) => setDraft({ ...draft, [key]: event.currentTarget.valueAsNumber })} /></label>)}
-			<label className="motionscaper-number-field"><span>{copy.motionscaperColor}</span><input type="color" value={draft.color}
+			<label className="motionscaper-number-field"><span>{copy.motionscaperColor}</span><EditorInput type="color" value={draft.color}
 				onChange={(event) => setDraft({ ...draft, color: event.currentTarget.value })} /></label>
 			{kind === 'text' && <>
-				<label htmlFor={`${id}-text`}>{copy.motionscaperTextContent}</label><textarea id={`${id}-text`} required maxLength={100000} value={draft.text}
+				<label htmlFor={`${id}-text`}>{copy.motionscaperTextContent}</label><EditorTextarea id={`${id}-text`} required maxLength={100000} value={draft.text}
 					onChange={(event) => setDraft({ ...draft, text: event.currentTarget.value })} />
-				<label className="motionscaper-number-field"><span>{copy.motionscaperFontSize}</span><input type="number" min={1} max={4096} step="any" required
+				<label className="motionscaper-number-field"><span>{copy.motionscaperFontSize}</span><EditorInput type="number" min={1} max={4096} step="any" required
 					value={draft.fontSize} onChange={(event) => setDraft({ ...draft, fontSize: event.currentTarget.valueAsNumber })} /></label>
 			</>}
 		</fieldset></form>

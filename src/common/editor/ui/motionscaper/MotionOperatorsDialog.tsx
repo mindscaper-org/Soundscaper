@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -40,21 +41,21 @@ export default function MotionOperatorsDialog({ copy, project, busy, canUndo, ca
 	return <AudioEditorDialogShell title={copy.motionscaperOperators} onClose={disabled ? undefined : onClose} width={920} initialFocus="[data-motion-operators-layer]" bodyClassName="kw-audio-editor-dialog__body audio-editor-controlled-dialog__body motionscaper-property-body"
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" disabled={disabled} onClick={onClose}>{copy.motionscaperClose}</Button>} />}>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperPropertySelection}</legend>
-			<label>{copy.motionscaperComposition}<select value={composition.id} onChange={(event) => { setCompositionId(event.currentTarget.value); setLayerId(''); setSelected(''); }}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
-			<label>{copy.motionscaperLayerMenu}<select data-motion-operators-layer value={layer?.id ?? ''} onChange={(event) => { setLayerId(event.currentTarget.value); setSelected(''); }}>{layers.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
+			<label>{copy.motionscaperComposition}<EditorSelect value={composition.id} onChange={(event) => { setCompositionId(event.currentTarget.value); setLayerId(''); setSelected(''); }}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</EditorSelect></label>
+			<label>{copy.motionscaperLayerMenu}<EditorSelect data-motion-operators-layer value={layer?.id ?? ''} onChange={(event) => { setLayerId(event.currentTarget.value); setSelected(''); }}>{layers.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</EditorSelect></label>
 			<Button variant="secondary" disabled={!canUndo} onClick={() => { void run(onUndo); }}>{copy.motionscaperUndo}</Button><Button variant="secondary" disabled={!canRedo} onClick={() => { void run(onRedo); }}>{copy.motionscaperRedo}</Button>
 		</fieldset>
 		{layer?.kind === 'shapes' && <MotionShapeCollection key={`${composition.id}/${layer.id}`} copy={copy} layer={layer} disabled={disabled} onError={failed} onEdit={(change) => { void run(async () => { await onEdit(createMotionscaperShapeCommands({ ...address, edit: change })); }); }} />}
 		{layer && <>
 			<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{layer.kind === 'shapes' ? copy.motionscaperShapeOperators : copy.motionscaperTextAnimators}</legend>
-				{layer.kind === 'shapes' && <label>{copy.motionscaperOperatorType}<select value={kind} onChange={(event) => setKind(event.currentTarget.value as MotionShapeOperator['kind'])}>{(['trim-paths', 'repeater', 'boolean'] as const).map((entry) => <option key={entry} value={entry}>{copy[`motionscaperOperatorKind_${entry}`]}</option>)}</select></label>}
+				{layer.kind === 'shapes' && <label>{copy.motionscaperOperatorType}<EditorSelect value={kind} onChange={(event) => setKind(event.currentTarget.value as MotionShapeOperator['kind'])}>{(['trim-paths', 'repeater', 'boolean'] as const).map((entry) => <option key={entry} value={entry}>{copy[`motionscaperOperatorKind_${entry}`]}</option>)}</EditorSelect></label>}
 				<Button variant="secondary" onClick={add}>{layer.kind === 'text' ? copy.motionscaperAddAnimator : closesOpenPaths ? copy.motionscaperAddBooleanAreas : copy.motionscaperAddOperator}</Button>
 				<Button variant="secondary" disabled={index <= 0} onClick={() => reorder(-1)}>{copy.motionscaperMoveEarlier}</Button><Button variant="secondary" disabled={index < 0 || index >= values.length - 1} onClick={() => reorder(1)}>{copy.motionscaperMoveLater}</Button>
 				<Button variant="secondary" disabled={!value} onClick={remove}>{layer.kind === 'shapes' ? copy.motionscaperRemoveOperator : copy.motionscaperRemoveAnimator}</Button>
 				{closesOpenPaths && <p>{copy.motionscaperBooleanClosesPaths}</p>}
 			</fieldset>
 			<ul className="motionscaper-keyframe-list">{values.map((entry, offset) => <li key={entry.id} data-motion-operator>
-				<label><input type="radio" name="motion-operator-selection" checked={value?.id === entry.id} disabled={disabled} onChange={() => setSelected(entry.id)} />{offset + 1}: {'kind' in entry ? copy[`motionscaperOperatorKind_${entry.kind}`] : copy.motionscaperAnimator}</label>
+				<label><EditorInput type="radio" name="motion-operator-selection" checked={value?.id === entry.id} disabled={disabled} onChange={() => setSelected(entry.id)} />{offset + 1}: {'kind' in entry ? copy[`motionscaperOperatorKind_${entry.kind}`] : copy.motionscaperAnimator}</label>
 			</li>)}</ul>
 			{value && <MotionOperatorForm key={`${composition.id}/${layer.id}/${JSON.stringify(value)}`} copy={copy} layer={layer} index={index} disabled={disabled} onSubmit={replace} onError={failed} />}
 		</>}

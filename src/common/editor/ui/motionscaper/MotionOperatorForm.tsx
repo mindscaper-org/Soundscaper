@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionLayer } from '../../motion-composition.ts';
@@ -52,16 +53,16 @@ export default function MotionOperatorForm({ copy, layer, index, disabled, onSub
 	};
 	const modes = 'kind' in operator && operator.kind === 'boolean' ? ['union', 'subtract', 'intersect', 'xor'] : ['individual', 'simultaneous'];
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{layer.kind === 'shapes' ? copy.motionscaperOperatorSettings : copy.motionscaperAnimatorSettings}</legend>
-		<label><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.currentTarget.checked)} />{copy.motionscaperOperatorEnabled}</label>
-		{'mode' in operator && <label>{operator.kind === 'boolean' ? copy.motionscaperBooleanMode : copy.motionscaperTrimMode}<select value={mode} onChange={(event) => setMode(event.currentTarget.value)}>
+		<label><EditorInput type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.currentTarget.checked)} />{copy.motionscaperOperatorEnabled}</label>
+		{'mode' in operator && <label>{operator.kind === 'boolean' ? copy.motionscaperBooleanMode : copy.motionscaperTrimMode}<EditorSelect value={mode} onChange={(event) => setMode(event.currentTarget.value)}>
 			{modes.map((entry) => <option key={entry} value={entry}>{copy[`motionscaperOperatorMode_${entry}`]}</option>)}
-		</select></label>}
+		</EditorSelect></label>}
 		{'selector' in operator && <>
-			<label>{copy.motionscaperSelectorUnit}<select value={unit} onChange={(event) => setUnit(event.currentTarget.value as typeof unit)}>{(['cluster', 'word', 'line'] as const).map((entry) => <option key={entry} value={entry}>{copy[`motionscaperSelectorUnit_${entry}`]}</option>)}</select></label>
-			<label>{copy.motionscaperSelectorShape}<select value={shape} onChange={(event) => setShape(event.currentTarget.value as typeof shape)}>{(['square', 'ramp-up', 'ramp-down', 'triangle', 'round', 'smooth'] as const).map((entry) => <option key={entry} value={entry}>{copy[`motionscaperSelectorShape_${entry}`]}</option>)}</select></label>
-			<label><input type="checkbox" checked={color} onChange={(event) => setColor(event.currentTarget.checked)} />{copy.motionscaperAnimatorColor}</label>
+			<label>{copy.motionscaperSelectorUnit}<EditorSelect value={unit} onChange={(event) => setUnit(event.currentTarget.value as typeof unit)}>{(['cluster', 'word', 'line'] as const).map((entry) => <option key={entry} value={entry}>{copy[`motionscaperSelectorUnit_${entry}`]}</option>)}</EditorSelect></label>
+			<label>{copy.motionscaperSelectorShape}<EditorSelect value={shape} onChange={(event) => setShape(event.currentTarget.value as typeof shape)}>{(['square', 'ramp-up', 'ramp-down', 'triangle', 'round', 'smooth'] as const).map((entry) => <option key={entry} value={entry}>{copy[`motionscaperSelectorShape_${entry}`]}</option>)}</EditorSelect></label>
+			<label><EditorInput type="checkbox" checked={color} onChange={(event) => setColor(event.currentTarget.checked)} />{copy.motionscaperAnimatorColor}</label>
 		</>}
-		{rows.map((row) => <label key={row.id}>{row.label}<input value={fields[row.id] ?? String(row.value)} onChange={(event) => setFields({ ...fields, [row.id]: event.currentTarget.value })} /></label>)}
+		{rows.map((row) => <label key={row.id}>{row.label}<EditorInput value={fields[row.id] ?? String(row.value)} onChange={(event) => setFields({ ...fields, [row.id]: event.currentTarget.value })} /></label>)}
 		<p>{copy.motionscaperOperatorValuesHint}</p>
 		{'kind' in operator && operator.kind === 'boolean' && <p>{copy.motionscaperBooleanClosesPaths}</p>}
 		<Button variant="secondary" onClick={submit}>{layer.kind === 'shapes' ? copy.motionscaperApplyOperator : copy.motionscaperApplyAnimator}</Button>

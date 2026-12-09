@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionLayer } from '../../motion-composition.ts';
@@ -13,11 +14,11 @@ export default function MotionTimelineLifecycle({ copy, selected, assets, disabl
 	const footage = single?.kind === 'footage' ? single : null, asset = footage && assets.find(asset => asset.id === footage.assetId);
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperLayerLifecycle}</legend>
 		<p>{copy.motionscaperRemoveLayersHint}</p>
-		<label>{copy.motionscaperNewLayerName}<input disabled={!single} value={name} maxLength={512} onChange={event => setName(event.currentTarget.value)} /></label>
+		<label>{copy.motionscaperNewLayerName}<EditorInput disabled={!single} value={name} maxLength={512} onChange={event => setName(event.currentTarget.value)} /></label>
 		<Button variant="secondary" disabled={!single || !name.trim()} onClick={() => { if (single) onEdit(() => ({ type: 'rename', layerId: single.id, name })); }}>{copy.motionscaperRenameLayer}</Button>
 		<Button variant="secondary" disabled={!selected.length || selected.every(layer => layer.enabled)} onClick={() => onEdit(() => ({ type: 'set-enabled', layerIds: ids, enabled: true }))}>{copy.motionscaperEnableLayers}</Button>
 		<Button variant="secondary" disabled={!selected.length || selected.every(layer => !layer.enabled)} onClick={() => onEdit(() => ({ type: 'set-enabled', layerIds: ids, enabled: false }))}>{copy.motionscaperDisableLayers}</Button>
-		{footage && <label><input type="checkbox" disabled={asset?.kind !== 'footage' || !asset.hasAudio} checked={footage.audioEnabled} onChange={event => { const enabled = event.currentTarget.checked; onEdit(() => ({ type: 'set-footage-audio', layerIds: ids, enabled })); }} />{copy.motionscaperFootageAudioEnabled}</label>}
+		{footage && <label><EditorInput type="checkbox" disabled={asset?.kind !== 'footage' || !asset.hasAudio} checked={footage.audioEnabled} onChange={event => { const enabled = event.currentTarget.checked; onEdit(() => ({ type: 'set-footage-audio', layerIds: ids, enabled })); }} />{copy.motionscaperFootageAudioEnabled}</label>}
 		<Button variant="secondary" disabled={!selected.length} onClick={() => onEdit(() => ({ type: 'remove', layerIds: ids }))}>{copy.motionscaperRemoveLayers}</Button>
 	</fieldset>;
 }

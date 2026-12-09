@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionComposition } from '../../motion-composition.ts';
@@ -14,7 +15,7 @@ export default function MotionSceneQuality({ copy, composition, disabled, onEdit
 	const submit = () => { try { onEdit({ temporal: blur ? { shutterOpenFrames: parseMotionExactInput(open), shutterCloseFrames: parseMotionExactInput(close), samples: parseMotionNumberInput(samples) } : null, depthOfFieldSamples: depth ? parseMotionNumberInput(lens) : null }); } catch (error) { onError(error); } };
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperSceneQuality}</legend>
 		<MotionSceneCheckbox label={copy.motionscaperSceneMotionBlur} value={blur} onChange={setBlur} />
-		{blur && <><label>{copy.motionscaperSceneShutterOpen}<input value={open} onChange={event => setOpen(event.currentTarget.value)} /></label><label>{copy.motionscaperSceneShutterClose}<input value={close} onChange={event => setClose(event.currentTarget.value)} /></label><MotionAppearanceNumber label={copy.motionscaperSceneTemporalSamples} value={samples} min={1} max={64} onChange={setSamples} /></>}
+		{blur && <><label>{copy.motionscaperSceneShutterOpen}<EditorInput value={open} onChange={event => setOpen(event.currentTarget.value)} /></label><label>{copy.motionscaperSceneShutterClose}<EditorInput value={close} onChange={event => setClose(event.currentTarget.value)} /></label><MotionAppearanceNumber label={copy.motionscaperSceneTemporalSamples} value={samples} min={1} max={64} onChange={setSamples} /></>}
 		<MotionSceneCheckbox label={copy.motionscaperSceneLensOverride} value={depth} onChange={setDepth} />{depth && <MotionAppearanceNumber label={copy.motionscaperSceneLensSamples} value={lens} min={1} max={64} onChange={setLens} />}
 		<p>{copy.motionscaperSceneQualityHint}</p><Button variant="secondary" onClick={submit}>{copy.motionscaperSceneApplyQuality}</Button>
 	</fieldset>;

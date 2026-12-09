@@ -3,7 +3,7 @@
 import { expect, test } from './helpers/browser-coverage-fixture.js';
 import { motionOfflineTest } from './helpers/motionscaper-offline-fixture.ts';
 
-test('Motionscaper boots its own shell and opens its workspace only from the menu', async ({ page }) => {
+test('Motionscaper opens an empty composition with a canvas and timeline and can toggle the workspace', async ({ page }) => {
 	const errors = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	await page.goto('/embed/en/');
@@ -11,18 +11,39 @@ test('Motionscaper boots its own shell and opens its workspace only from the men
 	await expect(page.locator('html')).toHaveAttribute('data-product', 'motionscaper');
 	await expect(page).toHaveTitle('Motionscaper');
 	await expect(page.locator('[data-audio-editor], [data-frame-editor]')).toHaveCount(0);
-	await expect(page.locator('[data-motion-workspace]')).toHaveCount(0);
+	const workspaceRegion = page.getByRole('region', { name: 'Motion Workspace', exact: true });
+	await expect(workspaceRegion).toBeVisible();
+	await expect(workspaceRegion.getByRole('region', { name: 'Composition Canvas', exact: true })).toBeVisible();
+	await expect(workspaceRegion.getByRole('region', { name: 'Timeline', exact: true })).toBeVisible();
 	await expect(page.getByRole('combobox', { name: /Search commands/u })).toHaveCount(0);
 	expect(await page.evaluate(async () => (await indexedDB.databases()).some(({ name }) => name?.includes('motionscaper')))).toBe(false);
-	await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-	await page.getByRole('menuitemcheckbox', { name: 'Motion Workspace', exact: true }).click();
-	await expect(page.locator('[data-motion-workspace]')).toBeVisible();
 	await page.getByRole('menuitem', { name: 'View', exact: true }).click();
 	const workspace = page.getByRole('menuitemcheckbox', { name: 'Motion Workspace', exact: true });
 	await expect(workspace).toHaveAttribute('aria-checked', 'true');
 	await workspace.click();
-	await expect(page.locator('[data-motion-workspace]')).toHaveCount(0);
+	await expect(workspaceRegion).toHaveCount(0);
+	await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+	await workspace.click();
+	await expect(workspaceRegion).toBeVisible();
 	expect(errors).toEqual([]);
+});
+
+test('the starting composition accepts layers and updates the docked workspace', async ({ page }) => {
+	await page.goto('/embed/en/');
+	await page.getByRole('menuitem', { name: 'Layer', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'New Solid', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'New Solid', exact: true });
+	await dialog.getByLabel('Layer name', { exact: true }).fill('Background');
+	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+	const timeline = page.getByRole('region', { name: 'Timeline', exact: true });
+	await expect(timeline.getByRole('button', { name: 'Background', exact: true })).toBeVisible();
+	await timeline.getByRole('button', { name: 'Background', exact: true }).click();
+	await expect(timeline.getByRole('button', { name: 'Background', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	const canvas = page.getByRole('region', { name: 'Composition Canvas', exact: true });
+	await expect(canvas.getByRole('button', { name: 'Move selected layer', exact: true })).toBeVisible();
+	const frame = timeline.getByRole('slider', { name: 'Frame', exact: true });
+	await frame.press('ArrowRight');
+	await expect(frame).toHaveValue('1');
 });
 
 test('Motionscaper exposes a localized keyboard-accessible menu', async ({ page }) => {
@@ -33,7 +54,12 @@ test('Motionscaper exposes a localized keyboard-accessible menu', async ({ page 
 	await page.keyboard.press('Enter');
 	const workspace = page.getByRole('menuitemcheckbox', { name: 'Motion-Arbeitsbereich', exact: true });
 	await expect(workspace).toBeFocused();
+	await expect(workspace).toHaveAttribute('aria-checked', 'true');
 	await page.keyboard.press('Enter');
+	await expect(page.getByRole('heading', { name: 'Motion-Arbeitsbereich', exact: true })).toHaveCount(0);
+	await view.press('Enter');
+	await expect(workspace).toBeFocused();
+	await workspace.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Motion-Arbeitsbereich', exact: true })).toBeVisible();
 	await page.getByRole('menuitem', { name: 'Datei', exact: true }).click();
 	await expect(page.getByRole('menuitem', { name: /^Neue Komposition/u })).toBeVisible();
@@ -62,8 +88,6 @@ motionOfflineTest.describe('Motionscaper offline shell', () => {
 			if (navigator.serviceWorker.controller) return;
 			await new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
 		});
-		await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-		await page.getByRole('menuitemcheckbox', { name: 'Motion Workspace', exact: true }).click();
 		await expect(page.locator('[data-motion-workspace]')).toBeVisible();
 		await expect.poll(() => page.evaluate(async () => (
 			(await caches.keys()).filter((name) => name.startsWith('soundscaper-application-shell-v2-motionscaper-'))
@@ -72,10 +96,7 @@ motionOfflineTest.describe('Motionscaper offline shell', () => {
 		await page.reload({ waitUntil: 'domcontentloaded' });
 		await expect(page.locator('[data-motion-editor-bound]')).toBeVisible();
 		await expect(page.locator('html')).toHaveAttribute('data-product', 'motionscaper');
-		await expect(page.locator('[data-motion-workspace]')).toHaveCount(0);
-		await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-		await page.getByRole('menuitemcheckbox', { name: 'Motion Workspace', exact: true }).click();
-		await expect(page.locator('[data-motion-workspace]')).toBeVisible();
+		await expect(page.getByRole('region', { name: 'Composition Canvas', exact: true })).toBeVisible();
 	});
 });
 
@@ -95,6 +116,6 @@ test('Help opens the Motion handbook through keyboard menus without initializing
 	await expect(handbook).toHaveURL('https://motionscaper.org/docs/de/first-project/');
 	await expect(handbook.getByRole('heading')).toHaveText('Motionscaper handbook');
 	expect(await page.evaluate(async () => (await indexedDB.databases()).some(({ name }) => name?.includes('motionscaper')))).toBe(false);
-	await expect(page.locator('[data-motion-workspace]')).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'Motion-Arbeitsbereich', exact: true })).toBeVisible();
 	await handbook.close();
 });

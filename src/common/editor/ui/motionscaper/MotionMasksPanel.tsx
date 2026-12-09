@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionMask } from '../../motion-composition.ts';
@@ -18,11 +19,11 @@ export default function MotionMasksPanel({ copy, masks, width, height, revision,
 	} catch (error) { onError(error); } };
 	return <section>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperMasks}</legend>
-			<label>{copy.motionscaperMask}<select value={value?.id ?? ''} onChange={(event) => setSelected(event.currentTarget.value)}>{masks.map((entry, offset) => <option data-motion-mask key={entry.id} value={entry.id}>{copy.motionscaperMask} {offset + 1}</option>)}</select></label>
+			<label>{copy.motionscaperMask}<EditorSelect value={value?.id ?? ''} onChange={(event) => setSelected(event.currentTarget.value)}>{masks.map((entry, offset) => <option data-motion-mask key={entry.id} value={entry.id}>{copy.motionscaperMask} {offset + 1}</option>)}</EditorSelect></label>
 			<Button variant="secondary" disabled={index <= 0} onClick={() => reorder(-1)}>{copy.motionscaperMoveEarlier}</Button><Button variant="secondary" disabled={index < 0 || index >= masks.length - 1} onClick={() => reorder(1)}>{copy.motionscaperMoveLater}</Button>
 			<Button variant="secondary" disabled={!value} onClick={() => { if (value) onEdit({ type: 'mask', change: { type: 'remove', id: value.id } }); }}>{copy.motionscaperRemoveMask}</Button>
-			<label>{copy.motionscaperShapeType}<select value={kind} onChange={(event) => setKind(event.currentTarget.value)}>{['rectangle', 'ellipse'].map((entry) => <option key={entry} value={entry}>{copy[`motionscaperShapeType_${entry}`]}</option>)}</select></label>
-			{fields.map((field, i) => <label key={i}>{copy[`motionscaperMaskField_${i}`]}<input value={field} onChange={(event) => setFields(fields.map((entry, index) => index === i ? event.currentTarget.value : entry))} /></label>)}
+			<label>{copy.motionscaperShapeType}<EditorSelect value={kind} onChange={(event) => setKind(event.currentTarget.value)}>{['rectangle', 'ellipse'].map((entry) => <option key={entry} value={entry}>{copy[`motionscaperShapeType_${entry}`]}</option>)}</EditorSelect></label>
+			{fields.map((field, i) => <label key={i}>{copy[`motionscaperMaskField_${i}`]}<EditorInput value={field} onChange={(event) => setFields(fields.map((entry, index) => index === i ? event.currentTarget.value : entry))} /></label>)}
 			<Button variant="secondary" onClick={add}>{copy.motionscaperAddMask}</Button>
 		</fieldset>
 		{value && <MaskForm key={`${value.id}/${revision}`} copy={copy} value={value} disabled={disabled} onError={onError} onSubmit={(next) => onEdit({ type: 'mask', change: { type: 'replace', value: next } })} />}
@@ -36,9 +37,9 @@ function MaskForm({ copy, value, disabled, onSubmit, onError }: Readonly<{ copy:
 		onSubmit({ ...value, operation, inverted, opacity: { ...value.opacity, value: opacity }, feather: { ...value.feather, value: [x, y] }, expansion: { ...value.expansion, value: expansion } });
 	} catch (error) { onError(error); } };
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperMaskSettings}</legend>
-		<label>{copy.motionscaperMaskOperation}<select value={operation} onChange={(event) => setOperation(event.currentTarget.value as typeof operation)}>{(['add', 'subtract', 'intersect', 'difference'] as const).map((entry) => <option key={entry} value={entry}>{copy[`motionscaperMaskMode_${entry}`]}</option>)}</select></label>
-		<label><input type="checkbox" checked={inverted} onChange={(event) => setInverted(event.currentTarget.checked)} />{copy.motionscaperInvertMask}</label>
-		{fields.map((field, i) => <label key={i}>{copy[`motionscaperMaskValue_${i}`]}<input value={field} onChange={(event) => setFields(fields.map((entry, index) => index === i ? event.currentTarget.value : entry))} /></label>)}
+		<label>{copy.motionscaperMaskOperation}<EditorSelect value={operation} onChange={(event) => setOperation(event.currentTarget.value as typeof operation)}>{(['add', 'subtract', 'intersect', 'difference'] as const).map((entry) => <option key={entry} value={entry}>{copy[`motionscaperMaskMode_${entry}`]}</option>)}</EditorSelect></label>
+		<label><EditorInput type="checkbox" checked={inverted} onChange={(event) => setInverted(event.currentTarget.checked)} />{copy.motionscaperInvertMask}</label>
+		{fields.map((field, i) => <label key={i}>{copy[`motionscaperMaskValue_${i}`]}<EditorInput value={field} onChange={(event) => setFields(fields.map((entry, index) => index === i ? event.currentTarget.value : entry))} /></label>)}
 		<Button variant="secondary" onClick={submit}>{copy.motionscaperApplyMask}</Button><p>{copy.motionscaperMaskHint}</p>
 	</fieldset>;
 }

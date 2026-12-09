@@ -44,13 +44,13 @@ test('platform shell stays isolated and German menus restore keyboard focus', as
 	const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
 	await page.goto('/embed/de/'); await expect(page.locator('[data-motion-editor-bound]')).toBeVisible();
 	await expect(page).toHaveTitle('Motionscaper'); await expect(page.locator('html')).toHaveAttribute('data-product', 'motionscaper');
-	await expect(page.locator('[data-audio-editor], [data-frame-editor], [data-motion-workspace]')).toHaveCount(0);
+	await expect(page.locator('[data-audio-editor], [data-frame-editor]')).toHaveCount(0);
 	expect(await page.evaluate(async () => (await indexedDB.databases()).map(database => database.name))).toEqual([]);
 	const file = page.getByRole('menuitem', { name: 'Datei', exact: true }); await file.focus(); await page.keyboard.press('Enter');
 	await expect(page.getByRole('menuitem', { name: 'Neue Komposition', exact: true })).toBeFocused(); await page.keyboard.press('Enter');
 	await expect(page.getByRole('dialog', { name: 'Neue Komposition', exact: true }).getByLabel('Projekttitel', { exact: true })).toBeFocused();
 	await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toHaveCount(0); await expect(file).toBeFocused();
-	await expect(page.locator('[data-motion-workspace]')).toHaveCount(0); expect(errors).toEqual([]);
+	await expect(page.locator('[data-motion-workspace]')).toBeVisible(); expect(errors).toEqual([]);
 });
 
 test('platform retains authored keys and font bytes through save/reopen and matches PNG delivery to CanvasKit preview', async ({ page, context }: { page: Page; context: BrowserContext }, info: TestInfo) => {
@@ -71,7 +71,7 @@ test('platform retains authored keys and font bytes through save/reopen and matc
 	}));
 	if (archived.kind !== 'current') throw new Error('The saved Motion project is not editable.');
 	expect(archived.project.assets.filter(asset => asset.kind === 'font')).toHaveLength(1); expect(retainedFontBytes).toBeGreaterThan(1_000);
-	await page.reload(); await expect(page.locator('[data-motion-workspace]')).toHaveCount(0); await menu(page, 'File', 'Project Library');
+	await page.reload(); await expect(page.locator('[data-motion-workspace]')).toBeVisible(); await menu(page, 'File', 'Project Library');
 	await page.getByRole('button', { name: 'Platform scene', exact: true }).click();
 	const frames = await snapshotMotionPreviewFrames(page, [0, 2]); const first = frames.get(0)!; const last = frames.get(2)!;
 	expect(digest(first)).not.toBe(digest(last)); expect([...first.subarray((8 * 64 + 8) * 4, (8 * 64 + 8) * 4 + 4)]).toEqual([74, 128, 255, 255]);

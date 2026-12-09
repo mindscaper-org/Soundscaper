@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -19,6 +20,8 @@ import type { MotionDesktopArchiveInput } from '../../../../motionscaper/desktop
 import type { MotionscaperOpaqueArchive } from '../../../../motionscaper/editor-opaque-archive.ts';
 import { MotionProjectLeaseError } from '../../../../motionscaper/editor-project-write-lease.ts';
 import { ACCEPTED_PROJECT_FILE_EXTENSION_LIST } from '../../../project-file-extensions.ts';
+import { motionCommandNeedsComposition, motionStartingComposition } from './motion-starting-composition.ts';
+import type { MotionWorkspaceAccess } from './MotionscaperWorkspace.tsx';
 
 const MotionOpaqueArchiveDialog = lazy(() => import('./MotionOpaqueArchiveDialog.tsx'));
 const MotionSendCompositionDialog = lazy(() => import('./MotionSendCompositionDialog.tsx'));
@@ -46,10 +49,11 @@ import type { MotionscaperDocumentOpen } from '../../../../motionscaper/editor-d
 export interface MotionscaperDocumentRuntimeProps {
 	readonly copy: Readonly<Record<string, string>>; readonly request: MotionDocumentRequest;
 	readonly onChange: (snapshot: MotionscaperDocumentSnapshot) => void; readonly onProjectOpened: () => void;
+	readonly onWorkspaceAccess?: (access: MotionWorkspaceAccess | null) => void;
 }
 
 /** Storage, scene validation and archive code are loaded only after a document menu command. */
-export default function MotionscaperDocumentRuntime({ copy, request, onChange, onProjectOpened }: MotionscaperDocumentRuntimeProps) {
+export default function MotionscaperDocumentRuntime({ copy, request, onChange, onProjectOpened, onWorkspaceAccess }: MotionscaperDocumentRuntimeProps) {
 	const [store] = useState(() => createMotionscaperProjectStore());
 	const [session] = useState(() => new MotionscaperDocumentSession(store));
 	const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
@@ -73,6 +77,10 @@ export default function MotionscaperDocumentRuntime({ copy, request, onChange, o
 	const renderQueue = useRef<MotionscaperDeliveryQueue | null>(null);
 	const runtimeMounted = useRef(true);
 	const busy = pending || snapshot.busy;
+	const covered = Boolean(dialog || archiveReview || opaqueArchive || nativeSelection || error);
+	useEffect(() => {
+		onWorkspaceAccess?.(covered ? null : { store, edit: commands => session.edit(commands) });
+	}, [covered, onWorkspaceAccess, session, store]);
 	useEffect(() => { onChange({ ...snapshot, busy: busy || opaqueArchive !== null || archiveReview !== null || nativeSelection !== null || aepOwned.current }); }, [snapshot, busy, opaqueArchive, archiveReview, nativeSelection, dialog, onChange]);
 	useEffect(() => { runtimeMounted.current = true; return () => { runtimeMounted.current = false; void (async () => {
 		try { await renderQueue.current?.dispose(); } finally {
@@ -121,9 +129,7 @@ export default function MotionscaperDocumentRuntime({ copy, request, onChange, o
 			await reviewOpen(await prepareMotionscaperDocumentOpen(session, file, file.name));
 		}
 	}, [retainOpaque, session, reviewOpen, showAepImport]);
-	useEffect(() => {
-		if (request.id === lastRequest.current) return;
-		lastRequest.current = request.id;
+	const executeRequest = useCallback(() => {
 		setError(null);
 		const command = request.command;
 		setTargetCompositionId('');
@@ -185,7 +191,18 @@ export default function MotionscaperDocumentRuntime({ copy, request, onChange, o
 			document.body.append(link); link.click(); link.remove();
 			globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
 		});
-	}, [request, run, session, store, onProjectOpened, retainOpaque, openBrowserFile, reviewOpen, openNativeSelection, showAepImport]);
+	}, [request, run, session, store, openBrowserFile, openNativeSelection, showAepImport]);
+	useEffect(() => {
+		if (request.id === lastRequest.current) return;
+		lastRequest.current = request.id;
+		if (!onWorkspaceAccess || session.getSnapshot().project || !motionCommandNeedsComposition(request.command)) {
+			executeRequest(); return;
+		}
+		void run(async () => {
+			await session.createDraft(motionStartingComposition(copy.motionscaperUntitled!));
+			if (runtimeMounted.current && request.id === lastRequest.current) executeRequest();
+		});
+	}, [copy, executeRequest, onWorkspaceAccess, request, run, session]);
 	const close = () => { if (!busy) { aepOwned.current = false; setDialog(null); setError(null); } };
 	const opened = () => { aepOwned.current = false; setDialog(null); onProjectOpened(); };
 	const submit = (settings: MotionProjectSettings) => {
@@ -280,7 +297,7 @@ export default function MotionscaperDocumentRuntime({ copy, request, onChange, o
 		const composition = snapshot.project?.compositions.find((item) => item.id === snapshot.project?.primaryCompositionId);
 		const settings = dialog === 'settings' && composition && snapshot.project
 			? { ...composition, title: snapshot.project.title }
-			: { title: copy.motionscaperUntitled, width: 1920, height: 1080, frameRate: { num: 30, den: 1 }, durationFrames: 300 };
+			: motionStartingComposition(copy.motionscaperUntitled!);
 		return <MotionProjectSettingsDialog key={`${dialog}-${request.id}`} copy={copy} settings={settings}
 			create={dialog === 'new'} busy={busy} error={error} onSubmit={submit} onClose={close} />;
 	}
@@ -288,9 +305,9 @@ export default function MotionscaperDocumentRuntime({ copy, request, onChange, o
 		onClose={close} onOpen={(id, recover) => { void run(async () => { await session.open(id, recover); opened(); }); }} />;
 	if (dialog === 'import') return <AudioEditorDialogShell title={copy.motionscaperImportMedia} onClose={busy ? undefined : close} width={460}
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" disabled={busy} onClick={close}>{copy.motionscaperCancel}</Button>} />}>
-		{snapshot.project && snapshot.project.compositions.length > 1 && <label>{copy.motionscaperTargetComposition}<select value={targetComposition?.id ?? ''} disabled={busy} onChange={(event) => setTargetCompositionId(event.currentTarget.value)}>{snapshot.project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>}
+		{snapshot.project && snapshot.project.compositions.length > 1 && <label>{copy.motionscaperTargetComposition}<EditorSelect value={targetComposition?.id ?? ''} disabled={busy} onChange={(event) => setTargetCompositionId(event.currentTarget.value)}>{snapshot.project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</EditorSelect></label>}
 		<p>{copy.motionscaperMediaAdmission}</p>
-		<label>{copy.motionscaperMediaFile}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/*,audio/*" disabled={busy} onChange={(event) => {
+		<label>{copy.motionscaperMediaFile}<EditorInput type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/*,audio/*" disabled={busy} onChange={(event) => {
 			const file = event.currentTarget.files?.[0];
 			if (file) void run(async () => { await session.importMedia(file, file.name, targetComposition?.id); opened(); }, copy.motionscaperMediaFailed);
 		}} /></label>
@@ -299,7 +316,7 @@ export default function MotionscaperDocumentRuntime({ copy, request, onChange, o
 	</AudioEditorDialogShell>;
 	if (dialog === 'open') return <AudioEditorDialogShell title={copy.motionscaperOpen} onClose={busy ? undefined : close} width={460}
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" disabled={busy} onClick={close}>{copy.motionscaperCancel}</Button>} />}>
-		<label>{copy.motionscaperOpenFile}<input type="file" accept={`${ACCEPTED_PROJECT_FILE_EXTENSION_LIST},.aep,.aepx`} disabled={busy} onChange={(event) => {
+		<label>{copy.motionscaperOpenFile}<EditorInput type="file" accept={`${ACCEPTED_PROJECT_FILE_EXTENSION_LIST},.aep,.aepx`} disabled={busy} onChange={(event) => {
 			const file = event.currentTarget.files?.[0];
 			if (file) void run(() => openBrowserFile(file));
 		}} /></label>

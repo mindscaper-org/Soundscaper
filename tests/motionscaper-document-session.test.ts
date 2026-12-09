@@ -15,6 +15,23 @@ function fixture() {
 	return { indexedDB, store, session };
 }
 
+test('the starting composition stays unpublished until Save and retains its first edit for recovery', async () => {
+	const { store, session } = fixture();
+	try {
+		await session.createDraft(settings);
+		const { project, savedDigest } = session.getSnapshot();
+		assert.ok(project);
+		assert.equal(savedDigest, null);
+		assert.deepEqual(await store.list(), []);
+		await session.addLayer({ kind: 'solid', name: 'Background', x: 0, y: 0, width: 1280, height: 720,
+			color: '#000000', opacity: 100, text: '', fontSize: 64 });
+		assert.equal((await store.loadRecovery(project.id))?.compositions[0]?.layers.length, 1);
+		assert.equal(await store.load(project.id), null);
+		await session.save();
+		assert.equal((await store.load(project.id))?.project.compositions[0]?.layers.length, 1);
+	} finally { await session.dispose(); await store.close(); }
+});
+
 test('Motionscaper document commands separate explicit saves from recoverable edits and undo', async () => {
 	const { store, session } = fixture();
 	try {

@@ -36,7 +36,7 @@ test('Motionscaper creates, edits, saves and reopens a composition through its m
 	await expect(page.locator('[data-motion-save-status]')).toHaveText('Saved on this device');
 	await page.reload();
 	await expect(page.locator('[data-motion-editor-bound]')).toBeVisible();
-	await expect(page.locator('[data-motion-workspace]')).toHaveCount(0);
+	await expect(page.locator('[data-motion-workspace]')).toBeVisible();
 	await menu(page, 'File', 'Project Library');
 	await page.getByRole('dialog', { name: 'Project Library', exact: true }).getByRole('button', { name: 'Lower third edited', exact: true }).click();
 	await expect(page.locator('[data-motion-project-title]')).toHaveText('Lower third edited');
@@ -123,5 +123,5 @@ test('Motionscaper restores menu focus when a German composition dialog is cance
 	await page.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
 	await expect(page.getByRole('menuitem', { name: 'Datei', exact: true })).toBeFocused();
-	await expect(page.locator('[data-motion-workspace]')).toHaveCount(0);
+	await expect(page.locator('[data-motion-workspace]')).toBeVisible();
 });

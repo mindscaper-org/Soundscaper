@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorSelect } from '../EditorNativeControls.tsx';
 import { useId, useState, type FormEvent } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -23,9 +24,9 @@ export default function MotionLanguageDialog({ locale, copy, onApply, onClose }:
 		</>} />}>
 		<p>{copy.motionscaperLanguageHint}</p>
 		<form id={id} onSubmit={event => { void submit(event); }}><label htmlFor={`${id}-locale`}>{copy.motionscaperLanguage}</label>
-			<select id={`${id}-locale`} value={selected} disabled={pending} onChange={event => setSelected(event.currentTarget.value)}>
+			<EditorSelect id={`${id}-locale`} value={selected} disabled={pending} onChange={event => setSelected(event.currentTarget.value)}>
 				{ROUTE_LOCALES.map((option: Readonly<{ locale: string; nativeName: string }>) => <option key={option.locale} value={option.locale}>{option.nativeName}</option>)}
-			</select></form>
+			</EditorSelect></form>
 		{failed && <p role="alert">{copy.motionscaperLanguageFailed}</p>}
 	</AudioEditorDialogShell>;
 }

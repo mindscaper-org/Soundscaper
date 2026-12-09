@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput, EditorProgress, EditorSelect, EditorTextarea } from '../EditorNativeControls.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -37,9 +38,9 @@ export default function MotionExpressionDialog(props: Props) {
 	return <AudioEditorDialogShell title={copy.motionscaperExpressions} onClose={disabled ? undefined : onClose} width={960} initialFocus="[data-motion-expression-source]" bodyClassName="kw-audio-editor-dialog__body audio-editor-controlled-dialog__body motionscaper-property-body"
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" disabled={disabled} onClick={onClose}>{copy.motionscaperClose}</Button>} />}>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperPropertySelection}</legend>
-			<label>{copy.motionscaperComposition}<select value={composition.id} onChange={(event) => { setCompositionId(event.currentTarget.value); setOwnerId(''); }}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
-			<label>{copy.motionscaperLayerMenu}<select value={entry?.owner.id ?? ''} onChange={(event) => { setOwnerId(event.currentTarget.value); setError(null); }}>{owners.map((entry) => <option key={entry.owner.id} value={entry.owner.id}>{entry.label}</option>)}</select></label>
-			<label>{copy.motionscaperProperty}<select value={property?.stablePath ?? ''} onChange={(event) => { setPath(event.currentTarget.value); setError(null); }}>{properties.map((property) => <option key={property.stablePath} value={property.stablePath}>{motionPropertyLabel(property.path, copy, entry && 'kind' in entry.owner ? entry.owner : undefined)}</option>)}</select></label>
+			<label>{copy.motionscaperComposition}<EditorSelect value={composition.id} onChange={(event) => { setCompositionId(event.currentTarget.value); setOwnerId(''); }}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</EditorSelect></label>
+			<label>{copy.motionscaperLayerMenu}<EditorSelect value={entry?.owner.id ?? ''} onChange={(event) => { setOwnerId(event.currentTarget.value); setError(null); }}>{owners.map((entry) => <option key={entry.owner.id} value={entry.owner.id}>{entry.label}</option>)}</EditorSelect></label>
+			<label>{copy.motionscaperProperty}<EditorSelect value={property?.stablePath ?? ''} onChange={(event) => { setPath(event.currentTarget.value); setError(null); }}>{properties.map((property) => <option key={property.stablePath} value={property.stablePath}>{motionPropertyLabel(property.path, copy, entry && 'kind' in entry.owner ? entry.owner : undefined)}</option>)}</EditorSelect></label>
 			<Button variant="secondary" disabled={!canUndo} onClick={() => { void run(onUndo); }}>{copy.motionscaperUndo}</Button><Button variant="secondary" disabled={!canRedo} onClick={() => { void run(onRedo); }}>{copy.motionscaperRedo}</Button>
 		</fieldset>
 		{property && entry ? <ExpressionForm key={`${composition.id}/${entry.owner.id}/${property.stablePath}/${project.revision}`} {...props} currentProject={() => currentProject.current} compositionId={composition.id} entry={entry} propertyPath={property.stablePath} property={property.property} owners={owners} disabled={disabled} run={run} onError={failed} /> : <p>{copy.motionscaperExpressionEmpty}</p>}
@@ -78,26 +79,26 @@ function ExpressionForm({ copy, project, store, onEdit, currentProject, composit
 	const [assetId, setAssetId] = useState(assets[0]?.id ?? '');
 	return <>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperExpressionSource}</legend>
-			<label><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.currentTarget.checked)} />{copy.motionscaperExpressionEnabled}</label>
-			<label htmlFor={sourceId}>{copy.motionscaperExpressionSource}</label><textarea id={sourceId} data-motion-expression-source rows={5} cols={75} spellCheck={false} value={source} onChange={(event) => setSource(event.currentTarget.value)} />
+			<label><EditorInput type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.currentTarget.checked)} />{copy.motionscaperExpressionEnabled}</label>
+			<label htmlFor={sourceId}>{copy.motionscaperExpressionSource}</label><EditorTextarea id={sourceId} data-motion-expression-source rows={5} cols={75} spellCheck={false} value={source} onChange={(event) => setSource(event.currentTarget.value)} />
 			<Button variant="secondary" onClick={() => apply(expression)}>{copy.motionscaperExpressionApply}</Button><Button variant="secondary" disabled={!property.expression} onClick={() => apply(null)}>{copy.motionscaperExpressionRemove}</Button>
 			<p>{copy.motionscaperExpressionLanguage}</p>
 			{diagnostic && <p data-motion-expression-diagnostic role="status">{copy.motionscaperExpressionDiagnostic} {diagnostic.start + 1}–{diagnostic.end + 1}: {diagnostic.message}</p>}
 		</fieldset>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperExpressionEvaluate}</legend>
-			<label>{copy.motionscaperExpressionEvaluateFrame}<input value={sampleFrame} onChange={(event) => setSampleFrame(event.currentTarget.value)} /></label><Button variant="secondary" disabled={dirty} onClick={evaluate}>{copy.motionscaperExpressionEvaluate}</Button>
+			<label>{copy.motionscaperExpressionEvaluateFrame}<EditorInput value={sampleFrame} onChange={(event) => setSampleFrame(event.currentTarget.value)} /></label><Button variant="secondary" disabled={dirty} onClick={evaluate}>{copy.motionscaperExpressionEvaluate}</Button>
 			{sample !== null && <output data-motion-expression-result>{sample}</output>}
 		</fieldset>
 		<MotionExpressionReferences copy={copy} owners={owners} references={references} disabled={disabled} onChange={setReferences} onError={onError} />
 		{assets.length > 0 && <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperExpressionAmplitude}</legend>
-			<label>{copy.motionscaperExpressionAudioAsset}<select value={assetId} onChange={(event) => setAssetId(event.currentTarget.value)}>{assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</select></label>
+			<label>{copy.motionscaperExpressionAudioAsset}<EditorSelect value={assetId} onChange={(event) => setAssetId(event.currentTarget.value)}>{assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}</EditorSelect></label>
 			<Button variant="secondary" onClick={() => setSource(`audioAmplitude(${JSON.stringify(assetId)}, time, 0.02)`)}>{copy.motionscaperExpressionUseAmplitude}</Button><p>{copy.motionscaperExpressionAmplitudeHint}</p>
 		</fieldset>}
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperExpressionBake}</legend>
-			<label>{copy.motionscaperExpressionBakeStart}<input value={start} onChange={(event) => setStart(event.currentTarget.value)} /></label><label>{copy.motionscaperExpressionBakeEnd}<input value={end} onChange={(event) => setEnd(event.currentTarget.value)} /></label><label>{copy.motionscaperExpressionBakeStep}<input value={step} onChange={(event) => setStep(event.currentTarget.value)} /></label>
+			<label>{copy.motionscaperExpressionBakeStart}<EditorInput value={start} onChange={(event) => setStart(event.currentTarget.value)} /></label><label>{copy.motionscaperExpressionBakeEnd}<EditorInput value={end} onChange={(event) => setEnd(event.currentTarget.value)} /></label><label>{copy.motionscaperExpressionBakeStep}<EditorInput value={step} onChange={(event) => setStep(event.currentTarget.value)} /></label>
 			<Button variant="secondary" disabled={dirty || !enabled || !!diagnostic} onClick={bake}>{copy.motionscaperExpressionBake}</Button><p>{copy.motionscaperExpressionBakeHint}</p>
 			<p>{copy.motionscaperExpressionKeyCount}{' '}<output data-motion-expression-keys>{keys}</output></p>
 		</fieldset>
-		{progress && <div role="status"><progress value={progress[0]} max={progress[1]} /><Button variant="secondary" onClick={() => controller.current?.abort()}>{copy.motionscaperCancel}</Button></div>}
+		{progress && <div role="status"><EditorProgress value={progress[0]} max={progress[1]} /><Button variant="secondary" onClick={() => controller.current?.abort()}>{copy.motionscaperCancel}</Button></div>}
 	</>;
 }

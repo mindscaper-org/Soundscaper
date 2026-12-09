@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useId, useMemo, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionComposition } from '../../motion-composition.ts';
@@ -58,13 +59,13 @@ export default function MotionTimelineAudio({ copy, project, composition, busy, 
 			finally { setWorking(false); }
 		})();
 	};
-	const field = (key: AudioField, label: string) => <label>{label}<input value={current(key)} onChange={(event) => change(key, event.currentTarget.value)} /></label>;
+	const field = (key: AudioField, label: string) => <label>{label}<EditorInput value={current(key)} onChange={(event) => change(key, event.currentTarget.value)} /></label>;
 	return <section data-motion-audio-editor={placement.id} data-motion-gain={placement.gain.value} data-motion-in={`${placement.inFrame.num}/${placement.inFrame.den}`} data-motion-enabled={placement.enabled}>
 		<fieldset disabled={busy || working} className="motionscaper-timeline-actions"><legend>{copy.motionscaperAudio}</legend>
-			<label htmlFor={`${id}-placement`}>{copy.motionscaperAudioPlacement}</label><select id={`${id}-placement`} value={placement.id} onChange={(event) => { setSelection(event.currentTarget.value); setError(null); }}>
+			<label htmlFor={`${id}-placement`}>{copy.motionscaperAudioPlacement}</label><EditorSelect id={`${id}-placement`} value={placement.id} onChange={(event) => { setSelection(event.currentTarget.value); setError(null); }}>
 				{composition.audio.map((entry, index) => <option key={entry.id} value={entry.id}>{index + 1}: {assetNames?.get(entry.assetId)}</option>)}
-			</select>
-			<label><input type="checkbox" checked={placement.enabled} onChange={(event) => { const enabled = event.currentTarget.checked; edit(() => ({ type: 'enabled', placementIds: [placement.id], enabled })); }} />{copy.motionscaperAudioEnabled}</label>
+			</EditorSelect>
+			<label><EditorInput type="checkbox" checked={placement.enabled} onChange={(event) => { const enabled = event.currentTarget.checked; edit(() => ({ type: 'enabled', placementIds: [placement.id], enabled })); }} />{copy.motionscaperAudioEnabled}</label>
 			{field('gain', copy.motionscaperBaseGain!)}
 			<Button variant="secondary" onClick={() => edit(() => ({ type: 'gain', placementId: placement.id, gain: { ...placement.gain, value: parseMotionNumberInput(current('gain')) / 100 } }))}>{copy.motionscaperApplyGain}</Button>
 			{field('delta', copy.motionscaperMoveFrames!)}

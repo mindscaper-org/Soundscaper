@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionLayer, MotionShape } from '../../motion-composition.ts';
@@ -11,7 +12,7 @@ export default function MotionShapeAppearance({ copy, shapes, ...props }: Props 
 	const [selected, setSelected] = useState(''); const shape = shapes.find(value => value.id === selected) ?? shapes[0];
 	return <section>
 		<fieldset disabled={props.disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperShapeAppearance}</legend>
-			<label>{copy.motionscaperShapePath}<select value={shape?.id ?? ''} onChange={event => setSelected(event.currentTarget.value)}>{shapes.map((value, index) => <option key={value.id} value={value.id}>{copy.motionscaperShapePath} {index + 1}</option>)}</select></label>
+			<label>{copy.motionscaperShapePath}<EditorSelect value={shape?.id ?? ''} onChange={event => setSelected(event.currentTarget.value)}>{shapes.map((value, index) => <option key={value.id} value={value.id}>{copy.motionscaperShapePath} {index + 1}</option>)}</EditorSelect></label>
 		</fieldset>
 		{shape && <><MotionFillAppearance key={`fill/${shape.id}/${JSON.stringify(shape.fill)}`} copy={copy} fill={shape.fill} shapeId={shape.id} {...props} /><StrokeForm key={`stroke/${shape.id}/${JSON.stringify(shape.stroke)}`} copy={copy} shape={shape} {...props} /></>}
 	</section>;
@@ -21,10 +22,10 @@ function StrokeForm({ copy, shape, disabled, onEdit, onError }: Props & Readonly
 	const [width, setWidth] = useState(String(shape.stroke?.width.value ?? 1)); const [cap, setCap] = useState(shape.stroke?.lineCap ?? 'butt'), [join, setJoin] = useState(shape.stroke?.lineJoin ?? 'miter');
 	const submit = () => { try { onEdit({ type: 'stroke', shapeId: shape.id, stroke: enabled ? { color: parseMotionAppearanceColor(color), width: parseMotionNumberInput(width), lineCap: cap, lineJoin: join } : null }); } catch (error) { onError(error); } };
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperStroke}</legend>
-		<label><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.currentTarget.checked)} />{copy.motionscaperStrokeEnabled}</label>
+		<label><EditorInput type="checkbox" checked={enabled} onChange={event => setEnabled(event.currentTarget.checked)} />{copy.motionscaperStrokeEnabled}</label>
 		{enabled && <><MotionAppearanceColor copy={copy} value={color} onChange={setColor} /><MotionAppearanceNumber label={copy.motionscaperStrokeWidth} value={width} min={0} onChange={setWidth} />
-			<label>{copy.motionscaperStrokeCap}<select value={cap} onChange={event => setCap(event.currentTarget.value as typeof cap)}>{(['butt', 'round', 'square'] as const).map(value => <option key={value} value={value}>{copy[`motionscaperStroke_${value}`]}</option>)}</select></label>
-			<label>{copy.motionscaperStrokeJoin}<select value={join} onChange={event => setJoin(event.currentTarget.value as typeof join)}>{(['miter', 'round', 'bevel'] as const).map(value => <option key={value} value={value}>{copy[`motionscaperStroke_${value}`]}</option>)}</select></label></>}
+			<label>{copy.motionscaperStrokeCap}<EditorSelect value={cap} onChange={event => setCap(event.currentTarget.value as typeof cap)}>{(['butt', 'round', 'square'] as const).map(value => <option key={value} value={value}>{copy[`motionscaperStroke_${value}`]}</option>)}</EditorSelect></label>
+			<label>{copy.motionscaperStrokeJoin}<EditorSelect value={join} onChange={event => setJoin(event.currentTarget.value as typeof join)}>{(['miter', 'round', 'bevel'] as const).map(value => <option key={value} value={value}>{copy[`motionscaperStroke_${value}`]}</option>)}</EditorSelect></label></>}
 		<Button variant="secondary" onClick={submit}>{copy.motionscaperApplyStroke}</Button>
 	</fieldset>;
 }

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionLayer } from '../../motion-composition.ts';
@@ -19,8 +20,8 @@ export default function MotionTimelineSourceTiming({ copy, project, compositionI
 		else { setStart(format(layer.sourceStart)); setSpeed(format(layer.timeScale)); }
 	} catch (failure) { setError(failure instanceof Error ? failure.message : copy.motionscaperEditFailed!); } finally { setWorking(false); } };
 	return <fieldset disabled={busy || working} className="motionscaper-timeline-actions" data-motion-source-timing data-motion-time-scale={format(layer.timeScale)} data-motion-remapped={layer.timeRemap !== null}><legend>{copy.motionscaperSourceTiming}</legend>
-		<label>{copy.motionscaperSourceStart}<input value={start} onChange={(event) => setStart(event.currentTarget.value)} /></label>
-		<label>{copy.motionscaperSourceSpeed}<input value={speed} onChange={(event) => setSpeed(event.currentTarget.value)} /></label>
+		<label>{copy.motionscaperSourceStart}<EditorInput value={start} onChange={(event) => setStart(event.currentTarget.value)} /></label>
+		<label>{copy.motionscaperSourceSpeed}<EditorInput value={speed} onChange={(event) => setSpeed(event.currentTarget.value)} /></label>
 		<Button variant="secondary" onClick={() => { void edit(() => ({ type: 'source', sourceStart: exact(start), timeScale: exact(speed) })); }}>{copy.motionscaperApplySourceTiming}</Button>
 		<Button variant="secondary" disabled={layer.timeRemap !== null} onClick={() => { void edit(() => ({ type: 'enable-remap' })); }}>{copy.motionscaperEnableRemap}</Button>
 		<Button variant="secondary" disabled={layer.timeRemap === null} onClick={() => { void edit(() => ({ type: 'clear-remap' })); }}>{copy.motionscaperClearRemap}</Button>

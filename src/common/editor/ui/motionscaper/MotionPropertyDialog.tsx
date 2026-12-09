@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useId, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -51,18 +52,18 @@ export default function MotionPropertyDialog({ copy, project, busy, canUndo, can
 	return <AudioEditorDialogShell title={copy.motionscaperProperties} onClose={disabled ? undefined : onClose} width={900} initialFocus="[data-motion-property]" bodyClassName="kw-audio-editor-dialog__body audio-editor-controlled-dialog__body motionscaper-property-body"
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" disabled={disabled} onClick={onClose}>{copy.motionscaperClose}</Button>} />}>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperPropertySelection}</legend>
-			<label htmlFor={`${id}-composition`}>{copy.motionscaperComposition}</label><select id={`${id}-composition`} value={composition.id} onChange={(event) => { setCompositionId(event.currentTarget.value); setLayerId(''); reset(); }}>
+			<label htmlFor={`${id}-composition`}>{copy.motionscaperComposition}</label><EditorSelect id={`${id}-composition`} value={composition.id} onChange={(event) => { setCompositionId(event.currentTarget.value); setLayerId(''); reset(); }}>
 				{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-			</select>
-			<label htmlFor={`${id}-layer`}>{copy.motionscaperLayerMenu}</label><select id={`${id}-layer`} value={layer?.id ?? ''} onChange={(event) => { setLayerId(event.currentTarget.value); reset(); }}>
+			</EditorSelect>
+			<label htmlFor={`${id}-layer`}>{copy.motionscaperLayerMenu}</label><EditorSelect id={`${id}-layer`} value={layer?.id ?? ''} onChange={(event) => { setLayerId(event.currentTarget.value); reset(); }}>
 				{composition.layers.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-			</select>
-			<label htmlFor={`${id}-property`}>{copy.motionscaperProperty}</label><select id={`${id}-property`} data-motion-property value={current?.path ?? ''} onChange={(event) => { setPath(event.currentTarget.value); setChannel(0); reset(); }}>
+			</EditorSelect>
+			<label htmlFor={`${id}-property`}>{copy.motionscaperProperty}</label><EditorSelect id={`${id}-property`} data-motion-property value={current?.path ?? ''} onChange={(event) => { setPath(event.currentTarget.value); setChannel(0); reset(); }}>
 				{properties.map((entry) => <option key={entry.path} value={entry.path}>{motionPropertyLabel(entry.path, copy, layer)}</option>)}
-			</select>
-			<label htmlFor={`${id}-channel`}>{copy.motionscaperChannel}</label><select id={`${id}-channel`} value={activeChannel} onChange={(event) => { setChannel(Number(event.currentTarget.value)); reset(); }}>
+			</EditorSelect>
+			<label htmlFor={`${id}-channel`}>{copy.motionscaperChannel}</label><EditorSelect id={`${id}-channel`} value={activeChannel} onChange={(event) => { setChannel(Number(event.currentTarget.value)); reset(); }}>
 				{Array.from({ length: count }, (_, index) => <option key={index} value={index}>{copy[`motionscaperChannel_${channelLabels[index]}`]}</option>)}
-			</select>
+			</EditorSelect>
 			<Button variant="secondary" disabled={!canUndo} onClick={() => { void run(onUndo); }}>{copy.motionscaperUndo}</Button>
 			<Button variant="secondary" disabled={!canRedo} onClick={() => { void run(onRedo); }}>{copy.motionscaperRedo}</Button>
 		</fieldset>
@@ -70,27 +71,27 @@ export default function MotionPropertyDialog({ copy, project, busy, canUndo, can
 			<MotionPropertyGraph key={`${composition.id}/${layer?.id}/${current?.path}/${activeChannel}`} copy={copy} property={property} channel={activeChannel} duration={composition.durationFrames} frameRate={composition.frameRate} selected={chosen} disabled={disabled} onSelect={setSelected} onCommit={(create) => edit(() => ({ type: 'replace-property', property: create() }))} />
 			<p>{copy.motionscaperKeyframeHint}</p>
 			<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperKeyframes}</legend>
-				<label>{copy.motionscaperKeyFrame}<input value={at} onChange={(event) => setAt(event.currentTarget.value)} /></label>
-				<label>{copy.motionscaperKeyValue}<input value={value} onChange={(event) => setValue(event.currentTarget.value)} /></label>
+				<label>{copy.motionscaperKeyFrame}<EditorInput value={at} onChange={(event) => setAt(event.currentTarget.value)} /></label>
+				<label>{copy.motionscaperKeyValue}<EditorInput value={value} onChange={(event) => setValue(event.currentTarget.value)} /></label>
 				<Button variant="secondary" onClick={() => { setSelected([]); edit(() => ({ type: 'set-key', position: exact(at), value: motionPropertyChannelValue(property, activeChannel, number(value)), channels: [activeChannel] })); }}>{copy.motionscaperSetKey}</Button>
 				<Button variant="secondary" onClick={() => edit(() => ({ type: 'set-base', value: motionPropertyChannelValue(property, activeChannel, number(value)) }))}>{copy.motionscaperSetBase}</Button>
-				<label>{copy.motionscaperMoveFrames}<input value={delta} onChange={(event) => setDelta(event.currentTarget.value)} /></label>
+				<label>{copy.motionscaperMoveFrames}<EditorInput value={delta} onChange={(event) => setDelta(event.currentTarget.value)} /></label>
 				<Button variant="secondary" disabled={chosen.length === 0} onClick={() => edit(() => ({ type: 'move-keys', positions: chosen, deltaFrames: exact(delta), channels: [activeChannel] }))}>{copy.motionscaperMove}</Button>
 				<Button variant="secondary" disabled={chosen.length === 0} onClick={() => edit(() => ({ type: 'delete-keys', positions: chosen, channels: [activeChannel] }))}>{copy.motionscaperDeleteKeys}</Button>
 				<Button variant="secondary" disabled={chosen.length === 0} onClick={() => { void run(() => { onCopyKeys(copyMotionKeyframes(property, chosen, composition.frameRate, [activeChannel])); return Promise.resolve(); }); }}>{copy.motionscaperCopyKeys}</Button>
 				<Button variant="secondary" disabled={!clipboard} onClick={() => { setSelected([]); edit(() => ({ type: 'paste-keys', clipboard: clipboard!, atFrame: exact(at), mode: 'merge' })); }}>{copy.motionscaperPasteKeys}</Button>
 			</fieldset>
 			<ul className="motionscaper-keyframe-list">{curve?.anchors.map((anchor, index) => <li key={`${anchor.position.num}/${anchor.position.den}`} data-motion-keyframe-row data-motion-interpolation={curve.segments[index]?.kind ?? 'none'}>
-				<label><input type="checkbox" checked={chosen.some((position) => compareRationals(position, anchor.position) === 0)} disabled={disabled} onChange={(event) => {
+				<label><EditorInput type="checkbox" checked={chosen.some((position) => compareRationals(position, anchor.position) === 0)} disabled={disabled} onChange={(event) => {
 					setSelected(event.currentTarget.checked ? [...chosen, anchor.position] : chosen.filter((position) => compareRationals(position, anchor.position) !== 0)); setHandles(['', '', '', '']);
 				}} />{copy.motionscaperKeyframe} {format(anchor.position)}</label>
 				<span>{anchor.value}</span><span>{copy[`motionscaperInterpolation_${curve.segments[index]?.kind ?? 'none'}`]}</span>
 			</li>)}</ul>
 			<fieldset disabled={disabled || !begin || !end} className="motionscaper-timeline-actions"><legend>{copy.motionscaperInterpolation}</legend>
-				<label htmlFor={`${id}-interpolation`}>{copy.motionscaperInterpolation}</label><select id={`${id}-interpolation`} value={shape} onChange={(event) => setShape(event.currentTarget.value as InterpolationShape['kind'])}>
+				<label htmlFor={`${id}-interpolation`}>{copy.motionscaperInterpolation}</label><EditorSelect id={`${id}-interpolation`} value={shape} onChange={(event) => setShape(event.currentTarget.value as InterpolationShape['kind'])}>
 					{(['hold', 'linear', 'eased', 'bezier'] as const).map((kind) => <option key={kind} value={kind}>{copy[`motionscaperInterpolation_${kind}`]}</option>)}
-				</select>
-				{shape === 'bezier' && [0, 1, 2, 3].map((index) => <label key={index}>{copy[`motionscaperBezier_${index}`]}<input value={handles[index] || handleDefault(index)} onChange={(event) => setHandles(handles.map((entry, offset) => offset === index ? event.currentTarget.value : entry))} /></label>)}
+				</EditorSelect>
+				{shape === 'bezier' && [0, 1, 2, 3].map((index) => <label key={index}>{copy[`motionscaperBezier_${index}`]}<EditorInput value={handles[index] || handleDefault(index)} onChange={(event) => setHandles(handles.map((entry, offset) => offset === index ? event.currentTarget.value : entry))} /></label>)}
 				<Button variant="secondary" onClick={() => edit(() => ({ type: 'interpolation', fromPosition: begin!.position, channels: [activeChannel], shape: shape === 'bezier'
 					? { kind: shape, control1: { position: exact(handles[0] || handleDefault(0)), value: number(handles[1] || handleDefault(1)) }, control2: { position: exact(handles[2] || handleDefault(2)), value: number(handles[3] || handleDefault(3)) } } : { kind: shape } }))}>{copy.motionscaperApplyInterpolation}</Button>
 			</fieldset>

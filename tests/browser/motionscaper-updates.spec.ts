@@ -17,7 +17,7 @@ test('desktop Help dispatches a localized manual update check without creating a
 	await page.getByRole('menuitem', { name: 'Hilfe', exact: true }).click(); await page.getByRole('menuitem', { name: 'Nach Updates suchen', exact: true }).click();
 	await expect(page.locator('html')).toHaveAttribute('data-motion-update-checks', '1');
 	await expect(page.getByRole('alert')).toContainText('Motionscaper-Updates konnten nicht geprüft werden');
-	await expect(page.locator('[data-motion-workspace]')).toHaveCount(0);
+	await expect(page.locator('[data-motion-workspace]')).toBeVisible();
 	await page.getByRole('menuitem', { name: 'Hilfe', exact: true }).click(); await page.getByRole('menuitem', { name: 'Nach Updates suchen', exact: true }).click();
 	await expect(page.locator('html')).toHaveAttribute('data-motion-update-checks', '2');
 });

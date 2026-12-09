@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorDisclosureTrigger, EditorProgress } from '../EditorNativeControls.tsx';
 import { useState, useSyncExternalStore } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -31,9 +32,9 @@ export default function MotionRenderQueueDialog({ copy, queue, onClose }: Readon
 		{jobs.map(job => <section key={job.id} aria-label={`${job.title} — ${job.composition}`} data-motion-render-job={job.id}>
 			<h3>{job.title} — {job.composition}</h3>
 			<p>{job.format.toUpperCase()} · {job.firstFrame}–{job.endFrame} · {copy.motionscaperQueueAttempt} {job.attempt}</p>
-			<details><summary>{copy.motionscaperQueueRevision}</summary><code>{job.revisionDigest}</code></details>
+			<details><EditorDisclosureTrigger>{copy.motionscaperQueueRevision}</EditorDisclosureTrigger><code>{job.revisionDigest}</code></details>
 			<p role="status">{copy[STATUS[job.status]]}</p>
-			{job.status === 'rendering' && <progress value={job.completed} max={job.total} aria-label={copy.motionscaperRenderProgress} />}
+			{job.status === 'rendering' && <EditorProgress value={job.completed} max={job.total} aria-label={copy.motionscaperRenderProgress} />}
 			{job.error && <p>{job.error}</p>}
 			<div className="motionscaper-preview-controls">
 				{(job.cleanupRequired || job.status === 'rendering' || job.status === 'queued')

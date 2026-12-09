@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionscaperProject } from '../../../../motionscaper/editor-project-types.ts';
@@ -25,10 +26,10 @@ export default function MotionTimelineClipboard({ copy, project, compositionId, 
 		} catch (failure) { failed(failure); } finally { setWorking(false); }
 	};
 	return <fieldset disabled={busy || working} className="motionscaper-timeline-actions"><legend>{copy.motionscaperLayerClipboard}</legend>
-		<label><input type="checkbox" checked={dependencies} onChange={(event) => setDependencies(event.currentTarget.checked)} />{copy.motionscaperCopyDependencies}</label>
+		<label><EditorInput type="checkbox" checked={dependencies} onChange={(event) => setDependencies(event.currentTarget.checked)} />{copy.motionscaperCopyDependencies}</label>
 		<Button variant="secondary" disabled={selection.length === 0} onClick={copyLayers}>{copy.motionscaperCopyLayers}</Button>
-		<label><input type="checkbox" checked={originalTime} onChange={(event) => setOriginalTime(event.currentTarget.checked)} />{copy.motionscaperPasteOriginalTiming}</label>
-		<label>{copy.motionscaperPasteFrame}<input value={at} disabled={originalTime} onChange={(event) => setAt(event.currentTarget.value)} /></label>
+		<label><EditorInput type="checkbox" checked={originalTime} onChange={(event) => setOriginalTime(event.currentTarget.checked)} />{copy.motionscaperPasteOriginalTiming}</label>
+		<label>{copy.motionscaperPasteFrame}<EditorInput value={at} disabled={originalTime} onChange={(event) => setAt(event.currentTarget.value)} /></label>
 		<Button variant="secondary" disabled={!clipboard} onClick={() => { void paste(); }}>{copy.motionscaperPasteLayers}</Button>
 		<p>{copy.motionscaperLayerClipboardHint}</p>{copied && <p role="status">{copy.motionscaperLayersCopied}</p>}
 		{error && <p role="alert">{copy.motionscaperEditFailed} {error}</p>}

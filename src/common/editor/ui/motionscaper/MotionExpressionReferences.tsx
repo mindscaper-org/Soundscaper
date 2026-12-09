@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionLayer, MotionAudioPlacement } from '../../motion-composition.ts';
@@ -19,9 +20,9 @@ export default function MotionExpressionReferences({ copy, owners, references, d
 		onChange([...references, motionExpressionReference(entry.owner, alias, property.stablePath)]);
 	} catch (error) { onError(error); } };
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperExpressionReferences}</legend>
-		<label>{copy.motionscaperExpressionAlias}<input value={alias} onChange={(event) => setAlias(event.currentTarget.value)} /></label>
-		<label>{copy.motionscaperExpressionReferenceLayer}<select value={entry?.owner.id ?? ''} onChange={(event) => { setOwnerId(event.currentTarget.value); setPath(''); }}>{owners.map((entry) => <option key={entry.owner.id} value={entry.owner.id}>{entry.label}</option>)}</select></label>
-		<label>{copy.motionscaperExpressionReferenceProperty}<select value={property?.stablePath ?? ''} onChange={(event) => setPath(event.currentTarget.value)}>{properties.map((property) => <option key={property.stablePath} value={property.stablePath}>{motionPropertyLabel(property.path, copy, entry && 'kind' in entry.owner ? entry.owner : undefined)}</option>)}</select></label>
+		<label>{copy.motionscaperExpressionAlias}<EditorInput value={alias} onChange={(event) => setAlias(event.currentTarget.value)} /></label>
+		<label>{copy.motionscaperExpressionReferenceLayer}<EditorSelect value={entry?.owner.id ?? ''} onChange={(event) => { setOwnerId(event.currentTarget.value); setPath(''); }}>{owners.map((entry) => <option key={entry.owner.id} value={entry.owner.id}>{entry.label}</option>)}</EditorSelect></label>
+		<label>{copy.motionscaperExpressionReferenceProperty}<EditorSelect value={property?.stablePath ?? ''} onChange={(event) => setPath(event.currentTarget.value)}>{properties.map((property) => <option key={property.stablePath} value={property.stablePath}>{motionPropertyLabel(property.path, copy, entry && 'kind' in entry.owner ? entry.owner : undefined)}</option>)}</EditorSelect></label>
 		<Button variant="secondary" disabled={!property} onClick={add}>{copy.motionscaperExpressionAddReference}</Button>
 		<ul>{references.map((reference) => {
 			const target = owners.find(({ owner }) => owner.id === reference.layerId); const property = target ? motionLayerProperties(target.owner).find((entry) => entry.stablePath === reference.propertyPath) : null;

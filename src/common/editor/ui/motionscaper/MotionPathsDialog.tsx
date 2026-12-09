@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useMemo, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -83,9 +84,9 @@ export default function MotionPathsDialog({ copy, project, busy, canUndo, canRed
 	return <AudioEditorDialogShell title={copy.motionscaperPaths} width={900} onClose={disabled ? undefined : onClose} initialFocus="[data-motion-path-property]" bodyClassName="kw-audio-editor-dialog__body audio-editor-controlled-dialog__body motionscaper-property-body"
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" disabled={disabled} onClick={onClose}>{copy.motionscaperClose}</Button>} />}>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperPropertySelection}</legend>
-			<label>{copy.motionscaperComposition}<select value={composition.id} onChange={(event) => { setComposition(event.currentTarget.value); setLayer(''); reset(); }}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
-			<label>{copy.motionscaperLayerMenu}<select value={layer?.id ?? ''} onChange={(event) => { setLayer(event.currentTarget.value); reset(); }}>{composition.layers.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
-			<label>{copy.motionscaperProperty}<select data-motion-path-property value={current?.path ?? ''} onChange={(event) => { setPath(event.currentTarget.value); reset(); }}>{properties.map((entry) => <option key={entry.path} value={entry.path}>{motionPropertyLabel(entry.path, copy)}</option>)}</select></label>
+			<label>{copy.motionscaperComposition}<EditorSelect value={composition.id} onChange={(event) => { setComposition(event.currentTarget.value); setLayer(''); reset(); }}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</EditorSelect></label>
+			<label>{copy.motionscaperLayerMenu}<EditorSelect value={layer?.id ?? ''} onChange={(event) => { setLayer(event.currentTarget.value); reset(); }}>{composition.layers.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</EditorSelect></label>
+			<label>{copy.motionscaperProperty}<EditorSelect data-motion-path-property value={current?.path ?? ''} onChange={(event) => { setPath(event.currentTarget.value); reset(); }}>{properties.map((entry) => <option key={entry.path} value={entry.path}>{motionPropertyLabel(entry.path, copy)}</option>)}</EditorSelect></label>
 			<Button variant="secondary" disabled={!canUndo} onClick={() => { void run(onUndo); }}>{copy.motionscaperUndo}</Button><Button variant="secondary" disabled={!canRedo} onClick={() => { void run(onRedo); }}>{copy.motionscaperRedo}</Button>
 		</fieldset>
 		<p>{copy.motionscaperPathHint}</p>
@@ -93,23 +94,23 @@ export default function MotionPathsDialog({ copy, project, busy, canUndo, canRed
 			<MotionPlaneEditor copy={copy} geometry={display} bounds={bounds} selected={active?.id ?? ''} disabled={disabled} onSelect={(id) => { setSelected(id); setPointDraft(null); }}
 				onPreview={(id, point) => { try { setDraft(id && point ? change(id, point) : null); } catch { setDraft(null); } }} onCommit={(id, point) => commit(() => change(id, point))} />
 			<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperPathPoint}</legend>
-				<label>{copy.motionscaperPathPoint}<select value={active?.id ?? ''} onChange={(event) => { setSelected(event.currentTarget.value); setPointDraft(null); }}>{geometry.points.map((point) => <option key={point.id} value={point.id}>{point.label}</option>)}</select></label>
-				<label>{copy.motionscaperPointX}<input value={coordinates.x} onChange={(event) => setPointDraft({ key: draftKey, ...coordinates, x: event.currentTarget.value })} /></label>
-				<label>{copy.motionscaperPointY}<input value={coordinates.y} onChange={(event) => setPointDraft({ key: draftKey, ...coordinates, y: event.currentTarget.value })} /></label>
+				<label>{copy.motionscaperPathPoint}<EditorSelect value={active?.id ?? ''} onChange={(event) => { setSelected(event.currentTarget.value); setPointDraft(null); }}>{geometry.points.map((point) => <option key={point.id} value={point.id}>{point.label}</option>)}</EditorSelect></label>
+				<label>{copy.motionscaperPointX}<EditorInput value={coordinates.x} onChange={(event) => setPointDraft({ key: draftKey, ...coordinates, x: event.currentTarget.value })} /></label>
+				<label>{copy.motionscaperPointY}<EditorInput value={coordinates.y} onChange={(event) => setPointDraft({ key: draftKey, ...coordinates, y: event.currentTarget.value })} /></label>
 				<Button variant="secondary" disabled={!active} onClick={() => commit(() => change(active!.id, [number(coordinates.x), number(coordinates.y)]))}>{copy.motionscaperApplyPoint}</Button>
 			</fieldset>
 			<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperKeyframes}</legend>
-				<label>{copy.motionscaperLocalFrame}<input value={frame} onChange={(event) => { setFrame(event.currentTarget.value); setDraft(null); }} /></label>
+				<label>{copy.motionscaperLocalFrame}<EditorInput value={frame} onChange={(event) => { setFrame(event.currentTarget.value); setDraft(null); }} /></label>
 				{property.kind !== 'path' ? <>
-					<label>{copy.motionscaperPositionX}<input value={x} onChange={(event) => setX(event.currentTarget.value)} /></label><label>{copy.motionscaperPositionY}<input value={y} onChange={(event) => setY(event.currentTarget.value)} /></label>
+					<label>{copy.motionscaperPositionX}<EditorInput value={x} onChange={(event) => setX(event.currentTarget.value)} /></label><label>{copy.motionscaperPositionY}<EditorInput value={y} onChange={(event) => setY(event.currentTarget.value)} /></label>
 					<Button variant="secondary" disabled={!position} onClick={() => commit(() => setMotionSpatialKey(property, position!, [number(x), number(y)]))}>{copy.motionscaperSetPositionKey}</Button>
 					<Button variant="secondary" disabled={!active || (active.action.type !== 'key' && active.action.type !== 'handle')} onClick={() => commit(() => enableMotionSpatialBezier(property, active!.action.type === 'key' || active!.action.type === 'handle' ? active!.action.position : position!))}>{copy.motionscaperSpatialBezier}</Button>
 				</> : <>
-					<label>{copy.motionscaperPathTarget}<select value={target} onChange={(event) => { setTarget(event.currentTarget.value as 'base' | 'key'); setDraft(null); }}><option value="base">{copy.motionscaperPathBase}</option><option value="key">{copy.motionscaperPathKey}</option></select></label>
+					<label>{copy.motionscaperPathTarget}<EditorSelect value={target} onChange={(event) => { setTarget(event.currentTarget.value as 'base' | 'key'); setDraft(null); }}><option value="base">{copy.motionscaperPathBase}</option><option value="key">{copy.motionscaperPathKey}</option></EditorSelect></label>
 					<Button variant="secondary" disabled={!position} onClick={() => commit(() => motionPropertyOfKind(editMotionKeyframes(property, { type: 'set-key', position: position!, value: compileMotionProperty(property)(position!) }), 'path'))}>{copy.motionscaperSetPathKey}</Button>
 					<Button variant="secondary" disabled={vertex === null || Boolean(lastOpenPoint) || maximumPoints} onClick={() => commit(() => editMotionPath(property, { type: 'insert', after: vertex! }))}>{copy.motionscaperInsertPathPoint}</Button>
 					<Button variant="secondary" disabled={vertex === null || Boolean(minimumPoints)} onClick={() => commit(() => editMotionPath(property, { type: 'remove', vertex: vertex! }))}>{copy.motionscaperRemovePathPoint}</Button>
-					<label><input type="checkbox" disabled={Boolean(cannotClose)} checked={property.value.closed} onChange={(event) => { const closed = event.currentTarget.checked; commit(() => editMotionPath(property, { type: 'closed', closed })); }} />{copy.motionscaperClosedPath}</label>
+					<label><EditorInput type="checkbox" disabled={Boolean(cannotClose)} checked={property.value.closed} onChange={(event) => { const closed = event.currentTarget.checked; commit(() => editMotionPath(property, { type: 'closed', closed })); }} />{copy.motionscaperClosedPath}</label>
 					{minimumPoints && <p>{topology!.closed ? copy.motionscaperClosedPathMinimum : copy.motionscaperOpenPathMinimum}</p>}
 					{lastOpenPoint && <p>{copy.motionscaperInsertPathEarlier}</p>}
 					{maximumPoints && <p>{copy.motionscaperPathMaximum}</p>}

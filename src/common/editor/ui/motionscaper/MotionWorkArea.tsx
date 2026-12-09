@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionComposition } from '../../motion-composition.ts';
@@ -25,8 +26,8 @@ export default function MotionWorkArea({ copy, project, composition, busy, onEdi
 		finally { setWorking(false); }
 	};
 	return <fieldset disabled={busy || working} className="motionscaper-timeline-actions" data-motion-work-area data-motion-work-start={format(area.startFrame)} data-motion-work-end={format(area.endFrame)}><legend>{copy.motionscaperWorkArea}</legend>
-		<label>{copy.motionscaperWorkAreaStart}<input value={start} onChange={(event) => setStart(event.currentTarget.value)} /></label>
-		<label>{copy.motionscaperWorkAreaEnd}<input value={end} onChange={(event) => setEnd(event.currentTarget.value)} /></label>
+		<label>{copy.motionscaperWorkAreaStart}<EditorInput value={start} onChange={(event) => setStart(event.currentTarget.value)} /></label>
+		<label>{copy.motionscaperWorkAreaEnd}<EditorInput value={end} onChange={(event) => setEnd(event.currentTarget.value)} /></label>
 		<Button variant="secondary" onClick={() => { void apply(false); }}>{copy.motionscaperSetWorkArea}</Button><Button variant="secondary" onClick={() => { void apply(true); }}>{copy.motionscaperResetWorkArea}</Button>
 		<p>{copy.motionscaperWorkAreaHint}</p>{error && <p role="alert">{copy.motionscaperEditFailed} {error}</p>}
 	</fieldset>;

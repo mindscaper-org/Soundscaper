@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorProgress, EditorSelect } from '../EditorNativeControls.tsx';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -76,26 +77,26 @@ export default function MotionRenderDialog({ copy, project, queue, onClose }: Re
 			<Button variant="primary" disabled={busy || empty || unsupportedCanvas || (format === 'prores' && authoredAudio && nativeProfile?.audio !== 'pcm-s24le' && !excludeAudio)} type="submit" form={id}>{copy.motionscaperRender}</Button>
 		</>} />}>
 		<form id={id} onSubmit={submit} className="motionscaper-settings-form"><fieldset disabled={busy}>
-			<label htmlFor={`${id}-composition`}>{copy.motionscaperComposition}</label><select id={`${id}-composition`} value={composition.id} onChange={(event) => selectComposition(event.currentTarget.value)}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select>
-			<label htmlFor={`${id}-format`}>{copy.motionscaperOutputFormat}</label><select id={`${id}-format`} data-motion-render-format value={format} onChange={(event) => setFormat(event.currentTarget.value as Format)}>
+			<label htmlFor={`${id}-composition`}>{copy.motionscaperComposition}</label><EditorSelect id={`${id}-composition`} value={composition.id} onChange={(event) => selectComposition(event.currentTarget.value)}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</EditorSelect>
+			<label htmlFor={`${id}-format`}>{copy.motionscaperOutputFormat}</label><EditorSelect id={`${id}-format`} data-motion-render-format value={format} onChange={(event) => setFormat(event.currentTarget.value as Format)}>
 				<option value="png">{copy.motionscaperPngSequence}</option><option value="mp4">{copy.motionscaperMp4}</option><option value="webm">{copy.motionscaperWebm}</option>
 				{nativeProfile && <option value="prores">{copy.motionscaperProres}</option>}
-			</select>
-			<label className="motionscaper-number-field"><span>{copy.motionscaperFirstFrame}</span><input type="number" min={0} max={composition.durationFrames - 1} step={1} required value={firstFrame} onChange={(event) => setFirstFrame(event.currentTarget.valueAsNumber)} /></label>
-			<label className="motionscaper-number-field"><span>{copy.motionscaperEndFrame}</span><input type="number" min={1} max={composition.durationFrames} step={1} required value={endFrame} onChange={(event) => setEndFrame(event.currentTarget.valueAsNumber)} /></label>
+			</EditorSelect>
+			<label className="motionscaper-number-field"><span>{copy.motionscaperFirstFrame}</span><EditorInput type="number" min={0} max={composition.durationFrames - 1} step={1} required value={firstFrame} onChange={(event) => setFirstFrame(event.currentTarget.valueAsNumber)} /></label>
+			<label className="motionscaper-number-field"><span>{copy.motionscaperEndFrame}</span><EditorInput type="number" min={1} max={composition.durationFrames} step={1} required value={endFrame} onChange={(event) => setEndFrame(event.currentTarget.valueAsNumber)} /></label>
 			<div className="motionscaper-preview-controls"><Button variant="secondary" onClick={() => { setFirstFrame(area.firstFrame); setEndFrame(area.endFrame); }}>{copy.motionscaperUseWorkArea}</Button><Button variant="secondary" onClick={() => { setFirstFrame(0); setEndFrame(composition.durationFrames); }}>{copy.motionscaperUseFullComposition}</Button></div>
 			<p>{copy.motionscaperWorkAreaOutputHint}</p>
 			{empty && <p role="alert">{copy.motionscaperWorkAreaNoSamples}</p>}
 			{unsupportedCanvas && <p role="alert">{copy.motionscaperMp4CanvasInvalid}</p>}
-			{(format === 'mp4' || format === 'webm') && <><label className="motionscaper-number-field"><span>{copy.motionscaperRenderBackground}</span><input type="color" value={background} onChange={(event) => setBackground(event.currentTarget.value)} /></label><p>{copy.motionscaperVideoOpaque}</p></>}
+			{(format === 'mp4' || format === 'webm') && <><label className="motionscaper-number-field"><span>{copy.motionscaperRenderBackground}</span><EditorInput type="color" value={background} onChange={(event) => setBackground(event.currentTarget.value)} /></label><p>{copy.motionscaperVideoOpaque}</p></>}
 			{format === 'png' && <p>{copy.motionscaperPngWithoutAudio}</p>}
 			{format === 'prores' && <><p>{copy.motionscaperProresProfile}</p><p>{nativeProfile?.audio === 'pcm-s24le' && !excludeAudio ? copy.motionscaperNativePcm : copy.motionscaperNativeWithoutAudio}</p>
-				{authoredAudio && <label><input type="checkbox" checked={excludeAudio} onChange={(event) => setExcludeAudio(event.currentTarget.checked)} />{copy.motionscaperExcludeAudio}</label>}
+				{authoredAudio && <label><EditorInput type="checkbox" checked={excludeAudio} onChange={(event) => setExcludeAudio(event.currentTarget.checked)} />{copy.motionscaperExcludeAudio}</label>}
 			</>}
 		</fieldset></form>
 		{error && <p role="alert">{error}</p>}
 		<p role="status">{complete ? copy.motionscaperRenderComplete : busy ? copy.motionscaperWorking : ''}</p>
 		<p>{copy.motionscaperQueueContinues}</p><p>{copy.motionscaperQueueLimits}</p>
-		{job && busy && <progress value={job.completed} max={job.total} aria-label={copy.motionscaperRenderProgress} />}
+		{job && busy && <EditorProgress value={job.completed} max={job.total} aria-label={copy.motionscaperRenderProgress} />}
 	</AudioEditorDialogShell>;
 }

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorButton, EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useState, useSyncExternalStore } from 'react';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import type { MotionscaperLinkSender } from '../../../../motionscaper/editor-link-sender.ts';
@@ -12,12 +13,12 @@ export default function MotionSendCompositionDialog({ sender, project, copy, onC
 	function run(action: () => Promise<void>) { setError(null); void action().catch((failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure))); }
 	return <AudioEditorDialogShell title={copy.motionscaperSendComposition} onClose={onClose} width={600}>
 		<p>{copy.motionscaperLinkDescription}</p><p>{copy.motionscaperLinkSavedOnly}</p>
-		<label>{copy.motionscaperTargetComposition}<select disabled={connected} value={state.compositionId ?? compositionId} onChange={event => setCompositionId(event.currentTarget.value)}>{project.compositions.map(composition => <option key={composition.id} value={composition.id}>{composition.name}</option>)}</select></label>
-		<label>{copy.motionscaperLinkPairing}<input type="url" value={url} disabled={connected} onChange={event => setUrl(event.currentTarget.value)} /></label>
+		<label>{copy.motionscaperTargetComposition}<EditorSelect disabled={connected} value={state.compositionId ?? compositionId} onChange={event => setCompositionId(event.currentTarget.value)}>{project.compositions.map(composition => <option key={composition.id} value={composition.id}>{composition.name}</option>)}</EditorSelect></label>
+		<label>{copy.motionscaperLinkPairing}<EditorInput type="url" value={url} disabled={connected} onChange={event => setUrl(event.currentTarget.value)} /></label>
 		<p role="status">{status}</p>{state.lastDigest && <p>{copy.motionscaperLinkLastDigest}: <code>{state.lastDigest}</code></p>}
 		{(error ?? state.error) && <p role="alert">{error ?? state.error}</p>}
-		<button type="button" disabled={connected || !url.trim()} onClick={() => run(() => sender.connect(url.trim(), compositionId))}>{copy.motionscaperLinkConnect}</button>{' '}
-		<button type="button" disabled={!connected} onClick={() => run(() => sender.disconnect())}>{copy.motionscaperLinkDisconnect}</button>
-		<p>{copy.motionscaperLinkKeepOpen}</p><button type="button" onClick={onClose}>{copy.motionscaperClose}</button>
+		<EditorButton type="button" disabled={connected || !url.trim()} onClick={() => run(() => sender.connect(url.trim(), compositionId))}>{copy.motionscaperLinkConnect}</EditorButton>{' '}
+		<EditorButton type="button" disabled={!connected} onClick={() => run(() => sender.disconnect())}>{copy.motionscaperLinkDisconnect}</EditorButton>
+		<p>{copy.motionscaperLinkKeepOpen}</p><EditorButton type="button" onClick={onClose}>{copy.motionscaperClose}</EditorButton>
 	</AudioEditorDialogShell>;
 }

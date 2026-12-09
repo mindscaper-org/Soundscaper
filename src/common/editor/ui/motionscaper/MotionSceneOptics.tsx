@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorSelect } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { MotionAppearanceColor, MotionAppearanceNumber, motionAppearanceColorDraft, parseMotionAppearanceColor, type MotionAppearanceCopy } from './MotionAppearanceFields.tsx';
@@ -13,13 +14,13 @@ export function MotionSceneCamera({ copy, layer, disabled, onEdit, onError }: Mo
 	const number = (key: typeof kinds[number]) => parseMotionNumberInput(value(key));
 	const submit = () => { try { onEdit({ type: 'camera', projection, zoom: number('zoom'), near: number('near'), far: number('far'), focusDistance: number('focusDistance'), aperture: number('aperture') }); } catch (error) { onError(error); } };
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperSceneCamera}</legend>
-		<label>{copy.motionscaperSceneProjection}<select value={projection} onChange={event => setProjection(event.currentTarget.value as typeof projection)}>{(['perspective', 'orthographic'] as const).map(value => <option key={value} value={value}>{copy[`motionscaperSceneProjection_${value}`]}</option>)}</select></label>
+		<label>{copy.motionscaperSceneProjection}<EditorSelect value={projection} onChange={event => setProjection(event.currentTarget.value as typeof projection)}>{(['perspective', 'orthographic'] as const).map(value => <option key={value} value={value}>{copy[`motionscaperSceneProjection_${value}`]}</option>)}</EditorSelect></label>
 		{kinds.map(key => <MotionAppearanceNumber key={key} label={copy[`motionscaperScene${key[0].toUpperCase()}${key.slice(1)}`]} value={value(key)} min={0} onChange={value => setFields({ ...fields, [key]: value })} />)}
 		<Button variant="secondary" onClick={submit}>{copy.motionscaperSceneApplyCamera}</Button>
 	</fieldset>;
 }
 export function MotionSceneLightType({ copy, value, onChange }: Readonly<{ copy: MotionAppearanceCopy; value: 'ambient' | 'point' | 'spot'; onChange: (value: 'ambient' | 'point' | 'spot') => void }>) {
-	return <label>{copy.motionscaperSceneLightType}<select value={value} onChange={event => onChange(event.currentTarget.value as typeof value)}>{(['ambient', 'point', 'spot'] as const).map(value => <option key={value} value={value}>{copy[`motionscaperSceneLight_${value}`]}</option>)}</select></label>;
+	return <label>{copy.motionscaperSceneLightType}<EditorSelect value={value} onChange={event => onChange(event.currentTarget.value as typeof value)}>{(['ambient', 'point', 'spot'] as const).map(value => <option key={value} value={value}>{copy[`motionscaperSceneLight_${value}`]}</option>)}</EditorSelect></label>;
 }
 export function MotionSceneLight({ copy, layer, disabled, onEdit, onError }: MotionSceneFormProps) {
 	if (layer.kind !== 'light') throw new TypeError('Light form requires a light.');

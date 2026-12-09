@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -26,7 +27,7 @@ export default function MotionCompositionsDialog({ copy, project, busy, canUndo,
 	return <AudioEditorDialogShell title={copy.motionscaperCompositions} onClose={disabled ? undefined : onClose} width={820} initialFocus="[data-motion-compositions-selection]" bodyClassName="kw-audio-editor-dialog__body audio-editor-controlled-dialog__body motionscaper-property-body"
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" disabled={disabled} onClick={onClose}>{copy.motionscaperClose}</Button>} />}>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperCompositions}</legend>
-			<label>{copy.motionscaperComposition}<select data-motion-compositions-selection value={composition.id} onChange={(event) => { setSelected(event.currentTarget.value); setError(null); }}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
+			<label>{copy.motionscaperComposition}<EditorSelect data-motion-compositions-selection value={composition.id} onChange={(event) => { setSelected(event.currentTarget.value); setError(null); }}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</EditorSelect></label>
 			<Button variant="secondary" disabled={!canUndo} onClick={() => { void run(onUndo); }}>{copy.motionscaperUndo}</Button><Button variant="secondary" disabled={!canRedo} onClick={() => { void run(onRedo); }}>{copy.motionscaperRedo}</Button>
 			<Button variant="secondary" disabled={composition.id === project.primaryCompositionId} onClick={() => edit({ type: 'primary', compositionId: composition.id })}>{copy.motionscaperSetPrimaryComposition}</Button>
 			<Button variant="secondary" disabled={composition.id === project.primaryCompositionId} onClick={() => edit({ type: 'remove', compositionId: composition.id })}>{copy.motionscaperRemoveComposition}</Button>
@@ -34,7 +35,7 @@ export default function MotionCompositionsDialog({ copy, project, busy, canUndo,
 		</fieldset>
 		<Settings key={settingsKey} copy={copy} composition={composition} disabled={disabled} onError={setError} onSubmit={(settings, add) => edit(add ? { type: 'add', id: crypto.randomUUID(), settings } : { type: 'settings', compositionId: composition.id, settings })} />
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperNestComposition}</legend>
-			<label>{copy.motionscaperTargetComposition}<select value={target?.id ?? ''} onChange={(event) => setDestination(event.currentTarget.value)}>{targets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
+			<label>{copy.motionscaperTargetComposition}<EditorSelect value={target?.id ?? ''} onChange={(event) => setDestination(event.currentTarget.value)}>{targets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</EditorSelect></label>
 			<Button variant="secondary" disabled={!target} onClick={() => { if (target) edit({ type: 'nest', compositionId: target.id, sourceCompositionId: composition.id, layerId: crypto.randomUUID() }); }}>{copy.motionscaperNestComposition}</Button>
 			<p>{copy.motionscaperNestCompositionHint}</p>
 		</fieldset>
@@ -49,8 +50,8 @@ function Settings({ copy, composition, disabled, onSubmit, onError }: Readonly<{
 		const [width, height, num, den, durationFrames] = numbers as [number, number, number, number, number]; onSubmit({ name: name.trim().normalize('NFC'), width, height, frameRate: { num, den }, durationFrames }, add);
 	};
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperSettings}</legend>
-		<label>{copy.motionscaperCompositionName}<input value={name} maxLength={512} onChange={(event) => setName(event.currentTarget.value)} /></label>
-		{values.map((value, index) => <label key={keys[index]}>{copy[keys[index]!]}<input type="number" min={1} step={1} value={value} onChange={(event) => setValues(values.map((entry, i) => i === index ? event.currentTarget.value : entry))} /></label>)}
+		<label>{copy.motionscaperCompositionName}<EditorInput value={name} maxLength={512} onChange={(event) => setName(event.currentTarget.value)} /></label>
+		{values.map((value, index) => <label key={keys[index]}>{copy[keys[index]!]}<EditorInput type="number" min={1} step={1} value={value} onChange={(event) => setValues(values.map((entry, i) => i === index ? event.currentTarget.value : entry))} /></label>)}
 		<Button variant="secondary" onClick={() => submit(false)}>{copy.motionscaperApplyCompositionSettings}</Button><Button variant="secondary" onClick={() => submit(true)}>{copy.motionscaperCreateEmptyComposition}</Button>
 		<p>{copy.motionscaperCompositionSettingsHint}</p>
 	</fieldset>;

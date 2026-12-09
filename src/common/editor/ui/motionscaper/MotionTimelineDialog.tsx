@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useId, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -61,9 +62,9 @@ export default function MotionTimelineDialog({ copy, project, busy, canUndo, can
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" disabled={disabled} onClick={onClose}>{copy.motionscaperClose}</Button>} />}>
 		<div className="motionscaper-timeline-toolbar">
 			<label htmlFor={`${id}-composition`}>{copy.motionscaperComposition}</label>
-			<select id={`${id}-composition`} data-motion-composition value={composition.id} disabled={disabled} onChange={(event) => { setCompositionId(event.currentTarget.value); setSelection([]); setError(null); }}>
+			<EditorSelect id={`${id}-composition`} data-motion-composition value={composition.id} disabled={disabled} onChange={(event) => { setCompositionId(event.currentTarget.value); setSelection([]); setError(null); }}>
 				{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-			</select>
+			</EditorSelect>
 			<Button variant="secondary" disabled={disabled || !canUndo} onClick={() => { void run(onUndo); }}>{copy.motionscaperUndo}</Button>
 			<Button variant="secondary" disabled={disabled || !canRedo} onClick={() => { void run(onRedo); }}>{copy.motionscaperRedo}</Button>
 		</div>
@@ -80,20 +81,20 @@ export default function MotionTimelineDialog({ copy, project, busy, canUndo, can
 			<Button variant="secondary" disabled={!single || composition.layers[0]?.id === single.id} onClick={() => reorder(-1)}>{copy.motionscaperRaiseLayer}</Button>
 			<Button variant="secondary" disabled={!single || composition.layers.at(-1)?.id === single.id} onClick={() => reorder(1)}>{copy.motionscaperLowerLayer}</Button>
 			<Button variant="secondary" disabled={selected.length === 0} onClick={() => edit(() => ({ type: 'duplicate', copies: selected.map((layer) => ({ layerId: layer.id, newLayerId: crypto.randomUUID(), name: `${layer.name} ${copy.motionscaperCopySuffix}` })) }))}>{copy.motionscaperDuplicate}</Button>
-			<label>{copy.motionscaperMoveFrames}<input value={delta} onChange={(event) => setDelta(event.currentTarget.value)} /></label>
+			<label>{copy.motionscaperMoveFrames}<EditorInput value={delta} onChange={(event) => setDelta(event.currentTarget.value)} /></label>
 			<Button variant="secondary" disabled={selected.length === 0} onClick={() => edit(() => ({ type: 'move', layerIds: selectionIds, deltaFrames: frame(delta) }))}>{copy.motionscaperMove}</Button>
-			<label>{copy.motionscaperInFrame}<input value={inFrame} disabled={!single} onChange={(event) => setInFrame(event.currentTarget.value)} /></label>
-			<label>{copy.motionscaperOutFrame}<input value={outFrame} disabled={!single} onChange={(event) => setOutFrame(event.currentTarget.value)} /></label>
+			<label>{copy.motionscaperInFrame}<EditorInput value={inFrame} disabled={!single} onChange={(event) => setInFrame(event.currentTarget.value)} /></label>
+			<label>{copy.motionscaperOutFrame}<EditorInput value={outFrame} disabled={!single} onChange={(event) => setOutFrame(event.currentTarget.value)} /></label>
 			<Button variant="secondary" disabled={!single} onClick={() => edit(() => ({ type: 'trim', layerId: single!.id, inFrame: frame(inFrame), outFrame: frame(outFrame) }))}>{copy.motionscaperTrim}</Button>
-			<label>{copy.motionscaperSplitAt}<input value={split} disabled={!single} onChange={(event) => setSplit(event.currentTarget.value)} /></label>
+			<label>{copy.motionscaperSplitAt}<EditorInput value={split} disabled={!single} onChange={(event) => setSplit(event.currentTarget.value)} /></label>
 			<Button variant="secondary" disabled={!single} onClick={() => edit(() => ({ type: 'split', layerId: single!.id, atFrame: frame(split), newLayerId: crypto.randomUUID() }))}>{copy.motionscaperSplit}</Button>
 		</fieldset>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperHierarchy}</legend>
-			<label htmlFor={`${id}-parent`}>{copy.motionscaperParent}</label><select id={`${id}-parent`} value={parentId} onChange={(event) => setParent(event.currentTarget.value)}>
+			<label htmlFor={`${id}-parent`}>{copy.motionscaperParent}</label><EditorSelect id={`${id}-parent`} value={parentId} onChange={(event) => setParent(event.currentTarget.value)}>
 				<option value="">{copy.motionscaperNone}</option>{parents.map((layer) => <option key={layer.id} value={layer.id}>{layer.name}</option>)}
-			</select>
+			</EditorSelect>
 			<Button variant="secondary" disabled={selected.length === 0} onClick={() => edit(() => ({ type: 'parent', layerIds: selectionIds, parentId: parentId || null }))}>{copy.motionscaperSetParent}</Button>
-			<label>{copy.motionscaperGroupName}<input value={name} maxLength={512} onChange={(event) => setName(event.currentTarget.value)} /></label>
+			<label>{copy.motionscaperGroupName}<EditorInput value={name} maxLength={512} onChange={(event) => setName(event.currentTarget.value)} /></label>
 			<Button variant="secondary" disabled={!name.trim()} onClick={() => edit(() => ({ type: 'add-null', newLayerId: crypto.randomUUID(), name, layerIds: selectionIds }))}>{copy.motionscaperGroupNull}</Button>
 			<Button variant="secondary" disabled={!name.trim() || selected.length === 0} onClick={() => edit(() => ({ type: 'precompose', newCompositionId: crypto.randomUUID(), newLayerId: crypto.randomUUID(), name, layerIds: selectionIds }))}>{copy.motionscaperPrecompose}</Button>
 		</fieldset>

@@ -1,11 +1,12 @@
 .motionscaper-shell {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
 	min-height: 100%;
-	background: var(--website-color-surface);
-	color: var(--website-color-text);
-}
-
-.motionscaper-workspace {
-	padding: 1.5rem;
+	background: var(--bg);
+	color: var(--text);
+	border: 1px solid var(--line);
+	border-radius: 8px;
 }
 
 .motionscaper-settings-form fieldset {
@@ -49,7 +50,7 @@
 .motionscaper-timeline-row { display: grid; grid-template-columns: minmax(8rem, 1fr) 7rem minmax(10rem, 3fr); gap: .5rem; align-items: center; margin: .5rem 0; }
 .motionscaper-timeline-row label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .motionscaper-timeline-track { position: relative; height: 2rem; background: #80808020; overflow: hidden; }
-.motionscaper-timeline-bar { position: absolute; min-width: .5rem; height: 100%; background: #4a80ff55; color: inherit; border: 1px solid #4a80ff; touch-action: none; overflow: hidden; cursor: grab; }
+.motionscaper-timeline-bar.button { position: absolute; left: var(--motion-layer-start); width: var(--motion-layer-width); transform: translateX(var(--motion-layer-offset)); min-width: .5rem; height: 100%; background: var(--accent-soft); color: inherit; border: 1px solid var(--accent); touch-action: none; overflow: hidden; cursor: grab; }
 .motionscaper-timeline-bar:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .motionscaper-keyframe-list { list-style: none; padding: 0; max-height: 25vh; overflow: auto; }
 .motionscaper-keyframe-list li { display: grid; grid-template-columns: 1fr 1fr 1fr; padding: .4rem; gap: .75rem; }

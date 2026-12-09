@@ -109,12 +109,14 @@ export class MotionscaperDocumentSession {
 		if (lease) this.#retiringLeases.add(lease);
 		for (const retiring of this.#retiringLeases) { await this.#store.releaseWriteAccess(retiring); this.#retiringLeases.delete(retiring); }
 	}
-	create(settings: MotionProjectSettings): Promise<void> {
+	create(settings: MotionProjectSettings): Promise<void> { return this.#create(settings, true); }
+	createDraft(settings: MotionProjectSettings): Promise<void> { return this.#create(settings, false); }
+	#create(settings: MotionProjectSettings, publish: boolean): Promise<void> {
 		return this.#run(async () => {
 			const project = createMotionscaperProject({ ...settings, id: this.#randomId(), compositionId: this.#randomId() });
 			await this.#withLease(project.id, async lease => {
-				const saved = await this.#store.save(project, null, lease);
-				await this.#adopt(saved.project, saved.digest, false, lease);
+				const saved = publish ? await this.#store.save(project, null, lease) : null;
+				await this.#adopt(saved?.project ?? project, saved?.digest ?? null, saved === null, lease);
 			});
 		});
 	}

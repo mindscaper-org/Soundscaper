@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
@@ -13,15 +14,23 @@ import { formatMotionExactInput, parseMotionExactInput } from './motion-exact-in
 import { useMotionCanvasPreview } from './use-motion-canvas-preview.ts';
 import { useMotionCanvasGeometry } from './use-motion-canvas-geometry.ts';
 interface Drag { readonly gesture: MotionCanvasTransformGesture; readonly pointer: number; readonly start: MotionVector2; point: MotionVector2; moved: boolean; valid: boolean }
-export default function MotionCanvasDialog({ copy, project, store, busy, canUndo, canRedo, onEdit, onUndo, onRedo, onClose }: Readonly<{
+interface DockedCanvas {
+	readonly frame: Rational;
+	readonly selected: string;
+	onSelect(id: string): void;
+}
+export default function MotionCanvasDialog({ copy, project, store, busy, canUndo, canRedo, onEdit, onUndo, onRedo, onClose, docked }: Readonly<{
 	copy: Readonly<Record<string, string>>; project: MotionscaperProject; store: MotionAssetReader; busy: boolean; canUndo: boolean; canRedo: boolean;
-	onEdit(commands: readonly MotionscaperProjectCommand[]): Promise<void>; onUndo(): Promise<void>; onRedo(): Promise<void>; onClose(): void;
+	onEdit(commands: readonly MotionscaperProjectCommand[]): Promise<void>; onUndo(): Promise<void>; onRedo(): Promise<void>;
+	onClose?: () => void; docked?: DockedCanvas;
 }>) {
 	const id = useId();
 	const [compositionId, setCompositionId] = useState(project.primaryCompositionId); const composition = project.compositions.find(item => item.id === compositionId) ?? project.compositions[0]!;
-	const [frame, setFrame] = useState<Rational>({ num: 0, den: 1 }); const [frameText, setFrameText] = useState('0'); const [frameInvalid, setFrameInvalid] = useState(false);
+	const [dialogFrame, setFrame] = useState<Rational>({ num: 0, den: 1 }); const [frameText, setFrameText] = useState('0'); const [frameInvalid, setFrameInvalid] = useState(false);
+	const frame = docked?.frame ?? dialogFrame;
 	const [pixelUnit, setPixelUnit] = useState(1);
-	const [selected, setSelected] = useState(''); const [draft, setDraft] = useState<MotionscaperProject | null>(null); const [error, setError] = useState<string | null>(null); const [writing, setWriting] = useState(false);
+	const [dialogSelected, setDialogSelected] = useState(''); const [draft, setDraft] = useState<MotionscaperProject | null>(null); const [error, setError] = useState<string | null>(null); const [writing, setWriting] = useState(false);
+	const selected = docked?.selected ?? dialogSelected, setSelected = docked?.onSelect ?? setDialogSelected;
 	const canvas = useRef<HTMLCanvasElement>(null); const overlay = useRef<SVGSVGElement>(null); const drag = useRef<Drag | null>(null); const current = useRef(project); current.current = project;
 	const shown = draft ?? project; const request = useMemo(() => ({ project: shown, compositionId: composition.id, frame }), [shown, composition.id, frame]);
 	const base = useMemo(() => ({ project, compositionId: composition.id, frame }), [project, composition.id, frame]);
@@ -32,7 +41,7 @@ export default function MotionCanvasDialog({ copy, project, store, busy, canUndo
 		const active = drag.current; drag.current = null;
 		if (active && overlay.current?.hasPointerCapture(active.pointer)) overlay.current.releasePointerCapture(active.pointer);
 		setDraft(null);
-	}, [project, store]);
+	}, [project, store, frame]);
 	useEffect(() => {
 		const element = overlay.current; if (!element) return;
 		const update = () => { const matrix = element.getScreenCTM(); if (matrix) setPixelUnit(1 / Math.hypot(matrix.a, matrix.b)); };
@@ -87,16 +96,10 @@ export default function MotionCanvasDialog({ copy, project, store, busy, canUndo
 	};
 	const changeFrame = (text: string) => { setFrameText(text); try { const value = parseMotionExactInput(text); if (value.num < 0 || compareRationals(value, composition.durationFrames) >= 0) throw new RangeError(); cancel(); setFrame(value); setError(null); setFrameInvalid(false); } catch { setFrameInvalid(true); } };
 	const points = geometry?.corners.map(value => value.join(',')).join(' '); const scaleHandle = geometry?.corners[geometry.scaleCorner];
-	return <AudioEditorDialogShell title={copy.motionscaperCanvas} onClose={disabled ? undefined : onClose} width={800} initialFocus="[data-motion-canvas-layer]"
-		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<><Button disabled={disabled || !canUndo} onClick={() => { cancel(); void run(onUndo); }}>{copy.motionscaperUndo}</Button><Button disabled={disabled || !canRedo} onClick={() => { cancel(); void run(onRedo); }}>{copy.motionscaperRedo}</Button><Button disabled={disabled} onClick={onClose}>{copy.motionscaperClose}</Button></>} />}>
-		<p>{copy.motionscaperCanvasDescription}</p><p>{copy.motionscaperCanvasLimits}</p>
-		<div className="motionscaper-preview-controls"><label htmlFor={`${id}-composition`}>{copy.motionscaperComposition}</label><select id={`${id}-composition`} disabled={disabled} value={composition.id} onChange={event => {
-			cancel(); setSelected(''); setError(null); setCompositionId(event.currentTarget.value);
-			setFrame({ num: 0, den: 1 }); setFrameText('0'); setFrameInvalid(false);
-		}}>{project.compositions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-			<label htmlFor={`${id}-layer`}>{copy.motionscaperCanvasLayer}</label><select id={`${id}-layer`} data-motion-canvas-layer disabled={disabled} value={selected} onChange={event => { cancel(); setError(null); setSelected(event.currentTarget.value); }}><option value="">{copy.motionscaperCanvasSelect}</option>{composition.layers.map(layer => <option key={layer.id} value={layer.id}>{layer.name}</option>)}</select>
-			<label htmlFor={`${id}-frame`}>{copy.motionscaperFrame}</label><input id={`${id}-frame`} disabled={disabled} aria-invalid={frameInvalid} value={frameText} onChange={event => changeFrame(event.currentTarget.value)} /></div>
-		<div style={{ position: 'relative', width: '100%', maxWidth: 680, height: Math.min(460, 680 * composition.height / composition.width), margin: 'auto' }}>
+	const stage = <>
+		<div className={docked ? 'motionscaper-workspace__mat' : undefined} style={docked
+			? { aspectRatio: composition.width / composition.height, '--motion-stage-aspect': composition.width / composition.height } as CSSProperties
+			: { position: 'relative', width: '100%', maxWidth: 680, height: Math.min(460, 680 * composition.height / composition.width), margin: 'auto' }}>
 			<canvas ref={canvas} data-motion-canvas-preview width={1} height={1} className="motionscaper-preview-canvas" style={{ width: '100%', height: '100%', objectFit: 'contain' }} aria-label={composition.name} />
 			<svg ref={overlay} data-motion-canvas-overlay viewBox={`0 0 ${composition.width} ${composition.height}`} role="group" aria-label={copy.motionscaperCanvas} tabIndex={0}
 				style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none', overflow: 'visible' }}
@@ -113,6 +116,18 @@ export default function MotionCanvasDialog({ copy, project, store, busy, canUndo
 		{frameInvalid && <p role="alert">{copy.motionscaperCanvasFrameInvalid}</p>}
 		{selected && (!geometry || !geometry.editable) && <p role="status">{geometry?.reason ?? copy.motionscaperCanvasInactive}</p>}
 		{(error || model.error || preview.error) && <p role="alert">{error ?? model.error ?? preview.error}</p>}
+	</>;
+	if (docked) return stage;
+	return <AudioEditorDialogShell title={copy.motionscaperCanvas} onClose={disabled ? undefined : onClose} width={800} initialFocus="[data-motion-canvas-layer]"
+		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<><Button disabled={disabled || !canUndo} onClick={() => { cancel(); void run(onUndo); }}>{copy.motionscaperUndo}</Button><Button disabled={disabled || !canRedo} onClick={() => { cancel(); void run(onRedo); }}>{copy.motionscaperRedo}</Button><Button disabled={disabled} onClick={onClose}>{copy.motionscaperClose}</Button></>} />}>
+		<p>{copy.motionscaperCanvasDescription}</p><p>{copy.motionscaperCanvasLimits}</p>
+		<div className="motionscaper-preview-controls"><label htmlFor={`${id}-composition`}>{copy.motionscaperComposition}</label><EditorSelect id={`${id}-composition`} disabled={disabled} value={composition.id} onChange={event => {
+			cancel(); setSelected(''); setError(null); setCompositionId(event.currentTarget.value);
+			setFrame({ num: 0, den: 1 }); setFrameText('0'); setFrameInvalid(false);
+		}}>{project.compositions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</EditorSelect>
+			<label htmlFor={`${id}-layer`}>{copy.motionscaperCanvasLayer}</label><EditorSelect id={`${id}-layer`} data-motion-canvas-layer disabled={disabled} value={selected} onChange={event => { cancel(); setError(null); setSelected(event.currentTarget.value); }}><option value="">{copy.motionscaperCanvasSelect}</option>{composition.layers.map(layer => <option key={layer.id} value={layer.id}>{layer.name}</option>)}</EditorSelect>
+			<label htmlFor={`${id}-frame`}>{copy.motionscaperFrame}</label><EditorInput id={`${id}-frame`} disabled={disabled} aria-invalid={frameInvalid} value={frameText} onChange={event => changeFrame(event.currentTarget.value)} /></div>
+		{stage}
 		<p role="status">{draft ? copy.motionscaperCanvasDraft : preview.ready ? `${copy.motionscaperPreviewReady} · ${formatMotionExactInput(frame)}` : copy.motionscaperWorking}</p>
 	</AudioEditorDialogShell>;
 }

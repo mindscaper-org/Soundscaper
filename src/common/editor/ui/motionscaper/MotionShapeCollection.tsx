@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionLayer } from '../../motion-composition.ts';
@@ -21,13 +22,13 @@ export default function MotionShapeCollection({ copy, layer, disabled, onEdit, o
 	} catch (error) { onError(error); } };
 	const reorder = (delta: number) => { const ids = layer.shapes.map(({ id }) => id); [ids[index], ids[index + delta]] = [ids[index + delta]!, ids[index]!]; onEdit({ type: 'reorder', ids }); };
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperShapesCollection}</legend>
-		<label>{copy.motionscaperShapePath}<select value={current.id} onChange={(event) => setSelected(event.currentTarget.value)}>{layer.shapes.map((entry, offset) => <option data-motion-shape key={entry.id} value={entry.id}>{copy.motionscaperShapePath} {offset + 1}</option>)}</select></label>
+		<label>{copy.motionscaperShapePath}<EditorSelect value={current.id} onChange={(event) => setSelected(event.currentTarget.value)}>{layer.shapes.map((entry, offset) => <option data-motion-shape key={entry.id} value={entry.id}>{copy.motionscaperShapePath} {offset + 1}</option>)}</EditorSelect></label>
 		<Button variant="secondary" disabled={index === 0} onClick={() => reorder(-1)}>{copy.motionscaperMoveEarlier}</Button>
 		<Button variant="secondary" disabled={index === layer.shapes.length - 1} onClick={() => reorder(1)}>{copy.motionscaperMoveLater}</Button>
 		<Button variant="secondary" onClick={() => { const newId = crypto.randomUUID(); onEdit({ type: 'duplicate', id: current.id, newId }); setSelected(newId); }}>{copy.motionscaperDuplicateShape}</Button>
 		<Button variant="secondary" disabled={layer.shapes.length === 1} onClick={() => onEdit({ type: 'remove', id: current.id })}>{copy.motionscaperRemoveShape}</Button>
-		<label>{copy.motionscaperShapeType}<select value={kind} onChange={(event) => setKind(event.currentTarget.value)}>{['rectangle', 'ellipse', 'star'].map((entry) => <option key={entry} value={entry}>{copy[`motionscaperShapeType_${entry}`]}</option>)}</select></label>
-		{values.map((value, offset) => <label key={offset}>{copy[`motionscaperShapeField_${offset}`]}<input value={value} onChange={(event) => setValues(values.map((entry, i) => i === offset ? event.currentTarget.value : entry))} /></label>)}
+		<label>{copy.motionscaperShapeType}<EditorSelect value={kind} onChange={(event) => setKind(event.currentTarget.value)}>{['rectangle', 'ellipse', 'star'].map((entry) => <option key={entry} value={entry}>{copy[`motionscaperShapeType_${entry}`]}</option>)}</EditorSelect></label>
+		{values.map((value, offset) => <label key={offset}>{copy[`motionscaperShapeField_${offset}`]}<EditorInput value={value} onChange={(event) => setValues(values.map((entry, i) => i === offset ? event.currentTarget.value : entry))} /></label>)}
 		<Button variant="secondary" onClick={add}>{copy.motionscaperAddShape}</Button><p>{copy.motionscaperShapesHint}</p>
 	</fieldset>;
 }

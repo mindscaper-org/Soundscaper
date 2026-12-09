@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { useRef, useState } from 'react';
+import { EditorButton, EditorInput } from '../EditorNativeControls.tsx';
+import { useRef, useState, type CSSProperties } from 'react';
 import type { MotionLayer } from '../../motion-composition.ts';
 
 export default function MotionTimelineLayerRow({ layer, durationFrames, checked, busy, copy, onSelect, onMove }: Readonly<{
@@ -16,11 +17,14 @@ export default function MotionTimelineLayerRow({ layer, durationFrames, checked,
 		if (commit && active.delta !== 0) onMove(active.delta);
 	};
 	return <li className="motionscaper-timeline-row" data-motion-layer-row={layer.id} data-motion-in={`${layer.inFrame.num}/${layer.inFrame.den}`}>
-		<label><input type="checkbox" checked={checked} disabled={busy} onChange={(event) => onSelect(event.currentTarget.checked)} />{layer.name}</label>
+		<label><EditorInput type="checkbox" checked={checked} disabled={busy} onChange={(event) => onSelect(event.currentTarget.checked)} />{layer.name}</label>
 		<span>{copy[`motionscaperKind_${layer.kind}`]}</span>
-		<div className="motionscaper-timeline-track">
-			<button type="button" className="motionscaper-timeline-bar" disabled={busy} aria-label={`${layer.name} ${copy.motionscaperTiming}`}
-				style={{ left: `${Math.min(100, first / durationFrames * 100)}%`, width: `${Math.max(0, end - first) / durationFrames * 100}%`, transform: `translateX(${offset}px)` }}
+		<div className="motionscaper-timeline-track" style={{
+			'--motion-layer-start': `${Math.min(100, first / durationFrames * 100)}%`,
+			'--motion-layer-width': `${Math.max(0, end - first) / durationFrames * 100}%`,
+			'--motion-layer-offset': `${offset}px`,
+		} as CSSProperties}>
+			<EditorButton type="button" className="motionscaper-timeline-bar" disabled={busy} aria-label={`${layer.name} ${copy.motionscaperTiming}`}
 				onKeyDown={(event) => {
 					const active = drag.current;
 					if (event.key === 'Escape' && active) {
@@ -46,7 +50,7 @@ export default function MotionTimelineLayerRow({ layer, durationFrames, checked,
 				}}
 				onPointerUp={event => finish(event.pointerId, true)} onPointerCancel={event => finish(event.pointerId, false)} onLostPointerCapture={event => finish(event.pointerId, false)}>
 				{layer.inFrame.num / layer.inFrame.den}–{layer.outFrame.num / layer.outFrame.den}
-			</button>
+			</EditorButton>
 		</div>
 	</li>;
 }

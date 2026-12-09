@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorInput } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionLayer } from '../../motion-composition.ts';
@@ -8,7 +9,7 @@ import { MotionAppearanceNumber, type MotionAppearanceCopy } from './MotionAppea
 import { parseMotionNumberInput } from './motion-exact-input.ts';
 export type MotionSceneFormProps = Readonly<{ copy: MotionAppearanceCopy; layer: MotionLayer; disabled: boolean; onEdit: (edit: MotionscaperSceneEdit) => void; onError: (error: unknown) => void }>;
 export function MotionSceneCheckbox({ label, value, onChange, disabled }: Readonly<{ label: string | undefined; value: boolean; onChange: (value: boolean) => void; disabled?: boolean }>) {
-	return <label><input type="checkbox" checked={value} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)} />{label}</label>;
+	return <label><EditorInput type="checkbox" checked={value} disabled={disabled} onChange={event => onChange(event.currentTarget.checked)} />{label}</label>;
 }
 export function MotionSceneTransform({ copy, layer, disabled, onEdit, onError }: MotionSceneFormProps) {
 	const [is3D, setIs3D] = useState(layer.is3D); const [fields, setFields] = useState<Readonly<Record<string, string>>>({}); const kinds = ['anchor', 'position', 'scale', 'rotation'] as const;

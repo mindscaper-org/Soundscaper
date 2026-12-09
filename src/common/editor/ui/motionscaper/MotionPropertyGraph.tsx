@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorSelect } from '../EditorNativeControls.tsx';
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Rational } from '../../timeline-time.ts';
 import { formatMotionExactInput } from './motion-exact-input.ts';
@@ -56,9 +57,9 @@ export default function MotionPropertyGraph({ copy, property, channel, duration,
 		onCommit(() => apply(target, graphNumber(target.from) + (event.key === 'ArrowLeft' ? -amount : event.key === 'ArrowRight' ? amount : 0), target.value + (event.key === 'ArrowUp' ? amount : event.key === 'ArrowDown' ? -amount : 0)));
 	};
 	return <section className="motionscaper-property-graph">
-		<label htmlFor={id}>{copy.motionscaperGraphView}</label><select id={id} value={mode} disabled={disabled} onChange={(event) => { finish(true); setMode(event.currentTarget.value as MotionGraphMode); }}>
+		<label htmlFor={id}>{copy.motionscaperGraphView}</label><EditorSelect id={id} value={mode} disabled={disabled} onChange={(event) => { finish(true); setMode(event.currentTarget.value as MotionGraphMode); }}>
 			<option value="value">{copy.motionscaperValueGraph}</option><option value="speed">{copy.motionscaperSpeedGraph}</option>
-		</select>
+		</EditorSelect>
 		<p>{mode === 'value' ? copy.motionscaperValueGraphHint : copy.motionscaperSpeedGraphHint}</p>
 		<svg ref={svg} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} data-motion-property-graph data-motion-graph-mode={mode} role="group" aria-label={mode === 'value' ? copy.motionscaperValueGraph : copy.motionscaperSpeedGraph}
 			onPointerMove={move} onPointerUp={() => finish(false)} onPointerCancel={() => finish(true)}>

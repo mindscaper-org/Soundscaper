@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorSelect } from '../EditorNativeControls.tsx';
 import { useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { motionGradientStopHasAnimation, type MotionFill } from '../../motion-fill.ts';
@@ -28,7 +29,7 @@ export default function MotionFillAppearance({ copy, fill, shapeId, disabled, on
 			...(kind === 'radial-gradient' ? { center: [number('centerX'), number('centerY')], radius: number('radius') } : {}) });
 	} catch (error) { onError(error); } };
 	return <fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperFillType}</legend>
-		<label>{copy.motionscaperFillType}<select value={kind} onChange={event => setKind(event.currentTarget.value as typeof kind)}>{(['none', 'color', 'linear-gradient', 'radial-gradient'] as const).map(value => <option key={value} value={value}>{copy[`motionscaperFill_${value}`]}</option>)}</select></label>
+		<label>{copy.motionscaperFillType}<EditorSelect value={kind} onChange={event => setKind(event.currentTarget.value as typeof kind)}>{(['none', 'color', 'linear-gradient', 'radial-gradient'] as const).map(value => <option key={value} value={value}>{copy[`motionscaperFill_${value}`]}</option>)}</EditorSelect></label>
 		{kind === 'color' && <MotionAppearanceColor copy={copy} value={color} onChange={setColor} />}
 		{gradient && <>
 			{rows.map(key => <MotionAppearanceNumber key={key} label={copy[`motionscaperGradient${key[0]!.toUpperCase()}${key.slice(1)}`]} value={fields[key] ?? String(initial[key])} onChange={value => setFields({ ...fields, [key]: value })} />)}

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
@@ -107,11 +108,11 @@ export default function MotionPreviewDialog({ copy, project, store, onClose }: R
 	};
 	return <AudioEditorDialogShell title={copy.motionscaperPreview} onClose={onClose} width={840} initialFocus="[data-motion-preview-frame]"
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" onClick={onClose}>{copy.motionscaperClose}</Button>} />}>
-		<label>{copy.motionscaperComposition}<select value={composition.id} onChange={(event) => { playback.current++; audio.current?.pause(); client.current?.pause(); setCompositionId(event.currentTarget.value); }}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
+		<label>{copy.motionscaperComposition}<EditorSelect value={composition.id} onChange={(event) => { playback.current++; audio.current?.pause(); client.current?.pause(); setCompositionId(event.currentTarget.value); }}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</EditorSelect></label>
 		<p>{copy.motionscaperWorkArea}: {format(area.startFrame)}–{format(area.endFrame)}</p>
 		<canvas key={`${project.id}|${project.revision}|${composition.id}|${attempt}`} ref={canvas} className="motionscaper-preview-canvas" aria-label={composition.name} width={1} height={1} />
 		<div className="motionscaper-preview-controls">
-			<label>{copy.motionscaperFrame}<input data-motion-preview-frame
+			<label>{copy.motionscaperFrame}<EditorInput data-motion-preview-frame
 				value={frameText} aria-invalid={!validFrame} disabled={!ready} onChange={(event) => seek(event.currentTarget.value)} /></label>
 			<Button variant="secondary" disabled={!ready || (!playing && !validFrame)} onClick={() => { void play(); }}>{playing ? copy.motionscaperPause : copy.motionscaperPlay}</Button>
 		</div>

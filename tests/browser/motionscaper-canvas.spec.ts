@@ -57,14 +57,15 @@ test('Composition Canvas selects, moves, scales and rotates actual pixels with o
 	await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => Array.from(element.getContext('2d')!.getImageData(20, 180, 1, 1).data))).toEqual([74, 128, 255, 255]);
 	await dialog.getByLabel('Frame', { exact: true }).fill('30'); await expect(dialog.getByRole('alert')).toContainText('Enter a frame'); await expect(dialog.getByLabel('Frame', { exact: true })).toHaveAttribute('aria-invalid', 'true');
 });
-test('Composition Canvas preserves keyed transforms and remains a localized opt-in workspace', async ({ page }: { page: Page }) => {
+test('Composition Canvas preserves keyed transforms and opens its localized dialog from the starting composition', async ({ page }: { page: Page }) => {
 	await create(page); await menu(page, 'Layer', 'Paths and Motion'); const paths = page.getByRole('dialog', { name: 'Paths and Motion', exact: true });
 	await paths.getByRole('button', { name: 'Set Position Keyframe', exact: true }).click(); await expect(paths.getByRole('button', { name: 'Close', exact: true }).last()).toBeEnabled(); await paths.getByRole('button', { name: 'Close', exact: true }).last().click();
 	await menu(page, 'View', 'Composition Canvas'); const dialog = page.getByRole('dialog', { name: 'Composition Canvas', exact: true });
 	await dialog.getByLabel('Canvas layer', { exact: true }).selectOption({ label: 'Card' }); await expect(dialog).toContainText('Use Properties and Keyframes'); await expect(dialog.locator('[data-motion-canvas-handle]')).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Close', exact: true }).last().click(); await page.goto('/embed/de/');
-	await expect(page.locator('[data-motion-canvas-overlay]')).toHaveCount(0); await page.getByRole('menuitem', { name: 'Ansicht', exact: true }).click();
-	await expect(page.getByRole('menuitem', { name: 'Kompositions-Canvas', exact: true })).toBeDisabled();
+	await expect(page.getByRole('region', { name: 'Kompositions-Canvas', exact: true })).toBeVisible();
+	await menu(page, 'Ansicht', 'Kompositions-Canvas');
+	await expect(page.getByRole('dialog', { name: 'Kompositions-Canvas', exact: true })).toBeVisible();
 });
 
 test('Composition Canvas keeps the first touch in control of a layer drag', async ({ page, browserName }) => {
