@@ -151,7 +151,9 @@ export default function PhotoRasterBatchExportDialogKernelV1(props: Props) {
 		if (!ready || started || !discardReview || !journal || !target || target.lifetime !== lifetime || !lifetime?.live || lifetime.closed || lifetime.active) return;
 		const review = { batchId: journal.batchId, revision: journal.revision, reviewed: true };
 		setDiscarding(true); setDiscardFailed(false);
-		lifetime.active = target.owner.discardUnfinished(review).then(() => {
+		lifetime.active = target.owner.discardUnfinished(review).then(async () => {
+			try { await target.owner.prepareAfterDiscard(); }
+			catch { if (lifetime.live && !lifetime.closed) setFailed(true); }
 			if (!lifetime.live || lifetime.closed) return;
 			setTarget({ owner: target.owner, lifetime }); setDiscardReview(false); setReviewed([]); latest.current.onSettled();
 		}, () => { if (lifetime.live && !lifetime.closed) setDiscardFailed(true); }).finally(() => {

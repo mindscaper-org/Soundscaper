@@ -51,12 +51,15 @@ interface Options extends Omit<PhotoRasterPersistedBatchOptionsV1, 'execute'> {
 	readonly execute: ExecutePhotoDevelopV2 | ExecutePhotoDevelopCurrentV1;
 }
 type JournalOwner = PhotoRasterExportJournalOwnerV1 | PhotoRasterExportJournalOwnerCurrentV1;
+interface FreshSelection {
+	readonly selection: Readonly<PreparedPhotoRasterBatchSelection>;
+	readonly bindings: readonly Readonly<PhotoRasterExportBindingV1>[];
+}
 export interface PhotoRasterPersistedBatchPreparedV1 {
 	readonly profile: PhotoRasterExportProfileV1;
 	readonly options: Options;
 	readonly owner: JournalOwner;
-	readonly prepared: Readonly<PreparedPhotoRasterBatchSelection> | null;
-	readonly bindings: readonly Readonly<PhotoRasterExportBindingV1>[];
+	readonly fresh: Readonly<FreshSelection> | null;
 	readonly recovery: readonly Readonly<PhotoRasterExportRecoveryEntryV1>[];
 	readonly verify: PhotoLibraryExportJournalAccess['verifyResources'];
 }
@@ -66,21 +69,27 @@ export class PhotoRasterPersistedBatchKernelV1 {
 	readonly #profile: PhotoRasterExportProfileV1;
 	readonly #journal: JournalOwner;
 	readonly #options: Options;
-	readonly #bindings: readonly Readonly<PhotoRasterExportBindingV1>[];
 	readonly #verify: PhotoLibraryExportJournalAccess['verifyResources'];
-	readonly prepared: Readonly<PreparedPhotoRasterBatchSelection> | null;
+	#fresh: Readonly<FreshSelection> | null;
 	readonly recovery: readonly Readonly<PhotoRasterExportRecoveryEntryV1>[];
 	protected constructor(state: PhotoRasterPersistedBatchPreparedV1) {
 		if (state.profile !== 'legacy2' && state.profile !== 'current3') throw new TypeError('Unsupported photo persisted batch profile.');
-		this.#profile = state.profile; this.#options = state.options; this.#journal = state.owner; this.prepared = state.prepared;
-		this.#bindings = state.bindings; this.recovery = state.recovery; this.#verify = state.verify;
+		this.#profile = state.profile; this.#options = state.options; this.#journal = state.owner; this.#fresh = state.fresh;
+		this.recovery = state.recovery; this.#verify = state.verify;
 	}
 	get journal() { return this.#journal.current; }
+	get prepared() { return this.#fresh?.selection ?? null; }
 	discardUnfinished(review: unknown): Promise<void> { this.#options.signal.throwIfAborted(); return this.#journal.discardUnfinished(review); }
+	async prepareAfterDiscard(): Promise<void> {
+		if (this.journal) throw new Error('Fresh export preparation requires the reviewed journal to be discarded.');
+		const fresh = await prepareFreshSelection(this.#profile, this.#options, this.#journal.catalogId);
+		this.#options.signal.throwIfAborted();
+		this.#fresh = fresh;
+	}
 	protected static async prepareForProfileV1(profile: PhotoRasterExportProfileV1, options: Options): Promise<PhotoRasterPersistedBatchPreparedV1> {
 		if (profile !== 'legacy2' && profile !== 'current3') throw new TypeError('Unsupported photo persisted batch profile.');
 		options = captureOptions(options);
-		const { signal, openJournal, readSidecar, execute, selection } = options;
+		const { signal, openJournal, readSidecar } = options;
 		const access = await openJournal({ signal }); signal.throwIfAborted();
 		const owner = profile === 'current3' ? new PhotoRasterExportJournalOwnerCurrentV1(access.settings, access.catalogId)
 			: new PhotoRasterExportJournalOwnerV1(access.settings, access.catalogId);
@@ -89,31 +98,32 @@ export class PhotoRasterPersistedBatchKernelV1 {
 		const verify: PhotoLibraryExportJournalAccess['verifyResources'] = (...args) => Reflect.apply(verifyResources, access, args);
 		try {
 			const journal = await owner.load(); signal.throwIfAborted();
-			const prepared = selection.length ? await preparePhotoRasterBatchSelectionForProfileV1(profile, selection, execute, signal) : null;
-			if (prepared && prepared.catalogId !== access.catalogId) throw new Error('Photo export journal catalog changed.');
-			const reads = prepared ? await Promise.allSettled(prepared.members.map(member => readPhotoRasterExportBindingForProfileV1(profile, { catalogId: access.catalogId, ...member }, readSidecar, signal, true))) : [];
-			const bindings: Readonly<PhotoRasterExportBindingV1>[] = [];
-			// Every captured read joins before any opaque refusal leaves preparation.
-			for (const read of reads) { if (read.status === 'rejected') throw read.reason; bindings.push(read.value); }
+			// An unfinished journal is the sole source of recovery targets. The
+			// menu's selection is used for a fresh plan after explicit discard.
+			const fresh = journal && !journal.members.every(isPhotoRasterExportMemberCompleteV1)
+				? null : await prepareFreshSelection(profile, options, access.catalogId, journal !== null);
 			const current: { photoId: string; versionId: string; expectedRevision: number; binding: Readonly<PhotoRasterExportBindingV1> }[] = [];
 			if (journal) for (const member of journal.members) {
+				if (isPhotoRasterExportMemberCompleteV1(member)) continue;
 				try { const binding = await readPhotoRasterExportBindingForProfileV1(profile, { catalogId: access.catalogId, ...member }, readSidecar, signal, Boolean(journal.sidecarEnabled)); current.push({ photoId: member.photoId, versionId: member.versionId, expectedRevision: member.expectedRevision, binding }); }
 				catch { signal.throwIfAborted(); /* Missing/stale facts never authorize work. */ }
 			}
 			signal.throwIfAborted();
-			return Object.freeze({ profile, options, owner, prepared, bindings: Object.freeze(bindings), recovery: journal ? reconcilePhotoRasterExportBatchRecoveryForProfileV1(profile, journal, { catalogId: access.catalogId, members: current }) : Object.freeze([]), verify });
+			return Object.freeze({ profile, options, owner, fresh, recovery: journal ? reconcilePhotoRasterExportBatchRecoveryForProfileV1(profile, journal, { catalogId: access.catalogId, members: current }) : Object.freeze([]), verify });
 		} catch (error) { await owner.closeAndJoin(); throw error; }
 	}
 	/** Native ports and exact targets pin in the gesture, before the held CAS.
 	 * A failed publication still owns and joins the acquired native retirement. */
 	prepareFreshDestinations(plan: Readonly<PhotoRasterExportBatchV1>, runtime: unknown, filenameTemplate: string, replaceCompleted = false): Promise<Readonly<PhotoRasterExportBatchDestinations>> {
 		this.#options.signal.throwIfAborted();
-		if (!this.prepared || plan.members.some((member, index) => {
-			const original = this.prepared!.members[index]; return !original || member.photoId !== original.photoId || member.versionId !== original.versionId || member.expectedRevision !== original.expectedRevision || member.sourceFileName !== original.sourceFileName;
-		}) || plan.members.length !== this.prepared.members.length) throw new TypeError('Photo export plan differs from its captured selection.');
+		const fresh = this.#fresh;
+		if (!fresh || plan.members.length !== fresh.selection.members.length || plan.members.some((member, index) => {
+			const original = fresh.selection.members[index]!;
+			return member.photoId !== original.photoId || member.versionId !== original.versionId || member.expectedRevision !== original.expectedRevision || member.sourceFileName !== original.sourceFileName;
+		})) throw new TypeError('Photo export plan differs from its captured selection.');
 		if (this.journal && (!replaceCompleted || this.journal.members.some(member => !isPhotoRasterExportMemberCompleteV1(member)))) throw new TypeError('Existing export history requires explicit completed replacement.');
 		if (this.journal?.batchId === plan.batchId) throw new TypeError('Completed replacement requires a different batch identity.');
-		const value = createPhotoRasterExportJournalForProfileV1(this.#profile, plan, { catalogId: this.#journal.catalogId, filenameTemplate, bindings: plan.sidecarEnabled ? this.#bindings : this.#bindings.map(({ originalSha256, recipeSha256, lutSha256 }) => ({ originalSha256, recipeSha256, lutSha256 })) });
+		const value = createPhotoRasterExportJournalForProfileV1(this.#profile, plan, { catalogId: this.#journal.catalogId, filenameTemplate, bindings: plan.sidecarEnabled ? fresh.bindings : fresh.bindings.map(({ originalSha256, recipeSha256, lutSha256 }) => ({ originalSha256, recipeSha256, lutSha256 })) });
 		const native = createPhotoRasterBatchDownloadDestinations(plan, runtime);
 		return (async () => {
 			try {
@@ -152,6 +162,27 @@ export class PhotoRasterPersistedBatchKernelV1 {
 		return Object.freeze({ prepareSave: joined.prepareSave, saveFile: joined.saveFile, ...(joined.saveSidecar ? { saveSidecar: joined.saveSidecar } : {}), retireAndJoin: joined.retireAndJoin });
 	}
 	closeAndJoin(): Promise<void> { return this.#journal.closeAndJoin(); }
+}
+async function prepareFreshSelection(profile: PhotoRasterExportProfileV1, options: Options, catalogId: string,
+	showCompletedHistoryOnBindingFailure = false): Promise<Readonly<FreshSelection> | null> {
+	const { execute, signal, readSidecar, selection } = options;
+	signal.throwIfAborted();
+	if (selection.length === 0) return null;
+	const prepared = await preparePhotoRasterBatchSelectionForProfileV1(profile, selection, execute, signal);
+	if (prepared.catalogId !== catalogId) throw new Error('Photo export journal catalog changed.');
+	const reads = await Promise.allSettled(prepared.members.map(member => readPhotoRasterExportBindingForProfileV1(profile, { catalogId, ...member }, readSidecar, signal, true)));
+	const bindings: Readonly<PhotoRasterExportBindingV1>[] = [];
+	// Join every captured read before propagating a failed binding.
+	for (const read of reads) {
+		if (read.status === 'rejected') {
+			if (!showCompletedHistoryOnBindingFailure) throw read.reason;
+			signal.throwIfAborted();
+			return null;
+		}
+		bindings.push(read.value);
+	}
+	signal.throwIfAborted();
+	return Object.freeze({ selection: prepared, bindings: Object.freeze(bindings) });
 }
 function captureOptions(value: unknown): Readonly<Options> {
 	const input = record(value, 'Photo persisted batch capabilities', ['selection', 'execute', 'readSidecar', 'openJournal', 'signal']);

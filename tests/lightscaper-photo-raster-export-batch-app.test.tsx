@@ -219,8 +219,9 @@ test('hidden queue remains active; catalog retirement joins a held irreversible 
 	} finally { f.held.resolve(); await m.dispose(); await settle(); await f.close(); }
 });
 
-for (const state of ['pending', 'started'] as const) test(`${state}: reopened native journal rows stay readonly or require review, then keep the original second filename`, async () => {
+for (const scenario of ['pending', 'started', 'unrelated-conflict'] as const) test(`${scenario}: reopened native journal rows preserve completed work and continue only the original pending photo`, async () => {
 	const f = fixture(); let props = f.props, m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...props} />);
+	const state = scenario === 'started' ? 'started' : 'pending';
 	let flush = async (action: () => void = () => undefined) => { await act(async () => { action(); await settle(); }); };
 	try {
 		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-batch-export-start]')?.disabled === false; }, 'ready');
@@ -232,11 +233,31 @@ for (const state of ['pending', 'started'] as const) test(`${state}: reopened na
 		const before = normalizePhotoRasterExportJournalV1(raw), next = normalizePhotoRasterExportJournalV1({ ...before, revision: before.revision + 1,
 			members: before.members.map((member, index) => index ? { ...member, state, delivery: null } : member) });
 		assert.equal(await access.settings.replaceIfCurrent(key, raw, next), true);
-		props = { ...props, selection: [], batchId: 'reopened' }; m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...props} />);
+		const read = f.props.captureSidecarReader!(), reopenedReads: string[] = [];
+		props = { ...props, selection: [], batchId: 'reopened', captureSidecarReader: () => async (request, options) => {
+			reopenedReads.push(request.photoId);
+			return read(request, options);
+		} };
+		let unrelatedReads = 0;
+		if (scenario === 'unrelated-conflict') {
+			const selected = normalizePhotoDocumentV2({ ...f.photos.get('one')!, id: 'outside', metadata: { ...f.photos.get('one')!.metadata, fileName: 'Outside.png' } });
+			f.photos.set(selected.id, selected);
+			const audited = props.captureSidecarReader!();
+			props = { ...props, selection: [{ photoId: selected.id, fileName: selected.metadata.fileName }], captureSidecarReader: () => async (request, options) => {
+				if (request.photoId === selected.id) {
+					unrelatedReads++;
+					f.photos.set(selected.id, normalizePhotoDocumentV2({ ...selected, revision: selected.revision + 1, rating: 1 }));
+				}
+				return audited(request, options);
+			} };
+		}
+		m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...props} />);
 		flush = async (action = () => undefined) => { await act(async () => { action(); await settle(); }); };
-		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-journal]') !== null; }, 'reopened journal');
+		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-journal]') !== null || m.dom.find('[role="alert"]') !== null; }, 'reopened journal or refusal');
+		assert.ok(m.dom.find('[data-photo-export-journal]'), m.dom.find('[role="alert"]')?.textContent);
 		assert.equal(f.blobs.length, 2); assert.equal(m.dom.container.querySelectorAll('[data-journal-state="already-committed"]').length, 1);
 		assert.equal(m.dom.container.querySelectorAll('[data-photo-journal-job]').length, 2); assert.equal(m.dom.find('[data-photo-batch-export-replace]'), null);
+		assert.deepEqual(reopenedReads, ['one'], 'Recovery reads only the unfinished member’s saved binding');
 		if (state === 'started') {
 			assert.equal(reactProps(m.dom.one('[data-photo-batch-export-start]')).disabled, true);
 			const review = m.dom.one('[data-journal-state="needs-review"]').querySelector('input'); assert.ok(review);
@@ -247,6 +268,7 @@ for (const state of ['pending', 'started'] as const) test(`${state}: reopened na
 		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-batch-export-receipt]')?.getAttribute('data-phase') === 'settled'; }, 'one resumed member');
 		assert.deepEqual(f.events.filter(event => event.startsWith('click:')), ['click:01-Second.png', 'click:02-First.png', 'click:02-First.png']);
 		assert.equal(m.dom.container.querySelectorAll('[data-photo-batch-job]').length, 1);
+		assert.equal(unrelatedReads, 0);
 	} finally { await m.dispose(); await settle(); await f.close(); }
 });
 
@@ -267,14 +289,43 @@ test('reopened fully committed history allows only an explicit different replace
 	} finally { await m.dispose(); await settle(); await f.close(); }
 });
 
-async function openUnfinishedQueue(f: ReturnType<typeof fixture>, locale = 'en') {
+test('a stale replacement selection leaves fully committed history visible with no fresh delivery', async () => {
+	const f = fixture(); let props = f.props, m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...props} />);
+	const flush = async (action: () => void = () => undefined) => { await act(async () => { action(); await settle(); }); };
+	const key = 'photo-library:raster-export-journal:v1:catalog';
+	try {
+		await waitFor(async () => { await flush(); return reactProps(m.dom.one('[data-photo-batch-export-start]')).disabled === false; }, 'fresh queue ready');
+		await m.event('[data-photo-batch-export-start]', 'onClick');
+		await waitFor(async () => { await flush(); return f.events.includes('settled'); }, 'fully committed queue');
+		const saved = await f.repository.get(key);
+		await m.dispose(); await settle();
+		const selected = normalizePhotoDocumentV2({ ...f.photos.get('one')!, id: 'outside', metadata: { ...f.photos.get('one')!.metadata, fileName: 'Outside.png' } });
+		f.photos.set(selected.id, selected);
+		const read = f.props.captureSidecarReader!();
+		props = { ...props, selection: [{ photoId: selected.id, fileName: selected.metadata.fileName }], batchId: 'refused-replacement',
+			captureSidecarReader: () => async (request, options) => {
+				if (request.photoId === selected.id) f.photos.set(selected.id, normalizePhotoDocumentV2({ ...selected, revision: selected.revision + 1, rating: 1 }));
+				return read(request, options);
+			} };
+		m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...props} />);
+		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-journal]') !== null || m.dom.find('[role="alert"]') !== null; }, 'retained history or refusal');
+		assert.ok(m.dom.find('[data-photo-export-journal]'), m.dom.find('[role="alert"]')?.textContent);
+		assert.equal(m.dom.container.querySelectorAll('[data-journal-state="already-committed"]').length, 2);
+		assert.equal(reactProps(m.dom.one('[data-photo-batch-export-start]')).disabled, true);
+		assert.equal(m.dom.find('[data-photo-batch-export-replace]'), null);
+		assert.equal(f.photos.get(selected.id)?.revision, selected.revision + 1);
+		assert.equal(f.blobs.length, 2); assert.deepEqual(await f.repository.get(key), saved);
+	} finally { await m.dispose(); await settle(); await f.close(); }
+});
+
+async function openUnfinishedQueue(f: ReturnType<typeof fixture>, locale = 'en', reopen: Partial<PhotoRasterBatchExportDialogProps> = {}) {
 	let m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...f.props} locale={locale} />);
 	const flush = async (action: () => void = () => undefined) => { await act(async () => { action(); await settle(); }); };
 	await waitFor(async () => { await flush(); return m.dom.find('[data-photo-batch-export-start]')?.disabled === false; }, 'initial ready');
 	await flush(() => { reactProps(m.dom.one('[data-photo-batch-export-start]')).onClick?.({}); });
 	await waitFor(async () => { await flush(); return f.events.includes('settled'); }, 'initial downloads'); await m.dispose(); await settle();
 	await retainRecipe(f, undefined);
-	m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...f.props} locale={locale} selection={[]} batchId="forget-review" />);
+	m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...f.props} locale={locale} selection={[]} batchId="forget-review" {...reopen} />);
 	await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-journal]') !== null; }, 'unfinished history');
 	return m;
 }
@@ -292,6 +343,41 @@ for (const locale of ['en', 'de']) test(`${locale}: menu dialog forgets only exp
 		assert.equal(f.events.filter(event => event === 'delete-queue').length, 1); assert.equal(f.blobs.length, 2); assert.equal(JSON.stringify([...f.photos]), before);
 		assert.equal(m.dom.find('[data-photo-batch-export-discard]'), null);
 	} finally { await m.dispose(); await settle(); await f.close(); }
+});
+
+test('explicitly forgetting an unfinished journal prepares the captured fresh selection before allowing Start', async () => {
+	const f = fixture();
+	const selected = normalizePhotoDocumentV2({ ...f.photos.get('one')!, id: 'outside', metadata: { ...f.photos.get('one')!.metadata, fileName: 'Outside.png' } });
+	f.photos.set(selected.id, selected);
+	const read = f.props.captureSidecarReader!(), entered = deferred<void>(), release = deferred<void>(); let freshReads = 0, holdFresh = false;
+	const m = await openUnfinishedQueue(f, 'en', { selection: [{ photoId: selected.id, fileName: selected.metadata.fileName }],
+		captureSidecarReader: () => async (request, options) => {
+			if (request.photoId === selected.id) {
+				freshReads++;
+				if (holdFresh) { entered.resolve(); await release.promise; }
+			}
+			return read(request, options);
+		} });
+	const flush = async (action: () => void = () => undefined) => { await act(async () => { action(); await settle(); }); };
+	try {
+		assert.equal(freshReads, 0);
+		holdFresh = true;
+		await flush(() => { reactProps(m.dom.one('[data-photo-batch-export-discard-review]')).onChange?.({ target: { checked: true } }); });
+		await flush(() => { reactProps(m.dom.one('[data-photo-batch-export-discard]')).onClick?.({}); });
+		await entered.promise;
+		assert.equal(reactProps(m.dom.one('[data-photo-batch-export-start]')).disabled, true);
+		assert.equal(await f.repository.get('photo-library:raster-export-journal:v1:catalog'), undefined);
+		release.resolve();
+		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-journal]') === null && reactProps(m.dom.one('[data-photo-batch-export-start]')).disabled === false; }, 'fresh selection ready after discard');
+		assert.equal(freshReads, 1);
+		assert.equal(await f.repository.get('photo-library:raster-export-journal:v1:catalog'), undefined);
+		assert.equal(f.blobs.length, 2);
+		await m.event('[data-photo-batch-export-format]', 'onChange', { target: { value: 'png' } });
+		await m.event('[data-photo-raster-export-filename-template]', 'onChange', { target: { value: '{index:2}-{name}' } });
+		await flush(() => { reactProps(m.dom.one('[data-photo-batch-export-start]')).onClick?.({}); });
+		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-batch-export-receipt]')?.getAttribute('data-phase') === 'settled'; }, 'explicit fresh export settled');
+		assert.deepEqual(f.events.filter(event => event.startsWith('click:')), ['click:01-Second.png', 'click:02-First.png', 'click:01-Outside.png']);
+	} finally { release.resolve(); await m.dispose(); await settle(); await f.close(); }
 });
 
 test('a competing queue survives reviewed deletion refusal and the dialog reports recovery without starting downloads', async () => {
