@@ -3,6 +3,7 @@
 import ts from 'typescript';
 import { buildModuleGraph, type ModuleSnapshot } from './module-dependency-graph.ts';
 import { ownerOfModulePath, type ModuleDefinition, type ModulePolicy } from './module-policy.ts';
+import { productModuleOwner, type ProductImportApproval } from './check-module-product-policy.ts';
 
 const SOURCE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const FORBIDDEN_EXTERNAL = /^(?:react(?:-dom)?|electron|@audacity-ui\/[^/]+|@soundscaper\/design-system)(?:\/|$)/u;
@@ -58,11 +59,18 @@ function cycleFindings(dependencies: ReadonlyMap<string, ReadonlySet<string>>, f
 	return [...failures];
 }
 
-/** Check neutral ownership against the same parsed imports used for test selection. */
-export function checkModuleBoundaries(snapshot: ModuleSnapshot, policy: ModulePolicy): readonly string[] {
+/** Check neutral and product ownership against the same parsed imports used for test selection. */
+export function checkModuleBoundaries(
+	snapshot: ModuleSnapshot,
+	policy: ModulePolicy,
+	productApprovals: readonly ProductImportApproval[] = [],
+): readonly string[] {
 	const failures: string[] = [];
 	const graph = buildModuleGraph(snapshot);
 	const extractedFiles = new Set<string>();
+	const productImports = new Set(productApprovals.map(([importer, target]) => `${importer} -> ${target}`));
+	const usedProductImports = new Set<string>();
+	if (productImports.size !== productApprovals.length) failures.push('Product import approvals contain duplicate edges.');
 	for (const module of policy.modules) {
 		if ((module.publicFiles !== undefined) !== (module.dependencies !== undefined)) {
 			failures.push(`${module.id} must declare both publicFiles and dependencies to enforce its boundary.`);
@@ -92,7 +100,16 @@ export function checkModuleBoundaries(snapshot: ModuleSnapshot, policy: ModulePo
 			if (extracted(owner) && target?.id !== owner.id && (!target || !owner.dependencies.includes(target.id))) {
 				failures.push(`${file} has an undeclared dependency on ${dependency}${target ? ` (${target.id})` : ''}.`);
 			}
+			if (/^(?:src|desktop|native|functions)\//u.test(file) && target?.id !== owner?.id
+				&& productModuleOwner(policy, dependency) !== undefined) {
+				const edge = `${file} -> ${dependency}`;
+				if (productImports.has(edge)) usedProductImports.add(edge);
+				else failures.push(`${file} imports ${dependency} across a product boundary without approval.`);
+			}
 		}
+	}
+	for (const edge of productImports) {
+		if (!usedProductImports.has(edge)) failures.push(`Unused product import approval: ${edge}.`);
 	}
 	failures.push(...cycleFindings(graph.dependencies, extractedFiles));
 	return Object.freeze([...new Set(failures)].sort());

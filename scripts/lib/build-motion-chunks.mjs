@@ -99,14 +99,14 @@ export const motionChunkGroups = [
  * A separate bridge entry needs its own copy owner. Single-entry editors read
  * only the shared inventory, so its table stays in the existing editor-copy owner.
  * @param {import('rolldown').CodeSplittingGroup[]} chunkGroups
- * @param {{ compositionLinkEntry: boolean, productId?: string }} composition
+ * @param {{ compositionLinkEntry: boolean, productId?: string, framescaperLine?: 'baseline' | 'successor' }} composition
  * @returns {import('rolldown').CodeSplittingGroup[]}
  */
-export function motionChunkGroupsForBuild(chunkGroups, { compositionLinkEntry, productId }) {
+export function motionChunkGroupsForBuild(chunkGroups, { compositionLinkEntry, productId, framescaperLine = 'baseline' }) {
 	if (productId !== 'framescaper' && productId !== 'soundscaper') {
 		return compositionLinkEntry ? chunkGroups : chunkGroups.filter(group => group.name !== 'motion-link-copy');
 	}
-	const baselineFramescaper = productId === 'framescaper' && !compositionLinkEntry;
+	const baselineFramescaper = productId === 'framescaper' && framescaperLine === 'baseline';
 	const sharedGroups = new Set(['editor-presentation', 'editor-production-meter']);
 	const baselineExcludedGroups = new Set(['motion-raster', 'framescaper-shared-runtime']);
 	return chunkGroups.filter(group => !sharedGroups.has(group.name)

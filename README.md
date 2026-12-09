@@ -2,9 +2,9 @@
 
 [Soundscaper](https://soundscaper.org) is a re-implementation of Audacity 4 on the web. It aims to be fully compatible to Audacity 4, keeping layout, design and features closely aligned, while also introducing a range of new features, such as basic video editing capabilities. 
 
-The repository builds three focused products over shared local-first media, storage and Scape infrastructure: Soundscaper for audio, Framescaper for video, and Lightscaper for its [photo library and develop roadmap](roadmap-lightscaper.md). Each builds independently for `/<locale>/` on its own origin: `soundscaper.org`, `framescaper.org` and `lightscaper.org`. Browser storage and locks remain origin-scoped, following the [product-origin decision](docs/decisions/product-origins.md).
+The repository builds four products over shared local-first media, storage and Scape infrastructure. Soundscaper edits audio, Framescaper edits video, Lightscaper manages and develops photos, and Motionscaper creates motion graphics. Each builds independently for `/<locale>/` on its own origin, with separate browser storage and locks. The origins are `soundscaper.org`, `framescaper.org`, `lightscaper.org`, and `motionscaper.org`. [Product architecture](docs/architecture/overview.md) · [Lightscaper roadmap](roadmap-lightscaper.md)
 
-Scape is the shared lossless archive container. Soundscaper saves `.sscape`, Framescaper `.fscape`, and Lightscaper catalog backups `.liscape`. The suffix is a routing hint; the archive's family and version determine editable authority. Cross-origin handoff transports authenticated media into the destination store. Audacity `.aup3` and `.aup4` exports remain explicitly audio-only interchange formats.
+Scape is the shared lossless archive container. Soundscaper saves `.sscape`, Framescaper saves `.fscape`, Motionscaper saves `.mscape`, and Lightscaper backs up catalogs as `.liscape`. The suffix is a routing hint. The archive's family and version determine editable authority. Cross-origin handoff transports authenticated media into the destination store. Audacity `.aup3` and `.aup4` exports remain explicitly audio-only interchange formats.
 
 ## Why Soundscaper
 

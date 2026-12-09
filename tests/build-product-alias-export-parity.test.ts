@@ -63,7 +63,7 @@ test('a source file cannot select two product stand-ins', () => {
 	]), /Conflicting product substitutions/u);
 });
 
-test('only desktop Soundscaper substitutes unavailable Framescaper copy owners', () => {
+test('desktop products substitute the peer copy owners their renderers do not use', () => {
 	const copyModules = [
 		'native-services', 'finishing-additional', 'visual-inspector-additional',
 		'menus-additional', 'finishing-surface', 'inputs',
@@ -77,11 +77,18 @@ test('only desktop Soundscaper substitutes unavailable Framescaper copy owners',
 			] as const) {
 				const specifier = `${prefix}editor-framescaper-${name}-copy.ts`;
 				assert.equal(productSubstitutionForImport(specifier, resolve(repositoryRoot, owner),
-					{ ...composition, repositoryRoot }), composition.productId === 'soundscaper'
-					&& composition.desktopCodecComposition
+					{ ...composition, repositoryRoot }), composition.desktopCodecComposition
+					&& (composition.productId === 'soundscaper' || (composition.productId === 'motionscaper' && name === 'native-services'))
 					? resolve(repositoryRoot, 'src/common/i18n/editor-desktop-copy.ts') : null, specifier);
 			}
 		}
+	}
+	for (const name of ['framescaper-capture-copy.js', 'editor-soundscaper-native-services-copy.ts']) {
+		const importer = resolve(repositoryRoot, 'src/common/i18n/editor-copy-inventory.ts');
+		const composition = { productId: 'motionscaper', desktopCodecComposition: true, repositoryRoot };
+		assert.equal(productSubstitutionForImport(`./${name}`, importer, composition),
+			resolve(repositoryRoot, 'src/common/i18n/editor-desktop-copy.ts'));
+		assert.equal(productSubstitutionForImport(`./${name}`, importer, { ...composition, desktopCodecComposition: false }), null);
 	}
 });
 
@@ -92,6 +99,17 @@ test('only desktop Soundscaper substitutes web-only desktop command offers', () 
 			{ ...composition, repositoryRoot }), composition.productId === 'soundscaper'
 				&& composition.desktopCodecComposition
 				? resolve(repositoryRoot, 'src/soundscaper/editor-web-desktop-command-menus.ts') : null);
+	}
+});
+
+test('only desktop Soundscaper substitutes Framescaper nested-sequence presentation', () => {
+	for (const composition of COMPOSITIONS) {
+		const standIn = composition.productId === 'soundscaper' && composition.desktopCodecComposition
+			? resolve(repositoryRoot, 'src/soundscaper/editor-nested-sequence-stand-in.ts') : null;
+		const importer = resolve(repositoryRoot, 'src/common/editor/ui/timeline/useTimelineViewportModel.js');
+		for (const path of ['../framescaper-nested-sequence-menu.ts', './FramescaperNestedSequenceLane.tsx']) {
+			assert.equal(productSubstitutionForImport(path, importer, { ...composition, repositoryRoot }), standIn);
+		}
 	}
 });
 

@@ -1,10 +1,14 @@
 // @ts-check
+import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { fluidSynthModulePlugin } from './scripts/lib/vite-fluid-synth-module.mjs';
 import { defineConfig } from 'vite';
 
 import { MOTION_LINK_BRIDGE_ENTRY } from './scripts/lib/motion-link-web-routing.mjs';
 import { chunkGroupsForBuild, workerChunkGroups } from './scripts/lib/build-chunk-groups.mjs';
+import { enforceProductBundleBoundaries } from './scripts/lib/check-module-product-bundle.ts';
+import { readProductRendererApprovals } from './scripts/lib/check-module-product-policy.ts';
+import { parseModulePolicy } from './scripts/lib/module-policy.ts';
 import {
 	buildSourceMapsRequested,
 	relocateBuildSourceMaps,
@@ -41,6 +45,8 @@ const desktopCodecComposition = process.env.SCAPE_DESKTOP_CODEC_RUNTIME === 'mai
 if (productId === 'lightscaper' && desktopCodecComposition) {
 	throw new Error('Lightscaper desktop composition is deferred until L8.');
 }
+const modulePolicy = parseModulePolicy(JSON.parse(readFileSync(new URL('./config/module-policy.json', import.meta.url), 'utf8')));
+const rendererApprovals = readProductRendererApprovals(modulePolicy, productId, desktopCodecComposition ? 'desktop' : 'browser');
 const compositionLinkEntry = !desktopCodecComposition && (productId === 'motionscaper' || framescaperLine === 'successor');
 // Off by default, and `hidden` when asked for: the emitted JavaScript never gains
 // a `sourceMappingURL` comment, and the plugin below moves the maps out of the
@@ -122,6 +128,7 @@ export default defineConfig({
 		react(),
 		assertDesignSystemCssLayered(),
 		enforceStartupGraphBudgets(productId, { framescaperLine }),
+		enforceProductBundleBoundaries(import.meta.dirname, modulePolicy, productId, rendererApprovals, 'renderer'),
 		...(productId === 'soundscaper' && desktopCodecComposition
 			? [emitDesktopRendererProductPublicAssets(import.meta.dirname, productId)]
 			: []),
@@ -152,6 +159,7 @@ export default defineConfig({
 			}),
 			createPffftNodeModuleBrowserShim(),
 			fluidSynthModulePlugin(),
+			enforceProductBundleBoundaries(import.meta.dirname, modulePolicy, productId, [], 'worker'),
 		],
 		rolldownOptions: {
 			output: {
@@ -173,7 +181,7 @@ export default defineConfig({
 				? { input: { index: 'index.html', 'composition-link-bridge': MOTION_LINK_BRIDGE_ENTRY } } : {}),
 			output: {
 				codeSplitting: {
-					groups: chunkGroupsForBuild({ compositionLinkEntry, productId }),
+					groups: chunkGroupsForBuild({ compositionLinkEntry, productId, framescaperLine }),
 					minSize: 20_000,
 				},
 				strictExecutionOrder: true,

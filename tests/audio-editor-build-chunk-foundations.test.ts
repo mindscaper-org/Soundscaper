@@ -267,6 +267,19 @@ test('small product-ready foundations have non-recursive semantic owners', () =>
 	for (const path of ['editor-scape-native.ts', 'editor-scape-durable-asset-plan-core.ts', 'editor-project-source-rebind.ts']) {
 		assert.ok(nativeScape.test.test(`src/framescaper/${path}`), path);
 	}
+	const successor = motionChunkGroupsForBuild(chunkGroups, {
+		productId: 'framescaper', compositionLinkEntry: false, framescaperLine: 'successor',
+	});
+	assert.ok(successor.some(group => group.name === 'framescaper-shared-runtime'));
+	assert.ok(successor.some(group => group.name === 'framescaper-source-rebind'));
+	assert.ok(!successor.some(group => group.name === 'framescaper-native-scape' || group.name === 'motion-link-copy'));
+});
+
+test('the Soundscaper desktop nested-sequence stand-in stays with the shared shell', () => {
+	const path = 'src/soundscaper/editor-nested-sequence-stand-in.ts';
+	for (const variant of [path, path.replaceAll('/', '\\')]) {
+		assert.equal(chunkGroupForModulePath(variant), 'editor-shell');
+	}
 });
 
 test('the timed recording model shares the workspace owner while its dialog stays deferred', () => {

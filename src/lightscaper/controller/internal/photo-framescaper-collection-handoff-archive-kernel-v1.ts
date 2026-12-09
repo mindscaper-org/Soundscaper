@@ -19,8 +19,7 @@ import { readClosedDomainArray as array, readClosedDomainField as field, readClo
 import { normalizeVideoCubeLutReferenceV1 } from '../../../common/imaging/cube-lut-reference-contract.ts';
 import { FRAMESCAPER_IMAGE_ASSET_MIME_TYPE } from '../../../common/editor/timeline-image-model.ts';
 import { sanitizeSuggestedSaveName } from '../../../common/editor/browser-file-save-service.ts';
-import { createFramescaperScapeNativeRuntime } from '../../../framescaper/editor-scape-native.ts';
-import { FRAMESCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../../../framescaper/editor-project-runtime-profile.ts';
+import { exportFramescaperPhotoHandoffArchive } from '../../../framescaper/editor-photo-handoff-archive.ts';
 import { parsePhotoExportSidecarV1, serializePhotoExportSidecarV1 } from '../../catalog/photo-export-sidecar-v1.ts';
 import { createPhotoCubeLutClosureV1 } from '../../catalog/photo-cube-lut-closure-v1.ts';
 import { boolean, id, integer, name, oneOf } from '../../catalog/value-validation.ts';
@@ -208,7 +207,7 @@ export async function exportPhotoFramescaperCollectionHandoffArchiveForProfileV1
 					finally { reading = null; }
 				}, readSourceChunks() { throw new TypeError('Collection handoff has no audio body authority.'); } });
 			try {
-				const exported = await createFramescaperScapeNativeRuntime(PROFILE).exportScapeProject(project, adapter,
+				const exported = await exportFramescaperPhotoHandoffArchive(project, adapter,
 					{ signal, maximumBlobBytes: maximumArchive, assertCurrent: () => { check(signal); } });
 				check(signal); if (!exported.blob || Reflect.apply(SIZE, exported.blob, []) > maximumArchive) throw new RangeError('Collection archive did not produce its bounded ZIP.');
 				return Object.freeze({ blob: exported.blob, fileName: sanitizeSuggestedSaveName(title + '.fscape'), projectId, sequenceId, photoCount: photos.length });

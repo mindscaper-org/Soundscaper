@@ -51,12 +51,17 @@ decisions and platform services enter through narrow adapters. The timeline
 Scape adapter supplies its existing document codec and file-size confirmation
 port without making the generic container depend on the controller.
 
-`npm run check:modules` validates these boundaries and is part of
-`npm run check:architecture`. Legacy timeline and platform owners retain their
-existing architecture rules while extraction continues. Declaring an owner does
-not certify it for partial coverage: the manifest's `independent` flag requires
-complete owned-source coverage at its inherited floors. Source moves retain
-their original coverage cohort and chunk/startup budgets.
+`npm run check:modules` validates these boundaries as part of
+`npm run check:architecture`. The [product boundary register](../../config/product-boundaries.json)
+also admits exact importer and target pairs for production dependencies into
+another owner’s product code, including type and lazy imports. Route new
+integrations through a narrow product-owned interface. Remove an approval when
+its import goes away. Lightscaper’s still and collection export both use the
+[Framescaper photo handoff archive interface](../../src/framescaper/editor-photo-handoff-archive.ts).
+
+The manifest’s `independent` flag requires complete owned-source coverage at
+its inherited floors. Source moves retain their original coverage cohort and
+chunk/startup budgets.
 
 ## Menu presentation
 
@@ -199,6 +204,12 @@ verify the resulting dependency DAG before changing those priorities. The build
 fails when any emitted JavaScript chunk exceeds 500,000 bytes; split ownership
 instead of raising that ceiling. Its startup check also rejects a static import
 path from any product's bootstrap chunk back to itself after chunks are emitted.
+Vite checks the module inventory of every renderer chunk, including lazy chunks,
+against the selected product and its exact peer module approvals. Browser and
+desktop renderers use the same check, including the web renderer staged by
+Lightscaper's managed desktop build. Worker builds apply the same ownership
+rule with an empty peer inventory. The package-specific audits still validate
+native resources and additional renderer restrictions.
 
 Startup graph ceilings live in `config/startup-graph-budgets.json`. Each build
 prints observed requests and bytes per graph and writes
@@ -209,12 +220,11 @@ paired with measured editor-loading progress. Raising a ceiling requires a
 deliberate edit with its reason recorded in that register.
 
 Product module substitutions are checked by `npm run typecheck:products`, which
-runs TypeScript over all three browser compositions and the Soundscaper and
-Framescaper desktop compositions. Lightscaper desktop composition waits for its
-roadmap gate. Its compiler host and Vite resolve substitutions by the imported
-source file's path, so another directory's same-named file cannot be replaced
-accidentally. This checks arguments and results at the actual consumer, including
-dynamic imports.
+runs TypeScript over all four browser compositions and the Soundscaper,
+Framescaper, and Motionscaper desktop codec compositions. Lightscaper uses its
+web composition for the managed desktop renderer. The compiler host and Vite
+resolve substitutions by the imported source file's path. This checks arguments
+and results at the actual consumer, including dynamic imports.
 Disabled implementations retain their owning module's type contract through
 explicit type-only imports. The ordinary source check still checks the default
 graph, and export-parity tests guard substitution coverage.

@@ -18,6 +18,7 @@ function fixture() {
 		{ id: 'imaging', sourcePrefixes: ['src/common/imaging/'], publicFiles: ['src/common/imaging/pixels.ts'], dependencies: ['foundation'] },
 		{ id: 'timeline', sourcePrefixes: ['src/common/editor/'] },
 		{ id: 'soundscaper', sourcePrefixes: ['src/soundscaper/'] },
+		{ id: 'framescaper', sourcePrefixes: ['src/framescaper/'] },
 	] });
 	return { snapshot, policy };
 }
@@ -77,4 +78,27 @@ void test('extracted module cycles fail even through erased type dependencies', 
 	snapshot.set('src/common/imaging/pixels.ts', "import type { Other } from './internal/cache.ts'; export type Pixel = Other;");
 	snapshot.set('src/common/imaging/internal/cache.ts', "import type { Pixel } from '../pixels.ts'; export type Other = Pixel;");
 	assert.match(checkModuleBoundaries(snapshot, policy).join('\n'), /dependency cycle/u);
+});
+
+void test('cross-owner product imports require an exact importer and target', () => {
+	const { snapshot, policy } = fixture();
+	const adapter = 'src/framescaper/photo-handoff.ts';
+	const history = 'src/common/editor/history.ts';
+	const sound = 'src/soundscaper/app.ts';
+	const privateFile = 'src/framescaper/internal.ts';
+	snapshot.set(adapter, "export { privateValue } from './internal.ts';");
+	snapshot.set(privateFile, 'export const privateValue = 42;');
+	snapshot.set(history, "export const handoff = () => import('../../framescaper/photo-handoff.ts');");
+	assert.deepEqual(checkModuleBoundaries(snapshot, policy, [[history, adapter]]), []);
+
+	snapshot.set(sound, "export type Handoff = typeof import('../framescaper/photo-handoff.ts');");
+	assert.deepEqual(checkModuleBoundaries(snapshot, policy, [[history, adapter]]), [
+		`${sound} imports ${adapter} across a product boundary without approval.`,
+	]);
+
+	snapshot.set(history, "export const internal = () => import('../../framescaper/internal.ts');");
+	assert.deepEqual(checkModuleBoundaries(snapshot, policy, [[history, adapter], [sound, adapter]]), [
+		`${history} imports ${privateFile} across a product boundary without approval.`,
+		`Unused product import approval: ${history} -> ${adapter}.`,
+	].sort());
 });

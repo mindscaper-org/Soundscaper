@@ -12,7 +12,7 @@ import { dirname, resolve } from 'node:path';
  * The table lives here so those tests read the same rows as the build.
  *
  * `product` names the built product the row applies to, or is `null` when the
- * row applies to both. `desktopCodecRuntime` is `true` for rows that only apply
+ * row applies to every product. `desktopCodecRuntime` is `true` for rows that only apply
  * to the desktop renderer composition (`SCAPE_DESKTOP_CODEC_RUNTIME`), and
  * `null` for rows that apply either way. A source file may occur in more than
  * one row only when all applicable rows select the same stand-in.
@@ -21,7 +21,7 @@ import { dirname, resolve } from 'node:path';
  *   find: RegExp,
  *   sourcePaths: readonly string[],
  *   standIn: string,
- *   product: 'soundscaper' | 'framescaper' | null,
+ *   product: 'soundscaper' | 'framescaper' | 'motionscaper' | null,
  *   desktopCodecRuntime: boolean | null,
  * }>} ProductStandInAlias
  */
@@ -186,6 +186,27 @@ export const PRODUCT_STAND_IN_ALIASES = Object.freeze([
 		],
 		standIn: 'src/common/i18n/editor-desktop-copy.ts',
 		product: 'soundscaper',
+		desktopCodecRuntime: true,
+	},
+	{
+		find: /(?:^|\/)(?:framescaper-nested-sequence-menu\.ts|FramescaperNestedSequenceLane\.tsx)$/u,
+		sourcePaths: [
+			'src/common/editor/ui/framescaper-nested-sequence-menu.ts',
+			'src/common/editor/ui/timeline/FramescaperNestedSequenceLane.tsx',
+		],
+		standIn: 'src/soundscaper/editor-nested-sequence-stand-in.ts',
+		product: 'soundscaper',
+		desktopCodecRuntime: true,
+	},
+	{
+		find: /(?:^|\/)(?:framescaper-capture-copy\.js|editor-(?:framescaper|soundscaper)-native-services-copy\.ts)$/u,
+		sourcePaths: [
+			'src/common/i18n/framescaper-capture-copy.js',
+			'src/common/i18n/editor-framescaper-native-services-copy.ts',
+			'src/common/i18n/editor-soundscaper-native-services-copy.ts',
+		],
+		standIn: 'src/common/i18n/editor-desktop-copy.ts',
+		product: 'motionscaper',
 		desktopCodecRuntime: true,
 	},
 	{
