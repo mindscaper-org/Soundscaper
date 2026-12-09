@@ -141,8 +141,7 @@ export function createSourceMonitorService(
 		return currentView();
 	}
 
-	function currentView(): SourceMonitorView {
-		const opened = open();
+	function currentView(opened = open()): SourceMonitorView {
 		if (!opened) return EMPTY_VIEW;
 		const rate = normalizeSourceFrameRate(opened.source.frameRate);
 		const position = clampSourceFrame(positionFrame, opened.sourceFrameCount);
@@ -164,8 +163,8 @@ export function createSourceMonitorService(
 		});
 	}
 
-	function published(): SourceMonitorView {
-		const next = currentView();
+	function published(opened?: OpenSource): SourceMonitorView {
+		const next = currentView(opened);
 		dependencies.publishProjectState();
 		return next;
 	}
@@ -191,12 +190,11 @@ export function createSourceMonitorService(
 		return published();
 	}
 
-	function mutate(change: (opened: OpenSource) => void): SourceMonitorView {
+	function mutate(change: (opened: OpenSource) => boolean | void): SourceMonitorView {
 		dependencies.lifetime.assertActive();
 		const opened = open();
 		if (!opened) return EMPTY_VIEW;
-		change(opened);
-		return published();
+		return change(opened) === false ? currentView(opened) : published(opened);
 	}
 
 	return Object.freeze({
@@ -234,7 +232,9 @@ export function createSourceMonitorService(
 			positionFrame = clampSourceFrame(frame, opened.sourceFrameCount);
 		}),
 		seekMediaTime: (seconds: number) => mutate((opened) => {
-			positionFrame = mediaSecondsToSourceFrame(seconds, normalizeSourceFrameRate(opened.source.frameRate), opened.sourceFrameCount, opened.source);
+			const frame = mediaSecondsToSourceFrame(seconds, normalizeSourceFrameRate(opened.source.frameRate), opened.sourceFrameCount, opened.source);
+			if (frame === positionFrame) return false;
+			positionFrame = frame;
 		}),
 
 		step: (frameDelta: number) => mutate((opened) => {

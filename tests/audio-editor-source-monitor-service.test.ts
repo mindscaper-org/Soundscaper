@@ -127,6 +127,19 @@ test('playing one source in a large bin reuses its binding until the command pro
 	assert.equal(editor.service.view().sourceId, null);
 });
 
+test('clock updates inside a held source frame leave the editor snapshot alone', () => {
+	const { service, publishedCount } = harness({ sources: [
+		{ id: 'camera', kind: 'video', frameRate: { num: 2, den: 1 }, sourceFrameCount: 20 },
+	] });
+	service.openSource('camera');
+	for (let frame = 0; frame < 3; frame += 1) {
+		for (const offset of [0.01, 0.2, 0.4]) {
+			assert.equal(service.seekMediaTime(frame / 2 + offset).positionFrame, frame);
+		}
+	}
+	assert.equal(publishedCount(), 3, 'only opening the source and crossing a frame boundary publish editor state');
+});
+
 test('marking uses the playhead and reports the pair the media can hold', () => {
 	const { service } = harness();
 	service.open('take-1');
