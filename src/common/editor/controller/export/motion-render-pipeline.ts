@@ -39,6 +39,8 @@ export interface MotionRenderSink<Result> {
 	/** Image-only delivery may explicitly omit audio; video must consume it or refuse it. */
 	readonly audioPolicy?: 'exclude';
 	readonly audio?: MotionRenderAudioSink;
+	/** Synchronous sinks may share one host yield across a bounded run of frames. */
+	readonly batchFrameYields?: boolean;
 	/** Resolves only after consuming this frame; the producer will then release its reference. */
 	write(frame: MotionRenderFrame, signal?: AbortSignal): Promise<void>;
 	/** Atomically publish completed output; honour cancellation before committing it. */
@@ -83,6 +85,9 @@ export async function renderMotionFrameSequence<Result>(request: MotionRenderReq
 		const audio = createMotionRenderAudio(plan, lease, request.sink);
 		if (lease.expressionAudio && lease.expressionAudio.revision.digest !== plan.identity.revisionDigest) throw new Error('Prepared expression audio belongs to a stale render revision.');
 		const duration = Object.freeze(divideRationals({ num: 1, den: 1 }, plan.frameRate));
+		const batchFrameYields = request.sink.batchFrameYields === true;
+		let lastYieldFrame = 0;
+		let lastYieldTime = 0;
 		for (let index = 0; index < plan.frameCount; index += 1) {
 			throwIfScapeAborted(request.signal);
 			const time = Object.freeze(divideRationals({ num: plan.firstFrame + index, den: 1 }, plan.frameRate));
@@ -95,9 +100,15 @@ export async function renderMotionFrameSequence<Result>(request: MotionRenderReq
 			await audio?.writeThroughFrame(index + 1, request.signal);
 			await request.sink.write(Object.freeze({ index, time, duration, surface }), request.signal);
 			throwIfScapeAborted(request.signal);
-			try { request.onProgress?.(index + 1, plan.frameCount); } catch { /* Presentation observers cannot revoke a render. */ }
-			// A synchronous rasterizer/PNG sink must still let cancellation and presentation tasks run.
-			await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+			const completed = index + 1;
+			try { request.onProgress?.(completed, plan.frameCount); } catch { /* Presentation observers cannot revoke a render. */ }
+			// Keep the first progress and pre-publication cancellation turns. Bound intervening work even with a coarse clock.
+			if (!batchFrameYields || completed === 1 || completed === plan.frameCount
+				|| completed - lastYieldFrame >= 32 || performance.now() - lastYieldTime >= 8) {
+				await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+				lastYieldFrame = completed;
+				if (batchFrameYields) lastYieldTime = performance.now();
+			}
 		}
 		released = true;
 		await lease.release();
