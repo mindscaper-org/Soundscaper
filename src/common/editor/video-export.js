@@ -413,7 +413,7 @@ function firstVisibleTimelineVideo(project, options) {
 	const sourceById = new Map((project?.sources || []).map((source) => [source.id, source]));
 	const visible = videoTrackVisibility(project, options.isTrackVisible);
 	const range = options.range == null ? null : resolveVideoExportRange(project, options.range);
-	const candidates = [];
+	let reference = null;
 	for (const [trackIndex, track] of (project?.tracks || []).entries()) {
 		if (!visible(track)) continue;
 		for (const clipId of track.clipIds || []) {
@@ -421,22 +421,23 @@ function firstVisibleTimelineVideo(project, options) {
 			if (!clip) throw new ReferenceError(`Video track ${track.id} references missing clip ${clipId}.`);
 			if (isProductVisualClip(clip)) continue;
 			if (clip.kind !== 'video') throw new TypeError(`Video track ${track.id} contains non-video clip ${clip.id}.`);
+			const startFrame = clip.timelineStartFrame;
 			if (range && (
 				videoClipEndFrame(clip) <= range.startFrame
-				|| clip.timelineStartFrame >= range.endFrame
+				|| startFrame >= range.endFrame
 			)) continue;
 			const source = sourceById.get(clip.sourceId);
 			if (!source) throw new ReferenceError(`Video clip ${clip.id} references missing source ${clip.sourceId}.`);
 			if (source.kind !== 'video') throw new TypeError(`Video clip ${clip.id} references non-video source ${source.id}.`);
-			candidates.push({ trackIndex, track, clip, source });
+			if (!reference || startFrame < reference.startFrame || (
+				startFrame === reference.startFrame && trackIndex === reference.trackIndex
+				&& compareCodeUnits(clip.id, reference.clip.id) < 0
+			)) {
+				reference = { startFrame, trackIndex, clip, source };
+			}
 		}
 	}
-	candidates.sort((left, right) => (
-		left.clip.timelineStartFrame - right.clip.timelineStartFrame
-		|| left.trackIndex - right.trackIndex
-		|| compareCodeUnits(left.clip.id, right.clip.id)
-	));
-	return candidates[0] || null;
+	return reference;
 }
 
 function normalizeColor(value) {

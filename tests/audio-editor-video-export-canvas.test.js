@@ -9,6 +9,7 @@ import {
 	resolveVideoExportCanvas,
 } from '../src/common/editor/video-export.js';
 import { CANONICAL_VIDEO_EXPORT_PLAN_VERSION } from '../src/common/editor/video-export-plan-version.ts';
+import { brandRuntimeProjectProjection, resolveRuntimeProjectProjection } from '../src/common/editor/runtime-clip-projection.ts';
 
 test('the derived canvas is unchanged, and now says which fit it was derived under', () => {
 	const canvas = resolveVideoExportCanvas(project(), {});
@@ -49,6 +50,34 @@ test('canvas derivation skips product visual clips on a mixed video track', () =
 	const canvas = resolveVideoExportCanvas(mixed, {});
 	assert.equal(canvas.referenceClipId, 'clip-1');
 	assert.equal(canvas.referenceSourceId, 'source-1');
+});
+
+test('a cut-heavy delivery resolves the canvas reference in one pass with stable timeline ties', () => {
+	const value = project();
+	const original = value.clips[0];
+	const cutCount = 1_024;
+	value.clips = Array.from({ length: cutCount }, (_entry, index) => ({
+		...original, id: `cut-${index}`, timelineStartFrame: ((index * 541) % cutCount) * 1_000 + 1_000,
+	}));
+	value.clips.push(...['first-track-z', 'first-track-a', 'earlier-id-on-second-track'].map(id => ({ ...original, id })));
+	value.tracks[0].clipIds = value.clips.slice(0, -1).map(clip => clip.id);
+	value.tracks.push({ id: 'track-2', type: 'video', clipIds: ['earlier-id-on-second-track'] });
+	const projected = resolveRuntimeProjectProjection(value);
+	let positionReads = 0;
+	const timeline = brandRuntimeProjectProjection({
+		...projected,
+		clips: projected.clips.map(clip => ({
+			...clip,
+			get timelineStartFrame() { positionReads += 1; return clip.timelineStartFrame; },
+		})),
+	});
+	positionReads = 0;
+
+	const canvas = resolveVideoExportCanvas(timeline);
+
+	assert.equal(canvas.referenceClipId, 'first-track-a');
+	assert.deepEqual([canvas.width, canvas.height, canvas.frameRate], [1_280, 720, 30]);
+	assert.equal(positionReads, value.clips.length);
 });
 
 test('an odd or oversized canvas extent is a refusal at plan build, never an encoder surprise', () => {
