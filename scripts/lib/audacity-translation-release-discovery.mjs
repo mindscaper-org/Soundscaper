@@ -12,6 +12,7 @@ import { appendFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { canonicalJsonDocument as canonicalJson } from './canonical-json.mjs';
+import { downloadCiBytes } from './ci-download-retry.mjs';
 import {
 	AUDACITY,
 	MAX_API_BYTES,
@@ -70,11 +71,12 @@ export async function discover(options) {
 	const convertedAt = new Date().toISOString();
 
 	const nightlyUrl = `https://nightly.link/${AUDACITY.repository}/actions/runs/${run.id}/${artifact.name}.zip`;
-	const { bytes: archive } = await fetchLimited(nightlyUrl, {
-		maximum: MAX_ARCHIVE_BYTES,
-		label: 'nightly.link Audacity translation artifact',
-		headers: { 'User-Agent': 'Soundscaper-translation-sync' },
-		timeout: 120_000,
+	const archive = await downloadCiBytes(nightlyUrl, {
+		maximumBytes: MAX_ARCHIVE_BYTES,
+		timeoutMs: 120_000,
+		fetchImpl: (url, init) => fetch(url, { ...init, headers: { 'User-Agent': 'Soundscaper-translation-sync' } }),
+	}).catch(error => {
+		throw new Error(`Could not download the Audacity translation artifact from nightly.link: ${error.message}`, { cause: error });
 	});
 	assert(archive.byteLength === artifact.size_in_bytes,
 		`Artifact byte length mismatch: expected ${artifact.size_in_bytes}, received ${archive.byteLength}`);

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -85,4 +86,32 @@ test('upstream discovery binds GitHub run and artifact metadata', () => {
 		byteLength: 1024,
 		sha256: 'c'.repeat(64),
 	}), /SHA-256/u);
+});
+
+test('discovery retries a transient artifact HTTP failure and verifies the recovered archive', async (context) => {
+	const output = await mkdtemp(join(tmpdir(), 'soundscaper-audacity-retry-'));
+	context.after(async () => { await rm(output, { recursive: true, force: true }); });
+	const run = workflowRun(123);
+	const bytes = Buffer.from('published archive');
+	const artifact = {
+		id: 456, name: 'Audacity_locale_789', expired: false, size_in_bytes: bytes.length,
+		digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`, created_at: run.updated_at,
+	};
+	let attempts = 0;
+	context.mock.method(globalThis, 'fetch', async (input) => {
+		const url = new URL(String(input));
+		if (url.pathname.endsWith('/runs')) return Response.json({ workflow_runs: [run] });
+		if (url.pathname.endsWith('/artifacts')) return Response.json({ total_count: 1, artifacts: [artifact] });
+		if (url.hostname === 'nightly.link') {
+			assert.equal(url.pathname, '/audacity/audacity/actions/runs/123/Audacity_locale_789.zip');
+			attempts += 1;
+			return attempts === 1 ? new Response(null, { status: 500 }) : new Response(bytes);
+		}
+		assert.equal(url.hostname, 'raw.githubusercontent.com');
+		return new Response('GNU GENERAL PUBLIC LICENSE\nAudacity');
+	});
+
+	await discover({ output });
+	assert.equal(attempts, 2);
+	assert.deepEqual(await readFile(join(output, `${artifact.name}.zip`)), bytes);
 });
