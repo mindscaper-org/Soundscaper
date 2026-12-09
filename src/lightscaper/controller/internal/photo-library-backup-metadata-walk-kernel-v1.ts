@@ -5,7 +5,7 @@ import { normalizePhotoDocumentV1OrV2, type PhotoDocumentV2 } from '../../catalo
 import { photoSummary, readPhotoSummary } from '../../catalog/repository-records.ts';
 import type { PhotoCatalogRepositoryV2 } from '../../catalog/photo-catalog-repository-v2.ts';
 import type { PhotoCatalogSnapshotV1 } from '../../catalog/repository-snapshot.ts';
-import type { PhotoDocumentV1 } from '../../catalog/types.ts';
+import type { PhotoCatalogRootV1, PhotoDocumentV1, PhotoHierarchyNodeV1 } from '../../catalog/types.ts';
 import { PHOTO_CATALOG_REPOSITORY_LIMITS, PhotoCatalogRevisionConflictError, type PhotoCatalogContinuationV1 } from '../../catalog/repository-types.ts';
 import { array, field, id, integer, record } from '../../catalog/value-validation.ts';
 
@@ -43,7 +43,7 @@ export async function capturePhotoLibraryBackupMetadataWalkForProfileV1<Mode ext
 
 	async function verifyCatalog(): Promise<void> {
 		const current = await snapshot();
-		if (current.indexRevision !== initial.indexRevision || JSON.stringify(current.catalog) !== JSON.stringify(initial.catalog)) {
+		if (current.indexRevision !== initial.indexRevision || !sameCatalog(current.catalog, initial.catalog)) {
 			throw new PhotoCatalogRevisionConflictError('catalog');
 		}
 	}
@@ -95,6 +95,27 @@ export async function capturePhotoLibraryBackupMetadataWalkForProfileV1<Mode ext
 		if (count !== initial.catalog.photoCount) throw new RangeError('Photo backup enumeration differs from its catalog count.');
 		await verifyCatalog();
 	}
+}
+
+/** Both roots are normalized, so their sorted definitions can be compared in place. */
+function sameCatalog(left: PhotoCatalogRootV1, right: PhotoCatalogRootV1): boolean {
+	if (left === right) return true;
+	const { folders, keywords, collections, ...scalars } = left;
+	const { folders: otherFolders, keywords: otherKeywords, collections: otherCollections, ...otherScalars } = right;
+	return JSON.stringify(scalars) === JSON.stringify(otherScalars)
+		&& sameHierarchy(folders, otherFolders) && sameHierarchy(keywords, otherKeywords)
+		&& collections.length === otherCollections.length && collections.every((collection, index) => {
+			const other = otherCollections[index]!;
+			if (collection.id !== other.id || collection.name !== other.name || collection.kind !== other.kind) return false;
+			return collection.kind === 'manual' || other.kind === 'smart' && JSON.stringify(collection.query) === JSON.stringify(other.query);
+		});
+}
+
+function sameHierarchy(left: readonly PhotoHierarchyNodeV1[], right: readonly PhotoHierarchyNodeV1[]): boolean {
+	return left.length === right.length && left.every((node, index) => {
+		const other = right[index]!;
+		return node.id === other.id && node.name === other.name && node.parentId === other.parentId;
+	});
 }
 
 const CHECK = AbortSignal.prototype.throwIfAborted;
