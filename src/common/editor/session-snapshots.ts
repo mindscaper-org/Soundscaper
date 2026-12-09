@@ -85,7 +85,8 @@ function makeSnapshotProjectState(project: Data, snapshot: SessionSnapshot, sele
 	}));
 	if (new Set(sources.map(source => source.id)).size !== sources.length) throw new TypeError('Snapshot logical source IDs must be unique.');
 	const identity = Object.fromEntries(IDENTITY_FIELDS.filter(key => key !== 'sources').map(key => [key, project[key]]));
-	return { ...snapshot.state, ...identity, sources } as SnapshotProjectState;
+	const state: Data = { ...snapshot.state, ...identity, sources };
+	return state as SnapshotProjectState;
 }
 
 export function validateSessionSnapshots(project: unknown, validateProject: (value: unknown) => unknown): void {
