@@ -8,20 +8,22 @@ import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
 
 Reflect.set(globalThis, 'React', React);
 
-test('playing source position updates its readout and scrubber without replacing exact stopped frames', async () => {
+test('native Source Monitor clock survives document updates within its project activation', async () => {
 	const dom = installReactTestDom();
 	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 	const previousAct = actGlobal.IS_REACT_ACT_ENVIRONMENT; actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
 	const { createRoot } = await import('react-dom/client');
 	const root = createRoot(dom.container as unknown as Element);
 	let render = (): void => undefined;
-	const project = { sources: [{ id: 'source', kind: 'video', name: 'Camera', sourceFrameCount: 180,
+	const project = { id: 'project', sources: [{ id: 'source', kind: 'video', name: 'Camera', sourceFrameCount: 180,
 		frameRate: { num: 30, den: 1 } }] };
+	let projection = project, generation = 1, visualSource = project.sources[0]!;
 	const sourceMonitor = createSourceMonitorService({ getProject: () => project,
 		lifetime: { assertActive: () => undefined }, publishProjectState: () => { render(); } });
 	sourceMonitor.openSource('source', { positionFrame: 7 });
-	const controller = { actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'camera.webm' }) } } };
-	render = () => root.render(<SourceMonitorPanel controller={controller} snapshot={{ readOnly: false }} copy={{}}
+	const controller = { captureProjectGeneration: () => ({ projectId: project.id, generation }),
+		actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'camera.webm', source: visualSource }) } } };
+	render = () => root.render(<SourceMonitorPanel controller={controller} snapshot={{ project: projection, readOnly: false }} copy={{}}
 		run={(operation: () => unknown) => operation()} blocked={false} />);
 	try {
 		await act(async () => { render(); });
@@ -32,6 +34,8 @@ test('playing source position updates its readout and scrubber without replacing
 		await act(async () => { update(); });
 		assert.equal(sourceMonitor.view().positionFrame, 7, 'a stopped exact frame remains authoritative');
 		await act(async () => { reactProps(dom.one('[data-source-monitor-action="play"]')).onClick(); });
+		await act(async () => { projection = { ...projection }; visualSource = { ...visualSource }; render(); });
+		assert.equal(reactProps(dom.one('[data-source-monitor-action="play"]'))['aria-pressed'], true);
 		Reflect.set(video, 'currentTime', .5);
 		await act(async () => { update(); });
 		assert.equal(sourceMonitor.view().positionFrame, 15);
@@ -44,6 +48,13 @@ test('playing source position updates its readout and scrubber without replacing
 		Reflect.set(video, 'currentTime', .54);
 		await act(async () => { update(); });
 		assert.equal(sourceMonitor.view().positionFrame, 15);
+
+		await act(async () => { reactProps(dom.one('[data-source-monitor-action="play"]')).onClick(); });
+		Reflect.set(video, 'currentTime', .75);
+		await act(async () => { generation++; projection = { ...projection }; render(); });
+		assert.equal(reactProps(dom.one('[data-source-monitor-action="play"]'))['aria-pressed'], false);
+		assert.equal(sourceMonitor.view().positionFrame, 15);
+		assert.equal(Reflect.get(video, 'currentTime'), sourceMonitor.view().mediaSeconds);
 	} finally {
 		await act(async () => { root.unmount(); }); dom.restore(); actGlobal.IS_REACT_ACT_ENVIRONMENT = previousAct;
 	}

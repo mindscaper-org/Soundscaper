@@ -7,6 +7,7 @@ import { cancelVideoPreviewMediaSeek, seekVideoPreviewMedia } from '../../contro
 import { resolveVideoDisplayGeometry } from '../../video-display-geometry.ts';
 import '../audio-editor-design-system/23-source-monitor.css';
 import EditorControlLabel from '../EditorControlLabel.tsx';
+import { editorProjectEditSessionKey } from '../project-edit-session-key.ts';
 import { useSourceMonitorMedia } from './use-source-monitor-media.ts';
 
 /**
@@ -25,11 +26,14 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 	const playRequest = useRef(0);
 	const [playing, setPlaying] = useState(false);
 	const [decodedSize, setDecodedSize] = useState(null);
-	const view = controller.actions.video.sourceMonitor.view();
+	const monitor = controller.actions.video.sourceMonitor;
+	const view = monitor.view();
 	const visual = view.sourceId ? controller.actions.video.getSourceVisualData(view.sourceId, { sourceMonitor: true }) : null;
 	const { mediaUrl, pending } = useSourceMonitorMedia(visual);
 	const generatedRuntime = productVideoVisualPreviewRuntimeFor(controller)?.generatedSources;
 	const generated = view.sourceId && generatedRuntime?.ownsSource(snapshot.project, view.sourceId) ? generatedRuntime : null;
+	const projectSession = editorProjectEditSessionKey(controller, snapshot.project?.id);
+	const generatedProject = generated ? snapshot.project : null;
 	const disabled = blocked || snapshot.readOnly;
 	const programActions = snapshot.project ? controller.actions.video.sourceMonitorProgramAvailability?.() : undefined;
 	const generatedIsCurrent = useCallback(() => sourceMonitorIdentityIsCurrent(controller, {
@@ -85,9 +89,11 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 	const stopGenerated = useCallback(() => { if (generatedIsCurrent()) stop(); }, [generatedIsCurrent, stop]);
 	const generatedPlayingChanged = useCallback(value => { if (!value) stopGenerated(); }, [stopGenerated]);
 	useEffect(() => {
+		// Native playback follows the open source across programme edits. Generated frames own a project revision.
 		endedNaturally.current = false;
 		stop();
-	}, [stop, view.sourceId, view.openRevision, snapshot.project, mediaUrl]);
+	}, [stop, monitor, view.sourceId, view.openRevision, projectSession, generatedProject, mediaUrl,
+		view.sourceFrameCount, view.frameRate?.num, view.frameRate?.den]);
 	useEffect(() => {
 		if (panelActive) return;
 		if (playingRef.current && videoRef.current && playbackSessionRef.current) {
@@ -152,8 +158,7 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 			if (playback) run(() => publishPlaybackClock(playback, media));
 			return;
 		}
-		playbackSessionRef.current = { sourceId: view.sourceId, openRevision: view.openRevision,
-			monitor: controller.actions.video.sourceMonitor };
+		playbackSessionRef.current = { sourceId: view.sourceId, openRevision: view.openRevision, monitor };
 		endedNaturally.current = false;
 		playingRef.current = true;
 		setPlaying(true);

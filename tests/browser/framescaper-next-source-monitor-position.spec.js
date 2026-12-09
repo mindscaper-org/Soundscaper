@@ -31,6 +31,38 @@ test('source monitor position follows the playing source picture', async ({ page
 	await expect(monitor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 });
 
+test('Source Monitor playback continues while selecting and renaming a programme track', async ({ page }) => {
+	const { editor, monitor, video } = await openSourceMonitor(page, videoPreviewBenchmarkMedia.file);
+	await editor.getByRole('button', { name: /^Add to timeline:/u }).click();
+	const trackName = editor.locator('[data-video-track] [data-track-name]');
+	const originalTrackName = await trackName.innerText();
+	const sourceId = await monitor.getAttribute('data-source-monitor');
+	const media = await video.elementHandle();
+	await video.evaluate(element => { element.playbackRate = 0.5; });
+	await monitor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(0.25);
+	const beforeSelection = await video.evaluate(element => element.currentTime);
+	await trackName.click();
+	const pause = monitor.getByRole('button', { name: 'Pause', exact: true });
+	await expect(pause).toBeVisible({ timeout: 1_000 });
+	await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(beforeSelection + 0.1);
+
+	await trackName.dblclick();
+	const rename = editor.getByRole('textbox', { name: `Track name: ${originalTrackName}`, exact: true });
+	await rename.fill('Programme picture');
+	const beforeRename = await video.evaluate(element => element.currentTime);
+	await rename.press('Enter');
+	await expect(trackName).toHaveText('Programme picture');
+	await expect(pause).toBeVisible({ timeout: 1_000 });
+	await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(beforeRename + 0.1);
+	await expect(monitor).toHaveAttribute('data-source-monitor', sourceId);
+	expect(await media.evaluate(element => element.isConnected)).toBe(true);
+
+	await pause.click();
+	await expect.poll(() => video.evaluate(element => element.paused)).toBe(true);
+	await expect(monitor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+});
+
 test('Source Monitor program actions follow the picture under the timeline playhead', async ({ page }) => {
 	const { editor, monitor } = await openSourceMonitor(page, videoPreviewBenchmarkMedia.file);
 	const match = monitor.getByRole('button', { name: 'Match frame', exact: true });
