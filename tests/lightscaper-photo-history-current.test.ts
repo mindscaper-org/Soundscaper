@@ -12,6 +12,7 @@ import { createPhotoHistoryV2 } from '../src/lightscaper/catalog/photo-history-v
 import { createPhotoHistoryV1 } from '../src/lightscaper/catalog/photo-history.ts';
 import { createPhotoHistoryCurrentV1, commitPhotoHistoryCurrentV1, undoPhotoHistoryCurrentV1, redoPhotoHistoryCurrentV1,
 	createPhotoVersionCurrentV1, type PhotoHistoryCurrentV1 } from '../src/lightscaper/catalog/photo-history-current-v1.ts';
+import { PhotoCommandOwnerCurrentV1 } from '../src/lightscaper/controller/photo-command-owner-current-v1.ts';
 
 const CREATED = '2026-10-09T00:00:00.000Z';
 function repaired() {
@@ -60,6 +61,65 @@ test('metadata edits and history moves retain every inactive repaired version, r
 	assert.equal(history.present.versions[0]?.workspace?.snapshots[0]?.develop.processVersion, 3);
 	assert.equal(history.present.versions[1]?.develop.processVersion, 3);
 	assert.deepEqual(redoPhotoHistoryCurrentV1(history).present.versions, original.versions);
+});
+
+test('editing a Current photo reuses exact byte accounting for retained whole-photo history', () => {
+	const base = inactivePhoto();
+	let history = createPhotoHistoryCurrentV1(base);
+	for (let index = 0; index < 8; index++) {
+		history = commitPhotoHistoryCurrentV1(history, { ...history.present, metadata: { ...history.present.metadata, title: `Prior title ${index}` } });
+	}
+	let retainedEncodes = 0;
+	const encode = TextEncoder.prototype.encode;
+	TextEncoder.prototype.encode = function (input?: string): Uint8Array<ArrayBuffer> {
+		if (input?.includes('"kind":"photo"') && input.includes('"title":"Prior title')) retainedEncodes++;
+		return Reflect.apply(encode, this, [input]) as Uint8Array<ArrayBuffer>;
+	};
+	let updated: PhotoHistoryCurrentV1;
+	try { updated = commitPhotoHistoryCurrentV1(history, { ...history.present, metadata: { ...history.present.metadata, title: 'Saved now' } }); }
+	finally { TextEncoder.prototype.encode = encode; }
+	assert.equal(updated.present.metadata.title, 'Saved now');
+	assert.equal(updated.present.revision, 9);
+	assert.deepEqual(updated.past, [...history.past, history.present]);
+	assert.deepEqual(undoPhotoHistoryCurrentV1(updated).present.versions, base.versions);
+	assert.equal(retainedEncodes, 0);
+});
+
+test('a metadata edit on an already Current photo validates the candidate revision once', () => {
+	const history = createPhotoHistoryCurrentV1(inactivePhoto());
+	const title = 'New repair catalog title';
+	let candidateEncodes = 0;
+	const encode = TextEncoder.prototype.encode;
+	TextEncoder.prototype.encode = function (input?: string): Uint8Array<ArrayBuffer> {
+		if (input?.includes('"kind":"photo"') && input.includes(`"title":"${title}"`) && input.includes('"revision":0')) candidateEncodes++;
+		return Reflect.apply(encode, this, [input]) as Uint8Array<ArrayBuffer>;
+	};
+	let updated: PhotoHistoryCurrentV1;
+	try { updated = commitPhotoHistoryCurrentV1(history, { ...history.present, metadata: { ...history.present.metadata, title } }); }
+	finally { TextEncoder.prototype.encode = encode; }
+	assert.equal(updated.present.metadata.title, title);
+	assert.equal(updated.present.revision, 1);
+	assert.deepEqual(updated.present.versions, history.present.versions);
+	assert.equal(candidateEncodes, 1);
+});
+
+test('saving unchanged metadata compares already admitted photo values without rechecking document sizes', async () => {
+	const photo = inactivePhoto();
+	const owner = new PhotoCommandOwnerCurrentV1({ loadPhoto: async () => photo,
+		savePhoto: async () => assert.fail('Unchanged metadata must not write a photo') }, photo);
+	const before = owner.history;
+	let encodes = 0;
+	const encode = TextEncoder.prototype.encode;
+	TextEncoder.prototype.encode = function (input?: string): Uint8Array<ArrayBuffer> {
+		if (input?.includes('"kind":"photo"')) encodes++;
+		return Reflect.apply(encode, this, [input]) as Uint8Array<ArrayBuffer>;
+	};
+	try {
+		const result = await owner.execute({ type: 'set-metadata', changes: { title: before.present.metadata.title } });
+		assert.equal(result, before.present);
+		assert.equal(owner.history, before);
+		assert.equal(encodes, 2);
+	} finally { TextEncoder.prototype.encode = encode; await owner.close(); }
 });
 
 test('current history derives sticky3 from the complete retained closure before branch truncation or capacity eviction', () => {

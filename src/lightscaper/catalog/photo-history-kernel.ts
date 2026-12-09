@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { PhotoDocumentV1 } from './types.ts';
-import { normalizePhotoDocumentV1OrV2, serializePhotoDocumentV1OrV2, upgradePhotoDocumentV2, type PhotoDocumentV2 } from './photo-document-v2.ts';
-import { normalizePhotoDocumentCurrentV1, serializePhotoDocumentCurrentV1, upgradePhotoDocumentV3, upgradePhotoDocumentCurrentV1, type PhotoDocumentCurrentV1 } from './photo-document-current-v1.ts';
+import { normalizePhotoDocumentV1OrV2, serializePhotoDocumentV1OrV2, type PhotoDocumentV2 } from './photo-document-v2.ts';
+import { normalizePhotoDocumentCurrentV1, type PhotoDocumentCurrentV1 } from './photo-document-current-v1.ts';
+import { canonicalPhotoDocumentJsonV1 } from './photo-document-json-v1.ts';
 import { normalizePhotoDocumentV3, type PhotoDocumentV3 } from './photo-document-v3.ts';
 import { LIGHTSCAPER_CATALOG_LIMITS as LIMITS } from './types.ts';
 import { array, field, id, integer, name, record, utcTimestamp } from './value-validation.ts';
@@ -18,6 +19,7 @@ export interface PhotoHistoryForProfileV1<Profile extends PhotoHistoryProfileV1>
 }
 type VersionRequest = Readonly<{ id: string; name: string; createdAt: string; sourceVersionId?: string }>;
 const issued = new WeakMap<object, PhotoHistoryProfileV1>();
+const admittedPhotoBytes = new WeakMap<PhotoDocumentCurrentV1, number>();
 
 /** Built-in literal profiles share revision/retention algorithms, never host policy callbacks. */
 export function createPhotoHistoryForProfileV1<Profile extends PhotoHistoryProfileV1>(profile: Profile, value: unknown, capacity = 20): PhotoHistoryForProfileV1<Profile> {
@@ -70,10 +72,10 @@ function readHistory<Profile extends PhotoHistoryProfileV1>(profile: Profile, va
 	const input = record(value, 'current photo history', ['present', 'past', 'future', 'capacity']);
 	const capacity = integer(field(input, 'capacity'), 1, LIMITS.maximumHistoryEntries, 'photo history capacity');
 	const present = readPhoto(profile, field(input, 'present'));
-	let admittedBytes = new TextEncoder().encode(serializePhotoDocumentCurrentV1(present)).byteLength;
+	let admittedBytes = admittedPhotoByteLength(present);
 	const retained = (key: string) => Object.freeze(array(field(input, key), 'retained photo history', 0, capacity).map(candidate => {
 		const photo = readPhoto(profile, candidate); assertSameOriginal(present, photo);
-		admittedBytes += new TextEncoder().encode(serializePhotoDocumentCurrentV1(photo)).byteLength;
+		admittedBytes += admittedPhotoByteLength(photo);
 		if (admittedBytes > LIMITS.maximumHistoryBytes) throw new RangeError('Photo history exceeds its byte budget.');
 		return photo;
 	}));
@@ -93,13 +95,13 @@ function aggregateVersion<Profile extends PhotoHistoryProfileV1>(profile: Profil
 	return version;
 }
 function withNextRevision<Profile extends PhotoHistoryProfileV1>(profile: Profile, photo: Photo<Profile>, revision: number, aggregate: 1 | 2 | 3): Photo<Profile> {
-	const retained = aggregate === 3 ? profile === 'current4' ? upgradePhotoDocumentCurrentV1(photo) : upgradePhotoDocumentV3(photo)
-		: aggregate === 2 ? upgradePhotoDocumentV2(photo) : photo;
-	return readPhoto(profile, { ...retained, revision: integer(revision + 1, 1, Number.MAX_SAFE_INTEGER, 'photo revision') });
+	return readPhoto(profile, { ...photo, schemaVersion: Math.max(photo.schemaVersion, aggregate),
+		revision: integer(revision + 1, 1, Number.MAX_SAFE_INTEGER, 'photo revision') });
 }
 function freezeHistory<Profile extends PhotoHistoryProfileV1>(profile: Profile, present: Photo<Profile>, past: readonly Photo<Profile>[], future: readonly Photo<Profile>[], capacity: number): PhotoHistoryForProfileV1<Profile> {
 	const retainedPast = [...past], retainedFuture = [...future];
-	const size = (photo: Photo<Profile>) => new TextEncoder().encode(profile === 'legacy2' ? serializePhotoDocumentV1OrV2(photo) : serializePhotoDocumentCurrentV1(photo)).byteLength;
+	const size = profile === 'legacy2' ? (photo: Photo<Profile>) => new TextEncoder().encode(serializePhotoDocumentV1OrV2(photo)).byteLength
+		: admittedPhotoByteLength;
 	let byteLength = size(present) + retainedPast.reduce((sum, photo) => sum + size(photo), 0) + retainedFuture.reduce((sum, photo) => sum + size(photo), 0);
 	while (byteLength > LIMITS.maximumHistoryBytes) {
 		const evicted = retainedPast.length > 0 ? retainedPast.shift() : retainedFuture.shift();
@@ -108,6 +110,14 @@ function freezeHistory<Profile extends PhotoHistoryProfileV1>(profile: Profile, 
 	}
 	const result = Object.freeze({ present, past: Object.freeze(retainedPast), future: Object.freeze(retainedFuture), capacity });
 	issued.set(result, profile); return result;
+}
+/** Current history retains only detached, immutable photos admitted by readPhoto. */
+function admittedPhotoByteLength(photo: PhotoDocumentCurrentV1): number {
+	const cached = admittedPhotoBytes.get(photo);
+	if (cached !== undefined) return cached;
+	const bytes = new TextEncoder().encode(canonicalPhotoDocumentJsonV1(photo)).byteLength;
+	admittedPhotoBytes.set(photo, bytes);
+	return bytes;
 }
 function readVersionRequest(value: unknown): VersionRequest {
 	const input = record(value, 'current virtual copy', ['id', 'name', 'createdAt', 'sourceVersionId'], ['id', 'name', 'createdAt']);
