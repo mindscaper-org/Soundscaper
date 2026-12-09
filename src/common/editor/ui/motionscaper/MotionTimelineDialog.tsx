@@ -30,6 +30,8 @@ export default function MotionTimelineDialog({ copy, project, busy, canUndo, can
 	const [inFrame, setInFrame] = useState('0'); const [outFrame, setOutFrame] = useState(String(composition.durationFrames));
 	const [delta, setDelta] = useState('1'); const [split, setSplit] = useState('1'); const [name, setName] = useState(copy.motionscaperGroupName!);
 	const [parent, setParent] = useState(''); const [error, setError] = useState<string | null>(null); const [working, setWorking] = useState(false);
+	const parents = composition.layers.filter(layer => !selection.includes(layer.id));
+	const parentId = parents.some(layer => layer.id === parent) ? parent : '';
 	const disabled = busy || working;
 	const run = async (operation: () => Promise<void>) => {
 		setError(null); setWorking(true);
@@ -84,10 +86,10 @@ export default function MotionTimelineDialog({ copy, project, busy, canUndo, can
 			<Button variant="secondary" disabled={!single} onClick={() => edit(() => ({ type: 'split', layerId: single!.id, atFrame: frame(split), newLayerId: crypto.randomUUID() }))}>{copy.motionscaperSplit}</Button>
 		</fieldset>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperHierarchy}</legend>
-			<label htmlFor={`${id}-parent`}>{copy.motionscaperParent}</label><select id={`${id}-parent`} value={parent} onChange={(event) => setParent(event.currentTarget.value)}>
-				<option value="">{copy.motionscaperNone}</option>{composition.layers.filter((layer) => !selection.includes(layer.id)).map((layer) => <option key={layer.id} value={layer.id}>{layer.name}</option>)}
+			<label htmlFor={`${id}-parent`}>{copy.motionscaperParent}</label><select id={`${id}-parent`} value={parentId} onChange={(event) => setParent(event.currentTarget.value)}>
+				<option value="">{copy.motionscaperNone}</option>{parents.map((layer) => <option key={layer.id} value={layer.id}>{layer.name}</option>)}
 			</select>
-			<Button variant="secondary" disabled={selected.length === 0} onClick={() => edit(() => ({ type: 'parent', layerIds: selectionIds, parentId: parent || null }))}>{copy.motionscaperSetParent}</Button>
+			<Button variant="secondary" disabled={selected.length === 0} onClick={() => edit(() => ({ type: 'parent', layerIds: selectionIds, parentId: parentId || null }))}>{copy.motionscaperSetParent}</Button>
 			<label>{copy.motionscaperGroupName}<input value={name} maxLength={512} onChange={(event) => setName(event.currentTarget.value)} /></label>
 			<Button variant="secondary" disabled={!name.trim()} onClick={() => edit(() => ({ type: 'add-null', newLayerId: crypto.randomUUID(), name, layerIds: selectionIds }))}>{copy.motionscaperGroupNull}</Button>
 			<Button variant="secondary" disabled={!name.trim() || selected.length === 0} onClick={() => edit(() => ({ type: 'precompose', newCompositionId: crypto.randomUUID(), newLayerId: crypto.randomUUID(), name, layerIds: selectionIds }))}>{copy.motionscaperPrecompose}</Button>

@@ -114,3 +114,33 @@ test('audio trim and gain actions preserve the other unapplied timeline fields',
 	await expect(inFrame).toHaveValue('2');
 	await expect(outFrame).toHaveValue('21');
 });
+
+test('adding a pending parent to the selection makes Set Parent use the visible choice', async ({ page }) => {
+	await page.goto('/embed/en/');
+	await menu(page, 'File', 'New Composition');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	for (const name of ['Child', 'Current parent', 'Candidate']) {
+		await menu(page, 'Layer', 'New Rectangle');
+		await page.getByLabel('Layer name', { exact: true }).fill(name);
+		await page.getByRole('button', { name: 'Create', exact: true }).click();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	}
+	await menu(page, 'View', 'Timeline');
+	const dialog = page.getByRole('dialog', { name: 'Timeline', exact: true });
+	const parent = dialog.getByLabel('Parent layer', { exact: true });
+	const apply = dialog.getByRole('button', { name: 'Set Parent', exact: true });
+	await dialog.getByRole('checkbox', { name: 'Child', exact: true }).check();
+	await parent.selectOption({ label: 'Current parent' });
+	await apply.click();
+	await expect(apply).toBeEnabled();
+	await parent.selectOption({ label: 'Candidate' });
+	const candidate = dialog.getByRole('checkbox', { name: 'Candidate', exact: true });
+	await candidate.check();
+	await expect(parent).toHaveValue('');
+	await apply.click();
+	await expect(apply).toBeEnabled();
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+	await candidate.uncheck();
+	await expect(parent).toHaveValue('');
+});
