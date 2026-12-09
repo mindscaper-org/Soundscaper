@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import type { MotionComposition } from '../../motion-composition.ts';
 import type { MotionscaperProject } from '../../../../motionscaper/editor-project-types.ts';
@@ -16,6 +16,8 @@ export default function MotionTimelineAudio({ copy, project, composition, busy, 
 }>) {
 	const id = useId(); const [selection, setSelection] = useState(''); const [draft, setDraft] = useState<Draft | null>(null);
 	const [working, setWorking] = useState(false); const [error, setError] = useState<string | null>(null);
+	const hasPlacements = composition.audio.length > 0;
+	const assetNames = useMemo(() => hasPlacements ? new Map(project.assets.map(asset => [asset.id, asset.name])) : null, [hasPlacements, project.assets]);
 	const placement = composition.audio.find((entry) => entry.id === selection) ?? composition.audio[0];
 	if (!placement) return null;
 	const current = draft?.id === placement.id && draft.revision === project.revision ? draft : {
@@ -35,7 +37,7 @@ export default function MotionTimelineAudio({ copy, project, composition, busy, 
 	return <section data-motion-audio-editor={placement.id} data-motion-gain={placement.gain.value} data-motion-in={`${placement.inFrame.num}/${placement.inFrame.den}`} data-motion-enabled={placement.enabled}>
 		<fieldset disabled={busy || working} className="motionscaper-timeline-actions"><legend>{copy.motionscaperAudio}</legend>
 			<label htmlFor={`${id}-placement`}>{copy.motionscaperAudioPlacement}</label><select id={`${id}-placement`} value={placement.id} onChange={(event) => { setSelection(event.currentTarget.value); setError(null); }}>
-				{composition.audio.map((entry, index) => <option key={entry.id} value={entry.id}>{index + 1}: {project.assets.find((asset) => asset.id === entry.assetId)?.name}</option>)}
+				{composition.audio.map((entry, index) => <option key={entry.id} value={entry.id}>{index + 1}: {assetNames?.get(entry.assetId)}</option>)}
 			</select>
 			<label><input type="checkbox" checked={placement.enabled} onChange={(event) => { const enabled = event.currentTarget.checked; edit(() => ({ type: 'enabled', placementIds: [placement.id], enabled })); }} />{copy.motionscaperAudioEnabled}</label>
 			{field('gain', copy.motionscaperBaseGain!)}
