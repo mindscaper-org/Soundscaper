@@ -230,8 +230,14 @@ test('whole-track clip selection publishes one final grouped selection', async c
 	const snapshot = controller.getSnapshot();
 	const history = structuredClone(snapshot.history);
 	const actions = collectCustomToolbarButtonActions(createCustomToolbarContextMenus({
-		snapshot: { ...snapshot, project: clipboardProject(snapshot.project) }, controller,
-		copy: ENGLISH_COPY, productId: 'soundscaper', capabilities: { audioEffects: true } }));
+		snapshot: {
+			project: clipboardProject(snapshot.project),
+			selectedClipId: snapshot.selectedClipId,
+			selectedTrackId: snapshot.selectedTrackId,
+			readOnly: snapshot.readOnly,
+		},
+		controller, copy: ENGLISH_COPY, productId: 'soundscaper', capabilities: { audioEffects: true },
+	}));
 	const select = actions.find(item => item.actionId === 'clip-select-track-clips');
 	assert.ok(select?.onClick);
 	const published: number[] = [];
