@@ -235,18 +235,27 @@ export function commitAudioTrackFreezeCandidateV21(
 	const ownedClipIds = uniqueIds(target.track.clipIds, `audio track ${trackId}.clipIds`, 1);
 	const ownedClipIdSet = new Set(ownedClipIds);
 	const removedSourceIds = new Set<string>();
+	const audioLinks = new Set<unknown>();
+	let preservedLink: string | null = null;
 	for (const clipId of ownedClipIds) {
 		const index = clipIndex.indexOf(clipId);
 		if (index === -1) throw new ReferenceError(`The frozen editable clip ${clipId} no longer exists.`);
 		const clip = clipIndex.recordAt(index);
 		removedSourceIds.add(stableId(clip.sourceId, `project clip ${clipId} source`));
+		if (typeof clip.avLinkId !== 'string' || !clip.avLinkId) continue;
+		audioLinks.add(clip.avLinkId);
+		if (ownedClipIds.length === 1 && clip.timelineStartFrame === derivedClip.timelineStartFrame
+			&& clip.durationFrames === derivedClip.durationFrames) preservedLink = clip.avLinkId;
 	}
 	const remainingClips = clips.filter((_, index) => !ownedClipIdSet.has(clipIndex.idAt(index)));
 	const derivedClipId = stableId(derivedClip.id, 'committed derived clip');
 	if (exactRecordIndexById(remainingClips, derivedClipId, 'remaining project clip') !== -1) {
 		throw new RangeError(`Committed derived clip ID ${derivedClipId} collides with an existing clip.`);
 	}
-	const nextClips = Object.freeze([...remainingClips, derivedClip]);
+	const nextClips = Object.freeze([
+		...detachReplacedFreezePictureLinks(remainingClips, audioLinks, preservedLink, tracks),
+		preservedLink ? updateRecord(derivedClip, { avLinkId: preservedLink }) : derivedClip,
+	]);
 	const nextTrack = updateRecord(target.track, {
 		clipIds: Object.freeze([derivedClipId]),
 		effectsActive: true,
@@ -275,6 +284,24 @@ export function commitAudioTrackFreezeCandidateV21(
 	const nextMixer = mixerWithoutCommittedRackSidechains(project, trackId);
 	if (nextMixer !== undefined) replacements.mixer = nextMixer;
 	return updateRecord(project, replacements);
+}
+
+function detachReplacedFreezePictureLinks(clips: readonly unknown[], audioLinks: ReadonlySet<unknown>,
+	preservedLink: string | null, tracks: readonly unknown[]): readonly unknown[] {
+	if (!audioLinks.size || preservedLink) return clips;
+	const lockedPictureIds = new Set<unknown>();
+	for (const entry of tracks) {
+		const track = inspectDataRecord(entry, 'project track');
+		if (track.type === 'video' && track.locked === true && Array.isArray(track.clipIds)) {
+			for (const id of track.clipIds) lockedPictureIds.add(id);
+		}
+	}
+	return clips.map(entry => {
+		const clip = inspectDataRecord(entry, 'project clip');
+		if (clip.kind !== 'video' || !audioLinks.has(clip.avLinkId)) return entry;
+		if (lockedPictureIds.has(clip.id)) throw new RangeError('Unlock the linked picture track before committing frozen audio.');
+		return updateRecord(clip, { avLinkId: null });
+	});
 }
 
 function mixerWithoutCommittedRackSidechains(project: DataRecord, trackId: string): unknown {

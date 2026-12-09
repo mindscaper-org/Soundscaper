@@ -22,7 +22,7 @@ import {
 	isCurrentProjectSchemaIdentity,
 } from '../common/editor/project-schema-identity.ts';
 import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-feature-requirements.ts';
-import { hasSoundscaperFreezeSidechain } from './editor-audio-track-freeze-sidechain.ts';
+import { soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
 import { createRecoveryModelWaveVerifier, legacyRecoveryModelWaveBitDepth } from './editor-project-recovery-model-wave.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
@@ -392,7 +392,7 @@ function verifiedAdmissionStatus(
 	admission: FreezeAdmission,
 ): 'fresh' | 'stale' {
 	try {
-		if (hasSoundscaperFreezeSidechain(project, track)) return 'stale';
+		if (soundscaperFreezeSidechainProblem(project, track)) return 'stale';
 		const source = exactRecordById(sources, freeze.derivedSourceId, 'freeze playback source');
 		if (source.contentSha256 !== admission.derivedSourceContentSha256
 			|| !identitiesMatchDescriptors(sources, admission.sourceContentIdentities)) return 'stale';
