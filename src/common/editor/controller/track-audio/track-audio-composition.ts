@@ -309,7 +309,6 @@ export function createTrackAudioComposition(dependencies: TrackAudioCompositionD
 		findTrack,
 		getProject: dependencies.getProject,
 		handleError: dependencies.handleError,
-		normalizeTimelineFrame: dependencies.normalizeTimelineFrame,
 		persistSetting: dependencies.persistSetting,
 		productSettingKey: dependencies.productSettingKey,
 		projectDurationFrames: (project) => Math.max(dependencies.projectDurationFrames(project), takeCompContentRange(project)?.endFrame ?? 0),

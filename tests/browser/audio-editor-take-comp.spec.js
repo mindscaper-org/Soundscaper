@@ -11,6 +11,7 @@ import {
 	assertAccessibleBasics,
 	assertNoSeriousAxeViolations,
 	bootEditor,
+	chooseNestedCommandAction,
 	clipByName,
 	collectClientErrors,
 	registerAudioEditorHooks,
@@ -25,6 +26,34 @@ const TRACK_ID = 'take-comp-track';
 
 test.describe('take lane and comp workflow', () => {
 	registerAudioEditorHooks();
+
+	test('partial-track selection commands use the playhead inside an unflattened take', async ({ page }) => {
+		const editor = await bootEditor(page, '/embed/en/');
+		await openTakeCompArchive(editor);
+		await expect(editor).toHaveAttribute('data-project-id', PROJECT_ID);
+		const track = editor.locator(`[data-track-row][data-track-id="${TRACK_ID}"]`);
+		await track.locator('.track-control-panel__track-name-text').click();
+		const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
+		const selectRegion = action => chooseNestedCommandAction(page, editor, 'Select', ['Region', action]);
+		const skip = edge => chooseNestedCommandAction(page, editor, 'View', ['Skip to', `Selection ${edge}`]);
+		const expectPlayhead = position => expect(playhead).toHaveAttribute('aria-valuenow', String(position));
+		await selectRegion('Track start to end');
+		await expectPlayhead(100);
+		await playhead.press('Shift+ArrowRight');
+		await expectPlayhead(4_900);
+		await selectRegion('Track start to cursor');
+		await expectPlayhead(4_900);
+		await skip('start');
+		await expectPlayhead(100);
+		await skip('end');
+		await expectPlayhead(4_900);
+		await selectRegion('Cursor to track end');
+		await expectPlayhead(4_900);
+		await skip('start');
+		await expectPlayhead(4_900);
+		await skip('end');
+		await expectPlayhead(10_000);
+	});
 
 	test('Soundscaper reaches every comp edit through its menu and publishes flattened PCM', async ({ browserName, page }) => {
 		test.setTimeout(120_000);

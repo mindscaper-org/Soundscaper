@@ -128,7 +128,6 @@ export interface SelectionViewServiceRuntime<
 	readonly getProject: () => Project | null;
 	readonly getClipOwners?: (project: Project) => ReadonlyMap<string, SelectionViewTrack>;
 	readonly handleError: (error: unknown) => void;
-	readonly normalizeTimelineFrame: (value: unknown) => number;
 	readonly persistSetting: (key: string, value: boolean) => PromiseLike<unknown> | unknown;
 	readonly productSettingKey: (name: string) => string;
 	readonly projectDurationFrames: (project: Project) => number;

@@ -121,7 +121,6 @@ function createFixture(options: { readonly timelineDurationFrames?: number;
 		findTrack: (value, trackId) => value.tracks.find((track) => track.id === trackId),
 		getProject: () => project,
 		handleError: (error) => { handledErrors.push(error); },
-		normalizeTimelineFrame: (value) => Math.max(0, Math.min(100, Math.round(Number(value)))),
 		persistSetting: (key, value) => {
 			persisted.push([key, value]);
 			return Promise.resolve(value);
