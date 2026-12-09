@@ -8,6 +8,7 @@ import { usePhotoDevelopSettingsCurrentV1 } from '../src/common/editor/ui/lights
 import { photoDevelopSettingsCopy } from '../src/common/i18n/lightscaper-develop-settings-copy.ts';
 import { photoDevelopCopy } from '../src/common/i18n/lightscaper-develop-copy.ts';
 import { createVideoEffectV2 } from '../src/common/editor/video-effects-v2.ts';
+import { defaultImageDevelopStateV2 } from '../src/common/editor/imaging/image-develop-state-v2.ts';
 import { repairSettingsFixture } from './helpers/lightscaper-repair-settings-current-fixture.ts';
 import { createPhotoDevelopRenderRuntimeV3 } from '../src/lightscaper/photo-develop-render-runtime-v3.ts';
 import { PhotoLibraryDevelopPresentationCurrentV1 } from '../src/common/editor/controller/shared/photo-library-develop-presentation-current-v1.ts';
@@ -22,12 +23,14 @@ const readPreview = async () => ({ outcome: 'missing' as const });
 const loadProxy = async () => createPhotoDevelopRenderRuntimeV3();
 const registerRetirement = () => () => undefined;
 const beforePresent = Promise.resolve();
-async function fixture(locale = 'en', retainedLegacy = false, presentationBarrier = beforePresent) {
+async function fixture(locale = 'en', retainedLegacy = false, presentationBarrier = beforePresent,
+	prepare?: (fixture: Awaited<ReturnType<typeof repairSettingsFixture>>) => Promise<void>) {
 	const f = await repairSettingsFixture(), text = photoDevelopSettingsCopy(locale), messages = photoDevelopCopy(locale);
 	if (retainedLegacy) {
 		const document = await f.read(); await f.session.develop.apply({ schemaVersion: 3, photoId: document.photoId, expectedRevision: document.revision,
 			command: { type: 'select-develop-history', versionId: document.versionId, cursor: 0 } });
 	}
+	await prepare?.(f);
 	let photoIndex = 0, generation: unknown = f.session, settings!: ReturnType<typeof usePhotoDevelopSettingsCurrentV1>, closed = 0;
 	const demandRetirements = new Set<() => Promise<void>>();
 	const registerDemandRetirement = (retire: () => Promise<void>) => { demandRetirements.add(retire); return () => { demandRetirements.delete(retire); }; };
@@ -116,6 +119,40 @@ test('Current Settings copy survives another photo selection, Paste and Sync use
 			assert.deepEqual(Reflect.get(doc.develop, 'repairs'), Reflect.get(packet.develop, 'repairs'));
 			assert.deepEqual(entry.photo.original, before[index]!.photo.original); assert.deepEqual(entry.bytes, before[index]!.bytes);
 		}
+	} finally { await ui.dispose(); }
+});
+
+test('typing a snapshot name uses the current recipe without normalizing an unused legacy recipe', async () => {
+	const ui = await fixture('en', false, beforePresent, async f => {
+		const document = await f.read();
+		const effects = Array.from({ length: 64 }, (_, index) => createVideoEffectV2('tone-ladder-v1', { id: `snapshot-tone-${index}` }));
+		await f.session.develop.apply({ schemaVersion: 3, photoId: document.photoId, expectedRevision: document.revision,
+			command: { type: 'record-develop', versionId: document.versionId, develop: { ...defaultImageDevelopStateV2(), effects },
+				label: 'Retained process-two adjustments', createdAt: '2026-10-10T00:00:00.000Z' } });
+	});
+	try {
+		const before = await ui.f.read(); assert.equal(before.develop.processVersion, 2);
+		const field = ui.dom.container.querySelectorAll('input').find(node => node.parentNode?.textContent === ui.messages.snapshotName);
+		assert.ok(field);
+		const nativeMap = Array.prototype.map;
+		let effectNormalizations = 0;
+		Array.prototype.map = new Proxy(nativeMap, { apply(method, receiver: unknown, args: unknown[]) {
+			if (Array.isArray(receiver) && receiver.length === 64 && typeof args[0] === 'function' && args[0].name === 'normalizeEffect') {
+				const first: unknown = receiver[0];
+				if (first && typeof first === 'object' && 'id' in first && first.id === 'snapshot-tone-0') effectNormalizations += receiver.length;
+			}
+			return Reflect.apply(method, receiver, args) as unknown;
+		} });
+		try { for (let end = 1; end <= 10; end++) await ui.change(field, 'Collection'.slice(0, end)); }
+		finally { Array.prototype.map = nativeMap; }
+		assert.equal(effectNormalizations, 0);
+		assert.equal(field.value, 'Collection');
+		assert.deepEqual(await ui.f.read(), before);
+		await ui.click(ui.button(ui.messages.saveSnapshot)); await ui.settled();
+		const saved = await ui.f.read();
+		assert.equal(saved.snapshots.at(-1)?.name, 'Collection'); assert.deepEqual(saved.develop, before.develop);
+		await ui.click(ui.button(ui.text.copy)); await ui.click(ui.button(ui.text.confirmCopy)); await ui.settled();
+		assert.deepEqual(ui.settings().snapshot.clipboard?.develop, before.develop);
 	} finally { await ui.dispose(); }
 });
 
