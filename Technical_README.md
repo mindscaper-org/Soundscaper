@@ -395,9 +395,16 @@ Cloudflare Pages can build and deploy Soundscaper directly from GitHub. The
 Pages deployment therefore does not need a GitHub Actions deployment workflow,
 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, or an R2 bucket variable.
 
-### Two projects, one repository
+### Product origins
 
-Two products are built from this one repository, and each is deployed from a
+Lightscaper and Motionscaper have separate Direct Upload projects for
+`lightscaper.org` and `motionscaper.org`. See the
+[first-deployment procedure](docs/operations/product-web-cutover.md) for project
+and domain setup, publication and verification.
+
+### Soundscaper and Framescaper Pages projects
+
+Soundscaper and Framescaper are built from this repository and each is deployed from a
 project of its own: `soundscaper` serves `soundscaper.org` and `framescaper`
 serves `framescaper.org`. They cannot share one deployment. A service worker's
 script URL bounds the maximum scope it may claim, so Framescaper at the root of

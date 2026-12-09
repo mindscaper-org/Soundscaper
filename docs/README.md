@@ -183,6 +183,8 @@ qualification plans belong in Git history, not in the maintained documentation s
 
 ## Operate and release
 
+- [Lightscaper and Motionscaper web deployment](operations/product-web-cutover.md)
+  covers the Pages projects, apex domains and launch checks.
 - [Motionscaper release preparation](operations/motionscaper-release.md) describes
   its own tag, package, quality and exact-artifact Pages publication gates.
 

@@ -152,7 +152,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          npx wrangler pages deploy dist --project-name=motionscaper --branch=main | tee pages-deployment.log
+          npx wrangler pages deploy --cwd=config/pages/motionscaper --project-name=motionscaper --branch=main | tee pages-deployment.log
       - name: Verify exact live offline-shell bytes and the product routes
         run: npm run verify:pages
         env:

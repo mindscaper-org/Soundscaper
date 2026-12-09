@@ -5,75 +5,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { productWebOrigin } from '../../src/common/product-web-links.js';
 import { snapshotVerifiedFfmpegRuntime } from './ffmpeg-runtime-manifest.mjs';
 import { runtimePointer } from './ffmpeg-runtime-publisher.mjs';
+import { pagesInstallArtworkPaths } from './pages-install-artwork.mjs';
 import { webBuildRouting } from './product-web-routing.mjs';
 
 const MAXIMUM_OBJECT_BYTES = 64 * 1024 * 1024;
 const AUDIT_CACHE_KEY = 'pages-deploy-audit';
-
-/**
- * The artwork, icon and manifest each product installs, by product.
- *
- * Only the products this build serves emit these, so the audit list follows the
- * build's routing rather than naming both products unconditionally.
- */
-const PRODUCT_INSTALL_ARTWORK = Object.freeze({
-	soundscaper: Object.freeze([
-		'/offline-icons/soundscaper-180.png',
-		'/manifest-soundscaper.webmanifest',
-	]),
-	framescaper: Object.freeze([
-		'/offline-icons/framescaper-180.png',
-		'/manifest-framescaper.webmanifest',
-	]),
-	motionscaper: Object.freeze([]),
-});
-
-/**
- * Install artwork a product starts serving with the build that introduces it.
- *
- * The pre-deploy gate reads the deployment that is already live — the
- * predecessor of the build in hand — so a file this build is the first to emit
- * cannot be required of it. Requiring it there would fail the only deploy that
- * could ever publish it, and nothing would clear the failure. These paths are
- * therefore audited after publication and only there, by the same fail-closed
- * verifier, exactly as a retired route is.
- *
- * Move an entry into `PRODUCT_INSTALL_ARTWORK` once a deployment carrying it is
- * live: from then on the predecessor has it too, and the stricter pre-deploy
- * requirement is the one that belongs.
- *
- * `includePending` therefore follows `includeRetired` by default. Both describe
- * the build being deployed rather than its predecessor, and every caller that
- * audits one audits the other.
- */
-const PRODUCT_PENDING_INSTALL_ARTWORK = Object.freeze({
-	soundscaper: Object.freeze([
-		'/logo/soundscaper.svg',
-		'/logo/mindscaper.svg',
-		'/offline-icons/soundscaper-maskable-192.png',
-		'/offline-icons/soundscaper-maskable-512.png',
-		'/install-screenshots/soundscaper-narrow.png',
-		'/install-screenshots/soundscaper-wide.png',
-	]),
-	framescaper: Object.freeze([
-		'/logo/framescaper.svg',
-		'/logo/mindscaper.svg',
-		'/offline-icons/framescaper-maskable-192.png',
-		'/offline-icons/framescaper-maskable-512.png',
-		'/install-screenshots/framescaper-narrow.png',
-		'/install-screenshots/framescaper-wide.png',
-	]),
-	motionscaper: Object.freeze([
-		'/manifest-motionscaper.webmanifest',
-		'/logo/motionscaper.svg',
-		'/logo/mindscaper.svg',
-		'/offline-icons/motionscaper-180.png',
-		'/offline-icons/motionscaper-192.png',
-		'/offline-icons/motionscaper-512.png',
-		'/offline-icons/motionscaper-maskable-192.png',
-		'/offline-icons/motionscaper-maskable-512.png',
-	]),
-});
 
 /**
  * Base paths a deployment served for a product before that product moved to an
@@ -89,6 +25,7 @@ const PRODUCT_PENDING_INSTALL_ARTWORK = Object.freeze({
 const RETIRED_PRODUCT_BASE_PATHS = Object.freeze({
 	soundscaper: Object.freeze({ framescaper: '/framescaper' }),
 	framescaper: Object.freeze({}),
+	lightscaper: Object.freeze({}),
 	motionscaper: Object.freeze({}),
 });
 
@@ -230,8 +167,7 @@ export function pagesCachePolicyDescriptors({
 		noCache.push(`${plan.basePath}/en/`, `${plan.basePath}/embed/en/`);
 	}
 	for (const plan of routing.plans) {
-		noCache.push(...PRODUCT_INSTALL_ARTWORK[plan.productId]);
-		if (includePending) noCache.push(...PRODUCT_PENDING_INSTALL_ARTWORK[plan.productId]);
+		noCache.push(...pagesInstallArtworkPaths(plan.productId, includePending));
 	}
 	const descriptors = [
 		...noCache.map((path) => served(path, 'no-cache')),

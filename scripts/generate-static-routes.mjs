@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 import { EDITOR_ENGLISH_COPY as ENGLISH_COPY } from '../src/common/i18n/editor-copy-inventory.ts';
@@ -91,6 +91,9 @@ await writeFile(
 );
 await writeFile(resolve(outputRoot, '404.html'), notFoundDocument(), 'utf8');
 await writeFile(resolve(outputRoot, 'robots.txt'), robotsDocument(routing), 'utf8');
+if (routing.productId === 'lightscaper' || routing.productId === 'motionscaper') {
+	await rm(resolve(outputRoot, '_routes.json'), { force: true });
+}
 
 // The two transfer documents belong to the origin, not to a product: both
 // builds emit them, because a project crosses between soundscaper.org and
@@ -129,7 +132,7 @@ console.log(
  */
 function robotsDocument(routing) {
 	const lines = ['User-agent: *', 'Allow: /'];
-	if (routing.handbook) {
+	if (routing.handbook && routing.productId !== 'lightscaper') {
 		lines.push('', `Sitemap: ${new URL(`${routing.handbook.scope}sitemap-index.xml`, routing.site).href}`);
 	}
 	return `${lines.join('\n')}\n`;

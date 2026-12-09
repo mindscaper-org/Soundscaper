@@ -23,6 +23,13 @@
 				{ "pattern": "framescaper.org/docs", "zone_name": "framescaper.org" },
 				{ "pattern": "framescaper.org/docs/*", "zone_name": "framescaper.org" }
 			]
+		},
+		"motionscaper": {
+			"name": "motionscaper-handbook",
+			"routes": [
+				{ "pattern": "motionscaper.org/docs", "zone_name": "motionscaper.org" },
+				{ "pattern": "motionscaper.org/docs/*", "zone_name": "motionscaper.org" }
+			]
 		}
 	}
 }

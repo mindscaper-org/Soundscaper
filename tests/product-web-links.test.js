@@ -34,6 +34,13 @@ test('a Framescaper build serves itself from its origin root and crosses origins
 	assert.equal(productHref('soundscaper', 'en', { ...built, embedded: true }), 'https://soundscaper.org/embed/en/');
 });
 
+test('the Soundscaper and Framescaper editor menus link to the independent photo and motion origins', () => {
+	for (const builtProductId of ['soundscaper', 'framescaper']) {
+		assert.equal(productHref('lightscaper', 'en', { builtProductId }), 'https://lightscaper.org/en/');
+		assert.equal(productHref('motionscaper', 'de', { builtProductId }), 'https://motionscaper.org/de/');
+	}
+});
+
 test('product web links fail closed on an unknown product on either side of the link', () => {
 	assert.throws(() => productHref('unknown', 'en', { builtProductId: 'soundscaper' }), /Unsupported editor product/u);
 	assert.throws(() => productHref('soundscaper', 'en', { builtProductId: 'unknown' }), /Unsupported editor product/u);

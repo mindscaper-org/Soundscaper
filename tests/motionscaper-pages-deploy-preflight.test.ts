@@ -44,6 +44,16 @@ test('Motionscaper Pages distinguishes predecessor routes from every newly publi
 	assert.deepEqual(byPath(pagesCachePolicyDescriptors({ routing, assetPath, includeRetired: false, includePending: true })), byPath(published));
 });
 
+test('Lightscaper audits its own install artwork after the first publish', () => {
+	const lightscaper = webBuildRouting({ SCAPE_PRODUCT: 'lightscaper' });
+	assert.equal(lightscaper.site.origin, 'https://lightscaper.org');
+	assert.deepEqual(byPath(pagesCachePolicyDescriptors({ routing: lightscaper, assetPath, includeRetired: false })), byPath(predecessor));
+	assert.deepEqual(byPath(pagesCachePolicyDescriptors({ routing: lightscaper, assetPath })), byPath([
+		...predecessor,
+		...pendingArtwork.map(path => ({ path: path.replace('motionscaper', 'lightscaper'), expectation: 'served', cacheControl: 'no-cache' })),
+	]));
+});
+
 interface ServedRoute { cacheControl: string; serviceWorkerAllowed?: string; status?: number }
 
 function deployment(includeArtwork = true) {

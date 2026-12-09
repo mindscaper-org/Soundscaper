@@ -5,7 +5,7 @@ import { webBuildRouting } from './product-web-routing.mjs';
 import { runPagesCommand } from './pages-npm-command.ts';
 export { runPagesCommand } from './pages-npm-command.ts';
 
-const PRODUCTS = ['soundscaper', 'framescaper', 'motionscaper'] as const;
+const PRODUCTS = ['soundscaper', 'framescaper', 'lightscaper', 'motionscaper'] as const;
 type Product = typeof PRODUCTS[number];
 export interface PagesDeploymentPlan { readonly productId: Product; readonly projectName: Product; readonly origin: string }
 interface Selection { readonly product?: string; readonly project?: string; readonly environment: NodeJS.ProcessEnv }
@@ -24,10 +24,20 @@ export function resolvePagesDeploymentPlan({ product, project, environment }: Se
 	const origin = site.origin;
 	for (const peer of PRODUCTS.filter(value => value !== productId)) {
 		const configured = environment[`${peer.toUpperCase()}_SITE`];
-		if (origin === `https://${peer}.org` || (configured && origin === new URL(configured).origin)) throw new Error('Pages deployment origin belongs to a peer product.');
+		if (origin === `https://${peer}.org` || origin === pagesHost(peer) || (configured && origin === new URL(configured).origin)) throw new Error('Pages deployment origin belongs to a peer product.');
 	}
-	if (environment.SCAPE_DEPLOY_AUDIT_ORIGIN && environment.SCAPE_DEPLOY_AUDIT_ORIGIN !== origin) throw new Error('Pages deployment audit origin differs from its configured product origin.');
+	for (const auditOrigin of [environment.SCAPE_DEPLOY_AUDIT_ORIGIN, environment.SCAPE_DEPLOY_VERIFY_ORIGIN]) {
+		if (auditOrigin && auditOrigin !== origin && !(hasOwnConfig(productId) && auditOrigin === pagesHost(productId))) throw new Error('Pages deployment audit or verification origin differs from its configured product origin or Pages host.');
+	}
 	return Object.freeze({ productId, projectName: productId, origin });
+}
+
+function pagesHost(productId: Product): string {
+	return `https://${productId}.pages.dev`;
+}
+
+function hasOwnConfig(productId: Product): boolean {
+	return productId === 'lightscaper' || productId === 'motionscaper';
 }
 
 /** A build's identity must be checked before the first upload, even outside release CI. */
@@ -46,10 +56,20 @@ async function boundedText(path: string): Promise<string> {
 }
 export async function deployProductPages(options: Selection & { root: string; run?: (command: PagesDeploymentCommand) => Promise<void> }): Promise<void> {
 	const plan = resolvePagesDeploymentPlan(options);
-	const environment = { ...options.environment, SCAPE_PRODUCT: plan.productId, SCAPE_DEPLOY_AUDIT_ORIGIN: plan.origin };
+	const environment = { ...options.environment, SCAPE_PRODUCT: plan.productId, SCAPE_DEPLOY_AUDIT_ORIGIN: options.environment.SCAPE_DEPLOY_AUDIT_ORIGIN || plan.origin };
 	const run = options.run ?? runPagesCommand;
 	await run({ root: options.root, environment, args: ['run', 'build:pages'] });
 	await assertPagesBuildIdentity(join(options.root, 'dist'), plan);
-	await run({ root: options.root, environment, args: ['exec', '--', 'wrangler', 'pages', 'deploy', 'dist', `--project-name=${plan.projectName}`] });
-	await run({ root: options.root, environment: { ...environment, SCAPE_DEPLOY_EXPECTED_OFFLINE_SHELL: join(options.root, 'dist/offline-shell.json') }, args: ['run', 'verify:pages'] });
+	const args = ['exec', '--', 'wrangler', 'pages', 'deploy'];
+	if (hasOwnConfig(plan.productId)) {
+		args.push(`--cwd=config/pages/${plan.productId}`, `--project-name=${plan.projectName}`, '--branch=main');
+	} else {
+		args.push('dist', `--project-name=${plan.projectName}`);
+	}
+	await run({ root: options.root, environment, args });
+	await run({ root: options.root, environment: {
+		...environment,
+		SCAPE_DEPLOY_AUDIT_ORIGIN: options.environment.SCAPE_DEPLOY_VERIFY_ORIGIN || environment.SCAPE_DEPLOY_AUDIT_ORIGIN,
+		SCAPE_DEPLOY_EXPECTED_OFFLINE_SHELL: join(options.root, 'dist/offline-shell.json'),
+	}, args: ['run', 'verify:pages'] });
 }

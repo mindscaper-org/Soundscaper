@@ -42,7 +42,7 @@ deployment does not run for an own Motion tag.
 The production web job uses `SCAPE_PRODUCT=motionscaper` and
 `MOTIONSCAPER_SITE=https://motionscaper.org`. Its build operation checks the clean
 tag, removes old generated `dist/`, runs the maintained `npm run build:pages`
-(including the own handbook and deployment preflight), then checks the source
+(including deployment preflight), then checks the source
 again. It captures every output path, length and SHA-256 beside the artifact,
 and rechecks the full inventory. Loopback browser-test sites are not inputs to
 this operation. A cold start requires the explicit owner variable
@@ -63,7 +63,7 @@ gate or automatically roll back a deployed site.
 ## Guarded direct Pages deployment
 
 `npm run deploy` preserves the empty or omitted `SCAPE_PRODUCT` Soundscaper
-default. An explicit Frame or Motion selection chooses its own Pages project.
+default. An explicit product selection chooses its own Pages project.
 For example, `npm run deploy -- --product=motionscaper` selects `motionscaper`;
 this command performs an actual deployment and must only be run by its owner.
 
@@ -74,6 +74,9 @@ successor development line. It checks the emitted product/canonical origin
 before upload, then binds verification to the exact local offline shell.
 Commands invoke the installed npm 12.0.1 JavaScript entry through Node, including
 on Windows, without a shell or an `npm.cmd` executable assumption.
+
+The [product web cutover procedure](product-web-cutover.md) covers the initial
+Pages project, domain attachment, and the independent Motionscaper handbook.
 
 ## Qualification boundaries
 

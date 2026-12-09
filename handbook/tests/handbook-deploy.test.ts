@@ -8,7 +8,7 @@ import test from 'node:test';
 import { prepareHandbookDeployment } from '../../scripts/lib/handbook-deploy.ts';
 import { matchedHeaders, parseHeaderRules } from '../../scripts/lib/product-web-routing.mjs';
 
-for (const productId of ['soundscaper', 'framescaper']) {
+for (const productId of ['soundscaper', 'framescaper', 'motionscaper']) {
 	test(`${productId} handbook deployment stages only documentation with its existing policies`, async context => {
 		const root = await mkdtemp(join(tmpdir(), 'handbook-deploy-'));
 		context.after(() => rm(root, { recursive: true, force: true }));
@@ -53,7 +53,7 @@ test('handbook Workers own only documentation routes on the existing product dom
 	assert.equal(configuration.assets.directory, './.wrangler/handbook-site');
 	assert.equal(configuration.assets.html_handling, 'force-trailing-slash');
 	assert.equal(configuration.assets.not_found_handling, '404-page');
-	for (const productId of ['soundscaper', 'framescaper']) {
+	for (const productId of ['soundscaper', 'framescaper', 'motionscaper']) {
 		assert.equal(configuration.env[productId].name, `${productId}-handbook`);
 		assert.deepEqual(configuration.env[productId].routes, [
 			{ pattern: `${productId}.org/docs`, zone_name: `${productId}.org` },
