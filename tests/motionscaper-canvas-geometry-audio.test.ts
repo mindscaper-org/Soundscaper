@@ -9,6 +9,7 @@ import { motionVector } from '../src/common/editor/motion-property.ts';
 import type { MotionAssetReader } from '../src/common/editor/motion-render-resources.ts';
 import { createMotionLayer, createMotionscaperProject } from '../src/motionscaper/editor-project.ts';
 import { motionscaperCanvasScene } from '../src/motionscaper/editor-canvas-transform.ts';
+import { deferred } from './helpers/async-test-control.ts';
 import { installReactTestDom } from './helpers/react-test-dom.ts';
 import { motionWavFixture } from './helpers/motion-media-fixture.ts';
 
@@ -90,12 +91,12 @@ test('audio-driven Canvas keeps one verified source through frame and compositio
 test('audio-driven Canvas cancels a held seek and publishes only the current frame and authority', { timeout: 10000 }, async () => {
 	const { request } = await fixture();
 	const geometry = await mountGeometry();
-	const held = Promise.withResolvers<Blob | null>();
-	const started = Promise.withResolvers<void>();
+	const held = deferred<Blob | null>();
+	const started = deferred<void>();
 	let reads = 0;
 	const store: MotionAssetReader = { readAsset: () => {
 		if (++reads !== 1) return Promise.resolve(waveform);
-		started.resolve();
+		started.resolve(undefined);
 		return held.promise;
 	} };
 	try {
