@@ -51,7 +51,7 @@ test('retry starts a fresh preview after a frame-local expression failure', asyn
 	await expect(canvas).toHaveAttribute('data-motion-frame', '0');
 	await frame.fill('10'); await expect(canvas).toHaveAttribute('data-motion-frame', '10');
 	const previous = await canvas.elementHandle();
-	await frame.fill('20'); await expect(preview.getByRole('alert')).toBeVisible();
+	await frame.fill('20'); await expect(preview.getByRole('alert')).toContainText('New Solid transform.opacity');
 	await preview.getByRole('button', { name: 'Retry', exact: true }).click();
 	await expect(canvas).toHaveAttribute('data-motion-frame', '0');
 	await expect(frame).toHaveValue('0');

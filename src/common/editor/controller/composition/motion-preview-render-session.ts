@@ -10,6 +10,7 @@ import type { MotionRasterRuntime } from '../../motion-canvaskit-browser.ts';
 import { createMotionscaperRevision } from '../../motion-project-revision.ts';
 import { createMotionMediaProvider, type MotionMediaProvider } from '../../motion-media-provider.ts';
 import { createMotionExpressionAudioPreparation, motionProjectUsesAudioAmplitude, type MotionExpressionAudioPreparation } from '../../motion-expression-audio-preparation.ts';
+import { motionExpressionErrorMessage } from '../../motion-expression-error-message.ts';
 import type { MotionscaperProject } from '../../motion-project-types.ts';
 import { verifyMotionAssetBody, type MotionAsset } from '../../motion-asset.ts';
 import { motionSurfaceToRgba8 } from '../../motion-surface.ts';
@@ -68,7 +69,12 @@ export function createMotionPreviewRenderSession(options: MotionPreviewSessionOp
 			const rasterizer = createCanvasKitMotionRasterizer(runtime.kit, { fontProviders, assets: retained.assets, fallbackFonts: runtime.fallbackFonts, loadAsset: bytesFor,
 				...(decodeFootage ? { decodeFootage } : {}) });
 			const render = () => renderMotionTemporalSamples({ evaluator: compiled, plan, expressionAudio: expressionAudio ?? undefined, signal, maximumWorkingBytes: options.maximumWorkingBytes,
-				render: (frame, quality) => renderMotionCompositionFrame(frame, { rasterizer, compositor: gpu ?? motionCpuCompositor, signal, onProgress, ...quality }) });
+				render: (frame, quality) => renderMotionCompositionFrame(frame, { rasterizer, compositor: gpu ?? motionCpuCompositor, signal, onProgress, ...quality }) })
+				.catch((error: unknown) => {
+					const message = motionExpressionErrorMessage(error, retained);
+					if (message) throw new Error(message, { cause: error });
+					throw error;
+				});
 			let rendered;
 			try { rendered = await render(); }
 			catch (error) {

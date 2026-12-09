@@ -59,6 +59,19 @@ test('M05 persistent worker retains digest-verified font bytes and does not deta
 	assert.ok(first.rgba.some((value) => value > 0)); backend.dispose(); backend.dispose();
 });
 
+test('a preview expression error identifies the authored layer and property across worker transport', async () => {
+	const invalid = { ...text, name: 'Title card', transform: { ...text.transform, opacity: { ...text.transform.opacity,
+		expression: { source: 'frame < 20 ? 1 : 1 / 0', enabled: true, references: [] },
+	} } };
+	const value = { ...project, compositions: [{ ...project.compositions[0]!, layers: [invalid] }] };
+	const backend = transport();
+	try {
+		await backend.setProject(value, () => Promise.resolve(bytes), signal());
+		await assert.rejects(backend.render({ ...request(), time: { num: 2, den: 3 } }, signal()), /Title card transform\.opacity:/u);
+		assert.ok((await backend.render(request(2), signal())).rgba.some((byte) => byte > 0));
+	} finally { backend.dispose(); }
+});
+
 test('M05 worker cancellation closes an outstanding asset request and subsequent rendering can proceed', async () => {
 	const backend = transport(); let started!: () => void; const loading = new Promise<void>((resolve) => { started = resolve; }); let first = true;
 	await backend.setProject(project, (_asset, sourceSignal) => {
