@@ -89,11 +89,12 @@ test('collapsed catalog browsing advances a single ordered index cursor for a fu
 	const f = await prepare();
 	try {
 		const query = normalizePhotoCatalogQueryV2({ ...sparse, text: '', sort: { field: 'file-name', direction: 'descending' } });
-		const before = f.indexedDB.stats.cursorRequests.length;
+		const requests: readonly { store: string; delivered: number }[] = f.indexedDB.stats.cursorRequests;
+		const before = requests.length;
 		const page = await readPhotoStackQueryPageV2(f.database, 'catalog', { query });
 		assert.deepEqual(page.items.map(row => row.photoId), Array.from({ length: 64 }, (_, index) => queryPhotoV1(index).id));
 		assert.equal(page.scanned, 64);
-		const reads = f.indexedDB.stats.cursorRequests.slice(before).filter(cursor => cursor.store === 'photoQueryRowsV2');
+		const reads = requests.slice(before).filter(cursor => cursor.store === 'photoQueryRowsV2');
 		assert.deepEqual(reads.map(cursor => cursor.delivered), [64]);
 		const last = await readPhotoStackQueryPageV2(f.database, 'catalog', { query, continuation: page.continuation });
 		assert.deepEqual(last.items.map(row => row.photoId), ['photo-000064']);
