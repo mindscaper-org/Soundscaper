@@ -54,7 +54,7 @@ test('a linked filmstrip rejoins a full batch in order without scanning the resu
 	const find = Array.prototype.find;
 	let comparisons = 0;
 	context.after(() => { Array.prototype.find = find; });
-	Array.prototype.find = function (this: unknown[], predicate: (value: unknown, index: number, list: unknown[]) => boolean, thisArg?: unknown) {
+	Array.prototype.find = function (this: unknown[], predicate: (value: unknown, index: number, list: unknown[]) => unknown, thisArg?: unknown) {
 		const first = this[0];
 		if (this.length !== frames.length || !first || typeof first !== 'object' || !(Reflect.get(first, 'pixels') instanceof Uint8Array)) {
 			return Reflect.apply(find, this, [predicate, thisArg]);
