@@ -42,7 +42,8 @@ export default function PhotoFramescaperCollectionHandoffDialog(props: PhotoFram
 	const owner = controller.current, copy = photoFramescaperCollectionHandoffCopy(props.locale);
 	const [kind, setKind] = useState<Selection['scope'] | ''>(''), [selectedId, setSelectedId] = useState('');
 	const selection = useRef<Selection | null>(null);
-	const [savedPage, setSavedPage] = useState<PhotoLibrarySavedCollectionPageV1 | null>(null);
+	const [savedChoices, setSavedChoices] = useState<PhotoLibrarySavedCollectionPageV1 | 'failed' | null>(null);
+	const savedPage = savedChoices === 'failed' ? null : savedChoices;
 	const [target, setTarget] = useState<Readonly<{ owner: Scope; value: Prepared }> | null>(null);
 	const [reading, setReading] = useState(false), [preparing, setPreparing] = useState(false), [saving, setSaving] = useState(false);
 	const [closing, setClosing] = useState(false), [failed, setFailed] = useState(false);
@@ -75,7 +76,7 @@ export default function PhotoFramescaperCollectionHandoffDialog(props: PhotoFram
 				readSavedPage: request => Reflect.apply(readSavedPage, capture, [request]) as ReturnType<typeof readSavedPage>,
 				prepare: (request, signal) => Reflect.apply(prepare, capture, [request, signal]) as ReturnType<typeof prepare>,
 			}) };
-		scope.current = current; selection.current = null; setKind(''); setSelectedId(''); setSavedPage(null); setTarget(null);
+		scope.current = current; selection.current = null; setKind(''); setSelectedId(''); setSavedChoices(null); setTarget(null);
 		setReceipt(null); setFailed(false); setClosing(false); setReading(false); setPreparing(false); setSaving(false);
 		const unregister = registerDestination(() => retire(current));
 		return () => { current.live = false; unregister(); void retire(current).catch(() => undefined); };
@@ -100,10 +101,10 @@ export default function PhotoFramescaperCollectionHandoffDialog(props: PhotoFram
 	const clearSelection = () => { selection.current = null; setSelectedId(''); setTarget(null); setReceipt(null); setFailed(false); };
 	const loadSaved = (cursor: string | null) => {
 		const current = scope.current; if (!current || current.reading || current.preparing || current.active || !present(current)) return;
-		clearSelection(); setSavedPage(null);
+		clearSelection(); setSavedChoices(null);
 		void read(current, () => current.capture.readSavedPage({ cursor, signal: current.stop.signal })).then(page => {
-			if (present(current)) setSavedPage(page);
-		}, () => { if (present(current)) setFailed(true); });
+			if (present(current)) setSavedChoices(page);
+		}, () => { if (present(current)) setSavedChoices('failed'); });
 	};
 	const choose = (next: Selection | null) => {
 		const current = scope.current; if (!current || current.reading || current.preparing || current.active || !present(current)) return;
@@ -150,18 +151,21 @@ export default function PhotoFramescaperCollectionHandoffDialog(props: PhotoFram
 			<label>{copy.scope}<select name="collectionScope" data-photo-collection-handoff-scope value={kind} disabled={busy} onChange={event => {
 				const current = scope.current, value = event.currentTarget.value;
 				if (!current || current.reading || current.preparing || current.active || !present(current) || (value !== 'catalog' && value !== 'saved-query' && value !== '')) return;
-				clearSelection(); setKind(value); setSavedPage(null); if (value === 'saved-query') loadSaved(null);
+				clearSelection(); setKind(value); setSavedChoices(null); if (value === 'saved-query') loadSaved(null);
 			}}><option value="">{copy.chooseScope}</option><option value="catalog">{copy.catalog}</option><option value="saved-query">{copy.savedQuery}</option></select></label>
 			{kind === 'catalog' && <fieldset disabled={preparing || saving || closing}><legend>{copy.catalog}</legend>
 				<PhotoDefinitionSelector kind="collection" selectedId={selectedId || null} copy={copy} readPage={catalogRead}
 					onSelect={row => { if (row === null || row.kind === 'collection') choose(row ? { scope: 'catalog', collectionId: row.id } : null); }} />
 			</fieldset>}
-			{kind === 'saved-query' && savedPage && <>
-				<label>{copy.savedCollection}<select data-photo-collection-handoff-saved value={selectedId} disabled={busy} onChange={event => {
-					const id = event.currentTarget.value; if (id === '') choose(null); else if (savedPage.items.some(item => item.id === id)) choose({ scope: 'saved-query', collectionId: id });
-				}}><option value="">{copy.chooseCollection}</option>{savedPage.items.map(item => <option key={item.id} value={item.id} data-photo-collection-saved-choose={item.id}>{item.name}</option>)}</select></label>
-				{savedPage.items.length === 0 && <p>{copy.emptySaved}</p>}
-				<button type="button" data-photo-collection-handoff-next disabled={busy || savedPage.cursor === null} onClick={() => { if (savedPage.cursor) loadSaved(savedPage.cursor); }}>{copy.photoDefinitionNext}</button>
+			{kind === 'saved-query' && <>
+				{savedPage && <>
+					<label>{copy.savedCollection}<select data-photo-collection-handoff-saved value={selectedId} disabled={busy} onChange={event => {
+						const id = event.currentTarget.value; if (id === '') choose(null); else if (savedPage.items.some(item => item.id === id)) choose({ scope: 'saved-query', collectionId: id });
+					}}><option value="">{copy.chooseCollection}</option>{savedPage.items.map(item => <option key={item.id} value={item.id} data-photo-collection-saved-choose={item.id}>{item.name}</option>)}</select></label>
+					{savedPage.items.length === 0 && <p>{copy.emptySaved}</p>}
+					<button type="button" data-photo-collection-handoff-next disabled={busy || savedPage.cursor === null} onClick={() => { if (savedPage.cursor) loadSaved(savedPage.cursor); }}>{copy.photoDefinitionNext}</button>
+				</>}
+				{savedChoices === 'failed' && <p role="alert">{copy.photoDefinitionFailed}</p>}
 				<button type="button" disabled={busy} onClick={() => { loadSaved(null); }}>{copy.photoDefinitionReload}</button>
 			</>}
 			{busy && <p role="status">{saving || closing ? copy.working : copy.preparing}</p>}{failed && <p role="alert">{copy.failed}</p>}
