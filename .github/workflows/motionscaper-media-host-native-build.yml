@@ -50,7 +50,7 @@ jobs:
         timeout-minutes: 10
         run: >-
           bash scripts/ci-apt-install.sh
-          build-essential bzip2 cmake ninja-build pkg-config xz-utils
+          build-essential bzip2 cmake nasm ninja-build pkg-config xz-utils
       - name: Install macOS media build tools
         if: runner.os == 'macOS'
         run: brew install ninja pkg-config
@@ -58,14 +58,18 @@ jobs:
         if: runner.os == 'Windows' && runner.arch != 'ARM64'
         shell: pwsh
         run: |
-          choco install make pkgconfiglite nasm --yes --no-progress
+          choco install make pkgconfiglite --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # libvpx 1.16.0's Windows assembly is incompatible with NASM 3.02.
+          choco install nasm --version=2.16.3 --allow-downgrade --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $nasmDirectory = Join-Path $env:ProgramFiles 'NASM'
           $nasmExecutable = Join-Path $nasmDirectory 'nasm.exe'
           if (-not (Test-Path -LiteralPath $nasmExecutable -PathType Leaf)) { throw 'NASM was not installed in its expected directory.' }
-          & $nasmExecutable -v
-          if ($LASTEXITCODE -ne 0) { throw 'The installed NASM executable is unavailable.' }
+          $nasmVersion = & $nasmExecutable -v
+          if ($LASTEXITCODE -ne 0 -or $nasmVersion -notmatch '^NASM version 2\.16\.03\b') { throw 'NASM 2.16.03 is unavailable.' }
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $nasmDirectory
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "FRAMESCAPER_MEDIA_NASM=$nasmExecutable"
       - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
         with:
           node-version-file: .nvmrc

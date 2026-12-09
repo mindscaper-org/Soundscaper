@@ -7,6 +7,13 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { motionReferenceSourcePaths, readMotionReferenceSources } from '../scripts/lib/motionscaper-reference-sources.ts';
 
+test('all audited reference sources preserve exact bytes in Windows checkouts', () => {
+	const root = join(import.meta.dirname, '..');
+	const paths = motionReferenceSourcePaths('win-arm64', true);
+	const attributes = execFileSync('git', ['check-attr', '-z', 'eol', '--', ...paths], { cwd: root, encoding: 'utf8' });
+	assert.deepEqual(attributes.split('\0').slice(0, -1), paths.flatMap(path => [path, 'eol', 'lf']));
+});
+
 test('audited decoder source authority binds its compiler, CMake project and exact native toolchain', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'motion-reference-source-'));
 	context.after(async () => { await rm(root, { recursive: true, force: true }); });
