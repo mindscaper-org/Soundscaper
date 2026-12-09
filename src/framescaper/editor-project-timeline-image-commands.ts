@@ -63,13 +63,43 @@ export function applyFramescaperProjectCommandTimelineImage(
 	assertFramescaperProjectTimelineImageProfile(profile);
 	validateFramescaperProjectTimelineImage(profile, projectValue);
 	const prior = projectValue as FramescaperProjectTimelineImage;
-	const split = prepareTimelineGeneratorSplitCommand(prior,
-		prepareTimelineImageSplitCommand(prior, prepareTimelineNativeInsertCommand(prior,
-			prepareTimelineNativeRangeCommand(prior, snapshotFramescaperProjectCommandTimelineImage(commandValue)))));
-	const command = prepareTimelineImageRenameCommand(prior, prepareTimelineGeneratorTrimCommand(prior, prepareTimelineVisualMoveCommand(prior,
-		prepareTimelineImageRemoveCommand(prior, prepareTimelineImageMoveCommand(prior, prepareTimelineImageTrimCommand(prior, split))))));
+	let command = snapshotFramescaperProjectCommandTimelineImage(commandValue);
+	if (needsTimelineImagePreparation(command)) {
+		command = prepareTimelineNativeRangeCommand(prior, command);
+		command = prepareTimelineNativeInsertCommand(prior, command);
+		command = prepareTimelineImageSplitCommand(prior, command);
+		command = prepareTimelineGeneratorSplitCommand(prior, command);
+		command = prepareTimelineImageTrimCommand(prior, command);
+		command = prepareTimelineImageMoveCommand(prior, command);
+		command = prepareTimelineImageRemoveCommand(prior, command);
+		command = prepareTimelineVisualMoveCommand(prior, command);
+		command = prepareTimelineGeneratorTrimCommand(prior, command);
+		command = prepareTimelineImageRenameCommand(prior, command);
+	}
 	const draft = applyBody(profile, prior, command, options);
 	return finalize(profile, prior, draft, options);
+}
+
+export function needsTimelineImagePreparation(command: FramescaperProjectCommandTimelineImage): boolean {
+	if (isBatch(command)) return command.commands.some(needsTimelineImagePreparation);
+	switch (command.type) {
+		case 'edit/insert':
+		case 'edit/overwrite':
+		case 'range/keep':
+		case 'range/lift-delete':
+		case 'range/per-clip-ripple-delete':
+		case 'range/ripple-delete':
+		case 'clip/split':
+		case 'clip/trim':
+		case 'clip/move':
+		case 'clip/transform-many':
+		case 'clip/remove':
+		case 'clip/remove-many':
+		case 'clip/update':
+			return true;
+		default:
+			return false;
+	}
 }
 
 function snapshot(value: unknown, budget: SnapshotBudget, depth: number): FramescaperProjectCommandTimelineImage {

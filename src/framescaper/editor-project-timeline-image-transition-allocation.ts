@@ -5,12 +5,13 @@ import type { FramescaperProjectCommandNativeMedia } from './editor-project-nati
 import { FRAMESCAPER_NATIVE_MEDIA_PROJECT_RUNTIME_PROFILE } from './editor-domain-runtime-profile.ts';
 import {
 	applyFramescaperProjectCommandTimelineImage,
+	needsTimelineImagePreparation,
 	type FramescaperProjectCommandBatchTimelineImage,
 	type FramescaperProjectCommandTimelineImage,
 } from './editor-project-timeline-image-commands.ts';
 import { framescaperProjectNativeMediaFoundationShapeTimelineImage } from './editor-project-timeline-image-foundation.ts';
 import type { FramescaperImageCommandTimelineImage } from './editor-project-timeline-image-image-command.ts';
-import { validateFramescaperProjectTimelineImage } from './editor-project-timeline-image.ts';
+import { validateFramescaperProjectTimelineImage, type FramescaperProjectTimelineImage } from './editor-project-timeline-image.ts';
 import { prepareTimelineImageMoveCommand } from './editor-timeline-image-move-command.ts';
 import { prepareTimelineVisualMoveCommand } from './editor-timeline-visual-move-command.ts';
 import { prepareTimelineImageRemoveCommand } from './editor-timeline-image-remove-command.ts';
@@ -28,14 +29,17 @@ export function prepareFramescaperVideoTransitionAllocationsTimelineImage(
 	createId: (prefix?: string) => string,
 ): FramescaperProjectCommandTimelineImage {
 	validateFramescaperProjectTimelineImage(profile, project);
-	command = prepareTimelineImageRenameCommand(project as Parameters<typeof prepareTimelineImageRenameCommand>[0], command);
-	command = prepareTimelineImageSplitCommand(project as Parameters<typeof prepareTimelineImageSplitCommand>[0], command);
-	command = prepareTimelineGeneratorSplitCommand(project as Parameters<typeof prepareTimelineGeneratorSplitCommand>[0], command);
-	command = prepareTimelineImageTrimCommand(project as Parameters<typeof prepareTimelineImageTrimCommand>[0], command);
-	command = prepareTimelineGeneratorTrimCommand(project as Parameters<typeof prepareTimelineGeneratorTrimCommand>[0], command);
-	command = prepareTimelineImageMoveCommand(project as Parameters<typeof prepareTimelineImageMoveCommand>[0], command);
-	command = prepareTimelineImageRemoveCommand(project as Parameters<typeof prepareTimelineImageRemoveCommand>[0], command);
-	command = prepareTimelineVisualMoveCommand(project as Parameters<typeof prepareTimelineVisualMoveCommand>[0], command);
+	if (needsTimelineImagePreparation(command)) {
+		const prior = project as FramescaperProjectTimelineImage;
+		command = prepareTimelineImageRenameCommand(prior, command);
+		command = prepareTimelineImageSplitCommand(prior, command);
+		command = prepareTimelineGeneratorSplitCommand(prior, command);
+		command = prepareTimelineImageTrimCommand(prior, command);
+		command = prepareTimelineGeneratorTrimCommand(prior, command);
+		command = prepareTimelineImageMoveCommand(prior, command);
+		command = prepareTimelineImageRemoveCommand(prior, command);
+		command = prepareTimelineVisualMoveCommand(prior, command);
+	}
 	if (isImage(command) || command.type === 'selection/set') return command;
 	if (!isBatch(command)) {
 		return prepareFramescaperVideoTransitionAllocationsNativeMedia(
