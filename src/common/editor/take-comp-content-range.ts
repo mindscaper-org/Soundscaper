@@ -17,11 +17,8 @@ export function takeCompContentRange(
 /** Keep empty lanes distinguishable from lanes whose editable content is owned takes. */
 export function takeCompTrackContentRanges(project: unknown, trackIds?: readonly string[]): ReadonlyMap<string, Readonly<{ startFrame: number; endFrame: number }>> {
 	const ranges = new Map<string, Readonly<{ startFrame: number; endFrame: number }>>();
-	if (!isTakeCompProjectSchema(project) || !project || typeof project !== 'object') return ranges;
-	const groups = (project as Readonly<{ takeGroups?: unknown }>).takeGroups;
-	if (!Array.isArray(groups)) return ranges;
 	const selected = trackIds ? new Set(trackIds) : null;
-	for (const value of groups as readonly unknown[]) {
+	for (const value of takeCompGroups(project)) {
 		if (!value || typeof value !== 'object') continue;
 		const group = value as Readonly<{ trackId?: unknown; startSample?: unknown; endSample?: unknown }>;
 		if (typeof group.trackId !== 'string' || selected && !selected.has(group.trackId)) continue;
@@ -32,4 +29,29 @@ export function takeCompTrackContentRanges(project: unknown, trackIds?: readonly
 			endFrame: Math.max(previous?.endFrame ?? 0, Number(group.endSample)) });
 	}
 	return ranges;
+}
+
+/** The transport extends to promoted comp audio, including when a take continues beyond it. */
+export function takeCompPromotedEndFrame(project: unknown): number {
+	let endFrame = 0;
+	for (const group of takeCompGroups(project)) {
+		if (!group || typeof group !== 'object') continue;
+		const { compRegions } = group as Readonly<{ compRegions?: unknown }>;
+		if (!Array.isArray(compRegions)) continue;
+		for (const region of compRegions as readonly unknown[]) {
+			if (!region || typeof region !== 'object') continue;
+			const { startSample, endSample } = region as Readonly<{ startSample?: unknown; endSample?: unknown }>;
+			if (Number.isSafeInteger(startSample) && Number.isSafeInteger(endSample)
+				&& Number(startSample) >= 0 && Number(endSample) > Number(startSample)) {
+				endFrame = Math.max(endFrame, Number(endSample));
+			}
+		}
+	}
+	return endFrame;
+}
+
+function takeCompGroups(project: unknown): readonly unknown[] {
+	if (!isTakeCompProjectSchema(project) || !project || typeof project !== 'object') return [];
+	const { takeGroups } = project as Readonly<{ takeGroups?: unknown }>;
+	return Array.isArray(takeGroups) ? takeGroups : [];
 }

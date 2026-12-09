@@ -13,6 +13,7 @@ import {
 } from '../src/common/editor/engine/clip-schedule-plan.ts';
 import { effectRackLatencyFrames } from '../src/common/editor/engine/effect-rack.ts';
 import { projectGraphLatencyFrames } from '../src/common/editor/engine/project-graph.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 test('duration helpers preserve legacy clips and the minimum editor timeline', () => {
 	const project = {
@@ -29,6 +30,29 @@ test('duration helpers preserve legacy clips and the minimum editor timeline', (
 		startFrame: 0,
 		endFrame: 100,
 	});
+});
+
+test('the engine seek limit reaches a late promoted take without expanding its clip duration', () => {
+	const sampleRate = 48_000, frameCount = 4_800;
+	const startSample = 1_600_000, endSample = startSample + frameCount, compEnd = endSample - 900;
+	const project = createSoundscaperProject({ sampleRate,
+		sources: [{ id: 'pcm', kind: 'audio', storageKey: 'pcm', sampleRate, frameCount, channelCount: 1 }],
+		tracks: [{ id: 'voice', type: 'audio', clipIds: [] }, { id: 'guide', type: 'audio', clipIds: ['ordinary'] }],
+		clips: [{ id: 'ordinary', sourceId: 'pcm', timelineStartFrame: 0, sourceStartFrame: 0, durationFrames: frameCount }],
+		sequences: [{ id: 'main', trackIds: ['voice', 'guide'] }], primarySequenceId: 'main',
+		takeGroups: [{ id: 'takes', sequenceId: 'main', trackId: 'voice', startSample, endSample,
+			laneOrder: ['lane'], lanes: [{ id: 'lane' }],
+			takes: [{ id: 'take', laneId: 'lane', sourceId: 'pcm', startSample, endSample, sourceStartSample: 0 }],
+			compRegions: [{ id: 'comp', takeId: 'take', startSample, endSample: compEnd }] }],
+	});
+	const engineProject = {
+		schemaFamily: project.schemaFamily, schemaVersion: project.schemaVersion, sampleRate: project.sampleRate,
+		clips: project.clips, takeGroups: project.takeGroups,
+	};
+	assert.equal(getProjectDurationFrames(engineProject), frameCount);
+	assert.equal(getProjectTimelineDurationFrames(engineProject), compEnd);
+	assert.deepEqual(normalizeLoop({ enabled: true, startFrame: compEnd - 1_000, endFrame: compEnd },
+		getProjectTimelineDurationFrames(engineProject)), { enabled: true, startFrame: compEnd - 1_000, endFrame: compEnd });
 });
 
 test('prepared speed playback validates and normalizes matching planar PCM', () => {

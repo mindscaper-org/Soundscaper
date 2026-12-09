@@ -27,6 +27,27 @@ const TRACK_ID = 'take-comp-track';
 test.describe('take lane and comp workflow', () => {
 	registerAudioEditorHooks();
 
+	test('transport end and cursor loop reach the promoted part of a late take', async ({ page }) => {
+		const offset = 1_600_000, activeEnd = 8_777;
+		const end = offset + activeEnd;
+		const editor = await bootEditor(page, '/embed/en/');
+		await openTakeCompArchive(editor, createTakeCompArchive({ offset, activeEnd }));
+		await expect(editor).toHaveAttribute('data-project-id', PROJECT_ID);
+		const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
+		const expectPlayhead = position => expect(playhead).toHaveAttribute('aria-valuenow', String(position));
+		await editor.getByRole('button', { name: 'Jump to project end', exact: true }).click();
+		await expectPlayhead(end);
+		await playhead.press('Shift+ArrowLeft');
+		const cursor = end - 4_800;
+		await expectPlayhead(cursor);
+		await chooseNestedCommandAction(page, editor, 'Select', ['Loop region', 'Set loop from cursor to end']);
+		await chooseNestedCommandAction(page, editor, 'Select', ['Loop region', 'Set selection to loop']);
+		await chooseNestedCommandAction(page, editor, 'View', ['Skip to', 'Selection start']);
+		await expectPlayhead(cursor);
+		await chooseNestedCommandAction(page, editor, 'View', ['Skip to', 'Selection end']);
+		await expectPlayhead(end);
+	});
+
 	test('partial-track selection commands use the playhead inside an unflattened take', async ({ page }) => {
 		const editor = await bootEditor(page, '/embed/en/');
 		await openTakeCompArchive(editor);
@@ -194,18 +215,18 @@ async function dismissTakeCompDialog(page, dialog) {
 	await expect(dialog).toBeHidden();
 }
 
-async function openTakeCompArchive(editor) {
+async function openTakeCompArchive(editor, archive = takeCompArchive()) {
 	await editor.locator('[data-aup4-input]').setInputFiles({
 		name: 'take-comp-workflow.scape',
 		mimeType: SCAPE_MIME_TYPE,
-		buffer: await takeCompArchive(),
+		buffer: await archive,
 	});
 }
 
 let archivePromise;
 function takeCompArchive() { return archivePromise ||= createTakeCompArchive(); }
 
-async function createTakeCompArchive() {
+async function createTakeCompArchive({ offset = 0, activeEnd = 10_000 } = {}) {
 	const store = createProjectStore({
 		indexedDB: null,
 		databaseName: `browser-take-comp-fixture-${String(Date.now())}`,
@@ -238,16 +259,16 @@ async function createTakeCompArchive() {
 			primarySequenceId: 'main-sequence',
 			takeGroups: [{
 				id: 'group-a', sequenceId: 'main-sequence', trackId: TRACK_ID,
-				startSample: 100, endSample: 10_000,
+				startSample: offset + 100, endSample: offset + 10_000,
 				laneOrder: ['lane-a', 'lane-b'],
 				lanes: [{ id: 'lane-a' }, { id: 'lane-b' }],
 				takes: [
-					{ id: 'take-a', laneId: 'lane-a', sourceId: 'source-a', startSample: 100, endSample: 10_000, sourceStartSample: 0 },
-					{ id: 'take-b', laneId: 'lane-b', sourceId: 'source-b', startSample: 100, endSample: 10_000, sourceStartSample: 200 },
+					{ id: 'take-a', laneId: 'lane-a', sourceId: 'source-a', startSample: offset + 100, endSample: offset + 10_000, sourceStartSample: 0 },
+					{ id: 'take-b', laneId: 'lane-b', sourceId: 'source-b', startSample: offset + 100, endSample: offset + 10_000, sourceStartSample: 200 },
 				],
 				compRegions: [
-					{ id: 'region-a', takeId: 'take-a', startSample: 100, endSample: 5000 },
-					{ id: 'region-b', takeId: 'take-b', startSample: 5000, endSample: 10_000 },
+					{ id: 'region-a', takeId: 'take-a', startSample: offset + 100, endSample: offset + 5_000 },
+					{ id: 'region-b', takeId: 'take-b', startSample: offset + 5_000, endSample: offset + activeEnd },
 				],
 			}],
 		});

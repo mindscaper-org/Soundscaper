@@ -101,6 +101,34 @@ test('loop from the cursor and loop to selection keep their independent exact bo
 	assert.deepEqual(clipboardProject(controller.project).loop, { enabled: true, startFrame: 40_009, endFrame: frameCount });
 });
 
+for (const promoted of [true, false]) test(`project-end transport ${promoted ? 'reaches promoted take audio' : 'keeps the guide end for an unpromoted take'}`, async context => {
+	const { controller, open } = await createClipboardCustody(context);
+	const sampleRate = 48_000, frameCount = 4_800, startSample = 14_400, endSample = 19_200;
+	const compEnd = 18_003;
+	const project = createSoundscaperProject({ id: `transport-take-${String(promoted)}`, sampleRate,
+		sources: [{ id: 'pcm', kind: 'audio', storageKey: 'pcm', sampleRate, frameCount, channelCount: 1 }],
+		tracks: [{ id: 'voice', type: 'audio', clipIds: [] }, { id: 'guide', type: 'audio', clipIds: ['ordinary'] }],
+		clips: [{ id: 'ordinary', sourceId: 'pcm', timelineStartFrame: 0, sourceStartFrame: 0, durationFrames: frameCount }],
+		sequences: [{ id: 'main', trackIds: ['voice', 'guide'] }], primarySequenceId: 'main',
+		takeGroups: [{ id: 'takes', sequenceId: 'main', trackId: 'voice', startSample, endSample,
+			laneOrder: ['lane'], lanes: [{ id: 'lane' }],
+			takes: [{ id: 'take', laneId: 'lane', sourceId: 'pcm', startSample, endSample, sourceStartSample: 0 }],
+			compRegions: promoted ? [{ id: 'comp', takeId: 'take', startSample, endSample: compEnd }] : [] }],
+	});
+	await open(project, new Map([['pcm', [new Float32Array(frameCount)]]]));
+	const { timeline, transport } = controller.actions;
+	timeline.selectAll();
+	const selected = clipboardProject(controller.project).selection;
+	assert.equal(selected.endFrame, endSample, 'selection still covers the full editable take');
+	const expectedEnd = promoted ? compEnd : frameCount;
+	assert.equal(await transport.jumpEnd(), expectedEnd);
+	const cursor = promoted ? 16_807 : 2_403;
+	assert.equal(transport.seek(cursor), cursor);
+	assert.deepEqual(transport.setLoopInOut(), { enabled: true, startFrame: cursor, endFrame: expectedEnd });
+	assert.deepEqual(clipboardProject(controller.project).selection, selected);
+	assert.deepEqual(clipboardProject(controller.project).loop, { enabled: true, startFrame: cursor, endFrame: expectedEnd });
+});
+
 test('cut preview prepares the selected gap without editing the document or its loop', async () => {
 	const fixture = createTransportFixture();
 	const previews: unknown[] = [];

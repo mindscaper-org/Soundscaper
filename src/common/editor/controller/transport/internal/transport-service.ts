@@ -4,6 +4,7 @@ import { normalizePlayAtSpeedRate } from '../../../engine/buffer-math.ts';
 import type { EngineAudioContext } from '../../../engine/public-api.ts'; import { createLocalizedError, setLocalizedStatus } from '../../../../i18n/presentation-message.ts';
 import { hasCoreEditingProjectAuthority } from '../../../project-schema-version.ts';
 import { resolveSelectionRange } from '../../../selection-range.ts';
+import { takeCompPromotedEndFrame } from '../../../take-comp-content-range.ts';
 import { bindPlaybackToTimeSelection, playSpectralSelection, requireSpectralPlaybackSelection } from './selection-playback.ts';
 import { createTimePitchScrub } from './time-pitch-scrub.ts';
 import { createCutPreviewMetronome, emitMetronomeClick, stopPendingMetronomeClicks } from './metronome-scheduler.ts';
@@ -225,7 +226,7 @@ export function createEditorTransportService<Project extends TransportProject = 
 			return state.recorder || state.recordingStarting || state.recordingStartPromise || state.recordingAdmissionPending ? stopRecording() : engine.stop();
 		}
 		if (action === 'jump-start') return engine.seek(0);
-		if (action === 'jump-end') return engine.seek(projectDurationFrames(getProject()));
+		if (action === 'jump-end') return engine.seek(projectTransportEndFrame());
 		if (action === 'rewind') return engine.seek(engine.getPositionFrames() - projectSampleRate() * 5);
 		if (action === 'forward') return engine.seek(engine.getPositionFrames() + projectSampleRate() * 5);
 		if (action === 'loop') {
@@ -283,9 +284,14 @@ export function createEditorTransportService<Project extends TransportProject = 
 		});
 	}
 
+	function projectTransportEndFrame() {
+		const project = getProject();
+		return Math.max(projectDurationFrames(project), takeCompPromotedEndFrame(project));
+	}
+
 	function setLoopRegionInOut() {
-		const startFrame = normalizeTimelineFrame(engine.getPositionFrames());
-		const endFrame = projectDurationFrames(getProject());
+		const endFrame = projectTransportEndFrame();
+		const startFrame = normalizeTimelineFrame(engine.getPositionFrames(), endFrame);
 		if (endFrame <= startFrame) throw createLocalizedError(Error, copy, 'timeSelectionRequired');
 		const next = commitLoopRange({ enabled: true, startFrame, endFrame });
 		engine.setLoop(next.loop);
@@ -485,9 +491,9 @@ export function createEditorTransportService<Project extends TransportProject = 
 		stopPendingMetronomeClicks(state);
 	}
 
-	function normalizeTimelineFrame(value: unknown) {
+	function normalizeTimelineFrame(value: unknown, endFrame?: number) {
 		const project = getProject();
-		const maximum = project ? projectDurationFrames(project) : 0;
+		const maximum = endFrame ?? (project ? projectDurationFrames(project) : 0);
 		const frame = Number(value);
 		if (!Number.isFinite(frame)) throw createLocalizedError(TypeError, copy, 'timelineFramesFinite');
 		return Math.max(0, Math.min(maximum, Math.round(frame)));
