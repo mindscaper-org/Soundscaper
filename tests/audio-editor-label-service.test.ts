@@ -283,6 +283,35 @@ test('requested label tracks export without invoking the download adapter', asyn
 	assert.equal(fixture.saved.length, 0);
 });
 
+test('label export projects only the selected musical track', async () => {
+	const base = project();
+	let unselectedBeatReads = 0;
+	const activeProject: LabelProjectDocument = { ...base,
+		tempoMap: { mode: 'musical', events: [
+			{ id: 'initial', beat: { num: 0, den: 1 }, bpm: { num: 120, den: 1 } },
+			{ id: 'change', beat: { num: 4, den: 1 }, bpm: { num: 60, den: 1 } },
+		] },
+		tracks: [
+			{ id: 'labels-a', type: 'label', name: 'Selected speech', labels: [
+				{ id: 'cue', title: 'Tempo change', anchor: 'musical', startBeat: { num: 3, den: 1 }, endBeat: { num: 5, den: 1 } },
+			] },
+			{ id: 'labels-b', type: 'label', name: 'Reference transcript', labels: Array.from({ length: 2000 }, (_, index) => ({
+				id: `unused-${index}`, title: 'Reference', anchor: 'musical',
+				get startBeat() { unselectedBeatReads += 1; return { num: index, den: 1 }; },
+				endBeat: { num: index + 1, den: 1 },
+			})) },
+		],
+	};
+	const fixture = createFixture({ getProject: () => activeProject });
+	const service = createLabelService(fixture.dependencies);
+	for (const trackIds of [undefined, ['labels-a']]) {
+		const result = await service.exportLabels({ download: false, format: 'vtt', trackIds });
+		assert.deepEqual(result.trackIds, ['labels-a']);
+		assert.equal(result.text, 'WEBVTT\n\n1\n00:00:01.500 --> 00:00:03.000\nTempo change\n');
+	}
+	assert.equal(unselectedBeatReads, 0);
+});
+
 test('cancelled label saves return a cancelled result without publishing success', async () => {
 	const fixture = createFixture({ saveExport: async () => ({ cancelled: true }) });
 	const service = createLabelService(fixture.dependencies);
