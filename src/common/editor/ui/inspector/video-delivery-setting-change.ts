@@ -9,9 +9,13 @@ export function changeVideoDeliveryDialogSetting(
 	value: unknown,
 ): Readonly<Record<string, unknown>> {
 	const patch = name === 'deliveryTarget' ? dialogSettingsFromDeliveryTarget(value) : null;
-	const next = { ...settings, ...patch, [name]: value };
-	if (name === 'canvasWidth' || name === 'canvasHeight'
-		|| (patch?.canvasWidth != null && patch.canvasWidth !== '')) {
+	const next: Record<string, unknown> = { ...settings, ...patch, [name]: value };
+	const editedSize = name === 'canvasWidth' || name === 'canvasHeight';
+	if (editedSize || name === 'deliveryTarget') {
+		// An explicit return to Auto overrides the dimensions suggested by the target.
+		next.canvasSizeAutomatic = editedSize && next.canvasWidth === '' && next.canvasHeight === '';
+	}
+	if (editedSize || (patch?.canvasWidth != null && patch.canvasWidth !== '')) {
 		next.canvasMaximumWidth = null;
 		next.canvasMaximumHeight = null;
 	}

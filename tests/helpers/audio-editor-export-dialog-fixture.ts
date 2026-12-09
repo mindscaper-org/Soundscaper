@@ -34,6 +34,7 @@ export async function mountedExportDialog(options: ExportDialogFixtureOptions = 
 	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
 	Object.defineProperty(globalThis, 'React', { configurable: true, value: React });
 	const requests: Readonly<Record<string, unknown>>[] = [];
+	const previewCanvases: unknown[] = [];
 	const { createRoot } = await import('react-dom/client');
 	const root = createRoot(dom.container as unknown as Element);
 	let project = { ...exportProject(options.labels ?? [
@@ -42,7 +43,7 @@ export async function mountedExportDialog(options: ExportDialogFixtureOptions = 
 	const render = async (output: Readonly<Record<string, unknown>> | null = null) => {
 		await act(async () => root.render(React.createElement(ExportDialog, {
 			isOpen: true,
-			controller: exportController(requests, options.presets ?? []),
+			controller: exportController(requests, options.presets ?? [], previewCanvases),
 			snapshot: {
 				ready: true,
 				importing: false,
@@ -69,9 +70,9 @@ export async function mountedExportDialog(options: ExportDialogFixtureOptions = 
 			await Promise.resolve();
 		});
 	};
-	const dropdownTrigger = (field: string) => elementByTag(dom.one(field === 'audioHeader'
-		? `[aria-label="${EXPORT_CODEC_OPTION_COPY.exportAudioHeader}"]`
-		: `[data-export-field="${field}"]`), 'button');
+	const dropdownTrigger = (field: string) => elementByTag(field === 'audioHeader'
+		? dom.one(`[aria-label="${EXPORT_CODEC_OPTION_COPY.exportAudioHeader}"]`)
+		: dom.find(`[data-export-field="${field}"]`) ?? dom.one(`[data-effect-field="${field}"]`), 'button');
 	const dropdownOptions = async (field: string) => {
 		await click(dropdownTrigger(field));
 		const body = document.body as unknown as ReactTestElement;
@@ -81,6 +82,7 @@ export async function mountedExportDialog(options: ExportDialogFixtureOptions = 
 	return {
 		dom,
 		requests,
+		previewCanvases,
 		click,
 		async unmount() {
 			await act(async () => root.unmount());
@@ -189,7 +191,7 @@ function exportProject(labels: readonly Readonly<Record<string, unknown>>[], vid
 	};
 }
 
-function exportController(requests: Readonly<Record<string, unknown>>[], presets: readonly DeliveryPreset[]) {
+function exportController(requests: Readonly<Record<string, unknown>>[], presets: readonly DeliveryPreset[], previewCanvases: unknown[]) {
 	return {
 		subscribeTelemetry: () => () => undefined,
 		getTelemetrySnapshot: () => ({ exportProgress: 0 }),
@@ -203,7 +205,7 @@ function exportController(requests: Readonly<Record<string, unknown>>[], presets
 					import: () => { throw new Error('not used'); },
 					saveToFile: () => { throw new Error('not used'); },
 				},
-				previewDeliveryCanvas: () => undefined,
+				previewDeliveryCanvas: (canvas: unknown) => { previewCanvases.push(canvas); },
 				start: (request: Readonly<Record<string, unknown>>) => { requests.push(request); },
 				cancel: () => undefined,
 			},

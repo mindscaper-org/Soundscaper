@@ -2,9 +2,57 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { act } from 'react';
 
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 import { elementByTag, mountedExportDialog } from './helpers/audio-editor-export-dialog-fixture.ts';
+import { reactProps } from './helpers/react-test-dom.ts';
+
+test('changing encoder quality leaves a portrait delivery preview in place', async () => {
+	const fixture = await mountedExportDialog({ video: true, productId: 'framescaper' });
+	try {
+		await fixture.chooseFormat('MP4 video');
+		await fixture.chooseField('deliveryTarget', 'Vertical 1080x1920');
+		const portrait = fixture.previewCanvases.at(-1);
+		assert.ok(portrait && typeof portrait === 'object');
+		assert.deepEqual(Reflect.get(portrait, 'size'), { width: 1080, height: 1920 });
+		const before = fixture.previewCanvases.length;
+
+		await fixture.chooseField('videoQuality', ENGLISH_COPY.videoQualityHigh!);
+		assert.equal(fixture.previewCanvases.length, before, 'encoder quality does not invalidate the picture');
+
+		await fixture.chooseField('canvasFit', ENGLISH_COPY.videoCanvasFitContain!);
+		assert.deepEqual(fixture.previewCanvases.slice(before), [{ ...portrait, fit: 'contain' }]);
+		await fixture.startExport();
+		assert.equal(fixture.requests.at(-1)?.quality, 'high');
+	} finally {
+		await fixture.unmount();
+	}
+	assert.equal(fixture.previewCanvases.at(-1), null);
+});
+
+test('clearing both canvas dimensions returns a delivery target to automatic size', async () => {
+	const fixture = await mountedExportDialog({ video: true, productId: 'framescaper' });
+	try {
+		await fixture.chooseFormat('MP4 video');
+		await fixture.chooseField('deliveryTarget', 'Vertical 1080x1920');
+		for (const label of [ENGLISH_COPY.videoCanvasWidth, ENGLISH_COPY.videoCanvasHeight]) {
+			const input = fixture.dom.one(`[aria-label="${label}"]`);
+			assert.equal(input.tagName, 'INPUT');
+			await act(async () => reactProps(input).onChange({ currentTarget: { value: '' } }));
+		}
+
+		assert.deepEqual(fixture.previewCanvases.at(-1), { fit: 'cover' });
+		await fixture.startExport();
+		assert.equal(fixture.requests.at(-1)?.deliveryTarget, 'web-vertical-1080');
+		assert.deepEqual(fixture.requests.at(-1)?.canvas, { fit: 'cover' });
+
+		await fixture.chooseField('deliveryTarget', 'Web 1080p');
+		assert.deepEqual(fixture.previewCanvases.at(-1), { size: { width: 1920, height: 1080 } });
+	} finally {
+		await fixture.unmount();
+	}
+});
 
 test('WAV sample format switches between G.711 and PCM requests', async () => {
 	const fixture = await mountedExportDialog();
