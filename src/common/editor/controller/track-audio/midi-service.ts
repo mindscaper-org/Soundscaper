@@ -8,6 +8,7 @@ import {
 } from '../../midi-model.ts';
 import { needsCompactMidiScore } from '../../midi-compact-score.ts';
 import { midiDocumentFromProject } from '../../midi-project-interchange.ts';
+import type { MidiSilentNoteOmission } from '../../midi-file-delivery-report.ts';
 import { midiProjectTiming } from '../../midi-project-timing.ts';
 import { midiInitialTimingEvent } from '../../midi-initial-timing.ts';
 import { trimAudioWarpClipToTimelineRange } from '../../audio-warp-clip-edit.ts';
@@ -172,14 +173,15 @@ export function createMidiService(dependencies: MidiServiceDependencies): Readon
 			await pending;
 			const project = requireProject();
 			if (project.id !== requested.id || !isOriginCurrent()) throw new EditorProjectChangedError();
-			const projected = midiDocumentFromProject(project);
+			const silentNoteOmissions: MidiSilentNoteOmission[] = [];
+			const projected = midiDocumentFromProject(project, format === 'midi' ? omission => { silentNoteOmissions.push(omission); } : undefined);
 			const document = format === 'midi' && map
 				? applyMidiExportChannels(projected, project.tracks.filter(track => readMidiTrack(track)).map(track => String(track.id)), map)
 				: projected;
 			const name = project.title.replace(/[\\/:*?"<>|]/gu, '_') || 'MIDI';
 			const waiter = { expected: project }; deliveries.add(waiter);
 			const isCurrent = () => isOriginCurrent() && dependencies.getProject() === waiter.expected;
-			try { return await deliverMidiFile(dependencies, document, format, name, isCurrent, project); }
+			try { return await deliverMidiFile(dependencies, document, format, name, isCurrent, project, silentNoteOmissions); }
 			finally { deliveries.delete(waiter); }
 		},
 	};

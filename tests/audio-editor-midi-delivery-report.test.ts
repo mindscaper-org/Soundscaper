@@ -93,3 +93,28 @@ test('Allegro extent reports omit ordinary endpoints already encoded by notes or
 	] };
 	assert.equal(midiFileDeliveryReport(document, 'allegro').items.length, 0);
 });
+
+test('MIDI export writes sounding notes and reports imported silent notes without changing the editable score', async () => {
+	const base = midiServiceFixture();
+	let report: DeliveryReport | undefined;
+	const service = createMidiService({ ...base.dependencies, publishDeliveryReport: value => { report = value; } });
+	await service.importDocument(parseAllegroFile('#track 0 Mixed notes\nT0 V0 P60 U0.5 L0\nT0.5 V0 P64 U0.5 L100\n', { sampleRate: 8000 }));
+	assert.deepEqual(readMidiClip(base.project().clips[0])!.notes.map(note => note.velocity), [0, 100]);
+
+	await service.exportFile('midi');
+	const bytes = base.saves[0]?.bytes;
+	assert.ok(bytes instanceof Uint8Array);
+	const reopened = parseMidiFile(bytes, { sampleRate: 8000 });
+	assert.deepEqual(reopened.tracks.flatMap(track => track.notes.map(note => [note.pitch, note.startFrame, note.durationFrames])),
+		[[64, 4000, 4000]]);
+	assert.equal(reopened.tracks.find(track => track.name === 'Mixed notes')!.durationFrames, 8000);
+	const omission = report?.items.find(item => item.code === 'MIDI_SILENT_NOTES_OMITTED');
+	assert.equal(omission?.disposition, 'omitted');
+	assert.deepEqual(omission?.data.tracks, [{ name: 'Mixed notes', noteCount: 1 }]);
+
+	await service.exportFile('allegro');
+	const text = base.saves[1]?.text;
+	assert.equal(typeof text, 'string');
+	assert.deepEqual(parseAllegroFile(text!, { sampleRate: 8000 }).tracks[0]?.notes.map(note => note.velocity), [0, 100]);
+	assert.deepEqual(readMidiClip(base.project().clips[0])!.notes.map(note => note.velocity), [0, 100]);
+});

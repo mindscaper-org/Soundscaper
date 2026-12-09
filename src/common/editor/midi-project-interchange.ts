@@ -9,6 +9,7 @@ import { isMidiProgramStateEvent } from './midi-project-program-defaults.ts';
 import { createMidiClipEventProjection } from './midi-project-event-projection.ts';
 import { createMidiClipNoteProjection } from './midi-project-note-projection.ts';
 import { assertMidiClipTailBoundaries, type MidiClipTailBoundary } from './midi-project-clip-tail-boundaries.ts';
+import type { MidiSilentNoteOmission } from './midi-file-delivery-report.ts';
 
 interface MidiExportProject extends Readonly<Record<string, unknown>> {
 	readonly sampleRate: number;
@@ -18,7 +19,8 @@ interface MidiExportProject extends Readonly<Record<string, unknown>> {
 }
 
 /** Export the audible placement of MIDI clips; trimmed portions stay in the project. */
-export function midiDocumentFromProject(project: MidiExportProject): MidiFileDocument {
+export function midiDocumentFromProject(project: MidiExportProject,
+	onSilentNotesOmitted?: (omission: MidiSilentNoteOmission) => void): MidiFileDocument {
 	const timing = midiProjectTiming(project);
 	const projectionProject = { sampleRate: project.sampleRate, tempoMap: timing.tempoMap };
 	const tempos = new Map(timing.tempos.map(tempo => [tempo.frame, tempo]));
@@ -49,13 +51,19 @@ export function midiDocumentFromProject(project: MidiExportProject): MidiFileDoc
 		const notes: MidiFileDocument['tracks'][number]['notes'][number][] = [];
 		const events: MidiFileEvent[] = [];
 		let durationFrames = 0;
+		let omittedNotes = 0;
 		for (const id of Array.isArray(track.clipIds) ? track.clipIds : []) {
 			const persistedClip = clipsById.get(String(id));
 			const data = readMidiClip(persistedClip);
 			if (!persistedClip || !data) continue;
 			const source = sourcesById.get(String(persistedClip.sourceId));
 			const eventProjection = createMidiClipEventProjection(data.interchange, volumeDefault);
-			const noteProjection = createMidiClipNoteProjection(data);
+			// SMF encodes Note On at velocity zero as a release, so a silent
+			// authoring note cannot enter its audible voice or pedal projection.
+			const silent = onSilentNotesOmitted ? data.notes.filter(note => note.velocity === 0) : [];
+			const noteProjection = createMidiClipNoteProjection(silent.length
+				? { ...data, notes: data.notes.filter(note => note.velocity > 0) }
+				: data);
 			const importedRootTempo = data.interchange && midiInitialTimingEvent(data.interchange.tempos);
 			const preserveTempos = !timing.hasTempoChanges && importedRootTempo && Math.abs(importedRootTempo.bpm - timing.tempos[0]!.bpm) < 0.000001;
 			const importedRootSignature = data.interchange && midiInitialTimingEvent(data.interchange.signatures);
@@ -70,6 +78,10 @@ export function midiDocumentFromProject(project: MidiExportProject): MidiFileDoc
 				clipEnd = Math.max(clipEnd, timelineEnd);
 				const prefix = `${String(persistedClip.id)}${occurrence ? `:loop-${occurrence}` : ''}`;
 				occurrence += 1;
+				for (const note of silent) {
+					const noteEnd = note.onsetStop ? note.startFrame + 1 : note.startFrame + note.durationFrames;
+					if (note.startFrame < start + sourceFrames && noteEnd > start) omittedNotes += 1;
+				}
 				const firstOccurrenceNote = notes.length;
 				for (const note of noteProjection(start, sourceFrames, global)) {
 					reserveEvents(1);
@@ -95,7 +107,9 @@ export function midiDocumentFromProject(project: MidiExportProject): MidiFileDoc
 			}
 			if (notes.length > firstNote) boundaries.push({ notes: notes.slice(firstNote), events, endFrame: clipEnd });
 		}
-		return [{ name: String(track.name), notes, events, durationFrames, ...(metadata.channel === undefined ? {} : { channel: metadata.channel }), ...(metadata.program === undefined ? {} : { program: metadata.program }) }];
+		const name = String(track.name);
+		if (omittedNotes > 0) onSilentNotesOmitted?.({ name, noteCount: omittedNotes });
+		return [{ name, notes, events, durationFrames, ...(metadata.channel === undefined ? {} : { channel: metadata.channel }), ...(metadata.program === undefined ? {} : { program: metadata.program }) }];
 	});
 	if (!tracks.length) throw new RangeError('The project has no MIDI tracks to export.');
 	tempos.set(0, timing.tempos[0]!);
