@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseCommandAction, closeWorkspacePanel } from './audio-editor-test-helpers.js';
+import { expect, test, toneA, toneB } from './audio-editor-test-fixtures.js';
+import { bootEditor, chooseCommandAction, clipByName, closeWorkspacePanel } from './audio-editor-test-helpers.js';
+import { openClipProperties, openSourceMonitor as openAudioSourceMonitor } from './audio-editor-inspector-test-helpers.js';
 import { pausedIntraVideoFile } from './fixtures/video-paused-preview-media.js';
 import { videoPreviewBenchmarkMedia } from './fixtures/video-preview-benchmark-media.js';
 
@@ -27,6 +28,44 @@ test('source monitor position follows the playing source picture', async ({ page
 	await expect(monitor.getByRole('slider')).not.toHaveValue('0');
 	await monitor.getByRole('button', { name: 'Pause', exact: true }).click();
 	await expect(monitor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+});
+
+test('opening a video source shows its picture with an audio clip still selected', async ({ page }) => {
+	const editor = await bootEditor(page, '/framescaper/embed/en/');
+	const camera = { ...videoPreviewBenchmarkMedia.file, name: 'Camera source.mp4' };
+	const voice = { ...toneA, name: 'Voice-over.wav' };
+	const alternate = { ...toneB, name: 'Alternate take.wav' };
+	await editor.locator('[data-project-bin-input]').setInputFiles([voice, alternate, camera]);
+	await editor.getByRole('button', { name: 'Add to timeline: Voice-over', exact: true }).click();
+	await editor.getByRole('button', { name: 'Add to timeline: Alternate take', exact: true }).click();
+	const clip = clipByName(editor, voice.name);
+	await openAudioSourceMonitor(page, editor, clip);
+	const selected = clip.locator('.clip-display');
+	await expect(selected).toHaveAttribute('data-selected', 'true');
+
+	const openCamera = editor.getByRole('button', { name: 'Open in source monitor: Camera source', exact: true });
+	await openCamera.click();
+	const monitor = editor.locator('[data-workspace-panel="source-monitor"]');
+	await expect(monitor.getByRole('button', { name: 'Mark in', exact: true })).toBeVisible();
+	await expect.poll(() => monitor.locator('video').evaluate(element => element.readyState)).toBeGreaterThan(1);
+	await expect(selected).toHaveAttribute('data-selected', 'true');
+
+	const properties = await openClipProperties(page, editor, clip, { additional: false });
+	await properties.getByRole('button', { name: 'Clip in its source', exact: true }).click();
+	await expect(monitor.getByRole('region', { name: 'Source waveform', exact: true })).toBeVisible();
+	await expect(selected).toHaveAttribute('data-selected', 'true');
+	await openCamera.click();
+	await expect(monitor.getByRole('button', { name: 'Mark in', exact: true })).toBeVisible();
+	await openAudioSourceMonitor(page, editor, clipByName(editor, alternate.name));
+	await expect(selected).toHaveAttribute('data-selected', 'false');
+});
+
+test('opening a video source from Project Bin reveals the closed Source Monitor', async ({ page }) => {
+	const { editor, monitor } = await openSourceMonitor(page, videoPreviewBenchmarkMedia.file);
+	await closeWorkspacePanel(editor, 'source-monitor');
+	await expect(monitor).toBeHidden();
+	await editor.getByRole('button', { name: /^Open in source monitor:/u }).click();
+	await expect(monitor.getByRole('button', { name: 'Mark in', exact: true })).toBeVisible();
 });
 
 test('closing the playing Source Monitor saves the picture before the next media clock event', async ({ page }) => {

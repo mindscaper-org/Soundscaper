@@ -7,6 +7,7 @@ import MeterWorkspacePanel from './MeterWorkspacePanel.jsx';
 import LabelManagerList from './LabelManagerList.tsx';
 import ProjectBinPanel from './ProjectBinPanel.jsx';
 import SourceMonitorPanel from './SourceMonitorPanel.jsx';
+import { useSourceMonitorPresentation } from './source-monitor-presentation.tsx';
 import TimelineAnnotationWorkspacePanel from './TimelineAnnotationWorkspacePanel.tsx';
 import VideoPreviewPanel from './VideoPreviewPanel.jsx';
 import { SequenceTimingProjectProperties } from '../toolbar/SequenceTimingControls.jsx';
@@ -109,6 +110,7 @@ export default function WorkspacePanelContent({
 	projectBinVisible = false,
 }) {
 	const project = snapshot.project;
+	const sourceMonitorPresentation = useSourceMonitorPresentation();
 	if (panelId === 'piano-roll') {
 		return <React.Suspense fallback={<LazyInspectorFallback copy={copy} />}>
 			<PianoRollWorkspacePanel controller={controller} snapshot={snapshot} copy={copy} blocked={blocked} run={run} />
@@ -191,8 +193,9 @@ export default function WorkspacePanelContent({
 		return <VideoPreviewPanel controller={controller} snapshot={snapshot} copy={copy} run={run} />;
 	}
 	if (panelId === 'source-monitor') {
-		const selectedAudioClip = project?.clips.find(clip => clip.id === snapshot.selectedClipId && clip.kind === 'audio');
-		if (selectedAudioClip || productId === 'soundscaper') {
+		const showAudio = productId === 'soundscaper' || (!sourceMonitorPresentation?.picturePreferred
+			&& project?.clips.some(clip => clip.id === snapshot.selectedClipId && clip.kind === 'audio'));
+		if (showAudio) {
 			return <React.Suspense fallback={<LazyInspectorFallback copy={copy} />}><AudioSourceMonitorPanel
 				controller={controller} snapshot={snapshot} runtimeProject={runtimeProject} copy={copy} panelActive={panelActive} run={run} /></React.Suspense>;
 		}

@@ -29,6 +29,7 @@ import { NumberField } from '@soundscaper/design-system/ClipPropertiesPanel/clip
 import { clipLinkedPitchSpeed } from './clip-properties-linked-pitch.ts';
 import { clipPitchInUnit, clipPitchUnitToCents } from './inspector-helpers.ts';
 import { ClipPitchUnitToggle, clipAudioPropertyControls, type ClipMediaActions } from './ClipAudioPropertyControls.tsx';
+import { useSourceMonitorPresentation } from '../workspace/source-monitor-presentation.tsx';
 
 export type { ClipPropertiesFocusRequest } from '../../controller/composition/clip-properties-panel-opening.ts';
 interface Props {
@@ -58,6 +59,7 @@ interface Editor {
 
 /** Upstream glyph fields and merged selections, with the editor's native commands. */
 export default function ClipPropertiesPanel({ controller, snapshot, copy, focusRequest = null, panelActive = true, runtimeProject = null, run: runCommand = operation => operation() }: Props) {
+	const sourceMonitorPresentation = useSourceMonitorPresentation();
 	const selected = useClipPropertiesSelection(snapshot, copy.clip);
 	const activationPending = snapshot.ready === false || Boolean(snapshot.projectActivationPending);
 	const editor = controller as Editor;
@@ -146,8 +148,11 @@ export default function ClipPropertiesPanel({ controller, snapshot, copy, focusR
 				colors={[]}
 				colorControl={<ClipPropertiesColorPicker key={targetKey} copy={copy} color={presentation.selection?.color ?? presentation.clip?.color}
 					disabled={blocked} onChange={color => update(() => ({ color }))} />}
-				onOpenSource={clip ? () => { if (ownsTarget()) runCommand(() => Promise.resolve(editor.actions.preferences.setPanelVisibility('source-monitor', true))
-					.then(() => liveTarget.current === targetKey && (!('project' in editor) || editor.project?.id === project?.id) ? editor.actions.clipSourcePreview?.focus(clip.id) : undefined)); } : undefined}
+				onOpenSource={clip ? () => { if (ownsTarget()) runCommand(() => {
+					sourceMonitorPresentation?.setPicturePreferred(false);
+					return Promise.resolve(editor.actions.preferences.setPanelVisibility('source-monitor', true))
+						.then(() => liveTarget.current === targetKey && (!('project' in editor) || editor.project?.id === project?.id) ? editor.actions.clipSourcePreview?.focus(clip.id) : undefined);
+				}); } : undefined}
 				tracks={(project?.tracks ?? []).filter(track => track.type === 'audio' && !track.locked).map(track => ({ id: track.id, label: track.name }))}
 				fadeShapes={END_FADE_SHAPE_PRESETS.map(preset => ({ ...preset, shape: preset.shape ?? 'linear', label: shapeLabels[preset.id]! }))}
 				onRename={enabled && clip ? name => update(() => ({ title: name })) : undefined}

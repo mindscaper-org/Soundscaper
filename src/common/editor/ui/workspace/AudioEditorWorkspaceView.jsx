@@ -34,6 +34,7 @@ import EditorSurfaceBoundary from '../EditorSurfaceBoundary.jsx';
 import { CueImportDestinationDialog, WorkspaceImportInput } from './cue-import-workspace.tsx';
 import WebFileLimitDialog from './WebFileLimitDialog.tsx';
 import { MeterPanelControlsProvider } from './MeterPanelControls.jsx';
+import { SourceMonitorPresentationProvider } from './source-monitor-presentation.tsx';
 import { createWorkspacePanelDockRuntime } from './workspace-model-boundaries.ts';
 const ProjectLockToast = lazyEditorModule(() => import('../ProjectLockToast.tsx'));
 const SoundscaperPluginScanToast = lazyEditorModule(() => import('./SoundscaperPluginScanToast.tsx'));
@@ -197,6 +198,7 @@ export default function AudioEditorWorkspaceView({ model }) {
 		<TrackAutomationRuntimeProvider runtime={soundscaperWorkflow?.automationRuntime}>
 		<MeterPanelControlsProvider snapshot={snapshot} onPanelMove={moveWorkspacePanel}
 			onPanelActivate={(panelId) => run(() => controller.actions.preferences.activatePanelTab(panelId))}>
+		<SourceMonitorPresentationProvider projectSession={editorProjectEditSessionKey(controller, project?.id)} selectedClipId={snapshot.selectedClipId ?? null}>
 		<div
 			ref={editorRef}
 			id="kw-audio-editor-design-system"
@@ -463,6 +465,7 @@ export default function AudioEditorWorkspaceView({ model }) {
 			<AudioEditorButtonTooltips rootRef={editorRef} menus={applicationMenus} shortcuts={snapshot.preferences?.shortcuts} copy={copy} />
 			{webFileLimitPrompt && <WebFileLimitDialog copy={copy} productId={productId} onClose={dismissWebFileLimitPrompt} />}
 		</div>
+		</SourceMonitorPresentationProvider>
 		</MeterPanelControlsProvider>
 		</TrackAutomationRuntimeProvider>
 	);

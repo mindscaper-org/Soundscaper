@@ -13,6 +13,7 @@ import { useProjectBinWaveformPath, useProjectBinTransformBadges, useProjectBinM
 import { productVideoVisualPreviewRuntimeFor } from './product-video-visual-preview-runtime.ts';
 import { createProjectBinRetimePlayback } from '../../controller/import/project-bin-video-playback.ts';
 import { videoTimingRegistryToken } from '../../video-source-time.ts';
+import { useSourceMonitorPresentation } from './source-monitor-presentation.tsx';
 
 const EMPTY_THUMBNAIL = Object.freeze({ pending: false, value: null, error: null });
 const EMPTY_THUMBNAIL_INPUTS = Object.freeze([]);
@@ -54,6 +55,7 @@ const ProjectBinCardContent = memo(function ProjectBinCardContent({
 	onOpenMenu,
 	onDragEnd,
 }) {
+	const monitorPresentation = useSourceMonitorPresentation();
 	const videoRef = useRef(null);
 	const retimePlaybackRef = useRef(null);
 	const unavailable = Boolean(missing || !source || available === false);
@@ -292,7 +294,14 @@ const ProjectBinCardContent = memo(function ProjectBinCardContent({
 						data-bin-action="source-monitor"
 						disabled={unavailable}
 						aria-label={`${copy.sourceMonitorOpen}: ${name}`}
-						onClick={() => run(() => controller.actions.video.sourceMonitor.open(clip.binItemId || clip.id))}
+						onClick={() => run(() => {
+							controller.actions.video.sourceMonitor.open(clip.binItemId || clip.id);
+							monitorPresentation?.setPicturePreferred(true);
+							const panel = controller.getSnapshot().preferences?.workspace?.panels?.['source-monitor'];
+							if (!panel?.visible || (panel.tabGroup && !panel.tabActive)) {
+								return controller.actions.preferences.setPanelVisibility('source-monitor', true);
+							}
+						})}
 					>
 						<Icon name="eye" size={15} />
 					</button>}
