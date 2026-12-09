@@ -61,9 +61,14 @@ export async function preparePhotoRasterBatchGraphicV1(requestValue: unknown, op
 	const request = Object.freeze({ ...captured, body: Object.freeze(canonicalMediaContentBlob(captured.body)) });
 	const contentSha256 = await hash(request.body, signal);
 	if (signal !== undefined) Reflect.apply(CHECK, signal, []);
-	return issue(request, normalizePhotoRasterBatchGraphicIntentV1({ schemaVersion: 1, kind: 'photo-raster-batch-graphic', contentSha256,
-		byteLength: Reflect.apply(SIZE, request.body, []) as number, anchor: request.anchor, widthFraction: request.widthFraction,
-		marginFraction: request.marginFraction, opacity: request.opacity }));
+	return issueWithPlacement(request, contentSha256);
+}
+
+/** Change placement only while reusing the exact owned, immutable graphic body. */
+export function repositionPhotoRasterBatchGraphicV1(value: unknown, requestValue: unknown): Readonly<PreparedPhotoRasterBatchGraphicV1> {
+	const prepared = capturePreparedPhotoRasterBatchGraphicV1(value), request = captureImageExportGraphicRequest(requestValue);
+	if (request.body !== prepared.request.body) throw new TypeError('Changing graphic placement requires the prepared body.');
+	return issueWithPlacement(request, prepared.intent.contentSha256);
 }
 
 /** Reselection proves bytes independently of filename and uses saved placement. */
@@ -87,6 +92,11 @@ export function capturePreparedPhotoRasterBatchGraphicV1(value: unknown): Readon
 
 function issue(request: Readonly<ImageExportGraphicRequest>, intent: Readonly<PhotoRasterBatchGraphicIntentV1>): Readonly<PreparedPhotoRasterBatchGraphicV1> {
 	const prepared = Object.freeze({ intent, request }); PREPARED.set(prepared, prepared); return prepared;
+}
+function issueWithPlacement(request: Readonly<ImageExportGraphicRequest>, contentSha256: string): Readonly<PreparedPhotoRasterBatchGraphicV1> {
+	return issue(request, normalizePhotoRasterBatchGraphicIntentV1({ schemaVersion: 1, kind: 'photo-raster-batch-graphic', contentSha256,
+		byteLength: Reflect.apply(SIZE, request.body, []) as number, anchor: request.anchor, widthFraction: request.widthFraction,
+		marginFraction: request.marginFraction, opacity: request.opacity }));
 }
 
 function captureSignal(value: unknown): AbortSignal | undefined {

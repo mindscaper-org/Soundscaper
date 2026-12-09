@@ -3,7 +3,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import GraphicWatermarkFields, { useGraphicWatermarkSelection } from '../GraphicWatermarkFields.tsx';
 import { captureImageExportGraphicRequest } from '../../image-export-graphic-request.ts';
-import { preparePhotoRasterBatchGraphicV1, reselectPhotoRasterBatchGraphicV1,
+import { preparePhotoRasterBatchGraphicV1, repositionPhotoRasterBatchGraphicV1, reselectPhotoRasterBatchGraphicV1,
 	type PhotoRasterBatchGraphicIntentV1, type PreparedPhotoRasterBatchGraphicV1 } from '../../../../lightscaper/controller/photo-raster-export-batch-graphic-v1.ts';
 
 type Selection = Parameters<typeof GraphicWatermarkFields>[0]['value'];
@@ -59,17 +59,33 @@ export function usePhotoRasterBatchGraphic(owner: unknown, register: (join: () =
 	};
 	const onChange = (value: Selection) => {
 		if (!scope.current?.live || scope.current.work || retained) return;
-		graphic.onChange(value); setSnapshot({ identity, prepared: null, selection: value, pending: false, failed: false });
-		if (!value.enabled || !value.body) return;
+		graphic.onChange(value);
+		if (!value.enabled || !value.body) {
+			setSnapshot({ identity, prepared: null, selection: value, pending: false, failed: false });
+			return;
+		}
 		try {
 			const request = captureImageExportGraphicRequest({ body: value.body, anchor: value.anchor, widthFraction: Number(value.width) / 100,
 				marginFraction: Number(value.margin) / 100, opacity: Number(value.opacity) / 100 });
+			const previous = snapshot.identity === identity && snapshot.selection?.body === value.body ? snapshot.prepared : null;
+			if (previous) {
+				const prepared = repositionPhotoRasterBatchGraphicV1(previous, { ...request, body: previous.request.body });
+				setSnapshot({ identity, prepared, selection: value, pending: false, failed: false });
+				return;
+			}
 			const prepare = ports.prepare; begin(value, signal => Reflect.apply(prepare, ports, [request, { signal }]) as ReturnType<typeof prepare>);
 		} catch { setSnapshot({ identity, prepared: null, selection: value, pending: false, failed: true }); }
 	};
 	const reselect = (body: File | null) => {
 		if (!retained || !body) return;
 		const reselect = ports.reselect; begin(null, signal => Reflect.apply(reselect, ports, [retained, body, { signal }]) as ReturnType<typeof reselect>);
+	};
+	const retireRetainedSelection = (): Promise<void> => {
+		const current = scope.current;
+		if (!retained || !current?.live) return Promise.resolve();
+		current.token = {};
+		const work = current.work; work?.stop.abort();
+		return joinCancelledWork(work);
 	};
 	const reset = (): Promise<void> => {
 		const current = scope.current;
@@ -89,6 +105,6 @@ export function usePhotoRasterBatchGraphic(owner: unknown, register: (join: () =
 	return { value: graphic.value, onChange, reselect,
 		prepared: state && (retained || state.selection === graphic.value) ? state.prepared : null,
 		pending: state?.pending ?? false, failed: state?.failed ?? false,
-		reset,
+		reset, retireRetainedSelection,
 		captureRetirement: useCallback(() => { const current = scope.current; return () => current ? retire(current) : Promise.resolve(); }, [scope, retire]) };
 }

@@ -4,11 +4,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act, StrictMode } from 'react';
 import { inflateSync } from 'node:zlib';
-import PhotoRasterBatchExportDialog, { type PhotoRasterBatchExportDialogProps } from '../src/common/editor/ui/lightscaper/PhotoRasterBatchExportDialog.tsx';
+import type { PhotoRasterBatchExportDialogProps } from '../src/common/editor/ui/lightscaper/PhotoRasterBatchExportDialog.tsx';
 import { defaultImageDevelopStateV2 } from '../src/common/editor/imaging/image-develop-state-v2.ts';
 import { createPhotoDevelopRenderRuntimeV2 } from '../src/lightscaper/photo-develop-render-runtime-v2.ts';
 import { PhotoExportDestinations } from '../src/lightscaper/controller/photo-export-destinations.ts';
-import { openPhotoLibraryExportJournalSession } from '../src/lightscaper/controller/photo-library-export-journal-session.ts';
 import { PhotoLibrarySessionLifetime } from '../src/lightscaper/controller/photo-library-session-lifetime.ts';
 import { createPhotoMediaCubeLutResourcesV1 } from '../src/lightscaper/storage/photo-media-cube-lut-resources-v1.ts';
 import { KeyValueRepository } from '../src/common/editor/storage/key-value-repository.ts';
@@ -16,9 +15,6 @@ import { getMemoryDatabase } from '../src/common/editor/storage/memory-backend.t
 import { createBrowserFileSaveService } from '../src/common/editor/browser-file-save-service.ts';
 import { createPhotoExportSidecarV1, serializePhotoExportSidecarV1 } from '../src/lightscaper/catalog/photo-export-sidecar-v1.ts';
 import { normalizePhotoDocumentV2 } from '../src/lightscaper/catalog/photo-document-v2.ts';
-import { normalizePhotoRasterExportJournalV1 } from '../src/lightscaper/storage/photo-raster-export-journal-v1.ts';
-import { preparePhotoRasterBatchGraphicV1, reselectPhotoRasterBatchGraphicV1 } from '../src/lightscaper/controller/photo-raster-export-batch-graphic-v1.ts';
-import { usePhotoRasterBatchGraphic } from '../src/common/editor/ui/lightscaper/use-photo-raster-batch-graphic.ts';
 import PhotoRasterExportPresets from '../src/common/editor/ui/lightscaper/PhotoRasterExportPresets.tsx';
 import GraphicWatermarkFields from '../src/common/editor/ui/GraphicWatermarkFields.tsx';
 import { imageExportGraphicCopy } from '../src/common/i18n/image-export-graphic-copy.ts';
@@ -27,6 +23,28 @@ import { photoArchiveFixture } from './helpers/lightscaper-photo-fixture.ts';
 import { mountPhotoImportUi } from './helpers/photo-import-options-react-fixture.tsx';
 import { reactProps } from './helpers/react-test-dom.ts';
 import { deferred, remainsPending, settle, waitFor } from './helpers/async-test-control.ts';
+import { photoBatchExportCopy } from '../src/common/i18n/lightscaper-photo-batch-export-copy.ts';
+
+const nativeRead = Blob.prototype.arrayBuffer;
+let afterGraphicRead: ((bytes: ArrayBuffer) => Promise<void>) | null = null;
+const [{ default: PhotoRasterBatchExportDialog }, { openPhotoLibraryExportJournalSession }, { normalizePhotoRasterExportJournalV1 },
+	{ preparePhotoRasterBatchGraphicV1, reselectPhotoRasterBatchGraphicV1 }, { usePhotoRasterBatchGraphic }] = await (async () => {
+	// The production graphic owner pins its native read during module initialization.
+	Blob.prototype.arrayBuffer = async function (this: Blob) {
+		const bytes = await nativeRead.call(this);
+		if (afterGraphicRead) await afterGraphicRead(bytes);
+		return bytes;
+	};
+	try {
+		return await Promise.all([
+			import('../src/common/editor/ui/lightscaper/PhotoRasterBatchExportDialog.tsx'),
+			import('../src/lightscaper/controller/photo-library-export-journal-session.ts'),
+			import('../src/lightscaper/storage/photo-raster-export-journal-v1.ts'),
+			import('../src/lightscaper/controller/photo-raster-export-batch-graphic-v1.ts'),
+			import('../src/common/editor/ui/lightscaper/use-photo-raster-batch-graphic.ts'),
+		] as const);
+	} finally { Blob.prototype.arrayBuffer = nativeRead; }
+})();
 
 const GRAPHIC = new File([Uint8Array.of(1, 2, 3)], 'Mark.png', { type: 'image/png' });
 const REQUEST = Object.freeze({ body: GRAPHIC, anchor: 'bottom-right' as const, widthFraction: 1, marginFraction: 0, opacity: 0.5 });
@@ -106,6 +124,37 @@ test('prepared batch graphics reach the real linear compositor and persist only 
 	} finally { await ui.dispose(); await f.close(); }
 });
 
+test('changing placement reuses the authenticated file while preserving the exact newly authored output settings', async () => {
+	const f = fixture(), decoded: number[][] = [];
+	const props: PhotoRasterBatchExportDialogProps = { ...f.props, withGraphicFrame: async (request, consume) => {
+		decoded.push([...new Uint8Array(await request.body.arrayBuffer())]);
+		return consume({ descriptor: { schemaVersion: 1, width: 1, height: 1, sampleFormat: 'unorm8', primaries: 'srgb', transfer: 'srgb' },
+			pixels: Uint8Array.of(255, 255, 255, 255) }, { orientation: 1, runtimeVersion: 'test' });
+	} };
+	const ui = await mount(props); let reads = 0;
+	afterGraphicRead = async bytes => { if (bytes.byteLength === GRAPHIC.size) reads++; };
+	try {
+		await chooseGraphic(ui);
+		assert.equal(reads, 1);
+		for (const [field, value] of [['anchor', 'top-left'], ['width', '40'], ['margin', '10'], ['opacity', '75']]) {
+			await ui.event(`[data-image-export-graphic-${field}]`, 'onChange', { currentTarget: { value } });
+			await waitFor(async () => { await act(async () => { await settle(); }); return fieldProps(ui.dom.one('[data-photo-batch-export-start]')).disabled === false; }, 'new placement ready');
+		}
+		assert.equal(reads, 1);
+		assert.equal(f.blobs.length, 0); assert.equal(await f.settings.get(KEY), undefined);
+		await ui.event('[data-photo-batch-export-start]', 'onClick');
+		await waitFor(async () => { await act(async () => { await settle(); }); return ui.dom.find('[data-photo-batch-export-receipt]')?.getAttribute('data-phase') === 'settled'; }, 'explicit export using new placement');
+		const journal = normalizePhotoRasterExportJournalV1(await f.settings.get(KEY)), graphic = journal.graphicWatermark;
+		assert.ok(graphic);
+		assert.equal(graphic.contentSha256, (await preparePhotoRasterBatchGraphicV1(REQUEST)).intent.contentSha256);
+		assert.deepEqual({ anchor: graphic.anchor, widthFraction: graphic.widthFraction, marginFraction: graphic.marginFraction, opacity: graphic.opacity },
+			{ anchor: 'top-left', widthFraction: 0.4, marginFraction: 0.1, opacity: 0.75 });
+		assert.deepEqual(decoded, [[1, 2, 3]]);
+		assert.equal(f.blobs.length, 1);
+		assert.deepEqual(pixels(new Uint8Array(await f.blobs[0]!.arrayBuffer())), [0, 225, 225, 225, 255]);
+	} finally { afterGraphicRead = null; await ui.dispose(); await f.close(); }
+});
+
 test('hash work is joined on retirement and cannot publish a late prepared selection', async () => {
 	const destinations = new PhotoExportDestinations(), gate = deferred<void>(), entered = deferred<void>();
 	let state: ReturnType<typeof usePhotoRasterBatchGraphic> | undefined;
@@ -158,6 +207,52 @@ test('retained raster work requires exact reselection and preserves saved placem
 		await waitFor(async () => { await act(async () => { await settle(); }); return fieldProps(ui.dom.one('[data-photo-batch-export-start]')).disabled === false; }, 'matching file');
 		assert.deepEqual(normalizePhotoRasterExportJournalV1(await f.settings.get(KEY)).graphicWatermark, prepared.intent);
 	} finally { await ui.dispose(); await f.close(); }
+});
+
+test('reviewed Forget joins a held retained graphic read before accepting a new watermark', async () => {
+	const f = fixture(), old = await preparePhotoRasterBatchGraphicV1(REQUEST), entered = deferred<void>(), release = deferred<void>();
+	const replacement = new File([Uint8Array.of(7, 8, 9)], 'New mark.png', { type: 'image/png' });
+	const copied: number[][] = [];
+	let journalOpens = 0, held: ArrayBuffer | undefined;
+	const props: PhotoRasterBatchExportDialogProps = { ...f.props,
+		captureJournal: () => { journalOpens++; return f.props.captureJournal(); },
+		withGraphicFrame: async (request, consume) => {
+			copied.push([...new Uint8Array(await request.body.arrayBuffer())]);
+			return consume({ descriptor: { schemaVersion: 1, width: 1, height: 1, sampleFormat: 'unorm8', primaries: 'srgb', transfer: 'srgb' },
+				pixels: Uint8Array.of(255, 255, 255, 255) }, { orientation: 1, runtimeVersion: 'test' });
+		} };
+	let ui = await mount(props);
+	try {
+		await ui.event('[data-photo-batch-export-start]', 'onClick');
+		await waitFor(async () => { await act(async () => { await settle(); }); return ui.dom.find('[data-photo-batch-export-receipt]')?.getAttribute('data-phase') === 'settled'; }, 'initial download');
+		await ui.dispose();
+		const journal = normalizePhotoRasterExportJournalV1(await f.settings.get(KEY));
+		await f.settings.put(KEY, normalizePhotoRasterExportJournalV1({ ...journal, revision: journal.revision + 1, graphicWatermark: old.intent,
+			members: journal.members.map(member => ({ ...member, state: 'pending', delivery: null })) }));
+		ui = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...props} batchId="fresh-batch" />);
+		await waitFor(async () => { await act(async () => { await settle(); }); return ui.dom.find('[data-photo-batch-graphic-reselect]') !== null; }, 'retained graphic');
+		const opensBeforeDiscard = journalOpens;
+		afterGraphicRead = async bytes => { afterGraphicRead = null; held = bytes; entered.resolve(); await release.promise; };
+		await ui.event('[data-photo-batch-graphic-reselect]', 'onChange', { currentTarget: { files: [GRAPHIC], value: GRAPHIC.name } });
+		await entered.promise;
+		await ui.event('[data-photo-batch-export-discard-review]', 'onChange', { target: { checked: true } });
+		await ui.event('[data-photo-batch-export-discard]', 'onClick');
+		assert.equal(await f.settings.get(KEY), undefined);
+		assert.match(ui.dom.container.textContent, new RegExp(photoBatchExportCopy('en').discarding, 'u'));
+		assert.equal(fieldProps(ui.dom.one('[data-photo-batch-export-start]')).disabled, true);
+		await act(async () => { release.resolve(); await settle(); });
+		await waitFor(async () => { await act(async () => { await settle(); }); return ui.dom.find('[data-image-export-graphic-enabled]') !== null; }, 'fresh graphic controls');
+		assert.ok(held); assert.deepEqual([...new Uint8Array(held)], [0, 0, 0]);
+		assert.equal(journalOpens, opensBeforeDiscard);
+		await ui.event('[data-image-export-graphic-enabled]', 'onChange', { currentTarget: { checked: true } });
+		await ui.event('[data-image-export-graphic-file]', 'onChange', { currentTarget: { files: [replacement], value: replacement.name } });
+		await waitFor(async () => { await act(async () => { await settle(); }); return fieldProps(ui.dom.one('[data-photo-batch-export-start]')).disabled === false; }, 'fresh watermark admitted on first choice');
+		assert.equal(ui.dom.one('[data-image-export-graphic-name]').textContent, replacement.name);
+		assert.equal(await f.settings.get(KEY), undefined); assert.equal(f.blobs.length, 1);
+		await ui.event('[data-photo-batch-export-start]', 'onClick');
+		await waitFor(async () => { await act(async () => { await settle(); }); return ui.dom.find('[data-photo-batch-export-receipt]')?.getAttribute('data-phase') === 'settled'; }, 'fresh explicit download');
+		assert.deepEqual(copied, [[7, 8, 9]]); assert.equal(f.blobs.length, 2);
+	} finally { afterGraphicRead = null; release.resolve(); await ui.dispose(); await f.close(); }
 });
 
 test('JSON-only recovery retains image ACK and performs no original or graphic decoding', async () => {

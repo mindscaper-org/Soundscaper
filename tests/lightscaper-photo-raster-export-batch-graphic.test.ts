@@ -6,6 +6,7 @@ import {
 	capturePreparedPhotoRasterBatchGraphicV1,
 	normalizePhotoRasterBatchGraphicIntentV1,
 	preparePhotoRasterBatchGraphicV1,
+	repositionPhotoRasterBatchGraphicV1,
 	reselectPhotoRasterBatchGraphicV1,
 } from '../src/lightscaper/controller/photo-raster-export-batch-graphic-v1.ts';
 import { deferred, remainsPending } from './helpers/async-test-control.ts';
@@ -65,6 +66,8 @@ test('Light prepared proof rejects clones and proxies without reflecting forged 
 	const revoked = Proxy.revocable(prepared, {}); revoked.revoke();
 	assert.throws(() => capturePreparedPhotoRasterBatchGraphicV1(revoked.proxy), /prepared|proof/iu);
 	assert.throws(() => { Object.defineProperty(prepared.request, 'opacity', { value: 0 }); });
+	assert.throws(() => repositionPhotoRasterBatchGraphicV1({ ...prepared }, prepared.request), /prepared|proof/iu);
+	assert.throws(() => repositionPhotoRasterBatchGraphicV1(prepared, request(new Blob([ABC]))), /prepared body/iu);
 });
 
 test('Light native Blob content ignores caller-owned size, slice and read overrides', async () => {
