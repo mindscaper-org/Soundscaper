@@ -34,8 +34,10 @@ function projectFixture(options: Parameters<typeof createSoundscaperProject>[0] 
 async function fixture(context: TestContext, project = projectFixture(), options: SoundscaperAudioFreezeActionsOptions = {}) {
 	const store = createSoundscaperEphemeralProjectStore();
 	const source = project.sources[0]!;
-	await store.writeAudioBuffer(source.storageKey, { sampleRate: RATE, numberOfChannels: WIDTH, length: source.frameCount,
-		getChannelData: () => new Float32Array(source.frameCount).fill(.25) }, source);
+	const frameCount = source.frameCount;
+	assert.ok(typeof frameCount === 'number');
+	await store.writeAudioBuffer(source.storageKey, { sampleRate: RATE, numberOfChannels: WIDTH, length: frameCount,
+		getChannelData: () => new Float32Array(frameCount).fill(.25) }, source);
 	const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
 	let current = project;
 	const generation = new EditorProjectGeneration();
