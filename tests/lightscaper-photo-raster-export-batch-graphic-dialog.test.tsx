@@ -210,6 +210,47 @@ test('retained raster work requires exact reselection and preserves saved placem
 	} finally { await ui.dispose(); await f.close(); }
 });
 
+test('a cancelled zero-opacity batch resumes through its retained journal without another graphic read', async () => {
+	const f = fixture(), release = deferred<void>();
+	let entered = false, originalReads = 0, graphicReads = 0;
+	const props: PhotoRasterBatchExportDialogProps = { ...f.props,
+		withOriginalFrame: async (request, consume, options) => {
+			if (++originalReads === 1) { entered = true; await release.promise; }
+			options?.signal?.throwIfAborted();
+			return f.props.withOriginalFrame(request, consume, options);
+		},
+		withGraphicFrame: async () => assert.fail('Zero opacity needs no graphic decoder'),
+	};
+	let ui = await mount(props);
+	const wait = (ready: () => boolean, label: string) => waitFor(async () => { await act(async () => { await settle(); }); return ready(); }, label);
+	const settled = () => ui.dom.find('[data-photo-batch-export-receipt]')?.getAttribute('data-phase') === 'settled';
+	try {
+		await chooseGraphic(ui);
+		await ui.event('[data-image-export-graphic-opacity]', 'onChange', { currentTarget: { value: '0' } });
+		await wait(() => fieldProps(ui.dom.one('[data-photo-batch-export-start]')).disabled === false, 'authored zero opacity');
+		await ui.event('[data-photo-batch-export-start]', 'onClick'); await wait(() => entered, 'Original is borrowed');
+		await ui.event('[data-photo-batch-export-cancel]', 'onClick'); release.resolve(); await wait(settled, 'batch cancellation');
+		const interrupted = normalizePhotoRasterExportJournalV1(await f.settings.get(KEY));
+		assert.equal(interrupted.graphicWatermark?.opacity, 0); assert.equal(interrupted.members[0]?.state, 'pending');
+		assert.deepEqual(f.names, []);
+		await ui.dispose();
+		afterGraphicRead = async bytes => { if (bytes.byteLength === GRAPHIC.size) graphicReads++; };
+		ui = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...props} selection={[]} />);
+		await wait(() => ui.dom.find('[data-photo-batch-graphic-placement]') !== null, 'retained authored placement');
+		assert.deepEqual(normalizePhotoRasterExportJournalV1(await f.settings.get(KEY)), interrupted);
+		assert.equal(fieldProps(ui.dom.one('[data-photo-batch-export-start]')).disabled, false);
+		assert.equal(ui.dom.find('[data-photo-batch-graphic-reselect]'), null);
+		assert.deepEqual(f.names, []); assert.equal(graphicReads, 0);
+		afterGraphicRead = null;
+		await ui.event('[data-photo-batch-export-start]', 'onClick'); await wait(settled, 'explicit continuation');
+		assert.deepEqual(f.names, [interrupted.members[0]!.fileName]); assert.equal(originalReads, 2);
+		assert.deepEqual(pixels(new Uint8Array(await f.blobs[0]!.arrayBuffer())), [0, 0, 0, 0, 255]);
+		const finished = normalizePhotoRasterExportJournalV1(await f.settings.get(KEY));
+		assert.deepEqual(finished.graphicWatermark, interrupted.graphicWatermark);
+		assert.equal(finished.members[0]?.state, 'committed');
+	} finally { afterGraphicRead = null; release.resolve(); await ui.dispose(); await f.close(); }
+});
+
 test('reviewed Forget joins a held retained graphic read before accepting a new watermark', async () => {
 	const f = fixture(), old = await preparePhotoRasterBatchGraphicV1(REQUEST), entered = deferred<void>(), release = deferred<void>();
 	const replacement = new File([Uint8Array.of(7, 8, 9)], 'New mark.png', { type: 'image/png' });
