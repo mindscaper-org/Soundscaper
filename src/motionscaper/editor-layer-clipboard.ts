@@ -18,7 +18,7 @@ export interface MotionscaperLayerPaste {
 	readonly commands: readonly MotionscaperProjectCommand[];
 	/** Bodies absent from the destination's retained digest closure; prepare these before session.edit. */
 	readonly requiredAssets: readonly MotionAsset[];
-	readonly layerIds: readonly string[];
+	readonly layers: readonly MotionLayer[];
 }
 
 /** Portable typed intent contains only the copied layer, nested-composition and media metadata closure. */
@@ -35,7 +35,11 @@ export function copyMotionscaperLayers(options: Readonly<{ project: unknown; com
 			selected.add(dependency); pending.push(dependency);
 		}
 	}
-	const root = { ...source, layers: source.layers.filter(({ id }) => selected.has(id)), audio: [] };
+	const { tracking, trackingApplications, ...composition } = source;
+	if (tracking?.some(({ binding }) => selected.has(binding.layerId)) || trackingApplications?.some(({ targetLayerId }) => selected.has(targetLayerId))) {
+		throw new RangeError('Tracking layers require explicit analysis rebinding for clipboard transfer. Detach the tracking application or select untracked layers.');
+	}
+	const root = { ...composition, layers: composition.layers.filter(({ id }) => selected.has(id)), audio: [] };
 	return freezeMotionValue({ schemaVersion: 1, project: closeProject(project, root) });
 }
 
@@ -76,7 +80,7 @@ export function pasteMotionscaperLayers(options: Readonly<{
 	}));
 	commands.push({ type: 'composition/replace', composition: { ...destination, layers: [...destination.layers.slice(0, index), ...pasted, ...destination.layers.slice(index)] } });
 	applyMotionscaperCommands(project, commands);
-	return freezeMotionValue({ commands, requiredAssets, layerIds: pasted.map(({ id }) => id) });
+	return freezeMotionValue({ commands, requiredAssets, layers: pasted });
 }
 
 function requireComposition(project: MotionscaperProject, idValue: string): MotionComposition {
@@ -102,7 +106,8 @@ function closeProject(project: MotionscaperProject, root: MotionComposition): Mo
 	}
 	const availableAssets = new Set(project.assets.map(({ id }) => id));
 	for (const id of assets) if (!availableAssets.has(id)) throw new ReferenceError(`Clipboard dependency asset ${id} is missing.`);
-	return normalizeMotionscaperProject({ ...project, primaryCompositionId: root.id, compositions, assets: project.assets.filter(({ id }) => assets.has(id)) });
+	const { interchangeCustody: _interchangeCustody, nativeImport: _nativeImport, ...source } = project;
+	return normalizeMotionscaperProject({ ...source, primaryCompositionId: root.id, compositions, assets: project.assets.filter(({ id }) => assets.has(id)) });
 }
 function readClipboard(value: unknown): MotionscaperLayerClipboard {
 	const record = motionRecord(value, ['schemaVersion', 'project'], 'motion layer clipboard');

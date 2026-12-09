@@ -8,6 +8,7 @@ import type { MotionscaperProject } from '../../../../motionscaper/editor-projec
 import type { MotionscaperProjectCommand } from '../../../../motionscaper/editor-project-commands.ts';
 import { createMotionscaperLayerCommands, type MotionscaperLayerEdit } from '../../../../motionscaper/editor-layer-commands.ts';
 import type { MotionscaperLayerClipboard } from '../../../../motionscaper/editor-layer-clipboard.ts';
+import type { MotionLayer } from '../../motion-composition.ts';
 import MotionTimelineClipboard from './MotionTimelineClipboard.tsx';
 import MotionTimelineSourceTiming from './MotionTimelineSourceTiming.tsx';
 import MotionWorkArea from './MotionWorkArea.tsx';
@@ -36,12 +37,15 @@ export default function MotionTimelineDialog({ copy, project, busy, canUndo, can
 		finally { setWorking(false); }
 	};
 	const edit = (create: () => MotionscaperLayerEdit) => { void run(async () => { await onEdit(createMotionscaperLayerCommands({ project, compositionId: composition.id, edit: create() })); }); };
-	const select = (layerId: string, checked: boolean) => {
-		const next = checked ? [...selection, layerId] : selection.filter((entry) => entry !== layerId); setSelection(next); setError(null);
-		if (next.length === 1) {
-			const layer = composition.layers.find((entry) => entry.id === next[0])!;
+	const setSelectedLayers = (layers: readonly MotionLayer[]) => {
+		setSelection(layers.map(({ id }) => id)); setError(null);
+		if (layers.length === 1) {
+			const layer = layers[0]!;
 			setInFrame(format(layer.inFrame)); setOutFrame(format(layer.outFrame)); setParent(layer.parentId ?? '');
 		}
+	};
+	const select = (layer: MotionLayer, checked: boolean) => {
+		setSelectedLayers(checked ? [...selected, layer] : selected.filter(({ id }) => id !== layer.id));
 	};
 	const reorder = (direction: -1 | 1) => {
 		if (!single) return; const ids = composition.layers.map((layer) => layer.id); const index = ids.indexOf(single.id); const next = index + direction;
@@ -61,12 +65,12 @@ export default function MotionTimelineDialog({ copy, project, busy, canUndo, can
 		<MotionWorkArea key={`${composition.id}/${project.revision}`} copy={copy} project={project} composition={composition} busy={disabled} onEdit={onEdit} />
 		<p>{copy.motionscaperTimelineHint}</p>
 		<ul className="motionscaper-timeline-list">{composition.layers.map((layer) => <MotionTimelineLayerRow key={layer.id} layer={layer} durationFrames={composition.durationFrames}
-			checked={selection.includes(layer.id)} busy={disabled} copy={copy} onSelect={(checked) => select(layer.id, checked)}
+			checked={selection.includes(layer.id)} busy={disabled} copy={copy} onSelect={(checked) => select(layer, checked)}
 			onMove={(amount) => edit(() => ({ type: 'move', layerIds: [layer.id], deltaFrames: { num: amount, den: 1 } }))} />)}</ul>
 		{composition.layers.length === 0 && <p>{copy.motionscaperNoLayers}</p>}
 		<MotionTimelineLifecycle key={`${composition.id}/${single?.id ?? ''}/${project.revision}`} copy={copy} selected={selected} assets={project.assets} disabled={disabled} onEdit={edit} />
-		<MotionTimelineClipboard copy={copy} project={project} compositionId={composition.id} selection={selectionIds} clipboard={clipboard} busy={disabled} onCopy={onCopyLayers} onSelect={setSelection} onEdit={onEdit} />
-		{single && (single.kind === 'footage' || single.kind === 'precomp') && <MotionTimelineSourceTiming key={`${single.id}/${project.revision}`} copy={copy} project={project} compositionId={composition.id} layer={single} busy={disabled} onEdit={onEdit} />}
+		<MotionTimelineClipboard copy={copy} project={project} compositionId={composition.id} selection={selectionIds} clipboard={clipboard} busy={disabled} onCopy={onCopyLayers} onSelect={setSelectedLayers} onEdit={onEdit} />
+		{single && (single.kind === 'footage' || single.kind === 'precomp') && <MotionTimelineSourceTiming key={`${composition.id}/${single.id}/${format(single.sourceStart)}/${format(single.timeScale)}`} copy={copy} project={project} compositionId={composition.id} layer={single} busy={disabled} onEdit={onEdit} />}
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperLayerActions}</legend>
 			<Button variant="secondary" disabled={!single || composition.layers[0]?.id === single.id} onClick={() => reorder(-1)}>{copy.motionscaperRaiseLayer}</Button>
 			<Button variant="secondary" disabled={!single || composition.layers.at(-1)?.id === single.id} onClick={() => reorder(1)}>{copy.motionscaperLowerLayer}</Button>

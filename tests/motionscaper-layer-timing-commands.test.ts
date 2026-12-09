@@ -43,3 +43,16 @@ test('M06 time-remap admission refuses non-source layers and negative local keye
 	const plain = { ...base, compositions: [{ ...base.compositions[0]!, layers: [createMotionLayer({ id: 'null', name: 'Null', durationFrames: 300, content: { kind: 'null' } })] }] };
 	assert.throws(() => createMotionscaperLayerTimingCommands({ project: plain, compositionId: 'main', layerId: 'null', edit: { type: 'enable-remap' } }), /footage|precomp/iu);
 });
+
+test('unchanged exact source timing does not plan a history entry or displace Undo', () => {
+	const history = createMotionscaperHistory(project());
+	const edit = (timing: Parameters<typeof createMotionscaperLayerTimingCommands>[0]['edit']) =>
+		createMotionscaperLayerTimingCommands({ project: history.snapshot().project, compositionId: 'main', layerId: 'precomp', edit: timing });
+	assert.deepEqual(edit({ type: 'clear-remap' }), []);
+	const changed = history.commit(edit({ type: 'source', sourceStart: r(3, 2), timeScale: r(-1, 4) }));
+	assert.deepEqual(edit({ type: 'source', sourceStart: r(6, 4), timeScale: r(-2, 8) }), []);
+	assert.equal(history.snapshot().project, changed);
+	assert.equal(history.undo(), true);
+	assert.deepEqual(history.snapshot().project.compositions[0]!.layers[0]!.sourceStart, r(8));
+	assert.equal(history.snapshot().canRedo, true);
+});

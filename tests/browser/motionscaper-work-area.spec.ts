@@ -51,3 +51,17 @@ test('preview and render can target a nested composition with its own saved work
 	const render = page.getByRole('dialog', { name: 'Render Composition', exact: true }); await render.getByRole('combobox', { name: 'Composition', exact: true }).selectOption({ label: 'Nested scene' });
 	await expect(render.getByLabel('First frame', { exact: true })).toHaveValue('10'); await expect(render.getByLabel('End frame (exclusive)', { exact: true })).toHaveValue('12');
 });
+
+test('resetting an implicit work area clears the draft and submitting an identical range preserves Undo', async ({ page }: { page: Page }) => {
+	await create(page); await menu(page, 'View', 'Timeline'); const timeline = page.getByRole('dialog', { name: 'Timeline', exact: true });
+	const start = timeline.getByLabel('Work area start', { exact: true });
+	const undo = timeline.getByRole('button', { name: 'Undo', exact: true });
+	const set = timeline.getByRole('button', { name: 'Set Work Area', exact: true });
+	await start.fill('3/2'); await timeline.getByRole('button', { name: 'Reset Work Area', exact: true }).click();
+	await expect(start).toHaveValue('0'); await expect(undo).toBeDisabled();
+	await start.fill('3/2'); await set.click();
+	await expect(timeline.locator('[data-motion-work-area]')).toHaveAttribute('data-motion-work-start', '3/2');
+	await start.fill('6/4'); await set.click(); await expect(start).toHaveValue('3/2');
+	await undo.click(); await expect(timeline.locator('[data-motion-work-area]')).toHaveAttribute('data-motion-work-start', '0');
+	await expect(undo).toBeDisabled();
+});

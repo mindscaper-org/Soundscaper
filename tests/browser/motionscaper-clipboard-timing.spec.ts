@@ -18,12 +18,35 @@ test('layer clipboard reuses retained image bytes across projects with exact pla
 	await timeline.getByRole('button', { name: 'Copy Layers', exact: true }).click(); await expect(timeline.getByRole('status')).toHaveText('Layers copied in this window'); await close(page, timeline);
 	await create(page, 'Destination'); await menu(page, 'View', 'Timeline'); await timeline.getByRole('checkbox', { name: 'Keep original timing', exact: true }).uncheck();
 	await timeline.getByLabel('Paste at frame', { exact: true }).fill('3/2'); await timeline.getByRole('button', { name: 'Paste Layers', exact: true }).click();
-	await expect(timeline.locator('[data-motion-layer-row]')).toHaveAttribute('data-motion-in', '3/2'); await timeline.getByRole('button', { name: 'Undo', exact: true }).click(); await expect(timeline.locator('[data-motion-layer-row]')).toHaveCount(0);
+	await expect(timeline.locator('[data-motion-layer-row]')).toHaveAttribute('data-motion-in', '3/2');
+	await expect(timeline.getByLabel('In frame', { exact: true })).toHaveValue('3/2');
+	await expect(timeline.getByLabel('Out frame', { exact: true })).toHaveValue('123/2');
+	await timeline.getByRole('button', { name: 'Undo', exact: true }).click(); await expect(timeline.locator('[data-motion-layer-row]')).toHaveCount(0);
 	await timeline.getByRole('button', { name: 'Redo', exact: true }).click(); await expect(timeline.locator('[data-motion-layer-row]')).toHaveCount(1); await close(page, timeline);
 	await menu(page, 'File', 'Save'); await expect(page.locator('[data-motion-save-status]')).toHaveText('Saved on this device'); await page.reload(); await menu(page, 'File', 'Project Library'); await page.getByRole('button', { name: 'Destination', exact: true }).click();
 	await menu(page, 'View', 'Composition Preview'); const preview = page.getByRole('dialog', { name: 'Composition Preview', exact: true }); await expect(preview.locator('canvas')).toHaveAttribute('data-motion-frame', '0');
 	await preview.getByLabel('Frame', { exact: true }).fill('2'); await expect(preview.locator('canvas')).toHaveAttribute('data-motion-frame', '2');
 	expect(await preview.locator('canvas').evaluate((canvas: HTMLCanvasElement) => Array.from(canvas.getContext('2d')!.getImageData(10, 10, 1, 1).data))).toEqual([255, 0, 0, 255]);
+});
+
+test('source timing drafts survive independent timeline edits and unchanged Apply preserves Undo', async ({ page }: { page: Page }) => {
+	await page.goto('/embed/en/'); await create(page, 'Source Timing'); await menu(page, 'Layer', 'New Rectangle');
+	await page.getByRole('button', { name: 'Create', exact: true }).click(); await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'View', 'Timeline'); const timeline = page.getByRole('dialog', { name: 'Timeline', exact: true });
+	await timeline.getByRole('checkbox', { name: 'New Rectangle', exact: true }).check(); await timeline.getByLabel('Group name', { exact: true }).fill('Child');
+	await timeline.getByRole('button', { name: 'Precompose', exact: true }).click(); await timeline.getByRole('checkbox', { name: 'Child', exact: true }).check();
+	const sourceStart = timeline.getByLabel('Source start (seconds)', { exact: true });
+	const apply = timeline.getByRole('button', { name: 'Apply Source Timing', exact: true });
+	await sourceStart.fill('3/2');
+	await timeline.getByLabel('Work area start', { exact: true }).fill('2');
+	await timeline.getByRole('button', { name: 'Set Work Area', exact: true }).click();
+	await expect(timeline.locator('[data-motion-work-area]')).toHaveAttribute('data-motion-work-start', '2');
+	await expect(sourceStart).toHaveValue('3/2');
+	await apply.click(); await expect(apply).toBeEnabled();
+	await sourceStart.fill('6/4'); await apply.click(); await expect(sourceStart).toHaveValue('3/2');
+	await timeline.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(sourceStart).toHaveValue('0');
+	await expect(timeline.locator('[data-motion-work-area]')).toHaveAttribute('data-motion-work-start', '2');
 });
 test('reverse precomposition timing and editable remap keep source-seconds authority', async ({ page }: { page: Page }) => {
 	await page.goto('/embed/en/'); await create(page, 'Reverse'); await menu(page, 'Layer', 'New Rectangle');

@@ -14,7 +14,9 @@ export default function MotionTimelineSourceTiming({ copy, project, compositionI
 	const [start, setStart] = useState(format(layer.sourceStart)); const [speed, setSpeed] = useState(format(layer.timeScale));
 	const [working, setWorking] = useState(false); const [error, setError] = useState<string | null>(null);
 	const edit = async (create: () => MotionscaperLayerTimingEdit) => { setWorking(true); setError(null); try {
-		await onEdit(createMotionscaperLayerTimingCommands({ project, compositionId, layerId: layer.id, edit: create() }));
+		const commands = createMotionscaperLayerTimingCommands({ project, compositionId, layerId: layer.id, edit: create() });
+		if (commands.length) await onEdit(commands);
+		else { setStart(format(layer.sourceStart)); setSpeed(format(layer.timeScale)); }
 	} catch (failure) { setError(failure instanceof Error ? failure.message : copy.motionscaperEditFailed!); } finally { setWorking(false); } };
 	return <fieldset disabled={busy || working} className="motionscaper-timeline-actions" data-motion-source-timing data-motion-time-scale={format(layer.timeScale)} data-motion-remapped={layer.timeRemap !== null}><legend>{copy.motionscaperSourceTiming}</legend>
 		<label>{copy.motionscaperSourceStart}<input value={start} onChange={(event) => setStart(event.currentTarget.value)} /></label>

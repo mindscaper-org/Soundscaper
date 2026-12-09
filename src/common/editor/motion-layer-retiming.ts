@@ -11,7 +11,13 @@ import { motionRational } from './motion-values.ts';
 
 /** Convert a containing composition's frame units once, preserving local values and source seconds. */
 export function retimeMotionLayer(layer: MotionLayer, frameRatio: Rational, offsetFrames: Rational = { num: 0, den: 1 }): MotionLayer {
-	const ratio = motionRational(frameRatio, 'layer frame-rate ratio', true); const offset = motionRational(offsetFrames, 'layer offset');
+	const ratio = motionRational(frameRatio, 'layer frame-rate ratio', true);
+	const offset = motionRational(offsetFrames, 'layer offset');
+	if (ratio.num === ratio.den) {
+		// Layer-local keyframes and handles use the same clock after the move.
+		return normalizeMotionLayer({ ...layer, startFrame: addRationals(layer.startFrame, offset),
+			inFrame: addRationals(layer.inFrame, offset), outFrame: addRationals(layer.outFrame, offset) });
+	}
 	const scale = (at: Rational) => multiplyRationals(at, ratio); const move = (at: Rational) => addRationals(scale(at), offset);
 	const properties = new Map(motionLayerProperties(layer).map(({ path, property }) => [path, retimeProperty(property, scale)]));
 	const walk = (value: unknown, path: string): unknown => {

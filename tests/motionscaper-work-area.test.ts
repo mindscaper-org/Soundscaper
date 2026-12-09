@@ -30,3 +30,17 @@ test('M06 work-area edits reject empty, reversed, out-of-duration and capability
 	assert.throws(() => normalizeMotionscaperProject({ ...project, compositions: [{ ...project.compositions[0]!, workArea: { startFrame: r(0), endFrame: r(20), renderer: 'external' } }] }), /field|unsupported|unknown/iu);
 	assert.deepEqual(h.snapshot(), before);
 });
+
+test('resetting an implicit work area or submitting the same exact range does not plan an undo step', () => {
+	const history = createMotionscaperHistory(project);
+	const edit = (workArea: Parameters<typeof createMotionscaperWorkAreaCommands>[0]['workArea']) =>
+		createMotionscaperWorkAreaCommands({ project: history.snapshot().project, compositionId: 'main', workArea });
+	assert.deepEqual(edit(null), []);
+	const authored = history.commit(edit({ startFrame: r(3, 2), endFrame: r(29, 2) }));
+	assert.deepEqual(edit({ startFrame: r(6, 4), endFrame: r(58, 4) }), []);
+	assert.equal(history.snapshot().project, authored);
+	assert.equal(history.undo(), true);
+	assert.equal(history.snapshot().canUndo, false);
+	assert.equal(history.snapshot().canRedo, true);
+	assert.deepEqual(edit(null), []);
+});
