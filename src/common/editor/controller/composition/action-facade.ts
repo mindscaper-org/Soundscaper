@@ -445,7 +445,7 @@ export function createGroupedEditorActions(scope: EditorActionRuntime) {
 			prepare: afterMidiEdits(() => undefined), assertActive: () => scope.assertActive?.(),
 			captureGeneration: scope.captureProjectGeneration, assertGeneration: scope.assertProjectGeneration }),
 		sessionSnapshots: createSessionSnapshotActionFacade({ getProject, commit, createId: createStableId,
-			prepare: afterMidiEdits(() => flushProject({ prepareCurrentSnapshot: true })), save: saveNow,
+			prepare: afterMidiEdits(() => flushProject({ prepareCurrentSnapshot: true })), save: saveNow, prepareRestore: afterMidiEdits(() => undefined),
 			assertActive: () => scope.assertActive?.(), captureGeneration: scope.captureProjectGeneration, assertGeneration: scope.assertProjectGeneration }),
 		preferences: createPreferenceActionGroup(scope, recordingPreferences),
 		clipSourcePreview: Object.freeze({ ...scope.clipSourcePreviewService }),
