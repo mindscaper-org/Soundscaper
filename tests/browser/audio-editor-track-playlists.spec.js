@@ -138,6 +138,51 @@ test('track playlists preserve edits, undo switches, rename and persist across r
 	expect(errors).toEqual([]);
 });
 
+test('identically named playlists are distinct keyboard choices', async ({ page }) => {
+	const editor = await bootEditor(page, '/embed/en/');
+	await importFiles(editor, [toneA]);
+	const clip = clipByName(editor, toneA.name);
+	await clip.locator('.clip-header').click();
+	const dialog = await openPlaylists(page, editor);
+	const name = dialog.getByRole('textbox', { name: 'Playlist name', exact: true });
+	const alternatives = dialog.getByRole('listbox', { name: 'Playlists', exact: true });
+	const activate = dialog.getByRole('button', { name: 'Activate playlist', exact: true });
+	const createEmpty = dialog.getByRole('button', { name: 'Create empty playlist', exact: true });
+	await name.fill('Dialogue edit');
+	await dialog.getByRole('button', { name: 'Duplicate current playlist', exact: true }).click();
+	await expect(alternatives.getByRole('option')).toHaveCount(2);
+	await createEmpty.click();
+	await expect(alternatives.getByRole('option')).toHaveCount(3);
+	await name.fill('Dialogue edit (2)');
+	await createEmpty.click();
+	await expect(alternatives.getByRole('option', { name: 'Dialogue edit (2) (active)', exact: true })).toBeVisible();
+	await name.fill('Original (active)');
+	await createEmpty.click();
+	await expect(alternatives.getByRole('option')).toHaveCount(5);
+	await alternatives.selectOption({ label: 'Original' });
+	await activate.click();
+	await expect(clip).toHaveCount(1);
+	await expect(alternatives.getByRole('option')).toHaveText([
+		'Original (2) (active)', 'Dialogue edit', 'Dialogue edit (3)', 'Dialogue edit (2)', 'Original (active)',
+	]);
+
+	await alternatives.focus();
+	await alternatives.press('ArrowDown');
+	await alternatives.press('ArrowDown');
+	const emptyOption = alternatives.getByRole('option', { name: 'Dialogue edit (3)', exact: true });
+	await expect(alternatives).toBeFocused();
+	await expect(alternatives).toHaveValue(await emptyOption.getAttribute('value'));
+	await expect(name).toHaveValue('Dialogue edit');
+	await alternatives.press('Tab');
+	await expect(activate).toBeFocused();
+	await activate.press('Enter');
+	await expect(alternatives.getByRole('option', { name: 'Dialogue edit (3) (active)', exact: true })).toBeVisible();
+	await expect(clip).toHaveCount(0);
+	await alternatives.selectOption({ label: 'Dialogue edit' });
+	await activate.click();
+	await expect(clip).toHaveCount(1);
+});
+
 test('a restored MIDI playlist uses the instrument currently assigned to its track', async ({ page }) => {
 	await page.addInitScript(() => {
 		const OriginalWorker = globalThis.Worker;
