@@ -192,6 +192,7 @@ test('applying a scalar export preset clears the ephemeral graphic selection', a
 		read: async () => ({ preset }), write: async () => assert.fail('Apply cannot save a preset') }) };
 	const ui = await mount(props);
 	try {
+		await ui.event('[data-photo-export-presets]', 'onToggle', { currentTarget: { open: true } });
 		await chooseGraphic(ui); assert.equal(fieldProps(ui.dom.one('[data-image-export-graphic-enabled]')).checked, true);
 		await ui.event('[data-photo-export-preset-select]', 'onChange', { currentTarget: { value: 'preset' } });
 		await ui.event('[data-photo-export-preset-apply]', 'onClick');
@@ -240,6 +241,7 @@ test('a preset resolving during a hash clears the file and joins the cancelled n
 	}
 	const ui = await mountPhotoImportUi(() => <Harness />);
 	try {
+		await ui.event('[data-photo-export-presets]', 'onToggle', { currentTarget: { open: true } });
 		await waitFor(async () => { await act(async () => { await settle(); }); return fieldProps(ui.dom.one('[data-photo-export-preset-select]')).disabled === false; }, 'preset readiness');
 		await ui.event('[data-photo-export-preset-select]', 'onChange', { currentTarget: { value: 'preset' } });
 		await ui.event('[data-photo-export-preset-apply]', 'onClick'); await reading.promise;

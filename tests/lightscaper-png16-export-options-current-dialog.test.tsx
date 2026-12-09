@@ -49,6 +49,7 @@ test('actual preset UI saves and reapplies Current PNG16 through the selected na
 		captureCurrent={(id, name) => ({ ...preset, id, name })} onApply={value => { applied.push(value); }} />);
 	const click = async (selector: string) => { await act(async () => { reactProps(mounted.dom.one(selector)).onClick?.({}); await settle(); }); };
 	try {
+		await mounted.event('[data-photo-export-presets]', 'onToggle', { currentTarget: { open: true } });
 		await waitFor(async () => { await act(async () => { await settle(); }); return !mounted.dom.one('[data-photo-export-preset-select]').disabled; }, 'Current selected preset UI');
 		await act(async () => { reactProps(mounted.dom.one('[data-photo-export-preset-name]')).onChange?.({ currentTarget: { value: 'Print PNG16' } }); await settle(); });
 		await click('[data-photo-export-preset-save]');

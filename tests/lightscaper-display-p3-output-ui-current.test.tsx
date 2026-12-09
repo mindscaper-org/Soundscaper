@@ -62,6 +62,7 @@ test('actual selected preset UI saves and reapplies Output3 through the native C
 		captureCurrent={(id, name) => ({ ...preset, id, name })} onApply={value => { applied.push(value); }} />);
 	const click = async (selector: string) => { await act(async () => { reactProps(mounted.dom.one(selector)).onClick?.({}); await settle(); }); };
 	try {
+		await mounted.event('[data-photo-export-presets]', 'onToggle', { currentTarget: { open: true } });
 		await waitFor(async () => { await act(async () => { await settle(); }); return !mounted.dom.one('[data-photo-export-preset-select]').disabled; }, 'Current preset UI readiness');
 		await act(async () => { reactProps(mounted.dom.one('[data-photo-export-preset-name]')).onChange?.({ currentTarget: { value: 'Print Display P3' } }); await settle(); });
 		await click('[data-photo-export-preset-save]');

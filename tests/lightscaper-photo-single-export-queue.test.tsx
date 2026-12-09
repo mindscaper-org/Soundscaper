@@ -127,7 +127,8 @@ test('a preset read begun before Hide cannot replace the owner after its held re
 	await withSingleExportQueue('png', async f => {
 		const preset = f.hold('preset');
 		await withMountedSingleExportQueue(f, async m => {
-			await m.ready(); await m.event('[data-photo-export-preset-select]', 'onChange', { currentTarget: { value: 'other-format' } });
+			await m.ready(); await m.event('[data-photo-export-presets]', 'onToggle', { currentTarget: { open: true } });
+			await m.event('[data-photo-export-preset-select]', 'onChange', { currentTarget: { value: 'other-format' } });
 			await m.event('[data-photo-export-preset-apply]', 'onClick'); await preset.entered.promise; const reads = f.reads;
 			await m.hide(); await act(async () => { preset.release.resolve(); await settle(); }); await m.reopen(); await act(async () => { await settle(); });
 			assert.ok(m.dom.one('[data-photo-png-export-dialog]')); assert.equal(m.dom.find('[data-photo-jpeg-export-dialog]'), null);

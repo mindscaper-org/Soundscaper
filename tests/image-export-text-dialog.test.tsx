@@ -106,8 +106,11 @@ for (const mode of ['single', 'batch'] as const) test(`${mode}: selected Photo S
 	const render = () => mode === 'single' ? <PhotoPngExportDialog {...props} /> : <PhotoRasterBatchExportDialog {...props} selection={[{ photoId: 'photo-1', fileName: 'Original.png' }]} batchId="text-batch" visible onHide={() => undefined} onSettled={() => undefined}
 		captureSidecarReader={() => session.readExportSidecar.bind(session)} captureJournal={() => { assert.ok(session.exportJournal); return session.exportJournal.open.bind(session.exportJournal); }} />;
 	let m = await mountPhotoImportUi(render);
-	const ready = async () => waitFor(async () => { await act(async () => { await settle(); });
-		return m.dom.find(mode === 'single' ? '[data-photo-png-export-save]' : '[data-photo-batch-export-start]')?.disabled === false && Object.is(reactProps(m.dom.one('[data-photo-export-preset-select]')).disabled, false); }, 'selected preset and export ready');
+	const ready = async () => {
+		await m.event('[data-photo-export-presets]', 'onToggle', { currentTarget: { open: true } });
+		await waitFor(async () => { await act(async () => { await settle(); });
+			return m.dom.find(mode === 'single' ? '[data-photo-png-export-save]' : '[data-photo-batch-export-start]')?.disabled === false && Object.is(reactProps(m.dom.one('[data-photo-export-preset-select]')).disabled, false); }, 'selected preset and export ready');
+	};
 	try {
 		await ready(); await m.event('[data-image-export-text-enabled]', 'onChange', { currentTarget: { checked: true } });
 		for (const [key, value] of [['value', 'Readable ©'], ['width', '100'], ['margin', '0'], ['opacity', '50']]) await m.event(`[data-image-export-text-${key}]`, 'onChange', { currentTarget: { value } });
