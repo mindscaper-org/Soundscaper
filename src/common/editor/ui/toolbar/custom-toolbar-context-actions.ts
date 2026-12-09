@@ -62,7 +62,7 @@ export interface CustomToolbarContextInput {
 	readonly controller?: Readonly<{ actions?: Readonly<{
 		track?: TrackSelectionContextActions;
 		clip?: ClipContextActions;
-		timeline?: Readonly<{ selectClip?: (id: string, options?: Readonly<{ additive: boolean }>) => unknown }>;
+		timeline?: Readonly<{ selectClip?: (id: string, options?: Readonly<{ allOnTrack: boolean }>) => unknown }>;
 		trackFolders?: Readonly<{ wrapSelection?: (trackIds: readonly string[]) => unknown }>;
 	}> }>;
 	readonly snapshot: CustomToolbarContextSnapshot;
@@ -123,12 +123,10 @@ export function createCustomToolbarContextMenus(input: CustomToolbarContextInput
 			!track || !actions.trackFolders?.wrapSelection,
 			() => track ? actions.trackFolders?.wrapSelection?.(facts.selectedTrackIds) : undefined));
 	}
+	const lastTrackClip = clipTrack?.clipIds?.at(-1);
 	const selectedTrackClips = item('clip-select-track-clips', copy.selectTrackClips,
-		!clip || !clipTrack || !actions.timeline?.selectClip, () => {
-			for (const [index, clipId] of (clipTrack?.clipIds ?? []).entries()) {
-				actions.timeline?.selectClip?.(clipId, { additive: index > 0 });
-			}
-		});
+		!lastTrackClip || !actions.timeline?.selectClip,
+		() => lastTrackClip ? actions.timeline?.selectClip?.(lastTrackClip, { allOnTrack: true }) : undefined);
 	const clipDragItems = project && clip ? createClipDragMenuItems({
 		project, clipId: clip.id, blocked, copy: { selectTrackClips: copy.selectTrackClips, moveClipPreserveTime: copy.moveClipPreserveTime },
 		select: () => selectedTrackClips.onClick?.(),

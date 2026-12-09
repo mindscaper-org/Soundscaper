@@ -93,6 +93,7 @@ export interface SelectionViewSnapOverrides {
 }
 
 export interface SelectionViewClipOptions {
+	readonly allOnTrack?: boolean;
 	readonly additive?: boolean;
 	readonly toggle?: boolean;
 }

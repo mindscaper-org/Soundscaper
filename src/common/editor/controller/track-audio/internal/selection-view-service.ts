@@ -121,7 +121,8 @@ export function createSelectionViewService<
 
 		const currentClipIds = project.selection?.clipIds || [];
 		let clipIds: readonly string[];
-		if (options.toggle) {
+		if (options.allOnTrack) clipIds = track.clipIds ?? [clip.id];
+		else if (options.toggle) {
 			const toggledClipIds = new Set(expandSelectedClipIds(project, [clip.id]));
 			clipIds = currentClipIds.includes(clip.id)
 				? currentClipIds.filter((selectedId) => !toggledClipIds.has(selectedId))
