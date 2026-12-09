@@ -19,7 +19,13 @@ test('ordered shape operators and multiple paths render, undo and reopen through
 	await create(page, 'New Rectangle'); await menu(page, 'Layer', 'Shapes and Text Animation'); const dialog = page.getByRole('dialog', { name: 'Shapes and Text Animation', exact: true });
 	await dialog.getByRole('combobox', { name: 'Operator type', exact: true }).selectOption('repeater'); await dialog.getByRole('button', { name: 'Add Operator', exact: true }).click();
 	await expect(dialog.locator('[data-motion-operator]')).toHaveCount(1);
-	await dialog.getByLabel('Copies', { exact: true }).fill('2'); await dialog.getByRole('button', { name: 'Apply Operator', exact: true }).click();
+	const copies = dialog.getByLabel('Copies', { exact: true });
+	const apply = dialog.getByRole('button', { name: 'Apply Operator', exact: true });
+	await copies.fill('2'); await apply.click();
+	await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(copies).toHaveValue('3');
+	await dialog.getByRole('button', { name: 'Redo', exact: true }).click();
+	await expect(copies).toHaveValue('2');
 	await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
 	const repeated = await pixels(page); expect(repeated[(10 * 400 + 110) * 4 + 3]).toBe(255); expect(repeated[(10 * 400 + 210) * 4 + 3]).toBe(0);
 	await menu(page, 'Layer', 'Shapes and Text Animation');
