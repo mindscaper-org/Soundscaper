@@ -7,6 +7,7 @@ import TrackPlaylistsDialog from '../src/common/editor/ui/dialogs/TrackPlaylists
 import { readTrackPlaylists } from '../src/common/editor/track-playlist-records.ts';
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { validateSoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
 import { createClipboardCustody } from './helpers/clipboard-source-custody.ts';
 import { mountControllerDataDom, waitForControllerDataState } from './helpers/controller-data-dom.ts';
 import { reactProps } from './helpers/react-test-dom.ts';
@@ -29,7 +30,9 @@ test('playlist choices distinguish identical saved names across activation', asy
 	const fixture = mountControllerDataDom();
 	function Dialog() {
 		const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
-		return <TrackPlaylistsDialog controller={controller} snapshot={snapshot} copy={ENGLISH_COPY} onClose={() => undefined} />;
+		const activeProject = snapshot.project;
+		assert.ok(validateSoundscaperProject(activeProject));
+		return <TrackPlaylistsDialog controller={controller} snapshot={{ ...snapshot, project: activeProject }} copy={ENGLISH_COPY} onClose={() => undefined} />;
 	}
 	const options = () => fixture.dom.one('select').options.map(option => [option.value, option.textContent]);
 	try {
