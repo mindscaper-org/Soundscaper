@@ -38,7 +38,10 @@ export default function MotionTimelineDialog({ copy, project, busy, canUndo, can
 		try { await operation(); } catch (failure) { setError(failure instanceof Error ? failure.message : copy.motionscaperFailed!); }
 		finally { setWorking(false); }
 	};
-	const edit = (create: () => MotionscaperLayerEdit) => { void run(async () => { await onEdit(createMotionscaperLayerCommands({ project, compositionId: composition.id, edit: create() })); }); };
+	const edit = (create: () => MotionscaperLayerEdit) => { void run(async () => {
+		const commands = createMotionscaperLayerCommands({ project, compositionId: composition.id, edit: create() });
+		if (commands.length) await onEdit(commands);
+	}); };
 	const setSelectedLayers = (layers: readonly MotionLayer[]) => {
 		setSelection(layers.map(({ id }) => id)); setError(null);
 		if (layers.length === 1) {

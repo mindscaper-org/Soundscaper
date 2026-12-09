@@ -61,6 +61,48 @@ test('menu Timeline edits layer timing, groups and nests a title while preservin
 	await expect(dialog.locator('[data-motion-layer-row]')).toHaveCount(3); await expect(title).toHaveAttribute('data-motion-in', '5/1');
 });
 
+test('moving a visual layer by zero preserves the pending Redo and next real Undo', async ({ page }) => {
+	await page.goto('/embed/en/');
+	await menu(page, 'File', 'New Composition');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'Layer', 'New Rectangle');
+	await page.getByLabel('Layer name', { exact: true }).fill('Card');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'View', 'Timeline');
+	const timeline = page.getByRole('dialog', { name: 'Timeline', exact: true });
+	const selection = timeline.getByRole('checkbox', { name: 'Card', exact: true });
+	const row = timeline.locator('[data-motion-layer-row]').filter({ has: page.getByRole('checkbox', { name: 'Card', exact: true }) });
+	const actions = timeline.getByRole('group', { name: 'Layer actions', exact: true });
+	const undo = timeline.getByRole('button', { name: 'Undo', exact: true });
+	const redo = timeline.getByRole('button', { name: 'Redo', exact: true });
+	const move = async (delta: string) => {
+		await actions.getByLabel('Move by frames', { exact: true }).fill(delta);
+		await actions.getByRole('button', { name: 'Move', exact: true }).click();
+		await expect(actions.getByRole('button', { name: 'Move', exact: true })).toBeEnabled();
+	};
+	await selection.check();
+	await move('3');
+	await expect(row).toHaveAttribute('data-motion-in', '3/1');
+	await undo.click();
+	await expect(row).toHaveAttribute('data-motion-in', '0/1');
+	await expect(redo).toBeEnabled();
+	await move('1/0');
+	await expect(timeline.getByRole('alert')).toContainText('Use a whole number or an exact fraction');
+	await expect(redo).toBeEnabled();
+	await move('0/7');
+	await expect(timeline.getByRole('alert')).toHaveCount(0);
+	await expect.soft(redo).toBeEnabled();
+	await move('5');
+	await expect(row).toHaveAttribute('data-motion-in', '5/1');
+	await move('0');
+	await undo.click();
+	await expect(row).toHaveAttribute('data-motion-in', '0/1');
+	await redo.click();
+	await expect(row).toHaveAttribute('data-motion-in', '5/1');
+});
+
 
 test('Timeline audio edits preserve independent gain, timing and undo', async ({ page }: { page: Page }) => {
 	await page.goto('/embed/en/'); await menu(page, 'File', 'New Composition');

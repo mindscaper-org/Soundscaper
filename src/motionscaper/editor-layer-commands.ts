@@ -30,7 +30,13 @@ export function createMotionscaperLayerCommands(options: Readonly<{ project: unk
 		case 'reorder': commands = [{ type: 'layer/reorder', compositionId, layerIds: edit.layerIds }]; break;
 		case 'trim': commands = [{ type: 'layer/trim', compositionId, layerId: edit.layerId, inFrame: edit.inFrame, outFrame: edit.outFrame }]; break;
 		case 'split': commands = [{ type: 'layer/split', compositionId, layerId: edit.layerId, atFrame: edit.atFrame, newLayerId: edit.newLayerId }]; break;
-		case 'move': commands = select(composition, edit.layerIds).map((layer) => ({ type: 'layer/replace', compositionId, layer: shift(layer, edit.deltaFrames) })); break;
+		case 'move': {
+			const layers = select(composition, edit.layerIds);
+			const amount = motionRational(edit.deltaFrames, 'layer movement');
+			if (amount.num === 0) return Object.freeze([]);
+			commands = layers.map((layer) => ({ type: 'layer/replace', compositionId, layer: shift(layer, amount) }));
+			break;
+		}
 		case 'parent': commands = select(composition, edit.layerIds).map((layer) => ({ type: 'layer/replace', compositionId, layer: { ...layer, parentId: edit.parentId } })); break;
 		case 'duplicate': commands = duplicate(composition, edit); break;
 		case 'add-null': commands = addNull(composition, edit); break;
@@ -46,8 +52,7 @@ function select(composition: MotionComposition, ids: readonly string[], allowEmp
 	const selected = new Set(ids.map((id) => motionId(id))); if (selected.size !== ids.length) throw new RangeError('Motion layer selection contains duplicate identities.');
 	const layers = composition.layers.filter(({ id }) => selected.has(id)); if (layers.length !== selected.size) throw new ReferenceError('A selected motion layer is missing.'); return layers;
 }
-function shift(layer: MotionLayer, delta: Rational): MotionLayer {
-	const amount = motionRational(delta, 'layer movement');
+function shift(layer: MotionLayer, amount: Rational): MotionLayer {
 	return normalizeMotionLayer({ ...layer, startFrame: addRationals(layer.startFrame, amount), inFrame: addRationals(layer.inFrame, amount), outFrame: addRationals(layer.outFrame, amount) });
 }
 function duplicate(composition: MotionComposition, edit: Extract<MotionscaperLayerEdit, { type: 'duplicate' }>): readonly MotionscaperProjectCommand[] {
@@ -55,8 +60,9 @@ function duplicate(composition: MotionComposition, edit: Extract<MotionscaperLay
 	const identities = new Map(edit.copies.map(({ layerId, newLayerId }) => [layerId, motionId(newLayerId)]));
 	const names = new Map(edit.copies.map(({ layerId, name }) => [layerId, name]));
 	const index = composition.layers.indexOf(selected[0]!);
+	const amount = motionRational(edit.deltaFrames ?? { num: 0, den: 1 }, 'layer movement');
 	return selected.map((layer, offset) => ({ type: 'layer/add', compositionId: composition.id, index: index + offset,
-		layer: normalizeMotionLayer({ ...remapMotionLayerLinks(shift(layer, edit.deltaFrames ?? { num: 0, den: 1 }), identities), id: identities.get(layer.id)!, name: names.get(layer.id) ?? `${layer.name} copy` }) }));
+		layer: normalizeMotionLayer({ ...remapMotionLayerLinks(shift(layer, amount), identities), id: identities.get(layer.id)!, name: names.get(layer.id) ?? `${layer.name} copy` }) }));
 }
 function addNull(composition: MotionComposition, edit: Extract<MotionscaperLayerEdit, { type: 'add-null' }>): readonly MotionscaperProjectCommand[] {
 	const selected = select(composition, edit.layerIds ?? [], true); const parents = new Set(selected.map(({ parentId }) => parentId));
