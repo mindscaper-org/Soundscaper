@@ -66,6 +66,7 @@ export function createEditorTransportService<Project extends TransportProject = 
 
 	function setPlayAtSpeedRate(value: unknown) {
 		const rate = normalizePlayAtSpeedRate(value, state.preferences?.playback?.playAtSpeedMode === 'staffpad');
+		if (rate === state.playAtSpeedRate) return rate;
 		state.playAtSpeedRate = rate;
 		publishDocumentSnapshot();
 		return rate;
