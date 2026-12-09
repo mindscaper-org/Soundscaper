@@ -12,7 +12,7 @@ import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
 const copy: PhotoDefinitionSelectorCopyV1 = { photoDefinitionRoot: 'Root', photoDefinitionUp: 'Up', photoDefinitionNext: 'Next',
 	photoDefinitionReload: 'Reload', photoDefinitionChoose: 'Choose', photoDefinitionOpen: 'Open', photoDefinitionClear: 'Clear',
 	photoDefinitionSelected: 'Selected', photoDefinitionEmpty: 'No definitions', photoDefinitionFailed: 'Definitions unavailable', photoWorking: 'Working' };
-const node = (id: string, parentId: string | null = null): PhotoLibraryDefinitionRowV1 => ({ kind: 'folder', id, name: `Folder ${id}`, parentId });
+const node = (id: string, parentId: string | null = null) => ({ kind: 'folder' as const, id, name: `Folder ${id}`, parentId });
 const page = (rows: readonly PhotoLibraryDefinitionRowV1[], cursor: string | null = null): PhotoLibraryDefinitionPageV1 =>
 	({ rootRevision: 0, rows, cursor, parent: null, selected: null });
 
@@ -48,6 +48,39 @@ test('a replaced reader aborts the old demand and its late page cannot replace f
 		await act(async () => { delayed.resolve(page([node('old')])); await Promise.resolve(); });
 		assert.equal(mounted.dom.find('[data-definition-id="old"]'), null);
 	} finally { delayed.resolve(page([])); await mounted.dispose(); }
+});
+
+test('opening a folder from the keyboard moves focus to the first child or the empty-folder recovery control', async () => {
+	const mounted = await mount({ kind: 'folder', selectedId: null, copy, onSelect: () => undefined, readPage: async request => {
+		if (request.parentId === 'parent') return { ...page([node('child', 'parent')]), parent: node('parent') };
+		if (request.parentId === 'child') return { ...page([]), parent: node('child', 'parent') };
+		return page([node('parent')]);
+	} });
+	try {
+		const document = mounted.dom.container.ownerDocument;
+		mounted.dom.one('[data-definition-open="parent"]').focus();
+		await mounted.click('[data-definition-open="parent"]');
+		assert.equal(document.activeElement, mounted.dom.one('[data-definition-choose="child"]'));
+		mounted.dom.one('[data-definition-open="child"]').focus();
+		await mounted.click('[data-definition-open="child"]');
+		assert.equal(document.activeElement, mounted.dom.one('[data-definition-up]'));
+	} finally { await mounted.dispose(); }
+});
+
+test('a late folder page cannot steal focus after the user leaves the definition picker', async () => {
+	const held = deferred<PhotoLibraryDefinitionPageV1>();
+	const mounted = await mount({ kind: 'folder', selectedId: null, copy, onSelect: () => undefined,
+		readPage: async request => request.parentId ? held.promise : page([node('parent')]) });
+	const document = mounted.dom.container.ownerDocument, other = document.createElement('button');
+	document.body.appendChild(other);
+	try {
+		mounted.dom.one('[data-definition-open="parent"]').focus();
+		await mounted.click('[data-definition-open="parent"]');
+		other.focus();
+		await act(async () => { held.resolve({ ...page([node('child', 'parent')]), parent: node('parent') }); });
+		assert.ok(mounted.dom.find('[data-definition-choose="child"]'));
+		assert.equal(document.activeElement, other);
+	} finally { held.resolve(page([])); await mounted.dispose(); }
 });
 
 test('revision errors remain visible until explicit reload, and unmount aborts demand', async () => {

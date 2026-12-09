@@ -47,8 +47,9 @@ for (const [locale, copy] of copies) {
 		await expect(selector.locator('[data-definition-id]')).toHaveCount(64);
 		await selector.locator('[data-definition-next]').focus(); await page.keyboard.press('Enter');
 		await expect(selector.locator('[data-definition-id]')).toHaveCount(6);
-		await selector.locator('[data-definition-open="folder-069"]').click();
+		await selector.locator('[data-definition-open="folder-069"]').focus(); await page.keyboard.press('Enter');
 		await expect(selector.locator('[data-definition-parent]')).toHaveText('Folder 069');
+		await expect(selector.locator('[data-definition-choose="nested-folder"]')).toBeFocused();
 		await selector.locator('[data-definition-up]').click();
 		await expect(selector.locator('[data-definition-id]')).toHaveCount(64);
 		await selector.locator('[data-definition-next]').click(); await selector.locator('[data-definition-open="folder-069"]').click();
