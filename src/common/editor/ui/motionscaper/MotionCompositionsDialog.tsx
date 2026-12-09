@@ -13,10 +13,16 @@ export default function MotionCompositionsDialog({ copy, project, busy, canUndo,
 	onEdit: (commands: readonly MotionscaperProjectCommand[]) => Promise<void>; onUndo: () => Promise<void>; onRedo: () => Promise<void>; onClose: () => void;
 }>) {
 	const [selected, setSelected] = useState(project.primaryCompositionId); const [destination, setDestination] = useState(''); const [working, setWorking] = useState(false); const [error, setError] = useState<string | null>(null);
+	const [settingsSubmissions, setSettingsSubmissions] = useState(0);
 	const composition = project.compositions.find(({ id }) => id === selected) ?? project.compositions.find(({ id }) => id === project.primaryCompositionId)!;
 	const targets = project.compositions.filter(({ id }) => id !== composition.id); const target = targets.find(({ id }) => id === destination) ?? targets[0]; const disabled = busy || working;
+	const settingsKey = JSON.stringify([composition.id, composition.name, composition.width, composition.height, composition.frameRate.num, composition.frameRate.den, composition.durationFrames, settingsSubmissions]);
 	const run = async (operation: () => Promise<void>) => { setWorking(true); setError(null); try { await operation(); } catch (failure) { setError(failure instanceof Error ? failure.message : copy.motionscaperFailed!); } finally { setWorking(false); } };
-	const edit = (change: MotionscaperCompositionEdit) => { void run(async () => { await onEdit(createMotionscaperCompositionCommands({ project, edit: change })); if (change.type === 'add') setSelected(change.id); }); };
+	const edit = (change: MotionscaperCompositionEdit) => { void run(async () => {
+		await onEdit(createMotionscaperCompositionCommands({ project, edit: change }));
+		if (change.type === 'add') setSelected(change.id);
+		if (change.type === 'settings') setSettingsSubmissions(count => count + 1);
+	}); };
 	return <AudioEditorDialogShell title={copy.motionscaperCompositions} onClose={disabled ? undefined : onClose} width={820} initialFocus="[data-motion-compositions-selection]" bodyClassName="kw-audio-editor-dialog__body audio-editor-controlled-dialog__body motionscaper-property-body"
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" disabled={disabled} onClick={onClose}>{copy.motionscaperClose}</Button>} />}>
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperCompositions}</legend>
@@ -26,7 +32,7 @@ export default function MotionCompositionsDialog({ copy, project, busy, canUndo,
 			<Button variant="secondary" disabled={composition.id === project.primaryCompositionId} onClick={() => edit({ type: 'remove', compositionId: composition.id })}>{copy.motionscaperRemoveComposition}</Button>
 			<p>{copy.motionscaperCompositionIdentityHint}</p>
 		</fieldset>
-		<Settings key={`${composition.id}/${project.revision}`} copy={copy} composition={composition} disabled={disabled} onError={setError} onSubmit={(settings, add) => edit(add ? { type: 'add', id: crypto.randomUUID(), settings } : { type: 'settings', compositionId: composition.id, settings })} />
+		<Settings key={settingsKey} copy={copy} composition={composition} disabled={disabled} onError={setError} onSubmit={(settings, add) => edit(add ? { type: 'add', id: crypto.randomUUID(), settings } : { type: 'settings', compositionId: composition.id, settings })} />
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperNestComposition}</legend>
 			<label>{copy.motionscaperTargetComposition}<select value={target?.id ?? ''} onChange={(event) => setDestination(event.currentTarget.value)}>{targets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
 			<Button variant="secondary" disabled={!target} onClick={() => { if (target) edit({ type: 'nest', compositionId: target.id, sourceCompositionId: composition.id, layerId: crypto.randomUUID() }); }}>{copy.motionscaperNestComposition}</Button>

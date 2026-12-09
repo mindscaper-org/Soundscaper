@@ -17,3 +17,30 @@ test('additional compositions receive explicitly targeted layers and media and r
 	await menu(page, 'File', 'Save'); await expect(page.locator('[data-motion-save-status]')).toHaveText('Saved on this device'); await page.reload(); await menu(page, 'File', 'Project Library'); await page.getByRole('button', { name: 'Main', exact: true }).click(); await menu(page, 'File', 'Compositions'); await expect(manager.getByRole('combobox', { name: 'Composition', exact: true }).locator('option')).toHaveText(['Main', 'Renamed child']);
 	await manager.getByRole('combobox', { name: 'Composition', exact: true }).selectOption({ label: 'Renamed child' }); await manager.getByRole('button', { name: 'Remove Composition', exact: true }).click(); await expect(manager.getByRole('alert')).toBeVisible(); await expect(manager.getByRole('combobox', { name: 'Composition', exact: true }).locator('option')).toHaveCount(2);
 });
+
+test('nesting a composition preserves its unapplied settings draft', async ({ page }) => {
+	await page.goto('/embed/en/');
+	await menu(page, 'File', 'New Composition');
+	await page.getByLabel('Project title', { exact: true }).fill('Parent');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'File', 'Compositions');
+	const manager = page.getByRole('dialog', { name: 'Compositions', exact: true });
+	const name = manager.getByLabel('Composition name', { exact: true });
+	const width = manager.getByLabel('Width', { exact: true });
+	await name.fill('Child');
+	await manager.getByRole('button', { name: 'Create Empty Composition', exact: true }).click();
+	await expect(manager.getByRole('combobox', { name: 'Composition', exact: true }).getByRole('option', { name: 'Child', exact: true })).toBeAttached();
+	await name.fill('Child with draft edits');
+	await width.fill('640');
+	const nest = manager.getByRole('button', { name: 'Add Precomposition Layer', exact: true });
+	await nest.click();
+	await expect(nest).toBeEnabled();
+	await expect(manager.getByRole('alert')).toHaveCount(0);
+	await expect(name).toHaveValue('Child with draft edits');
+	await expect(width).toHaveValue('640');
+	await manager.getByRole('button', { name: 'Apply Composition Settings', exact: true }).click();
+	await expect(manager.getByRole('combobox', { name: 'Composition', exact: true }).getByRole('option', { name: 'Child with draft edits', exact: true })).toBeAttached();
+	await manager.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(name).toHaveValue('Child');
+});
