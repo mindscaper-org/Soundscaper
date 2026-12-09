@@ -87,6 +87,7 @@ export function createClipVideoComposition(dependencies: ClipVideoCompositionDep
 	const sourceMonitor = createSourceMonitorService({
 		lifetime,
 		getProject: dependencies.getCommandProject,
+		immutableProjectGenerations: true,
 		publishProjectState: dependencies.publishProjectState,
 	});
 	const getVideoRetimeProgramState = createVideoRetimeProgramStateResolver({

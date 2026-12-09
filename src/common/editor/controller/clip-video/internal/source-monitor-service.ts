@@ -26,9 +26,8 @@ import type { EditorControllerLifetime } from '../../shared/lifecycle.ts';
  * targeting and folder selection and are never persisted. Reopening a project
  * owes the user no scrub position.
  *
- * The state is held as identifiers and frames only; every view is re-resolved
- * against the live document, so a source that has gone away answers empty
- * rather than describing media that is no longer there.
+ * Source identity follows the live document. An immutable command generation
+ * can retain the resolved source while its playhead and marks change.
  */
 
 type DataRecord = Readonly<Record<string, unknown>>;
@@ -37,6 +36,7 @@ export interface SourceMonitorServiceDependencies {
 	readonly lifetime: Pick<EditorControllerLifetime, 'assertActive'>;
 	/** The command projection: the same document every edit resolves against. */
 	getProject(): DataRecord;
+	readonly immutableProjectGenerations?: boolean;
 	publishProjectState(): void;
 }
 
@@ -105,6 +105,19 @@ export function createSourceMonitorService(
 	let positionFrame = 0;
 	let openRevision = 0;
 	let marks: SourceMonitorMarks = SOURCE_MONITOR_NO_MARKS;
+	let binding: Readonly<{ sources: readonly unknown[]; id: string; source: DataRecord | null }> | null = null;
+
+	function findVideoSource(project: DataRecord, id: string): DataRecord | null {
+		const inventory = project.sources;
+		if (!Array.isArray(inventory)) { binding = null; return null; }
+		const sources: readonly unknown[] = inventory;
+		if (binding?.sources === sources && binding.id === id) return binding.source;
+		const source = sources.find((candidate): candidate is DataRecord => (
+			isRecord(candidate) && String(candidate.id) === id && candidate.kind === 'video'
+		)) ?? null;
+		if (dependencies.immutableProjectGenerations) binding = { sources, id, source };
+		return source;
+	}
 
 	/** The open source as the document currently describes it, or null. */
 	function open(): OpenSource | null {
@@ -112,12 +125,11 @@ export function createSourceMonitorService(
 		const project = dependencies.getProject();
 		if (projectId !== project.id) {
 			binItemId = null; sourceId = null; positionFrame = 0;
+			binding = null;
 			marks = SOURCE_MONITOR_NO_MARKS;
 			return null;
 		}
-		const source = arrayOf(project.sources).find((candidate) => (
-			String(candidate.id) === sourceId && candidate.kind === 'video'
-		));
+		const source = findVideoSource(project, sourceId);
 		if (!source) return null;
 		const count = Number(source.sourceFrameCount);
 		if (!Number.isSafeInteger(count) || count <= 0) return null;
@@ -164,9 +176,7 @@ export function createSourceMonitorService(
 		options: SourceMonitorOpenOptions,
 	): SourceMonitorView {
 		const project = dependencies.getProject();
-		const source = arrayOf(project.sources).find((candidate) => (
-			String(candidate.id) === nextSourceId && candidate.kind === 'video'
-		));
+		const source = findVideoSource(project, nextSourceId);
 		if (!source) throw new ReferenceError(`Unknown video source: ${nextSourceId}.`);
 		const count = Number(source.sourceFrameCount);
 		if (!Number.isSafeInteger(count) || count <= 0) {
@@ -215,6 +225,7 @@ export function createSourceMonitorService(
 			binItemId = null;
 			sourceId = null;
 			positionFrame = 0;
+			binding = null;
 			marks = SOURCE_MONITOR_NO_MARKS;
 			return published();
 		},
