@@ -114,7 +114,7 @@ test('zero opacity retains its graphic intent while the existing single owner by
 	const plan = { ...f.plan, graphicWatermark: prepared.intent }, saved = journal(capturePhotoRasterExportBatchV1(plan));
 	await assert.rejects(new PhotoRasterExportBatchQueue(f.runtime).start(plan), PhotoRasterExportBatchError);
 	await assert.rejects(new PhotoRasterExportBatchQueue(f.withRuntime).startRecovery(saved, ['graphic:1']), PhotoRasterExportBatchError);
-	assert.deepEqual(f.events, []);
+	assert.equal(f.events.length, 0);
 	const owner = new PhotoRasterExportBatchQueue({ ...f.withRuntime, graphicWatermark: prepared, withGraphicFrame: async () => assert.fail('Zero opacity cannot decode') });
 	await owner.start(plan);
 	const recovered = await new PhotoRasterExportBatchQueue(f.runtime).startRecovery(saved, ['graphic:1']);
