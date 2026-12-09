@@ -156,11 +156,13 @@ export default function LightscaperAppKernelV1(props: Props) {
 	}, [factory, generation, saveBackup, backupName, copy.photoBackupFileType]);
 	const photoSelection = usePhotoLibrarySelection({ photoIds: library.page?.rows.map(row => row.id) ?? [],
 		generation, queryIdentity: library.queryIdentity, pageIdentity: library.page, autoAdvance });
+	const { attach } = photoSelection;
+	const attachCurrent = useCallback((...args: Parameters<typeof attach>) => { if (isCurrent()) attach(...args); }, [attach, isCurrent]);
 	const panelSelection = { ...photoSelection,
 		select: (...args: Parameters<typeof photoSelection.select>) => { if (isCurrent() && !hdrAdmission.current()) photoSelection.select(...args); }, focus: (id: string) => { if (isCurrent() && !hdrAdmission.current()) photoSelection.focus(id); },
 		navigate: (...args: Parameters<typeof photoSelection.navigate>) => isCurrent() && !hdrAdmission.current() ? photoSelection.navigate(...args) : null,
 		selectAll: () => { if (isCurrent() && !hdrAdmission.current()) photoSelection.selectAll(); }, clear: () => { if (isCurrent() && !hdrAdmission.current()) photoSelection.clear(); },
-		attach: (...args: Parameters<typeof photoSelection.attach>) => { if (isCurrent()) photoSelection.attach(...args); } };
+		attach: attachCurrent };
 	const compareGeneration = generation;
 	const compare = usePhotoCompare({ generation: compareGeneration, queryIdentity: library.queryIdentity, page: library.page,
 		enabled: libraryVisible, busy: library.busy, autoAdvance, setRating: library.setRating, applyAttributes: library.applyAttributes });
