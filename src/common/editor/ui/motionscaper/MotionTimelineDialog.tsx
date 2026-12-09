@@ -70,7 +70,7 @@ export default function MotionTimelineDialog({ copy, project, busy, canUndo, can
 		{composition.layers.length === 0 && <p>{copy.motionscaperNoLayers}</p>}
 		<MotionTimelineLifecycle key={`${composition.id}/${single?.id ?? ''}/${project.revision}`} copy={copy} selected={selected} assets={project.assets} disabled={disabled} onEdit={edit} />
 		<MotionTimelineClipboard copy={copy} project={project} compositionId={composition.id} selection={selectionIds} clipboard={clipboard} busy={disabled} onCopy={onCopyLayers} onSelect={setSelectedLayers} onEdit={onEdit} />
-		{single && (single.kind === 'footage' || single.kind === 'precomp') && <MotionTimelineSourceTiming key={`${composition.id}/${single.id}/${format(single.sourceStart)}/${format(single.timeScale)}`} copy={copy} project={project} compositionId={composition.id} layer={single} busy={disabled} onEdit={onEdit} />}
+		{single && (single.kind === 'footage' || single.kind === 'precomp') && <MotionTimelineSourceTiming key={`${composition.id}|${single.id}|${format(single.sourceStart)}|${format(single.timeScale)}`} copy={copy} project={project} compositionId={composition.id} layer={single} busy={disabled} onEdit={onEdit} />}
 		<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{copy.motionscaperLayerActions}</legend>
 			<Button variant="secondary" disabled={!single || composition.layers[0]?.id === single.id} onClick={() => reorder(-1)}>{copy.motionscaperRaiseLayer}</Button>
 			<Button variant="secondary" disabled={!single || composition.layers.at(-1)?.id === single.id} onClick={() => reorder(1)}>{copy.motionscaperLowerLayer}</Button>

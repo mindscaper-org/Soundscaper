@@ -47,6 +47,15 @@ test('source timing drafts survive independent timeline edits and unchanged Appl
 	await timeline.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(sourceStart).toHaveValue('0');
 	await expect(timeline.locator('[data-motion-work-area]')).toHaveAttribute('data-motion-work-start', '2');
+
+	const speed = timeline.getByLabel('Source speed', { exact: true });
+	const timing = timeline.locator('[data-motion-source-timing]');
+	await sourceStart.fill('1/2'); await speed.fill('3'); await apply.click();
+	await expect(timing).toHaveAttribute('data-motion-time-scale', '3');
+	await sourceStart.fill('1'); await speed.fill('2/3'); await apply.click();
+	await expect(timing).toHaveAttribute('data-motion-time-scale', '2/3');
+	await timeline.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(sourceStart).toHaveValue('1/2'); await expect(speed).toHaveValue('3');
 });
 test('reverse precomposition timing and editable remap keep source-seconds authority', async ({ page }: { page: Page }) => {
 	await page.goto('/embed/en/'); await create(page, 'Reverse'); await menu(page, 'Layer', 'New Rectangle');
