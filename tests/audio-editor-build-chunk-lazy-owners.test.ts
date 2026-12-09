@@ -174,6 +174,7 @@ test('the aup4 split keeps its lazy-only modules behind the archive owner', () =
 	for (const path of [
 		'src/common/editor/aup4-opaque-merge.js',
 		'src/common/editor/aup4-profile-values.js',
+		'src/common/editor/aup4-sample-block.js',
 		'src/common/editor/aup4-track-nodes.js',
 	]) {
 		assert.ok(EDITOR_OPTIONAL_ARCHIVE_CHUNK_TEST.test(path), `${path} must be an archive implementation`);
