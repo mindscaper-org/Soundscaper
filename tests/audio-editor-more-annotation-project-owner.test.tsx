@@ -61,7 +61,7 @@ for (const surface of ['panel', 'lane'] as const) test(`MI27: an unfinished ${su
 	const f = await fixture(context, surface);
 	await act(async () => { reactProps(f.dom.one('[data-annotation-id="marker"]')).onDoubleClick({}); });
 	const input = f.dom.one('input');
-	await act(async () => { reactProps(input).onChange({ target: { value: 'First project draft' } }); });
+	await act(async () => { reactProps(input).onChange({ currentTarget: { value: 'First project draft', setCustomValidity() {} } }); });
 	await f.controller.actions.timeline.setExactSelection(12, 24); await f.render();
 	assert.equal(f.dom.one('input').value, 'First project draft', 'same-project selection publications retain the edit');
 	await f.controller.actions.project.openById('second'); await f.render();
@@ -86,7 +86,7 @@ test('MI27: a pending ruler marker drag retires when a replacement project has m
 for (const surface of ['panel', 'lane'] as const) test(`MI27 ancillary: ${surface} marker drafts retire on explicit same-ID SCAPE replacement`, async context => {
 	const f = await fixture(context, surface);
 	await act(async () => { reactProps(f.dom.one('[data-annotation-id="marker"]')).onDoubleClick({}); });
-	await act(async () => { reactProps(f.dom.one('input')).onChange({ target: { value: 'Before file replacement' } }); });
+	await act(async () => { reactProps(f.dom.one('input')).onChange({ currentTarget: { value: 'Before file replacement', setCustomValidity() {} } }); });
 	const generation = f.controller.captureProjectGeneration().generation;
 	await f.replace(); await f.render();
 	assert.equal(f.controller.project?.id, 'first');

@@ -16,7 +16,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 for (const [locked, selected, focused, expectedBlocked] of [
 	['one', ['one'], 'one', true], ['two', ['one', 'two'], 'one', true],
 	['two', ['one'], 'one', false], [null, ['one', 'two'], 'one', false],
-	['one', [], 'one', false],
+	['one', [], 'one', true],
 ] as const) {
 	test(`the generator resolves the selected lock target ${JSON.stringify({ locked, selected, focused })}`, async () => {
 		const dom = installReactTestDom();
@@ -105,15 +105,11 @@ test('selected locks and an unselected locked focus govern real Silence publicat
 		assert.deepEqual(controller.project, locked); assert.deepEqual(controller.getSnapshot().history, lockedHistory); assert.equal(closed, 1);
 		await act(async () => { reactProps(button('Cancel')).onClick(); }); await fixture.render(null);
 		await controller.actions.timeline.clearSelection();
-		const unselected = clipboardProject(controller.project), unselectedEntries = controller.getSnapshot().history.undoEntries.length;
-		await open(); assert.equal(button('Generate').hasAttribute('disabled'), false);
-		await complete(); assert.equal(closed, 3);
-		const appended = await silence(unselected, 1_440_000);
-		assert.equal(appended.clips.length, unselected.clips.length + 1); assert.equal(appended.tracks.length, unselected.tracks.length + 1);
-		assert.deepEqual(appended.tracks.find(value => value.id === track.id), unselected.tracks.find(value => value.id === track.id));
-		assert.equal(controller.getSnapshot().history.undoEntries.length, unselectedEntries + 1);
-		await act(async () => { controller.actions.edit.undo(); });
-		assert.deepEqual(clipboardDocument(clipboardProject(controller.project)), clipboardDocument(unselected));
+		const unselected = clipboardProject(controller.project), unselectedHistory = structuredClone(controller.getSnapshot().history);
+		await open(); assert.equal(button('Generate').hasAttribute('disabled'), true, 'the focused locked track must refuse insertion');
+		await act(async () => { reactProps(button('Generate')).onClick(); await fixture.settle(); });
+		assert.deepEqual(controller.project, unselected); assert.deepEqual(controller.getSnapshot().history, unselectedHistory); assert.equal(closed, 2);
+		await act(async () => { reactProps(button('Cancel')).onClick(); }); await fixture.render(null);
 		await controller.actions.track.update(track.id, { locked: false }); await controller.actions.timeline.selectClip(clip.id);
 		await open(); assert.equal(button('Generate').hasAttribute('disabled'), false);
 		const restored = clipboardProject(controller.project), restoredHistory = structuredClone(controller.getSnapshot().history);

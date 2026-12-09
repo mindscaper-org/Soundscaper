@@ -272,6 +272,10 @@ export const FOUNDATION_RUNTIME_TIMING_READER_EXCLUSIONS: readonly FoundationRun
 /** Non-shield importers discovered beside the owned consumer and boundary files. */
 export const FOUNDATION_RUNTIME_PROJECTION_IMPORTER_EXCLUSIONS: readonly FoundationRuntimeProjectionImporterExclusion[] = deepFreeze([
 	{
+		file: 'src/common/editor/generator-selection-admission.ts',
+		reason: 'Generator admission asks the registered clip-range helper for sample bounds to reject disjoint selections before DSP; it consumes no playback or delivery projection.',
+	},
+	{
 		file: 'src/common/editor/controller/composition/internal/transcript-speaker-split.ts',
 		reason: 'The speaker split planner imports only the projection type and receives clip geometry resolved by the transcript action before building edit commands.',
 	},

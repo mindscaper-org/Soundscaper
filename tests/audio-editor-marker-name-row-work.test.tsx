@@ -23,7 +23,9 @@ test('typing one marker name leaves every other marker row untouched', async () 
 		await act(async () => { reactProps(dom.one('[data-annotation-id="marker-0"]')).onDoubleClick(); });
 		const input = dom.one('input');
 		const initial = [...reads];
-		for (const text of ['C', 'Cu', 'Cue', 'Cue ', 'Cue 1']) await act(async () => reactProps(input).onChange?.({ target: { value: text } }));
+		for (const text of ['C', 'Cu', 'Cue', 'Cue ', 'Cue 1']) await act(async () => {
+			reactProps(input).onChange?.({ currentTarget: { value: text, setCustomValidity() {} } });
+		});
 		assert.deepEqual(reads.slice(1), initial.slice(1));
 	} finally { await act(async () => root.unmount()); dom.restore(); }
 });

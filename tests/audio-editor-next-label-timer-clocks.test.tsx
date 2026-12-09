@@ -7,10 +7,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import TimedRecordingDialogFields from '../src/common/editor/ui/dialogs/TimedRecordingDialogFields.tsx';
 import type { TimedRecordingDialogValue } from '../src/common/editor/ui/dialogs/timed-recording-dialog-model.ts';
 import WorkspacePanelContent from '../src/common/editor/ui/workspace/WorkspacePanelContent.jsx';
+import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 import { RECORDING_COPY_BY_LOCALE } from '../src/common/i18n/recording-copy.js';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectHistory, executeSoundscaperProjectCommand } from '../src/soundscaper/editor-project-history.ts';
-import { COPY } from './helpers/audio-editor-controller-harness.js';
 import { createClipboardCustody, clipboardDocument, clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { installReactTestDom, reactProps, type ReactTestDom, type ReactTestElement } from './helpers/react-test-dom.ts';
 
@@ -39,7 +39,7 @@ test('Manage labels keeps optional frame entry on its foldered owning sequence',
 	await withDom(async (dom, root) => {
 		await act(async () => root.render(<WorkspacePanelContent panelId="labels" controller={controller}
 			snapshot={{ project: history.present, selectedTrackId: 'labels', readOnly: false }} runtimeProject={null}
-			copy={COPY} locale="en" run={(operation: () => unknown) => operation()} fileService={null} playbackMeterSettings={null}
+			copy={ENGLISH_COPY} locale="en" run={(operation: () => unknown) => operation()} fileService={null} playbackMeterSettings={null}
 			showArmControls={false} displayAudioSupported={false} onOpenEffects={() => undefined} effectsPanelTarget={null}
 			onEffectWindowChange={() => undefined} blocked={false} />));
 		const end = dom.container.querySelectorAll('.timecode')[1]; assert.ok(end);
@@ -62,7 +62,7 @@ test('actual Manager imports the original 60/120fps clock, commits 96400 samples
 	function Manager() {
 		const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 		return <WorkspacePanelContent panelId="labels" controller={controller} snapshot={snapshot} runtimeProject={null}
-			copy={COPY} locale="en" run={(operation: () => unknown) => operation()} fileService={null} playbackMeterSettings={null}
+			copy={ENGLISH_COPY} locale="en" run={(operation: () => unknown) => operation()} fileService={null} playbackMeterSettings={null}
 			showArmControls={false} displayAudioSupported={false} onOpenEffects={() => assert.fail('No audio effects exist.')}
 			effectsPanelTarget={null} onEffectWindowChange={() => assert.fail('No audio effects exist.')} blocked={false} />;
 	}

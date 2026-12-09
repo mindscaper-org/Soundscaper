@@ -5,14 +5,14 @@ import {
 	importFiles, openExportDialog,
 } from './audio-editor-test-helpers.js';
 
-test('a menu-entered unsupported DTMF symbol retains its public validation message across the worker', async ({ page }) => {
+test('a menu-entered unsupported DTMF symbol shows validation and blocks generation', async ({ page }) => {
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	await chooseCommandAction(page, editor, 'Generate', 'DTMF tones');
 	const dialog = page.getByRole('dialog', { name: 'DTMF tones', exact: true });
 	await dialog.getByRole('textbox', { name: 'DTMF sequence', exact: true }).fill('K');
-	await dialog.getByRole('button', { name: 'Generate', exact: true }).click();
-	await expect(page.getByRole('alert').filter({ hasText: 'Use 0–9, A–D, * or #.' }).first()).toBeVisible();
-	await expect(dialog).toBeVisible();
+	await expect(dialog.getByRole('alert')).toContainText('Use 0–9, A–D, * or #.');
+	await expect(dialog.getByRole('button', { name: 'Generate', exact: true })).toBeDisabled();
+	await expect(editor).toHaveAttribute('data-clip-count', '0');
 });
 
 test('a rating authored in Metadata receives a public field validation before WAV export', async ({ page }) => {
