@@ -2,6 +2,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/browser-coverage-fixture.js';
 import { motionWavFixture } from '../helpers/motion-media-fixture.ts';
+import { motionColor } from '../../src/common/editor/motion-property.ts';
+import { motionRectanglePath } from '../../src/common/editor/motion-shape-primitives.ts';
+import { createMotionLayer, createMotionscaperProject } from '../../src/motionscaper/editor-project.ts';
+import { exportMotionscaperArchive } from '../../src/motionscaper/editor-scape.ts';
 async function menu(page: Page, top: string, command: string): Promise<void> { await page.getByRole('menuitem', { name: top, exact: true }).click(); await page.getByRole('menuitem', { name: command, exact: true }).click(); }
 async function close(page: Page): Promise<void> { await expect(page.getByRole('button', { name: 'Close', exact: true }).last()).toBeEnabled(); await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toHaveCount(0); }
 test('additional compositions receive explicitly targeted layers and media and render through nested references', async ({ page }: { page: Page }) => {
@@ -43,4 +47,34 @@ test('nesting a composition preserves its unapplied settings draft', async ({ pa
 	await expect(manager.getByRole('combobox', { name: 'Composition', exact: true }).getByRole('option', { name: 'Child with draft edits', exact: true })).toBeAttached();
 	await manager.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(name).toHaveValue('Child');
+});
+
+test('shape drafts stay scoped to the composition when layer identities are reused', async ({ page }) => {
+	const base = createMotionscaperProject({ id: 'p', title: 'First', compositionId: 'first', width: 100, height: 100, durationFrames: 30 });
+	const composition = base.compositions[0]!;
+	const shape = createMotionLayer({ id: 'shared', name: 'Shape', durationFrames: 30, content: { kind: 'shapes', shapes: [
+		{ id: 'box', path: motionRectanglePath({ x: 0, y: 0, width: 20, height: 20 }), fill: motionColor([1, 0, 0, 1]), stroke: null },
+	] } });
+	const archive = await exportMotionscaperArchive({ ...base, compositions: [
+		{ ...composition, layers: [shape] }, { ...composition, id: 'second', name: 'Second', layers: [shape] },
+	] }, () => null);
+	if (!archive) throw new Error('Missing composition archive fixture.');
+	await page.goto('/embed/en/');
+	await menu(page, 'File', 'Open');
+	await page.getByLabel('Scape project (.mscape, .fscape, .sscape)', { exact: true }).setInputFiles({ name: 'shared.mscape', mimeType: 'application/zip', buffer: Buffer.from(await archive.arrayBuffer()) });
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'Layer', 'Shapes and Text Animation');
+	const shapes = page.getByRole('dialog', { name: 'Shapes and Text Animation', exact: true });
+	const width = shapes.getByLabel('Shape width', { exact: true });
+	const type = shapes.getByRole('combobox', { name: 'Shape type', exact: true });
+	await width.fill('33');
+	await type.selectOption('ellipse');
+	const select = shapes.getByRole('combobox', { name: 'Composition', exact: true });
+	await select.selectOption({ label: 'Second' });
+	await expect(width).toHaveValue('100');
+	await expect(type).toHaveValue('rectangle');
+	await shapes.getByRole('button', { name: 'Add Shape', exact: true }).click();
+	await expect(shapes.getByRole('option', { name: 'Shape 2', exact: true })).toBeAttached();
+	await select.selectOption({ label: 'First' });
+	await expect(shapes.getByRole('option', { name: 'Shape 2', exact: true })).toHaveCount(0);
 });
