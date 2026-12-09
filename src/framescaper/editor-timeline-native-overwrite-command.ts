@@ -61,14 +61,22 @@ export function prepareTimelineNativeRangeCommand(project: FramescaperProjectTim
 		if (!isRangeCommand(value)) { observe(value); return value; }
 		const targetedTracks = value.trackIds ? new Set(value.trackIds) : null;
 		const targetedClips = 'clipIds' in value && value.clipIds ? new Set(value.clipIds) : null;
+		const sequenceRanges = new Map<string, { start: number; end: number }>();
 		const commands: FramescaperProjectCommandTimelineImage[] = [];
 		for (const original of [...clips.values()]) {
 			const trackId = owners.get(original.id);
 			if (!trackId || targetedTracks && !targetedTracks.has(trackId) || targetedClips && !targetedClips.has(original.id)) continue;
-			const sequence = project.sequences.find(item => item.id === original.sequenceId);
-			if (!sequence) throw new ReferenceError('A native picture range edit requires its sequence clock.');
-			const start = sampleFrameToVideoFrame(value.startFrame, sequence.rate, project.sampleRate, 'point');
-			const end = sampleFrameToVideoFrame(value.endFrame, sequence.rate, project.sampleRate, 'point');
+			let range = sequenceRanges.get(original.sequenceId);
+			if (!range) {
+				const sequence = project.sequences.find(item => item.id === original.sequenceId);
+				if (!sequence) throw new ReferenceError('A native picture range edit requires its sequence clock.');
+				range = {
+					start: sampleFrameToVideoFrame(value.startFrame, sequence.rate, project.sampleRate, 'point'),
+					end: sampleFrameToVideoFrame(value.endFrame, sequence.rate, project.sampleRate, 'point'),
+				};
+				sequenceRanges.set(original.sequenceId, range);
+			}
+			const { start, end } = range;
 			if (end <= start) continue;
 			const clipStart = original.sequenceStartFrame;
 			const clipEnd = clipStart + original.sequenceFrameCount;
