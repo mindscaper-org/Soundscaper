@@ -180,8 +180,8 @@
 		},
 		{
 			"path": "src/common/editor/motion-native-frame-carrier-v1.ts",
-			"byteLength": 11276,
-			"sha256": "8e10f87823d9c234a866ec353aef2ed9bde0d9d9f77b83579e7fa0b842337ed4"
+			"byteLength": 11674,
+			"sha256": "0c5af09855d39767710c83992a3274e251ffe0d3d73547c0322fbea759c7b9a2"
 		},
 		{
 			"path": "src/common/editor/motion-native-pcm-carrier-v1.ts",
