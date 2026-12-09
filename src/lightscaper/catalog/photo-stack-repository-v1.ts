@@ -108,19 +108,21 @@ export async function savePhotoStackV1(database: IDBDatabase, value: unknown, ex
 		if (expectedRevision === null ? previous !== null : previous?.revision !== expectedRevision) throw new PhotoStackRevisionConflictError();
 		if (previous) await verifyReverse(stores, previous);
 		else if (await hasIndexedKey(stores.photoStackMemberships.index('scope'), photoStorageKey(candidate.catalogId, candidate.id))) throw new TypeError('Absent stack has retained reverse membership.');
+		const previousIds = new Set(previous?.photoIds ?? []);
 		for (const photoId of candidate.photoIds) {
+			if (previousIds.has(photoId)) continue;
 			const key = photoStorageKey(candidate.catalogId, photoId);
 			if (await request(stores.photos.getKey(key)) !== key) throw new ReferenceError('Stack member photo is missing.');
 			const row = await readMembership(stores, candidate.catalogId, key);
 			if (row !== null) {
 				if (row.stackId !== candidate.id) throw new RangeError('Photo already belongs to another stack.');
-				if (!previous?.photoIds.includes(photoId)) throw new TypeError('Reverse membership disagrees with previous stack.');
+				throw new TypeError('Reverse membership disagrees with previous stack.');
 			}
 		}
 		const next = normalizePhotoStackV1({ ...candidate, revision: previous ? increment(previous.revision) : 0 });
 		const state = nextState(captured, previous ? 0 : 1);
 		const root = nextRoot(captured); const index = indexState(root, increment(captured.index.indexRevision));
-		const previousIds = new Set(previous?.photoIds ?? []), nextIds = new Set(next.photoIds);
+		const nextIds = new Set(next.photoIds);
 		for (const photoId of previousIds) if (!nextIds.has(photoId)) await request(stores.photoStackMemberships.delete(photoStorageKey(candidate.catalogId, photoId)));
 		for (const photoId of nextIds) if (!previousIds.has(photoId)) await request(stores.photoStackMemberships.put({ key: photoStorageKey(next.catalogId, photoId),
 			catalogId: next.catalogId, photoId, stackId: next.id, scope: photoStorageKey(next.catalogId, next.id) }));
@@ -175,7 +177,7 @@ async function readMembership(stores: Stores, catalogId: string, key: string): P
 	if (forward !== row.scope) throw new TypeError('Reverse stack membership differs from its forward index.');
 	return row;
 }
-async function verifyForward(stores: Stores, row: Reverse): Promise<void> {
+async function verifyForward(stores: Stores, row: Pick<Reverse, 'key' | 'scope'>): Promise<void> {
 	if (await request(stores.photoStacks.index('memberKey').getKey(row.key)) !== row.scope) {
 		throw new TypeError('Reverse stack membership differs from its forward index.');
 	}
@@ -188,12 +190,11 @@ function readReverse(value: unknown, catalogId: string, key: IDBValidKey): Rever
 	return { key, catalogId, photoId, stackId, scope: photoStorageKey(catalogId, stackId) };
 }
 async function verifyReverse(stores: Stores, stack: PhotoStackV1): Promise<void> {
-	await verifyScopeKeys(stores.photoStackMemberships.index('scope'), stack);
+	const scope = photoStorageKey(stack.catalogId, stack.id);
+	await verifyScopeRows(stores.photoStackMemberships.index('scope'), stack, scope);
 	for (const photoId of stack.photoIds) {
 		const key = photoStorageKey(stack.catalogId, photoId);
-		const row = readReverse(await request(stores.photoStackMemberships.get(key)) as unknown, stack.catalogId, key);
-		if (row.stackId !== stack.id) throw new TypeError('Stack reverse membership disagrees with its record.');
-		await verifyForward(stores, row);
+		await verifyForward(stores, { key, scope });
 		if (await request(stores.photos.getKey(key)) !== key) throw new ReferenceError('Stack member photo is missing.');
 	}
 }
@@ -204,10 +205,10 @@ function hasIndexedKey(index: IDBIndex, key: string): Promise<boolean> {
 		cursor.onsuccess = () => resolve(cursor.result !== null);
 	});
 }
-function verifyScopeKeys(index: IDBIndex, stack: PhotoStackV1): Promise<void> {
+function verifyScopeRows(index: IDBIndex, stack: PhotoStackV1, scope: string): Promise<void> {
 	const allowed = new Set(stack.photoIds); const prefix = `${stack.catalogId}|`;
 	return new Promise((resolve, reject) => {
-		const cursor = index.openKeyCursor(photoStorageKey(stack.catalogId, stack.id)); let count = 0;
+		const cursor = index.openCursor(scope); let count = 0;
 		cursor.onerror = () => reject(cursor.error ?? new Error('Could not inspect reverse membership.'));
 		cursor.onsuccess = () => {
 			const row = cursor.result;
@@ -221,7 +222,11 @@ function verifyScopeKeys(index: IDBIndex, stack: PhotoStackV1): Promise<void> {
 				|| !row.primaryKey.startsWith(prefix) || !allowed.has(row.primaryKey.slice(prefix.length))) {
 				reject(new TypeError('Stack has extra or invalid reverse membership.')); return;
 			}
-			row.continue();
+			try {
+				const member = readReverse(row.value as unknown, stack.catalogId, row.primaryKey);
+				if (member.scope !== scope) throw new TypeError('Stack reverse membership disagrees with its record.');
+				row.continue();
+			} catch (error) { reject(error); }
 		};
 	});
 }
