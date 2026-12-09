@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { BufferSource, Input, MP4 } from 'mediabunny';
 import { hasWebGl2Capability } from './helpers/webgl2-capability.js';
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, collectClientErrors, chooseDropdown, chooseFileAction, openExportDialog, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { bootEditor, collectClientErrors, chooseDropdown, chooseFileAction, disableNativeSavePicker, importFiles,
+	openExportDialog, readDownloadBytes, waitForProjectActivation } from './audio-editor-test-helpers.js';
+import { videoRetimePreviewMedia } from './fixtures/video-retime-preview-media.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { createFramescaperProject } from '../../src/framescaper/editor-project.ts';
@@ -64,3 +67,29 @@ for (const [fit, label] of [['cover', 'Fill and crop'], ['stretch', 'Stretch to 
 		expect(errors).toEqual([]);
 	});
 }
+
+test('clearing a Framescaper delivery target size exports at the source dimensions', async ({ page }) => {
+	test.setTimeout(90_000);
+	test.skip(!await page.evaluate(hasWebGl2Capability), 'This browser cannot render the WebGL2 video export.');
+	await disableNativeSavePicker(page);
+	const editor = await bootEditor(page, '/framescaper/embed/en/');
+	await importFiles(editor, [videoRetimePreviewMedia.file]);
+	const dialog = await openExportDialog(page, editor, { label: 'Export video' });
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'Format', exact: true }), 'MP4 video');
+	await chooseDropdown(page, dialog.getByRole('group', { name: 'Delivery target', exact: true }), 'Vertical 1080x1920');
+	await dialog.getByRole('spinbutton', { name: 'Width', exact: true }).fill('');
+	await dialog.getByRole('spinbutton', { name: 'Height', exact: true }).fill('');
+
+	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+	const link = dialog.locator('[data-export-download]');
+	await expect(link).toBeVisible({ timeout: 60_000 });
+	const input = new Input({ source: new BufferSource(await readDownloadBytes(page, link)), formats: [MP4] });
+	try {
+		const video = await input.getPrimaryVideoTrack();
+		expect(video).not.toBeNull();
+		expect(await video.getCodedWidth()).toBe(videoRetimePreviewMedia.width);
+		expect(await video.getCodedHeight()).toBe(videoRetimePreviewMedia.height);
+	} finally {
+		input.dispose();
+	}
+});

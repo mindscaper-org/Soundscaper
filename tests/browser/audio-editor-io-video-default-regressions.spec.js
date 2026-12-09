@@ -60,22 +60,6 @@ test('choosing letterbox after a vertical delivery target keeps the source visib
 	expect(pixel.top.slice(0, 3).every((channel) => channel < 8)).toBe(true);
 });
 
-test('clearing a Framescaper delivery target size exports at the source dimensions', async ({ page }) => {
-	test.setTimeout(90_000);
-	await requireWebgl2(page);
-	await disableNativeSavePicker(page);
-	const editor = await bootEditor(page, '/framescaper/embed/en/');
-	await importFiles(editor, [videoRetimePreviewMedia.file]);
-	const dialog = await openExportDialog(page, editor, { label: 'Export video' });
-	await chooseMp4Video(page, dialog);
-	await chooseDropdown(page, dialog.getByRole('group', { name: 'Delivery target', exact: true }), 'Vertical 1080x1920');
-	await dialog.getByRole('spinbutton', { name: 'Width', exact: true }).fill('');
-	await dialog.getByRole('spinbutton', { name: 'Height', exact: true }).fill('');
-	const video = await readExportedPixelEvidence(page, dialog);
-	expect(video.width).toBe(videoRetimePreviewMedia.width);
-	expect(video.height).toBe(videoRetimePreviewMedia.height);
-});
-
 test('resizing a video export preserves its source picture while the private decoder stays invisible', async ({ page }) => {
 	test.setTimeout(90_000);
 	await requireWebgl2(page);
