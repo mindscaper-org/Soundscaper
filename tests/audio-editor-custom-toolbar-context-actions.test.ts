@@ -44,6 +44,23 @@ test('selected-context buttons follow authoritative persisted selection when foc
 	]);
 });
 
+test('contextual pitch reset is available for a neutral clip with voice optimization', () => {
+	const calls: unknown[] = [];
+	const input = fixtureInput('a', calls);
+	const original = collectCustomToolbarButtonActions(createCustomToolbarContextMenus(input));
+	assert.equal(original.find(({ actionId }) => actionId === 'clip-reset-pitch-speed')?.disabled, true);
+	const project = input.snapshot.project!;
+	const clips = project.clips.map(clip => clip.id === 'clip-a' ? { ...clip, preserveFormants: true } : clip);
+	const optimized = collectCustomToolbarButtonActions(createCustomToolbarContextMenus({ ...input,
+		snapshot: { ...input.snapshot, project: { ...project, clips } },
+	}));
+	const reset = optimized.find(({ actionId }) => actionId === 'clip-reset-pitch-speed');
+	assert.equal(reset?.disabled, false);
+	assert.equal(optimized.find(({ actionId }) => actionId === 'clip-render-pitch-speed')?.disabled, true);
+	reset?.onClick?.();
+	assert.deepEqual(calls, [['clip.resetPitchSpeed', 'clip-a']]);
+});
+
 test('rebuilt context commands target each current selection without retaining its previous entity', () => {
 	const calls: unknown[] = [];
 	for (const selected of ['a', 'b'] as const) {

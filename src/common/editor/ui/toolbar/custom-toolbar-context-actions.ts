@@ -30,6 +30,7 @@ interface ContextClip extends EditingAuthorityClip {
 	readonly sourceId?: string;
 	readonly speedRatio?: number;
 	readonly linkPitchAndTempo?: boolean;
+	readonly preserveFormants?: boolean;
 }
 
 interface ContextProject extends EditingAuthorityProject {
@@ -137,7 +138,7 @@ export function createCustomToolbarContextMenus(input: CustomToolbarContextInput
 		...menuItem,
 		disabled: menuItem.disabled || !actions.clip?.move,
 	})) ?? [];
-	const transformed = Number(clip?.pitchCents ?? 0) !== 0 || (clip?.speedRatio ?? 1) !== 1;
+	const resettable = Number(clip?.pitchCents ?? 0) !== 0 || (clip?.speedRatio ?? 1) !== 1 || clip?.preserveFormants === true;
 	const renderable = (clip?.speedRatio ?? 1) !== 1 || (!clip?.linkPitchAndTempo && Number(clip?.pitchCents ?? 0) !== 0);
 	return [
 		{ id: 'custom-current-track', label: copy.tracksMenu, items: contextTrackItems },
@@ -146,7 +147,7 @@ export function createCustomToolbarContextMenus(input: CustomToolbarContextInput
 				clipItem(AUDACITY_CLIP_CONTEXT_ACTION_IDS.reverse, copy.reverse, false, actions.clip?.reverse),
 				clipItem(AUDACITY_CLIP_CONTEXT_ACTION_IDS.normalizePeak, copy.normalizePeak, false, actions.clip?.normalizePeak),
 				clipItem(AUDACITY_CLIP_CONTEXT_ACTION_IDS.renderPitchSpeed, copy.renderPitchSpeed, !renderable, actions.clip?.renderPitchSpeed),
-				clipItem(AUDACITY_CLIP_CONTEXT_ACTION_IDS.resetPitchSpeed, copy.resetPitchSpeed, !transformed, actions.clip?.resetPitchSpeed),
+				clipItem(AUDACITY_CLIP_CONTEXT_ACTION_IDS.resetPitchSpeed, copy.resetPitchSpeed, !resettable, actions.clip?.resetPitchSpeed),
 				clipItem(AUDACITY_CLIP_CONTEXT_ACTION_IDS.stretchToTempo, copy.stretchToTempo, false, actions.clip?.toggleStretchToTempo),
 			] : []),
 			{ id: 'custom-clip-colors', label: copy.clipColor, items: clipColors },

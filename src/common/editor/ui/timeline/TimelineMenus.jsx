@@ -340,7 +340,7 @@ export function TimelineMenus({
 					actionId={AUDACITY_CLIP_CONTEXT_ACTION_IDS.resetPitchSpeed}
 					label={copy.resetPitchSpeed}
 					disabled={audioClipEditBlocked(menuClip)
-						|| (menuClip.pitchCents === 0 && menuClip.speedRatio === 1)}
+						|| (menuClip.pitchCents === 0 && menuClip.speedRatio === 1 && !menuClip.preserveFormants)}
 					disabledReason={unavailableReason}
 					locale={contextLocale}
 					onClick={() => menuClip && run(() => controller.actions.clip.resetPitchSpeed(menuClip.id))}
