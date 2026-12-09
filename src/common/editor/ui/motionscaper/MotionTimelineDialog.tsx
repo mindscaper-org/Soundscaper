@@ -66,7 +66,7 @@ export default function MotionTimelineDialog({ copy, project, busy, canUndo, can
 		</div>
 		<MotionWorkArea key={`${composition.id}/${project.revision}`} copy={copy} project={project} composition={composition} busy={disabled} onEdit={onEdit} />
 		<p>{copy.motionscaperTimelineHint}</p>
-		<ul className="motionscaper-timeline-list">{composition.layers.map((layer) => <MotionTimelineLayerRow key={layer.id} layer={layer} durationFrames={composition.durationFrames}
+		<ul className="motionscaper-timeline-list">{composition.layers.map((layer) => <MotionTimelineLayerRow key={`${composition.id}/${layer.id}`} layer={layer} durationFrames={composition.durationFrames}
 			checked={selection.includes(layer.id)} busy={disabled} copy={copy} onSelect={(checked) => select(layer, checked)}
 			onMove={(amount) => edit(() => ({ type: 'move', layerIds: [layer.id], deltaFrames: { num: amount, den: 1 } }))} />)}</ul>
 		{composition.layers.length === 0 && <p>{copy.motionscaperNoLayers}</p>}

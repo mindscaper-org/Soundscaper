@@ -22,6 +22,13 @@ export default function MotionTimelineLayerRow({ layer, durationFrames, checked,
 			<button type="button" className="motionscaper-timeline-bar" disabled={busy} aria-label={`${layer.name} ${copy.motionscaperTiming}`}
 				style={{ left: `${Math.min(100, first / durationFrames * 100)}%`, width: `${Math.max(0, end - first) / durationFrames * 100}%`, transform: `translateX(${offset}px)` }}
 				onKeyDown={(event) => {
+					const active = drag.current;
+					if (event.key === 'Escape' && active) {
+						finish(active.pointerId, false);
+						if (event.currentTarget.hasPointerCapture(active.pointerId)) event.currentTarget.releasePointerCapture(active.pointerId);
+						event.preventDefault(); event.stopPropagation();
+						return;
+					}
 					if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !event.altKey && !event.ctrlKey && !event.metaKey) {
 						event.preventDefault(); onMove((event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 10 : 1));
 					}

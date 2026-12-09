@@ -49,7 +49,7 @@ test('nesting a composition preserves its unapplied settings draft', async ({ pa
 	await expect(name).toHaveValue('Child');
 });
 
-test('shape drafts stay scoped to the composition when layer identities are reused', async ({ page }) => {
+async function openSharedLayerArchive(page: Page): Promise<void> {
 	const base = createMotionscaperProject({ id: 'p', title: 'First', compositionId: 'first', width: 100, height: 100, durationFrames: 30 });
 	const composition = base.compositions[0]!;
 	const shape = createMotionLayer({ id: 'shared', name: 'Shape', durationFrames: 30, content: { kind: 'shapes', shapes: [
@@ -63,6 +63,10 @@ test('shape drafts stay scoped to the composition when layer identities are reus
 	await menu(page, 'File', 'Open');
 	await page.getByLabel('Scape project (.mscape, .fscape, .sscape)', { exact: true }).setInputFiles({ name: 'shared.mscape', mimeType: 'application/zip', buffer: Buffer.from(await archive.arrayBuffer()) });
 	await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+test('shape drafts stay scoped to the composition when layer identities are reused', async ({ page }) => {
+	await openSharedLayerArchive(page);
 	await menu(page, 'Layer', 'Shapes and Text Animation');
 	const shapes = page.getByRole('dialog', { name: 'Shapes and Text Animation', exact: true });
 	const width = shapes.getByLabel('Shape width', { exact: true });
@@ -77,4 +81,56 @@ test('shape drafts stay scoped to the composition when layer identities are reus
 	await expect(shapes.getByRole('option', { name: 'Shape 2', exact: true })).toBeAttached();
 	await select.selectOption({ label: 'First' });
 	await expect(shapes.getByRole('option', { name: 'Shape 2', exact: true })).toHaveCount(0);
+});
+
+test('switching compositions during a timeline drag cannot move the same local layer ID in the other composition', async ({ page }) => {
+	await openSharedLayerArchive(page);
+	await menu(page, 'View', 'Timeline');
+	const timeline = page.getByRole('dialog', { name: 'Timeline', exact: true });
+	const select = timeline.getByRole('combobox', { name: 'Composition', exact: true });
+	const bar = timeline.getByRole('button', { name: 'Shape timing', exact: true });
+	await bar.scrollIntoViewIfNeeded();
+	const bounds = await bar.boundingBox();
+	if (!bounds) throw new Error('The timing bar was unavailable.');
+	const x = bounds.x + bounds.width / 4, y = bounds.y + bounds.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	try {
+		await page.mouse.move(x + bounds.width * 0.4, y, { steps: 4 });
+		await select.focus();
+		await select.press('ArrowDown');
+		await expect(select).toHaveValue('second');
+	} finally { await page.mouse.up(); }
+	const shape = timeline.getByRole('checkbox', { name: 'Shape', exact: true });
+	const inFrame = timeline.getByLabel('In frame', { exact: true });
+	await shape.check();
+	await expect(inFrame).toHaveValue('0');
+	await select.selectOption('first');
+	await shape.check();
+	await expect(inFrame).toHaveValue('0');
+	await expect(timeline.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+});
+
+test('Escape cancels a held timeline drag before it closes the Timeline', async ({ page }) => {
+	await openSharedLayerArchive(page);
+	await menu(page, 'View', 'Timeline');
+	const timeline = page.getByRole('dialog', { name: 'Timeline', exact: true });
+	const bar = timeline.getByRole('button', { name: 'Shape timing', exact: true });
+	await bar.scrollIntoViewIfNeeded();
+	const bounds = await bar.boundingBox();
+	if (!bounds) throw new Error('The timing bar was unavailable.');
+	const x = bounds.x + bounds.width / 4, y = bounds.y + bounds.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	try {
+		await page.mouse.move(x + bounds.width * 0.4, y, { steps: 4 });
+		await bar.focus();
+		await page.keyboard.press('Escape');
+		await expect(timeline).toBeVisible();
+	} finally { await page.mouse.up(); }
+	await timeline.getByRole('checkbox', { name: 'Shape', exact: true }).check();
+	await expect(timeline.getByLabel('In frame', { exact: true })).toHaveValue('0');
+	await expect(timeline.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+	await page.keyboard.press('Escape');
+	await expect(timeline).toHaveCount(0);
 });
