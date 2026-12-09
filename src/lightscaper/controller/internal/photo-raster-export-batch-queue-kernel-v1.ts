@@ -113,14 +113,16 @@ export class PhotoRasterExportBatchQueueKernelV1 {
 		this.#runner = createDeliveryQueueRunner({ runJob: (entry, context) => this.#runMember(entry.jobId, context.signal),
 			onChange: queue => {
 				this.#queue = queue;
+				if (this.#phase === 'preparing' && this.#plan === null) return;
 				for (const entry of queue.entries) if (entry.state !== 'queued' && entry.state !== 'running') this.#members.get(entry.jobId)?.resolve();
 				this.#publish();
 			}, isAbortError: value => typeof value === 'object' && value !== null && CANCELLED.has(value) });
 		this.#queue = this.#runner.getQueue();
 	}
 	getSnapshot(): Readonly<PhotoRasterExportBatchReceipt> {
+		const states = new Map(this.#queue.entries.map(entry => [entry.jobId, entry.state]));
 		const members = this.#plan?.members.map(member => Object.freeze({ ...member,
-			state: this.#queue.entries.find(entry => entry.jobId === member.jobId)?.state ?? 'queued', delivery: this.#completed.get(member.jobId) ?? null })) ?? [];
+			state: states.get(member.jobId) ?? 'queued', delivery: this.#completed.get(member.jobId) ?? null })) ?? [];
 		return Object.freeze({ batchId: this.#plan?.batchId ?? null, phase: this.#phase, paused: this.#queue.paused, members: Object.freeze(members) });
 	}
 	/** Observers receive scalar receipts only and cannot revoke a delivered member. */
@@ -165,19 +167,21 @@ export class PhotoRasterExportBatchQueueKernelV1 {
 				&& JSON.stringify(plan.graphicWatermark) !== JSON.stringify(this.#runtime.graphicWatermark?.intent)) {
 				throw new TypeError('Photo batch graphic differs from its prepared selection.');
 			}
-			this.#plan = plan; this.#phase = 'preparing'; this.#runner.pause();
-			for (const member of this.#plan.members) {
+			this.#phase = 'preparing'; this.#runner.pause();
+			for (const member of plan.members) {
 				let resolve!: () => void;
 				this.#members.set(member.jobId, { joined: new Promise<void>(accept => { resolve = accept; }), resolve });
 				this.#runner.enqueue({ jobId: member.jobId, label: member.fileName, taskKind: 'encoded-export', recoveryClass: 'atomic-restart' });
 			}
-			preparation = this.#runtime.prepareDestinations(this.#plan, { signal: this.#stop.signal });
+			this.#plan = plan;
+			preparation = this.#runtime.prepareDestinations(plan, { signal: this.#stop.signal });
 		} catch (cause) {
 			this.#cancelQueued();
 			this.#phase = 'settled'; this.#publish(); return Promise.reject(new PhotoRasterExportBatchError(cause, this.getSnapshot()));
 		}
 		this.#work = this.#run(preparation);
 		this.#joined = this.#work.then(() => undefined, () => undefined);
+		this.#publish();
 		return this.#work;
 	}
 	pause(): void { this.#paused = true; this.#runner.pause(); }
