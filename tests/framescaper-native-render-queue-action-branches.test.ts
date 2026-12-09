@@ -184,6 +184,27 @@ test('a project edited while its carrier is staged abandons the staged carrier',
 	assert.equal(enqueued, 0);
 });
 
+test('opening the same saved project during staging retires the previous activation', async (context) => {
+	const project = silentCarrierProject();
+	const projectId = String(project.id);
+	let generation = 1;
+	const controller = { ...owner(project, producer()), captureProjectGeneration: () => ({ generation, projectId }) };
+	const abandoned: string[] = [];
+	let enqueued = 0;
+	install(context, liveServices({
+		stageLiveRenderInputs: async (request: Data) => {
+			generation += 1;
+			return { stageId: STAGE, carrierByteLength: request.carrierByteLength, scratchByteLength: 4 };
+		},
+		abandonRenderInputs: async (request: Data) => { abandoned.push(String(request.stageId)); return true; },
+		enqueue: async () => { enqueued += 1; return {}; },
+	}));
+
+	await assert.rejects(() => enqueue(createRuntime(PROFILE, controller as never)), /changed while its carrier was staged/u);
+	assert.deepEqual(abandoned, [STAGE]);
+	assert.equal(enqueued, 0);
+});
+
 test('a carrier-requiring plan without a live authority refuses before staging', async (context) => {
 	const noPorts = liveServices({ writeLiveRenderInput: undefined });
 	for (const [bridge, controller] of [
