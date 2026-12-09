@@ -7,8 +7,9 @@
 
 Each project serves its own localized editor, install manifest, and root service
 worker. The upload uses that project's Wrangler directory, outside the
-repository's Soundscaper Pages Functions and D1 configuration. All four Editors
-menus link to the other products' canonical domains. Each editor has its own
+repository's Soundscaper Pages Functions and D1 configuration. The Soundscaper
+and Framescaper Editors menus link to each other. Use the canonical origins
+above to open Lightscaper and Motionscaper directly. Each editor has its own
 browser storage.
 
 ## Provision and publish
@@ -54,8 +55,7 @@ browser storage.
    ```
 
 5. On each new origin, open `/en/` and `/embed/en/` and check that they load
-   the expected editor. Open the Editors menus on Soundscaper and Framescaper
-   and confirm that the new links open the corresponding apex domains.
+   the expected editor and starting workspace.
 
 For later direct deployments, run `npm run deploy -- --product=lightscaper` or
 `npm run deploy -- --product=motionscaper` with both host overrides and the cold

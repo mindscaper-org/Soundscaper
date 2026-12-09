@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { PRODUCT_IDS } from '../src/common/product-identities.js';
-import { PRODUCT_WEB_ORIGINS, productHref, productWebOrigin } from '../src/common/product-web-links.js';
+import { PRODUCT_WEB_ORIGINS, editorNavigationProductIds, productHref, productWebOrigin } from '../src/common/product-web-links.js';
 
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -34,11 +34,13 @@ test('a Framescaper build serves itself from its origin root and crosses origins
 	assert.equal(productHref('soundscaper', 'en', { ...built, embedded: true }), 'https://soundscaper.org/embed/en/');
 });
 
-test('the Soundscaper and Framescaper editor menus link to the independent photo and motion origins', () => {
-	for (const builtProductId of ['soundscaper', 'framescaper']) {
-		assert.equal(productHref('lightscaper', 'en', { builtProductId }), 'https://lightscaper.org/en/');
-		assert.equal(productHref('motionscaper', 'de', { builtProductId }), 'https://motionscaper.org/de/');
-	}
+test('the Soundscaper and Framescaper editor menus only advertise each other', () => {
+	assert.deepEqual(editorNavigationProductIds('soundscaper'), ['framescaper']);
+	assert.deepEqual(editorNavigationProductIds('framescaper'), ['soundscaper']);
+	assert.deepEqual(editorNavigationProductIds('lightscaper'), ['soundscaper', 'framescaper', 'motionscaper']);
+	assert.deepEqual(editorNavigationProductIds('motionscaper'), ['soundscaper', 'framescaper', 'lightscaper']);
+	assert.equal(productHref('lightscaper', 'en', { builtProductId: 'soundscaper' }), 'https://lightscaper.org/en/');
+	assert.equal(productHref('motionscaper', 'de', { builtProductId: 'framescaper' }), 'https://motionscaper.org/de/');
 });
 
 test('product web links fail closed on an unknown product on either side of the link', () => {

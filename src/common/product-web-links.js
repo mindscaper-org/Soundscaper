@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { normalizeProductId } from './product-identities.js';
+import { normalizeProductId, otherProductIds } from './product-identities.js';
 import { BUILT_PRODUCT_ID } from './site/route.js';
 
 /**
@@ -20,6 +20,14 @@ export const PRODUCT_WEB_ORIGINS = Object.freeze({
 	lightscaper: 'https://lightscaper.org',
 	motionscaper: 'https://motionscaper.org',
 });
+
+/** Destinations advertised in the editor switcher for this product. */
+export function editorNavigationProductIds(product) {
+	const selected = normalizeProductId(product);
+	if (selected === 'soundscaper') return ['framescaper'];
+	if (selected === 'framescaper') return ['soundscaper'];
+	return otherProductIds(selected);
+}
 
 /** The origin a product is served from once it owns one, refusing an unknown product. */
 export function productWebOrigin(product) {

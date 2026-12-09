@@ -4,8 +4,8 @@ import { localeLanguage } from '../i18n/locale.js';
 import { DEFAULT_LOCALE_TAGS, getLocaleDescriptor, ROUTE_LOCALES } from '../i18n/locales.js';
 import { TRANSLATION_CATALOG_LOCALES } from '../i18n/translations/index.js';
 import { useSiteCopy } from './use-site-copy.js';
-import { otherProductIds, productIdentity } from '../product-identities.js';
-import { productHref, productWebOrigin } from '../product-web-links.js';
+import { productIdentity } from '../product-identities.js';
+import { editorNavigationProductIds, productHref, productWebOrigin } from '../product-web-links.js';
 import { storeDocumentTheme } from './document-theme.js';
 import { SidebarIcon } from './SidebarIcon.tsx';
 import {
@@ -17,7 +17,7 @@ const SIDEBAR_LINK_CLASS = 'website-sidebar-link';
 
 export default function BrandSidebar({ locale, productId = 'soundscaper' }) {
 	const profile = productIdentity(productId);
-	const otherProducts = otherProductIds(productId);
+	const otherProducts = editorNavigationProductIds(productId);
 	const localeDescriptor = getLocaleDescriptor(locale);
 	if (!localeDescriptor) throw new Error(`Unknown editor locale: ${locale}`);
 	const parentSite = localeLanguage(localeDescriptor.locale) === 'de' ? 'https://mindscaper.org/de/' : 'https://mindscaper.org/';
