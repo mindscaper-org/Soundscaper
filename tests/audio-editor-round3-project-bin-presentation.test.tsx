@@ -7,6 +7,7 @@ import { useProjectBinItems, useProjectBinSources, useProjectBinWaveformPath, us
 	useProjectBinDuration, useProjectBinInstanceCount, useProjectBinMediaTiming } from '../src/common/editor/ui/workspace/useProjectBinPresentation.ts';
 import { projectBinWaveformPath, projectBinTransformBadges, formatProjectBinDuration } from '../src/common/editor/ui/workspace/project-bin-model.ts';
 import ProjectBinCard from '../src/common/editor/ui/workspace/ProjectBinCard.jsx';
+import { useProjectBinSourceProperties } from '../src/common/editor/ui/workspace/use-project-bin-source-properties.jsx';
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 
 void test('bin grouping, source joins, PCM paths, badges, durations and instance scans survive preview publications', async () => {
@@ -85,5 +86,51 @@ void test('preview publications keep settled card content while polling current 
 		await act(async () => root.unmount()); globals.IS_REACT_ACT_ENVIRONMENT = previous; dom.restore();
 		if (react) Object.defineProperty(globalThis, 'React', react);
 		else Reflect.deleteProperty(globalThis, 'React');
+	}
+});
+
+void test('open bin Source properties reuses the panel source index on unrelated updates', async () => {
+	const dom = installReactTestDom();
+	const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+	const previous = globals.IS_REACT_ACT_ENVIRONMENT; globals.IS_REACT_ACT_ENVIRONMENT = true;
+	const { createRoot } = await import('react-dom/client');
+	const root = createRoot(dom.container as unknown as Element);
+	let sourceIdReads = 0;
+	const sources = Array.from({ length: 1_201 }, (_, index) => ({
+		get id() { sourceIdReads++; return `source-${index}`; },
+		kind: 'video', name: `Camera ${index}.webm`, width: 1280, height: 720,
+		frameRate: { num: 30, den: 1 }, sourceFrameCount: 300, videoCodec: 'vp8', audioCodec: null,
+	}));
+	let project = { id: 'frames', sources };
+	const sourceId = 'source-1200';
+	const clip = { id: 'camera', sourceId, kind: 'video' };
+	const controller = { actions: { video: { reprobeSource: () => Promise.resolve(undefined) } } };
+	let openProperties: (() => void) | undefined;
+	let menuOpen = true;
+	function Harness({ position }: { position: number }) {
+		const items = useProjectBinItems(undefined);
+		const { sourceById } = useProjectBinSources(items, project.sources);
+		const properties = useProjectBinSourceProperties({ projectId: project.id, sourceById,
+			controller, copy: ENGLISH_COPY, disabled: false, overlayTarget: null });
+		if (menuOpen) openProperties = properties.menuItem(clip, { x: 10, y: 20 }, () => undefined)?.props.onClick;
+		return <div data-position={position}>{properties.flyout}</div>;
+	}
+	try {
+		await act(async () => root.render(<Harness position={0} />));
+		assert.ok(openProperties);
+		await act(async () => openProperties?.());
+		menuOpen = false;
+		const observed = sourceIdReads;
+		for (let position = 1; position <= 32; position++) await act(async () => root.render(<Harness position={position} />));
+		assert.equal(sourceIdReads - observed, 0);
+		assert.match(dom.one(`[data-source-properties="${sourceId}"]`).textContent, /Camera 1200\.webm/u);
+		project = { ...project, sources: [...sources.slice(0, -1), { ...sources[1_200]!, name: 'Updated camera.webm' }] };
+		await act(async () => root.render(<Harness position={33} />));
+		assert.match(dom.one(`[data-source-properties="${sourceId}"]`).textContent, /Updated camera\.webm/u);
+		project = { ...project, sources: sources.slice(0, -1) };
+		await act(async () => root.render(<Harness position={34} />));
+		assert.equal(dom.find(`[data-source-properties="${sourceId}"]`), null);
+	} finally {
+		await act(async () => root.unmount()); globals.IS_REACT_ACT_ENVIRONMENT = previous; dom.restore();
 	}
 });

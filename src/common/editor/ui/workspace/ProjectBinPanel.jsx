@@ -103,7 +103,7 @@ export default function ProjectBinPanel({ controller, snapshot, copy: providedCo
 		&& controller.actions.video?.targets?.().videoTrackId);
 	const overlayTarget = inputRef.current?.closest('#kw-audio-editor-design-system')
 		?.querySelector('[data-editor-overlay-layer]');
-	const sourceProperties = useProjectBinSourceProperties({ project, controller, copy, disabled: mutationBlocked, overlayTarget });
+	const sourceProperties = useProjectBinSourceProperties({ projectId, sourceById, controller, copy, disabled: mutationBlocked, overlayTarget });
 	const { dropActive, dropHandlers, resetDropState } = useProjectBinFileDrop({
 		blocked: mutationBlocked,
 		onFiles: (files) => run(() => importFiles(files)), onFreesoundSound: (soundId) => run(() => import('./freesound-workspace-service.ts').then(({ importFreesoundSound }) => importFreesoundSound(controller, { soundId, destination: 'project-bin' }, { confirmFileSizeWarning }))),
