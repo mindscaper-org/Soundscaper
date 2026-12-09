@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { lstat, mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -195,4 +195,41 @@ test('watch locator registration keeps the path main-private and rejects post-re
 		/changed during locator registration/iu,
 	);
 	assert.deepEqual(released, ['a'.repeat(32)]);
+});
+
+test('watched hard links keep each entry name bound to its own path', async (context) => {
+	const directory = await mkdtemp(join(tmpdir(), 'framescaper-watch-hard-links-'));
+	context.after(() => rm(directory, { recursive: true, force: true }));
+	const camera = join(directory, 'camera.mov');
+	const alternate = join(directory, 'alternate.mov');
+	await writeFile(camera, 'camera');
+	await link(camera, alternate);
+	const paths: string[] = [];
+	const ports = createFramescaperNativeServicesNodePorts({
+		scratchRoot: directory, selectDirectory: async () => directory,
+		watchLocator: {
+			registerPath: async (path, { displayName }) => {
+				paths.push(path);
+				const stats = await lstat(path, { bigint: true });
+				return {
+					name: displayName, size: Number(stats.size), lastModified: Number(stats.mtimeMs),
+					mimeType: 'video/quicktime', locatorId: 'a'.repeat(32), locatorRevision: 'b'.repeat(32),
+				};
+			},
+			release: async () => true,
+		},
+	});
+	const root = await ports.selectRoot();
+	assert.ok(root);
+	const entries = await ports.watchScan({
+		schemaFamily: 'framescaper', schemaVersion: 1,
+		ruleId: '34'.repeat(8), grantId: root.grantId, projectId: 'project-1', binId: 'project-bin',
+		extensions: ['mov'], recursive: false, maximumDepth: 0, importMode: 'link', generateProxies: false,
+		enabled: true, createdAtMs: 0,
+	}, { ...root, revokedAtMs: null });
+	assert.equal(entries.length, 2);
+	assert.equal(entries[0]?.fileIdentity, entries[1]?.fileIdentity);
+	const sha256 = createHash('sha256').update('camera').digest('hex');
+	for (const entry of entries) await ports.watchRegisterLocator(entry, sha256, {});
+	assert.deepEqual(paths, [alternate, camera]);
 });

@@ -249,14 +249,21 @@ export class FramescaperNativeWatchReconciler {
 				this.#candidates.delete(rule.ruleId);
 				continue;
 			}
-			const entries = await this.#scan(rule, root);
-			const currentRoot = this.#roots.read(rule.grantId);
-			if (!this.#repository.read(rule.ruleId)?.enabled || currentRoot === null || currentRoot.revokedAtMs !== null) {
+			let entries: readonly FramescaperNativeWatchEntry[];
+			try {
+				entries = await this.#scan(rule, root);
+				if (entries.length > MAXIMUM_SWEEP_ENTRIES) {
+					throw new RangeError('A native watch reconciliation exceeds its entry ceiling.');
+				}
+			} catch (error) {
+				if (fatalWatchSweepError(error)) throw error;
 				this.#candidates.delete(rule.ruleId);
+				this.#onEntryError(error);
 				continue;
 			}
-			if (entries.length > MAXIMUM_SWEEP_ENTRIES) {
-				throw new RangeError('A native watch reconciliation exceeds its entry ceiling.');
+			if (!this.#ruleActive(rule)) {
+				this.#candidates.delete(rule.ruleId);
+				continue;
 			}
 			const candidates = this.#candidates.get(rule.ruleId) ?? new Map<string, WatchCandidateStateV1>();
 			this.#candidates.set(rule.ruleId, candidates);
@@ -303,6 +310,10 @@ export class FramescaperNativeWatchReconciler {
 						|| decision.decision === 'pending-project-read-only') {
 						pending += 1;
 					} else if (decision.decision === 'import' && digest !== null) {
+						if (!this.#ruleActive(rule)) {
+							this.#candidates.delete(rule.ruleId);
+							break;
+						}
 						if (await this.#importFile({ rule, entry, contentSha256: digest })) {
 							this.#repository.recordImport(
 								rule.ruleId, entry.fileIdentity, digest, nowMs, this.#lease(),
@@ -323,6 +334,11 @@ export class FramescaperNativeWatchReconciler {
 		}
 		this.#pruneCandidates(this.#repository.list().filter(rule => rule.enabled));
 		return Object.freeze({ rules: rules.length, imports, duplicates, pending, skippedSymlinks });
+	}
+
+	#ruleActive(rule: WatchRuleV1): boolean {
+		return this.#repository.read(rule.ruleId)?.enabled === true
+			&& this.#roots.read(rule.grantId)?.revokedAtMs === null;
 	}
 
 	#pruneCandidates(rules: readonly WatchRuleV1[]): void {

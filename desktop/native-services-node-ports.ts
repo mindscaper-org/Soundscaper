@@ -92,11 +92,7 @@ export function createFramescaperNativeServicesNodePorts(
 	const scratchRoot = absoluteCanonicalPath(options.scratchRoot, 'scratch root');
 	const now = options.now ?? (() => Date.now());
 	const mintOpaqueId = options.mintOpaqueId ?? (() => randomBytes(20).toString('hex'));
-	const watchPaths = new Map<string, Readonly<{
-		path: string;
-		sizeBytes: number;
-		modifiedAtMs: number;
-	}>>();
+	const watchPaths = new Map<FramescaperNativeWatchEntry, string>();
 
 	const selectRoot = async (): Promise<FramescaperNativeRootSelection | null> => {
 		const selected = await options.selectDirectory();
@@ -171,11 +167,7 @@ export function createFramescaperNativeServicesNodePorts(
 				});
 				entries.push(entry);
 				if (!entry.isDirectory && !entry.symbolicLink) {
-					watchPaths.set(entry.fileIdentity, Object.freeze({
-						path: entryPath,
-						sizeBytes: entry.sizeBytes,
-						modifiedAtMs: entry.modifiedAtMs,
-					}));
+					watchPaths.set(entry, entryPath);
 				}
 			}
 		} finally {
@@ -188,18 +180,17 @@ export function createFramescaperNativeServicesNodePorts(
 	const watchProbe = async (
 		entry: FramescaperNativeWatchEntry,
 	): Promise<FramescaperNativeWatchProbeResult> => {
-		const expected = watchPaths.get(entry.fileIdentity);
-		if (!expected || expected.sizeBytes !== entry.sizeBytes
-			|| expected.modifiedAtMs !== entry.modifiedAtMs) return failedProbe();
+		const path = watchPaths.get(entry);
+		if (path === undefined) return failedProbe();
 		try {
-			const stat = await lstat(expected.path, { bigint: true });
+			const stat = await lstat(path, { bigint: true });
 			if (!stat.isFile() || stat.isSymbolicLink()
 				|| directoryIdentity(stat.dev, stat.ino) !== entry.fileIdentity
 				|| safeBigInt(stat.size, 'watch probe size') !== entry.sizeBytes
 				|| safeBigInt(stat.mtimeMs, 'watch probe modification time') !== entry.modifiedAtMs) {
 				return failedProbe();
 			}
-			const observed = await inspectRegularFile(expected.path);
+			const observed = await inspectRegularFile(path);
 			return Object.freeze({ succeeded: true, contentSha256: observed.sha256 });
 		} catch (error) {
 			if (missing(error) || changedDuringRead(error)) return failedProbe();
@@ -214,12 +205,12 @@ export function createFramescaperNativeServicesNodePorts(
 	): Promise<FramescaperNativeWatchLinkedLocator> => {
 		if (!options.watchLocator) throw new Error('The main-private watch locator authority is unavailable.');
 		if (!SHA256.test(contentSha256)) throw new TypeError('A watch locator requires an exact SHA-256 digest.');
-		const expected = watchPaths.get(entry.fileIdentity);
+		const path = watchPaths.get(entry);
 		const before = await watchProbe(entry);
-		if (!expected || !before.succeeded || before.contentSha256 !== contentSha256) {
+		if (path === undefined || !before.succeeded || before.contentSha256 !== contentSha256) {
 			throw new Error('The watched file changed before locator registration.');
 		}
-		const locator = await options.watchLocator.registerPath(expected.path, {
+		const locator = await options.watchLocator.registerPath(path, {
 			owner, displayName: entry.name,
 		});
 		try {
