@@ -14,9 +14,10 @@ browser storage.
 ## Provision and publish
 
 1. In the account that will own the Pages projects, add both apex zones and
-   update the registrar nameservers. Keep the zones' browser cache settings
-   consistent with the site's emitted `Cache-Control` headers. The live audit
-   checks those headers on both new domains.
+   update the registrar nameservers. Both zones use a four-hour Browser Cache
+   TTL. The live audit accepts the four-hour response for logos and install
+   icons. It checks the emitted cache policies for documents, manifests, the
+   service worker, and content-hashed bundles.
 2. With the production account selected and a token that can edit Cloudflare
    Pages, create each missing Direct Upload project. Confirm the project names,
    production branches and assigned Pages hostnames in the dashboard.

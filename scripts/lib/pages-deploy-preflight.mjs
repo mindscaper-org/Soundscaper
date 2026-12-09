@@ -38,40 +38,19 @@ const RETIRED_WORKER_SUFFIX = '/service-worker.js';
 /** The `Cache-Control` a route carries when the origin wants a browser to revalidate before reuse. */
 const REVALIDATE_CACHE_CONTROL = 'no-cache';
 
-/**
- * Zones that rewrite `no-cache` on the way out, and what a browser gets instead.
- *
- * Both product zones set a four-hour Browser Cache TTL, and Cloudflare applies
- * it to any response it caches whose own headers name no freshness lifetime.
- * `no-store` is never cacheable and `public, max-age=31536000, immutable` names
- * a lifetime of its own, so the workers, `/offline-shell.json` and the
- * content-hashed bundles always reach a browser exactly as `_headers` wrote
- * them. Only the `no-cache` routes — the documents and the installed artwork —
- * can come back rewritten.
- *
- * Which of them actually do is the zone's decision, not the deployment's, and
- * the two zones already differ: soundscaper.org caches its documents and hands
- * a browser `max-age=14400` for every one of them, while framescaper.org caches
- * only the artwork and still serves its documents `no-cache`. That split
- * follows Cloudflare's cache rules and its default eligibility by file
- * extension, both of which live outside this repository and can change without
- * a deploy. So on these origins the audit admits either value for a `no-cache`
- * route and nothing else — an unexpected lifetime is still a failure, and a
- * rewritten `no-store` route still is too.
- *
- * The rewrite is deliberate where it lands. The editor shell is large, and a
- * returning visitor opening a possibly-stale copy at once beats one blocked on
- * a revalidation. `_headers` keeps saying `no-cache` because that is what holds
- * the edge to revalidating against the origin.
- *
- * Origins are listed one at a time because the setting belongs to a zone and
- * not to a build: framescaper.pages.dev is not on one of these zones and is
- * held to `_headers` exactly.
- */
+const FOUR_HOUR_BROWSER_CACHE_CONTROL = 'max-age=14400';
+
+// Soundscaper and Framescaper have existing four-hour allowances on revalidating routes.
 const ZONE_BROWSER_CACHE_CONTROL = Object.freeze({
-	'https://soundscaper.org': 'max-age=14400',
-	'https://framescaper.org': 'max-age=14400',
+	'https://soundscaper.org': FOUR_HOUR_BROWSER_CACHE_CONTROL,
+	'https://framescaper.org': FOUR_HOUR_BROWSER_CACHE_CONTROL,
 });
+
+// The new zones apply their four-hour Browser Cache TTL to logos and install icons.
+const INSTALL_IMAGE_CACHE_TTL_ZONES = new Set([
+	'https://lightscaper.org',
+	'https://motionscaper.org',
+]);
 
 /** A content-hashed bundle, which is the only kind of object the immutable rule covers. */
 const IMMUTABLE_ASSET_PATTERN = /^\/assets\/[\w.-]+\.(?:css|js)$/u;
@@ -394,7 +373,9 @@ async function verifyRetiredMissing(fetchImpl, url, descriptor) {
 
 /** Every `Cache-Control` a browser may be handed for one descriptor on one audited origin. */
 function acceptableCacheControl(descriptor, origin) {
-	const rewritten = ZONE_BROWSER_CACHE_CONTROL[origin];
+	const installImage = descriptor.path.startsWith('/logo/') || descriptor.path.startsWith('/offline-icons/');
+	const rewritten = ZONE_BROWSER_CACHE_CONTROL[origin]
+		?? (installImage && INSTALL_IMAGE_CACHE_TTL_ZONES.has(origin) ? FOUR_HOUR_BROWSER_CACHE_CONTROL : undefined);
 	return rewritten !== undefined && descriptor.cacheControl === REVALIDATE_CACHE_CONTROL
 		? [descriptor.cacheControl, rewritten]
 		: [descriptor.cacheControl];

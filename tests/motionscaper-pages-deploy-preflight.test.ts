@@ -8,7 +8,7 @@ import {
 import { webBuildRouting } from '../scripts/lib/product-web-routing.mjs';
 
 const routing = webBuildRouting({ SCAPE_PRODUCT: 'motionscaper' });
-const assetPath = '/assets/motionscaper-entry-AbCd1234.js';
+const assetPath = '/assets/editor-entry-AbCd1234.js';
 // Independent expected inventory: the new product has no predecessor artwork.
 // Its manifest emits four icons, no screenshots, plus its Apple icon and logos.
 const pendingArtwork = [
@@ -56,13 +56,13 @@ test('Lightscaper audits its own install artwork after the first publish', () =>
 
 interface ServedRoute { cacheControl: string; serviceWorkerAllowed?: string; status?: number }
 
-function deployment(includeArtwork = true) {
+function deployment(includeArtwork = true, { productId = 'motionscaper', origin = `https://${productId}.org` } = {}) {
 	const served = new Map<string, ServedRoute>((includeArtwork ? published : predecessor)
-		.map(({ path, ...descriptor }) => [path, descriptor]));
+		.map(({ path, ...descriptor }) => [path.replace('motionscaper', productId), descriptor]));
 	const requests: URL[] = [];
 	const fetchImpl: typeof fetch = async (input, init) => {
 		const url = new URL(input instanceof Request ? input.url : input);
-		assert.equal(url.origin, 'https://motionscaper.org');
+		assert.equal(url.origin, origin);
 		assert.match(url.searchParams.get('pages-deploy-audit') ?? '', /^[a-z0-9]+$/u);
 		assert.equal(init?.redirect, 'manual');
 		assert.equal(init.cache, 'no-store');
@@ -109,9 +109,28 @@ test('Motionscaper Pages refuses each missing published manifest, logo or instal
 	}
 });
 
-test('Motionscaper Pages preserves strict cache and worker-scope policy without inheriting another zone allowance', async () => {
+test('the new apex domains admit Cloudflare’s four-hour TTL for their install images', async () => {
+	for (const productId of ['lightscaper', 'motionscaper']) {
+		const apexRouting = webBuildRouting({ SCAPE_PRODUCT: productId });
+		const apex = deployment(true, { productId });
+		const alias = deployment(true, { productId, origin: `https://${productId}.pages.dev` });
+		for (const path of pendingArtwork.map(path => path.replace('motionscaper', productId))) {
+			if (!path.startsWith('/logo/') && !path.startsWith('/offline-icons/')) continue;
+			apex.served.get(path)!.cacheControl = 'max-age=14400';
+			alias.served.get(path)!.cacheControl = 'max-age=14400';
+		}
+		assert.equal((await verifyLivePagesCachePolicy({ routing: apexRouting, fetchImpl: apex.fetchImpl })).verifiedRouteCount, 14);
+		await assert.rejects(() => verifyLivePagesCachePolicy({
+			routing: apexRouting, origin: `https://${productId}.pages.dev`, fetchImpl: alias.fetchImpl,
+		}), /Cache-Control is invalid/u);
+	}
+});
+
+test('Motionscaper Pages preserves strict cache and worker-scope policy for other routes', async () => {
 	for (const [path, cacheControl] of [
-		['/logo/motionscaper.svg', 'max-age=14400'],
+		['/logo/motionscaper.svg', 'max-age=7200'],
+		['/en/', 'max-age=14400'],
+		['/manifest-motionscaper.webmanifest', 'max-age=14400'],
 		['/offline-icons/motionscaper-maskable-512.png', 'public, max-age=31536000, immutable'],
 		['/offline-shell.json', 'no-cache'],
 		['/service-worker.js', 'no-cache'],
