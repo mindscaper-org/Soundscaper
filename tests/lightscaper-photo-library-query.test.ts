@@ -117,6 +117,28 @@ test('definition pages keep one immediate-parent page and resolve an off-page se
 	}), /revision/iu);
 });
 
+test('opening a large folder picker shares the repository-admitted root across the definition projection', async () => {
+	const { repository } = await fixture(0);
+	const folders = Array.from({ length: 3_000 }, (_, index) => ({
+		id: `folder-${String(index).padStart(4, '0')}`, name: `Folder ${String(index)}`, parentId: null,
+	}));
+	await repository.saveCatalog({ ...queryCatalogRootV1(), folders }, 0);
+	const encode = TextEncoder.prototype.encode;
+	let rootChecks = 0;
+	TextEncoder.prototype.encode = function (input?: string): Uint8Array<ArrayBuffer> {
+		if (input?.includes('"kind":"photo-catalog"')) rootChecks++;
+		return Reflect.apply(encode, this, [input]) as Uint8Array<ArrayBuffer>;
+	};
+	try {
+		const page = await readPhotoLibraryDefinitionPageV1(repository, 'catalog', { kind: 'folder', selectedId: 'folder-2999' });
+		assert.deepEqual(page.rows.map(row => row.id), folders.slice(0, 64).map(row => row.id));
+		assert.equal(page.selected?.name, 'Folder 2999');
+		assert.equal(page.rootRevision, 1);
+		assert.ok(page.cursor);
+		assert.equal(rootChecks, 1);
+	} finally { TextEncoder.prototype.encode = encode; await repository.close(); }
+});
+
 test('definition projections retain manual and smart kind without exposing their document bodies', async () => {
 	const page = await readPhotoLibraryDefinitionPageV1({ loadCatalog: async () => queryCatalogRootV1() }, 'catalog', { kind: 'collection' });
 	assert.deepEqual(page.rows.map(row => row.kind === 'collection' ? row.collectionKind : null), ['manual', 'smart']);

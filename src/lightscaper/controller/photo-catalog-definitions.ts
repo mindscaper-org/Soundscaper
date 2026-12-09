@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { validateLightscaperDocumentV1 } from '../catalog/documents.ts';
+import { readValidatedPhotoCatalogRootV1 } from '../catalog/documents.ts';
+import { assertPhotoDocumentByteBudgetV1, canonicalPhotoDocumentJsonV1 } from '../catalog/photo-document-json-v1.ts';
 import { PhotoCatalogRevisionConflictError } from '../catalog/repository-types.ts';
 import { normalizePhotoSmartQueryV1 } from '../catalog/smart-query.ts';
 import type { PhotoCatalogRootV1, PhotoCollectionV1, PhotoHierarchyNodeV1 } from '../catalog/types.ts';
@@ -47,7 +48,7 @@ const DEFINITION_KINDS = ['folder', 'keyword', 'collection'] as const;
 
 /** A fresh-root draft only; saveCatalog owns atomic membership checks and revision publication. */
 export function applyPhotoCatalogDefinitionCommandV1(value: unknown, expectedRevision: unknown, command: unknown): PhotoCatalogRootV1 {
-	const root = readRoot(value);
+	const root = readValidatedPhotoCatalogRootV1(value);
 	if (root.revision !== integer(expectedRevision, 0, Number.MAX_SAFE_INTEGER, 'expected catalog revision')) {
 		throw new PhotoCatalogRevisionConflictError('catalog');
 	}
@@ -93,31 +94,40 @@ export function applyPhotoCatalogDefinitionCommandV1(value: unknown, expectedRev
 		}
 		draft = kind === 'folder' ? { ...root, folders: next } : { ...root, keywords: next };
 	}
-	const candidate = readRoot(draft);
-	// Even a candidate exactly at 2 MiB can overflow when revision 9 becomes 10.
-	readRoot({ ...candidate, revision: root.revision + 1 });
+	const candidate = readValidatedPhotoCatalogRootV1(draft);
+	const nextRevision = integer(root.revision + 1, 0, Number.MAX_SAFE_INTEGER, 'next catalog revision');
+	// An admitted draft grows only when the new revision adds a decimal digit.
+	if (String(nextRevision).length > String(root.revision).length) {
+		assertPhotoDocumentByteBudgetV1(canonicalPhotoDocumentJsonV1({ ...candidate, revision: nextRevision }));
+	}
 	return candidate;
 }
 
 /** Canonical scalar pages in one explicit immediate-parent scope, never descendant membership. */
 export function readPhotoCatalogDefinitionPageV1(value: unknown, request: unknown): PhotoCatalogDefinitionPageV1 {
-	const root = readRoot(value);
+	const root = readValidatedPhotoCatalogRootV1(value);
 	const input = record(request, 'definition page request', ['kind', 'parentId', 'continuation'], ['kind']);
 	const kind = oneOf(field(input, 'kind'), DEFINITION_KINDS, 'definition page kind');
 	const hierarchy = kind === 'collection' ? null : kind === 'folder' ? root.folders : root.keywords;
 	record(input, 'definition page scope', hierarchy ? ['kind', 'parentId', 'continuation'] : ['kind', 'continuation'], hierarchy ? ['kind', 'parentId'] : ['kind']);
 	const parentId = hierarchy ? readParent(field(input, 'parentId')) : null;
-	if (hierarchy && parentId !== null && !hierarchy.some((node) => node.id === parentId)) throw new ReferenceError('Definition page parent is missing.');
+	if (hierarchy && parentId !== null && definitionIndex(hierarchy, parentId) < 0) throw new ReferenceError('Definition page parent is missing.');
 	const rawCursor = Object.hasOwn(input, 'continuation') ? field(input, 'continuation') : null;
 	const cursor = rawCursor === null ? null : readContinuation(rawCursor, root, kind, parentId);
 	const entries = hierarchy ?? root.collections;
-	if (cursor && !entries.some((entry) => entry.id === cursor.afterId && inScope(entry, parentId))) {
-		throw new ReferenceError('Definition continuation refers to a missing node in this scope.');
+	let start = 0;
+	if (cursor) {
+		const anchor = definitionIndex(entries, cursor.afterId);
+		if (anchor < 0 || !inScope(entries[anchor]!, parentId)) {
+			throw new ReferenceError('Definition continuation refers to a missing node in this scope.');
+		}
+		start = anchor + 1;
 	}
 	const items: PhotoCatalogDefinitionRowV1[] = [];
 	let more = false;
-	for (const entry of entries) {
-		if (cursor && entry.id <= cursor.afterId || !inScope(entry, parentId)) continue;
+	for (let index = start; index < entries.length; index++) {
+		const entry = entries[index]!;
+		if (!inScope(entry, parentId)) continue;
 		if (items.length === PHOTO_CATALOG_DEFINITION_LIMITS_V1.pageSize) { more = true; break; }
 		if ('parentId' in entry) {
 			if (kind === 'collection') throw new TypeError('Collection page contains a hierarchy node.');
@@ -132,10 +142,15 @@ export function readPhotoCatalogDefinitionPageV1(value: unknown, request: unknow
 	return Object.freeze({ catalogId: root.id, rootRevision: root.revision, items: Object.freeze(items), continuation });
 }
 
-function readRoot(value: unknown): PhotoCatalogRootV1 {
-	const root = validateLightscaperDocumentV1(value);
-	if (root.kind !== 'photo-catalog') throw new TypeError('Definition commands and projections require a catalog root.');
-	return root;
+/** Definitions are sorted by ID when the owning catalog root is admitted. */
+function definitionIndex(entries: readonly { readonly id: string }[], key: string): number {
+	let low = 0, high = entries.length;
+	while (low < high) {
+		const middle = Math.floor((low + high) / 2);
+		if (entries[middle]!.id < key) low = middle + 1;
+		else high = middle;
+	}
+	return entries[low]?.id === key ? low : -1;
 }
 
 function readParent(value: unknown): string | null { return value === null ? null : id(value, 'definition parent ID'); }
