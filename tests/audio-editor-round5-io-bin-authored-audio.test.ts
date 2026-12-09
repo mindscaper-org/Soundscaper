@@ -119,9 +119,11 @@ test('late companion preparation cannot start a camera in a switched project', a
 
 test('a camera without a companion retains its native silent picture transport', async () => {
 	const fixture = harness(cameraFixture(false));
-	assert.deepEqual(await fixture.service.playPauseProjectBinClip('picture'), {
+	const { videoPlaybackSession, ...preview } = await fixture.service.playPauseProjectBinClip('picture');
+	assert.deepEqual(preview, {
 		clipId: 'picture', binItemId: 'camera-item', state: 'playing', kind: 'video', mediaUrl: 'blob:camera',
 	});
+	assert.ok(videoPlaybackSession);
 	assert.equal(fixture.counts.creations, 0);
 	assert.equal((await fixture.service.playPauseProjectBinClip('picture')).state, 'paused');
 	assert.equal((await fixture.service.playPauseProjectBinClip('picture')).state, 'playing');

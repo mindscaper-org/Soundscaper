@@ -361,16 +361,23 @@ test('video and resumed audio previews follow explicit pause, resume, stop, and 
 		playbackState: 'playing',
 		visualMediaUrl: 'blob:video',
 	});
-	assert.deepEqual(await videoHarness.service.playPauseProjectBinClip('video-bin'), {
+	const { videoPlaybackSession, ...videoPreview } = await videoHarness.service.playPauseProjectBinClip('video-bin');
+	assert.deepEqual(videoPreview, {
 		clipId: 'video-bin',
 		binItemId: 'video-item',
 		state: 'playing',
 		kind: 'video',
 		mediaUrl: 'blob:video',
 	});
+	assert.ok(videoPlaybackSession);
+	assert.ok(Object.isFrozen(videoPlaybackSession));
 	assert.equal(videoHarness.playbackStopCount, 1);
-	assert.equal((await videoHarness.service.playPauseProjectBinClip('video-bin')).state, 'paused');
-	assert.equal((await videoHarness.service.playPauseProjectBinClip('video-bin')).state, 'playing');
+	const pausedVideo = await videoHarness.service.playPauseProjectBinClip('video-bin');
+	assert.equal(pausedVideo.state, 'paused');
+	assert.equal(pausedVideo.videoPlaybackSession, videoPlaybackSession);
+	const resumedVideo = await videoHarness.service.playPauseProjectBinClip('video-bin');
+	assert.equal(resumedVideo.state, 'playing');
+	assert.equal(resumedVideo.videoPlaybackSession, videoPlaybackSession);
 	assert.equal(await videoHarness.service.stopProjectBinPreview(), true);
 	assert.equal(await videoHarness.service.stopProjectBinPreview(), false);
 
