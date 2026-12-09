@@ -10,6 +10,7 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { createSoundscaperProjectHistory, executeSoundscaperProjectCommand, undoSoundscaperProjectCommand } from '../src/soundscaper/editor-project-history.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
+import { clipboardProject, createClipboardCustody } from './helpers/clipboard-source-custody.ts';
 
 const create = { type: 'track/playlist-create', trackId: 'voice', id: 'edit', name: 'Tight edit',
 	originalId: 'original', originalName: 'Original', mode: 'duplicate' } as const;
@@ -134,6 +135,54 @@ test('activating an old arrangement leaves clips moved to another track intact',
 	assert.notEqual(id, 'spoken');
 	assert.equal(project.clips.find(clip => clip.id === id)!.timelineStartFrame, 0);
 	assert.ok((project.tracks[1]!.clipIds as readonly string[]).includes('spoken'));
+});
+
+test('recalling a grouped playlist keeps the recalled and moved copies independently editable', async context => {
+	const sampleRate = 48_000;
+	const frameCount = 256;
+	const groupId = 'dialogue';
+	const project = createSoundscaperProject({ id: 'grouped-playlist', sampleRate,
+		sources: [{ id: 'audio', storageKey: 'audio', sampleRate, channelCount: 1, frameCount }],
+		tracks: [{ id: 'voice', type: 'audio', clipIds: ['one', 'two'] },
+			{ id: 'work', type: 'audio', clipIds: [] }, { id: 'reference', type: 'audio', clipIds: ['reference-clip'] }],
+		clips: [
+			{ id: 'one', sourceId: 'audio', timelineStartFrame: 0, sourceStartFrame: 0, durationFrames: 16, groupId },
+			{ id: 'two', sourceId: 'audio', timelineStartFrame: 32, sourceStartFrame: 16, durationFrames: 16, groupId },
+			{ id: 'reference-clip', sourceId: 'audio', timelineStartFrame: 64, sourceStartFrame: 32, durationFrames: 16, groupId: `${groupId}-playlist-1` },
+		],
+	});
+	const { controller, open } = await createClipboardCustody(context);
+	await open(project, new Map([['audio', [new Float32Array(frameCount)]]]));
+	await controller.actions.trackPlaylists.create('reference', 'Empty reference', 'empty', 'Original');
+	const reference = readTrackPlaylists(controller.project).find(collection => collection.trackId === 'reference')?.playlists[0];
+	assert.ok(reference);
+	await controller.actions.trackPlaylists.create('voice', 'Working edit', 'duplicate', 'Original');
+	const original = readTrackPlaylists(controller.project).find(collection => collection.trackId === 'voice')?.playlists[0];
+	assert.ok(original);
+	controller.actions.clip.move('one', 'work', 0, { preserveTime: true });
+	await controller.actions.trackPlaylists.activate('voice', original.id);
+	await controller.actions.trackPlaylists.activate('reference', reference.id);
+	const restored = clipboardProject(controller.project);
+	const recalled = restored.tracks.find(track => track.id === 'voice');
+	assert.ok(recalled?.type === 'audio');
+	const [first, second] = recalled.clipIds;
+	assert.ok(first && second);
+	assert.notEqual(first, 'one');
+	assert.notEqual(second, 'two');
+	controller.actions.timeline.selectClip(first);
+	assert.deepEqual(controller.project?.selection.clipIds, [first, second]);
+	controller.actions.clip.move(first, 'voice', 128, { exactFrame: true });
+	const moved = clipboardProject(controller.project);
+	assert.deepEqual(new Map(moved.clips.map(clip => [clip.id, clip.timelineStartFrame])), new Map([
+		['one', 0], ['two', 32], ['reference-clip', 64], [first, 128], [second, 160],
+	]));
+});
+
+test('playlist recall preserves an intentional cross-track group when no clip identity collides', () => {
+	const grouped = applySoundscaperProjectCommand(fixture(), { type: 'clip/group', clipIds: ['spoken', 'bed'], groupId: 'pair' });
+	const empty = applySoundscaperProjectCommand(grouped, { ...create, mode: 'empty' });
+	const recalled = applySoundscaperProjectCommand(empty, activate);
+	assert.deepEqual(recalled.clips.map(clip => [clip.id, clip.groupId]), [['bed', 'pair'], ['spoken', 'pair']]);
 });
 
 test('session snapshots retain the active playlist and its independently saved alternatives', () => {
