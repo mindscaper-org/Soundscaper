@@ -7,8 +7,14 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { PhotoCatalogOrganizerDialogCopyV1 } from '../src/common/editor/ui/lightscaper/PhotoCatalogOrganizerDialog.tsx';
 import type { PhotoLibraryDefinitionSnapshotV1 } from '../src/common/editor/photo-library-organization-port-v1.ts';
+import { PhotoCatalogRepositoryV1 } from '../src/lightscaper/catalog/repository.ts';
+import { readPhotoLibraryDefinitionPageV1 } from '../src/lightscaper/controller/photo-library-definition-pages-v1.ts';
+import { applyPhotoLibraryDefinitionV1, readPhotoLibraryDefinitionV1 } from '../src/lightscaper/controller/photo-library-organizer-v1.ts';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
-import { deferred } from './helpers/async-test-control.ts';
+import { deferred, settle, waitFor } from './helpers/async-test-control.ts';
+import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+import { InstrumentedKeyRange } from './helpers/instrumented-indexeddb-keys.ts';
+import { queryCatalogRootV1 } from './helpers/lightscaper-catalog-query-fixture.ts';
 
 const hooks = registerHooks({ load: (url, context, next) => url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, context) });
 const { default: Organizer } = await import('../src/common/editor/ui/lightscaper/PhotoCatalogOrganizerDialog.tsx'); hooks.deregister();
@@ -43,6 +49,63 @@ test('smart authoring emits the complete JSON draft with its observed root revis
 		assert.equal(reactProps(mounted.field('queryJson')).value, edited); assert.equal(reactProps(mounted.field('definitionName')).value, 'Updated');
 		await mounted.click('[data-organizer-reload]'); assert.equal(reactProps(mounted.field('definitionName')).value, 'Live picks');
 	} finally { await mounted.dispose(); }
+});
+
+test('a failed selected reload keeps a newer picker revision from authorizing a stale collection update', async () => {
+	const priorKeyRange = Object.getOwnPropertyDescriptor(globalThis, 'IDBKeyRange');
+	Object.defineProperty(globalThis, 'IDBKeyRange', { value: InstrumentedKeyRange, configurable: true });
+	const repository = new PhotoCatalogRepositoryV1({ indexedDB: createInstrumentedIndexedDB() as unknown as IDBFactory,
+		databaseName: 'organizer-conflicting-reload', verifyOriginal: async () => undefined });
+	const selected = { kind: 'collection', id: 'smart' } as const, choice = '[data-definition-choose="smart"]';
+	const readSelected = () => readPhotoLibraryDefinitionV1(repository, 'catalog', selected);
+	const newerQuery = { kind: 'flag', value: 'reject' };
+	const revisions: number[] = [];
+	let refuseDetail = false, write: ReturnType<Props['onApply']> | undefined;
+	let mounted: Awaited<ReturnType<typeof mount>> | undefined;
+	try {
+		await repository.createCatalog(queryCatalogRootV1());
+		const initial = await readSelected();
+		const organizer = await mount({ ...base,
+			readDefinitions: request => readPhotoLibraryDefinitionPageV1(repository, 'catalog', request),
+			readDefinition: async request => {
+				if (refuseDetail) { refuseDetail = false; throw new Error('Selected collection read interrupted.'); }
+				return readPhotoLibraryDefinitionV1(repository, 'catalog', request);
+			},
+			onApply: (revision, command) => {
+				revisions.push(revision);
+				write = applyPhotoLibraryDefinitionV1(repository, 'catalog', revision, command);
+				return write;
+			},
+		});
+		mounted = organizer;
+		const wait = (selector: string) => waitFor(async () => { await act(async () => { await settle(); }); return organizer.dom.find(selector) !== null; }, selector);
+		await organizer.change('organizerKind', 'collection'); await wait(choice); await organizer.click(choice); await wait('textarea');
+		assert.equal(reactProps(organizer.field('queryJson')).value, initial.queryJson);
+		await organizer.change('definitionName', 'Monday shortlist');
+		await applyPhotoLibraryDefinitionV1(repository, 'catalog', initial.rootRevision, { type: 'update-collection',
+			collection: { id: selected.id, kind: 'smart', name: 'Smart', queryJson: JSON.stringify(newerQuery) } });
+		const concurrent = await readSelected();
+		refuseDetail = true;
+		await organizer.click('[data-organizer-reload]'); await wait(choice);
+		assert.match(organizer.dom.one('[role="alert"]').textContent, /Selected collection read interrupted/u);
+		assert.equal(reactProps(organizer.field('queryJson')).value, initial.queryJson);
+		assert.equal(reactProps(organizer.field('definitionName')).value, 'Monday shortlist');
+		await organizer.submit(); await act(async () => { await write; });
+		assert.deepEqual(await readSelected(), concurrent);
+		assert.equal(reactProps(organizer.dom.one('[type="submit"]')).disabled, true);
+		assert.deepEqual(revisions, []);
+		await organizer.click(choice); await wait('[data-organizer-selected]');
+		assert.equal(reactProps(organizer.field('queryJson')).value, concurrent.queryJson);
+		assert.equal(reactProps(organizer.dom.one('[type="submit"]')).disabled, false);
+		await organizer.change('definitionName', 'Monday shortlist'); await organizer.submit(); await act(async () => { await write; });
+		const renamed = await readSelected();
+		assert.deepEqual(revisions, [concurrent.rootRevision]);
+		assert.equal(renamed.rootRevision, concurrent.rootRevision + 1);
+		assert.equal(renamed.row.name, 'Monday shortlist'); assert.equal(renamed.queryJson, concurrent.queryJson);
+	} finally {
+		await mounted?.dispose(); await repository.close();
+		if (priorKeyRange) Object.defineProperty(globalThis, 'IDBKeyRange', priorKeyRange); else Reflect.deleteProperty(globalThis, 'IDBKeyRange');
+	}
 });
 
 test('creation requires an explicit submit and retries retain the same injected identifier', async () => {

@@ -48,7 +48,7 @@ export default function PhotoCatalogOrganizerDialog(props: PhotoCatalogOrganizer
 	const [kind, setKind] = useState<PhotoLibraryDefinitionKindV1>('folder');
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [snapshot, setSnapshot] = useState<PhotoLibraryDefinitionSnapshotV1 | null>(null);
-	const [revision, setRevision] = useState<number | null>(null);
+	const [createRevision, setCreateRevision] = useState<number | null>(null);
 	const [name, setName] = useState('');
 	const [parentId, setParentId] = useState<string | null>(null);
 	const [collectionKind, setCollectionKind] = useState<'manual' | 'smart'>('manual');
@@ -68,7 +68,7 @@ export default function PhotoCatalogOrganizerDialog(props: PhotoCatalogOrganizer
 			try {
 				const next = await readDefinition({ kind, id: selectedId, signal: controller.signal });
 				if (!live || controller.signal.aborted) return;
-				setSnapshot(next); setRevision(next.rootRevision); setName(next.row.name); draftId.current = next.row.id;
+				setSnapshot(next); setName(next.row.name); draftId.current = next.row.id;
 				setParentId(next.row.kind === 'collection' ? null : next.row.parentId);
 				setCollectionKind(next.row.kind === 'collection' ? next.row.collectionKind : 'manual'); setQueryJson(next.queryJson ?? '');
 			} catch (error) { if (live && !controller.signal.aborted) setFailure(message(error, copy.photoDefinitionFailed)); }
@@ -78,22 +78,23 @@ export default function PhotoCatalogOrganizerDialog(props: PhotoCatalogOrganizer
 	}, [selectedId, kind, reload, readDefinition, copy.photoDefinitionFailed]);
 	const readPage = useCallback(async (request: PhotoLibraryDefinitionPageRequestV1) => {
 		const page = await readDefinitions(request);
-		if (alive.current && !request.signal?.aborted) setRevision(previous => previous ?? page.rootRevision);
+		if (alive.current && !request.signal?.aborted) setCreateRevision(previous => previous ?? page.rootRevision);
 		return page;
 	}, [readDefinitions]);
 	const locked = props.busy || writing, pending = locked || loading;
+	const expectedRevision = selectedId === null ? createRevision : snapshot?.rootRevision ?? null;
+	const writeBlocked = pending || expectedRevision === null;
 	const reset = (nextKind = kind) => {
-		generation.current.epoch++; setKind(nextKind); setSelectedId(null); setSnapshot(null); setRevision(null); setName('');
+		generation.current.epoch++; setKind(nextKind); setSelectedId(null); setSnapshot(null); setCreateRevision(null); setName('');
 		setParentId(null); setCollectionKind('manual'); setQueryJson(''); setPickingParent(false); setFailure(null); setLoading(false);
 		draftId.current = null; setReload(previous => previous + 1);
 	};
 	const publish = async (command: PhotoLibraryDefinitionCommandV1) => {
-		if (pending || revision === null) return;
+		if (writeBlocked) return;
 		const stamp = generation.current.epoch; setWriting(true); setFailure(null);
 		try {
-			const ack = await props.onApply(revision, command);
+			const ack = await props.onApply(expectedRevision, command);
 			if (!alive.current || stamp !== generation.current.epoch) return;
-			setRevision(ack.rootRevision);
 			if (ack.row) {
 				setSelectedId(ack.row.id); setSnapshot({ rootRevision: ack.rootRevision, row: ack.row,
 					queryJson: 'collection' in command && command.collection.kind === 'smart' ? command.collection.queryJson : null });
@@ -102,7 +103,7 @@ export default function PhotoCatalogOrganizerDialog(props: PhotoCatalogOrganizer
 		finally { if (alive.current) setWriting(false); }
 	};
 	const submit = () => {
-		if (pending || revision === null || selectedId && !snapshot) return;
+		if (writeBlocked) return;
 		const key = selectedId ?? (draftId.current ??= props.createId());
 		if (kind === 'collection') {
 			const collection = collectionKind === 'manual' ? { id: key, name, kind: collectionKind }
@@ -149,13 +150,13 @@ export default function PhotoCatalogOrganizerDialog(props: PhotoCatalogOrganizer
 						onChange={event => { setQueryJson(event.currentTarget.value); }} /></label></>}
 			</>}
 			<div className="lightscaper-dialog-actions">
-				<button type="submit" disabled={pending || revision === null || Boolean(selectedId && !snapshot)}>
+				<button type="submit" disabled={writeBlocked}>
 					{!selectedId ? copy.photoOrganizerCreate : kind === 'collection' ? copy.photoOrganizerSaveCollection : copy.photoOrganizerRename}</button>
 				{selectedId && kind !== 'collection' && <>
-					<button type="button" disabled={pending || !snapshot} onClick={() => { void publish({ type: 'reparent-node', nodeKind: kind, id: selectedId, parentId }); }}>{copy.photoOrganizerReparent}</button>
-					<button type="button" disabled={pending || !snapshot} onClick={() => { void publish({ type: 'delete-empty-node', nodeKind: kind, id: selectedId }); }}>{copy.photoOrganizerDeleteEmpty}</button>
+					<button type="button" disabled={writeBlocked} onClick={() => { void publish({ type: 'reparent-node', nodeKind: kind, id: selectedId, parentId }); }}>{copy.photoOrganizerReparent}</button>
+					<button type="button" disabled={writeBlocked} onClick={() => { void publish({ type: 'delete-empty-node', nodeKind: kind, id: selectedId }); }}>{copy.photoOrganizerDeleteEmpty}</button>
 				</>}
-				<button type="button" data-organizer-reload disabled={pending} onClick={() => { setRevision(null); setReload(previous => previous + 1); }}>{copy.photoOrganizerReload}</button>
+				<button type="button" data-organizer-reload disabled={pending} onClick={() => { setSnapshot(null); setCreateRevision(null); setReload(previous => previous + 1); }}>{copy.photoOrganizerReload}</button>
 				<button type="button" onClick={props.onClose}>{copy.photoCloseMetadata}</button>
 			</div>
 		</form>

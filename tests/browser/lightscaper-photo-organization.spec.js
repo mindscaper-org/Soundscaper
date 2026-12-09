@@ -51,6 +51,10 @@ for (const locale of ['en', 'de']) {
 		await create('collection', 'Native smart collection', fullQuery);
 		catalog = await observe(page); const smart = named(catalog.collections, 'Native smart collection');
 		expect(smart.query).toEqual(fullQuery);
+		const queryField = organizer.getByRole('textbox', { name: copy.photoOrganizerQueryJson, exact: true });
+		await queryField.fill(JSON.stringify({ kind: 'flag', value: 'reject' }));
+		await keyboard(organizer.getByRole('button', { name: copy.photoOrganizerReload, exact: true }));
+		await expect.poll(async () => JSON.parse(await queryField.inputValue())).toEqual(fullQuery);
 		await organizer.locator('input[name=definitionName]').fill('Native updated smart collection');
 		await submitOrganizer();
 		catalog = await observe(page); expect(named(catalog.collections, 'Native updated smart collection').query).toEqual(fullQuery);
