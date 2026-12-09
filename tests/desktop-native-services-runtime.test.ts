@@ -334,7 +334,7 @@ test('runtime close waits for an in-progress watch reconciliation before closing
 	const scanBarrier = new Promise<void>((resolve) => { releaseScan = resolve; });
 	const runtime = startFramescaperNativeServicesRuntimeV3({
 		databasePath: ':memory:', leaseId: 'lease-watch-close', instanceId: 'instance-watch-close',
-		processId: 50, runtimeAvailable: () => false, nativeMediaEnabled: () => false,
+		processId: 50, runtimeAvailable: () => true, nativeMediaEnabled: () => true,
 		now: () => 60_000,
 		watchScan: async () => { enterScan(); await scanBarrier; return []; },
 		watchProbe: async () => ({ succeeded: false, contentSha256: null }),
@@ -366,6 +366,47 @@ test('runtime close waits for an in-progress watch reconciliation before closing
 	assert.equal(closedBeforeRelease, false);
 	assert.equal(reconciled.status, 'fulfilled');
 	assert.deepEqual(closeResult, { status: 'fulfilled', value: true });
+});
+
+test('turning native media off closes watch handles and skips background scans until reenabled', async (context) => {
+	let nativeMediaEnabled = false;
+	let scans = 0;
+	let opened = 0;
+	let closed = 0;
+	const runtime = startFramescaperNativeServicesRuntimeV3({
+		databasePath: ':memory:', leaseId: 'lease-watch-opt-in', instanceId: 'instance-watch-opt-in',
+		processId: 51, runtimeAvailable: () => true, nativeMediaEnabled: () => nativeMediaEnabled,
+		setPreference: (_preference, enabled) => { nativeMediaEnabled = enabled; return true; },
+		now: () => 60_000,
+		watchScan: async () => { scans += 1; return []; },
+		watchProbe: async () => ({ succeeded: false, contentSha256: null }),
+		watchProjectState: () => ({ schemaFamily: 'framescaper', schemaVersion: 1,
+			open: true, writable: true, binId: 'project-bin' }),
+		watchImportFile: async () => true,
+		watchFactory: () => { opened += 1; return { close: () => { closed += 1; } }; },
+		schedule: (callback) => callback, cancelSchedule: () => undefined,
+	});
+	context.after(async () => { await runtime.close(); });
+	await runtime.ready;
+	const grantId = 'c0'.repeat(16);
+	runtime.roots.authorize({
+		grantId, rootPath: '/private/watch', volumeIdentity: 'volume-a',
+		directoryIdentity: 'directory-a', authorizedAtMs: 60_000,
+	}, runtime.lease.lease(), 60_000);
+	runtime.watch.create({
+		schemaFamily: 'framescaper', schemaVersion: 1,
+		ruleId: 'c1'.repeat(16), grantId, projectId: 'project-1',
+		binId: 'project-bin', extensions: ['mov'], createdAtMs: 60_000,
+	}, runtime.lease.lease(), 60_000);
+	runtime.watchCoordinator.refreshHints();
+	await runtime.watchCoordinator.reconcileNow();
+	assert.deepEqual({ opened, scans, closed }, { opened: 0, scans: 0, closed: 0 });
+	await runtime.controller.setPreference({ preference: 'native-media', enabled: true });
+	await runtime.watchCoordinator.reconcileNow();
+	assert.deepEqual({ opened, scans, closed }, { opened: 1, scans: 1, closed: 0 });
+	await runtime.controller.setPreference({ preference: 'native-media', enabled: false });
+	await runtime.watchCoordinator.reconcileNow();
+	assert.deepEqual({ opened, scans, closed }, { opened: 1, scans: 1, closed: 1 });
 });
 
 test('startup recovery dispatch uses frame counts reverified by project authority', async (t) => {
