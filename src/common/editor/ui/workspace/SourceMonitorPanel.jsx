@@ -31,6 +31,7 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 	const generatedRuntime = productVideoVisualPreviewRuntimeFor(controller)?.generatedSources;
 	const generated = view.sourceId && generatedRuntime?.ownsSource(snapshot.project, view.sourceId) ? generatedRuntime : null;
 	const disabled = blocked || snapshot.readOnly;
+	const programActions = snapshot.project ? controller.actions.video.sourceMonitorProgramAvailability?.() : undefined;
 	const generatedIsCurrent = useCallback(() => sourceMonitorIdentityIsCurrent(controller, {
 		sourceId: view.sourceId, openRevision: view.openRevision, project: snapshot.project,
 	}), [controller, view.sourceId, view.openRevision, snapshot.project]);
@@ -106,9 +107,16 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 		seekPausedPicture(videoRef.current);
 	}, [mediaUrl, playing, seekPausedPicture, view.openRevision]);
 
+	const matchFrameButton = <button
+		type="button"
+		data-source-monitor-action="match-frame"
+		disabled={programActions?.matchFrame === false}
+		onClick={() => run(() => controller.actions.video.matchFrame())}
+	>{copy.editMatchFrame}</button>;
 	if (!view.sourceId) {
 		return <div className="kw-audio-editor__source-monitor" data-source-monitor="empty">
 			<div className="kw-audio-editor__source-monitor-picture"><p className="kw-audio-editor__panel-empty">{copy.sourceMonitorEmpty}</p></div>
+			{programActions?.matchFrame && <div className="kw-audio-editor__source-monitor-edits">{matchFrameButton}</div>}
 		</div>;
 	}
 
@@ -249,15 +257,11 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 			>{copy.sourceClearMarks}</button>
 		</div>
 		<div className="kw-audio-editor__source-monitor-edits">
-			<button
-				type="button"
-				data-source-monitor-action="match-frame"
-				onClick={() => run(() => controller.actions.video.matchFrame())}
-			>{copy.editMatchFrame}</button>
+			{matchFrameButton}
 			<button
 				type="button"
 				data-source-monitor-action="replace"
-				disabled={disabled}
+				disabled={disabled || !view.binItemId || programActions?.replace === false}
 				onClick={() => withCurrentFrame(() => controller.actions.video.replace())}
 			>{copy.editReplace}</button>
 		</div>

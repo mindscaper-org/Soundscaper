@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { expect, test, toneA, toneB } from './audio-editor-test-fixtures.js';
+import { createWavFixture, expect, test, toneA, toneB } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction, clipByName, closeWorkspacePanel } from './audio-editor-test-helpers.js';
 import { openClipProperties, openSourceMonitor as openAudioSourceMonitor } from './audio-editor-inspector-test-helpers.js';
 import { pausedIntraVideoFile } from './fixtures/video-paused-preview-media.js';
 import { videoPreviewBenchmarkMedia } from './fixtures/video-preview-benchmark-media.js';
+import { seekFramescaperTimecode } from './helpers/framescaper-standard-timecode.js';
 
 async function openSourceMonitor(page, file) {
 	const editor = await bootEditor(page, '/framescaper/embed/en/');
@@ -28,6 +29,41 @@ test('source monitor position follows the playing source picture', async ({ page
 	await expect(monitor.getByRole('slider')).not.toHaveValue('0');
 	await monitor.getByRole('button', { name: 'Pause', exact: true }).click();
 	await expect(monitor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+});
+
+test('Source Monitor program actions follow the picture under the timeline playhead', async ({ page }) => {
+	const { editor, monitor } = await openSourceMonitor(page, videoPreviewBenchmarkMedia.file);
+	const match = monitor.getByRole('button', { name: 'Match frame', exact: true });
+	const replace = monitor.getByRole('button', { name: 'Replace', exact: true });
+	await expect(match).toBeDisabled();
+	await expect(replace).toBeDisabled();
+
+	await editor.getByRole('button', { name: /^Add to timeline:/u }).click();
+	await expect(match).toBeEnabled();
+	await expect(replace).toBeEnabled();
+	await match.click();
+	await expect(monitor).toHaveAttribute('data-source-monitor-mark-in', '0');
+
+	const bed = createWavFixture({ name: 'Audio bed.wav', frequency: 220, duration: 10, channelCount: 1 });
+	await editor.locator('[data-project-bin-input]').setInputFiles(bed);
+	await editor.getByRole('button', { name: 'Add to timeline: Audio bed', exact: true }).click();
+	await editor.getByRole('button', { name: 'Open in source monitor: video-preview-benchmark', exact: true }).click();
+	await seekFramescaperTimecode(page, editor, '00:00:08:00');
+	await expect(match).toBeDisabled();
+	await expect(replace).toBeDisabled();
+});
+
+test('Match frame can open its picture when the Source Monitor has no source', async ({ page }) => {
+	const editor = await bootEditor(page, '/framescaper/embed/en/');
+	await editor.locator('[data-project-bin-input]').setInputFiles(videoPreviewBenchmarkMedia.file);
+	await editor.getByRole('button', { name: /^Add to timeline:/u }).click();
+	const monitor = editor.locator('[data-source-monitor]');
+	await expect(monitor).toHaveAttribute('data-source-monitor', 'empty');
+	const match = monitor.getByRole('button', { name: 'Match frame', exact: true });
+	await expect(match).toBeEnabled();
+	await match.click();
+	await expect(monitor).not.toHaveAttribute('data-source-monitor', 'empty');
+	await expect(monitor).toHaveAttribute('data-source-monitor-mark-in', '0');
 });
 
 test('opening a video source shows its picture with an audio clip still selected', async ({ page }) => {

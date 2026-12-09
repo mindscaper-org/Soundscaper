@@ -98,6 +98,7 @@ export function createClipVideoComposition(dependencies: ClipVideoCompositionDep
 	const videoEdit = createVideoEditService({
 		lifetime,
 		getProject: dependencies.getCommandProject,
+		immutableProjectGenerations: true,
 		editingBlocked: dependencies.editingBlocked,
 		commit: dependencies.commit,
 		publishProjectState: dependencies.publishProjectState,
