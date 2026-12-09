@@ -5,12 +5,51 @@ import { convertNativeAep } from '../src/common/editor/aep-motion-conversion.ts'
 import { readNativeAep } from '../src/common/editor/aep-project-reader.ts';
 import { digestBytes } from '../src/common/media/bytes.ts';
 import { evaluateInterpolationCurve } from '../src/common/editor/interpolation-curve.ts';
-import { nativeAepFixture, aepFile, aepList, aepComposition, aepLayer, aepSolid, aepNamed, aepNumeric, aepChunk, aepBytes } from './helpers/motionscaper-aep-fixture.ts';
-function convert(bytes = nativeAepFixture()) {
+import { nativeAepFixture, nativeAepTextFixture, aepFile, aepList, aepComposition, aepLayer, aepSolid, aepNamed, aepNumeric, aepChunk, aepBytes } from './helpers/motionscaper-aep-fixture.ts';
+const titleFont = { postScriptName: 'TitleFace', asset: { kind: 'font' as const, id: 'title-font', name: 'Title face', family: 'Title', style: 'Regular',
+	mimeType: 'font/ttf', byteLength: 12, sha256: 'a'.repeat(64), storageKey: `motion-sha256:${'a'.repeat(64)}` } };
+
+function convert(bytes = nativeAepFixture(), fonts: readonly (typeof titleFont)[] = []) {
 	const sha256 = digestBytes(bytes); let index = 0;
 	return convertNativeAep(readNativeAep(bytes), { projectId: 'native-project', title: 'Native.aep', allocateId: () => `native-${String(++index)}`,
-		source: { kind: 'attachment', id: 'original-aep', name: 'Native.aep', mimeType: 'application/vnd.adobe.aftereffects.project', sha256, storageKey: `motion-sha256:${sha256}`, byteLength: bytes.length }, media: [] });
+		source: { kind: 'attachment', id: 'original-aep', name: 'Native.aep', mimeType: 'application/vnd.adobe.aftereffects.project', sha256, storageKey: `motion-sha256:${sha256}`, byteLength: bytes.length }, media: [], fonts });
 }
+
+function importedText(bytes: Uint8Array<ArrayBuffer>) {
+	const project = convert(bytes, [titleFont]);
+	const layer = project.compositions[0]!.layers[0]!;
+	assert.equal(layer.kind, 'text', JSON.stringify(project.nativeImport?.report));
+	if (layer.kind !== 'text') throw new Error('Expected editable native text.');
+	return { project, document: layer.document };
+}
+
+test('native text imports without a font selected only for its hidden final paragraph marker', () => {
+	const { project, document } = importedText(nativeAepTextFixture('Title\r', [{ length: 5 }, { length: 1, font: 1 }]));
+	assert.deepEqual(document.runs.map(({ text, fontAssetId }) => [text, fontAssetId]), [['Title', 'title-font']]);
+	assert.equal(project.nativeImport?.report.some(({ code }) => code === 'editable-text'), true);
+	const blank = importedText(nativeAepTextFixture('\r', [{ length: 1 }]));
+	assert.deepEqual(blank.document.runs.map(({ text, fontAssetId }) => [text, fontAssetId]), [['', 'title-font']]);
+});
+
+test('native CRLF split between styled runs imports as one line break', () => {
+	const { document } = importedText(nativeAepTextFixture('Scene\r\nTitle\r', [{ length: 6 }, { length: 7, size: 20 }]));
+	assert.deepEqual(document.runs.map(({ text, fontSize }) => [text, fontSize.value]), [['Scene\n', 16], ['Title', 20]]);
+	const softBreak = importedText(nativeAepTextFixture('Scene\u0003Title\r', [{ length: 12 }]));
+	assert.equal(softBreak.document.runs[0]!.text, 'Scene\nTitle');
+});
+
+test('native text keeps its authored fractional font size below one', () => {
+	const { document } = importedText(nativeAepTextFixture('Small\r', [{ length: 6, size: 0.75 }]));
+	assert.equal(document.runs[0]!.text, 'Small');
+	assert.equal(document.runs[0]!.fontSize.value, 0.75);
+});
+
+test('native text imports canonically equivalent characters from its retained original bytes', () => {
+	const bytes = nativeAepTextFixture('Cafe\u0301\r', [{ length: 6 }]);
+	const { project, document } = importedText(bytes);
+	assert.equal(document.runs[0]!.text, 'Café');
+	assert.equal(project.assets.find(({ id }) => id === project.nativeImport?.sourceAssetId)?.sha256, digestBytes(bytes));
+});
 test('native AEP conversion creates editable solids, independent composition IDs and authored opacity keys', () => {
 	const project = convert(), comp = project.compositions[0]!, layer = comp.layers[0]!;
 	assert.equal(layer.kind, 'solid'); assert.deepEqual(layer.transform.position.value, [32, 24, 0]); assert.deepEqual(layer.transform.anchor.value, [32, 24, 0]);

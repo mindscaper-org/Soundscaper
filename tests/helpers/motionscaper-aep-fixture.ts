@@ -62,3 +62,15 @@ export function aepImageFixture(options: Readonly<{ width?: number; height?: num
 export function nativeAepFixture(): Uint8Array<ArrayBuffer> {
 	return aepFile([aepList('Fold', [aepComposition(1, 'Duplicate', [aepLayer(10, 3, 'Original solid', [...aepNumeric('ADBE Position', [32, 24, 0]), ...aepNumeric('ADBE Opacity', [1], [{ time: 0, value: [1] }, { time: 25600, value: [0.5] }])])]), aepComposition(2, 'Duplicate', [aepLayer(20, 1, 'Nested')], true), aepSolid()])]);
 }
+
+export function nativeAepTextFixture(text: string, runs: readonly Readonly<{ length: number; font?: number; size?: number }>[]): Uint8Array<ArrayBuffer> {
+	const faces = ['TitleFace', 'EndingFace'].map(name => `<< /0 << /0 << /0 (${name}) >> >> >>`).join(' ');
+	const styles = runs.map(({ length, font = 0, size = 16 }) =>
+		`<< /1 ${length} /0 << /0 << /6 << /0 ${font} /1 ${size} /4 true /53 << /0 << /1 [1 1 1 1] >> >> >> >> >> >>`).join(' ');
+	const paragraph = '<< /0 << /0 << /5 << /0 0 >> >> >> >>';
+	const dictionary = `/0 << /1 << /0 [${faces}] >> >> /1 << /1 [<< /0 << /0 (${text}) /5 << /0 [${paragraph}] >> /6 << /0 [${styles}] >> >> >>] >>`;
+	const document = aepNamed('ADBE Text Document', aepList('btds', [aepChunk('LIST', encoder.encode(`btdk${dictionary}`))]));
+	const content = aepNamed('ADBE Text Properties', aepList('tdgp', document));
+	const layer = aepLayer(10, 0, 'Edited title', [], 0, content, 3);
+	return aepFile([aepList('Fold', [aepComposition(1, 'Native titles', [layer])])]);
+}
