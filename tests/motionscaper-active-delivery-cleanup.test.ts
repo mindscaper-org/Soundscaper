@@ -37,7 +37,10 @@ for (const startupFailure of [false, true]) test(`active native ${startupFailure
 	await assert.rejects(queue.cancel(job.id), /Native cleanup unavailable/u);
 	assert.equal(queue.snapshot()[0]!.cleanupRequired, true); const beforeRecovery = native.counts().cancellations;
 	native.recoverCleanup(); await queue.cancel(job.id); assert.equal(native.counts().cancellations, beforeRecovery + 1);
-	assert.equal(queue.snapshot()[0]!.cleanupRequired, false);
+	const recovered = queue.snapshot()[0]!;
+	assert.equal(recovered.cleanupRequired, false);
+	assert.equal(recovered.status, 'failed');
+	assert.equal(recovered.error, startupFailure ? 'Native header failed' : 'Native publication failed');
 	if (!startupFailure) { native.recoverPublication(); const retry = queue.retry(job.id); await retry.completion; assert.equal(native.counts().begins, 2); assert.equal(queue.snapshot()[0]!.attempt, 2); }
 	else queue.remove(job.id);
 	await queue.dispose();
@@ -58,7 +61,12 @@ test('active cancellation waits for cleanup and refuses disposal while native au
 		throw new AggregateError([options.signal.reason, new AggregateError([cleanup], 'Pipeline cleanup failed')], 'Delivery failed');
 	} });
 	const job = queue.enqueue(intent); await started; await assert.rejects(queue.dispose(), /queue cleanup failed/u); await assert.rejects(job.completion);
-	assert.equal(queue.snapshot()[0]!.cleanupRequired, true); cleanupFails = false; await queue.dispose(); assert.equal(queue.snapshot().length, 0);
+	assert.equal(queue.snapshot()[0]!.cleanupRequired, true);
+	cleanupFails = false; await queue.cancel(job.id);
+	assert.equal(queue.snapshot()[0]!.status, 'cancelled');
+	assert.equal(queue.snapshot()[0]!.error, null);
+	assert.equal(queue.snapshot()[0]!.cleanupRequired, false);
+	await queue.dispose(); assert.equal(queue.snapshot().length, 0);
 });
 
 test('cleanup retries coalesce, nested aggregates retain one owner and completed cleanup cannot block a new attempt', async () => {

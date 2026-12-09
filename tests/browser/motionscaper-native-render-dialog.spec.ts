@@ -90,6 +90,9 @@ test('native render queue retains failed cleanup and retries the original revisi
 	await expect(job.getByRole('button', { name: 'Retry Output Cleanup', exact: true })).toBeVisible();
 	await page.evaluate(() => { const state = Reflect.get(globalThis, 'motionCleanupTestState') as { cleanupFails: boolean; publicationFails: boolean }; state.cleanupFails = false; state.publicationFails = false; });
 	await job.getByRole('button', { name: 'Retry Output Cleanup', exact: true }).click(); await expect(job.getByRole('button', { name: 'Retry Original Revision', exact: true })).toBeVisible();
+	await expect(job.getByRole('status')).toHaveText('Failed');
+	await expect(job).toContainText('Native publication failed');
+	await expect(job).not.toContainText('Native cleanup unavailable');
 	await job.getByRole('button', { name: 'Retry Original Revision', exact: true }).click(); await expect(job.getByRole('status')).toHaveText('Completed');
 	await expect(job).toContainText('Attempt 2'); await expect(job.locator('code')).toHaveText(digest!);
 	const counts = await page.evaluate(() => Reflect.get(globalThis, 'motionCleanupTestState') as { begins: number; commits: number; cancellations: number });
