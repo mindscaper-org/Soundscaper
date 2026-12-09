@@ -159,6 +159,45 @@ test('start captures prior-authorized destination acquisition in the original ge
 	assert.equal(f.events.filter(event => event === 'authority').length, 1);
 });
 
+const fullSelection = () => ({ ...input(), members: Array.from({ length: 64 }, (_, index) => ({
+	photoId: `photo-${index}`, versionId: 'master', expectedRevision: 3, sourceFileName: `Original-${index}.png`,
+})) });
+
+test('preparing a full photo export publishes one complete initial progress receipt', async () => {
+	const f = fixture(), held = deferred<void>(); f.hooks.authority = () => held.promise;
+	const preparationSizes: number[] = [];
+	const unsubscribe = f.owner.subscribe(receipt => {
+		if (receipt.phase === 'preparing') preparationSizes.push(receipt.members.length);
+	});
+	const work = f.owner.start(fullSelection());
+	try {
+		assert.deepEqual(f.events, ['authority']);
+		assert.deepEqual(preparationSizes, [64]);
+		assert.ok(f.owner.getSnapshot().members.every(member => member.state === 'queued'));
+	} finally {
+		unsubscribe();
+		const cancelling = f.owner.cancelAndJoin(); held.resolve(); await cancelling; await work;
+	}
+});
+
+test('full export queue receipts project each member without rescanning the queue', async () => {
+	const f = fixture(), held = deferred<void>(); f.hooks.authority = () => held.promise;
+	const work = f.owner.start(fullSelection());
+	try {
+		const original = Array.prototype.find;
+		let lookups = 0;
+		const snapshot = (() => {
+			Array.prototype.find = function (this: unknown[], ...args: unknown[]): unknown { lookups++; return Reflect.apply(original, this, args); };
+			try { return f.owner.getSnapshot(); } finally { Array.prototype.find = original; }
+		})();
+		assert.deepEqual(snapshot.members.map(member => [member.jobId, member.state]),
+			Array.from({ length: 64 }, (_, index) => [`batch:${index + 1}`, 'queued']));
+		assert.equal(lookups, 0);
+	} finally {
+		const cancelling = f.owner.cancelAndJoin(); held.resolve(); await cancelling; await work;
+	}
+});
+
 test('two actual full-resolution PNGs run serially, pause between members, and retain originals', async () => {
 	const f = fixture(), commit = deferred<void>(); f.hooks.commit = id => id === 'one' ? commit.promise : Promise.resolve();
 	const originals = [...f.frames.values()].map(frame => [...frame.pixels]);

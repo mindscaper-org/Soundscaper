@@ -48,6 +48,11 @@ async function mountedPreview(immediate = false) {
 			this.emit({ type: 'frame', requestId: request.requestId, frame: { ...request, revision: this.retained.revision,
 				width: 2, height: 2, rgba: new Uint8ClampedArray(16).fill(42), backend: 'worker-cpu' } });
 		}
+		fail() {
+			const request = this.pending; assert.ok(request);
+			this.pending = null;
+			this.emit({ type: 'error', requestId: request.requestId, name: 'Error', message: 'A frame could not render.' });
+		}
 		terminate() { this.terminated = true; }
 	}
 	for (const [key, value] of Object.entries({
@@ -72,6 +77,12 @@ async function mountedPreview(immediate = false) {
 		play: () => dom.one('.motionscaper-preview-controls').querySelectorAll('button')[0]!,
 		status: () => dom.one('[role="status"]').textContent,
 		async paint() { await act(async () => workers.at(-1)!.paint()); },
+		async fail() { await act(async () => workers.at(-1)!.fail()); },
+		async retry() {
+			const button = dom.container.querySelectorAll('button').find((entry) => entry.textContent === copy.motionscaperRetry);
+			assert.ok(button);
+			await act(async () => { reactProps(button).onClick?.({}); });
+		},
 		async seek(value: string) { await act(async () => { reactProps(dom.one('[data-motion-preview-frame]')).onChange!({ currentTarget: { value } }); }); },
 		async close() {
 			await act(async () => root.unmount());
@@ -131,5 +142,25 @@ test('Motion preview retains readiness when the worker returns its first frame i
 		assert.equal(preview.frame().hasAttribute('disabled'), false);
 		assert.equal(preview.play().hasAttribute('disabled'), false);
 		assert.equal(preview.status(), copy.motionscaperPreviewReady);
+	} finally { await preview.close(); }
+});
+
+test('retry hides a previous frame until the replacement preview paints its own pixels', async () => {
+	const preview = await mountedPreview();
+	try {
+		await preview.paint();
+		await preview.seek('10');
+		await preview.paint();
+		const previous = preview.dom.one('canvas');
+		assert.equal(previous.dataset.motionFrame, '10');
+		await preview.seek('20');
+		await preview.fail();
+		await preview.retry();
+		assert.equal(preview.frame().hasAttribute('disabled'), true);
+		assert.notEqual(preview.dom.one('canvas'), previous);
+		assert.equal(preview.dom.one('canvas').dataset.motionFrame, undefined);
+		assert.equal(preview.dom.one('canvas').getAttribute('width'), '1');
+		await preview.paint();
+		assert.equal(preview.dom.one('canvas').dataset.motionFrame, '0');
 	} finally { await preview.close(); }
 });

@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseNestedCommandAction, importFiles } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseNestedCommandAction, dockWorkspacePanel, importFiles } from './audio-editor-test-helpers.js';
 import { createDeterministicSilentVideoFixture } from './fixtures/deterministic-av-media.js';
 import { videoOnlyFragmentedAvcFixture } from './fixtures/video-only-fragmented-avc.js';
+import { videoPreviewBenchmarkMedia } from './fixtures/video-preview-benchmark-media.js';
 import { BlobSource, EncodedPacketSink, Input, WEBM } from 'mediabunny';
 
 async function sourcePictureTime(file, ordinal) {
@@ -17,6 +18,34 @@ async function sourcePictureTime(file, ordinal) {
 		throw new Error('The ordinary video fixture has no requested source picture.');
 	} finally { input.dispose(); }
 }
+
+test('docking the Project Bin preserves the running and paused video preview positions', async ({ page }) => {
+	const editor = await bootEditor(page, '/framescaper/embed/en/');
+	await editor.locator('[data-project-bin-input]').setInputFiles(videoPreviewBenchmarkMedia.file);
+	const card = editor.getByRole('listitem', { name: 'Project bin: video-preview-benchmark', exact: true });
+	const video = card.locator('video');
+	const play = card.getByRole('button', { name: /^Play:/u });
+	const pause = card.getByRole('button', { name: /^Pause:/u });
+	await play.click();
+	await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(1.8);
+	const original = await video.elementHandle();
+	const playingAt = await original.evaluate(element => element.currentTime);
+	await dockWorkspacePanel(editor, 'project-bin', 'left');
+	await expect.poll(() => original.evaluate(element => element.isConnected)).toBe(false);
+	await expect(pause).toBeVisible();
+	await expect.poll(() => video.evaluate(element => element.readyState)).toBeGreaterThan(1);
+	expect(await video.evaluate(element => element.currentTime)).toBeGreaterThanOrEqual(playingAt - 0.05);
+
+	await pause.click();
+	await expect(play).toBeVisible();
+	await expect.poll(() => video.evaluate(element => element.paused)).toBe(true);
+	const pausedAt = await video.evaluate(element => element.currentTime);
+	await dockWorkspacePanel(editor, 'project-bin', 'right');
+	await expect(play).toBeVisible();
+	await expect.poll(() => video.evaluate(element => element.readyState)).toBeGreaterThan(1);
+	expect(await video.evaluate(element => element.paused)).toBe(true);
+	expect(await video.evaluate(element => element.currentTime)).toBeCloseTo(pausedAt, 2);
+});
 
 for (const freeze of [false, true]) test(`ordinary Project bin video preview preserves ${freeze ? 'an authored freeze' : 'continuous playback'}`, async ({ page }) => {
 	const editor = await bootEditor(page, '/framescaper/embed/en/');

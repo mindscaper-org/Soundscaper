@@ -26,8 +26,13 @@ export function prepareTimelineNativeInsertCommand(project: FramescaperProjectTi
 		else if (clip.kind === 'generator') clips.set(String(clip.id), normalizeVideoGeneratorClipV1(clip));
 		else if (clip.kind === 'still') clips.set(String(clip.id), normalizeVideoStillClipV1(clip));
 	}
-	const owners = new Map(project.tracks.flatMap(track => (Array.isArray(track.clipIds)
-		? track.clipIds as readonly string[] : []).map(id => [id, track.id] as const)));
+	const tracks = new Map<string, FramescaperProjectTimelineImage['tracks'][number]>();
+	const owners = new Map<string, string>();
+	for (const track of project.tracks) {
+		tracks.set(track.id, track);
+		if (!Array.isArray(track.clipIds)) continue;
+		for (const clipId of track.clipIds as readonly string[]) owners.set(clipId, track.id);
+	}
 	const presentations = new Map((project.videoVisualPresentations as readonly VideoVisualPresentationV1[]).map(row => [row.id, row]));
 	return visit(command);
 
@@ -72,13 +77,17 @@ export function prepareTimelineNativeInsertCommand(project: FramescaperProjectTi
 					sequenceFrameCount: original.sequenceStartFrame + original.sequenceFrameCount - start }, trackId));
 				for (const copied of createSplitVisualPresentationPlanner([...presentations.values()]).copy(original.id, rightClipId)) append(copied);
 			} else {
-				// Reuse the existing source-phase and authored-presentation split rules.
-				const staged = { ...project, clips: [...clips.values()], videoVisualPresentations: [...presentations.values()],
-					tracks: project.tracks.map(track => ({ ...track, clipIds: [...owners].filter(([, owner]) => owner === track.id).map(([id]) => id) }))
-				} as unknown as FramescaperProjectTimelineImage;
+				// Each explicit split resolves only its current clip and owner.
+				const track = tracks.get(trackId);
+				if (!track) throw new ReferenceError('Native picture insertion requires its picture track.');
+				const staged = { ...project, clips: [original],
+					tracks: [{ ...track, clipIds: [original.id] }] } as unknown as FramescaperProjectTimelineImage;
 				const split: AudioEditorCommand = { type: 'clip/split', clipId: original.id,
 					atFrame: insert.startFrame, rightClipId };
-				append(prepareTimelineGeneratorSplitCommand(staged, prepareTimelineImageSplitCommand(staged, split)));
+				append(original.kind === 'image' ? prepareTimelineImageSplitCommand(staged, split)
+					: prepareTimelineGeneratorSplitCommand({
+						...staged, videoVisualPresentations: [...presentations.values()],
+					}, split));
 			}
 			const right = clips.get(rightClipId)!;
 			append(mutation(right, { ...right, sequenceStartFrame: end }, trackId));

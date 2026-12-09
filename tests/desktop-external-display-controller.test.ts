@@ -141,6 +141,32 @@ test('the native-services display port reconciles screen changes and disposes it
 	assert.equal(unsubscribed, 1);
 });
 
+test('a display adapter without screen notifications still reads the live inventory', async () => {
+	const window = fakeWindow([]);
+	let inventory = [{
+		displayId: 'display-2',
+		label: 'Client',
+		primary: false,
+		bounds: { x: 100, y: 0, width: 100, height: 100 },
+		width: 100,
+		height: 100,
+		hdrCapable: false,
+		colorManaged: false,
+	}];
+	const port = createFramescaperNativeExternalDisplayPort({
+		platform: 'darwin', isEnabled: () => true, listDisplays: () => inventory,
+		createWindow: () => window,
+	});
+
+	try {
+		await port.open(inventory[0]!);
+		inventory = [];
+		assert.deepEqual(port.list(), []);
+		assert.equal(port.activeDisplayId(), null);
+		assert.equal(window.closes, 1);
+	} finally { port.dispose(); }
+});
+
 function fakeWindow(sent: Array<{ channel: string; payload: unknown }>) {
 	const window = {
 		shows: 0,

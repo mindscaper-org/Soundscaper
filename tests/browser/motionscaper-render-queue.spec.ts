@@ -49,14 +49,39 @@ test('render queue is localized and menu-only before any composition exists', as
 
 test('queued render cancellation publishes no partial output and retries the same submitted revision', async ({ page }) => {
 	test.setTimeout(60_000);
-	await page.addInitScript(() => { Object.defineProperty(globalThis, 'showSaveFilePicker', { value: undefined, configurable: true }); });
+	await page.addInitScript(() => {
+		let release!: () => void;
+		const blockedWrite = new Promise<void>(resolve => { release = resolve; });
+		const state = { writes: 0, closed: 0, aborted: 0, release };
+		const writable = new WritableStream<Uint8Array>({
+			async write() { state.writes++; await blockedWrite; },
+			close() { state.closed++; },
+			abort() { state.aborted++; },
+		});
+		Object.defineProperty(globalThis, 'motionPngStreamTestState', { value: state });
+		Object.defineProperty(globalThis, 'showSaveFilePicker', { configurable: true,
+			value: () => Promise.resolve({ createWritable: () => Promise.resolve(writable) }) });
+	});
 	const downloads: Download[] = []; page.on('download', download => { downloads.push(download); });
 	await page.goto('/embed/en/'); await create(page, 'Cancelled original', 1000); await menu(page, 'File', 'Render');
 	const render = page.getByRole('dialog', { name: 'Render Composition', exact: true }); await render.getByRole('button', { name: 'Render', exact: true }).click();
-	await expect(render.getByRole('progressbar')).toBeVisible(); await render.getByRole('button', { name: 'Close', exact: true }).last().click();
+	await expect.poll(() => page.evaluate(() => (Reflect.get(globalThis, 'motionPngStreamTestState') as { writes: number }).writes)).toBe(1);
+	await render.getByRole('button', { name: 'Close', exact: true }).last().click();
 	await menu(page, 'File', 'Render Queue'); const queue = page.getByRole('dialog', { name: 'Render Queue', exact: true });
-	const job = queue.locator('[data-motion-render-job]'); await job.getByRole('button', { name: 'Cancel', exact: true }).click();
+	const job = queue.locator('[data-motion-render-job]');
+	await expect(job.getByRole('progressbar')).toHaveAttribute('value', '0');
+	await job.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await page.evaluate(() => {
+		const state = Reflect.get(globalThis, 'motionPngStreamTestState') as { release(): void };
+		state.release();
+		Object.defineProperty(globalThis, 'showSaveFilePicker', { value: undefined, configurable: true });
+	});
 	await expect(job.getByRole('status')).toHaveText('Cancelled'); expect(downloads).toHaveLength(0);
+	const custody = await page.evaluate(() => {
+		const { aborted, closed } = Reflect.get(globalThis, 'motionPngStreamTestState') as { aborted: number; closed: number };
+		return { aborted, closed };
+	});
+	expect(custody).toEqual({ aborted: 1, closed: 0 });
 	await job.getByText('Submitted revision', { exact: true }).click(); const digest = await job.locator('code').textContent();
 	await job.getByRole('button', { name: 'Retry Original Revision', exact: true }).click();
 	await expect(job.getByRole('status')).toHaveText('Completed', { timeout: 30_000 }); await expect.poll(() => downloads.length).toBe(1);

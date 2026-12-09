@@ -27,8 +27,15 @@ export function motionTrackingSourceTime(composition: MotionComposition, layer: 
 	return addRationals(layer.sourceStart, multiplyRationals(divideRationals(subtractRationals(frame, layer.startFrame), composition.frameRate), layer.timeScale));
 }
 export function createMotionTrackingBinding(projectValue: unknown, compositionId: string, layerId: string, settingsValue: MotionTrackingSettings): MotionTrackingBinding {
-	const revision = createMotionscaperRevision(projectValue); const settings = normalizeMotionTrackingSettings(settingsValue);
-	return normalizeMotionTrackingBinding({ ...sourceAuthority(revision.project, compositionId, layerId, settings), originRevision: revision.revision, originRevisionDigest: revision.digest });
+	return createMotionTrackingBindingFactory(projectValue)(compositionId, layerId, settingsValue);
+}
+/** Use one immutable revision when an operation binds several independent analyses. */
+export function createMotionTrackingBindingFactory(projectValue: unknown): (compositionId: string, layerId: string, settingsValue: MotionTrackingSettings) => MotionTrackingBinding {
+	const revision = createMotionscaperRevision(projectValue);
+	return (compositionId, layerId, settingsValue) => {
+		const settings = normalizeMotionTrackingSettings(settingsValue);
+		return normalizeMotionTrackingBinding({ ...sourceAuthority(revision.project, compositionId, layerId, settings), originRevision: revision.revision, originRevisionDigest: revision.digest });
+	};
 }
 function sourceAuthority(project: MotionscaperProject, compositionId: string, layerId: string, settings: MotionTrackingSettings): Omit<MotionTrackingBinding, 'originRevision' | 'originRevisionDigest'> {
 	const { composition, layer, asset } = resolveSource(project, compositionId, layerId);

@@ -54,9 +54,15 @@ async function fixture() {
 		async close() { await destinations.retireAndJoin(); await session.close(); await f.close(); } };
 }
 async function flush() { await act(async () => { await settle(); }); }
+async function openPresets(m: Mounted) {
+	await m.event('[data-photo-export-presets]', 'onToggle', { currentTarget: { open: true } });
+}
 async function ready(m: Mounted, format: 'png' | 'jpeg' = 'png') {
-	try { await waitFor(async () => { await flush(); return m.dom.find(`[data-photo-${format}-export-save]`)?.disabled === false &&
-		Object.is(reactProps(m.dom.one('[data-photo-export-preset-select]')).disabled, false); }, 'actual export and selected preset methods ready'); }
+	try {
+		await waitFor(async () => { await flush(); return m.dom.find(`[data-photo-${format}-export-save]`)?.disabled === false; }, 'actual export ready');
+		await openPresets(m);
+		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-preset-select]')?.disabled === false; }, 'selected preset methods ready');
+	}
 	catch (cause) { throw new Error(`Export preparation: ${m.dom.container.textContent}`, { cause }); }
 }
 async function choose(m: Mounted, id = 'print') { await m.event('[data-photo-export-preset-select]', 'onChange', { currentTarget: { value: id } }); }
@@ -70,6 +76,55 @@ function recipeDisplayed(m: Mounted) {
 	assert.equal(reactProps(m.dom.one('[data-photo-raster-export-sharpen-threshold]')).value, '9');
 	assert.equal(reactProps(m.dom.one('[data-photo-raster-export-filename-template]')).value, RECIPE.filenameTemplate);
 }
+
+test('ordinary raster export never opens preset settings until the disclosure is expanded', async () => {
+	const f = await fixture();
+	let captures = 0, lists = 0;
+	const capturePresets: NonNullable<typeof f.props.capturePresets> = () => {
+		captures++;
+		const open = f.props.capturePresets!();
+		return async options => {
+			const port = await open(options);
+			return { ...port, list(request, readOptions) { lists++; return port.list(request, readOptions); } };
+		};
+	};
+	const m = await mountPhotoImportUi(() => <PhotoRasterExportSurface {...f.props} capturePresets={capturePresets} />);
+	try {
+		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-png-export-save]')?.disabled === false; }, 'ordinary PNG export ready');
+		assert.deepEqual({ captures, lists }, { captures: 0, lists: 0 });
+		assert.equal(m.dom.find('[data-photo-export-preset-select]'), null);
+		await openPresets(m);
+		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-preset-select]')?.disabled === false; }, 'expanded presets ready');
+		assert.deepEqual({ captures, lists }, { captures: 1, lists: 1 });
+		await m.event('[data-photo-export-presets]', 'onToggle', { currentTarget: { open: false } });
+		await openPresets(m);
+		assert.deepEqual({ captures, lists }, { captures: 1, lists: 1 });
+	} finally { await m.dispose(); await f.close(); }
+});
+
+test('reloading after another Session saves keeps the selected preset and its unsaved name', async () => {
+	const f = await fixture(), rival = new PhotoLibrarySessionV2(f.ports), port = await f.session.exportPresets!.open();
+	await port.write({ schemaVersion: 1, command: { type: 'save', expectedRevision: 0, preset: RECIPE } });
+	const m = await mountPhotoImportUi(() => <PhotoRasterExportSurface {...f.props} />);
+	try {
+		await ready(m); await choose(m);
+		await m.event('[data-photo-export-preset-name]', 'onChange', { currentTarget: { value: 'Print with margin' } });
+		const other = await rival.exportPresets!.open();
+		await other.write({ schemaVersion: 1, command: { type: 'save', expectedRevision: 1,
+			preset: { ...RECIPE, id: 'remote', name: 'Remote' } } });
+		await m.event('[data-photo-export-preset-save]', 'onClick');
+		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-preset-message]')?.textContent.includes('Reload') === true; }, 'real stale revision refusal');
+		await m.event('[data-photo-export-preset-reload]', 'onClick');
+		await waitFor(async () => { await flush(); return m.dom.one('[data-photo-export-preset-select]').options.length === 3; }, 'other Session’s new preset');
+		assert.equal(reactProps(m.dom.one('[data-photo-export-preset-select]')).value, RECIPE.id);
+		assert.equal(reactProps(m.dom.one('[data-photo-export-preset-name]')).value, 'Print with margin');
+		await m.event('[data-photo-export-preset-save]', 'onClick');
+		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-preset-message]')?.textContent.includes('saved') === true; }, 'acknowledged retry');
+		const saved = await other.list({ schemaVersion: 1 });
+		assert.deepEqual(saved.presets, [{ id: RECIPE.id, name: 'Print with margin' }, { id: 'remote', name: 'Remote' }]);
+		assert.equal(f.native(), 0); assert.equal(f.bodies(), 0);
+	} finally { await m.dispose(); await rival.close(); await f.close(); }
+});
 
 test('actual dialog saves current scalars, reopens its selected Session, applies and deletes without bodies or delivery', async () => {
 	const f = await fixture(); let m = await mountPhotoImportUi(() => <PhotoRasterExportSurface {...f.props} />);
@@ -119,6 +174,7 @@ test('preset retirement joins the complete held Apply action after its selected 
 	const m = await mountPhotoImportUi(() => <PhotoRasterExportPresets locale="en" disabled={false} capture={capture} registerDestination={register}
 		captureCurrent={(id, name) => ({ ...RECIPE, id, name })} onApply={async () => { entered.resolve(); await release.promise; applied++; }} />);
 	try {
+		await openPresets(m);
 		await waitFor(async () => { await flush(); return Object.is(reactProps(m.dom.one('[data-photo-export-preset-select]')).disabled, false); }, 'preset list ready');
 		await choose(m); await m.event('[data-photo-export-preset-apply]', 'onClick'); await entered.promise;
 		const retiring = f.destinations.retireAndJoin(); assert.equal(await remainsPending(retiring), true, 'Retirement must join the full held Apply action');
@@ -147,6 +203,7 @@ test('batch Apply captures the sidecar preference without reading bodies or acqu
 	const props = { ...f.props, batchId: 'batch', selection: [{ photoId: 'photo-1', fileName: 'Current.png' }], visible: true };
 	const m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...props} />);
 	try {
+		await openPresets(m);
 		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-batch-export-start]')?.disabled === false; }, 'actual batch ready');
 		await m.event('[data-photo-raster-export-filename-template]', 'onChange', { target: { value: 'Draft-{name}' } });
 		await choose(m); await m.event('[data-photo-export-preset-apply]', 'onClick');
@@ -176,6 +233,7 @@ test('reopened image ACK with pending JSON restores its companion and permits di
 	const props = { ...f.props, batchId: 'new-explicit', selection: [{ photoId: photo.id, fileName: 'Current.png' }], visible: true };
 	const m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...props} />);
 	try {
+		await openPresets(m);
 		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-journal]') !== null && m.dom.find('[data-photo-batch-export-start]')?.disabled === false; }, 'current JSON-only recovery ready');
 		assert.equal(reactProps(m.dom.one('[data-photo-batch-export-sidecar]')).checked, true);
 		assert.equal(m.dom.find('[data-photo-batch-export-replace]'), null);
@@ -197,6 +255,7 @@ for (const completed of [false, true]) test(`retained ${completed ? 'committed r
 	const props = { ...f.props, batchId: 'new-explicit', selection: [{ photoId: photo.id, fileName: 'Current.png' }], visible: true };
 	const m = await mountPhotoImportUi(() => <PhotoRasterBatchExportDialog {...props} />);
 	try {
+		await openPresets(m);
 		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-journal]') !== null; }, 'actual retained recovery');
 		assert.equal(reactProps(m.dom.one('[data-photo-export-preset-fields]')).disabled, !completed);
 		await choose(m); await m.event('[data-photo-export-preset-apply]', 'onClick'); await flush();
@@ -217,6 +276,7 @@ test('preset retirement joins a held actual settings read and never applies afte
 	const m = await mountPhotoImportUi(() => <PhotoRasterExportPresets locale="en" disabled={false} capture={capture} registerDestination={register}
 		captureCurrent={(id, name) => ({ ...RECIPE, id, name })} onApply={() => { applied++; }} />);
 	try {
+		await openPresets(m);
 		await waitFor(async () => { await flush(); return Object.is(reactProps(m.dom.one('[data-photo-export-preset-select]')).disabled, false); }, 'preset list ready');
 		await choose(m); armed = true; await m.event('[data-photo-export-preset-apply]', 'onClick'); await entered.promise;
 		const retiring = f.destinations.retireAndJoin(); assert.equal(await remainsPending(retiring), true);
@@ -237,6 +297,7 @@ for (const failure of ['open', 'read']) test(`${failure}: initial selected-setti
 	const m = await mountPhotoImportUi(() => <PhotoRasterExportPresets locale="en" disabled={false} capture={capture} registerDestination={register}
 		captureCurrent={(id, name) => ({ ...RECIPE, id, name })} onApply={() => assert.fail('Reload cannot apply or deliver')} />);
 	try {
+		await openPresets(m);
 		await waitFor(async () => { await flush(); return m.dom.find('[data-photo-export-preset-message]') !== null; }, 'original settings refusal');
 		assert.match(m.dom.one('[data-photo-export-preset-message]').textContent, /Reload/u);
 		assert.equal(reactProps(m.dom.one('[data-photo-export-preset-fields]')).disabled, false, 'The promised Reload must be keyboard-reachable');

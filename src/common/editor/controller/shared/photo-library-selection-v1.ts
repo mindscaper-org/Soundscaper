@@ -41,7 +41,10 @@ export class PhotoLibrarySelectionV1 {
 		if (!this.#context || !Object.is(this.#context.generation, generation)) {
 			this.#selected = Object.freeze([]); this.#focused = null; this.#primary = null; this.#anchor = null;
 		} else {
-			this.#selected = Object.freeze(ids.filter(id => this.#selected.includes(id)));
+			if (this.#selected.length > 0) {
+				const members = new Set(this.#selected);
+				this.#selected = Object.freeze(ids.filter(id => members.has(id)));
+			}
 			if (this.#focused !== null && !ids.includes(this.#focused)) this.#focused = null;
 			if (this.#primary !== null && !this.#selected.includes(this.#primary)) this.#primary = this.#selected[0] ?? null;
 			if (this.#anchor !== null && !ids.includes(this.#anchor)) this.#anchor = null;
@@ -51,15 +54,19 @@ export class PhotoLibrarySelectionV1 {
 
 	select(photoId: string, modifiers: PhotoLibrarySelectionModifiersV1 = {}): void {
 		const id = this.#member(photoId), { toggle, range } = readModifiers(modifiers);
+		const anchor = range ? this.#anchor ?? id : id;
+		let selected = [id];
 		if (range) {
-			const anchor = this.#anchor ?? id, first = this.#ids.indexOf(anchor), last = this.#ids.indexOf(id);
-			const selected = this.#ids.slice(Math.min(first, last), Math.max(first, last) + 1);
-			this.#selected = Object.freeze(toggle ? this.#ids.filter(value => this.#selected.includes(value) || selected.includes(value)) : selected);
-			this.#anchor = anchor;
-		} else {
-			this.#selected = Object.freeze(toggle ? this.#ids.filter(value => value === id ? !this.#selected.includes(value) : this.#selected.includes(value)) : [id]);
-			this.#anchor = id;
+			const first = this.#ids.indexOf(anchor), last = this.#ids.indexOf(id);
+			selected = this.#ids.slice(Math.min(first, last), Math.max(first, last) + 1);
 		}
+		if (toggle) {
+			const members = new Set(this.#selected);
+			if (range || !members.delete(id)) for (const member of selected) members.add(member);
+			selected = this.#ids.filter(value => members.has(value));
+		}
+		this.#selected = Object.freeze(selected);
+		this.#anchor = anchor;
 		this.#focused = id; this.#primary = this.#selected.includes(id) ? id : this.#selected[0] ?? null;
 		this.#interactionRevision++; this.#notify();
 	}

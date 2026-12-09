@@ -143,7 +143,6 @@ export interface TrackAudioCompositionDependencies {
 	readonly projectSampleRate: () => number;
 	readonly projectDurationFrames: (project: unknown) => number;
 	readonly editorTimelineDurationFrames: (project: unknown, sampleRate: number) => number;
-	readonly normalizeTimelineFrame: (frame: unknown) => number;
 	readonly persistSetting: (key: string, value: unknown) => Promise<unknown>;
 	readonly productSettingKey: (name: string) => string;
 	readonly activeSelection: SelectionViewServiceRuntime<TrackAudioCompositionProject>['activeSelection'];

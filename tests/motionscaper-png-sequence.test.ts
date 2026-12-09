@@ -8,7 +8,10 @@ import { decodeMotionPngPixels } from './browser/helpers/motion-png-pixels.ts';
 import { createMotionSurface, motionSurfaceToRgba8 } from '../src/common/editor/motion-surface.ts';
 import { encodeMotionPng } from '../src/common/editor/motion-png.ts';
 import { createMotionPngSequenceSink } from '../src/common/editor/controller/export/motion-png-sequence.ts';
-import { type MotionRenderFrame, type MotionRenderPlan } from '../src/common/editor/controller/export/motion-render-pipeline.ts';
+import { renderMotionFrameSequence, type MotionRenderFrame, type MotionRenderPlan } from '../src/common/editor/controller/export/motion-render-pipeline.ts';
+import { createMotionscaperProject } from '../src/motionscaper/editor-project.ts';
+import { createMotionscaperRenderRequest } from '../src/motionscaper/editor-render-task.ts';
+import { createMotionscaperRevision } from '../src/motionscaper/editor-project-revision.ts';
 
 const kit = await CanvasKitInit();
 const plan: MotionRenderPlan = { identity: { projectId: 'motion-1', compositionId: 'comp-1', revisionDigest: 'a'.repeat(64) },
@@ -39,6 +42,55 @@ function tarEntries(bytes: Uint8Array): ReadonlyMap<string, Uint8Array> {
 	return entries;
 }
 
+function renderRequest(frameCount: number, writable?: WritableStream<Uint8Array>) {
+	const project = createMotionscaperProject({ id: plan.identity.projectId, compositionId: plan.identity.compositionId, title: 'PNG render',
+		width: plan.width, height: plan.height, frameRate: plan.frameRate, durationFrames: frameCount });
+	const revision = createMotionscaperRevision(project);
+	const sequencePlan = { ...plan, frameCount, identity: { ...plan.identity, revisionDigest: revision.digest } };
+	const sink = createMotionPngSequenceSink({ plan: sequencePlan, writable, encode: async surface => encodeMotionPng(kit, surface) });
+	return createMotionscaperRenderRequest({ project, compositionId: plan.identity.compositionId, sink,
+		acquire: async () => ({ rasterizer: { async rasterize() { throw new Error('Empty scenes have no source rasterization.'); } }, async release() {} }) });
+}
+
+test('PNG render groups fast frames into bounded turns with exactly matching archive bytes', async (context) => {
+	let completed = 0;
+	const yields: number[] = [];
+	const setHostTimer = globalThis.setTimeout;
+	context.mock.method(globalThis.performance, 'now', () => 0);
+	context.mock.method(globalThis, 'setTimeout', (...args: Parameters<typeof setHostTimer>) => {
+		if (args[1] === 0) yields.push(completed);
+		return setHostTimer(...args);
+	});
+	const request = renderRequest(70);
+	const result = await renderMotionFrameSequence({ ...request, onProgress: frames => { completed = frames; } });
+	assert.deepEqual(yields, [1, 33, 65, 70]);
+	assert.ok(result.output instanceof Blob);
+	yields.length = 0;
+	const control = renderRequest(70);
+	const sink = { ...control.sink, batchFrameYields: false };
+	const everyFrame = await renderMotionFrameSequence({ ...control, sink, onProgress: frames => { completed = frames; } });
+	assert.equal(yields.length, 70);
+	assert.ok(everyFrame.output instanceof Blob);
+	assert.deepEqual(new Uint8Array(await result.output.arrayBuffer()), new Uint8Array(await everyFrame.output.arrayBuffer()));
+});
+
+test('PNG work yields to a timed cancellation during the render and before publishing the last frame', async context => {
+	let clock = 0;
+	context.mock.method(globalThis.performance, 'now', () => clock);
+	for (const [cancelAt, lastFrame] of [[2, 4], [10, 10]] as const) {
+		let completed = 0, closed = 0, aborted = 0;
+		const cancellation = new AbortController();
+		const writable = new WritableStream<Uint8Array>({ close() { closed++; }, abort() { aborted++; } });
+		const request = renderRequest(10, writable);
+		await assert.rejects(renderMotionFrameSequence({ ...request, signal: cancellation.signal, onProgress(frames) {
+			completed = frames;
+			clock += 3;
+			if (frames === cancelAt) setTimeout(() => { cancellation.abort(); }, 0);
+		} }), { name: 'AbortError' });
+		assert.deepEqual({ completed, closed, aborted, locked: writable.locked }, { completed: lastFrame, closed: 0, aborted: 1, locked: false });
+	}
+});
+
 test('M05 real PNG encoding preserves straight sRGB colors and transparent pixels', () => {
 	const surface = frame(0).surface;
 	const encoded = encodeMotionPng(kit, surface);
@@ -53,6 +105,15 @@ test('M05 real PNG encoding preserves straight sRGB colors and transparent pixel
 		assert.deepEqual([...rgba.subarray(0, 4)], [0, 0, 0, 0]);
 		assert.ok([...rgba].every((value, index) => Math.abs(value - expected[index]!) <= 1));
 	} finally { decoded.delete(); }
+});
+
+test('preview and PNG output canonicalize pixels that quantize to zero alpha', () => {
+	const surface = createMotionSurface(2, 1);
+	surface.pixels.set([0.001, 0, 0, 0.001, 0, 0.003, 0, 0.003]);
+	const expected = [0, 0, 0, 0, 0, 255, 0, 1];
+	assert.deepEqual([...decodeMotionPngPixels(encodeMotionPng(kit, surface)).rgba], expected);
+	assert.deepEqual([...motionSurfaceToRgba8(surface, 'srgb')], expected);
+	assert.deepEqual([...motionSurfaceToRgba8(surface, 'rec709')], expected);
 });
 
 test('M05 transparent PNG sequences contain ordered normal images and exact revision metadata', async () => {

@@ -38,6 +38,29 @@ test('page changes intersect selection and a new generation clears every selecte
 	assert.deepEqual(owner.snapshot().selectedIds, []); assert.equal(owner.snapshot().primaryId, null);
 });
 
+test('preserving or extending a full page selection does not linearly probe it for every photo', () => {
+	const owner = new PhotoLibrarySelectionV1(), ids = Array.from({ length: 64 }, (_, index) => `photo-${String(index)}`);
+	const reordered = [...ids].reverse();
+	owner.setPage(ids, context()); owner.selectAll();
+	const includes = Array.prototype.includes;
+	let selected = owner.snapshot().selectedIds, scans = 0;
+	Array.prototype.includes = function (this: unknown[], key: unknown, fromIndex?: number): boolean {
+		if (this === selected) scans++;
+		return includes.call(this, key, fromIndex);
+	};
+	try {
+		owner.setPage(reordered, context());
+		assert.deepEqual(owner.snapshot().selectedIds, reordered);
+		selected = owner.snapshot().selectedIds;
+		owner.select('photo-4', { toggle: true });
+		assert.deepEqual(owner.snapshot().selectedIds, reordered.filter(id => id !== 'photo-4'));
+		selected = owner.snapshot().selectedIds;
+		owner.select('photo-8', { toggle: true, range: true });
+		assert.deepEqual(owner.snapshot().selectedIds, reordered);
+		assert.equal(scans, 0);
+	} finally { Array.prototype.includes = includes; }
+});
+
 test('inert page admission rejects sparse, accessor, duplicate, excessive, cyclic and unsupported IDs before publication', () => {
 	const owner = new PhotoLibrarySelectionV1(); owner.setPage(['stable'], context());
 	let calls = 0; const accessor = ['a']; Object.defineProperty(accessor, '0', { enumerable: true, get() { calls++; return 'a'; } });

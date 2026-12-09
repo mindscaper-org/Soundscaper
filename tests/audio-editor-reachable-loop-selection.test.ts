@@ -38,6 +38,29 @@ test('Play Selection auditions the drawn range once even with a different stored
 	assert.equal(engine.getState().loop?.enabled, true);
 });
 
+test('the first Pause after Play Selection keeps the configured speed for the next start', async context => {
+	const { controller, engine } = await fixture(context);
+	const { transport, timeline } = controller.actions;
+	transport.setPlayAtSpeedRate(1.5);
+	timeline.setExactSelection(16_003, 38_007);
+	const selected = controller.project?.selection;
+	await transport.playSelection();
+	const audition = engine.getState();
+	assert.equal(audition.playbackRate, 1);
+	assert.equal(audition.playbackStartFrame, 16_003);
+	assert.equal(audition.playbackEndFrame, 38_007);
+
+	await transport.playPause();
+	const paused = engine.getState();
+	assert.deepEqual([paused.state, paused.playbackMode, paused.playbackRate], ['paused', 'normal', 1]);
+	assert.deepEqual(controller.project?.selection, selected);
+
+	await transport.playPause();
+	const atSpeed = engine.getState();
+	assert.deepEqual([atSpeed.state, atSpeed.playbackMode, atSpeed.playbackRate], ['playing', 'naive', 1.5]);
+	assert.ok(typeof atSpeed.playbackEndFrame === 'number' && atSpeed.playbackEndFrame > audition.playbackEndFrame);
+});
+
 test('Set Selection to Loop Region keeps the chosen audio tracks', async context => {
 	const { controller } = await fixture(context);
 	const first = controller.getSnapshot().selectedTrackId;

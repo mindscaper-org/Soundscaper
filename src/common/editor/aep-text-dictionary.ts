@@ -1,14 +1,18 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 export type AepTextValue = string | number | boolean | null | readonly AepTextValue[] | ReadonlyMap<string, AepTextValue>;
+const WHITESPACE_BYTES = [0, 9, 10, 12, 13, 32];
+const TOKEN_DELIMITERS = [...WHITESPACE_BYTES, 40, 41, 60, 62, 91, 93];
 /** Bounded data grammar only. PostScript operators, references and evaluation are never admitted. */
 export function parseAepTextDictionary(bytes: Uint8Array): ReadonlyMap<string, AepTextValue> {
 	if (bytes.length > 8 * 1024 * 1024) throw new RangeError('AEP text dictionary exceeds its byte budget.');
+	const utf8 = new TextDecoder('utf-8', { fatal: true });
+	const utf16be = new TextDecoder('utf-16be', { fatal: true });
 	let cursor = 0, tokens = 0;
-	const whitespace = () => { while (cursor < bytes.length && [0, 9, 10, 12, 13, 32].includes(bytes[cursor]!)) cursor++; };
+	const whitespace = () => { while (cursor < bytes.length && WHITESPACE_BYTES.includes(bytes[cursor]!)) cursor++; };
 	const token = (): string => {
-		const start = cursor; while (cursor < bytes.length && ![0, 9, 10, 12, 13, 32, 40, 41, 60, 62, 91, 93].includes(bytes[cursor]!)) cursor++;
+		const start = cursor; while (cursor < bytes.length && !TOKEN_DELIMITERS.includes(bytes[cursor]!)) cursor++;
 		if (start === cursor) throw new TypeError('AEP text dictionary token is malformed.');
-		return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(start, cursor));
+		return utf8.decode(bytes.subarray(start, cursor));
 	};
 	function dictionary(depth: number, terminated: boolean): ReadonlyMap<string, AepTextValue> {
 		const entries = new Map<string, AepTextValue>();
@@ -41,7 +45,7 @@ export function parseAepTextDictionary(bytes: Uint8Array): ReadonlyMap<string, A
 			}
 			if (!closed) throw new TypeError('AEP text string is unterminated.');
 			const raw = Uint8Array.from(result);
-			return new TextDecoder(raw[0] === 254 && raw[1] === 255 ? 'utf-16be' : 'utf-8', { fatal: true }).decode(raw);
+			return (raw[0] === 254 && raw[1] === 255 ? utf16be : utf8).decode(raw);
 		}
 		cursor--; const item = token();
 		if (item === 'true' || item === 'false') return item === 'true';

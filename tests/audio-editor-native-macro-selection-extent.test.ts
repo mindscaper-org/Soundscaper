@@ -97,7 +97,6 @@ function selectionFixture() {
 		findClip: (value, id) => value.clips.find(clip => clip.id === id),
 		findClipTrack: (value, id) => value.tracks.find(track => Array.isArray(track.clipIds) && track.clipIds.includes(id)),
 		findTrack: (value, id) => value.tracks.find(track => track.id === id), collectRelatedClipIds: (_value, ids) => ids,
-		normalizeTimelineFrame: value => Math.max(0, Math.min(1_440_000, Math.round(Number(value)))),
 		snapAudioEditorFrameWithProject: Number, commit: apply, updateSelection: apply,
 		cloneProject: value => structuredClone(value), audioBufferChannels: () => [new Float32Array(1)],
 		renderSnapshot: () => ({ channels: [new Float32Array(1)] }), findNearestAudioZeroCrossing: (_channels, frame) => frame,

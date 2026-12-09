@@ -8,10 +8,10 @@ import { Flyout } from '@soundscaper/design-system/Flyout';
 import { SourcePropertiesPanel } from '../toolbar/SourcePropertiesPanel.jsx';
 
 /** Put a video source's facts on its Project Bin entry without adding card chrome. */
-export function useProjectBinSourceProperties({ project, controller, copy, disabled, overlayTarget }) {
+export function useProjectBinSourceProperties({ projectId, sourceById, controller, copy, disabled, overlayTarget }) {
 	const [selection, setSelection] = React.useState(null);
-	const source = selection && project && selection.projectId === project.id
-		? project.sources?.find((candidate) => candidate.id === selection.sourceId) || null
+	const source = selection && selection.projectId === projectId
+		? sourceById.get(selection.sourceId) ?? null
 		: null;
 	const flyout = <Flyout
 		isOpen={Boolean(source)}
@@ -33,9 +33,9 @@ export function useProjectBinSourceProperties({ project, controller, copy, disab
 			if (!videoClip) return null;
 			return <ContextMenuItem
 				label={copy.sourceProperties}
-				disabled={!project.sources?.some((candidate) => candidate.id === videoClip.sourceId)}
+				disabled={!sourceById.has(videoClip.sourceId)}
 				onClick={() => setSelection({
-					projectId: project.id, sourceId: videoClip.sourceId, x: menu.x, y: menu.y,
+					projectId, sourceId: videoClip.sourceId, x: menu.x, y: menu.y,
 				})}
 				onClose={onClose}
 			/>;

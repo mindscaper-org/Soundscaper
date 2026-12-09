@@ -85,14 +85,32 @@ test('unknown and partial capture values remain extracted facts without invented
 		});
 		assert.ok(result.notices.some(notice => notice.field === 'captureTime'));
 	}
-	for (const [offset, subsecond] of [['+15:00', null], [null, '123456']] as const) {
-		const result = adaptPhotoImportMetadataV1(request(facts('2024:02:29 13:14:15', offset, subsecond)));
-		assert.equal(result.metadata.captureTime, null);
-		assert.ok(result.notices.some(notice => notice.field === 'captureTime'));
-		assert.equal(result.extractedMetadata.exif?.captureTime?.subsecond, subsecond);
-	}
+	const higherPrecision = adaptPhotoImportMetadataV1(request(facts('2024:02:29 13:14:15', null, '123456')));
+	assert.equal(higherPrecision.metadata.captureTime, null);
+	assert.ok(higherPrecision.notices.some(notice => notice.field === 'captureTime'));
+	assert.equal(higherPrecision.extractedMetadata.exif?.captureTime?.subsecond, '123456');
 	assert.deepEqual(adaptPhotoImportMetadataV1(request(facts('2024:02:29 13:14:15', '-04:30', '12'))).metadata.captureTime,
 		{ local: '2024-02-29T13:14:15.120', offsetMinutes: -270 });
+});
+
+test('a source offset outside the editable range retains the independent capture clock', () => {
+	const exif = adaptPhotoImportMetadataV1(request(facts('2024:02:29 13:14:15', '+15:00', '12')));
+	assert.deepEqual(exif.metadata.captureTime, { local: '2024-02-29T13:14:15.120', offsetMinutes: null });
+	assert.equal(exif.extractedMetadata.exif?.captureTime?.offsetMinutes, 900);
+	assert.ok(exif.notices.some(notice => notice.field === 'captureTime' && notice.reason === 'display-bound'));
+	const iptcBytes = jpegFixture(photoshopIptc(joinBytes(iptcText(55, '20241007'), iptcText(60, '010203-1430'))));
+	const iptc = adaptPhotoImportMetadataV1(request(readImageMetadataV1(iptcBytes)));
+	assert.deepEqual(iptc.metadata.captureTime, { local: '2024-10-07T01:02:03.000', offsetMinutes: null });
+	assert.equal(iptc.extractedMetadata.iptc?.captureTime, '010203-1430');
+	assert.ok(iptc.notices.some(notice => notice.field === 'captureTime' && notice.reason === 'display-bound'));
+});
+
+test('empty IPTC locations do not insert dangling punctuation into editable Location', () => {
+	const bytes = jpegFixture(photoshopIptc(joinBytes(iptcText(92, ''), iptcText(90, 'Paris'), iptcText(95, '  '), iptcText(101, 'France'))));
+	const imported = adaptPhotoImportMetadataV1(request(readImageMetadataV1(bytes)));
+	assert.equal(imported.metadata.location, 'Paris, France');
+	assert.equal(imported.extractedMetadata.iptc?.sublocation, '');
+	assert.equal(imported.extractedMetadata.iptc?.state, '  ');
 });
 
 test('IPTC capture fields combine only when both date and time are complete and valid', () => {

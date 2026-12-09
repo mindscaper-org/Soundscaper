@@ -111,8 +111,15 @@ test('opaque graphic refusal retains its exact cause and no member is delivered'
 
 test('zero opacity retains its graphic intent while the existing single owner bypasses decode', async () => {
 	const f = await fixture(), prepared = await preparePhotoRasterBatchGraphicV1({ ...f.prepared.request, opacity: 0 });
+	const plan = { ...f.plan, graphicWatermark: prepared.intent }, saved = journal(capturePhotoRasterExportBatchV1(plan));
+	await assert.rejects(new PhotoRasterExportBatchQueue(f.runtime).start(plan), PhotoRasterExportBatchError);
+	await assert.rejects(new PhotoRasterExportBatchQueue(f.withRuntime).startRecovery(saved, ['graphic:1']), PhotoRasterExportBatchError);
+	assert.equal(f.events.length, 0);
 	const owner = new PhotoRasterExportBatchQueue({ ...f.withRuntime, graphicWatermark: prepared, withGraphicFrame: async () => assert.fail('Zero opacity cannot decode') });
-	await owner.start({ ...f.plan, graphicWatermark: prepared.intent }); assert.deepEqual(f.encoded, [[10, 10, 10, 255, 190, 190, 190, 255]]);
+	await owner.start(plan);
+	const recovered = await new PhotoRasterExportBatchQueue(f.runtime).startRecovery(saved, ['graphic:1']);
+	assert.equal(recovered.members[0]?.state, 'completed');
+	const unmarked = [10, 10, 10, 255, 190, 190, 190, 255]; assert.deepEqual(f.encoded, [unmarked, unmarked]);
 	assert.equal(f.events.includes('graphic'), false);
 });
 

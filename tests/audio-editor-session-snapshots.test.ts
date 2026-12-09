@@ -91,6 +91,35 @@ test('restoring is undoable and keeps all named alternatives', () => {
 	assert.equal(undoSoundscaperProjectCommand(history).present.tracks[0]!.gain, 0.25);
 });
 
+test('restoring the already-active snapshot does not take Undo away from the previous edit', () => {
+	let project = applySoundscaperProjectCommand(fixture(), create, { now: NOW });
+	project = applySoundscaperProjectCommand(project, { type: 'track/update', trackId: 'track', changes: { gain: .25 } });
+	let history = createSoundscaperProjectHistory(project);
+	const restore = { type: 'project/snapshot-restore', id: create.id } as const;
+	history = executeSoundscaperProjectCommand(history, restore);
+	const revision = history.present.revision;
+	history = executeSoundscaperProjectCommand(history, restore);
+	assert.equal(history.present.revision, revision);
+	assert.equal(undoSoundscaperProjectCommand(history).present.tracks[0]!.gain, .25);
+});
+
+test('rewriting one source leaves unrelated snapshot audio with a legal name matching an object member', () => {
+	const base = fixture();
+	let project = createSoundscaperProject({
+		...base,
+		sources: [...base.sources, { ...base.sources[0], id: 'toString', storageKey: 'other-audio' }],
+		clips: [...base.clips, { ...base.clips[0], id: 'other-clip', sourceId: 'toString', timelineStartFrame: 8 }],
+		tracks: [{ ...base.tracks[0], clipIds: ['clip', 'other-clip'] }],
+	});
+	project = applySoundscaperProjectCommand(project, create);
+	project = applySoundscaperProjectCommand(project, { type: 'source/rewrite-media', sourceId: 'source',
+		changes: { storageKey: 'trimmed', frameCount: 4 }, clips: [{ clipId: 'clip', sourceStartFrame: 0 }] });
+	const restored = applySoundscaperProjectCommand(project, { type: 'project/snapshot-restore', id: create.id });
+	assert.equal(restored.clips.find(clip => clip.id === 'other-clip')!.sourceId, 'toString');
+	assert.equal(restored.sources.find(source => source.id === 'toString')!.storageKey, 'other-audio');
+	assert.equal(restored.sources.find(source => source.id === 'source')!.storageKey, 'source');
+});
+
 test('rewritten source generations retain original snapshot audio and can be restored repeatedly', () => {
 	const original = structuredClone(fixture());
 	(original.sources[0] as Record<string, unknown>).frameCount = 8;

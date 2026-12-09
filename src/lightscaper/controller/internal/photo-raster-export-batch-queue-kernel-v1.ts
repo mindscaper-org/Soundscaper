@@ -113,14 +113,16 @@ export class PhotoRasterExportBatchQueueKernelV1 {
 		this.#runner = createDeliveryQueueRunner({ runJob: (entry, context) => this.#runMember(entry.jobId, context.signal),
 			onChange: queue => {
 				this.#queue = queue;
+				if (this.#phase === 'preparing' && this.#plan === null) return;
 				for (const entry of queue.entries) if (entry.state !== 'queued' && entry.state !== 'running') this.#members.get(entry.jobId)?.resolve();
 				this.#publish();
 			}, isAbortError: value => typeof value === 'object' && value !== null && CANCELLED.has(value) });
 		this.#queue = this.#runner.getQueue();
 	}
 	getSnapshot(): Readonly<PhotoRasterExportBatchReceipt> {
+		const states = new Map(this.#queue.entries.map(entry => [entry.jobId, entry.state]));
 		const members = this.#plan?.members.map(member => Object.freeze({ ...member,
-			state: this.#queue.entries.find(entry => entry.jobId === member.jobId)?.state ?? 'queued', delivery: this.#completed.get(member.jobId) ?? null })) ?? [];
+			state: states.get(member.jobId) ?? 'queued', delivery: this.#completed.get(member.jobId) ?? null })) ?? [];
 		return Object.freeze({ batchId: this.#plan?.batchId ?? null, phase: this.#phase, paused: this.#queue.paused, members: Object.freeze(members) });
 	}
 	/** Observers receive scalar receipts only and cannot revoke a delivered member. */
@@ -138,7 +140,7 @@ export class PhotoRasterExportBatchQueueKernelV1 {
 	}
 	/** Single use: neither Maps nor atomic-restart labels constitute persisted resume. */
 	start(value: unknown): Promise<Readonly<PhotoRasterExportBatchReceipt>> {
-		return this.#start(() => capturePhotoRasterExportBatchForProfileV1(this.#profile, value));
+		return this.#start(() => capturePhotoRasterExportBatchForProfileV1(this.#profile, value), false);
 	}
 	/** A fixed journal is admitted whole before selecting work. Stable original
 	 * ordinals and names survive omissions; committed members never enqueue. */
@@ -151,33 +153,37 @@ export class PhotoRasterExportBatchQueueKernelV1 {
 				Object.freeze({ jobId, index, photoId, versionId, expectedRevision, sourceFileName, fileName }));
 			return Object.freeze({ schemaVersion: 1, batchId: journal.batchId, format: journal.format, members: Object.freeze(members), ...(journal.output ? { output: journal.output } : {}), ...(journal.sidecarEnabled ? { sidecarEnabled: true } : {}),
 				...(journal.graphicWatermark ? { graphicWatermark: journal.graphicWatermark } : {}) });
-		});
+		}, true);
 	}
-	#start(capture: () => Readonly<PhotoRasterExportBatchCurrentV1>): Promise<Readonly<PhotoRasterExportBatchReceipt>> {
+	#start(capture: () => Readonly<PhotoRasterExportBatchCurrentV1>, recovering: boolean): Promise<Readonly<PhotoRasterExportBatchReceipt>> {
 		if (this.#phase !== 'idle') return Promise.reject(new PhotoRasterExportBatchError(new Error('Photo raster batch already started.'), this.getSnapshot()));
 		let preparation: PhotoRasterExportBatchDestinations | PromiseLike<PhotoRasterExportBatchDestinations>;
 		try {
 			const plan = capture();
 			if (plan.output?.metadataScope === 'capture' && !this.#runtime.readMetadata) throw new TypeError('Capture export requires its selected metadata reader.');
 			if (plan.sidecarEnabled && !this.#runtime.readSidecar) throw new TypeError('Paired batch requires its selected saved-photo reader.');
-			// JSON-only recovery retains its image ACK and acquires no graphic body.
-			if (plan.members.some(member => !this.#recover.has(member.jobId))
-				&& JSON.stringify(plan.graphicWatermark) !== JSON.stringify(this.#runtime.graphicWatermark?.intent)) {
+			// JSON-only and zero-opacity recovery can retain the exact journal without borrowing its graphic body.
+			const preparedGraphic = this.#runtime.graphicWatermark;
+			const omittedInvisibleGraphic = recovering && plan.graphicWatermark?.opacity === 0 && preparedGraphic === undefined;
+			if (!omittedInvisibleGraphic && plan.members.some(member => !this.#recover.has(member.jobId))
+				&& JSON.stringify(plan.graphicWatermark) !== JSON.stringify(preparedGraphic?.intent)) {
 				throw new TypeError('Photo batch graphic differs from its prepared selection.');
 			}
-			this.#plan = plan; this.#phase = 'preparing'; this.#runner.pause();
-			for (const member of this.#plan.members) {
+			this.#phase = 'preparing'; this.#runner.pause();
+			for (const member of plan.members) {
 				let resolve!: () => void;
 				this.#members.set(member.jobId, { joined: new Promise<void>(accept => { resolve = accept; }), resolve });
 				this.#runner.enqueue({ jobId: member.jobId, label: member.fileName, taskKind: 'encoded-export', recoveryClass: 'atomic-restart' });
 			}
-			preparation = this.#runtime.prepareDestinations(this.#plan, { signal: this.#stop.signal });
+			this.#plan = plan;
+			preparation = this.#runtime.prepareDestinations(plan, { signal: this.#stop.signal });
 		} catch (cause) {
 			this.#cancelQueued();
 			this.#phase = 'settled'; this.#publish(); return Promise.reject(new PhotoRasterExportBatchError(cause, this.getSnapshot()));
 		}
 		this.#work = this.#run(preparation);
 		this.#joined = this.#work.then(() => undefined, () => undefined);
+		this.#publish();
 		return this.#work;
 	}
 	pause(): void { this.#paused = true; this.#runner.pause(); }

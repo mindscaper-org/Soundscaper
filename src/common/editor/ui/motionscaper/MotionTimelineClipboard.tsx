@@ -4,11 +4,12 @@ import { Button } from '@soundscaper/design-system/Button';
 import type { MotionscaperProject } from '../../../../motionscaper/editor-project-types.ts';
 import type { MotionscaperProjectCommand } from '../../../../motionscaper/editor-project-commands.ts';
 import { copyMotionscaperLayers, pasteMotionscaperLayers, type MotionscaperLayerClipboard } from '../../../../motionscaper/editor-layer-clipboard.ts';
+import type { MotionLayer } from '../../motion-composition.ts';
 import { parseMotionExactInput } from './motion-exact-input.ts';
 
 export default function MotionTimelineClipboard({ copy, project, compositionId, selection, clipboard, busy, onCopy, onSelect, onEdit }: Readonly<{
 	copy: Readonly<Record<string, string>>; project: MotionscaperProject; compositionId: string; selection: readonly string[]; clipboard: MotionscaperLayerClipboard | null; busy: boolean;
-	onCopy: (clipboard: MotionscaperLayerClipboard) => void; onSelect: (ids: readonly string[]) => void; onEdit: (commands: readonly MotionscaperProjectCommand[]) => Promise<void>;
+	onCopy: (clipboard: MotionscaperLayerClipboard) => void; onSelect: (layers: readonly MotionLayer[]) => void; onEdit: (commands: readonly MotionscaperProjectCommand[]) => Promise<void>;
 }>) {
 	const [dependencies, setDependencies] = useState(false); const [originalTime, setOriginalTime] = useState(true); const [at, setAt] = useState('0');
 	const [working, setWorking] = useState(false); const [error, setError] = useState<string | null>(null); const [copied, setCopied] = useState(false);
@@ -20,7 +21,7 @@ export default function MotionTimelineClipboard({ copy, project, compositionId, 
 			const result = pasteMotionscaperLayers({ project, compositionId, clipboard, index: 0, ...(originalTime ? {} : { atFrame: parseMotionExactInput(at) }), createId: () => crypto.randomUUID() });
 			// This clipboard is local to the document runtime's store. Session.edit retains its
 			// existing digest bodies atomically before publishing the destination history.
-			await onEdit(result.commands); onSelect(result.layerIds);
+			await onEdit(result.commands); onSelect(result.layers);
 		} catch (failure) { failed(failure); } finally { setWorking(false); }
 	};
 	return <fieldset disabled={busy || working} className="motionscaper-timeline-actions"><legend>{copy.motionscaperLayerClipboard}</legend>

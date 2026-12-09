@@ -265,41 +265,37 @@ function projectedAudioClips(
 	selection: ClipSelectionNavigationSelection,
 	includeHidden = false,
 ): ProjectedAudioClipCandidate[] {
-	const navigationProject = { ...project,
-		clips: (project.clips ?? []).filter(clip => clip.kind === 'audio'), projectBin: { clips: [] },
+	const selectedTrackIds = new Set(selectionIds(selection.trackIds, 'selection.trackIds'));
+	const tracks = (project.tracks ?? []).map(track => {
+		const record = track as Readonly<Record<string, unknown>>;
+		return { id: nonEmptyId(record.id, 'track.id'), type: record.type, clipIds: record.clipIds };
+	});
+	const audioTracks = (includeHidden ? tracks : visibleNavigationTracks(tracks, createDocumentTrackFolderSnapshot(project)))
+		.map((track, trackIndex) => ({ track, trackIndex }))
+		.filter(({ track }) => track.type === 'audio');
+	const selectedAudioTracks = audioTracks.filter(({ track }) => selectedTrackIds.has(track.id));
+	const searchedTracks = (selectedAudioTracks.length ? selectedAudioTracks : audioTracks).map(({ track, trackIndex }) => ({
+		trackId: track.id, trackIndex, clipIds: selectionIds(track.clipIds, `track ${track.id}.clipIds`),
+	}));
+	const searchedClipIds = new Set(searchedTracks.flatMap(({ clipIds }) => clipIds));
+	const navigationProject = {
+		sampleRate: project.sampleRate, tempoMap: project.tempoMap,
+		clips: (project.clips ?? []).filter(clip => clip.kind === 'audio' && typeof clip.id === 'string' && searchedClipIds.has(clip.id)),
 	};
 	const projection = resolveRuntimeProjectProjection(navigationProject);
-	const clipById = new Map<string, Readonly<{
-		readonly clip: Readonly<Record<string, unknown>>;
-		readonly documentIndex: number;
-	}>>();
-	for (const [documentIndex, value] of projection.clips.entries()) {
-		const clip = value as Readonly<Record<string, unknown>>;
+	const { clips } = projection;
+	const clipById = new Map<string, { clip: typeof clips[number]; documentIndex: number }>();
+	for (const [documentIndex, clip] of clips.entries()) {
 		const clipId = nonEmptyId(clip.id, 'clip.id');
 		if (clipById.has(clipId)) throw new RangeError(`Duplicate clip ID ${clipId}.`);
 		clipById.set(clipId, { clip, documentIndex });
 	}
 
-	const selectedTrackIds = new Set(selectionIds(selection.trackIds, 'selection.trackIds'));
-	const tracks = projection.tracks.map((track): Readonly<{ id: string; type: unknown; clipIds: unknown }> => {
-		const record = track as Readonly<Record<string, unknown>>;
-		return { ...record, id: nonEmptyId(record.id, 'track.id'), type: record.type, clipIds: record.clipIds };
-	});
-	const audioTracks = (includeHidden ? tracks : visibleNavigationTracks(tracks, createDocumentTrackFolderSnapshot(project)))
-		.map((track, trackIndex) => ({ track, trackIndex }))
-		.filter(({ track }) => track.type === 'audio');
-	const selectedAudioTracks = audioTracks.filter(({ track }) => (
-		selectedTrackIds.has(nonEmptyId(track.id, 'track.id'))
-	));
-	const searchedTracks = selectedAudioTracks.length ? selectedAudioTracks : audioTracks;
 	const result: ProjectedAudioClipCandidate[] = [];
-	for (const { track, trackIndex } of searchedTracks) {
-		const trackId = nonEmptyId(track.id, 'track.id');
-		const clipIds = selectionIds(track.clipIds, `track ${trackId}.clipIds`);
+	for (const { trackId, trackIndex, clipIds } of searchedTracks) {
 		for (const clipId of clipIds) {
 			const entry = clipById.get(clipId);
 			if (!entry) throw new ReferenceError(`Track ${trackId} references missing clip ${clipId}.`);
-			if (entry.clip.kind !== 'audio') continue;
 			result.push(Object.freeze({
 				clipId,
 				trackId,

@@ -3,6 +3,7 @@
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { assertNoSeriousAxeViolations, bootEditor, chooseCommandAction, chooseNestedCommandAction, collectClientErrors, commitInput, waitForEditor } from './audio-editor-test-helpers.js';
 import { installOscillatorMicrophone } from './helpers/complex-editing-workflows.js';
+import { chooseTrackMenuAction } from './helpers/track-menu.js';
 
 test('Record options edits lead-in with the standard time formats and retries a take', async ({ page }) => {
 	await installOscillatorMicrophone(page);
@@ -72,6 +73,14 @@ test('Record options edits lead-in with the standard time formats and retries a 
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 	await expect(record).toHaveAttribute('aria-pressed', 'false');
 	await expect(editor).not.toHaveAttribute('data-edit-block-reason', /.+/u);
+	await chooseTrackMenuAction(page, editor, null, 'Lock track');
+	options = await openOptions();
+	await expect(options.getByRole('button', { name: 'Punch again', exact: true })).toBeDisabled();
+	await page.keyboard.press('Escape');
+	await chooseTrackMenuAction(page, editor, null, 'Unlock track');
+	options = await openOptions();
+	await expect(options.getByRole('button', { name: 'Punch again', exact: true })).toBeEnabled();
+	await page.keyboard.press('Escape');
 	await chooseNestedCommandAction(page, editor, 'File', ['Project management', 'Rename project']);
 	const rename = page.getByRole('dialog', { name: 'Rename project', exact: true });
 	await commitInput(rename.locator('[data-project-name-input] input'), 'Recorded narration');

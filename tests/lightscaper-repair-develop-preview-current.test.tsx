@@ -15,8 +15,8 @@ import { rgbaFrame } from './helpers/lightscaper-masked-frame-fixture.ts';
 import { deferred, remainsPending, settle } from './helpers/async-test-control.ts';
 
 const INPUT = [255, 255, 255, 255, 0, 0, 0, 255], AFTER = [255, 255, 255, 255, 255, 255, 255, 255];
-const state = () => replaceImageDevelopRepairSpotsV1(defaultImageDevelopStateV2(), { schemaVersion: 1, spots: [{ id: 'spot', mode: 'clone', enabled: true,
-	target: { x: .75, y: .5 }, source: { x: .25, y: .5 }, radius: .1, feather: 0, opacity: 1 }] });
+const state = (source = .25, target = .75) => replaceImageDevelopRepairSpotsV1(defaultImageDevelopStateV2(), { schemaVersion: 1, spots: [{ id: 'spot', mode: 'clone', enabled: true,
+	target: { x: target, y: .5 }, source: { x: source, y: .5 }, radius: .1, feather: 0, opacity: 1 }] });
 /** Instrument only the native canvas boundary. Actual Current CPU repair/render
  * output is used; presentation source acquisition is supplied by its port. */
 function canvasBoundary(painted: number[][]) {
@@ -34,16 +34,44 @@ for (const locale of ['en', 'de']) test(`${locale}: Current preview uses Origina
 		assert.deepEqual(request, { schemaVersion: 1, photoId: 'photo', expectedRevision: 7 }); originals++;
 		const frame = rgbaFrame(INPUT); scopes.push(frame.pixels); try { options?.signal?.throwIfAborted(); return await consume({ photoId: 'photo', revision: 7, frame }); } finally { frame.pixels.fill(0); }
 	};
-	const develop = state(), beforePresent = Promise.resolve(), runtime = createPhotoDevelopRenderRuntimeV3();
+	let develop = state();
+	const beforePresent = Promise.resolve(), runtime = createPhotoDevelopRenderRuntimeV3(), messages = photoDevelopCopy(locale);
 	const mounted = await mountPhotoImportUi(() => <PhotoDevelopPreviewCurrentV1 photoId="photo" revision={7} develop={develop} withOriginalFrame={withOriginalFrame}
 		readPreview={async () => { assert.fail('Cached proxy cannot supply repair donors'); }} loadProxy={async () => runtime}
-		beforePresent={beforePresent} registerRetirement={retire => { retirees.add(retire); return () => { retirees.delete(retire); }; }} messages={photoDevelopCopy(locale)} locale={locale} />);
+		beforePresent={beforePresent} registerRetirement={retire => { retirees.add(retire); return () => { retirees.delete(retire); }; }} messages={messages} locale={locale} />);
 	try { await act(async () => { await settle(); }); assert.deepEqual(painted, [INPUT, AFTER]); assert.equal(originals, 1);
 		const canvases = mounted.dom.container.querySelectorAll('canvas'); assert.equal(canvases.length, 2);
-		await mounted.event('select', 'onChange', { currentTarget: { value: 'split' } }); await mounted.event('input', 'onChange', { currentTarget: { value: '37' } });
-		assert.equal(mounted.dom.one('input').value, '37'); assert.equal(mounted.dom.one('input').getAttribute('aria-label'), photoDevelopCopy(locale).divider);
+		await mounted.event('select', 'onChange', { currentTarget: { value: 'split' } });
+		const histogramPoints = () => mounted.dom.container.querySelectorAll('polyline').map(node => node.getAttribute('points'));
+		const initialPoints = histogramPoints(); assert.equal(initialPoints.length, 6);
+		assert.deepEqual(mounted.dom.container.querySelectorAll('svg').map(node => node.getAttribute('aria-label')),
+			[`${messages.histogram}: ${messages.before}`, `${messages.histogram}: ${messages.after}`]);
+		let mappedBins = 0, numberFormats = 0;
+		const map = Array.prototype.map, numberFormat = Intl.NumberFormat;
+		Array.prototype.map = new Proxy(map, { apply(method, receiver: unknown, args: unknown[]) {
+			if (Array.isArray(receiver) && receiver.length === 256 && typeof receiver[0] === 'number' && Object.isFrozen(receiver)) mappedBins += receiver.length;
+			return Reflect.apply(method, receiver, args) as unknown;
+		} });
+		Intl.NumberFormat = new Proxy(numberFormat, { construct(format, args: unknown[], newTarget) {
+			numberFormats++; return Reflect.construct(format, args, newTarget) as Intl.NumberFormat;
+		} });
+		try {
+			for (const value of ['0', '1', '2', '3', '4', '5', '20', '60', '100', '37']) {
+				await mounted.event('input', 'onChange', { currentTarget: { value } });
+				assert.equal(mounted.dom.one('input').value, value);
+			}
+		} finally { Array.prototype.map = map; Intl.NumberFormat = numberFormat; }
+		assert.deepEqual({ mappedBins, numberFormats }, { mappedBins: 0, numberFormats: 0 });
+		assert.deepEqual(histogramPoints(), initialPoints);
+		assert.equal(mounted.dom.one('input').getAttribute('aria-label'), messages.divider);
+		assert.deepEqual(painted, [INPUT, AFTER]); assert.equal(originals, 1);
+		develop = state(.75, .25); await mounted.render(); await act(async () => { await settle(); });
+		assert.deepEqual(painted, [INPUT, AFTER, INPUT, [0, 0, 0, 255, 0, 0, 0, 255]]);
+		assert.deepEqual(histogramPoints().slice(0, 3), initialPoints.slice(0, 3));
+		const blackPoints = Array.from({ length: 256 }, (_, bin) => `${bin},${bin === 0 ? 0 : 100}`).join(' ');
+		assert.deepEqual(histogramPoints().slice(3), [blackPoints, blackPoints, blackPoints]);
 		await mounted.event('select', 'onChange', { currentTarget: { value: 'after' } }); assert.deepEqual(mounted.dom.container.querySelectorAll('canvas'), canvases);
-		assert.equal(originals, 1); assert.ok(scopes.every(bytes => bytes.every(value => value === 0)));
+		assert.equal(originals, 2); assert.ok(scopes.every(bytes => bytes.every(value => value === 0)));
 	} finally { const retiring = [...retirees]; await mounted.dispose(); await Promise.all(retiring.map(retire => retire())); restore(); }
 });
 

@@ -11,6 +11,7 @@ export type PhotoQueryMatchRowV1 = Pick<PhotoQueryRowV1, 'title' | 'caption' | '
 
 export function photoQueryMatcherV1(root: PhotoCatalogRootV1, query: PhotoCatalogQueryV1): (row: PhotoQueryMatchRowV1) => boolean {
 	const filter = query.filter;
+	const search = query.text.toLowerCase().normalize('NFC');
 	const keywords = new Map(root.keywords.map((node) => [node.id, node.name]));
 	const collection = filter?.kind === 'collection' ? root.collections.find((candidate) => candidate.id === filter.id) : null;
 	if (filter?.kind === 'collection' && !collection || filter?.kind === 'keyword' && !keywords.has(filter.id)
@@ -30,7 +31,7 @@ export function photoQueryMatcherV1(root: PhotoCatalogRootV1, query: PhotoCatalo
 					break;
 			}
 		}
-		return query.text === '' || [summary.fileName, row.title, row.caption, row.creator, row.location].some((value) => value.toLowerCase().includes(query.text))
-			|| row.keywordIds.some((keyword) => keywords.get(keyword)?.toLowerCase().includes(query.text));
+		return search === '' || [summary.fileName, row.title, row.caption, row.creator, row.location].some((value) => value.toLowerCase().normalize('NFC').includes(search))
+			|| row.keywordIds.some((keyword) => keywords.get(keyword)?.toLowerCase().normalize('NFC').includes(search));
 	};
 }

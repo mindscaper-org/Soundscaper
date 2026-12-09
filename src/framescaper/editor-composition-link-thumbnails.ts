@@ -67,8 +67,9 @@ export async function createFramescaperSuccessorTimelineFilmstrip(options: Produ
 		const ordinary = options.frames.filter(frame => frame.sourceAuthority !== 'product-generated');
 		const render = (request: ProductVideoTimelineFilmstripRequest) => createFramescaperSelectedTimelineFilmstripFinishing({ ...options, ...request, project: finishing, profile: FRAMESCAPER_FINISHING_PROJECT_RUNTIME_PROFILE, ...(frames ? { compositionFrames: frames } : {}) });
 		const results = [...(generated.length ? await render({ ...options, frames: generated }) ?? [] : []), ...(ordinary.length ? await createFramescaperSelectedTimelineFilmstripTimelineImage({ ...options, project: baseline, profile: FRAMESCAPER_TIMELINE_IMAGE_PROJECT_RUNTIME_PROFILE, frames: ordinary, createInheritedFilmstrip: render }) ?? [] : [])];
+		const resultsByKey = new Map(results.map(frame => [frame.key, frame]));
 		for (const [index, request] of options.frames.entries()) {
-			const result = results.find(frame => frame.key === request.key); if (!result) throw new Error('Successor filmstrip did not produce every admitted cell.'); output[index] = result;
+			const result = resultsByKey.get(request.key); if (!result) throw new Error('Successor filmstrip did not produce every admitted cell.'); output[index] = result;
 		}
 		options.signal?.throwIfAborted(); return Object.freeze(output);
 	} catch (error) { for (const frame of output) frame?.pixels.fill(0); throw error; }

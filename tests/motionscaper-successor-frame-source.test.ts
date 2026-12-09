@@ -10,6 +10,11 @@ import { motionColor, motionVector } from '../src/common/editor/motion-property.
 import { createFramescaperCompositionSource } from '../src/framescaper/editor-composition-link-source.ts';
 import { createFramescaperSuccessorRuntime } from '../src/framescaper/editor-project-successor-runtime.ts';
 import { createFramescaperCompositionFrameSource } from '../src/framescaper/editor-composition-link-frame-source.ts';
+import { createMotionTrackingResult, createMotionTrackingSettings } from '../src/common/editor/motion-tracking-contract.ts';
+import { createMotionTrackingBinding } from '../src/common/editor/motion-tracking-authority.ts';
+import { applyMotionscaperCommands } from '../src/motionscaper/editor-project-commands.ts';
+import { createMotionscaperTrackingCommands } from '../src/motionscaper/editor-tracking-commands.ts';
+import { trackingProject } from './helpers/motionscaper-tracking-fixture.ts';
 
 const kit = await CanvasKitInit();
 function fixture() {
@@ -50,6 +55,89 @@ test('successor source cache evicts within its budget and failed renders remain 
 		await source.resolve({ sourceId: 'linked', sourceFrame: 1, width: 4, height: 2, signal });
 		await source.resolve({ sourceId: 'linked', sourceFrame: 0, width: 4, height: 2, signal });
 		assert.equal(leases, 4); assert.equal(releases, 4); assert.equal(source.snapshot().cacheBytes, 32);
+	} finally { await source.dispose(); }
+});
+test('resizing a cached linked frame preserves nearest RGBA pixels without allocating a byte view per output pixel', async (context) => {
+	const { project, rasterizer } = fixture();
+	const source = createFramescaperCompositionFrameSource({ project, purpose: 'preview',
+		acquire: async () => ({ rasterizer, async release() {} }),
+	});
+	const request = { sourceId: 'linked', sourceFrame: 0, signal: new AbortController().signal };
+	try {
+		const original = await source.resolve({ ...request, width: 4, height: 2 });
+		const expected = new Uint8Array(3 * 1 * 4);
+		for (const [index, column] of [0, 1, 2].entries()) {
+			expected.set(original.pixels.slice(column * 4, column * 4 + 4), index * 4);
+		}
+		const subarray = context.mock.method(Uint8Array.prototype, 'subarray');
+		const resized = await source.resolve({ ...request, width: 3, height: 1 });
+		assert.deepEqual(resized.pixels, expected);
+		assert.equal(subarray.mock.callCount(), 0);
+	} finally { await source.dispose(); }
+});
+test('a completed linked-frame request frees capacity before handing back its pixels', async () => {
+	const { project, rasterizer } = fixture();
+	const source = createFramescaperCompositionFrameSource({ project, purpose: 'preview',
+		acquire: async () => ({ rasterizer, async release() {} }),
+	});
+	const request = { sourceId: 'linked', sourceFrame: 0, width: 4, height: 2, signal: new AbortController().signal };
+	const queued = Array.from({ length: 8 }, () => source.resolve(request));
+	try {
+		await assert.rejects(source.resolve(request), /queue is full/u);
+		const first = await queued[0]!;
+		const replacement = await source.resolve(request);
+		assert.deepEqual(replacement.pixels, first.pixels);
+		assert.equal((await Promise.all(queued)).length, 8);
+	} finally { await Promise.allSettled(queued); await source.dispose(); }
+});
+test('an uncached linked frame needs no intermediate copy of its owned display carrier', async (context) => {
+	const { project, rasterizer } = fixture();
+	const source = createFramescaperCompositionFrameSource({ project, purpose: 'preview',
+		acquire: async () => ({ rasterizer, async release() {} }),
+	});
+	const from = context.mock.method(Uint8Array, 'from');
+	const request = { sourceId: 'linked', sourceFrame: 0, width: 4, height: 2, signal: new AbortController().signal };
+	try {
+		const first = await source.resolve(request);
+		assert.deepEqual([...first.pixels.slice(0, 4)], [255, 0, 0, 128]);
+		const expected = first.pixels.slice();
+		first.pixels.fill(0);
+		assert.deepEqual((await source.resolve(request)).pixels, expected);
+		const intermediateCopies = from.mock.calls.filter(({ arguments: [input] }) => input instanceof Uint8ClampedArray && input.length === 32);
+		assert.equal(intermediateCopies.length, 0);
+	} finally { await source.dispose(); }
+});
+test('a stale tracking application in a different saved link does not prevent rendering the selected link', async () => {
+	const { project, rasterizer } = fixture();
+	const original = trackingProject();
+	const settings = createMotionTrackingSettings({ mode: 'point', firstFrame: 0, frameCount: 2, points: [[20, 20]] });
+	const result = createMotionTrackingResult({ id: 'tracker', binding: createMotionTrackingBinding(original, 'comp', 'source', settings), settings,
+		samples: [0, 1].map(frame => ({ frame, status: 'tracked', points: [[20 + frame, 20]], confidence: 1, error: 0 })),
+	});
+	const tracked = applyMotionscaperCommands(original, createMotionscaperTrackingCommands(original, { type: 'accept', compositionId: 'comp', result }));
+	const applied = applyMotionscaperCommands(tracked, createMotionscaperTrackingCommands(tracked, {
+		type: 'apply-point', compositionId: 'comp', analysisId: 'tracker', targetLayerId: 'overlay', replaceAnimation: false,
+	}));
+	const layer = applied.compositions[0]!.layers.find(candidate => candidate.id === 'overlay')!;
+	const stale = applyMotionscaperCommands(applied, [{ type: 'layer/replace', compositionId: 'comp',
+		layer: { ...layer, transform: { ...layer.transform, position: motionVector([12, 0, 0]) } },
+	}]);
+	const broken = createFramescaperCompositionSource({ sourceId: 'second-link', sampleRate: 48000,
+		offer: createMotionCompositionOffer('comp', createMotionscaperRevision(stale)),
+	});
+	const mixed = { ...createFramescaperSuccessorRuntime({ line: 'successor' }).createProject({ sources: [...project.sources, broken.source] }),
+		compositionLinks: [...project.compositionLinks, broken.link],
+	};
+	const acquired: string[] = [];
+	const source = createFramescaperCompositionFrameSource({ project: mixed, purpose: 'preview', acquire: async (offer) => {
+		acquired.push(offer.revision.projectId);
+		return { rasterizer, async release() {} };
+	} });
+	const request = { sourceFrame: 0, width: 4, height: 2, signal: new AbortController().signal };
+	try {
+		assert.deepEqual([...(await source.resolve({ ...request, sourceId: 'linked' })).pixels.slice(0, 4)], [255, 0, 0, 128]);
+		await assert.rejects(source.resolve({ ...request, sourceId: 'second-link' }), /reapply|detach/u);
+		assert.deepEqual(acquired, ['motion']);
 	} finally { await source.dispose(); }
 });
 test('successor source cancellation and disposal release the active closure before refusing later captures', async () => {

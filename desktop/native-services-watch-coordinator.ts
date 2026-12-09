@@ -21,6 +21,7 @@ export interface FramescaperNativeWatchCoordinatorOptions {
 	readonly repository: FramescaperNativeWatchRepository;
 	readonly roots: FramescaperNativeRootRepository;
 	readonly reconcile: () => Promise<void>;
+	readonly enabled?: () => boolean;
 	readonly watch?: FramescaperNativeWatchFactory;
 	readonly schedule?: (callback: () => void, delayMs: number) => unknown;
 	readonly cancelSchedule?: (handle: unknown) => void;
@@ -35,6 +36,7 @@ export class FramescaperNativeWatchCoordinator {
 	readonly #repository: FramescaperNativeWatchRepository;
 	readonly #roots: FramescaperNativeRootRepository;
 	readonly #reconcile: () => Promise<void>;
+	readonly #enabled: () => boolean;
 	readonly #watch: FramescaperNativeWatchFactory;
 	readonly #schedule: (callback: () => void, delayMs: number) => unknown;
 	readonly #cancelSchedule: (handle: unknown) => void;
@@ -49,6 +51,7 @@ export class FramescaperNativeWatchCoordinator {
 		this.#repository = options.repository;
 		this.#roots = options.roots;
 		this.#reconcile = options.reconcile;
+		this.#enabled = options.enabled ?? (() => true);
 		this.#watch = options.watch ?? defaultWatch;
 		this.#schedule = options.schedule ?? ((callback, delayMs) => setTimeout(callback, delayMs));
 		this.#cancelSchedule = options.cancelSchedule ?? ((handle) => clearTimeout(handle as NodeJS.Timeout));
@@ -68,7 +71,7 @@ export class FramescaperNativeWatchCoordinator {
 	}
 
 	hint(): void {
-		if (!this.#started) return;
+		if (!this.#started || !this.#enabled()) return;
 		this.#hinted = true;
 		if (this.#activeSweep !== null) return;
 		this.#replaceSchedule(0);
@@ -88,6 +91,10 @@ export class FramescaperNativeWatchCoordinator {
 
 	refreshHints(): void {
 		if (!this.#started) return;
+		if (!this.#enabled()) {
+			for (const ruleId of this.#watchers.keys()) this.#closeWatcher(ruleId);
+			return;
+		}
 		const retained = new Set<string>();
 		for (const rule of this.#repository.list()) {
 			if (!rule.enabled) continue;
@@ -137,7 +144,7 @@ export class FramescaperNativeWatchCoordinator {
 			return this.#activeSweep;
 		}
 		this.#hinted = false;
-		const sweep = (async () => { await this.#reconcile(); })();
+		const sweep = (async () => { if (this.#enabled()) await this.#reconcile(); })();
 		const tracked = sweep.finally(() => {
 			if (this.#activeSweep === tracked) this.#activeSweep = null;
 			if (this.#started) this.#replaceSchedule(this.#hinted ? 0 : NATIVE_WATCH_RECONCILE_INTERVAL_MS);

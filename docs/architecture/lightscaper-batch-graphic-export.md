@@ -32,13 +32,14 @@ intent before destination acquisition. The existing graphic frame owner still
 admits the image signature, metadata, native decode and orientation. A file
 digest alone grants no image or native destination authority.
 
-After reopening unfinished raster work, the queue shows the retained placement
-and requires the matching file to be selected again. The filename can differ;
-both byte length and digest must match. A wrong selection leaves the journal
-and completed acknowledgments unchanged. Recovery preserves original member
-indices and filenames and schedules only admitted unfinished jobs. Applying
-an export preset clears an ephemeral graphic selection rather than changing
-unfinished retained intent.
+After reopening unfinished raster work, the queue shows the retained placement.
+A nonzero-opacity watermark requires the matching file to be selected again.
+Both byte length and digest must match even when the filename differs. A wrong
+selection leaves the journal and completed acknowledgments unchanged. At zero
+opacity, recovery keeps the exact intent and skips the unused graphic file.
+Recovery preserves original member indices and filenames and schedules only
+admitted unfinished jobs. Applying an export preset clears an ephemeral
+graphic selection rather than changing unfinished retained intent.
 
 An image acknowledgment remains valid if its paired JSON delivery fails.
 JSON-only recovery requires no graphic selection, image decode, pixel read or

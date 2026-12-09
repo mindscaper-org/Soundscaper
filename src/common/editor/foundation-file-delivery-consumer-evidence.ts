@@ -35,8 +35,8 @@ export const FOUNDATION_FILE_DELIVERY_RUNTIME_CONSUMERS: readonly FoundationRunt
 	},
 	{
 		id: 'label-file-export', surface: 'interchange', file: 'src/common/editor/controller/edit/internal/label-service.ts',
-		entryPoint: 'exportLabels', inputIdentifier: 'labelProject', projectedIdentifier: 'tracks', boundary: 'resolveRuntimeProjectProjection',
-		evidence: 'Label file export resolves the label-only authored project through its tempo map before selecting tracks and serializing subtitle or chapter sample times.',
+		entryPoint: 'exportLabels', inputIdentifier: 'labelProject', projectedIdentifier: 'labels', boundary: 'resolveRuntimeProjectProjection',
+		evidence: 'Label file export selects the requested tracks, resolves their authored labels through the tempo map, and retains the projected labels for serialization.',
 	},
 	{
 		id: 'chapter-output-delivery-range', surface: 'audio-export', file: 'src/common/editor/export-chapters.ts',

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/browser-coverage-fixture.js';
 import { ordinaryBrowserProductSitePlan } from '../../scripts/lib/browser-product-site-plan.mjs';
-import { aepComposition, aepFile, aepImageFixture, aepLayer, aepList, aepNumeric, aepSolid, nativeAepFixture } from '../helpers/motionscaper-aep-fixture.ts';
+import { aepComposition, aepFile, aepImageFixture, aepLayer, aepList, aepNumeric, aepSolid, nativeAepFixture, nativeAepTextFixture } from '../helpers/motionscaper-aep-fixture.ts';
 import { motionWavFixture } from '../helpers/motion-media-fixture.ts';
 import { importMotionscaperArchive } from '../../src/motionscaper/editor-scape.ts';
 import type { MotionscaperProject } from '../../src/common/editor/motion-project-types.ts';
@@ -41,6 +41,31 @@ test('native import rejects malformed AEPX and opens the pinned XML project with
 	await expect(dialog.getByRole('region', { name: 'Conversion report', exact: true })).toContainText('Native AEPX import decoded 6 compositions');
 	await expect(dialog.getByLabel('Original font face file — TimesNewRomanPSMT')).toBeVisible();
 	await dialog.getByRole('button', { name: 'Close', exact: true }).last().click(); await expect(page.locator('[data-motion-project-title]')).toHaveCount(0);
+});
+
+test('native AEP editable text retains a fractional style and one styled line break without a hidden font requirement', async ({ page }) => {
+	const bytes = nativeAepTextFixture('Cafe\u0301\r\nTitle\r', [{ length: 6, size: 0.75 }, { length: 6 }, { length: 1, font: 1 }]);
+	await page.goto('/embed/en/'); await menu(page, 'Import After Effects Project');
+	const dialog = page.getByRole('dialog', { name: 'Import After Effects Project', exact: true });
+	await dialog.getByLabel('After Effects project file', { exact: true }).setInputFiles({ name: 'Titles.aep', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+	await dialog.getByRole('button', { name: 'Review Import', exact: true }).click();
+	const titleFace = dialog.getByLabel('Original font face file — TitleFace', { exact: true });
+	await expect(titleFace).toBeVisible();
+	await expect(dialog.getByLabel('Original font face file — EndingFace', { exact: true })).toHaveCount(0);
+	await titleFace.setInputFiles(new URL('../fixtures/motionscaper-fonts/arabic.woff2', import.meta.url).pathname);
+	await dialog.getByRole('button', { name: 'Review Import', exact: true }).click();
+	const report = dialog.getByRole('region', { name: 'Conversion report', exact: true });
+	await expect(report).toContainText('Native text characters and basic style runs');
+	await report.getByRole('checkbox').check();
+	await report.getByRole('button', { name: 'Import New Project', exact: true }).click();
+	await expect(dialog).toHaveCount(0);
+	const pending = page.waitForEvent('download'); await menu(page, 'Save Copy');
+	const downloaded = await pending, archive = new Blob([new Uint8Array(await readFile((await downloaded.path())!))]);
+	const saved = await importMotionscaperArchive(archive, () => ({ writeAssetChunk: async () => {}, finishAsset: async () => {}, commit: async () => {}, rollback: async () => {} }));
+	if (saved.kind !== 'current') throw new Error('Expected the current Motion archive.');
+	const layer = saved.project.compositions[0]!.layers[0]!;
+	if (layer.kind !== 'text') throw new Error('Expected an editable text layer.');
+	expect(layer.document.runs.map(({ text, fontSize }) => [text, fontSize.value])).toEqual([['Café\n', 0.75], ['Title', 16]]);
 });
 for (const kind of ['media', 'font'] as const) test(`native AEP ${kind} selection invalidates review and survives portable Save Copy`, async ({ page }) => {
 	const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', 'base64');

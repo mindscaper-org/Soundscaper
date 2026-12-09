@@ -12,11 +12,29 @@ export interface ProjectBinRetimePlaybackDependencies {
 	readonly media: ProjectBinRetimeMedia;
 	readonly sampleRate: number;
 	readonly durationFrames: number;
+	readonly initialPositionFrames?: number;
 	sourceTimeAtFrame(frame: number): number;
 	now(): number;
 	requestFrame(callback: () => void): number;
 	cancelFrame(id: number): void;
 	onComplete(): void;
+}
+
+const previewPositions = new WeakMap<object, { readonly binding: string; position: number | null }>();
+
+/** Transfer the clock only between presentations of the same active video. */
+export function claimProjectBinVideoPreviewPosition(session: object, binding: string) {
+	const previous = previewPositions.get(session);
+	const scope = { binding, position: previous?.binding === binding ? previous.position : null };
+	previewPositions.set(session, scope);
+	return Object.freeze({
+		position: scope.position,
+		remember(position: number): void {
+			if (previewPositions.get(session) === scope && Number.isFinite(position) && position >= 0) {
+				scope.position = position;
+			}
+		},
+	});
 }
 
 /** Own the bin occurrence's clock while exact retime pictures keep native media paused. */
@@ -26,7 +44,8 @@ export function createProjectBinRetimePlayback(dependencies: ProjectBinRetimePla
 		|| !Number.isSafeInteger(durationFrames) || durationFrames <= 0) {
 		throw new RangeError('Retimed bin playback requires a positive sample clock and duration.');
 	}
-	let elapsedFrames = 0;
+	const initialPosition = dependencies.initialPositionFrames ?? 0;
+	let elapsedFrames = Number.isFinite(initialPosition) ? Math.min(durationFrames, Math.max(0, initialPosition)) : 0;
 	let playing = false;
 	let startedAt = 0;
 	let frameId: number | null = null;
@@ -65,6 +84,7 @@ export function createProjectBinRetimePlayback(dependencies: ProjectBinRetimePla
 	media.addEventListener('seeked', synchronize);
 	synchronize();
 	return Object.freeze({
+		positionFrames: currentFrame,
 		play(): void {
 			if (disposed || playing) return;
 			playing = true;

@@ -5,8 +5,22 @@ import test from 'node:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import SpectralSelectionDialog from '../src/common/editor/ui/dialogs/SpectralSelectionDialog.jsx';
+import { spectralSelectionTargetLocked } from '../src/common/editor/ui/dialogs/spectral-selection-target-lock.ts';
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
+
+test('checking an editable spectral selection does not read unrelated timeline clip geometry', () => {
+	let clipInventoryReads = 0;
+	const clips = Array.from({ length: 6000 }, (_, index) => ({ id: `clip-${index}`, kind: 'audio',
+		timelineStartFrame: index * 4800, durationFrames: 4800 }));
+	const selected = { id: 'voice', type: 'audio', clipIds: clips.map(({ id }) => id) };
+	const notes = { id: 'notes', type: 'label', locked: true };
+	const project = { tracks: [selected, notes], sampleRate: 48_000,
+		selection: { startFrame: 0, endFrame: 4800, trackIds: ['voice'] },
+		get clips() { clipInventoryReads++; return clips; } };
+	assert.equal(spectralSelectionTargetLocked(project, 'voice', null), false);
+	assert.equal(clipInventoryReads, 0);
+});
 
 for (const selectedLocked of [false, true]) test(`spectral mutation admission follows ${selectedLocked ? 'an unfocused selected' : 'the focused'} locked audio target`, async () => {
 	const dom = installReactTestDom();

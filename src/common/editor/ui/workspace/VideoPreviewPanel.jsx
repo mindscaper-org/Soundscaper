@@ -303,6 +303,7 @@ export default function VideoPreviewPanel({ controller, snapshot, copy, run }) {
 				publishEvaluatedVideoPreviewFrame({
 					compositor, project, timelineFrame,
 					currentProject: () => compositorRef.current === compositor ? freezeCaptureProjectRef.current : null,
+					requestFrame: requestProductVisualFrameRef.current,
 				});
 			} catch { /* clean-display failure must not stop the editor preview */ }
 			updateCompositorState(report.status === 'fallback'

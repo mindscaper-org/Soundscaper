@@ -1,8 +1,9 @@
 import { expect, test, toneA, toneB } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, clipByName, clipField, collectClientErrors,
+	bootEditor, clickClipInterior, clipByName, clipField, collectClientErrors,
 	importFiles, openClipProperties, registerAudioEditorHooks,
 } from './audio-editor-test-helpers.js';
+import { selectClipRange } from './helpers/clip-range-selection.ts';
 
 test.describe('clip header drag modifiers', () => {
 	registerAudioEditorHooks();
@@ -74,6 +75,32 @@ test.describe('clip header drag modifiers', () => {
 		await expect.poll(async () => (await clips.nth(0).boundingBox()).x).toBeCloseTo(boxes[0].x, 0);
 		await expect.poll(async () => (await clips.nth(1).boundingBox()).x).toBeCloseTo(boxes[1].x, 0);
 		expect(errors).toEqual([]);
+	});
+
+	test('whole-track clip selection replaces a time range at the current playhead', async ({ page }) => {
+		const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+		await importFiles(editor, [toneA, toneB]);
+		const first = clipByName(editor, toneA.name);
+		const sourceId = await first.locator('xpath=ancestor::*[@data-track-row][1]').getAttribute('data-track-id');
+		const source = editor.locator(`[data-track-row][data-track-id="${sourceId}"]`);
+		const other = clipByName(editor, toneB.name);
+		const splitTool = editor.getByRole('button', { name: 'Split tool', exact: true });
+		await splitTool.click();
+		await clickClipInterior(page, first, 0.5);
+		await splitTool.click();
+		const clips = source.locator('[data-clip-id]');
+		await expect(clips).toHaveCount(2);
+		await selectClipRange(page, editor, other, 0.25, 0.75);
+		const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
+		const originalFrame = await playhead.getAttribute('aria-valuenow');
+		expect(Number(originalFrame)).toBeGreaterThan(0);
+		await clips.first().locator('.clip-header').click({ button: 'right' });
+		const menu = page.locator('.audio-editor-clip-context-menu');
+		await menu.getByRole('menuitem', { name: /^Select all clips on this track/u }).click();
+		await expect(source.locator('.clip-display[data-selected="true"]')).toHaveCount(2);
+		await expect(other.locator('.clip-display')).toHaveAttribute('data-selected', 'false');
+		await expect(editor.locator('[data-time-selection-overlay]')).toHaveCount(0);
+		await expect(playhead).toHaveAttribute('aria-valuenow', originalFrame);
 	});
 
 	test('clip menu exposes whole-track selection and time-preserving track moves', async ({ page }) => {

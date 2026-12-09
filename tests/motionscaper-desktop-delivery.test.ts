@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createMotionscaperDeliveryAuthority } from '../desktop/motionscaper-delivery-authority.ts';
+import { executeMotionscaperNativeHelper } from '../desktop/motionscaper-native-invocation.ts';
 import { createMotionNativeFrameWriter } from '../src/common/editor/motion-native-frame-carrier-v1.ts';
 import type { MotionDesktopDelivery } from '../src/motionscaper/desktop-delivery-contract.ts';
 const plan = { identity: { projectId: 'p', revisionDigest: 'a'.repeat(64), compositionId: 'c' }, width: 1, height: 1,
@@ -46,14 +47,17 @@ await test('Motionscaper native delivery rejects concurrent destination edits an
 	const root = await mkdtemp(join(tmpdir(), 'motionscaper-delivery-cancel-')); const path = join(root, 'output.mov');
 	await writeFile(path, 'original'); let start!: () => void; const started = new Promise<void>(resolve => { start = resolve; });
 	const authority = createMotionscaperDeliveryAuthority({ chooseOutput: async () => path, encoder: { async encode(request) {
-		start(); await new Promise<void>((_resolve, reject) => { request.signal.addEventListener('abort', () => { reject(new Error('cancelled')); }, { once: true }); });
+		const operation = executeMotionscaperNativeHelper({ path: process.execPath, manifest: {
+			schemaVersion: 1, productId: 'motionscaper', helperContractVersion: 1, carrierVersion: 1, target: 'linux-x64', helper: null,
+		} }, ['-e', 'setInterval(() => {}, 1000)'], request.signal, 10_000);
+		start(); await operation;
 		throw new Error('unreachable');
 	} } });
 	try {
 		const selected = await authority.begin({ plan, suggestedName: 'x.mov' }); assert.ok(selected);
 		const uploaded = await upload(authority, selected.token);
 		const committing = authority.commit({ token: selected.token, ...uploaded });
-		const rejected = assert.rejects(committing, /cancelled/u); await started;
+		const rejected = assert.rejects(committing, { name: 'AbortError', message: /cancelled/u }); await started;
 		await authority.cancel({ token: selected.token }); await rejected;
 		assert.equal(await readFile(path, 'utf8'), 'original'); assert.deepEqual(await readdir(root), ['output.mov']);
 	} finally { await authority.dispose(); await rm(root, { recursive: true, force: true }); }

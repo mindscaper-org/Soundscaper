@@ -35,7 +35,11 @@ export default function MotionOperatorForm({ copy, layer, index, disabled, onSub
 				if (property.kind === 'path') continue;
 				const values = property.kind === 'scalar' ? [property.value] : property.value;
 				const relative = path.slice(prefix.length);
-				const changed = values.map((value, channel) => fields[`${relative}:${channel}`] === undefined ? value : parseMotionNumberInput(fields[`${relative}:${channel}`]!));
+				const changed = values.map((value, channel) => {
+					const draft = fields[`${relative}:${channel}`];
+					return draft === undefined ? value : parseMotionNumberInput(draft);
+				});
+				if (changed.every((value, channel) => value === values[channel])) continue;
 				next = replaceMotionLayerProperty(next, path, normalizeMotionProperty({ ...property, value: property.kind === 'scalar' ? changed[0] : changed }));
 			}
 			if (next.kind === 'shapes') {

@@ -85,6 +85,7 @@ export function createVideoActionGroup(
 		// program playhead.
 		replace: (...args: Parameters<typeof videoEditService.replace>) => videoEditService.replace(...args),
 		matchFrame: (...args: Parameters<typeof videoEditService.matchFrame>) => videoEditService.matchFrame(...args),
+		sourceMonitorProgramAvailability: () => videoEditService.sourceMonitorProgramAvailability(),
 		sourceTimecodeAtSample: (...args: Parameters<typeof videoEditService.sourceTimecodeAtSample>) => videoEditService.sourceTimecodeAtSample(...args),
 		// One video source on its own frame grid supplies marks without persistence.
 		sourceMonitor: Object.freeze({

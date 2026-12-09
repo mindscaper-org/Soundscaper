@@ -34,8 +34,10 @@ function projectFixture(options: Parameters<typeof createSoundscaperProject>[0] 
 async function fixture(context: TestContext, project = projectFixture(), options: SoundscaperAudioFreezeActionsOptions = {}) {
 	const store = createSoundscaperEphemeralProjectStore();
 	const source = project.sources[0]!;
-	await store.writeAudioBuffer(source.storageKey, { sampleRate: RATE, numberOfChannels: WIDTH, length: FRAMES,
-		getChannelData: () => new Float32Array(FRAMES).fill(.25) }, source);
+	const frameCount = source.frameCount;
+	assert.ok(typeof frameCount === 'number');
+	await store.writeAudioBuffer(source.storageKey, { sampleRate: RATE, numberOfChannels: WIDTH, length: frameCount,
+		getChannelData: () => new Float32Array(frameCount).fill(.25) }, source);
 	const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
 	let current = project;
 	const generation = new EditorProjectGeneration();
@@ -173,4 +175,67 @@ test('a reopened project stops using its previously verified freeze if the store
 	assert.equal(state.playback.getFreezeStatus(reopened, 'voice'), 'unknown');
 	assert.deepEqual(state.playback.projectForPlayback(reopened).requiredAudioSourceIds, []);
 	assert.equal(state.playback.projectForPlayback(reopened).project.clips[0]?.sourceId, 'source');
+});
+
+test('a freeze cannot render a clip whose Auto Duck effect needs an external track', () => {
+	const project = clipDuckingProject();
+	assert.throws(() => planFreezeRange(project, 'voice'), /sidechain|control track/iu);
+	const bypassed = applySoundscaperProjectCommand(project, { type: 'effect/update', scope: 'clip', trackId: 'clip',
+		effectId: 'duck', changes: { enabled: false } });
+	assert.doesNotThrow(() => planFreezeRange(bypassed, 'voice'));
+});
+
+test('freezing a track cannot change the pre-insert detector another clip hears', () => {
+	const project = clipDuckingProject();
+	assert.doesNotThrow(() => planFreezeRange(project, 'guide'));
+	const processed = applySoundscaperProjectCommand(project, { type: 'effect/add', scope: 'track', trackId: 'guide',
+		effect: createEffect('limiter', { id: 'guide-limiter' }) });
+	assert.throws(() => planFreezeRange(processed, 'guide'), /sidechain|control track/iu);
+});
+
+test('adding a clip detector to a previously frozen control track restores its live detector audio', async context => {
+	const state = await fixture(context);
+	await state.binding.actions.freeze('voice');
+	const before = state.current;
+	const withGuideClip = applySoundscaperProjectCommand(before, {
+		type: 'clip/add', trackId: 'guide', clip: { id: 'guide-clip', sourceId: 'source', durationFrames: FRAMES },
+	});
+	state.current = applySoundscaperProjectCommand(withGuideClip, { type: 'effect/add', scope: 'clip', trackId: 'guide-clip',
+		effect: createEffect('audacity-auto-duck', { id: 'duck', context: { controlTrackId: 'voice' } }) });
+	assert.equal(state.playback.getFreezeStatus(state.current, 'voice'), 'stale');
+	assert.ok(state.playback.projectForPlayback(state.current).project.clips.some(({ id }) => id === 'clip'));
+});
+
+function clipDuckingProject() {
+	const withGuideClip = applySoundscaperProjectCommand(projectFixture(), {
+		type: 'clip/add', trackId: 'guide', clip: { id: 'guide-clip', sourceId: 'source', durationFrames: FRAMES },
+	});
+	return applySoundscaperProjectCommand(withGuideClip, { type: 'effect/add', scope: 'clip', trackId: 'clip',
+		effect: createEffect('audacity-auto-duck', { id: 'duck', context: { controlTrackId: 'guide' } }) });
+}
+
+for (const includeEcho of [false, true]) test(`committing baked camera audio ${includeEcho ? 'with a longer echo tail detaches the old link' : 'retains a link when the clip range matches'}`, async context => {
+	const audio = projectFixture();
+	const project = createSoundscaperProject({
+		...audio,
+		primarySequenceId: 'main',
+		sequences: [{ id: 'main', rate: { num: 30, den: 1 }, trackIds: ['picture-track', 'voice', 'guide'] }],
+		sources: [{ ...audio.sources[0], frameCount: 1600 }, { id: 'picture', kind: 'video',
+			frameRate: { num: 30, den: 1 }, sampleFrameCount: 1600, sourceFrameCount: 1, width: 320, height: 180 }],
+		tracks: [{ id: 'picture-track', type: 'video', laneGroupId: 'camera', clipIds: ['picture-clip'] },
+			{ ...audio.tracks[0], laneGroupId: 'camera', effects: includeEcho
+				? [createEffect('delay', { params: { time: .05, feedback: 0, mix: 1 } })] : [] }, audio.tracks[1]],
+		clips: [{ ...audio.clips[0], durationFrames: 1600, sourceDurationFrames: 1600, avLinkId: 'camera-link' },
+			{ id: 'picture-clip', kind: 'video', sourceId: 'picture', sequenceId: 'main', sequenceStartFrame: 0,
+				sequenceFrameCount: 1, sourceInFrame: 0, sourceFrameCount: 1, avLinkId: 'camera-link' }],
+	});
+	const state = await fixture(context, project);
+	await state.binding.actions.freeze('voice');
+	await state.binding.actions.commit('voice');
+	const picture = state.current.clips.find(({ id }) => id === 'picture-clip');
+	assert.equal(picture?.sequenceStartFrame, 0);
+	const baked = state.current.clips.find(({ sourceId }) => sourceId === 'new-source');
+	assert.equal(picture?.avLinkId, includeEcho ? null : 'camera-link');
+	assert.equal(baked?.avLinkId, picture?.avLinkId);
+	assert.equal(baked?.durationFrames, includeEcho ? 4000 : 1600);
 });

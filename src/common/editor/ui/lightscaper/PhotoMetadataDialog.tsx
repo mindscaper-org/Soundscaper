@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { useState, type ComponentProps } from 'react';
 import type { PhotoLibraryMetadataPatchV1, PhotoLibraryMetadataSnapshotV1 } from '../../photo-library-session-port-v1.ts';
 import { useLightscaperEditorCopy as useSiteCopy } from './use-lightscaper-editor-copy.ts';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
@@ -22,7 +23,7 @@ export default function PhotoMetadataDialog(props: Props) {
 		initialFocus="input[name=fileName]" closeOnOutside={false}>
 		{props.error && <p role="alert">{props.error}</p>}
 		{!snapshot && props.busy && <p role="status">{copy.photoWorking}</p>}
-		{snapshot && <form key={`${snapshot.photoId}:${String(snapshot.revision)}`} onSubmit={event => {
+		{snapshot && <form onSubmit={event => {
 			event.preventDefault();
 			if (props.busy) return;
 			const fields = new FormData(event.currentTarget);
@@ -33,7 +34,7 @@ export default function PhotoMetadataDialog(props: Props) {
 				creator: text('creator'), copyright: text('copyright'), location: text('location'),
 				captureTime: captureLocal ? { local: captureLocal, offsetMinutes: offset === '' ? null : Number(offset) } : null });
 		}}>
-			<fieldset disabled={props.busy}>
+			<fieldset key={`${snapshot.photoId}:${String(snapshot.revision)}`} disabled={props.busy}>
 				{([['fileName', copy.photoFileName], ['title', copy.photoMetadataTitle], ['creator', copy.photoCreator], ['location', copy.photoLocation]] as const)
 					.map(([key, label]) => <label key={key}>{label}<input name={key} autoFocus={key === 'fileName'} required={key === 'fileName'}
 						maxLength={key === 'fileName' ? 256 : 16_384} defaultValue={snapshot.metadata[key]} /></label>)}
@@ -45,13 +46,18 @@ export default function PhotoMetadataDialog(props: Props) {
 					defaultValue={snapshot.metadata.captureTime?.offsetMinutes ?? ''} /></label>
 			</fieldset>
 			<PhotoMetadataReadFacts snapshot={snapshot} copy={copy} locale={props.locale} />
-			<details>
-				<summary>{copy.photoOriginalMetadata}</summary>
-				<PhotoMetadataReadFacts snapshot={snapshot} copy={copy} locale={props.locale} source />
-			</details>
+			<OriginalMetadataDisclosure key={snapshot.photoId} snapshot={snapshot} copy={copy} locale={props.locale} />
 			<div className="lightscaper-dialog-actions"><button type="submit" disabled={props.busy}>{copy.photoSaveMetadata}</button>
 				<button type="button" onClick={props.onClose}>{copy.photoCloseMetadata}</button></div>
 		</form>}
 		{!snapshot && !props.busy && <button type="button" onClick={props.onClose}>{copy.photoCloseMetadata}</button>}
 	</AudioEditorDialogShell>;
+}
+
+function OriginalMetadataDisclosure(props: ComponentProps<typeof PhotoMetadataReadFacts>) {
+	const [open, setOpen] = useState(false);
+	return <details onToggle={event => { setOpen(event.currentTarget.open); }}>
+		<summary>{props.copy.photoOriginalMetadata}</summary>
+		{open && <PhotoMetadataReadFacts {...props} source />}
+	</details>;
 }

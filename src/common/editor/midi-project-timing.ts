@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { barStartBeat } from './musical-grid.ts';
+import { signatureChangeBeats } from './musical-grid.ts';
 import { createIndexedBeatFrameProjector } from './indexed-tempo-projector.ts';
 import { normalizeRational, type HoldTempoMap, type Rational, type SampleFrame } from './timeline-time.ts';
 import type { MidiFileSignature, MidiFileTempo } from './midi-file-types.ts';
@@ -28,8 +28,9 @@ export function midiProjectTiming(project: TimingProject) {
 		return { bar: integer(event.bar), numerator: integer(event.numerator), denominator: integer(event.denominator) };
 	}) : [{ bar: 0, numerator: project.tempo?.timeSignature?.numerator ?? 4, denominator: project.tempo?.timeSignature?.denominator ?? 4 }];
 	const signatureMap = { events: signatureEvents };
-	const signatures: MidiFileSignature[] = signatureEvents.map(event => ({
-		frame: projectFrame(barStartBeat(event.bar, signatureMap)), numerator: event.numerator, denominator: event.denominator,
+	const signatureBeats = signatureEvents.length ? signatureChangeBeats(signatureMap) : [];
+	const signatures: MidiFileSignature[] = signatureEvents.map((event, index) => ({
+		frame: projectFrame(signatureBeats[index]!), numerator: event.numerator, denominator: event.denominator,
 	}));
 	return { tempoMap, tempos, signatures, signatureMap, hasTempoChanges: tempos.length > 1, hasSignatureChanges: signatures.length > 1 };
 }

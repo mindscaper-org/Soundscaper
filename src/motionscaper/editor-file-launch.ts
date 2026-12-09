@@ -14,6 +14,7 @@ export interface MotionFileLaunchOptions {
 export function installMotionscaperFileLaunch(options: MotionFileLaunchOptions): Readonly<FileHandlerLaunchConsumerInstallation> {
 	const queue = options.launchQueue ?? (globalThis as { launchQueue?: FileHandlerLaunchQueue }).launchQueue;
 	let pending = 0; let released = false;
+	let settlement = Promise.resolve();
 	const boundedQueue: FileHandlerLaunchQueue | null = queue ? { setConsumer(consumer) {
 		queue.setConsumer(params => {
 			if (released) return;
@@ -21,8 +22,16 @@ export function installMotionscaperFileLaunch(options: MotionFileLaunchOptions):
 				options.onError(new RangeError('Choose one Scape project for each Motionscaper file launch.')); return;
 			}
 			if (pending >= MAXIMUM_WAITING_LAUNCHES) { options.onError(new RangeError('Too many pending Motionscaper file launches.')); return; }
-			pending++; consumer(params);
-			void Promise.resolve().then(async () => { await installation.settled(); pending--; }).catch(options.onError);
+			pending++;
+			settlement = settlement.then(async () => {
+				try {
+					if (released) return;
+					consumer(params);
+					await installation.settled();
+				} finally { pending--; }
+			}).catch((error: unknown) => {
+				try { options.onError(error); } catch { /* Continue delivering later launches. */ }
+			});
 		});
 	} } : null;
 	const installation = installFileHandlerLaunchConsumer({ desktop: options.desktop, launchQueue: boundedQueue, onError: options.onError,
@@ -33,7 +42,7 @@ export function installMotionscaperFileLaunch(options: MotionFileLaunchOptions):
 			await options.onOpen(file);
 		},
 	});
-	return Object.freeze({ status: installation.status, settled: () => installation.settled(),
+	return Object.freeze({ status: installation.status, settled: () => settlement,
 		release() { if (!released) { released = true; installation.release(); } },
 	});
 }

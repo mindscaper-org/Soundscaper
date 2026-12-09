@@ -3,7 +3,7 @@
 import type { PhotoLibraryDefinitionAcknowledgementV1, PhotoLibraryDefinitionCommandV1,
 	PhotoLibraryDefinitionReadRequestV1, PhotoLibraryDefinitionSnapshotV1 } from '../../common/editor/photo-library-organization-port-v1.ts';
 import type { PhotoLibraryDefinitionKindV1, PhotoLibraryDefinitionRowV1 } from '../../common/editor/photo-library-session-port-v1.ts';
-import { validateLightscaperDocumentV1 } from '../catalog/documents.ts';
+import { readValidatedPhotoCatalogRootV1 } from '../catalog/documents.ts';
 import type { PhotoCatalogRepositoryV1 } from '../catalog/repository.ts';
 import { normalizePhotoSmartQueryV1 } from '../catalog/smart-query.ts';
 import { LIGHTSCAPER_CATALOG_LIMITS, type PhotoCatalogRootV1 } from '../catalog/types.ts';
@@ -89,8 +89,8 @@ export async function applyPhotoLibraryDefinitionV1(
 
 async function readRoot(repository: Pick<PhotoCatalogRepositoryV1, 'loadCatalog'>, catalogId: string, options: Readonly<{ signal?: AbortSignal }>): Promise<PhotoCatalogRootV1> {
 	const value = await repository.loadCatalog(catalogId); admitPhotoLibraryQueryBuildRequestV1({ signal: options.signal });
-	const root = validateLightscaperDocumentV1(value);
-	if (root.kind !== 'photo-catalog' || root.id !== catalogId) throw new TypeError('Organization requires the selected catalog root.');
+	const root = readValidatedPhotoCatalogRootV1(value);
+	if (root.id !== catalogId) throw new TypeError('Organization requires the selected catalog root.');
 	return root;
 }
 

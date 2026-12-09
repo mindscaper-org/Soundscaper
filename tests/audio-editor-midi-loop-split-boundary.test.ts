@@ -8,7 +8,7 @@ import { createAudioSource } from '../src/common/editor/project-media-factory.ts
 import { createMidiClip, createMidiTrack } from '../src/common/editor/midi-factory.ts';
 import { midiClipOccurrences } from '../src/common/editor/midi-project-source-projection.ts';
 import { midiProjectTiming } from '../src/common/editor/midi-project-timing.ts';
-import { readClipLoop } from '../src/common/editor/audio-clip-loop.ts';
+import { clipLoopUpdateFields, readClipLoop } from '../src/common/editor/audio-clip-loop.ts';
 import { parseAllegroFile } from '../src/common/editor/allegro-file.ts';
 import { parseMidiFile } from '../src/common/editor/midi-file.ts';
 test('splitting a loop at a released note boundary does not resurrect that note in the right side', async () => {
@@ -92,3 +92,39 @@ for (const frameCount of [100000000, 100000001])
         assert.equal(first.start, frameCount === 100000000 ? 80000000 : 80000000.8);
         assert.equal(first.global(first.start), 120000000);
     });
+
+test('a late guide window preserves exact MIDI repeat and partial-edge projections', () => {
+    const sampleRate = 48000;
+    const projection = { sampleRate, tempoMap: midiProjectTiming({ sampleRate }).tempoMap };
+    const timelineStartFrame = 250;
+    const periodFrames = 1441;
+    const offsetFrames = 321;
+    const durationFrames = periodFrames * 10000;
+    const timelineEndFrame = timelineStartFrame + durationFrames;
+    const lateBoundary = timelineStartFrame - offsetFrames + periodFrames * 9000;
+    const clip = createMidiClip({ id: 'loop', sourceId: 'notes', timelineStartFrame, durationFrames: 1440, sourceDurationFrames: 1440 });
+    assert.ok(typeof clip.durationFrames === 'number');
+    const loopFields = clipLoopUpdateFields({ ...clip, durationFrames: clip.durationFrames }, { periodFrames, offsetFrames, durationFrames });
+    for (const reversed of [false, true]) {
+        const loop = { ...clip, reversed, ...loopFields };
+        const all = Array.from(midiClipOccurrences(projection, loop));
+        const shape = ({ start, sourceFrames, timelineStart, timelineEnd, global }: typeof all[number]) =>
+            [start, sourceFrames, timelineStart, timelineEnd, global(start), global(start + sourceFrames)];
+        for (const [fromFrame, toFrame, expectedCount] of [
+            [0, timelineStartFrame, 0],
+            [timelineStartFrame, timelineStartFrame + 1, 1],
+            [lateBoundary - 0.25, lateBoundary + 0.25, 2],
+            [lateBoundary, lateBoundary + periodFrames, 1],
+            [lateBoundary + 10, lateBoundary + 10, 0],
+            [timelineEndFrame - 1, timelineEndFrame, 1],
+            [timelineEndFrame, timelineEndFrame + 1, 0],
+        ] as const) {
+            const actual = Array.from(midiClipOccurrences(projection, loop, { fromFrame, toFrame }));
+            assert.equal(actual.length, expectedCount);
+            if (expectedCount > 0) {
+                const expected = all.filter(item => item.timelineEnd > fromFrame && item.timelineStart < toFrame);
+                assert.deepEqual(actual.map(shape), expected.map(shape));
+            }
+        }
+    }
+});

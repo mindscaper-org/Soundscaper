@@ -105,9 +105,12 @@ export function createMotionMediaProvider(options: MotionMediaProviderOptions): 
 				active.throwIfAborted();
 				if (sample.displayWidth !== asset.width || sample.displayHeight !== asset.height || sample.timestamp > time.num / time.den + 1e-7) throw new Error('Decoded footage sample does not match the requested source time or dimensions.');
 				if (typeof OffscreenCanvas !== 'function') throw new Error('This browser cannot decode motion footage into an offscreen surface.');
-				canvas ??= new OffscreenCanvas(asset.width, asset.height); canvas.width = asset.width; canvas.height = asset.height;
+				canvas ??= new OffscreenCanvas(asset.width, asset.height);
+				if (canvas.width !== asset.width) canvas.width = asset.width;
+				if (canvas.height !== asset.height) canvas.height = asset.height;
 				const context = canvas.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true });
 				if (!context) throw new Error('An SDR footage conversion surface is unavailable.');
+				context.clearRect(0, 0, asset.width, asset.height);
 				sample.draw(context, 0, 0, asset.width, asset.height);
 				return motionSurfaceFromRgba8(asset.width, asset.height, context.getImageData(0, 0, asset.width, asset.height).data, 'srgb');
 			} finally { sample.close(); }

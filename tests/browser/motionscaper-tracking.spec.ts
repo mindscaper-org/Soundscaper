@@ -25,6 +25,14 @@ test('retained footage can be tracked, corrected, applied, undone and reopened f
 	await page.getByLabel('Layer name', { exact: true }).fill('Tracked card'); await page.getByRole('button', { name: 'Create', exact: true }).click(); await expect(page.getByRole('dialog')).toHaveCount(0);
 	await menu(page, 'Layer', 'Tracking and Stabilization'); const dialog = page.getByRole('dialog', { name: 'Tracking and Stabilization', exact: true });
 	await expect(dialog.locator('canvas')).toHaveAttribute('data-motion-tracking-frame', '0');
+	const pointX = dialog.getByLabel('Tracking point 1 X', { exact: true });
+	const point = dialog.getByRole('button', { name: 'Tracking point 1', exact: true });
+	await pointX.fill('0'); await point.focus(); await page.keyboard.press('ArrowLeft');
+	await expect(pointX).toHaveValue('0');
+	await pointX.fill('63'); await point.focus(); await page.keyboard.press('ArrowRight');
+	await expect(pointX).toHaveValue('63');
+	await pointX.fill('3'); await point.focus(); await page.keyboard.press('Shift+ArrowLeft');
+	await expect(pointX).toHaveValue('0');
 	await dialog.getByLabel('Tracking point 1 X', { exact: true }).fill('14'); await dialog.getByLabel('Tracking point 1 Y', { exact: true }).fill('14');
 	await dialog.getByRole('button', { name: 'Tracking point 1', exact: true }).focus(); await page.keyboard.press('ArrowRight');
 	await expect(dialog.getByLabel('Tracking point 1 X', { exact: true })).toHaveValue('15'); await page.keyboard.press('ArrowLeft');

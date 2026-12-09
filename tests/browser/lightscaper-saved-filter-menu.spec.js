@@ -57,6 +57,31 @@ for (const [locale, copy] of [
 		expect(ui.errors).toEqual([]);
 	});
 
+	test(`${locale}: an unfinished native number blocks saving until the optional bound is deliberately cleared`, async ({ page }) => {
+		const ui = await openProduct(page, locale, copy), dialog = await ui.saved(), name = `${locale} optional width minimum`;
+		await named(dialog, 'button', copy.newFilter).click();
+		await named(dialog, 'textbox', copy.name).fill(name);
+		await named(dialog, 'textbox', copy.text).fill('needle');
+		await named(dialog, 'button', copy.add).click();
+		await named(dialog, 'combobox', copy.column).selectOption('width');
+		const minimum = named(dialog, 'spinbutton', copy.minimum), maximum = named(dialog, 'spinbutton', copy.maximum);
+		const save = named(dialog, 'button', copy.save), badInput = () => minimum.evaluate(input => input instanceof HTMLInputElement && input.validity.badInput);
+		await minimum.fill('100'); await maximum.fill('200'); await expect(save).toBeEnabled();
+		await minimum.fill('1'); await minimum.press('e');
+		await expect.poll(badInput).toBe(true); await expect(minimum).toHaveValue('');
+		await expect(minimum).toHaveAttribute('aria-invalid', 'true'); await expect(dialog.getByRole('alert').first()).toBeVisible();
+		await expect(save).toBeDisabled(); await maximum.fill('240'); await expect(save).toBeDisabled();
+		await minimum.press('ControlOrMeta+a'); await minimum.press('Backspace');
+		await expect.poll(badInput).toBe(false); await expect(minimum).toHaveValue('');
+		await expect(dialog.getByRole('alert')).toHaveCount(0); await ui.save(dialog); await ui.closeSaved(dialog);
+		await page.reload(); await expectDefaultEmpty(ui.app);
+		const restored = await ui.saved(); await ui.load(restored, name);
+		await ui.expectRecipe(restored, { ...DEFAULT_QUERY, text: 'needle', predicate: { kind: 'all', terms: [
+			{ kind: 'number', column: 'width', minimum: null, maximum: 240 },
+		] } });
+		await ui.closeSaved(restored); expect(ui.errors).toEqual([]);
+	});
+
 	test(`${locale}: full saved filters require explicit Use and refresh after culls and active edits before deletion`, async ({ page, browserName }) => {
 		test.skip(browserName === 'webkit', 'Full WebKit original storage is deferred; the selection/presenter fixture is qualified separately.');
 		test.setTimeout(60_000);
@@ -109,6 +134,10 @@ for (const [locale, copy] of [
 		await ui.load(editing, copyName); await ui.expectRecipe(editing, FULL_QUERY);
 		await named(editing, 'textbox', copy.name).fill('Unsaved name');
 		await named(editing, 'textbox', copy.text).fill('unsaved text');
+		await named(editing, 'radio', sourceName).check();
+		await expect(named(editing, 'button', copy.reload)).toBeDisabled();
+		await expect(named(editing, 'button', copy.save)).toBeDisabled();
+		await named(editing, 'radio', copyName).check();
 		await named(editing, 'button', copy.reload).click(); await expect(named(editing, 'button', copy.save)).toBeEnabled();
 		await expect(named(editing, 'textbox', copy.name)).toHaveValue('Unsaved name');
 		await expect(named(editing, 'textbox', copy.text)).toHaveValue('unsaved text');

@@ -6,8 +6,9 @@ import { createCanvasKitMotionRasterizer } from '../src/common/editor/motion-can
 import { motionLocalSourceBounds, motionSourceWorldMatrix } from '../src/common/editor/motion-local-raster.ts';
 import { createMotionLayer, createMotionscaperProject } from '../src/motionscaper/editor-project.ts';
 import { compileMotionscaperProject } from '../src/motionscaper/editor-project-evaluation.ts';
-import { motionColor, motionVector } from '../src/common/editor/motion-property.ts';
+import { motionColor, motionScalar, motionVector } from '../src/common/editor/motion-property.ts';
 import { motionRectanglePath } from '../src/common/editor/motion-shape-primitives.ts';
+import { createMotionShapeOperator } from '../src/common/editor/motion-authoring-operators.ts';
 import { transformMotionSurface } from '../src/common/editor/motion-surface.ts';
 import type { MotionLayer } from '../src/common/editor/motion-composition.ts';
 
@@ -46,4 +47,28 @@ test('source bounds include Bezier controls and miter coverage and reject oversi
 	const bounded = { ...state, shapes: [{ ...state.shapes[0]!, path, stroke: { color: [1, 1, 1, 1] as const, width: 4, lineCap: 'butt' as const, lineJoin: 'miter' as const } }] };
 	assert.deepEqual(motionLocalSourceBounds(bounded, new Map()), { origin: [-8, -28], width: 24, height: 44, empty: false });
 	assert.throws(() => motionLocalSourceBounds({ ...bounded, shapes: [{ ...bounded.shapes[0]!, path: { ...path, vertices: path.vertices.map((vertex, index) => index === 0 ? { ...vertex, outTangent: [100000, 100000] } : vertex) } }] }, new Map()), /surface|dimension/u);
+});
+
+test('shape working-byte admission computes one geometry plan per raster size estimate', () => {
+	const repeater = createMotionShapeOperator({ id: 'repeat', kind: 'repeater' });
+	const shape = createMotionLayer({ id: 'shapes', name: 'Shape', durationFrames: 300, content: { kind: 'shapes', shapes: Array.from({ length: 64 }, (_, index) => ({
+		id: `box-${index}`, path: motionRectanglePath({ x: index % 8, y: 0, width: 8, height: 8 }), fill: motionColor([1, 0, 0, 1]), stroke: null,
+	})), operators: [{ ...repeater, copies: motionScalar(16), transform: { ...repeater.transform, position: motionVector([2, 0]) } }] } });
+	const frame = evaluate(shape); const layer = frame.layers[0]!;
+	if (layer.state.kind !== 'shapes') throw new Error('Bad fixture.');
+	let geometryPlans = 0;
+	const shapes = new Proxy(layer.state.shapes, { get(target, key, receiver) {
+		if (key === 'map') geometryPlans++;
+		return Reflect.get(target, key, receiver) as unknown;
+	} });
+	const observed = { ...layer, state: { ...layer.state, shapes } };
+	const raster = rasterizer();
+	const points = 64 * 16 * 13;
+	const localPixels = 45 * 8;
+	const geometryBytes = points * 256 + localPixels * 16;
+	assert.equal(raster.estimateWorkingBytes!(observed, frame), 64 * 64 * 32 + geometryBytes);
+	const flatPlans = geometryPlans;
+	geometryPlans = 0;
+	assert.equal(raster.estimateSourceWorkingBytes!(observed, frame), localPixels * 32 + geometryBytes);
+	assert.deepEqual([flatPlans, geometryPlans], [1, 2]);
 });

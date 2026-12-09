@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { readSessionSnapshots, snapshotProjectState, type SessionSnapshot } from './session-snapshots.ts';
+import { readSessionSnapshots, sessionSnapshotLogicalSourceId, snapshotProjectState, type SessionSnapshot } from './session-snapshots.ts';
 import { digestBytes } from '../media/bytes.ts';
 
 export function sessionSnapshotUsesSource(project: unknown, sourceId: string): boolean {
@@ -22,7 +22,7 @@ export function preserveSessionSnapshotSource(project: Record<string, unknown>, 
 	} while (sources.some(candidate => candidate.id === alias));
 	sources.push({ ...source, id: alias, storageKey: source.storageKey || sourceId });
 	for (const snapshot of snapshots) {
-		const bindings = { ...snapshot.sourceBindings, [alias]: snapshot.sourceBindings?.[sourceId] ?? sourceId };
+		const bindings = { ...snapshot.sourceBindings, [alias]: sessionSnapshotLogicalSourceId(snapshot, sourceId) };
 		delete bindings[sourceId];
 		const mutable = snapshot as unknown as Record<string, unknown>;
 		mutable.sourceIds = snapshot.sourceIds.map(id => id === sourceId ? alias : id);
@@ -56,8 +56,8 @@ function coalesceRestoredMedia(project: Record<string, unknown>, activeSources: 
 		if (!target || target === id || activeIds.has(id)) return true;
 		for (const snapshot of snapshots) {
 			if (!snapshot.sourceIds.includes(id)) continue;
-			const logicalId = snapshot.sourceBindings?.[id] ?? id;
-			if (snapshot.sourceIds.includes(target) && (snapshot.sourceBindings?.[target] ?? target) !== logicalId) continue;
+			const logicalId = sessionSnapshotLogicalSourceId(snapshot, id);
+			if (snapshot.sourceIds.includes(target) && sessionSnapshotLogicalSourceId(snapshot, target) !== logicalId) continue;
 			const bindings = { ...snapshot.sourceBindings, [target]: logicalId };
 			delete bindings[id];
 			const mutable = snapshot as unknown as Record<string, unknown>;

@@ -59,9 +59,13 @@ export default function MotionPathsDialog({ copy, project, busy, canUndo, canRed
 	const cannotClose = topology && !topology.closed && topology.vertices.length < motionPathMinimumVertices(true);
 	const reset = () => { setSelected(''); setDraft(null); setPointDraft(null); setError(null); };
 	const run = async (operation: () => Promise<void>) => { setWorking(true); setError(null); try { await operation(); } catch (failure) { setError(failure instanceof Error ? failure.message : copy.motionscaperFailed!); } finally { setWorking(false); } };
-	const commit = (create: () => MotionPlaneProperty) => {
+	const commit = (create: () => MotionPlaneProperty, onCommitted?: () => void) => {
 		if (!layer || !current) return;
-		void run(async () => { await onEdit(createMotionscaperPropertyCommands({ project, compositionId: composition.id, layerId: layer.id, propertyPath: current.path, edit: { type: 'replace-property', property: create() } })); setPointDraft(null); });
+		void run(async () => {
+			await onEdit(createMotionscaperPropertyCommands({ project, compositionId: composition.id, layerId: layer.id, propertyPath: current.path, edit: { type: 'replace-property', property: create() } }));
+			setPointDraft(null);
+			onCommitted?.();
+		});
 	};
 	const change = (id: string, value: MotionVector2): MotionPlaneProperty => {
 		const point = geometry.points.find((entry) => entry.id === id); if (!point || !property) throw new Error(copy.motionscaperNoLayers);

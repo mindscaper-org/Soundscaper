@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { PHOTO_METADATA_QUERY_COLUMNS_V2 } from '../../../../lightscaper/catalog/photo-metadata-query-columns-v2.ts';
 import type { PhotoMetadataQueryColumnV2, PhotoPredicateV2 } from '../../../../lightscaper/catalog/photo-smart-query-types-v2.ts';
 import type { LIGHTSCAPER_METADATA_QUERY_COPY_EN } from '../../../i18n/lightscaper-metadata-query-copy.ts';
@@ -32,6 +32,8 @@ interface Condition {
 	readonly value: string;
 	readonly from: string;
 	readonly to: string;
+	readonly invalidMinimum?: boolean;
+	readonly invalidMaximum?: boolean;
 }
 const MAXIMUM_CONDITIONS = 16;
 const freshCondition = (column: PhotoMetadataQueryColumnV2, columns: PhotoMetadataQueryColumnsV2): Condition => ({
@@ -59,11 +61,19 @@ function conditionPredicate(condition: Condition, columns: PhotoMetadataQueryCol
 	if (operator === 'known' || operator === 'unknown') return { kind: 'presence', column, value: operator };
 	const definition = columns[column];
 	if (definition.type === 'text') return { kind: 'text', column, operator, value };
-	if (definition.type === 'number') return { kind: 'number', column, minimum: from === '' ? null : Number(from), maximum: to === '' ? null : Number(to) };
+	if (definition.type === 'number') {
+		if (condition.invalidMinimum || condition.invalidMaximum) throw new RangeError('Metadata range contains an invalid number.');
+		return { kind: 'number', column, minimum: from === '' ? null : Number(from), maximum: to === '' ? null : Number(to) };
+	}
 	// Native datetime-local omits seconds when they are zero. Preserve the clock, without inventing an offset.
 	const endpoint = (value: string) => value === '' ? null : definition.clock === 'local'
 		&& /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u.test(value) ? `${value}:00` : value;
 	return { kind: 'time', column, from: endpoint(from), to: endpoint(to) };
+}
+
+/** Blurring a controlled number can clear the browser's invalid text without an input event. */
+function clearsEmptyNumber(event: React.KeyboardEvent<HTMLInputElement>): boolean {
+	return (event.key === 'Backspace' || event.key === 'Delete') && event.currentTarget.value === '' && !event.currentTarget.validity.badInput;
 }
 
 /** Local form drafts only; the injected product normalizer owns the predicate protocol. */
@@ -73,15 +83,20 @@ export default function PhotoMetadataQueryFields(props: PhotoMetadataQueryFields
 	const current = useRef(props); current.current = props;
 	const currentDraft = useRef(conditions); currentDraft.current = conditions;
 	const { copy, columns, disabled } = props;
-	const labels: Readonly<Record<PhotoMetadataQueryColumnV2, string>> = {
-		'file-name': copy.photoFileName, title: copy.photoMetadataTitle, caption: copy.photoCaption,
-		creator: copy.photoCreator, copyright: copy.photoCopyright, location: copy.photoLocation,
-		'camera-make': copy.photoCameraMake, 'camera-model': copy.photoCameraModel, lens: copy.photoLens,
-		orientation: copy.photoOrientation, 'capture-offset-minutes': copy.photoCaptureOffsetMinutes,
-		'exposure-seconds': copy.photoExposureSeconds, aperture: copy.photoAperture, iso: copy.photoIso,
-		'focal-length-mm': copy.photoFocalLengthMm, width: copy.photoWidth, height: copy.photoHeight,
-		'capture-time': copy.photoCaptureTime, 'modified-time': copy.photoModifiedTime,
-	};
+	const hasConditions = Boolean(conditions?.length);
+	const columnOptions = useMemo(() => {
+		if (!hasConditions) return null;
+		const labels: Readonly<Record<PhotoMetadataQueryColumnV2, string>> = {
+			'file-name': copy.photoFileName, title: copy.photoMetadataTitle, caption: copy.photoCaption,
+			creator: copy.photoCreator, copyright: copy.photoCopyright, location: copy.photoLocation,
+			'camera-make': copy.photoCameraMake, 'camera-model': copy.photoCameraModel, lens: copy.photoLens,
+			orientation: copy.photoOrientation, 'capture-offset-minutes': copy.photoCaptureOffsetMinutes,
+			'exposure-seconds': copy.photoExposureSeconds, aperture: copy.photoAperture, iso: copy.photoIso,
+			'focal-length-mm': copy.photoFocalLengthMm, width: copy.photoWidth, height: copy.photoHeight,
+			'capture-time': copy.photoCaptureTime, 'modified-time': copy.photoModifiedTime,
+		};
+		return (Object.keys(columns) as PhotoMetadataQueryColumnV2[]).map(column => <option key={column} value={column}>{labels[column]}</option>);
+	}, [hasConditions, columns, copy]);
 	const publish = (next: readonly Condition[]) => {
 		if (current.current.disabled || currentDraft.current !== conditions) return;
 		currentDraft.current = next;
@@ -106,10 +121,10 @@ export default function PhotoMetadataQueryFields(props: PhotoMetadataQueryFields
 			return <fieldset key={index} data-metadata-condition={index}><legend>{index + 1}</legend>
 				<label>{copy.photoMetadataColumn}<select name={`metadataColumn-${index}`} disabled={disabled} value={condition.column}
 					onChange={event => { update(index, freshCondition(event.currentTarget.value as PhotoMetadataQueryColumnV2, columns)); }}>
-					{(Object.keys(columns) as PhotoMetadataQueryColumnV2[]).map(column => <option key={column} value={column}>{labels[column]}</option>)}
+					{columnOptions}
 				</select></label>
 				<label>{copy.photoMetadataOperator}<select name={`metadataOperator-${index}`} disabled={disabled} value={condition.operator}
-					onChange={event => { update(index, { operator: event.currentTarget.value as Operator }); }}>
+					onChange={event => { update(index, { operator: event.currentTarget.value as Operator, invalidMinimum: false, invalidMaximum: false }); }}>
 					{definition.type === 'text' ? <><option value="contains">{copy.photoMetadataContains}</option><option value="equals">{copy.photoMetadataEquals}</option>
 						<option value="starts-with">{copy.photoMetadataStartsWith}</option></> : <option value="range">{copy.photoMetadataRange}</option>}
 					<option value="known">{copy.photoMetadataKnown}</option><option value="unknown">{copy.photoMetadataUnknown}</option>
@@ -123,10 +138,14 @@ export default function PhotoMetadataQueryFields(props: PhotoMetadataQueryFields
 				{!presence && definition.type === 'number' && <>
 					<label>{copy.photoMetadataMinimum}<input type="number" name={`metadataMinimum-${index}`} disabled={disabled}
 						min={definition.minimum} max={definition.maximum} step={definition.integer ? 1 : 'any'} value={condition.from}
-						onChange={event => { update(index, { from: event.currentTarget.value }); }} /></label>
+						aria-invalid={condition.invalidMinimum || undefined}
+						onKeyUp={event => { if (condition.invalidMinimum && clearsEmptyNumber(event)) update(index, { from: '', invalidMinimum: false }); }}
+						onInput={event => { update(index, { from: event.currentTarget.value, invalidMinimum: event.currentTarget.validity.badInput }); }} /></label>
 					<label>{copy.photoMetadataMaximum}<input type="number" name={`metadataMaximum-${index}`} disabled={disabled}
 						min={definition.minimum} max={definition.maximum} step={definition.integer ? 1 : 'any'} value={condition.to}
-						onChange={event => { update(index, { to: event.currentTarget.value }); }} /></label>
+						aria-invalid={condition.invalidMaximum || undefined}
+						onKeyUp={event => { if (condition.invalidMaximum && clearsEmptyNumber(event)) update(index, { to: '', invalidMaximum: false }); }}
+						onInput={event => { update(index, { to: event.currentTarget.value, invalidMaximum: event.currentTarget.validity.badInput }); }} /></label>
 				</>}
 				{!presence && definition.type === 'time' && <>
 					<p>{copy.photoMetadataTimeHelp}</p>

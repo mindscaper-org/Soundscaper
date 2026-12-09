@@ -37,7 +37,7 @@ export function createSelectionViewService<
 		activeSelection, collectRelatedClipIds,
 		commit, copy, editorTimelineDurationFrames, engine, findClip, findClipTrack,
 		findTrack, getProject, handleError,
-		normalizeTimelineFrame, persistSetting, productSettingKey, projectDurationFrames,
+		persistSetting, productSettingKey, projectDurationFrames,
 		projectSampleRate, publishDocumentSnapshot, publishProjectState,
 		resetRoutedInputMeter, setStatus, snapAudioEditorFrameWithProject, state,
 		synchronizeAutomaticSampleEditMode, synchronizeMicrophoneMeterTarget,
@@ -121,7 +121,8 @@ export function createSelectionViewService<
 
 		const currentClipIds = project.selection?.clipIds || [];
 		let clipIds: readonly string[];
-		if (options.toggle) {
+		if (options.allOnTrack) clipIds = track.clipIds ?? [clip.id];
+		else if (options.toggle) {
 			const toggledClipIds = new Set(expandSelectedClipIds(project, [clip.id]));
 			clipIds = currentClipIds.includes(clip.id)
 				? currentClipIds.filter((selectedId) => !toggledClipIds.has(selectedId))
@@ -344,15 +345,14 @@ export function createSelectionViewService<
 	function selectTrackStartToCursor() {
 		const range = selectedTracksTimeRange();
 		return setPlayheadAnchoredSelection(
-			range?.startFrame ?? 0, normalizeTimelineFrame(engine.getPositionFrames()),
+			range?.startFrame ?? 0, engine.getPositionFrames(),
 		)?.selection ?? null;
 	}
 
 	function selectCursorToTrackEnd() {
 		const range = selectedTracksTimeRange();
-		const playbackFrame = normalizeTimelineFrame(engine.getPositionFrames());
 		return range
-			? setPlayheadAnchoredSelection(playbackFrame, range.endFrame)?.selection ?? null
+			? setPlayheadAnchoredSelection(engine.getPositionFrames(), range.endFrame)?.selection ?? null
 			: null;
 	}
 

@@ -5,9 +5,8 @@ import { PhotoLibraryDevelopPresentationV2, preparePhotoDevelopPresentationViewV
 import { joinPhotoLibraryRetirementV1 } from '../../controller/shared/photo-library-workflow-slot.ts';
 import type { PhotoLibraryDevelopOriginalPortV1 } from '../../photo-library-develop-original-port-v1.ts';
 import type { PhotoLibraryDevelopOriginalPortCurrentV1 } from '../../photo-library-develop-original-current-v1.ts';
-import type { PixelFrameHistogramV1 } from '../../imaging/pixel-frame-histogram-v1.ts';
 import { preparePhotoDevelopMaskDisplayModeV1 } from '../../photo-develop-mask-display-v1.ts';
-import type { PhotoDevelopCopyV1 } from '../../../i18n/lightscaper-develop-copy.ts';
+import PhotoDevelopHistogram from './PhotoDevelopHistogram.tsx';
 import PhotoDevelopMaskOverlayV1 from './PhotoDevelopMaskOverlayV1.tsx';
 
 import { PhotoLibraryDevelopPresentationCurrentV1, preparePhotoDevelopPresentationViewCurrentV1 } from '../../controller/shared/photo-library-develop-presentation-current-v1.ts';
@@ -125,20 +124,11 @@ export default function PhotoDevelopPreviewKernelV1({ profile, props }: Readonly
 				if (current() && raw !== '' && Number.isInteger(value) && value >= 0 && value <= 100) setView({ ...selected, divider: value });
 			}} /></label>}
 		<div className="lightscaper-develop-histograms">
-			<div hidden={mode === 'after'}>{snapshot.before && <Histogram value={snapshot.before} label={messages.before} messages={messages} locale={props.locale} />}</div>
-			<div hidden={mode === 'before'}>{snapshot.after && <Histogram value={snapshot.after} label={messages.after} messages={messages} locale={props.locale} />}</div>
+			<div hidden={mode === 'after'}>{snapshot.before && <PhotoDevelopHistogram value={snapshot.before} label={messages.before} messages={messages} locale={props.locale} />}</div>
+			<div hidden={mode === 'before'}>{snapshot.after && <PhotoDevelopHistogram value={snapshot.after} label={messages.after} messages={messages} locale={props.locale} />}</div>
 		</div>
 	</section>;
 }
-function Histogram({ value, label, messages, locale }: Readonly<{ value: PixelFrameHistogramV1; label: string; messages: PhotoDevelopCopyV1; locale: string }>) {
-	const maximum = Math.max(1, ...value.bins.red, ...value.bins.green, ...value.bins.blue), number = new Intl.NumberFormat(locale);
-	return <div className="lightscaper-develop-histogram"><svg viewBox="0 0 255 100" role="img" aria-label={`${messages.histogram}: ${label}`}>
-		{(['red', 'green', 'blue'] as const).map(channel => <polyline key={channel} fill="none" stroke={channel}
-			points={value.bins[channel].map((count, index) => `${index},${100 - count / maximum * 100}`).join(' ')} />)}
-	</svg><dl><dt>{messages.samples}</dt><dd>{number.format(value.sampledPixels)}</dd><dt>{messages.low}</dt><dd>{number.format(value.lowClippedPixels)}</dd>
-		<dt>{messages.high}</dt><dd>{number.format(value.highClippedPixels)}</dd></dl></div>;
-}
-
 function pin<Method extends (...args: never[]) => unknown>(method: Method, receiver: PhotoDevelopPreviewPropsV2 | PhotoDevelopPreviewPropsCurrentV1): Method {
 	return ((...args: unknown[]): unknown => Reflect.apply(method, receiver, args) as unknown) as unknown as Method;
 }

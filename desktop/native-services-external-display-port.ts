@@ -29,7 +29,10 @@ export function createFramescaperNativeExternalDisplayPort(
 	options: FramescaperNativeExternalDisplayPortOptions,
 ): FramescaperNativeExternalDisplayLifecyclePort {
 	const onError = options.onError ?? (() => undefined);
+	// Electron reports display additions, removals and changed metrics to the subscriber.
+	const pollInventory = options.subscribe === undefined;
 	let displays = Object.freeze([...options.listDisplays()]);
+	let inventoryNeedsRefresh = false;
 	const controller = new FramescaperExternalDisplayController({
 		platform: options.platform,
 		...(options.linuxSessionType === undefined ? {} : { linuxSessionType: options.linuxSessionType }),
@@ -42,8 +45,10 @@ export function createFramescaperNativeExternalDisplayPort(
 	let disposed = false;
 	const refresh = (): void => {
 		if (disposed) return;
+		inventoryNeedsRefresh = true;
 		displays = Object.freeze([...options.listDisplays()]);
 		controller.reconcileDisplays(displays);
+		inventoryNeedsRefresh = false;
 	};
 	const unsubscribe = options.subscribe?.(() => {
 		try {
@@ -54,7 +59,7 @@ export function createFramescaperNativeExternalDisplayPort(
 	}) ?? (() => undefined);
 	return Object.freeze({
 		list: () => {
-			refresh();
+			if (pollInventory || inventoryNeedsRefresh) refresh();
 			return displays;
 		},
 		activeDisplayId: () => controller.snapshot().displayId,

@@ -22,9 +22,10 @@ export function drawMotionCanvasKitShapes(kit: CanvasKit, canvas: Canvas, state:
 				const next: Record[] = [];
 				for (let index = 0; index < Math.ceil(operator.copies); index++) {
 					const matrix = motionRepeaterMatrix(operator, index), opacity = motionRepeaterOpacity(operator, index);
-					for (const record of records) next.push({ ...record, path: own(record.path.copy()), matrix: multiplyMotionShapeMatrices(matrix, record.matrix), opacity: record.opacity * opacity });
+					for (const record of records) next.push({ ...record, matrix: multiplyMotionShapeMatrices(matrix, record.matrix), opacity: record.opacity * opacity });
 				}
-				for (const record of records) drop(record.path); records = next;
+				if (next.length === 0) for (const record of records) drop(record.path);
+				records = next;
 			} else if (operator.kind === 'trim-paths') {
 				const extent = Math.abs(operator.end - operator.start);
 				if (extent === 0) {
@@ -33,12 +34,13 @@ export function drawMotionCanvasKitShapes(kit: CanvasKit, canvas: Canvas, state:
 					continue;
 				}
 				const paths = records.map((record) => own(transformed(kit, record.path, record.matrix)));
+				for (const record of records) drop(record.path);
 				const lengths = operator.mode === 'simultaneous' ? paths.map(path => length(kit, path)) : null;
 				const total = lengths?.reduce((sum, value) => sum + value, 0) ?? 0; let start = 0;
 				records = records.map((record, index) => {
 					const pathLength = lengths?.[index] ?? 0;
 					const result = own(trim(kit, paths[index]!, operator, lengths ? start / total : 0, lengths ? pathLength / total : 1));
-					start += pathLength; const path = own(transformed(kit, result, inverseMotionShapeMatrix(record.matrix))); drop(result); drop(record.path); drop(paths[index]!); return { ...record, path };
+					start += pathLength; const path = own(transformed(kit, result, inverseMotionShapeMatrix(record.matrix))); drop(result); drop(paths[index]!); return { ...record, path };
 				});
 			} else if (records.length > 1) {
 				if (records.reduce((sum, record) => sum + record.path.countPoints(), 0) > 512) throw new RangeError('Motion boolean input exceeds its 512-point intersection budget; simplify the shapes.');

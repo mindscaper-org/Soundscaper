@@ -17,11 +17,12 @@ export interface MotionDeliveryJob {
 	readonly completed: number; readonly total: number; readonly error: string | null; readonly downloadAvailable: boolean; readonly cleanupRequired: boolean;
 }
 export interface MotionDeliveryJobHandle { readonly id: string; readonly completion: Promise<MotionDeliveryOutput> }
+interface UnpublishedOutcome { readonly status: 'failed' | 'cancelled'; readonly error: string | null }
 interface QueuedJob {
 	view: MotionDeliveryJob; readonly intent: MotionDeliveryIntent; readonly bytes: number;
 	readonly controller: AbortController; readonly completion: Promise<MotionDeliveryOutput>;
 	resolve(output: MotionDeliveryOutput): void; reject(error: unknown): void; output: MotionDeliveryOutput;
-	cancellation: Promise<void> | null; cleanupRequired: boolean; cleanup: readonly MotionDeliveryCleanupFailure[];
+	outcome: UnpublishedOutcome | null; cancellation: Promise<void> | null; cleanupRequired: boolean; cleanup: readonly MotionDeliveryCleanupFailure[];
 }
 export interface MotionDeliveryQueueOptions {
 	readonly store: MotionAssetReader; readonly maximumJobs?: number; readonly maximumOutputBytes?: number;
@@ -29,10 +30,27 @@ export interface MotionDeliveryQueueOptions {
 	readonly deliver?: typeof renderMotionscaperDelivery;
 }
 const MIB = 1024 * 1024;
+// Electron preserves the desktop error name in the message, even when crossing into the isolated renderer as Error.
+const NATIVE_ABORT_PREFIX = "Error invoking remote method 'motionscaper:v1:delivery': AbortError:";
 function bound(value: number | undefined, fallback: number, maximum: number): number {
 	const result = value ?? fallback;
 	if (!Number.isSafeInteger(result) || result < 1 || result > maximum) throw new RangeError('Motion render queue admission is invalid.');
 	return result;
+}
+function renderFailureMessage(error: unknown, project: MotionDeliveryIntent['project']): string {
+	return motionExpressionErrorMessage(error, project) ?? (error instanceof Error ? error.message : String(error));
+}
+/** Locally composed delivery errors put the original render outcome before cleanup failures. */
+function primaryRenderFailure(failure: unknown): unknown {
+	const visited = new Set<unknown>();
+	while (failure instanceof AggregateError && !visited.has(failure) && visited.size < 32) {
+		visited.add(failure);
+		const errors: unknown = Object.getOwnPropertyDescriptor(failure, 'errors')?.value;
+		const primary: unknown = Array.isArray(errors) ? Object.getOwnPropertyDescriptor(errors, '0')?.value : undefined;
+		if (primary === undefined) break;
+		failure = primary;
+	}
+	return failure;
 }
 export function createMotionscaperDeliveryQueue(options: MotionDeliveryQueueOptions): MotionscaperDeliveryQueue { return new MotionscaperDeliveryQueue(options); }
 
@@ -76,7 +94,7 @@ export class MotionscaperDeliveryQueue {
 		let resolve!: QueuedJob['resolve']; let reject!: QueuedJob['reject'];
 		const completion = new Promise<MotionDeliveryOutput>((yes, no) => { resolve = yes; reject = no; }); void completion.catch(() => undefined);
 		const job: QueuedJob = { intent: Object.freeze({ ...intent, project: revision.project, ...(intent.background ? { background: Object.freeze([...intent.background]) as MotionDeliveryIntent['background'] } : {}) }),
-			bytes, controller: new AbortController(), completion, resolve, reject, output: null, cancellation: null, cleanupRequired: false, cleanup: [],
+			bytes, controller: new AbortController(), completion, resolve, reject, output: null, outcome: null, cancellation: null, cleanupRequired: false, cleanup: [],
 			view: Object.freeze({ id, title: revision.project.title, composition: composition.name, revisionDigest: revision.digest, format: intent.format,
 				firstFrame: intent.firstFrame, endFrame: intent.endFrame, attempt, status: 'queued', completed: 0, total: intent.endFrame - intent.firstFrame, error: null, downloadAvailable: false, cleanupRequired: false }) };
 		this.#jobs.set(id, job); this.#pending.push(job); this.#emit(); this.#draining ??= Promise.resolve().then(() => this.#drain());
@@ -102,8 +120,14 @@ export class MotionscaperDeliveryQueue {
 					try { if (!handedToDelivery) await job.intent.writable?.abort(error); } catch (failure) { failures.push(failure); job.cleanupRequired = true; }
 					const failure = aggregateScapeErrors(error, failures, 'Motion render admission and destination cleanup failed.');
 					job.cleanup = pendingMotionDeliveryCleanup(failure); job.cleanupRequired ||= job.cleanup.length > 0;
-					const cancelled = job.controller.signal.aborted || failure instanceof DOMException && failure.name === 'AbortError';
-					this.#update(job, { status: cancelled ? 'cancelled' : 'failed', error: motionExpressionErrorMessage(failure, job.intent.project) ?? (failure instanceof Error ? failure.message : String(failure)), cleanupRequired: job.cleanupRequired }); job.reject(failure);
+					const primary = primaryRenderFailure(failure);
+					const cancelled = primary instanceof Error && (primary.name === 'AbortError'
+						|| job.intent.format === 'prores' && primary.message.startsWith(NATIVE_ABORT_PREFIX));
+					const status = cancelled ? 'cancelled' : 'failed';
+					const message = renderFailureMessage(failure, job.intent.project);
+					const originalError = job.cleanupRequired ? renderFailureMessage(primary, job.intent.project) : message;
+					job.outcome = { status, error: cancelled ? null : originalError };
+					this.#update(job, { status, error: message, cleanupRequired: job.cleanupRequired }); job.reject(failure);
 				} finally { this.#active = null; }
 			}
 		} finally { this.#draining = null; }
@@ -111,16 +135,18 @@ export class MotionscaperDeliveryQueue {
 	cancel(id: string): Promise<void> {
 		const job = this.#jobs.get(id); if (!job || (!job.cleanupRequired && !['queued', 'rendering'].includes(job.view.status))) return Promise.resolve();
 		if (job.cancellation) return job.cancellation;
-		const error = new DOMException('Motion render was cancelled.', 'AbortError'); job.controller.abort(error);
+		const error = new DOMException('Motion render was cancelled.', 'AbortError');
+		if (!job.outcome) job.controller.abort(error);
 		if (job === this.#active) return job.completion.then(() => undefined, () => undefined).then(() => job.cleanupRequired ? this.cancel(id) : undefined);
 		const index = this.#pending.indexOf(job); if (index >= 0) this.#pending.splice(index, 1);
+		const outcome = job.outcome ??= { status: 'cancelled', error: null };
 		job.cancellation = (async () => {
 			try {
 				if (job.cleanup.length) for (const failure of job.cleanup) await failure.retryCleanup();
 				else await job.intent.writable?.abort(error);
-				job.cleanupRequired = false; job.cleanup = []; this.#update(job, { status: 'cancelled', cleanupRequired: false }); job.reject(error);
+				job.cleanupRequired = false; job.cleanup = []; this.#update(job, { ...outcome, cleanupRequired: false }); job.reject(error);
 			}
-			catch (failure) { job.cleanupRequired = true; this.#update(job, { status: 'failed', error: failure instanceof Error ? failure.message : String(failure), cleanupRequired: job.cleanupRequired }); job.reject(failure); throw failure; }
+			catch (failure) { job.cleanupRequired = true; this.#update(job, { status: outcome.status, error: failure instanceof Error ? failure.message : String(failure), cleanupRequired: job.cleanupRequired }); job.reject(failure); throw failure; }
 			finally { job.cancellation = null; }
 		})(); return job.cancellation;
 	}

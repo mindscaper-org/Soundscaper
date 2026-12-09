@@ -383,8 +383,15 @@ export function createSourceRuntimeComposition<RenderEngine extends ClipTimePitc
 			]);
 		},
 	});
+	const preparePlayback = dependencies.playbackProjects.prepareProjectForPlayback;
 	playbackApply = createPlaybackProjectApplyService<SourceRuntimeProject, AudioBuffer>({
 		lifetime,
+		prepareProjectForPlayback: preparePlayback && (async (project, options) => {
+			const changed = await preparePlayback(project, options);
+			if (changed && !options.signal?.aborted && dependencies.getProject() === project) {
+				dependencies.publishDocumentSnapshot({ force: true });
+			}
+		}),
 		projectForPlayback: dependencies.playbackProjects.projectForPlayback,
 		getCurrentProject: dependencies.getProject,
 		ensureProjectSourcesAvailable: sourceLifecycle.ensureProjectSourcesAvailable,

@@ -18,7 +18,7 @@ import { catalogTransaction } from '../src/lightscaper/catalog/catalog-transacti
 
 type Harness = Omit<ReturnType<typeof createInstrumentedIndexedDB>, 'stats'> & { readonly stats: {
 	readonly getRequests: readonly { readonly store: string }[]; readonly getAllRequests: readonly unknown[];
-	readonly cursorRequests: readonly { readonly delivered: number }[]; readonly activeTransactions: number;
+	readonly cursorRequests: readonly { readonly store: string; readonly index: string | null; readonly delivered: number }[]; readonly activeTransactions: number;
 	readonly countRequests: readonly { readonly store: string; readonly index: string | null }[];
 	readonly keyCursorRequests: readonly { readonly store: string; readonly delivered: number }[];
 } };
@@ -139,6 +139,35 @@ test('cover and reorder edits preserve reverse rows without issuing their put or
 	assert.deepEqual(await repo.loadStack('catalog', 'stack'), cover); await repo.close();
 });
 
+test('a cover and order edit authenticates each retained photo once inside its write transaction', async () => {
+	const { indexedDB, repo, ...options } = await fixture(64);
+	const ids = Array.from({ length: 64 }, (_, index) => photo(index).id);
+	const created = await repo.saveStack(stack(ids), null, options);
+	const database = await openPhotoCatalogDatabaseV1(indexedDB as unknown as IDBFactory, databaseName, () => undefined);
+	const transaction = database.transaction.bind(database);
+	let photoProbes = 0;
+	database.transaction = (...args) => {
+		const borrowed = transaction(...args), objectStore = borrowed.objectStore.bind(borrowed);
+		borrowed.objectStore = name => {
+			const store = objectStore(name);
+			if (name === 'photos') {
+				const getKey = store.getKey.bind(store);
+				store.getKey = key => { photoProbes++; return getKey(key); };
+			}
+			return store;
+		};
+		return borrowed;
+	};
+	try {
+		const next = { ...created, photoIds: [...ids].reverse(), coverPhotoId: ids[31]! };
+		const saved = await savePhotoStackV1(database, next, 0,
+			{ expectedCatalogRevision: options.expectedCatalogRevision + 1, expectedStateRevision: 1 });
+		assert.deepEqual(saved, { ...next, revision: 1 });
+		assert.equal(photoProbes, ids.length);
+		assert.deepEqual(await repo.loadStack('catalog', 'stack'), saved);
+	} finally { database.close(); await repo.close(); }
+});
+
 test('native signal method shadows after admission cannot lose a committed stack acknowledgment', async () => {
 	const { indexedDB, repo, ...options } = await fixture();
 	const stop = new AbortController(); let getters = 0;
@@ -246,8 +275,11 @@ test('one maximum stack is bounded independently from 64 targeted annotations an
 	const ids = Array.from({ length: 1024 }, (_, n) => photo(n).id);
 	await repo.saveStack(stack(ids), null, options);
 	const before = indexedDB.stats.getRequests.length;
+	const cursorBefore = indexedDB.stats.cursorRequests.length;
 	const loaded = await repo.loadStack('catalog', 'stack'); assert.equal(loaded?.photoIds.length, 1024);
-	assert.equal(indexedDB.stats.getRequests.slice(before).filter(row => row.store === 'photoStackMemberships').length, 1024);
+	assert.equal(indexedDB.stats.getRequests.slice(before).filter(row => row.store === 'photoStackMemberships').length, 0);
+	assert.deepEqual(indexedDB.stats.cursorRequests.slice(cursorBefore).filter(row => row.store === 'photoStackMemberships' && row.index === 'scope')
+		.map(row => row.delivered), [1024]);
 	const annotationBefore = indexedDB.stats.getRequests.length;
 	const annotations = await repo.readStackMembershipPage('catalog', { photoIds: ids.slice(0, 64) });
 	assert.equal(annotations.items.length, 64); assert.equal(annotations.continuation, null);
@@ -281,9 +313,9 @@ test('corrupt scope probes stop at one legacy key or the first extra admitted-me
 		const photoId = `z-${String(index).padStart(4, '0')}`;
 		indexedDB.seedRecord(databaseName, 'photoStackMemberships', { key: `catalog|${photoId}`, catalogId: 'catalog', photoId, stackId: 'stack', scope: 'catalog|stack' });
 	}
-	const before = indexedDB.stats.keyCursorRequests.length;
+	const before = indexedDB.stats.cursorRequests.length;
 	await assert.rejects(repo.loadStack('catalog', 'stack'), /membership|reverse/iu);
-	const probes = indexedDB.stats.keyCursorRequests.slice(before);
+	const probes = indexedDB.stats.cursorRequests.slice(before).filter(row => row.store === 'photoStackMemberships' && row.index === 'scope');
 	assert.ok(probes.length > 0); assert.ok(probes.every(row => row.delivered <= 1025));
 	assert.equal(indexedDB.stats.countRequests.length, 0); await repo.close();
 	const legacy = await fixture();

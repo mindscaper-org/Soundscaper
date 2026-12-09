@@ -3,8 +3,7 @@
 import { readClosedDomainField as field, readClosedDomainRecord as record } from '../../common/foundation/closed-domain-value.ts';
 import { assertNotAborted } from '../catalog/catalog-transaction.ts';
 import { assertPhotoStackQuerySignalV1 } from '../catalog/photo-stack-query-signal-v1.ts';
-import { serializePhotoDocumentV1OrV2 } from '../catalog/photo-document-v2.ts';
-import { serializePhotoDocumentCurrentV1 } from '../catalog/photo-document-current-v1.ts';
+import { canonicalPhotoDocumentJsonV1 } from '../catalog/photo-document-json-v1.ts';
 import { createPhotoHistoryForProfileV1, commitPhotoHistoryForProfileV1, undoPhotoHistoryForProfileV1,
 	redoPhotoHistoryForProfileV1, type PhotoHistoryForProfileV1 } from '../catalog/photo-history-kernel.ts';
 import { id } from '../catalog/value-validation.ts';
@@ -64,7 +63,7 @@ export class PhotoCommandOwnerKernel<Profile extends PhotoCommandProfileV1> {
 	execute(command: unknown, options: PhotoCommandOptionsKernel = {}): Promise<PhotoForCommandProfileV1<Profile>> {
 		return this.#transition(history => {
 			const draft = applyPhotoCommandForProfileV1(this.#profile, history.present, command);
-			return this.#serialize(draft) === this.#serialize(history.present)
+			return canonicalPhotoDocumentJsonV1(draft) === canonicalPhotoDocumentJsonV1(history.present)
 				? history : commitPhotoHistoryForProfileV1(this.#profile, history, draft);
 		}, options);
 	}
@@ -101,7 +100,7 @@ export class PhotoCommandOwnerKernel<Profile extends PhotoCommandProfileV1> {
 			const packet = normalizePhotoDevelopClipboardV1OrV2(value);
 			const draft = applyPhotoCommandForProfileV1(this.#profile, history.present, { type: 'set-develop', develop: packet.develop,
 				...(versionId === undefined ? {} : { versionId }) });
-			return this.#serialize(draft) === this.#serialize(history.present)
+			return canonicalPhotoDocumentJsonV1(draft) === canonicalPhotoDocumentJsonV1(history.present)
 				? history : commitPhotoHistoryForProfileV1(this.#profile, history, draft);
 		}, options);
 	}
@@ -157,9 +156,6 @@ export class PhotoCommandOwnerKernel<Profile extends PhotoCommandProfileV1> {
 			assertNotAborted(signal); return run(signal);
 		};
 		void start().then(resolve, reject); return pending;
-	}
-	#serialize(photo: unknown): string {
-		return this.#profile === 'legacy2' ? serializePhotoDocumentV1OrV2(photo) : serializePhotoDocumentCurrentV1(photo);
 	}
 	#synchronous<Result>(run: () => Result): Result {
 		this.#assertAvailable(); this.#admitting = true;

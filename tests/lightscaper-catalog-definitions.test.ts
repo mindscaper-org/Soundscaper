@@ -6,7 +6,7 @@ import {
 	applyPhotoCatalogDefinitionCommandV1 as apply,
 	readPhotoCatalogDefinitionPageV1 as readPage,
 } from '../src/lightscaper/controller/photo-catalog-definitions.ts';
-import { serializeLightscaperDocumentV1 } from '../src/lightscaper/catalog/documents.ts';
+import { readValidatedPhotoCatalogRootV1, serializeLightscaperDocumentV1 } from '../src/lightscaper/catalog/documents.ts';
 import { LIGHTSCAPER_CATALOG_LIMITS, type PhotoCatalogRootV1 } from '../src/lightscaper/catalog/types.ts';
 import { PhotoCatalogRevisionConflictError } from '../src/lightscaper/catalog/repository-types.ts';
 import { PhotoCatalogRepositoryV1 } from '../src/lightscaper/catalog/repository.ts';
@@ -143,6 +143,23 @@ test('commands enforce 10000 definitions and preflight the next durable revision
 		{ type: 'create-node', nodeKind: 'keyword', id: 'keyword', name: 'Keyword', parentId: null }), /revision|between/iu);
 });
 
+test('renaming a folder checks the full authored catalog once when the next revision does not grow', () => {
+	const current = root({ revision: 10, folders: hierarchy(3_000) });
+	const encode = TextEncoder.prototype.encode;
+	let changedRootChecks = 0;
+	TextEncoder.prototype.encode = function (input?: string): Uint8Array<ArrayBuffer> {
+		if (input?.includes('"kind":"photo-catalog"') && input.includes('"name":"New summer folder"')) changedRootChecks++;
+		return Reflect.apply(encode, this, [input]) as Uint8Array<ArrayBuffer>;
+	};
+	try {
+		const next = apply(current, 10, { type: 'rename-node', nodeKind: 'folder', id: 'n00006', name: 'New summer folder' });
+		assert.deepEqual(next.folders[6], { ...current.folders[6]!, name: 'New summer folder' });
+		assert.deepEqual(next.folders.slice(7), current.folders.slice(7));
+		assert.equal(next.revision, 10);
+		assert.equal(changedRootChecks, 1);
+	} finally { TextEncoder.prototype.encode = encode; }
+});
+
 test('definition pages return 64 scalar rows in canonical ID order without exposing smart query trees', () => {
 	const current = root({ collections: Array.from({ length: 65 }, (_, index) => ({ id: `c${String(index).padStart(2, '0')}`,
 		name: 'Smart', kind: 'smart' as const, query: { kind: 'flag' as const, value: 'pick' as const } })).reverse() });
@@ -154,6 +171,27 @@ test('definition pages return 64 scalar rows in canonical ID order without expos
 	assert.ok(first.continuation); assert.ok(new TextEncoder().encode(JSON.stringify(first.continuation)).byteLength <= 1_024);
 	const last = readPage(current, { kind: 'collection', continuation: first.continuation });
 	assert.deepEqual(last.items.map((item) => item.id), ['c64']); assert.equal(last.continuation, null);
+});
+
+test('continuing near the end of a large definition list skips the already browsed canonical prefix', () => {
+	const source = readValidatedPhotoCatalogRootV1(root({ folders: hierarchy(3_000) }));
+	let previous = readPage(source, { kind: 'folder', parentId: null });
+	for (let index = 1; index < 46; index++) previous = readPage(source, { kind: 'folder', parentId: null, continuation: previous.continuation });
+	assert.equal(previous.continuation?.afterId, 'n02943');
+	const some = Array.prototype.some;
+	let comparisons = 0;
+	Array.prototype.some = function (this: unknown[], predicate: (value: unknown, index: number, entries: unknown[]) => boolean, receiver?: unknown): boolean {
+		if (this !== source.folders) return Reflect.apply(some, this, [predicate, receiver]) as boolean;
+		return Reflect.apply(some, this, [function (this: unknown, ...args: Parameters<typeof predicate>): boolean {
+			comparisons++; return Reflect.apply(predicate, this, args);
+		}, receiver]) as boolean;
+	};
+	try {
+		const page = readPage(source, { kind: 'folder', parentId: null, continuation: previous.continuation });
+		assert.deepEqual(page.items.map(row => row.id), source.folders.slice(2_944).map(row => row.id));
+		assert.equal(page.continuation, null);
+		assert.equal(comparisons, 0);
+	} finally { Array.prototype.some = some; }
 });
 
 test('hierarchy projection names the exact parent and does not include descendants', () => {

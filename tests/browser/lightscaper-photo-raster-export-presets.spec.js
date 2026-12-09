@@ -36,7 +36,9 @@ for (const locale of ['en', 'de']) {
 	observedTest(`${locale}: saved scalar preset reloads, changes the fixed-format dialog, exports and deletes without retained graphic bytes`, async ({ page, browserName }) => {
 		observedTest.skip(browserName === 'webkit', 'The roadmap defers native WebKit Blob/OPFS catalog workflows.'); observedTest.setTimeout(90_000);
 		const f = await imported(page, locale, ['Preset original.png']), downloads = []; page.on('download', download => { downloads.push(download); });
-		let dialog = await openSingle(page, f, 'png'); await presetFields(page, dialog, locale);
+		let dialog = await openSingle(page, f, 'png');
+		await expect(dialog.locator('[data-photo-export-preset-select]')).toHaveCount(0);
+		await presetFields(page, dialog, locale);
 		await output(page, dialog, locale); await toggle(page, raster(dialog, locale, 'sidecar'), true);
 		await dialog.getByLabel(f.words.name, { exact: true }).fill('Print'); await keyboard(page, named(dialog, 'button', f.words.save));
 		await expect(dialog.locator('[data-photo-export-preset-message]')).toHaveText(f.words.saved);
@@ -113,6 +115,39 @@ for (const locale of ['en', 'de']) {
 		await assertOutput(dialog, locale); expect(downloads).toHaveLength(2); expect(f.errors).toEqual([]); await assertNativeOpfsWorkerExecution(page);
 	});
 }
+
+observedTest('a conflicting export preset edit keeps its name and exact selection after reload', async ({ page, browserName }) => {
+	observedTest.skip(browserName === 'webkit', 'The roadmap defers native WebKit Blob/OPFS catalog workflows.');
+	const locale = 'en', first = await imported(page, locale, ['Catalog original.png']);
+	const dialog = await openSingle(page, first, 'png'); await presetFields(page, dialog, locale);
+	const name = dialog.getByLabel(first.words.name, { exact: true });
+	const selected = named(dialog, 'combobox', first.words.choose);
+	await name.fill('Print'); await keyboard(page, named(dialog, 'button', first.words.save));
+	await expect(dialog.locator('[data-photo-export-preset-message]')).toHaveText(first.words.saved);
+	const id = await selected.inputValue(); expect(id).not.toBe('');
+	await name.fill('Print with margin');
+	const other = await page.context().newPage();
+	try {
+		await installNativeOpfsWorkerCompanion(other);
+		const peer = await open(other, locale); await selectLibrary(other, peer);
+		const peerDialog = await openSingle(other, peer, 'png'); await presetFields(other, peerDialog, locale);
+		await peerDialog.getByLabel(peer.words.name, { exact: true }).fill('Remote');
+		await keyboard(other, named(peerDialog, 'button', peer.words.save));
+		await expect(peerDialog.locator('[data-photo-export-preset-message]')).toHaveText(peer.words.saved);
+		await keyboard(page, named(dialog, 'button', first.words.save));
+		await expect(dialog.locator('[data-photo-export-preset-message]')).toHaveText(first.words.failed);
+		await keyboard(page, named(dialog, 'button', first.words.reload));
+		await expect(selected.locator('option')).toHaveCount(3);
+		await expect(selected).toHaveValue(id); await expect(name).toHaveValue('Print with margin');
+		await keyboard(page, named(dialog, 'button', first.words.save));
+		await expect(dialog.locator('[data-photo-export-preset-message]')).toHaveText(first.words.saved);
+		await expect(selected).toHaveValue(id);
+		await expect(selected.locator('option')).toHaveCount(3);
+		await expect(selected.locator(`option[value="${id}"]`)).toHaveText('Print with margin');
+		await expect(selected.locator('option').filter({ hasText: /^Remote$/u })).toHaveCount(1);
+		await assertNativeOpfsWorkerExecution(page); expect(first.errors).toEqual([]);
+	} finally { await other.close(); }
+});
 
 async function open(page, locale) {
 	const origin = process.env.SCAPE_PLAYWRIGHT_PRODUCT_ORIGINS ? JSON.parse(process.env.SCAPE_PLAYWRIGHT_PRODUCT_ORIGINS).lightscaper : browserProductSiteForBuild('lightscaper').origin;

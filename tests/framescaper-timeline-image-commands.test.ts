@@ -9,6 +9,9 @@ import {
 	applyFramescaperProjectCommandTimelineImage,
 } from '../src/framescaper/editor-project-timeline-image-commands.ts';
 import {
+	prepareFramescaperVideoTransitionAllocationsTimelineImage,
+} from '../src/framescaper/editor-project-timeline-image-transition-allocation.ts';
+import {
 	createFramescaperProjectTimelineImage,
 } from '../src/framescaper/editor-project-timeline-image.ts';
 import {
@@ -40,6 +43,37 @@ test('nested inherited batches retain their final timeline image selection', () 
 	}, { now: NOW });
 
 	assert.deepEqual(selected.selection.clipIds, ['image-clip']);
+});
+
+test('renaming a track bypasses picture editing scans during allocation and commit', () => {
+	const project = imageProject();
+	const command = {
+		type: 'batch' as const,
+		commands: [{ type: 'batch' as const, commands: [{
+			type: 'track/update' as const, trackId: 'video-track', changes: { name: 'Picture cut' },
+		}] }],
+	};
+	const descriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'filter')!;
+	const filter = Array.prototype.filter;
+	let pictureScans = 0;
+	Object.defineProperty(Array.prototype, 'filter', {
+		...descriptor,
+		value(this: unknown[], ...args: Parameters<typeof filter>): unknown[] {
+			if (this === project.clips) pictureScans += 1;
+			return filter.apply(this, args);
+		},
+	});
+	try {
+		const prepared = prepareFramescaperVideoTransitionAllocationsTimelineImage(
+			PROFILE, project, command, () => { throw new Error('Track rename requires no allocated ID.'); },
+		);
+		const updated = applyFramescaperProjectCommandTimelineImage(PROFILE, project, prepared, { now: NOW });
+		assert.equal(updated.tracks.find(track => track.id === 'video-track')?.name, 'Picture cut');
+		assert.deepEqual(updated.clips, project.clips);
+	} finally {
+		Object.defineProperty(Array.prototype, 'filter', descriptor);
+	}
+	assert.equal(pictureScans, 0);
 });
 
 function imageProject() {

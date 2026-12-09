@@ -52,8 +52,10 @@ export default function PhotoRasterBatchExportDialogKernelV1(props: Props) {
 	const graphicCopy = imageExportGraphicCopy(props.locale);
 	const journal = target?.owner.journal, recovery = target?.owner.recovery ?? [];
 	const replaceable = !!journal && journal.members.every(isPhotoRasterExportMemberCompleteV1) && target?.owner.prepared !== null;
+	const retainedGraphic = !replaceable ? journal?.graphicWatermark : undefined;
+	const visibleRetainedGraphic = (retainedGraphic?.opacity ?? 0) > 0;
 	const graphic = usePhotoRasterBatchGraphic(useMemo(() => ({ execute: props.execute, selection: props.selection, register: props.registerDestination }),
-		[props.execute, props.selection, props.registerDestination]), props.registerDestination, !replaceable ? journal?.graphicWatermark : undefined);
+		[props.execute, props.selection, props.registerDestination]), props.registerDestination, retainedGraphic);
 	const retire = useCallback((current: Lifetime): Promise<void> => {
 		if (current.retirement) return current.retirement;
 		let resolve!: () => void, reject!: (cause: unknown) => void;
@@ -99,7 +101,7 @@ export default function PhotoRasterBatchExportDialogKernelV1(props: Props) {
 	const started = receipt !== null, busy = started && receipt.phase !== 'settled';
 	const jobs = recovery.filter(row => row.disposition === 'eligible' || (row.disposition === 'needs-review' && row.currentMatches && reviewed.includes(row.member.jobId))).map(row => row.member.jobId);
 	const canStart = journal ? jobs.length > 0 : !!target?.owner.prepared;
-	const graphicNeeded = journal && !replaceable ? !!journal.graphicWatermark && journal.members.some(member => jobs.includes(member.jobId) && member.state !== 'committed') : graphic.value.enabled;
+	const graphicNeeded = journal && !replaceable ? visibleRetainedGraphic && journal.members.some(member => jobs.includes(member.jobId) && member.state !== 'committed') : graphic.value.enabled;
 	const retainedRasterPending = journal?.members.some(member => member.state !== 'committed');
 	const graphicReady = !graphic.pending && (!graphicNeeded || graphic.prepared !== null);
 	const start = (replaceCompleted = false) => {
@@ -151,7 +153,9 @@ export default function PhotoRasterBatchExportDialogKernelV1(props: Props) {
 		if (!ready || started || !discardReview || !journal || !target || target.lifetime !== lifetime || !lifetime?.live || lifetime.closed || lifetime.active) return;
 		const review = { batchId: journal.batchId, revision: journal.revision, reviewed: true };
 		setDiscarding(true); setDiscardFailed(false);
-		lifetime.active = target.owner.discardUnfinished(review).then(() => {
+		lifetime.active = target.owner.discardUnfinished(review).then(async () => {
+			try { await graphic.retireRetainedSelection(); await target.owner.prepareAfterDiscard(); }
+			catch { if (lifetime.live && !lifetime.closed) setFailed(true); }
 			if (!lifetime.live || lifetime.closed) return;
 			setTarget({ owner: target.owner, lifetime }); setDiscardReview(false); setReviewed([]); latest.current.onSettled();
 		}, () => { if (lifetime.live && !lifetime.closed) setDiscardFailed(true); }).finally(() => {
@@ -179,15 +183,16 @@ export default function PhotoRasterBatchExportDialogKernelV1(props: Props) {
 				onApply={async preset => { const lifetime = scope.current; await graphic.reset(); if (!lifetime?.live || lifetime.closed || scope.current !== lifetime) return;
 					setSettings(profile === 'current3' ? restoreRasterExportSettingsCurrentV1(preset.output, preset.filenameTemplate, preset.format)
 						: restoreRasterExportSettings(preset.output, preset.filenameTemplate)); setFormat(preset.format); setSidecarEnabled(preset.sidecarEnabled); setInvalid(false); }} />
-			{journal?.graphicWatermark && !replaceable ? <fieldset disabled={started || !ready || graphic.pending} data-photo-batch-graphic-recovery>
-				<p>{retainedRasterPending ? copy.graphicRecovery : copy.graphicSidecarOnly}</p>
+			{retainedGraphic ? <fieldset disabled={started || !ready || graphic.pending} data-photo-batch-graphic-recovery>
+				{!retainedRasterPending && <p>{copy.graphicSidecarOnly}</p>}
+				{retainedRasterPending && visibleRetainedGraphic && <p>{copy.graphicRecovery}</p>}
 				<dl data-photo-batch-graphic-placement>
-					<dt>{graphicCopy.anchor}</dt><dd>{graphicCopy[journal.graphicWatermark.anchor]}</dd>
-					<dt>{graphicCopy.width}</dt><dd>{journal.graphicWatermark.widthFraction * 100}%</dd>
-					<dt>{graphicCopy.margin}</dt><dd>{journal.graphicWatermark.marginFraction * 100}%</dd>
-					<dt>{graphicCopy.opacity}</dt><dd>{journal.graphicWatermark.opacity * 100}%</dd>
+					<dt>{graphicCopy.anchor}</dt><dd>{graphicCopy[retainedGraphic.anchor]}</dd>
+					<dt>{graphicCopy.width}</dt><dd>{retainedGraphic.widthFraction * 100}%</dd>
+					<dt>{graphicCopy.margin}</dt><dd>{retainedGraphic.marginFraction * 100}%</dd>
+					<dt>{graphicCopy.opacity}</dt><dd>{retainedGraphic.opacity * 100}%</dd>
 				</dl>
-				{retainedRasterPending && <label>{copy.graphicReselect}<input type="file" data-photo-batch-graphic-reselect accept="image/png,image/jpeg,image/gif,image/webp,image/bmp"
+				{retainedRasterPending && visibleRetainedGraphic && <label>{copy.graphicReselect}<input type="file" data-photo-batch-graphic-reselect accept="image/png,image/jpeg,image/gif,image/webp,image/bmp"
 					onChange={event => { graphic.reselect(takeSelectedFile(event.currentTarget)); }} /></label>}
 			</fieldset> : <GraphicWatermarkFields value={graphic.value} onChange={graphic.onChange} disabled={started || !ready || graphic.pending} locale={props.locale} />}
 			{graphic.pending && <p role="status" data-photo-batch-graphic-preparing>{copy.graphicPreparing}</p>}

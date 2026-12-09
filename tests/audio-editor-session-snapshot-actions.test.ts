@@ -37,12 +37,39 @@ test('snapshot capture refuses an activation change even if the same project ID 
 	assert.equal(commits, 0);
 });
 
+test('restoring waits for a pending project edit and leaves it available to Undo', async () => {
+	let project = createSoundscaperProject({ id: 'project' });
+	project = applySoundscaperProjectCommand(project, {
+		type: 'project/snapshot-create', id: 'saved', name: 'Before edits', createdAt: '2026-12-01T10:00:00Z',
+	});
+	let release!: () => void;
+	const pending = new Promise<void>(resolve => { release = resolve; });
+	let tempoBeforeRestore: number | undefined;
+	const actions = createSessionSnapshotActionFacade({ getProject: () => project, createId: () => 'unused',
+		commit: command => {
+			tempoBeforeRestore = project.tempo.bpm;
+			project = applySoundscaperProjectCommand(project, command);
+		},
+		prepare: async () => {
+			await pending;
+			project = applySoundscaperProjectCommand(project, { type: 'tempo/set', bpm: 105 });
+		},
+		save() {}, assertActive() {},
+	});
+	const restoring = actions.restore('saved');
+	assert.equal(tempoBeforeRestore, undefined);
+	release();
+	await restoring;
+	assert.equal(tempoBeforeRestore, 105);
+	assert.equal(project.tempo.bpm, 120);
+});
+
 test('the real controller saves and restores snapshots through document history', async context => {
 	const { controller, store } = await controllerSession(context);
 	const actions = controller.actions.sessionSnapshots;
 	const id = await actions.create('Original tempo');
 	controller.actions.project.setTempo(90);
-	actions.restore(id);
+	await actions.restore(id);
 	assert.equal(controller.project?.tempo.bpm, 120);
 	controller.actions.edit.undo();
 	assert.equal(controller.project?.tempo.bpm, 90);

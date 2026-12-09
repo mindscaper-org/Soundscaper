@@ -80,6 +80,28 @@ test('Current workflow preserves exact repairs through effects, geometry, gestur
 	} finally { await owner.close(); await f.close(); }
 });
 
+test('a numeric preview edit on 64 adjustments computes the draft byte limit without encoding ASCII primitive tokens', async () => {
+	const f = await fixture(), owner = new PhotoLibraryDevelopWorkflowCurrentV1({ execute: f.execute, now: () => TIME });
+	try {
+		await owner.open('photo-1');
+		owner.setEffects(Array.from({ length: 64 }, (_, index) => createVideoEffectV2('tone-ladder-v1', { id: `tone-${String(index)}` })));
+		const before = owner.snapshot().draft; assert.ok(before);
+		const encode = TextEncoder.prototype.encode;
+		let asciiPrimitiveEncodes = 0;
+		TextEncoder.prototype.encode = function (this: TextEncoder, input?: string) {
+			if (input !== undefined && /^(?:[-\d]|true$|false$|null$)/u.test(input)) asciiPrimitiveEncodes++;
+			return encode.call(this, input);
+		};
+		try { owner.previewEffect('tone-0', { exposure: 2 }); } finally { TextEncoder.prototype.encode = encode; }
+		const preview = owner.snapshot().draft; assert.ok(preview);
+		assert.equal(preview.effects[0]?.params.exposure, 2);
+		assert.deepEqual(preview.effects.slice(1), before.effects.slice(1));
+		assert.equal(asciiPrimitiveEncodes, 0);
+		owner.commitGesture(); const saved = await owner.save('Numeric preview'); assert.ok(saved);
+		assert.deepEqual(saved.snapshot.develop, preview);
+	} finally { await owner.close(); await f.close(); }
+});
+
 test('Current edits refuse repair downgrade and over-budget effects before entry traps, preserving local draft and gesture state', async () => {
 	const f = await fixture(), owner = new PhotoLibraryDevelopWorkflowCurrentV1({ execute: f.execute }); let traps = 0;
 	try {

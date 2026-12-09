@@ -131,7 +131,7 @@
 		"tests/audio-editor-recording-session-service.test.ts": 578,
 		"tests/audio-editor-scape-archive-envelope.test.ts": 576,
 		"tests/audio-editor-scape-cancellation.test.ts": 550,
-		"tests/audio-editor-selection-view-service.test.ts": 553,
+		"tests/audio-editor-selection-view-service.test.ts": 552,
 		"tests/audio-editor-sound-activated-recording-capture.test.ts": 600,
 		"tests/audio-editor-soundscaper-command-history.test.ts": 592,
 		"tests/audio-editor-soundscaper-native-renderer-lifetime.test.ts": 599,

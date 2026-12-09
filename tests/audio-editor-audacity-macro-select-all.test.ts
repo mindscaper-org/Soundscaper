@@ -103,7 +103,6 @@ function createFixture() {
 		findTrack: (value, trackId) => value.tracks.find((track) => track.id === trackId),
 		getProject: () => project,
 		handleError: () => undefined,
-		normalizeTimelineFrame: (value) => Math.max(0, Math.min(TIMELINE_FRAMES, Math.round(Number(value)))),
 		persistSetting: (_key, value) => Promise.resolve(value),
 		productSettingKey: (key) => `product:${key}`,
 		projectDurationFrames: (value: TestProject) => value.clips

@@ -5,6 +5,8 @@ import test from 'node:test';
 import React, { act } from 'react';
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 import ProjectBinPanel from '../src/common/editor/ui/workspace/ProjectBinPanel.jsx';
+import { ProjectBinReplacementProvider, useProjectBinReplacementRequest } from '../src/common/editor/ui/workspace/ProjectBinReplacementProvider.tsx';
+import { deferred } from './helpers/async-test-control.ts';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
 
 for (const sameId of [false, true]) for (const kind of ['audio', 'video'] as const) {
@@ -102,5 +104,50 @@ for (const sameId of [false, true]) test(`MP36: a replacement picker cannot targ
 		await act(async () => root.unmount()); globals.IS_REACT_ACT_ENVIRONMENT = priorAct;
 		if (priorReact) Object.defineProperty(globalThis, 'React', priorReact); else Reflect.deleteProperty(globalThis, 'React');
 		dom.restore();
+	}
+});
+
+for (const phase of ['preparing', 'awaiting review'] as const) test(`workspace retires a replacement ${phase} after a same-ID project activation`, async () => {
+	const dom = installReactTestDom();
+	const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+	const priorAct = globals.IS_REACT_ACT_ENVIRONMENT; globals.IS_REACT_ACT_ENVIRONMENT = true;
+	const { createRoot } = await import('react-dom/client');
+	const root = createRoot(dom.container as unknown as Element);
+	const prepared = deferred<{ token: string; requiresChoice: boolean; shortenedClipIds: readonly string[] }>();
+	const preparations: string[] = [], cancelled: string[] = [], applied: string[] = [];
+	const actions = {
+		prepareReplacement: (clipId: string) => { preparations.push(clipId); return prepared.promise; },
+		applyReplacement: (token: string) => { applied.push(token); return null; },
+		cancelReplacement: async (token: string) => { cancelled.push(token); return true; },
+	};
+	let operation: Promise<unknown> = Promise.resolve();
+	const run = (callback: () => unknown) => { operation = Promise.resolve(callback()); return operation; };
+	let request: ReturnType<typeof useProjectBinReplacementRequest> = null;
+	function RequestReader() {
+		request = useProjectBinReplacementRequest();
+		return null;
+	}
+	const render = (generation: number) => root.render(<ProjectBinReplacementProvider actions={actions} projectSession={`project:${generation}`}
+		blocked={false} run={run} copy={ENGLISH_COPY} overlayTarget={null}><RequestReader /></ProjectBinReplacementProvider>);
+	try {
+		await act(async () => render(1));
+		const previousRequest = request as ReturnType<typeof useProjectBinReplacementRequest>;
+		assert.ok(previousRequest);
+		await act(async () => previousRequest('clip', new File(['media'], 'media.wav')));
+		const complete = async () => {
+			prepared.resolve({ token: 'staged', requiresChoice: true, shortenedClipIds: ['clip'] });
+			await operation;
+		};
+		if (phase === 'awaiting review') await act(complete);
+		assert.equal(cancelled.length, 0);
+		await act(async () => render(2));
+		if (phase === 'preparing') await act(complete);
+		await operation;
+		previousRequest('retired-picker', new File(['old'], 'old.wav'));
+		assert.deepEqual(preparations, ['clip']);
+		assert.deepEqual(cancelled, ['staged']);
+		assert.deepEqual(applied, []);
+	} finally {
+		await act(async () => root.unmount()); globals.IS_REACT_ACT_ENVIRONMENT = priorAct; dom.restore();
 	}
 });

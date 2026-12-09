@@ -24,17 +24,23 @@ export function createAutoTuneControlLookup(values: readonly AutoTuneControlNote
 			|| !Number.isInteger(note.pitch) || note.pitch < 0 || note.pitch > 127) throw new RangeError('Invalid Automatic pitch correction MIDI control note.');
 		return { ...note };
 	}).sort((a, b) => a.startFrame - b.startFrame || a.pitch - b.pitch);
-	const keys: Array<Array<{ startFrame: number; endFrame: number }>> = Array.from({ length: 128 }, () => []);
+	const intervalsByPitch = new Map<number, Array<{ startFrame: number; endFrame: number }>>();
 	for (const note of notes) {
-		const intervals = keys[note.pitch]!, previous = intervals.at(-1);
+		let intervals = intervalsByPitch.get(note.pitch);
+		if (!intervals) {
+			intervals = [];
+			intervalsByPitch.set(note.pitch, intervals);
+		}
+		const previous = intervals.at(-1);
 		if (previous && previous.endFrame >= note.startFrame) previous.endFrame = Math.max(previous.endFrame, note.endFrame);
 		else intervals.push({ startFrame: note.startFrame, endFrame: note.endFrame });
 	}
+	const keys = [...intervalsByPitch].sort(([pitchA], [pitchB]) => pitchA - pitchB);
 	return (frame, midi) => {
 		let target: number | null = null, distance = Infinity;
-		for (let pitch = 0; pitch < keys.length; pitch++) {
-			const intervals = keys[pitch]!, next = Math.abs(pitch - midi);
-			if (next >= distance || !intervals.length) continue;
+		for (const [pitch, intervals] of keys) {
+			const next = Math.abs(pitch - midi);
+			if (next >= distance) continue;
 			let low = 0, high = intervals.length;
 			while (low < high) {
 				const middle = (low + high) >>> 1;

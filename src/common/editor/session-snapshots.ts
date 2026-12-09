@@ -44,14 +44,14 @@ export function readSessionSnapshots(project: unknown): readonly SessionSnapshot
 			throw new TypeError('A snapshot creation timestamp is required.');
 		}
 		if (!Array.isArray(snapshot.sourceIds) || snapshot.sourceIds.length > 4094
-			|| snapshot.sourceIds.some((id: unknown) => typeof id !== 'string' || !id)
-			|| new Set(snapshot.sourceIds).size !== snapshot.sourceIds.length) {
+			|| snapshot.sourceIds.some((id: unknown) => typeof id !== 'string' || !id)) {
 			throw new TypeError('Snapshot source IDs must be a bounded unique list.');
 		}
+		const sourceIds = new Set(snapshot.sourceIds);
+		if (sourceIds.size !== snapshot.sourceIds.length) throw new TypeError('Snapshot source IDs must be a bounded unique list.');
 		if (snapshot.sourceBindings !== undefined) {
 			const bindings = record(snapshot.sourceBindings);
-			const sourceIds = snapshot.sourceIds;
-			if (!bindings || Object.entries(bindings).some(([id, logicalId]) => !sourceIds.includes(id)
+			if (!bindings || Object.entries(bindings).some(([id, logicalId]) => !sourceIds.has(id)
 				|| typeof logicalId !== 'string' || !logicalId)) throw new TypeError('Snapshot source bindings are invalid.');
 		}
 		const state = record(snapshot.state);
@@ -66,24 +66,31 @@ export function readSessionSnapshots(project: unknown): readonly SessionSnapshot
 }
 
 /** Reconstruct one independently valid document without recursively embedding alternatives. */
-export function snapshotProjectState(projectValue: unknown, snapshot: SessionSnapshot): Data & {
+type SnapshotProjectState = Data & {
 	readonly sources: readonly Data[];
 	readonly tracks: readonly Data[];
-} {
-	const project = record(projectValue);
-	if (!project || !Array.isArray(project.sources)) throw new TypeError('A snapshot project is required.');
+};
+
+export function snapshotProjectState(projectValue: unknown, snapshot: SessionSnapshot): SnapshotProjectState {
+	const project = requireSnapshotProject(projectValue);
 	const ids = new Set(snapshot.sourceIds);
-	const sources = project.sources.filter((source: unknown) => ids.has(String(record(source)?.id))).map((source: Data) => ({
-		...source, id: snapshot.sourceBindings?.[String(source.id)] ?? source.id,
+	const selected = project.sources.filter(source => ids.has(String(source.id)));
+	return makeSnapshotProjectState(project, snapshot, selected);
+}
+
+function makeSnapshotProjectState(project: Data, snapshot: SessionSnapshot, selected: readonly Data[]): SnapshotProjectState {
+	if (selected.length !== snapshot.sourceIds.length) throw new ReferenceError('A snapshot references missing source media.');
+	const sources = selected.map(source => ({
+		...source, id: sessionSnapshotLogicalSourceId(snapshot, String(source.id)),
 	}));
-	if (sources.length !== ids.size) throw new ReferenceError('A snapshot references missing source media.');
 	if (new Set(sources.map(source => source.id)).size !== sources.length) throw new TypeError('Snapshot logical source IDs must be unique.');
 	const identity = Object.fromEntries(IDENTITY_FIELDS.filter(key => key !== 'sources').map(key => [key, project[key]]));
-	return { ...snapshot.state, ...identity, sources } as unknown as ReturnType<typeof snapshotProjectState>;
+	const state: Data = { ...snapshot.state, ...identity, sources };
+	return state as SnapshotProjectState;
 }
 
 export function validateSessionSnapshots(project: unknown, validateProject: (value: unknown) => unknown): void {
-	for (const snapshot of readSessionSnapshots(project)) validateProject(snapshotProjectState(project, snapshot));
+	for (const snapshot of snapshotProjectStates(project)) validateProject(snapshot);
 }
 
 export function captureSessionSnapshot(
@@ -107,12 +114,43 @@ export function captureSessionSnapshot(
 
 /** Translate one snapshot's logical IDs through its shared inventory and an archive import. */
 export function sessionSnapshotSourceIdMap(snapshot: SessionSnapshot, sourceIdMap: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
-	return new Map(snapshot.sourceIds.map(id => [snapshot.sourceBindings?.[id] ?? id, sourceIdMap.get(id) ?? id]));
+	return new Map(snapshot.sourceIds.map(id => [sessionSnapshotLogicalSourceId(snapshot, id), sourceIdMap.get(id) ?? id]));
+}
+
+export function sessionSnapshotLogicalSourceId(snapshot: SessionSnapshot, sourceId: string): string {
+	const bindings = snapshot.sourceBindings;
+	return bindings && Object.hasOwn(bindings, sourceId) ? bindings[sourceId]! : sourceId;
 }
 
 /** All reference-bearing snapshot documents share the root's immutable source descriptors. */
-export function sessionSnapshotProjects(project: unknown): readonly ReturnType<typeof snapshotProjectState>[] {
-	return readSessionSnapshots(project).map(snapshot => snapshotProjectState(project, snapshot));
+export function sessionSnapshotProjects(project: unknown): readonly SnapshotProjectState[] {
+	return [...snapshotProjectStates(project)];
+}
+
+function* snapshotProjectStates(projectValue: unknown): Generator<SnapshotProjectState> {
+	const snapshots = readSessionSnapshots(projectValue);
+	if (!snapshots.length) return;
+	if (snapshots.length === 1) {
+		yield snapshotProjectState(projectValue, snapshots[0]!);
+		return;
+	}
+	const project = requireSnapshotProject(projectValue);
+	const positions = new Map<string, number>();
+	for (const [position, source] of project.sources.entries()) {
+		const id = String(source.id);
+		positions.set(id, positions.has(id) ? -1 : position);
+	}
+	for (const snapshot of snapshots) {
+		const ordered = snapshot.sourceIds.map(id => positions.get(id) ?? -1).sort((a, b) => a - b);
+		if (ordered[0] === -1) throw new ReferenceError('A snapshot references missing or ambiguous source media.');
+		yield makeSnapshotProjectState(project, snapshot, ordered.map(position => project.sources[position]!));
+	}
+}
+
+function requireSnapshotProject(value: unknown): Data & { readonly sources: readonly Data[] } {
+	const project = record(value);
+	if (!project || !Array.isArray(project.sources)) throw new TypeError('A snapshot project is required.');
+	return project as Data & { readonly sources: readonly Data[] };
 }
 
 function record(value: unknown): Data | null {

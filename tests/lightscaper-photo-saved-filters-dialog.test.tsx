@@ -11,8 +11,12 @@ import type { PhotoLibrarySavedCollectionAcknowledgementV1, PhotoLibrarySavedCol
 import type { usePhotoSavedFilters } from '../src/common/editor/ui/lightscaper/use-photo-saved-filters.ts';
 import { PHOTO_SAVED_FILTER_RUNTIME_V1 as runtime } from '../src/lightscaper/photo-saved-filter-ui-runtime-v1.ts';
 import { bundledLightscaperEditorCopyForLocale } from '../src/common/i18n/lightscaper-editor-copy.ts';
+import { admitPhotoLibrarySavedCommandV1, admitPhotoLibrarySavedPageRequestV1, admitPhotoLibrarySavedSnapshotRequestV1 } from '../src/lightscaper/controller/photo-library-saved-collection-admission-v1.ts';
+import { readPhotoLibrarySavedPageV1, readPhotoLibrarySavedSnapshotV1 } from '../src/lightscaper/controller/photo-library-saved-collection-read-v1.ts';
+import { applyPhotoLibrarySavedCollectionV1 } from '../src/lightscaper/controller/photo-library-saved-collection-write-v1.ts';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
-import { deferred, settle } from './helpers/async-test-control.ts';
+import { deferred, settle, waitFor } from './helpers/async-test-control.ts';
+import { smartCollectionDefinitionV1, smartCollectionRepositoryFixtureV1 } from './helpers/lightscaper-smart-collection-repository-fixture.ts';
 
 const hooks = registerHooks({ load: (url, context, next) => url.endsWith('.css')
 	? { format: 'module', source: '', shortCircuit: true } : next(url, context) });
@@ -114,6 +118,93 @@ test('a different summary selection disables old write authority until a fresh e
 		await act(async () => { staleSave?.({}); }); assert.equal(mounted.commands.length, 0);
 		assert.equal(mounted.value('savedFilterName'), 'Full recipe'); assert.equal(mounted.value('queryText'), savedQuery.text);
 	} finally { await mounted.dispose(); }
+});
+
+test('Reload cannot authorize saving one filter draft over a second persisted filter', async () => {
+	const f = await smartCollectionRepositoryFixtureV1();
+	const sourceId = 'saved', otherId = 'other';
+	const source = smartCollectionDefinitionV1(sourceId), other = smartCollectionDefinitionV1(otherId);
+	const read = (id: string) => f.repository.loadSmartCollection('catalog', id);
+	let mounted: Awaited<ReturnType<typeof mount>> | undefined;
+	let write: Promise<PhotoLibrarySavedCollectionAcknowledgementV1> | undefined;
+	try {
+		await f.repository.saveSmartCollection(source, null, await f.writeOptions());
+		await f.repository.saveSmartCollection({ ...other, query: { ...other.query, text: 'seascape' } }, null, await f.writeOptions());
+		const original = await read(sourceId), separate = await read(otherId);
+		assert.ok(original && separate);
+		const dialog = await mount({ initialMode: 'manage', initialCollectionId: sourceId }, {
+			readPage: cursor => readPhotoLibrarySavedPageV1(f.repository, 'catalog', admitPhotoLibrarySavedPageRequestV1({ cursor })),
+			readSnapshot: collectionId => readPhotoLibrarySavedSnapshotV1(f.repository, 'catalog', admitPhotoLibrarySavedSnapshotRequestV1({ collectionId })),
+			apply: async command => {
+				write = applyPhotoLibrarySavedCollectionV1(f.repository, 'catalog', admitPhotoLibrarySavedCommandV1(command, () => assert.fail('Expected update')));
+				return { outcome: 'acknowledged', receipt: await write, notice: null };
+			},
+		});
+		mounted = dialog;
+		const wait = (ready: () => boolean, label: string) => waitFor(async () => { await act(async () => { await settle(); }); return ready(); }, label);
+		await wait(() => dialog.filters.page !== null, 'saved filters page');
+		await dialog.click('[data-saved-load]'); await wait(() => dialog.value('savedFilterName') === original.name, 'first saved draft');
+		await dialog.change('queryText', 'Draft for the first filter'); await dialog.select(otherId);
+		assert.equal(dialog.disabled('[data-saved-save]'), true);
+		await dialog.click('[data-saved-reload]');
+		await wait(() => dialog.disabled('[data-saved-load]') === false, 'reload gesture settled');
+		await dialog.click('[data-saved-save]'); await act(async () => { await write; });
+		assert.deepEqual(await read(otherId), separate);
+		assert.deepEqual(await read(sourceId), original);
+		assert.equal(dialog.disabled('[data-saved-reload]'), true);
+		assert.equal(dialog.disabled('[data-saved-save]'), true);
+		assert.equal(dialog.value('queryText'), 'Draft for the first filter');
+		assert.deepEqual(dialog.commands, []);
+		await dialog.select(sourceId); await dialog.click('[data-saved-reload]');
+		await wait(() => dialog.disabled('[data-saved-save]') === false, 'same filter reloaded');
+		assert.equal(dialog.value('queryText'), 'Draft for the first filter');
+		await dialog.select(otherId); await dialog.click('[data-saved-load]');
+		await wait(() => dialog.value('savedFilterName') === separate.name, 'second saved draft');
+		assert.equal(dialog.value('queryText'), 'seascape');
+		await dialog.change('savedFilterName', 'Seascapes'); await dialog.click('[data-saved-save]'); await act(async () => { await write; });
+		assert.deepEqual(await read(otherId), { ...separate, revision: separate.revision + 1, name: 'Seascapes' });
+		assert.deepEqual(await read(sourceId), original);
+	} finally { await mounted?.dispose(); await f.repository.close(); f.database.close(); }
+});
+
+test('invalid native numbers cannot widen a saved metadata range, while an explicitly blank bound can', async () => {
+	const f = await smartCollectionRepositoryFixtureV1(), id = 'bounded-width';
+	let mounted: Awaited<ReturnType<typeof mount>> | undefined;
+	let write: Promise<PhotoLibrarySavedCollectionAcknowledgementV1> | undefined;
+	try {
+		const dialog = await mount({}, {
+			readSnapshot: collectionId => readPhotoLibrarySavedSnapshotV1(f.repository, 'catalog', admitPhotoLibrarySavedSnapshotRequestV1({ collectionId })),
+			apply: async command => {
+				write = applyPhotoLibrarySavedCollectionV1(f.repository, 'catalog', admitPhotoLibrarySavedCommandV1(command, () => id));
+				return { outcome: 'acknowledged', receipt: await write, notice: null };
+			},
+		});
+		mounted = dialog;
+		await waitFor(async () => { await act(async () => { await settle(); }); return dialog.filters.loaded?.collectionId === null; }, 'creation context');
+		await dialog.change('savedFilterName', 'Bounded width'); await dialog.change('queryText', 'night'); await dialog.change('querySort', 'file-name');
+		await dialog.click('[data-metadata-add]'); await dialog.change('metadataColumn-0', 'width');
+		await dialog.change('metadataMinimum-0', '100'); await dialog.change('metadataMaximum-0', '200');
+		await dialog.click('[data-metadata-add]'); await dialog.change('metadataValue-1', 'moon');
+		assert.equal(dialog.disabled('[data-saved-save]'), false);
+		await dialog.change('metadataMinimum-0', '', true);
+		await dialog.click('[data-saved-save]'); await act(async () => { await write; });
+		assert.equal(await f.repository.loadSmartCollection('catalog', id), null);
+		assert.ok(dialog.dom.find('[data-metadata-invalid]'));
+		assert.equal(dialog.disabled('[data-saved-save]'), true);
+		await dialog.change('metadataMaximum-0', '', true); await dialog.change('metadataMinimum-0', '120');
+		assert.equal(dialog.disabled('[data-saved-save]'), true);
+		await dialog.change('metadataMaximum-0', '240'); assert.equal(dialog.disabled('[data-saved-save]'), false);
+		await dialog.change('metadataMinimum-0', '', true); assert.equal(dialog.disabled('[data-saved-save]'), true);
+		const minimum = dialog.control('metadataMinimum-0');
+		await act(async () => { reactProps(minimum).onKeyUp?.({ key: 'Backspace', currentTarget: { value: '', validity: { badInput: false } } }); });
+		assert.equal(dialog.dom.find('[data-metadata-invalid]'), null); assert.equal(dialog.disabled('[data-saved-save]'), false);
+		await dialog.click('[data-saved-save]'); await act(async () => { await write; });
+		const saved = await f.repository.loadSmartCollection('catalog', id); assert.ok(saved);
+		assert.equal(dialog.commands.length, 1);
+		assert.deepEqual(saved.query, { ...initial, text: 'night', sort: { ...initial.sort, field: 'file-name' }, predicate: { kind: 'all', terms: [
+			{ kind: 'number', column: 'width', minimum: null, maximum: 240 }, { kind: 'text', column: 'file-name', operator: 'contains', value: 'moon' },
+		] } });
+	} finally { await mounted?.dispose(); await f.repository.close(); f.database.close(); }
 });
 
 test('active filter deletion stays disabled until the parent acknowledges another active selection', async () => {
@@ -339,7 +430,9 @@ async function mount(overrides: Partial<Props> = {}, sources: Sources = {}) {
 	return { dom, snapshots, pages, commands, used, render, control, get filters() { return filters; }, get closes() { return closes; },
 		get cancels() { return cancels; }, get shownAll() { return shownAll; }, value: (name: string) => reactProps(control(name)).value as unknown,
 		disabled: (selector: string) => reactProps(dom.one(selector)).disabled as unknown,
-		async change(name: string, value: string) { await act(async () => { reactProps(control(name)).onChange?.({ currentTarget: { value } }); }); },
+		async change(name: string, value: string, badInput = false) { await act(async () => {
+			const props = reactProps(control(name)); (props.onInput ?? props.onChange)?.({ currentTarget: { value, validity: { badInput } } });
+		}); },
 		async click(selector: string) { await act(async () => { reactProps(dom.one(selector)).onClick?.({}); }); },
 		async select(id: string) { await act(async () => { reactProps(dom.one(`[data-saved-select="${id}"]`)).onChange?.({}); }); },
 		async toggleJson(open: boolean) { await act(async () => {

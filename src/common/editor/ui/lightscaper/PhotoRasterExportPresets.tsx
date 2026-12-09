@@ -14,9 +14,18 @@ interface Scope {
 	readonly stop: AbortController; readonly pending: Set<Promise<unknown>>; live: boolean; acting: boolean;
 	port: Readonly<PhotoLibraryExportPresetsAccessV1> | null; retirement: Promise<void> | null;
 }
+
+export default function PhotoRasterExportPresets(props: Props) {
+	const [opened, setOpened] = useState(false), copy = photoExportPresetsCopy(props.locale);
+	return <details data-photo-export-presets onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
+		<summary>{copy.title}</summary>
+		{opened && <PresetFields {...props} />}
+	</details>;
+}
+
 /** Menu-opened presentation borrows only selected scalar CAS methods. Its
  * reads/writes join on retirement; applying never obtains a save destination. */
-export default function PhotoRasterExportPresets(props: Props) {
+function PresetFields(props: Props) {
 	const latest = useRef(props); latest.current = props;
 	const scope = useRef<Scope | null>(null), previous = useRef<Promise<void> | null>(null);
 	const [snapshot, setSnapshot] = useState<{ scope: Scope; value: PhotoExportPresetSnapshotV1 } | null>(null);
@@ -56,7 +65,13 @@ export default function PhotoRasterExportPresets(props: Props) {
 			if (action === 'reload') {
 				const access = port ?? await watch(current, input.capture!()({ signal })); signal.throwIfAborted(); current.port = access;
 				const result = await watch(current, access.list({ schemaVersion: 1 }, { signal })); signal.throwIfAborted();
-				if (current.live) { setSnapshot({ scope: current, value: result }); setSelected(''); setName(''); newIdentity.current = null; } return;
+				if (current.live) {
+					const retained = result.presets.find(preset => preset.id === chosen);
+					const prior = value?.presets.find(preset => preset.id === chosen);
+					setSnapshot({ scope: current, value: result }); setSelected(retained?.id ?? '');
+					if (prior?.name === label) setName(retained?.name ?? '');
+				}
+				return;
 			}
 			if (!port || !value) return;
 			if (action === 'apply') {
@@ -78,7 +93,7 @@ export default function PhotoRasterExportPresets(props: Props) {
 		})();
 		void watch(current, work.catch(() => { if (current.live && !signal.aborted) setMessage(copy.failed); }).finally(() => { current.acting = false; if (current.live) setBusy(false); }));
 	};
-	return <details data-photo-export-presets><summary>{copy.title}</summary>
+	return <>
 		{!capture ? <p>{copy.unavailable}</p> : <>
 			{!ready && !message && <p role="status">{copy.preparing}</p>}
 			<fieldset data-photo-export-preset-fields disabled={props.disabled || busy || !!scope.current?.stop.signal.aborted}>
@@ -93,5 +108,5 @@ export default function PhotoRasterExportPresets(props: Props) {
 			</fieldset><p>{copy.graphic}</p>
 		</>}
 		{message && <p role="status" data-photo-export-preset-message>{message}</p>}
-	</details>;
+	</>;
 }

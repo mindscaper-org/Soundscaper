@@ -2,9 +2,10 @@
 
 import { expect, longTone, test } from './audio-editor-test-fixtures.js';
 import {
-	bootEditor, clickClipInterior, clipByName, collectClientErrors,
+	bootEditor, chooseNestedCommandAction, clickClipInterior, clipByName, collectClientErrors,
 	importFiles, registerAudioEditorHooks, seekOnRuler,
 } from './audio-editor-test-helpers.js';
+import { selectClipRange } from './helpers/clip-range-selection.ts';
 
 const frame = async (playhead) => Number(await playhead.getAttribute('aria-valuenow'));
 const playOptions = (editor) => editor.locator('[data-transport="play"]').getByRole('button', { name: /options$/u });
@@ -67,6 +68,76 @@ test.describe('transport audition shortcuts', () => {
 		await expect(editor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 		await expect(selection).toHaveAttribute('style', selectionStyle);
 		expect(errors).toEqual([]);
+	});
+
+	test('Pause suspends a selection audition with a different Play speed chosen', async ({ page }) => {
+		const errors = collectClientErrors(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [longTone]);
+		await selectClipRange(page, editor, clipByName(editor, longTone.name), .2, .75);
+		const selection = editor.locator('[data-time-selection-overlay]').first();
+		const selectionStyle = await selection.getAttribute('style');
+		await playOptions(editor).click();
+		const menu = page.getByRole('menu', { name: 'Play options', exact: true });
+		await menu.getByRole('slider', { name: 'Playback speed', exact: true }).fill('1.5');
+		await menuItem(menu, 'Play selection').click();
+
+		const pause = editor.getByRole('button', { name: /^Pause(?: play at speed)?$/u });
+		const pauseLabel = await pause.getAttribute('aria-label');
+		await pause.click();
+		const playAtSpeed = editor.getByRole('button', { name: 'Play at speed', exact: true });
+		await expect(playAtSpeed).toBeVisible();
+		expect(pauseLabel).toBe('Pause');
+		await expect(selection).toHaveAttribute('style', selectionStyle);
+
+		await playAtSpeed.click();
+		await expect(editor.getByRole('button', { name: 'Pause play at speed', exact: true })).toBeVisible();
+		expect(errors).toEqual([]);
+	});
+
+	test('cursor loop menu and I use the playhead with a time selection still active', async ({ page }) => {
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [longTone]);
+		const clip = clipByName(editor, longTone.name);
+		const playhead = editor.getByRole('slider', { name: 'Playhead', exact: true });
+		const selectLoop = async action => chooseNestedCommandAction(page, editor, 'Select', ['Loop region', action]);
+		const skip = async edge => chooseNestedCommandAction(page, editor, 'View', ['Skip to', `Selection ${edge}`]);
+		const expectLoop = async (start, end) => {
+			await selectLoop('Set selection to loop');
+			await skip('start');
+			await expect.poll(() => frame(playhead)).toBe(start);
+			await skip('end');
+			await expect.poll(() => frame(playhead)).toBe(end);
+		};
+		const selection = editor.locator('[data-time-selection-overlay]').first();
+		const projectEnd = 8 * 48_000;
+
+		await selectClipRange(page, editor, clip, .15, .30);
+		const selectionStyle = await selection.getAttribute('style');
+		const selectionStart = await frame(playhead);
+		await skip('end');
+		const selectionEnd = await frame(playhead);
+		await playhead.press('Shift+ArrowRight');
+		const menuCursor = await frame(playhead);
+		expect(menuCursor).toBeGreaterThan(selectionEnd);
+		await expect(selection).toHaveAttribute('style', selectionStyle);
+		await selectLoop('Set loop from cursor to end');
+		await expect(selection).toHaveAttribute('style', selectionStyle);
+		await expectLoop(menuCursor, projectEnd);
+
+		await selectClipRange(page, editor, clip, .15, .30);
+		await skip('end');
+		await playhead.press('Shift+ArrowRight');
+		await playhead.press('Shift+ArrowRight');
+		const shortcutCursor = await frame(playhead);
+		expect(shortcutCursor).toBeGreaterThan(menuCursor);
+		await expect(selection).toHaveAttribute('style', selectionStyle);
+		await playhead.press('i');
+		await expectLoop(shortcutCursor, projectEnd);
+
+		await selectClipRange(page, editor, clip, .15, .30);
+		await playhead.press('Shift+L');
+		await expectLoop(selectionStart, selectionEnd);
 	});
 
 	for (const stopWith of ['Stop button', 'Space']) {

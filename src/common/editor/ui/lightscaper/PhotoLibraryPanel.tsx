@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useCallback, type KeyboardEvent, type ReactNode } from 'react';
 import type { PhotoLibraryImportItemV1, PhotoLibraryPageV1, PhotoLibraryRowV1 } from '../../photo-library-session-port-v1.ts';
 import type { usePhotoLibrarySelection } from './use-photo-library-selection.ts';
 
@@ -17,7 +17,7 @@ interface Props {
 	readonly page: PhotoLibraryPageV1 | null;
 	readonly receipts: readonly PhotoLibraryImportItemV1[];
 	readonly selected: string | null;
-	readonly selection?: Pick<ReturnType<typeof usePhotoLibrarySelection>, 'snapshot' | 'select' | 'focus' | 'navigate' | 'selectAll' | 'clear' | 'attach'>;
+	readonly selection?: Pick<ReturnType<typeof usePhotoLibrarySelection>, 'selectedIdSet' | 'select' | 'focus' | 'navigate' | 'selectAll' | 'clear' | 'attach'>;
 	readonly layout?: 'grid' | 'filmstrip';
 	readonly cullingNotice?: string | null;
 	readonly busy: boolean;
@@ -60,23 +60,7 @@ export default function PhotoLibraryPanel(props: Props) {
 		{!props.busy && !props.error && rows.length === 0 && <p role="status">{props.empty}</p>}
 		{props.page && <p data-photo-count={props.page.totalCount}>{props.page.catalogName}: {props.page.totalCount}</p>}
 		<ul className="lightscaper-photo-grid">
-			{rows.map((row, index) => <li key={row.id}>
-				<button type="button" data-photo-id={row.id} data-photo-flag={row.flag} data-photo-color-label={row.colorLabel}
-					aria-pressed={props.selection ? props.selection.snapshot.selectedIds.includes(row.id) : props.selected === row.id}
-					ref={button => { props.selection?.attach(row.id, button); }}
-					onClick={event => {
-						if (props.selection) props.selection.select(row.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
-						else props.onSelect(row.id);
-					}}
-					onFocus={() => { if (props.selection) props.selection.focus(row.id); else props.onSelect(row.id); }} onKeyDown={event => { navigate(event, index); }}>
-					{props.renderPreview?.(row)}
-					<strong>{row.fileName}</strong>
-					<span>{row.width} × {row.height}</span>
-					<span>{props.ratingLabel}: {row.rating}</span>
-					{row.flag !== 'unflagged' && <span>{props.flags[row.flag]}</span>}
-					{row.colorLabel !== 'none' && <span>{props.colorLabels[row.colorLabel]}</span>}
-				</button>
-			</li>)}
+			{rows.map((row, index) => <PhotoLibraryRow key={row.id} row={row} panel={props} onKeyDown={event => { navigate(event, index); }} />)}
 		</ul>
 		{props.receipts.length > 0 && <ul className="lightscaper-import-results" aria-live="polite">
 			{props.receipts.map(receipt => <li key={receipt.index} data-photo-import-status={receipt.status}>
@@ -86,4 +70,29 @@ export default function PhotoLibraryPanel(props: Props) {
 			</li>)}
 		</ul>}
 	</section>;
+}
+
+function PhotoLibraryRow({ row, panel, onKeyDown }: Readonly<{
+	row: PhotoLibraryRowV1;
+	panel: Pick<Props, 'selection' | 'selected' | 'onSelect' | 'renderPreview' | 'ratingLabel' | 'flags' | 'colorLabels'>;
+	onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
+}>) {
+	const { id } = row, { selection } = panel, attach = selection?.attach;
+	const attachButton = useCallback((button: HTMLButtonElement | null) => { attach?.(id, button); }, [attach, id]);
+	return <li>
+		<button type="button" data-photo-id={id} data-photo-flag={row.flag} data-photo-color-label={row.colorLabel}
+			aria-pressed={selection ? selection.selectedIdSet.has(id) : panel.selected === id} ref={attachButton}
+			onClick={event => {
+				if (selection) selection.select(id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
+				else panel.onSelect(id);
+			}}
+			onFocus={() => { if (selection) selection.focus(id); else panel.onSelect(id); }} onKeyDown={onKeyDown}>
+			{panel.renderPreview?.(row)}
+			<strong>{row.fileName}</strong>
+			<span>{row.width} × {row.height}</span>
+			<span>{panel.ratingLabel}: {row.rating}</span>
+			{row.flag !== 'unflagged' && <span>{panel.flags[row.flag]}</span>}
+			{row.colorLabel !== 'none' && <span>{panel.colorLabels[row.colorLabel]}</span>}
+		</button>
+	</li>;
 }

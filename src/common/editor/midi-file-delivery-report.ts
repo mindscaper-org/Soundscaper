@@ -12,10 +12,20 @@ interface MidiDeliveryProject extends RuntimeClipProject {
 	readonly sources?: readonly Readonly<Record<string, unknown>>[];
 }
 
+export interface MidiSilentNoteOmission {
+	readonly name: string;
+	readonly noteCount: number;
+}
+
 /** Inventory the note format's losses from its delivered stream and admitted project. */
-export function midiFileDeliveryReport(document: MidiFileDocument, format: 'midi' | 'allegro', project?: MidiDeliveryProject): DeliveryReport {
+export function midiFileDeliveryReport(document: MidiFileDocument, format: 'midi' | 'allegro', project?: MidiDeliveryProject,
+	silentNoteOmissions: readonly MidiSilentNoteOmission[] = []): DeliveryReport {
 	const report = createDeliveryReport({ format, sampleRate: document.sampleRate });
 	if (project) addClipPitchOmissions(report, project);
+	if (format === 'midi' && silentNoteOmissions.length) {
+		addDeliveryReportItem(report, { code: 'MIDI_SILENT_NOTES_OMITTED', disposition: 'omitted',
+			severity: 'warning', scope: { kind: 'tracks' }, data: { tracks: silentNoteOmissions } });
+	}
 	if (format === 'allegro') {
 		const conductorEnd = [...document.tempos, ...document.signatures].reduce((end, event) => Math.max(end, event.frame), 0);
 		const tracks = document.tracks.flatMap(track => {

@@ -120,7 +120,8 @@ export function bindDeferredFramescaperNativeRenderQueueActionNativeMedia(
 			action => action.run('render-queue-enqueue', request)),
 	});
 	bindFramescaperNativeCarrierRegeneration(runtime, async (jobId) => {
-		await runFramescaperNativeCarrierRegeneration(await loadAction(), jobId);
+		await runDeferredProjectAction(owner, loadAction,
+			action => runFramescaperNativeCarrierRegeneration(action, jobId));
 	});
 	bindFramescaperNativeProjectActionRuntime(owner as object, runtime);
 	return runtime;

@@ -15,6 +15,7 @@ import { ScheduledParameterRegistry } from '../src/common/editor/engine/schedule
 import { clipLoopUpdateFields } from '../src/common/editor/audio-clip-loop.ts';
 import { normalizeSelectionEffectWorkerContext } from '../src/common/editor/selection-effects-worker-context.ts';
 import { createEffect, normalizeEffect } from '../src/common/editor/effects.js';
+import { parseAllegroFile } from '../src/common/editor/allegro-file.ts';
 
 const rate = 48000;
 const runtime = async () => loadStaffPadWasm(await readFile(new URL('../src/common/editor/staffpad/staffpad.wasm', import.meta.url)));
@@ -62,7 +63,7 @@ test('graph schedules align MIDI to seek, transport speed, context rate and upst
 
 test('offline nodes receive MIDI control before processing concatenated render windows', () => {
 	const context = { sampleRate: rate };
-	setOfflineAutoTuneControlWindows(context, fixture(), [{ startFrame: 1000, endFrame: 1200 },
+	const release = setOfflineAutoTuneControlWindows(context, fixture(), [{ startFrame: 1000, endFrame: 1200 },
 		{ startFrame: 1200, endFrame: 1400 }], rate);
 	assert.deepEqual(initialAutoTuneControlSchedules(context, 'midi', 64), [
 		{ type: 'control-notes', fromFrame: 64, toFrame: 264, notes: [{ startFrame: 64, endFrame: 164, pitch: 69 }] },
@@ -70,6 +71,8 @@ test('offline nodes receive MIDI control before processing concatenated render w
 	]);
 	assert.deepEqual(initialAutoTuneControlSchedules({ sampleRate: rate }, 'midi', 64), []);
 	assert.deepEqual(initialAutoTuneControlSchedules(context, '', 64), []);
+	release();
+	assert.deepEqual(initialAutoTuneControlSchedules(context, 'midi', 64), []);
 });
 
 test('worker context retains validated MIDI notes and extreme intervals stay in the audited native range', () => {
@@ -91,6 +94,16 @@ test('control notes share trimmed, stretched, moved and reversed MIDI clip timin
 	assert.deepEqual(autoTuneControlNotes(fixture(), '', 0, 2000, rate), []);
 	assert.throws(() => autoTuneControlNotes(fixture(), 'gone', 0, 2000, rate), /MIDI control track/);
 	assert.throws(() => autoTuneControlNotes({ ...fixture(), tracks: [{ id: 'audio', type: 'audio', clipIds: [] }] }, 'audio', 0, 2000, rate), /MIDI control track/);
+});
+
+test('a silent imported Allegro note does not retune a voice through its MIDI control track', () => {
+	const imported = parseAllegroFile('T0 V0 P72 U0.1 L0\nT0 V0 P69 U0.1 L100\n');
+	const notes = imported.tracks[0]!.notes;
+	assert.deepEqual(notes.map(note => [note.pitch, note.velocity]), [[72, 0], [69, 100]]);
+	const project = fixture({ timelineStartFrame: 0, sourceStartFrame: 0, sourceDurationFrames: 4800, durationFrames: 4800, notes });
+	assert.deepEqual(autoTuneControlNotes(project, 'midi', 0, 4800, rate), [
+		{ startFrame: 0, endFrame: 4800, pitch: 69 },
+	]);
 });
 
 test('MIDI control chooses the nearest active absolute pitch, with deterministic chords and uncorrected rests', () => {

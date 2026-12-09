@@ -2,7 +2,7 @@
 
 import { ordinaryFramescaperImage } from '../helpers/framescaper-ordinary-animation-fixture.ts';
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseNestedCommandAction } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseFileAction, chooseNestedCommandAction, waitForProjectActivation } from './audio-editor-test-helpers.js';
 import { installDesktopSpeedWarmupManifest } from './helpers/desktop-speed-warmup-fixture.js';
 import { seekFramescaperTimecode } from './helpers/framescaper-standard-timecode.js';
 
@@ -38,6 +38,38 @@ for (const mixed of [false, true]) {
 	});
 }
 
+test('a render request waiting behind native staging cannot enqueue the newly opened project', async ({ page }) => {
+	test.setTimeout(90_000);
+	await installRenderQueueFixture(page, { holdFirstStage: true });
+	const editor = await bootEditor(page, '/framescaper/embed/en/');
+	const firstProjectId = await editor.getAttribute('data-project-id');
+	await chooseNestedCommandAction(page, editor, 'Generate', ['Video Generators', 'Add Solid']);
+	await expect(editor.getByRole('group', { name: 'Video clip: Solid', exact: true })).toBeVisible();
+	const first = await openPngQueue(page, editor);
+	await submitQueue(first);
+	await expect.poll(() => page.evaluate(() => globalThis.__ordinaryImageQueue.frames.length)).toBe(1);
+	await closeQueue(first);
+
+	const waiting = await openPngQueue(page, editor);
+	await submitQueue(waiting);
+	await expect(waiting.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
+	await closeQueue(waiting);
+	await chooseFileAction(page, editor, 'New');
+	await expect(editor).not.toHaveAttribute('data-project-id', firstProjectId);
+	await waitForProjectActivation(editor);
+	const secondProjectId = await editor.getAttribute('data-project-id');
+	await chooseNestedCommandAction(page, editor, 'Generate', ['Video Generators', 'Add Solid']);
+	await expect(editor.getByRole('group', { name: 'Video clip: Solid', exact: true })).toBeVisible();
+
+	// This fresh request completes after both predecessors have left the serialized queue.
+	const latest = await openPngQueue(page, editor);
+	const status = await submitQueue(latest);
+	await page.evaluate(() => globalThis.__releaseOrdinaryImageFirstStage());
+	await expect(status).toHaveText('The project operation completed.', { timeout: 30_000 });
+	expect(await page.evaluate(() => globalThis.__ordinaryImageEnqueuedProjects)).toEqual([secondProjectId]);
+	expect(await page.evaluate(() => globalThis.__ordinaryImageQueue.roots)).toBe(2);
+});
+
 async function openPngQueue(page, editor) {
 	await chooseNestedCommandAction(page, editor, 'File', ['Export other', 'Add to render queue']);
 	const dialog = page.getByRole('dialog', { name: 'Add to render queue', exact: true });
@@ -53,15 +85,24 @@ async function submitQueue(dialog) {
 	return dialog.getByRole('region', { name: 'Add to render queue', exact: true }).getByRole('status');
 }
 
-async function installRenderQueueFixture(page) {
+async function closeQueue(dialog) {
+	await dialog.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: /^Close$/u }).click();
+	await expect(dialog).toBeHidden();
+}
+
+async function installRenderQueueFixture(page, { holdFirstStage = false } = {}) {
 	const apng = ordinaryFramescaperImage('animated.png');
 	await page.route('**/__ordinary-animation.png', route => route.fulfill({ body: apng, contentType: 'image/png' }));
 	await installDesktopSpeedWarmupManifest(page);
-	await page.addInitScript((imageBytes) => {
+	await page.addInitScript(({ imageBytes, holdFirstStage }) => {
 		const journey = { roots: 0, frames: [], enqueued: 0 };
 		const grant = { grantId: 'a'.repeat(16), displayName: 'Exports', revoked: false };
 		const stageId = 'b'.repeat(40);
 		globalThis.__ordinaryImageQueue = journey;
+		globalThis.__ordinaryImageEnqueuedProjects = [];
+		const firstStage = holdFirstStage ? new Promise((resolve) => {
+			globalThis.__releaseOrdinaryImageFirstStage = resolve;
+		}) : null;
 		Object.defineProperty(globalThis, 'framescaperDesktop', {
 			enumerable: true, value: Object.freeze({ v1: Object.freeze({
 				chooseFiles: async ({ purpose }) => purpose === 'image' ? [{
@@ -93,9 +134,14 @@ async function installRenderQueueFixture(page) {
 					revalidateRoot: async () => true,
 					stageLiveRenderInputs: async ({ carrierByteLength, planPayload }) => {
 						journey.frames.push(JSON.parse(planPayload).output.frameCount);
+						if (firstStage && journey.frames.length === 1) await firstStage;
 						return { stageId, carrierByteLength, scratchByteLength: carrierByteLength };
 					},
-					enqueue: async () => { journey.enqueued += 1; return {}; },
+					enqueue: async ({ projectId }) => {
+						journey.enqueued += 1;
+						globalThis.__ordinaryImageEnqueuedProjects.push(projectId);
+						return {};
+					},
 					writeLiveRenderInput: async ({ sequence, offset, bytes }) => ({
 						sequence, receivedBytes: offset + bytes.byteLength,
 					}),
@@ -104,5 +150,5 @@ async function installRenderQueueFixture(page) {
 				}),
 			}) }),
 		});
-	}, apng.length);
+	}, { imageBytes: apng.length, holdFirstStage });
 }

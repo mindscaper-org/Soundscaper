@@ -26,9 +26,8 @@ import type { EditorControllerLifetime } from '../../shared/lifecycle.ts';
  * targeting and folder selection and are never persisted. Reopening a project
  * owes the user no scrub position.
  *
- * The state is held as identifiers and frames only; every view is re-resolved
- * against the live document, so a source that has gone away answers empty
- * rather than describing media that is no longer there.
+ * Source identity follows the live document. An immutable command generation
+ * can retain the resolved source while its playhead and marks change.
  */
 
 type DataRecord = Readonly<Record<string, unknown>>;
@@ -37,6 +36,7 @@ export interface SourceMonitorServiceDependencies {
 	readonly lifetime: Pick<EditorControllerLifetime, 'assertActive'>;
 	/** The command projection: the same document every edit resolves against. */
 	getProject(): DataRecord;
+	readonly immutableProjectGenerations?: boolean;
 	publishProjectState(): void;
 }
 
@@ -94,6 +94,7 @@ const EMPTY_VIEW: SourceMonitorView = Object.freeze({
 interface OpenSource {
 	readonly source: DataRecord;
 	readonly sourceFrameCount: number;
+	readonly binItemId: string | null;
 }
 
 export function createSourceMonitorService(
@@ -105,6 +106,33 @@ export function createSourceMonitorService(
 	let positionFrame = 0;
 	let openRevision = 0;
 	let marks: SourceMonitorMarks = SOURCE_MONITOR_NO_MARKS;
+	let binding: Readonly<{ sources: readonly unknown[]; id: string; source: DataRecord | null }> | null = null;
+	let binBinding: Readonly<{ clips: readonly unknown[]; itemId: string; sourceId: string; present: boolean }> | null = null;
+
+	function findVideoSource(project: DataRecord, id: string): DataRecord | null {
+		const inventory = project.sources;
+		if (!Array.isArray(inventory)) { binding = null; return null; }
+		const sources: readonly unknown[] = inventory;
+		if (binding?.sources === sources && binding.id === id) return binding.source;
+		const source = sources.find((candidate): candidate is DataRecord => (
+			isRecord(candidate) && String(candidate.id) === id && candidate.kind === 'video'
+		)) ?? null;
+		if (dependencies.immutableProjectGenerations) binding = { sources, id, source };
+		return source;
+	}
+
+	function liveBinItemId(project: DataRecord, itemId: string | null, monitoredSourceId: string): string | null {
+		const clips: unknown = isRecord(project.projectBin) ? project.projectBin.clips : null;
+		if (itemId === null || !Array.isArray(clips)) { binBinding = null; return null; }
+		if (binBinding?.clips === clips && binBinding.itemId === itemId && binBinding.sourceId === monitoredSourceId) {
+			return binBinding.present ? itemId : null;
+		}
+		const item = clips.find((candidate: unknown): candidate is DataRecord => isRecord(candidate) && candidate.kind === 'video'
+			&& String(candidate.binItemId ?? candidate.id) === itemId);
+		const present = item !== undefined && String(item.sourceId) === monitoredSourceId;
+		if (dependencies.immutableProjectGenerations) binBinding = { clips, itemId, sourceId: monitoredSourceId, present };
+		return present ? itemId : null;
+	}
 
 	/** The open source as the document currently describes it, or null. */
 	function open(): OpenSource | null {
@@ -112,16 +140,16 @@ export function createSourceMonitorService(
 		const project = dependencies.getProject();
 		if (projectId !== project.id) {
 			binItemId = null; sourceId = null; positionFrame = 0;
+			binding = null;
+			binBinding = null;
 			marks = SOURCE_MONITOR_NO_MARKS;
 			return null;
 		}
-		const source = arrayOf(project.sources).find((candidate) => (
-			String(candidate.id) === sourceId && candidate.kind === 'video'
-		));
+		const source = findVideoSource(project, sourceId);
 		if (!source) return null;
 		const count = Number(source.sourceFrameCount);
 		if (!Number.isSafeInteger(count) || count <= 0) return null;
-		return { source, sourceFrameCount: count };
+		return { source, sourceFrameCount: count, binItemId: liveBinItemId(project, binItemId, sourceId) };
 	}
 
 	function view(): SourceMonitorView {
@@ -129,8 +157,7 @@ export function createSourceMonitorService(
 		return currentView();
 	}
 
-	function currentView(): SourceMonitorView {
-		const opened = open();
+	function currentView(opened = open()): SourceMonitorView {
 		if (!opened) return EMPTY_VIEW;
 		const rate = normalizeSourceFrameRate(opened.source.frameRate);
 		const position = clampSourceFrame(positionFrame, opened.sourceFrameCount);
@@ -139,7 +166,7 @@ export function createSourceMonitorService(
 		const stated = normalizeSourceMonitorMarks(marks, opened.sourceFrameCount);
 		return Object.freeze({
 			openRevision,
-			binItemId,
+			binItemId: opened.binItemId,
 			sourceId,
 			sourceName: typeof opened.source.name === 'string' ? opened.source.name : null,
 			frameRate: rate,
@@ -152,8 +179,8 @@ export function createSourceMonitorService(
 		});
 	}
 
-	function published(): SourceMonitorView {
-		const next = currentView();
+	function published(opened?: OpenSource): SourceMonitorView {
+		const next = currentView(opened);
 		dependencies.publishProjectState();
 		return next;
 	}
@@ -164,9 +191,7 @@ export function createSourceMonitorService(
 		options: SourceMonitorOpenOptions,
 	): SourceMonitorView {
 		const project = dependencies.getProject();
-		const source = arrayOf(project.sources).find((candidate) => (
-			String(candidate.id) === nextSourceId && candidate.kind === 'video'
-		));
+		const source = findVideoSource(project, nextSourceId);
 		if (!source) throw new ReferenceError(`Unknown video source: ${nextSourceId}.`);
 		const count = Number(source.sourceFrameCount);
 		if (!Number.isSafeInteger(count) || count <= 0) {
@@ -181,12 +206,11 @@ export function createSourceMonitorService(
 		return published();
 	}
 
-	function mutate(change: (opened: OpenSource) => void): SourceMonitorView {
+	function mutate(change: (opened: OpenSource) => boolean | void): SourceMonitorView {
 		dependencies.lifetime.assertActive();
 		const opened = open();
 		if (!opened) return EMPTY_VIEW;
-		change(opened);
-		return published();
+		return change(opened) === false ? currentView(opened) : published(opened);
 	}
 
 	return Object.freeze({
@@ -215,6 +239,8 @@ export function createSourceMonitorService(
 			binItemId = null;
 			sourceId = null;
 			positionFrame = 0;
+			binding = null;
+			binBinding = null;
 			marks = SOURCE_MONITOR_NO_MARKS;
 			return published();
 		},
@@ -223,7 +249,9 @@ export function createSourceMonitorService(
 			positionFrame = clampSourceFrame(frame, opened.sourceFrameCount);
 		}),
 		seekMediaTime: (seconds: number) => mutate((opened) => {
-			positionFrame = mediaSecondsToSourceFrame(seconds, normalizeSourceFrameRate(opened.source.frameRate), opened.sourceFrameCount, opened.source);
+			const frame = mediaSecondsToSourceFrame(seconds, normalizeSourceFrameRate(opened.source.frameRate), opened.sourceFrameCount, opened.source);
+			if (frame === positionFrame) return false;
+			positionFrame = frame;
 		}),
 
 		step: (frameDelta: number) => mutate((opened) => {
@@ -247,7 +275,7 @@ export function createSourceMonitorService(
 			const opened = open();
 			// Marks belong to the item they were set on. Editing a different item
 			// reads no marks at all rather than borrowing somebody else's range.
-			if (!opened || binItemId === null || binItemId !== requestedBinItemId) return null;
+			if (!opened || opened.binItemId === null || opened.binItemId !== requestedBinItemId) return null;
 			return resolveSourceMonitorPoints(marks, opened.sourceFrameCount, sequencePointCount);
 		},
 	});

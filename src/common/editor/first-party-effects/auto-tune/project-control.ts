@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { isMidiTrack, readMidiClip } from '../../midi-model.ts';
+import { isMidiTrack, readMidiClip, type MidiClipData } from '../../midi-model.ts';
 import { midiProjectTiming } from '../../midi-project-timing.ts';
 import { midiClipOccurrences } from '../../midi-project-source-projection.ts';
 import type { EngineProject, EngineGainOwner } from '../../engine/types.ts';
@@ -19,14 +19,16 @@ export function autoTuneControlNotes(project: EngineProject, trackId: string, fr
 	const clips = new Map(project.clips?.map(clip => [String(clip.id), clip]));
 	const notes: AutoTuneControlNote[] = [];
 	const ratio = outputSampleRate / sampleRate;
-	const end = fromFrame + frames / ratio;
+	const window = { fromFrame, toFrame: fromFrame + frames / ratio };
 	for (const id of track.clipIds ?? []) {
-		const clip = clips.get(String(id)), data = readMidiClip(clip);
-		if (!clip || !data) continue;
-		for (const occurrence of midiClipOccurrences(projection, clip)) {
-			if (occurrence.timelineEnd <= fromFrame || occurrence.timelineStart >= end) continue;
+		const clip = clips.get(String(id));
+		if (!clip) continue;
+		let data: MidiClipData | null = null;
+		for (const occurrence of midiClipOccurrences(projection, clip, window)) {
+			data ??= readMidiClip(clip);
+			if (!data) break;
 			for (const note of data.notes) {
-				if (note.onsetStop) continue;
+				if (note.onsetStop || note.velocity === 0) continue;
 				const start = Math.max(occurrence.start, note.startFrame);
 				const stop = Math.min(occurrence.start + occurrence.sourceFrames, note.startFrame + note.durationFrames);
 				if (stop <= start) continue;

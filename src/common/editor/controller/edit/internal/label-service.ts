@@ -270,18 +270,15 @@ export function createLabelService(dependencies: LabelServiceDependencies): Read
 		const ownership = captureOwnership('labels:export');
 		try {
 			const requestedIds = Array.isArray(options.trackIds) ? new Set(options.trackIds) : null;
-			const labelProject = {
-				sampleRate: ownership.project.sampleRate, tempoMap: ownership.project.tempoMap,
-				tracks: ownership.project.tracks, clips: [],
-			};
-			let tracks = resolveRuntimeProjectProjection(labelProject).tracks
+			let tracks = ownership.project.tracks
 				.filter(isLabelTrack)
 				.filter((track) => !requestedIds || requestedIds.has(track.id));
 			const selected = tracks.find((track) => track.id === dependencies.state.selectedTrackId);
 			if (!requestedIds && selected) tracks = [selected];
 			if (!tracks.length) throw createLocalizedError(Error, dependencies.copy, 'labelTrackMissing');
 			const format = String(options.format || 'txt').toLowerCase().replace(/^\./u, '');
-			const labels = tracks.flatMap((track) => track.labels);
+			const labelProject = { sampleRate: ownership.project.sampleRate, tempoMap: ownership.project.tempoMap, tracks, clips: [] };
+			const labels = resolveRuntimeProjectProjection(labelProject).tracks.flatMap((track) => track.labels);
 			const text = String(serializeAudioEditorLabels(labels, {
 				format,
 				sampleRate: ownership.project.sampleRate,

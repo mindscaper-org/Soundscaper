@@ -67,7 +67,7 @@ test('successive selection gestures retain track ownership until a media command
 		copy: { audioTrackNotFound: '', audioClipNotFound: '', selectionFramesFinite: '', timelineFramesFinite: '', v2Required: '', zeroCrossingsAligned: '' },
 		editorTimelineDurationFrames: unexpected, engine: { getPositionFrames: () => 0, getState: () => ({ state: 'stopped' }), seek: unexpected },
 		findClip, findClipTrack, findNearestAudioZeroCrossing: unexpected, findTrack, getProject: () => project, getClipOwners: ownership.get,
-		handleError: unexpected, normalizeTimelineFrame: Number, persistSetting: unexpected, productSettingKey: unexpected,
+		handleError: unexpected, persistSetting: unexpected, productSettingKey: unexpected,
 		projectDurationFrames: unexpected, projectSampleRate: () => 48_000, publishDocumentSnapshot() {}, publishProjectState() {},
 		renderSnapshot: unexpected, resetRoutedInputMeter() {}, setStatus: unexpected, snapAudioEditorFrameWithProject: unexpected,
 		state, synchronizeAutomaticSampleEditMode() {}, synchronizeMicrophoneMeterTarget() {}, updatePlayhead: unexpected,

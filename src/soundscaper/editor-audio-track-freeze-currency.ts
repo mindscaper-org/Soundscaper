@@ -3,7 +3,7 @@
 import { audioTrackFreezeRenderFingerprintV1 } from '../common/editor/audio-track-freeze-v21.ts';
 import type { SoundscaperProject } from './editor-project.ts';
 import type { EditorProjectToken } from '../common/editor/controller/shared/lifecycle.ts';
-import { hasSoundscaperFreezeSidechain } from './editor-audio-track-freeze-sidechain.ts';
+import { soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 
@@ -98,7 +98,7 @@ export function soundscaperFreezeRenderFingerprint(
 		const source = sources.get(id);
 		return [source?.storageKey, source?.sampleRate, source?.frameCount, source?.channelCount, source?.chunkFrames];
 	});
-	return JSON.stringify([fingerprint, hasSoundscaperFreezeSidechain(document, track), bindings]);
+	return JSON.stringify([fingerprint, soundscaperFreezeSidechainProblem(document, track), bindings]);
 }
 
 /**

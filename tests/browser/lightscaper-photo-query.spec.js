@@ -3,6 +3,8 @@
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { browserProductSiteForBuild } from '../../scripts/lib/browser-product-site-plan.mjs';
+import { bundledLightscaperEditorCopyForLocale } from '../../src/common/i18n/lightscaper-editor-copy.ts';
+import { createPngFixture } from '../helpers/png-fixture.mjs';
 import { expect, test } from './helpers/browser-coverage-fixture.js';
 
 test.use({ browserCoverage: false });
@@ -45,8 +47,9 @@ for (const [locale, copy] of copies) {
 		await expect(selector.locator('[data-definition-id]')).toHaveCount(64);
 		await selector.locator('[data-definition-next]').focus(); await page.keyboard.press('Enter');
 		await expect(selector.locator('[data-definition-id]')).toHaveCount(6);
-		await selector.locator('[data-definition-open="folder-069"]').click();
+		await selector.locator('[data-definition-open="folder-069"]').focus(); await page.keyboard.press('Enter');
 		await expect(selector.locator('[data-definition-parent]')).toHaveText('Folder 069');
+		await expect(selector.locator('[data-definition-choose="nested-folder"]')).toBeFocused();
 		await selector.locator('[data-definition-up]').click();
 		await expect(selector.locator('[data-definition-id]')).toHaveCount(64);
 		await selector.locator('[data-definition-next]').click(); await selector.locator('[data-definition-open="folder-069"]').click();
@@ -127,6 +130,41 @@ for (const [locale, copy] of copies) {
 		}
 	});
 }
+
+test('menu search finds imported filenames with composed accents and expanding lowercase characters', async ({ page, browserName }) => {
+	test.skip(browserName === 'webkit', 'The roadmap defers the full WebKit storage workflow until native Blob/OPFS support is qualified.');
+	const origin = process.env.SCAPE_PLAYWRIGHT_PRODUCT_ORIGINS
+		? JSON.parse(process.env.SCAPE_PLAYWRIGHT_PRODUCT_ORIGINS).lightscaper
+		: browserProductSiteForBuild('lightscaper').origin;
+	await page.goto(`${origin}/en/`);
+	const app = page.locator('[data-lightscaper-bound="true"]');
+	const editor = bundledLightscaperEditorCopyForLocale('en');
+	const search = 'İ'.repeat(160);
+	const names = ['Cafe\u0301.png', 'Cafe.png', `${search}.png`];
+	await app.getByText(editor.photoFileMenu, { exact: true }).click();
+	await app.getByRole('button', { name: editor.photoImportPhotos, exact: true }).click();
+	const importer = page.getByRole('dialog', { name: editor.photoImportPhotos, exact: true });
+	await importer.getByLabel(editor.photoChooseFiles).setInputFiles(names.map((name, index) => ({
+		name, mimeType: 'image/png', buffer: createPngFixture(index + 1),
+	})));
+	await importer.getByRole('button', { name: editor.photoImportAction, exact: true }).click();
+	await expect(importer).toBeHidden();
+	const copy = copies[0][1];
+	const library = app.getByRole('region', { name: copy.library, exact: true });
+	const cards = library.locator('[data-photo-id]');
+	await expect(cards).toHaveCount(3);
+	await app.getByText(copy.view, { exact: true }).click();
+	await app.getByRole('button', { name: copy.query, exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: copy.query, exact: true });
+	for (const [needle, name] of [['CAFÉ', names[0]], [search, names[2]]]) {
+		await dialog.getByLabel(copy.search, { exact: true }).fill(needle);
+		await dialog.getByRole('button', { name: copy.apply, exact: true }).click();
+		await expect(library).toHaveAttribute('aria-busy', 'false');
+		await expect(dialog.getByRole('alert')).toHaveCount(0);
+		await expect(cards).toHaveCount(1);
+		await expect(cards.first()).toContainText(name);
+	}
+});
 
 test('search index rebuilding requires explicit menu demand and leaves retained originals unchanged', async ({ page, browserName }) => {
 	test.skip(browserName === 'webkit', 'The roadmap defers the full WebKit storage workflow until native Blob/OPFS support is qualified.');

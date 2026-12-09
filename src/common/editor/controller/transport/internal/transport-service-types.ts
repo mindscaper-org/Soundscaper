@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { AudioEditorCommandPayloads } from '../../../commands/protocol.ts';
 import type { EnginePlayAtSpeedOptions, EnginePublicApi } from '../../../engine/public-api.ts';
 import type { calculateAudioEditorMetronomeSchedule } from '../transport-model.ts';
 import type { ControllerTransportState } from '../transport-state.ts';
@@ -10,13 +11,12 @@ export interface TransportLoop {
 	readonly endFrame: number;
 }
 
-export interface TransportSelection {
+type TransportSelectionDetails = Pick<AudioEditorCommandPayloads['selection/set'], 'trackIds' | 'clipIds' | 'frequencyRange'>;
+
+export interface TransportSelection extends TransportSelectionDetails {
 	readonly startFrame: number;
 	readonly endFrame: number;
-	readonly trackIds?: readonly string[];
-	readonly clipIds?: readonly string[];
 	readonly annotationIds?: readonly string[];
-	readonly frequencyRange?: unknown;
 }
 
 /** What the transport reads from the active document. */
@@ -109,11 +109,7 @@ export interface TransportServiceRuntime<Project extends TransportProject = Tran
 	readonly projectDurationFrames: (project: Project | null) => number;
 	readonly publishDocumentSnapshot: () => void;
 	readonly setSelection: (startFrame: number, endFrame: number) => unknown;
-	readonly setExactSelection: (startFrame: number, endFrame: number, details?: Readonly<{
-		trackIds?: readonly string[];
-		clipIds?: readonly string[];
-		frequencyRange?: null;
-	}>) => unknown;
+	readonly setExactSelection: (startFrame: number, endFrame: number, details?: TransportSelectionDetails) => unknown;
 	readonly setStatus: (message: string, state?: 'info' | 'success' | 'error', localization?: import('../../../../i18n/presentation-message.ts').LocalizedPresentationMessage) => void;
 	readonly startRecording: () => unknown;
 	readonly state: TransportServiceState;

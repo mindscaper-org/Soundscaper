@@ -44,7 +44,7 @@ export default function MotionOperatorsDialog({ copy, project, busy, canUndo, ca
 			<label>{copy.motionscaperLayerMenu}<select data-motion-operators-layer value={layer?.id ?? ''} onChange={(event) => { setLayerId(event.currentTarget.value); setSelected(''); }}>{layers.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
 			<Button variant="secondary" disabled={!canUndo} onClick={() => { void run(onUndo); }}>{copy.motionscaperUndo}</Button><Button variant="secondary" disabled={!canRedo} onClick={() => { void run(onRedo); }}>{copy.motionscaperRedo}</Button>
 		</fieldset>
-		{layer?.kind === 'shapes' && <MotionShapeCollection key={layer.id} copy={copy} layer={layer} disabled={disabled} onError={failed} onEdit={(change) => { void run(async () => { await onEdit(createMotionscaperShapeCommands({ ...address, edit: change })); }); }} />}
+		{layer?.kind === 'shapes' && <MotionShapeCollection key={`${composition.id}/${layer.id}`} copy={copy} layer={layer} disabled={disabled} onError={failed} onEdit={(change) => { void run(async () => { await onEdit(createMotionscaperShapeCommands({ ...address, edit: change })); }); }} />}
 		{layer && <>
 			<fieldset disabled={disabled} className="motionscaper-timeline-actions"><legend>{layer.kind === 'shapes' ? copy.motionscaperShapeOperators : copy.motionscaperTextAnimators}</legend>
 				{layer.kind === 'shapes' && <label>{copy.motionscaperOperatorType}<select value={kind} onChange={(event) => setKind(event.currentTarget.value as MotionShapeOperator['kind'])}>{(['trim-paths', 'repeater', 'boolean'] as const).map((entry) => <option key={entry} value={entry}>{copy[`motionscaperOperatorKind_${entry}`]}</option>)}</select></label>}

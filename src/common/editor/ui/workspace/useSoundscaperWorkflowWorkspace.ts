@@ -55,6 +55,7 @@ export function useSoundscaperWorkflowWorkspace(input: Readonly<{
 	productId: string;
 	controller: SoundscaperWorkflowControllerPort;
 	project: unknown;
+	documentSnapshot?: Readonly<{ project?: unknown }>;
 	selectedTrackId?: string | null;
 	openSurface(surface: string): void;
 }>): Readonly<SoundscaperWorkflowWorkspaceRuntime> | null {
@@ -64,6 +65,9 @@ export function useSoundscaperWorkflowWorkspace(input: Readonly<{
 	const [revision, setRevision] = useState(0);
 	const projectIdentity = workflowProjectIdentity(input.project);
 	const automation = input.productId === 'soundscaper' ? input.controller.actions.audioAutomation : undefined;
+	const freezeStatus = useMemo(() => input.productId === 'soundscaper'
+		? resolveSoundscaperFreezeStatus(input.controller, input.documentSnapshot?.project ?? input.project, input.selectedTrackId) : 'none',
+	[input.controller, input.documentSnapshot, input.productId, input.project, input.selectedTrackId, revision]);
 	const { mode, laneId, gestureActive } = normalizedAutomationSnapshot(automation, activeGesture.current !== null);
 	useEffect(() => {
 		mounted.current = true;
@@ -163,9 +167,7 @@ export function useSoundscaperWorkflowWorkspace(input: Readonly<{
 		});
 		return Object.freeze({
 			automationRuntime,
-			freezeStatus: resolveSoundscaperFreezeStatus(
-				input.controller, input.project, input.selectedTrackId,
-			),
+			freezeStatus,
 			freezeActionsAvailable: freezePort(freeze) !== null,
 			freezeStatusForTrack: (trackId: string) => resolveSoundscaperFreezeStatus(
 				input.controller, input.project, trackId,
@@ -187,7 +189,7 @@ export function useSoundscaperWorkflowWorkspace(input: Readonly<{
 				return refreshAfterSuccess(action(trackId), refresh);
 			},
 		});
-	}, [automation, gestureActive, input.controller, input.openSurface, input.productId, input.project,
+	}, [automation, freezeStatus, gestureActive, input.controller, input.openSurface, input.productId, input.project,
 		input.selectedTrackId, laneId, mode, projectIdentity, revision]);
 }
 

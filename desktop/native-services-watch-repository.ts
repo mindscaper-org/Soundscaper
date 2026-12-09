@@ -10,6 +10,8 @@ import {
 import {
 	decideWatchImport,
 	trackWatchCandidate,
+	watchCandidateHasSettled,
+	watchImportKey,
 	type WatchCandidateStateV1,
 } from '../src/common/editor/native-watch-reconciliation.ts';
 import type {
@@ -25,6 +27,7 @@ import {
 const MAXIMUM_RULES = 1_024;
 const MAXIMUM_SWEEP_ENTRIES = 100_000;
 const SHA256 = /^[a-f0-9]{64}$/u;
+const NO_IMPORT_KEYS: ReadonlySet<string> = new Set();
 
 export interface FramescaperNativeWatchRuleInput {
 	readonly schemaFamily: 'framescaper';
@@ -249,14 +252,21 @@ export class FramescaperNativeWatchReconciler {
 				this.#candidates.delete(rule.ruleId);
 				continue;
 			}
-			const entries = await this.#scan(rule, root);
-			const currentRoot = this.#roots.read(rule.grantId);
-			if (!this.#repository.read(rule.ruleId)?.enabled || currentRoot === null || currentRoot.revokedAtMs !== null) {
+			let entries: readonly FramescaperNativeWatchEntry[];
+			try {
+				entries = await this.#scan(rule, root);
+				if (entries.length > MAXIMUM_SWEEP_ENTRIES) {
+					throw new RangeError('A native watch reconciliation exceeds its entry ceiling.');
+				}
+			} catch (error) {
+				if (fatalWatchSweepError(error)) throw error;
 				this.#candidates.delete(rule.ruleId);
+				this.#onEntryError(error);
 				continue;
 			}
-			if (entries.length > MAXIMUM_SWEEP_ENTRIES) {
-				throw new RangeError('A native watch reconciliation exceeds its entry ceiling.');
+			if (!this.#ruleActive(rule)) {
+				this.#candidates.delete(rule.ruleId);
+				continue;
 			}
 			const candidates = this.#candidates.get(rule.ruleId) ?? new Map<string, WatchCandidateStateV1>();
 			this.#candidates.set(rule.ruleId, candidates);
@@ -275,34 +285,38 @@ export class FramescaperNativeWatchReconciler {
 					const tracking = trackWatchCandidate(candidates, entry.fileIdentity, {
 						atMs: nowMs, sizeBytes: entry.sizeBytes, modifiedAtMs: entry.modifiedAtMs,
 					});
-					if (tracking.candidate === null) continue;
-					const probe = await this.#probeIfSettled(tracking.candidate, entry);
+					if (tracking.candidate === null || !watchCandidateHasSettled(tracking.candidate)) continue;
+					const probe = await this.#probe(entry);
 					const digest = probe.contentSha256;
-					const alreadyImported = digest !== null
-						&& this.#repository.hasImported(rule.ruleId, entry.fileIdentity, digest);
-					const project = this.#projectState(rule.projectId);
+					if (!probe.succeeded || digest === null) continue;
+					const alreadyImported = this.#repository.hasImported(rule.ruleId, entry.fileIdentity, digest);
+					const project = alreadyImported ? null : this.#projectState(rule.projectId);
 					const decision = decideWatchImport({
 						rule,
 						candidate: tracking.candidate,
 						probeSucceeded: probe.succeeded,
 						contentSha256: digest,
-						importedKeys: alreadyImported && digest !== null
-							? new Set([`${rule.ruleId}|${entry.fileIdentity}|${digest}`])
-							: new Set(),
-						projectOpen: project.open,
-						projectWritable: project.writable,
+						importedKeys: alreadyImported
+							? new Set([watchImportKey(rule, entry.fileIdentity, digest)])
+							: NO_IMPORT_KEYS,
+						projectOpen: project?.open ?? false,
+						projectWritable: project?.writable ?? false,
 						nowMs,
 					});
 					if (decision.decision === 'skip-duplicate') {
 						duplicates += 1;
-						if (digest !== null) await this.#importRecorded?.({
+						await this.#importRecorded?.({
 							rule, entry, contentSha256: digest,
 						});
 						candidates.delete(entry.fileIdentity);
 					} else if (decision.decision === 'pending-project-closed'
 						|| decision.decision === 'pending-project-read-only') {
 						pending += 1;
-					} else if (decision.decision === 'import' && digest !== null) {
+					} else if (decision.decision === 'import') {
+						if (!this.#ruleActive(rule)) {
+							this.#candidates.delete(rule.ruleId);
+							break;
+						}
 						if (await this.#importFile({ rule, entry, contentSha256: digest })) {
 							this.#repository.recordImport(
 								rule.ruleId, entry.fileIdentity, digest, nowMs, this.#lease(),
@@ -325,23 +339,17 @@ export class FramescaperNativeWatchReconciler {
 		return Object.freeze({ rules: rules.length, imports, duplicates, pending, skippedSymlinks });
 	}
 
+	#ruleActive(rule: WatchRuleV1): boolean {
+		return this.#repository.read(rule.ruleId)?.enabled === true
+			&& this.#roots.read(rule.grantId)?.revokedAtMs === null;
+	}
+
 	#pruneCandidates(rules: readonly WatchRuleV1[]): void {
 		const active = new Set(rules.filter(rule => {
 			const root = this.#roots.read(rule.grantId);
 			return root !== null && root.revokedAtMs === null;
 		}).map(rule => rule.ruleId));
 		for (const id of this.#candidates.keys()) if (!active.has(id)) this.#candidates.delete(id);
-	}
-
-	async #probeIfSettled(
-		candidate: WatchCandidateStateV1,
-		entry: FramescaperNativeWatchEntry,
-	): Promise<FramescaperNativeWatchProbeResult> {
-		if (candidate.unchangedObservations < 2
-			|| candidate.lastObservedAtMs - candidate.firstUnchangedAtMs < 2_000) {
-			return Object.freeze({ succeeded: false, contentSha256: null });
-		}
-		return this.#probe(entry);
 	}
 }
 

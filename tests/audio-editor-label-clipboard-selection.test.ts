@@ -28,6 +28,25 @@ test('empty label selection never scans a large cue sheet during snapshots or or
 	assert.equal(labelReads, 0);
 });
 
+test('snapshot selection stops reading cue IDs when every selected label has been found', () => {
+	let reads = 0;
+	const labels = Array.from({ length: 6000 }, (_, index) => ({
+		get id() { reads++; return `cue-${index}`; },
+	}));
+	const project = { id: 'large-cues', tracks: [{ id: 'cues', type: 'label', labels }] };
+	const selection = (labelId: string) => ({ trackId: 'cues', labelId });
+	const selectedLabels = [selection('cue-4'), selection('cue-1'), selection('cue-4')];
+	const state = { selectedLabels, selectedLabelsProjectId: project.id };
+	assert.deepEqual(selectedLabelsForProject(project, state), selectedLabels);
+	assert.equal(reads, 5);
+
+	reads = 0;
+	assert.deepEqual(selectedLabelsForProject(project, { ...state,
+		selectedLabels: [selection('removed'), ...selectedLabels, selection('cue-5999')] }),
+	[...selectedLabels, selection('cue-5999')]);
+	assert.equal(reads, 6000, 'a stale identity cannot hide a valid later selection');
+});
+
 test('refused label selection retains the previous track, clip and annotation focus', () => {
 	const state = { selectedTrackId: 'audio', selectedClipId: 'clip', selectedAnnotationId: 'annotation',
 		selectedLabels: [], clipboard: null };

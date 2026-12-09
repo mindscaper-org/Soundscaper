@@ -36,7 +36,7 @@ export function nativeMediaV14RequiresEvaluatedCarrier(
 function isSingleFullFrameClip(plan: UnifiedExactRenderPlan): boolean {
 	if (plan.version !== 14 || nativeLegacyVideoFormatForProfile(plan.deliveryProfile)?.geometry
 		|| plan.output.includeAudio || plan.timebase.sampleStart !== 0
-		|| plan.sources.length !== 1 || plan.tracks.length !== 1
+		|| plan.sources.length !== 1 || plan.tracks.length !== 1 || plan.nodes.length !== 3
 		|| !sameRate(plan.timebase.sequenceRate, plan.output.frameRate)) return false;
 	const clips = plan.nodes.filter((node): node is UnifiedExactRenderClipNode => node.kind === 'clip');
 	const professional = plan.nodes.filter(
@@ -45,8 +45,7 @@ function isSingleFullFrameClip(plan: UnifiedExactRenderPlan): boolean {
 	const finishing = plan.nodes.filter(
 		(node): node is UnifiedExactRenderFinishingNode => node.kind === 'finishing',
 	);
-	if (clips.length !== 1 || professional.length !== 1 || finishing.length !== 1
-		|| plan.nodes.length !== 3) return false;
+	if (clips.length !== 1 || professional.length !== 1 || finishing.length !== 1) return false;
 	return simpleTrack(plan, clips[0]!) && simpleSource(plan, clips[0]!)
 		&& identityPicture(clips[0]!) && identityProfessional(plan, professional[0]!)
 		&& identityFinishing(plan, finishing[0]!);

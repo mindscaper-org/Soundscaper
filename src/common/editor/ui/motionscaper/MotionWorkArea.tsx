@@ -16,7 +16,11 @@ export default function MotionWorkArea({ copy, project, composition, busy, onEdi
 	const [working, setWorking] = useState(false); const [error, setError] = useState<string | null>(null);
 	const apply = async (reset: boolean) => {
 		setWorking(true); setError(null);
-		try { await onEdit(createMotionscaperWorkAreaCommands({ project, compositionId: composition.id, workArea: reset ? null : { startFrame: exact(start), endFrame: exact(end) } })); }
+		try {
+			const commands = createMotionscaperWorkAreaCommands({ project, compositionId: composition.id, workArea: reset ? null : { startFrame: exact(start), endFrame: exact(end) } });
+			if (commands.length) await onEdit(commands);
+			else { setStart(format(area.startFrame)); setEnd(format(area.endFrame)); }
+		}
 		catch (failure) { setError(failure instanceof Error ? failure.message : copy.motionscaperEditFailed!); }
 		finally { setWorking(false); }
 	};

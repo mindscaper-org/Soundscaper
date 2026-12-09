@@ -89,9 +89,7 @@ export function TimelineMenus({
 	const trackMenuHasNestedItems = trackMenuItems.some((item) => item.items?.length);
 	const clipDragMenuItems = createClipDragMenuItems({
 		project, clipId: menuClip?.id, blocked: mutationsBlocked, copy,
-		select: (clipIds) => run(() => {
-			clipIds.forEach((clipId, index) => controller.actions.timeline.selectClip(clipId, { additive: index > 0 }));
-		}),
+		select: (clipIds) => run(() => controller.actions.timeline.selectClip(clipIds.at(-1), { allOnTrack: true })),
 		move: (clipId, trackId) => run(() => controller.actions.clip.move(
 			clipId, trackId, menuClip?.timelineStartFrame, { preserveTime: true },
 		)),
@@ -340,7 +338,7 @@ export function TimelineMenus({
 					actionId={AUDACITY_CLIP_CONTEXT_ACTION_IDS.resetPitchSpeed}
 					label={copy.resetPitchSpeed}
 					disabled={audioClipEditBlocked(menuClip)
-						|| (menuClip.pitchCents === 0 && menuClip.speedRatio === 1)}
+						|| (menuClip.pitchCents === 0 && menuClip.speedRatio === 1 && !menuClip.preserveFormants)}
 					disabledReason={unavailableReason}
 					locale={contextLocale}
 					onClick={() => menuClip && run(() => controller.actions.clip.resetPitchSpeed(menuClip.id))}

@@ -62,6 +62,41 @@ test('path topology and morph edits survive undo and save/reopen', async ({ page
 	await dialog.getByRole('combobox', { name: 'Property', exact: true }).selectOption({ label: 'Shape 1: Path' }); await dialog.getByRole('combobox', { name: 'Path edit target', exact: true }).selectOption('key');
 	await dialog.getByLabel('Local frame', { exact: true }).fill('15'); await expect(dialog.locator('[data-motion-plane-point="vertex:1"]')).toHaveAttribute('data-motion-point-x', '90');
 });
+test('a cleared path Bézier control stays blank and must be corrected before applying', async ({ page }) => {
+	await create(page);
+	const dialog = page.getByRole('dialog', { name: 'Paths and Motion', exact: true });
+	await dialog.getByRole('combobox', { name: 'Property', exact: true }).selectOption({ label: 'Shape 1: Path' });
+	await dialog.getByRole('combobox', { name: 'Path edit target', exact: true }).selectOption('key');
+	const addKey = dialog.getByRole('button', { name: 'Set Path Keyframe', exact: true });
+	await addKey.click();
+	await dialog.getByLabel('Local frame', { exact: true }).fill('30');
+	await addKey.click();
+	await dialog.getByRole('checkbox', { name: 'Keyframe 0', exact: true }).check();
+	await dialog.getByRole('combobox', { name: 'Interpolation', exact: true }).selectOption('bezier');
+	const firstFrame = dialog.getByLabel('First control frame', { exact: true });
+	const firstValue = dialog.getByLabel('First control value', { exact: true });
+	const apply = dialog.getByRole('button', { name: 'Apply Interpolation', exact: true });
+	await expect(firstFrame).toHaveValue('10');
+	await firstFrame.fill('');
+	await firstValue.fill('');
+	await expect(firstFrame).toHaveValue('');
+	await expect(firstValue).toHaveValue('');
+	await apply.click();
+	await expect(dialog.getByRole('alert')).toContainText('Use a whole number or an exact fraction');
+	await firstFrame.fill('8');
+	await apply.click();
+	await expect(dialog.getByRole('alert')).toContainText('Enter a finite number');
+	await firstValue.fill('0.2');
+	await apply.click();
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+	const segment = dialog.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: 'Keyframe 0', exact: true }) });
+	await expect(segment).toContainText('Bezier');
+	const undo = dialog.getByRole('button', { name: 'Undo', exact: true });
+	await undo.click();
+	await expect(segment).toContainText('Linear');
+	await undo.click();
+	await expect(dialog.getByRole('checkbox', { name: 'Keyframe 30', exact: true })).toHaveCount(0);
+});
 test('incompatible morph paste preserves the path and leaves the preceding topology edit first in undo', async ({ page }: { page: Page }) => {
 	await create(page); const dialog = page.getByRole('dialog', { name: 'Paths and Motion', exact: true });
 	await dialog.getByRole('combobox', { name: 'Property', exact: true }).selectOption({ label: 'Shape 1: Path' });
@@ -78,12 +113,13 @@ test('incompatible morph paste preserves the path and leaves the preceding topol
 	await dialog.locator('[data-motion-plane-point="vertex:0"]').click(); await dialog.getByRole('button', { name: 'Insert Path Point', exact: true }).click();
 	await expect(anchors).toHaveCount(5); await dialog.getByLabel('Local frame', { exact: true }).fill('15');
 	await expect(dialog.locator('[data-motion-plane-point="vertex:2"]')).toHaveAttribute('data-motion-point-x', '90');
+	await expect(dialog.getByRole('checkbox', { name: 'Keyframe 0', exact: true })).toBeChecked();
 	const beforePaste = await anchors.evaluateAll((points) => points.map((point) => ['data-motion-plane-point', 'data-motion-point-x', 'data-motion-point-y'].map((name) => point.getAttribute(name))));
 	await dialog.getByRole('button', { name: 'Paste Keyframes', exact: true }).click();
 	await expect(dialog.getByRole('alert')).toHaveText('The edit could not be applied. Animated path topology must match its base path.');
 	await expect(anchors).toHaveCount(5); await expect(keys).toHaveCount(2);
 	expect(await anchors.evaluateAll((points) => points.map((point) => ['data-motion-plane-point', 'data-motion-point-x', 'data-motion-point-y'].map((name) => point.getAttribute(name))))).toEqual(beforePaste);
-	await expect(dialog.getByRole('checkbox', { name: 'Keyframe 0', exact: true })).toHaveCount(1);
+	await expect(dialog.getByRole('checkbox', { name: 'Keyframe 0', exact: true })).toBeChecked();
 	await expect(dialog.getByRole('checkbox', { name: 'Keyframe 30', exact: true })).toHaveCount(1);
 	await expect(dialog.getByRole('checkbox', { name: 'Keyframe 15', exact: true })).toHaveCount(0);
 	for (const [frame, x] of [['0', '40'], ['30', '140'], ['15', '90']] as const) {

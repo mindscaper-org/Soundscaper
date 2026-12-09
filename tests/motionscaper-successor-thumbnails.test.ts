@@ -46,6 +46,38 @@ test('M10 generated filmstrip request keeps exact timeline samples with no synth
 	const requests = createVideoFilmstripFrameRequests({ id: 'clip', sourceId: 'linked', timelineStartFrame: 0, durationFrames: 100 }, [{ key: 'frame', sourceUrl: null, point: { timelineFrame: 42.4 } }], 'product-generated');
 	assert.deepEqual(requests, [{ key: 'frame', clipId: 'clip', sourceId: 'linked', timelineSample: 42, sourceAuthority: 'product-generated' }]);
 });
+test('a linked filmstrip rejoins a full batch in order without scanning the results for each cell', async (context) => {
+	const frames = Array.from({ length: 32 }, (_, index) => ({
+		key: `frame-${index}`, clipId: 'clip', sourceId: 'linked', timelineSample: index % 2 === 0 ? 0 : 4000,
+		sourceAuthority: 'product-generated' as const,
+	}));
+	const find = Array.prototype.find;
+	let comparisons = 0;
+	context.after(() => { Array.prototype.find = find; });
+	Array.prototype.find = function (this: unknown[], predicate: (value: unknown, index: number, list: unknown[]) => unknown, thisArg?: unknown) {
+		const first = this[0];
+		if (this.length !== frames.length || !first || typeof first !== 'object' || !(Reflect.get(first, 'pixels') instanceof Uint8Array)) {
+			return Reflect.apply(find, this, [predicate, thisArg]);
+		}
+		return find.call(this, (value, index, list) => {
+			comparisons++;
+			return predicate.call(thisArg, value, index, list);
+		});
+	};
+	const output = () => {
+		let bytes = new Uint8Array();
+		return {
+			drawable: { getContext: () => ({ getImageData: () => ({ data: new Uint8ClampedArray(bytes) }) }) },
+			write(value: Uint8Array) { bytes = value.slice(); },
+			dispose() {},
+		};
+	};
+	const result = await createFramescaperSuccessorTimelineFilmstrip({ ...fixture(), frames, createOutput: output });
+	assert.ok(result);
+	assert.deepEqual(result.map(frame => [frame.key, frame.timelineSample, frame.pixels[0]! > 100]),
+		frames.map(frame => [frame.key, frame.timelineSample, frame.timelineSample === 0]));
+	assert.equal(comparisons, 0);
+});
 
 test('M10 generated ownership recognizes only the exact captured playback projection', async () => {
 	const { createFramescaperSuccessorPlayback } = await import('../src/framescaper/editor-project-successor-playback.ts');

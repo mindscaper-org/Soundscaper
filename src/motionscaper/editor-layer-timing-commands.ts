@@ -18,9 +18,15 @@ export function createMotionscaperLayerTimingCommands(options: Readonly<{ projec
 	const layer = composition.layers.find(({ id }) => id === layerId); if (!layer) throw new ReferenceError(`Motion layer ${layerId} is missing.`);
 	if (layer.kind !== 'footage' && layer.kind !== 'precomp') throw new TypeError('Source timing applies to footage and precomposition layers.');
 	const edit = options.edit; let next = layer;
-	if (edit.type === 'source') next = { ...layer, sourceStart: motionRational(edit.sourceStart, 'source start'), timeScale: motionRational(edit.timeScale, 'source rate') };
-	else if (edit.type === 'clear-remap') next = { ...layer, timeRemap: null };
-	else if (edit.type === 'enable-remap') {
+	if (edit.type === 'source') {
+		const sourceStart = motionRational(edit.sourceStart, 'source start');
+		const timeScale = motionRational(edit.timeScale, 'source rate');
+		if (compareRationals(sourceStart, layer.sourceStart) !== 0 || compareRationals(timeScale, layer.timeScale) !== 0) {
+			next = { ...layer, sourceStart, timeScale };
+		}
+	} else if (edit.type === 'clear-remap') {
+		if (layer.timeRemap !== null) next = { ...layer, timeRemap: null };
+	} else if (edit.type === 'enable-remap') {
 		if (layer.timeRemap === null) {
 			const zero = { num: 0, den: 1 }; const begin = subtractRationals(layer.inFrame, layer.startFrame); const end = subtractRationals(layer.outFrame, layer.startFrame);
 			if (compareRationals(begin, zero) < 0) throw new RangeError('Time remap requires a non-negative visible local frame range; move the layer start before its in frame first.');
@@ -31,6 +37,7 @@ export function createMotionscaperLayerTimingCommands(options: Readonly<{ projec
 			} }, 'scalar') };
 		}
 	} else throw new TypeError('Unsupported motion source timing edit.');
+	if (next === layer) return Object.freeze([]);
 	const commands: readonly MotionscaperProjectCommand[] = [{ type: 'layer/replace', compositionId, layer: next }];
 	applyMotionscaperCommands(project, commands); return freezeMotionValue(commands);
 }

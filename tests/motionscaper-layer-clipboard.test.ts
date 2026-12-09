@@ -9,6 +9,7 @@ import { motionScalar, motionVector } from '../src/common/editor/motion-property
 import { createMotionTrackingSettings, createMotionTrackingResult } from '../src/common/editor/motion-tracking-contract.ts';
 import { createMotionTrackingBinding } from '../src/common/editor/motion-tracking-authority.ts';
 import { trackingProject } from './helpers/motionscaper-tracking-fixture.ts';
+import { createMotionscaperTrackingCommands } from '../src/motionscaper/editor-tracking-commands.ts';
 const r = (num: number, den = 1) => ({ num, den });
 const layer = (id: string) => createMotionLayer({ id, name: id, durationFrames: 300, content: { kind: 'null' } });
 const source = createMotionscaperProject({ id: 'source', title: 'Source', compositionId: 'main' });
@@ -46,6 +47,22 @@ test('M06 cross-rate layer paste preserves animation seconds and exact Bezier ha
 	const prior = compileMotionscaperProject(project).evaluate({ compositionId: 'main', time: r(3, 2) });
 	const after = compileMotionscaperProject(pasted).evaluate({ compositionId: 'dest', time: r(5, 2) });
 	assert.deepEqual(after.layers[0]!.worldMatrix, prior.layers[0]!.worldMatrix);
+});
+
+test('same-clock clipboard paste offsets the visible layer without offsetting its local animation', () => {
+	const base = layer('animated');
+	const position = { ...base.transform.position, curves: [{ anchors: [{ position: r(0), value: 0 }, { position: r(9, 2), value: 1 }], segments: [{
+		kind: 'bezier' as const, control1: { position: r(3, 2), value: 1 }, control2: { position: r(3), value: 0 },
+	}] }, null, null] } as const;
+	const animated = { ...base, startFrame: r(6), inFrame: r(8), transform: { ...base.transform, position } };
+	const project = { ...source, compositions: [{ ...source.compositions[0]!, layers: [animated] }] };
+	const clipboard = copyMotionscaperLayers({ project, compositionId: 'main', layerIds: ['animated'] });
+	const pasted = createMotionscaperHistory(source).commit(pasteMotionscaperLayers({ project: source, compositionId: 'main', clipboard, index: 0, atFrame: r(17, 2), createId }).commands);
+	const [next] = pasted.compositions[0]!.layers;
+	assert.deepEqual(next!.startFrame, r(13, 2));
+	assert.deepEqual(next!.inFrame, r(17, 2));
+	assert.deepEqual(next!.outFrame, r(601, 2));
+	assert.deepEqual(next!.transform.position, position);
 });
 
 test('M06 paste reuses matching retained asset descriptors but preserves distinct metadata for equal digest bytes', () => {
@@ -101,4 +118,35 @@ test('M07 clipboard refuses tracking custody across composition or project ident
 	const tracked = { ...project, compositions: [{ ...project.compositions[0]!, tracking: [result] }] };
 	assert.throws(() => copyMotionscaperLayers({ project: tracked, compositionId: 'comp', layerIds: ['source'] }), /tracking.*clipboard|clipboard.*tracking/iu);
 	assert.throws(() => pasteMotionscaperLayers({ project: source, compositionId: 'main', clipboard: { schemaVersion: 1, project: tracked }, index: 0, createId }), /tracking.*clipboard|clipboard.*tracking/iu);
+});
+
+test('a clipboard selection excludes unrelated tracking without losing a tracked target’s authority', () => {
+	const base = trackingProject();
+	const settings = createMotionTrackingSettings({ mode: 'point', firstFrame: 0, frameCount: 1, points: [[20, 20]] });
+	const result = createMotionTrackingResult({ id: 'track', binding: createMotionTrackingBinding(base, 'comp', 'source', settings), settings, samples: [{ frame: 0, status: 'tracked', points: [[20, 20]], confidence: 1, error: 0 }] });
+	const history = createMotionscaperHistory(base);
+	const analyzed = history.commit(createMotionscaperTrackingCommands(base, { compositionId: 'comp', type: 'accept', result }));
+	const applied = history.commit(createMotionscaperTrackingCommands(analyzed, { compositionId: 'comp', type: 'apply-point', analysisId: result.id, targetLayerId: 'overlay', replaceAnimation: false }));
+	history.commit([{ type: 'layer/add', compositionId: 'comp', index: 0, layer: layer('independent') }]);
+	const project = history.snapshot().project;
+	assert.equal(applied.compositions[0]!.trackingApplications?.length, 1);
+	const clipboard = copyMotionscaperLayers({ project, compositionId: 'comp', layerIds: ['independent'] });
+	assert.deepEqual(clipboard.project.compositions[0]!.layers.map(({ id }) => id), ['independent']);
+	assert.equal(clipboard.project.compositions[0]!.tracking, undefined);
+	assert.equal(clipboard.project.compositions[0]!.trackingApplications, undefined);
+	assert.deepEqual(clipboard.project.assets, []);
+	assert.throws(() => copyMotionscaperLayers({ project, compositionId: 'comp', layerIds: ['overlay'] }), /tracking.*clipboard/iu);
+});
+
+test('clipboard copies an editable layer from a native After Effects project without copying its source attachment', () => {
+	const original = { id: 'aep', kind: 'attachment' as const, name: 'Source.aep', mimeType: 'application/vnd.adobe.aftereffects.project', sha256: 'a'.repeat(64), storageKey: `motion-sha256:${'a'.repeat(64)}`, byteLength: 4 };
+	const project = createMotionscaperHistory({ ...source, assets: [original], compositions: [{ ...source.compositions[0]!, layers: [layer('one')] }], nativeImport: {
+		format: 'org.motionscaper.native-aep-import', version: 1, sourceAssetId: original.id, sourceFormat: 'aep', report: [],
+	} }).snapshot().project;
+	const clipboard = copyMotionscaperLayers({ project, compositionId: 'main', layerIds: ['one'] });
+	assert.deepEqual(clipboard.project.assets, []);
+	assert.equal(clipboard.project.nativeImport, undefined);
+	const pasted = createMotionscaperHistory(source).commit(pasteMotionscaperLayers({ project: source, compositionId: 'main', clipboard, index: 0, createId }).commands);
+	assert.deepEqual(pasted.compositions[0]!.layers, [{ ...layer('one'), id: createId('layer', 'one') }]);
+	assert.deepEqual(project.assets, [original]);
 });

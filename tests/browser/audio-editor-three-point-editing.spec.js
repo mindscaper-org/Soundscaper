@@ -69,7 +69,7 @@ test.describe('3B-3a three-point editing qualification', () => {
 		// spec proves the workflow reaches the document at all.
 	});
 
-	test('untargeting the only video lane refuses the edit instead of guessing', async ({
+	test('Project Bin edit controls require a targeted video lane', async ({
 		page,
 	}) => {
 		test.setTimeout(120_000);
@@ -81,19 +81,31 @@ test.describe('3B-3a three-point editing qualification', () => {
 		);
 		await editor.locator('[data-project-bin-input]').setInputFiles([CFR.file]);
 		await expect.poll(() => binVideoClips(page), { timeout: 60_000 }).not.toHaveLength(0);
+		const name = CFR.file.name.replace(/\.[^.]+$/u, '');
+		const insert = editor.getByRole('button', { name: `Insert: ${name}`, exact: true });
+		const overwrite = editor.getByRole('button', { name: `Overwrite: ${name}`, exact: true });
+		const add = editor.getByRole('button', { name: `Add to timeline: ${name}`, exact: true });
+		await expect(insert).toBeDisabled();
+		await expect(overwrite).toBeDisabled();
+		await expect(add).toBeEnabled();
+
 		await addToTimeline(editor);
 		await expect.poll(() => timelineVideoClips(page), { timeout: 30_000 }).not.toHaveLength(0);
+		await expect(insert).toBeEnabled();
+		await expect(overwrite).toBeEnabled();
 
 		const target = await openVideoTarget(page, editor);
 		await target.click();
 		await expect((await openVideoTarget(page, editor)).locator('.context-menu-item-checkmark > *')).toHaveCount(0);
 		await page.keyboard.press('Escape');
 
-		const before = await timelineVideoClips(page);
-		await page.locator('[data-bin-action="overwrite"]').first().click();
-		// The refusal is surfaced, and nothing was placed.
-		await expect(page.locator('[data-editor-toast="workspace-error"]')).toBeVisible();
-		expect(await timelineVideoClips(page)).toEqual(before);
+		await expect(insert).toBeDisabled();
+		await expect(overwrite).toBeDisabled();
+		await expect(add).toBeEnabled();
+
+		await (await openVideoTarget(page, editor)).click();
+		await expect(insert).toBeEnabled();
+		await expect(overwrite).toBeEnabled();
 	});
 });
 

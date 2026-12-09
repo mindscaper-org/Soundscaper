@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { bundledLightscaperEditorCopyForLocale } from '../../src/common/i18n/lightscaper-editor-copy.ts';
 import { createPhotoMetadataQueryByteFixtureV1 } from '../helpers/lightscaper-metadata-query-byte-fixture.ts';
-import { jpegExif, numberEntry, rationalEntry, textEntry, tiffFixture } from '../helpers/image-metadata-fixtures.ts';
+import { iptcText, joinBytes, jpegExif, numberEntry, photoshopIptc, rationalEntry, textEntry, tiffFixture } from '../helpers/image-metadata-fixtures.ts';
 import { expect, test } from './helpers/browser-coverage-fixture.js';
 
 test.use({ browserCoverage: false });
@@ -92,16 +92,21 @@ async function observe(page, photoId) {
 	}, photoId);
 }
 
-// Exactly seven <=96KiB browser-encoded JPEGs reuse the existing managed-import
-// fixture. Replace its duplicate locally; no fixture writes authored/photo data.
+// Seven <=96KiB browser-encoded JPEGs exercise managed import and source metadata.
 const READ_FACTS_OBSERVER = '/__photo_metadata_read_facts.js';
+const EXTENDED_MODIFIED_FILE_NAME = 'Extended metadata.jpg';
 const READ_FACTS_FIXTURE = (() => {
 	const fixture = createPhotoMetadataQueryByteFixtureV1();
 	const segment = jpegExif(tiffFixture([numberEntry(0x0112, 1), textEntry(0x010f, '')], [
 		numberEntry(0xa001, 1), rationalEntry(0x829a, 0, 1), textEntry(0x9003, '2026:10:07 12:34:56'),
 		textEntry(0x9011, '+00:00'),
 	]));
-	return Object.freeze({ ...fixture, cases: Object.freeze([...fixture.cases.slice(0, 6), Object.freeze({
+	const capture = jpegExif(tiffFixture([numberEntry(0x0112, 1)], [numberEntry(0xa001, 1),
+		textEntry(0x9003, '2026:10:07 12:34:56'), textEntry(0x9011, '+15:00'), textEntry(0x9291, '125')]));
+	const place = photoshopIptc(joinBytes(iptcText(92, ''), iptcText(90, 'Paris'), iptcText(95, '  '), iptcText(101, 'France')));
+	const extended = Object.freeze({ id: 'extended-metadata', fileName: EXTENDED_MODIFIED_FILE_NAME,
+		appSegments: Object.freeze([Object.freeze(Array.from(capture)), Object.freeze(Array.from(place))]), duplicateOf: null });
+	return Object.freeze({ ...fixture, cases: Object.freeze([...fixture.cases.slice(0, 5), extended, Object.freeze({
 		id: 'empty-zero', fileName: 'Empty and zero.jpg', appSegments: Object.freeze([Object.freeze(Array.from(segment))]), duplicateOf: null,
 	})]) });
 })();
@@ -129,10 +134,13 @@ for (const locale of ['en', 'de']) {
 		try {
 			sources = await selected.evaluate(result => result.sources);
 			// Real browser Files enter the chooser's native FileList/change boundary.
-			await importer.getByLabel(copy.photoChooseFiles, { exact: true }).evaluate((input, selection) => {
-				const transfer = new DataTransfer(); for (const file of selection.files) transfer.items.add(file);
+			await importer.getByLabel(copy.photoChooseFiles, { exact: true }).evaluate((input, { selection, extendedName }) => {
+				const transfer = new DataTransfer();
+				for (const file of selection.files) transfer.items.add(file.name === extendedName ? new File([file], file.name, {
+					type: file.type, lastModified: Date.parse('+010000-01-01T00:00:00.000Z'),
+				}) : file);
 				input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true }));
-			}, selected);
+			}, { selection: selected, extendedName: EXTENDED_MODIFIED_FILE_NAME });
 		} finally { await selected.dispose(); }
 		await metadataKeyboard(page, importer.getByRole('button', { name: copy.photoImportAction, exact: true }));
 		await expect(importer).toHaveCount(0);
@@ -150,6 +158,16 @@ for (const locale of ['en', 'de']) {
 		await expect(metadataFact(effective, copy.photoExposureSeconds)).toHaveText(locale === 'de' ? '0,008' : '0.008');
 		await expect(metadataFact(effective, copy.photoAperture)).toHaveText(locale === 'de' ? '2,8' : '2.8');
 		await expect(metadataFact(effective, copy.photoModifiedTime)).toHaveText('1970-01-01T00:00:00.000Z');
+		await closeFacts(dialog);
+
+		dialog = await openFacts('extended-metadata');
+		await expect(dialog.getByRole('region', { name: copy.photoExifMetadata, exact: true, includeHidden: true })).toHaveCount(0);
+		await expect(dialog.getByLabel(copy.photoCaptureTime, { exact: true })).toHaveValue('2026-10-07T12:34:56.125');
+		await expect(dialog.getByLabel(copy.photoCaptureOffset, { exact: true })).toHaveValue('');
+		await expect(dialog.getByLabel(copy.photoLocation, { exact: true })).toHaveValue('Paris, France');
+		await expect(metadataFact(dialog.getByRole('region', { name: copy.photoEffectiveMetadata, exact: true }), copy.photoModifiedTime)).toHaveText(copy.photoMetadataUnknown);
+		await expandSource(dialog);
+		await expect(metadataFact(dialog.getByRole('region', { name: copy.photoExifMetadata, exact: true }), copy.photoRecordedCaptureOffset)).toHaveText('+15:00');
 		await closeFacts(dialog);
 
 		dialog = await openFacts('empty-zero'); await expandSource(dialog);
@@ -186,7 +204,8 @@ for (const locale of ['en', 'de']) {
 		await expect(library).toHaveAttribute('aria-busy', 'false');
 		await expect(dialog.getByRole('textbox', { name: copy.photoCaption, exact: true })).toHaveValue('Authored caption');
 		await expect(dialog.getByRole('alert')).toHaveCount(0);
-		await expandSource(dialog); await assertAlternatives(dialog, 'Authored caption'); await closeFacts(dialog);
+		await expect(dialog.getByRole('region', { name: copy.photoExifMetadata, exact: true })).toBeVisible();
+		await assertAlternatives(dialog, 'Authored caption'); await closeFacts(dialog);
 		const after = await readFactsObservation(page, ids); assertReadFactsOriginals(after, sources);
 		expect(after.roots).toEqual(before.roots); expect(after.assets).toEqual(before.assets);
 		for (const previous of before.photos) {

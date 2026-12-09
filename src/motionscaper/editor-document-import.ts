@@ -4,7 +4,7 @@ import type { MotionscaperProject } from './editor-project-types.ts';
 import type { MotionProjectImportState } from './editor-project-store.ts';
 import { importMotionscaperArchive } from './editor-scape.ts';
 import { normalizeMotionscaperProject } from './editor-project-validation.ts';
-import { createMotionTrackingBinding, motionTrackingFreshness } from '../common/editor/motion-tracking-authority.ts';
+import { createMotionTrackingBindingFactory, createMotionTrackingFreshnessChecker } from '../common/editor/motion-tracking-authority.ts';
 import { createMotionTrackingResult } from '../common/editor/motion-tracking-contract.ts';
 
 export type MotionArchiveOpenAction = 'import' | 'copy' | 'replace' | 'keep' | 'saved' | 'recover';
@@ -26,11 +26,14 @@ export async function inspectMotionArchive(input: ScapeProjectInput): Promise<Mo
 /** New project ownership retains authored IDs and original interchange custody; fresh tracking keeps identical source authority. */
 export function copyMotionArchiveProject(input: MotionscaperProject, id: string): MotionscaperProject {
 	const base = normalizeMotionscaperProject({ ...input, id, compositions: input.compositions.map(({ tracking: _tracking, trackingApplications: _applications, ...composition }) => composition) });
+	let checkFreshness: ReturnType<typeof createMotionTrackingFreshnessChecker> | undefined;
+	let bind: ReturnType<typeof createMotionTrackingBindingFactory> | undefined;
 	return normalizeMotionscaperProject({ ...base, compositions: input.compositions.map(composition => {
 		const tracking = composition.tracking?.map(result => {
 			// Stale analyses must remain stale; only already-valid source bindings can be reassigned without fresh analysis.
-			const fresh = motionTrackingFreshness(input, result).status === 'fresh';
-			const expected = fresh ? createMotionTrackingBinding(base, composition.id, result.binding.layerId, result.settings) : null;
+			checkFreshness ??= createMotionTrackingFreshnessChecker(input);
+			const fresh = checkFreshness(result).status === 'fresh';
+			const expected = fresh ? (bind ??= createMotionTrackingBindingFactory(base))(composition.id, result.binding.layerId, result.settings) : null;
 			return createMotionTrackingResult({ id: result.id, settings: result.settings, samples: result.samples,
 				binding: { ...result.binding, projectId: id, ...(expected ? { sourceDigest: expected.sourceDigest } : {}) } });
 		});

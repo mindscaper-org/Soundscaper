@@ -7,6 +7,7 @@ import { cancelVideoPreviewMediaSeek, seekVideoPreviewMedia } from '../../contro
 import { resolveVideoDisplayGeometry } from '../../video-display-geometry.ts';
 import '../audio-editor-design-system/23-source-monitor.css';
 import EditorControlLabel from '../EditorControlLabel.tsx';
+import { editorProjectEditSessionKey } from '../project-edit-session-key.ts';
 import { useSourceMonitorMedia } from './use-source-monitor-media.ts';
 
 /**
@@ -25,12 +26,16 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 	const playRequest = useRef(0);
 	const [playing, setPlaying] = useState(false);
 	const [decodedSize, setDecodedSize] = useState(null);
-	const view = controller.actions.video.sourceMonitor.view();
+	const monitor = controller.actions.video.sourceMonitor;
+	const view = monitor.view();
 	const visual = view.sourceId ? controller.actions.video.getSourceVisualData(view.sourceId, { sourceMonitor: true }) : null;
 	const { mediaUrl, pending } = useSourceMonitorMedia(visual);
 	const generatedRuntime = productVideoVisualPreviewRuntimeFor(controller)?.generatedSources;
 	const generated = view.sourceId && generatedRuntime?.ownsSource(snapshot.project, view.sourceId) ? generatedRuntime : null;
+	const projectSession = editorProjectEditSessionKey(controller, snapshot.project?.id);
+	const generatedProject = generated ? snapshot.project : null;
 	const disabled = blocked || snapshot.readOnly;
+	const programActions = snapshot.project ? controller.actions.video.sourceMonitorProgramAvailability?.() : undefined;
 	const generatedIsCurrent = useCallback(() => sourceMonitorIdentityIsCurrent(controller, {
 		sourceId: view.sourceId, openRevision: view.openRevision, project: snapshot.project,
 	}), [controller, view.sourceId, view.openRevision, snapshot.project]);
@@ -39,8 +44,18 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 	}, [controller, generatedIsCurrent]);
 
 	const setVideoRef = useCallback((media) => {
-		if (videoRef.current !== media) cancelVideoPreviewMediaSeek(videoRef.current);
+		const previous = videoRef.current;
+		if (previous === media) return;
 		videoRef.current = media;
+		cancelVideoPreviewMediaSeek(previous);
+		const playback = playbackSessionRef.current;
+		if (!previous || !playingRef.current || !playback) return;
+		playbackSessionRef.current = null;
+		playingRef.current = false;
+		playRequest.current += 1;
+		previous.pause?.();
+		try { publishPlaybackClock(playback, previous); }
+		catch { /* The owning editor or document may have already closed. */ }
 	}, []);
 	const readDecodedSize = (event) => {
 		const { videoWidth: width, videoHeight: height } = event.currentTarget;
@@ -74,14 +89,18 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 	const stopGenerated = useCallback(() => { if (generatedIsCurrent()) stop(); }, [generatedIsCurrent, stop]);
 	const generatedPlayingChanged = useCallback(value => { if (!value) stopGenerated(); }, [stopGenerated]);
 	useEffect(() => {
+		// Native playback follows the open source across programme edits. Generated frames own a project revision.
 		endedNaturally.current = false;
 		stop();
-	}, [stop, view.sourceId, view.openRevision, snapshot.project, mediaUrl]);
+	}, [stop, monitor, view.sourceId, view.openRevision, projectSession, generatedProject, mediaUrl,
+		view.sourceFrameCount, view.frameRate?.num, view.frameRate?.den]);
 	useEffect(() => {
 		if (panelActive) return;
-		if (playingRef.current && videoRef.current) controller.actions.video.sourceMonitor.seekMediaTime(Number(videoRef.current.currentTime) || 0);
+		if (playingRef.current && videoRef.current && playbackSessionRef.current) {
+			publishPlaybackClock(playbackSessionRef.current, videoRef.current);
+		}
 		stop();
-	}, [controller, panelActive, stop]);
+	}, [panelActive, stop]);
 	const seekPausedPicture = useCallback((media) => {
 		if (!media || playingRef.current || !Number.isFinite(view.mediaSeconds)) return;
 		// Preserve the native ended state so Play can restart the source.
@@ -94,9 +113,16 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 		seekPausedPicture(videoRef.current);
 	}, [mediaUrl, playing, seekPausedPicture, view.openRevision]);
 
+	const matchFrameButton = <button
+		type="button"
+		data-source-monitor-action="match-frame"
+		disabled={programActions?.matchFrame === false}
+		onClick={() => run(() => controller.actions.video.matchFrame())}
+	>{copy.editMatchFrame}</button>;
 	if (!view.sourceId) {
 		return <div className="kw-audio-editor__source-monitor" data-source-monitor="empty">
 			<div className="kw-audio-editor__source-monitor-picture"><p className="kw-audio-editor__panel-empty">{copy.sourceMonitorEmpty}</p></div>
+			{programActions?.matchFrame && <div className="kw-audio-editor__source-monitor-edits">{matchFrameButton}</div>}
 		</div>;
 	}
 
@@ -104,10 +130,7 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 	const capturePlayback = () => {
 		const playbackSession = playbackSessionRef.current;
 		if (playingRef.current && videoRef.current && playbackSession) {
-			const current = controller.actions.video.sourceMonitor.view();
-			// A new render cannot lend a reopened session's identity to an old clock.
-			if (current.sourceId !== playbackSession.sourceId || current.openRevision !== playbackSession.openRevision) return;
-			controller.actions.video.sourceMonitor.seekMediaTime(Number(videoRef.current.currentTime) || 0);
+			publishPlaybackClock(playbackSession, videoRef.current);
 		}
 	};
 	const withCurrentFrame = (operation) => run(() => {
@@ -130,11 +153,12 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 		const media = videoRef.current;
 		if (!media || !panelActive) return;
 		if (playingRef.current) {
+			const playback = playbackSessionRef.current;
 			stop();
-			run(() => controller.actions.video.sourceMonitor.seekMediaTime(Number(media.currentTime) || 0));
+			if (playback) run(() => publishPlaybackClock(playback, media));
 			return;
 		}
-		playbackSessionRef.current = { sourceId: view.sourceId, openRevision: view.openRevision };
+		playbackSessionRef.current = { sourceId: view.sourceId, openRevision: view.openRevision, monitor };
 		endedNaturally.current = false;
 		playingRef.current = true;
 		setPlaying(true);
@@ -238,17 +262,20 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 			>{copy.sourceClearMarks}</button>
 		</div>
 		<div className="kw-audio-editor__source-monitor-edits">
-			<button
-				type="button"
-				data-source-monitor-action="match-frame"
-				onClick={() => run(() => controller.actions.video.matchFrame())}
-			>{copy.editMatchFrame}</button>
+			{matchFrameButton}
 			<button
 				type="button"
 				data-source-monitor-action="replace"
-				disabled={disabled}
+				disabled={disabled || !view.binItemId || programActions?.replace === false}
 				onClick={() => withCurrentFrame(() => controller.actions.video.replace())}
 			>{copy.editReplace}</button>
 		</div>
 	</div>;
+}
+
+function publishPlaybackClock(session, media) {
+	const current = session.monitor.view();
+	// A new render cannot lend a reopened session's identity to an old clock.
+	if (current.sourceId !== session.sourceId || current.openRevision !== session.openRevision) return;
+	return session.monitor.seekMediaTime(Number(media.currentTime) || 0);
 }

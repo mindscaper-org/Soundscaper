@@ -304,8 +304,14 @@ export function createEffectAudioService<Buffer = EffectAudioBuffer>(runtime: Ef
 		if (!hasCoreEditingProjectAuthority(project)) throw createLocalizedError(Error, runtime.copy, 'v2Required');
 		const selection = runtime.activeSelection();
 		const frequencyRange = selection?.frequencyRange;
-		const targets = runtime.audacityEffectTargets();
-		if (!targets.length || !frequencyRange) {
+		const edits = runtime.audacityEffectTargets().flatMap(target => {
+			// Exact clip replacement writes the full clip, but the worker edits only the time selection.
+			const clipSelection = target.clipId && !target.sourceId ? selection : null;
+			const startFrame = clipSelection ? Math.max(0, clipSelection.startFrame - target.startFrame) : 0;
+			const endFrame = clipSelection ? Math.min(target.durationFrames, clipSelection.endFrame - target.startFrame) : target.durationFrames;
+			return endFrame > startFrame ? [{ target, startFrame, endFrame }] : [];
+		});
+		if (!edits.length || !frequencyRange) {
 			throw createLocalizedError(Error, runtime.copy, runtime.copy.spectralSelectionRequired ? 'spectralSelectionRequired' : 'audacitySelectionHint');
 		}
 		const gainDb = Number(requestedGainDb);
@@ -326,10 +332,10 @@ export function createEffectAudioService<Buffer = EffectAudioBuffer>(runtime: Ef
 			} = await loadDeferredSpectralEditAdmission();
 			assertTarget();
 			const admission = planSpectralEditWorkflowAdmission({
-				targets: targets.map((target) => ({
+				targets: edits.map(({ target, startFrame, endFrame }) => ({
 					channelCount: target.channelCount,
 					frameCount: target.durationFrames,
-					selectionFrameCount: target.durationFrames,
+					selectionFrameCount: endFrame - startFrame,
 					windowSize: Number(target.track.spectrogram?.windowSize) || 2_048,
 				})),
 				maximumUsefulBinaryBytes: Math.min(runtime.memoryLimitBytes, MAXIMUM_SPECTRAL_EDIT_USEFUL_BINARY_BYTES),
@@ -339,7 +345,7 @@ export function createEffectAudioService<Buffer = EffectAudioBuffer>(runtime: Ef
 			processing = true;
 			beginProcessing(runtime, runtime.copy.spectralProcessing ? 'spectralProcessing' : 'audacityProcessing');
 			const results: Array<{ target: EffectTarget; channels: Float32Array[] }> = [];
-			for (const [targetIndex, target] of targets.entries()) {
+			for (const [targetIndex, { target, startFrame, endFrame }] of edits.entries()) {
 				const phase = admission.phases[targetIndex]!;
 				const channels = await renderDryTrackRange(
 					target.track.id, target.startFrame, target.endFrame, target.channelCount, target.clipIds ?? null,
@@ -352,8 +358,8 @@ export function createEffectAudioService<Buffer = EffectAudioBuffer>(runtime: Ef
 				});
 				const processed = await runtime.runSpectralEditWorker(channels, {
 					sampleRate: target.sourceSampleRate ?? runtime.projectSampleRate(),
-					startFrame: 0,
-					endFrame: target.durationFrames,
+					startFrame,
+					endFrame,
 					minimumFrequency: frequencyRange.minimumFrequency,
 					maximumFrequency: frequencyRange.maximumFrequency,
 					windowSize: phase.windowSize,
@@ -370,7 +376,7 @@ export function createEffectAudioService<Buffer = EffectAudioBuffer>(runtime: Ef
 			await runtime.persistAudacityEffectResults(results, null, {
 				assertCurrent: assertTarget,
 				effectName: gainDb === -Infinity ? publishedCopyFor(runtime.copy).spectralDelete : publishedCopyFor(runtime.copy).spectralAmplify,
-				selectionDetails: runtime.audacityEffectSelectionDetails(selection, targets),
+				selectionDetails: runtime.audacityEffectSelectionDetails(selection, edits.map(({ target }) => target)),
 			});
 			assertOwnership(runtime, ownership);
 			setLocalizedStatus(runtime.setStatus, runtime.copy, (runtime.copy.spectralApplied ? "spectralApplied" : "audacityApplied"), undefined, 'success');

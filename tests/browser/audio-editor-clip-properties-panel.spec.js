@@ -106,6 +106,25 @@ test.describe('live dockable Clip properties', () => {
 		await expect(panel.locator('details')).toHaveCount(0);
 	});
 
+	test('clip context reset clears voice optimization at neutral pitch and speed', async ({ page }) => {
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [toneA]);
+		const clip = clipByName(editor, toneA.name);
+		const panel = await openClipProperties(page, editor, clip);
+		const voice = panel.getByRole('checkbox', { name: 'Optimize for voice', exact: true });
+		await voice.check();
+		await expect(voice).toBeChecked();
+		await clip.locator('.clip-header').click({ button: 'right' });
+		const menu = page.locator('.audio-editor-clip-context-menu');
+		await expect(menu.getByRole('menuitem', { name: 'Render pitch and speed', exact: true })).toBeDisabled();
+		const reset = menu.getByRole('menuitem', { name: 'Reset pitch and speed', exact: true });
+		await expect(reset).toBeEnabled();
+		await reset.click();
+		await expect(voice).not.toBeChecked();
+		await clip.locator('.clip-header').click({ button: 'right' });
+		await expect(reset).toBeDisabled();
+	});
+
 	test('Media settings retains pitch units and keyboard steps', async ({ page }) => {
 		const errors = collectClientErrors(page);
 		const editor = await bootEditor(page, '/embed/en/');

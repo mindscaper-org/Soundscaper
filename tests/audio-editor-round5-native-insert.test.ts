@@ -7,6 +7,8 @@ import { createFramescaperEditorProjectEnvironment } from '../src/framescaper/ed
 import { createFramescaperProject } from '../src/framescaper/editor-project.ts';
 import { applyFramescaperProjectCommand } from '../src/framescaper/editor-project-commands.ts';
 import { FRAMESCAPER_PROJECT_RUNTIME_PROFILE } from '../src/framescaper/editor-project-runtime-profile.ts';
+import { prepareTimelineNativeInsertCommand } from '../src/framescaper/editor-timeline-native-insert-command.ts';
+import type { FramescaperProjectTimelineImage } from '../src/framescaper/editor-project-timeline-image.ts';
 import { normalizeVideoGeneratorClipV1 } from '../src/common/editor/video-visual-model-v24.ts';
 import { framescaperCandidateAuthoringActionRuntimeFor } from '../src/common/editor/ui/framescaper-candidate-authoring-actions.ts';
 import { framescaperBaselineOptions } from './helpers/framescaper-baseline-model-fixture.ts';
@@ -15,6 +17,29 @@ import { normalizeFramescaperImageClipV1 } from '../src/common/editor/timeline-i
 import { createFramescaperVisualInspectorCommand, createFramescaperVisualInspectorModel } from '../src/common/editor/ui/framescaper-visual-inspector-model.ts';
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+
+test('preparing a sequence-wide Bin Insert does not rebuild every lane for each picture split', () => {
+	const { project, clip } = createFramescaperBaselineImageFixture({ imageOnly: true });
+	const base = project as unknown as FramescaperProjectTimelineImage;
+	const owner = base.tracks.find(track => Array.isArray(track.clipIds) && track.clipIds.includes(clip.id));
+	assert.ok(owner);
+	const clips = Array.from({ length: 32 }, (_, index) => ({ ...clip, id: `image-${index}` }));
+	const lanes = clips.map((part, index) => ({ ...owner, id: `picture-${index}`, clipIds: [part.id] }));
+	let catalogMaps = 0;
+	const tracks = new Proxy(lanes, {
+		get(target, property, receiver) {
+			if (property === 'map') catalogMaps += 1;
+			return Reflect.get(target, property, receiver);
+		},
+	});
+	const result = prepareTimelineNativeInsertCommand({ ...base, clips, tracks }, {
+		type: 'edit/insert', startFrame: 24_000, endFrame: 72_000, trackIds: lanes.map(({ id }) => id),
+		splitClipIds: Object.fromEntries(clips.map(part => [part.id, `${part.id}-right`])), placements: [],
+	});
+	assert.ok(result.type === 'batch' && Array.isArray(result.commands));
+	assert.equal(result.commands.length, clips.length * 2 + 1);
+	assert.equal(catalogMaps, 0);
+});
 
 for (const mode of ['insert', 'overwrite'] as const) for (const point of [0, 15]) {
 	test(`public Bin ${mode} at sequence frame ${String(point)} preserves the Title lane and one Undo`, async context => {

@@ -11,7 +11,7 @@ interface ClipDragMenuItem {
 
 interface ClipDragMenuInput {
 	readonly project: Readonly<{
-		tracks: readonly Readonly<{ id: string; name: string; type: string; clipIds?: readonly string[] }>[];
+		tracks: readonly Readonly<{ id: string; name: string; type: string; clipIds?: readonly string[]; locked?: boolean }>[];
 		clips: readonly Readonly<{ id: string; kind: string }>[];
 	}>;
 	readonly clipId: string | null | undefined;
@@ -29,6 +29,16 @@ export function createClipDragMenuItems(input: ClipDragMenuInput): readonly Clip
 	const destinations = input.project.tracks.filter((track) => (
 		track.id !== source.id && track.type === (['image', 'still', 'generator'].includes(clip.kind) ? 'video' : clip.kind) && Array.isArray(track.clipIds)
 	));
+	const moveBlocked = input.blocked || source.locked === true;
+	const moveItems = destinations.map(track => {
+		const disabled = moveBlocked || track.locked === true;
+		return {
+			id: `clip-move-preserve-time-${encodeURIComponent(track.id)}`,
+			label: track.name,
+			disabled,
+			...(!disabled ? { onClick: () => input.move(clip.id, track.id) } : {}),
+		};
+	});
 	return [{
 		id: 'clip-select-track-clips',
 		label: input.copy.selectTrackClips,
@@ -38,12 +48,7 @@ export function createClipDragMenuItems(input: ClipDragMenuInput): readonly Clip
 	}, {
 		id: 'clip-move-preserve-time',
 		label: input.copy.moveClipPreserveTime,
-		disabled: input.blocked || destinations.length === 0,
-		items: destinations.map((track) => ({
-			id: `clip-move-preserve-time-${encodeURIComponent(track.id)}`,
-			label: track.name,
-			disabled: input.blocked,
-			onClick: () => input.move(clip.id, track.id),
-		})),
+		disabled: moveItems.every(item => item.disabled),
+		items: moveItems,
 	}];
 }

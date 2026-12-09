@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { clipboardProject, createClipboardCustody } from './helpers/clipboard-source-custody.ts';
 import { collectCustomToolbarButtonActions } from '../src/common/editor/ui/toolbar/custom-toolbar-button-actions.ts';
 import {
 	createCustomToolbarContextMenus,
@@ -42,6 +44,23 @@ test('selected-context buttons follow authoritative persisted selection when foc
 		['clip.renderPitchSpeed', 'clip-b'], ['clip.resetPitchSpeed', 'clip-b'],
 		['clip.toggleStretchToTempo', 'clip-b'],
 	]);
+});
+
+test('contextual pitch reset is available for a neutral clip with voice optimization', () => {
+	const calls: unknown[] = [];
+	const input = fixtureInput('a', calls);
+	const original = collectCustomToolbarButtonActions(createCustomToolbarContextMenus(input));
+	assert.equal(original.find(({ actionId }) => actionId === 'clip-reset-pitch-speed')?.disabled, true);
+	const project = input.snapshot.project!;
+	const clips = project.clips.map(clip => clip.id === 'clip-a' ? { ...clip, preserveFormants: true } : clip);
+	const optimized = collectCustomToolbarButtonActions(createCustomToolbarContextMenus({ ...input,
+		snapshot: { ...input.snapshot, project: { ...project, clips } },
+	}));
+	const reset = optimized.find(({ actionId }) => actionId === 'clip-reset-pitch-speed');
+	assert.equal(reset?.disabled, false);
+	assert.equal(optimized.find(({ actionId }) => actionId === 'clip-render-pitch-speed')?.disabled, true);
+	reset?.onClick?.();
+	assert.deepEqual(calls, [['clip.resetPitchSpeed', 'clip-a']]);
 });
 
 test('rebuilt context commands target each current selection without retaining its previous entity', () => {
@@ -157,7 +176,9 @@ test('clip drag equivalents bind stable destination IDs and select each current 
 	const calls: unknown[] = [];
 	for (const selected of ['a', 'b'] as const) {
 		const input = fixtureInput(selected, calls);
+		const project = input.snapshot.project!;
 		const actions = collectCustomToolbarButtonActions(createCustomToolbarContextMenus({ ...input,
+			snapshot: { ...input.snapshot, project: { ...project, tracks: project.tracks.map(track => ({ ...track, locked: false })) } },
 			controller: { actions: { ...input.controller?.actions,
 				timeline: { selectClip: (id, options) => calls.push(['selectClip', id, options]) },
 				clip: { ...input.controller?.actions?.clip, move: (id, trackId, frame, options) => calls.push(['move', id, trackId, frame, options]) },
@@ -167,9 +188,68 @@ test('clip drag equivalents bind stable destination IDs and select each current 
 		actions.find(({ actionId }) => actionId === `clip-move-preserve-time-track-${selected === 'a' ? 'b' : 'a'}`)?.onClick?.();
 	}
 	assert.deepEqual(calls, [
-		['selectClip', 'clip-a', { additive: false }], ['move', 'clip-a', 'track-b', 0, { preserveTime: true }],
-		['selectClip', 'clip-b', { additive: false }], ['move', 'clip-b', 'track-a', 0, { preserveTime: true }],
+		['selectClip', 'clip-a', { allOnTrack: true }], ['move', 'clip-a', 'track-b', 0, { preserveTime: true }],
+		['selectClip', 'clip-b', { allOnTrack: true }], ['move', 'clip-b', 'track-a', 0, { preserveTime: true }],
 	]);
+});
+
+test('custom clip move actions withhold locked destinations', () => {
+	const calls: unknown[] = [];
+	const input = fixtureInput('a', calls);
+	const actions = collectCustomToolbarButtonActions(createCustomToolbarContextMenus({ ...input,
+		controller: { actions: { clip: { move: (id, trackId) => calls.push([id, trackId]) } } },
+	}));
+	const move = actions.find(item => item.actionId === 'clip-move-preserve-time-track-b');
+	assert.ok(move);
+	assert.equal(move.disabled, true);
+	assert.equal(move.onClick, undefined);
+	assert.deepEqual(calls, []);
+});
+
+test('whole-track clip selection publishes one final grouped selection', async context => {
+	const { controller, open } = await createClipboardCustody(context);
+	const clips = Array.from({ length: 64 }, (_, index) => ({
+		id: `clip-${String(index)}`, sourceId: 'audio', timelineStartFrame: 8 * index, sourceStartFrame: 0, durationFrames: 8,
+	}));
+	const ids = clips.map(({ id }) => id);
+	const project = createSoundscaperProject({ id: 'bulk-select', sampleRate: 48_000,
+		sources: [{ id: 'audio', kind: 'audio', storageKey: 'audio', sampleRate: 48_000, frameCount: 128, channelCount: 1 }],
+		tracks: [
+			{ id: 'voice', type: 'audio', name: 'Voice', clipIds: ids },
+			{ id: 'other', type: 'audio', name: 'Other', clipIds: ['companion', 'unrelated'] },
+		],
+		clips: [
+			{ ...clips[0]!, groupId: 'pair' }, ...clips.slice(1),
+			{ id: 'companion', groupId: 'pair', sourceId: 'audio', timelineStartFrame: 0, sourceStartFrame: 0, durationFrames: 8 },
+			{ id: 'unrelated', sourceId: 'audio', timelineStartFrame: 16, sourceStartFrame: 0, durationFrames: 8 },
+		],
+	});
+	await open(project, new Map([['audio', [new Float32Array(128)]]]));
+	controller.actions.timeline.selectClip('unrelated');
+	controller.actions.timeline.selectClip('clip-63', { additive: true });
+	const snapshot = controller.getSnapshot();
+	const history = structuredClone(snapshot.history);
+	const actions = collectCustomToolbarButtonActions(createCustomToolbarContextMenus({
+		snapshot: {
+			project: clipboardProject(snapshot.project),
+			selectedClipId: snapshot.selectedClipId,
+			selectedTrackId: snapshot.selectedTrackId,
+			readOnly: snapshot.readOnly,
+		},
+		controller, copy: ENGLISH_COPY, productId: 'soundscaper', capabilities: { audioEffects: true },
+	}));
+	const select = actions.find(item => item.actionId === 'clip-select-track-clips');
+	assert.ok(select?.onClick);
+	const published: number[] = [];
+	const unsubscribe = controller.subscribe(() => { published.push(controller.project?.selection.clipIds?.length ?? 0); });
+	try { await select.onClick(); } finally { unsubscribe(); }
+	assert.deepEqual(controller.project?.selection, {
+		startFrame: 0, endFrame: 0, clipIds: [...ids, 'companion'], trackIds: ['voice', 'other'], annotationIds: [], frequencyRange: null,
+	});
+	assert.equal(controller.getSnapshot().selectedClipId, 'clip-63');
+	assert.equal(controller.getSnapshot().selectedTrackId, 'voice');
+	assert.deepEqual(controller.getSnapshot().history, history);
+	assert.deepEqual(published, [65], 'one action publishes only the complete clip selection');
 });
 
 function fixtureInput(selected: 'a' | 'b', calls: unknown[]): CustomToolbarContextInput {

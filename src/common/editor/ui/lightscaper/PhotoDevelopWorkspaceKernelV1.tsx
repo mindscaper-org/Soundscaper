@@ -205,7 +205,9 @@ export default function PhotoDevelopWorkspaceKernelV1(props: Props) {
 	const legacyToken = useRef(legacyProof); legacyToken.current = legacyProof;
 	const invalidateLegacy = () => { legacyToken.current = null; setLegacyProof(null); };
 	const legacyEligible = profile === 'legacy2' || legacyProof?.owner === owner && legacyProof.document === document && legacyProof.draft === draft && legacyToken.current === legacyProof;
-	const legacyDraft = draft && (draft.processVersion === 1 || draft.processVersion === 2) ? normalizeImageDevelopStateV1OrV2(draft) : null;
+	const legacyDraft = useMemo(() => !currentSettingsOwner && legacySettingsOwner && legacyEligible
+		&& draft && (draft.processVersion === 1 || draft.processVersion === 2) ? normalizeImageDevelopStateV1OrV2(draft) : null,
+		[currentSettingsOwner, legacySettingsOwner, legacyEligible, draft]);
 	const authoringDraft = useMemo(() => draft ? prepareImageDevelopAuthoringCurrentV1(draft) : null, [draft]);
 	const edit = (value: ImageDevelopStateThroughV4) => { if (profile === 'current3') (owner as PhotoLibraryDevelopWorkflowCurrentV1).edit(value); else (owner as PhotoLibraryDevelopWorkflowV2).edit(normalizeImageDevelopStateV1OrV2(value)); };
 	const Preview = (profile === 'current3' ? PhotoDevelopPreviewCurrentV1 : PhotoDevelopPreviewV2) as ComponentType<PhotoDevelopPreviewPropsCurrentV1>;

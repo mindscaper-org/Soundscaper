@@ -3,6 +3,7 @@
 import { createMasteringSequenceRuntimeHandlers } from '../common/editor/commands/mastering-sequence-runtime.ts';
 import { hasTrackPlaylistCommand, applyTrackPlaylistCommandTree } from './editor-track-playlist-commands.ts';
 import { applySessionSnapshotCommand } from '../common/editor/commands/session-snapshot-runtime.ts';
+import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { SESSION_SNAPSHOT_COMMAND_TYPES, type SessionSnapshotCommand } from '../common/editor/commands/session-snapshot.ts';
 import {
 	applyAssistanceAssetUpsertCommandV1,
@@ -102,6 +103,7 @@ export function applySoundscaperProjectCommand(
 	if (SESSION_SNAPSHOT_COMMAND_TYPES.some(type => type === command.type)) {
 		const draft = structuredClone(project) as Record<string, unknown>;
 		applySessionSnapshotCommand(draft, command as SessionSnapshotCommand);
+		if (command.type === 'project/snapshot-restore' && sameProjectSnapshot(draft, project)) return project;
 		return finalize(draft, project, options);
 	}
 	if (hasAssistanceAssetUpsertCommandTypeV1(command)) {

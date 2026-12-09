@@ -82,9 +82,9 @@ export function readPhotoQueryRowV2(value: unknown): PhotoQueryRowV2 {
 	return row;
 }
 
-/** Called with an admitted row; existing catalog page consumers keep the unchanged4KiB summary contract. */
+/** Project the fields already admitted by readPhotoQueryRowV2's summary check. */
 export function photoQuerySummaryV2(row: PhotoQueryRowV2): PhotoSummaryV1 {
-	return readPhotoSummary({ key: row.key, catalogId: row.catalogId, photoId: row.photoId, photoRevision: row.photoRevision,
+	return Object.freeze({ key: row.key, catalogId: row.catalogId, photoId: row.photoId, photoRevision: row.photoRevision,
 		fileName: row.fileName, captureLocal: row.captureTime?.local ?? null, rating: row.rating, flag: row.flag,
 		colorLabel: row.colorLabel, folderId: row.folderId, activeVersionId: row.activeVersionId,
 		originalSha256: row.originalSha256, width: row.width, height: row.height });

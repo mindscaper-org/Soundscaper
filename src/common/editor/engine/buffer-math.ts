@@ -6,6 +6,7 @@ import {
 } from '../audacity-effects/contracts.js';
 import { EDITOR_TIMELINE_MINIMUM_SECONDS } from '../project.js';
 import { runtimeTimelineAnnotationExtent } from '../runtime-timeline-annotation-projection.ts';
+import { takeCompPromotedEndFrame } from '../take-comp-content-range.ts';
 import { STAFFPAD_MINIMUM_RATIO, STAFFPAD_MAXIMUM_RATIO } from '../staffpad/parameters.js';
 import type { EngineClip, EngineProject } from './types.ts';
 
@@ -74,6 +75,7 @@ export function getProjectTimelineDurationFrames(project: EngineProject | null |
 	const sampleRate = positiveInteger(project?.sampleRate, DEFAULT_SAMPLE_RATE);
 	return Math.max(
 		Math.max(getProjectDurationFrames(project), runtimeTimelineAnnotationExtent(project)) * 2,
+		takeCompPromotedEndFrame(project),
 		Math.round(sampleRate * EDITOR_TIMELINE_MINIMUM_SECONDS),
 	);
 }

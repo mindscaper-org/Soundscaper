@@ -13,6 +13,8 @@ export function spectralSelectionTargetLocked(
 	focusedClipId: string | null | undefined,
 ): boolean {
 	if (!project) return false;
+	const lockedTracks = project.tracks.filter(track => track.type === 'audio' && Boolean(track.locked));
+	if (!lockedTracks.length) return false;
 	const scoped = project.selection?.clipIds?.length
 		? { ...project, selection: { ...project.selection, startFrame: 0, endFrame: 0 } } : project;
 	const range = resolveSelectionRange(scoped, { selectedClipId: focusedClipId });
@@ -20,12 +22,11 @@ export function spectralSelectionTargetLocked(
 	const trackIds = new Set(range.trackIds.length ? range.trackIds : [focusedTrackId]);
 	const clipIds = new Set(range.clipIds);
 	const clips = new Map(project.clips.map(clip => [clip.id, clip]));
-	return project.tracks.some(track => track.type === 'audio' && Boolean(track.locked)
-		&& trackIds.has(track.id) && track.clipIds?.some(clipId => {
-			const clip = clips.get(clipId);
-			if (!clip || (clip.kind !== undefined && clip.kind !== 'audio')) return false;
-			if (clipIds.size > 0) return clipIds.has(clipId);
-			return Number(clip.timelineStartFrame) < range.endFrame
-				&& Number(clip.timelineStartFrame) + Number(clip.durationFrames) > range.startFrame;
-		}));
+	return lockedTracks.some(track => trackIds.has(track.id) && track.clipIds?.some(clipId => {
+		const clip = clips.get(clipId);
+		if (!clip || (clip.kind !== undefined && clip.kind !== 'audio')) return false;
+		if (clipIds.size > 0) return clipIds.has(clipId);
+		return Number(clip.timelineStartFrame) < range.endFrame
+			&& Number(clip.timelineStartFrame) + Number(clip.durationFrames) > range.startFrame;
+	}));
 }

@@ -199,6 +199,7 @@ export function startFramescaperNativeServicesRuntimeV3(
 		const watchCoordinator = new FramescaperNativeWatchCoordinator({
 			repository: watch,
 			roots,
+			enabled: () => watchReconciler !== null && options.nativeMediaEnabled(),
 			reconcile: async () => {
 				if (watchReconciler !== null) void await watchReconciler.reconcile(now());
 			},
@@ -225,6 +226,10 @@ export function startFramescaperNativeServicesRuntimeV3(
 			? async (preference: FramescaperNativeServicePreference, enabled: boolean): Promise<boolean> => {
 				const nativeMediaWasEnabled = options.nativeMediaEnabled();
 				const result = await updatePreference(preference, enabled);
+				if (preference === 'native-media' && result === true && nativeMediaWasEnabled !== options.nativeMediaEnabled()) {
+					watchCoordinator.refreshHints();
+					watchCoordinator.hint();
+				}
 				if (preference === 'native-media' && enabled && result === true
 					&& !nativeMediaWasEnabled && options.nativeMediaEnabled() && queueDispatcher !== null) {
 					const queued = Object.freeze(queue.list().filter((record) => record.state === 'queued'));

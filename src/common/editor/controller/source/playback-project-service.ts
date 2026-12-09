@@ -51,6 +51,11 @@ export interface PlaybackProjectService {
 		project: Project,
 		options?: Readonly<{ readonly signal?: AbortSignal }>,
 	): PromiseLike<void> | void;
+	/** Verify media introduced by an edit and report a changed playback admission. */
+	prepareProjectForPlayback?<Project extends object>(
+		project: Project,
+		options?: Readonly<{ readonly signal?: AbortSignal }>,
+	): PromiseLike<boolean> | boolean;
 	/**
 	 * Describe compatibility and sources that must be active before the final
 	 * synchronous playback projection is resolved. The project switch owns the
@@ -87,6 +92,7 @@ interface PlaybackProjectEngine<Project extends object, Buffer> {
 }
 
 export interface ApplyCanonicalProjectRuntime<Project extends object, Buffer = unknown> {
+	readonly prepareProjectForPlayback?: (project: Project, options: ApplyCanonicalProjectOptions) => PromiseLike<void> | void;
 	readonly projectForPlayback: (project: Project) => PlaybackProjectProjection<Project>;
 	readonly getCurrentProject: () => Project | null;
 	readonly ensureProjectSourcesAvailable: (
@@ -234,6 +240,11 @@ export async function applyCanonicalProjectToPlaybackEngine<Project extends obje
 	options: ApplyCanonicalProjectOptions = {},
 ): Promise<boolean> {
 	throwIfPlaybackProjectApplyAborted(options.signal);
+	if (runtime.prepareProjectForPlayback) {
+		await runtime.prepareProjectForPlayback(canonicalProject, options);
+		throwIfPlaybackProjectApplyAborted(options.signal);
+		if (runtime.getCurrentProject() !== canonicalProject) return false;
+	}
 	const previousPlayback = runtime.engine.getState();
 	const projection = runtime.projectForPlayback(canonicalProject);
 	const application = {};
@@ -258,7 +269,7 @@ export async function applyCanonicalProjectToPlaybackEngine<Project extends obje
 		// A whole-mix fallback is the projection's only audio surface, so ordinary
 		// source loading can be skipped. A track-scoped fallback keeps every other
 		// lane native and still needs those sources ensured.
-		const soleAudioSurface = projection.audioRenderedFallback?.role !== 'audio-track-render-v1';
+		const soleAudioSurface = projection.audioRenderedFallback?.role === 'project-audio-mix-v1';
 		const transientBuffers = preparedSources && soleAudioSurface && projection.requiredVideoSourceIds.length === 0
 			? new Map<string, unknown>()
 			: await runtime.ensureProjectSourcesAvailable(projection.project, {

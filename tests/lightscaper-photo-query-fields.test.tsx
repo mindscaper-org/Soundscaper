@@ -132,7 +132,9 @@ async function mount(overrides: Partial<PhotoQueryFieldsPropsV2> = {}, accept = 
 	const unmount = async () => { if (!unmounted) { await act(async () => { root.unmount(); }); unmounted = true; } };
 	await render({});
 	return { dom, control, changes, render, query: () => props.query, valid: () => props.metadataValid, unmount,
-		async change(name: string, value: string) { await act(async () => { reactProps(control(name)).onChange?.({ currentTarget: { value } }); }); },
+		async change(name: string, value: string) { await act(async () => {
+			const props = reactProps(control(name)); (props.onInput ?? props.onChange)?.({ currentTarget: { value, validity: { badInput: false } } });
+		}); },
 		async click(selector: string) { await act(async () => { reactProps(dom.one(selector)).onClick?.({}); }); },
 		async dispose() { try { await unmount(); } finally { dom.restore(); globals.IS_REACT_ACT_ENVIRONMENT = previous; } } };
 }

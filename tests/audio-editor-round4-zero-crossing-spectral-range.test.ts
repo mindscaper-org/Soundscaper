@@ -31,7 +31,7 @@ for (const headerSelection of [false, true]) {
 			findClip: (value, id) => value.clips.find(clip => clip.id === id),
 			findClipTrack: value => value.tracks[0], findTrack: (value, id) => value.tracks.find(track => track.id === id),
 			findNearestAudioZeroCrossing: (_channels, frame) => frame, getProject: () => project,
-			handleError: error => { throw error; }, normalizeTimelineFrame: value => Number(value),
+			handleError: error => { throw error; },
 			persistSetting: () => Promise.resolve(), productSettingKey: name => name,
 			projectDurationFrames: () => 100, projectSampleRate: () => 1000,
 			publishDocumentSnapshot() {}, publishProjectState() {},

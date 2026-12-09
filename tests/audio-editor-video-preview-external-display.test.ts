@@ -38,14 +38,19 @@ test('the active display receives the preview evaluator bytes once with exact ba
 	const project = { id: 'project-1', revision: 8 };
 	const preview = { compositor, project, currentProject: () => project };
 	const dependencies = { resolveBridge: () => bridge };
+	const redraws: number[] = [];
 
 	assert.equal(publishEvaluatedVideoPreviewFrame({
 		...preview, timelineFrame: 48_000,
 	}, dependencies), true);
 	assert.equal(publishEvaluatedVideoPreviewFrame({
-		...preview, timelineFrame: 48_001,
+		...preview, timelineFrame: 48_001, requestFrame: () => { redraws.push(48_001); },
+	}, dependencies), false);
+	assert.equal(publishEvaluatedVideoPreviewFrame({
+		...preview, timelineFrame: 48_002, requestFrame: () => { redraws.push(48_002); },
 	}, dependencies), false);
 	assert.equal(captures.length, 1, 'a backpressured frame is dropped before framebuffer readback');
+	assert.deepEqual(redraws, []);
 	await waitFor(() => presented.length === 1, 'first clean-display submission');
 	assert.equal(presented.length, 1);
 	assert.equal(presented[0]?.rgba, captures[0], 'the compositor-owned readback is published directly');
@@ -56,8 +61,9 @@ test('the active display receives the preview evaluator bytes once with exact ba
 
 	(release as unknown as () => void)();
 	await turn();
+	assert.deepEqual(redraws, [48_002]);
 	assert.equal(publishEvaluatedVideoPreviewFrame({
-		...preview, timelineFrame: 48_001,
+		...preview, timelineFrame: 48_002,
 	}, dependencies), true);
 	await waitFor(() => presented.length === 2, 'next clean-display submission');
 	assert.equal(presented[1]?.sequence, 1);

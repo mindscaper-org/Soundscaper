@@ -25,7 +25,8 @@ for (const locale of ['en', 'de']) {
 		expect(requested.filter(url => /(?:PhotoRasterBatchExportDialog|photo-raster-export-batch-graphic|image-export-graphic-source)/u.test(url))).toEqual([]);
 	});
 
-	test(`${locale}: marked batch survives an actual cancelled member and requires matching graphic reselection`, async ({ page, browserName }) => {
+	for (const opacity of [1, 0]) test(`${locale}: ${opacity ? 'marked batch survives an actual cancelled member and requires matching graphic reselection'
+		: 'zero-opacity batch resumes a cancelled member without graphic reselection'}`, async ({ page, browserName }) => {
 		test.skip(browserName === 'webkit', 'The roadmap defers native WebKit Blob/OPFS catalog workflows.'); test.setTimeout(180_000);
 		const errors = [], downloads = []; page.on('pageerror', error => { errors.push(error.message); }); page.on('download', download => { downloads.push(download); });
 		await page.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }); });
@@ -45,6 +46,7 @@ for (const locale of ['en', 'de']) {
 		await toggle(page, dialog.getByLabel(graphic.enabled, { exact: true }));
 		await dialog.getByLabel(graphic.file, { exact: true }).setInputFiles({ name: 'Private mark.png', mimeType: 'image/png', buffer: MARK });
 		await dialog.getByLabel(graphic.width, { exact: true }).fill('50'); await dialog.getByLabel(graphic.margin, { exact: true }).fill('0');
+		await dialog.getByLabel(graphic.opacity, { exact: true }).fill(String(opacity * 100));
 		await expect(named(dialog, 'button', words.start)).toBeEnabled();
 
 		// Hold an actual cold renderer response unchanged. This keeps member one
@@ -64,16 +66,19 @@ for (const locale of ['en', 'de']) {
 		const interrupted = await observeNativePhotoRasterBatchGraphicJournal(page);
 		expect(interrupted.members.map(member => member.state)).toEqual(['committed', 'pending']);
 		expect(interrupted.graphicWatermark).toEqual({ schemaVersion: 1, kind: 'photo-raster-batch-graphic', contentSha256: createHash('sha256').update(MARK).digest('hex'),
-			byteLength: MARK.length, anchor: 'bottom-right', widthFraction: 0.5, marginFraction: 0, opacity: 1 });
+			byteLength: MARK.length, anchor: 'bottom-right', widthFraction: 0.5, marginFraction: 0, opacity });
 		const firstAck = interrupted.members[0].delivery;
 		await keyboard(page, named(dialog, 'button', words.hide)); await expect(dialog).toHaveCount(0); await page.reload(); await expect(app).toBeVisible();
 		await menu(page, app, copy.photoFileMenu); await keyboard(page, named(app, 'button', labels.queue)); dialog = named(page, 'dialog', words.title);
 		await expect(dialog.locator('[data-journal-state="already-committed"]')).toHaveCount(1);
-		await expect(named(dialog, 'button', words.continue)).toBeDisabled();
-		await dialog.getByLabel(words.graphicReselect, { exact: true }).setInputFiles({ name: 'Wrong.png', mimeType: 'image/png', buffer: WRONG });
-		await expect(dialog.getByRole('alert')).toBeVisible(); await expect(named(dialog, 'button', words.continue)).toBeDisabled();
+		const reselect = dialog.getByLabel(words.graphicReselect, { exact: true });
+		if (opacity) {
+			await expect(named(dialog, 'button', words.continue)).toBeDisabled();
+			await reselect.setInputFiles({ name: 'Wrong.png', mimeType: 'image/png', buffer: WRONG });
+			await expect(dialog.getByRole('alert')).toBeVisible(); await expect(named(dialog, 'button', words.continue)).toBeDisabled();
+		} else await expect(reselect).toHaveCount(0);
 		expect(downloads).toHaveLength(1); expect(await observeNativePhotoRasterBatchGraphicJournal(page)).toEqual(interrupted);
-		await dialog.getByLabel(words.graphicReselect, { exact: true }).setInputFiles({ name: 'Same bytes with another name.png', mimeType: 'image/png', buffer: MARK });
+		if (opacity) await reselect.setInputFiles({ name: 'Same bytes with another name.png', mimeType: 'image/png', buffer: MARK });
 		await expect(named(dialog, 'button', words.continue)).toBeEnabled(); await keyboard(page, named(dialog, 'button', words.continue));
 		await expect.poll(() => downloads.length).toBe(2); await expect(dialog.locator('[data-photo-batch-export-receipt]')).toHaveAttribute('data-phase', 'settled');
 		const finished = await observeNativePhotoRasterBatchGraphicJournal(page);
@@ -83,7 +88,7 @@ for (const locale of ['en', 'de']) {
 			const member = interrupted.members[index], original = before.photos.find(item => item.photo.id === member.photoId);
 			expect(download.suggestedFilename()).toBe(member.fileName); expect(await download.failure()).toBeNull();
 			const bytes = await readFile(await download.path()), color = COLORS[Number(original.photo.metadata.fileName.match(/\d/u)[0]) - 1];
-			assertMarkedPng(bytes, color); expect(finished.members[index].delivery.size).toBe(bytes.length);
+			assertDeliveredPng(bytes, color, opacity ? [255, 0, 0, 255] : color); expect(finished.members[index].delivery.size).toBe(bytes.length);
 		}
 		expect(await observeNativeImageHandoffLibrary(page, ids)).toEqual(before); expect(errors).toEqual([]);
 	});
@@ -95,7 +100,7 @@ function png(color, side) {
 	return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', header), pngChunk('sRGB', Buffer.from([0])),
 		pngChunk('IDAT', deflateSync(Buffer.from(rows))), pngChunk('IEND', Buffer.alloc(0))]);
 }
-function assertMarkedPng(bytes, color) {
+function assertDeliveredPng(bytes, color, corner) {
 	expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]); const compressed = []; let offset = 8;
 	while (offset < bytes.length) {
 		const size = bytes.readUInt32BE(offset), type = bytes.toString('ascii', offset + 4, offset + 8), data = bytes.subarray(offset + 8, offset + 8 + size);
@@ -103,7 +108,7 @@ function assertMarkedPng(bytes, color) {
 		else if (type === 'IDAT') compressed.push(data); else expect(['sRGB', 'IEND']).toContain(type);
 		offset += size + 12;
 	}
-	expect(offset).toBe(bytes.length); expect([...inflateSync(Buffer.concat(compressed))]).toEqual([0, ...color, ...color, 0, ...color, 255, 0, 0, 255]);
+	expect(offset).toBe(bytes.length); expect([...inflateSync(Buffer.concat(compressed))]).toEqual([0, ...color, ...color, 0, ...color, ...corner]);
 }
 async function open(page, locale) {
 	const origin = process.env.SCAPE_PLAYWRIGHT_PRODUCT_ORIGINS ? JSON.parse(process.env.SCAPE_PLAYWRIGHT_PRODUCT_ORIGINS).lightscaper : browserProductSiteForBuild('lightscaper').origin;

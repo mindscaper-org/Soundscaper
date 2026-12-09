@@ -131,7 +131,7 @@ export async function renderMix(this: EngineRuntimeHost, {
 		let graph = null;
 		try {
 			await ensureProjectWorklets(context, this.project, { trackId, includeMaster });
-			setOfflineAutoTuneControlWindows(context, this.project, timeline.ranges.map((range, index) =>
+			const releasePitchControlWindows = setOfflineAutoTuneControlWindows(context, this.project, timeline.ranges.map((range, index) =>
 				index ? range : { ...range, startFrame: renderFromFrame }), this.sampleRate);
 			graph = buildProjectGraph(context, context.destination, this.project, {
 				metering: false,
@@ -146,6 +146,7 @@ export async function renderMix(this: EngineRuntimeHost, {
 					parametricEqFailure ||= parametricEqProcessingError(error);
 				},
 			});
+			releasePitchControlWindows();
 			await scheduleRenderTimeline({
 				context,
 				project: this.project,

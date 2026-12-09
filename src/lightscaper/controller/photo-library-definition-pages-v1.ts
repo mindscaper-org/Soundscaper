@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { PhotoLibraryDefinitionPageRequestV1, PhotoLibraryDefinitionPageV1, PhotoLibraryDefinitionRowV1 } from '../../common/editor/photo-library-session-port-v1.ts';
-import { validateLightscaperDocumentV1 } from '../catalog/documents.ts';
+import { readValidatedPhotoCatalogRootV1 } from '../catalog/documents.ts';
 import type { PhotoCatalogRepositoryV1 } from '../catalog/repository.ts';
 import { field, id, integer, oneOf, record } from '../catalog/value-validation.ts';
 import { PHOTO_CATALOG_DEFINITION_LIMITS_V1, readPhotoCatalogDefinitionPageV1 } from './photo-catalog-definitions.ts';
@@ -39,8 +39,8 @@ export async function readPhotoLibraryDefinitionPageV1(
 	const catalog = id(catalogId, 'catalog ID'), admitted = admitPhotoLibraryDefinitionPageRequestV1(request);
 	const value = await repository.loadCatalog(catalog);
 	admitPhotoLibraryQueryBuildRequestV1({ signal: admitted.signal });
-	const root = validateLightscaperDocumentV1(value);
-	if (root.kind !== 'photo-catalog' || root.id !== catalog) throw new TypeError('Definition pages require the selected catalog root.');
+	const root = readValidatedPhotoCatalogRootV1(value);
+	if (root.id !== catalog) throw new TypeError('Definition pages require the selected catalog root.');
 	const continuation: unknown = admitted.cursor ? JSON.parse(admitted.cursor) : null;
 	const scope = admitted.kind === 'collection' ? { kind: admitted.kind, continuation } : { kind: admitted.kind, parentId: admitted.parentId, continuation };
 	const page = readPhotoCatalogDefinitionPageV1(root, scope);

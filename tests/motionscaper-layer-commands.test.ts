@@ -35,6 +35,17 @@ test('M06 moving, trimming and splitting retain complete local animation authori
 	assert.equal(h.undo(), true); assert.deepEqual(h.snapshot().project.compositions, moved.compositions); assert.equal(h.redo(), true);
 });
 
+test('an exact zero move plans no edits after validating the selection', () => {
+	const project = history([animated, layer('other')]).snapshot().project;
+	const move = (layerIds: readonly string[], deltaFrames = r(0, 7)) => createMotionscaperLayerCommands({
+		project, compositionId: 'main', edit: { type: 'move', layerIds, deltaFrames },
+	});
+	assert.equal(move(['animated', 'other']).length, 0);
+	assert.throws(() => move(['missing']), /selected motion layer is missing/iu);
+	assert.throws(() => move(['animated'], r(0, 0)), /layer movement\.den/iu);
+	assert.equal(move(['animated', 'other'], r(1, 2)).length, 2);
+});
+
 test('M06 inserting an identity null between a shared animated parent and selected children preserves every world transform', () => {
 	const parent = { ...animated, id: 'parent' }; const first = { ...layer('first'), parentId: 'parent' }; const second = { ...layer('second'), parentId: 'parent' };
 	const h = history([first, second, parent]); const before = h.snapshot().project;

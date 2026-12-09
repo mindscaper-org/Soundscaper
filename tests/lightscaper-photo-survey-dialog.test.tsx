@@ -86,6 +86,26 @@ test('real shell renders only the selected mosaic, replacing the focused thumbna
 	} finally { await mounted.dispose(); }
 });
 
+test('a full survey mosaic resolves photo and preview identities without rescanning the visible page', async () => {
+	const ids = Array.from({ length: 64 }, (_, index) => `full-${index}`);
+	let rowReads = 0, targetReads = 0;
+	const mounted = await mount(props({
+		rows: ids.map(id => ({ ...rows[0]!, get id() { rowReads++; return id; }, fileName: `${id}.png` })),
+		snapshot: { open: true, capturedPhotoIds: ids, photoIds: ids, removedPhotoIds: [], focusedPhotoId: ids[0]!, pendingPhotoId: null, notice: null },
+		previewTargets: ids.map((id, index) => ({ get photoId() { targetReads++; return id; }, tier: index === 0 ? 'fit-screen' : 'thumbnail',
+			status: index === 63 ? 'missing' : 'ready', error: null })),
+	}));
+	try {
+		const tiles = [...mounted.dom.container.querySelectorAll('[data-survey-photo]')];
+		assert.deepEqual(tiles.map(tile => tile.getAttribute('data-survey-photo')), ids);
+		assert.equal(mounted.dom.container.querySelectorAll('[data-fit-photo]').length, 1);
+		assert.equal(mounted.dom.container.querySelectorAll('[data-thumb-photo]').length, 63);
+		assert.equal(mounted.dom.container.querySelectorAll('[data-survey-preview-unavailable]').length, 1);
+		assert.ok(rowReads <= ids.length * 16, `Read ${rowReads} photo identities while rendering ${ids.length} tiles`);
+		assert.equal(targetReads, ids.length);
+	} finally { await mounted.dispose(); }
+});
+
 test('focused-tile keyboard culling, no-wrap navigation and temporary removal use the injected scalar actions', async () => {
 	const calls: unknown[] = []; const mounted = await mount(props({ onRate: (id, value) => { calls.push(['rate', id, value]); },
 		onFlag: (id, value) => { calls.push(['flag', id, value]); }, onRemove: id => { calls.push(['remove', id]); },

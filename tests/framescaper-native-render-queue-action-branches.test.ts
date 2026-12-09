@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import { createNativeMediaCapabilitySnapshotV1 } from '../src/common/editor/native-media-capability-snapshot.ts';
@@ -84,6 +85,29 @@ test('a carrier-free encoded delivery enqueues one exact stageless V14 job', asy
 	});
 });
 
+test('queuing an exact V14 delivery reuses the bytes already fingerprinted at each admission', async (context) => {
+	const project = carrierFreeProject();
+	const stringify = JSON.stringify;
+	let nodeListKeysWritten = 0;
+	context.mock.method(JSON, 'stringify', (...args: Parameters<typeof JSON.stringify>) => {
+		if (args[0] === 'nodes') nodeListKeysWritten += 1;
+		return stringify(...args);
+	});
+	let request: Data | undefined;
+	install(context, liveServices({ enqueue: async (row: Data) => { request = row; return {}; } }));
+	const runtime = createRuntime(PROFILE, owner(project) as never);
+
+	await enqueue(runtime);
+
+	assert.ok(request);
+	assert.equal(request.relativeDestination, destination(project));
+	assert.equal(typeof request.planPayload, 'string');
+	const payload = request.planPayload as string;
+	assert.equal(request.planFingerprint, createHash('sha256').update(payload).digest('hex'));
+	assert.equal(JSON.parse(payload).version, 14);
+	assert.equal(nodeListKeysWritten, 15, 'all admitted queue steps reuse their canonical payload');
+});
+
 test('an image-sequence delivery names its rate and format in the queued destination', async (context) => {
 	const project = carrierFreeProject();
 	let recorded: Data | null = null;
@@ -156,6 +180,27 @@ test('a project edited while its carrier is staged abandons the staged carrier',
 	const runtime = createRuntime(PROFILE, controller as never);
 
 	await assert.rejects(() => enqueue(runtime), /changed while its carrier was staged/u);
+	assert.deepEqual(abandoned, [STAGE]);
+	assert.equal(enqueued, 0);
+});
+
+test('opening the same saved project during staging retires the previous activation', async (context) => {
+	const project = silentCarrierProject();
+	const projectId = String(project.id);
+	let generation = 1;
+	const controller = { ...owner(project, producer()), captureProjectGeneration: () => ({ generation, projectId }) };
+	const abandoned: string[] = [];
+	let enqueued = 0;
+	install(context, liveServices({
+		stageLiveRenderInputs: async (request: Data) => {
+			generation += 1;
+			return { stageId: STAGE, carrierByteLength: request.carrierByteLength, scratchByteLength: 4 };
+		},
+		abandonRenderInputs: async (request: Data) => { abandoned.push(String(request.stageId)); return true; },
+		enqueue: async () => { enqueued += 1; return {}; },
+	}));
+
+	await assert.rejects(() => enqueue(createRuntime(PROFILE, controller as never)), /changed while its carrier was staged/u);
 	assert.deepEqual(abandoned, [STAGE]);
 	assert.equal(enqueued, 0);
 });

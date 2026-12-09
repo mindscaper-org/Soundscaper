@@ -10,6 +10,7 @@ import type { MotionRasterRuntime } from '../../motion-canvaskit-browser.ts';
 import { createMotionscaperRevision } from '../../motion-project-revision.ts';
 import { createMotionMediaProvider, type MotionMediaProvider } from '../../motion-media-provider.ts';
 import { createMotionExpressionAudioPreparation, motionProjectUsesAudioAmplitude, type MotionExpressionAudioPreparation } from '../../motion-expression-audio-preparation.ts';
+import { motionExpressionErrorMessage } from '../../motion-expression-error-message.ts';
 import type { MotionscaperProject } from '../../motion-project-types.ts';
 import { verifyMotionAssetBody, type MotionAsset } from '../../motion-asset.ts';
 import { motionSurfaceToRgba8 } from '../../motion-surface.ts';
@@ -34,6 +35,7 @@ export function createMotionPreviewRenderSession(options: MotionPreviewSessionOp
 	let fontProviders: MotionFontProviderOwner | null = null;
 	let gpu: MotionWebGlCompositor | null = null; let name: MotionPreviewBackendName = options.backend;
 	let disposed = false; const disposal = new AbortController(); const cache = new Map<string, Uint8Array>(); let cacheBytes = 0;
+	let admission: { readonly compositionId: string; readonly temporalSamples: number | undefined; readonly depthOfFieldSamples: number | undefined } | null = null;
 	return {
 		setProject(value, provider, signal, decoder) {
 			assertActive(signal); const revision = createMotionscaperRevision(value);
@@ -44,7 +46,7 @@ export function createMotionPreviewRenderSession(options: MotionPreviewSessionOp
 				media = createMotionMediaProvider({ loadAsset: bytesFor });
 				expressionAudio = createMotionExpressionAudioPreparation({ project: revision.project, provider: media });
 			}
-			cache.clear(); cacheBytes = 0; gpu?.dispose(); gpu = null; name = options.backend;
+			admission = null; cache.clear(); cacheBytes = 0; gpu?.dispose(); gpu = null; name = options.backend;
 			if (options.createCanvas) {
 				try { gpu = createMotionWebGlCompositor(options.createCanvas()).compositor; } catch { gpu = null; }
 				if (gpu) name = 'worker-webgl2';
@@ -56,13 +58,23 @@ export function createMotionPreviewRenderSession(options: MotionPreviewSessionOp
 			if (!project || !evaluator) throw new Error('Load a motion project before rendering preview.');
 			const retained = project; const compiled = evaluator;
 			const composition = retained.compositions.find(value => value.id === request.compositionId); if (!composition) throw new ReferenceError('Motion preview composition is missing.');
-			admitMotionTemporalWork(retained, composition.id, request.quality); const plan = planMotionTemporalSamples(composition, request.time, request.quality);
+			const { temporalSamples, depthOfFieldSamples } = request.quality ?? {};
+			if (admission?.compositionId !== composition.id || admission.temporalSamples !== temporalSamples || admission.depthOfFieldSamples !== depthOfFieldSamples) {
+				admitMotionTemporalWork(retained, composition.id, request.quality);
+				admission = { compositionId: composition.id, temporalSamples, depthOfFieldSamples };
+			}
+			const plan = planMotionTemporalSamples(composition, request.time, request.quality);
 			const runtime = await (options.loadRuntime ? options.loadRuntime() : loadMotionRasterRuntime(signal)); assertActive(signal);
 			fontProviders ??= createMotionFontProviderOwner(runtime.kit);
 			const rasterizer = createCanvasKitMotionRasterizer(runtime.kit, { fontProviders, assets: retained.assets, fallbackFonts: runtime.fallbackFonts, loadAsset: bytesFor,
 				...(decodeFootage ? { decodeFootage } : {}) });
 			const render = () => renderMotionTemporalSamples({ evaluator: compiled, plan, expressionAudio: expressionAudio ?? undefined, signal, maximumWorkingBytes: options.maximumWorkingBytes,
-				render: (frame, quality) => renderMotionCompositionFrame(frame, { rasterizer, compositor: gpu ?? motionCpuCompositor, signal, onProgress, ...quality }) });
+				render: (frame, quality) => renderMotionCompositionFrame(frame, { rasterizer, compositor: gpu ?? motionCpuCompositor, signal, onProgress, ...quality }) })
+				.catch((error: unknown) => {
+					const message = motionExpressionErrorMessage(error, retained);
+					if (message) throw new Error(message, { cause: error });
+					throw error;
+				});
 			let rendered;
 			try { rendered = await render(); }
 			catch (error) {

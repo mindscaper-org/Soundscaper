@@ -2,21 +2,29 @@
 
 const encoder = new TextEncoder();
 const BLOCK_BYTES = 512;
+const regularFileHeader = new Uint8Array(BLOCK_BYTES);
+regularFileHeader.set(encoder.encode('0000644'), 100); // mode
+regularFileHeader.set(encoder.encode('0000000'), 108); // uid
+regularFileHeader.set(encoder.encode('0000000'), 116); // gid
+regularFileHeader.set(encoder.encode('00000000000'), 136); // mtime
+regularFileHeader.fill(32, 148, 156); // checksum calculated with spaces here
+regularFileHeader[156] = 48; // regular file
+regularFileHeader.set(encoder.encode('ustar'), 257);
+regularFileHeader.set(encoder.encode('00'), 263);
+const regularFileChecksum = regularFileHeader.reduce((sum, byte) => sum + byte, 0);
 
 /** USTAR regular files stream without retaining a directory table or seeking backwards. */
 export function motionTarFileHeader(name: string, byteLength: number): Uint8Array {
 	if (!/^(?:frames\/frame\d{12}\.png|sequence\.json)$/u.test(name) || !Number.isSafeInteger(byteLength) || byteLength < 0) throw new TypeError('Invalid motion sequence TAR entry.');
-	const header = new Uint8Array(BLOCK_BYTES);
-	const text = (offset: number, value: string): void => { header.set(encoder.encode(value), offset); };
-	const octal = (offset: number, length: number, value: number): void => {
-		const digits = value.toString(8);
-		if (digits.length >= length) throw new RangeError('Motion TAR entry size exceeds its USTAR header.');
-		text(offset, digits.padStart(length - 1, '0'));
-	};
-	text(0, name); octal(100, 8, 0o644); octal(108, 8, 0); octal(116, 8, 0);
-	octal(124, 12, byteLength); octal(136, 12, 0); header.fill(32, 148, 156);
-	header[156] = 48; text(257, 'ustar'); text(263, '00');
-	text(148, header.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, '0'));
+	const digits = byteLength.toString(8);
+	if (digits.length >= 12) throw new RangeError('Motion TAR entry size exceeds its USTAR header.');
+	const header = regularFileHeader.slice();
+	const nameBytes = encoder.encode(name);
+	const sizeBytes = encoder.encode(digits.padStart(11, '0'));
+	header.set(nameBytes, 0);
+	header.set(sizeBytes, 124);
+	const checksum = regularFileChecksum + nameBytes.reduce((sum, byte) => sum + byte, 0) + sizeBytes.reduce((sum, byte) => sum + byte, 0);
+	header.set(encoder.encode(checksum.toString(8).padStart(6, '0')), 148);
 	header[154] = 0; header[155] = 32;
 	return header;
 }

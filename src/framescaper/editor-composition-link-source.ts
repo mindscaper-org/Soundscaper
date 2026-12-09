@@ -6,11 +6,12 @@ import { digestBytes as digestScapeBytes } from '../common/media/bytes.ts';
 import { motionCompositionHasAudio } from '../common/editor/motion-composition-audio.ts';
 import { secondsToSampleFrame, divideRationals } from '../common/editor/timeline-time.ts';
 import { normalizeFramescaperSuccessorProject } from './editor-project-successor.ts';
-import { createFramescaperCompositionLink } from './editor-project-successor-link.ts';
+import { createFramescaperCompositionLink, type FramescaperCompositionLink } from './editor-project-successor-link.ts';
 
 const MIME = 'application/vnd.motionscaper.composition';
 const CODEC = 'Motion composition';
 const AUDIO_MIME = 'application/vnd.motionscaper.composition-audio';
+type SourceRecord = Readonly<Record<string, unknown> & { id: string }>;
 /** The video leaf describes exact timeline placement; the typed link alone owns its unencoded scene. */
 export function createFramescaperCompositionSource(options: Readonly<{ sourceId: string; audioSourceId?: string; offer: unknown; sampleRate: number; name?: string }>) {
 	const offer = normalizeMotionCompositionOffer(options.offer); const output = offer.output;
@@ -37,9 +38,33 @@ export function createFramescaperCompositionSource(options: Readonly<{ sourceId:
 
 /** Resolve before any encoded-media loader. A virtual marker without authenticated link intent is a refusal. */
 export function resolveFramescaperCompositionSource(value: unknown, sourceValue: Readonly<{ id: string }>) {
-	const project = normalizeFramescaperSuccessorProject(value); const sources = project.sources as readonly Readonly<Record<string, unknown> & { id: string }>[];
-	const source = sources.find(entry => entry.id === sourceValue.id);
-	const link = project.compositionLinks.find(entry => entry.sourceId === sourceValue.id);
+	const project = normalizeFramescaperSuccessorProject(value);
+	return resolvePicture(sourceValue, (project.sources as readonly SourceRecord[]).find(entry => entry.id === sourceValue.id),
+		project.compositionLinks.find(entry => entry.sourceId === sourceValue.id));
+}
+
+/** Batch consumers admit one snapshot before examining its encoded, picture and PCM descriptors. */
+export function createFramescaperCompositionSourceResolver(value: unknown) {
+	const project = normalizeFramescaperSuccessorProject(value);
+	const sources = new Map((project.sources as readonly SourceRecord[]).map(source => [source.id, source]));
+	const pictures = new Map<string, FramescaperCompositionLink>();
+	const companions = new Map<string, FramescaperCompositionLink>();
+	for (const link of project.compositionLinks) {
+		pictures.set(link.sourceId, link);
+		if (link.audioSourceId !== undefined) companions.set(link.audioSourceId, link);
+	}
+	return Object.freeze({ project,
+		picture(sourceValue: Readonly<{ id: string }>) {
+			return resolvePicture(sourceValue, sources.get(sourceValue.id), pictures.get(sourceValue.id));
+		},
+		audio(sourceValue: Readonly<{ id: string }>) {
+			const link = companions.get(sourceValue.id);
+			return resolveAudio(sourceValue, sources.get(sourceValue.id), link, link && sources.get(link.sourceId));
+		},
+	});
+}
+
+function resolvePicture(sourceValue: Readonly<{ id: string }>, source: SourceRecord | undefined, link: FramescaperCompositionLink | undefined) {
 	if (!link) {
 		if (source && source.videoCodec === CODEC) throw new RangeError('Motion composition source requires its retained typed link authority.');
 		return null;
@@ -54,14 +79,17 @@ export function resolveFramescaperCompositionSource(value: unknown, sourceValue:
 
 /** The PCM companion uses the saved scene's native grid; it never names an encoded audio body. */
 export function resolveFramescaperCompositionAudioSource(value: unknown, sourceValue: Readonly<{ id: string }>) {
-	const project = normalizeFramescaperSuccessorProject(value); const sources = project.sources as readonly Readonly<Record<string, unknown> & { id: string }>[];
-	const source = sources.find(entry => entry.id === sourceValue.id);
+	const project = normalizeFramescaperSuccessorProject(value);
+	const sources = project.sources as readonly SourceRecord[];
 	const link = project.compositionLinks.find(entry => entry.audioSourceId === sourceValue.id);
+	return resolveAudio(sourceValue, sources.find(entry => entry.id === sourceValue.id), link, link && sources.find(entry => entry.id === link.sourceId));
+}
+
+function resolveAudio(sourceValue: Readonly<{ id: string }>, source: SourceRecord | undefined, link: FramescaperCompositionLink | undefined, picture: SourceRecord | undefined) {
 	if (!link) {
 		if (source?.mimeType === AUDIO_MIME) throw new RangeError('Motion composition audio requires its retained typed link authority.');
 		return null;
 	}
-	const picture = sources.find(entry => entry.id === link.sourceId);
 	if (!source || source.kind !== 'audio' || !picture) throw new RangeError('Composition link requires its exact audio companion descriptor.');
 	const expected = createFramescaperCompositionSource({ sourceId: link.sourceId, audioSourceId: source.id,
 		offer: createMotionCompositionOffer(link.compositionId, link.snapshot), sampleRate: Number(picture.sampleRate), name: String(source.name) });

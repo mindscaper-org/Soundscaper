@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseNestedCommandAction, clipByName, closeWorkspacePanel, importFiles } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseNestedCommandAction, clipByName, closeWorkspacePanel, getMenuItem, importFiles,
+	openNestedCommandMenu } from './audio-editor-test-helpers.js';
 import { createDeterministicAvFixture } from './fixtures/deterministic-av-media.js';
 
 test('camera audio can use an empty playlist and recall its original without removing picture', async ({ page }) => {
@@ -28,4 +29,7 @@ test('camera audio can use an empty playlist and recall its original without rem
 	await expect(editor).toHaveAttribute('data-clip-count', '1');
 	await page.keyboard.press('ControlOrMeta+Shift+z');
 	await expect(editor).toHaveAttribute('data-clip-count', '2');
+	await clipByName(editor, 'playlist-camera Audio').getByText('playlist-camera Audio', { exact: true }).click();
+	const audioClips = await openNestedCommandMenu(page, editor, 'Edit', ['Audio clips']);
+	await expect(getMenuItem(audioClips, 'Unlink audio')).toBeEnabled();
 });

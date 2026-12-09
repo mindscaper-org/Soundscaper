@@ -4,6 +4,7 @@ import { normalizePlayAtSpeedRate } from '../../../engine/buffer-math.ts';
 import type { EngineAudioContext } from '../../../engine/public-api.ts'; import { createLocalizedError, setLocalizedStatus } from '../../../../i18n/presentation-message.ts';
 import { hasCoreEditingProjectAuthority } from '../../../project-schema-version.ts';
 import { resolveSelectionRange } from '../../../selection-range.ts';
+import { takeCompPromotedEndFrame } from '../../../take-comp-content-range.ts';
 import { bindPlaybackToTimeSelection, playSpectralSelection, requireSpectralPlaybackSelection } from './selection-playback.ts';
 import { createTimePitchScrub } from './time-pitch-scrub.ts';
 import { createCutPreviewMetronome, emitMetronomeClick, stopPendingMetronomeClicks } from './metronome-scheduler.ts';
@@ -65,6 +66,7 @@ export function createEditorTransportService<Project extends TransportProject = 
 
 	function setPlayAtSpeedRate(value: unknown) {
 		const rate = normalizePlayAtSpeedRate(value, state.preferences?.playback?.playAtSpeedMode === 'staffpad');
+		if (rate === state.playAtSpeedRate) return rate;
 		state.playAtSpeedRate = rate;
 		publishDocumentSnapshot();
 		return rate;
@@ -186,10 +188,12 @@ export function createEditorTransportService<Project extends TransportProject = 
 			return engine.playCutPreview({ startFrame: selection.startFrame, endFrame: selection.endFrame, trackIds: selection.trackIds });
 		}
 		if (action === 'play' || action === 'play-selection' || action === 'play-spectral-selection') {
-			// The transport has a single play control. Once the speed slider leaves the
-			// neutral rate that control owns play-at-speed instead: it starts, pauses and
-			// cancels the rate-changed playback, so no separate command is needed.
-			if (action === 'play' && state.playAtSpeedRate !== 1 && !engine.getState().cutPreview) return handlePlayAtSpeed();
+			if (action === 'play' && state.playAtSpeedRate !== 1) {
+				const playback = engine.getState();
+				// A bounded audition can be playing at its ordinary speed with a different
+				// rate chosen for the next start. Pause the active run in that case.
+				if (!playback.cutPreview && (playback.state !== 'playing' || playback.playbackRate !== 1)) return handlePlayAtSpeed();
+			}
 			cancelPlayAtSpeedPreparation();
 			if (engine.getState().state === 'playing') {
 				foregroundPlayPreparation = null;
@@ -225,7 +229,7 @@ export function createEditorTransportService<Project extends TransportProject = 
 			return state.recorder || state.recordingStarting || state.recordingStartPromise || state.recordingAdmissionPending ? stopRecording() : engine.stop();
 		}
 		if (action === 'jump-start') return engine.seek(0);
-		if (action === 'jump-end') return engine.seek(projectDurationFrames(getProject()));
+		if (action === 'jump-end') return engine.seek(projectTransportEndFrame());
 		if (action === 'rewind') return engine.seek(engine.getPositionFrames() - projectSampleRate() * 5);
 		if (action === 'forward') return engine.seek(engine.getPositionFrames() + projectSampleRate() * 5);
 		if (action === 'loop') {
@@ -277,14 +281,20 @@ export function createEditorTransportService<Project extends TransportProject = 
 	function setSelectionToLoopRegion() {
 		const { loop, selection } = requireProject();
 		if (!loop?.enabled || loop.endFrame <= loop.startFrame) throw createLocalizedError(Error, copy, 'timeSelectionRequired');
-		return setExactSelection(loop.startFrame, loop.endFrame, { trackIds: selection?.trackIds ?? [] });
+		return setExactSelection(loop.startFrame, loop.endFrame, {
+			trackIds: selection?.trackIds ?? [],
+			...(selection?.frequencyRange ? { clipIds: selection.clipIds ?? [], frequencyRange: selection.frequencyRange } : {}),
+		});
+	}
+
+	function projectTransportEndFrame() {
+		const project = getProject();
+		return Math.max(projectDurationFrames(project), takeCompPromotedEndFrame(project));
 	}
 
 	function setLoopRegionInOut() {
-		const selection = resolveSelectionRange(getProject(), { selectedClipId: state.selectedClipId });
-		if (selection) return setLoopRegionToSelection();
-		const startFrame = normalizeTimelineFrame(engine.getPositionFrames());
-		const endFrame = projectDurationFrames(getProject());
+		const endFrame = projectTransportEndFrame();
+		const startFrame = normalizeTimelineFrame(engine.getPositionFrames(), endFrame);
 		if (endFrame <= startFrame) throw createLocalizedError(Error, copy, 'timeSelectionRequired');
 		const next = commitLoopRange({ enabled: true, startFrame, endFrame });
 		engine.setLoop(next.loop);
@@ -484,9 +494,9 @@ export function createEditorTransportService<Project extends TransportProject = 
 		stopPendingMetronomeClicks(state);
 	}
 
-	function normalizeTimelineFrame(value: unknown) {
+	function normalizeTimelineFrame(value: unknown, endFrame?: number) {
 		const project = getProject();
-		const maximum = project ? projectDurationFrames(project) : 0;
+		const maximum = endFrame ?? (project ? projectDurationFrames(project) : 0);
 		const frame = Number(value);
 		if (!Number.isFinite(frame)) throw createLocalizedError(TypeError, copy, 'timelineFramesFinite');
 		return Math.max(0, Math.min(maximum, Math.round(frame)));

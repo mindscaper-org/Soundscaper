@@ -29,7 +29,8 @@ import {
 import type { AudioEditorCommand } from '../../../../commands/protocol.ts';
 import type { SourceMonitorService, SourceMonitorView } from '../source-monitor-service.ts';
 import type { EditorControllerLifetime } from '../../../shared/lifecycle.ts';
-import type { VideoRetimeProgramOrdinalBridge } from '../../../../video-retime-program-ordinal-bridge.ts';
+import { VideoRetimeProgramOrdinalUnavailableError, type VideoRetimeProgramOrdinalBridge } from '../../../../video-retime-program-ordinal-bridge.ts';
+import { videoTimingRegistryToken } from '../../../../video-source-time.ts';
 import { resolveVideoSourceTimingViews } from '../../../../video-source-timing-views.ts';
 import { sourceTimeToAudioFrame, videoBoundaryTime, videoSourceTimingView } from '../../../../video-source-timing-view.ts';
 
@@ -60,6 +61,7 @@ export interface VideoEditServiceDependencies {
 	readonly lifetime: Pick<EditorControllerLifetime, 'assertActive'>;
 	/** The command projection: resolved samples for every clip. */
 	getProject(): DataRecord;
+	readonly immutableProjectGenerations?: boolean;
 	getSelectedTrackId(): string | null;
 	editingBlocked(): boolean;
 	commit(command: AudioEditorCommand): unknown;
@@ -100,6 +102,11 @@ export interface VideoMatchFrame {
 	readonly monitor: SourceMonitorView;
 }
 
+interface SourceMonitorProgramAvailability {
+	readonly matchFrame: boolean;
+	readonly replace: boolean;
+}
+
 export interface VideoEditService {
 	targets(sequenceId?: string | null): VideoEditTargets;
 	toggleTarget(trackId: string, sequenceId?: string | null): VideoEditTargets;
@@ -108,6 +115,7 @@ export interface VideoEditService {
 	overwrite(request?: VideoEditRequest): VideoEditResult;
 	replace(request?: VideoEditRequest): VideoEditResult;
 	matchFrame(request?: VideoEditRequest): VideoMatchFrame;
+	sourceMonitorProgramAvailability(): SourceMonitorProgramAvailability;
 	sourceTimecodeAtSample(sample: number, sequenceId?: string): SourceTimecodeReading | null;
 }
 
@@ -117,6 +125,14 @@ export function createVideoEditService(
 	let targeting: VideoEditTargeting | null = null;
 	let targetingSequenceId: string | undefined;
 	let targetingProjectId: unknown;
+	let programAvailability: Readonly<{
+		project: DataRecord;
+		sample: number;
+		selectedTrackId: string | null;
+		targeting: VideoEditTargeting | null;
+		timingToken: Readonly<object>;
+		value: SourceMonitorProgramAvailability;
+	}> | null = null;
 
 	function targets(sequenceId?: string | null): VideoEditTargets {
 		dependencies.lifetime.assertActive();
@@ -226,17 +242,25 @@ export function createVideoEditService(
 	 * Match-frame only reads it; replace also has to place onto the lane it
 	 * lifts, so it requires the two to be the same lane.
 	 */
-	function programFrame(resolvedTargets: VideoEditTargets, allowNestedPlayback = false): ProgramFrame {
+	function readProgramFrame(resolvedTargets: VideoEditTargets, sample: number, allowNestedPlayback: boolean): ProgramFrame | null {
 		const retimeState = dependencies.getVideoRetimeProgramState?.();
 		const project = retimeState?.project ?? dependencies.getProject();
 		const request = {
-			sample: Math.max(0, Math.trunc(dependencies.getPositionFrames())),
+			sample,
 			sequenceId: resolvedTargets.sequenceId,
 			videoTrackId: resolvedTargets.videoTrackId,
 		};
 		const authored = resolveProgramFrame(project, request, retimeState?.bridge);
 		const playback = !authored && allowNestedPlayback ? retimeState?.nestedPlayback?.() : null;
-		const frame = playback ? resolveProgramFrame(playback.project, request, playback.bridge) : authored;
+		return playback ? resolveProgramFrame(playback.project, request, playback.bridge) : authored;
+	}
+
+	function programSample(): number {
+		return Math.max(0, Math.trunc(dependencies.getPositionFrames()));
+	}
+
+	function programFrame(resolvedTargets: VideoEditTargets, allowNestedPlayback = false): ProgramFrame {
+		const frame = readProgramFrame(resolvedTargets, programSample(), allowNestedPlayback);
 		if (!frame) {
 			throw new ThreePointEditError(
 				'no-program-clip',
@@ -246,8 +270,47 @@ export function createVideoEditService(
 		return frame;
 	}
 
+	function matchFrameTargets(sequenceId = dependencies.getProject().primarySequenceId): VideoEditTargets {
+		return targets(typeof sequenceId === 'string' ? sequenceId : null);
+	}
+
+	function availableProgramFrame(resolvedTargets: VideoEditTargets, sample: number, nested: boolean): ProgramFrame | null {
+		try { return readProgramFrame(resolvedTargets, sample, nested); }
+		catch (error) {
+			if (!(error instanceof VideoRetimeProgramOrdinalUnavailableError)) throw error;
+			return null;
+		}
+	}
+
+	function sourceMonitorProgramAvailability(): SourceMonitorProgramAvailability {
+		dependencies.lifetime.assertActive();
+		const project = dependencies.getProject();
+		const sample = programSample();
+		const selectedTrackId = dependencies.getSelectedTrackId();
+		const timingToken = videoTimingRegistryToken();
+		const activeTargeting = targetingProjectId === project.id ? targeting : null;
+		// Source playback publishes its own clock without moving the programme.
+		if (programAvailability?.project === project && programAvailability.sample === sample
+			&& programAvailability.selectedTrackId === selectedTrackId && programAvailability.targeting === activeTargeting
+			&& programAvailability.timingToken === timingToken) return programAvailability.value;
+		const replaceTargets = targets();
+		const matchTargets = matchFrameTargets(project.primarySequenceId);
+		const replaceFrame = replaceTargets.videoTrackId === null ? null : availableProgramFrame(replaceTargets, sample, false);
+		const sharesFrame = replaceFrame !== null && replaceTargets.sequenceId === matchTargets.sequenceId
+			&& replaceTargets.videoTrackId === matchTargets.videoTrackId;
+		const value = Object.freeze({
+			matchFrame: sharesFrame || availableProgramFrame(matchTargets, sample, true) !== null,
+			replace: replaceFrame !== null && replaceFrame.trackId === replaceTargets.videoTrackId,
+		});
+		if (dependencies.immutableProjectGenerations) {
+			programAvailability = { project, sample, selectedTrackId, targeting: activeTargeting, timingToken, value };
+		}
+		return value;
+	}
+
 	return Object.freeze({
 		targets,
+		sourceMonitorProgramAvailability,
 		toggleTarget(trackId: string, sequenceId?: string | null): VideoEditTargets {
 			dependencies.lifetime.assertActive();
 			const project = dependencies.getProject();
@@ -322,8 +385,8 @@ export function createVideoEditService(
 		 */
 		matchFrame(request: VideoEditRequest = {}): VideoMatchFrame {
 			dependencies.lifetime.assertActive();
-			const sequenceId = request.sequenceId ?? dependencies.getProject().primarySequenceId;
-			const frame = programFrame(targets(typeof sequenceId === 'string' ? sequenceId : null), true);
+			const resolvedTargets = matchFrameTargets(request.sequenceId ?? dependencies.getProject().primarySequenceId);
+			const frame = programFrame(resolvedTargets, true);
 			return Object.freeze({
 				clipId: frame.clipId,
 				trackId: frame.trackId,

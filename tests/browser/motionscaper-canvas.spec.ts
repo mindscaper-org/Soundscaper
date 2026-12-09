@@ -66,3 +66,76 @@ test('Composition Canvas preserves keyed transforms and remains a localized opt-
 	await expect(page.locator('[data-motion-canvas-overlay]')).toHaveCount(0); await page.getByRole('menuitem', { name: 'Ansicht', exact: true }).click();
 	await expect(page.getByRole('menuitem', { name: 'Kompositions-Canvas', exact: true })).toBeDisabled();
 });
+
+test('Composition Canvas keeps the first touch in control of a layer drag', async ({ page, browserName }) => {
+	test.skip(browserName !== 'chromium', 'Native multi-touch uses the Chromium input protocol.');
+	await create(page);
+	await menu(page, 'View', 'Composition Canvas');
+	const dialog = page.getByRole('dialog', { name: 'Composition Canvas', exact: true });
+	await ready(page);
+	await dialog.getByLabel('Canvas layer', { exact: true }).selectOption({ label: 'Card' });
+	const selected = dialog.locator('[data-motion-canvas-selected]');
+	await exactAnchor(selected, 40, 60);
+	const overlay = dialog.locator('svg');
+	const first = { id: 1, ...await canvasPoint(overlay, 40, 60) };
+	const second = { id: 2, ...await canvasPoint(overlay, 42, 60) };
+	const movedSecond = { id: 2, ...await canvasPoint(overlay, 97, 60) };
+	const movedFirst = { id: 1, ...await canvasPoint(overlay, 62, 60) };
+	const native = await page.context().newCDPSession(page);
+	try {
+		await native.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first] });
+		await native.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first, second] });
+		await native.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [first, movedSecond] });
+		await native.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [movedSecond] });
+		await native.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [movedFirst] });
+		await native.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	} finally { await native.detach(); }
+	await anchor(selected, 62, 60, 4);
+	await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
+	await exactAnchor(selected, 40, 60);
+});
+
+test('Composition Canvas leaves modified arrow shortcuts alone while Shift still moves the focused handle', async ({ page }) => {
+	await create(page);
+	await menu(page, 'View', 'Composition Canvas');
+	const dialog = page.getByRole('dialog', { name: 'Composition Canvas', exact: true });
+	await ready(page);
+	await dialog.getByLabel('Canvas layer', { exact: true }).selectOption({ label: 'Card' });
+	const selected = dialog.locator('[data-motion-canvas-selected]');
+	await exactAnchor(selected, 40, 60);
+	const move = dialog.getByRole('button', { name: 'Move selected layer', exact: true });
+	const leftAlone = await move.evaluate(element => ['altKey', 'ctrlKey', 'metaKey'].map(modifier => element.dispatchEvent(new KeyboardEvent('keydown', {
+		key: 'ArrowRight', bubbles: true, cancelable: true, [modifier]: true,
+	}))));
+	expect(leftAlone).toEqual([true, true, true]);
+	await exactAnchor(selected, 40, 60);
+	await move.press('Shift+ArrowRight');
+	await exactAnchor(selected, 50, 60);
+	await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
+	await exactAnchor(selected, 40, 60);
+});
+
+test('Composition Canvas clears a direct-edit failure when switching to another composition', async ({ page }) => {
+	await create(page);
+	await menu(page, 'File', 'Compositions');
+	const manager = page.getByRole('dialog', { name: 'Compositions', exact: true });
+	await manager.getByLabel('Composition name', { exact: true }).fill('Independent composition');
+	await manager.getByRole('button', { name: 'Create Empty Composition', exact: true }).click();
+	await expect(manager.getByRole('option', { name: 'Independent composition', exact: true })).toBeAttached();
+	await manager.getByRole('button', { name: 'Close', exact: true }).last().click();
+	await menu(page, 'Layer', 'Paths and Motion');
+	const paths = page.getByRole('dialog', { name: 'Paths and Motion', exact: true });
+	await paths.getByLabel('Position X', { exact: true }).fill('40');
+	await paths.getByLabel('Position Y', { exact: true }).fill('60');
+	await paths.getByRole('button', { name: 'Set Position Keyframe', exact: true }).click();
+	await paths.getByRole('button', { name: 'Close', exact: true }).last().click();
+	await menu(page, 'View', 'Composition Canvas');
+	const dialog = page.getByRole('dialog', { name: 'Composition Canvas', exact: true });
+	await ready(page);
+	const point = await canvasPoint(dialog.locator('svg'), 70, 80);
+	await page.mouse.click(point.x, point.y);
+	await expect(dialog.getByRole('alert')).toContainText('Use Properties and Keyframes');
+	await dialog.getByRole('combobox', { name: 'Composition', exact: true }).selectOption({ label: 'Independent composition' });
+	await ready(page);
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+});

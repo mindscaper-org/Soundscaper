@@ -34,6 +34,37 @@ test('M01 Motion bounds unresolved launch custody and refuses media, directories
 	} finally { finish?.(); installation.release(); }
 });
 
+test('a completed launch frees its own slot while later opens are still queued', async () => {
+	let consumer!: (params: FileHandlerLaunchParams) => void;
+	let finishFirst!: () => void;
+	let finishSecond!: () => void;
+	const first = new Promise<void>((resolve) => { finishFirst = resolve; });
+	const second = new Promise<void>((resolve) => { finishSecond = resolve; });
+	const opened: string[] = [];
+	const errors: unknown[] = [];
+	const installation = installMotionscaperFileLaunch({ desktop: false, launchQueue: { setConsumer(value) { consumer = value; } },
+		async onOpen(file) {
+			opened.push(file.name);
+			if (file.name === '0.mscape') await first;
+			if (file.name === '1.mscape') await second;
+		},
+		onError(error) { errors.push(error); },
+	});
+	const queue = (index: number) => consumer({ files: [{ kind: 'file', getFile: async () => new File(['archive'], `${index}.mscape`) }] });
+	const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+	try {
+		for (let index = 0; index < 8; index++) queue(index);
+		await nextTurn();
+		assert.deepEqual(opened, ['0.mscape']);
+		finishFirst(); await nextTurn();
+		assert.deepEqual(opened, ['0.mscape', '1.mscape']);
+		queue(8);
+		assert.deepEqual(errors, []);
+		finishSecond(); await installation.settled();
+		assert.deepEqual(opened, Array.from({ length: 9 }, (_, index) => `${index}.mscape`));
+	} finally { finishFirst(); finishSecond(); installation.release(); }
+});
+
 test('M01 desktop never claims browser launch authority and shortcuts consume only their own query field', () => {
 	let claimed = false;
 	const installation = installMotionscaperFileLaunch({ desktop: true, launchQueue: { setConsumer() { claimed = true; } }, onOpen: () => undefined, onError: () => undefined });

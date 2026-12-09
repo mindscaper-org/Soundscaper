@@ -156,11 +156,13 @@ export default function LightscaperAppKernelV1(props: Props) {
 	}, [factory, generation, saveBackup, backupName, copy.photoBackupFileType]);
 	const photoSelection = usePhotoLibrarySelection({ photoIds: library.page?.rows.map(row => row.id) ?? [],
 		generation, queryIdentity: library.queryIdentity, pageIdentity: library.page, autoAdvance });
+	const { attach } = photoSelection;
+	const attachCurrent = useCallback((...args: Parameters<typeof attach>) => { if (isCurrent()) attach(...args); }, [attach, isCurrent]);
 	const panelSelection = { ...photoSelection,
 		select: (...args: Parameters<typeof photoSelection.select>) => { if (isCurrent() && !hdrAdmission.current()) photoSelection.select(...args); }, focus: (id: string) => { if (isCurrent() && !hdrAdmission.current()) photoSelection.focus(id); },
 		navigate: (...args: Parameters<typeof photoSelection.navigate>) => isCurrent() && !hdrAdmission.current() ? photoSelection.navigate(...args) : null,
 		selectAll: () => { if (isCurrent() && !hdrAdmission.current()) photoSelection.selectAll(); }, clear: () => { if (isCurrent() && !hdrAdmission.current()) photoSelection.clear(); },
-		attach: (...args: Parameters<typeof photoSelection.attach>) => { if (isCurrent()) photoSelection.attach(...args); } };
+		attach: attachCurrent };
 	const compareGeneration = generation;
 	const compare = usePhotoCompare({ generation: compareGeneration, queryIdentity: library.queryIdentity, page: library.page,
 		enabled: libraryVisible, busy: library.busy, autoAdvance, setRating: library.setRating, applyAttributes: library.applyAttributes });
@@ -204,7 +206,7 @@ export default function LightscaperAppKernelV1(props: Props) {
 	const closeMenu = (event: MouseEvent<HTMLButtonElement>) => !hdrAdmission.current() && closeApplicationMenu(event);
 	const raster = usePhotoRasterExportEntry({ generation, locale, selection, closeMenu, prepareSave: library.prepareBackupSave,
 		disabled: !createSession || !loadBackupSaveRuntime || restore.busy || library.busy || reviewing || stacks.visible || stacks.busy || developVisible || developSurface.closing,
-		selected: library.page?.rows.filter(row => photoSelection.snapshot.selectedIds.includes(row.id)) ?? [] });
+		selected: library.page?.rows.filter(row => photoSelection.selectedIdSet.has(row.id)) ?? [] });
 	const rasterPending = () => profile === 'current3' && raster.hasPendingBatch();
 	const handoff = usePhotoFramescaperHandoffEntry({ generation, locale, selection, closeMenu, selectedCount: photoSelection.snapshot.selectedIds.length, workingLabel: copy.photoWorking,
 		disabled: !createSession || !loadBackupSaveRuntime || !libraryVisible || restore.busy || library.busy || reviewing || stacks.visible || stacks.busy || developVisible || developSurface.closing,

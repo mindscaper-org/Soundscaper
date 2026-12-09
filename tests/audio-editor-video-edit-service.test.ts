@@ -70,6 +70,7 @@ function harness(overrides: Record<string, unknown> = {}) {
 	const service = createVideoEditService({
 		lifetime: new EditorControllerLifetime(),
 		getProject: () => project,
+		immutableProjectGenerations: overrides.immutableProjectGenerations === true,
 		getSelectedTrackId: () => (overrides.selectedTrackId as string | null) ?? 'video-track',
 		editingBlocked: () => Boolean(overrides.blocked),
 		commit: (command: AudioEditorCommand) => {
@@ -422,6 +423,43 @@ test('match-frame answers nothing rather than the nearest clip', () => {
 		return true;
 	});
 	assert.deepEqual(opened, []);
+});
+
+test('monitor program availability follows the playhead and the receiving lane', () => {
+	const settings = onAir({ positionFrame: 0 });
+	const { commands, opened, service } = harness(settings);
+	assert.deepEqual(service.sourceMonitorProgramAvailability(), { matchFrame: false, replace: false });
+
+	settings.positionFrame = SECOND * 37 / 25;
+	assert.deepEqual(service.sourceMonitorProgramAvailability(), { matchFrame: true, replace: true });
+	service.toggleTarget('video-track');
+	assert.deepEqual(service.sourceMonitorProgramAvailability(), { matchFrame: true, replace: false });
+	service.clearTargets();
+	assert.deepEqual(service.sourceMonitorProgramAvailability(), { matchFrame: true, replace: true });
+
+	settings.positionFrame = SECOND * 75 / 25;
+	assert.deepEqual(service.sourceMonitorProgramAvailability(), { matchFrame: false, replace: false });
+	assert.deepEqual(commands, []);
+	assert.deepEqual(opened, []);
+});
+
+test('source monitor updates reuse an immutable programme until its playhead or target changes', () => {
+	const settings = onAir({ immutableProjectGenerations: true });
+	let positionReads = 0;
+	Object.defineProperty(settings.project.clips[0]!, 'sequenceStartFrame', { get() { positionReads += 1; return 25; } });
+	const { service } = harness(settings);
+	assert.deepEqual(service.sourceMonitorProgramAvailability(), { matchFrame: true, replace: true });
+	assert.ok(positionReads > 0);
+	positionReads = 0;
+	for (let update = 0; update < 64; update++) {
+		assert.deepEqual(service.sourceMonitorProgramAvailability(), { matchFrame: true, replace: true });
+	}
+	assert.equal(positionReads, 0);
+	service.toggleTarget('video-track');
+	assert.deepEqual(service.sourceMonitorProgramAvailability(), { matchFrame: true, replace: false });
+	assert.ok(positionReads > 0);
+	settings.positionFrame = 0;
+	assert.deepEqual(service.sourceMonitorProgramAvailability(), { matchFrame: false, replace: false });
 });
 
 test('an untargeted audio lane keeps the edit off it', () => {

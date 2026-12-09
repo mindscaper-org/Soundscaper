@@ -216,20 +216,20 @@ export function ExportDialog({
 	const setCodec = (name, value) => setSettings((current) => normalizeExportDialogAudioSettings(
 		{ ...current, [name]: value }, desktop, projectChannelCount,
 	));
-	// A delivery target states the container it delivers, so the format control
-	// has to follow it: the request already does, and a dropdown still reading
-	// MP4 while a WebM lands is the dialog telling the operator something untrue.
-	// The preview follows the delivery while this dialog is open, so a 9:16
-	// reframing can be judged before the render rather than after it.
+	// Only changes to the requested geometry should retire the evaluated preview.
+	const publishedCanvas = useRef();
+	useEffect(() => () => {
+		publishedCanvas.current = undefined;
+		controller.actions.export.previewDeliveryCanvas(null);
+	}, [controller]);
 	useEffect(() => {
-		if (!videoFormat) {
-			controller.actions.export.previewDeliveryCanvas(null);
-			return undefined;
-		}
-		const canvas = videoExportDialogCanvas(settings);
-		controller.actions.export.previewDeliveryCanvas(Object.keys(canvas).length > 0 ? canvas : null);
-		return () => controller.actions.export.previewDeliveryCanvas(null);
-	}, [controller, settings, videoFormat]);
+		const canvas = isOpen && videoFormat ? videoExportDialogCanvas(settings) : null;
+		const next = canvas && Object.keys(canvas).length > 0 ? canvas : null;
+		const signature = JSON.stringify(next);
+		if (publishedCanvas.current === signature) return;
+		publishedCanvas.current = signature;
+		controller.actions.export.previewDeliveryCanvas(next);
+	}, [controller, isOpen, settings, videoFormat]);
 	const setVideoDeliverySetting = (name, value) => setSettings((current) => changeVideoDeliveryDialogSetting(current, name, value));
 	const setFormat = (format, fromCodecMode = false) => setSettings((previous) => {
 		const current = restoreExportDialogWavePcm(previous, format);

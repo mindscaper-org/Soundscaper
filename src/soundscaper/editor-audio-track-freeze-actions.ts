@@ -23,7 +23,7 @@ import {
 } from './editor-audio-track-freeze-values.ts';
 export type { SoundscaperAudioFreezeRenderEngine } from './editor-audio-track-freeze-render.ts';
 import { EditorProjectChangedError } from '../common/editor/controller/shared/lifecycle.ts';
-import { assertSoundscaperFreezeHasNoSidechain } from './editor-audio-track-freeze-sidechain.ts';
+import { assertSoundscaperFreezeSidechainBoundary } from './editor-audio-track-freeze-sidechain.ts';
 import type {
 	SoundscaperAudioTrackFreezePlaybackService,
 	SoundscaperAudioTrackFreezeStatus,
@@ -189,7 +189,7 @@ export function createSoundscaperAudioFreezeActions(
 		commit: (trackId: string) => run(trackId, (signal) => {
 			const project = exactCurrentProject(controller, validateProject);
 			const track = exactRecordById(project.tracks, trackId, 'committed frozen track');
-			assertSoundscaperFreezeHasNoSidechain(project, track);
+			assertSoundscaperFreezeSidechainBoundary(project, track);
 			const freezeValue = dataRecord(track.audioFreeze, 'committed audio freeze');
 			return coordinator.commit({
 				trackId,

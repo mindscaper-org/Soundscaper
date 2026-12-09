@@ -39,7 +39,11 @@ export function isVideoExportDialogFormat(format) {
 
 export function videoExportDialogCanvas(settings, targetOptions = statedVideoDeliveryTarget(settings)?.options) {
 	const stated = statedVideoCanvas(settings);
-	const targetCanvas = targetOptions?.canvas;
+	let targetCanvas = targetOptions?.canvas;
+	if (settings.canvasSizeAutomatic === true && targetCanvas && typeof targetCanvas === 'object') {
+		const { size: _size, ...automatic } = targetCanvas;
+		targetCanvas = automatic;
+	}
 	const canvas = targetCanvas && typeof targetCanvas === 'object' ? { ...targetCanvas, ...stated } : stated;
 	const fixed = legacyVideoFixedCanvas(videoExportPlanFormat(targetOptions?.format ?? settings.format));
 	if (!fixed) return canvas;
@@ -96,7 +100,7 @@ export function createExportDialogRequest(settings, options = {}) {
 			...(target?.degradedFrom ? { degradedFrom: target.degradedFrom } : {}),
 			// Attached only when the dialog actually states geometry or a tier, so
 			// an untouched dialog produces the request it always produced.
-			...(Object.keys(canvas).length > 0 ? { canvas } : {}),
+			...(Object.keys(canvas).length > 0 || targetOptions?.canvas ? { canvas } : {}),
 			...(quality ? { quality } : {}),
 			...(audioLayout ? { audioLayout } : {}),
 			...(settings.videoAudioCodec === 'ac3' && (format === 'mp4' || format === 'mov') && includeAudio

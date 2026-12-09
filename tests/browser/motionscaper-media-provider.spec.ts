@@ -22,14 +22,30 @@ test('retained footage provider decodes exact source PTS and reverse seeks witho
 		const asset: Extract<MotionAsset, { kind: 'footage' }> = { id: 'video', kind: 'footage', name: 'Source.mp4', width: 64, height: 64,
 			frameRate: { num: 30, den: 1 }, duration: { num: 1, den: 15 }, hasAlpha: false, hasAudio: false,
 			mimeType: 'video/mp4', byteLength: bytes.byteLength, sha256: digest, storageKey: `motion-sha256:${digest}` };
+		const nativeCanvas = OffscreenCanvas;
+		let resizes = 0;
+		class ObservedCanvas extends nativeCanvas {
+			override get width() { return super.width; }
+			override set width(value) { resizes++; super.width = value; }
+			override get height() { return super.height; }
+			override set height(value) { resizes++; super.height = value; }
+		}
+		globalThis.OffscreenCanvas = ObservedCanvas;
 		let loads = 0; const provider = fixture.createMotionMediaProvider({ loadAsset: () => { loads++; return Promise.resolve(bytes); } });
 		try {
 			const pixels: number[][] = [];
-			for (const num of [0, 1, 0]) pixels.push(Array.from((await provider.decodeFootage(asset, { num, den: 30 })).pixels.subarray(0, 4)));
-			return { pixels, loads, mediaElements: document.querySelectorAll('video,audio').length };
-		} finally { provider.dispose(); }
+			const digests: string[] = [];
+			for (const num of [0, 1, 0]) {
+				const frame = await provider.decodeFootage(asset, { num, den: 30 });
+				pixels.push(Array.from(frame.pixels.subarray(0, 4)));
+				digests.push(Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', Float32Array.from(frame.pixels))), byte => byte.toString(16).padStart(2, '0')).join(''));
+			}
+			return { pixels, digests, loads, resizes, mediaElements: document.querySelectorAll('video,audio').length };
+		} finally { provider.dispose(); globalThis.OffscreenCanvas = nativeCanvas; }
 	}, Array.from(motionRetainedVideoFixture('swatches2')));
 	expect(result.loads).toBe(1); expect(result.mediaElements).toBe(0);
+	expect(result.resizes).toBe(0);
+	expect(result.digests[2]).toBe(result.digests[0]); expect(result.digests[1]).not.toBe(result.digests[0]);
 	for (const [index, pixel] of result.pixels.entries()) {
 		// The retained 4:2:0 H.264 primary can differ by up to 18 encoded codes.
 		expect(Math.abs(encodeMotionChannel(pixel[index === 1 ? 2 : 0]!, 'srgb') * 255 - 255)).toBeLessThan(18);

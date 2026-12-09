@@ -66,14 +66,14 @@ export interface SourceRuntimeCompositionDependencies<
 	readonly timePitchCache: ClipTimePitchCacheServiceDependencies['cache'];
 	readonly sourceResolver: unknown;
 	readonly createRenderEngine: ClipTimePitchCacheServiceDependencies<RenderEngine>['createRenderEngine'];
-	readonly playbackProjects: Pick<PlaybackProjectService, 'projectForPlayback'>;
+	readonly playbackProjects: Pick<PlaybackProjectService, 'projectForPlayback' | 'prepareProjectForPlayback'>;
 	readonly createProjectVisualService: (dependencies: ProjectVisualServiceDependencies) => Readonly<ProjectVisualService>;
 	readonly resolveProductVideoPreviewMedia?: ProjectVisualServiceDependencies['resolveProductVideoPreviewMedia'];
 	readonly resolveProductVideoSource?: ProjectVisualServiceDependencies['resolveProductVideoSource'];
 	readonly resolveProductAudioSource?: SourceLifecycleServiceRuntime<AudioBuffer, SourceRuntimeProject, ReturnType<typeof createStoredChunkProvider>>['resolveProductAudioSource'];
 	readonly projectDurationFrames: ProjectVisualServiceDependencies['projectDurationFrames'];
 	readonly getProject: () => SourceRuntimeProject | null;
-	readonly publishDocumentSnapshot: () => void;
+	readonly publishDocumentSnapshot: (options?: Readonly<{ force?: boolean }>) => void;
 	readonly setStatus: (message: string, state?: string, localization?: import('../../../i18n/presentation-message.ts').LocalizedPresentationMessage) => void;
 	readonly handleError: (error: unknown) => void;
 }

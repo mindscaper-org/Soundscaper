@@ -9,12 +9,9 @@ import {
 	NATIVE_MEDIA_PLAN_CANONICAL_MAXIMUM_BYTES,
 	createNativeMediaPlanEnvelopeV1,
 } from '../native-media-plan-envelope.ts';
-import { createNativeMediaPlanEnvelopeV2 } from '../native-media-plan-envelope-v2.ts';
+import { createNativeMediaPlanEnvelopeAndPayloadV2 } from '../native-media-plan-envelope-v2.ts';
 import { nativeMediaV14RequiresEvaluatedCarrier } from '../native-media-v14-render-family.ts';
-import {
-	canonicalizeNativeMediaPlan,
-	fingerprintNativeMediaPlan,
-} from '../native-media-plan-canonical-form.ts';
+import { canonicalizeNativeMediaPlan } from '../native-media-plan-canonical-form.ts';
 import {
 	NATIVE_QUEUE_RECOVERY_CLASSES,
 	NATIVE_QUEUE_TASK_KINDS,
@@ -226,12 +223,11 @@ function queueEnqueueRequest(value: unknown): FramescaperNativeQueueEnqueueRende
 	try { plan = JSON.parse(planPayload) as unknown; } catch {
 		throw new TypeError('A Framescaper queue plan payload must be canonical JSON.');
 	}
-	const envelope = row.planVersion === 14
-		? createNativeMediaPlanEnvelopeV2(plan)
-		: createNativeMediaPlanEnvelopeV1(plan);
-	const fingerprint = fingerprintNativeMediaPlan(plan);
-	if (canonicalizeNativeMediaPlan(plan) !== planPayload
-		|| fingerprint.sha256 !== row.planFingerprint
+	const nativeAdmission = row.planVersion === 14 ? createNativeMediaPlanEnvelopeAndPayloadV2(plan) : null;
+	const envelope = nativeAdmission?.envelope ?? createNativeMediaPlanEnvelopeV1(plan);
+	const canonicalPayload = nativeAdmission?.planPayload ?? canonicalizeNativeMediaPlan(plan);
+	if (canonicalPayload !== planPayload
+		|| envelope.fingerprint !== row.planFingerprint
 		|| envelope.planVersion !== row.planVersion) {
 		throw new TypeError('A Framescaper queue request must preserve its exact plan identity.');
 	}

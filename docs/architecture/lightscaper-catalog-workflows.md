@@ -9,7 +9,10 @@ workflow, application menus and resource lifetimes remain composition-owned.
 
 One query step visits at most 64 indexed candidates and returns at most 64
 scalar rows, with a strictly validated continuation of at most 2 KiB. Literal
-search is at most 256 code units after folding. Sorting uses the committed
+search input and its stored query field are each at most 256 code units. When
+Unicode lowercase expands beyond that bound, matching folds the bounded input
+in memory. Canonically equivalent text matches without changing stored names.
+Sorting uses the committed
 global indexes for photo ID, filename, capture time and rating, in either
 direction; unknown capture times remain last. The dialog exposes text and one
 existing scope or attribute filter. Compound predicates remain the complete

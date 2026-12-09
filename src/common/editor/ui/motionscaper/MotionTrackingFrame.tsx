@@ -7,6 +7,11 @@ import { createMotionMediaProvider } from '../../motion-media-provider.ts';
 import { motionSurfaceToRgba8 } from '../../motion-surface.ts';
 import { loadMotionscaperAssetBytes, type MotionAssetReader } from '../../../../motionscaper/editor-render-resources.ts';
 interface Drag { readonly pointerId: number; readonly index: number; readonly original: readonly MotionVector2[] }
+function stepPixel(position: number, movement: number, extent: number): number {
+	if (movement > 0) return Math.max(position, Math.min(position + movement, extent - 1));
+	if (movement < 0) return Math.min(position, Math.max(position + movement, 0));
+	return position;
+}
 export default function MotionTrackingFrame({ copy, source, store, frame, points, disabled, onPoints }: Readonly<{
 	copy: Readonly<Record<string, string>>; source: MotionTrackingSource; store: MotionAssetReader; frame: number;
 	points: readonly MotionVector2[]; disabled: boolean; onPoints: (points: readonly MotionVector2[]) => void;
@@ -22,8 +27,7 @@ export default function MotionTrackingFrame({ copy, source, store, frame, points
 			try {
 				const surface = await provider.decodeFootage(source.asset, motionTrackingSourceTime(source.composition, source.layer, frame), abort.signal);
 				abort.signal.throwIfAborted(); const context = canvas.current?.getContext('2d'); if (!context || !canvas.current) return;
-				canvas.current.width = width; canvas.current.height = height;
-				context.putImageData(new ImageData(new Uint8ClampedArray(motionSurfaceToRgba8(surface, 'srgb')), width, height), 0, 0); setReady(true);
+				context.putImageData(new ImageData(motionSurfaceToRgba8(surface, 'srgb'), width, height), 0, 0); setReady(true);
 			} catch (failure) { if (!abort.signal.aborted) setError(failure instanceof Error ? failure.message : copy.motionscaperTrackingFailed!); }
 			finally { provider.dispose(); }
 		})();
@@ -45,7 +49,9 @@ export default function MotionTrackingFrame({ copy, source, store, frame, points
 					role="button" aria-label={`${copy.motionscaperTrackingPoint} ${index + 1}`} aria-disabled={disabled} tabIndex={disabled ? -1 : 0} data-motion-tracking-point={index}
 					onPointerDown={(event) => { if (disabled || event.button !== 0) return; event.preventDefault(); event.currentTarget.focus(); svg.current?.setPointerCapture(event.pointerId); drag.current = { pointerId: event.pointerId, index, original: points }; }}
 					onKeyDown={(event) => { if (disabled || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return; event.preventDefault(); const step = event.shiftKey ? 10 : 1;
-						change(index, [x + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0), y + (event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0)]); }} />)}
+						const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+						const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+						change(index, [stepPixel(x, dx, width), stepPixel(y, dy, height)]); }} />)}
 			</svg>
 		</div>
 		{error && <p role="alert">{copy.motionscaperTrackingFailed} {error}</p>}

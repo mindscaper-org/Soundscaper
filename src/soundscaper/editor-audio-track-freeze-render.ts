@@ -17,13 +17,14 @@ import type { EngineSourceResolver } from '../common/editor/engine/types.ts';
 import { createDefaultMixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import { createAudioSource } from '../common/editor/project-media-factory.ts';
 import { resolveRuntimeProjectProjection } from '../common/editor/runtime-clip-projection.ts';
+import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
 import { rackEffectChannelCount } from '../common/editor/rack-effect-channel-width.ts';
 import type { StorageRecord } from '../common/editor/storage/media-records.ts';
 import type { AudioSourceWriter } from '../common/editor/storage/source-write-repository.ts';
 import type { TransientAnalysisPcmStore } from '../common/editor/controller/analysis/transient-analysis-pcm-access.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
-import { assertSoundscaperFreezeHasNoSidechain } from './editor-audio-track-freeze-sidechain.ts';
+import { assertSoundscaperFreezeSidechainBoundary } from './editor-audio-track-freeze-sidechain.ts';
 import {
 	arrayValue, dataArray, dataRecord, exactRecordById, nonNegativeInteger,
 	positiveInteger, safeAdd, stableId, throwIfAborted, type DataRecord,
@@ -72,22 +73,32 @@ export function planFreezeRange(project: SoundscaperProject, trackId: string) {
 	const runtime = resolveRuntimeProjectProjection(project);
 	assertFreezeRackWidth(runtime, trackId);
 	const track = exactRecordById(runtime.tracks, trackId, 'audio freeze track');
-	assertSoundscaperFreezeHasNoSidechain(project, track);
-	const clips = arrayValue(track.clipIds, 'audio freeze track.clipIds')
-		.map((id) => exactRecordById(runtime.clips, String(id), 'audio freeze clip'));
+	assertSoundscaperFreezeSidechainBoundary(project, track);
+	const clipsById = exactRecordIdIndex(runtime.clips);
+	const clips = arrayValue(track.clipIds, 'audio freeze track.clipIds').map(id => {
+		const clip = clipsById.get(String(id));
+		if (!clip) throw new ReferenceError(`audio freeze clip ${String(id)} must exist exactly once.`);
+		return clip;
+	});
 	if (clips.length === 0) throw new RangeError('An empty audio track cannot be frozen.');
 	const renderStartFrame = Math.min(...clips.map((clip) => nonNegativeInteger(clip.timelineStartFrame, 'clip start')));
-	const laneEndFrame = Math.max(...clips.map((clip) => safeAdd(
-		nonNegativeInteger(clip.timelineStartFrame, 'clip start'),
-		positiveInteger(clip.durationFrames, 'clip duration'),
-		'clip range',
-	)));
+	const laneEndFrame = freezeLaneEndFrame(clips);
 	const sampleRate = positiveInteger(project.sampleRate, 'project sample rate');
-	const tailFrames = soundscaperFreezeTailFrames(track, clips, sampleRate, runtime.automationLanes);
+	const tailFrames = soundscaperFreezeTailFrames(track, clips, sampleRate, runtime.automationLanes, laneEndFrame);
 	return Object.freeze({
 		renderStartFrame,
 		renderFrameCount: safeAdd(laneEndFrame - renderStartFrame, tailFrames, 'freeze render range'),
 	});
+}
+
+function freezeLaneEndFrame(clips: readonly DataRecord[]): number {
+	let end = 0;
+	for (const clip of clips) end = Math.max(end, safeAdd(
+		nonNegativeInteger(clip.timelineStartFrame, 'clip start'),
+		positiveInteger(clip.durationFrames, 'clip duration'),
+		'clip range',
+	));
+	return end;
 }
 
 export async function renderFreezeBody(
@@ -108,7 +119,7 @@ export async function renderFreezeBody(
 	const runtime = resolveRuntimeProjectProjection(request.project);
 	assertFreezeRackWidth(runtime, request.trackId);
 	const track = exactRecordById(runtime.tracks, request.trackId, 'audio freeze render track');
-	assertSoundscaperFreezeHasNoSidechain(request.project, track);
+	assertSoundscaperFreezeSidechainBoundary(request.project, track);
 	const ownedIds = new Set(arrayValue(track.clipIds, 'audio freeze render track.clipIds').map(String));
 	const runtimeClips = dataArray(runtime.clips, 'runtime project.clips');
 	const clips = runtimeClips.filter((clip) => ownedIds.has(String(clip.id)));
@@ -129,8 +140,7 @@ export async function renderFreezeBody(
 		}
 		const latency = compileProjectPathPdcPlanV21(request.project, { sampleRate: request.sampleRate })
 			.freezeLatencyFramesByTrack.get(request.trackId) ?? 0;
-		const laneEndFrame = request.renderStartFrame + request.renderFrameCount
-			- soundscaperFreezeTailFrames(track, clips, request.sampleRate, runtime.automationLanes);
+		const laneEndFrame = freezeLaneEndFrame(clips);
 		const renderProject = freezeRenderProject(runtime, track, clips, sources);
 		if (options.prepareTimePitchCaches) {
 			await options.prepareTimePitchCaches(renderProject, request.signal);

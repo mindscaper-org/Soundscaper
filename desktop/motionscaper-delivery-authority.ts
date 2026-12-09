@@ -56,7 +56,11 @@ export function createMotionscaperDeliveryAuthority(options: {
 		let result: T;
 		try { result = await action(); }
 		catch (primary) {
-			try { await clean(job); } catch (failure) { throw new AggregateError([primary, failure], 'Motionscaper native export and custody cleanup failed.', { cause: failure }); }
+			try { await clean(job); } catch (failure) {
+				const combined = new AggregateError([primary, failure], 'Motionscaper native export and custody cleanup failed.', { cause: failure });
+				if (primary instanceof Error && primary.name === 'AbortError') combined.name = 'AbortError';
+				throw combined;
+			}
 			throw primary;
 		}
 		await clean(job); return result;

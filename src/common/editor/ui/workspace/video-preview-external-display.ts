@@ -32,6 +32,7 @@ interface ExternalDisplayProjectIdentity {
 interface PublisherState {
 	sequence: number;
 	inFlight: boolean;
+	requestLatestFrame: (() => void) | null;
 }
 
 export interface VideoPreviewExternalDisplayPublishRequest {
@@ -39,6 +40,7 @@ export interface VideoPreviewExternalDisplayPublishRequest {
 	readonly project: ExternalDisplayProjectIdentity | null | undefined;
 	readonly currentProject: () => ExternalDisplayProjectIdentity | null | undefined;
 	readonly timelineFrame: number;
+	readonly requestFrame?: () => void;
 }
 
 export interface VideoPreviewExternalDisplayPublisherDependencies {
@@ -49,8 +51,8 @@ const STATES = new WeakMap<FramescaperNativeServicesBridge, PublisherState>();
 
 /**
  * Start one publication when a clean-display session is active. A frame that
- * arrives while the previous one is awaiting its sink acknowledgement is
- * dropped; the preview render loop must never queue an output-sized schedule.
+ * arrives while the previous one awaits acknowledgement asks the preview to
+ * re-evaluate after settlement. Only a render request waits beside the one frame.
  */
 export function publishEvaluatedVideoPreviewFrame(
 	request: VideoPreviewExternalDisplayPublishRequest,
@@ -66,7 +68,10 @@ export function publishEvaluatedVideoPreviewFrame(
 	const { currentProject } = request;
 	const timelineFrame = frame(request.timelineFrame);
 	const state = stateFor(bridge);
-	if (state.inFlight) return false;
+	if (state.inFlight) {
+		if (request.requestFrame) state.requestLatestFrame = request.requestFrame;
+		return false;
+	}
 	const evaluated = capturedFrame(request.compositor.captureEvaluatedRgba());
 	if (evaluated === null) return false;
 	const sequence = state.sequence;
@@ -98,16 +103,21 @@ export function publishEvaluatedVideoPreviewFrame(
 			rgbaSha256,
 			rgba: evaluated.rgba,
 		}));
-	})().catch(() => {
+	})().finally(() => {
+		const requestLatestFrame = state.requestLatestFrame;
+		state.requestLatestFrame = null;
+		state.inFlight = false;
+		if (store.externalDisplayTarget() !== null) requestLatestFrame?.();
+	}).catch(() => {
 		void store.refresh().catch(() => null);
-	}).finally(() => { state.inFlight = false; });
+	});
 	return true;
 }
 
 function stateFor(bridge: FramescaperNativeServicesBridge): PublisherState {
 	let state = STATES.get(bridge);
 	if (!state) {
-		state = { sequence: 0, inFlight: false };
+		state = { sequence: 0, inFlight: false, requestLatestFrame: null };
 		STATES.set(bridge, state);
 	}
 	return state;
