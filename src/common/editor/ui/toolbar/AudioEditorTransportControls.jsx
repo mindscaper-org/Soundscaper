@@ -32,20 +32,17 @@ const FramescaperInputsSetupFlyout = lazyEditorModule(() => import('./Framescape
 export { default as TelemetryTimeCode } from './TelemetryTimeCode.tsx';
 
 export function TelemetryPlayTransportControl({ copy, snapshot, blocked, controller, run }) {
-	const transportState = useAudioEditorTelemetrySelector(
+	const playingRate = useAudioEditorTelemetrySelector(
 		controller,
-		(telemetry) => telemetry.transportState,
+		(telemetry) => telemetry.transportState === 'playing' ? telemetry.playbackRate ?? 1 : null,
 	);
-	const playing = transportState === 'playing';
-	// The speed slider retunes this one button rather than adding a second control:
-	// off the neutral rate it starts, pauses and cancels play-at-speed, so its name
-	// has to say which playback the click will reach.
+	const playing = playingRate !== null;
 	const preparing = Boolean(snapshot.playbackOptions?.preparing);
 	const atSpeed = (snapshot.playbackOptions?.rate ?? 1) !== 1;
 	const label = preparing
 		? copy.cancelPlayAtSpeed
 		: playing
-			? (atSpeed ? copy.pausePlayAtSpeed : copy.pause)
+			? (atSpeed && playingRate !== 1 ? copy.pausePlayAtSpeed : copy.pause)
 			: (atSpeed ? copy.playAtSpeed : copy.play);
 	return <span data-transport="play"><AudioEditorSplitButton
 		icon={playing ? 'pause' : 'play'}

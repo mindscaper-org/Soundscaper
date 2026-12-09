@@ -70,6 +70,31 @@ test.describe('transport audition shortcuts', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test('Pause suspends a selection audition with a different Play speed chosen', async ({ page }) => {
+		const errors = collectClientErrors(page);
+		const editor = await bootEditor(page, '/embed/en/');
+		await importFiles(editor, [longTone]);
+		await selectClipRange(page, editor, clipByName(editor, longTone.name), .2, .75);
+		const selection = editor.locator('[data-time-selection-overlay]').first();
+		const selectionStyle = await selection.getAttribute('style');
+		await playOptions(editor).click();
+		const menu = page.getByRole('menu', { name: 'Play options', exact: true });
+		await menu.getByRole('slider', { name: 'Playback speed', exact: true }).fill('1.5');
+		await menuItem(menu, 'Play selection').click();
+
+		const pause = editor.getByRole('button', { name: /^Pause(?: play at speed)?$/u });
+		const pauseLabel = await pause.getAttribute('aria-label');
+		await pause.click();
+		const playAtSpeed = editor.getByRole('button', { name: 'Play at speed', exact: true });
+		await expect(playAtSpeed).toBeVisible();
+		expect(pauseLabel).toBe('Pause');
+		await expect(selection).toHaveAttribute('style', selectionStyle);
+
+		await playAtSpeed.click();
+		await expect(editor.getByRole('button', { name: 'Pause play at speed', exact: true })).toBeVisible();
+		expect(errors).toEqual([]);
+	});
+
 	test('cursor loop menu and I use the playhead with a time selection still active', async ({ page }) => {
 		const editor = await bootEditor(page, '/embed/en/');
 		await importFiles(editor, [longTone]);

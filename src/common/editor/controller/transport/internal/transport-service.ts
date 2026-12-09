@@ -188,10 +188,12 @@ export function createEditorTransportService<Project extends TransportProject = 
 			return engine.playCutPreview({ startFrame: selection.startFrame, endFrame: selection.endFrame, trackIds: selection.trackIds });
 		}
 		if (action === 'play' || action === 'play-selection' || action === 'play-spectral-selection') {
-			// The transport has a single play control. Once the speed slider leaves the
-			// neutral rate that control owns play-at-speed instead: it starts, pauses and
-			// cancels the rate-changed playback, so no separate command is needed.
-			if (action === 'play' && state.playAtSpeedRate !== 1 && !engine.getState().cutPreview) return handlePlayAtSpeed();
+			if (action === 'play' && state.playAtSpeedRate !== 1) {
+				const playback = engine.getState();
+				// A bounded audition can be playing at its ordinary speed with a different
+				// rate chosen for the next start. Pause the active run in that case.
+				if (!playback.cutPreview && (playback.state !== 'playing' || playback.playbackRate !== 1)) return handlePlayAtSpeed();
+			}
 			cancelPlayAtSpeedPreparation();
 			if (engine.getState().state === 'playing') {
 				foregroundPlayPreparation = null;
