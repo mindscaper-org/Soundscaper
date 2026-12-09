@@ -109,6 +109,10 @@ for (const [locale, copy] of [
 		await ui.load(editing, copyName); await ui.expectRecipe(editing, FULL_QUERY);
 		await named(editing, 'textbox', copy.name).fill('Unsaved name');
 		await named(editing, 'textbox', copy.text).fill('unsaved text');
+		await named(editing, 'radio', sourceName).check();
+		await expect(named(editing, 'button', copy.reload)).toBeDisabled();
+		await expect(named(editing, 'button', copy.save)).toBeDisabled();
+		await named(editing, 'radio', copyName).check();
 		await named(editing, 'button', copy.reload).click(); await expect(named(editing, 'button', copy.save)).toBeEnabled();
 		await expect(named(editing, 'textbox', copy.name)).toHaveValue('Unsaved name');
 		await expect(named(editing, 'textbox', copy.text)).toHaveValue('unsaved text');

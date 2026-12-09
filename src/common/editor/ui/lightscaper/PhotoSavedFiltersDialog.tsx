@@ -72,6 +72,7 @@ export default function PhotoSavedFiltersDialog(props: PhotoSavedFiltersDialogPr
 		apply: savedFilters.apply, use: savedFilters.use, showAll: savedFilters.showAll });
 	const latest = useRef(props); latest.current = props;
 	const draftOwner = useRef(draft); draftOwner.current = draft;
+	const draftCollection = useRef<string | null>(null);
 	const live = useRef(false), retired = useRef(false), initialized = useRef(false), pending = useRef<object | null>(null);
 	const binding = useRef<string | null | undefined>(undefined), selectedOwner = useRef(selected); selectedOwner.current = selected;
 	const json = useRef<HTMLTextAreaElement | null>(null), name = useRef<HTMLInputElement | null>(null), initialFocus = useRef(false);
@@ -105,7 +106,7 @@ export default function PhotoSavedFiltersDialog(props: PhotoSavedFiltersDialogPr
 		binding.current = undefined;
 		if (replace && id !== null) {
 			const next = await readDraft(id); if (!sameOwner() || next === null) return;
-			binding.current = id; replaceDraft(next); return;
+			draftCollection.current = id; binding.current = id; replaceDraft(next); return;
 		}
 		const snapshot = await savedFilters.readSnapshot(id);
 		if (sameOwner() && snapshot?.collectionId === id && (id === null || snapshot.definition !== null)) binding.current = id;
@@ -139,8 +140,10 @@ export default function PhotoSavedFiltersDialog(props: PhotoSavedFiltersDialogPr
 		input.focus({ preventScroll: true }); if (input.ownerDocument.activeElement === input) initialFocus.current = true;
 	});
 	const loaded = savedFilters.loaded;
-	const authorized = loaded !== null && loaded.collectionId === binding.current
+	const authorized = loaded !== null && loaded.collectionId === binding.current && loaded.collectionId === draftCollection.current
 		&& (binding.current === null || (binding.current === selected && loaded.definition?.id === selected));
+	const reloadId = selected || null;
+	const canReload = !blocked && draftCollection.current === reloadId && (reloadId !== null || binding.current === null);
 	const valid = isPhotoQueryFieldsValidV2(draft.query, draft.metadataValid) && draft.name.length > 0 && draft.name.length <= 256;
 	const canSave = !blocked && authorized && valid;
 	const activeDelete = selected !== '' && selected === props.activeCollectionId;
@@ -163,6 +166,7 @@ export default function PhotoSavedFiltersDialog(props: PhotoSavedFiltersDialogPr
 		if (!sameOwner()) return;
 		if (result.outcome === 'acknowledged') {
 			binding.current = result.receipt.summary === null ? undefined : result.receipt.collectionId;
+			draftCollection.current = binding.current ?? null;
 			selectedOwner.current = result.receipt.summary === null ? '' : result.receipt.collectionId; setSelected(selectedOwner.current);
 		} else if (result.outcome === 'failed') setFailure('conflict');
 	};
@@ -184,7 +188,7 @@ export default function PhotoSavedFiltersDialog(props: PhotoSavedFiltersDialogPr
 		{savedFilters.receipt?.notices.includes('cleanup-failed') && <p role="status" data-saved-cleanup-failed>{copy.photoSavedFilterCleanupFailed}</p>}
 		<div className="lightscaper-dialog-actions">
 			<button type="button" data-saved-new disabled={blocked} onClick={() => {
-				if (!available()) return; binding.current = undefined; selectedOwner.current = ''; setSelected('');
+				if (!available()) return; binding.current = undefined; draftCollection.current = null; selectedOwner.current = ''; setSelected('');
 				replaceDraft({ query: promote(props.initialQuery), metadataValid: true, name: '' }); run(async () => { await acquire(null, false); });
 			}}>{copy.photoSavedFilterNew}</button>
 			<button type="button" data-saved-list disabled={blocked} onClick={() => { run(async () => { await savedFilters.readPage(null); }); }}>{copy.photoSavedFilterRefreshList}</button>
@@ -211,8 +215,8 @@ export default function PhotoSavedFiltersDialog(props: PhotoSavedFiltersDialogPr
 			<button type="button" data-saved-load disabled={blocked || !selected} onClick={() => {
 				if (selectedOwner.current === selected) run(async () => { await acquire(selected, true); });
 			}}>{copy.photoSavedFilterLoad}</button>
-			<button type="button" data-saved-reload disabled={blocked || (!selected && binding.current !== null)} onClick={() => {
-				if (selectedOwner.current === selected) run(async () => { await acquire(selected || null, false); });
+			<button type="button" data-saved-reload disabled={!canReload} onClick={() => {
+				if (canReload && selectedOwner.current === selected) run(async () => { await acquire(reloadId, false); });
 			}}>{copy.photoSavedFilterReload}</button>
 			<button type="button" data-saved-use disabled={blocked || !selected} onClick={() => {
 				if (selected && selectedOwner.current === selected && run(async () => { await savedFilters.use(selected); }) && sameOwner()) latest.current.onUse?.();
