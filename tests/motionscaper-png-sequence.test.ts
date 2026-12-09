@@ -55,6 +55,15 @@ test('M05 real PNG encoding preserves straight sRGB colors and transparent pixel
 	} finally { decoded.delete(); }
 });
 
+test('preview and PNG output canonicalize pixels that quantize to zero alpha', () => {
+	const surface = createMotionSurface(2, 1);
+	surface.pixels.set([0.001, 0, 0, 0.001, 0, 0.003, 0, 0.003]);
+	const expected = [0, 0, 0, 0, 0, 255, 0, 1];
+	assert.deepEqual([...decodeMotionPngPixels(encodeMotionPng(kit, surface)).rgba], expected);
+	assert.deepEqual([...motionSurfaceToRgba8(surface, 'srgb')], expected);
+	assert.deepEqual([...motionSurfaceToRgba8(surface, 'rec709')], expected);
+});
+
 test('M05 transparent PNG sequences contain ordered normal images and exact revision metadata', async () => {
 	const sink = createMotionPngSequenceSink({ plan, encode: async (surface) => encodeMotionPng(kit, surface) });
 	await sink.write(frame(0)); await sink.write(frame(1));

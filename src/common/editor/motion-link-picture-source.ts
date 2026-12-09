@@ -17,9 +17,7 @@ export function motionCompositionLinkFrameToRgba8(frame: MotionCompositionLinkFr
 	options.signal?.throwIfAborted(); admit(frame.surface.width, frame.surface.height, options.maximumWorkingBytes);
 	const identity = Object.freeze({ projectId: motionId(frame.identity.projectId), compositionId: motionId(frame.identity.compositionId), revisionDigest: motionDigest(frame.identity.revisionDigest) });
 	const time = Object.freeze(normalizeRational(frame.time, { maximumDenominator: Number.MAX_SAFE_INTEGER }));
-	const pixels = motionSurfaceToRgba8(frame.surface, 'srgb') as Uint8ClampedArray<ArrayBuffer>;
-	// A rounded-to-zero alpha has no color authority at this transport precision.
-	for (let index = 0; index < pixels.length; index += 4) if (pixels[index + 3] === 0) { pixels[index] = 0; pixels[index + 1] = 0; pixels[index + 2] = 0; }
+	const pixels = motionSurfaceToRgba8(frame.surface, 'srgb');
 	options.signal?.throwIfAborted();
 	return Object.freeze({ identity, time, width: frame.surface.width, height: frame.surface.height, pixels, encoding: 'canvas-srgb', alphaMode: 'straight', precision: 'unorm8' });
 }

@@ -37,6 +37,27 @@ test('invalid expression source remains editable with source diagnostics and exp
 	await dialog.getByLabel('Expression source', { exact: true }).fill('0.5'); await expect(dialog.locator('[data-motion-expression-diagnostic]')).toHaveCount(0); await dialog.getByRole('button', { name: 'Apply Expression', exact: true }).click(); await dialog.getByRole('button', { name: 'Evaluate Expression', exact: true }).click(); await expect(dialog.locator('[data-motion-expression-result]')).toHaveText('0.5'); await close(page); expect(await opacity(page, 0)).toBe(128);
 });
 
+test('retry starts a fresh preview after a frame-local expression failure', async ({ page }) => {
+	await create(page); await menu(page, 'Layer', 'Expressions');
+	const expression = page.getByRole('dialog', { name: 'Expressions', exact: true });
+	await expression.getByRole('combobox', { name: 'Property', exact: true }).selectOption('transform.opacity');
+	await expression.getByLabel('Expression source', { exact: true }).fill('frame < 20 ? 1 : 1 / 0');
+	await expression.getByLabel('Expression enabled', { exact: true }).check();
+	await expression.getByRole('button', { name: 'Apply Expression', exact: true }).click(); await close(page);
+	await menu(page, 'View', 'Composition Preview');
+	const preview = page.getByRole('dialog', { name: 'Composition Preview', exact: true });
+	const frame = preview.getByLabel('Frame', { exact: true });
+	const canvas = preview.locator('canvas');
+	await expect(canvas).toHaveAttribute('data-motion-frame', '0');
+	await frame.fill('10'); await expect(canvas).toHaveAttribute('data-motion-frame', '10');
+	const previous = await canvas.elementHandle();
+	await frame.fill('20'); await expect(preview.getByRole('alert')).toBeVisible();
+	await preview.getByRole('button', { name: 'Retry', exact: true }).click();
+	await expect(canvas).toHaveAttribute('data-motion-frame', '0');
+	await expect(frame).toHaveValue('0');
+	expect(await previous?.evaluate((element) => element.isConnected)).toBe(false);
+});
+
 for (const source of ['window.fetch("/")', '1 / 0']) test(`final export refuses retained ${source} with actionable diagnostics before correction and retry`, async ({ page }) => {
 	await page.addInitScript(() => { Object.defineProperty(globalThis, 'showSaveFilePicker', { value: undefined, configurable: true }); });
 	const downloads: string[] = []; page.on('download', download => { downloads.push(download.suggestedFilename()); });

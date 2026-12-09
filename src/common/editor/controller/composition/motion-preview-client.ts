@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { planMotionTemporalSamples, type MotionPreviewQuality } from '../../motion-temporal-sampling.ts';
+import { resolveMotionPreviewQuality, type MotionPreviewQuality } from '../../motion-temporal-sampling.ts';
 import { normalizeMotionscaperProject } from '../../motion-project-validation.ts';
 import type { MotionscaperProject } from '../../motion-project-types.ts';
 import { addRationals, compareRationals, divideRationals, normalizeRational, type Rational } from '../../timeline-time.ts';
@@ -37,7 +37,7 @@ export async function createMotionPreviewClient(options: MotionPreviewOptions): 
 		},
 		async seek(request) {
 			const composition = assertProject(request.compositionId); const time = normalizeRational(request.time, { maximumDenominator: Number.MAX_SAFE_INTEGER });
-			const quality = qualityFor(composition, time, request.quality);
+			const quality = resolveMotionPreviewQuality(composition, request.quality);
 			invalidate(); update({ status: 'rendering', error: null });
 			return enqueue(request.compositionId, time, quality);
 		},
@@ -46,7 +46,7 @@ export async function createMotionPreviewClient(options: MotionPreviewOptions): 
 			const start = normalizeRational(request.startTime, { maximumDenominator: Number.MAX_SAFE_INTEGER });
 			const end = normalizeRational(request.endTime, { maximumDenominator: Number.MAX_SAFE_INTEGER });
 			if (start.num < 0 || compareRationals(start, end) >= 0 || compareRationals(end, divideRationals(composition.durationFrames, composition.frameRate)) > 0) throw new RangeError('Motion preview playback range must fit the composition.');
-			const quality = qualityFor(composition, start, request.quality);
+			const quality = resolveMotionPreviewQuality(composition, request.quality);
 			const durationNumerator = BigInt(end.num) * BigInt(start.den) - BigInt(start.num) * BigInt(end.den);
 			const durationMs = Number(durationNumerator) / (start.den * end.den) * 1000;
 			invalidate(); playback = { quality, compositionId: request.compositionId, start, end, durationMs, rate: composition.frameRate, startedMs: clock.now(), index: -1 };
@@ -71,9 +71,6 @@ export async function createMotionPreviewClient(options: MotionPreviewOptions): 
 		generation++; playback = null;
 		if (timer !== null) { clock.cancel(timer); timer = null; }
 		loadingAbort?.abort(); renderAbort?.abort(); pending?.resolve(); pending = null;
-	}
-	function qualityFor(composition: ReturnType<typeof assertProject>, time: Rational, quality?: MotionPreviewQuality): MotionPreviewQuality {
-		const plan = planMotionTemporalSamples(composition, time, quality); return Object.freeze({ temporalSamples: plan.samples.length, ...(plan.depthOfFieldSampleLimit === undefined ? {} : { depthOfFieldSamples: plan.depthOfFieldSampleLimit }) });
 	}
 	function enqueue(compositionId: string, time: Rational, quality: MotionPreviewQuality): Promise<void> {
 		return new Promise((resolve, reject) => { pending?.resolve(); pending = { compositionId, time, quality, generation, resolve, reject }; pump(); });

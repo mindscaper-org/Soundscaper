@@ -39,7 +39,13 @@ test('M09 excessive temporal pixel work refuses preview and export before runtim
 	const source = fixture(); const project = { ...source, compositions: [{ ...source.compositions[0]!, width: 4096, height: 4096, temporal: { ...source.compositions[0]!.temporal, samples: 64 } }] };
 	let acquired = 0; const preview = createMotionPreviewRenderSession({ backend: 'host-cpu', maximumAssetBytes: 1024, maximumWorkingBytes: 1024, loadRuntime: () => { acquired++; return runtime; } });
 	try {
-		await preview.setProject(project, noAsset, signal());
+		const empty = createMotionscaperProject({ id: source.id, title: 'Preview admission', compositionId: 'main', width: 2, height: 2 });
+		await preview.setProject(empty, noAsset, signal());
+		const admitted = await preview.render({ compositionId: 'main', time: r(0), generation: 1 }, signal());
+		assert.deepEqual(admitted.rgba, new Uint8ClampedArray(16));
+		assert.equal(acquired, 1);
+		acquired = 0;
+		await preview.setProject({ ...project, revision: 1 }, noAsset, signal());
 		await assert.rejects(preview.render({ compositionId: 'main', time: r(0), generation: 1 }, signal()), /temporal.*budget|pixel.*budget/iu);
 		assert.throws(() => createMotionscaperRenderRequest({ project, compositionId: 'main', firstFrame: 0, endFrame: 1,
 			acquire: async () => { acquired++; throw new Error('No acquire expected'); }, sink: { write: () => Promise.resolve(), finish: () => Promise.resolve('done'), abort: () => Promise.resolve() },

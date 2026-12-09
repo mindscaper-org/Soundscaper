@@ -11,12 +11,18 @@ export interface MotionTemporalSamplePlan {
 	readonly depthOfFieldSamples: number; readonly depthOfFieldSampleLimit?: number; readonly samples: readonly MotionTemporalSample[];
 }
 const PLANS = new WeakSet<MotionTemporalSamplePlan>();
+type MotionSampleQualitySource = Pick<MotionComposition, 'temporal' | 'depthOfFieldSamples'>;
+
+/** Frame queues need quality limits before the renderer plans the actual shutter times. */
+export function resolveMotionPreviewQuality(composition: MotionSampleQualitySource, quality: MotionPreviewQuality = {}): MotionPreviewQuality {
+	const { count, depthOfFieldSamples } = sampleQuality(composition, quality);
+	return Object.freeze({ temporalSamples: count, ...(quality.depthOfFieldSamples === undefined ? {} : { depthOfFieldSamples }) });
+}
+
 /** Exact deterministic strata; only the requested composition's shutter samples its whole nested scene. */
 export function planMotionTemporalSamples(composition: Pick<MotionComposition, 'id' | 'width' | 'height' | 'frameRate' | 'temporal' | 'depthOfFieldSamples'>, timeValue: RationalInput, quality: MotionPreviewQuality = {}): MotionTemporalSamplePlan {
 	const time = normalizeRational(timeValue, { maximumDenominator: Number.MAX_SAFE_INTEGER });
-	const temporal = composition.temporal === undefined ? null : normalizeMotionTemporalSettings(composition.temporal);
-	const count = reduced(quality.temporalSamples, temporal?.samples ?? 1, 'temporal samples');
-	const depthOfFieldSamples = reduced(quality.depthOfFieldSamples, motionDepthOfFieldSamples(composition.depthOfFieldSamples ?? 16), 'depth-of-field samples');
+	const { temporal, count, depthOfFieldSamples } = sampleQuality(composition, quality);
 	const frameRate = motionRational(composition.frameRate, 'temporal frame rate', true);
 	const samples = Array.from({ length: count }, (_, index) => {
 		const offset = temporal ? addRationals(temporal.shutterOpenFrames, multiplyRationals(subtractRationals(temporal.shutterCloseFrames, temporal.shutterOpenFrames), { num: 2 * index + 1, den: 2 * count })) : { num: 0, den: 1 };
@@ -27,6 +33,11 @@ export function planMotionTemporalSamples(composition: Pick<MotionComposition, '
 }
 export function assertMotionTemporalSamplePlan(value: MotionTemporalSamplePlan): void {
 	if (!PLANS.has(value)) throw new TypeError('A planned immutable motion shutter is required.');
+}
+function sampleQuality(composition: MotionSampleQualitySource, quality: MotionPreviewQuality) {
+	const temporal = composition.temporal === undefined ? null : normalizeMotionTemporalSettings(composition.temporal);
+	return { temporal, count: reduced(quality.temporalSamples, temporal?.samples ?? 1, 'temporal samples'),
+		depthOfFieldSamples: reduced(quality.depthOfFieldSamples, motionDepthOfFieldSamples(composition.depthOfFieldSamples ?? 16), 'depth-of-field samples') };
 }
 function reduced(requested: number | undefined, authored: number, label: string): number {
 	const value = motionInteger(requested ?? authored, label, 1, 64);

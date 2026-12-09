@@ -69,13 +69,15 @@ export function encodeMotionChannel(value: number, space: 'srgb' | 'rec709'): nu
 	return encodeVideoChannel(value, space);
 }
 /** Encoding occurs after unpremultiplication; zero-alpha colors are canonical zero. */
-export function motionSurfaceToRgba8(surface: MotionSurface, space: 'srgb' | 'rec709'): Uint8ClampedArray {
+export function motionSurfaceToRgba8(surface: MotionSurface, space: 'srgb' | 'rec709'): Uint8ClampedArray<ArrayBuffer> {
 	validateMotionSurface(surface);
 	const encoded = new Uint8ClampedArray(surface.pixels.length);
 	for (let i = 0; i < encoded.length; i += 4) {
 		const alpha = surface.pixels[i + 3]!;
-		for (let c = 0; c < 3; c++) encoded[i + c] = alpha === 0 ? 0 : Math.round(255 * encodeMotionChannel(Math.min(1, surface.pixels[i + c]! / alpha), space));
-		encoded[i + 3] = Math.round(alpha * 255);
+		const coverage = Math.round(alpha * 255);
+		if (coverage === 0) continue;
+		for (let c = 0; c < 3; c++) encoded[i + c] = Math.round(255 * encodeMotionChannel(Math.min(1, surface.pixels[i + c]! / alpha), space));
+		encoded[i + 3] = coverage;
 	}
 	return encoded;
 }

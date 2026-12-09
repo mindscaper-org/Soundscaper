@@ -109,7 +109,7 @@ export default function MotionPreviewDialog({ copy, project, store, onClose }: R
 		footer={<DialogFooter className="audio-editor-dialog-footer" rightContent={<Button variant="secondary" onClick={onClose}>{copy.motionscaperClose}</Button>} />}>
 		<label>{copy.motionscaperComposition}<select value={composition.id} onChange={(event) => { playback.current++; audio.current?.pause(); client.current?.pause(); setCompositionId(event.currentTarget.value); }}>{project.compositions.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
 		<p>{copy.motionscaperWorkArea}: {format(area.startFrame)}–{format(area.endFrame)}</p>
-		<canvas key={composition.id} ref={canvas} className="motionscaper-preview-canvas" aria-label={composition.name} width={1} height={1} />
+		<canvas key={`${project.id}|${project.revision}|${composition.id}|${attempt}`} ref={canvas} className="motionscaper-preview-canvas" aria-label={composition.name} width={1} height={1} />
 		<div className="motionscaper-preview-controls">
 			<label>{copy.motionscaperFrame}<input data-motion-preview-frame
 				value={frameText} aria-invalid={!validFrame} disabled={!ready} onChange={(event) => seek(event.currentTarget.value)} /></label>
