@@ -61,6 +61,11 @@ export default function PhotoSurveyDialog(props: PhotoSurveyDialogPropsV1) {
 	const focused = useRef<Readonly<{ generation: unknown; element: HTMLElement }> | null>(null);
 	const [closed, setClosed] = useState(false), view = readView(props);
 	const focusId = view ? props.snapshot?.focusedPhotoId : null;
+	const previews = new Map<string, PhotoSurveyDialogPropsV1['previewTargets'][number]>();
+	if (view) for (const target of props.previewTargets) {
+		const photoId = target.photoId;
+		if (target.tier === (photoId === focusId ? 'fit-screen' : 'thumbnail') && !previews.has(photoId)) previews.set(photoId, target);
+	}
 	const { copy } = props, disabled = props.busy || props.snapshot?.pendingPhotoId != null || view === null;
 	const controlFocus = usePhotoReviewControlFocus(props.generation);
 	useLayoutEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -114,9 +119,9 @@ export default function PhotoSurveyDialog(props: PhotoSurveyDialogPropsV1) {
 		else if (key === 'delete') { event.preventDefault(); remove(row); }
 	};
 	const tile = (row: PhotoLibraryRowV1) => {
-		const isFocused = row.id === focusId, tier = isFocused ? 'fit-screen' : 'thumbnail';
+		const isFocused = row.id === focusId;
 		const label = `${isFocused ? copy.photoSurveyFocused : copy.photoSurveyPhoto}: ${row.fileName}`;
-		const target = props.previewTargets.find(item => item.photoId === row.id && item.tier === tier);
+		const target = previews.get(row.id);
 		const pending = !target || target.status === 'pending';
 		return <section key={row.id} ref={element => { if (element) tiles.current.set(row.id, element); else tiles.current.delete(row.id); }}
 			className="lightscaper-survey-tile" data-survey-photo={row.id} data-survey-focused={isFocused ? 'true' : 'false'}
@@ -164,16 +169,17 @@ export default function PhotoSurveyDialog(props: PhotoSurveyDialogPropsV1) {
 function readView(props: PhotoSurveyDialogPropsV1): readonly PhotoLibraryRowV1[] | null {
 	const snapshot = props.snapshot;
 	if (!snapshot?.open || props.rows.length > 64 || props.previewTargets.length > 64 || snapshot.capturedPhotoIds.length > 64
-		|| snapshot.photoIds.length > 64 || snapshot.removedPhotoIds.length > 64
-		|| new Set(snapshot.capturedPhotoIds).size !== snapshot.capturedPhotoIds.length
-		|| new Set(snapshot.photoIds).size !== snapshot.photoIds.length || new Set(snapshot.removedPhotoIds).size !== snapshot.removedPhotoIds.length
-		|| snapshot.photoIds.some(id => !snapshot.capturedPhotoIds.includes(id))
-		|| snapshot.removedPhotoIds.some(id => !snapshot.capturedPhotoIds.includes(id) || snapshot.photoIds.includes(id))
-		|| (snapshot.photoIds.length === 0 ? snapshot.focusedPhotoId !== null : !snapshot.photoIds.includes(snapshot.focusedPhotoId ?? ''))
-		|| new Set(props.rows.map(row => row.id)).size !== props.rows.length) return null;
+		|| snapshot.photoIds.length > 64 || snapshot.removedPhotoIds.length > 64) return null;
+	const captured = new Set(snapshot.capturedPhotoIds), visible = new Set(snapshot.photoIds);
+	if (captured.size !== snapshot.capturedPhotoIds.length || visible.size !== snapshot.photoIds.length
+		|| new Set(snapshot.removedPhotoIds).size !== snapshot.removedPhotoIds.length
+		|| snapshot.photoIds.some(id => !captured.has(id)) || snapshot.removedPhotoIds.some(id => !captured.has(id) || visible.has(id))
+		|| (visible.size === 0 ? snapshot.focusedPhotoId !== null : !visible.has(snapshot.focusedPhotoId ?? ''))) return null;
+	const byId = new Map(props.rows.map(row => [row.id, row]));
+	if (byId.size !== props.rows.length) return null;
 	const rows: PhotoLibraryRowV1[] = [];
 	for (const id of snapshot.photoIds) {
-		const row = props.rows.find(item => item.id === id);
+		const row = byId.get(id);
 		if (!row) return null;
 		rows.push(row);
 	}
