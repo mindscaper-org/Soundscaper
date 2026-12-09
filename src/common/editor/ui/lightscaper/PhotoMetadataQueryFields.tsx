@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { PHOTO_METADATA_QUERY_COLUMNS_V2 } from '../../../../lightscaper/catalog/photo-metadata-query-columns-v2.ts';
 import type { PhotoMetadataQueryColumnV2, PhotoPredicateV2 } from '../../../../lightscaper/catalog/photo-smart-query-types-v2.ts';
 import type { LIGHTSCAPER_METADATA_QUERY_COPY_EN } from '../../../i18n/lightscaper-metadata-query-copy.ts';
@@ -83,15 +83,20 @@ export default function PhotoMetadataQueryFields(props: PhotoMetadataQueryFields
 	const current = useRef(props); current.current = props;
 	const currentDraft = useRef(conditions); currentDraft.current = conditions;
 	const { copy, columns, disabled } = props;
-	const labels: Readonly<Record<PhotoMetadataQueryColumnV2, string>> = {
-		'file-name': copy.photoFileName, title: copy.photoMetadataTitle, caption: copy.photoCaption,
-		creator: copy.photoCreator, copyright: copy.photoCopyright, location: copy.photoLocation,
-		'camera-make': copy.photoCameraMake, 'camera-model': copy.photoCameraModel, lens: copy.photoLens,
-		orientation: copy.photoOrientation, 'capture-offset-minutes': copy.photoCaptureOffsetMinutes,
-		'exposure-seconds': copy.photoExposureSeconds, aperture: copy.photoAperture, iso: copy.photoIso,
-		'focal-length-mm': copy.photoFocalLengthMm, width: copy.photoWidth, height: copy.photoHeight,
-		'capture-time': copy.photoCaptureTime, 'modified-time': copy.photoModifiedTime,
-	};
+	const hasConditions = Boolean(conditions?.length);
+	const columnOptions = useMemo(() => {
+		if (!hasConditions) return null;
+		const labels: Readonly<Record<PhotoMetadataQueryColumnV2, string>> = {
+			'file-name': copy.photoFileName, title: copy.photoMetadataTitle, caption: copy.photoCaption,
+			creator: copy.photoCreator, copyright: copy.photoCopyright, location: copy.photoLocation,
+			'camera-make': copy.photoCameraMake, 'camera-model': copy.photoCameraModel, lens: copy.photoLens,
+			orientation: copy.photoOrientation, 'capture-offset-minutes': copy.photoCaptureOffsetMinutes,
+			'exposure-seconds': copy.photoExposureSeconds, aperture: copy.photoAperture, iso: copy.photoIso,
+			'focal-length-mm': copy.photoFocalLengthMm, width: copy.photoWidth, height: copy.photoHeight,
+			'capture-time': copy.photoCaptureTime, 'modified-time': copy.photoModifiedTime,
+		};
+		return (Object.keys(columns) as PhotoMetadataQueryColumnV2[]).map(column => <option key={column} value={column}>{labels[column]}</option>);
+	}, [hasConditions, columns, copy]);
 	const publish = (next: readonly Condition[]) => {
 		if (current.current.disabled || currentDraft.current !== conditions) return;
 		currentDraft.current = next;
@@ -116,7 +121,7 @@ export default function PhotoMetadataQueryFields(props: PhotoMetadataQueryFields
 			return <fieldset key={index} data-metadata-condition={index}><legend>{index + 1}</legend>
 				<label>{copy.photoMetadataColumn}<select name={`metadataColumn-${index}`} disabled={disabled} value={condition.column}
 					onChange={event => { update(index, freshCondition(event.currentTarget.value as PhotoMetadataQueryColumnV2, columns)); }}>
-					{(Object.keys(columns) as PhotoMetadataQueryColumnV2[]).map(column => <option key={column} value={column}>{labels[column]}</option>)}
+					{columnOptions}
 				</select></label>
 				<label>{copy.photoMetadataOperator}<select name={`metadataOperator-${index}`} disabled={disabled} value={condition.operator}
 					onChange={event => { update(index, { operator: event.currentTarget.value as Operator, invalidMinimum: false, invalidMaximum: false }); }}>

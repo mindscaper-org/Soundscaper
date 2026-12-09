@@ -35,6 +35,41 @@ test('all19 effective columns are offered without reading definitions, metadata 
 	} finally { await mounted.dispose(); }
 });
 
+test('sixteen condition pickers reuse their localized options while editing the search text', async () => {
+	const iso = { kind: 'presence', column: 'iso', value: 'known' } as const;
+	const terms = Array.from({ length: 16 }, () => iso), predicate = { kind: 'all', terms } as const;
+	const mounted = await mount({ query: { ...initialQuery, predicate } });
+	const keys = Object.keys, orderedColumns = keys(metadataColumns), text = 'Collection';
+	let columnEnumerations = 0;
+	try {
+		Object.keys = new Proxy(keys, { apply(method, receiver: unknown, args: unknown[]) {
+			if (args[0] === metadataColumns) columnEnumerations++;
+			return Reflect.apply(method, receiver, args) as string[];
+		} });
+		try { for (let end = 1; end <= text.length; end++) await mounted.change('queryText', text.slice(0, end)); }
+		finally { Object.keys = keys; }
+		assert.equal(columnEnumerations, 0);
+		await mounted.submit(); assert.deepEqual(mounted.applied.at(-1), { ...initialQuery, text, predicate });
+
+		const picker = (index: number) => mounted.control(`metadataColumn-${index}`);
+		const englishWidth = picker(0).querySelectorAll('option').find(node => node.getAttribute('value') === 'width')?.textContent;
+		const german = bundledLightscaperEditorCopyForLocale('de');
+		await mounted.render({ copy: german });
+		for (let index = 0; index < terms.length; index++) {
+			const options = picker(index).querySelectorAll('option');
+			assert.deepEqual(options.map(node => node.getAttribute('value')), orderedColumns);
+			assert.equal(options.find(node => node.getAttribute('value') === 'width')?.textContent, german.photoWidth);
+			assert.equal(reactProps(picker(index)).value, 'iso');
+		}
+		assert.notEqual(englishWidth, german.photoWidth);
+		await mounted.change('metadataColumn-15', 'camera-make'); await mounted.change('metadataValue-15', 'Canon');
+		await mounted.submit();
+		assert.deepEqual(mounted.applied.at(-1), { ...initialQuery, text, predicate: { kind: 'all', terms: [
+			...terms.slice(0, 15), { kind: 'text', column: 'camera-make', operator: 'contains', value: 'Canon' },
+		] } });
+	} finally { await mounted.dispose(); }
+});
+
 test('text operators, exact attributes and global sort produce one explicit QueryV2', async () => {
 	const mounted = await mount();
 	try {
