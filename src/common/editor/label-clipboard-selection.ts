@@ -22,7 +22,10 @@ export function selectedLabelsForProject(project: unknown, state: Readonly<Selec
 		const present = new Set<string>();
 		for (const label of track.labels as unknown[]) if (isRecord(label)) {
 			const id = label.id;
-			if (typeof id === 'string' && wanted.has(id)) present.add(id);
+			if (typeof id === 'string' && wanted.has(id)) {
+				present.add(id);
+				if (present.size === wanted.size) break;
+			}
 		}
 		ids.set(track.id, present);
 	}
