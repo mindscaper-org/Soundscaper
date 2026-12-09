@@ -6,7 +6,7 @@ import type { MotionLayerDraft } from './editor-layer-authoring.ts';
 import type { MotionAsset } from '../common/editor/motion-asset.ts';
 import type { Rational } from '../common/editor/timeline-time.ts';
 import { createMotionscaperProject } from './editor-project.ts';
-import { applyMotionscaperCommands, createMotionscaperHistory, type MotionscaperHistory, type MotionscaperProjectCommand } from './editor-project-commands.ts';
+import { createMotionscaperHistory, type MotionscaperHistory, type MotionscaperProjectCommand } from './editor-project-commands.ts';
 import type { MotionscaperProject } from './editor-project-types.ts';
 import type { MotionscaperProjectStore } from './editor-project-store.ts';
 import { createMotionscaperRevision } from './editor-project-revision.ts';
@@ -143,11 +143,13 @@ export class MotionscaperDocumentSession {
 	}
 	async #edit(commands: readonly MotionscaperProjectCommand[], assets: readonly Readonly<{ asset: MotionAsset; body: Blob }>[]): Promise<void> {
 		const lease = this.#requireLease(); await this.#store.assertWriteAccess(lease);
-		const candidate = applyMotionscaperCommands(this.#requireProject(), commands);
+		const history = this.#history;
+		if (!history) throw new Error('Open a motion composition first.');
+		const transition = history.prepareCommit(commands);
 		for (const { asset, body } of assets) await this.#store.putAsset(asset, body);
 		// Retain the complete descriptor closure before any observer can see the edit.
-		await this.#store.saveRecovery(candidate, this.#snapshot.savedDigest, lease);
-		this.#history!.commit(commands);
+		await this.#store.saveRecovery(transition.project, this.#snapshot.savedDigest, lease);
+		transition.accept();
 		this.#update({ dirty: true });
 	}
 	edit(commands: readonly MotionscaperProjectCommand[], assets: readonly Readonly<{ asset: MotionAsset; body: Blob }>[] = []): Promise<void> {

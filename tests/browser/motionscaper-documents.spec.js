@@ -52,6 +52,39 @@ test('Motionscaper creates, edits, saves and reopens a composition through its m
 	await expect(page.locator('[data-motion-save-status]')).toHaveText('Unsaved changes');
 });
 
+test('a Timeline rename is one undo step and remains in the unsaved recovery', async ({ page }) => {
+	await page.goto('/embed/en/');
+	await menu(page, 'File', 'New Composition');
+	await page.getByLabel('Project title', { exact: true }).fill('Timeline recovery');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'Layer', 'New Rectangle');
+	await page.getByLabel('Layer name', { exact: true }).fill('Original card');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'File', 'Save');
+	await expect(page.locator('[data-motion-save-status]')).toHaveText('Saved on this device');
+	await menu(page, 'View', 'Timeline');
+	const timeline = page.getByRole('dialog', { name: 'Timeline', exact: true });
+	const original = timeline.getByRole('checkbox', { name: 'Original card', exact: true });
+	const renamed = timeline.getByRole('checkbox', { name: 'Renamed card', exact: true });
+	await original.check();
+	await timeline.getByLabel('New layer name', { exact: true }).fill('Renamed card');
+	await timeline.getByRole('button', { name: 'Rename Layer', exact: true }).click();
+	await expect(renamed).toBeChecked();
+	await timeline.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(original).toBeChecked();
+	await timeline.getByRole('button', { name: 'Redo', exact: true }).click();
+	await expect(renamed).toBeChecked();
+	await page.reload();
+	await menu(page, 'File', 'Project Library');
+	await page.getByRole('button', { name: 'Recover unsaved changes', exact: true }).click();
+	await expect(page.locator('[data-motion-project-title]')).toHaveText('Timeline recovery');
+	await menu(page, 'View', 'Timeline');
+	await expect(renamed).toBeVisible();
+	await expect(original).toHaveCount(0);
+});
+
 test('Motionscaper imports and saves a portable .mscape copy without changing its composition', async ({ page, browserName }) => {
 	const project = createMotionscaperProject({ id: 'portable-project', compositionId: 'portable-comp', title: 'Portable animation',
 		width: 960, height: 540, frameRate: { num: 24000, den: 1001 }, durationFrames: 144 });

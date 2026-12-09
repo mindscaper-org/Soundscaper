@@ -121,6 +121,7 @@ export interface MotionscaperHistoryTransition {
 export interface MotionscaperHistory {
 	snapshot(): MotionscaperHistorySnapshot;
 	commit(commands: unknown): MotionscaperProject;
+	prepareCommit(commands: unknown): MotionscaperHistoryTransition;
 	undo(): boolean; redo(): boolean;
 	prepareUndo(): MotionscaperHistoryTransition | null; prepareRedo(): MotionscaperHistoryTransition | null;
 	prepareReplacement(value: unknown): MotionscaperHistoryTransition;
@@ -137,6 +138,9 @@ export function createMotionscaperHistory(initial: unknown, options: Readonly<{ 
 		if (destination.length > maximumEntries) destination.shift();
 		project = next;
 	};
+	const publishEdit = (candidate: MotionscaperProject): MotionscaperProject => {
+		publish(candidate, past); future.length = 0; return project;
+	};
 	const prepare = (source: MotionscaperProject[], destination: MotionscaperProject[]): MotionscaperHistoryTransition | null => {
 		const target = source.at(-1); if (!target) return null;
 		const original = project; const candidate = normalizeMotionscaperProject({ ...target, revision: project.revision + 1 });
@@ -147,10 +151,13 @@ export function createMotionscaperHistory(initial: unknown, options: Readonly<{ 
 	};
 	return Object.freeze({
 		snapshot: () => Object.freeze({ project, canUndo: past.length > 0, canRedo: future.length > 0 }),
-		commit(commands: unknown) {
-			const next = applyMotionscaperCommands(project, commands);
-			publish(next, past); future.length = 0;
-			return project;
+		commit: (commands: unknown) => publishEdit(applyMotionscaperCommands(project, commands)),
+		prepareCommit(commands: unknown) {
+			const original = project; const candidate = applyMotionscaperCommands(original, commands);
+			return Object.freeze({ project: candidate, accept() {
+				if (project !== original) throw new Error('The prepared history transition is stale because history changed.');
+				return publishEdit(candidate);
+			} });
 		},
 		prepareUndo: () => prepare(past, future), prepareRedo: () => prepare(future, past),
 		prepareReplacement(value: unknown) {
@@ -159,7 +166,7 @@ export function createMotionscaperHistory(initial: unknown, options: Readonly<{ 
 			const candidate = normalizeMotionscaperProject({ ...incoming, revision: Math.max(project.revision, incoming.revision) + 1 });
 			return Object.freeze({ project: candidate, accept() {
 				if (project !== original) throw new Error('The prepared replacement is stale because history changed.');
-				publish(candidate, past); future.length = 0; return project;
+				return publishEdit(candidate);
 			} });
 		},
 		undo() { const transition = prepare(past, future); if (!transition) return false; transition.accept(); return true; },
