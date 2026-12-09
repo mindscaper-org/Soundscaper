@@ -38,14 +38,20 @@ export function createRound7ExternalDisplayNativeFixture() {
 	const scratch = new FramescaperNativeScratchRepository(database, queue);
 	const frames: PresentedFrame[] = [];
 	let windowCount = 0;
-	const displays = ['Programme A', 'Programme B'].map((label, index) => ({
+	let displays = ['Programme A', 'Programme B'].map((label, index) => ({
 		displayId: `display-${String(index + 2)}`, label, primary: false,
 		width: 640, height: 360, hdrCapable: false, colorManaged: false,
 		bounds: { x: (index + 1) * 640, y: 0, width: 640, height: 360 },
 	}));
+	let displayInventoryReads = 0;
+	let notifyDisplayChange: (() => void) | null = null;
 	const externalDisplay = createFramescaperNativeExternalDisplayPort({
 		platform: 'linux', linuxSessionType: 'x11', isEnabled: () => true,
-		listDisplays: () => displays,
+		listDisplays: () => { displayInventoryReads++; return displays; },
+		subscribe: (listener) => {
+			notifyDisplayChange = listener;
+			return () => { notifyDisplayChange = null; };
+		},
 		createWindow: () => {
 			const windowId = ++windowCount;
 			let destroyed = false;
@@ -135,6 +141,11 @@ export function createRound7ExternalDisplayNativeFixture() {
 		heldSequence: () => held?.sequence ?? null,
 		release: () => { const transfer = held; held = null; transfer?.finish(); },
 		windowCount: () => windowCount,
+		displayInventoryReads: () => displayInventoryReads,
+		removeDisplay: (displayId: string) => {
+			displays = displays.filter(display => display.displayId !== displayId);
+			notifyDisplayChange?.();
+		},
 		dispose: async () => {
 			if (held) { const transfer = held; held = null; transfer.finish(); }
 			registration.dispose();

@@ -31,3 +31,24 @@ for (const displayId of ['display-2', 'display-3']) test(`retired MessagePort fr
 		assert.deepEqual(fixture.frames.map(({ windowId, sequence }) => ({ windowId, sequence })), [{ windowId: 1, sequence: 0 }, { windowId: 2, sequence: 2 }]);
 	} finally { await fixture.dispose(); }
 });
+
+test('external display acknowledgements reuse the observed screen inventory until a display changes', async () => {
+	const fixture = createRound7ExternalDisplayNativeFixture();
+	try {
+		const opened = await fixture.bridge.setExternalDisplay({ displayId: 'display-2' });
+		const readsBeforePlayback = fixture.displayInventoryReads();
+		for (let sequence = 0; sequence < 30; sequence++) {
+			assert.deepEqual(await fixture.bridge.presentExternalDisplay(frame(sequence)), opened);
+		}
+		assert.equal(fixture.frames.length, 30);
+		assert.equal(fixture.displayInventoryReads() - readsBeforePlayback, 0);
+
+		fixture.removeDisplay('display-2');
+		assert.equal(fixture.displayInventoryReads() - readsBeforePlayback, 1);
+		const afterRemoval = await fixture.bridge.externalDisplays();
+		assert.equal(afterRemoval.activeDisplayId, null);
+		assert.deepEqual(afterRemoval.displays.map(display => display.displayId), ['display-3']);
+		await assert.rejects(() => fixture.bridge.presentExternalDisplay(frame(30)), /No external-display session/u);
+		assert.equal(fixture.frames.length, 30);
+	} finally { await fixture.dispose(); }
+});
