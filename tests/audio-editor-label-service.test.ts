@@ -288,8 +288,8 @@ test('label export projects only the selected musical track', async () => {
 	let unselectedBeatReads = 0;
 	const activeProject: LabelProjectDocument = { ...base,
 		tempoMap: { mode: 'musical', events: [
-			{ id: 'initial', beat: { num: 0, den: 1 }, bpm: { num: 120, den: 1 } },
-			{ id: 'change', beat: { num: 4, den: 1 }, bpm: { num: 60, den: 1 } },
+			{ beat: { num: 0, den: 1 }, bpm: { num: 120, den: 1 } },
+			{ beat: { num: 4, den: 1 }, bpm: { num: 60, den: 1 } },
 		] },
 		tracks: [
 			{ id: 'labels-a', type: 'label', name: 'Selected speech', labels: [
