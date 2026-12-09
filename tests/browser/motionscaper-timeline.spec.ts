@@ -82,3 +82,35 @@ test('Timeline audio edits preserve independent gain, timing and undo', async ({
 	await dialog.getByRole('button', { name: 'Undo', exact: true }).click(); await expect(audio).toHaveCount(1);
 	await expect(audio).toHaveAttribute('data-motion-gain', '0.5'); await expect(audio).toHaveAttribute('data-motion-in', '2/1');
 });
+
+test('audio trim and gain actions preserve the other unapplied timeline fields', async ({ page }) => {
+	await page.goto('/embed/en/');
+	await menu(page, 'File', 'New Composition');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'File', 'Import Media');
+	await page.getByLabel('Media file', { exact: true }).setInputFiles({ name: 'Tone.wav', mimeType: 'audio/wav', buffer: Buffer.from(motionWavFixture(2, 48000)) });
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'View', 'Timeline');
+	const dialog = page.getByRole('dialog', { name: 'Timeline', exact: true });
+	const audio = dialog.getByRole('group', { name: 'Audio', exact: true });
+	const gain = audio.getByLabel('Base gain (%)', { exact: true });
+	const inFrame = audio.getByLabel('In frame', { exact: true });
+	const outFrame = audio.getByLabel('Out frame', { exact: true });
+	await gain.fill('40');
+	await inFrame.fill('2');
+	await outFrame.fill('20');
+	const trim = audio.getByRole('button', { name: 'Trim', exact: true });
+	await trim.click();
+	await expect(trim).toBeEnabled();
+	await expect(gain).toHaveValue('40');
+	await outFrame.fill('21');
+	const applyGain = audio.getByRole('button', { name: 'Apply Gain', exact: true });
+	await applyGain.click();
+	await expect(applyGain).toBeEnabled();
+	await expect(outFrame).toHaveValue('21');
+	await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(gain).toHaveValue('100');
+	await expect(inFrame).toHaveValue('2');
+	await expect(outFrame).toHaveValue('21');
+});
