@@ -42,6 +42,13 @@ for (const mode of ['default', 'routed', 'multitrack']) test(`${mode} Punch Agai
 			channels: Array.from({ length: mode === 'multitrack' ? 2 : 1 }, () => new Float32Array(4_096).fill(amplitude)) });
 		await created[0]!.onChunk(chunk(.25));
 		await controller.actions.recording.stop();
+		const lockedTarget = trackIds.at(-1)!;
+		controller.actions.track.update(lockedTarget, { locked: true });
+		assert.equal(controller.getSnapshot().recordingOptions.canPunchAgain, false);
+		await assert.rejects(controller.actions.recording.punchAgain(), /is locked/u);
+		assert.equal(created.length, 1);
+		controller.actions.track.update(lockedTarget, { locked: false });
+		assert.equal(controller.getSnapshot().recordingOptions.canPunchAgain, true);
 		controller.actions.timeline.setExactSelection(0, 1_024, { trackIds: [trackId] });
 		await controller.actions.preferences.update({ recording: { alwaysRecordToNewTrack: true } });
 		for (const id of trackIds) controller.actions.track.update(id, { armed: false });

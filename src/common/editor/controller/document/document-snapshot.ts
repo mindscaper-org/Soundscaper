@@ -36,7 +36,7 @@ interface SnapshotSelection extends Readonly<Record<string, unknown>> {
 export interface SnapshotProject extends Readonly<Record<string, unknown>> {
 	readonly id: string;
 	readonly selection?: SnapshotSelection | null;
-	readonly tracks?: readonly Readonly<{ id: string; type?: string; displayMode?: string }>[];
+	readonly tracks?: readonly Readonly<{ id: string; type?: string; displayMode?: string; locked?: unknown }>[];
 }
 
 interface SnapshotProjectSummary extends Readonly<Record<string, unknown>> {
@@ -434,7 +434,7 @@ export function createEditorDocumentSnapshot<Project extends SnapshotProject>(
 			paused: state.recordingPaused,
 			leadIn: state.leadInRecording,
 			leadInDurationSeconds: state.leadInDurationSeconds ?? null,
-			canPunchAgain: state.lastRecordingPunch?.projectId === currentProject?.id && state.lastRecordingPunch?.trackIds.every(id => currentProject?.tracks?.some(track => track.id === id)) === true,
+			canPunchAgain: state.lastRecordingPunch?.projectId === currentProject?.id && state.lastRecordingPunch?.trackIds.every(id => currentProject?.tracks?.some(track => track.id === id && track.type === 'audio' && track.locked !== true)) === true,
 			metronome: state.metronomeEnabled,
 			inputGain: state.recordingInputGain,
 		}),
