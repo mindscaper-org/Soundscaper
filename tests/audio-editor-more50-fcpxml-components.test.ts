@@ -15,7 +15,7 @@ test('FCPXML connected secondary storylines retain their offset and serial cuts'
 		[{ num: 1, den: 1 }, { num: 2, den: 1 }, { num: 2, den: 1 }],
 		[{ num: 3, den: 1 }, { num: 1, den: 1 }, { num: 4, den: 1 }],
 	]);
-	assert.equal(document.issues.length, 0);
+	assert.deepEqual(document.issues.map(issue => issue.code), ['fcpxml.sequence-tail-omitted']);
 });
 
 for (const attribute of ['enabled', 'active']) test(`FCPXML ${attribute}=0 components remain silent through native assembly`, () => {

@@ -13,8 +13,10 @@ test('editing a DTMF sequence through one symbol retains its authored duty cycle
 	await duty.blur();
 	await expect(duty).toHaveValue('50');
 	await sequence.fill('1');
-	await expect(duty).toHaveValue('50');
+	await expect(duty).toBeDisabled();
+	await expect(duty).toHaveValue('100');
 	await sequence.fill('123');
+	await expect(duty).toBeEnabled();
 	await expect(duty).toHaveValue('50');
 	await expect(dialog.locator('.kw-audio-editor-generator__timing-summary')).toContainText('6 sec');
 	await dialog.getByRole('button', { name: 'Generate', exact: true }).click();

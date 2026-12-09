@@ -5,6 +5,7 @@ import test from 'node:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import WorkspacePanelContent from '../src/common/editor/ui/workspace/WorkspacePanelContent.jsx';
+import { ENGLISH_COPY } from '../src/common/i18n/catalogs.js';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
@@ -33,7 +34,7 @@ for (const replaceSameId of [false, true]) test(`MI23: a Labels panel title draf
 	});
 	context.after(async () => { await controller.dispose(); });
 	const render = () => root.render(<WorkspacePanelContent panelId="labels" controller={controller}
-		snapshot={controller.getSnapshot()} copy={COPY} locale="en" run={(operation: () => unknown) => operation()}
+		snapshot={controller.getSnapshot()} copy={ENGLISH_COPY} locale="en" run={(operation: () => unknown) => operation()}
 		fileService={null} playbackMeterSettings={null} showArmControls={false} displayAudioSupported={false}
 		onOpenEffects={() => undefined} effectsPanelTarget={null} onEffectWindowChange={() => undefined} blocked={false} />);
 	const input = () => {

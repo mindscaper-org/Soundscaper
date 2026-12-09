@@ -20,7 +20,8 @@ const modulePlan = process.env.SCAPE_MODULE_PLAN
 	? readModuleExecutionPlan(process.cwd(), process.env.SCAPE_MODULE_PLAN) : undefined;
 const policy = browserShardRunPolicy(report, { project: project as 'chromium' | 'firefox' | 'webkit', shard,
 	workers: normalWorkers === '1' ? 1 : 2, testRoot: resolve('tests/browser'),
-	allowEmpty: modulePlan?.mode === 'focused' });
+	allowEmpty: modulePlan?.mode === 'focused',
+	allowUncollected: modulePlan?.mode === 'focused' && modulePlan.browserTests.length === 0 });
 // Only finite primitive values reach GITHUB_OUTPUT. Keep the source list available for diagnostics.
 process.stderr.write(`Browser shard ${project} ${shard}: ${String(policy.collectedTests)} collected, ${String(policy.lightscaperTests)} Lightscaper; workers=${String(policy.workers)}, retries=${String(policy.retries)}.\n`);
 process.stdout.write(`workers=${String(policy.workers)}\nretries=${String(policy.retries)}\n`);

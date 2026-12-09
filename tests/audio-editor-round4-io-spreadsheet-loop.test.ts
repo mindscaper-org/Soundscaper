@@ -49,14 +49,14 @@ test('speed preserves fractional repeats, native source bounds, phase and one-en
 	assert.deepEqual(restored.tracks, project.tracks);
 });
 
-test('an explicit pasted loop duration is divided across its repeats when resolving source media', () => {
+test('an explicit pasted duration and speed preserve a loop’s source span', () => {
 	const clip = edit(fixture(), [
 		{ clipId: 'clip', column: 'duration', value: '2.5' },
 		{ clipId: 'clip', column: 'speed', value: '2' },
 	]).present.clips[0]!;
 	assert.equal(clip.durationFrames, 120_000);
-	assert.equal(clip.sourceDurationFrames, 96_000);
-	assert.deepEqual(readClipLoop(clip), { periodFrames: 48_000, offsetFrames: 0 });
+	assert.equal(clip.sourceDurationFrames, 48_000);
+	assert.deepEqual(readClipLoop(clip), { periodFrames: 24_000, offsetFrames: 0 });
 });
 
 test('slowing a loop extends all repeats and preserves the period media', () => {

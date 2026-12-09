@@ -28,8 +28,10 @@ test('a one-symbol DTMF draft preserves the authored duty cycle for the next ful
 			copy={ENGLISH_COPY} locale="en" run={(operation: () => unknown) => operation()} onClose={() => {}} />));
 		await act(async () => reactProps(field('dutyPercent')).onChange({ target: { value: '50' } }));
 		await act(async () => reactProps(field('sequence')).onChange({ target: { value: '1' } }));
-		assert.equal(reactProps(field('dutyPercent')).value, '50', 'a single tone has no gap but retains the requested ratio');
+		assert.equal(reactProps(field('dutyPercent')).value, '100', 'a single tone has no gap');
+		assert.ok(field('dutyPercent').hasAttribute('disabled'));
 		await act(async () => reactProps(field('sequence')).onChange({ target: { value: '123' } }));
+		assert.equal(reactProps(field('dutyPercent')).value, '50', 'the authored ratio returns for a sequence with gaps');
 		await act(async () => reactProps(dom.one('form')).onSubmit({ preventDefault() {} }));
 		assert.ok(generated);
 		assert.equal(Number(generated['toneSeconds']), 6);

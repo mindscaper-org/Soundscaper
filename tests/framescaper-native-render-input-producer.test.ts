@@ -89,7 +89,7 @@ function fixture(mutate: (options: Data) => void = () => undefined) {
 
 function movedFixture() {
 	return fixture((options) => {
-		(options.clips as Data[])[0]!.sequenceFrameCount = 2;
+		(options.clips as Data[])[0]!.sourceInFrame = 1;
 		(options.sources as Data[])[0]!.sourceFrameCount = 2;
 	});
 }
