@@ -66,6 +66,30 @@ test('Match frame can open its picture when the Source Monitor has no source', a
 	await expect(monitor).toHaveAttribute('data-source-monitor-mark-in', '0');
 });
 
+test('removing the open bin item retains its monitored picture and withdraws Replace until Undo', async ({ page }) => {
+	const { editor, monitor } = await openSourceMonitor(page, videoPreviewBenchmarkMedia.file);
+	const add = editor.getByRole('button', { name: 'Add to timeline: video-preview-benchmark', exact: true });
+	await add.click();
+	const replace = monitor.getByRole('button', { name: 'Replace', exact: true });
+	await expect(replace).toBeEnabled();
+	await monitor.getByRole('slider').fill('4');
+	await monitor.getByRole('button', { name: 'Mark in', exact: true }).click();
+	await expect(monitor).toHaveAttribute('data-source-monitor-mark-in', '4');
+
+	await editor.getByRole('button', { name: 'More file actions: video-preview-benchmark', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Remove from Project bin', exact: true }).click();
+	await expect(add).toHaveCount(0);
+	await expect(editor).toHaveAttribute('data-clip-count', '1');
+	await expect(monitor).toHaveAttribute('data-source-monitor-frame', '4');
+	await expect(monitor).toHaveAttribute('data-source-monitor-mark-in', '4');
+	await expect(replace).toBeDisabled();
+
+	await chooseCommandAction(page, editor, 'Edit', 'Undo');
+	await expect(add).toBeVisible();
+	await expect(replace).toBeEnabled();
+	await expect(monitor).toHaveAttribute('data-source-monitor-mark-in', '4');
+});
+
 test('opening a video source shows its picture with an audio clip still selected', async ({ page }) => {
 	const editor = await bootEditor(page, '/framescaper/embed/en/');
 	const camera = { ...videoPreviewBenchmarkMedia.file, name: 'Camera source.mp4' };

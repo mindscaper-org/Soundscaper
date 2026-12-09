@@ -94,6 +94,7 @@ const EMPTY_VIEW: SourceMonitorView = Object.freeze({
 interface OpenSource {
 	readonly source: DataRecord;
 	readonly sourceFrameCount: number;
+	readonly binItemId: string | null;
 }
 
 export function createSourceMonitorService(
@@ -106,6 +107,7 @@ export function createSourceMonitorService(
 	let openRevision = 0;
 	let marks: SourceMonitorMarks = SOURCE_MONITOR_NO_MARKS;
 	let binding: Readonly<{ sources: readonly unknown[]; id: string; source: DataRecord | null }> | null = null;
+	let binBinding: Readonly<{ clips: readonly unknown[]; itemId: string; sourceId: string; present: boolean }> | null = null;
 
 	function findVideoSource(project: DataRecord, id: string): DataRecord | null {
 		const inventory = project.sources;
@@ -119,6 +121,19 @@ export function createSourceMonitorService(
 		return source;
 	}
 
+	function liveBinItemId(project: DataRecord, itemId: string | null, monitoredSourceId: string): string | null {
+		const clips: unknown = isRecord(project.projectBin) ? project.projectBin.clips : null;
+		if (itemId === null || !Array.isArray(clips)) { binBinding = null; return null; }
+		if (binBinding?.clips === clips && binBinding.itemId === itemId && binBinding.sourceId === monitoredSourceId) {
+			return binBinding.present ? itemId : null;
+		}
+		const item = clips.find((candidate: unknown): candidate is DataRecord => isRecord(candidate) && candidate.kind === 'video'
+			&& String(candidate.binItemId ?? candidate.id) === itemId);
+		const present = item !== undefined && String(item.sourceId) === monitoredSourceId;
+		if (dependencies.immutableProjectGenerations) binBinding = { clips, itemId, sourceId: monitoredSourceId, present };
+		return present ? itemId : null;
+	}
+
 	/** The open source as the document currently describes it, or null. */
 	function open(): OpenSource | null {
 		if (sourceId === null) return null;
@@ -126,6 +141,7 @@ export function createSourceMonitorService(
 		if (projectId !== project.id) {
 			binItemId = null; sourceId = null; positionFrame = 0;
 			binding = null;
+			binBinding = null;
 			marks = SOURCE_MONITOR_NO_MARKS;
 			return null;
 		}
@@ -133,7 +149,7 @@ export function createSourceMonitorService(
 		if (!source) return null;
 		const count = Number(source.sourceFrameCount);
 		if (!Number.isSafeInteger(count) || count <= 0) return null;
-		return { source, sourceFrameCount: count };
+		return { source, sourceFrameCount: count, binItemId: liveBinItemId(project, binItemId, sourceId) };
 	}
 
 	function view(): SourceMonitorView {
@@ -150,7 +166,7 @@ export function createSourceMonitorService(
 		const stated = normalizeSourceMonitorMarks(marks, opened.sourceFrameCount);
 		return Object.freeze({
 			openRevision,
-			binItemId,
+			binItemId: opened.binItemId,
 			sourceId,
 			sourceName: typeof opened.source.name === 'string' ? opened.source.name : null,
 			frameRate: rate,
@@ -224,6 +240,7 @@ export function createSourceMonitorService(
 			sourceId = null;
 			positionFrame = 0;
 			binding = null;
+			binBinding = null;
 			marks = SOURCE_MONITOR_NO_MARKS;
 			return published();
 		},
@@ -258,7 +275,7 @@ export function createSourceMonitorService(
 			const opened = open();
 			// Marks belong to the item they were set on. Editing a different item
 			// reads no marks at all rather than borrowing somebody else's range.
-			if (!opened || binItemId === null || binItemId !== requestedBinItemId) return null;
+			if (!opened || opened.binItemId === null || opened.binItemId !== requestedBinItemId) return null;
 			return resolveSourceMonitorPoints(marks, opened.sourceFrameCount, sequencePointCount);
 		},
 	});

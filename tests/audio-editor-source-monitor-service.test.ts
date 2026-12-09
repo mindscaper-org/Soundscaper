@@ -89,6 +89,52 @@ test('reopening the same source begins a new session without treating marking or
 	assert.equal(service.open('take-1').openRevision, 3);
 });
 
+test('bin item removal and source replacement withdraw edit authority from a retained picture', () => {
+	const { project, service, setProject } = harness({}, true);
+	const originalProject = project();
+	const opened = service.open('take-1', { positionFrame: 30, markIn: 24, markOut: 40 });
+	assert.deepEqual(service.points('take-1', 1), { sourceIn: 24, sourceOut: 40 });
+
+	setProject({ ...originalProject, projectBin: { clips: [] } });
+	assert.deepEqual(service.view(), { ...opened, binItemId: null });
+	assert.equal(service.points('take-1', 1), null);
+
+	setProject({ ...originalProject, projectBin: { clips: [
+		{ id: 'bin-video', kind: 'video', binItemId: 'take-1', sourceId: 'take-2-video' },
+		{ id: 'another-bin-video', kind: 'video', binItemId: 'another-take', sourceId: 'take-1-video' },
+	] } });
+	assert.deepEqual(service.view(), { ...opened, binItemId: null });
+	assert.equal(service.points('take-1', 1), null);
+	assert.equal(service.points('another-take', 1), null);
+	// The edit resolver uses the first video in this group, so a later copy of
+	// the monitored source cannot lend its marks to a different first member.
+	setProject({ ...originalProject, projectBin: { clips: [
+		{ id: 'preferred-video', kind: 'video', binItemId: 'take-1', sourceId: 'take-2-video' },
+		{ id: 'bin-video', kind: 'video', binItemId: 'take-1', sourceId: 'take-1-video' },
+	] } });
+	assert.deepEqual(service.view(), { ...opened, binItemId: null });
+
+	setProject(originalProject);
+	assert.deepEqual(service.view(), opened);
+	assert.deepEqual(service.points('take-1', 1), { sourceIn: 24, sourceOut: 40 });
+});
+
+test('bin authorization follows the live inventory without rescanning immutable entries during playback', () => {
+	let checks = 0;
+	const item = { id: 'bin-video', kind: 'video', get binItemId() { checks += 1; return 'take-1'; }, sourceId: 'take-1-video' };
+	const clips = [item];
+	const immutable = harness({ projectBin: { clips } }, true);
+	immutable.service.open('take-1');
+	checks = 0;
+	for (let frame = 0; frame < 64; frame++) assert.equal(immutable.service.seek(frame).binItemId, 'take-1');
+	assert.equal(checks, 0);
+
+	const mutable = harness({ projectBin: { clips } });
+	mutable.service.open('take-1');
+	clips.pop();
+	assert.equal(mutable.service.view().binItemId, null);
+});
+
 test('the playhead moves in whole frames and stops at the media', () => {
 	const { service } = harness();
 	service.open('take-1');
