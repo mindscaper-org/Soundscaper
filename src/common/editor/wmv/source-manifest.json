@@ -148,7 +148,7 @@
 		},
 		{
 			"path": "scripts/lib/wmv-source.mjs",
-			"sha256": "bdb0796f8e64608886ae47c9a18fdc055a51f3cbe331114dc1455e7798c7dff6"
+			"sha256": "540d460397ce496e6a06c8abc1c2289fb319a72511e840bcff9604a707e5f058"
 		},
 		{
 			"path": "scripts/lib/bundled-codec-source-input.mjs",

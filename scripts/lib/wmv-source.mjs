@@ -41,7 +41,7 @@ export async function readWmvSourceManifest(root) {
 	return { manifest, manifestBytes, local, buildFiles };
 }
 
-export async function readWmvUpstream(manifest) {
+export async function readWmvUpstream(manifest, download = downloadWmvSource) {
 	const { ffmpeg, libvpx } = manifest;
 	const inputs = [
 		['ffmpeg-9.0.3.tar.xz', ffmpeg.archiveUrl, 12_088_292, ffmpeg.archiveSha256],
@@ -53,26 +53,31 @@ export async function readWmvUpstream(manifest) {
 		const bytes = await readBundledCodecSourceInput({
 			fileName: path, maximumBytes: length,
 			async readRemote() {
-				const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
-				if (!response.ok || !response.body) throw new Error(`Could not fetch ${path}.`);
-				const reader = response.body.getReader();
-				const body = new Uint8Array(length);
-				let offset = 0;
-				try {
-					for (;;) {
-						const { value, done } = await reader.read();
-						if (done) break;
-						if (value.byteLength > body.length - offset) throw new Error(`The WMV source input exceeds its byte bound: ${path}.`);
-						body.set(value, offset);
-						offset += value.byteLength;
-					}
-				} finally { await reader.cancel(); }
-				return body.subarray(0, offset);
+				try { return await download(url, length); }
+				catch (error) { throw new Error(`Could not fetch WMV source ${path} from ${url}.`, { cause: error }); }
 			},
 		});
 		if (bytes.byteLength !== length || sha256(bytes) !== digest) throw new Error(`The WMV source input does not match its pin: ${path}.`);
 		return { path, bytes };
 	}));
+}
+
+async function downloadWmvSource(url, length) {
+	const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
+	if (!response.ok || !response.body) throw new Error(`WMV source download failed: HTTP ${response.status}.`);
+	const reader = response.body.getReader();
+	const body = new Uint8Array(length);
+	let offset = 0;
+	try {
+		for (;;) {
+			const { value, done } = await reader.read();
+			if (done) break;
+			if (value.byteLength > body.length - offset) throw new Error(`The WMV source input exceeds its ${length}-byte bound.`);
+			body.set(value, offset);
+			offset += value.byteLength;
+		}
+	} finally { await reader.cancel(); }
+	return body.subarray(0, offset);
 }
 
 export async function readWmvPayload(root, manifest) {

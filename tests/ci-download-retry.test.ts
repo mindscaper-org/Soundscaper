@@ -68,7 +68,7 @@ test('a transient stream failure discards the incomplete archive', async () => {
 	assert.equal(requests, 2);
 });
 
-test('Framescaper source staging retries connection timeouts and still rejects mismatched bytes', async (context) => {
+test('Framescaper source staging retries transient HTTP failures and timeouts and still rejects mismatched bytes', { timeout: 10_000 }, async (context) => {
 	const repositoryRoot = resolve(import.meta.dirname, '..');
 	const rendererRoot = await mkdtemp(resolve(tmpdir(), 'scape-wmv-source-'));
 	context.after(() => rm(rendererRoot, { recursive: true, force: true }));
@@ -77,14 +77,18 @@ test('Framescaper source staging retries connection timeouts and still rejects m
 	await mkdir(assets);
 	await copyFile(resolve(repositoryRoot, 'src/common/editor/wmv/wmv.wasm'), resolve(assets, 'wmv-test.wasm'));
 	const attempts = new Map<string, number>();
+	const finalAttempts = Promise.withResolvers<void>();
 	context.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
 		assert.equal(init?.redirect, 'error');
 		const url = String(input);
 		const count = (attempts.get(url) ?? 0) + 1;
 		attempts.set(url, count);
-		if (count === 1) throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } });
+		if (count === 1) return new Response(null, { status: 503 });
+		if (count === 2) throw new DOMException('download timed out', 'TimeoutError');
+		if ([...attempts.values()].filter(attempt => attempt === 3).length === 4) finalAttempts.resolve();
+		await finalAttempts.promise;
 		return new Response('incorrect archive bytes');
 	});
 	await assert.rejects(stageWmvCorrespondingSource({ repositoryRoot, rendererRoot }), /source input does not match its pin/u);
-	assert.deepEqual([...attempts.values()], [2, 2, 2, 2]);
+	assert.deepEqual([...attempts.values()], [3, 3, 3, 3]);
 });

@@ -31,14 +31,14 @@ export async function retryCiDownload(transfer, wait = delay) {
  * Retry only transport failures, consuming a fresh bounded body each time.
  * Callers authenticate the returned bytes against their existing source pins.
  * @param {string} url
- * @param {{maximumBytes: number, timeoutMs?: number, fetchImpl?: typeof fetch, wait?: (milliseconds: number) => Promise<unknown>}} options
+ * @param {{maximumBytes: number, timeoutMs?: number, redirect?: RequestRedirect, fetchImpl?: typeof fetch, wait?: (milliseconds: number) => Promise<unknown>}} options
  */
 export async function downloadCiBytes(url, {
-	maximumBytes, timeoutMs = 60_000, fetchImpl = globalThis.fetch, wait = delay,
+	maximumBytes, timeoutMs = 60_000, redirect = 'follow', fetchImpl = globalThis.fetch, wait = delay,
 }) {
 	return await retryCiDownload(async () => {
 		const response = await fetchGithubReleaseAsset(url, {
-			redirect: 'follow', signal: AbortSignal.timeout(timeoutMs),
+			redirect, signal: AbortSignal.timeout(timeoutMs),
 		}, { fetchImpl });
 		if (!response.ok) {
 			await response.body?.cancel().catch(() => undefined);
