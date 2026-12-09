@@ -128,8 +128,10 @@ export function installFirefoxHostDependencies({
 		const packages = pass === 0 ? missing : [...new Set([...missing, ...pulsePackages])].sort();
 		for (const name of packages) requestedPackages.add(name);
 		// Match Playwright's simulation and avoid fetching unrelated recommended packages.
+		// Give cold package downloads most of the time inside the shared deadline.
 		const result = invoke('bash', [join(root, 'scripts/ci-apt-install.sh'), '--no-install-recommends', ...packages], 660_000, {
-			CI_APT_REQUIRE_ALL: '1', CI_APT_TIMEOUT_SECONDS: '120', CI_APT_ATTEMPTS: '2', CI_APT_RETRY_DELAY_SECONDS: '5',
+			CI_APT_REQUIRE_ALL: '1', CI_APT_TIMEOUT_SECONDS: '75', CI_APT_INSTALL_TIMEOUT_SECONDS: '220',
+			CI_APT_ATTEMPTS: '2', CI_APT_RETRY_DELAY_SECONDS: '5',
 		});
 		requireCompleted(result, 'Firefox dependency installation');
 		if (result.status !== 0) throw new Error(`Firefox dependency installation failed (${result.status})`);

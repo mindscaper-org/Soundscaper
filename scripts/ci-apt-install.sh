@@ -52,8 +52,13 @@ fi
 echo "Installing from the Ubuntu archive: ${missing[*]}"
 
 timeout_seconds="${CI_APT_TIMEOUT_SECONDS:-300}"
+install_timeout_seconds="${CI_APT_INSTALL_TIMEOUT_SECONDS:-$timeout_seconds}"
 attempt_limit="${CI_APT_ATTEMPTS:-3}"
 retry_delay_seconds="${CI_APT_RETRY_DELAY_SECONDS:-10}"
+kill_after=30
+if [[ "$require_all" == '1' ]]; then
+	kill_after=5
+fi
 
 # Bound apt's own waits too, so a mirror that answers slowly is abandoned inside
 # an attempt rather than at the wall clock on every single one of them.
@@ -71,7 +76,8 @@ apt_options=(
 run_apt() {
 	local description="$1"
 	local repairs_dpkg="$2"
-	shift 2
+	local deadline="$3"
+	shift 3
 	local attempt
 	for ((attempt = 1; attempt <= attempt_limit; attempt++)); do
 		if ((attempt > 1)) && [[ "$repairs_dpkg" == 'repair' ]]; then
@@ -86,7 +92,7 @@ run_apt() {
 		fi
 		# SIGTERM first so apt can unwind its own transaction; SIGKILL only for a
 		# process that ignored it.
-		if sudo timeout --kill-after=30s "$timeout_seconds" apt-get "${apt_options[@]}" "$@"; then
+		if sudo timeout "--kill-after=${kill_after}s" "$deadline" apt-get "${apt_options[@]}" "$@"; then
 			return 0
 		fi
 		echo "$description did not complete (attempt $attempt of $attempt_limit)." >&2
@@ -98,5 +104,5 @@ run_apt() {
 	return 1
 }
 
-run_apt 'apt-get update' no-repair update
-run_apt 'apt-get install' repair install "${install_options[@]}" "${missing[@]}"
+run_apt 'apt-get update' no-repair "$timeout_seconds" update
+run_apt 'apt-get install' repair "$install_timeout_seconds" install "${install_options[@]}" "${missing[@]}"

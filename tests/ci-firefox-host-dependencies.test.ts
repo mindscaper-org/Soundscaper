@@ -139,7 +139,8 @@ test('fresh Firefox dependencies and Pulse packages use one bounded structured i
 	assert.equal(install.args[1], '--no-install-recommends');
 	assert.deepEqual(install.args.slice(2), [...parseFirefoxDependencyInventory(result(actualPinnedInventory, 1)), 'pulseaudio', 'pulseaudio-utils'].sort());
 	assert.equal(install.env.CI_APT_REQUIRE_ALL, '1');
-	assert.equal(install.env.CI_APT_TIMEOUT_SECONDS, '120');
+	assert.equal(install.env.CI_APT_TIMEOUT_SECONDS, '75');
+	assert.equal(install.env.CI_APT_INSTALL_TIMEOUT_SECONDS, '220');
 	assert.equal(install.env.CI_APT_ATTEMPTS, '2');
 	assert.equal(install.env.PATH, '/verified/bin');
 	assert.ok(install.timeoutMs > 0 && install.timeoutMs <= 660_000);

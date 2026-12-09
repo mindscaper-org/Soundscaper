@@ -167,6 +167,29 @@ test('complete-inventory retries also bound interrupted package configuration', 
 	}
 });
 
+test('complete-inventory downloads have a separate install deadline inside the Firefox budget', () => {
+	const harness = createHarness({ installed: [], failuresBeforeSuccess: 1 });
+	try {
+		const result = harness.run(['pulseaudio'], {
+			CI_APT_REQUIRE_ALL: '1', CI_APT_ATTEMPTS: '2',
+			CI_APT_TIMEOUT_SECONDS: '75', CI_APT_INSTALL_TIMEOUT_SECONDS: '220',
+		});
+		assert.equal(result.status, 0, result.stderr);
+		assert.deepEqual(harness.timeoutCalls().map(call => {
+			const [killGrace, deadline, ...args] = call.split(' ');
+			return [killGrace, deadline, args.find(arg => ['update', 'install', '--configure'].includes(arg))];
+		}), [
+			['--kill-after=5s', '75', 'update'],
+			['--kill-after=5s', '75', 'update'],
+			['--kill-after=5s', '220', 'install'],
+			['--kill-after=5s', '30s', '--configure'],
+			['--kill-after=5s', '220', 'install'],
+		]);
+	} finally {
+		harness.cleanup();
+	}
+});
+
 test('the helper can skip recommended packages while still installing missing dependencies', () => {
 	const harness = createHarness({ installed: ['xvfb'] });
 	try {
@@ -344,6 +367,9 @@ function createHarness({ installed, failuresBeforeSuccess = 0 }) {
 		},
 		timeoutInvocations() {
 			return readLog(timeoutLog).length;
+		},
+		timeoutCalls() {
+			return readLog(timeoutLog);
 		},
 		dpkgRepairs() {
 			return readLog(dpkgLog).filter((call) => call.includes('--configure')).length;
