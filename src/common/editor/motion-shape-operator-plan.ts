@@ -4,6 +4,7 @@ import type { MotionLayer } from './motion-composition.ts';
 import type { EvaluatedMotionState } from './motion-property-evaluation.ts';
 import { motionSurfaceLength } from './motion-surface.ts';
 import type { MotionLocalSourceBounds } from './motion-local-raster.ts';
+import { motionPathControlBounds } from './motion-path-bounds.ts';
 
 export type MotionEvaluatedShapeOperator = EvaluatedMotionState<MotionShapeOperator>;
 export type MotionShapeMatrix = readonly [number, number, number, number, number, number];
@@ -53,11 +54,11 @@ export function assertMotionShapeOperator(operator: MotionEvaluatedShapeOperator
 export function planMotionShapeOperators(state: EvaluatedMotionState<Extract<MotionLayer, { kind: 'shapes' }>>): Readonly<{ bounds: MotionLocalSourceBounds; workingBytes: number }> {
 	if (state.shapes.length > 4096 || state.shapes.reduce((sum, shape) => sum + 1 + shape.path.vertices.length * 3, 0) > 1_000_000) throw new RangeError('Motion authored shape geometry exceeds its shape/point budget.');
 	let entries = state.shapes.map((shape) => {
-		const points = shape.path.vertices.flatMap((v) => [[...v.point], [v.point[0] + v.inTangent[0], v.point[1] + v.inTangent[1]], [v.point[0] + v.outTangent[0], v.point[1] + v.outTangent[1]]]);
+		const [left, top, right, bottom] = motionPathControlBounds(shape.path);
 		const padding = (shape.stroke?.width ?? 0) * 2;
 		if (!Number.isFinite(padding) || padding < 0 || padding > 65536) throw new RangeError('Motion shape stroke exceeds the rendering range.');
 		const emittedPoints = 1 + (shape.path.vertices.length - (shape.path.closed ? 0 : 1)) * 3;
-		return { bounds: [Math.min(...points.map((p) => p[0]!)) - padding, Math.min(...points.map((p) => p[1]!)) - padding, Math.max(...points.map((p) => p[0]!)) + padding, Math.max(...points.map((p) => p[1]!)) + padding] as Bounds,
+		return { bounds: [left - padding, top - padding, right + padding, bottom + padding] as Bounds,
 			points: emittedPoints, padding, matrix: MOTION_SHAPE_IDENTITY, opacity: 1 };
 	});
 	let peak = entries.reduce((sum, e) => sum + e.points, 0); let booleanScratch = 0; let hasBoolean = false;

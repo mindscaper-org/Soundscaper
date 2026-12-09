@@ -10,6 +10,7 @@ import { createMotionLayer, createMotionscaperProject } from '../src/motionscape
 import { compileMotionscaperProject } from '../src/motionscaper/editor-project-evaluation.ts';
 import { motionColor, motionScalar, motionVector } from '../src/common/editor/motion-property.ts';
 import { motionRectanglePath } from '../src/common/editor/motion-shape-primitives.ts';
+import { motionLocalSourceBounds } from '../src/common/editor/motion-local-raster.ts';
 import type { MotionShapeOperator } from '../src/common/editor/motion-authoring-operators.ts';
 import type { MotionShape } from '../src/common/editor/motion-composition.ts';
 
@@ -31,6 +32,48 @@ test('repeater copies preserve authored transforms, fractional opacity and negat
 	assert.deepEqual(new Set(rendered.consumedOperationIds), new Set(evaluated.requiredOperationIds));
 	const negative = await renderMotionCompositionFrame(frame([{ ...repeat, copies: motionScalar(2), offset: motionScalar(1), transform: { ...repeat.transform, position: motionVector([-12, 0]) } }], undefined, true), { rasterizer: raster });
 	assert.equal(alpha(negative, 12), 1); assert.equal(alpha(negative, 24), 1); assert.equal(alpha(negative, 36), 0);
+});
+
+test('repeating many shapes reuses native geometry and matches individually positioned paths', async () => {
+	const shapes = Array.from({ length: 32 }, (_, index) => rect(`shape-${index}`, index % 8));
+	const copies = { ...repeat, copies: motionScalar(16), transform: { ...repeat.transform, position: motionVector([2, 0]) } };
+	const expanded = Array.from({ length: 16 }, (_, instance) => shapes.map((shape, index) => rect(`${shape.id}-${instance}`, index % 8 + instance * 2))).flat();
+	let nativeCopies = 0;
+	const native = { ...kit, PathBuilder: new Proxy(kit.PathBuilder, { construct(target, args) {
+		const builder = Reflect.construct(target, args) as PathBuilder;
+		const detach = builder.detachAndDelete.bind(builder);
+		builder.detachAndDelete = () => {
+			const path = detach(); const copy = path.copy.bind(path);
+			path.copy = () => { nativeCopies++; return copy(); };
+			return path;
+		};
+		return builder;
+	} }) };
+	const instrumented = createCanvasKitMotionRasterizer(native, { assets: [], fallbackFonts: [], async loadAsset() { throw new Error('No assets.'); } });
+	const authored = await renderMotionCompositionFrame(frame([], expanded), { rasterizer: raster });
+	const repeated = await renderMotionCompositionFrame(frame([copies], shapes), { rasterizer: instrumented });
+	assert.deepEqual(repeated.pixels, authored.pixels);
+	assert.equal(nativeCopies, 0);
+});
+
+test('unused open path endpoint handles cannot expand the local raster or hide visible strokes', async () => {
+	const stroke = { width: motionScalar(2), color: motionColor([1, 0, 0, 1]), lineCap: 'butt' as const, lineJoin: 'round' as const };
+	const zero = [0, 0] as const;
+	const path = rect('stroke').path;
+	const points = [{ point: [4, 8] as const, inTangent: zero, outTangent: zero }, { point: [20, 8] as const, inTangent: zero, outTangent: zero }];
+	const plain: MotionShape = { id: 'plain', fill: null, stroke, path: { ...path, value: { closed: false, vertices: points } } };
+	const kept: MotionShape = { ...plain, path: { ...plain.path, value: { closed: false, vertices: [
+		{ ...points[0]!, inTangent: [-100000, -100000] }, { ...points[1]!, outTangent: [100000, 100000] },
+	] } } };
+	const operators = [[], [createMotionShapeOperator({ id: 'trim', kind: 'trim-paths' })]];
+	for (const steps of operators) {
+		const expected = frame(steps, [plain]); const actual = frame(steps, [kept]);
+		assert.deepEqual(motionLocalSourceBounds(actual.layers[0]!.state, new Map()), motionLocalSourceBounds(expected.layers[0]!.state, new Map()));
+		const before = await renderMotionCompositionFrame(expected, { rasterizer: raster });
+		const after = await renderMotionCompositionFrame(actual, { rasterizer: raster });
+		assert.equal(alpha(after, 10), 1);
+		assert.deepEqual(after.pixels, before.pixels);
+	}
 });
 
 test('ordered boolean operators combine geometry while inheriting the first current shape appearance', async () => {

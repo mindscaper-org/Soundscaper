@@ -7,6 +7,7 @@ import { motionSurfaceLength } from './motion-surface.ts';
 import { multiplyMotionMatrices, type MotionMatrix4 } from './motion-transform.ts';
 import { motionTextAnimationBounds } from './motion-text-animation.ts';
 import { planMotionShapeOperators } from './motion-shape-operator-plan.ts';
+import { motionPathControlBounds } from './motion-path-bounds.ts';
 
 export type MotionSourceOrigin = readonly [number, number];
 export interface MotionLocalRaster { readonly surface: MotionSurface; readonly origin: MotionSourceOrigin }
@@ -37,11 +38,9 @@ export function motionLocalSourceBounds(state: EvaluatedMotionState<MotionLayer>
 		if (!shape.fill && (!shape.stroke || shape.stroke.width === 0)) continue;
 		// Stroke miter limit is explicitly four times the half-width in both raster paths.
 		const padding = shape.stroke ? shape.stroke.width * 2 : 0;
-		for (const vertex of shape.path.vertices) for (const offset of [[0, 0], vertex.inTangent, vertex.outTangent]) {
-			const x = vertex.point[0] + offset[0]!; const y = vertex.point[1] + offset[1]!;
-			left = Math.min(left, x - padding); top = Math.min(top, y - padding);
-			right = Math.max(right, x + padding); bottom = Math.max(bottom, y + padding);
-		}
+		const [minX, minY, maxX, maxY] = motionPathControlBounds(shape.path);
+		left = Math.min(left, minX - padding); top = Math.min(top, minY - padding);
+		right = Math.max(right, maxX + padding); bottom = Math.max(bottom, maxY + padding);
 	}
 	return left === Infinity ? empty() : bounds(left, top, right, bottom);
 }
