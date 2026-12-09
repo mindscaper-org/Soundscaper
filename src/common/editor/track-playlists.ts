@@ -3,7 +3,7 @@
 import { createTakeCompDocumentGroupsV17 } from './take-comp-document-v17.ts';
 import { reconcileProjectOwnedFeatureRequirements } from './project-owned-feature-requirements.ts';
 import type { ProjectFeatureRequirementsManifest } from './project-feature-requirements.ts';
-import { reconcileTrackPlaylistAvLinks } from './track-playlist-av-links.ts';
+import { reconcileTrackPlaylistAvLinks, rememberTrackPlaylistPictureLinks } from './track-playlist-av-links.ts';
 
 import { readTrackPlaylists, record, dataRecord, records, type TrackPlaylistState } from './track-playlist-records.ts';
 export { readTrackPlaylists, trackPlaylistName, TRACK_PLAYLIST_LIMIT, TRACK_PLAYLIST_NAME_LIMIT } from './track-playlist-records.ts';
@@ -21,7 +21,13 @@ export function captureTrackPlaylistState(project: Data, trackId: string): Track
 }
 
 /** Install one arrangement; clip identities moved to another track get fresh local aliases. */
-export function installTrackPlaylistState(project: Data, trackId: string, state: TrackPlaylistState): void {
+export function installTrackPlaylistState(project: Data, trackId: string, state: TrackPlaylistState,
+	outgoing?: TrackPlaylistState): void {
+	installTrackPlaylist(project, trackId, state, true, outgoing);
+}
+
+function installTrackPlaylist(project: Data, trackId: string, state: TrackPlaylistState,
+	respectPictureLock: boolean, outgoing?: TrackPlaylistState): void {
 	const track = records(project.tracks).find(candidate => candidate.id === trackId);
 	if (!track) throw new ReferenceError('The playlist track is missing.');
 	const outgoingIds = new Set(track.clipIds as string[]);
@@ -35,7 +41,9 @@ export function installTrackPlaylistState(project: Data, trackId: string, state:
 		while (usedIds.has(id)) id = `${original.slice(0, 100)}-playlist-${String(suffix++)}`;
 		clip.id = id; usedIds.add(id);
 	}
-	reconcileTrackPlaylistAvLinks(project, track, records(project.clips).filter(clip => outgoingIds.has(String(clip.id))), others, clips);
+	const suspended = reconcileTrackPlaylistAvLinks(project, track,
+		records(project.clips).filter(clip => outgoingIds.has(String(clip.id))), others, clips, respectPictureLock);
+	if (outgoing) rememberTrackPlaylistPictureLinks(outgoing.clips, suspended);
 	track.clipIds = clips.map(clip => clip.id);
 	project.clips = [...others, ...clips];
 	project.takeGroups = createTakeCompDocumentGroupsV17([
@@ -58,7 +66,7 @@ export function validateTrackPlaylists(projectValue: unknown, validate: (project
 		if (!playlist.state) continue;
 		const draft: Data = structuredClone({ ...project, metadata });
 		prepareDraft?.(draft, collection.trackId);
-		installTrackPlaylistState(draft, collection.trackId, playlist.state);
+		installTrackPlaylist(draft, collection.trackId, playlist.state, false);
 		draft.featureRequirements = reconcileProjectOwnedFeatureRequirements(draft,
 			draft.featureRequirements as ProjectFeatureRequirementsManifest);
 		validate(draft);

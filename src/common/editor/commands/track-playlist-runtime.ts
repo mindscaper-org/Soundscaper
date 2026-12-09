@@ -19,12 +19,12 @@ export function applyTrackPlaylistCommand(projectValue: object, command: TrackPl
 			playlists: [{ id: command.originalId, name: trackPlaylistName(command.originalName), state: null }] };
 		if (collection.playlists.some(entry => entry.id === command.id)) throw new RangeError('This playlist ID already exists.');
 		const state = captureTrackPlaylistState(project, command.trackId);
+		if (command.mode === 'empty') installTrackPlaylistState(project, command.trackId, { clips: [], takeGroups: [] }, state);
 		const activeId = collection.activeId;
 		const next: TrackPlaylists = { ...collection, activeId: command.id, playlists: [
 			...collection.playlists.map(entry => entry.id === activeId ? { ...entry, state } : entry),
 			{ id: command.id, name: trackPlaylistName(command.name), state: null },
 		] };
-		if (command.mode === 'empty') installTrackPlaylistState(project, command.trackId, { clips: [], takeGroups: [] });
 		publish(next);
 		return;
 	}
@@ -33,7 +33,7 @@ export function applyTrackPlaylistCommand(projectValue: object, command: TrackPl
 	if (command.type === 'track/playlist-activate') {
 		if (collection.activeId === playlist.id) return;
 		const state = captureTrackPlaylistState(project, command.trackId);
-		installTrackPlaylistState(project, command.trackId, playlist.state!);
+		installTrackPlaylistState(project, command.trackId, playlist.state!, state);
 		publish({ ...collection, activeId: playlist.id, playlists: collection.playlists.map(entry =>
 			entry.id === playlist.id ? { ...entry, state: null } : entry.id === collection.activeId ? { ...entry, state } : entry) });
 	} else if (command.type === 'track/playlist-rename') {
