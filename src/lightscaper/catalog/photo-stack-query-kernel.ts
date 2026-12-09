@@ -88,12 +88,21 @@ export async function readPhotoStackQueryInTransaction<Row extends QueryRowIdent
 		if (destination.inclusivePending) { captureBucket = destination.position.captureBucket; afterKey = destination.position.key; }
 	}
 	let exhausted = false;
+	let readNextRow: (() => Promise<Row | null>) | undefined;
 	while (stackAudit === null && scanned < LIMITS.candidates) {
 		privateSignal?.throwIfAborted();
-		const row = pending ? await pointRow(pending.photoId) : await nextRow(stores[profile.rowStore].index(query.sort.field), catalogId, query, captureBucket, afterKey, profile.readRow, profile.rowKey, destination?.inclusivePending === true);
+		let row: Row | null;
+		if (pending) row = await pointRow(pending.photoId);
+		else {
+			readNextRow ??= openRowCursor(stores[profile.rowStore].index(query.sort.field), catalogId, query,
+				captureBucket, afterKey, profile.readRow, profile.rowKey, destination?.inclusivePending === true);
+			row = await readNextRow();
+		}
 		if (destination) destination.inclusivePending = false;
 		if (row === null) {
-			if (query.sort.field === 'capture-time' && captureBucket === 0) { captureBucket = 1; afterKey = null; continue; }
+			if (query.sort.field === 'capture-time' && captureBucket === 0) {
+				captureBucket = 1; afterKey = null; readNextRow = undefined; continue;
+			}
 			exhausted = true; break;
 		}
 		if (!pending) scanned++;
@@ -167,18 +176,19 @@ export async function readPhotoStackQueryInTransaction<Row extends QueryRowIdent
 	}
 }
 
-async function nextRow<Row extends QueryRowIdentity>(index: IDBIndex, catalogId: string, query: PhotoCatalogQueryV1, bucket: 0 | 1,
+function openRowCursor<Row extends QueryRowIdentity>(index: IDBIndex, catalogId: string, query: PhotoCatalogQueryV1, bucket: 0 | 1,
 	afterKey: readonly (string | number)[] | null, readRow: (value: unknown) => Row,
-	rowKey: (row: Row, sort: PhotoCatalogQueryV1['sort']['field']) => (string | number)[], inclusive = false): Promise<Row | null> {
+	rowKey: (row: Row, sort: PhotoCatalogQueryV1['sort']['field']) => (string | number)[], inclusive = false): () => Promise<Row | null> {
 	const prefix: IDBValidKey[] = query.sort.field === 'capture-time' ? [catalogId, bucket] : [catalogId], maximum: IDBValidKey[] = [...prefix, []];
 	const after = afterKey ? [...afterKey] : null, descending = query.sort.direction === 'descending';
 	const range = descending ? IDBKeyRange.bound(prefix, after ?? maximum, false, !inclusive) : IDBKeyRange.bound(after ?? prefix, maximum, after !== null && !inclusive, true);
-	return new Promise((resolve, reject) => {
-		const cursor = index.openCursor(range, descending ? 'prev' : 'next');
+	const cursor = index.openCursor(range, descending ? 'prev' : 'next');
+	let current: IDBCursorWithValue | null = null;
+	return () => new Promise((resolve, reject) => {
 		cursor.onerror = () => reject(cursor.error ?? new Error('Could not read collapsed query cursor.'));
 		cursor.onsuccess = () => {
 			try {
-				const current = cursor.result; if (!current) { resolve(null); return; }
+				current = cursor.result; if (!current) { resolve(null); return; }
 				const row = readRow(current.value as unknown);
 				if (row.catalogId !== catalogId || current.primaryKey !== row.key || JSON.stringify(current.key) !== JSON.stringify(rowKey(row, query.sort.field))) {
 					throw new TypeError('Collapsed query cursor index projection differs from its row.');
@@ -186,6 +196,7 @@ async function nextRow<Row extends QueryRowIdentity>(index: IDBIndex, catalogId:
 				resolve(row);
 			} catch (error) { reject(error); }
 		};
+		current?.continue();
 	});
 }
 function precedes<Row extends QueryRowIdentity>(left: Row, right: Row, query: PhotoCatalogQueryV1,

@@ -110,7 +110,8 @@ export function readPhotoQueryContinuationV2(value: unknown, catalogId: string, 
 	const input = record(value, 'photo query V2 continuation', ['schemaVersion', 'kind', 'catalogId', 'catalogRevision', 'indexRevision', 'querySha256', 'captureBucket', 'afterKey']);
 	if (field(input, 'schemaVersion') !== 2) throw new RangeError('Unsupported or future photo query continuation version.');
 	if (field(input, 'kind') !== 'photo-query') throw new TypeError('Photo query continuation has a foreign kind.');
-	if (field(input, 'catalogId') !== catalog || field(input, 'querySha256') !== photoQueryDigestV2(query)) {
+	const querySha256 = field(input, 'catalogId') === catalog ? photoQueryDigestV2(query) : null;
+	if (querySha256 === null || field(input, 'querySha256') !== querySha256) {
 		throw new TypeError('Query continuation belongs to another catalog or query.');
 	}
 	const key = readPhotoQueryPosition({ captureBucket: field(input, 'captureBucket'),
@@ -118,7 +119,7 @@ export function readPhotoQueryContinuationV2(value: unknown, catalogId: string, 
 	const continuation = Object.freeze({ schemaVersion: 2 as const, kind: 'photo-query' as const, catalogId: catalog,
 		catalogRevision: integer(field(input, 'catalogRevision'), 0, Number.MAX_SAFE_INTEGER, 'query catalog revision'),
 		indexRevision: integer(field(input, 'indexRevision'), 0, Number.MAX_SAFE_INTEGER, 'query index revision'),
-		querySha256: photoQueryDigestV2(query), captureBucket: key.captureBucket, afterKey: key.afterKey });
+		querySha256, captureBucket: key.captureBucket, afterKey: key.afterKey });
 	if (new TextEncoder().encode(JSON.stringify(continuation)).byteLength > PHOTO_QUERY_LIMITS_V2.maximumContinuationBytes) {
 		throw new RangeError('Photo query continuation V2 exceeds its byte budget.');
 	}

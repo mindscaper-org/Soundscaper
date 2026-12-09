@@ -44,7 +44,7 @@ async function observeSummaryChecks<Result>(run: () => Promise<Result>, onSummar
 }
 
 for (const route of ['ordinary', 'collapsed', 'saved', 'saved-collapsed'] as const) {
-	test(`${route} Query2 checks each authenticated candidate summary once plus delivered matches`, async () => {
+	test(`${route} Query2 reuses authenticated summary fields when delivering matches`, async () => {
 		const f = await prepare();
 		try {
 			await f.repository.saveSmartCollection({ schemaVersion: 1, kind: 'photo-smart-collection', catalogId: 'catalog',
@@ -63,10 +63,79 @@ for (const route of ['ordinary', 'collapsed', 'saved', 'saved-collapsed'] as con
 			assert.ok(f.indexedDB.stats.cursorRequests.slice(before).every((cursor: { delivered: number }) => cursor.delivered <= 64));
 			assert.equal(f.indexedDB.stats.getAllRequests.length, 0); assert.equal(f.indexedDB.stats.countRequests.length, 0);
 			assert.equal(f.indexedDB.stats.getRequests.some((entry: { store: string }) => entry.store === 'photos'), false);
-			assert.equal(checks, result.scanned + result.items.length, 'full validation belongs to row admission and output, with no repeated matcher validation');
+			assert.equal(checks, result.scanned, 'full summary validation belongs to row admission');
+			assert.deepEqual(result.items[0], { key: 'catalog|photo-000000', catalogId: 'catalog', photoId: 'photo-000000', photoRevision: 0,
+				fileName: 'Image-100000.jpg', captureLocal: null, rating: 0, flag: 'unflagged', colorLabel: 'none', folderId: 'folder',
+				activeVersionId: 'master', originalSha256: 'a'.repeat(64), width: 100, height: 50 });
 		} finally { await close(f); }
 	});
 }
+
+test('long dotted-I searches round-trip through query admission and a continuation', async () => {
+	const search = 'İ'.repeat(200);
+	const f = await prepare(65, (index, photo) => normalizePhotoDocumentV1({ ...photo, metadata: {
+		...photo.metadata, title: index === 64 ? `A ${search} subject` : 'Ordinary',
+	} }));
+	try {
+		const query = normalizePhotoCatalogQueryV1({ text: search });
+		assert.equal(query.text, search);
+		assert.deepEqual(await collectV1(f, query), ['photo-000064']);
+		assert.deepEqual(await collectV2(f, query), ['photo-000064']);
+		assert.throws(() => normalizePhotoCatalogQueryV1({ text: 'a'.repeat(257) }), /bounded safe text/u);
+	} finally { await close(f); }
+});
+
+test('collapsed catalog browsing advances a single ordered index cursor for a full unstacked page', async () => {
+	const f = await prepare();
+	try {
+		const query = normalizePhotoCatalogQueryV2({ ...sparse, text: '', sort: { field: 'file-name', direction: 'descending' } });
+		const before = f.indexedDB.stats.cursorRequests.length;
+		const page = await readPhotoStackQueryPageV2(f.database, 'catalog', { query });
+		assert.deepEqual(page.items.map(row => row.photoId), Array.from({ length: 64 }, (_, index) => queryPhotoV1(index).id));
+		assert.equal(page.scanned, 64);
+		const reads = f.indexedDB.stats.cursorRequests.slice(before).filter(cursor => cursor.store === 'photoQueryRowsV2');
+		assert.deepEqual(reads.map(cursor => cursor.delivered), [64]);
+		const last = await readPhotoStackQueryPageV2(f.database, 'catalog', { query, continuation: page.continuation });
+		assert.deepEqual(last.items.map(row => row.photoId), ['photo-000064']);
+		assert.equal(last.continuation, null);
+	} finally { await close(f); }
+});
+
+test('ordinary search finds the same photo using composed and decomposed accented text', async () => {
+	const f = await prepare(2, (index, photo) => normalizePhotoDocumentV1({ ...photo, metadata: {
+		...photo.metadata, title: index === 0 ? 'Cafe\u0301' : 'Cafe',
+	} }));
+	try {
+		for (const text of ['CAFÉ', 'CAFE\u0301']) {
+			assert.deepEqual(await collectV1(f, normalizePhotoCatalogQueryV1({ text })), ['photo-000000']);
+			assert.deepEqual(await collectV2(f, normalizePhotoCatalogQueryV1({ text })), ['photo-000000']);
+		}
+	} finally { await close(f); }
+});
+
+test('continuing a complex metadata search authenticates its full query once per page', async () => {
+	const f = await prepare(130);
+	const query = normalizePhotoCatalogQueryV2({ ...sparse, text: '', predicate: { kind: 'any', terms: Array.from({ length: 255 }, () => ({
+		kind: 'text', column: 'title', operator: 'equals', value: 'Studio search condition '.repeat(10),
+	})) } });
+	const encodedQuery = JSON.stringify(query);
+	const encode = TextEncoder.prototype.encode;
+	let encodes = 0;
+	try {
+		const first = await readPhotoQueryPageV2(f.database, 'catalog', { query });
+		assert.ok(first.continuation);
+		TextEncoder.prototype.encode = function (input?: string): Uint8Array<ArrayBuffer> {
+			if (input === encodedQuery) encodes++;
+			return Reflect.apply(encode, this, [input]) as Uint8Array<ArrayBuffer>;
+		};
+		const resumed = await readPhotoQueryPageV2(f.database, 'catalog', { query, continuation: first.continuation });
+		assert.equal(resumed.scanned, 64);
+		assert.deepEqual(resumed.items, []);
+		assert.equal(resumed.continuation?.querySha256, first.continuation.querySha256);
+		assert.deepEqual(resumed.continuation?.afterKey, ['catalog', 'photo-000127']);
+		assert.equal(encodes, 2, 'one budget check and one digest computation');
+	} finally { TextEncoder.prototype.encode = encode; await close(f); }
+});
 
 test('a later nonmatching candidate still authenticates complete metadata, summary identity and projections', async () => {
 	for (const patch of [{ iso: -1 }, { originalSha256: 'z'.repeat(64) }, { ratingSort: 5 },

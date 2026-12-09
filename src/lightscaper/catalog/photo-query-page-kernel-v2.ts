@@ -15,7 +15,6 @@ export async function readPhotoQueryPageInTransactionV2(stores: Readonly<Record<
 	root: PhotoCatalogRootV1, state: PhotoCatalogIndexStateV1, query: PhotoCatalogQueryV2,
 	continuation: PhotoQueryContinuationV2 | null, prepareMatches: () => (row: PhotoQueryRowV2) => boolean, signal?: AbortSignal,
 	position?: PhotoQueryInclusivePosition): Promise<PhotoQueryPageV2> {
-	const digest = photoQueryDigestV2(query);
 	const rawBuild: unknown = await request(stores.photoQueryBuildStatesV2.get(catalog));
 	if (rawBuild === undefined) throw new PhotoQueryIndexNotReadyError();
 	const build = readPhotoQueryBuildStateV2(rawBuild, catalog);
@@ -36,7 +35,8 @@ export async function readPhotoQueryPageInTransactionV2(stores: Readonly<Record<
 			const nextBucket = exhausted && query.sort.field === 'capture-time' && bucket === 0;
 			const next: PhotoQueryContinuationV2 | null = !exhausted || nextBucket ? Object.freeze({ schemaVersion: 2,
 				kind: 'photo-query', catalogId: catalog, catalogRevision: root.revision, indexRevision: state.indexRevision,
-				querySha256: digest, captureBucket: nextBucket ? 1 : bucket, afterKey: nextBucket ? null : lastKey }) : null;
+				querySha256: continuation?.querySha256 ?? photoQueryDigestV2(query), captureBucket: nextBucket ? 1 : bucket,
+				afterKey: nextBucket ? null : lastKey }) : null;
 			resolve(Object.freeze({ schemaVersion: 2, kind: 'photo-query-page', catalogId: catalog, catalogName: root.name,
 				totalCount: root.photoCount, catalogRevision: root.revision, indexRevision: state.indexRevision,
 				items: Object.freeze(items), scanned, continuation: next }));

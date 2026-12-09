@@ -10,6 +10,7 @@ import { field, integer, oneOf, record, text } from './value-validation.ts';
 export const PHOTO_QUERY_LIMITS_V1 = Object.freeze({ candidates: 64, maximumRowBytes: 524_288,
 	maximumContinuationBytes: 2_048, rebuildPhotos: 16, rebuildBytes: 8_388_608 });
 export const PHOTO_QUERY_SORT_FIELDS_V1 = ['photo-id', 'file-name', 'capture-time', 'rating'] as const;
+const MAXIMUM_TEXT_UNITS = 256;
 export interface PhotoCatalogQueryV1 {
 	readonly text: string;
 	readonly filter: PhotoCatalogFilterV1 | null;
@@ -48,8 +49,10 @@ export function normalizePhotoCatalogQueryV1(value: unknown = {}): PhotoCatalogQ
 		else if (kind === 'flag') filter = Object.freeze({ kind, value: oneOf(value, ['pick', 'reject', 'unflagged'] as const, 'query flag') });
 		else filter = Object.freeze({ kind: 'label', value: oneOf(value, ['none', 'red', 'yellow', 'green', 'blue', 'purple'] as const, 'query label') });
 	}
-	const search = text(Object.hasOwn(input, 'text') ? field(input, 'text') : '', 'photo query text', 256).toLowerCase();
-	return Object.freeze({ text: text(search, 'folded photo query text', 256), filter,
+	const search = text(Object.hasOwn(input, 'text') ? field(input, 'text') : '', 'photo query text', MAXIMUM_TEXT_UNITS);
+	const folded = search.toLowerCase();
+	// Dotted capital I can expand beyond the serialized field limit. Keep its bounded input form for repeated admission.
+	return Object.freeze({ text: folded.length <= MAXIMUM_TEXT_UNITS ? folded : search, filter,
 		sort: Object.freeze({ field: oneOf(field(sort, 'field'), PHOTO_QUERY_SORT_FIELDS_V1, 'photo query sort field'),
 			direction: oneOf(field(sort, 'direction'), ['ascending', 'descending'] as const, 'photo query direction') }) });
 }
