@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act } from 'react';
 
+import { createSourceMonitorService } from '../src/common/editor/controller/clip-video/internal/source-monitor-service.ts';
 import SourceMonitorPanel from '../src/common/editor/ui/workspace/SourceMonitorPanel.jsx';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
 
@@ -87,6 +88,43 @@ test('opening a different source clears playback before positioning its stopped 
 		assert.equal(reactProps(dom.one('[data-source-monitor-action="play"]'))['aria-pressed'], false);
 		assert.equal(paused, 1);
 		assert.equal(Reflect.get(video, 'currentTime'), 0);
+	} finally {
+		await act(async () => { root.unmount(); });
+		dom.restore();
+		actGlobal.IS_REACT_ACT_ENVIRONMENT = previousAct;
+	}
+});
+
+test('detaching a source monitor publishes only the current playback session clock', async () => {
+	const dom = installReactTestDom();
+	const actGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+	const previousAct = actGlobal.IS_REACT_ACT_ENVIRONMENT;
+	actGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const { createRoot } = await import('react-dom/client');
+	const root = createRoot(dom.container as unknown as Element);
+	const project = { id: 'editor', sources: [{ id: 'camera', kind: 'video', frameRate: { num: 25, den: 1 }, sourceFrameCount: 150 }] };
+	const sourceMonitor = createSourceMonitorService({ getProject: () => project,
+		lifetime: { assertActive: () => undefined }, publishProjectState: () => undefined });
+	const controller = { actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'camera.mp4' }) } } };
+	const mount = () => root.render(<SourceMonitorPanel controller={controller} snapshot={{ project, readOnly: false }} copy={{}}
+		run={(operation: () => unknown) => operation()} blocked={false} />);
+	const play = async (position: number) => {
+		await act(async () => { mount(); });
+		const media = dom.one('video');
+		Reflect.set(media, 'play', () => Promise.resolve());
+		await act(async () => { reactProps(dom.one('[data-source-monitor-action="play"]')).onClick(); });
+		Reflect.set(media, 'currentTime', position);
+	};
+	try {
+		sourceMonitor.openSource('camera');
+		await play(0.4);
+		await act(async () => { root.render(null); });
+		assert.equal(sourceMonitor.view().positionFrame, 10);
+
+		await play(0.88);
+		sourceMonitor.openSource('camera', { positionFrame: 8 });
+		await act(async () => { root.render(null); });
+		assert.equal(sourceMonitor.view().positionFrame, 8);
 	} finally {
 		await act(async () => { root.unmount(); });
 		dom.restore();

@@ -39,8 +39,18 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 	}, [controller, generatedIsCurrent]);
 
 	const setVideoRef = useCallback((media) => {
-		if (videoRef.current !== media) cancelVideoPreviewMediaSeek(videoRef.current);
+		const previous = videoRef.current;
+		if (previous === media) return;
 		videoRef.current = media;
+		cancelVideoPreviewMediaSeek(previous);
+		const playback = playbackSessionRef.current;
+		if (!previous || !playingRef.current || !playback) return;
+		playbackSessionRef.current = null;
+		playingRef.current = false;
+		playRequest.current += 1;
+		previous.pause?.();
+		try { publishPlaybackClock(playback, previous); }
+		catch { /* The owning editor or document may have already closed. */ }
 	}, []);
 	const readDecodedSize = (event) => {
 		const { videoWidth: width, videoHeight: height } = event.currentTarget;
@@ -79,9 +89,11 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 	}, [stop, view.sourceId, view.openRevision, snapshot.project, mediaUrl]);
 	useEffect(() => {
 		if (panelActive) return;
-		if (playingRef.current && videoRef.current) controller.actions.video.sourceMonitor.seekMediaTime(Number(videoRef.current.currentTime) || 0);
+		if (playingRef.current && videoRef.current && playbackSessionRef.current) {
+			publishPlaybackClock(playbackSessionRef.current, videoRef.current);
+		}
 		stop();
-	}, [controller, panelActive, stop]);
+	}, [panelActive, stop]);
 	const seekPausedPicture = useCallback((media) => {
 		if (!media || playingRef.current || !Number.isFinite(view.mediaSeconds)) return;
 		// Preserve the native ended state so Play can restart the source.
@@ -104,10 +116,7 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 	const capturePlayback = () => {
 		const playbackSession = playbackSessionRef.current;
 		if (playingRef.current && videoRef.current && playbackSession) {
-			const current = controller.actions.video.sourceMonitor.view();
-			// A new render cannot lend a reopened session's identity to an old clock.
-			if (current.sourceId !== playbackSession.sourceId || current.openRevision !== playbackSession.openRevision) return;
-			controller.actions.video.sourceMonitor.seekMediaTime(Number(videoRef.current.currentTime) || 0);
+			publishPlaybackClock(playbackSession, videoRef.current);
 		}
 	};
 	const withCurrentFrame = (operation) => run(() => {
@@ -130,11 +139,13 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 		const media = videoRef.current;
 		if (!media || !panelActive) return;
 		if (playingRef.current) {
+			const playback = playbackSessionRef.current;
 			stop();
-			run(() => controller.actions.video.sourceMonitor.seekMediaTime(Number(media.currentTime) || 0));
+			if (playback) run(() => publishPlaybackClock(playback, media));
 			return;
 		}
-		playbackSessionRef.current = { sourceId: view.sourceId, openRevision: view.openRevision };
+		playbackSessionRef.current = { sourceId: view.sourceId, openRevision: view.openRevision,
+			monitor: controller.actions.video.sourceMonitor };
 		endedNaturally.current = false;
 		playingRef.current = true;
 		setPlaying(true);
@@ -251,4 +262,11 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 			>{copy.editReplace}</button>
 		</div>
 	</div>;
+}
+
+function publishPlaybackClock(session, media) {
+	const current = session.monitor.view();
+	// A new render cannot lend a reopened session's identity to an old clock.
+	if (current.sourceId !== session.sourceId || current.openRevision !== session.openRevision) return;
+	return session.monitor.seekMediaTime(Number(media.currentTime) || 0);
 }

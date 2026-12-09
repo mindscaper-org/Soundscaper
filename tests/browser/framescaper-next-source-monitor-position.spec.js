@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseCommandAction, closeWorkspacePanel } from './audio-editor-test-helpers.js';
 import { pausedIntraVideoFile } from './fixtures/video-paused-preview-media.js';
 import { videoPreviewBenchmarkMedia } from './fixtures/video-preview-benchmark-media.js';
 
@@ -14,7 +14,7 @@ async function openSourceMonitor(page, file) {
 	const monitor = editor.locator('[data-source-monitor]');
 	const video = monitor.locator('video');
 	await expect.poll(() => video.evaluate(element => element.readyState)).toBeGreaterThan(1);
-	return { monitor, video };
+	return { editor, monitor, video };
 }
 
 test('source monitor position follows the playing source picture', async ({ page }) => {
@@ -27,6 +27,30 @@ test('source monitor position follows the playing source picture', async ({ page
 	await expect(monitor.getByRole('slider')).not.toHaveValue('0');
 	await monitor.getByRole('button', { name: 'Pause', exact: true }).click();
 	await expect(monitor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+});
+
+test('closing the playing Source Monitor saves the picture before the next media clock event', async ({ page }) => {
+	await page.addInitScript(() => document.addEventListener('timeupdate', event => {
+		if (event.target instanceof HTMLVideoElement && event.target.hasAttribute('data-source-monitor-video')) event.stopPropagation();
+	}, true));
+	const { editor, monitor, video } = await openSourceMonitor(page, videoPreviewBenchmarkMedia.file);
+	const media = await video.elementHandle();
+	await video.evaluate(element => { element.playbackRate = 0.25; });
+	await monitor.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(0.1);
+	await expect.poll(() => video.evaluate(element => element.paused)).toBe(false);
+	await expect(monitor).toHaveAttribute('data-source-monitor-frame', '0');
+
+	await closeWorkspacePanel(editor, 'source-monitor');
+
+	await expect.poll(() => media.evaluate(element => ({ attached: element.isConnected, paused: element.paused, ended: element.ended })),
+		{ timeout: 2_000 }).toEqual({ attached: false, paused: true, ended: false });
+	const stoppedAt = await media.evaluate(element => element.currentTime);
+	await chooseCommandAction(page, editor, 'Window', 'Source monitor');
+	await expect(monitor).toBeVisible();
+	const resumedFrame = Number(await monitor.getAttribute('data-source-monitor-frame'));
+	expect(resumedFrame).toBeGreaterThan(1);
+	expect(Math.abs(resumedFrame - Math.floor(stoppedAt * videoPreviewBenchmarkMedia.frameRate))).toBeLessThanOrEqual(1);
 });
 
 test('source monitor shows the indexed picture being marked', async ({ page, browserName }) => {
