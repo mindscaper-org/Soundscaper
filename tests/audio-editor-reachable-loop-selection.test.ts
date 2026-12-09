@@ -58,7 +58,7 @@ test('the first Pause after Play Selection keeps the configured speed for the ne
 	await transport.playPause();
 	const atSpeed = engine.getState();
 	assert.deepEqual([atSpeed.state, atSpeed.playbackMode, atSpeed.playbackRate], ['playing', 'naive', 1.5]);
-	assert.ok(atSpeed.playbackEndFrame > audition.playbackEndFrame);
+	assert.ok(typeof atSpeed.playbackEndFrame === 'number' && atSpeed.playbackEndFrame > audition.playbackEndFrame);
 });
 
 test('Set Selection to Loop Region keeps the chosen audio tracks', async context => {
