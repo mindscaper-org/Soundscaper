@@ -12,34 +12,9 @@ test('ordinary External display switching refuses a retired actual preview Messa
 	const errors = collectClientErrors(page);
 	const native = createRound7ExternalDisplayNativeFixture();
 	try {
-		await page.exposeBinding('__round7DisplayNative', async (_context, method, request) => {
-			if (method === 'presentExternalDisplay') request = { ...request, rgba: Uint8Array.from(request.rgba) };
-			return await native.bridge[method](request);
-		});
-		await installDesktopSpeedWarmupManifest(page);
-		await page.addInitScript(() => {
-			const nativeServices = Object.fromEntries(['snapshot', 'control', 'reorder', 'remove', 'capabilities',
-				'preferences', 'externalDisplays', 'setExternalDisplay', 'presentExternalDisplay'].map(method => [method,
-				async request => window.__round7DisplayNative(method, method === 'presentExternalDisplay'
-					? { ...request, rgba: Array.from(request.rgba) } : request)]));
-			const controls = { probeHelperEnabled: false, probeHelperQuarantined: false,
-				audioHelperEnabled: false, audioHelperQuarantined: false, nativeEffectDiscoveryEnabled: false };
-			Object.defineProperty(window, 'framescaperDesktop', { configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze({
-				nativeServices: Object.freeze(nativeServices),
-				getExternalFfmpegStatus: async () => ({ state: 'unconfigured', location: null, version: null,
-					detail: '', canInstall: false, canBrowse: false, canClear: false }),
-				readNativeTierControls: async () => ({ ...controls }), applyNativeTierControl: async () => ({ ...controls }),
-			}) }) });
-		});
-		const editor = await bootEditor(page, '/framescaper/embed/en/');
-		test.skip(!await page.evaluate(hasWebGl2Capability), 'Clean display requires the real evaluated framebuffer.');
-		await chooseNestedCommandAction(page, editor, 'Generate', ['Video Generators', 'Add Solid']);
-		const preview = editor.locator('[data-video-preview]');
-		await expect(preview).toHaveAttribute('data-video-preview-renderer', 'ready', { timeout: 30_000 });
-		await expect(preview).toHaveAttribute('data-video-preview-visual-pending', 'false');
-		const selectDisplay = async name => {
-			await chooseNestedCommandAction(page, editor, 'View', ['External display', name]);
-		};
+		const editor = await bootExternalDisplayEditor(page, native);
+		await addParkedPicture(page, editor);
+		const selectDisplay = name => chooseExternalDisplay(page, editor, name);
 		await selectDisplay('Programme A');
 		await seekFramescaperTimecode(page, editor, '00:00:00:01');
 		await expect.poll(() => native.frames.length).toBeGreaterThan(0);
@@ -63,3 +38,67 @@ test('ordinary External display switching refuses a retired actual preview Messa
 		await native.dispose();
 	}
 });
+
+test('the last parked seek reaches External display after a held acknowledgement', async ({ page }) => {
+	const native = createRound7ExternalDisplayNativeFixture();
+	try {
+		const editor = await bootExternalDisplayEditor(page, native);
+		const preview = await addParkedPicture(page, editor);
+		await chooseExternalDisplay(page, editor, 'Programme A');
+		await seekFramescaperTimecode(page, editor, '00:00:00:01');
+		await expect.poll(() => native.frames.length).toBeGreaterThan(0);
+		await expect.poll(() => native.settlements.length).toBeGreaterThan(0);
+
+		native.arm();
+		await seekFramescaperTimecode(page, editor, '00:00:00:02');
+		await expect.poll(() => native.heldSequence()).not.toBeNull();
+		const held = native.heldSequence();
+		const previous = await preview.getAttribute('data-video-preview-evaluated-timeline-sample');
+		await seekFramescaperTimecode(page, editor, '00:00:00:03');
+		await expect(preview).not.toHaveAttribute('data-video-preview-evaluated-timeline-sample', previous);
+		native.release();
+
+		await expect.poll(() => native.settlements.find(({ sequence }) => sequence === held)?.outcome).toBe('result');
+		await expect.poll(() => native.frames.some(({ sequence }) => sequence > held)).toBe(true);
+		await chooseExternalDisplay(page, editor, 'None');
+	} finally {
+		native.release();
+		await native.dispose();
+	}
+});
+
+async function addParkedPicture(page, editor) {
+	test.skip(!await page.evaluate(hasWebGl2Capability), 'Clean display requires the real evaluated framebuffer.');
+	await chooseNestedCommandAction(page, editor, 'Generate', ['Video Generators', 'Add Solid']);
+	const preview = editor.locator('[data-video-preview]');
+	await expect(preview).toHaveAttribute('data-video-preview-renderer', 'ready', { timeout: 30_000 });
+	await expect(preview).toHaveAttribute('data-video-preview-visual-pending', 'false');
+	return preview;
+}
+
+function chooseExternalDisplay(page, editor, name) {
+	return chooseNestedCommandAction(page, editor, 'View', ['External display', name]);
+}
+
+async function bootExternalDisplayEditor(page, native) {
+	await page.exposeBinding('__round7DisplayNative', async (_context, method, request) => {
+		if (method === 'presentExternalDisplay') request = { ...request, rgba: Uint8Array.from(request.rgba) };
+		return await native.bridge[method](request);
+	});
+	await installDesktopSpeedWarmupManifest(page);
+	await page.addInitScript(() => {
+		const nativeServices = Object.fromEntries(['snapshot', 'control', 'reorder', 'remove', 'capabilities',
+			'preferences', 'externalDisplays', 'setExternalDisplay', 'presentExternalDisplay'].map(method => [method,
+			async request => window.__round7DisplayNative(method, method === 'presentExternalDisplay'
+				? { ...request, rgba: Array.from(request.rgba) } : request)]));
+		const controls = { probeHelperEnabled: false, probeHelperQuarantined: false,
+			audioHelperEnabled: false, audioHelperQuarantined: false, nativeEffectDiscoveryEnabled: false };
+		Object.defineProperty(window, 'framescaperDesktop', { configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze({
+			nativeServices: Object.freeze(nativeServices),
+			getExternalFfmpegStatus: async () => ({ state: 'unconfigured', location: null, version: null,
+				detail: '', canInstall: false, canBrowse: false, canClear: false }),
+			readNativeTierControls: async () => ({ ...controls }), applyNativeTierControl: async () => ({ ...controls }),
+		}) }) });
+	});
+	return bootEditor(page, '/framescaper/embed/en/');
+}
