@@ -103,7 +103,35 @@ test('the core archive owner refuses Adobe bytes when no native import callback 
 });
 test('native AEP source reads honor the selected capability range limit and reject oversized sources before I/O', async () => {
 	const bytes = Uint8Array.from({ length: 51 }, (_, index) => index); let reads = 0;
-	const input = createScapeArchiveByteSource({ size: bytes.length, maximumReadBytes: 17, read: ({ offset, length }) => { reads++; return bytes.slice(offset, offset + length); } });
+	const scratch = new Uint8Array(19);
+	const input = createScapeArchiveByteSource({ size: bytes.length, maximumReadBytes: scratch.length, read: ({ offset, length }) => {
+		reads++; scratch.set(bytes.subarray(offset, offset + length)); return scratch.subarray(0, length);
+	} });
 	assert.deepEqual(new Uint8Array(await (await readMotionscaperNativeAepSource(input, 'Source.aep')).arrayBuffer()), bytes); assert.equal(reads, 3);
 	await assert.rejects(readMotionscaperNativeAepSource({ ...input, size: 64 * 1024 * 1024 + 1 }, 'Too large.aep'), /budget/iu); assert.equal(reads, 3);
+});
+
+test('small native read grants assemble an AEP into bounded immutable parts', async () => {
+	const partBytes = 1024 * 1024;
+	const size = partBytes + 17;
+	const scratch = new Uint8Array(1021);
+	const input = createScapeArchiveByteSource({ size, maximumReadBytes: scratch.length, read: ({ offset, length }) => {
+		for (let index = 0; index < length; index++) scratch[index] = (offset + index) % 251;
+		return scratch.subarray(0, length);
+	} });
+	const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'File')!;
+	let partSizes: readonly number[] = [];
+	class RecordingFile extends File {
+		constructor(parts: BlobPart[], name: string) {
+			super(parts, name);
+			partSizes = parts.map(part => part instanceof Blob ? part.size : -1);
+		}
+	}
+	Object.defineProperty(globalThis, 'File', { configurable: true, writable: true, value: RecordingFile });
+	try {
+		const file = await readMotionscaperNativeAepSource(input, 'Short grant.aep');
+		assert.equal(partSizes.length, 2);
+		assert.deepEqual(partSizes, [partBytes, 17]);
+		assert.deepEqual(new Uint8Array(await file.arrayBuffer()), Uint8Array.from({ length: size }, (_, index) => index % 251));
+	} finally { Object.defineProperty(globalThis, 'File', descriptor); }
 });

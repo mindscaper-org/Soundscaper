@@ -109,12 +109,8 @@ export default function MotionscaperDocumentRuntime({ copy, request, onChange, o
 			retainedNative.current = null; setNativeSelection(null); complete?.();
 		} };
 		retainedNative.current = selected; setNativeSelection(selected);
-		if (/\.aepx?$/iu.test(selected.name)) {
-			const { readMotionscaperNativeAepSource } = await import('../../../../motionscaper/editor-native-aep-source.ts');
-			showAepImport(await readMotionscaperNativeAepSource(selected.input, selected.name)); await selected.release(); return;
-		}
 		const { openMotionscaperDesktopArchiveSelection } = await import('../../../../motionscaper/editor-document-desktop.ts');
-		await openMotionscaperDesktopArchiveSelection(session, selected, retainOpaque, reviewOpen);
+		await openMotionscaperDesktopArchiveSelection(session, selected, retainOpaque, reviewOpen, showAepImport);
 	}, [session, retainOpaque, reviewOpen, showAepImport]);
 	const openBrowserFile = useCallback(async (file: File) => {
 		if (/\.aepx?$/iu.test(file.name)) { showAepImport(file); return; }

@@ -12,7 +12,7 @@ async function archive(id: string, title: string) {
 	if (!blob) throw new Error('Archive missing.'); return Array.from(new Uint8Array(await blob.arrayBuffer()));
 }
 interface State { readonly acks: string[]; readonly binds: string[]; readonly reads: string[]; readonly releases: string[]; readonly takes: number }
-async function install(page: Page, name: string, failRelease: boolean) {
+async function install(page: Page, name: string, failRelease: boolean, source = Array.from(nativeAepFixture())) {
 	await page.addInitScript(({ cold, warm, adobe, name, failRelease }) => {
 		type Selected = { token: string; name: string; bytes?: number[] };
 		const queue: Selected[] = [{ token: 'cold', name: 'original.mscape', bytes: cold }], held = new Map<string, Selected>();
@@ -36,7 +36,7 @@ async function install(page: Page, name: string, failRelease: boolean) {
 			acknowledge: async ({ token }: { token: string }) => { if (held.has(token)) throw new Error('ACK before close.'); acks.push(token); },
 			onPending: (callback: () => void) => { listener = callback; return () => { listener = () => undefined; }; },
 		} } } });
-	}, { cold: await archive('adobe-native-original', 'Native original'), warm: await archive('adobe-native-warm', 'Warm project'), adobe: Array.from(nativeAepFixture()), name, failRelease });
+	}, { cold: await archive('adobe-native-original', 'Native original'), warm: await archive('adobe-native-warm', 'Warm project'), adobe: source, name, failRelease });
 }
 async function menu(page: Page, top: string, item: string) {
 	await page.getByRole('menuitem', { name: top, exact: true }).click(); await page.getByRole('menuitem', { name: item, exact: true }).click();
@@ -81,4 +81,17 @@ test('native AEPX release retry retains native import intent and defers a queued
 	expect((await state(page)).releases.filter(token => token === 'adobe')).toHaveLength(2);
 	await dialog.getByRole('button', { name: 'Close', exact: true }).last().click(); await expect(page.locator('[data-motion-project-title]')).toHaveText('Warm project');
 	await expect.poll(async () => (await state(page)).acks).toEqual(['cold', 'warm']);
+});
+
+test('a refused native Adobe source releases its selection without prompting for a cleanup retry', async ({ page }) => {
+	await install(page, 'Truncated.aep', false, [1, 2, 3]); await page.goto('/embed/en/');
+	await expect(page.locator('[data-motion-project-title]')).toHaveText('Native original');
+	await expect.poll(async () => (await state(page)).acks).toEqual(['cold']);
+	await dirty(page); await chooseAdobe(page);
+	await expect(page.getByRole('alert')).toBeVisible();
+	await expect.poll(async () => (await state(page)).releases.filter(token => token === 'adobe')).toEqual(['adobe']);
+	await expect(page.getByRole('button', { name: 'Retry Completion', exact: true })).toHaveCount(0);
+	await expect(page.locator('[data-motion-project-title]')).toHaveText('Unsaved Adobe draft');
+	await page.keyboard.press('Escape');
+	await menu(page, 'Edit', 'Undo'); await expect(page.locator('[data-motion-project-title]')).toHaveText('Native original');
 });
