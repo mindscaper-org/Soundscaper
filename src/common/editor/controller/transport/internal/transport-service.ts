@@ -284,8 +284,6 @@ export function createEditorTransportService<Project extends TransportProject = 
 	}
 
 	function setLoopRegionInOut() {
-		const selection = resolveSelectionRange(getProject(), { selectedClipId: state.selectedClipId });
-		if (selection) return setLoopRegionToSelection();
 		const startFrame = normalizeTimelineFrame(engine.getPositionFrames());
 		const endFrame = projectDurationFrames(getProject());
 		if (endFrame <= startFrame) throw createLocalizedError(Error, copy, 'timeSelectionRequired');

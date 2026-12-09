@@ -243,7 +243,7 @@ test('loop region commands validate ranges and optionally keep selection synchro
 	assert.deepEqual(fixture.service.setLoopRegion(80, 20), { enabled: true, startFrame: 20, endFrame: 80 });
 	assert.throws(() => fixture.service.setLoopRegion(20, 20), /Select time/u);
 	assert.deepEqual(fixture.service.setSelectionToLoopRegion(), { startFrame: 20, endFrame: 80 });
-	assert.deepEqual(fixture.service.setLoopRegionInOut(), { enabled: true, startFrame: 10, endFrame: 30 });
+	assert.deepEqual(fixture.service.setLoopRegionInOut(), { enabled: true, startFrame: 40, endFrame: 1_000 });
 
 	fixture.setProject({ ...fixture.project(), selection: null, loop: null });
 	assert.deepEqual(fixture.service.setLoopRegionInOut(), { enabled: true, startFrame: 40, endFrame: 1_000 });
