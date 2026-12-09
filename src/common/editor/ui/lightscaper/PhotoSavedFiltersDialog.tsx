@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput, EditorTextarea } from '../EditorNativeControls.tsx';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PhotoSavedFilterRuntimeV1 } from '../../photo-library-saved-filter-runtime-v1.ts';
 import type { PhotoLibraryQueryV1 } from '../../photo-library-session-port-v1.ts';
@@ -187,53 +188,53 @@ export default function PhotoSavedFiltersDialog(props: PhotoSavedFiltersDialogPr
 		{savedFilters.notice && <p role="status" data-saved-refresh-failed>{copy.photoSavedFilterRefreshFailed}</p>}
 		{savedFilters.receipt?.notices.includes('cleanup-failed') && <p role="status" data-saved-cleanup-failed>{copy.photoSavedFilterCleanupFailed}</p>}
 		<div className="lightscaper-dialog-actions">
-			<button type="button" data-saved-new disabled={blocked} onClick={() => {
+			<EditorButton type="button" data-saved-new disabled={blocked} onClick={() => {
 				if (!available()) return; binding.current = undefined; draftCollection.current = null; selectedOwner.current = ''; setSelected('');
 				replaceDraft({ query: promote(props.initialQuery), metadataValid: true, name: '' }); run(async () => { await acquire(null, false); });
-			}}>{copy.photoSavedFilterNew}</button>
-			<button type="button" data-saved-list disabled={blocked} onClick={() => { run(async () => { await savedFilters.readPage(null); }); }}>{copy.photoSavedFilterRefreshList}</button>
-			<button type="button" data-saved-all disabled={blocked} onClick={() => {
+			}}>{copy.photoSavedFilterNew}</EditorButton>
+			<EditorButton type="button" data-saved-list disabled={blocked} onClick={() => { run(async () => { await savedFilters.readPage(null); }); }}>{copy.photoSavedFilterRefreshList}</EditorButton>
+			<EditorButton type="button" data-saved-all disabled={blocked} onClick={() => {
 				if (run(async () => { await savedFilters.showAll(); }) && sameOwner()) latest.current.onUse?.();
-			}}>{copy.photoSavedFilterShowAll}</button>
+			}}>{copy.photoSavedFilterShowAll}</EditorButton>
 		</div>
 		{savedFilters.page && <section aria-label={copy.photoSavedFiltersTitle}>
 			<p>{copy.photoSavedFilterSummaryPage.replace('{count}', String(savedFilters.page.items.length))}</p>
 			{savedFilters.page.items.length === 0 && <p>{copy.photoSavedFilterEmpty}</p>}
-			{savedFilters.page.items.map(item => <label key={item.id}><input type="radio" name="savedFilterSelection" value={item.id}
+			{savedFilters.page.items.map(item => <label key={item.id}><EditorInput type="radio" name="savedFilterSelection" value={item.id}
 				data-saved-select={item.id} checked={selected === item.id} disabled={blocked} onChange={() => {
 					if (!available() || latest.current.savedFilters.page !== savedFilters.page) return;
 					binding.current = undefined; selectedOwner.current = item.id; setSelected(item.id);
 				}} />{item.name}</label>)}
-			<button type="button" data-saved-next disabled={blocked || savedFilters.page.cursor === null} onClick={() => {
+			<EditorButton type="button" data-saved-next disabled={blocked || savedFilters.page.cursor === null} onClick={() => {
 				if (latest.current.savedFilters.page === savedFilters.page && savedFilters.page?.cursor) {
 					run(async () => { await savedFilters.readPage(savedFilters.page!.cursor); });
 				}
-			}}>{copy.photoNextPage}</button>
+			}}>{copy.photoNextPage}</EditorButton>
 		</section>}
 		{!selected && props.initialMode === 'manage' && <p>{copy.photoSavedFilterNoSelection}</p>}
 		<div className="lightscaper-dialog-actions">
-			<button type="button" data-saved-load disabled={blocked || !selected} onClick={() => {
+			<EditorButton type="button" data-saved-load disabled={blocked || !selected} onClick={() => {
 				if (selectedOwner.current === selected) run(async () => { await acquire(selected, true); });
-			}}>{copy.photoSavedFilterLoad}</button>
-			<button type="button" data-saved-reload disabled={!canReload} onClick={() => {
+			}}>{copy.photoSavedFilterLoad}</EditorButton>
+			<EditorButton type="button" data-saved-reload disabled={!canReload} onClick={() => {
 				if (canReload && selectedOwner.current === selected) run(async () => { await acquire(reloadId, false); });
-			}}>{copy.photoSavedFilterReload}</button>
-			<button type="button" data-saved-use disabled={blocked || !selected} onClick={() => {
+			}}>{copy.photoSavedFilterReload}</EditorButton>
+			<EditorButton type="button" data-saved-use disabled={blocked || !selected} onClick={() => {
 				if (selected && selectedOwner.current === selected && run(async () => { await savedFilters.use(selected); }) && sameOwner()) latest.current.onUse?.();
-			}}>{copy.photoSavedFilterUse}</button>
+			}}>{copy.photoSavedFilterUse}</EditorButton>
 		</div>
 		<form onSubmit={event => { event.preventDefault(); save(); }}>
-			<label>{copy.photoSavedFilterName}<input ref={name} name="savedFilterName" maxLength={256} value={draft.name} disabled={blocked}
+			<label>{copy.photoSavedFilterName}<EditorInput ref={name} name="savedFilterName" maxLength={256} value={draft.name} disabled={blocked}
 				onChange={event => { if (available()) edit({ ...draft, name: event.currentTarget.value }); }} /></label>
 			{!advanced && <PhotoQueryFields key={epoch} query={draft.query} metadataValid={draft.metadataValid}
 				metadataColumns={props.runtime.columns} normalizeMetadataPredicate={props.runtime.normalizePredicate} copy={copy}
 				flags={props.flags} colorLabels={props.colorLabels} disabled={blocked} readDefinitions={props.readDefinitions}
 				onChange={(query, metadataValid) => { edit({ ...draft, query, metadataValid }); }} />}
-			<button type="button" data-saved-json aria-expanded={advanced} disabled={blocked} onClick={() => {
+			<EditorButton type="button" data-saved-json aria-expanded={advanced} disabled={blocked} onClick={() => {
 				if (!available() || scratch.current.epoch !== epoch || scratch.current.advanced !== advanced) return;
 				scratch.current = { advanced: !advanced, epoch: epoch + 1 }; setAdvanced(!advanced); setEpoch(value => value + 1);
-			}}>{copy.photoOrganizerQueryJson}</button>
-			{advanced && <label>{copy.photoOrganizerQueryJson}<textarea ref={json} name="savedFilterQueryJson" maxLength={524288} disabled={blocked}
+			}}>{copy.photoOrganizerQueryJson}</EditorButton>
+			{advanced && <label>{copy.photoOrganizerQueryJson}<EditorTextarea ref={json} name="savedFilterQueryJson" maxLength={524288} disabled={blocked}
 				onChange={event => {
 					if (!available() || draftOwner.current !== draft || !scratch.current.advanced || scratch.current.epoch !== epoch) return;
 					try { edit({ ...draft, query: props.runtime.readQueryJson(event.currentTarget.value), metadataValid: true }); }
@@ -242,10 +243,10 @@ export default function PhotoSavedFiltersDialog(props: PhotoSavedFiltersDialogPr
 			{!draft.metadataValid && <p role="alert">{copy.photoMetadataInvalid}</p>}
 			{activeDelete && <p>{copy.photoSavedFilterActiveDelete}</p>}
 			<div className="lightscaper-dialog-actions">
-				<button type="button" data-saved-save disabled={!canSave} onClick={save}>{copy.photoSavedFilterSave}</button>
-				<button type="button" data-saved-delete disabled={!canDelete} onClick={deleteFilter}>{copy.photoSavedFilterDelete}</button>
-				<button type="button" data-saved-cancel disabled={!blocked} onClick={() => { if (sameOwner() && (pending.current || latest.current.busy || latest.current.savedFilters.busy)) latest.current.onCancel(); }}>{copy.photoCancelAction}</button>
-				<button type="button" data-saved-close disabled={false} onClick={close}>{copy.photoCloseMetadata}</button>
+				<EditorButton type="button" data-saved-save disabled={!canSave} onClick={save}>{copy.photoSavedFilterSave}</EditorButton>
+				<EditorButton type="button" data-saved-delete disabled={!canDelete} onClick={deleteFilter}>{copy.photoSavedFilterDelete}</EditorButton>
+				<EditorButton type="button" data-saved-cancel disabled={!blocked} onClick={() => { if (sameOwner() && (pending.current || latest.current.busy || latest.current.savedFilters.busy)) latest.current.onCancel(); }}>{copy.photoCancelAction}</EditorButton>
+				<EditorButton type="button" data-saved-close disabled={false} onClick={close}>{copy.photoCloseMetadata}</EditorButton>
 			</div>
 		</form>
 	</AudioEditorDialogShell>;

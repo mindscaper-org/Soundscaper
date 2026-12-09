@@ -22,7 +22,7 @@ for (const locale of ['en', 'de']) {
 		test.setTimeout(120_000);
 		const errors = []; page.on('pageerror', error => { errors.push(error.message); });
 		const { app, copy } = await setup(page, locale);
-		await expect(page.getByRole('dialog')).toHaveCount(0); await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+		await expect(page.getByRole('dialog')).toHaveCount(0); await expect(app.locator('[data-photo-library]')).toBeVisible();
 		await fileAction(copy.photoOrganizerTitle);
 		const organizer = page.getByRole('dialog', { name: copy.photoOrganizerTitle, exact: true });
 		await organizer.locator('select[name=organizerKind]').selectOption('keyword');
@@ -86,7 +86,7 @@ for (const locale of ['en', 'de']) {
 			expect(photo.activeVersionId).toBe(photo.versions[0].id); expect(photo.original.contentSha256).toBe(SHA256); expect(photo.actualSha256).toBe(SHA256);
 		}
 
-		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library]')).toBeVisible();
 		dialog = await importer(); await keyboard(dialog.locator('[data-photo-import-options] > summary'));
 		await expect(dialog.locator(`[data-import-preset] option[value="${presetId}"]`)).toHaveText(PRESET_NAME);
 		await dialog.locator('[data-import-preset]').selectOption(presetId);

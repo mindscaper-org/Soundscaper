@@ -1,10 +1,9 @@
 # Lightscaper photo library session
 
-This L3 packet connects the durable catalog and original owners to a menu-owned
-browser workflow. It adds no timeline controller or default workspace controls.
-The product composition creates resources only after a library or import menu
-request. Presentation receives a narrow shared port; product domain code does
-not import React or UI modules.
+Lightscaper opens the photo library and requests its first bounded page after the
+shell mounts. The library uses the same session for View menu refreshes and File
+menu imports. Presentation receives a narrow shared port; product domain code
+does not import React or UI modules.
 
 | Resource | Bound |
 | --- | --- |

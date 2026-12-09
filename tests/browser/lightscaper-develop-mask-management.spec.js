@@ -93,7 +93,7 @@ for (const locale of ['en', 'de']) test(`${locale}: menu mask management duplica
 	const expectedBindings = effects.map(effect => ({ effectId: effect.id, maskId: duplicateId })).sort((left, right) => left.effectId.localeCompare(right.effectId));
 	expect(boundRecipe.masks).toEqual(duplicatedRecipe.masks); expect(boundRecipe.effects).toEqual(effects); expect(boundRecipe.maskBindings).toEqual(expectedBindings); await immutable(bound);
 	await keyboard(page, named(develop, 'button', words.close).last()); await page.reload(); await expect(app).toBeVisible();
-	await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary)); await keyboard(page, app.getByRole('button', { name: /^Managed mask original\.png/u }));
+	await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoFirstPage)); await keyboard(page, app.getByRole('button', { name: /^Managed mask original\.png/u }));
 	await openDevelop(); await expect.poll(() => canvasPixels(after)).toEqual(BOUND_PIXELS); await expect(overlay).toHaveCount(0);
 	expect(await observeNativePhotoDevelopProxyCustody(page, photoId)).toEqual(bound);
 	await settingsMenu(); await keyboard(page, named(develop, 'button', words.fullResolution)); await expect.poll(() => canvasPixels(after)).toEqual(BOUND_PIXELS);

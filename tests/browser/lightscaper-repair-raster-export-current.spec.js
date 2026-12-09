@@ -128,7 +128,11 @@ async function fixture(page, locale, withSecond = false) {
 	expect(initial.photos[0].photo.extractedMetadata.exif.cameraMake).toBe(CAMERA);
 	let develop = named(page, 'dialog', `${words.title}: ${NAME}`);
 	return { app, copy, words, ids, names, initial, errors, observe, menu, openDevelop, closeDevelop, repair, geometryAndExposure, painted, saveDevelop, openExport, saveExport, closeExport, immutable,
-		showLibrary: async () => { await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary)); },
+		showLibrary: async () => {
+			await expect(app).toBeVisible();
+			if (await app.locator('[data-photo-library]').isVisible()) return;
+			await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary));
+		},
 		select: async (name = NAME) => { await keyboard(page, cards[names.indexOf(name)]); develop = named(page, 'dialog', `${words.title}: ${name}`); } };
 	async function menu(label) { await keyboard(page, app.getByRole('navigation').getByText(label, { exact: true })); }
 	async function openDevelop() { await menu(copy.photoFileMenu); await menu(copy.photoPhotoMenu); await keyboard(page, named(app, 'button', photoDevelopMenuLabel(locale))); await expect(develop).toBeVisible();

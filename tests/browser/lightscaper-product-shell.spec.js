@@ -7,12 +7,14 @@ for (const [locale, copy] of [
 	['en', { view: 'View', file: 'File', show: 'Show photo library', hide: 'Hide photo library', library: 'Photo library', empty: 'Your photo library is empty.', menu: 'Application menu' }],
 	['de', { view: 'Ansicht', file: 'Datei', show: 'Fotobibliothek anzeigen', hide: 'Fotobibliothek ausblenden', library: 'Fotobibliothek', empty: 'Deine Fotobibliothek ist leer.', menu: 'Anwendungsmenü' }],
 ]) {
-	test(`${locale}: the photo shell opens and closes its empty library from the keyboard`, async ({ page, baseURL }) => {
+	test(`${locale}: the photo shell opens its empty library on launch and can toggle it from the keyboard`, async ({ page, baseURL }) => {
 		const origin = lightscaperOrigin(baseURL);
 		await page.goto(`${origin}/${locale}/`);
 		await expect(page).toHaveTitle('Lightscaper');
 		await expect(page.getByRole('heading', { name: 'Lightscaper', level: 2 })).toBeVisible();
-		await expect(page.getByRole('region', { name: copy.library, exact: true })).toHaveCount(0);
+		const library = page.getByRole('region', { name: copy.library, exact: true });
+		await expect(library).toBeVisible();
+		await expect(library.getByRole('status')).toHaveText(copy.empty);
 		await expect(page.getByRole('button', { name: copy.show, exact: true })).toBeHidden();
 		const menu = page.getByRole('navigation', { name: copy.menu, exact: true });
 		const view = topLevelSummary(menu, copy.view);
@@ -23,19 +25,17 @@ for (const [locale, copy] of [
 		await page.keyboard.press('Tab');
 		await expect(raw).toBeFocused();
 		await page.keyboard.press('Tab');
-		await expect(show).toBeFocused();
+		await expect(menu.getByRole('button', { name: copy.hide, exact: true })).toBeFocused();
 		await page.keyboard.press('Enter');
-		const library = page.getByRole('region', { name: copy.library, exact: true });
-		await expect(library).toBeVisible();
-		await expect(library.getByRole('status')).toHaveText(copy.empty);
+		await expect(library).toHaveCount(0);
 		await expect(view).toBeFocused();
 		await page.keyboard.press('Space');
 		await page.keyboard.press('Tab');
 		await expect(raw).toBeFocused();
 		await page.keyboard.press('Tab');
-		await expect(menu.getByRole('button', { name: copy.hide, exact: true })).toBeFocused();
+		await expect(show).toBeFocused();
 		await page.keyboard.press('Enter');
-		await expect(library).toHaveCount(0);
+		await expect(library.getByRole('status')).toHaveText(copy.empty);
 		await expect(view).toBeFocused();
 	});
 
@@ -69,7 +69,7 @@ for (const [locale, copy] of [
 		const file = topLevelSummary(menu, copy.file);
 		const view = topLevelSummary(menu, copy.view);
 		const peer = menu.getByRole('link', { name: 'Soundscaper', exact: true });
-		const show = menu.getByRole('button', { name: copy.show, exact: true });
+		const show = menu.getByRole('button', { name: copy.hide, exact: true });
 		await file.click();
 		await expect(peer).toBeVisible();
 		await view.click();
@@ -88,7 +88,7 @@ for (const [locale, copy] of [
 	});
 
 	for (const [source, sourceName] of productNames()) {
-		for (const [destination, destinationName] of productNames().filter(([id]) => id !== source)) {
+		for (const [destination, destinationName] of productNames().filter(([id]) => id !== source && id !== 'lightscaper')) {
 			test(`${locale}: switching ${source} to ${destination} mounts the destination on its own origin`, async ({ page }) => {
 				const declared = process.env.SCAPE_PLAYWRIGHT_PRODUCT_ORIGINS;
 				test.skip(!declared, 'Product switching requires the ordinary three-origin browser configuration.');

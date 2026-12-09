@@ -85,8 +85,8 @@ for (const locale of ['en', 'de']) {
 		const regenerated = await observe(page, 'observeCompareLibraryV1', ids); expect(regenerated.previews).toHaveLength(2); assertImmutable(after, regenerated);
 		await dialog.getByRole('group', { name: `${copy.photoCompareCandidate}: ${selected[1].name}`, exact: true }).press('Escape');
 		await expect(dialog).toHaveCount(0); await expect(app.locator('canvas')).toHaveCount(0);
-		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library],canvas')).toHaveCount(0);
-		await menu(copy.photoViewMenu, copy.photoShowLibrary); await expect(cards).toHaveCount(4);
+		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('canvas')).toHaveCount(0);
+		await menu(copy.photoViewMenu, copy.photoFirstPage); await expect(cards).toHaveCount(4);
 		const reopened = await observe(page, 'observeCompareLibraryV1', ids); assertImmutable(after, reopened); expect(reopened.photos).toEqual(regenerated.photos);
 		expect(errors).toEqual([]);
 

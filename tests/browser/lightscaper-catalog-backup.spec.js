@@ -43,7 +43,7 @@ for (const locale of ['en', 'de']) {
 		await keyboard(page, dialog.locator('[data-photo-backup-close]')); await expect(dialog).toHaveCount(0);
 		expect(await observe(page, ids)).toEqual(before);
 		await page.reload(); await expect(app).toBeVisible();
-		await action(page, app, copy.photoViewMenu, copy.photoShowLibrary);
+		await action(page, app, copy.photoViewMenu, copy.photoFirstPage);
 		expect(await observe(page, ids)).toEqual(before);
 		expect(errors).toEqual([]); expect(await fullEditorCopyGroupRequests(requests)).toEqual([]);
 	});
@@ -213,7 +213,7 @@ async function setup(page, locale) {
 	await page.goto(`${origin}/${locale}/`);
 	const app = page.locator('[data-lightscaper-bound="true"]'); await expect(app).toBeVisible();
 	const copy = await page.evaluate(async ({ locale, root }) => (await import(new URL(root, location.href).href)).copyForLocale(locale), { locale, root: ROOT });
-	await expect(page.getByRole('dialog')).toHaveCount(0); await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+	await expect(page.getByRole('dialog')).toHaveCount(0); await expect(app.locator('[data-photo-library]')).toBeVisible();
 	await action(page, app, copy.photoFileMenu, copy.photoImportPhotos);
 	const importer = page.getByRole('dialog', { name: copy.photoImportPhotos, exact: true });
 	await importer.locator('input[type=file]').setInputFiles(['東京 é.PNG', 'Second.png'].map(name => ({ name, mimeType: 'image/png', buffer: PNG })));

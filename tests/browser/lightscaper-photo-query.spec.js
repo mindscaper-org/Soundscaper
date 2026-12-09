@@ -21,7 +21,7 @@ for (const [locale, copy] of copies) {
 		test.setTimeout(90_000);
 		const { app, fixture } = await setup(page, locale), errors = [];
 		page.on('pageerror', error => { errors.push(error.message); });
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+		await expect(app.locator('[data-photo-library]')).toBeVisible();
 		await expect(app.getByRole('dialog')).toHaveCount(0);
 		const library = app.getByRole('region', { name: copy.library, exact: true });
 		const dialog = page.getByRole('dialog', { name: copy.query, exact: true });
@@ -178,7 +178,7 @@ test('search index rebuilding requires explicit menu demand and leaves retained 
 	const dialog = page.getByRole('dialog', { name: copy.query, exact: true });
 	await expect(dialog.getByText(copy.required, { exact: true })).toBeVisible();
 	await expect(dialog.getByRole('button', { name: copy.apply, exact: true })).toBeDisabled();
-	await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+	await expect(app.locator('[data-photo-library]')).toBeVisible();
 	await dialog.getByRole('button', { name: copy.build, exact: true }).focus(); await page.keyboard.press('Enter');
 	await expect(dialog.getByRole('button', { name: copy.apply, exact: true })).toBeEnabled({ timeout: 20_000 });
 	await dialog.getByRole('button', { name: copy.apply, exact: true }).click();

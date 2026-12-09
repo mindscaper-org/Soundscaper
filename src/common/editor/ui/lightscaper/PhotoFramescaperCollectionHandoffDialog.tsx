@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorSelect } from '../EditorNativeControls.tsx';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import PhotoDefinitionSelector from './PhotoDefinitionSelector.tsx';
@@ -148,31 +149,31 @@ export default function PhotoFramescaperCollectionHandoffDialog(props: PhotoFram
 	return <AudioEditorDialogShell title={copy.title} onClose={close} initialFocus="select[name=collectionScope]" className="lightscaper-dialog" overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}>
 		<div data-photo-framescaper-collection-handoff-dialog className="lightscaper-catalog-backup">
 			<p>{copy.description}</p><p>{copy.next}</p>
-			<label>{copy.scope}<select name="collectionScope" data-photo-collection-handoff-scope value={kind} disabled={busy} onChange={event => {
+			<label>{copy.scope}<EditorSelect name="collectionScope" data-photo-collection-handoff-scope value={kind} disabled={busy} onChange={event => {
 				const current = scope.current, value = event.currentTarget.value;
 				if (!current || current.reading || current.preparing || current.active || !present(current) || (value !== 'catalog' && value !== 'saved-query' && value !== '')) return;
 				clearSelection(); setKind(value); setSavedChoices(null); if (value === 'saved-query') loadSaved(null);
-			}}><option value="">{copy.chooseScope}</option><option value="catalog">{copy.catalog}</option><option value="saved-query">{copy.savedQuery}</option></select></label>
+			}}><option value="">{copy.chooseScope}</option><option value="catalog">{copy.catalog}</option><option value="saved-query">{copy.savedQuery}</option></EditorSelect></label>
 			{kind === 'catalog' && <fieldset disabled={preparing || saving || closing}><legend>{copy.catalog}</legend>
 				<PhotoDefinitionSelector kind="collection" selectedId={selectedId || null} copy={copy} readPage={catalogRead}
 					onSelect={row => { if (row === null || row.kind === 'collection') choose(row ? { scope: 'catalog', collectionId: row.id } : null); }} />
 			</fieldset>}
 			{kind === 'saved-query' && <>
 				{savedPage && <>
-					<label>{copy.savedCollection}<select data-photo-collection-handoff-saved value={selectedId} disabled={busy} onChange={event => {
+					<label>{copy.savedCollection}<EditorSelect data-photo-collection-handoff-saved value={selectedId} disabled={busy} onChange={event => {
 						const id = event.currentTarget.value; if (id === '') choose(null); else if (savedPage.items.some(item => item.id === id)) choose({ scope: 'saved-query', collectionId: id });
-					}}><option value="">{copy.chooseCollection}</option>{savedPage.items.map(item => <option key={item.id} value={item.id} data-photo-collection-saved-choose={item.id}>{item.name}</option>)}</select></label>
+					}}><option value="">{copy.chooseCollection}</option>{savedPage.items.map(item => <option key={item.id} value={item.id} data-photo-collection-saved-choose={item.id}>{item.name}</option>)}</EditorSelect></label>
 					{savedPage.items.length === 0 && <p>{copy.emptySaved}</p>}
-					<button type="button" data-photo-collection-handoff-next disabled={busy || savedPage.cursor === null} onClick={() => { if (savedPage.cursor) loadSaved(savedPage.cursor); }}>{copy.photoDefinitionNext}</button>
+					<EditorButton type="button" data-photo-collection-handoff-next disabled={busy || savedPage.cursor === null} onClick={() => { if (savedPage.cursor) loadSaved(savedPage.cursor); }}>{copy.photoDefinitionNext}</EditorButton>
 				</>}
 				{savedChoices === 'failed' && <p role="alert">{copy.photoDefinitionFailed}</p>}
-				<button type="button" disabled={busy} onClick={() => { loadSaved(null); }}>{copy.photoDefinitionReload}</button>
+				<EditorButton type="button" disabled={busy} onClick={() => { loadSaved(null); }}>{copy.photoDefinitionReload}</EditorButton>
 			</>}
 			{busy && <p role="status">{saving || closing ? copy.working : copy.preparing}</p>}{failed && <p role="alert">{copy.failed}</p>}
 			{receipt && <p role="status" data-photo-collection-handoff-receipt={receipt.status} data-photo-framescaper-collection-handoff-receipt={receipt.status}>{receipt.status === 'cancelled' ? copy.cancelled
 				: (receipt.status === 'saved' ? copy.saved : copy.downloadStarted).replace('{name}', receipt.fileName)}</p>}
-			<div className="lightscaper-catalog-backup-actions"><button type="button" data-photo-collection-handoff-download data-photo-framescaper-collection-handoff-download disabled={!target || !props.saveRuntime || busy || failed} onClick={download}>{copy.download}</button>
-				<button type="button" data-photo-collection-handoff-close disabled={closing} onClick={close}>{copy.close}</button></div>
+			<div className="lightscaper-catalog-backup-actions"><EditorButton type="button" data-photo-collection-handoff-download data-photo-framescaper-collection-handoff-download disabled={!target || !props.saveRuntime || busy || failed} onClick={download}>{copy.download}</EditorButton>
+				<EditorButton type="button" data-photo-collection-handoff-close disabled={closing} onClick={close}>{copy.close}</EditorButton></div>
 		</div>
 	</AudioEditorDialogShell>;
 }

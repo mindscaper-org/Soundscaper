@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PhotoLibraryDevelopPresentationV2, preparePhotoDevelopPresentationViewV2, type PhotoDevelopPresentationSnapshotV2 } from '../../controller/shared/photo-library-develop-presentation-v2.ts';
 import { joinPhotoLibraryRetirementV1 } from '../../controller/shared/photo-library-workflow-slot.ts';
@@ -96,12 +97,12 @@ export default function PhotoDevelopPreviewKernelV1({ profile, props }: Readonly
 	const current = () => lifetime.current && activeInteraction.current === interaction && rendered.current === selected && !props.suspended;
 	const aspect = mode === 'split' && snapshot.extent ? `${snapshot.extent.after.width} / ${snapshot.extent.after.height}` : undefined;
 	return <section aria-label={props.resolution === 'full' ? messages.fullPreview : messages.preview} data-photo-develop-preview data-state={snapshot.status} data-input-quality={inputQuality ?? 'original'}>
-		<label>{messages.previewMode}<select aria-label={messages.previewMode} value={mode} onChange={event => {
+		<label>{messages.previewMode}<EditorSelect aria-label={messages.previewMode} value={mode} onChange={event => {
 			const next = event.currentTarget.value;
 			if (current() && MODES.some(value => value === next)) setView({ ...selected, mode: next as PreviewMode });
 		}}>
 			{MODES.map(value => <option key={value} value={value}>{messages[value]}</option>)}
-		</select></label>
+		</EditorSelect></label>
 		{inputQuality === 'preview-derivative' && <p role="status" data-photo-develop-input-quality data-photo-develop-input-quality-notice>{photoDevelopInputQualityCopy(props.locale).notice}</p>}
 		{snapshot.status === 'pending' && <p role="status">{messages.working}</p>}
 		{snapshot.status === 'missing' && <p role="status">{messages.missing}</p>}
@@ -119,7 +120,7 @@ export default function PhotoDevelopPreviewKernelV1({ profile, props }: Readonly
 				</div></figure>
 			{mode === 'split' && <div className="lightscaper-develop-divider" aria-hidden="true" style={{ left: `${divider}%` }} />}
 		</div></div>
-		{mode === 'split' && <label>{messages.divider}<input type="range" min={0} max={100} step={1} value={divider} aria-label={messages.divider}
+		{mode === 'split' && <label>{messages.divider}<EditorInput type="range" min={0} max={100} step={1} value={divider} aria-label={messages.divider}
 			onChange={event => { const raw = event.currentTarget.value, value = Number(raw);
 				if (current() && raw !== '' && Number.isInteger(value) && value >= 0 && value <= 100) setView({ ...selected, divider: value });
 			}} /></label>}

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorSelect } from '../EditorNativeControls.tsx';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { PhotoLibrarySurveySnapshotV1 } from '../../controller/shared/photo-library-survey-v1.ts';
 import type { PixelPreviewTargetStatusV1 } from '../../controller/shared/pixel-preview-presentation-v1.ts';
@@ -134,14 +135,14 @@ export default function PhotoSurveyDialog(props: PhotoSurveyDialogPropsV1) {
 			{(target?.status === 'missing' || target?.status === 'failed') && <p role="status" data-survey-preview-unavailable>{copy.photoPreviewUnavailable}</p>}
 			<p className="lightscaper-survey-facts">{copy.photoRating}: {row.rating} · {copy.photoFlag}: {props.flags[row.flag]} · {copy.photoColorLabel}: {props.colorLabels[row.colorLabel]}</p>
 			<div className="lightscaper-survey-controls">
-				<label>{copy.photoRating}<select data-survey-rating={row.id} value={row.rating} disabled={disabled}
-					onChange={event => { controlFocus.remember(event.currentTarget, row.id); rate(row, Number(event.currentTarget.value)); }}>{[0, 1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-				<label>{copy.photoFlag}<select data-survey-flag={row.id} value={row.flag} disabled={disabled}
-					onChange={event => { controlFocus.remember(event.currentTarget, row.id); flag(row, event.currentTarget.value); }}>{FLAGS.map(value => <option key={value} value={value}>{props.flags[value]}</option>)}</select></label>
-				<label>{copy.photoColorLabel}<select data-survey-label={row.id} value={row.colorLabel} disabled={disabled}
-					onChange={event => { controlFocus.remember(event.currentTarget, row.id); color(row, event.currentTarget.value); }}>{COLORS.map(value => <option key={value} value={value}>{props.colorLabels[value]}</option>)}</select></label>
+				<label>{copy.photoRating}<EditorSelect data-survey-rating={row.id} value={row.rating} disabled={disabled}
+					onChange={event => { controlFocus.remember(event.currentTarget, row.id); rate(row, Number(event.currentTarget.value)); }}>{[0, 1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}</EditorSelect></label>
+				<label>{copy.photoFlag}<EditorSelect data-survey-flag={row.id} value={row.flag} disabled={disabled}
+					onChange={event => { controlFocus.remember(event.currentTarget, row.id); flag(row, event.currentTarget.value); }}>{FLAGS.map(value => <option key={value} value={value}>{props.flags[value]}</option>)}</EditorSelect></label>
+				<label>{copy.photoColorLabel}<EditorSelect data-survey-label={row.id} value={row.colorLabel} disabled={disabled}
+					onChange={event => { controlFocus.remember(event.currentTarget, row.id); color(row, event.currentTarget.value); }}>{COLORS.map(value => <option key={value} value={value}>{props.colorLabels[value]}</option>)}</EditorSelect></label>
 			</div>
-			<button type="button" data-survey-remove={row.id} disabled={disabled} onClick={() => { remove(row); }}>{copy.photoSurveyRemove}</button>
+			<EditorButton type="button" data-survey-remove={row.id} disabled={disabled} onClick={() => { remove(row); }}>{copy.photoSurveyRemove}</EditorButton>
 		</section>;
 	};
 	return <AudioEditorDialogShell isOpen={!closed} title={copy.photoSurveyTitle} onClose={close}
@@ -157,10 +158,10 @@ export default function PhotoSurveyDialog(props: PhotoSurveyDialogPropsV1) {
 				: <p role="status">{view ? copy.photoSurveyEmpty : copy.photoSurveyUnavailable}</p>}
 			<p id={`${id}-keys`} className="lightscaper-survey-keys">{copy.photoSurveyKeys}</p>
 			<div className="lightscaper-survey-actions">
-				<button type="button" data-survey-previous disabled={disabled || !canNavigate(props.snapshot, -1)} onClick={() => { move(-1); }}>{copy.photoSurveyPrevious}</button>
-				<button type="button" data-survey-next disabled={disabled || !canNavigate(props.snapshot, 1)} onClick={() => { move(1); }}>{copy.photoSurveyNext}</button>
-				<button type="button" data-survey-restore disabled={disabled || !props.snapshot?.removedPhotoIds.length} onClick={restore}>{copy.photoSurveyRestore}</button>
-				<button type="button" data-survey-close onClick={close}>{copy.photoCloseMetadata}</button>
+				<EditorButton type="button" data-survey-previous disabled={disabled || !canNavigate(props.snapshot, -1)} onClick={() => { move(-1); }}>{copy.photoSurveyPrevious}</EditorButton>
+				<EditorButton type="button" data-survey-next disabled={disabled || !canNavigate(props.snapshot, 1)} onClick={() => { move(1); }}>{copy.photoSurveyNext}</EditorButton>
+				<EditorButton type="button" data-survey-restore disabled={disabled || !props.snapshot?.removedPhotoIds.length} onClick={restore}>{copy.photoSurveyRestore}</EditorButton>
+				<EditorButton type="button" data-survey-close onClick={close}>{copy.photoCloseMetadata}</EditorButton>
 			</div>
 		</div>
 	</AudioEditorDialogShell>;

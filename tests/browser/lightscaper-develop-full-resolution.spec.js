@@ -44,7 +44,7 @@ for (const locale of ['en', 'de']) test(`${locale}: keyboard full-resolution ins
 	await close(); await open(); await dimensions(2048); await expect(named(dialog, 'region', messages.imageViewport)).toHaveCount(0);
 	await menu(); await expect(named(dialog, 'button', messages.fitResolution)).toHaveAttribute('aria-pressed', 'true');
 	await keyboard(page, named(dialog, 'button', messages.fullResolution)); await fullPixels(true); await expect(history).toHaveValue('1');
-	await close(); await page.reload(); await expect(app).toBeVisible(); await action(page, app, copy.photoViewMenu, copy.photoShowLibrary);
+	await close(); await page.reload(); await expect(app).toBeVisible(); await action(page, app, copy.photoViewMenu, copy.photoFirstPage);
 	await expect(card).toHaveCount(1); await expect(library).toHaveAttribute('aria-busy', 'false'); await keyboard(page, card); await open();
 	await dimensions(2048); await expect(history).toHaveValue('1'); await expect(amount).toHaveValue('50');
 	await menu(); await keyboard(page, named(dialog, 'button', messages.fullResolution)); await fullPixels(true); await histogram(true);

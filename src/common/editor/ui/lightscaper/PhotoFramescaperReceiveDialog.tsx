@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useCallback, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import { photoFramescaperReceiveCopy } from '../../../i18n/lightscaper-photo-framescaper-handoff-copy.ts';
@@ -103,21 +104,21 @@ export default function PhotoFramescaperReceiveDialog(props: PhotoFramescaperRec
 	return <AudioEditorDialogShell title={copy.title} onClose={close} initialFocus="[data-photo-framescaper-receive-file]" className="lightscaper-dialog" overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}>
 		<div data-photo-framescaper-receive-dialog className="lightscaper-catalog-backup">
 			<p>{copy.description}</p>
-			<label>{copy.file}<input ref={fileInput} type="file" accept=".fscape" data-photo-framescaper-receive-file disabled={busy || closing} onChange={selectFile} /></label>
-			{inspection && <><p>{inspection.title}</p><label>{copy.source}<select data-photo-framescaper-receive-source value={sourceId} disabled={busy || closing} onChange={event => { setSourceId(event.currentTarget.value); setImageClipId(''); setFailed(false); setOutcome(null); }}>
+			<label>{copy.file}<EditorInput ref={fileInput} type="file" accept=".fscape" data-photo-framescaper-receive-file disabled={busy || closing} onChange={selectFile} /></label>
+			{inspection && <><p>{inspection.title}</p><label>{copy.source}<EditorSelect data-photo-framescaper-receive-source value={sourceId} disabled={busy || closing} onChange={event => { setSourceId(event.currentTarget.value); setImageClipId(''); setFailed(false); setOutcome(null); }}>
 				<option value="">{copy.choose}</option>{inspection.sources.map(source => <option key={source.sourceId} value={source.sourceId}>{source.name} — {source.originalName}</option>)}
-			</select></label>{selected && <p>{copy.originalDimensions}: {selected.width} × {selected.height}</p>}
-				{imageClips && <><p>{copy.ordinaryStill}</p><label>{copy.imageClip}<select data-photo-framescaper-receive-clip value={imageClipId} disabled={busy || closing} onChange={event => { setImageClipId(event.currentTarget.value); setFailed(false); setOutcome(null); }}>
+			</EditorSelect></label>{selected && <p>{copy.originalDimensions}: {selected.width} × {selected.height}</p>}
+				{imageClips && <><p>{copy.ordinaryStill}</p><label>{copy.imageClip}<EditorSelect data-photo-framescaper-receive-clip value={imageClipId} disabled={busy || closing} onChange={event => { setImageClipId(event.currentTarget.value); setFailed(false); setOutcome(null); }}>
 					<option value="">{copy.chooseClip}</option>{imageClips.map((clip, index) => <option key={clip.clipId} value={clip.clipId}>{clip.sequenceName} — {clip.scope === 'timeline' ? copy.timeline : copy.projectBin}{imageClips.length > 1 ? ` (${String(index + 1)})` : ''}</option>)}
-				</select></label></>}
+				</EditorSelect></label></>}
 				{inspection.unsupportedImageCount > 0 && <p>{copy.unavailable.replace('{count}', String(inspection.unsupportedImageCount))}</p>}
 				{inspection.sources.length === 0 && <p>{copy.empty}</p>}</>}
 			{(busy || closing) && <p role="status">{copy.working}</p>}
 			{failed && <p role="alert">{copy.failed}</p>}{reloadFailed && <p role="alert">{copy.reloadFailed}</p>}
 			{outcome && <p role="status" data-photo-framescaper-receive-receipt="imported">{needsReload ? (outcome.receipt.settlement === 'recovery-pending' ? copy.recovery : copy.refreshFailed) : copy.imported}</p>}
-			<div className="lightscaper-catalog-backup-actions"><button type="button" data-photo-framescaper-receive-import disabled={!selected || !clipSelected || busy || closing || outcome !== null} onClick={importPhoto}>{copy.importPhoto}</button>
-				{needsReload && <button type="button" disabled={busy || closing} onClick={reload}>{copy.reload}</button>}
-				<button type="button" disabled={closing} onClick={close}>{copy.close}</button></div>
+			<div className="lightscaper-catalog-backup-actions"><EditorButton type="button" data-photo-framescaper-receive-import disabled={!selected || !clipSelected || busy || closing || outcome !== null} onClick={importPhoto}>{copy.importPhoto}</EditorButton>
+				{needsReload && <EditorButton type="button" disabled={busy || closing} onClick={reload}>{copy.reload}</EditorButton>}
+				<EditorButton type="button" disabled={closing} onClick={close}>{copy.close}</EditorButton></div>
 		</div>
 	</AudioEditorDialogShell>;
 }

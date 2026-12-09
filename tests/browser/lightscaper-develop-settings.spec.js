@@ -102,8 +102,8 @@ for (const locale of ['en', 'de']) {
 		await settingsAction(messages.paste); await settled();
 		await expect(dialog.getByRole('spinbutton', { name: exact('videoEffectParamTemperature'), exact: true })).toHaveValue('0.25');
 		await expect(dialog.getByRole('spinbutton', { name: exact('videoEffectParamExposure'), exact: true })).toHaveValue('0.5'); await closeDevelop();
-		await page.reload(); await expect(app).toBeVisible(); await expect(library).toHaveCount(0);
-		await summary(page, app, copy.photoViewMenu); await keyboard(page, app.getByRole('button', { name: copy.photoShowLibrary, exact: true }));
+		await page.reload(); await expect(app).toBeVisible(); await expect(library).toBeVisible();
+		await summary(page, app, copy.photoViewMenu); await keyboard(page, app.getByRole('button', { name: copy.photoFirstPage, exact: true }));
 		await expect(cards).toHaveCount(3); await keyboard(page, library.locator(`[data-photo-id="${firstTargetId}"]`));
 		dialog = await openDevelop('Target one.png'); await settingsAction(messages.presets); options = page.getByRole('dialog', { name: messages.presets, exact: true });
 		await choose(page, options.getByRole('combobox', { name: messages.choosePreset, exact: true }), { label: `Full look (${messages.full})` });

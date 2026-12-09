@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PhotoRasterExportBatchQueue, type PhotoRasterExportBatchReceipt, type PhotoRasterExportBatchRuntime } from '../../../../lightscaper/controller/photo-raster-export-batch-queue.ts';
 import { capturePhotoRasterExportBatchV1 } from '../../../../lightscaper/controller/photo-raster-export-batch-v1.ts';
@@ -168,12 +169,12 @@ export default function PhotoRasterBatchExportDialogKernelV1(props: Props) {
 		className="lightscaper-dialog" overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}>
 		<div data-photo-batch-export-dialog className="lightscaper-catalog-backup">
 			<p>{copy.description}</p>
-			<label>{copy.format}<select data-photo-batch-export-format value={journal && !replaceable ? journal.format : format} disabled={started || !ready || !!journal && !replaceable}
+			<label>{copy.format}<EditorSelect data-photo-batch-export-format value={journal && !replaceable ? journal.format : format} disabled={started || !ready || !!journal && !replaceable}
 				onChange={event => { if (event.target.value === 'png' || event.target.value === 'jpeg') {
 					setFormat(event.target.value); if (profile === 'current3' && event.target.value === 'jpeg') setSettings(value => { const next = { ...value }; delete next.bitDepth; return next; });
 				} }}>
 				<option value="png">{copy.png}</option><option value="jpeg">{copy.jpeg}</option>
-			</select></label>
+			</EditorSelect></label>
 			<PhotoRasterExportSettings value={settings} copy={settingsCopy} locale={props.locale} disabled={started || !ready || !!journal && !replaceable}
 				currentFormat={profile === 'current3' ? format : undefined}
 				onChange={value => { setSettings(value); setInvalid(false); }} />
@@ -192,12 +193,12 @@ export default function PhotoRasterBatchExportDialogKernelV1(props: Props) {
 					<dt>{graphicCopy.margin}</dt><dd>{retainedGraphic.marginFraction * 100}%</dd>
 					<dt>{graphicCopy.opacity}</dt><dd>{retainedGraphic.opacity * 100}%</dd>
 				</dl>
-				{retainedRasterPending && visibleRetainedGraphic && <label>{copy.graphicReselect}<input type="file" data-photo-batch-graphic-reselect accept="image/png,image/jpeg,image/gif,image/webp,image/bmp"
+				{retainedRasterPending && visibleRetainedGraphic && <label>{copy.graphicReselect}<EditorInput type="file" data-photo-batch-graphic-reselect accept="image/png,image/jpeg,image/gif,image/webp,image/bmp"
 					onChange={event => { graphic.reselect(takeSelectedFile(event.currentTarget)); }} /></label>}
 			</fieldset> : <GraphicWatermarkFields value={graphic.value} onChange={graphic.onChange} disabled={started || !ready || graphic.pending} locale={props.locale} />}
 			{graphic.pending && <p role="status" data-photo-batch-graphic-preparing>{copy.graphicPreparing}</p>}
 			{graphic.failed && <p role="alert" data-photo-batch-graphic-invalid>{copy.graphicInvalid}</p>}
-			<label>{settingsCopy.sidecar}<input type="checkbox" data-photo-batch-export-sidecar checked={sidecarEnabled} disabled={started || !ready || !!journal && !replaceable}
+			<label>{settingsCopy.sidecar}<EditorInput type="checkbox" data-photo-batch-export-sidecar checked={sidecarEnabled} disabled={started || !ready || !!journal && !replaceable}
 				onChange={event => { setSidecarEnabled(event.target.checked); }} /></label><p>{settingsCopy.sidecarHelp}</p>
 			{invalid && <p role="alert">{settingsCopy.invalidSettings}</p>}
 			{(failed || props.preparationFailed) && <p role="alert">{copy.failed}</p>}
@@ -208,13 +209,13 @@ export default function PhotoRasterBatchExportDialogKernelV1(props: Props) {
 			{journal && !receipt && <ol data-photo-export-journal>{recovery.map(row => <li key={row.member.jobId} data-photo-journal-job={row.member.jobId} data-journal-state={row.disposition}>
 				<span>{row.member.fileName}</span><span>{row.disposition === 'already-committed' ? copy.downloaded.replace('{name}', row.member.fileName) : row.disposition === 'needs-review' ? copy.needsReview : row.disposition === 'stale' ? copy.stale : copy.queued}</span>
 				{row.member.state === 'committed' && row.member.sidecar && row.member.sidecar.state !== 'committed' && <p data-photo-batch-sidecar-pending>{settingsCopy.sidecarPartial}</p>}
-				{row.disposition === 'needs-review' && row.currentMatches && <label>{copy.review.replace('{name}', row.member.fileName)}<input type="checkbox" checked={reviewed.includes(row.member.jobId)}
+				{row.disposition === 'needs-review' && row.currentMatches && <label>{copy.review.replace('{name}', row.member.fileName)}<EditorInput type="checkbox" checked={reviewed.includes(row.member.jobId)}
 					onChange={event => { setReviewed(value => event.target.checked ? [...value, row.member.jobId] : value.filter(id => id !== row.member.jobId)); }} /></label>}
 			</li>)}</ol>}
 			{journal && !started && journal.members.some(member => !isPhotoRasterExportMemberCompleteV1(member)) && <fieldset disabled={!ready}>
-				<p>{copy.discardWarning}</p><label>{copy.discardReview}<input type="checkbox" data-photo-batch-export-discard-review checked={discardReview}
+				<p>{copy.discardWarning}</p><label>{copy.discardReview}<EditorInput type="checkbox" data-photo-batch-export-discard-review checked={discardReview}
 					onChange={event => { setDiscardReview(event.target.checked); }} /></label>
-				<button type="button" data-photo-batch-export-discard disabled={!discardReview || !ready} onClick={discard}>{copy.discard}</button>
+				<EditorButton type="button" data-photo-batch-export-discard disabled={!discardReview || !ready} onClick={discard}>{copy.discard}</EditorButton>
 			</fieldset>}
 			{receipt && <div data-photo-batch-export-receipt data-phase={receipt.phase} role="status">
 				<p>{receipt.phase === 'settled' ? copy.settled : receipt.paused ? copy.paused : copy.running}</p>
@@ -222,15 +223,15 @@ export default function PhotoRasterBatchExportDialogKernelV1(props: Props) {
 					<span>{member.fileName}</span><span>{member.delivery?.status === 'download-started' ? copy.downloaded.replace('{name}', member.fileName) : labels[member.state]}</span>
 					{member.delivery && member.delivery.status !== 'cancelled' && member.delivery.sidecar && <p data-photo-batch-sidecar-receipt data-sidecar-status={member.delivery.sidecar.status}>
 						{member.delivery.sidecar.status === 'download-started' ? settingsCopy.sidecarSaved.replace('{name}', member.delivery.sidecar.fileName) : settingsCopy.sidecarPartial}</p>}
-					{(member.state === 'queued' || member.state === 'running') && <button type="button" onClick={() => { cancelMember(member.jobId); }}>{copy.cancelMember}</button>}
+					{(member.state === 'queued' || member.state === 'running') && <EditorButton type="button" onClick={() => { cancelMember(member.jobId); }}>{copy.cancelMember}</EditorButton>}
 				</li>)}</ol>
 			</div>}
 			<div className="lightscaper-catalog-backup-actions">
-				<button type="button" data-photo-batch-export-start disabled={!ready || started || !canStart || !graphicReady} onClick={() => { start(); }}>{journal ? copy.continue : copy.start}</button>
-				{replaceable && <button type="button" data-photo-batch-export-replace disabled={!ready || started || !graphicReady} onClick={() => { start(true); }}>{copy.replaceCompleted}</button>}
-				{busy && <><button type="button" data-photo-batch-export-pause onClick={() => { const queue = scope.current?.queue; if (receipt.paused) queue?.resume(); else queue?.pause(); }}>{receipt.paused ? copy.resume : copy.pause}</button>
-					<button type="button" data-photo-batch-export-cancel onClick={cancel}>{copy.cancel}</button></>}
-				<button type="button" data-photo-batch-export-hide onClick={props.onHide}>{copy.hide}</button>
+				<EditorButton type="button" data-photo-batch-export-start disabled={!ready || started || !canStart || !graphicReady} onClick={() => { start(); }}>{journal ? copy.continue : copy.start}</EditorButton>
+				{replaceable && <EditorButton type="button" data-photo-batch-export-replace disabled={!ready || started || !graphicReady} onClick={() => { start(true); }}>{copy.replaceCompleted}</EditorButton>}
+				{busy && <><EditorButton type="button" data-photo-batch-export-pause onClick={() => { const queue = scope.current?.queue; if (receipt.paused) queue?.resume(); else queue?.pause(); }}>{receipt.paused ? copy.resume : copy.pause}</EditorButton>
+					<EditorButton type="button" data-photo-batch-export-cancel onClick={cancel}>{copy.cancel}</EditorButton></>}
+				<EditorButton type="button" data-photo-batch-export-hide onClick={props.onHide}>{copy.hide}</EditorButton>
 			</div>
 		</div>
 	</AudioEditorDialogShell>;

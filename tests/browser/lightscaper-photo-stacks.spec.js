@@ -24,7 +24,7 @@ for (const locale of ['en', 'de']) {
 		test.setTimeout(180_000);
 		await page.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }); });
 		const { app, copy, errors, requests } = await setup(page, locale);
-		await expect(app.locator('[data-photo-library],canvas')).toHaveCount(0); await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(app.locator('canvas')).toHaveCount(0); await expect(page.getByRole('dialog')).toHaveCount(0);
 		await action(page, app, copy.photoFileMenu, copy.photoImportPhotos);
 		const importer = page.getByRole('dialog', { name: copy.photoImportPhotos, exact: true });
 		await importer.getByLabel(copy.photoChooseFiles).setInputFiles(SOURCES.map(source => ({ name: source.name, mimeType: 'image/png', buffer: source.bytes })));
@@ -78,8 +78,8 @@ for (const locale of ['en', 'de']) {
 		for (const item of culled.photos) expect(item.photo).toMatchObject({ revision: item.photo.id === selected[2] ? 1 : 0, rating: item.photo.id === selected[2] ? 4 : 0 });
 		await action(page, app, copy.photoViewMenu, copy.photoStackExpandView); await expect(cards).toHaveCount(4);
 		await action(page, app, copy.photoViewMenu, copy.photoStackCollapseView); await expect(cards).toHaveCount(2);
-		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library],canvas')).toHaveCount(0);
-		await action(page, app, copy.photoViewMenu, copy.photoShowLibrary); await expect(cards).toHaveCount(4);
+		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('canvas')).toHaveCount(0);
+		await action(page, app, copy.photoViewMenu, copy.photoFirstPage); await expect(cards).toHaveCount(4);
 		expect(await observe(page, ids)).toEqual(culled);
 		await keyboard(page, photoButton(selected[2]));
 		await action(page, app, copy.photoFileMenu, copy.photoStackEdit, true);

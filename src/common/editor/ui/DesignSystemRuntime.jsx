@@ -180,11 +180,13 @@ export function ActionBoundary({ name, children, className = '' }) {
 	);
 }
 
-function useSiteTheme() {
-	const readTheme = () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+/** @returns {'dark' | 'light'} */
+export function useSiteTheme() {
+	const readTheme = () => document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
 	const [theme, setTheme] = useState(readTheme);
 
 	useEffect(() => {
+		if (typeof MutationObserver === 'undefined') return undefined;
 		const observer = new MutationObserver(() => setTheme(readTheme()));
 		observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 		return () => observer.disconnect();

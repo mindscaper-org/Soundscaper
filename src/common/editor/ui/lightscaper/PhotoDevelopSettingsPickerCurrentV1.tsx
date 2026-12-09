@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput } from '../EditorNativeControls.tsx';
 import { useRef } from 'react';
 import type { ImageDevelopSelectionV4 } from '../../imaging/image-develop-settings-contract-v4.ts';
 import type { PhotoDevelopSettingsCopyV1 } from '../../../i18n/lightscaper-develop-settings-copy.ts';
@@ -12,10 +13,10 @@ export default function PhotoDevelopSettingsPickerCurrentV1(props: Readonly<{ va
 	const current = () => !props.disabled && latest.current === props && Reflect.apply(props.isCurrent, props, []) === true && latest.current === props;
 	return <><PhotoDevelopSettingsPickerV2 value={props.value} disabled={props.disabled} messages={props.messages} isCurrent={current}
 		onChange={value => { if (current()) Reflect.apply(props.onChange, props, [{ ...value, repairs: props.value.repairs, rawDevelopment: props.value.rawDevelopment }]); }} />
-		<label><input type="checkbox" checked={props.value.repairs} disabled={props.disabled} onChange={event => {
+		<label><EditorInput type="checkbox" checked={props.value.repairs} disabled={props.disabled} onChange={event => {
 			if (current()) Reflect.apply(props.onChange, props, [{ ...props.value, repairs: event.currentTarget.checked }]);
 		}} />{props.messages.repairs}</label>
-		<label><input type="checkbox" checked={props.value.rawDevelopment} disabled={props.disabled} onChange={event => {
+		<label><EditorInput type="checkbox" checked={props.value.rawDevelopment} disabled={props.disabled} onChange={event => {
 			if (current()) Reflect.apply(props.onChange, props, [{ ...props.value, rawDevelopment: event.currentTarget.checked }]);
 		}} />{props.messages.rawDevelopment}</label></>;
 }

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput } from '../EditorNativeControls.tsx';
 import { useContext, useSyncExternalStore, useEffect, useRef, useState } from 'react';
 import type { PhotoLibraryRestoreCopyV1 } from '../../../i18n/lightscaper-restore-copy.ts';
 import type { PhotoLibraryRestoreReceiptV1 } from '../../photo-library-restore-port-v1.ts';
@@ -42,7 +43,7 @@ export default function PhotoCatalogRestoreDialog(props: PhotoCatalogRestoreDial
 		className="lightscaper-dialog" overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}>
 		<div data-photo-restore-dialog className="lightscaper-catalog-restore">
 			<p>{messages.description}</p><NativeRestorePolicy locale={props.locale} />
-			<label>{messages.file}<input data-photo-restore-file type="file" accept=".liscape,.sscape,.fscape,.scape" disabled={props.busy}
+			<label>{messages.file}<EditorInput data-photo-restore-file type="file" accept=".liscape,.sscape,.fscape,.scape" disabled={props.busy}
 				onChange={event => { if (live.current && !props.busy) setFile(event.currentTarget.files?.[0] ?? null); }} /></label>
 			{file && <p data-photo-restore-selected-file>{file.name}</p>}
 			{props.busy && <p role="status">{messages.working}</p>}
@@ -54,11 +55,11 @@ export default function PhotoCatalogRestoreDialog(props: PhotoCatalogRestoreDial
 				{receipt.notices.includes('publication-reconciled') && <p>{messages.publicationReconciled}</p>}
 			</div>}
 			<div className="lightscaper-catalog-restore-actions">
-				<button data-photo-restore-start type="button" disabled={!props.ready || props.busy || !file}
-					onClick={() => { if (live.current && file && props.ready && !props.busy) void props.onRestore(file); }}>{messages.restore}</button>
-				<button data-photo-restore-cancel type="button" disabled={!props.busy || props.cancelling}
-					onClick={() => { if (live.current && props.busy && !props.cancelling) void props.onCancel(); }}>{messages.cancel}</button>
-				<button data-photo-restore-close type="button" onClick={close}>{messages.close}</button>
+				<EditorButton data-photo-restore-start type="button" disabled={!props.ready || props.busy || !file}
+					onClick={() => { if (live.current && file && props.ready && !props.busy) void props.onRestore(file); }}>{messages.restore}</EditorButton>
+				<EditorButton data-photo-restore-cancel type="button" disabled={!props.busy || props.cancelling}
+					onClick={() => { if (live.current && props.busy && !props.cancelling) void props.onCancel(); }}>{messages.cancel}</EditorButton>
+				<EditorButton data-photo-restore-close type="button" onClick={close}>{messages.close}</EditorButton>
 			</div>
 		</div>
 	</AudioEditorDialogShell>;

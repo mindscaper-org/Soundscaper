@@ -18,7 +18,7 @@ for (const locale of ['en', 'de']) {
 	test(`${locale}: batch graphics remain opt-in behind the File menu`, async ({ page }) => {
 		const requested = []; page.on('request', request => { requested.push(request.url()); });
 		const { app, copy } = await open(page, locale);
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0); await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(app.locator('[data-photo-library]')).toBeVisible(); await expect(page.getByRole('dialog')).toHaveCount(0);
 		await menu(page, app, copy.photoFileMenu);
 		await expect(named(app, 'button', photoBatchExportMenuCopy(locale).downloadSelected)).toBeDisabled();
 		await expect(app.locator('[data-image-export-graphic-fields]')).toHaveCount(0);

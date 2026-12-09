@@ -73,7 +73,7 @@ for (const kind of ['session', 'renderer', 'backup', 'query', 'saved', 'restore'
 	} finally { await mounted.dispose(); canvas.restore(); }
 });
 
-for (const locale of ['en', 'de']) test(`${locale}: mounted StrictMode Bootstrap leaves native storage cold until the existing Library menu opens the actual current runtime`, async () => {
+for (const locale of ['en', 'de']) test(`${locale}: mounted StrictMode Bootstrap opens the empty library through the current runtime`, async () => {
 	const native = mediaRestoreFixture(), locks = currentAppLocks();
 	const keys = ['indexedDB', 'IDBKeyRange'] as const, prior = keys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
 	Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: native.factory });
@@ -84,11 +84,9 @@ for (const locale of ['en', 'de']) test(`${locale}: mounted StrictMode Bootstrap
 		return <StrictMode><LightscaperBootstrap locale={locale} /></StrictMode>;
 	});
 	try {
-		assert.equal(native.opens.length, 0); assert.equal(mounted.dom.find('[data-photo-library]'), null);
-		const show = mounted.dom.container.querySelectorAll('button').find(button => button.textContent === (locale === 'de' ? 'Fotobibliothek anzeigen' : 'Show photo library')); assert.ok(show);
-		await act(async () => { reactProps(show).onClick?.({ currentTarget: show }); await settle(); });
+		assert.ok(mounted.dom.find('[data-photo-library]'));
 		for (let turn = 0; turn < 64 && native.opens.length === 0; turn++) await act(async () => { await settle(); });
-		for (let turn = 0; turn < 64 && mounted.dom.find('[role="status"]'); turn++) await act(async () => { await settle(); });
+		for (let turn = 0; turn < 64 && !mounted.dom.find('[data-photo-count]'); turn++) await act(async () => { await settle(); });
 		assert.ok(native.opens.length > 0); assert.ok(mounted.dom.find('[data-photo-library]')); assert.equal(mounted.dom.find('[role="alert"]'), null);
 		const resident = await readResidentPhotoLibraryCurrent([], native.factory); assert.ok(resident.root); assert.equal(resident.namespace, null); assert.deepEqual(resident.photos, []);
 	} finally {

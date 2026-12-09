@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PhotoLibraryImportPresetSnapshotV1, PhotoLibraryImportSettingsV1, PhotoLibraryImportSettingsPortV1 } from '../../photo-library-import-settings-port-v1.ts';
 
@@ -101,7 +102,7 @@ export default function PhotoImportPresetControls({ value, onChange, busy, copy,
 	};
 	return <section data-import-preset-controls aria-busy={pending}>
 		{failure && <p role="alert">{failure}</p>}{pending && <p role="status">{copy.photoWorking}</p>}
-		<label>{copy.photoImportPreset}<select data-import-preset value={selectedId} disabled={locked || snapshot === null}
+		<label>{copy.photoImportPreset}<EditorSelect data-import-preset value={selectedId} disabled={locked || snapshot === null}
 			onChange={event => {
 				if (busy || active.current || !currentScope()) return;
 				const id = event.currentTarget.value, preset = snapshot?.presets.find(candidate => candidate.id === id);
@@ -112,20 +113,20 @@ export default function PhotoImportPresetControls({ value, onChange, busy, copy,
 			<option value="">{copy.photoImportPresetNew}</option>
 			{selectedId && !selected && <option value={selectedId}>{name}</option>}
 			{snapshot?.presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-		</select></label>
-		<label>{copy.photoImportPresetName}<input data-import-preset-name value={name} maxLength={256} disabled={locked}
+		</EditorSelect></label>
+		<label>{copy.photoImportPresetName}<EditorInput data-import-preset-name value={name} maxLength={256} disabled={locked}
 			onChange={event => { if (!busy && !active.current && currentScope()) {
 				selection.current = { ...selection.current, name: event.currentTarget.value }; setName(event.currentTarget.value); remember();
 			} }} /></label>
 		<div className="lightscaper-dialog-actions">
-			<button type="button" data-import-preset-load disabled={locked || !selected} onClick={() => {
+			<EditorButton type="button" data-import-preset-load disabled={locked || !selected} onClick={() => {
 				const currentSelected = inventory.current?.presets.find(preset => preset.id === selection.current.id);
 				if (busy || active.current || !currentScope() || !currentSelected) return;
 				try { onChange(detachSettings(currentSelected.settings)); } catch (error) { setFailure(message(error, copy.photoImportPresetFailed)); }
-			}}>{copy.photoImportPresetLoad}</button>
-			<button type="button" data-import-preset-save disabled={locked || snapshot === null || !name.trim()} onClick={save}>{copy.photoImportPresetSave}</button>
-			<button type="button" data-import-preset-delete disabled={locked || snapshot === null || !selectedId} onClick={remove}>{copy.photoImportPresetDelete}</button>
-			<button type="button" data-import-preset-reload disabled={locked} onClick={reload}>{copy.photoImportPresetReload}</button>
+			}}>{copy.photoImportPresetLoad}</EditorButton>
+			<EditorButton type="button" data-import-preset-save disabled={locked || snapshot === null || !name.trim()} onClick={save}>{copy.photoImportPresetSave}</EditorButton>
+			<EditorButton type="button" data-import-preset-delete disabled={locked || snapshot === null || !selectedId} onClick={remove}>{copy.photoImportPresetDelete}</EditorButton>
+			<EditorButton type="button" data-import-preset-reload disabled={locked} onClick={reload}>{copy.photoImportPresetReload}</EditorButton>
 		</div>
 	</section>;
 }

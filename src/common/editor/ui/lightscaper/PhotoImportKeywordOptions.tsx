@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
 import type { PhotoLibraryDefinitionReader } from '../../controller/shared/photo-library-definition-reader.ts';
 import type { PhotoLibraryOrganizationPortV1 } from '../../photo-library-organization-port-v1.ts';
 import type { PhotoLibrarySessionPortV1 } from '../../photo-library-session-port-v1.ts';
@@ -53,14 +54,14 @@ export default function PhotoImportKeywordOptions({ keywordIds, onChange, busy, 
 					const next = row?.kind === 'keyword' ? Object.freeze({ id: row.id, name: row.name }) : null;
 					selected.current = next; setChosen(next);
 				}} />
-			<button type="button" data-import-keyword-add disabled={!chosen || keywordIds.includes(chosen.id) || keywordIds.length >= 1_024} onClick={add}>{copy.photoImportAddKeyword}</button>
+			<EditorButton type="button" data-import-keyword-add disabled={!chosen || keywordIds.includes(chosen.id) || keywordIds.length >= 1_024} onClick={add}>{copy.photoImportAddKeyword}</EditorButton>
 			{keywordIds.length === 0 ? <p>{copy.photoImportNoKeywords}</p> : <PhotoMembershipNames ids={keywordIds.slice(position, position + 64)} kind="keyword"
 				snapshotKey={snapshotKey} reader={definitionReader} readDefinition={readDefinition}
 				copy={{ photoWorking: copy.photoWorking, photoDefinitionFailed: copy.photoDefinitionFailed, photoMembershipRemove: copy.photoImportRemoveKeyword }}
 				onRemove={id => { update(ids.current.filter(candidate => candidate !== id)); }} />}
 			<div className="lightscaper-dialog-actions">
-				<button type="button" data-import-keywords-previous disabled={position === 0} onClick={() => { if (!busy) setOffset(Math.max(0, position - 64)); }}>{copy.photoImportPreviousKeywords}</button>
-				<button type="button" data-import-keywords-next disabled={position + 64 >= keywordIds.length} onClick={() => { if (!busy) setOffset(position + 64); }}>{copy.photoImportNextKeywords}</button>
+				<EditorButton type="button" data-import-keywords-previous disabled={position === 0} onClick={() => { if (!busy) setOffset(Math.max(0, position - 64)); }}>{copy.photoImportPreviousKeywords}</EditorButton>
+				<EditorButton type="button" data-import-keywords-next disabled={position + 64 >= keywordIds.length} onClick={() => { if (!busy) setOffset(position + 64); }}>{copy.photoImportNextKeywords}</EditorButton>
 			</div>
 		</fieldset>
 	</section>;

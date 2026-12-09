@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorDisclosureTrigger, EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import { photoDevelopSettingsCopy } from '../../../i18n/lightscaper-develop-settings-copy.ts';
@@ -42,20 +43,20 @@ export default function PhotoDevelopSettingsMenu(props: PhotoDevelopSettingsMenu
 	const selected = menu?.presets.find(preset => preset.id === presetId);
 	const modes = { copy: messages.copy, sync: messages.sync, auto: messages.auto, quick: messages.quick, presets: messages.presets };
 	return <>
-		<details className="lightscaper-develop-settings-menu"><summary>{messages.menu}</summary>
+		<details className="lightscaper-develop-settings-menu"><EditorDisclosureTrigger>{messages.menu}</EditorDisclosureTrigger>
 			{props.resolution && <>
-				<button type="button" disabled={busy} aria-pressed={props.resolution.value === 'proxy'}
-					onClick={() => { if (current() && !busy) props.resolution?.onChange('proxy'); }}>{previewMessages.fitResolution}</button>
-				<button type="button" disabled={busy || !props.resolution.fullAvailable} aria-pressed={props.resolution.value === 'full'}
-					onClick={() => { if (current() && !busy && props.resolution?.fullAvailable) props.resolution.onChange('full'); }}>{previewMessages.fullResolution}</button>
+				<EditorButton type="button" disabled={busy} aria-pressed={props.resolution.value === 'proxy'}
+					onClick={() => { if (current() && !busy) props.resolution?.onChange('proxy'); }}>{previewMessages.fitResolution}</EditorButton>
+				<EditorButton type="button" disabled={busy || !props.resolution.fullAvailable} aria-pressed={props.resolution.value === 'full'}
+					onClick={() => { if (current() && !busy && props.resolution?.fullAvailable) props.resolution.onChange('full'); }}>{previewMessages.fullResolution}</EditorButton>
 			</>}
-			<button type="button" disabled={busy} onClick={() => { open('copy'); }}>{messages.copy}</button>
-			<button type="button" disabled={busy || props.dirty || !snapshot.clipboard} onClick={() => { run(() => owner.paste(source, messages.pasteLabel), true); }}>{messages.paste}</button>
-			<button type="button" disabled={busy || props.dirty || props.selectedIds.filter(id => id !== source.photoId).length === 0} onClick={() => { open('sync'); }}>{messages.sync}</button>
-			<button type="button" disabled={busy || props.dirty || props.selectedIds.filter(id => id !== source.photoId).length === 0} onClick={() => { open('auto'); }}>{messages.auto}</button>
-			{snapshot.autoSync && <button type="button" disabled={busy} onClick={() => { if (current()) owner.clearAutoSync(); }}>{messages.stopAuto}</button>}
-			<button type="button" disabled={busy || props.dirty || props.selectedIds.length === 0} onClick={() => { open('quick'); }}>{messages.quick}</button>
-			<button type="button" disabled={busy} onClick={() => { open('presets'); }}>{messages.presets}</button>
+			<EditorButton type="button" disabled={busy} onClick={() => { open('copy'); }}>{messages.copy}</EditorButton>
+			<EditorButton type="button" disabled={busy || props.dirty || !snapshot.clipboard} onClick={() => { run(() => owner.paste(source, messages.pasteLabel), true); }}>{messages.paste}</EditorButton>
+			<EditorButton type="button" disabled={busy || props.dirty || props.selectedIds.filter(id => id !== source.photoId).length === 0} onClick={() => { open('sync'); }}>{messages.sync}</EditorButton>
+			<EditorButton type="button" disabled={busy || props.dirty || props.selectedIds.filter(id => id !== source.photoId).length === 0} onClick={() => { open('auto'); }}>{messages.auto}</EditorButton>
+			{snapshot.autoSync && <EditorButton type="button" disabled={busy} onClick={() => { if (current()) owner.clearAutoSync(); }}>{messages.stopAuto}</EditorButton>}
+			<EditorButton type="button" disabled={busy || props.dirty || props.selectedIds.length === 0} onClick={() => { open('quick'); }}>{messages.quick}</EditorButton>
+			<EditorButton type="button" disabled={busy} onClick={() => { open('presets'); }}>{messages.presets}</EditorButton>
 		</details>
 		{snapshot.autoSync && <p role="status">{messages.autoActive} {snapshot.autoSyncTargetCount}</p>}
 		{snapshot.clipboard && <p role="status">{messages.copied}</p>}
@@ -72,38 +73,38 @@ export default function PhotoDevelopSettingsMenu(props: PhotoDevelopSettingsMenu
 			<p>{messages.selected}: {props.selectedIds.length}</p><p>{messages.targetPolicy}</p>
 			{entry.mode !== 'quick' && <PhotoDevelopSettingsPicker value={selection} disabled={busy} messages={messages}
 				isCurrent={dialogCurrent} onChange={setSelection} />}
-			{entry.mode === 'copy' && <button type="button" disabled={busy} onClick={() => {
+			{entry.mode === 'copy' && <EditorButton type="button" disabled={busy} onClick={() => {
 				if (!dialogCurrent()) return; run(async () => { await owner.copy(source, selection); close(); });
-			}}>{messages.confirmCopy}</button>}
-			{entry.mode === 'sync' && <button type="button" disabled={busy || props.dirty} onClick={() => {
+			}}>{messages.confirmCopy}</EditorButton>}
+			{entry.mode === 'sync' && <EditorButton type="button" disabled={busy || props.dirty} onClick={() => {
 				if (dialogCurrent()) run(() => owner.sync(source, props.selectedIds, selection, messages.syncLabel), true);
-			}}>{messages.confirmSync}</button>}
-			{entry.mode === 'auto' && <><p>{messages.autoPolicy}</p><button type="button" disabled={busy || props.dirty} onClick={() => {
+			}}>{messages.confirmSync}</EditorButton>}
+			{entry.mode === 'auto' && <><p>{messages.autoPolicy}</p><EditorButton type="button" disabled={busy || props.dirty} onClick={() => {
 				if (!dialogCurrent()) return; run(async () => { await owner.armAutoSync(source, props.selectedIds, selection); close(); });
-			}}>{messages.confirmAuto}</button></>}
+			}}>{messages.confirmAuto}</EditorButton></>}
 			{entry.mode === 'quick' && <PhotoDevelopQuickSettings messages={messages} disabled={busy || props.dirty} isCurrent={dialogCurrent}
 				onApply={(type, changes) => { if (dialogCurrent()) run(() => owner.relative(source.catalogId, props.selectedIds, type, changes, messages.quickLabel), true); }} />}
 			{entry.mode === 'presets' && <>
-				<label>{messages.choosePreset}<select aria-label={messages.choosePreset} value={presetId} disabled={busy} onChange={event => { if (dialogCurrent()) setPresetId(event.currentTarget.value); }}>
-					<option value="">{messages.noPreset}</option>{menu?.presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name} ({preset.scope === 'full' ? messages.full : messages.partial})</option>)}</select></label>
-				<label>{messages.presetName}<input aria-label={messages.presetName} value={presetName} maxLength={256} disabled={busy}
+				<label>{messages.choosePreset}<EditorSelect aria-label={messages.choosePreset} value={presetId} disabled={busy} onChange={event => { if (dialogCurrent()) setPresetId(event.currentTarget.value); }}>
+					<option value="">{messages.noPreset}</option>{menu?.presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name} ({preset.scope === 'full' ? messages.full : messages.partial})</option>)}</EditorSelect></label>
+				<label>{messages.presetName}<EditorInput aria-label={messages.presetName} value={presetName} maxLength={256} disabled={busy}
 					onChange={event => { if (dialogCurrent()) setPresetName(event.currentTarget.value); }} /></label>
-				<button type="button" disabled={busy || !menu || !presetName.trim() || menu.presets.length >= 16} onClick={() => {
+				<EditorButton type="button" disabled={busy || !menu || !presetName.trim() || menu.presets.length >= 16} onClick={() => {
 					if (dialogCurrent()) run(() => owner.savePreset(source, selection, presetName));
-				}}>{messages.savePreset}</button>
-				<button type="button" disabled={busy || props.dirty || !selected} onClick={() => {
+				}}>{messages.savePreset}</EditorButton>
+				<EditorButton type="button" disabled={busy || props.dirty || !selected} onClick={() => {
 					if (dialogCurrent() && selected && menu) run(() => owner.applyPreset(source, selected.id, menu.revision, messages.presetLabel), true);
-				}}>{messages.applyPreset}</button>
-				<button type="button" disabled={busy || !selected || !presetName.trim()} onClick={() => {
+				}}>{messages.applyPreset}</EditorButton>
+				<EditorButton type="button" disabled={busy || !selected || !presetName.trim()} onClick={() => {
 					if (dialogCurrent() && selected && menu) run(() => owner.renamePreset(source.catalogId, selected.id, menu.revision, presetName));
-				}}>{messages.renamePreset}</button>
-				<button type="button" disabled={busy || !selected} onClick={() => {
+				}}>{messages.renamePreset}</EditorButton>
+				<EditorButton type="button" disabled={busy || !selected} onClick={() => {
 					if (dialogCurrent() && selected && menu) run(() => owner.deletePreset(source.catalogId, selected.id, menu.revision));
-				}}>{messages.deletePreset}</button>
-				<button type="button" disabled={busy} onClick={() => { if (dialogCurrent()) run(() => owner.listPresets(source.catalogId)); }}>{messages.reloadPresets}</button>
+				}}>{messages.deletePreset}</EditorButton>
+				<EditorButton type="button" disabled={busy} onClick={() => { if (dialogCurrent()) run(() => owner.listPresets(source.catalogId)); }}>{messages.reloadPresets}</EditorButton>
 			</>}
-		<button type="button" disabled={!snapshot.busy} onClick={() => { if (dialogCurrent() && owner.snapshot() === snapshot) void owner.cancel(); }}>{messages.cancel}</button>
-			<button type="button" onClick={close}>{messages.close}</button>
+		<EditorButton type="button" disabled={!snapshot.busy} onClick={() => { if (dialogCurrent() && owner.snapshot() === snapshot) void owner.cancel(); }}>{messages.cancel}</EditorButton>
+			<EditorButton type="button" onClick={close}>{messages.close}</EditorButton>
 		</AudioEditorDialogShell>}
 	</>;
 }

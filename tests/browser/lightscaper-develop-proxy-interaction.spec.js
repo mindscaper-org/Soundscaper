@@ -113,8 +113,8 @@ for (const locale of ['en', 'de']) test(`${locale}: real Develop proxy inputs pr
 		expect(retirement.pendingObserved).toBe(true); expect(retirement.closedWithoutLatePublication).toBe(true);
 		await expect(amount).toHaveValue('50'); await expect(history).toHaveValue('1');
 		await close(); expect(await observeNativePhotoDevelopProxyCustody(page, photoId)).toEqual(saved);
-		await page.reload(); await expect(app).toBeVisible(); await expect(library).toHaveCount(0);
-		await action(page, app, copy.photoViewMenu, copy.photoShowLibrary); await expect(card).toHaveCount(1); await keyboard(page, card);
+		await page.reload(); await expect(app).toBeVisible(); await expect(library).toBeVisible();
+		await action(page, app, copy.photoViewMenu, copy.photoFirstPage); await expect(card).toHaveCount(1); await keyboard(page, card);
 		await open(); await ready(50); await validate(50); await validate('before', BEFORE);
 		await expect(amount).toHaveValue('50'); await expect(dehaze).toHaveValue('37.125'); await expect(history).toHaveValue('1'); await expect(version).toHaveValue(versionId);
 		const reloaded = await observeNativePhotoDevelopProxyCustody(page, photoId); expect(reloaded).toEqual(saved);

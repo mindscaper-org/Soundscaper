@@ -71,7 +71,7 @@ test('WebKit real menu import, Develop Save and reload retain exact native Index
 	const version = saved.photo.versions.find(version => version.id === saved.photo.activeVersionId); if (!version) throw new Error('Actual saved active version is missing.');
 	expect(version.develop.effects).toHaveLength(1); expect(version.develop.effects[0]).toMatchObject({ type: 'tone-ladder-v1', enabled: true, params: { exposure: -1 } });
 	await page.reload(); await expect(app).toBeVisible();
-	await menu(copy.photoViewMenu); await key(app.getByRole('button', { name: copy.photoShowLibrary, exact: true }));
+	await menu(copy.photoViewMenu); await key(app.getByRole('button', { name: copy.photoFirstPage, exact: true }));
 	await expect(card).toHaveCount(1); await expect(library).toHaveAttribute('aria-busy', 'false');
 	expect(await card.getAttribute('data-photo-id')).toBe(photoId); expect(await observe(photoId)).toEqual(saved);
 	await key(card); await openDevelop(); await expect(preview).toHaveAttribute('data-state', 'ready');

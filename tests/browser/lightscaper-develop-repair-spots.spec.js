@@ -125,7 +125,11 @@ async function openFixture(page, locale, name, pixels, width, height) {
 	await openDevelop(); const develop = named(page, 'dialog', `${words.title}: ${name}`), after = named(develop, 'img', words.after);
 	await painted(pixels);
 	return { app, develop, after, words, settings, repairs, initial, errors, openDevelop, settingsMenu, openRepairs, painted, save, immutable,
-		readPhoto, showLibrary: async () => { await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary)); } };
+		readPhoto, showLibrary: async () => {
+			await expect(app).toBeVisible();
+			if (await app.locator('[data-photo-library]').isVisible()) return;
+			await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary));
+		} };
 	async function menu(label) { await keyboard(page, app.getByRole('navigation').getByText(label, { exact: true })); }
 	async function openDevelop() { await menu(copy.photoFileMenu); await menu(copy.photoPhotoMenu); await keyboard(page, named(app, 'button', photoDevelopMenuLabel(locale))); }
 	async function settingsMenu() { const summary = develop.getByText(settings.menu, { exact: true }); if (!await summary.locator('..').evaluate(details => details.open)) await keyboard(page, summary); }

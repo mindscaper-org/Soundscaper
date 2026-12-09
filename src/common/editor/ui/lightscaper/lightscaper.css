@@ -1,46 +1,51 @@
+.lightscaper-editor-surface { display: flex; flex: 1; min-height: 0; }
+
 .lightscaper-app {
 	display: flex;
 	flex: 1;
 	flex-direction: column;
 	min-height: 0;
 	overflow: auto;
-	color: CanvasText;
-	background: Canvas;
-	border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
+	color: var(--text, CanvasText);
+	background: var(--bg, Canvas);
+	border: 1px solid var(--line, ButtonBorder);
 	border-radius: 8px;
 }
 
 .lightscaper-header {
 	flex: none;
-	--header-bg: Canvas;
-	--header-border: color-mix(in srgb, CanvasText 18%, Canvas);
-	--header-text: CanvasText;
-	--header-menu-hover: color-mix(in srgb, CanvasText 12%, Canvas);
-	padding: 16px 24px;
-	border-bottom: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
+	--header-bg: var(--toolbar-bg, Canvas);
+	--header-border: var(--line, ButtonBorder);
+	--header-text: var(--text, CanvasText);
+	--header-menu-hover: var(--toolbar-button-hover, ButtonFace);
+	background: var(--header-bg);
+	padding: 8px 12px 0;
+	border-bottom: 1px solid var(--header-border);
 }
 
-.lightscaper-header h2 { margin: 0 0 12px; font-size: 18px; }
-.lightscaper-menus { display: flex; gap: 24px; }
+.lightscaper-header h2 { margin: 0 0 4px; font-size: 14px; }
+.lightscaper-menus { display: flex; gap: 4px; }
 .lightscaper-menus details { position: relative; }
-.lightscaper-menus summary { cursor: pointer; }
+.lightscaper-menus summary { padding: 5px 8px; }
+.lightscaper-menus summary:is(:hover, :focus-visible) { background: var(--header-menu-hover); }
 
 .lightscaper-menu-items {
 	position: absolute;
 	z-index: 10;
 	min-width: 200px;
 	padding: 8px;
-	background: Canvas;
-	border: 1px solid color-mix(in srgb, CanvasText 30%, Canvas);
+	background: var(--panel, Canvas);
+	border: 1px solid var(--line, ButtonBorder);
 	border-radius: 4px;
 	box-shadow: 0 4px 16px #0003;
 }
 
-.lightscaper-menu-items a, .lightscaper-menu-items button {
+.lightscaper-menu-items a, .lightscaper-menu-items button.editor-button {
 	display: block;
 	width: 100%;
 	padding: 8px;
 	border: 0;
+	height: auto;
 	text-align: start;
 	font: inherit;
 	color: inherit;
@@ -50,13 +55,22 @@
 }
 
 .lightscaper-menu-items :is(a, button):is(:hover, :focus-visible) {
-	background: color-mix(in srgb, CanvasText 12%, Canvas);
+	background: var(--header-menu-hover, ButtonFace);
+}
+
+.lightscaper-menu-items button.button--disabled {
+	background: transparent !important;
+	color: var(--muted, GrayText) !important;
 }
 
 :is(.lightscaper-photo-submenu, .lightscaper-raw-preview-source-submenu, .lightscaper-backend-submenu) > summary { padding: 8px; }
 :is(.lightscaper-photo-submenu, .lightscaper-raw-preview-source-submenu, .lightscaper-backend-submenu) > .lightscaper-menu-items { position: static; box-shadow: none; }
 
-.lightscaper-library { padding: 24px; }
+.lightscaper-library { background: var(--panel, Canvas); padding: 0 12px 12px; }
+.lightscaper-library > .dialog-header { margin-inline: -12px; }
+.lightscaper-library-empty { padding: 32px 12px; text-align: center; }
+.lightscaper-library-empty p { margin: 0 0 8px; }
+.lightscaper-library-empty p + p { color: var(--muted, CanvasText); }
 
 .lightscaper-photo-grid {
 	display: grid;
@@ -65,22 +79,24 @@
 	padding: 0;
 	list-style: none;
 }
-.lightscaper-photo-grid button {
+.lightscaper-photo-grid button.editor-button {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
 	width: 100%;
+	height: auto;
+	align-items: start;
 	padding: 16px;
 	font: inherit;
 	text-align: start;
 	color: inherit;
-	background: Canvas;
-	border: 1px solid color-mix(in srgb, CanvasText 30%, Canvas);
+	background: var(--control, Canvas);
+	border: 1px solid var(--line, ButtonBorder);
 	border-radius: 4px;
 	white-space: normal;
 	overflow-wrap: anywhere;
 }
-.lightscaper-photo-grid button[aria-pressed=true] { border: 2px solid Highlight; padding: 15px; }
+.lightscaper-photo-grid button.editor-button[aria-pressed=true] { border: 2px solid var(--accent, Highlight); padding: 15px; }
 .lightscaper-photo-grid button:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
 .lightscaper-import-results { overflow-wrap: anywhere; }
 .lightscaper-dialog-backdrop {

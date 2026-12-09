@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput } from '../../EditorNativeControls.tsx';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { PhotoLibraryImportSettingsV1 } from '../../../photo-library-import-settings-port-v1.ts';
 import type { PhotoLibraryDevelopPresetReadV2 } from '../../../photo-library-develop-presets-port-v2.ts';
@@ -89,7 +90,7 @@ export default function PhotoImportDialogKernelV1(props: PhotoImportDialogKernel
 		initialFocus="input[type=file]" closeOnOutside={false}>
 		<form onSubmit={submit} data-photo-import-form>
 			{(failure ?? props.error) && <p role="alert">{failure ?? props.error}</p>}
-			<label>{props.filesLabel}<input ref={input} type="file" multiple accept={`image/jpeg,image/png,image/gif,image/webp,image/bmp${props.profile === 'current3' ? `,${RAW_SOURCE_FILE_ACCEPT_V1}` : ''}`}
+			<label>{props.filesLabel}<EditorInput ref={input} type="file" multiple accept={`image/jpeg,image/png,image/gif,image/webp,image/bmp${props.profile === 'current3' ? `,${RAW_SOURCE_FILE_ACCEPT_V1}` : ''}`}
 				disabled={locked} onChange={() => { setSelectedCount(input.current?.files?.length ?? 0); }} /></label>
 			<PhotoImportOptions value={settings} onChange={setSettings} busy={locked} copy={props.copy}>
 				<PhotoImportPresetControls value={settings} onChange={setSettings} busy={locked} copy={props.copy}
@@ -104,8 +105,8 @@ export default function PhotoImportDialogKernelV1(props: PhotoImportDialogKernel
 					readDefinitions={props.readDefinitions} readDefinition={props.readDefinition} definitionReader={props.definitionReader} />
 			</PhotoImportOptions>
 			<div className="lightscaper-dialog-actions">
-				<button type="submit" disabled={locked || selectedCount === 0}>{props.importLabel}</button>
-				<button type="button" data-photo-import-cancel onClick={close}>{props.cancelLabel}</button>
+				<EditorButton type="submit" disabled={locked || selectedCount === 0}>{props.importLabel}</EditorButton>
+				<EditorButton type="button" data-photo-import-cancel onClick={close}>{props.cancelLabel}</EditorButton>
 			</div>
 		</form>
 	</AudioEditorDialogShell>;

@@ -116,7 +116,7 @@ for (const locale of ['en', 'de']) test(`${locale}: actual camera preview cullin
 	await page.reload(); await expect(app).toBeVisible(); await previewSourceMenu();
 	await expect(named(app, 'button', source.neutral)).toHaveAttribute('aria-pressed', 'true');
 	await keyboard(named(app, 'button', source.neutral));
-	await chooseView(copy.photoShowLibrary); await expect(card).toHaveCount(1); await chooseSource(source.camera);
+	await chooseView(copy.photoFirstPage); await expect(card).toHaveCount(1); await chooseSource(source.camera);
 	const workersBeforeHit = workers.length; await chooseView(copy.photoShowThumbnails);
 	await expect.poll(() => plane(thumbnail)).toEqual(camera[0]); expect(workers.length).toBe(workersBeforeHit);
 	const reopened = await observe(); expect(reopened.photo).toEqual(saved.photo); expect(reopened.original).toEqual(initial.original); expect(reopened.previews).toEqual(both.previews);

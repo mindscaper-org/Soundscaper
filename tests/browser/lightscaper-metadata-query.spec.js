@@ -29,7 +29,7 @@ for (const locale of ['en', 'de']) {
 		test.skip(browserName === 'webkit', 'Full WebKit original storage qualification remains deferred.');
 		test.setTimeout(240_000);
 		const { app, copy, errors, requests } = await setup(page, locale);
-		await expect(app.locator('[data-photo-library],canvas')).toHaveCount(0);
+		await expect(app.locator('canvas')).toHaveCount(0);
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await menuAction(page, app, copy.photoFileMenu, copy.photoImportPhotos);
 		const importer = page.getByRole('dialog', { name: copy.photoImportPhotos, exact: true });
@@ -129,8 +129,8 @@ for (const locale of ['en', 'de']) {
 			{ column: 'iso', operator: 'range', minimum: '800', maximum: '800' }], ['complete-nikon']);
 		await menuAction(page, app, copy.photoViewMenu, copy.photoStackExpandView);
 		const grouped = await observe(page, ids); assertCustody(before, grouped, sources); expect(grouped.photos).toEqual(restored.photos);
-		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library],canvas')).toHaveCount(0);
-		await menuAction(page, app, copy.photoViewMenu, copy.photoShowLibrary); await expect(cards).toHaveCount(7);
+		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('canvas')).toHaveCount(0);
+		await menuAction(page, app, copy.photoViewMenu, copy.photoFirstPage); await expect(cards).toHaveCount(7);
 		await query(canonConditions, CANON); expect(await observe(page, ids)).toEqual(grouped);
 		expect(errors).toEqual([]); await assertLightscaperSharedCopyRequests(requests);
 

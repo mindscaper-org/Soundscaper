@@ -117,7 +117,7 @@ for (const locale of ['en', 'de']) {
 			await closeExport(dialog, format); expect(await observe(page, ids)).toEqual(before);
 		}
 		await page.reload(); await expect(app).toBeVisible();
-		await menu(page, app, copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary));
+		await menu(page, app, copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoFirstPage));
 		await expect(cards).toHaveCount(2); await expect(library).toHaveAttribute('aria-busy', 'false'); await keyboard(page, card);
 		for (const format of ['png', 'jpeg']) {
 			const dialog = await openExport(format); await choose(page, dialog.locator('[data-photo-raster-export-metadata]'), 'capture');

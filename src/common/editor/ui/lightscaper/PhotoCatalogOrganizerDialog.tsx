@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput, EditorSelect, EditorTextarea } from '../EditorNativeControls.tsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PhotoLibraryDefinitionAcknowledgementV1, PhotoLibraryDefinitionCommandV1, PhotoLibraryDefinitionReadRequestV1,
 	PhotoLibraryDefinitionSnapshotV1 } from '../../photo-library-organization-port-v1.ts';
@@ -116,12 +117,12 @@ export default function PhotoCatalogOrganizerDialog(props: PhotoCatalogOrganizer
 		className="lightscaper-dialog" overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}>
 		{(failure || props.error) && <p role="alert">{failure || props.error}</p>}
 		{pending && <p role="status">{copy.photoWorking}</p>}
-		<label>{copy.photoOrganizerKind}<select name="organizerKind" value={kind} disabled={locked}
+		<label>{copy.photoOrganizerKind}<EditorSelect name="organizerKind" value={kind} disabled={locked}
 			onChange={event => { reset(event.currentTarget.value as PhotoLibraryDefinitionKindV1); }}>
 			<option value="folder">{copy.photoOrganizerFolder}</option><option value="keyword">{copy.photoOrganizerKeyword}</option>
 			<option value="collection">{copy.photoOrganizerCollection}</option>
-		</select></label>
-		<button type="button" data-organizer-create disabled={locked} onClick={() => { reset(); }}>{copy.photoOrganizerCreate}</button>
+		</EditorSelect></label>
+		<EditorButton type="button" data-organizer-create disabled={locked} onClick={() => { reset(); }}>{copy.photoOrganizerCreate}</EditorButton>
 		<fieldset disabled={locked}>
 			<PhotoDefinitionSelector key={`${kind}:${String(reload)}:${String(pickingParent)}`} kind={kind} copy={copy}
 				selectedId={pickingParent ? parentId : selectedId} readPage={readPage} onSelect={row => {
@@ -136,28 +137,28 @@ export default function PhotoCatalogOrganizerDialog(props: PhotoCatalogOrganizer
 		</fieldset>
 		{snapshot && <p data-organizer-selected>{copy.photoOrganizerEdit}: {snapshot.row.name} ({copy.photoOrganizerId}: {snapshot.row.id})</p>}
 		<form onSubmit={event => { event.preventDefault(); submit(); }}>
-			<label>{copy.photoOrganizerName}<input name="definitionName" value={name} required maxLength={256} disabled={loading || writing}
+			<label>{copy.photoOrganizerName}<EditorInput name="definitionName" value={name} required maxLength={256} disabled={loading || writing}
 				onChange={event => { setName(event.currentTarget.value); }} /></label>
 			{kind !== 'collection' && <div><p>{copy.photoOrganizerParent}: {parentId ?? copy.photoDefinitionRoot}</p>
-				<button type="button" disabled={pending} onClick={() => { setPickingParent(previous => !previous); }}>{copy.photoOrganizerParent}</button></div>}
+				<EditorButton type="button" disabled={pending} onClick={() => { setPickingParent(previous => !previous); }}>{copy.photoOrganizerParent}</EditorButton></div>}
 			{kind === 'collection' && <>
-				<label>{copy.photoOrganizerKind}<select name="collectionKind" value={collectionKind} disabled={pending || selectedId !== null}
+				<label>{copy.photoOrganizerKind}<EditorSelect name="collectionKind" value={collectionKind} disabled={pending || selectedId !== null}
 					onChange={event => { setCollectionKind(event.currentTarget.value as 'manual' | 'smart'); }}>
 					<option value="manual">{copy.photoOrganizerManual}</option><option value="smart">{copy.photoOrganizerSmart}</option>
-				</select></label>
+				</EditorSelect></label>
 				{collectionKind === 'smart' && <><PhotoSmartQueryGrammarHelp text={copy.photoOrganizerQueryGrammar} /><label>{copy.photoOrganizerQueryJson}
-					<textarea name="queryJson" value={queryJson} maxLength={2_097_152} disabled={loading || writing}
+					<EditorTextarea name="queryJson" value={queryJson} maxLength={2_097_152} disabled={loading || writing}
 						onChange={event => { setQueryJson(event.currentTarget.value); }} /></label></>}
 			</>}
 			<div className="lightscaper-dialog-actions">
-				<button type="submit" disabled={writeBlocked}>
-					{!selectedId ? copy.photoOrganizerCreate : kind === 'collection' ? copy.photoOrganizerSaveCollection : copy.photoOrganizerRename}</button>
+				<EditorButton type="submit" disabled={writeBlocked}>
+					{!selectedId ? copy.photoOrganizerCreate : kind === 'collection' ? copy.photoOrganizerSaveCollection : copy.photoOrganizerRename}</EditorButton>
 				{selectedId && kind !== 'collection' && <>
-					<button type="button" disabled={writeBlocked} onClick={() => { void publish({ type: 'reparent-node', nodeKind: kind, id: selectedId, parentId }); }}>{copy.photoOrganizerReparent}</button>
-					<button type="button" disabled={writeBlocked} onClick={() => { void publish({ type: 'delete-empty-node', nodeKind: kind, id: selectedId }); }}>{copy.photoOrganizerDeleteEmpty}</button>
+					<EditorButton type="button" disabled={writeBlocked} onClick={() => { void publish({ type: 'reparent-node', nodeKind: kind, id: selectedId, parentId }); }}>{copy.photoOrganizerReparent}</EditorButton>
+					<EditorButton type="button" disabled={writeBlocked} onClick={() => { void publish({ type: 'delete-empty-node', nodeKind: kind, id: selectedId }); }}>{copy.photoOrganizerDeleteEmpty}</EditorButton>
 				</>}
-				<button type="button" data-organizer-reload disabled={pending} onClick={() => { setSnapshot(null); setCreateRevision(null); setReload(previous => previous + 1); }}>{copy.photoOrganizerReload}</button>
-				<button type="button" onClick={props.onClose}>{copy.photoCloseMetadata}</button>
+				<EditorButton type="button" data-organizer-reload disabled={pending} onClick={() => { setSnapshot(null); setCreateRevision(null); setReload(previous => previous + 1); }}>{copy.photoOrganizerReload}</EditorButton>
+				<EditorButton type="button" onClick={props.onClose}>{copy.photoCloseMetadata}</EditorButton>
 			</div>
 		</form>
 	</AudioEditorDialogShell>;

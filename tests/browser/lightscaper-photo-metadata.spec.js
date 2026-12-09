@@ -63,9 +63,6 @@ for (const [locale, copy] of [
 		expect(after.storageKey).toBe(before.storageKey); expect(after.sha256).toBe(createHash('sha256').update(PNG).digest('hex'));
 		expect(after.bytes).toEqual(Array.from(PNG)); expect(after.revision).toBe(before.revision + 2);
 		await page.reload(); await expect(app).toBeVisible();
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0);
-		await app.locator('nav > details > summary').filter({ hasText: new RegExp(`^${copy.view}$`, 'u') }).click();
-		await app.getByRole('button', { name: copy.show, exact: true }).click();
 		await expect(card).toContainText('Catalog name.png'); await card.focus(); await page.keyboard.press('Enter'); await openMetadata();
 		await expect(dialog.getByLabel(copy.title, { exact: true })).toHaveValue('A second authored title');
 		await expect(dialog.getByLabel(copy.offset, { exact: true })).toHaveValue('');
@@ -213,8 +210,8 @@ for (const locale of ['en', 'de']) {
 			expect(current.extractedMetadata).toEqual(previous.extractedMetadata); expect(current.original).toEqual(previous.original);
 			expect(current.revision).toBe(previous.revision + (previous.id === idFor('source-conflict') ? 1 : 0));
 		}
-		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library]')).toHaveCount(0);
-		await metadataMenu(page, app, copy.photoViewMenu, copy.photoShowLibrary);
+		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library]')).toBeVisible();
+		await metadataMenu(page, app, copy.photoViewMenu, copy.photoFirstPage);
 		await expect(cards).toHaveCount(7); await expect(library).toHaveAttribute('aria-busy', 'false');
 		dialog = await openFacts('source-conflict'); await expandSource(dialog); await assertAlternatives(dialog, 'Authored caption');
 		expect(await readFactsObservation(page, ids)).toEqual(after); expect(errors).toEqual([]);

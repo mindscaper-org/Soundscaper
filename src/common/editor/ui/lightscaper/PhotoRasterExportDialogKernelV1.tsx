@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput } from '../EditorNativeControls.tsx';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PhotoRasterExport, isPhotoRasterExportMetadataRefusal, type PhotoRasterExportReceipt, type PhotoRasterExportRequest } from '../../../../lightscaper/controller/photo-raster-export.ts';
 import { formatImageExportFilenameV1 } from '../../image-export-filename-v1.ts';
@@ -162,7 +163,7 @@ export default function PhotoRasterExportDialogKernelV1(props: Props) {
 			<PhotoRasterExportSettings value={settings} copy={copy} locale={props.locale} disabled={!ready || saving || closing}
 				currentFormat={profile === 'current3' ? props.format : undefined}
 				onChange={value => { if (actionScope() && ready && !saving && !closing) { setSettings(value); setInvalidSettings(false); setMetadataFailed(false); } }} />
-			<label><input type="checkbox" data-photo-raster-export-sidecar checked={sidecarEnabled} disabled={!ready || saving || closing || !!partialSidecar || !props.captureSidecarReader}
+			<label><EditorInput type="checkbox" data-photo-raster-export-sidecar checked={sidecarEnabled} disabled={!ready || saving || closing || !!partialSidecar || !props.captureSidecarReader}
 				onChange={event => { if (actionScope() && ready && !saving && !closing && !partialSidecar) { setSidecarEnabled(event.target.checked); setInvalidSettings(false); } }} />{copy.sidecar}</label>
 			<p data-photo-raster-export-sidecar-help>{copy.sidecarHelp}</p>
 			<GraphicWatermarkFields {...graphic} onChange={value => { if (actionScope() && ready && !saving && !closing) graphic.onChange(value); }} locale={props.locale} disabled={!ready || saving || closing} />
@@ -183,10 +184,10 @@ export default function PhotoRasterExportDialogKernelV1(props: Props) {
 				{receipt.status !== 'cancelled' && <p>{copy.summary.replace('{width}', number.format(receipt.width)).replace('{height}', number.format(receipt.height)).replace('{bytes}', number.format(receipt.byteLength))}</p>}
 			</div>}
 			<div className="lightscaper-catalog-backup-actions">
-				{partialSidecar && <button type="button" data-photo-raster-export-sidecar-retry disabled={!ready || saving || closing} onClick={retrySidecar}>{copy.sidecarRetry}</button>}
-				<button type="button" ref={saveButton} {...{ [`data-photo-${props.format}-export-save`]: true }} disabled={!ready || saving || closing || !!partialSidecar} onClick={save}>{copy.save}</button>
-				{props.onHide && <button type="button" {...{ [`data-photo-${props.format}-export-hide`]: true }} disabled={closing} onClick={hide}>{queueCopy.hide}</button>}
-				<button type="button" {...{ [`data-photo-${props.format}-export-close`]: true }} disabled={closing} onClick={close}>{props.onHide && saving ? queueCopy.cancel : copy.close}</button>
+				{partialSidecar && <EditorButton type="button" data-photo-raster-export-sidecar-retry disabled={!ready || saving || closing} onClick={retrySidecar}>{copy.sidecarRetry}</EditorButton>}
+				<EditorButton type="button" ref={saveButton} {...{ [`data-photo-${props.format}-export-save`]: true }} disabled={!ready || saving || closing || !!partialSidecar} onClick={save}>{copy.save}</EditorButton>
+				{props.onHide && <EditorButton type="button" {...{ [`data-photo-${props.format}-export-hide`]: true }} disabled={closing} onClick={hide}>{queueCopy.hide}</EditorButton>}
+				<EditorButton type="button" {...{ [`data-photo-${props.format}-export-close`]: true }} disabled={closing} onClick={close}>{props.onHide && saving ? queueCopy.cancel : copy.close}</EditorButton>
 			</div>
 		</div>
 	</AudioEditorDialogShell>;

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createVideoEffectV2, normalizeVideoEffectV2, videoEffectDefinitionV2 } from '../../video-effects-v2.ts';
 import type { VideoEffectLeafV2 } from '../../video-effect-leaf-v2.ts';
@@ -74,23 +75,23 @@ export default function PhotoDevelopEffectsV2(props: Readonly<{ effects: readonl
 	return <section aria-label={messages.adjustments} data-photo-develop-effects>
 		{position && <p role="status">{position}</p>}
 		<h3>{messages.adjustments}</h3>
-		<label>{messages.choose}<select value={type} disabled={disabled} onChange={event => { if (currentEffect(effects[0]!)) setType(event.currentTarget.value); }}>
+		<label>{messages.choose}<EditorSelect value={type} disabled={disabled} onChange={event => { if (currentEffect(effects[0]!)) setType(event.currentTarget.value); }}>
 			{TYPES.map(value => <option key={value} value={value}>{label(value)}</option>)}
-		</select></label>
-		<button type="button" disabled={disabled || effects.length >= 64} onClick={() => {
+		</EditorSelect></label>
+		<EditorButton type="button" disabled={disabled || effects.length >= 64} onClick={() => {
 			set([...effects, createVideoEffectV2(type)]);
-		}}>{messages.add}</button>
+		}}>{messages.add}</EditorButton>
 		{effects.length === 0 && <p>{messages.empty}</p>}
 		<ol>{effects.map((effect, index) => {
 			const definition = videoEffectDefinitionV2(effect.type), supported = TYPES.some(value => value === effect.type), title = label(effect.type);
 			return <li key={effect.id} data-photo-develop-effect={effect.type}>
 				<fieldset disabled={disabled}><legend>{title}</legend>
-					<label><input type="checkbox" checked={effect.enabled} onChange={event => {
+					<label><EditorInput type="checkbox" checked={effect.enabled} onChange={event => {
 						set(effects.map(candidate => candidate.id === effect.id ? { ...candidate, enabled: event.currentTarget.checked } : candidate));
 					}} />{title}</label>
-				<button type="button" data-photo-develop-move disabled={index === 0} aria-label={`${messages.up}: ${title}`} onClick={event => { move(index, -1, event.currentTarget); }}>↑</button>
-				<button type="button" data-photo-develop-move disabled={index === effects.length - 1} aria-label={`${messages.down}: ${title}`} onClick={event => { move(index, 1, event.currentTarget); }}>↓</button>
-					<button type="button" aria-label={`${messages.remove}: ${title}`} onClick={() => { set(effects.filter(candidate => candidate.id !== effect.id)); }}>×</button>
+				<EditorButton type="button" data-photo-develop-move disabled={index === 0} aria-label={`${messages.up}: ${title}`} onClick={event => { move(index, -1, event.currentTarget); }}>↑</EditorButton>
+				<EditorButton type="button" data-photo-develop-move disabled={index === effects.length - 1} aria-label={`${messages.down}: ${title}`} onClick={event => { move(index, 1, event.currentTarget); }}>↓</EditorButton>
+					<EditorButton type="button" aria-label={`${messages.remove}: ${title}`} onClick={() => { set(effects.filter(candidate => candidate.id !== effect.id)); }}>×</EditorButton>
 					{!supported && <p>{messages.unsupported}</p>}
 					{effect.type === 'cube-lut-profile-v1' ? <PhotoDevelopCubeLutV2 effect={effect} effects={effects} owner={owner} copy={messages.shared}
 						disabled={disabled || !effect.enabled} isCurrent={props.isCurrent} importCubeLut={props.importCubeLut}
@@ -111,9 +112,9 @@ export default function PhotoDevelopEffectsV2(props: Readonly<{ effects: readonl
 						if (typeof value !== 'number') throw new TypeError('Numeric adjustment controls require numeric parameters.');
 						if (typeof parameter.min !== 'number' || typeof parameter.max !== 'number' || typeof parameter.step !== 'number') throw new TypeError('Numeric adjustment controls require bounded numeric definitions.');
 						return <label key={name}>{text}{parameter.control === 'select'
-							? <select aria-label={exact} value={value} disabled={disabled || !effect.enabled} onChange={event => {
+							? <EditorSelect aria-label={exact} value={value} disabled={disabled || !effect.enabled} onChange={event => {
 								if (preview(effect, name, Number(event.currentTarget.value))) owner.commitGesture();
-							}}>{parameter.options?.map(option => <option key={option.value} value={option.value}>{messages.shared[option.labelKey] ?? option.label}</option>)}</select>
+							}}>{parameter.options?.map(option => <option key={option.value} value={option.value}>{messages.shared[option.labelKey] ?? option.label}</option>)}</EditorSelect>
 							: <VideoEffectNumberInput label={exact} value={value} minimum={parameter.min} maximum={parameter.max} step={parameter.step}
 								disabled={disabled || !effect.enabled} onBegin={() => { if (editingEffect(effect)) owner.beginGesture(); }}
 								onPreview={next => { preview(effect, name, next); }} onCommit={() => { settleGesture(effect, name); }}

@@ -116,7 +116,7 @@ for (const locale of ['en', 'de']) test(`${locale}: saved RAW Headroom and Recov
 		}
 		expect(await observe()).toEqual(saved); await close(output, png);
 	}
-	await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoShowLibrary));
+	await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoFirstPage));
 	await expect(card).toHaveCount(1); await keyboard(card); expect(await observe()).toEqual(saved);
 	await openDevelop(); const editing = named(page, 'dialog', `${develop.title}: ${NAME}`);
 	await expect(editing.locator('[data-photo-develop-preview]')).toHaveAttribute('data-state', 'ready');

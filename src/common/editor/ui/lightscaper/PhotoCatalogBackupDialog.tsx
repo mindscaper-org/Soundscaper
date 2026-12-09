@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { PhotoLibraryBackupSaveReceiptV1 } from '../../controller/shared/photo-library-backup-save-v1.ts';
 import { SCAPE_WEB_CORE_BLOB_MAXIMUM_BYTES } from '../../scape-blob-budget.ts';
@@ -81,8 +82,8 @@ export default function PhotoCatalogBackupDialog(props: PhotoCatalogBackupDialog
 				</>}
 			</div>}
 			<div className="lightscaper-catalog-backup-actions">
-				<button ref={saveButton} type="button" data-photo-backup-save disabled={!props.ready || props.busy || saving} onClick={save}>{copy.photoBackupSave}</button>
-				<button type="button" data-photo-backup-close onClick={close}>{copy.photoBackupClose}</button>
+				<EditorButton ref={saveButton} type="button" data-photo-backup-save disabled={!props.ready || props.busy || saving} onClick={save}>{copy.photoBackupSave}</EditorButton>
+				<EditorButton type="button" data-photo-backup-close onClick={close}>{copy.photoBackupClose}</EditorButton>
 			</div>
 		</div>
 	</AudioEditorDialogShell>;

@@ -111,7 +111,7 @@ test('real RAW File import, native word Original, thumbnail and linear Develop s
 	expect(recipe.effects.map(effect => [effect.type, effect.enabled])).toEqual([['white-balance-v1', true], ['tone-ladder-v1', true]]);
 	expect(recipe.effects[0].params.temperature).toBe(100); expect(recipe.effects[1].params.exposure).toBe(-1);
 	await keyboard(named(dialog, 'button', words.close).last()); await expect(dialog).toHaveCount(0);
-	await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoShowLibrary));
+	await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoFirstPage));
 	await expect(card).toHaveCount(1); await keyboard(card); await openDevelop();
 	await expect(preview).toHaveAttribute('data-state', 'ready'); await expect.poll(() => plane(before)).toEqual([32, 32, ...beforePixels]);
 	await expect.poll(() => plane(after)).toEqual([32, 32, ...expected]);

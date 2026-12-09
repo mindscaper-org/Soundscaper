@@ -24,7 +24,7 @@ for (const locale of ['en', 'de']) {
 	test(`${locale}: collection sequence is menu-only, unselected and keeps the archive cold`, async ({ page }) => {
 		const requested = []; page.on('request', request => { requested.push(request.url()); });
 		const { app, copy } = await open(page, locale);
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0); await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(app.locator('[data-photo-library]')).toBeVisible(); await expect(page.getByRole('dialog')).toHaveCount(0);
 		await action(page, app, copy.photoFileMenu, photoFramescaperCollectionHandoffMenuLabel(locale), copy.photoPhotoMenu, false);
 		await expect(named(app, 'button', photoFramescaperCollectionHandoffMenuLabel(locale))).toBeEnabled();
 		expect(requested.filter(url => /(?:photo-framescaper-collection|lightscaper-photo-framescaper-handoff-copy)/u.test(url))).toEqual([]);
@@ -32,7 +32,7 @@ for (const locale of ['en', 'de']) {
 		const words = photoFramescaperCollectionHandoffCopy(locale), dialog = named(page, 'dialog', words.title); await expect(dialog).toBeVisible();
 		await expect(named(dialog, 'button', words.download)).toBeDisabled();
 		await keyboard(page, named(dialog.locator('.lightscaper-catalog-backup-actions'), 'button', words.close));
-		await expect(dialog).toHaveCount(0); await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+		await expect(dialog).toHaveCount(0); await expect(app.locator('[data-photo-library]')).toBeVisible();
 	});
 
 	test(`${locale}: manual, smart and saved Query2 collections download editable native-order Frame sequences`, async ({ page, browserName }) => {

@@ -96,7 +96,7 @@ for (const locale of ['en', 'de']) {
 		await keyboard(page, dialog.locator('[data-photo-png-export-close]')); await expect(dialog).toHaveCount(0);
 		expect(await observe(page, photoId)).toEqual(before);
 		await page.reload(); await expect(app).toBeVisible();
-		await menu(page, app, copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary));
+		await menu(page, app, copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoFirstPage));
 		await expect(card).toHaveCount(1); await expect(library).toHaveAttribute('aria-busy', 'false');
 		expect(await observe(page, photoId)).toEqual(before); expect(errors).toEqual([]);
 

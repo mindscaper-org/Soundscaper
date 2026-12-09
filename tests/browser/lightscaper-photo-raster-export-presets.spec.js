@@ -175,7 +175,7 @@ async function observe(page, ids) {
 	await assertNativeOpfsWorkerExecution(page); return result;
 }
 async function selectLibrary(page, f, all = false) {
-	await expect(f.app).toBeVisible(); await menu(page, f.app, f.copy.photoViewMenu); await keyboard(page, named(f.app, 'button', f.copy.photoShowLibrary));
+	await expect(f.app).toBeVisible(); await menu(page, f.app, f.copy.photoViewMenu); await keyboard(page, named(f.app, 'button', f.copy.photoFirstPage));
 	await expect(f.app.locator('[data-photo-library]')).toHaveAttribute('aria-busy', 'false');
 	if (all) { await menu(page, f.app, f.copy.photoFileMenu); await menu(page, f.app, f.copy.photoPhotoMenu); await keyboard(page, named(f.app, 'button', f.copy.photoSelectAll)); }
 	else { const fileName = await f.app.locator('[data-photo-library] [data-photo-id] strong').first().textContent(); await keyboard(page, photoCard(f.app, fileName)); }

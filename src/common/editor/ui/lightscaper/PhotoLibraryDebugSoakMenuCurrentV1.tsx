@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorButton, EditorInput, EditorTextarea } from '../EditorNativeControls.tsx';
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
@@ -19,16 +20,16 @@ function Menu({ owner, backend, locale }: Readonly<{ owner: PhotoLibraryDebugSoa
 	useEffect(() => { const counts = mounts.current; counts.set(owner, (counts.get(owner) ?? 0) + 1);
 		return () => { counts.set(owner, (counts.get(owner) ?? 1) - 1); queueMicrotask(() => { if (!counts.get(owner)) { counts.delete(owner); void owner.close().catch(() => undefined); } }); };
 	}, [owner]);
-	const menu = target ? createPortal(<button type="button" data-photo-debug-soak-menu disabled={!workspace.ready || workspace.busy || workspace.failed || workspace.safety !== 'ready'} onClick={() => { setFailure(false); setOpen(true); }}>{copy.title}</button>, target) : null;
+	const menu = target ? createPortal(<EditorButton type="button" data-photo-debug-soak-menu disabled={!workspace.ready || workspace.busy || workspace.failed || workspace.safety !== 'ready'} onClick={() => { setFailure(false); setOpen(true); }}>{copy.title}</EditorButton>, target) : null;
 	const start = (): void => { setFailure(false); void owner.start(files).catch(() => { setFailure(true); }); };
 	return <>{menu}{open ? <AudioEditorDialogShell title={copy.title} width={680} closeOnEscape={!state.busy} onClose={() => { if (!state.busy) setOpen(false); }}>
 		<p>{copy.help}</p><p>{copy.measurement}</p>
-		<label>{copy.files}<input type="file" multiple accept="image/*,.dng,.nef,.cr2,.cr3,.arw,.raf,.orf,.rw2,.pef" disabled={state.busy} onChange={event => { setFiles(Array.from(event.currentTarget.files ?? [])); }} /></label>
+		<label>{copy.files}<EditorInput type="file" multiple accept="image/*,.dng,.nef,.cr2,.cr3,.arw,.raf,.orf,.rw2,.pef" disabled={state.busy} onChange={event => { setFiles(Array.from(event.currentTarget.files ?? [])); }} /></label>
 		{state.phase ? <p role="status" aria-label={copy.progress}>{state.phase.iteration}/3: {state.phase.phase}</p> : null}
 		{failure || state.failed ? <p role="alert">{copy.failed}</p> : null}
-		{state.report ? <label>{copy.report}<textarea readOnly rows={12} data-photo-debug-soak-report data-status="complete" value={JSON.stringify(state.report, null, 2)} /></label> : null}
-		<div><button type="button" disabled={state.busy || files.length === 0 || state.failedCleanup} onClick={start}>{copy.run}</button>
-		<button type="button" disabled={!state.busy} onClick={() => owner.stop()}>{copy.stop}</button>
-		<button type="button" disabled={state.busy} onClick={() => setOpen(false)}>{copy.close}</button></div>
+		{state.report ? <label>{copy.report}<EditorTextarea readOnly rows={12} data-photo-debug-soak-report data-status="complete" value={JSON.stringify(state.report, null, 2)} /></label> : null}
+		<div><EditorButton type="button" disabled={state.busy || files.length === 0 || state.failedCleanup} onClick={start}>{copy.run}</EditorButton>
+		<EditorButton type="button" disabled={!state.busy} onClick={() => owner.stop()}>{copy.stop}</EditorButton>
+		<EditorButton type="button" disabled={state.busy} onClick={() => setOpen(false)}>{copy.close}</EditorButton></div>
 	</AudioEditorDialogShell> : null}</>;
 }

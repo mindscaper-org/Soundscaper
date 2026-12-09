@@ -29,13 +29,13 @@ for (const locale of ['en', 'de']) {
 	test(`${locale}: File restore stays opt-in and a native empty backup reopens after reload`, async ({ page }) => {
 		test.setTimeout(120_000);
 		const { app, copy, restoreCopy, errors } = await setup(page, locale);
-		await expect(page.getByRole('dialog')).toHaveCount(0); await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+		await expect(page.getByRole('dialog')).toHaveCount(0); await expect(app.locator('[data-photo-library]')).toBeVisible();
 		await expect(app.locator('canvas')).toHaveCount(0);
 		await action(page, app, copy.photoFileMenu, restoreCopy.title);
 		let dialog = named(page, 'dialog', restoreCopy.title);
 		await expect(named(dialog, 'button', restoreCopy.restore)).toBeDisabled();
 		await keyboard(page, bodyClose(dialog, restoreCopy.close)); await expect(dialog).toHaveCount(0);
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+		await expect(app.locator('[data-photo-library]')).toBeVisible();
 		const source = await backup(page, app, copy), original = await decode(source.buffer, 5);
 		expect(original.photos).toEqual([]); expect(original.savedState).toBeNull();
 		expect(original.presetHeader).toBeNull(); expect(original.presets).toBeNull();
@@ -44,8 +44,7 @@ for (const locale of ['en', 'de']) {
 		await expect(dialog.locator('[data-photo-restore-receipt]')).toContainText(restoreCopy.acknowledged.replace('{name}', original.root.name));
 		await keyboard(page, bodyClose(dialog, restoreCopy.close));
 		await expect(app.locator('[data-photo-library]')).toHaveCount(0);
-		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library]')).toHaveCount(0);
-		await action(page, app, copy.photoViewMenu, copy.photoShowLibrary);
+		await page.reload(); await expect(app.locator('[data-photo-library]')).toBeVisible();
 		await expect(app.locator('[data-photo-count]')).toHaveAttribute('data-photo-count', '0');
 		expect(await decode((await backup(page, app, copy)).buffer, 5)).toEqual(original); expect(errors).toEqual([]);
 	});
@@ -89,8 +88,7 @@ for (const locale of ['en', 'de']) {
 		await action(page, app, copy.photoViewMenu, copy.photoShowLibrary); await expect(library.locator('[data-photo-count]')).toHaveAttribute('data-photo-count', '2');
 		await expect(photo(page, library, 'First.png')).toContainText(`${copy.photoRating}: 0`);
 		await expect(library.locator('[data-photo-id][aria-pressed="true"]')).toHaveCount(0);
-		await page.reload(); await expect(app).toBeVisible(); await expect(library).toHaveCount(0);
-		await action(page, app, copy.photoViewMenu, copy.photoShowLibrary);
+		await page.reload(); await expect(library).toBeVisible();
 		await expect(library.locator('[data-photo-count]')).toHaveAttribute('data-photo-count', '2');
 		// This rebackup reads the selected durable catalog, physical saved state,
 		// full recipes, ordered stack and stored original bodies after real reload.
@@ -299,8 +297,7 @@ async function importPhotos(page, app, copy, names) {
 }
 async function restoreAndReload(page, app, library, copy, restoreCopy, source, count) {
 	await restore(page, app, copy, restoreCopy, source); await keyboard(page, bodyClose(named(page, 'dialog', restoreCopy.title), restoreCopy.close));
-	await expect(library).toHaveCount(0); await page.reload(); await expect(app).toBeVisible(); await expect(library).toHaveCount(0);
-	await action(page, app, copy.photoViewMenu, copy.photoShowLibrary);
+	await expect(library).toHaveCount(0); await page.reload(); await expect(library).toBeVisible();
 	await expect(library.locator('[data-photo-count]')).toHaveAttribute('data-photo-count', String(count)); await expect(library).toHaveAttribute('aria-busy', 'false');
 }
 function developTools(page, app, library, copy, locale) {

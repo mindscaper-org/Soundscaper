@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import { photoDevelopLocalAdjustmentsCopy } from '../../../i18n/lightscaper-develop-local-adjustments-copy.ts';
@@ -81,40 +82,40 @@ export default function PhotoDevelopGradientDialogV1(props: PhotoDevelopGradient
 		overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}>
 		<div data-photo-develop-gradient={kind} data-photo-develop-linear-gradient={kind === 'linear-gradient' ? true : undefined}
 			data-photo-develop-radial-gradient={kind === 'radial-gradient' ? true : undefined}><p>{text.coordinates}</p><p>{text.bindingPolicy}</p>
-			<label>{text.gradient}<select value={form.maskId} disabled={props.disabled} aria-label={text.gradient} onChange={event => {
+			<label>{text.gradient}<EditorSelect value={form.maskId} disabled={props.disabled} aria-label={text.gradient} onChange={event => {
 				const id = event.currentTarget.value;
 				if (current() && (id === '' || gradients.some(mask => mask.id === id))) {
 					drafts.current.set(form.maskId, form);
 					update(drafts.current.get(id) ?? initial(props.develop, id, kind));
 				}
-			}}><option value="">{text.newGradient}</option>{gradients.map(mask => <option key={mask.id} value={mask.id}>{mask.schemaVersion === 2 ? `${mask.name} (${mask.id})` : mask.id}</option>)}</select></label>
+			}}><option value="">{text.newGradient}</option>{gradients.map(mask => <option key={mask.id} value={mask.id}>{mask.schemaVersion === 2 ? `${mask.name} (${mask.id})` : mask.id}</option>)}</EditorSelect></label>
 			<fieldset disabled={props.disabled}><legend>{text.title}</legend>
-				{fields.map(([key, caption, value, minimum, maximum]) => <label key={key}>{caption}<input type="number" min={minimum} max={maximum}
+				{fields.map(([key, caption, value, minimum, maximum]) => <label key={key}>{caption}<EditorInput type="number" min={minimum} max={maximum}
 					ref={key === 'innerFraction' ? innerField : undefined} aria-invalid={key === 'innerFraction' && invalidInner || undefined}
 					step="any" value={value} aria-label={caption} onChange={event => { update({ ...form, [key]: event.currentTarget.value }); }} /></label>)}
 			</fieldset>
 			<fieldset disabled={props.disabled}><legend>{text.bindings}</legend>{effects.length === 0 && <p>{text.noEffects}</p>}
 				{effects.map((effect, index) => { const name = `${label(effect.type)} (${index + 1})`; return <div key={effect.id}>
-					<label><input type="checkbox" checked={form.bindings.includes(effect.id)} aria-label={`${text.bind}: ${name}`} onChange={event => {
+					<label><EditorInput type="checkbox" checked={form.bindings.includes(effect.id)} aria-label={`${text.bind}: ${name}`} onChange={event => {
 						const bindings = event.currentTarget.checked ? [...form.bindings, effect.id] : form.bindings.filter(id => id !== effect.id);
 						update({ ...form, bindings, overlayEffect: bindings.includes(form.overlayEffect) ? form.overlayEffect : '' });
 					}} />{name}</label>
-					<label><input type="checkbox" checked={form.enabled[effect.id] ?? effect.enabled} aria-label={`${text.effectEnabled}: ${name}`}
+					<label><EditorInput type="checkbox" checked={form.enabled[effect.id] ?? effect.enabled} aria-label={`${text.effectEnabled}: ${name}`}
 						disabled={!form.bindings.includes(effect.id)} onChange={event => {
 							if (form.bindings.includes(effect.id)) update({ ...form, enabled: { ...form.enabled, [effect.id]: event.currentTarget.checked } });
 						}} />{text.effectEnabled}</label>
 				</div>; })}
 			</fieldset>
-			<label><input type="checkbox" checked={form.showOverlay} disabled={props.disabled} aria-label={text.showOverlay}
+			<label><EditorInput type="checkbox" checked={form.showOverlay} disabled={props.disabled} aria-label={text.showOverlay}
 				onChange={event => { update({ ...form, showOverlay: event.currentTarget.checked }); }} />{text.showOverlay}</label>
-			{form.showOverlay && <label>{text.overlayEffect}<select value={form.overlayEffect} disabled={props.disabled} aria-label={text.overlayEffect}
+			{form.showOverlay && <label>{text.overlayEffect}<EditorSelect value={form.overlayEffect} disabled={props.disabled} aria-label={text.overlayEffect}
 				onChange={event => { update({ ...form, overlayEffect: event.currentTarget.value }); }}>
 				<option value="">{text.chooseEffect}</option>{effects.filter(effect => form.bindings.includes(effect.id)).map(effect =>
 					<option key={effect.id} value={effect.id}>{label(effect.type)} ({effects.indexOf(effect) + 1})</option>)}
-			</select></label>}
+			</EditorSelect></label>}
 			{error && <p role="alert">{invalidInner ? text.invalidInnerFraction : text.invalid}</p>}
-			<div className="lightscaper-develop-actions"><button type="button" disabled={props.disabled || effects.length === 0} onClick={apply}>{text.apply}</button>
-				<button type="button" disabled={props.disabled || !form.maskId} onClick={remove}>{text.remove}</button><button type="button" onClick={close}>{text.close}</button></div>
+			<div className="lightscaper-develop-actions"><EditorButton type="button" disabled={props.disabled || effects.length === 0} onClick={apply}>{text.apply}</EditorButton>
+				<EditorButton type="button" disabled={props.disabled || !form.maskId} onClick={remove}>{text.remove}</EditorButton><EditorButton type="button" onClick={close}>{text.close}</EditorButton></div>
 		</div>
 	</AudioEditorDialogShell>;
 }

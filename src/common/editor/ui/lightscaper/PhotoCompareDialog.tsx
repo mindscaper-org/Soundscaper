@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorSelect } from '../EditorNativeControls.tsx';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { PhotoLibraryCompareSnapshotV1 } from '../../controller/shared/photo-library-compare-v1.ts';
 import type { PixelPreviewTargetStatusV1 } from '../../controller/shared/pixel-preview-presentation-v1.ts';
@@ -117,12 +118,12 @@ export default function PhotoCompareDialog(props: PhotoCompareDialogPropsV1) {
 			{(target?.status === 'missing' || target?.status === 'failed') && <p role="status" data-compare-preview-unavailable>{copy.photoPreviewUnavailable}</p>}
 			<p className="lightscaper-compare-facts">{copy.photoRating}: {row.rating} · {copy.photoFlag}: {props.flags[row.flag]} · {copy.photoColorLabel}: {props.colorLabels[row.colorLabel]}</p>
 			<div className="lightscaper-compare-controls">
-				<label>{copy.photoRating}<select data-compare-rating={name} value={row.rating} disabled={disabled}
-					onChange={event => { controlFocus.remember(event.currentTarget, row.id); rate(row, Number(event.currentTarget.value)); }}>{[0, 1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-				<label>{copy.photoFlag}<select data-compare-flag={name} value={row.flag} disabled={disabled}
-					onChange={event => { controlFocus.remember(event.currentTarget, row.id); flag(row, event.currentTarget.value); }}>{FLAGS.map(value => <option key={value} value={value}>{props.flags[value]}</option>)}</select></label>
-				<label>{copy.photoColorLabel}<select data-compare-label={name} value={row.colorLabel} disabled={disabled}
-					onChange={event => { controlFocus.remember(event.currentTarget, row.id); color(row, event.currentTarget.value); }}>{COLORS.map(value => <option key={value} value={value}>{props.colorLabels[value]}</option>)}</select></label>
+				<label>{copy.photoRating}<EditorSelect data-compare-rating={name} value={row.rating} disabled={disabled}
+					onChange={event => { controlFocus.remember(event.currentTarget, row.id); rate(row, Number(event.currentTarget.value)); }}>{[0, 1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}</EditorSelect></label>
+				<label>{copy.photoFlag}<EditorSelect data-compare-flag={name} value={row.flag} disabled={disabled}
+					onChange={event => { controlFocus.remember(event.currentTarget, row.id); flag(row, event.currentTarget.value); }}>{FLAGS.map(value => <option key={value} value={value}>{props.flags[value]}</option>)}</EditorSelect></label>
+				<label>{copy.photoColorLabel}<EditorSelect data-compare-label={name} value={row.colorLabel} disabled={disabled}
+					onChange={event => { controlFocus.remember(event.currentTarget, row.id); color(row, event.currentTarget.value); }}>{COLORS.map(value => <option key={value} value={value}>{props.colorLabels[value]}</option>)}</EditorSelect></label>
 			</div>
 		</section>;
 	};
@@ -139,11 +140,11 @@ export default function PhotoCompareDialog(props: PhotoCompareDialogPropsV1) {
 				: <p role="status">{props.snapshot?.open ? copy.photoCompareUnavailable : copy.photoCompareEmpty}</p>}
 			<p id={`${id}-keys`} className="lightscaper-compare-keys">{copy.photoCompareKeys}</p>
 			<div className="lightscaper-compare-actions">
-				<button type="button" data-compare-previous disabled={disabled || !previous} onClick={() => { move(-1); }}>{copy.photoComparePrevious}</button>
-				<button type="button" data-compare-next disabled={disabled || !next} onClick={() => { move(1); }}>{copy.photoCompareNext}</button>
-				<button type="button" data-compare-swap disabled={disabled} onClick={() => { action('swap'); }}>{copy.photoCompareSwap}</button>
-				<button type="button" data-compare-promote disabled={disabled} onClick={() => { action('promote'); }}>{copy.photoComparePromote}</button>
-				<button type="button" data-compare-close onClick={close}>{copy.photoCloseMetadata}</button>
+				<EditorButton type="button" data-compare-previous disabled={disabled || !previous} onClick={() => { move(-1); }}>{copy.photoComparePrevious}</EditorButton>
+				<EditorButton type="button" data-compare-next disabled={disabled || !next} onClick={() => { move(1); }}>{copy.photoCompareNext}</EditorButton>
+				<EditorButton type="button" data-compare-swap disabled={disabled} onClick={() => { action('swap'); }}>{copy.photoCompareSwap}</EditorButton>
+				<EditorButton type="button" data-compare-promote disabled={disabled} onClick={() => { action('promote'); }}>{copy.photoComparePromote}</EditorButton>
+				<EditorButton type="button" data-compare-close onClick={close}>{copy.photoCloseMetadata}</EditorButton>
 			</div>
 		</div>
 	</AudioEditorDialogShell>;

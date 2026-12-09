@@ -28,7 +28,7 @@ const LUT_PIXELS = Array.from({ length: 4 }, () => [137, 0, 0, 255]).flat();
 for (const locale of ['en', 'de']) {
 	test(`${locale}: current cube authoring remains a cold File Photo menu action`, async ({ page }) => {
 		const { app, copy, messages } = await setup(page, locale);
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0); await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(app.locator('[data-photo-library]')).toBeVisible(); await expect(page.getByRole('dialog')).toHaveCount(0);
 		await menu(page, app, copy.photoFileMenu, photoDevelopMenuLabel(locale), copy.photoPhotoMenu, false);
 		await expect(named(app, 'button', photoDevelopMenuLabel(locale))).toBeDisabled();
 		await expect(app.locator('[data-photo-develop-workspace]')).toHaveCount(0);
@@ -92,8 +92,8 @@ for (const locale of ['en', 'de']) {
 		const restore = named(page, 'dialog', restoreCopy.title); await restore.getByLabel(restoreCopy.file, { exact: true }).setInputFiles(backup);
 		await keyboard(page, named(restore, 'button', restoreCopy.restore)); await expect(restore.locator('[data-photo-restore-receipt]')).toBeVisible();
 		await expect(restore.getByRole('alert')).toHaveCount(0); await keyboard(page, closeButton(restore, restoreCopy.close));
-		await page.reload(); await expect(app).toBeVisible(); await expect(library).toHaveCount(0);
-		await menu(page, app, copy.photoViewMenu, copy.photoShowLibrary); await expect(card).toHaveCount(1); await expect(library).toHaveAttribute('aria-busy', 'false');
+		await page.reload(); await expect(app).toBeVisible(); await expect(library).toBeVisible();
+		await menu(page, app, copy.photoViewMenu, copy.photoFirstPage); await expect(card).toHaveCount(1); await expect(library).toHaveAttribute('aria-busy', 'false');
 		const restored = await observe(page, photoId); expect(restored.namespace).toMatch(/^[a-f0-9]{32}$/u);
 		expect(restored.root.id).toBe(saved.root.id); expect(restored.photos).toEqual(saved.photos);
 		await openDevelop(); await expect(preview).toHaveAttribute('data-state', 'ready'); await expect.poll(() => pixels(after)).toEqual(LUT_PIXELS);

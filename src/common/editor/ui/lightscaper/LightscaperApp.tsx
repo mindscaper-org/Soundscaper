@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { TextLink } from '@soundscaper/design-system/TextLink';
+import { EditorButton, EditorDisclosureTrigger } from '../EditorNativeControls.tsx';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 
 import { otherProductIds, productIdentity } from '../../../product-identities.js';
@@ -327,106 +329,106 @@ export default function LightscaperApp({ locale, createSession: suppliedCreateSe
 			<h2>{copy.lightscaperTitle}</h2>
 			<nav className="lightscaper-menus" aria-label={copy.photoMenuLabel}>
 				<details name="lightscaper-application-menu" onKeyDown={menuKeyDown} onBlur={menuBlur}>
-					<summary className="application-header__menu-item">{copy.photoFileMenu}</summary>
+					<EditorDisclosureTrigger className="application-header__menu-item">{copy.photoFileMenu}</EditorDisclosureTrigger>
 					<div className="lightscaper-menu-items">
-						<button type="button" disabled={restore.busy || library.busy} onClick={event => { closeMenu(event); setImportVisible(true); }}>{copy.photoImportPhotos}</button>
-						<button type="button" disabled={restore.busy || library.busy} onClick={event => { closeMenu(event); setOrganizerVisible(true); }}>{copy.photoOrganizerTitle}</button>
-						<button type="button" data-photo-backup-menu disabled={restore.busy} onClick={event => {
+						<EditorButton type="button" disabled={restore.busy || library.busy} onClick={event => { closeMenu(event); setImportVisible(true); }}>{copy.photoImportPhotos}</EditorButton>
+						<EditorButton type="button" disabled={restore.busy || library.busy} onClick={event => { closeMenu(event); setOrganizerVisible(true); }}>{copy.photoOrganizerTitle}</EditorButton>
+						<EditorButton type="button" data-photo-backup-menu disabled={restore.busy} onClick={event => {
 							closeMenu(event); setBackupVisible(true); void library.prepareBackupSave();
-						}}>{copy.photoBackupTitle}</button>
-						<button type="button" data-photo-restore-menu disabled={!restore.ready} onClick={event => { closeMenu(event); setRestoreVisible(true); }}>{restoreCopy.title}</button>
-						<button type="button" data-photo-original-recovery-menu disabled={restore.busy || !createSession || (library.busy && !library.originalRecoveryActive)} onClick={event => {
+						}}>{copy.photoBackupTitle}</EditorButton>
+						<EditorButton type="button" data-photo-restore-menu disabled={!restore.ready} onClick={event => { closeMenu(event); setRestoreVisible(true); }}>{restoreCopy.title}</EditorButton>
+						<EditorButton type="button" data-photo-original-recovery-menu disabled={restore.busy || !createSession || (library.busy && !library.originalRecoveryActive)} onClick={event => {
 							closeMenu(event); setOriginalRecoveryVisible(true);
 							if (!library.originalInspectionPage && !library.busy) void library.inspectOriginals();
-						}}>{copy.photoOriginalRecoveryTitle}</button>
-						{library.busy && <button type="button" onClick={event => { closeMenu(event); library.cancel(); }}>{copy.photoCancelAction}</button>}
+						}}>{copy.photoOriginalRecoveryTitle}</EditorButton>
+						{library.busy && <EditorButton type="button" onClick={event => { closeMenu(event); library.cancel(); }}>{copy.photoCancelAction}</EditorButton>}
 						<details className="lightscaper-photo-submenu" onKeyDown={menuKeyDown} onBlur={menuBlur}>
-							<summary className="application-header__menu-item">{copy.photoPhotoMenu}</summary>
+							<EditorDisclosureTrigger className="application-header__menu-item">{copy.photoPhotoMenu}</EditorDisclosureTrigger>
 							<div className="lightscaper-menu-items">
-								<button type="button" data-photo-develop-menu disabled={restore.busy || !selection || library.busy || reviewing || stacks.visible || stacks.busy || developVisible || developSurface.closing}
-									onClick={openDevelop}>{photoDevelopMenuLabel(locale)}</button>
-								<button type="button" disabled={restore.busy || !libraryVisible || !library.page?.rows.length} onClick={event => {
+								<EditorButton type="button" data-photo-develop-menu disabled={restore.busy || !selection || library.busy || reviewing || stacks.visible || stacks.busy || developVisible || developSurface.closing}
+									onClick={openDevelop}>{photoDevelopMenuLabel(locale)}</EditorButton>
+								<EditorButton type="button" disabled={restore.busy || !libraryVisible || !library.page?.rows.length} onClick={event => {
 									closeMenu(event); photoSelection.selectAll();
-								}}>{copy.photoSelectAll}</button>
-								<button type="button" disabled={restore.busy || photoSelection.snapshot.selectedIds.length === 0} onClick={event => {
+								}}>{copy.photoSelectAll}</EditorButton>
+								<EditorButton type="button" disabled={restore.busy || photoSelection.snapshot.selectedIds.length === 0} onClick={event => {
 									closeMenu(event); photoSelection.clear();
-								}}>{copy.photoClearSelection}</button>
-								<button type="button" disabled={restore.busy || library.busy || photoSelection.pendingPhotoId !== null} aria-pressed={autoAdvance} onClick={event => {
+								}}>{copy.photoClearSelection}</EditorButton>
+								<EditorButton type="button" disabled={restore.busy || library.busy || photoSelection.pendingPhotoId !== null} aria-pressed={autoAdvance} onClick={event => {
 									closeMenu(event); setAutoAdvance(value => !value);
-								}}>{copy.photoAutoAdvance}</button>
-								<button type="button" disabled={restore.busy || !selection || library.busy} onClick={event => {
+								}}>{copy.photoAutoAdvance}</EditorButton>
+								<EditorButton type="button" disabled={restore.busy || !selection || library.busy} onClick={event => {
 									closeMenu(event); if (selection) { setMetadataVisible(true); void library.readMetadata(selection.id); }
-								}}>{copy.photoEditMetadata}</button>
-								<button type="button" disabled={restore.busy || !selection || library.busy} onClick={event => {
+								}}>{copy.photoEditMetadata}</EditorButton>
+								<EditorButton type="button" disabled={restore.busy || !selection || library.busy} onClick={event => {
 									closeMenu(event); if (selection) { setMembershipsVisible(true); void library.readMemberships(selection.id); }
-								}}>{copy.photoMembershipTitle}</button>
-								<button type="button" disabled={restore.busy || !libraryVisible || photoSelection.snapshot.selectedIds.length === 0 || library.busy || photoSelection.pendingPhotoId !== null}
+								}}>{copy.photoMembershipTitle}</EditorButton>
+								<EditorButton type="button" disabled={restore.busy || !libraryVisible || photoSelection.snapshot.selectedIds.length === 0 || library.busy || photoSelection.pendingPhotoId !== null}
 									onClick={event => {
 										closeMenu(event); setBatchRenameVisible(true);
 										void library.readBatchRenameSelection(Object.freeze([...photoSelection.snapshot.selectedIds]));
-									}}>{copy.photoBatchRenameTitle}</button>
-								<button type="button" disabled={restore.busy || !libraryVisible || !library.batchRenameUndo || library.busy || photoSelection.pendingPhotoId !== null}
+									}}>{copy.photoBatchRenameTitle}</EditorButton>
+								<EditorButton type="button" disabled={restore.busy || !libraryVisible || !library.batchRenameUndo || library.busy || photoSelection.pendingPhotoId !== null}
 									onClick={event => {
 										closeMenu(event); if (library.batchRenameUndo) void library.undoBatchRename(library.batchRenameUndo);
-									}}>{copy.photoBatchRenameUndo}</button>
-								<button type="button" data-photo-stack-create-menu disabled={restore.busy || !libraryVisible || photoSelection.snapshot.selectedIds.length < 2
+									}}>{copy.photoBatchRenameUndo}</EditorButton>
+								<EditorButton type="button" data-photo-stack-create-menu disabled={restore.busy || !libraryVisible || photoSelection.snapshot.selectedIds.length < 2
 									|| library.busy || stacks.busy || stacks.visible || reviewing || photoSelection.pendingPhotoId !== null}
-									onClick={event => { openStack('create', event); }}>{copy.photoStackCreate}</button>
-								<button type="button" data-photo-stack-edit-menu disabled={restore.busy || !libraryVisible || !selection || library.busy || stacks.busy
+									onClick={event => { openStack('create', event); }}>{copy.photoStackCreate}</EditorButton>
+								<EditorButton type="button" data-photo-stack-edit-menu disabled={restore.busy || !libraryVisible || !selection || library.busy || stacks.busy
 									|| stacks.visible || reviewing || photoSelection.pendingPhotoId !== null}
-									onClick={event => { openStack('edit', event); }}>{copy.photoStackEdit}</button>
-								{[0, 1, 2, 3, 4, 5].map(rating => <button key={rating} type="button" disabled={restore.busy || !selection || library.busy}
+									onClick={event => { openStack('edit', event); }}>{copy.photoStackEdit}</EditorButton>
+								{[0, 1, 2, 3, 4, 5].map(rating => <EditorButton key={rating} type="button" disabled={restore.busy || !selection || library.busy}
 									onClick={event => { closeMenu(event); if (selection) void photoSelection.cull(selection.id, signal => library.setRating(selection.id, rating, { signal })); }}>
 									{copy.photoRateStars.replace('{count}', String(rating))}
-								</button>)}
-								{(['unflagged', 'pick', 'reject'] as const).map(flag => <button key={flag} type="button" disabled={restore.busy || !selection || library.busy}
+								</EditorButton>)}
+								{(['unflagged', 'pick', 'reject'] as const).map(flag => <EditorButton key={flag} type="button" disabled={restore.busy || !selection || library.busy}
 									aria-pressed={selection?.flag === flag} onClick={event => { closeMenu(event); if (selection) void photoSelection.cull(selection.id, signal => library.applyAttributes(selection.id, { flag }, { signal })); }}>
 									{copy.photoFlag}: {flags[flag]}
-								</button>)}
-								{(['none', 'red', 'yellow', 'green', 'blue', 'purple'] as const).map(colorLabel => <button key={colorLabel} type="button" disabled={restore.busy || !selection || library.busy}
+								</EditorButton>)}
+								{(['none', 'red', 'yellow', 'green', 'blue', 'purple'] as const).map(colorLabel => <EditorButton key={colorLabel} type="button" disabled={restore.busy || !selection || library.busy}
 									aria-pressed={selection?.colorLabel === colorLabel} onClick={event => { closeMenu(event); if (selection) void photoSelection.cull(selection.id, signal => library.applyAttributes(selection.id, { colorLabel }, { signal })); }}>
 									{copy.photoColorLabel}: {colorLabels[colorLabel]}
-								</button>)}
+								</EditorButton>)}
 							</div>
 						</details>
-						{otherProductIds('lightscaper').map((id) => <a key={id} href={productHref(id, locale, { builtProductId: 'lightscaper' })}>
+						{otherProductIds('lightscaper').map((id) => <TextLink key={id} href={productHref(id, locale, { builtProductId: 'lightscaper' })}>
 							{productIdentity(id).name}
-						</a>)}
+						</TextLink>)}
 					</div>
 				</details>
 				<details name="lightscaper-application-menu" onKeyDown={menuKeyDown} onBlur={menuBlur}>
-					<summary className="application-header__menu-item">{copy.photoViewMenu}</summary>
+					<EditorDisclosureTrigger className="application-header__menu-item">{copy.photoViewMenu}</EditorDisclosureTrigger>
 					<div className="lightscaper-menu-items">
-						<button type="button" disabled={restore.busy} aria-pressed={libraryVisible} onClick={toggleLibrary}>
+						<EditorButton type="button" disabled={restore.busy} aria-pressed={libraryVisible} onClick={toggleLibrary}>
 							{libraryVisible ? copy.photoHideLibrary : copy.photoShowLibrary}
-						</button>
-						<button type="button" disabled={restore.busy || library.busy || savedVisible || queryVisible || reviewing || stacks.visible || stacks.busy} onClick={event => {
+						</EditorButton>
+						<EditorButton type="button" disabled={restore.busy || library.busy || savedVisible || queryVisible || reviewing || stacks.visible || stacks.busy} onClick={event => {
 							if (savedAdmission.current !== null || developSurface.isAdmitted() || queryAdmission.current || reviewAdmission.current !== null
 								|| stackMenu.current.reviewing || stackMenu.current.stacks.visible || stackMenu.current.stacks.busy) return;
 							queryAdmission.current = true; closeMenu(event); setQueryVisible(true); void library.probeQuery();
-						}}>{copy.photoQueryTitle}</button>
-						<button type="button" data-photo-save-filter-menu disabled={restore.busy || !createSession || library.busy || savedVisible || queryVisible || stacks.visible || stacks.busy || reviewing || photoSelection.pendingPhotoId !== null}
-							onClick={event => { openSavedFilters('create', event); }}>{copy.photoSaveCurrentFilter}</button>
-						<button type="button" data-photo-saved-filters-menu disabled={restore.busy || !createSession || library.busy || savedVisible || queryVisible || stacks.visible || stacks.busy || reviewing || photoSelection.pendingPhotoId !== null}
-							onClick={event => { openSavedFilters('manage', event); }}>{copy.photoSavedFiltersTitle}</button>
-						<button type="button" disabled={restore.busy || !libraryVisible} aria-pressed={thumbnailsVisible} onClick={event => {
+						}}>{copy.photoQueryTitle}</EditorButton>
+						<EditorButton type="button" data-photo-save-filter-menu disabled={restore.busy || !createSession || library.busy || savedVisible || queryVisible || stacks.visible || stacks.busy || reviewing || photoSelection.pendingPhotoId !== null}
+							onClick={event => { openSavedFilters('create', event); }}>{copy.photoSaveCurrentFilter}</EditorButton>
+						<EditorButton type="button" data-photo-saved-filters-menu disabled={restore.busy || !createSession || library.busy || savedVisible || queryVisible || stacks.visible || stacks.busy || reviewing || photoSelection.pendingPhotoId !== null}
+							onClick={event => { openSavedFilters('manage', event); }}>{copy.photoSavedFiltersTitle}</EditorButton>
+						<EditorButton type="button" disabled={restore.busy || !libraryVisible} aria-pressed={thumbnailsVisible} onClick={event => {
 							closeMenu(event); setPreviewActivated(true); setThumbnailsVisible(visible => !visible);
-						}}>{thumbnailsVisible ? copy.photoHideThumbnails : copy.photoShowThumbnails}</button>
-						<button type="button" disabled={restore.busy || !libraryVisible} aria-pressed={filmstripVisible} onClick={event => {
+						}}>{thumbnailsVisible ? copy.photoHideThumbnails : copy.photoShowThumbnails}</EditorButton>
+						<EditorButton type="button" disabled={restore.busy || !libraryVisible} aria-pressed={filmstripVisible} onClick={event => {
 							closeMenu(event); setFilmstripVisible(visible => !visible);
-						}}>{filmstripVisible ? copy.photoHideFilmstrip : copy.photoShowFilmstrip}</button>
-						<button type="button" disabled={restore.busy || !libraryVisible || !selection} aria-pressed={loupeVisible} onClick={event => {
+						}}>{filmstripVisible ? copy.photoHideFilmstrip : copy.photoShowFilmstrip}</EditorButton>
+						<EditorButton type="button" disabled={restore.busy || !libraryVisible || !selection} aria-pressed={loupeVisible} onClick={event => {
 							closeMenu(event); setPreviewActivated(true); setLoupeVisible(visible => !visible);
-						}}>{loupeVisible ? copy.photoHideLoupe : copy.photoShowLoupe}</button>
-						<button type="button" data-photo-compare-menu disabled={restore.busy || !libraryVisible || photoSelection.snapshot.selectedIds.length < 2 || library.busy || photoSelection.pendingPhotoId !== null || reviewing || stacks.visible || stacks.busy}
-							onClick={event => { openReview('compare', event); }}>{copy.photoCompareTitle}</button>
-						<button type="button" data-photo-survey-menu disabled={restore.busy || !libraryVisible || photoSelection.snapshot.selectedIds.length < 2 || library.busy || photoSelection.pendingPhotoId !== null || reviewing || stacks.visible || stacks.busy}
-							onClick={event => { openReview('survey', event); }}>{copy.photoSurveyTitle}</button>
-						<button type="button" data-photo-stack-view-menu aria-pressed={library.stackCollapsed} disabled={restore.busy || !libraryVisible
+						}}>{loupeVisible ? copy.photoHideLoupe : copy.photoShowLoupe}</EditorButton>
+						<EditorButton type="button" data-photo-compare-menu disabled={restore.busy || !libraryVisible || photoSelection.snapshot.selectedIds.length < 2 || library.busy || photoSelection.pendingPhotoId !== null || reviewing || stacks.visible || stacks.busy}
+							onClick={event => { openReview('compare', event); }}>{copy.photoCompareTitle}</EditorButton>
+						<EditorButton type="button" data-photo-survey-menu disabled={restore.busy || !libraryVisible || photoSelection.snapshot.selectedIds.length < 2 || library.busy || photoSelection.pendingPhotoId !== null || reviewing || stacks.visible || stacks.busy}
+							onClick={event => { openReview('survey', event); }}>{copy.photoSurveyTitle}</EditorButton>
+						<EditorButton type="button" data-photo-stack-view-menu aria-pressed={library.stackCollapsed} disabled={restore.busy || !libraryVisible
 							|| library.busy || stacks.visible || stacks.busy || reviewing || photoSelection.pendingPhotoId !== null}
-							onClick={toggleStackView}>{library.stackCollapsed ? copy.photoStackExpandView : copy.photoStackCollapseView}</button>
-						<button type="button" disabled={restore.busy || library.busy || !libraryVisible} onClick={event => { closeMenu(event); void library.readPage(); }}>{copy.photoFirstPage}</button>
-						<button type="button" disabled={restore.busy || library.busy || !libraryVisible || !library.page?.cursor} onClick={event => { closeMenu(event); void library.readPage(library.page?.cursor); }}>{copy.photoNextPage}</button>
+							onClick={toggleStackView}>{library.stackCollapsed ? copy.photoStackExpandView : copy.photoStackCollapseView}</EditorButton>
+						<EditorButton type="button" disabled={restore.busy || library.busy || !libraryVisible} onClick={event => { closeMenu(event); void library.readPage(); }}>{copy.photoFirstPage}</EditorButton>
+						<EditorButton type="button" disabled={restore.busy || library.busy || !libraryVisible || !library.page?.cursor} onClick={event => { closeMenu(event); void library.readPage(library.page?.cursor); }}>{copy.photoNextPage}</EditorButton>
 					</div>
 				</details>
 

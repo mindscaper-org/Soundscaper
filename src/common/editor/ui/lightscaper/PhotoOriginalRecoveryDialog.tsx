@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput } from '../EditorNativeControls.tsx';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { PhotoLibraryOriginalInspectionPageV1, PhotoLibraryOriginalRestorationReceiptV1,
 	PhotoLibraryOriginalRestoreTargetV1 } from '../../photo-library-original-recovery-port-v1.ts';
@@ -151,7 +152,7 @@ export default function PhotoOriginalRecoveryDialog(props: PhotoOriginalRecovery
 				<p>{copy.photoOriginalPageSummary.replace('{count}', String(rows.length))}</p>
 				{rows.length === 0 ? <p>{copy.photoOriginalEmpty}</p> : <fieldset disabled={disabled} aria-label={copy.photoOriginalRecoveryTitle}>
 					<ul className="lightscaper-original-recovery-list">{rows.map((row, index) => <li key={row.photoId} data-original-row>
-						<label><input type="radio" name={`${id}-target`} data-original-target={index}
+						<label><EditorInput type="radio" name={`${id}-target`} data-original-target={index}
 							checked={selectedIndex === index} disabled={disabled || !restorable(row)} onChange={() => { select(row, index); }} />
 							<span>{row.fileName}</span><span className="lightscaper-original-recovery-status">{status(row, copy)}</span>
 						</label>
@@ -159,7 +160,7 @@ export default function PhotoOriginalRecoveryDialog(props: PhotoOriginalRecovery
 				</fieldset>}
 			</>}
 			<label className="lightscaper-original-recovery-file">{copy.photoOriginalChooseFile}
-				<input ref={input} type="file" data-original-file disabled={disabled || selectedIndex === null || invalidPage}
+				<EditorInput ref={input} type="file" data-original-file disabled={disabled || selectedIndex === null || invalidPage}
 					onClick={event => {
 						if (!isCurrent(props) || locked() || !selection.current) { event.preventDefault(); return; }
 						picker.current = selection.current;
@@ -175,12 +176,12 @@ export default function PhotoOriginalRecoveryDialog(props: PhotoOriginalRecovery
 			</label>
 			{fileName !== null && <p data-original-selected-file>{fileName}</p>}
 			<div className="lightscaper-original-recovery-actions">
-				<button ref={inspectButton} type="button" data-original-inspect disabled={disabled} onClick={() => { inspect(null); }}>{copy.photoOriginalInspect}</button>
-				<button type="button" data-original-next disabled={disabled || !page?.cursor || invalidPage}
-					onClick={() => { if (page?.cursor) inspect(page.cursor); }}>{copy.photoNextPage}</button>
-				<button type="button" data-original-restore disabled={disabled || fileName === null} onClick={restore}>{copy.photoOriginalRestore}</button>
-				{props.active && <button type="button" data-original-cancel onClick={() => { if (isCurrent(props) && current.current.active) current.current.onCancel(); }}>{copy.photoCancelAction}</button>}
-				<button type="button" data-original-close onClick={close}>{copy.photoCloseMetadata}</button>
+				<EditorButton ref={inspectButton} type="button" data-original-inspect disabled={disabled} onClick={() => { inspect(null); }}>{copy.photoOriginalInspect}</EditorButton>
+				<EditorButton type="button" data-original-next disabled={disabled || !page?.cursor || invalidPage}
+					onClick={() => { if (page?.cursor) inspect(page.cursor); }}>{copy.photoNextPage}</EditorButton>
+				<EditorButton type="button" data-original-restore disabled={disabled || fileName === null} onClick={restore}>{copy.photoOriginalRestore}</EditorButton>
+				{props.active && <EditorButton type="button" data-original-cancel onClick={() => { if (isCurrent(props) && current.current.active) current.current.onCancel(); }}>{copy.photoCancelAction}</EditorButton>}
+				<EditorButton type="button" data-original-close onClick={close}>{copy.photoCloseMetadata}</EditorButton>
 			</div>
 		</div>
 	</AudioEditorDialogShell>;

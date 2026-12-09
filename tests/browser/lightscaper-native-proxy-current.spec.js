@@ -111,7 +111,7 @@ for (const locale of ['en', 'de']) test(`${locale}: RAW Develop evaluates a nati
 	expect(await helper('readNativeProxyRetirementCurrentV1')).toEqual({ pendingAtClose: true, retired: true, latePublications: 0 });
 	expect(await observe()).toEqual(saved);
 	await keyboard(named(dialog.locator('.lightscaper-develop-actions'), 'button', words.close)); await expect(dialog).toHaveCount(0);
-	await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoShowLibrary));
+	await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoFirstPage));
 	await expect(card).toHaveCount(1); await expect(library).toHaveAttribute('aria-busy', 'false'); await keyboard(card); await open();
 	await validate('proxy'); await expect(amount).toHaveValue('50'); await expect(history).toHaveValue('1');
 	await settingsMenu(); await expect(named(dialog, 'button', words.fitResolution)).toHaveAttribute('aria-pressed', 'true');

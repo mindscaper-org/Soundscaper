@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorSelect } from '../EditorNativeControls.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PhotoLibraryDevelopPresetReadV1, PhotoLibraryDevelopPresetSnapshotV1 } from '../../photo-library-develop-presets-port-v1.ts';
 import type { PhotoDevelopSettingsCopyV1 } from '../../../i18n/lightscaper-develop-settings-copy.ts';
@@ -79,7 +80,7 @@ export default function PhotoImportDevelopPresets(props: PhotoImportDevelopPrese
 	return <section data-import-develop-presets aria-label={props.copy.presets} aria-busy={pending}>
 		<h3>{props.copy.presets}</h3>
 		{pending && <p role="status">{props.copy.working}</p>}{failed && <p role="alert">{props.copy.actionFailed}</p>}
-		<label>{props.copy.choosePreset}<select data-import-develop-choice aria-label={props.copy.choosePreset} value={selected}
+		<label>{props.copy.choosePreset}<EditorSelect data-import-develop-choice aria-label={props.copy.choosePreset} value={selected}
 			disabled={props.busy || pending || snapshot === null} onChange={event => {
 				if (!interactive()) return;
 				const id = event.currentTarget.value, menu = inventory.current;
@@ -90,10 +91,10 @@ export default function PhotoImportDevelopPresets(props: PhotoImportDevelopPrese
 			<option value="">{props.copy.noPreset}</option>
 			{selected === RETAINED && <option value={RETAINED}>{props.value!.presetId}</option>}
 			{snapshot?.presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name} ({preset.scope === 'full' ? props.copy.full : props.copy.partial})</option>)}
-		</select></label>
-		<button type="button" data-import-develop-reload disabled={props.busy || pending} onClick={() => {
+		</EditorSelect></label>
+		<EditorButton type="button" data-import-develop-reload disabled={props.busy || pending} onClick={() => {
 			const current = interactive(); if (current) observe(current);
-		}}>{props.copy.reloadPresets}</button>
+		}}>{props.copy.reloadPresets}</EditorButton>
 	</section>;
 }
 

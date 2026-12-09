@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PhotoLibraryDefinitionKindV1, PhotoLibraryDefinitionPageRequestV1, PhotoLibraryDefinitionPageV1, PhotoLibraryDefinitionRowV1 } from '../../photo-library-session-port-v1.ts';
 
@@ -74,19 +75,19 @@ function DefinitionScope({ kind, selectedId, copy, readPage, onSelect }: PhotoDe
 		{page?.parent && <p data-definition-parent>{page.parent.name}</p>}
 		<div className="lightscaper-dialog-actions">
 			{kind !== 'collection' && <>
-				<button type="button" disabled={busy || scope.parentId === null} data-definition-root onClick={() => { navigate(null); }}>{copy.photoDefinitionRoot}</button>
-				<button ref={up} type="button" disabled={busy || !page?.parent} data-definition-up onClick={() => { navigate(page?.parent?.parentId ?? null); }}>{copy.photoDefinitionUp}</button>
+				<EditorButton type="button" disabled={busy || scope.parentId === null} data-definition-root onClick={() => { navigate(null); }}>{copy.photoDefinitionRoot}</EditorButton>
+				<EditorButton ref={up} type="button" disabled={busy || !page?.parent} data-definition-up onClick={() => { navigate(page?.parent?.parentId ?? null); }}>{copy.photoDefinitionUp}</EditorButton>
 			</>}
-			<button type="button" disabled={busy || !page?.cursor} data-definition-next onClick={() => { navigate(scope.parentId, page?.cursor ?? null); }}>{copy.photoDefinitionNext}</button>
-			<button ref={reload} type="button" disabled={busy} data-definition-reload onClick={() => { navigate(scope.parentId); }}>{copy.photoDefinitionReload}</button>
-			<button type="button" disabled={busy || selectedId === null} onClick={() => { onSelect(null); }}>{copy.photoDefinitionClear}</button>
+			<EditorButton type="button" disabled={busy || !page?.cursor} data-definition-next onClick={() => { navigate(scope.parentId, page?.cursor ?? null); }}>{copy.photoDefinitionNext}</EditorButton>
+			<EditorButton ref={reload} type="button" disabled={busy} data-definition-reload onClick={() => { navigate(scope.parentId); }}>{copy.photoDefinitionReload}</EditorButton>
+			<EditorButton type="button" disabled={busy || selectedId === null} onClick={() => { onSelect(null); }}>{copy.photoDefinitionClear}</EditorButton>
 		</div>
 		{page && page.rows.length === 0 && <p>{copy.photoDefinitionEmpty}</p>}
 		{page && <ul>{page.rows.map((row, index) => <li key={row.id} data-definition-id={row.id}>
-			<button ref={index === 0 ? firstChoice : null} type="button" aria-pressed={selectedId === row.id} data-definition-choose={row.id}
-				onClick={() => { onSelect(row); }}>{copy.photoDefinitionChoose}: {row.name}</button>
-			{row.kind !== 'collection' && <button type="button" data-definition-open={row.id}
-				onClick={() => { navigate(row.id); }}>{copy.photoDefinitionOpen}: {row.name}</button>}
+			<EditorButton ref={index === 0 ? firstChoice : null} type="button" aria-pressed={selectedId === row.id} data-definition-choose={row.id}
+				onClick={() => { onSelect(row); }}>{copy.photoDefinitionChoose}: {row.name}</EditorButton>
+			{row.kind !== 'collection' && <EditorButton type="button" data-definition-open={row.id}
+				onClick={() => { navigate(row.id); }}>{copy.photoDefinitionOpen}: {row.name}</EditorButton>}
 		</li>)}</ul>}
 	</section>;
 }

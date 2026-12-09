@@ -90,7 +90,7 @@ for (const locale of ['en', 'de']) test(`${locale}: keyboard color and grayscale
 	manager = await openManager(); await selectOverlay(manager, 'grayscale');
 	await keyboard(page, named(manager, 'button', management.close).last()); await expect(manager).toHaveCount(0); await displayed('color');
 	await keyboard(page, named(develop, 'button', words.close).last()); await page.reload(); await expect(app).toBeVisible();
-	await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary)); await keyboard(page, app.getByRole('button', { name: /^Mask display original\.png/u }));
+	await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoFirstPage)); await keyboard(page, app.getByRole('button', { name: /^Mask display original\.png/u }));
 	await openDevelop(); await painted(); await expect(develop.locator('[data-photo-develop-mask-overlay]')).toHaveCount(0); expect(await readPhoto(page, catalogId, photoId)).toEqual(saved);
 	manager = await openManager(); await selectOverlay(manager, 'grayscale');
 	await keyboard(page, named(manager, 'button', management.apply)); await expect(manager).toHaveCount(0); await displayed('grayscale');

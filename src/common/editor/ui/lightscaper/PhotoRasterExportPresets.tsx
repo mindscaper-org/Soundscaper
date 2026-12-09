@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorButton, EditorDisclosureTrigger, EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { PhotoLibraryExportPresetsPortV1, PhotoLibraryExportPresetsAccessV1, PhotoExportPresetSnapshotV1, PhotoRasterExportPresetV1 } from '../../photo-library-export-presets-port-v1.ts';
 import { photoExportPresetsCopy } from '../../../i18n/lightscaper-photo-export-presets-copy.ts';
@@ -18,7 +19,7 @@ interface Scope {
 export default function PhotoRasterExportPresets(props: Props) {
 	const [opened, setOpened] = useState(false), copy = photoExportPresetsCopy(props.locale);
 	return <details data-photo-export-presets onToggle={event => { if (event.currentTarget.open) setOpened(true); }}>
-		<summary>{copy.title}</summary>
+		<EditorDisclosureTrigger>{copy.title}</EditorDisclosureTrigger>
 		{opened && <PresetFields {...props} />}
 	</details>;
 }
@@ -97,14 +98,14 @@ function PresetFields(props: Props) {
 		{!capture ? <p>{copy.unavailable}</p> : <>
 			{!ready && !message && <p role="status">{copy.preparing}</p>}
 			<fieldset data-photo-export-preset-fields disabled={props.disabled || busy || !!scope.current?.stop.signal.aborted}>
-				<label>{copy.choose}<select data-photo-export-preset-select disabled={!ready} value={selected} onChange={event => {
+				<label>{copy.choose}<EditorSelect data-photo-export-preset-select disabled={!ready} value={selected} onChange={event => {
 					const id = event.currentTarget.value; setSelected(id); setName(snapshot?.value.presets.find(preset => preset.id === id)?.name ?? ''); newIdentity.current = null;
-				}}><option value="">{copy.fresh}</option>{snapshot?.scope === scope.current && snapshot.value.presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}</select></label>
-				<label>{copy.name}<input data-photo-export-preset-name disabled={!ready} value={name} maxLength={256} onChange={event => { setName(event.currentTarget.value); }} /></label>
-				<button type="button" data-photo-export-preset-save disabled={!ready || !name.trim()} onClick={() => { run('save'); }}>{copy.save}</button>
-				<button type="button" data-photo-export-preset-apply disabled={!ready || !selected} onClick={() => { run('apply'); }}>{copy.apply}</button>
-				<button type="button" data-photo-export-preset-delete disabled={!ready || !selected} onClick={() => { run('delete'); }}>{copy.remove}</button>
-				<button type="button" data-photo-export-preset-reload disabled={!ready && !message} onClick={() => { run('reload'); }}>{copy.reload}</button>
+				}}><option value="">{copy.fresh}</option>{snapshot?.scope === scope.current && snapshot.value.presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}</EditorSelect></label>
+				<label>{copy.name}<EditorInput data-photo-export-preset-name disabled={!ready} value={name} maxLength={256} onChange={event => { setName(event.currentTarget.value); }} /></label>
+				<EditorButton type="button" data-photo-export-preset-save disabled={!ready || !name.trim()} onClick={() => { run('save'); }}>{copy.save}</EditorButton>
+				<EditorButton type="button" data-photo-export-preset-apply disabled={!ready || !selected} onClick={() => { run('apply'); }}>{copy.apply}</EditorButton>
+				<EditorButton type="button" data-photo-export-preset-delete disabled={!ready || !selected} onClick={() => { run('delete'); }}>{copy.remove}</EditorButton>
+				<EditorButton type="button" data-photo-export-preset-reload disabled={!ready && !message} onClick={() => { run('reload'); }}>{copy.reload}</EditorButton>
 			</fieldset><p>{copy.graphic}</p>
 		</>}
 		{message && <p role="status" data-photo-export-preset-message>{message}</p>}

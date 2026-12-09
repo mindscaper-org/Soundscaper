@@ -139,8 +139,8 @@ for (const locale of ['en', 'de']) test(`${locale}: saved spatial Develop matche
 		await openDevelop(); await readyProxy(50); await validateProxy(50); await expect(history).toHaveValue('1'); await expect(version).toHaveValue(versionId);
 		await expect(dehaze).toHaveValue('37.125'); await expect(sharpen).toHaveValue('50'); await expect(named(dialog, 'region', words.imageViewport)).toHaveCount(0);
 		await expect(named(dialog, 'button', words.save)).toBeDisabled(); await closeDevelop(); expect(await observeNativePhotoDevelopProxyCustody(page, photoId)).toEqual(saved);
-		await page.reload(); await expect(app).toBeVisible(); await expect(library).toHaveCount(0);
-		await action(page, app, copy.photoViewMenu, copy.photoShowLibrary); await expect(card).toHaveCount(1, { timeout: caseDeadlineMs });
+		await page.reload(); await expect(app).toBeVisible(); await expect(library).toBeVisible();
+		await action(page, app, copy.photoViewMenu, copy.photoFirstPage); await expect(card).toHaveCount(1, { timeout: caseDeadlineMs });
 		await expect(library).toHaveAttribute('aria-busy', 'false', { timeout: caseDeadlineMs }); await keyboard(page, card); await openDevelop();
 		await readyProxy(50); await validateProxy('before', BEFORE); await validateProxy(50);
 		await expect(history).toHaveValue('1'); await expect(version).toHaveValue(versionId); await expect(dehaze).toHaveValue('37.125'); await expect(sharpen).toHaveValue('50');

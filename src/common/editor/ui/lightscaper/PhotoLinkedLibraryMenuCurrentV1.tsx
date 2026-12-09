@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorButton } from '../EditorNativeControls.tsx';
 import {useContext,useEffect,useRef,useState,useSyncExternalStore,Suspense,lazy} from 'react';
 import {createPortal} from 'react-dom';
 import {lightscaperMenuEvents} from './lightscaper-menu-events.ts';
@@ -20,6 +21,6 @@ function LinkedMenu({backend,commands,locale}:Readonly<{backend:import('../../co
  if(state.backend!=='native'||!state.nativeAvailable||!target)return null;
  const menu=lightscaperMenuEvents(()=>state.safety==='ready');
  const dismiss=(grantId?:string):void=>{setOpen(false);if(grantId)setRevoke(grantId);else queueMicrotask(()=>{returnFocus.current?.focus();});};
- return <>{createPortal(<button ref={returnFocus} type="button" className="application-header__menu-item" data-photo-linked-menu disabled={!state.ready||state.busy||state.failed||state.safety!=='ready'} onClick={event=>{if(menu.closeMenu(event))setOpen(true);}}>{copy.photoLinkedMenu}</button>,target)}
+ return <>{createPortal(<EditorButton ref={returnFocus} type="button" className="application-header__menu-item" data-photo-linked-menu disabled={!state.ready||state.busy||state.failed||state.safety!=='ready'} onClick={event=>{if(menu.closeMenu(event))setOpen(true);}}>{copy.photoLinkedMenu}</EditorButton>,target)}
   {open&&root?createPortal(<Suspense fallback={<div role="dialog" aria-label={copy.photoLinkedTitle}><p role="status">{copy.photoLinkedBusy}</p></div>}><Dialog locale={locale} commands={commands} onClose={dismiss}/></Suspense>,root):null}</>;
 }

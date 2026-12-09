@@ -19,7 +19,7 @@ for (const locale of ['en', 'de']) {
 		await page.goto(`${origin}/${locale}/`);
 		const app = page.locator('[data-lightscaper-bound="true"]'), copy = bundledLightscaperEditorCopyForLocale(locale);
 		await expect(app).toBeVisible(); await expect(app.getByRole('dialog')).toHaveCount(0);
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+		await expect(app.locator('[data-photo-library]')).toBeVisible();
 		await summary(page, app, copy.photoFileMenu); await summary(page, app, copy.photoPhotoMenu);
 		await expect(app.getByRole('button', { name: photoDevelopMenuLabel(locale), exact: true })).toBeDisabled();
 		await expect(app.locator('[data-photo-develop-workspace]')).toHaveCount(0);
@@ -123,8 +123,8 @@ for (const locale of ['en', 'de']) {
 		const master = saved.photo.versions.find(value => value.id === masterVersionId);
 		expect(master.develop.processVersion).toBe(1); expect(master.workspace.schemaVersion).toBe(1);
 		expect(saved.photo.original.contentSha256).toBe(createHash('sha256').update(PNG).digest('hex')); expect(saved.bytes).toEqual(Array.from(PNG));
-		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library]')).toHaveCount(0);
-		await summary(page, app, copy.photoViewMenu); await keyboard(page, app.getByRole('button', { name: copy.photoShowLibrary, exact: true }));
+		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library]')).toBeVisible();
+		await summary(page, app, copy.photoViewMenu); await keyboard(page, app.getByRole('button', { name: copy.photoFirstPage, exact: true }));
 		await expect(card).toHaveCount(1); await keyboard(page, card); await openDevelop();
 		await expect(preview).toHaveAttribute('data-state', 'ready');
 		await expect(mode).toHaveValue('compare'); await expect(divider).toHaveCount(0);

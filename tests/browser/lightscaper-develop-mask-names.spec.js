@@ -86,7 +86,7 @@ for (const locale of ['en', 'de']) test(`${locale}: keyboard mask rename, clear 
 	const withSnapshot = await observeNativePhotoDevelopProxyCustody(page, photoId);
 	expect(active(withSnapshot.photo).workspace.snapshots[0].develop).toEqual(namedRecipe); await immutable(withSnapshot);
 	await keyboard(page, named(develop, 'button', words.close).last()); await page.reload(); await expect(app).toBeVisible();
-	await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary)); await keyboard(page, app.getByRole('button', { name: /^Named mask original\.png/u }));
+	await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoFirstPage)); await keyboard(page, app.getByRole('button', { name: /^Named mask original\.png/u }));
 	await openDevelop(); await expect.poll(() => canvasPixels(after)).toEqual(PIXELS); await expect(overlay).toHaveCount(0);
 	expect(await observeNativePhotoDevelopProxyCustody(page, photoId)).toEqual(withSnapshot);
 	await settingsMenu(); await keyboard(page, named(develop, 'button', words.fullResolution)); await expect.poll(() => canvasPixels(after)).toEqual(PIXELS);

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import React, { useLayoutEffect, useRef } from 'react';
 import type { PhotoLibraryDefinitionPageRequestV1, PhotoLibraryDefinitionPageV1, PhotoLibraryQueryFilterV1,
 	PhotoLibraryRowV1 } from '../../photo-library-session-port-v1.ts';
@@ -67,39 +68,39 @@ export default function PhotoQueryFields(props: PhotoQueryFieldsPropsV2) {
 		publish({ ...query, filter: next });
 	};
 	return <>
-		<label>{copy.photoQueryText}<input name="queryText" maxLength={256} value={query.text}
+		<label>{copy.photoQueryText}<EditorInput name="queryText" maxLength={256} value={query.text}
 			onChange={event => { publish({ ...query, text: event.currentTarget.value }, current.current.metadataValid, true); }} /></label>
 		<fieldset disabled={props.disabled}>
-			<label>{copy.photoQueryFilter}<select name="queryFilter" value={filterKind}
+			<label>{copy.photoQueryFilter}<EditorSelect name="queryFilter" value={filterKind}
 				onChange={event => { selectFilter(event.currentTarget.value as typeof filterKind); }}>
 				{([['', copy.photoQueryAllPhotos], ['rating', copy.photoRating], ['flag', copy.photoFlag], ['label', copy.photoColorLabel],
 					['folder', copy.photoQueryFolder], ['keyword', copy.photoQueryKeyword], ['collection', copy.photoQueryCollection]] as const)
 					.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-			</select></label>
-			{filterKind === 'rating' && <label>{copy.photoRating}<select name="queryRating" value={filterValue}
+			</EditorSelect></label>
+			{filterKind === 'rating' && <label>{copy.photoRating}<EditorSelect name="queryRating" value={filterValue}
 				onChange={event => { publish({ ...query, filter: { kind: 'rating', value: Number(event.currentTarget.value) } }); }}>
 				{[0, 1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value}</option>)}
-			</select></label>}
+			</EditorSelect></label>}
 			{(filterKind === 'flag' || filterKind === 'label') && <label>{filterKind === 'flag' ? copy.photoFlag : copy.photoColorLabel}
-				<select name={filterKind === 'flag' ? 'queryFlag' : 'queryLabel'} value={filterValue} onChange={event => {
+				<EditorSelect name={filterKind === 'flag' ? 'queryFlag' : 'queryLabel'} value={filterValue} onChange={event => {
 					const next: PhotoLibraryQueryFilterV1 = filterKind === 'flag'
 						? { kind: 'flag', value: event.currentTarget.value as PhotoLibraryRowV1['flag'] }
 						: { kind: 'label', value: event.currentTarget.value as PhotoLibraryRowV1['colorLabel'] };
 					publish({ ...query, filter: next });
 				}}>
 					{Object.entries(filterKind === 'flag' ? props.flags : props.colorLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-				</select></label>}
+				</EditorSelect></label>}
 			{definitionKind && <PhotoDefinitionSelector kind={definitionKind} selectedId={filter && 'id' in filter ? filter.id || null : null}
 				copy={copy} readPage={props.readDefinitions} onSelect={row => { publish({ ...query, filter: { kind: definitionKind, id: row?.id ?? '' } }); }} />}
-			<label>{copy.photoQuerySort}<select name="querySort" value={sort.field}
+			<label>{copy.photoQuerySort}<EditorSelect name="querySort" value={sort.field}
 				onChange={event => { publish({ ...query, sort: { ...sort, field: event.currentTarget.value as typeof sort.field } }); }}>
 				{([['photo-id', copy.photoQuerySortId], ['file-name', copy.photoQuerySortFileName], ['capture-time', copy.photoQuerySortCaptureTime],
 					['rating', copy.photoQuerySortRating]] as const).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-			</select></label>
-			<label>{copy.photoQueryDirection}<select name="queryDirection" value={sort.direction}
+			</EditorSelect></label>
+			<label>{copy.photoQueryDirection}<EditorSelect name="queryDirection" value={sort.direction}
 				onChange={event => { publish({ ...query, sort: { ...sort, direction: event.currentTarget.value as typeof sort.direction } }); }}>
 				<option value="ascending">{copy.photoQueryAscending}</option><option value="descending">{copy.photoQueryDescending}</option>
-			</select></label>
+			</EditorSelect></label>
 		</fieldset>
 		<PhotoMetadataQueryFields predicate={query.predicate} columns={props.metadataColumns} normalizePredicate={props.normalizeMetadataPredicate}
 			copy={copy} disabled={props.disabled} onChange={(predicate, valid) => { publish({ ...query, predicate }, valid); }} />

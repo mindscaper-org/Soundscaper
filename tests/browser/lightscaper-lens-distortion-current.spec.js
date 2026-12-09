@@ -63,7 +63,7 @@ for (const locale of ['en', 'de']) test(`${locale}: Photo menu authors manual le
 	await history.focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Tab'); await expect(history).toHaveValue('1'); await painted(DEVELOPED);
 	const restored = await custody(); unchanged(restored, 3); expect(active(restored.photo)).toEqual(version);
 	await close(); await page.reload(); await expect(app).toBeVisible();
-	await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary)); await expect(card).toHaveCount(1);
+	await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoFirstPage)); await expect(card).toHaveCount(1);
 	await expect(library).toHaveAttribute('aria-busy', 'false'); await keyboard(page, card); await open();
 	await expect(history).toHaveValue('1'); await expect(amount).toHaveValue('-100'); await painted(DEVELOPED);
 	await expect(dialog.locator('[data-resolution]')).toHaveAttribute('data-resolution', 'proxy'); expect(await custody()).toEqual(restored);

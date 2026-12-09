@@ -9,7 +9,7 @@ for (const locale of ['en', 'de']) {
 	test(`${locale}: plain culling crosses a real 64-row boundary after an earlier manual rating`, async ({ page, browserName }) => {
 		test.skip(browserName === 'webkit', 'The roadmap defers native WebKit Blob/OPFS catalog workflows.'); test.setTimeout(120_000);
 		const { app, copy, fixture, errors } = await open(page, locale);
-		await view(page, app, copy, copy.photoShowLibrary);
+		await view(page, app, copy, copy.photoFirstPage);
 		const library = app.locator('[data-photo-library]'), cards = library.locator('[data-photo-id]');
 		await expect(cards).toHaveCount(64);
 		const first = card(library, 0), edge = card(library, 63), next = card(library, 64);
@@ -49,7 +49,7 @@ for (const locale of ['en', 'de']) {
 	test(`${locale}: saved metadata filter culling crosses the page boundary and survives explicit Use after reload`, async ({ page, browserName }) => {
 		test.skip(browserName === 'webkit', 'The roadmap defers native WebKit Blob/OPFS catalog workflows.'); test.setTimeout(120_000);
 		const { app, copy, fixture, errors } = await open(page, locale);
-		await view(page, app, copy, copy.photoShowLibrary);
+		await view(page, app, copy, copy.photoFirstPage);
 		const library = app.locator('[data-photo-library]'), cards = library.locator('[data-photo-id]');
 		await expect(cards).toHaveCount(64);
 		await view(page, app, copy, copy.photoSaveCurrentFilter);
@@ -77,7 +77,7 @@ for (const locale of ['en', 'de']) {
 		await expectIds(library, descending(15, 0)); await expect(card(library, 16)).toHaveCount(0);
 		await next.press('4'); await expect(card(library, 14)).toBeFocused();
 		await expect(card(library, 14)).toHaveAttribute('aria-pressed', 'true'); await expectIds(library, descending(15, 0));
-		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library],canvas')).toHaveCount(0);
+		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('canvas')).toHaveCount(0);
 		await view(page, app, copy, copy.photoSavedFiltersTitle);
 		const restored = named(page, 'dialog', copy.photoSavedFiltersTitle), selection = named(restored, 'radio', filterName);
 		await expect(selection).toBeEnabled(); await selection.focus(); await page.keyboard.press('Space'); await expect(selection).toBeChecked();
@@ -108,7 +108,7 @@ for (const locale of ['en', 'de']) {
 	test(`${locale}: collapsed stack culling crosses its audited page boundary and skips the hidden member`, async ({ page, browserName }) => {
 		test.skip(browserName === 'webkit', 'The roadmap defers native WebKit Blob/OPFS catalog workflows.'); test.setTimeout(120_000);
 		const { app, copy, fixture, errors } = await open(page, locale);
-		await view(page, app, copy, copy.photoShowLibrary);
+		await view(page, app, copy, copy.photoFirstPage);
 		const library = app.locator('[data-photo-library]'); await expectIds(library, ascending(0, 63));
 		const before = await observeNativePhotoCullingOriginals(page, [id(61), id(62), id(63), id(64), id(65)]);
 		await keyboard(page, card(library, 62)); await card(library, 63).focus(); await page.keyboard.press('Control+Space');
@@ -132,8 +132,8 @@ for (const locale of ['en', 'de']) {
 		await card(library, 64).press('3'); await expect(card(library, 65)).toBeFocused();
 		await expect(card(library, 65)).toHaveAttribute('aria-pressed', 'true'); await expectIds(library, landing);
 		await expect(card(library, 63)).toHaveCount(0);
-		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library],canvas')).toHaveCount(0);
-		await view(page, app, copy, copy.photoShowLibrary); await expectIds(library, ascending(0, 63));
+		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('canvas')).toHaveCount(0);
+		await view(page, app, copy, copy.photoFirstPage); await expectIds(library, ascending(0, 63));
 		await expect(card(library, 61)).toContainText(`${copy.photoRating}: 4`); await expect(card(library, 62)).toContainText(`${copy.photoRating}: 5`);
 		await keyboard(page, card(library, 62)); await photo(page, app, copy, copy.photoStackEdit);
 		const restored = named(page, 'dialog', copy.photoStackTitle);
@@ -154,7 +154,7 @@ async function open(page, locale) {
 	await installNativeImageHandoffRuntime(page);
 	const origin = process.env.SCAPE_PLAYWRIGHT_PRODUCT_ORIGINS ? JSON.parse(process.env.SCAPE_PLAYWRIGHT_PRODUCT_ORIGINS).lightscaper : browserProductSiteForBuild('lightscaper').origin;
 	await page.goto(`${origin}/${locale}/`); const app = page.locator('[data-lightscaper-bound="true"]'); await expect(app).toBeVisible();
-	await expect(app.locator('[data-photo-library],canvas')).toHaveCount(0);
+	await expect(app.locator('canvas')).toHaveCount(0);
 	const fixture = await seedNativePhotoCullingLibrary(page); expect(fixture.count).toBe(80);
 	return { app, copy: bundledLightscaperEditorCopyForLocale(locale), fixture, errors };
 }

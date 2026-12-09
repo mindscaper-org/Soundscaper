@@ -26,7 +26,7 @@ for (const [locale, copy] of [
 		const errors = []; page.on('pageerror', error => { errors.push(error.message); });
 		await page.goto(`${origin}/${locale}/`);
 		const app = page.locator('[data-lightscaper-bound="true"]'); await expect(app).toBeVisible();
-		await expect(app.locator('[data-photo-library],canvas')).toHaveCount(0);
+		await expect(app.locator('canvas')).toHaveCount(0);
 		await app.locator('nav > details > summary').filter({ hasText: new RegExp(`^${copy.file}$`, 'u') }).click();
 		await app.getByRole('button', { name: copy.importer, exact: true }).click();
 		const importer = page.getByRole('dialog', { name: copy.importer, exact: true });
@@ -65,8 +65,8 @@ for (const [locale, copy] of [
 			expect(after.photos[index].sha256).toBe(SHA256); expect(after.photos[index].bytes).toEqual(Array.from(PNG));
 		}
 		await chooseView(copy.hideStrip); await expect(library).toHaveAttribute('data-photo-layout', 'grid');
-		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library],canvas')).toHaveCount(0);
-		await chooseView(copy.show); await expect(cards).toHaveCount(3); await expect(library).toHaveAttribute('data-photo-layout', 'grid');
+		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('canvas')).toHaveCount(0);
+		await expect(cards).toHaveCount(3); await expect(library).toHaveAttribute('data-photo-layout', 'grid');
 		expect(await observe(page, ids)).toEqual(after); expect(errors).toEqual([]);
 
 		async function chooseView(label) {

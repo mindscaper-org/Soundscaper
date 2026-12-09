@@ -60,8 +60,8 @@ for (const locale of ['en', 'de']) {
 		expect(savedVersion.workspace.cursor).toBe(1); expect(savedVersion.workspace.entries).toHaveLength(2);
 		expect(savedVersion.workspace.entries[0].develop).toEqual(active(initial.document).develop);
 		expect(savedVersion.workspace.entries[1].develop).toEqual(savedVersion.develop); expect(savedVersion.workspace.snapshots).toEqual([]);
-		await page.reload(); await expect(app).toBeVisible(); await expect(library).toHaveCount(0);
-		await action(page, app, copy.photoViewMenu, copy.photoShowLibrary);
+		await page.reload(); await expect(app).toBeVisible(); await expect(library).toBeVisible();
+		await action(page, app, copy.photoViewMenu, copy.photoFirstPage);
 		await expect(card).toHaveCount(1); await expect(library).toHaveAttribute('aria-busy', 'false');
 		await keyboard(page, card); await open();
 		await expect(history).toHaveValue('1'); await expect(version).toHaveValue(versionId);

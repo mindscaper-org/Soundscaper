@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { LoadPhotoSavedFilterRuntimeV1, PhotoSavedFilterRuntimeV1 } from '../../photo-library-saved-filter-runtime-v1.ts';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
@@ -46,10 +47,10 @@ export default function PhotoSavedFiltersSurface({ loadSavedFilterRuntime, ...pr
 		{props.error && <p role="alert">{props.error}</p>}
 		{loaded?.owner === owner && loaded.failed ? <p role="alert">{props.copy.photoDefinitionFailed}</p> : <p role="status">{props.copy.photoWorking}</p>}
 		<div className="lightscaper-dialog-actions">
-			{(props.busy || props.savedFilters.busy) && <button type="button" onClick={() => {
+			{(props.busy || props.savedFilters.busy) && <EditorButton type="button" onClick={() => {
 				if (live.current && !retired.current && latest.current === owner) currentProps.current.onCancel();
-			}}>{props.copy.photoCancelAction}</button>}
-			<button type="button" data-saved-surface-close onClick={close}>{props.copy.photoCloseMetadata}</button>
+			}}>{props.copy.photoCancelAction}</EditorButton>}
+			<EditorButton type="button" data-saved-surface-close onClick={close}>{props.copy.photoCloseMetadata}</EditorButton>
 		</div>
 	</AudioEditorDialogShell>;
 }

@@ -88,7 +88,7 @@ for (const locale of ['en', 'de']) test(`${locale}: menu brush edits persist thr
 	expect(await nativeBody(page, firstBody.key)).toEqual([...firstBody.bytes]); expect(saved.original).toEqual(original.original);
 	expect(saved.photo.versions.some(version => version.workspace?.snapshots.some(snapshot => snapshot.name === 'Brush first'))).toBe(true);
 	await keyboard(page, named(develop, 'button', words.close).last()); await page.reload(); await expect(app).toBeVisible();
-	await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary)); await keyboard(page, app.getByRole('button', { name: /^Brush original\.png/u }));
+	await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoFirstPage)); await keyboard(page, app.getByRole('button', { name: /^Brush original\.png/u }));
 	await openDevelop(); await expect.poll(() => canvasPixels(after)).toEqual(pixels(CROSS));
 	await settingsMenu(); await keyboard(page, named(develop, 'button', words.fullResolution));
 	await expect.poll(() => canvasPixels(after)).toEqual(pixels(CROSS)); expect(await observeNativePhotoDevelopProxyCustody(page, photoId)).toEqual(saved);
@@ -126,7 +126,7 @@ for (const locale of ['en', 'de']) test(`${locale}: menu brush edits persist thr
 	expect(restored.photo).toEqual(donor.photo); expect(restored.originalSha256).toBe(donor.originalSha256); expect(restored.originalSize).toBe(input.length);
 	expect(restored.metadata.storage).toBe('indexeddb-media-chunks-v1'); expect(restored.bodies).toEqual(donor.bodies);
 	for (let reopen = 0; reopen < 2; reopen++) {
-		await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary));
+		await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoFirstPage));
 		await keyboard(page, app.getByRole('button', { name: /^Brush original\.png/u })); await openDevelop();
 		await expect.poll(() => canvasPixels(after)).toEqual(pixels(CROSS)); await settingsMenu(); await keyboard(page, named(develop, 'button', words.fullResolution));
 		await expect.poll(() => canvasPixels(after)).toEqual(pixels(CROSS)); await openBrush();

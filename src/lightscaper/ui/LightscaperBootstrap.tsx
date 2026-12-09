@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import LightscaperAppCurrentV1, { type LightscaperAppPropsCurrentV1 } from '../../common/editor/ui/lightscaper/LightscaperAppCurrentV1.tsx';
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useAudioEditorThemeVariables, useSiteTheme } from '../../common/editor/ui/DesignSystemRuntime.jsx';
+import { EditorSkinProvider } from '../../common/editor/ui/skins/EditorSkinProvider.tsx';
+import { EditorComponentCopyProvider } from '../../common/editor/ui/EditorComponentCopyProvider.tsx';
 import { LightscaperPhotoBackendSwitchCurrentV1 } from '../../common/editor/controller/composition/lightscaper-photo-backend-switch-current-v1.ts';
 import { LightscaperPhotoBackendContextCurrentV1 } from '../../common/editor/ui/lightscaper/photo-library-backend-context-current-v1.ts';
 import { PhotoLibraryLinkedCommandsCurrentV1 } from '../../common/editor/controller/composition/photo-library-linked-commands-current-v1.ts';
@@ -24,6 +27,7 @@ function useCapturedMethod<T extends (...args: never[]) => unknown>(method: T | 
 
 // This product composition deliberately has no audio/timeline controller.
 export default function LightscaperBootstrap(props: LightscaperAppPropsCurrentV1) {
+	const theme = useSiteTheme();
 	const suppliedSession = useCapturedMethod(props.createSession, props), suppliedBackup = useCapturedMethod(props.loadBackupSaveRuntime, props);
 	const suppliedQuery = useCapturedMethod(props.loadMetadataQueryRuntime, props), suppliedSaved = useCapturedMethod(props.loadSavedFilterRuntime, props);
 	const suppliedRestore = useCapturedMethod(props.loadRestoreRuntime, props), suppliedRenderer = useCapturedMethod(props.loadDevelopProxyRuntime, props);
@@ -68,13 +72,19 @@ export default function LightscaperBootstrap(props: LightscaperAppPropsCurrentV1
 	const nativeSelected = !customized && selection.backend === 'native';
 	const selectedSession = suppliedSession ?? (nativeSelected ? native?.createSession ?? createSession : createSession);
 	const diagnostic = useMemo(() => new PhotoLibraryDebugSoakOwnerCurrentV1(backend, selectedSession), [backend, selectedSession]);
-	return <PhotoLibraryDebugSoakContextCurrentV1.Provider value={customized ? null : diagnostic}><PhotoLinkedCommandsContextCurrentV1.Provider value={customized ? null : linkedCommands}><LightscaperPhotoBackendContextCurrentV1.Provider value={customized ? null : backend}>
-		<LightscaperAppCurrentV1 key={selection.epoch} locale={props.locale} createSession={selectedSession}
+	return <EditorSkinProvider mode={theme}><EditorComponentCopyProvider copy={bundledSiteCopyForLocale(props.locale)} locale={props.locale}><LightscaperEditorSurface>
+	<PhotoLibraryDebugSoakContextCurrentV1.Provider value={customized ? null : diagnostic}><PhotoLinkedCommandsContextCurrentV1.Provider value={customized ? null : linkedCommands}><LightscaperPhotoBackendContextCurrentV1.Provider value={customized ? null : backend}>
+		<LightscaperAppCurrentV1 key={selection.epoch} locale={props.locale} createSession={selectedSession} initialLibraryVisible={props.initialLibraryVisible ?? !customized}
 		loadBackupSaveRuntime={suppliedBackup ?? loadBackupSaveRuntime}
 		loadMetadataQueryRuntime={suppliedQuery ?? loadMetadataQueryRuntime}
 		loadSavedFilterRuntime={suppliedSaved ?? loadSavedFilterRuntime}
 		loadRestoreRuntime={suppliedRestore ?? (nativeSelected ? native?.loadRestoreRuntime : loadRestoreRuntime)}
 		loadDevelopProxyRuntime={suppliedRenderer ?? loadDevelopProxyRuntime} />
 		<PhotoLibraryBackendMenuCurrentV1 locale={props.locale} /><PhotoLinkedLibraryMenuCurrentV1 locale={props.locale} /><PhotoLibraryDebugSoakMenuCurrentV1 locale={props.locale} />
-	</LightscaperPhotoBackendContextCurrentV1.Provider></PhotoLinkedCommandsContextCurrentV1.Provider></PhotoLibraryDebugSoakContextCurrentV1.Provider>;
+	</LightscaperPhotoBackendContextCurrentV1.Provider></PhotoLinkedCommandsContextCurrentV1.Provider></PhotoLibraryDebugSoakContextCurrentV1.Provider>
+	</LightscaperEditorSurface></EditorComponentCopyProvider></EditorSkinProvider>;
+}
+
+function LightscaperEditorSurface({ children }: { readonly children: ReactNode }) {
+	return <div className="lightscaper-editor-surface" style={useAudioEditorThemeVariables()}>{children}</div>;
 }

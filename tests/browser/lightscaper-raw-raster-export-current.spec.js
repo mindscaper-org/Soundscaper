@@ -114,7 +114,7 @@ test('real RAW Clone and linear Develop export exact PNG8/16, retained depth pre
 	const firstSidecar = await sidecar(2, downloads[1].suggestedFilename(), saved.photo); expect(await observe()).toEqual(saved);
 	await close(output, png);
 
-	await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoShowLibrary));
+	await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoFirstPage));
 	await expect(card).toHaveCount(1); await keyboard(card); expect(await observe()).toEqual(saved);
 	output = await openExport('png'); await expect(named(output, 'combobox', depth.label)).toHaveValue('8');
 	await expect(named(output, 'combobox', png.outputSize)).toHaveValue('original'); await expect(named(output, 'checkbox', png.sidecar)).not.toBeChecked();

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { PhotoLibraryBatchRenamePlanV1, PhotoLibraryBatchRenameReceiptV1, PhotoLibraryBatchRenameRequestV1,
 	PhotoLibraryBatchRenameSnapshotV1 } from '../../photo-library-batch-rename-port-v1.ts';
@@ -60,7 +61,7 @@ export default function PhotoBatchRenameDialog(props: PhotoBatchRenameDialogProp
 		className="lightscaper-dialog" overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}>
 		{props.snapshot ? <RenameDraft key={generation.key} {...props} snapshot={props.snapshot} generation={generation} isCurrent={isCurrent} close={close} />
 			: <>{props.error && <p role="alert">{props.error}</p>}{props.busy && <p role="status">{props.copy.photoWorking}</p>}
-				<button type="button" data-batch-rename-close onClick={close}>{props.copy.photoBatchRenameClose}</button></>}
+				<EditorButton type="button" data-batch-rename-close onClick={close}>{props.copy.photoBatchRenameClose}</EditorButton></>}
 	</AudioEditorDialogShell>;
 }
 
@@ -126,13 +127,13 @@ function RenameDraft(props: PhotoBatchRenameDialogPropsV1 & Readonly<{ snapshot:
 		</table>}
 		{receipt && <PhotoBatchRenameResults receipt={receipt} notice={notice} copy={copy} />}
 		<div className="lightscaper-dialog-actions">
-			<button type="submit" data-batch-rename-preview disabled={blocked}>{copy.photoBatchRenamePreview}</button>
-			<button type="button" data-batch-rename-apply disabled={blocked || plan === null} onClick={() => { void apply(); }}>{copy.photoBatchRenameAction}</button>
-			{pending && <button type="button" data-batch-rename-cancel disabled={cancelling} onClick={() => {
+			<EditorButton type="submit" data-batch-rename-preview disabled={blocked}>{copy.photoBatchRenamePreview}</EditorButton>
+			<EditorButton type="button" data-batch-rename-apply disabled={blocked || plan === null} onClick={() => { void apply(); }}>{copy.photoBatchRenameAction}</EditorButton>
+			{pending && <EditorButton type="button" data-batch-rename-cancel disabled={cancelling} onClick={() => {
 				if (!props.isCurrent() || generation.active === null) return;
 				generation.active.abort(); setCancelling(true);
-			}}>{copy.photoCancelAction}</button>}
-			<button type="button" data-batch-rename-close onClick={props.close}>{copy.photoBatchRenameClose}</button>
+			}}>{copy.photoCancelAction}</EditorButton>}
+			<EditorButton type="button" data-batch-rename-close onClick={props.close}>{copy.photoBatchRenameClose}</EditorButton>
 		</div>
 	</form>;
 }

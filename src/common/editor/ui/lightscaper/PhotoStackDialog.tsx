@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PhotoLibraryStackAcknowledgementV1, PhotoLibraryStackBindingV1, PhotoLibraryStackCommandV1,
 	PhotoLibraryStackMembersV1, PhotoLibraryStackSnapshotV1 } from '../../photo-library-stack-port-v1.ts';
@@ -77,8 +78,8 @@ export default function PhotoStackDialog(props: PhotoStackDialogPropsV1) {
 		{admitted && props.snapshot ? <StackDraft key={identity.current.version} {...props} snapshot={props.snapshot}
 			ids={ids} current={current} close={close} /> : <>
 			<p role="status">{props.busy ? props.copy.photoWorking : props.copy.photoStackUnavailable}</p>
-			<button type="button" data-stack-reload disabled={props.busy} onClick={() => { if (current()) props.onReload(); }}>{props.copy.photoStackReload}</button>
-			<button type="button" data-stack-close onClick={close}>{props.copy.photoCloseMetadata}</button>
+			<EditorButton type="button" data-stack-reload disabled={props.busy} onClick={() => { if (current()) props.onReload(); }}>{props.copy.photoStackReload}</EditorButton>
+			<EditorButton type="button" data-stack-close onClick={close}>{props.copy.photoCloseMetadata}</EditorButton>
 		</>}
 		</div>
 	</AudioEditorDialogShell>;
@@ -148,21 +149,21 @@ function StackDraft(props: PhotoStackDialogPropsV1 & Readonly<{ snapshot: PhotoL
 			{ids.slice(offset, offset + 64).map((id, localIndex) => {
 				const name = names.find(row => row.photoId === id)?.fileName ?? copy.photoStackUnavailable, index = offset + localIndex;
 				return <li key={id} data-stack-member={id}><span>{name}</span>{id === cover && <strong>{copy.photoStackCover}</strong>}
-					<div><button ref={localIndex === 0 ? first : undefined} type="button" data-stack-cover={id} disabled={locked}
-						onClick={() => { if (current() && !locked && !active.current) setCover(id); }}>{copy.photoStackMakeCover}</button>
-						<button type="button" data-stack-earlier={id} disabled={locked || index === 0} onClick={() => { move(index, -1); }}>{copy.photoStackMoveEarlier}</button>
-						<button type="button" data-stack-later={id} disabled={locked || index === ids.length - 1} onClick={() => { move(index, 1); }}>{copy.photoStackMoveLater}</button>
+					<div><EditorButton ref={localIndex === 0 ? first : undefined} type="button" data-stack-cover={id} disabled={locked}
+						onClick={() => { if (current() && !locked && !active.current) setCover(id); }}>{copy.photoStackMakeCover}</EditorButton>
+						<EditorButton type="button" data-stack-earlier={id} disabled={locked || index === 0} onClick={() => { move(index, -1); }}>{copy.photoStackMoveEarlier}</EditorButton>
+						<EditorButton type="button" data-stack-later={id} disabled={locked || index === ids.length - 1} onClick={() => { move(index, 1); }}>{copy.photoStackMoveLater}</EditorButton>
 					</div></li>;
 			})}
 		</ol>
 		<div className="lightscaper-dialog-actions">
-			<button type="button" data-stack-previous disabled={locked || offset === 0} onClick={() => { void page(offset - 64); }}>{copy.photoStackPreviousPage}</button>
-			<button type="button" data-stack-next disabled={locked || offset + 64 >= ids.length} onClick={() => { void page(offset + 64); }}>{copy.photoStackNextPage}</button>
-			<button type="button" data-stack-save disabled={locked} onClick={() => { void publish(); }}>{copy.photoStackSave}</button>
-			{snapshot.stack && <button type="button" data-stack-dissolve disabled={locked} onClick={() => { void publish(true); }}>{copy.photoStackDissolve}</button>}
-			<button type="button" data-stack-reload disabled={props.busy || pending} onClick={() => { if (current() && !active.current) props.onReload(); }}>{copy.photoStackReload}</button>
-			{(props.busy || pending) && <button type="button" data-stack-cancel onClick={() => { if (current()) props.onCancel(); }}>{copy.photoCancelAction}</button>}
-			<button type="button" data-stack-close onClick={props.close}>{copy.photoCloseMetadata}</button>
+			<EditorButton type="button" data-stack-previous disabled={locked || offset === 0} onClick={() => { void page(offset - 64); }}>{copy.photoStackPreviousPage}</EditorButton>
+			<EditorButton type="button" data-stack-next disabled={locked || offset + 64 >= ids.length} onClick={() => { void page(offset + 64); }}>{copy.photoStackNextPage}</EditorButton>
+			<EditorButton type="button" data-stack-save disabled={locked} onClick={() => { void publish(); }}>{copy.photoStackSave}</EditorButton>
+			{snapshot.stack && <EditorButton type="button" data-stack-dissolve disabled={locked} onClick={() => { void publish(true); }}>{copy.photoStackDissolve}</EditorButton>}
+			<EditorButton type="button" data-stack-reload disabled={props.busy || pending} onClick={() => { if (current() && !active.current) props.onReload(); }}>{copy.photoStackReload}</EditorButton>
+			{(props.busy || pending) && <EditorButton type="button" data-stack-cancel onClick={() => { if (current()) props.onCancel(); }}>{copy.photoCancelAction}</EditorButton>}
+			<EditorButton type="button" data-stack-close onClick={props.close}>{copy.photoCloseMetadata}</EditorButton>
 		</div>
 		{snapshot.stack && <p>{copy.photoStackDissolveDescription}</p>}
 	</>;

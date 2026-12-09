@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import type { ImageExportSizingV1 } from '../../imaging/image-export-size-v1.ts';
 import type { PhotoRasterExportCopy } from './PhotoRasterExportDialog.tsx';
 import type { PhotoRasterExportOutput } from '../../../../lightscaper/controller/photo-raster-export.ts';
@@ -83,46 +84,46 @@ export default function PhotoRasterExportSettings({ value, copy, disabled, onCha
 	const depth = photoRasterDepthCopy(locale);
 	const profile = photoRasterProfileCopy(locale);
 	const number = (key: 'width' | 'height' | 'longEdge' | 'megapixels' | 'percentage', label: string, selector: string, step = '1') =>
-		<label>{label}<input type="number" min={step === '1' ? '1' : '0.000001'} step={step} value={value[key]} disabled={disabled}
+		<label>{label}<EditorInput type="number" min={step === '1' ? '1' : '0.000001'} step={step} value={value[key]} disabled={disabled}
 			{...{ [`data-photo-raster-export-${selector}`]: true }} onChange={event => onChange({ ...value, [key]: event.target.value })} /></label>;
 	return <fieldset disabled={disabled}>
-		{currentFormat !== undefined && <label>{profile.label}<select aria-label={profile.label} data-photo-raster-export-profile value={value.profile ?? 'srgb'} disabled={disabled}
+		{currentFormat !== undefined && <label>{profile.label}<EditorSelect aria-label={profile.label} data-photo-raster-export-profile value={value.profile ?? 'srgb'} disabled={disabled}
 			onChange={event => { const next = event.target.value; if (next === 'srgb' || next === 'display-p3') onChange({ ...value, profile: next }); }}>
-			<option value="srgb">{profile.srgb}</option><option value="display-p3">{profile.displayP3}</option></select></label>}
+			<option value="srgb">{profile.srgb}</option><option value="display-p3">{profile.displayP3}</option></EditorSelect></label>}
 		{currentFormat === 'jpeg' && value.profile === 'display-p3' && <p role="status" data-photo-raster-export-profile-refusal>{profile.pngRequired}</p>}
-		{currentFormat === 'png' && <label>{depth.label}<select aria-label={depth.label} data-photo-raster-export-bit-depth value={value.bitDepth ?? 8} disabled={disabled}
+		{currentFormat === 'png' && <label>{depth.label}<EditorSelect aria-label={depth.label} data-photo-raster-export-bit-depth value={value.bitDepth ?? 8} disabled={disabled}
 			onChange={event => { const next = event.target.value; if (next === '8' || next === '16') onChange({ ...value, bitDepth: next === '16' ? 16 : 8 }); }}>
-			<option value="8">{depth.eight}</option><option value="16">{depth.sixteen}</option></select></label>}
-		<label>{copy.outputSize}<select data-photo-raster-export-sizing value={value.kind} disabled={disabled}
+			<option value="8">{depth.eight}</option><option value="16">{depth.sixteen}</option></EditorSelect></label>}
+		<label>{copy.outputSize}<EditorSelect data-photo-raster-export-sizing value={value.kind} disabled={disabled}
 			onChange={event => onChange({ ...value, kind: event.target.value as RasterExportSettings['kind'] })}>
 			<option value="original">{copy.originalSize}</option><option value="fit">{copy.fitSize}</option>
 			<option value="long-edge">{copy.longEdgeSize}</option><option value="megapixels">{copy.megapixelsSize}</option>
 			<option value="percentage">{copy.percentageSize}</option>
-		</select></label>
+		</EditorSelect></label>
 		{value.kind === 'fit' && <>{number('width', copy.width, 'width')}{number('height', copy.height, 'height')}</>}
 		{value.kind === 'long-edge' && number('longEdge', copy.pixels, 'long-edge')}
 		{value.kind === 'megapixels' && number('megapixels', copy.megapixels, 'megapixels', 'any')}
 		{value.kind === 'percentage' && number('percentage', copy.percentage, 'percentage', 'any')}
-		{['fit', 'long-edge', 'megapixels'].includes(value.kind) && <label><input type="checkbox" data-photo-raster-export-upscale
+		{['fit', 'long-edge', 'megapixels'].includes(value.kind) && <label><EditorInput type="checkbox" data-photo-raster-export-upscale
 			checked={value.allowUpscale} disabled={disabled} onChange={event => onChange({ ...value, allowUpscale: event.target.checked })} />{copy.allowUpscale}</label>}
-		{value.kind !== 'original' && <label>{copy.resample}<select data-photo-raster-export-resample value={value.quality} disabled={disabled}
+		{value.kind !== 'original' && <label>{copy.resample}<EditorSelect data-photo-raster-export-resample value={value.quality} disabled={disabled}
 			onChange={event => onChange({ ...value, quality: event.target.value as RasterExportSettings['quality'] })}>
 			<option value="nearest">{copy.nearest}</option><option value="bilinear">{copy.bilinear}</option>
-		</select></label>}
-		<label><input type="checkbox" data-photo-raster-export-sharpen checked={value.sharpen} disabled={disabled}
+		</EditorSelect></label>}
+		<label><EditorInput type="checkbox" data-photo-raster-export-sharpen checked={value.sharpen} disabled={disabled}
 			onChange={event => onChange({ ...value, sharpen: event.target.checked })} />{copy.outputSharpen}</label>
 		{value.sharpen && <>
-			<label>{copy.sharpenAmount}<input type="number" data-photo-raster-export-sharpen-amount min="0" max="200" step="any" value={value.sharpenAmount} disabled={disabled}
+			<label>{copy.sharpenAmount}<EditorInput type="number" data-photo-raster-export-sharpen-amount min="0" max="200" step="any" value={value.sharpenAmount} disabled={disabled}
 				onChange={event => onChange({ ...value, sharpenAmount: event.target.value })} /></label>
-			<label>{copy.sharpenThreshold}<input type="number" data-photo-raster-export-sharpen-threshold min="0" max="255" step="1" value={value.sharpenThreshold} disabled={disabled}
+			<label>{copy.sharpenThreshold}<EditorInput type="number" data-photo-raster-export-sharpen-threshold min="0" max="255" step="1" value={value.sharpenThreshold} disabled={disabled}
 				onChange={event => onChange({ ...value, sharpenThreshold: event.target.value })} /></label>
 		</>}
-		<label>{copy.metadata}<select data-photo-raster-export-metadata value={value.metadataScope} disabled={disabled}
+		<label>{copy.metadata}<EditorSelect data-photo-raster-export-metadata value={value.metadataScope} disabled={disabled}
 			onChange={event => onChange({ ...value, metadataScope: event.target.value as RasterExportSettings['metadataScope'] })}>
 			<option value="strip">{copy.stripMetadata}</option><option value="capture">{copy.captureMetadata}</option>
-		</select></label>
+		</EditorSelect></label>
 		<p data-photo-raster-export-metadata-help>{copy.metadataHelp}</p>
-		<label>{copy.filenameTemplate}<input type="text" data-photo-raster-export-filename-template value={value.filenameTemplate} maxLength={256}
+		<label>{copy.filenameTemplate}<EditorInput type="text" data-photo-raster-export-filename-template value={value.filenameTemplate} maxLength={256}
 			disabled={disabled} onChange={event => onChange({ ...value, filenameTemplate: event.target.value })} /></label>
 		<p>{copy.filenameHelp}</p>
 		<PhotoTextWatermarkFields value={value.textWatermark} locale={locale} disabled={disabled} onChange={textWatermark => { onChange({ ...value, textWatermark }); }} />

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorDisclosureTrigger, EditorInput, EditorTextarea } from '../EditorNativeControls.tsx';
 import { useState, type ReactNode } from 'react';
 import type { PhotoLibraryImportSettingsV1 } from '../../photo-library-import-settings-port-v1.ts';
 import PhotoNameTemplateFields from './PhotoNameTemplateFields.tsx';
@@ -42,9 +43,9 @@ export default function PhotoImportOptions({ value, onChange, busy, copy, childr
 		['copyright', copy.photoCopyright], ['location', copy.photoLocation]] as const;
 	return <details className="lightscaper-import-options" data-photo-import-options open={open}
 		onToggle={event => { setOpen(event.currentTarget.open); }}>
-		<summary>{copy.photoImportOptions}</summary>
+		<EditorDisclosureTrigger>{copy.photoImportOptions}</EditorDisclosureTrigger>
 		{open && <fieldset disabled={busy}>
-			<label className="lightscaper-import-option-toggle"><input type="checkbox" data-import-rename checked={value.rename !== null}
+			<label className="lightscaper-import-option-toggle"><EditorInput type="checkbox" data-import-rename checked={value.rename !== null}
 				onChange={event => { update({ ...value, rename: event.currentTarget.checked ? DEFAULT_RENAME : null }); }} />{copy.photoImportRename}</label>
 			{value.rename !== null && <PhotoNameTemplateFields value={value.rename} busy={busy} copy={copy} dataPrefix="import"
 				onChange={rename => { update({ ...value, rename }); }} />}
@@ -53,7 +54,7 @@ export default function PhotoImportOptions({ value, onChange, busy, copy, childr
 				const enabled = Object.hasOwn(value.metadata, key);
 				const change = (text: string) => { if (enabled) update({ ...value, metadata: { ...value.metadata, [key]: text } }); };
 				return <div key={key}>
-					<label className="lightscaper-import-option-toggle"><input type="checkbox" data-import-override={key} checked={enabled}
+					<label className="lightscaper-import-option-toggle"><EditorInput type="checkbox" data-import-override={key} checked={enabled}
 						onChange={event => {
 							const metadata = { ...value.metadata };
 							if (event.currentTarget.checked) metadata[key] = '';
@@ -61,8 +62,8 @@ export default function PhotoImportOptions({ value, onChange, busy, copy, childr
 							update({ ...value, metadata });
 						}} />{copy.photoImportOverride.replace('{field}', label)}</label>
 					<label>{label}{key === 'caption' || key === 'copyright'
-						? <textarea data-import-metadata={key} disabled={!enabled} maxLength={16_384} value={value.metadata[key] ?? ''} onChange={event => { change(event.currentTarget.value); }} />
-						: <input data-import-metadata={key} disabled={!enabled} maxLength={16_384} value={value.metadata[key] ?? ''} onChange={event => { change(event.currentTarget.value); }} />}</label>
+						? <EditorTextarea data-import-metadata={key} disabled={!enabled} maxLength={16_384} value={value.metadata[key] ?? ''} onChange={event => { change(event.currentTarget.value); }} />
+						: <EditorInput data-import-metadata={key} disabled={!enabled} maxLength={16_384} value={value.metadata[key] ?? ''} onChange={event => { change(event.currentTarget.value); }} />}</label>
 				</div>;
 			})}
 			{children}

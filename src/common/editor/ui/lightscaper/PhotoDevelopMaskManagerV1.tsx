@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import { photoDevelopMaskManagementCopy } from '../../../i18n/lightscaper-develop-mask-management-copy.ts';
@@ -92,7 +93,7 @@ export default function PhotoDevelopMaskManagerV1(props: PhotoDevelopMaskManager
 	return <AudioEditorDialogShell title={text.title} onClose={close} className="lightscaper-dialog lightscaper-mask-management-dialog"
 		overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}>
 		<div data-photo-develop-mask-manager><p>{text.bindingPolicy}</p>
-			<label className="lightscaper-mask-management-selection">{text.mask}<select aria-label={text.mask} value={form.maskId} disabled={props.disabled || !selected}
+			<label className="lightscaper-mask-management-selection">{text.mask}<EditorSelect aria-label={text.mask} value={form.maskId} disabled={props.disabled || !selected}
 				onChange={event => {
 					if (!current()) return; const maskId = event.currentTarget.value;
 					const mask = form.draft.masks.find(mask => mask.id === maskId);
@@ -100,38 +101,38 @@ export default function PhotoDevelopMaskManagerV1(props: PhotoDevelopMaskManager
 				}}>
 				{form.draft.masks.length === 0 && <option value="">{text.empty}</option>}
 				{form.draft.masks.map(mask => <option key={mask.id} value={mask.id}>{graphLabel(mask)}</option>)}
-			</select></label>
+			</EditorSelect></label>
 			{!selected && <p>{text.empty}</p>}
-			<label className="lightscaper-mask-management-selection">{text.name}<input type="text" aria-label={text.name} data-photo-develop-mask-name
+			<label className="lightscaper-mask-management-selection">{text.name}<EditorInput type="text" aria-label={text.name} data-photo-develop-mask-name
 				maxLength={256} value={form.name} disabled={props.disabled || !selected} onChange={event => {
 					if (current() && selected) update({ ...form, name: event.currentTarget.value, nameInvalid: false });
 				}} /></label><p>{text.nameHelp}</p>
 			<div className="lightscaper-mask-management-operations">
-				<button type="button" data-photo-develop-mask-rename disabled={props.disabled || !selected} onClick={() => {
+				<EditorButton type="button" data-photo-develop-mask-rename disabled={props.disabled || !selected} onClick={() => {
 					if (current() && selected) edit({ type: 'rename', maskId: selected.id, name: form.name });
-				}}>{text.rename}</button>
-				<button type="button" disabled={props.disabled || !selected} onClick={() => {
+				}}>{text.rename}</EditorButton>
+				<EditorButton type="button" disabled={props.disabled || !selected} onClick={() => {
 					if (current() && selected) edit({ type: 'duplicate', maskId: selected.id, duplicateId: crypto.randomUUID() });
-				}}>{text.duplicate}</button>
-				<button type="button" disabled={props.disabled || !selected} onClick={() => {
+				}}>{text.duplicate}</EditorButton>
+				<EditorButton type="button" disabled={props.disabled || !selected} onClick={() => {
 					if (current() && selected) edit({ type: 'remove', maskId: selected.id });
-				}}>{text.remove}</button>
+				}}>{text.remove}</EditorButton>
 			</div>
-			<label className="lightscaper-mask-management-selection">{text.operand}<select aria-label={text.operand} data-photo-develop-mask-operand
+			<label className="lightscaper-mask-management-selection">{text.operand}<EditorSelect aria-label={text.operand} data-photo-develop-mask-operand
 				value={form.operandMaskId} disabled={props.disabled || !selected || operands.length === 0} onChange={event => {
 					if (!current() || !selected) return; const operandMaskId = event.currentTarget.value;
 					if (operandMaskId === '' || operands.some(mask => mask.id === operandMaskId)) update({ ...form, operandMaskId, invalid: false });
-				}}><option value="">{text.chooseOperand}</option>{operands.map(mask => <option key={mask.id} value={mask.id}>{graphLabel(mask)}</option>)}</select></label>
+				}}><option value="">{text.chooseOperand}</option>{operands.map(mask => <option key={mask.id} value={mask.id}>{graphLabel(mask)}</option>)}</EditorSelect></label>
 			<p>{text.compositionHelp}</p><div className="lightscaper-mask-management-operations">
 				{([['union', text.add], ['subtract', text.subtract], ['intersect', text.intersect]] as const).map(([operation, caption]) =>
-					<button key={operation} type="button" data-photo-develop-mask-compose={operation} disabled={props.disabled || !selected || !operand}
-						onClick={() => { if (current() && selected && operand) edit({ type: 'compose', maskId: selected.id, operandMaskId: operand.id, operation }); }}>{caption}</button>)}
+					<EditorButton key={operation} type="button" data-photo-develop-mask-compose={operation} disabled={props.disabled || !selected || !operand}
+						onClick={() => { if (current() && selected && operand) edit({ type: 'compose', maskId: selected.id, operandMaskId: operand.id, operation }); }}>{caption}</EditorButton>)}
 			</div>
 			<fieldset className="lightscaper-mask-management-bindings" disabled={props.disabled || !selected}><legend>{text.bindings}</legend>
 				{effects.length === 0 && <p>{text.noEffects}</p>}
 				{effects.map((effect, index) => {
 					const name = `${label(effect.type)} (${index + 1})`;
-					return <label key={effect.id}><input type="checkbox" checked={bindings.includes(effect.id)} data-photo-develop-mask-binding={effect.id}
+					return <label key={effect.id}><EditorInput type="checkbox" checked={bindings.includes(effect.id)} data-photo-develop-mask-binding={effect.id}
 						aria-label={`${text.bind}: ${name}`} onChange={event => {
 							if (!current() || !selected) return;
 							const effectIds = bindings.filter(id => id !== effect.id);
@@ -140,24 +141,24 @@ export default function PhotoDevelopMaskManagerV1(props: PhotoDevelopMaskManager
 						}} />{name}</label>;
 				})}
 			</fieldset>
-			{props.overlayAvailable !== false && <label><input type="checkbox" aria-label={text.showOverlay} checked={canOverlay && form.showOverlay} disabled={props.disabled || !canOverlay}
+			{props.overlayAvailable !== false && <label><EditorInput type="checkbox" aria-label={text.showOverlay} checked={canOverlay && form.showOverlay} disabled={props.disabled || !canOverlay}
 				onChange={event => { if (current() && canOverlay) update({ ...form, showOverlay: event.currentTarget.checked, overlayEffect: '', displayMode: 'color', invalid: false }); }} />{text.showOverlay}</label>}
-			{props.overlayAvailable !== false && form.showOverlay && <label className="lightscaper-mask-management-selection">{text.displayMode}<select aria-label={text.displayMode}
+			{props.overlayAvailable !== false && form.showOverlay && <label className="lightscaper-mask-management-selection">{text.displayMode}<EditorSelect aria-label={text.displayMode}
 				value={form.displayMode} disabled={props.disabled} onChange={event => {
 					if (!current()) return; const displayMode = event.currentTarget.value;
 					if (displayMode === 'color' || displayMode === 'grayscale') update({ ...form, displayMode, invalid: false });
-				}}><option value="color">{text.color}</option><option value="grayscale">{text.grayscale}</option></select></label>}
-			{props.overlayAvailable !== false && form.showOverlay && <label className="lightscaper-mask-management-selection">{text.overlayEffect}<select aria-label={text.overlayEffect}
+				}}><option value="color">{text.color}</option><option value="grayscale">{text.grayscale}</option></EditorSelect></label>}
+			{props.overlayAvailable !== false && form.showOverlay && <label className="lightscaper-mask-management-selection">{text.overlayEffect}<EditorSelect aria-label={text.overlayEffect}
 				value={form.overlayEffect} disabled={props.disabled} onChange={event => {
 					if (current()) update({ ...form, overlayEffect: event.currentTarget.value, invalid: false });
 				}}><option value="">{text.chooseEffect}</option>{effects.filter(effect => bindings.includes(effect.id)).map(effect =>
 					<option key={effect.id} value={effect.id}>{label(effect.type)} ({effects.indexOf(effect) + 1})</option>)}
-			</select></label>}
+			</EditorSelect></label>}
 			{form.invalid && <p role="alert">{text.invalid}</p>}
 			{form.nameInvalid && <p role="alert">{text.nameInvalid}</p>}
 			{props.presentation}
-			<div className="lightscaper-develop-actions"><button type="button" disabled={props.disabled} onClick={apply}>{text.apply}</button>
-				<button type="button" onClick={close}>{text.close}</button></div>
+			<div className="lightscaper-develop-actions"><EditorButton type="button" disabled={props.disabled} onClick={apply}>{text.apply}</EditorButton>
+				<EditorButton type="button" onClick={close}>{text.close}</EditorButton></div>
 		</div>
 	</AudioEditorDialogShell>;
 }

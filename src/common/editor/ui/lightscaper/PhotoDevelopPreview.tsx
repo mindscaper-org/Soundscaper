@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PhotoLibraryDevelopPresentationV1, type PhotoDevelopPresentationSnapshotV1 } from '../../controller/shared/photo-library-develop-presentation-v1.ts';
 import { joinPhotoLibraryRetirementV1 } from '../../controller/shared/photo-library-workflow-slot.ts';
@@ -52,12 +53,12 @@ export default function PhotoDevelopPreview(props: PhotoDevelopPreviewPropsV1) {
 	const current = () => rendered.current === selected;
 	const aspect = mode === 'split' && snapshot.extent ? `${snapshot.extent.after.width} / ${snapshot.extent.after.height}` : undefined;
 	return <section aria-label={props.resolution === 'full' ? messages.fullPreview : messages.preview} data-photo-develop-preview data-state={snapshot.status}>
-		<label>{messages.previewMode}<select value={mode} onChange={event => {
+		<label>{messages.previewMode}<EditorSelect value={mode} onChange={event => {
 			const next = event.currentTarget.value;
 			if (current() && MODES.some(value => value === next)) setView({ ...selected, mode: next as PreviewMode });
 		}}>
 			{MODES.map(value => <option key={value} value={value}>{messages[value]}</option>)}
-		</select></label>
+		</EditorSelect></label>
 		{snapshot.status === 'pending' && <p role="status">{messages.working}</p>}
 		{snapshot.status === 'missing' && <p role="status">{messages.missing}</p>}
 		{snapshot.status === 'failed' && <p role="alert">{props.resolution === 'full' ? messages.fullResolutionFailed : messages.previewFailed}</p>}
@@ -71,7 +72,7 @@ export default function PhotoDevelopPreview(props: PhotoDevelopPreviewPropsV1) {
 				<figcaption>{messages.after}</figcaption><canvas ref={after} width={0} height={0} role="img" aria-label={messages.after} data-photo-develop-after /></figure>
 			{mode === 'split' && <div className="lightscaper-develop-divider" aria-hidden="true" style={{ left: `${divider}%` }} />}
 		</div></div>
-		{mode === 'split' && <label>{messages.divider}<input type="range" min={0} max={100} step={1} value={divider} aria-label={messages.divider}
+		{mode === 'split' && <label>{messages.divider}<EditorInput type="range" min={0} max={100} step={1} value={divider} aria-label={messages.divider}
 			onChange={event => { const raw = event.currentTarget.value, value = Number(raw);
 				if (current() && raw !== '' && Number.isInteger(value) && value >= 0 && value <= 100) setView({ ...selected, divider: value });
 			}} /></label>}

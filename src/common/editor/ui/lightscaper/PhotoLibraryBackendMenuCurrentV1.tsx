@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorDisclosureTrigger } from '../EditorNativeControls.tsx';
 import { useContext, useSyncExternalStore, useEffect, useRef, type ContextType, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { LightscaperPhotoBackendContextCurrentV1 } from './photo-library-backend-context-current-v1.ts';
@@ -41,12 +42,12 @@ function BackendMenu({ owner, locale }: Readonly<{ owner: NonNullable<ContextTyp
 		const menu = event.currentTarget, open = menu.open ? menu : fileMenu;
 		if (open?.open) { open.open = false; open.querySelector('summary')?.focus(); }
 	}}>
-		<summary className="application-header__menu-item">{copy.photoBackendTitle}</summary>
+		<EditorDisclosureTrigger className="application-header__menu-item">{copy.photoBackendTitle}</EditorDisclosureTrigger>
 		<div className="lightscaper-menu-items" role="radiogroup" aria-label={copy.photoBackendTitle}>
-			{(['web', 'native'] as const).map(backend => <button key={backend} type="button" role="radio" data-photo-backend-choice={backend}
+			{(['web', 'native'] as const).map(backend => <EditorButton key={backend} type="button" role="radio" data-photo-backend-choice={backend}
 				aria-checked={snapshot.backend === backend} disabled={disabled} tabIndex={snapshot.backend === backend ? 0 : -1}
 				title={disabled ? copy.photoBackendUnavailable : undefined} onClick={() => select(backend, false)} onKeyDown={event => keyDown(event, backend)}>
-				{snapshot.backend === backend ? <span aria-hidden="true">✓ </span> : null}{backend === 'web' ? copy.photoBackendWeb : copy.photoBackendNative}</button>)}
+				{snapshot.backend === backend ? <span aria-hidden="true">✓ </span> : null}{backend === 'web' ? copy.photoBackendWeb : copy.photoBackendNative}</EditorButton>)}
 			<p className="application-header__menu-hint">{copy.photoBackendExplanation}</p>
 		</div>
 	</details>, target);

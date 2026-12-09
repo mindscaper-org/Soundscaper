@@ -143,7 +143,7 @@ for (const locale of ['en', 'de']) test(`${locale}: real RAW source processing, 
 		const develop = active(saved.photo).develop; expect(develop.processVersion).toBe(4); expect(develop.rawDevelopment).toEqual({ schemaVersion: 1, mode });
 		expect(develop.repairs.spots).toHaveLength(spots); return saved;
 	}
-	async function reload() { await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoShowLibrary));
+	async function reload() { await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoFirstPage));
 		await expect(card).toHaveCount(1); await keyboard(card); }
 	function observe() { return page.evaluate(async ({ pathname, photoId }) => (await import(new URL(pathname, location.href).href)).readRawDevelopmentCustodyCurrentV1(photoId), { pathname: PROGRAM, photoId }); }
 	function immutable(value) {

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorDisclosureTrigger, EditorInput, EditorTextarea } from '../EditorNativeControls.tsx';
 import { useState, type ComponentProps } from 'react';
 import type { PhotoLibraryMetadataPatchV1, PhotoLibraryMetadataSnapshotV1 } from '../../photo-library-session-port-v1.ts';
 import { useLightscaperEditorCopy as useSiteCopy } from './use-lightscaper-editor-copy.ts';
@@ -36,28 +37,28 @@ export default function PhotoMetadataDialog(props: Props) {
 		}}>
 			<fieldset key={`${snapshot.photoId}:${String(snapshot.revision)}`} disabled={props.busy}>
 				{([['fileName', copy.photoFileName], ['title', copy.photoMetadataTitle], ['creator', copy.photoCreator], ['location', copy.photoLocation]] as const)
-					.map(([key, label]) => <label key={key}>{label}<input name={key} autoFocus={key === 'fileName'} required={key === 'fileName'}
+					.map(([key, label]) => <label key={key}>{label}<EditorInput name={key} autoFocus={key === 'fileName'} required={key === 'fileName'}
 						maxLength={key === 'fileName' ? 256 : 16_384} defaultValue={snapshot.metadata[key]} /></label>)}
 				{([['caption', copy.photoCaption], ['copyright', copy.photoCopyright]] as const).map(([key, label]) =>
-					<label key={key}>{label}<textarea name={key} maxLength={16_384} defaultValue={snapshot.metadata[key]} /></label>)}
-				<label>{copy.photoCaptureTime}<input name="captureLocal" type="datetime-local" step="0.001"
+					<label key={key}>{label}<EditorTextarea name={key} maxLength={16_384} defaultValue={snapshot.metadata[key]} /></label>)}
+				<label>{copy.photoCaptureTime}<EditorInput name="captureLocal" type="datetime-local" step="0.001"
 					defaultValue={snapshot.metadata.captureTime?.local ?? ''} /></label>
-				<label>{copy.photoCaptureOffset}<input name="captureOffset" type="number" min={-840} max={840} step={1}
+				<label>{copy.photoCaptureOffset}<EditorInput name="captureOffset" type="number" min={-840} max={840} step={1}
 					defaultValue={snapshot.metadata.captureTime?.offsetMinutes ?? ''} /></label>
 			</fieldset>
 			<PhotoMetadataReadFacts snapshot={snapshot} copy={copy} locale={props.locale} />
 			<OriginalMetadataDisclosure key={snapshot.photoId} snapshot={snapshot} copy={copy} locale={props.locale} />
-			<div className="lightscaper-dialog-actions"><button type="submit" disabled={props.busy}>{copy.photoSaveMetadata}</button>
-				<button type="button" onClick={props.onClose}>{copy.photoCloseMetadata}</button></div>
+			<div className="lightscaper-dialog-actions"><EditorButton type="submit" disabled={props.busy}>{copy.photoSaveMetadata}</EditorButton>
+				<EditorButton type="button" onClick={props.onClose}>{copy.photoCloseMetadata}</EditorButton></div>
 		</form>}
-		{!snapshot && !props.busy && <button type="button" onClick={props.onClose}>{copy.photoCloseMetadata}</button>}
+		{!snapshot && !props.busy && <EditorButton type="button" onClick={props.onClose}>{copy.photoCloseMetadata}</EditorButton>}
 	</AudioEditorDialogShell>;
 }
 
 function OriginalMetadataDisclosure(props: ComponentProps<typeof PhotoMetadataReadFacts>) {
 	const [open, setOpen] = useState(false);
 	return <details onToggle={event => { setOpen(event.currentTarget.open); }}>
-		<summary>{props.copy.photoOriginalMetadata}</summary>
+		<EditorDisclosureTrigger>{props.copy.photoOriginalMetadata}</EditorDisclosureTrigger>
 		{open && <PhotoMetadataReadFacts {...props} source />}
 	</details>;
 }

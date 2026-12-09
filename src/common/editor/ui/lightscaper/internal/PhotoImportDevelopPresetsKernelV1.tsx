@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorSelect } from '../../EditorNativeControls.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PhotoLibraryDevelopPresetSnapshotV2 } from '../../../photo-library-develop-presets-port-v2.ts';
 import type { PhotoLibraryDevelopPresetSnapshotV3 } from '../../../photo-library-develop-presets-port-v3.ts';
@@ -79,7 +80,7 @@ export default function PhotoImportDevelopPresetsKernelV1(props: PhotoImportDeve
 	return <section data-import-develop-presets aria-label={props.copy.presets} aria-busy={pending}>
 		<h3>{props.copy.presets}</h3>
 		{pending && <p role="status">{props.copy.working}</p>}{failed && <p role="alert">{props.copy.actionFailed}</p>}
-		<label>{props.copy.choosePreset}<select data-import-develop-choice aria-label={props.copy.choosePreset} value={selected}
+		<label>{props.copy.choosePreset}<EditorSelect data-import-develop-choice aria-label={props.copy.choosePreset} value={selected}
 			disabled={props.busy || pending || snapshot === null} onChange={event => {
 				if (!interactive()) return;
 				const id = event.currentTarget.value, menu = inventory.current;
@@ -91,10 +92,10 @@ export default function PhotoImportDevelopPresetsKernelV1(props: PhotoImportDeve
 			<option value="">{props.copy.noPreset}</option>
 			{selected === RETAINED && <option value={RETAINED}>{props.value!.presetId}</option>}
 			{snapshot?.presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name} ({preset.scope === 'full' ? props.copy.full : props.copy.partial})</option>)}
-		</select></label>
-		<button type="button" data-import-develop-reload disabled={props.busy || pending} onClick={() => {
+		</EditorSelect></label>
+		<EditorButton type="button" data-import-develop-reload disabled={props.busy || pending} onClick={() => {
 			const current = interactive(); if (current) observe(current);
-		}}>{props.copy.reloadPresets}</button>
+		}}>{props.copy.reloadPresets}</EditorButton>
 	</section>;
 }
 

@@ -80,7 +80,7 @@ for (const scenario of CASES) for (const locale of ['en', 'de']) test(`${locale}
 	expect(saved.photos[0].bytes).toEqual(original.photos[0].bytes);
 	await keyboard(page, named(develop, 'button', words.close).last()); await expect(develop).toHaveCount(0);
 	await page.reload(); await expect(app).toBeVisible();
-	await menu(page, app, copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary));
+	await menu(page, app, copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoFirstPage));
 	await keyboard(page, app.getByRole('button', { name: /^Gradient original\.png/u })); await openDevelop();
 	await expect.poll(() => canvasPixels(after)).toEqual(expected);
 	await expect(named(develop, 'img', local.maskOverlay)).toHaveCount(0);

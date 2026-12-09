@@ -39,14 +39,14 @@ test('the pinned 20000-photo library measures menu import, scrolling, filtering 
 	const { app, fixture } = await test.step('Bootstrap the application and seed 20000 native photos', async () => {
 		await setup(page);
 		const app = page.locator('[data-lightscaper-bound="true"]');
-		await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+		await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library]')).toBeVisible();
 		phase('seed', 'begin');
 		const fixture = await native(page, 'seedLargePhotoLibraryNativeV1');
 		phase('seed', 'end', null, fixture.setupDurationMs);
 		return { app, fixture };
 	}, { timeout: 360_000 });
 	await test.step('Measure all trials and audit the final query and original', async () => {
-		await menu('View', 'Show photo library');
+		await menu('View', 'First page / refresh');
 		const library = app.getByRole('region', { name: 'Photo library', exact: true });
 		await expect(library.locator('[data-photo-count]')).toHaveAttribute('data-photo-count', '20000');
 		await expect(library.locator('[data-photo-id]')).toHaveCount(64);

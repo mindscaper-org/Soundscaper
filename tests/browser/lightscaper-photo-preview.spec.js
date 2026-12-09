@@ -36,7 +36,7 @@ for (const [locale, copy] of [
 		await expect(loupe).toBeVisible();
 		await chooseView(copy.hideLoupe); await expect(app.locator('canvas')).toHaveCount(0);
 		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('canvas')).toHaveCount(0);
-		await chooseView(copy.show); await expect(card).toHaveCount(1); await expect(app.locator('canvas')).toHaveCount(0);
+		await expect(card).toHaveCount(1); await expect(app.locator('canvas')).toHaveCount(0);
 		await card.focus(); await page.keyboard.press('Enter'); await chooseView(copy.thumbs); await expect(thumbnail).toHaveAttribute('width', '2');
 		await assertPixels(thumbnail); expect(errors).toEqual([]);
 

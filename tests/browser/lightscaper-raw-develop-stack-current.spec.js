@@ -100,7 +100,7 @@ test('actual RAW menus author native Clone, local tone, detail and rotated crop,
 	expect(recipe.maskBindings).toEqual([{ effectId: recipe.effects[1].id, maskId: recipe.masks[0].id }]);
 	expect(recipe.masks).toHaveLength(1); expect(recipe.masks[0].inputs).toEqual([]); expect(recipe.masks[0].nodes).toHaveLength(1);
 	expect(recipe.masks[0].nodes[0]).toMatchObject({ kind: 'linear-gradient', start: { x: 0, y: .5 }, end: { x: 1, y: .5 } });
-	await close(); await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoShowLibrary));
+	await close(); await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoFirstPage));
 	await expect(card).toHaveCount(1); await keyboard(card); await openDevelop(); await ready();
 	await expect.poll(() => plane(before)).toEqual([32, 32, ...originalDisplay]); await expect.poll(() => plane(after)).toEqual([8, 16, ...oracle.final]);
 	await expect(named(dialog, 'spinbutton', exact('videoEffectDetailSharpenAmount'))).toHaveValue('50');

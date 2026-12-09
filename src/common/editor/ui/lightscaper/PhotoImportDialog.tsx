@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput } from '../EditorNativeControls.tsx';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { detachPhotoLibraryImportSettingsV1, detachPhotoLibraryImportDevelopPresetV1 } from '../../controller/shared/photo-library-import-gesture-v1.ts';
 import type { PhotoLibraryImportGestureReceiptV1, PhotoLibraryImportSettingsV1 } from '../../photo-library-import-settings-port-v1.ts';
@@ -79,7 +80,7 @@ export default function PhotoImportDialog(props: Props) {
 		<form onSubmit={submit} data-photo-import-form>
 			{(failure ?? props.error) && <p role="alert">{failure ?? props.error}</p>}
 			<label>{props.filesLabel}
-				<input ref={input} type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp,image/bmp"
+				<EditorInput ref={input} type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp,image/bmp"
 					disabled={locked} onChange={() => { setSelectedCount(input.current?.files?.length ?? 0); }} />
 			</label>
 			<PhotoImportOptions value={settings} onChange={setSettings} busy={locked} copy={props.copy}>
@@ -92,8 +93,8 @@ export default function PhotoImportDialog(props: Props) {
 					readDefinitions={props.readDefinitions} readDefinition={props.readDefinition} definitionReader={props.definitionReader} />
 			</PhotoImportOptions>
 			<div className="lightscaper-dialog-actions">
-				<button type="submit" disabled={locked || selectedCount === 0}>{props.importLabel}</button>
-				<button type="button" data-photo-import-cancel onClick={close}>{props.cancelLabel}</button>
+				<EditorButton type="submit" disabled={locked || selectedCount === 0}>{props.importLabel}</EditorButton>
+				<EditorButton type="button" data-photo-import-cancel onClick={close}>{props.cancelLabel}</EditorButton>
 			</div>
 		</form>
 	</AudioEditorDialogShell>;

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
 import { useLayoutEffect, useRef } from 'react';
 import { photoDevelopCopy } from '../../../i18n/lightscaper-develop-copy.ts';
 import { photoDevelopLocalAdjustmentsCopy } from '../../../i18n/lightscaper-develop-local-adjustments-copy.ts';
@@ -25,16 +26,16 @@ export default function PhotoDevelopLocalAdjustmentsMenuV1(props: PhotoDevelopLo
 	const open = (kind: PhotoDevelopLocalAdjustmentKindV1) => { if (current()) props.localAdjustments?.onOpen(kind); };
 	return <>
 		{props.resolution && <>
-			<button type="button" disabled={props.disabled} aria-pressed={props.resolution.value === 'proxy'} onClick={() => { if (current()) props.resolution?.onChange('proxy'); }}>{preview.fitResolution}</button>
-			<button type="button" disabled={props.disabled || !props.resolution.fullAvailable} aria-pressed={props.resolution.value === 'full'} onClick={() => {
+			<EditorButton type="button" disabled={props.disabled} aria-pressed={props.resolution.value === 'proxy'} onClick={() => { if (current()) props.resolution?.onChange('proxy'); }}>{preview.fitResolution}</EditorButton>
+			<EditorButton type="button" disabled={props.disabled || !props.resolution.fullAvailable} aria-pressed={props.resolution.value === 'full'} onClick={() => {
 				if (current() && props.resolution?.fullAvailable) props.resolution.onChange('full');
-			}}>{preview.fullResolution}</button>
+			}}>{preview.fullResolution}</EditorButton>
 		</>}
 		{props.localAdjustments && (['linear-gradient', 'radial-gradient', 'luminance-range', 'color-range'] as const).map(kind =>
-			<button key={kind} type="button" disabled={props.disabled} onClick={() => { open(kind); }}>{photoDevelopLocalAdjustmentsCopy(props.locale, kind).menu}</button>)}
-		{props.localAdjustments && <><button type="button" disabled={props.disabled} onClick={() => { open('brush'); }}>{photoDevelopBrushMaskCopy(props.locale).menu}</button>
-			<button type="button" disabled={props.disabled} onClick={() => { open('masks'); }}>{photoDevelopMaskManagementCopy(props.locale).menu}</button></>}
-		{props.repairs && <button type="button" disabled={props.disabled || !props.repairs.available} title={props.repairs.available ? undefined : repair.noOriginal}
-			onClick={() => { if (current() && props.repairs?.available) props.repairs.onOpen(); }}>{repair.menu}</button>}
+			<EditorButton key={kind} type="button" disabled={props.disabled} onClick={() => { open(kind); }}>{photoDevelopLocalAdjustmentsCopy(props.locale, kind).menu}</EditorButton>)}
+		{props.localAdjustments && <><EditorButton type="button" disabled={props.disabled} onClick={() => { open('brush'); }}>{photoDevelopBrushMaskCopy(props.locale).menu}</EditorButton>
+			<EditorButton type="button" disabled={props.disabled} onClick={() => { open('masks'); }}>{photoDevelopMaskManagementCopy(props.locale).menu}</EditorButton></>}
+		{props.repairs && <EditorButton type="button" disabled={props.disabled || !props.repairs.available} title={props.repairs.available ? undefined : repair.noOriginal}
+			onClick={() => { if (current() && props.repairs?.available) props.repairs.onOpen(); }}>{repair.menu}</EditorButton>}
 	</>;
 }

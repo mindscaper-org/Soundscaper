@@ -23,7 +23,7 @@ for (const locale of ['en', 'de']) {
 		const requests = [];
 		page.on('request', request => { if (request.resourceType() === 'script') requests.push(new URL(request.url()).pathname); });
 		const { app, copy } = await open(page, locale);
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+		await expect(app.locator('[data-photo-library]')).toBeVisible();
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await menu(page, app, copy.photoFileMenu);
 		await expect(app.locator('[data-photo-png-export-menu]')).toBeDisabled();
@@ -75,7 +75,7 @@ for (const locale of ['en', 'de']) {
 		const second = await exportPng();
 		expect(second).toEqual(first); expect(await observe(page, photoId)).toEqual(before);
 		await page.reload(); await expect(app).toBeVisible();
-		await menu(page, app, copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary));
+		await menu(page, app, copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoFirstPage));
 		await expect(card).toHaveCount(1); await expect(library).toHaveAttribute('aria-busy', 'false'); await keyboard(page, card);
 		expect(await exportPng()).toEqual(first);
 		expect(await observe(page, photoId)).toEqual(before); expect(errors).toEqual([]);

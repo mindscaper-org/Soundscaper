@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
 import React, { useEffect, useState } from 'react';
 import type { PhotoLibraryDefinitionReader } from '../../controller/shared/photo-library-definition-reader.ts';
 import type { PhotoLibraryDefinitionReadRequestV1, PhotoLibraryDefinitionSnapshotV1 } from '../../photo-library-organization-port-v1.ts';
@@ -47,6 +48,6 @@ export default function PhotoMembershipNames(props: Props) {
 		const name = current ? state.names.get(id) : undefined;
 		return <li key={id} data-membership-id={id}><span data-membership-name={id}>
 			{name === undefined ? copy.photoWorking : name === null ? `${copy.photoDefinitionFailed} (${id})` : name}
-		</span><button type="button" data-membership-remove={id} onClick={() => { props.onRemove(id); }}>{copy.photoMembershipRemove}</button></li>;
+		</span><EditorButton type="button" data-membership-remove={id} onClick={() => { props.onRemove(id); }}>{copy.photoMembershipRemove}</EditorButton></li>;
 	})}</ul>;
 }

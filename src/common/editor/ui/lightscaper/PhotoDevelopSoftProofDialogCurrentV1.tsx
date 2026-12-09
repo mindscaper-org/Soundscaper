@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EditorButton, EditorSelect } from '../EditorNativeControls.tsx';
 import { useLayoutEffect, useRef, useState } from 'react';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import { photoDevelopSoftProofCopy } from '../../../i18n/lightscaper-develop-soft-proof-copy.ts';
@@ -37,16 +38,16 @@ export default function PhotoDevelopSoftProofDialogCurrentV1(props: PhotoDevelop
 	return <AudioEditorDialogShell title={text.title} onClose={close} className="lightscaper-dialog lightscaper-soft-proof-dialog"
 		overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}>
 		<p>{text.help}</p>
-		<label>{text.profile}<select aria-label={text.profile} data-photo-develop-soft-proof-profile value={selection.profile} disabled={props.disabled}
+		<label>{text.profile}<EditorSelect aria-label={text.profile} data-photo-develop-soft-proof-profile value={selection.profile} disabled={props.disabled}
 			onChange={event => { const profile = event.currentTarget.value;
 				if (current() && !props.disabled && (profile === 'off' || profile === 'srgb' || profile === 'display-p3')) { setSelection({ ...selection, profile }); setFailed(false); }
-			}}><option value="off">{text.off}</option><option value="srgb">{text.srgb}</option><option value="display-p3">{text.displayP3}</option></select></label>
-		<label>{text.depth}<select aria-label={text.depth} data-photo-develop-soft-proof-depth value={selection.bitDepth} disabled={props.disabled || selection.profile === 'off'}
+			}}><option value="off">{text.off}</option><option value="srgb">{text.srgb}</option><option value="display-p3">{text.displayP3}</option></EditorSelect></label>
+		<label>{text.depth}<EditorSelect aria-label={text.depth} data-photo-develop-soft-proof-depth value={selection.bitDepth} disabled={props.disabled || selection.profile === 'off'}
 			onChange={event => { const depth = event.currentTarget.value;
 				if (current() && !props.disabled && (depth === '8' || depth === '16')) { setSelection({ ...selection, bitDepth: depth === '16' ? 16 : 8 }); setFailed(false); }
-			}}><option value="8">{text.eight}</option><option value="16">{text.sixteen}</option></select></label>
+			}}><option value="8">{text.eight}</option><option value="16">{text.sixteen}</option></EditorSelect></label>
 		{failed && <p role="alert">{text.unavailable}</p>}
-		<div className="lightscaper-develop-actions"><button type="button" data-photo-develop-soft-proof-apply disabled={props.disabled} onClick={apply}>{text.apply}</button>
-			<button type="button" onClick={close}>{text.close}</button></div>
+		<div className="lightscaper-develop-actions"><EditorButton type="button" data-photo-develop-soft-proof-apply disabled={props.disabled} onClick={apply}>{text.apply}</EditorButton>
+			<EditorButton type="button" onClick={close}>{text.close}</EditorButton></div>
 	</AudioEditorDialogShell>;
 }

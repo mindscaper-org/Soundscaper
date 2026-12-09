@@ -95,7 +95,7 @@ for (const locale of ['en', 'de']) test(`${locale}: keyboard mask Add, Subtract 
 		await immutable(photo); saved.push(photo);
 	}
 	await keyboard(page, named(develop, 'button', words.close).last()); await page.reload(); await expect(app).toBeVisible();
-	await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoShowLibrary)); await keyboard(page, app.getByRole('button', { name: /^Composed mask original\.png/u }));
+	await menu(copy.photoViewMenu); await keyboard(page, named(app, 'button', copy.photoFirstPage)); await keyboard(page, app.getByRole('button', { name: /^Composed mask original\.png/u }));
 	await openDevelop(); await painted(INTERSECTION); expect(await readPhoto(page, catalogId, photoId)).toEqual(saved[2]);
 	await settingsMenu(); await keyboard(page, named(develop, 'button', words.fullResolution)); await painted(INTERSECTION); await immutable(saved[2]);
 	const history = named(develop, 'combobox', words.history); await history.focus(); await expect(history).toBeFocused(); await history.press('ArrowUp');

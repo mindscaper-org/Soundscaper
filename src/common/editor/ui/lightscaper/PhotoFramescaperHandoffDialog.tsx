@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import { photoFramescaperHandoffCopy } from '../../../i18n/lightscaper-photo-framescaper-handoff-copy.ts';
@@ -85,8 +86,8 @@ export default function PhotoFramescaperHandoffDialog(props: PhotoFramescaperHan
 			{failed && <p role="alert">{copy.failed}</p>}
 			{receipt && <p role="status" data-photo-framescaper-handoff-receipt={receipt.status}>{receipt.status === 'cancelled' ? copy.cancelled
 				: (receipt.status === 'saved' ? copy.saved : copy.downloadStarted).replace('{name}', receipt.fileName)}</p>}
-			<div className="lightscaper-catalog-backup-actions"><button ref={button} type="button" data-photo-framescaper-handoff-download disabled={!target || !props.saveRuntime || saving || closing || failed} onClick={download}>{copy.download}</button>
-				<button type="button" disabled={closing} onClick={close}>{copy.close}</button></div>
+			<div className="lightscaper-catalog-backup-actions"><EditorButton ref={button} type="button" data-photo-framescaper-handoff-download disabled={!target || !props.saveRuntime || saving || closing || failed} onClick={download}>{copy.download}</EditorButton>
+				<EditorButton type="button" disabled={closing} onClick={close}>{copy.close}</EditorButton></div>
 		</div>
 	</AudioEditorDialogShell>;
 }

@@ -25,11 +25,13 @@ for (const [locale, copy] of [
 		await page.goto(`${origin}/${locale}/`);
 		const app = page.locator('[data-lightscaper-bound="true"]');
 		await expect(app).toBeVisible();
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+		await expect(app.locator('[data-photo-library]')).toBeVisible();
 		await expect(app.locator('input')).toHaveCount(0);
 		const file = app.locator('nav > details > summary').filter({ hasText: new RegExp(`^${copy.file}$`, 'u') });
-		await file.focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Tab');
-		await expect(app.getByRole('button', { name: copy.importPhotos, exact: true })).toBeFocused();
+		await file.focus(); await page.keyboard.press('Enter');
+		const importCommand = app.getByRole('button', { name: copy.importPhotos, exact: true });
+		await expect(importCommand).toBeEnabled(); await page.keyboard.press('Tab');
+		await expect(importCommand).toBeFocused();
 		await page.keyboard.press('Enter');
 		const dialog = page.getByRole('dialog', { name: copy.importPhotos, exact: true });
 		await expect(dialog).toBeVisible();
@@ -68,9 +70,7 @@ for (const [locale, copy] of [
 			expect(photo.sha256).toBe(SHA256); expect(photo.byteLength).toBe(PNG.length); expect(photo.bytes).toEqual(Array.from(PNG));
 		}
 		await page.reload(); await expect(app).toBeVisible();
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0);
-		await app.locator('nav > details > summary').filter({ hasText: new RegExp(`^${copy.view}$`, 'u') }).click();
-		await app.getByRole('button', { name: copy.show, exact: true }).focus(); await page.keyboard.press('Enter');
+		await expect(library).toBeVisible();
 		await expect(first).toContainText(copy.rating);
 		const after = await observeLibrary(page, ids);
 		expect(after).toEqual(before); expect(errors).toEqual([]);

@@ -18,7 +18,7 @@ test('the published Arabic photo menu and lazy importer use the small translated
 	await page.goto(`${origin}/ar/`);
 	const app = page.locator('[data-lightscaper-bound="true"]');
 	await expect(app).toBeVisible();
-	await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+	await expect(app.locator('[data-photo-library]')).toBeVisible();
 	const menu = app.getByRole('navigation', { name: copy.menu, exact: true });
 	await expect(topLevelSummary(menu, copy.view)).toBeVisible();
 	await topLevelSummary(menu, copy.file).focus(); await page.keyboard.press('Enter');

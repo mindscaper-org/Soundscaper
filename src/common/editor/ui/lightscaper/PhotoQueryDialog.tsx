@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
 import React, { useState } from 'react';
 import type { PhotoLibraryDefinitionPageRequestV1, PhotoLibraryDefinitionPageV1, PhotoLibraryQueryBuildProgressV1,
 	PhotoLibraryQueryV1, PhotoLibraryRowV1 } from '../../photo-library-session-port-v1.ts';
@@ -54,10 +55,10 @@ export default function PhotoQueryDialog(props: PhotoQueryDialogPropsV1) {
 				disabled={props.busy} readDefinitions={props.readDefinitions} onChange={(query, metadataValid) => { setDraft({ query, metadataValid }); }} />
 			{props.needsIndex && <div><p>{copy.photoQueryIndexRequired}</p>
 				{props.indexProgress && <p role="status">{copy.photoQueryIndexProgress.replace('{count}', String(props.indexProgress.processed))}</p>}
-				<button type="button" disabled={props.busy} data-query-build onClick={props.onBuild}>
-					{props.indexProgress ? copy.photoQueryResumeIndex : copy.photoQueryBuildIndex}</button></div>}
-			<div className="lightscaper-dialog-actions"><button type="submit" disabled={!canApply}>{copy.photoQueryApply}</button>
-				<button type="button" data-query-close onClick={props.onClose}>{copy.photoCloseMetadata}</button></div>
+				<EditorButton type="button" disabled={props.busy} data-query-build onClick={props.onBuild}>
+					{props.indexProgress ? copy.photoQueryResumeIndex : copy.photoQueryBuildIndex}</EditorButton></div>}
+			<div className="lightscaper-dialog-actions"><EditorButton type="submit" disabled={!canApply}>{copy.photoQueryApply}</EditorButton>
+				<EditorButton type="button" data-query-close onClick={props.onClose}>{copy.photoCloseMetadata}</EditorButton></div>
 		</form>
 	</AudioEditorDialogShell>;
 }

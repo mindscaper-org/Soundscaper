@@ -33,7 +33,7 @@ for (const locale of ['en', 'de']) test(`${locale}: current keyboard library loo
 	test.setTimeout(120_000);
 	const { app, copy, develop, settings, restoreCopy, errors } = await setup(page, locale);
 	const library = app.locator('[data-photo-library]'), cards = library.locator('[data-photo-id]');
-	await expect(library).toHaveCount(0); await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(library).toBeVisible(); await expect(page.getByRole('dialog')).toHaveCount(0);
 	await action(copy.photoFileMenu, copy.photoImportPhotos);
 	const importer = named(page, 'dialog', copy.photoImportPhotos);
 	await importer.getByLabel(copy.photoChooseFiles, { exact: true }).setInputFiles(SOURCE_NAMES.map(name => ({ name, mimeType: 'image/png', buffer: PNG })));
@@ -202,8 +202,8 @@ for (const locale of ['en', 'de']) test(`${locale}: current keyboard library loo
 	const restore = named(page, 'dialog', restoreCopy.title); await restore.getByLabel(restoreCopy.file, { exact: true }).setInputFiles(backup);
 	await key(named(restore, 'button', restoreCopy.restore)); await expect(restore.locator('[data-photo-restore-receipt]')).toBeVisible();
 	await expect(restore.getByRole('alert')).toHaveCount(0); await close(restore, restoreCopy.close);
-	await page.reload(); await expect(app).toBeVisible(); await expect(library).toHaveCount(0); await expect(page.getByRole('dialog')).toHaveCount(0);
-	await action(copy.photoViewMenu, copy.photoShowLibrary); await settled(2);
+	await page.reload(); await expect(app).toBeVisible(); await expect(library).toBeVisible(); await expect(page.getByRole('dialog')).toHaveCount(0);
+	await action(copy.photoViewMenu, copy.photoFirstPage); await settled(2);
 	const reopened = await observe(ids); expect(reopened.namespace).toMatch(/^[a-f0-9]{32}$/u); expect(reopened.namespace).not.toBe(final.namespace);
 	expect(reopened.root).toEqual(final.root); expect(reopened.photos).toEqual(final.photos); assertSources(reopened, imported);
 	await action(copy.photoViewMenu, copy.photoSavedFiltersTitle);

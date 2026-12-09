@@ -42,7 +42,7 @@ for (const locale of ['en', 'de']) test(`Menu-only library debug soak imports ti
 	await page.reload(); await showLibrary(); await expect(page.locator('[data-photo-id]')).toHaveCount(6); expect(errors).toEqual([]);
 	async function showLibrary(): Promise<void> {
 		await page.getByRole('navigation').getByText(copy.photoViewMenu, { exact: true }).click();
-		await page.getByRole('button', { name: copy.photoShowLibrary, exact: true }).click();
+		await page.getByRole('button', { name: copy.photoFirstPage, exact: true }).click();
 	}
 
 });

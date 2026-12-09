@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput, EditorSelect, EditorTextarea } from '../EditorNativeControls.tsx';
 import React, { useMemo, useRef, useState } from 'react';
 import type { PHOTO_METADATA_QUERY_COLUMNS_V2 } from '../../../../lightscaper/catalog/photo-metadata-query-columns-v2.ts';
 import type { PhotoMetadataQueryColumnV2, PhotoPredicateV2 } from '../../../../lightscaper/catalog/photo-smart-query-types-v2.ts';
@@ -112,36 +113,36 @@ export default function PhotoMetadataQueryFields(props: PhotoMetadataQueryFields
 	};
 	if (conditions === null) return <fieldset disabled={disabled}><legend>{copy.photoMetadataConditions}</legend>
 		<p data-metadata-preserved>{copy.photoMetadataPreserved}</p>
-		<button type="button" data-metadata-replace disabled={disabled} onClick={() => { publish([]); }}>{copy.photoMetadataReplaceConditions}</button>
+		<EditorButton type="button" data-metadata-replace disabled={disabled} onClick={() => { publish([]); }}>{copy.photoMetadataReplaceConditions}</EditorButton>
 	</fieldset>;
 	return <fieldset disabled={disabled}><legend>{copy.photoMetadataConditions}</legend>
 		{invalid && <p role="alert" data-metadata-invalid>{copy.photoMetadataInvalid}</p>}
 		{conditions.map((condition, index) => {
 			const definition = columns[condition.column], presence = condition.operator === 'known' || condition.operator === 'unknown';
 			return <fieldset key={index} data-metadata-condition={index}><legend>{index + 1}</legend>
-				<label>{copy.photoMetadataColumn}<select name={`metadataColumn-${index}`} disabled={disabled} value={condition.column}
+				<label>{copy.photoMetadataColumn}<EditorSelect name={`metadataColumn-${index}`} disabled={disabled} value={condition.column}
 					onChange={event => { update(index, freshCondition(event.currentTarget.value as PhotoMetadataQueryColumnV2, columns)); }}>
 					{columnOptions}
-				</select></label>
-				<label>{copy.photoMetadataOperator}<select name={`metadataOperator-${index}`} disabled={disabled} value={condition.operator}
+				</EditorSelect></label>
+				<label>{copy.photoMetadataOperator}<EditorSelect name={`metadataOperator-${index}`} disabled={disabled} value={condition.operator}
 					onChange={event => { update(index, { operator: event.currentTarget.value as Operator, invalidMinimum: false, invalidMaximum: false }); }}>
 					{definition.type === 'text' ? <><option value="contains">{copy.photoMetadataContains}</option><option value="equals">{copy.photoMetadataEquals}</option>
 						<option value="starts-with">{copy.photoMetadataStartsWith}</option></> : <option value="range">{copy.photoMetadataRange}</option>}
 					<option value="known">{copy.photoMetadataKnown}</option><option value="unknown">{copy.photoMetadataUnknown}</option>
-				</select></label>
+				</EditorSelect></label>
 				{!presence && definition.type === 'text' && <label>{copy.photoMetadataValue}
-					{definition.multiline ? <textarea name={`metadataValue-${index}`} disabled={disabled} maxLength={256} value={condition.value}
+					{definition.multiline ? <EditorTextarea name={`metadataValue-${index}`} disabled={disabled} maxLength={256} value={condition.value}
 						onChange={event => { update(index, { value: event.currentTarget.value }); }} />
-						: <input name={`metadataValue-${index}`} disabled={disabled} maxLength={256} value={condition.value}
+						: <EditorInput name={`metadataValue-${index}`} disabled={disabled} maxLength={256} value={condition.value}
 							onChange={event => { update(index, { value: event.currentTarget.value }); }} />}
 				</label>}
 				{!presence && definition.type === 'number' && <>
-					<label>{copy.photoMetadataMinimum}<input type="number" name={`metadataMinimum-${index}`} disabled={disabled}
+					<label>{copy.photoMetadataMinimum}<EditorInput type="number" name={`metadataMinimum-${index}`} disabled={disabled}
 						min={definition.minimum} max={definition.maximum} step={definition.integer ? 1 : 'any'} value={condition.from}
 						aria-invalid={condition.invalidMinimum || undefined}
 						onKeyUp={event => { if (condition.invalidMinimum && clearsEmptyNumber(event)) update(index, { from: '', invalidMinimum: false }); }}
 						onInput={event => { update(index, { from: event.currentTarget.value, invalidMinimum: event.currentTarget.validity.badInput }); }} /></label>
-					<label>{copy.photoMetadataMaximum}<input type="number" name={`metadataMaximum-${index}`} disabled={disabled}
+					<label>{copy.photoMetadataMaximum}<EditorInput type="number" name={`metadataMaximum-${index}`} disabled={disabled}
 						min={definition.minimum} max={definition.maximum} step={definition.integer ? 1 : 'any'} value={condition.to}
 						aria-invalid={condition.invalidMaximum || undefined}
 						onKeyUp={event => { if (condition.invalidMaximum && clearsEmptyNumber(event)) update(index, { to: '', invalidMaximum: false }); }}
@@ -149,17 +150,17 @@ export default function PhotoMetadataQueryFields(props: PhotoMetadataQueryFields
 				</>}
 				{!presence && definition.type === 'time' && <>
 					<p>{copy.photoMetadataTimeHelp}</p>
-					<label>{copy.photoMetadataFrom}<input name={`metadataFrom-${index}`} type={definition.clock === 'local' ? 'datetime-local' : 'text'}
+					<label>{copy.photoMetadataFrom}<EditorInput name={`metadataFrom-${index}`} type={definition.clock === 'local' ? 'datetime-local' : 'text'}
 						disabled={disabled} step="0.001" maxLength={24} value={condition.from} onChange={event => { update(index, { from: event.currentTarget.value }); }} /></label>
-					<label>{copy.photoMetadataTo}<input name={`metadataTo-${index}`} type={definition.clock === 'local' ? 'datetime-local' : 'text'}
+					<label>{copy.photoMetadataTo}<EditorInput name={`metadataTo-${index}`} type={definition.clock === 'local' ? 'datetime-local' : 'text'}
 						disabled={disabled} step="0.001" maxLength={24} value={condition.to} onChange={event => { update(index, { to: event.currentTarget.value }); }} /></label>
 				</>}
-				<button type="button" data-metadata-remove={index} disabled={disabled} onClick={() => { publish(conditions.filter((_, offset) => offset !== index)); }}>
-					{copy.photoMetadataRemoveCondition}</button>
+				<EditorButton type="button" data-metadata-remove={index} disabled={disabled} onClick={() => { publish(conditions.filter((_, offset) => offset !== index)); }}>
+					{copy.photoMetadataRemoveCondition}</EditorButton>
 			</fieldset>;
 		})}
-		<button type="button" data-metadata-add disabled={disabled || conditions.length >= MAXIMUM_CONDITIONS} onClick={() => {
+		<EditorButton type="button" data-metadata-add disabled={disabled || conditions.length >= MAXIMUM_CONDITIONS} onClick={() => {
 			if (conditions.length < MAXIMUM_CONDITIONS) publish([...conditions, freshCondition('file-name', columns)]);
-		}}>{copy.photoMetadataAddCondition}</button>
+		}}>{copy.photoMetadataAddCondition}</EditorButton>
 	</fieldset>;
 }

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
 import { lazy, Suspense, useRef, useState, type MouseEvent } from 'react';
 import { imageHdrMergeCopy } from '../../../i18n/image-hdr-merge-copy.ts';
 import type { ImageHdrMergeAuthoringPortCurrentV1 } from '../../image-hdr-merge-authoring-port-current-v1.ts';
@@ -65,7 +66,7 @@ export function usePhotoHdrMergeEntryCurrentV1(options: Options) {
 	const copy = imageHdrMergeCopy(options.locale);
 	return {
 		pending,
-		menu: <button type="button" data-photo-hdr-merge-menu disabled={options.disabled || options.selectedIds.length < 2 || options.selectedIds.length > 9 || pending()} onClick={open}>{copy.menu}</button>,
+		menu: <EditorButton type="button" data-photo-hdr-merge-menu disabled={options.disabled || options.selectedIds.length < 2 || options.selectedIds.length > 9 || pending()} onClick={open}>{copy.menu}</EditorButton>,
 		surface: entry ? <Suspense fallback={<p role="status">{copy.working}</p>}><Dialog key={entry.key} port={entry.port} locale={options.locale} beforeOpen={entry.before}
 			isCurrent={() => retained.current === entry && !entry.state.closing && selected(entry)} registerRetirement={options.registerRetirement}
 			onAcknowledged={value => {

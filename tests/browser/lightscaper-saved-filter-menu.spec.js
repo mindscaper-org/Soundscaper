@@ -47,7 +47,7 @@ for (const [locale, copy] of [
 		await named(dialog, 'textbox', copy.name).fill(name);
 		await ui.save(dialog); await ui.expectRecipe(dialog, DEFAULT_QUERY);
 		await expect(named(dialog, 'button', copy.remove)).toBeEnabled();
-		await expect(ui.app.locator('[data-photo-library],canvas')).toHaveCount(0);
+		await expect(ui.app.locator('canvas')).toHaveCount(0);
 		await ui.closeSaved(dialog); await page.reload(); await expectDefaultEmpty(ui.app);
 		const restored = await ui.saved(); await ui.load(restored, name); await ui.expectRecipe(restored, DEFAULT_QUERY);
 		await named(restored, 'button', copy.use).click();
@@ -156,7 +156,7 @@ function named(scope, role, name) { return scope.getByRole(role, { name, exact: 
 
 async function expectDefaultEmpty(app) {
 	await expect(app).toBeVisible();
-	await expect(app.locator('[data-photo-library],canvas,[data-photo-saved-filters]')).toHaveCount(0);
+	await expect(app.locator('canvas,[data-photo-saved-filters]')).toHaveCount(0);
 	await expect(app.locator('[data-photo-save-filter-menu]')).toBeHidden();
 	await expect(app.locator('[data-photo-saved-filters-menu]')).toBeHidden();
 }

@@ -94,7 +94,7 @@ for (const locale of ['en', 'de']) test(`${locale}: menu-owned soft proof and re
 		expect(decoded.samples).toEqual(target(native, 'display-p3', bitDepth)); expect(decoded.exif).toBe(scope === 'capture');
 		await close(output, png); expect(await observe()).toEqual(saved);
 	}
-	await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoShowLibrary));
+	await page.reload(); await expect(app).toBeVisible(); await menu(copy.photoViewMenu); await keyboard(named(app, 'button', copy.photoFirstPage));
 	await expect(card).toHaveCount(1); await keyboard(card); await openDevelop(); await ready(srgb, 'srgb'); expect(await observe()).toEqual(saved);
 	await openProof(); await expect(named(page, 'dialog', proof.title).locator('[data-photo-develop-soft-proof-profile]')).toHaveValue('off');
 	await close(named(page, 'dialog', proof.title), proof); await close(editing, develop); expect(errors).toEqual([]);

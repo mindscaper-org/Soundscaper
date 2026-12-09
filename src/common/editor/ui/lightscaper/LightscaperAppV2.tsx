@@ -9,6 +9,7 @@ import type { LoadPhotoMetadataQueryRuntimeV2 } from '../../photo-library-query-
 import type { LoadPhotoSavedFilterRuntimeV1 } from '../../photo-library-saved-filter-runtime-v1.ts';
 export interface LightscaperAppPropsV2 {
 	readonly locale: string;
+	readonly initialLibraryVisible?: boolean;
 	readonly createSession?: CreatePhotoLibrarySessionV3;
 	readonly loadBackupSaveRuntime?: LoadPhotoLibraryBackupSaveRuntimeV1;
 	readonly loadMetadataQueryRuntime?: LoadPhotoMetadataQueryRuntimeV2;

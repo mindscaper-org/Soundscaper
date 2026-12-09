@@ -61,7 +61,7 @@ for (const locale of ['en', 'de']) {
 		expect(missing.authority.intent).toEqual({ schemaVersion: 1, kind: 'photo-import', catalogId: before.root.id, importId: fault.importId });
 		await page.reload(); await expect(app).toBeVisible();
 		await observer(page, 'prepareOriginalRecoveryRetryV1');
-		await action(page, app, copy.photoViewMenu, copy.photoShowLibrary);
+		await action(page, app, copy.photoViewMenu, copy.photoFirstPage);
 		await expect(app.getByRole('alert')).toBeVisible();
 		const dialog = await openRecovery(page, app, copy);
 		await expect(dialog.locator('[data-original-row]')).toHaveCount(1);
@@ -153,7 +153,7 @@ async function setup(page, locale, prepareRetry = false) {
 	await page.goto(`${origin}/${locale}/`);
 	const app = page.locator('[data-lightscaper-bound="true"]'); await expect(app).toBeVisible();
 	const copy = await observer(page, 'copyForLocale', locale);
-	await expect(page.getByRole('dialog')).toHaveCount(0); await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+	await expect(page.getByRole('dialog')).toHaveCount(0); await expect(app.locator('[data-photo-library]')).toBeVisible();
 	if (prepareRetry) await observer(page, 'prepareOriginalRecoveryRetryV1');
 	await action(page, app, copy.photoFileMenu, copy.photoImportPhotos);
 	const importer = page.getByRole('dialog', { name: copy.photoImportPhotos, exact: true });
@@ -227,7 +227,7 @@ async function assertClean({ errors, requests }) {
 	expect(errors).toEqual([]); await assertLightscaperSharedCopyRequests(requests);
 }
 async function reopenLibrary(page, app, copy) {
-	await page.reload(); await expect(app).toBeVisible(); await action(page, app, copy.photoViewMenu, copy.photoShowLibrary);
+	await page.reload(); await expect(app).toBeVisible(); await action(page, app, copy.photoViewMenu, copy.photoFirstPage);
 	await expect(app.locator('[data-photo-count]')).toHaveAttribute('data-photo-count', '2');
 	await expect(app.locator('[data-photo-library]')).toHaveAttribute('aria-busy', 'false');
 }

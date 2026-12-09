@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorSelect } from '../EditorNativeControls.tsx';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import { photoDevelopRawDevelopmentCopy } from '../../../i18n/lightscaper-raw-development-copy.ts';
@@ -60,12 +61,12 @@ export default function PhotoDevelopRawDevelopmentDialogCurrentV1(props: PhotoDe
 	};
 	return <AudioEditorDialogShell title={text.title} onClose={close} className="lightscaper-dialog lightscaper-raw-development-dialog"
 		overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}>
-		<label>{text.mode}<select aria-label={text.mode} value={view.mode} disabled={props.disabled || view.closed} onChange={event => {
+		<label>{text.mode}<EditorSelect aria-label={text.mode} value={view.mode} disabled={props.disabled || view.closed} onChange={event => {
 			const mode = event.currentTarget.value;
 			if (current() && (mode === 'canonical' || mode === 'headroom' || mode === 'recovery')) void owner.choose(mode).catch(() => undefined);
-		}}><option value="canonical">{text.canonical}</option><option value="headroom">{text.headroom}</option><option value="recovery">{text.recovery}</option></select></label>
+		}}><option value="canonical">{text.canonical}</option><option value="headroom">{text.headroom}</option><option value="recovery">{text.recovery}</option></EditorSelect></label>
 		{view.working && <p role="status">{text.working}</p>}{view.failed && <p role="alert">{text.failed}</p>}
-		<div className="lightscaper-develop-actions"><button type="button" onClick={apply} disabled={props.disabled || !view.ready || view.working || view.failed || view.closed}>{text.apply}</button>
-			<button type="button" onClick={close}>{text.close}</button></div>
+		<div className="lightscaper-develop-actions"><EditorButton type="button" onClick={apply} disabled={props.disabled || !view.ready || view.working || view.failed || view.closed}>{text.apply}</EditorButton>
+			<EditorButton type="button" onClick={close}>{text.close}</EditorButton></div>
 	</AudioEditorDialogShell>;
 }

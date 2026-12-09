@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorSelect } from '../EditorNativeControls.tsx';
 import React, { useState } from 'react';
 import type { PhotoLibraryDefinitionReader } from '../../controller/shared/photo-library-definition-reader.ts';
 import type { PhotoLibraryDefinitionReadRequestV1, PhotoLibraryDefinitionSnapshotV1, PhotoLibraryMembershipPatchV1,
@@ -42,7 +43,7 @@ export default function PhotoMembershipDialog(props: PhotoMembershipDialogPropsV
 		className="lightscaper-dialog" overlayClassName="lightscaper-dialog-backdrop" closeOnOutside={false}>
 		{props.error && <p role="alert">{props.error}</p>}{props.busy && <p role="status">{props.copy.photoWorking}</p>}
 		{props.snapshot && <MembershipDraft key={`${props.snapshot.photoId}:${String(props.snapshot.revision)}`} {...props} snapshot={props.snapshot} />}
-		{!props.snapshot && <button type="button" onClick={props.onClose}>{props.copy.photoCloseMetadata}</button>}
+		{!props.snapshot && <EditorButton type="button" onClick={props.onClose}>{props.copy.photoCloseMetadata}</EditorButton>}
 	</AudioEditorDialogShell>;
 }
 
@@ -71,26 +72,26 @@ function MembershipDraft(props: PhotoMembershipDialogPropsV1 & Readonly<{ snapsh
 	return <form onSubmit={event => { event.preventDefault(); if (!props.busy) props.onApply(snapshot.photoId, snapshot.revision,
 		{ folderId, keywordIds, collectionIds }); }}>
 		<fieldset disabled={props.busy}>
-			<label>{copy.photoMembershipTitle}<select name="membershipKind" autoFocus value={kind} onChange={event => {
+			<label>{copy.photoMembershipTitle}<EditorSelect name="membershipKind" autoFocus value={kind} onChange={event => {
 				setKind(event.currentTarget.value as PhotoLibraryDefinitionKindV1); setChosen(null); setOffset(0);
 			}}>
 				<option value="folder">{copy.photoMembershipFolder}</option><option value="keyword">{copy.photoMembershipKeywords}</option>
 				<option value="collection">{copy.photoMembershipCollections}</option>
-			</select></label>
+			</EditorSelect></label>
 			<PhotoDefinitionSelector kind={kind} copy={copy} selectedId={kind === 'folder' ? folderId : chosen?.id ?? null}
 				readPage={props.readDefinitions} onSelect={row => { if (kind === 'folder') setFolderId(row?.id ?? null); else setChosen(row); }} />
-			{kind === 'folder' ? <button type="button" disabled={folderId === null} onClick={() => { setFolderId(null); }}>{copy.photoMembershipClearFolder}</button>
-				: <button type="button" data-membership-add disabled={!chosen || smart || ids.includes(chosen.id) || ids.length >= 1_024} onClick={add}>{copy.photoMembershipAdd}</button>}
+			{kind === 'folder' ? <EditorButton type="button" disabled={folderId === null} onClick={() => { setFolderId(null); }}>{copy.photoMembershipClearFolder}</EditorButton>
+				: <EditorButton type="button" data-membership-add disabled={!chosen || smart || ids.includes(chosen.id) || ids.length >= 1_024} onClick={add}>{copy.photoMembershipAdd}</EditorButton>}
 			{smart && <p>{copy.photoMembershipManualOnly}</p>}
 			{ids.length === 0 ? <p>{copy.photoMembershipNone}</p> : <PhotoMembershipNames ids={ids.slice(position, position + 64)} kind={kind}
 				snapshotKey={`${snapshot.photoId}:${String(snapshot.revision)}`} copy={copy} reader={props.definitionReader}
 				readDefinition={props.readDefinition} onRemove={remove} />}
 			<div className="lightscaper-dialog-actions">
-				<button type="button" data-membership-previous disabled={position === 0} onClick={() => { setOffset(Math.max(0, position - 64)); }}>{copy.photoMembershipPrevious}</button>
-				<button type="button" data-membership-next disabled={position + 64 >= ids.length} onClick={() => { setOffset(position + 64); }}>{copy.photoDefinitionNext}</button>
+				<EditorButton type="button" data-membership-previous disabled={position === 0} onClick={() => { setOffset(Math.max(0, position - 64)); }}>{copy.photoMembershipPrevious}</EditorButton>
+				<EditorButton type="button" data-membership-next disabled={position + 64 >= ids.length} onClick={() => { setOffset(position + 64); }}>{copy.photoDefinitionNext}</EditorButton>
 			</div>
 		</fieldset>
-		<div className="lightscaper-dialog-actions"><button type="submit" disabled={props.busy}>{copy.photoMembershipApply}</button>
-			<button type="button" onClick={props.onClose}>{copy.photoCloseMetadata}</button></div>
+		<div className="lightscaper-dialog-actions"><EditorButton type="submit" disabled={props.busy}>{copy.photoMembershipApply}</EditorButton>
+			<EditorButton type="button" onClick={props.onClose}>{copy.photoCloseMetadata}</EditorButton></div>
 	</form>;
 }

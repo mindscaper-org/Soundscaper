@@ -189,7 +189,11 @@ async function fixture(page: Page) {
 	expect(initial.photo.extractedMetadata?.exif?.cameraMake).toBe(MATRIX_CAMERA);
 	await key(card);
 	return { app, library, card, photoId, errors, observe, author, openExport, closeExport, immutable,
-		showLibrary: async () => { await menu(copy.photoViewMenu); await key(app.getByRole('button', { name: copy.photoShowLibrary, exact: true })); } };
+		showLibrary: async () => {
+			await expect(app).toBeVisible();
+			if (await library.isVisible()) return;
+			await menu(copy.photoViewMenu); await key(app.getByRole('button', { name: copy.photoShowLibrary, exact: true }));
+		} };
 
 	async function menu(label: string) {
 		const summary = app.getByRole('navigation').locator('summary').filter({ hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`, 'u') });

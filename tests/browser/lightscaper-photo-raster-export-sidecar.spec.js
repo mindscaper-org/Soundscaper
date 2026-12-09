@@ -49,7 +49,7 @@ for (const locale of ['en', 'de']) {
 		await expect(dialog.locator('[data-photo-raster-export-sidecar-receipt]')).toContainText(`${name}.lightscaper.json`);
 		await expect(dialog.locator('[data-photo-raster-export-sidecar-partial]')).toHaveCount(0);
 		await closeExport(page, dialog, format); expect(await observe(page, f.photoId)).toEqual(f.before);
-		await page.reload(); await expect(f.app).toBeVisible(); await menu(page, f.app, f.copy.photoViewMenu); await keyboard(page, named(f.app, 'button', f.copy.photoShowLibrary));
+		await page.reload(); await expect(f.app).toBeVisible(); await menu(page, f.app, f.copy.photoViewMenu); await keyboard(page, named(f.app, 'button', f.copy.photoFirstPage));
 		const card = f.app.locator('[data-photo-library] [data-photo-id]'); await expect(card).toHaveCount(1);
 		await expect(f.app.locator('[data-photo-library]')).toHaveAttribute('aria-busy', 'false'); await keyboard(page, card);
 		dialog = await openExport(page, f, format); checkbox = dialog.locator('[data-photo-raster-export-sidecar]');

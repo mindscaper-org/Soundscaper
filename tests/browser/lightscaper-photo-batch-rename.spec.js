@@ -23,7 +23,7 @@ for (const locale of ['en', 'de']) {
 		const errors = [], requests = []; page.on('pageerror', error => { errors.push(error.message); });
 		page.on('request', request => { requests.push(request.url()); });
 		const { app, copy, url } = await setup(page, locale);
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0); await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(app.locator('[data-photo-library]')).toBeVisible(); await expect(page.getByRole('dialog')).toHaveCount(0);
 		await topAction(page, app, copy.photoFileMenu, copy.photoImportPhotos);
 		const importer = page.getByRole('dialog', { name: copy.photoImportPhotos, exact: true });
 		await importer.locator('input[type=file]').setInputFiles(SOURCE_NAMES.map(name => ({ name, mimeType: 'image/png', buffer: PNG })));
@@ -85,7 +85,7 @@ for (const locale of ['en', 'de']) {
 		const peer = await page.context().newPage(); peer.on('pageerror', error => { errors.push(error.message); });
 		try {
 			await peer.goto(url); const peerApp = peer.locator('[data-lightscaper-bound="true"]'); await expect(peerApp).toBeVisible();
-			await topAction(peer, peerApp, copy.photoViewMenu, copy.photoShowLibrary);
+			await topAction(peer, peerApp, copy.photoViewMenu, copy.photoFirstPage);
 			await peerApp.locator(`[data-photo-id="${ids[0]}"]`).click();
 			await photoAction(peer, peerApp, copy, copy.photoEditMetadata);
 			const metadata = peer.getByRole('dialog', { name: copy.photoEditMetadata, exact: true });
@@ -113,8 +113,8 @@ for (const locale of ['en', 'de']) {
 			assertOriginal(final.photos[index], before.photos[index]);
 		}
 		expect(final.photos[0].metadata.title).toBe('Peer authored title');
-		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library]')).toHaveCount(0);
-		await topAction(page, app, copy.photoViewMenu, copy.photoShowLibrary);
+		await page.reload(); await expect(app).toBeVisible(); await expect(app.locator('[data-photo-library]')).toBeVisible();
+		await topAction(page, app, copy.photoViewMenu, copy.photoFirstPage);
 		for (let index = 0; index < 2; index++) await expect(app.locator(`[data-photo-id="${ids[index]}"]`)).toContainText(before.photos[index].fileName);
 		expect(await observe(page, ids)).toEqual(final); expect(errors).toEqual([]);
 		await assertLightscaperSharedCopyRequests(requests);

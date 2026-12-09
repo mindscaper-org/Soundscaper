@@ -97,8 +97,8 @@ for (const locale of ['en', 'de']) test(`${locale}: keyboard Import options appl
 		expect(version.workspace.entries.at(-1).develop).toEqual(version.develop); expect(version.workspace.snapshots).toEqual([]);
 	}
 	expect(new Set(before.photos.map(({ photo }) => photo.original.storageKey)).size).toBe(1);
-	await page.reload(); await expect(app).toBeVisible(); await expect(library).toHaveCount(0);
-	await summary(app, copy.photoViewMenu); await keyboard(app.getByRole('button', { name: copy.photoShowLibrary, exact: true }));
+	await page.reload(); await expect(app).toBeVisible(); await expect(library).toBeVisible();
+	await summary(app, copy.photoViewMenu); await keyboard(app.getByRole('button', { name: copy.photoFirstPage, exact: true }));
 	await expect(library.locator('[data-photo-id]')).toHaveCount(4); await selectPhoto('Partial.png'); dialog = await openDevelop('Partial.png');
 	await expect(dialog.getByRole('spinbutton', { name: exact('videoEffectParamTemperature'), exact: true })).toHaveValue('23');
 	await expect(dialog.getByRole('spinbutton', { name: exact('videoEffectParamExposure'), exact: true })).toHaveCount(0);

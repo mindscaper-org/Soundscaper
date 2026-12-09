@@ -14,7 +14,7 @@ for (const locale of ['en', 'de']) {
 		const { app, fixture } = await setup(page, locale), copy = fixture.copy, errors = [];
 		page.on('pageerror', error => { errors.push(error.message); });
 		expect(typeof copy.photoOrganizerTitle).toBe('string'); expect(typeof copy.photoMembershipTitle).toBe('string');
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0);
+		await expect(app.locator('[data-photo-library]')).toBeVisible();
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		const before = await observe(page, [fixture.sparsePhotoId]);
 		expect(before.photoCount).toBe(80); expect(before.photos[0].actualSha256).toBe(fixture.originalSha256);
@@ -61,7 +61,7 @@ for (const locale of ['en', 'de']) {
 		expect(catalog.photoCount).toBe(80);
 		await close(organizer);
 
-		await viewAction(copy.photoShowLibrary);
+		await viewAction(copy.photoFirstPage);
 		const library = app.locator('[data-photo-library]');
 		await expect(library.locator('[data-photo-id]')).toHaveCount(64);
 		await viewAction(copy.photoNextPage); await expect(library.locator('[data-photo-id]')).toHaveCount(16);
@@ -100,7 +100,7 @@ for (const locale of ['en', 'de']) {
 		expect(after.photos[0].keywordIds).toEqual([]); expect(after.photos[0].collectionIds).toEqual([manual.id]);
 		preserve(before.photos[0], after.photos[0]);
 		await page.reload(); await expect(app).toBeVisible();
-		await expect(app.locator('[data-photo-library]')).toHaveCount(0); await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(app.locator('[data-photo-library]')).toBeVisible(); await expect(page.getByRole('dialog')).toHaveCount(0);
 		const reloaded = await observe(page, [fixture.sparsePhotoId]);
 		expect(reloaded.photos).toEqual(after.photos); expect(named(reloaded.collections, 'Native updated smart collection').query).toEqual(fullQuery);
 		await applySmartQuery(); await expect(app.locator('[data-photo-library]')).toHaveAttribute('aria-busy', 'false');

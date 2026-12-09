@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton, EditorInput, EditorSelect } from '../EditorNativeControls.tsx';
 import { useEffect, useRef, useState } from 'react';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import { photoDevelopCopy } from '../../../i18n/lightscaper-develop-copy.ts';
@@ -64,47 +65,47 @@ export default function PhotoDevelopWorkspace(props: PhotoDevelopWorkspacePropsV
 					isCurrent={() => mounted() && owner.snapshot().document === document} onChanged={() => owner.reload()}
 					resolution={{ value: selectedResolution.value, fullAvailable: props.withOriginalFrame !== undefined,
 						onChange: value => { if (current() && renderedResolution.current === selectedResolution) setResolution({ owner, photoId: props.photoId, value }); } }} />}
-				<label>{messages.version}<select value={document.versionId} disabled={busy || snapshot.dirty} onChange={event => {
+				<label>{messages.version}<EditorSelect value={document.versionId} disabled={busy || snapshot.dirty} onChange={event => {
 					const id = event.currentTarget.value; run(() => owner.open(props.photoId, id));
-				}}>{document.versions.map(version => <option key={version.id} value={version.id}>{version.name}</option>)}</select></label>
-				<button type="button" disabled={busy || snapshot.dirty || document.activeVersionId === document.versionId}
-					onClick={() => { run(() => owner.apply({ type: 'activate-version', versionId: document.versionId })); }}>{messages.useVersion}</button>
+				}}>{document.versions.map(version => <option key={version.id} value={version.id}>{version.name}</option>)}</EditorSelect></label>
+				<EditorButton type="button" disabled={busy || snapshot.dirty || document.activeVersionId === document.versionId}
+					onClick={() => { run(() => owner.apply({ type: 'activate-version', versionId: document.versionId })); }}>{messages.useVersion}</EditorButton>
 				<div className="lightscaper-develop-layout"><PhotoDevelopPreview {...props} develop={draft} messages={messages} revision={document.revision} resolution={selectedResolution.value} />
 					<PhotoDevelopEffects effects={draft.effects} owner={owner} messages={messages} disabled={busy}
 						isCurrent={() => mounted() && owner.snapshot().document === document} /></div>
 				<div className="lightscaper-develop-history"><section aria-label={messages.history}><h3>{messages.history}</h3>
-					<label>{messages.history}<select value={document.history.cursor} disabled={busy || snapshot.dirty} onChange={event => {
+					<label>{messages.history}<EditorSelect value={document.history.cursor} disabled={busy || snapshot.dirty} onChange={event => {
 						const cursor = Number(event.currentTarget.value); run(() => owner.apply({ type: 'select-develop-history', versionId: document.versionId, cursor }));
-					}}>{document.history.entries.map(entry => <option key={entry.index} value={entry.index}>{entry.label}</option>)}</select></label>
+					}}>{document.history.entries.map(entry => <option key={entry.index} value={entry.index}>{entry.label}</option>)}</EditorSelect></label>
 				</section><section aria-label={messages.snapshots}><h3>{messages.snapshots}</h3>
-					<label>{messages.snapshotName}<input value={snapshotName} maxLength={256} disabled={busy} onChange={event => { if (mounted()) setSnapshotName(event.currentTarget.value); }} /></label>
-					<button type="button" disabled={busy || snapshot.dirty || !snapshotName.trim()} onClick={() => { run(() => owner.apply({ type: 'save-develop-snapshot', versionId: document.versionId,
-						id: crypto.randomUUID(), name: snapshotName.trim(), createdAt: now() })); }}>{messages.saveSnapshot}</button>
+					<label>{messages.snapshotName}<EditorInput value={snapshotName} maxLength={256} disabled={busy} onChange={event => { if (mounted()) setSnapshotName(event.currentTarget.value); }} /></label>
+					<EditorButton type="button" disabled={busy || snapshot.dirty || !snapshotName.trim()} onClick={() => { run(() => owner.apply({ type: 'save-develop-snapshot', versionId: document.versionId,
+						id: crypto.randomUUID(), name: snapshotName.trim(), createdAt: now() })); }}>{messages.saveSnapshot}</EditorButton>
 					<ul>{document.snapshots.map(saved => <li key={saved.id}>{saved.name}
-						<button type="button" disabled={busy || snapshot.dirty} aria-label={`${messages.restoreSnapshot}: ${saved.name}`} onClick={() => {
+						<EditorButton type="button" disabled={busy || snapshot.dirty} aria-label={`${messages.restoreSnapshot}: ${saved.name}`} onClick={() => {
 							run(() => owner.apply({ type: 'restore-develop-snapshot', versionId: document.versionId, snapshotId: saved.id, label: messages.restoreLabel, createdAt: now() }));
-						}}>{messages.restoreSnapshot}</button>
-						<button type="button" disabled={busy || snapshot.dirty} aria-label={`${messages.deleteSnapshot}: ${saved.name}`} onClick={() => {
+						}}>{messages.restoreSnapshot}</EditorButton>
+						<EditorButton type="button" disabled={busy || snapshot.dirty} aria-label={`${messages.deleteSnapshot}: ${saved.name}`} onClick={() => {
 							run(() => owner.apply({ type: 'delete-develop-snapshot', versionId: document.versionId, snapshotId: saved.id }));
-						}}>{messages.deleteSnapshot}</button></li>)}</ul>
-				</section><section><label>{messages.copyName}<input value={copyName} maxLength={256} disabled={busy} onChange={event => { if (mounted()) setCopyName(event.currentTarget.value); }} /></label>
-					<button type="button" disabled={busy || snapshot.dirty || !copyName.trim()} onClick={() => { run(() => owner.apply({ type: 'create-virtual-copy', sourceVersionId: document.versionId,
-						id: crypto.randomUUID(), name: copyName.trim(), createdAt: now() })); }}>{messages.createCopy}</button>
-					<button type="button" disabled={busy || snapshot.dirty || !copyName.trim() || document.versions.find(version => version.id === document.versionId)?.kind !== 'virtual-copy'}
-						onClick={() => { run(() => owner.apply({ type: 'rename-virtual-copy', versionId: document.versionId, name: copyName.trim() })); }}>{messages.renameCopy}</button>
-					<button type="button" disabled={busy || snapshot.dirty || document.versions.find(version => version.id === document.versionId)?.kind !== 'virtual-copy'}
-						onClick={() => { run(() => owner.apply({ type: 'delete-virtual-copy', versionId: document.versionId })); }}>{messages.deleteCopy}</button>
+						}}>{messages.deleteSnapshot}</EditorButton></li>)}</ul>
+				</section><section><label>{messages.copyName}<EditorInput value={copyName} maxLength={256} disabled={busy} onChange={event => { if (mounted()) setCopyName(event.currentTarget.value); }} /></label>
+					<EditorButton type="button" disabled={busy || snapshot.dirty || !copyName.trim()} onClick={() => { run(() => owner.apply({ type: 'create-virtual-copy', sourceVersionId: document.versionId,
+						id: crypto.randomUUID(), name: copyName.trim(), createdAt: now() })); }}>{messages.createCopy}</EditorButton>
+					<EditorButton type="button" disabled={busy || snapshot.dirty || !copyName.trim() || document.versions.find(version => version.id === document.versionId)?.kind !== 'virtual-copy'}
+						onClick={() => { run(() => owner.apply({ type: 'rename-virtual-copy', versionId: document.versionId, name: copyName.trim() })); }}>{messages.renameCopy}</EditorButton>
+					<EditorButton type="button" disabled={busy || snapshot.dirty || document.versions.find(version => version.id === document.versionId)?.kind !== 'virtual-copy'}
+						onClick={() => { run(() => owner.apply({ type: 'delete-virtual-copy', versionId: document.versionId })); }}>{messages.deleteCopy}</EditorButton>
 				</section></div>
 			</>}
-			<div className="lightscaper-develop-actions"><button type="button" disabled={disabled || !snapshot.dirty} onClick={() => { run(async () => {
+			<div className="lightscaper-develop-actions"><EditorButton type="button" disabled={disabled || !snapshot.dirty} onClick={() => { run(async () => {
 				const receipt = await owner.save(messages.editLabel);
 				if (receipt && mounted() && catalogId) await settingsOwner?.syncAcknowledged({ catalogId,
 					photoId: receipt.snapshot.photoId, versionId: receipt.snapshot.versionId, revision: receipt.snapshot.revision, develop: receipt.snapshot.develop }, photoDevelopSettingsCopy(props.locale).autoLabel);
-			}); }}>{messages.save}</button>
-				<button type="button" disabled={disabled || !snapshot.dirty} onClick={() => { if (current()) owner.discard(); }}>{messages.discard}</button>
-				<button type="button" disabled={busy || snapshot.dirty} onClick={() => { run(() => owner.open(props.photoId, document?.versionId)); }}>{messages.reload}</button>
-				<button type="button" disabled={!busy} onClick={() => { if (current()) void joinPhotoLibraryRetirementV1([owner.cancel(), settingsOwner?.cancel() ?? null]); }}>{messages.cancel}</button>
-				<button type="button" onClick={close}>{messages.close}</button></div>
+			}); }}>{messages.save}</EditorButton>
+				<EditorButton type="button" disabled={disabled || !snapshot.dirty} onClick={() => { if (current()) owner.discard(); }}>{messages.discard}</EditorButton>
+				<EditorButton type="button" disabled={busy || snapshot.dirty} onClick={() => { run(() => owner.open(props.photoId, document?.versionId)); }}>{messages.reload}</EditorButton>
+				<EditorButton type="button" disabled={!busy} onClick={() => { if (current()) void joinPhotoLibraryRetirementV1([owner.cancel(), settingsOwner?.cancel() ?? null]); }}>{messages.cancel}</EditorButton>
+				<EditorButton type="button" onClick={close}>{messages.close}</EditorButton></div>
 		</div>
 	</AudioEditorDialogShell>;
 }

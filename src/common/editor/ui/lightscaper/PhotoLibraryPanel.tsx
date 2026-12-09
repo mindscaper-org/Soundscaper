@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
+import { DialogHeader } from '@soundscaper/design-system/DialogHeader';
 import { useCallback, type KeyboardEvent, type ReactNode } from 'react';
 import type { PhotoLibraryImportItemV1, PhotoLibraryPageV1, PhotoLibraryRowV1 } from '../../photo-library-session-port-v1.ts';
 import type { usePhotoLibrarySelection } from './use-photo-library-selection.ts';
@@ -7,6 +9,7 @@ import type { usePhotoLibrarySelection } from './use-photo-library-selection.ts'
 interface Props {
 	readonly title: string;
 	readonly empty: string;
+	readonly emptyHint?: string;
 	readonly loading: string;
 	readonly ratingLabel: string;
 	readonly flags: Readonly<Record<PhotoLibraryRowV1['flag'], string>>;
@@ -53,11 +56,14 @@ export default function PhotoLibraryPanel(props: Props) {
 		event.currentTarget.closest('ul')?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
 	};
 	return <section className="lightscaper-library" data-photo-library="true" data-photo-layout={props.layout ?? 'grid'} aria-label={props.title} aria-busy={props.busy}>
-		<h3>{props.title}</h3>
+		<DialogHeader os="windows" title={props.title} />
 		{props.error && <p role="alert">{props.error}</p>}
 		{props.busy && <p role="status">{props.loading}</p>}
 		{props.cullingNotice && <p role="status">{props.cullingNotice}</p>}
-		{!props.busy && !props.error && rows.length === 0 && <p role="status">{props.empty}</p>}
+		{!props.busy && !props.error && rows.length === 0 && <div className="lightscaper-library-empty">
+			<p role="status">{props.empty}</p>
+			{props.emptyHint && <p>{props.emptyHint}</p>}
+		</div>}
 		{props.page && <p data-photo-count={props.page.totalCount}>{props.page.catalogName}: {props.page.totalCount}</p>}
 		<ul className="lightscaper-photo-grid">
 			{rows.map((row, index) => <PhotoLibraryRow key={row.id} row={row} panel={props} onKeyDown={event => { navigate(event, index); }} />)}
@@ -80,7 +86,7 @@ function PhotoLibraryRow({ row, panel, onKeyDown }: Readonly<{
 	const { id } = row, { selection } = panel, attach = selection?.attach;
 	const attachButton = useCallback((button: HTMLButtonElement | null) => { attach?.(id, button); }, [attach, id]);
 	return <li>
-		<button type="button" data-photo-id={id} data-photo-flag={row.flag} data-photo-color-label={row.colorLabel}
+		<EditorButton type="button" data-photo-id={id} data-photo-flag={row.flag} data-photo-color-label={row.colorLabel}
 			aria-pressed={selection ? selection.selectedIdSet.has(id) : panel.selected === id} ref={attachButton}
 			onClick={event => {
 				if (selection) selection.select(id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
@@ -93,6 +99,6 @@ function PhotoLibraryRow({ row, panel, onKeyDown }: Readonly<{
 			<span>{panel.ratingLabel}: {row.rating}</span>
 			{row.flag !== 'unflagged' && <span>{panel.flags[row.flag]}</span>}
 			{row.colorLabel !== 'none' && <span>{panel.colorLabels[row.colorLabel]}</span>}
-		</button>
+		</EditorButton>
 	</li>;
 }

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { EditorButton } from '../EditorNativeControls.tsx';
 import { lazy, Suspense, useRef, useState, type MouseEvent } from 'react';
 import { photoFramescaperCollectionHandoffMenuLabel, photoFramescaperHandoffMenuLabel, photoFramescaperReceiveMenuLabel } from '../../../i18n/lightscaper-photo-framescaper-handoff-menu-copy.ts';
 import type { PreparePhotoFramescaperHandoffSelectedV1 } from '../../../../lightscaper/controller/photo-framescaper-handoff-download-current-v1.ts';
@@ -52,9 +53,9 @@ export function usePhotoFramescaperHandoffEntry(options: Options) {
 		void current.prepareSave();
 	};
 	return {
-		menu: <button type="button" data-photo-framescaper-handoff-menu disabled={disabled} onClick={open}>{photoFramescaperHandoffMenuLabel(options.locale)}</button>,
-		receiveMenu: <button type="button" data-photo-framescaper-receive-menu disabled={options.receive.disabled || entry !== null || receiveEntry !== null || collectionEntry !== null} onClick={openReceive}>{photoFramescaperReceiveMenuLabel(options.locale)}</button>,
-		collectionMenu: <button type="button" data-photo-framescaper-collection-handoff-menu disabled={options.collection.disabled || entry !== null || receiveEntry !== null || collectionEntry !== null} onClick={openCollection}>{photoFramescaperCollectionHandoffMenuLabel(options.locale)}</button>,
+		menu: <EditorButton type="button" data-photo-framescaper-handoff-menu disabled={disabled} onClick={open}>{photoFramescaperHandoffMenuLabel(options.locale)}</EditorButton>,
+		receiveMenu: <EditorButton type="button" data-photo-framescaper-receive-menu disabled={options.receive.disabled || entry !== null || receiveEntry !== null || collectionEntry !== null} onClick={openReceive}>{photoFramescaperReceiveMenuLabel(options.locale)}</EditorButton>,
+		collectionMenu: <EditorButton type="button" data-photo-framescaper-collection-handoff-menu disabled={options.collection.disabled || entry !== null || receiveEntry !== null || collectionEntry !== null} onClick={openCollection}>{photoFramescaperCollectionHandoffMenuLabel(options.locale)}</EditorButton>,
 		collectionSurface: collectionEntry ? <Suspense fallback={<p role="status">{options.workingLabel}</p>}><CollectionDialog key={collectionEntry.key} locale={options.locale} capture={collectionEntry.capture}
 			isCurrent={() => latest.current.generation === collectionEntry.generation} saveRuntime={options.saveRuntime} registerDestination={options.registerDestination}
 			onClose={() => { if (latest.current.generation === collectionEntry.generation) setStoredCollection(null); }} /></Suspense> : null,
