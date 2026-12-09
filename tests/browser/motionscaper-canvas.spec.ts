@@ -67,6 +67,34 @@ test('Composition Canvas preserves keyed transforms and remains a localized opt-
 	await expect(page.getByRole('menuitem', { name: 'Kompositions-Canvas', exact: true })).toBeDisabled();
 });
 
+test('Composition Canvas keeps the first touch in control of a layer drag', async ({ page, browserName }) => {
+	test.skip(browserName !== 'chromium', 'Native multi-touch uses the Chromium input protocol.');
+	await create(page);
+	await menu(page, 'View', 'Composition Canvas');
+	const dialog = page.getByRole('dialog', { name: 'Composition Canvas', exact: true });
+	await ready(page);
+	await dialog.getByLabel('Canvas layer', { exact: true }).selectOption({ label: 'Card' });
+	const selected = dialog.locator('[data-motion-canvas-selected]');
+	await exactAnchor(selected, 40, 60);
+	const overlay = dialog.locator('svg');
+	const first = { id: 1, ...await canvasPoint(overlay, 40, 60) };
+	const second = { id: 2, ...await canvasPoint(overlay, 42, 60) };
+	const movedSecond = { id: 2, ...await canvasPoint(overlay, 97, 60) };
+	const movedFirst = { id: 1, ...await canvasPoint(overlay, 62, 60) };
+	const native = await page.context().newCDPSession(page);
+	try {
+		await native.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first] });
+		await native.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first, second] });
+		await native.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [first, movedSecond] });
+		await native.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [movedSecond] });
+		await native.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [movedFirst] });
+		await native.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	} finally { await native.detach(); }
+	await anchor(selected, 62, 60, 4);
+	await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
+	await exactAnchor(selected, 40, 60);
+});
+
 test('Composition Canvas leaves modified arrow shortcuts alone while Shift still moves the focused handle', async ({ page }) => {
 	await create(page);
 	await menu(page, 'View', 'Composition Canvas');

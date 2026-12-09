@@ -57,7 +57,7 @@ export default function MotionCanvasDialog({ copy, project, store, busy, canUndo
 		const value = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse()); return [value.x, value.y];
 	};
 	const start = (event: PointerEvent<SVGSVGElement>) => {
-		if (disabled || !preview.ready || frameInvalid || event.button !== 0 || !model.scene) return;
+		if (drag.current || disabled || !preview.ready || frameInvalid || event.button !== 0 || !model.scene) return;
 		try {
 			const at = point(event); const handle = (event.target as Element).closest('[data-motion-canvas-handle]')?.getAttribute('data-motion-canvas-handle') as MotionCanvasMode | null;
 			const layerId = handle ? selected : hitMotionscaperCanvas(model.scene, at); setSelected(layerId ?? ''); setError(null); if (!layerId) return;
@@ -74,6 +74,7 @@ export default function MotionCanvasDialog({ copy, project, store, busy, canUndo
 		const active = drag.current; if (!active || active.pointer !== event.pointerId) return; drag.current = null; overlay.current?.releasePointerCapture(event.pointerId);
 		if (active.moved && active.valid) void commit(active.gesture, active.point); else setDraft(null);
 	};
+	const cancelPointer = (event: PointerEvent<SVGSVGElement>) => { if (drag.current?.pointer === event.pointerId) cancel(); };
 	const keyboard = (event: KeyboardEvent<SVGSVGElement>) => {
 		if (event.key === 'Escape' && drag.current) { cancel(); event.stopPropagation(); event.preventDefault(); return; }
 		if (disabled || frameInvalid || !preview.ready || !geometry?.editable || event.altKey || event.ctrlKey || event.metaKey
@@ -99,7 +100,7 @@ export default function MotionCanvasDialog({ copy, project, store, busy, canUndo
 			<canvas ref={canvas} data-motion-canvas-preview width={1} height={1} className="motionscaper-preview-canvas" style={{ width: '100%', height: '100%', objectFit: 'contain' }} aria-label={composition.name} />
 			<svg ref={overlay} data-motion-canvas-overlay viewBox={`0 0 ${composition.width} ${composition.height}`} role="group" aria-label={copy.motionscaperCanvas} tabIndex={0}
 				style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none', overflow: 'visible' }}
-				onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={() => { if (drag.current) cancel(); }} onKeyDown={keyboard}>
+				onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancelPointer} onLostPointerCapture={cancelPointer} onKeyDown={keyboard}>
 				{geometry && <g fill="none" stroke="#36b9ff" strokeWidth={1.5 * pixelUnit} data-motion-canvas-selected={selected} data-motion-anchor-x={geometry.anchor[0]} data-motion-anchor-y={geometry.anchor[1]}>
 					<polygon points={points} vectorEffect="non-scaling-stroke" />
 					{geometry.editable && <><g data-motion-canvas-handle="move" role="button" tabIndex={0} aria-label={copy.motionscaperCanvasMove}><circle cx={geometry.anchor[0]} cy={geometry.anchor[1]} r={handleRadius} fill="#fff" /></g>

@@ -81,11 +81,11 @@ async function mountedCanvas(immediate = false) {
 	const controls = () => dom.one('.motionscaper-preview-controls');
 	const change = async (element: ReactTestElement, next: string) => { await act(async () => { reactProps(element).onChange!({ currentTarget: { value: next } }); }); };
 	const overlay = () => dom.one('[data-motion-canvas-overlay]');
-	const pointer = async (handler: string, x: number, y: number) => {
-		await act(async () => { reactProps(overlay())[handler]!({ target: dom.one('[data-motion-canvas-handle="move"]'), pointerId: 1, button: 0, clientX: x, clientY: y, preventDefault() {} }); });
+	const pointer = async (handler: string, x: number, y: number, pointerId = 1) => {
+		await act(async () => { reactProps(overlay())[handler]!({ target: dom.one('[data-motion-canvas-handle="move"]'), pointerId, button: 0, clientX: x, clientY: y, preventDefault() {} }); });
 	};
 	return {
-		dom, workers, edits, render, captured, paints: () => paints, failPaint: () => { failPaint = true; },
+		dom, workers, edits, render, captured, pointer, paints: () => paints, failPaint: () => { failPaint = true; },
 		status: () => dom.one('[role="status"]').textContent,
 		select: () => change(controls().querySelectorAll('select')[1]!, 'solid'),
 		composition: () => change(controls().querySelectorAll('select')[0]!, 'second'),
@@ -164,6 +164,39 @@ test('Canvas keeps one pointer gesture alive while coalescing unpainted draft tr
 		assert.deepEqual(command.layer.transform.position.value, [50, 30, 0], 'The final pointer position, rather than the last rendered draft, is committed.');
 	} finally { await canvas.close(); }
 });
+
+test('Canvas keeps a drag with the pointer that started it', async () => {
+	const canvas = await mountedCanvas();
+	try {
+		await canvas.select(); await canvas.paint(); await canvas.start();
+		await canvas.pointer('onPointerDown', 30, 30, 2);
+		await canvas.pointer('onPointerMove', 80, 30, 2);
+		await canvas.pointer('onPointerUp', 80, 30, 2);
+		assert.equal(canvas.edits.length, 0, 'Releasing an unrelated touch must not publish a transform.');
+		await canvas.move(42);
+		await canvas.pointer('onPointerCancel', 80, 30, 2);
+		await canvas.pointer('onLostPointerCapture', 80, 30, 2);
+		assert.deepEqual([...canvas.captured], [1]);
+		await canvas.finish(42);
+		assert.equal(canvas.edits.length, 1);
+		const command = canvas.edits[0]!.find(item => item.type === 'layer/replace');
+		assert.deepEqual(command?.layer.transform.position.value, [42, 30, 0]);
+	} finally { await canvas.close(); }
+});
+
+for (const handler of ['onPointerCancel', 'onLostPointerCapture']) {
+	test(`Canvas discards a draft on the owning pointer's ${handler}`, async () => {
+		const canvas = await mountedCanvas();
+		try {
+			await canvas.select(); await canvas.paint(); await canvas.start(); await canvas.move(42);
+			if (handler === 'onLostPointerCapture') canvas.captured.delete(1);
+			await canvas.pointer(handler, 42, 30);
+			assert.equal(canvas.captured.size, 0);
+			await canvas.finish(42);
+			assert.equal(canvas.edits.length, 0);
+		} finally { await canvas.close(); }
+	});
+}
 
 
 test('Canvas accepts a matching first frame delivered immediately by its worker', async () => {
