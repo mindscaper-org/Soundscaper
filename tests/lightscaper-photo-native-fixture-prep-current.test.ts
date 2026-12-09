@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -8,7 +9,18 @@ import test from 'node:test';
 import { selectedNativeTestFixtures as select, nativeTestFixtureRecipes } from '../scripts/lib/node-native-test-fixture-recipes.ts';
 import { lightscaperPhotoNativeTestRecipeCurrentV1 as photoRecipe } from '../scripts/lib/lightscaper-photo-native-test-recipe-current-v1.ts';
 import { prepareLightscaperNativeTestSourceCurrentV1 as source } from '../scripts/lib/lightscaper-native-test-source-current-v1.ts';
+import { authenticatePhotoLibrawSourceCurrentV1 } from '../scripts/lib/lightscaper-photo-native-source-current-v1.ts';
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
+
+void test('the CI source provisioner extracts the committed LibRaw archive with the installed tar API', async context => {
+ const directory = await mkdtemp(join(tmpdir(), 'lightscaper-ci-libraw-'));
+ context.after(async () => { await rm(directory, { recursive: true, force: true }); });
+ const output = join(directory, 'source');
+ const result = execFileSync(process.execPath, ['scripts/provision-lightscaper-photo-native-source-current-v1.mjs', '--output', output],
+  { cwd: ROOT, encoding: 'utf8' });
+ assert.equal(result.trim(), output);
+ assert.equal(await authenticatePhotoLibrawSourceCurrentV1(ROOT, output), output);
+});
 void test('canonical selection prepares the full Photo bundle only for actual deployment consumers and preserves historical kinds', { timeout: 15000 }, () => {
  for (const name of ['lightscaper-photo-native-artifacts-current.test.ts', 'lightscaper-photo-native-payload-current.test.ts', 'lightscaper-photo-native-stage-current.test.ts']) assert.deepEqual(select([`tests/${name}`], {}), ['lightscaper-photo-native']);
  assert.deepEqual(select(['tests/lightscaper-native-raw-trusted-retire-current.test.ts'], {}), ['lightscaper-raw-role']);

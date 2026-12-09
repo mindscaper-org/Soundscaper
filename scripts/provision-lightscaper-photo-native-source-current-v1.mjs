@@ -13,12 +13,11 @@ const root = await directory(resolve(values.root)), output = resolve(values.outp
 await mkdir(output); const owned = await lstat(output); let failed = false, primary;
 try {
  let count = 0, total = 0;
- const parser = extract({ cwd: output, strip: 1, strict: true, noMtime: true, filter(path, entry) {
+ await extract({ input: bytes, cwd: output, strip: 1, strict: true, noMtime: true, maxDecompressionRatio: 128, filter(path, entry) {
   if (path.replace(/\/$/u, '') === 'LibRaw-0.22.2' && entry.type === 'Directory') return false;
   if (!path.startsWith('LibRaw-0.22.2/') || path.includes('\\') || path.includes('\0') || path.split('/').some(part => part === '..' || part === '.') || !['File', 'Directory'].includes(entry.type) || ++count > 512 || (total += entry.size) > 16 * 1024 * 1024) throw new Error('Authenticated native source extraction escaped its fixed closure.');
   return true;
  } });
- await new Promise((resolve, reject) => { let failure; parser.on('error', error => { failure ??= error; }); parser.once('close', () => { if (failure !== undefined) reject(failure); else resolve(); }); parser.end(bytes); });
  await authenticate(root, output);
 } catch (error) { failed = true; primary = error; } finally { bytes.fill(0); }
 if (failed) {
