@@ -79,6 +79,39 @@ test('a current guide purpose heading is not duplicated', () => {
 	assert.deepEqual(tree.children, original);
 });
 
+test('guide and tutorial launch steps link the opening instruction in the page language', () => {
+	for (const [path, instruction, rest, href] of [
+		['guides/projects/move-a-project-between-computers.md', 'Open Soundscaper', '. A new project is ready.', 'https://soundscaper.org/en/'],
+		['en-gb/guides/editing/listen-at-a-different-speed.md', 'Launch Soundscaper', ', creating a new, empty project.', 'https://soundscaper.org/en-GB/'],
+		['pt-br/tutorials/your-first-project.md', 'Abra o Soundscaper', '. Um projeto novo está pronto.', 'https://soundscaper.org/pt-BR/'],
+		['hi/guides/analysis/find-clipping.md', 'Soundscaper खोलें', '। नया प्रोजेक्ट तैयार है।', 'https://soundscaper.org/hi/'],
+	]) {
+		const openingStep = element('p', [text(instruction + rest)]);
+		const list = element('ol', [element('li', [openingStep])]);
+		transform([list], `/repo/handbook/src/content/docs/${path}`);
+		assert.deepEqual(openingStep.children, [element('a', [text(instruction)], { href }), text(rest)]);
+	}
+});
+
+test('a translated steps list inside an aside still gets its editor link', () => {
+	const opening = element('li', [text('Öffnen Sie Soundscaper. Ein neues Projekt ist bereit.')]);
+	const aside = element('aside', [element('div', [element('ol', [opening])])]);
+	transform([aside], '/repo/handbook/src/content/docs/de/guides/editing/undo-and-redo.md');
+	assert.deepEqual(opening.children[0], element('a', [text('Öffnen Sie Soundscaper')], { href: 'https://soundscaper.org/de/' }));
+});
+
+test('a later instruction can open the editor without linking the file command', () => {
+	const command = element('strong', [text('File → Open')]);
+	const destination = element('li', [text('Open Soundscaper on the destination computer, then choose '), command]);
+	const list = element('ol', [element('li', [text('Open Soundscaper.')]), destination]);
+	transform([list], '/repo/handbook/src/content/docs/guides/projects/move-a-project-between-computers.md');
+	assert.deepEqual(destination.children, [
+		element('a', [text('Open Soundscaper')], { href: 'https://soundscaper.org/en/' }),
+		text(' on the destination computer, then choose '),
+		command,
+	]);
+});
+
 test('a current guide index does not turn the heading before its disclosure into a summary', () => {
 	const original = [
 		element('h2', [element('a', [text('Analysis')], { href: '/guides/analysis/' })], { id: 'analysis' }),

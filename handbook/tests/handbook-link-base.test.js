@@ -59,6 +59,17 @@ test('a translated page keeps its reader in the language they are reading', () =
 	assert.equal(page('/docs/reference/', FRENCH), '/docs/reference/');
 });
 
+test('the Soundscaper browser-editor link and its URL label use the canonical editor locale', () => {
+	const editor = 'https://soundscaper.org/en/';
+	const portuguese = '/home/user/repo/handbook/src/content/docs/pt-br/soundscaper/index.md';
+	assert.equal(page(editor, FRENCH), 'https://soundscaper.org/fr/');
+	assert.equal(page('https://soundscaper.org/privacy/en/', FRENCH), 'https://soundscaper.org/privacy/en/');
+	assert.equal(page('https://soundscaper.org/en-GB/', FRENCH), 'https://soundscaper.org/en-GB/');
+	const link = linkedText(editor, 'soundscaper.org/en', portuguese);
+	assert.equal(link.properties.href, 'https://soundscaper.org/pt-BR/');
+	assert.equal(link.children[0].value, 'soundscaper.org/pt-BR');
+});
+
 test('links with dotted model IDs follow the generated detail-page slugs', () => {
 	assert.equal(page('/reference/local-models/kokoro-82m-v1.0/', ENGLISH), '/docs/reference/local-models/kokoro-82m-v10/');
 	assert.equal(page('/reference/local-models/parakeet-tdt-0.6b-v3/#use-this-model', FRENCH), '/docs/fr/reference/local-models/parakeet-tdt-06b-v3/#use-this-model');

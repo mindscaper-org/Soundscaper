@@ -4,6 +4,7 @@ import {
 	HANDBOOK_SOURCE_LOCALE,
 	handbookLocaleForPath,
 } from '../../../scripts/lib/handbook-locales.mjs';
+import { soundscaperEditorUrl } from '../soundscaper-editor-links.mjs';
 
 const CONTENT_MARKER = 'src/content/docs/';
 const TEST_SECTION_ID = 'what-the-packaged-test-checks';
@@ -144,12 +145,55 @@ function collapseTestSections(tree) {
 	}
 }
 
+function linkLaunchInstruction(item, pattern, href) {
+	const paragraph = item.children.find((node) => node.tagName === 'p');
+	const children = paragraph?.children ?? item.children;
+	const index = children.findIndex((node) => node.type !== 'text' || node.value.trim());
+	const start = children[index];
+	if (start?.type !== 'text') return;
+	const value = start.value.trimStart();
+	const match = pattern.exec(value);
+	if (!match) return;
+	const label = match[0].trimEnd();
+	const leading = start.value.slice(0, start.value.length - value.length);
+	const trailing = value.slice(label.length);
+	const link = {
+		type: 'element',
+		tagName: 'a',
+		properties: { href },
+		children: [{ type: 'text', value: label }],
+	};
+	children.splice(index, 1, ...(leading ? [{ type: 'text', value: leading }] : []), link,
+		...(trailing ? [{ type: 'text', value: trailing }] : []));
+}
+
+function firstOrderedList(node) {
+	if (node.tagName === 'ol') return node;
+	for (const child of node.children ?? []) {
+		const list = firstOrderedList(child);
+		if (list) return list;
+	}
+}
+
+function linkLaunchSteps(tree, locale) {
+	// Generated guides and tutorials start their ordered steps by opening the editor.
+	const list = firstOrderedList(tree);
+	if (!list) return;
+	const [opening, ...later] = list.children.filter((node) => node.tagName === 'li');
+	if (!opening) return;
+	const href = soundscaperEditorUrl(locale);
+	linkLaunchInstruction(opening, /^[^\n.,;!?։।。，！？،؟؛]+/u, href);
+	for (const item of later) linkLaunchInstruction(item, /^Open Soundscaper\b/iu, href);
+}
+
 /** Keeps older translated generated pages aligned with the current presentation. */
 export default function rehypeGeneratedPageSections() {
 	return (tree, file) => {
 		const path = relativePath(file);
+		const locale = handbookLocaleForPath(path);
 		const kind = generatedPageKind(sourcePath(path), tree);
-		if (kind) addPurposeHeading(tree, kind, handbookLocaleForPath(path));
+		if (kind) addPurposeHeading(tree, kind, locale);
+		if (kind === 'guide' || kind === 'tutorial') linkLaunchSteps(tree, locale);
 		collapseTestSections(tree);
 	};
 }

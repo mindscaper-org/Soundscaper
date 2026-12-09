@@ -149,6 +149,12 @@ base itself, and a translated page's has to carry the language too. The same
 content check enforces that in the opposite direction, and the translator
 writes the language in when it translates the page.
 
+For links that open the Soundscaper browser editor, use
+`https://soundscaper.org/en/` in Markdown and hero actions. The handbook
+renders this destination with the matching editor locale, including the
+canonical case for regional routes such as `/pt-BR/`. Generated guides and
+tutorials link their opening step automatically.
+
 A heading that is linked to has to write its id out as `## Sharing programs
 {#sharing-programs}`. Astro otherwise derives the id from the heading text,
 which changes when the heading is translated, while a link destination is

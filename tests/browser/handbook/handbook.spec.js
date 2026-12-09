@@ -39,6 +39,21 @@ test('starts a newcomer on a tutorial and hands them on to the how-to guides', a
 	await expect(page).toHaveURL(new RegExp(`${BASE}guides/volume/fade-in-and-fade-out/$`, 'u'));
 });
 
+test('opens the browser editor in the language of the handbook', async ({ page }) => {
+	await page.goto(BASE);
+	await expect(page.getByRole('link', { name: 'Open Soundscaper', exact: true })).toHaveAttribute('href', 'https://soundscaper.org/en/');
+	await page.goto(`${BASE}pt-br/`);
+	await expect(page.getByRole('link', { name: 'Open Soundscaper', exact: true })).toHaveAttribute('href', 'https://soundscaper.org/pt-BR/');
+	await page.goto(`${BASE}pt-br/soundscaper/`);
+	await expect(page.getByRole('link', { name: 'soundscaper.org/pt-BR', exact: true })).toHaveAttribute('href', 'https://soundscaper.org/pt-BR/');
+	await page.goto(`${BASE}pt-br/tutorials/your-first-project/`);
+	await expect(page.getByRole('link', { name: 'Abra o Soundscaper', exact: true })).toHaveAttribute('href', 'https://soundscaper.org/pt-BR/');
+	await page.goto(`${BASE}fr/guides/analysis/find-clipping/`);
+	await expect(page.getByRole('link', { name: 'Ouvrez Soundscaper', exact: true })).toHaveAttribute('href', 'https://soundscaper.org/fr/');
+	await page.goto(`${BASE}de/guides/editing/undo-and-redo/`);
+	await expect(page.getByRole('link', { name: 'Öffnen Sie Soundscaper', exact: true })).toHaveAttribute('href', 'https://soundscaper.org/de/');
+});
+
 test('reaches a guide through its category, and back out again', async ({ page }) => {
 	await page.goto(`${BASE}guides/`);
 	await expect(page.getByRole('heading', { level: 1, name: 'How-to guides' })).toBeVisible();

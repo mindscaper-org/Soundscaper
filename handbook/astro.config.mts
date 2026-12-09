@@ -49,6 +49,7 @@ const markdownProcessor = unified({
 const markdownSources = [
 	'astro.config.mts',
 	...globSync('src/plugins/rehype-*.mjs', { cwd: import.meta.dirname }).sort(),
+	'src/soundscaper-editor-links.mjs',
 	'src/comparison/pages.ts',
 	'src/comparison/verdict-counts.ts',
 	'../scripts/lib/handbook-locales.mjs',

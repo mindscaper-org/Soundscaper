@@ -15,7 +15,7 @@ Everything else is an owner decision based on the release's intended audience.
 
 | ID | Check | Result | Notes |
 | --- | --- | --- | --- |
-| SQA-01 | Open Soundscaper and confirm the product name, version, storage scope, and menus are the intended release. | not-run | |
+| SQA-01 | [Open Soundscaper](https://soundscaper.org/en/) and confirm the product name, version, storage scope, and menus are the intended release. | not-run | |
 | SQA-02 | Create a project; exercise Open, Open Recent, Save, and Save As; then close and reopen it. | not-run | |
 | SQA-03 | Import representative WAV, MP3, FLAC, and supported video media; inspect the Project Bin and waveform. | not-run | |
 | SQA-04 | Play, pause, seek, select, trim, split, move, copy/paste, and confirm one-step undo and redo. | not-run | |

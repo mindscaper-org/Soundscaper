@@ -1,5 +1,6 @@
 import { HANDBOOK_SOURCE_LOCALE, handbookLocaleForPath, handbookLocaleRoute } from '../../../scripts/lib/handbook-locales.mjs';
 import { handbookPlan } from '../../../scripts/lib/product-web-routing.mjs';
+import { DEFAULT_SOUNDSCAPER_EDITOR_URL, soundscaperEditorUrl } from '../soundscaper-editor-links.mjs';
 
 const PRODUCT_ORIGINS = Object.freeze({
 	soundscaper: 'https://soundscaper.org',
@@ -70,11 +71,11 @@ function rebaseLink(value, productId, prefix, base) {
 	return `${productId === 'soundscaper' ? '' : PRODUCT_ORIGINS.soundscaper}${prefix}${value}`;
 }
 
-function rewriteRetiredFramescaperEditorText(node) {
+function rewriteLinkText(node, from, to) {
 	for (const child of node?.children ?? []) {
 		if (child?.type === 'text') {
-			child.value = child.value.replaceAll('soundscaper.org/framescaper/', 'framescaper.org/');
-		} else rewriteRetiredFramescaperEditorText(child);
+			child.value = child.value.replaceAll(from, to);
+		} else rewriteLinkText(child, from, to);
 	}
 }
 
@@ -85,17 +86,23 @@ function localeOfDocument(file) {
 	return index < 0 ? HANDBOOK_SOURCE_LOCALE : handbookLocaleForPath(path.slice(index + CONTENT_MARKER.length));
 }
 
-function visit(node, productId, prefix, base) {
+function visit(node, productId, prefix, base, editorUrl) {
 	if (node?.type === 'element') {
 		if (node.tagName === 'a' && node.properties?.href) {
-			const retiredFramescaperEditor = typeof node.properties.href === 'string'
-				&& node.properties.href.startsWith('https://soundscaper.org/framescaper/');
-			node.properties.href = rebaseLink(node.properties.href, productId, prefix, base);
-			if (retiredFramescaperEditor) rewriteRetiredFramescaperEditorText(node);
+			const { href } = node.properties;
+			if (href === DEFAULT_SOUNDSCAPER_EDITOR_URL) {
+				node.properties.href = editorUrl;
+				rewriteLinkText(node, 'soundscaper.org/en', editorUrl.slice('https://'.length, -1));
+			} else {
+				node.properties.href = rebaseLink(href, productId, prefix, base);
+				if (typeof href === 'string' && href.startsWith('https://soundscaper.org/framescaper/')) {
+					rewriteLinkText(node, 'soundscaper.org/framescaper/', 'framescaper.org/');
+				}
+			}
 		}
 		if (node.tagName === 'img' && node.properties?.src) node.properties.src = rebaseImage(node.properties.src, base);
 	}
-	for (const child of node?.children ?? []) visit(child, productId, prefix, base);
+	for (const child of node?.children ?? []) visit(child, productId, prefix, base, editorUrl);
 }
 
 export default function rehypeHandbookBase({ productId = 'soundscaper' } = {}) {
@@ -104,7 +111,7 @@ export default function rehypeHandbookBase({ productId = 'soundscaper' } = {}) {
 	}
 	const base = handbookPlan(productId).basePath;
 	return (tree, file) => {
-		const prefix = productPrefix(base, localeOfDocument(file));
-		visit(tree, productId, prefix, base);
+		const locale = localeOfDocument(file);
+		visit(tree, productId, productPrefix(base, locale), base, soundscaperEditorUrl(locale));
 	};
 }
