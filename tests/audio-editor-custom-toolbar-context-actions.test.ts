@@ -174,7 +174,9 @@ test('clip drag equivalents bind stable destination IDs and select each current 
 	const calls: unknown[] = [];
 	for (const selected of ['a', 'b'] as const) {
 		const input = fixtureInput(selected, calls);
+		const project = input.snapshot.project!;
 		const actions = collectCustomToolbarButtonActions(createCustomToolbarContextMenus({ ...input,
+			snapshot: { ...input.snapshot, project: { ...project, tracks: project.tracks.map(track => ({ ...track, locked: false })) } },
 			controller: { actions: { ...input.controller?.actions,
 				timeline: { selectClip: (id, options) => calls.push(['selectClip', id, options]) },
 				clip: { ...input.controller?.actions?.clip, move: (id, trackId, frame, options) => calls.push(['move', id, trackId, frame, options]) },
@@ -187,6 +189,19 @@ test('clip drag equivalents bind stable destination IDs and select each current 
 		['selectClip', 'clip-a', { additive: false }], ['move', 'clip-a', 'track-b', 0, { preserveTime: true }],
 		['selectClip', 'clip-b', { additive: false }], ['move', 'clip-b', 'track-a', 0, { preserveTime: true }],
 	]);
+});
+
+test('custom clip move actions withhold locked destinations', () => {
+	const calls: unknown[] = [];
+	const input = fixtureInput('a', calls);
+	const actions = collectCustomToolbarButtonActions(createCustomToolbarContextMenus({ ...input,
+		controller: { actions: { clip: { move: (id, trackId) => calls.push([id, trackId]) } } },
+	}));
+	const move = actions.find(item => item.actionId === 'clip-move-preserve-time-track-b');
+	assert.ok(move);
+	assert.equal(move.disabled, true);
+	assert.equal(move.onClick, undefined);
+	assert.deepEqual(calls, []);
 });
 
 function fixtureInput(selected: 'a' | 'b', calls: unknown[]): CustomToolbarContextInput {
