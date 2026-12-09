@@ -94,10 +94,13 @@ export default function ProjectBinPanel({ controller, snapshot, copy: providedCo
 	}, [fileService, projectId, projectRevision, projectSession, run]);
 	const clips = project?.projectBin?.clips;
 	const items = useProjectBinItems(clips);
+	const hasVideoItems = useMemo(() => items.some(item => item.primaryClip.kind === 'video'), [items]);
 	const { sourceById, itemSources } = useProjectBinSources(items, project?.sources);
 	const missingSources = snapshot.missingSourceIds;
 	const missingSourceIds = useMemo(() => (missingSources?.length || missingSources?.size) ? new Set(missingSources) : null, [missingSources]);
 	const mutationBlocked = selectAudioEditorEditBlock(snapshot).blocked;
+	const hasVideoEditTarget = hasVideoItems && !mutationBlocked && Boolean(project?.primarySequenceId
+		&& controller.actions.video?.targets?.().videoTrackId);
 	const overlayTarget = inputRef.current?.closest('#kw-audio-editor-design-system')
 		?.querySelector('[data-editor-overlay-layer]');
 	const sourceProperties = useProjectBinSourceProperties({ project, controller, copy, disabled: mutationBlocked, overlayTarget });
@@ -383,6 +386,7 @@ export default function ProjectBinPanel({ controller, snapshot, copy: providedCo
 							copy={copy}
 							locale={locale}
 							mutationBlocked={mutationBlocked}
+							hasVideoEditTarget={hasVideoEditTarget}
 							previewBlocked={blocked}
 							missing={missingSourceIds !== null && item.clips.some((clip) => missingSourceIds.has(clip.sourceId))}
 							selectedMediaTrack={selectedMediaTrack}

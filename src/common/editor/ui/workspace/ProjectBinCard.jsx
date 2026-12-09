@@ -45,6 +45,7 @@ const ProjectBinCardContent = memo(function ProjectBinCardContent({
 	copy,
 	locale,
 	mutationBlocked,
+	hasVideoEditTarget = false,
 	previewBlocked = false,
 	missing,
 	selectedMediaTrack,
@@ -309,7 +310,7 @@ const ProjectBinCardContent = memo(function ProjectBinCardContent({
 						type="button"
 						className="kw-audio-editor__project-bin-icon-button"
 						data-bin-action="insert"
-						disabled={disabled}
+						disabled={disabled || !hasVideoEditTarget}
 						aria-label={`${copy.editInsert}: ${name}`}
 						onClick={() => run(() => controller.actions.video.insert({ binItemId: clip.binItemId || clip.id }))}
 					>
@@ -319,7 +320,7 @@ const ProjectBinCardContent = memo(function ProjectBinCardContent({
 						type="button"
 						className="kw-audio-editor__project-bin-icon-button"
 						data-bin-action="overwrite"
-						disabled={disabled}
+						disabled={disabled || !hasVideoEditTarget}
 						aria-label={`${copy.editOverwrite}: ${name}`}
 						onClick={() => run(() => controller.actions.video.overwrite({ binItemId: clip.binItemId || clip.id }))}
 					>
