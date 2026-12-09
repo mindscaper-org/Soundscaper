@@ -16,30 +16,49 @@ export interface MidiClipOccurrence {
 	global(frame: number): number;
 }
 
-/** Share playback's warp authority and unfold loop periods before MIDI interchange. */
-export function* midiClipOccurrences(project: ProjectionProject, persistedClip: RuntimePersistedClip): Generator<MidiClipOccurrence> {
+interface OccurrenceWindow { readonly fromFrame: number; readonly toFrame: number }
+
+/** Use playback's warp authority and optionally visit only repeats in a timeline window. */
+export function* midiClipOccurrences(project: ProjectionProject, persistedClip: RuntimePersistedClip,
+	window?: OccurrenceWindow): Generator<MidiClipOccurrence> {
 	const clip = resolveRuntimeClipProjection(project, persistedClip);
 	const start = clip.sourceStartFrame;
 	const sourceFrames = clip.sourceDurationFrames;
 	const loop = readClipLoop(clip);
+	const overlaps = !window || (window.fromFrame < window.toFrame
+		&& clip.timelineEndFrame > window.fromFrame && clip.timelineStartFrame < window.toFrame);
 	if (!loop) {
-		yield { start, sourceFrames, timelineStart: clip.timelineStartFrame, timelineEnd: clip.timelineEndFrame, global: sourceProjector(project, clip, clip.timelineStartFrame, clip.durationFrames) };
+		if (overlaps) yield { start, sourceFrames, timelineStart: clip.timelineStartFrame, timelineEnd: clip.timelineEndFrame, global: sourceProjector(project, clip, clip.timelineStartFrame, clip.durationFrames) };
 		return;
 	}
-	const count = Math.ceil((loop.offsetFrames + clip.durationFrames) / loop.periodFrames);
+	const { offsetFrames, periodFrames } = loop;
+	const count = Math.ceil((offsetFrames + clip.durationFrames) / periodFrames);
 	if (count > MIDI_FILE_MAX_EVENTS) throw new RangeError('MIDI export contains too many loop repetitions.');
-	for (let index = 0; index < count; index += 1) {
-		const origin = clip.timelineStartFrame - loop.offsetFrames + index * loop.periodFrames;
+	if (!overlaps) return;
+	const firstOrigin = clip.timelineStartFrame - offsetFrames;
+	let firstIndex = 0;
+	if (window && window.fromFrame >= firstOrigin + periodFrames) {
+		let upper = count;
+		while (firstIndex < upper) {
+			const middle = Math.floor((firstIndex + upper) / 2);
+			const end = firstOrigin + middle * periodFrames + periodFrames;
+			if (end <= window.fromFrame) firstIndex = middle + 1;
+			else upper = middle;
+		}
+	}
+	for (let index = firstIndex; index < count; index += 1) {
+		const origin = firstOrigin + index * periodFrames;
 		const timelineStart = Math.max(clip.timelineStartFrame, origin);
-		const timelineEnd = Math.min(clip.timelineEndFrame, origin + loop.periodFrames);
+		if (window && timelineStart >= window.toFrame) break;
+		const timelineEnd = Math.min(clip.timelineEndFrame, origin + periodFrames);
 		const source = (timeline: number): number => {
 			const offset = timeline - origin;
-			return start + sourcePosition(clip.reversed === true ? loop.periodFrames - offset : offset, sourceFrames, loop.periodFrames);
+			return start + sourcePosition(clip.reversed === true ? periodFrames - offset : offset, sourceFrames, periodFrames);
 		};
 		const from = source(timelineStart);
 		const to = source(timelineEnd);
 		yield { start: Math.min(from, to), sourceFrames: Math.abs(to - from), timelineStart, timelineEnd, initializePerformance: true,
-			global: sourceProjector(project, clip, origin, loop.periodFrames) };
+			global: sourceProjector(project, clip, origin, periodFrames) };
 	}
 }
 

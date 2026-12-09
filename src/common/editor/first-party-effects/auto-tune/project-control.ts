@@ -19,13 +19,12 @@ export function autoTuneControlNotes(project: EngineProject, trackId: string, fr
 	const clips = new Map(project.clips?.map(clip => [String(clip.id), clip]));
 	const notes: AutoTuneControlNote[] = [];
 	const ratio = outputSampleRate / sampleRate;
-	const end = fromFrame + frames / ratio;
+	const window = { fromFrame, toFrame: fromFrame + frames / ratio };
 	for (const id of track.clipIds ?? []) {
 		const clip = clips.get(String(id));
 		if (!clip) continue;
 		let data: MidiClipData | null = null;
-		for (const occurrence of midiClipOccurrences(projection, clip)) {
-			if (occurrence.timelineEnd <= fromFrame || occurrence.timelineStart >= end) continue;
+		for (const occurrence of midiClipOccurrences(projection, clip, window)) {
 			data ??= readMidiClip(clip);
 			if (!data) break;
 			for (const note of data.notes) {
