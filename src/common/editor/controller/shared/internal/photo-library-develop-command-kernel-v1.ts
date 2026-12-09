@@ -55,7 +55,11 @@ function detached(value: unknown, maximumBytes = 2_097_152): unknown {
 	let bytes = 0;
 	const encoder = new TextEncoder();
 	const charge = (length: number) => { bytes += length; if (bytes > maximumBytes) throw new RangeError('Develop intent exceeds its byte budget.'); };
-	const scalar = (candidate: null | boolean | number | string) => { charge(encoder.encode(JSON.stringify(candidate)).byteLength); return candidate; };
+	const scalar = (candidate: null | boolean | number | string) => {
+		// Finite numbers, booleans and null use ASCII JSON tokens.
+		charge(typeof candidate === 'string' ? encoder.encode(JSON.stringify(candidate)).byteLength : String(candidate).length);
+		return candidate;
+	};
 	const copy = (candidate: unknown, depth: number): unknown => {
 		if (depth > 32) throw new RangeError('Develop intent exceeds its scalar depth budget.');
 		if (candidate === null || typeof candidate === 'boolean') return scalar(candidate);
