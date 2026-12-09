@@ -47,6 +47,18 @@ export function barStartBeat(bar: number, map: SignatureMap): Rational {
 	return addRationals(beat, multiplyRationals(bar - activeBar, measureBeats(active)));
 }
 
+/** Compute every bar-anchored signature's beat through one traversal of the map. */
+export function signatureChangeBeats(map: SignatureMap): readonly Rational[] {
+	const events = signatureEvents(map);
+	const beats = [normalizeRational(0)];
+	for (let index = 1; index < events.length; index += 1) {
+		const previous = events[index - 1]!;
+		const bars = events[index]!.bar - previous.bar;
+		beats.push(addRationals(beats[index - 1]!, multiplyRationals(bars, measureBeats(previous))));
+	}
+	return beats;
+}
+
 /** Find the adjacent bar boundaries enclosing an exact beat coordinate. */
 export function surroundingBarBoundaries(beat: RationalInput, map: SignatureMap): BarBoundaryPair {
 	const target = normalizeRational(beat, { maximumDenominator: Number.MAX_SAFE_INTEGER });
