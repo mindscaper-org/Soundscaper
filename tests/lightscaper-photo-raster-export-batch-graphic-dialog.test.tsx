@@ -127,6 +127,7 @@ test('prepared batch graphics reach the real linear compositor and persist only 
 test('changing placement reuses the authenticated file while preserving the exact newly authored output settings', async () => {
 	const f = fixture(), decoded: number[][] = [];
 	const props: PhotoRasterBatchExportDialogProps = { ...f.props, withGraphicFrame: async (request, consume) => {
+		assert.ok(request && typeof request === 'object' && 'body' in request && request.body instanceof Blob);
 		decoded.push([...new Uint8Array(await request.body.arrayBuffer())]);
 		return consume({ descriptor: { schemaVersion: 1, width: 1, height: 1, sampleFormat: 'unorm8', primaries: 'srgb', transfer: 'srgb' },
 			pixels: Uint8Array.of(255, 255, 255, 255) }, { orientation: 1, runtimeVersion: 'test' });
@@ -217,6 +218,7 @@ test('reviewed Forget joins a held retained graphic read before accepting a new 
 	const props: PhotoRasterBatchExportDialogProps = { ...f.props,
 		captureJournal: () => { journalOpens++; return f.props.captureJournal(); },
 		withGraphicFrame: async (request, consume) => {
+			assert.ok(request && typeof request === 'object' && 'body' in request && request.body instanceof Blob);
 			copied.push([...new Uint8Array(await request.body.arrayBuffer())]);
 			return consume({ descriptor: { schemaVersion: 1, width: 1, height: 1, sampleFormat: 'unorm8', primaries: 'srgb', transfer: 'srgb' },
 				pixels: Uint8Array.of(255, 255, 255, 255) }, { orientation: 1, runtimeVersion: 'test' });
