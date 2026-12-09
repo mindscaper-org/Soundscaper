@@ -11,15 +11,17 @@ import { chooseExportFormat } from './helpers/export-format-selection.js';
 
 const melody = { name: 'control-melody.mid', mimeType: 'audio/midi',
 	buffer: Buffer.from('4d546864000000060000000101e04d54726b0000001400ff510307a12000904764964080470000ff2f00', 'hex') };
+const melodyWithSilentNote = { name: 'control-with-silent-note.gro', mimeType: 'text/plain',
+	buffer: Buffer.from('T0 V0 P69 U3 L0\nT0 V0 P71 U3 L100\n') };
 const voice = () => createWavFixture({ name: 'voice.wav', frequency: 450, duration: 3, sampleRate: 48000 });
 
 test.describe('Automatic pitch correction MIDI control track', () => {
 	registerAudioEditorHooks();
-	test('rack offers only MIDI tracks, restores its control track, and exports the controlled pitch with a muted MIDI instrument', async ({ page }) => {
+	test('rack restores its MIDI control and follows only keyed notes when exporting a muted guide', async ({ page }) => {
 		await disableNativeSavePicker(page);
 		const errors = collectClientErrors(page);
 		let editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
-		await importFiles(editor, [voice(), melody]);
+		await importFiles(editor, [voice(), melodyWithSilentNote]);
 		await clipByName(editor, 'MIDI 1').locator('xpath=ancestor::div[@data-track-row][1]')
 			.getByRole('button', { name: 'Mute', exact: true }).click();
 		let panel = await openEffectsForTrack(editor, 1);
