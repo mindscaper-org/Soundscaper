@@ -167,6 +167,46 @@ test('Reload cannot authorize saving one filter draft over a second persisted fi
 	} finally { await mounted?.dispose(); await f.repository.close(); f.database.close(); }
 });
 
+test('invalid native numbers cannot widen a saved metadata range, while an explicitly blank bound can', async () => {
+	const f = await smartCollectionRepositoryFixtureV1(), id = 'bounded-width';
+	let mounted: Awaited<ReturnType<typeof mount>> | undefined;
+	let write: Promise<PhotoLibrarySavedCollectionAcknowledgementV1> | undefined;
+	try {
+		const dialog = await mount({}, {
+			readSnapshot: collectionId => readPhotoLibrarySavedSnapshotV1(f.repository, 'catalog', admitPhotoLibrarySavedSnapshotRequestV1({ collectionId })),
+			apply: async command => {
+				write = applyPhotoLibrarySavedCollectionV1(f.repository, 'catalog', admitPhotoLibrarySavedCommandV1(command, () => id));
+				return { outcome: 'acknowledged', receipt: await write, notice: null };
+			},
+		});
+		mounted = dialog;
+		await waitFor(async () => { await act(async () => { await settle(); }); return dialog.filters.loaded?.collectionId === null; }, 'creation context');
+		await dialog.change('savedFilterName', 'Bounded width'); await dialog.change('queryText', 'night'); await dialog.change('querySort', 'file-name');
+		await dialog.click('[data-metadata-add]'); await dialog.change('metadataColumn-0', 'width');
+		await dialog.change('metadataMinimum-0', '100'); await dialog.change('metadataMaximum-0', '200');
+		await dialog.click('[data-metadata-add]'); await dialog.change('metadataValue-1', 'moon');
+		assert.equal(dialog.disabled('[data-saved-save]'), false);
+		await dialog.change('metadataMinimum-0', '', true);
+		await dialog.click('[data-saved-save]'); await act(async () => { await write; });
+		assert.equal(await f.repository.loadSmartCollection('catalog', id), null);
+		assert.ok(dialog.dom.find('[data-metadata-invalid]'));
+		assert.equal(dialog.disabled('[data-saved-save]'), true);
+		await dialog.change('metadataMaximum-0', '', true); await dialog.change('metadataMinimum-0', '120');
+		assert.equal(dialog.disabled('[data-saved-save]'), true);
+		await dialog.change('metadataMaximum-0', '240'); assert.equal(dialog.disabled('[data-saved-save]'), false);
+		await dialog.change('metadataMinimum-0', '', true); assert.equal(dialog.disabled('[data-saved-save]'), true);
+		const minimum = dialog.control('metadataMinimum-0');
+		await act(async () => { reactProps(minimum).onKeyUp?.({ key: 'Backspace', currentTarget: { value: '', validity: { badInput: false } } }); });
+		assert.equal(dialog.dom.find('[data-metadata-invalid]'), null); assert.equal(dialog.disabled('[data-saved-save]'), false);
+		await dialog.click('[data-saved-save]'); await act(async () => { await write; });
+		const saved = await f.repository.loadSmartCollection('catalog', id); assert.ok(saved);
+		assert.equal(dialog.commands.length, 1);
+		assert.deepEqual(saved.query, { ...initial, text: 'night', sort: { ...initial.sort, field: 'file-name' }, predicate: { kind: 'all', terms: [
+			{ kind: 'number', column: 'width', minimum: null, maximum: 240 }, { kind: 'text', column: 'file-name', operator: 'contains', value: 'moon' },
+		] } });
+	} finally { await mounted?.dispose(); await f.repository.close(); f.database.close(); }
+});
+
 test('active filter deletion stays disabled until the parent acknowledges another active selection', async () => {
 	const mounted = await mount({ initialMode: 'manage', initialCollectionId: 'saved', activeCollectionId: 'saved' });
 	try {
@@ -390,7 +430,9 @@ async function mount(overrides: Partial<Props> = {}, sources: Sources = {}) {
 	return { dom, snapshots, pages, commands, used, render, control, get filters() { return filters; }, get closes() { return closes; },
 		get cancels() { return cancels; }, get shownAll() { return shownAll; }, value: (name: string) => reactProps(control(name)).value as unknown,
 		disabled: (selector: string) => reactProps(dom.one(selector)).disabled as unknown,
-		async change(name: string, value: string) { await act(async () => { reactProps(control(name)).onChange?.({ currentTarget: { value } }); }); },
+		async change(name: string, value: string, badInput = false) { await act(async () => {
+			const props = reactProps(control(name)); (props.onInput ?? props.onChange)?.({ currentTarget: { value, validity: { badInput } } });
+		}); },
 		async click(selector: string) { await act(async () => { reactProps(dom.one(selector)).onClick?.({}); }); },
 		async select(id: string) { await act(async () => { reactProps(dom.one(`[data-saved-select="${id}"]`)).onChange?.({}); }); },
 		async toggleJson(open: boolean) { await act(async () => {

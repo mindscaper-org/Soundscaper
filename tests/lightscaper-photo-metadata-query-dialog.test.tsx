@@ -253,7 +253,9 @@ async function mount(overrides: Partial<Props> = {}) {
 	};
 	await render({});
 	return { dom, applied, control, render,
-		async change(name: string, value: string) { await act(async () => { reactProps(control(name)).onChange?.({ currentTarget: { value } }); }); },
+		async change(name: string, value: string) { await act(async () => {
+			const props = reactProps(control(name)); (props.onInput ?? props.onChange)?.({ currentTarget: { value, validity: { badInput: false } } });
+		}); },
 		async click(selector: string) { await act(async () => { reactProps(dom.one(selector)).onClick?.({}); }); },
 		async submit() { await act(async () => { reactProps(dom.one('form')).onSubmit?.({ preventDefault() {} }); }); },
 		async dispose() { try { await act(async () => { root.unmount(); }); } finally { dom.restore(); globals.IS_REACT_ACT_ENVIRONMENT = previous; } } };
