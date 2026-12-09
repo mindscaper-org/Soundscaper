@@ -2,6 +2,7 @@
 
 import { readClosedDomainArray, readClosedDomainRecord } from '../foundation/closed-domain-value.ts';
 import { collectTakeGroupSourceIds } from './take-group-source-references.ts';
+import { exactRecordIdIndex } from './exact-record-id-index.ts';
 
 type Data = Record<string, unknown>;
 export const TRACK_PLAYLIST_LIMIT = 64;
@@ -34,14 +35,17 @@ export function trackPlaylistName(value: unknown): string {
 export function readTrackPlaylists(projectValue: unknown): readonly TrackPlaylists[] {
 	const project = record(projectValue), metadata = record(project?.metadata);
 	if (metadata?.trackPlaylists === undefined) return [];
+	const collections = readClosedDomainArray(metadata.trackPlaylists, 'track playlists', 0, 4096);
+	if (!collections.length) return [];
+	const tracks = exactRecordIdIndex(records(project?.tracks));
 	const trackIds = new Set<string>();
-	return readClosedDomainArray(metadata.trackPlaylists, 'track playlists', 0, 4096).map(value => {
+	return collections.map(value => {
 		const collection = readClosedDomainRecord(value, 'track playlists', ['trackId', 'activeId', 'playlists'], ['trackId', 'activeId', 'playlists']);
 		const trackId = collection.trackId, activeId = stableId(collection.activeId);
 		if (typeof trackId !== 'string' || !trackId) throw new TypeError('A playlist track ID is required.');
 		if (trackIds.has(trackId)) throw new RangeError('Duplicate track playlist collection.');
 		trackIds.add(trackId);
-		const track = records(project?.tracks).find(candidate => candidate.id === trackId);
+		const track = tracks.get(trackId);
 		if (track?.type !== 'audio') throw new ReferenceError('Track playlists require an existing audio track.');
 		const ids = new Set<string>();
 		const playlists = readClosedDomainArray(collection.playlists, 'playlists', 1, TRACK_PLAYLIST_LIMIT).map(entry => {
