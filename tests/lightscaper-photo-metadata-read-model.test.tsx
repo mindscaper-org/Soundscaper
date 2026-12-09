@@ -39,11 +39,15 @@ function control(root: ReactTestElement, name: string): ReactTestElement {
 	const found = root.querySelectorAll('input, textarea').find(element => element.name === name);
 	assert.ok(found, `Missing authored metadata control: ${name}`); return found;
 }
-async function mount(value = snapshot(), locale = 'en', busy = false) {
+async function mount(value = snapshot(), locale = 'en', busy = false, originalOpen = true) {
 	const saved: unknown[] = [];
 	const mounted = await mountPhotoImportUi(() => <PhotoMetadataDialog locale={locale} snapshot={value} busy={busy} error={null}
 		onClose={() => undefined} onSave={(...args) => { saved.push(args); }} />);
 	for (const element of mounted.dom.container.querySelectorAll('textarea')) element.value = String(reactProps(element).defaultValue ?? '');
+	if (originalOpen) {
+		mounted.dom.one('details').setAttribute('open', '');
+		await mounted.event('details', 'onToggle', { currentTarget: { open: true } });
+	}
 	return { ...mounted, saved };
 }
 
@@ -120,6 +124,36 @@ test('the read model preserves all256 repeated source values and renders markup 
 	try { const iptc = mounted.dom.one('[data-photo-iptc-metadata]');
 		assert.deepEqual(iptc.querySelectorAll('li').map(item => item.textContent), [...names, 'one;two', 'one', 'two']);
 		assert.equal(iptc.querySelectorAll('script').length, 0);
+	} finally { await mounted.dispose(); }
+});
+
+test('a closed Original metadata disclosure defers building every repeated source fact', async () => {
+	const base = snapshot(), creators = Array.from({ length: 256 }, (_, index) => `Creator ${String(index)}`);
+	const keywords = Array.from({ length: 256 }, (_, index) => `Keyword ${String(index)}`);
+	const value = { ...base, extracted: { ...base.extracted!, iptc: { ...base.extracted!.iptc!, creators, keywords } } };
+	const mounted = await mount(value, 'en', false, false);
+	try {
+		assert.equal(mounted.dom.one('details').querySelectorAll('li').length, 0);
+		assert.equal(mounted.dom.find('[data-photo-iptc-metadata]'), null);
+		await mounted.event('details', 'onToggle', { currentTarget: { open: true } });
+		assert.deepEqual(mounted.dom.one('[data-photo-iptc-metadata]').querySelectorAll('li').map(item => item.textContent), [...creators, ...keywords]);
+		await mounted.event('details', 'onToggle', { currentTarget: { open: false } });
+		assert.equal(mounted.dom.find('[data-photo-iptc-metadata]'), null);
+	} finally { await mounted.dispose(); }
+});
+
+test('saving the selected photo keeps Original metadata expanded and a different photo starts closed', async () => {
+	const base = snapshot(), mounted = await mount(base);
+	try {
+		assert.equal(mounted.dom.one('details').getAttribute('open'), '');
+		const render = (value: PhotoLibraryMetadataSnapshotV1) => mounted.render(() => <PhotoMetadataDialog locale="en"
+			snapshot={value} busy={false} error={null} onClose={() => undefined} onSave={() => undefined} />);
+		await render({ ...base, revision: 8, metadata: { ...base.metadata, title: 'Saved' } });
+		assert.equal(mounted.dom.one('details').getAttribute('open'), '');
+		assert.equal(fact(mounted.dom.one('[data-photo-exif-metadata]'), 'Camera make'), 'Source make');
+		await render({ ...base, photoId: 'another-photo' });
+		assert.equal(mounted.dom.one('details').getAttribute('open'), null);
+		assert.equal(mounted.dom.find('[data-photo-exif-metadata]'), null);
 	} finally { await mounted.dispose(); }
 });
 

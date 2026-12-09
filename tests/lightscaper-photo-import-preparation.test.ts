@@ -76,6 +76,19 @@ test('decomposed Unicode filenames keep their exact original and receipt identit
 	assert.deepEqual(events, ['open:png:image/png', 'decode', 'close']);
 });
 
+test('one file with an unrepresentable modification year leaves the whole photo batch importable', async () => {
+	const selected = [new File([PNG.slice()], 'Extended.png', { lastModified: Date.parse('+010000-01-01T00:00:00.000Z') }),
+		new File([PNG.slice()], 'Epoch.png', { lastModified: 0 }),
+		new File([PNG.slice()], 'Ancient.png', { lastModified: Date.parse('0000-01-01T00:00:00.000Z') })];
+	const results = await collect(preparePhotoImportGestureV1(request(selected), { openImage: decoder() }));
+	assert.equal(results.length, 3);
+	const prepared = results.filter(outcome => outcome.outcome === 'prepared');
+	assert.deepEqual(prepared.map(outcome => [outcome.fileName, outcome.photo.metadata.modifiedTime]), [
+		['Extended.png', null], ['Epoch.png', '1970-01-01T00:00:00.000Z'], ['Ancient.png', '0000-01-01T00:00:00.000Z'],
+	]);
+	assert.ok(prepared.every(outcome => outcome.photo.original.contentSha256 === bytesToHex(sha256(PNG))));
+});
+
 test('maximal valid selected names whose NFC projection expands beyond 512 retain exact identity and bytes', async () => {
 	const originalName = '\ufb2c'.repeat(256), selected = file(PNG, originalName), events: string[] = [];
 	assert.equal(originalName.length, 256); assert.equal(originalName.normalize('NFC').length, 768);

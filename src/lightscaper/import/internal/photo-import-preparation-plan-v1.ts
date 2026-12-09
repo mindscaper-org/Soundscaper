@@ -11,7 +11,7 @@ import { id, name, unique, utcTimestamp } from '../../catalog/value-validation.t
 
 interface Ownership { readonly photoId: string; readonly originalId: string; readonly originalStorageKey: string; readonly masterVersionId: string }
 export interface SelectedPhotoOriginalV1 extends Ownership {
-	readonly file: File; readonly fileName: string; readonly byteLength: number; readonly mimeTypeHint: string | null; readonly modifiedTime: string;
+	readonly file: File; readonly fileName: string; readonly byteLength: number; readonly mimeTypeHint: string | null; readonly modifiedTime: string | null;
 }
 export interface PhotoImportPreparationPlanV1 {
 	readonly originals: readonly SelectedPhotoOriginalV1[]; readonly templates: readonly PhotoDocumentV1[]; readonly signal?: AbortSignal;
@@ -40,7 +40,8 @@ export function admitPhotoImportPreparationPlanV1(value: unknown): PhotoImportPr
 		const fileName = name(getName.call(candidate), 'selected photo filename');
 		const byteLength: unknown = getSize.call(candidate), modified: unknown = getModified.call(candidate), mime: unknown = getType.call(candidate);
 		if (typeof byteLength !== 'number' || typeof modified !== 'number' || typeof mime !== 'string') throw new TypeError('Photo selection requires genuine File metadata.');
-		const modifiedTime = utcTimestamp(new Date(modified).toISOString(), 'selected photo modified time');
+		const modifiedDate = new Date(modified), year = modifiedDate.getUTCFullYear();
+		const modifiedTime = year >= 0 && year <= 9_999 ? modifiedDate.toISOString() : null;
 		return Object.freeze({ ...owners[index]!, file: candidate as File, fileName, byteLength, mimeTypeHint: mime || null, modifiedTime });
 	});
 	admitImageImportGesture({ fileByteLengths: originals.map(original => original.byteLength) });

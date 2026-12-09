@@ -4,7 +4,7 @@ import { readClosedDomainArray, readClosedDomainField, readClosedDomainRecord, t
 import { admitImageImportGesture, IMAGE_IMPORT_LIMITS } from '../../common/imaging/image-import-admission.ts';
 import { normalizeImageMetadataV1 } from '../../common/editor/imaging/image-metadata-normalizer-v1.ts';
 import type { ImageMetadataV1 } from '../../common/editor/imaging/image-metadata-model-v1.ts';
-import { emptyPhotoMetadataV1, normalizePhotoMetadataV1 } from '../catalog/photo-metadata.ts';
+import { emptyPhotoMetadataV1, normalizePhotoMetadataV1, PHOTO_CAPTURE_OFFSET_LIMIT_MINUTES_V1 } from '../catalog/photo-metadata.ts';
 import { name } from '../catalog/value-validation.ts';
 import type { PhotoMetadataV1 } from '../catalog/types.ts';
 
@@ -58,6 +58,11 @@ function adapt(input: ClosedDomainRecord): Readonly<PhotoImportMetadataV1> {
 			notice(field, 'display-bound');
 		}
 	};
+	const assignCaptureTime = (local: string, offsetMinutes: number | null) => {
+		const offsetOutsideCatalogRange = offsetMinutes !== null && Math.abs(offsetMinutes) > PHOTO_CAPTURE_OFFSET_LIMIT_MINUTES_V1;
+		if (offsetOutsideCatalogRange) notice('captureTime', 'display-bound');
+		assign('captureTime', { local, offsetMinutes: offsetOutsideCatalogRange ? null : offsetMinutes });
+	};
 	if (exif) {
 		assign('orientation', exif.orientation ?? 1);
 		assign('cameraMake', exif.cameraMake); assign('cameraModel', exif.cameraModel); assign('lens', exif.lensModel);
@@ -69,7 +74,7 @@ function adapt(input: ClosedDomainRecord): Readonly<PhotoImportMetadataV1> {
 	assign('copyright', iptc?.copyright ?? exif?.copyright ?? '');
 	assign('creator', iptc?.creators.length ? iptc.creators.join('; ') : exif?.artist ?? '');
 	if (iptc) {
-		assign('location', [iptc.sublocation, iptc.city, iptc.state, iptc.country].filter(value => value !== null).join(', '));
+		assign('location', [iptc.sublocation, iptc.city, iptc.state, iptc.country].filter(value => value !== null && value.trim() !== '').join(', '));
 		if (iptc.creators.length > 1) notice('creator', 'repeated-values');
 		if (iptc.objectName !== null && iptc.headline !== null) notice('headline', 'alternate-fact');
 		if (exif) {
@@ -82,7 +87,7 @@ function adapt(input: ClosedDomainRecord): Readonly<PhotoImportMetadataV1> {
 		if (iptc && (iptc.captureDate !== null || iptc.captureTime !== null)) notice('captureTime', 'alternate-fact');
 		const time = exif.captureTime;
 		if (time.subsecond !== null && time.subsecond.length > 3) notice('captureTime', 'precision');
-		else assign('captureTime', { local: time.local + (time.subsecond === null ? '' : `.${time.subsecond}`), offsetMinutes: time.offsetMinutes });
+		else assignCaptureTime(time.local + (time.subsecond === null ? '' : `.${time.subsecond}`), time.offsetMinutes);
 	} else {
 		if (exif?.captureTimeRaw !== null && exif?.captureTimeRaw !== undefined) notice('captureTime', 'partial-time');
 		if (iptc?.captureDate !== null && iptc?.captureDate !== undefined || iptc?.captureTime !== null && iptc?.captureTime !== undefined) {
@@ -91,8 +96,8 @@ function adapt(input: ClosedDomainRecord): Readonly<PhotoImportMetadataV1> {
 				notice('captureTime', 'partial-time');
 			} else {
 				const absolute = Number(time.slice(7, 9)) * 60 + Number(time.slice(9, 11));
-				assign('captureTime', { local: `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4, 6)}`,
-					offsetMinutes: time[6] === '-' && absolute !== 0 ? -absolute : absolute });
+				assignCaptureTime(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4, 6)}`,
+					time[6] === '-' && absolute !== 0 ? -absolute : absolute);
 			}
 		}
 	}

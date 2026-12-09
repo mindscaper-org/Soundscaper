@@ -4,6 +4,7 @@ import type { PhotoMetadataV1 } from './types.ts';
 import { field, integer, localTimestamp, name, number, record, text, utcTimestamp } from './value-validation.ts';
 
 const METADATA_FIELDS = ['fileName', 'modifiedTime', 'captureTime', 'orientation', 'cameraMake', 'cameraModel', 'lens', 'exposureSeconds', 'aperture', 'iso', 'focalLengthMm', 'title', 'caption', 'creator', 'copyright', 'location'];
+export const PHOTO_CAPTURE_OFFSET_LIMIT_MINUTES_V1 = 14 * 60;
 
 export function normalizePhotoMetadataV1(value: unknown): PhotoMetadataV1 {
 	const input = record(value, 'photo metadata', METADATA_FIELDS);
@@ -14,7 +15,7 @@ export function normalizePhotoMetadataV1(value: unknown): PhotoMetadataV1 {
 		const offset = field(capture, 'offsetMinutes');
 		captureTime = Object.freeze({
 			local: localTimestamp(field(capture, 'local'), 'photo capture time'),
-			offsetMinutes: offset === null ? null : integer(offset, -840, 840, 'capture timezone offset'),
+			offsetMinutes: offset === null ? null : integer(offset, -PHOTO_CAPTURE_OFFSET_LIMIT_MINUTES_V1, PHOTO_CAPTURE_OFFSET_LIMIT_MINUTES_V1, 'capture timezone offset'),
 		});
 	}
 	const modified = field(input, 'modifiedTime');
