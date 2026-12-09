@@ -35,6 +35,24 @@ test('ordered shape operators and multiple paths render, undo and reopen through
 	await menu(page, 'Layer', 'Shapes and Text Animation'); await dialog.getByRole('button', { name: 'Remove Operator', exact: true }).click(); await expect(dialog.locator('[data-motion-operator]')).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Undo', exact: true }).click(); await expect(dialog.locator('[data-motion-operator]')).toHaveCount(1);
 });
+test('a distant shape with no fill or stroke leaves visible shapes renderable', async ({ page }) => {
+	await create(page, 'New Rectangle');
+	const before = await pixels(page);
+	await menu(page, 'Layer', 'Shapes and Text Animation');
+	const shapes = page.getByRole('dialog', { name: 'Shapes and Text Animation', exact: true });
+	await shapes.getByLabel('Shape X', { exact: true }).fill('10000');
+	await shapes.getByLabel('Shape Y', { exact: true }).fill('10000');
+	await shapes.getByRole('button', { name: 'Add Shape', exact: true }).click();
+	await expect(shapes.getByRole('option', { name: 'Shape 2', exact: true })).toBeAttached();
+	await shapes.getByRole('button', { name: 'Close', exact: true }).last().click();
+	await menu(page, 'Layer', 'Text and Appearance');
+	const appearance = page.getByRole('dialog', { name: 'Text and Appearance', exact: true });
+	await appearance.getByRole('combobox', { name: 'Shape', exact: true }).selectOption({ label: 'Shape 2' });
+	await appearance.getByRole('combobox', { name: 'Fill type', exact: true }).selectOption('none');
+	await appearance.getByRole('button', { name: 'Apply Fill', exact: true }).click();
+	await appearance.getByRole('button', { name: 'Close', exact: true }).last().click();
+	expect(await pixels(page)).toEqual(before);
+});
 test('text animator selection changes actual shaped coverage and its edit is undoable', async ({ page }: { page: Page }) => {
 	await create(page, 'New Text'); const before = await pixels(page); expect(before.some((value, index) => index % 4 === 3 && value > 0)).toBe(true);
 	await menu(page, 'Layer', 'Shapes and Text Animation'); const dialog = page.getByRole('dialog', { name: 'Shapes and Text Animation', exact: true });

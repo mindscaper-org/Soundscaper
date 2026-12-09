@@ -59,7 +59,7 @@ export function planMotionShapeOperators(state: EvaluatedMotionState<Extract<Mot
 		if (!Number.isFinite(padding) || padding < 0 || padding > 65536) throw new RangeError('Motion shape stroke exceeds the rendering range.');
 		const emittedPoints = 1 + (shape.path.vertices.length - (shape.path.closed ? 0 : 1)) * 3;
 		return { bounds: [left - padding, top - padding, right + padding, bottom + padding] as Bounds,
-			points: emittedPoints, padding, matrix: MOTION_SHAPE_IDENTITY, opacity: 1 };
+			points: emittedPoints, padding, matrix: MOTION_SHAPE_IDENTITY, opacity: 1, hasPaint: shape.fill !== null || padding > 0 };
 	});
 	let peak = entries.reduce((sum, e) => sum + e.points, 0); let booleanScratch = 0; let hasBoolean = false;
 	for (const operator of state.operators ?? []) {
@@ -93,7 +93,7 @@ export function planMotionShapeOperators(state: EvaluatedMotionState<Extract<Mot
 		const points = entries.reduce((sum, e) => sum + e.points, 0); peak = Math.max(peak, points);
 		if (points > 1_000_000) throw new RangeError('Motion generated shape geometry exceeds its point budget.');
 	}
-	entries = entries.filter(entry => entry.opacity !== 0);
+	entries = entries.filter(entry => entry.opacity !== 0 && entry.hasPaint);
 	if (!entries.length) return { bounds: { width: 1, height: 1, origin: [0, 0], empty: true }, workingBytes: peak * 256 + booleanScratch };
 	const [left, top, right, bottom] = union(entries.map((e) => e.bounds)); const x = Math.floor(left); const y = Math.floor(top);
 	const width = Math.max(1, Math.ceil(right) - x); const height = Math.max(1, Math.ceil(bottom) - y); motionSurfaceLength(width, height);

@@ -76,6 +76,24 @@ test('unused open path endpoint handles cannot expand the local raster or hide v
 	}
 });
 
+test('shapes without paint cannot expand output bounds but remain Boolean geometry', async () => {
+	const distant: MotionShape = { ...rect('distant'), fill: null, path: motionRectanglePath({ x: 10000, y: 10000, width: 8, height: 8 }) };
+	const nearby: MotionShape = { ...rect('operand', 4), fill: null };
+	const painted = rect('painted');
+	for (const steps of [[], [repeat]]) {
+		const expected = await renderMotionCompositionFrame(frame(steps, [painted]), { rasterizer: raster });
+		const rendered = await renderMotionCompositionFrame(frame(steps, [painted, distant]), { rasterizer: raster });
+		assert.deepEqual(rendered.pixels, expected.pixels);
+	}
+	const subtract = { ...createMotionShapeOperator({ id: 'subtract', kind: 'boolean' }), mode: 'subtract' as const };
+	const cut = await renderMotionCompositionFrame(frame([subtract], [painted, nearby]), { rasterizer: raster });
+	assert.equal(alpha(cut, 2), 1);
+	assert.equal(alpha(cut, 6), 0);
+	const union = createMotionShapeOperator({ id: 'union', kind: 'boolean' });
+	const united = await renderMotionCompositionFrame(frame([union], [painted, nearby]), { rasterizer: raster });
+	assert.equal(alpha(united, 10), 1);
+});
+
 test('ordered boolean operators combine geometry while inheriting the first current shape appearance', async () => {
 	const second = { ...rect('two', 4), fill: motionColor([0, 1, 0, 1]) };
 	for (const [mode, expected] of Object.entries({ union: [1, 1, 1], subtract: [1, 0, 0], intersect: [0, 1, 0], xor: [1, 0, 1] })) {

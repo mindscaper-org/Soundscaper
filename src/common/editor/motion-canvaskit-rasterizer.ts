@@ -67,7 +67,6 @@ export function createCanvasKitMotionRasterizer(kit: CanvasKit, resources: Motio
 		estimateMaskWorkingBytes: estimateMotionMaskWorkingBytes,
 		async rasterizeMask(mask, target, signal) { rasterMotionCanvasKitMask(kit, mask, target, signal); },
 		estimateSourceWorkingBytes(layer, target) {
-			assertSourceAuthoringReady(layer.state);
 			const bounds = motionLocalSourceBounds(layer.state, assets);
 			return Math.max(rasterizer.estimateWorkingBytes!(layer, { ...target, width: bounds.width, height: bounds.height }),
 				layer.state.masks.length ? estimateMotionMaskWorkingBytes(bounds.width, bounds.height, layer.state.masks) : 0,
@@ -83,7 +82,7 @@ export function createCanvasKitMotionRasterizer(kit: CanvasKit, resources: Motio
 			return { surface, origin: bounds.origin };
 		},
 		estimateWorkingBytes(layer, target) {
-			assertSourceAuthoringReady(layer.state);
+			const authoringBytes = planSourceAuthoring(layer.state);
 			const output = motionSurfaceLength(target.width, target.height) * 4;
 			const state = layer.state;
 			if (state.kind === 'image' || state.kind === 'footage') {
@@ -93,7 +92,7 @@ export function createCanvasKitMotionRasterizer(kit: CanvasKit, resources: Motio
 			const fontBytes = state.kind === 'text' ? [...new Set(state.document.runs.map((run) => run.fontAssetId))].reduce((sum, id) => sum + (assets.get(id)?.byteLength ?? 0), 0)
 				+ resources.fallbackFonts.reduce((sum, font) => sum + font.bytes.length, 0) : 0;
 			const textWorking = state.kind === 'text' ? state.document.runs.reduce((sum, run) => sum + run.text.length, 0) * (1 + (state.document.animators?.filter((item) => item.enabled).length ?? 0)) * 256 : 0;
-			return output * (state.kind === 'text' ? 4 : 2) + fontBytes * 4 + textWorking + (state.kind === 'shapes' ? planMotionShapeOperators(state).workingBytes : 0);
+			return output * (state.kind === 'text' ? 4 : 2) + fontBytes * 4 + textWorking + authoringBytes;
 		},
 		async shapeText(document, signal) {
 			const paragraph = createMotionParagraph(kit, document, await fontsFor(document, signal), resources.fallbackFonts, resources.fontProviders);
@@ -102,7 +101,7 @@ export function createCanvasKitMotionRasterizer(kit: CanvasKit, resources: Motio
 		async rasterize(layer, target, signal) {
 			signal?.throwIfAborted(); assertMotion2DMatrix(layer.worldMatrix);
 			const state = layer.state;
-			assertSourceAuthoringReady(state);
+			planSourceAuthoring(state);
 			if (state.kind === 'image' || state.kind === 'footage') {
 				const asset = assets.get(state.assetId);
 				if (!asset || asset.kind !== state.kind) throw new Error(`Missing motion ${state.kind} asset ${state.assetId}.`);
@@ -152,9 +151,10 @@ export function createCanvasKitMotionRasterizer(kit: CanvasKit, resources: Motio
 	return rasterizer;
 }
 
-function assertSourceAuthoringReady(state: MotionEvaluatedLayer['state']): void {
-	if (state.kind === 'shapes') planMotionShapeOperators(state);
+function planSourceAuthoring(state: MotionEvaluatedLayer['state']): number {
+	if (state.kind === 'shapes') return planMotionShapeOperators(state).workingBytes;
 	if (state.kind === 'text' && state.document.animators?.some((animator) => animator.enabled)) motionTextAnimationBounds(state.document);
+	return 0;
 }
 
 function decodeImage(kit: CanvasKit, bytes: Uint8Array, asset: Extract<MotionAsset, { kind: 'image' }>): MotionSurface {
