@@ -7,9 +7,14 @@ export default function MotionTimelineLayerRow({ layer, durationFrames, checked,
 	layer: MotionLayer; durationFrames: number; checked: boolean; busy: boolean; copy: Readonly<Record<string, string>>;
 	onSelect: (checked: boolean) => void; onMove: (deltaFrames: number) => void;
 }>) {
-	const drag = useRef<{ start: number; width: number; delta: number } | null>(null); const [offset, setOffset] = useState(0);
+	const drag = useRef<{ pointerId: number; start: number; width: number; delta: number } | null>(null); const [offset, setOffset] = useState(0);
 	const first = Math.max(0, layer.inFrame.num / layer.inFrame.den); const end = Math.min(durationFrames, layer.outFrame.num / layer.outFrame.den);
-	const finish = (commit: boolean) => { const delta = drag.current?.delta ?? 0; drag.current = null; setOffset(0); if (commit && delta !== 0) onMove(delta); };
+	const finish = (pointerId: number, commit: boolean) => {
+		const active = drag.current;
+		if (active?.pointerId !== pointerId) return;
+		drag.current = null; setOffset(0);
+		if (commit && active.delta !== 0) onMove(active.delta);
+	};
 	return <li className="motionscaper-timeline-row" data-motion-layer-row={layer.id} data-motion-in={`${layer.inFrame.num}/${layer.inFrame.den}`}>
 		<label><input type="checkbox" checked={checked} disabled={busy} onChange={(event) => onSelect(event.currentTarget.checked)} />{layer.name}</label>
 		<span>{copy[`motionscaperKind_${layer.kind}`]}</span>
@@ -22,16 +27,17 @@ export default function MotionTimelineLayerRow({ layer, durationFrames, checked,
 					}
 				}}
 				onPointerDown={(event) => {
-					if (event.button !== 0) return;
-					drag.current = { start: event.clientX, width: event.currentTarget.parentElement!.getBoundingClientRect().width, delta: 0 };
+					if (event.button !== 0 || drag.current) return;
+					drag.current = { pointerId: event.pointerId, start: event.clientX, width: event.currentTarget.parentElement!.getBoundingClientRect().width, delta: 0 };
 					event.currentTarget.setPointerCapture(event.pointerId);
 				}}
 				onPointerMove={(event) => {
-					if (!drag.current) return;
-					const delta = Math.round((event.clientX - drag.current.start) / drag.current.width * durationFrames);
-					drag.current.delta = delta; setOffset(delta / durationFrames * drag.current.width);
+					const active = drag.current;
+					if (active?.pointerId !== event.pointerId) return;
+					const delta = Math.round((event.clientX - active.start) / active.width * durationFrames);
+					active.delta = delta; setOffset(delta / durationFrames * active.width);
 				}}
-				onPointerUp={() => finish(true)} onPointerCancel={() => finish(false)} onLostPointerCapture={() => finish(false)}>
+				onPointerUp={event => finish(event.pointerId, true)} onPointerCancel={event => finish(event.pointerId, false)} onLostPointerCapture={event => finish(event.pointerId, false)}>
 				{layer.inFrame.num / layer.inFrame.den}–{layer.outFrame.num / layer.outFrame.den}
 			</button>
 		</div>
