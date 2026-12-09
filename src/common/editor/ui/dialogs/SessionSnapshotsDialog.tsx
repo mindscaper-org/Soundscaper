@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@soundscaper/design-system/Button';
 import { DialogFooter } from '@soundscaper/design-system/Footer';
+import { useComponentCopy } from '@soundscaper/design-system/contexts/ComponentCopyContext';
 import type { createSessionSnapshotActionFacade } from '../../controller/document/session-snapshot-action-facade.ts';
-import { readSessionSnapshots, SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT } from '../../session-snapshots.ts';
+import { readSessionSnapshots, SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT, type SessionSnapshot } from '../../session-snapshots.ts';
 import { selectAudioEditorEditBlock, type AudioEditorEditBlockingSnapshot } from '../../edit-blocking.ts';
 import { resolveSessionSnapshotCopy } from '../../../i18n/editor-session-snapshot-copy.ts';
 import { feedbackFailure, usePresentationFeedback } from '../presentation-feedback.ts';
@@ -21,7 +22,9 @@ interface Props {
 
 export default function SessionSnapshotsDialog({ controller, snapshot, copy, onClose }: Props) {
 	const text = resolveSessionSnapshotCopy(copy), actions = controller.actions.sessionSnapshots;
+	const { locale } = useComponentCopy();
 	const snapshots = readSessionSnapshots(snapshot.project);
+	const labels = sessionSnapshotLabels(snapshots, locale);
 	const [selectedId, setSelectedId] = useState(''), [name, setName] = useState(''), [busy, setBusy] = useState(false);
 	const [error, setError] = usePresentationFeedback(copy);
 	const pending = useRef(false), mounted = useRef(true);
@@ -62,7 +65,7 @@ export default function SessionSnapshotsDialog({ controller, snapshot, copy, onC
 				<label className="kw-audio-editor-dialog__field"><EditorControlLabel>{text.list}</EditorControlLabel>
 					<select size={Math.min(8, Math.max(2, snapshots.length))} value={selected?.id ?? ''} disabled={blocked}
 						onChange={event => { const id = event.currentTarget.value; setSelectedId(id); setName(snapshots.find(entry => entry.id === id)?.name ?? ''); }}>
-						{snapshots.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+						{snapshots.map((entry, index) => <option key={entry.id} value={entry.id}>{labels[index]}</option>)}
 					</select>
 				</label>
 				<div className="audio-editor-dialog-footer">
@@ -75,4 +78,18 @@ export default function SessionSnapshotsDialog({ controller, snapshot, copy, onC
 			{error && <p role="alert">{error}</p>}
 		</form>
 	</AudioEditorDialogShell>;
+}
+
+function sessionSnapshotLabels(snapshots: readonly SessionSnapshot[], locale: string): readonly string[] {
+	const counts = new Map<string, number>();
+	for (const { name } of snapshots) counts.set(name, (counts.get(name) ?? 0) + 1);
+	const used = new Set(counts.keys());
+	return snapshots.map(({ name, createdAt }) => {
+		if (counts.get(name) === 1) return name;
+		const dateLabel = `${name} (${new Date(createdAt).toLocaleString(locale)})`;
+		let label = dateLabel;
+		for (let suffix = 2; used.has(label); suffix += 1) label = `${dateLabel} (${String(suffix)})`;
+		used.add(label);
+		return label;
+	});
 }

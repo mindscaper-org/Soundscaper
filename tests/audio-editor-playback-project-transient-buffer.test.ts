@@ -8,7 +8,7 @@ import { applyCanonicalProjectToPlaybackEngine } from
 import { createPreparedProjectSources } from
 	'../src/common/editor/controller/source/internal/prepared-project-sources.ts';
 
-test('track-render fallback reapply forwards uncached native source buffers', async () => {
+for (const nativeFreeze of [false, true]) test(`${nativeFreeze ? 'native frozen track' : 'track-render fallback'} reapply forwards uncached live source buffers`, async () => {
 	const canonical = Object.freeze({ id: 'track-fallback' });
 	const fallback = Object.freeze({ kind: 'fallback-buffer' });
 	const dry = Object.freeze({ kind: 'large-native-buffer' });
@@ -27,7 +27,7 @@ test('track-render fallback reapply forwards uncached native source buffers', as
 			project: canonical,
 			featureRequirementsReport: null,
 			audioEffectPlaybackBypass: null,
-			audioRenderedFallback: { role: 'audio-track-render-v1' },
+			audioRenderedFallback: nativeFreeze ? null : { role: 'audio-track-render-v1' },
 			videoEffectPlaybackBypass: null,
 			videoRenderedFallback: null,
 			requiredAudioSourceIds: ['fallback-source'],

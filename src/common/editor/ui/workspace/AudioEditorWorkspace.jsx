@@ -236,7 +236,7 @@ const DEFERRED_WEB_VCR_PANEL_ID = 'web-vcr'; export default function AudioEditor
 		if (surface === 'export-selection') setClipExportRequest({ projectSession: editorProjectEditSessionKey(controller, options.projectId), range: options.range });
 		setActiveSurface(surface);
 	}, [controller, openClipPropertiesSurface, setActiveSurface]);
-	const soundscaperWorkflow = useSoundscaperWorkflowWorkspace({ productId, controller, project, selectedTrackId: snapshot.selectedTrackId, openSurface });
+	const soundscaperWorkflow = useSoundscaperWorkflowWorkspace({ productId, controller, project, documentSnapshot: snapshot, selectedTrackId: snapshot.selectedTrackId, openSurface });
 	const { effectsPanelTarget, openEffects } = useWorkspaceEffectsPanel({
 		controller, run, setActiveSurface, selectedTrackId: snapshot.selectedTrackId,
 		effectsVisible: snapshot.preferences?.workspace?.panels?.effects?.visible, workspaceRef,

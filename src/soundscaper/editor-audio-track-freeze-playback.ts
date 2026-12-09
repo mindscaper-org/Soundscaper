@@ -80,6 +80,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 	const admissions = new Map<string, FreezeAdmission>();
 	return Object.freeze({
 		prepareProjectForActivation,
+		prepareProjectForPlayback,
 		projectForActivationAdmission: projectForPlayback,
 		projectForPlayback,
 		projectForAudioRenderedFallbackDelivery,
@@ -95,8 +96,20 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		options: Readonly<{ readonly signal?: AbortSignal }> = {},
 	): Promise<void> {
 		await base.prepareProjectForActivation?.(project, options);
+		await prepareNativeFreezes(project, options.signal, false);
+	}
+
+	async function prepareProjectForPlayback<Project extends object>(
+		project: Project,
+		options: Readonly<{ readonly signal?: AbortSignal }> = {},
+	): Promise<boolean> {
+		const baseChanged = await base.prepareProjectForPlayback?.(project, options);
+		return await prepareNativeFreezes(project, options.signal, true) || baseChanged === true;
+	}
+
+	async function prepareNativeFreezes(project: object, signal: AbortSignal | undefined, keepVerified: boolean): Promise<boolean> {
 		const candidate = dataRecord(project, 'Soundscaper freeze activation project');
-		if (!isCurrentProjectSchemaIdentity(candidate, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return;
+		if (!isCurrentProjectSchemaIdentity(candidate, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return false;
 		const projectId = stableId(candidate.id, 'Soundscaper freeze activation project');
 		const prepared: VerifiedSoundscaperAudioTrackFreeze[] = [];
 		const failed = new Map<string, FreezeAdmission>();
@@ -108,7 +121,8 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 				const freeze = normalizeAudioTrackFreezeV1(track.audioFreeze);
 				key = admissionKey(projectId, trackId, freeze.derivedSourceId);
 				previous = admissions.get(key);
-				const identities = await sourceIdentities(projectId, candidate, track, options.signal);
+				if (keepVerified && previous && sameAudioTrackFreezeV1(freeze, previous.freeze)) continue;
+				const identities = await sourceIdentities(projectId, candidate, track, signal);
 				computeAudioTrackFreezeDigestsV1({
 					sampleRate: candidate.sampleRate as number,
 					renderStartFrame: freeze.renderStartFrame,
@@ -122,16 +136,21 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 				const derivedSource = exactRecordById(
 					dataArray(candidate.sources, 'project.sources'), freeze.derivedSourceId, 'derived source',
 				);
-				await hashSourceContent(projectId, derivedSource, options.signal);
+				await hashSourceContent(projectId, derivedSource, signal);
 				prepared.push({ project, trackId, freeze, derivedSource, sourceContentIdentities: identities });
 			} catch (error) {
-				if (options.signal?.aborted) throw options.signal.reason ?? error;
+				if (signal?.aborted) throw signal.reason ?? error;
 				if (key && previous) failed.set(key, previous);
 			}
 		}
-		options.signal?.throwIfAborted();
-		for (const [key, previous] of failed) if (admissions.get(key) === previous) admissions.delete(key);
+		signal?.throwIfAborted();
+		let changed = prepared.length > 0;
+		for (const [key, previous] of failed) if (admissions.get(key) === previous) {
+			admissions.delete(key);
+			changed = true;
+		}
 		for (const admission of prepared) admitVerifiedFreeze(admission);
+		return changed;
 	}
 
 	function projectForPlayback<Project extends object>(project: Project) {
