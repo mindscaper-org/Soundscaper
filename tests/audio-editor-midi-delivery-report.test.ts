@@ -114,7 +114,7 @@ test('MIDI export writes sounding notes and reports imported silent notes withou
 
 	await service.exportFile('allegro');
 	const text = base.saves[1]?.text;
-	assert.equal(typeof text, 'string');
-	assert.deepEqual(parseAllegroFile(text!, { sampleRate: 8000 }).tracks[0]?.notes.map(note => note.velocity), [0, 100]);
+	assert.ok(typeof text === 'string');
+	assert.deepEqual(parseAllegroFile(text, { sampleRate: 8000 }).tracks[0]?.notes.map(note => note.velocity), [0, 100]);
 	assert.deepEqual(readMidiClip(base.project().clips[0])!.notes.map(note => note.velocity), [0, 100]);
 });

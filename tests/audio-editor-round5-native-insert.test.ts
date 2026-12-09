@@ -36,7 +36,8 @@ test('preparing a sequence-wide Bin Insert does not rebuild every lane for each 
 		type: 'edit/insert', startFrame: 24_000, endFrame: 72_000, trackIds: lanes.map(({ id }) => id),
 		splitClipIds: Object.fromEntries(clips.map(part => [part.id, `${part.id}-right`])), placements: [],
 	});
-	assert.ok(result.type === 'batch' && result.commands.length === clips.length * 2 + 1);
+	assert.ok(result.type === 'batch' && Array.isArray(result.commands));
+	assert.equal(result.commands.length, clips.length * 2 + 1);
 	assert.equal(catalogMaps, 0);
 });
 

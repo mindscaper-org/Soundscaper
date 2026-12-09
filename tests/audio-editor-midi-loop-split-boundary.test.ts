@@ -103,8 +103,10 @@ test('a late guide window preserves exact MIDI repeat and partial-edge projectio
     const timelineEndFrame = timelineStartFrame + durationFrames;
     const lateBoundary = timelineStartFrame - offsetFrames + periodFrames * 9000;
     const clip = createMidiClip({ id: 'loop', sourceId: 'notes', timelineStartFrame, durationFrames: 1440, sourceDurationFrames: 1440 });
+    assert.ok(typeof clip.durationFrames === 'number');
+    const loopFields = clipLoopUpdateFields({ ...clip, durationFrames: clip.durationFrames }, { periodFrames, offsetFrames, durationFrames });
     for (const reversed of [false, true]) {
-        const loop = { ...clip, reversed, ...clipLoopUpdateFields(clip, { periodFrames, offsetFrames, durationFrames }) };
+        const loop = { ...clip, reversed, ...loopFields };
         const all = Array.from(midiClipOccurrences(projection, loop));
         const shape = ({ start, sourceFrames, timelineStart, timelineEnd, global }: typeof all[number]) =>
             [start, sourceFrames, timelineStart, timelineEnd, global(start), global(start + sourceFrames)];
