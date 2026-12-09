@@ -17,7 +17,7 @@ interface Props {
 	readonly page: PhotoLibraryPageV1 | null;
 	readonly receipts: readonly PhotoLibraryImportItemV1[];
 	readonly selected: string | null;
-	readonly selection?: Pick<ReturnType<typeof usePhotoLibrarySelection>, 'snapshot' | 'select' | 'focus' | 'navigate' | 'selectAll' | 'clear' | 'attach'>;
+	readonly selection?: Pick<ReturnType<typeof usePhotoLibrarySelection>, 'selectedIdSet' | 'select' | 'focus' | 'navigate' | 'selectAll' | 'clear' | 'attach'>;
 	readonly layout?: 'grid' | 'filmstrip';
 	readonly cullingNotice?: string | null;
 	readonly busy: boolean;
@@ -62,7 +62,7 @@ export default function PhotoLibraryPanel(props: Props) {
 		<ul className="lightscaper-photo-grid">
 			{rows.map((row, index) => <li key={row.id}>
 				<button type="button" data-photo-id={row.id} data-photo-flag={row.flag} data-photo-color-label={row.colorLabel}
-					aria-pressed={props.selection ? props.selection.snapshot.selectedIds.includes(row.id) : props.selected === row.id}
+					aria-pressed={props.selection ? props.selection.selectedIdSet.has(row.id) : props.selected === row.id}
 					ref={button => { props.selection?.attach(row.id, button); }}
 					onClick={event => {
 						if (props.selection) props.selection.select(row.id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });

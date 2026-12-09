@@ -69,6 +69,26 @@ test('actual cards support Ctrl/Cmd toggles and Shift ranges while native focus 
 	} finally { await mounted.dispose(); }
 });
 
+test('switching a fully selected library page to filmstrip does not scan the selection for every card', async () => {
+	const rows = Array.from({ length: 64 }, (_, index) => ({ ...ROWS[0]!, id: `panel-photo-${String(index)}` }));
+	const ids = rows.map(row => row.id), session = owner(page(rows)), mounted = await mount(session.factory);
+	try {
+		await mounted.menu('Show photo library');
+		await mounted.key(ids[0]!, 'a', { ctrlKey: true });
+		assert.deepEqual(mounted.selected(), ids);
+		const includes = Array.prototype.includes;
+		let scans = 0;
+		Array.prototype.includes = function (this: unknown[], key: unknown, fromIndex?: number): boolean {
+			if (this.length === 64 && this[0] === ids[0] && typeof key === 'string' && key.startsWith('panel-photo-')) scans++;
+			return includes.call(this, key, fromIndex);
+		};
+		try { await mounted.menu('Show filmstrip'); } finally { Array.prototype.includes = includes; }
+		assert.equal(mounted.dom.one('[data-photo-library]').getAttribute('data-photo-layout'), 'filmstrip');
+		assert.deepEqual(mounted.selected(), ids);
+		assert.equal(scans, 0);
+	} finally { await mounted.dispose(); }
+});
+
 test('actual keyboard rating waits for durable acknowledgement, rejects queued keys, and leaves auto advance off by default', async () => {
 	const saved = deferred<PhotoLibraryRowV1>(), session = owner(), mounted = await mount(session.factory);
 	session.saveRating = () => saved.promise;

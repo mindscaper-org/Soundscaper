@@ -204,7 +204,7 @@ export default function LightscaperAppKernelV1(props: Props) {
 	const closeMenu = (event: MouseEvent<HTMLButtonElement>) => !hdrAdmission.current() && closeApplicationMenu(event);
 	const raster = usePhotoRasterExportEntry({ generation, locale, selection, closeMenu, prepareSave: library.prepareBackupSave,
 		disabled: !createSession || !loadBackupSaveRuntime || restore.busy || library.busy || reviewing || stacks.visible || stacks.busy || developVisible || developSurface.closing,
-		selected: library.page?.rows.filter(row => photoSelection.snapshot.selectedIds.includes(row.id)) ?? [] });
+		selected: library.page?.rows.filter(row => photoSelection.selectedIdSet.has(row.id)) ?? [] });
 	const rasterPending = () => profile === 'current3' && raster.hasPendingBatch();
 	const handoff = usePhotoFramescaperHandoffEntry({ generation, locale, selection, closeMenu, selectedCount: photoSelection.snapshot.selectedIds.length, workingLabel: copy.photoWorking,
 		disabled: !createSession || !loadBackupSaveRuntime || !libraryVisible || restore.busy || library.busy || reviewing || stacks.visible || stacks.busy || developVisible || developSurface.closing,

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PhotoLibrarySelectionV1, readPhotoLibrarySelectionIdV1, readPhotoLibrarySelectionIdsV1, type PhotoLibrarySelectionModifiersV1 } from '../../controller/shared/photo-library-selection-v1.ts';
 import { PhotoLibraryCullingV1, type PhotoLibraryCullSaveV1 } from '../../controller/shared/photo-library-culling-v1.ts';
 
@@ -24,6 +24,7 @@ export function usePhotoLibrarySelection(options: PhotoLibrarySelectionOptionsV1
 	queryIdentity.current = options.queryIdentity; generation.current = options.generation;
 	const [snapshot, setSnapshot] = useState(() => selection.snapshot());
 	const [cullSnapshot, setCullSnapshot] = useState(() => culling.snapshot());
+	const selectedIdSet: ReadonlySet<string> = useMemo(() => new Set(snapshot.selectedIds), [snapshot.selectedIds]);
 	const deliverFocus = useCallback(() => {
 		const id = requestedFocus.current, button = id === null ? undefined : targets.current.get(id);
 		if (!button) return;
@@ -70,6 +71,6 @@ export function usePhotoLibrarySelection(options: PhotoLibrarySelectionOptionsV1
 			isCurrent: () => alive.current && Object.is(queryIdentity.current, capturedQuery) && Object.is(generation.current, capturedGeneration) })
 			: Promise.resolve(Object.freeze({ outcome: 'cancelled' as const }));
 	}, [culling]);
-	return { snapshot, pendingPhotoId: cullSnapshot.pendingPhotoId, notice: cullSnapshot.notice,
+	return { snapshot, selectedIdSet, pendingPhotoId: cullSnapshot.pendingPhotoId, notice: cullSnapshot.notice,
 		select, focus, navigate, selectAll, clear, cull, attach };
 }
