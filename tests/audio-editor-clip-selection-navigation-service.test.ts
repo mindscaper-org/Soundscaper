@@ -171,6 +171,28 @@ test('next clip boundary is strictly after the selection end and preserves selec
 	}]);
 });
 
+test('clip navigation only projects clip timing in the selected audio tracks', () => {
+	const left = musicalClip('selected-left', 2, 1);
+	const right = musicalClip('selected-right', 4, 1);
+	let unrelatedTimingReads = 0;
+	const otherClips = Array.from({ length: 1_024 }, (_, index) => ({
+		...sampleClip(`unrelated-${String(index)}`, 1_000 + 20 * index, 10),
+		get sourceStartFrame() { unrelatedTimingReads++; return 0; },
+	}));
+	const fixture = createFixture(projectFixture({
+		clips: [left, ...otherClips, right],
+		tracks: [
+			{ id: 'selected-track', type: 'audio', clipIds: [left.id, right.id] },
+			{ id: 'other-track', type: 'audio', clipIds: otherClips.map(({ id }) => id) },
+		],
+		selection: { startFrame: 80_000, endFrame: 80_000, trackIds: ['selected-track'], clipIds: [] },
+	}));
+	fixture.service.selectPreviousClipBoundaryToCursor();
+	fixture.service.selectNextClip();
+	assert.deepEqual(fixture.commands.map(({ startFrame, endFrame }) => [startFrame, endFrame]), [[72_000, 80_000], [96_000, 120_000]]);
+	assert.equal(unrelatedTimingReads, 0, 'unselected audio must not need timing projection');
+});
+
 test('clip boundary navigation searches every audio track when none is selected', () => {
 	const project = projectFixture({
 		selection: {
