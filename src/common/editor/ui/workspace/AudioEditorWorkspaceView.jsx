@@ -35,6 +35,7 @@ import { CueImportDestinationDialog, WorkspaceImportInput } from './cue-import-w
 import WebFileLimitDialog from './WebFileLimitDialog.tsx';
 import { MeterPanelControlsProvider } from './MeterPanelControls.jsx';
 import { SourceMonitorPresentationProvider } from './source-monitor-presentation.tsx';
+import { ProjectBinReplacementProvider } from './ProjectBinReplacementProvider.tsx';
 import { createWorkspacePanelDockRuntime } from './workspace-model-boundaries.ts';
 const ProjectLockToast = lazyEditorModule(() => import('../ProjectLockToast.tsx'));
 const SoundscaperPluginScanToast = lazyEditorModule(() => import('./SoundscaperPluginScanToast.tsx'));
@@ -127,6 +128,7 @@ export default function AudioEditorWorkspaceView({ model }) {
 		snapshot,
 		toggleWorkspacePanel,
 	} = overlayModel;
+	const projectSession = editorProjectEditSessionKey(controller, project?.id);
 	const shortcutRegistry = {
 		actionRuntime: parityRuntime.actions,
 		disabledActionIds: productProfile(productId).shortcuts.disabledCommandIds,
@@ -198,7 +200,9 @@ export default function AudioEditorWorkspaceView({ model }) {
 		<TrackAutomationRuntimeProvider runtime={soundscaperWorkflow?.automationRuntime}>
 		<MeterPanelControlsProvider snapshot={snapshot} onPanelMove={moveWorkspacePanel}
 			onPanelActivate={(panelId) => run(() => controller.actions.preferences.activatePanelTab(panelId))}>
-		<SourceMonitorPresentationProvider projectSession={editorProjectEditSessionKey(controller, project?.id)} selectedClipId={snapshot.selectedClipId ?? null}>
+		<SourceMonitorPresentationProvider projectSession={projectSession} selectedClipId={snapshot.selectedClipId ?? null}>
+		<ProjectBinReplacementProvider actions={controller.actions.projectBin} projectSession={projectSession}
+			blocked={editBlocked} run={run} copy={copy} overlayTarget={editorOverlayTarget}>
 		<div
 			ref={editorRef}
 			id="kw-audio-editor-design-system"
@@ -285,7 +289,7 @@ export default function AudioEditorWorkspaceView({ model }) {
 				}}
 			/>
 
-			<WorkspaceImportInput key={editorProjectEditSessionKey(controller, project?.id)} accept={WORKSPACE_IMPORT_FILE_ACCEPT} copy={copy} importInputRef={importInputRef} importRoutedFiles={importRoutedFiles} run={run} />
+			<WorkspaceImportInput key={projectSession} accept={WORKSPACE_IMPORT_FILE_ACCEPT} copy={copy} importInputRef={importInputRef} importRoutedFiles={importRoutedFiles} run={run} />
 			<CueImportDestinationDialog copy={copy} runtime={cueImportDialog} />
 
 			{!compactLayout && actionBar}
@@ -465,6 +469,7 @@ export default function AudioEditorWorkspaceView({ model }) {
 			<AudioEditorButtonTooltips rootRef={editorRef} menus={applicationMenus} shortcuts={snapshot.preferences?.shortcuts} copy={copy} />
 			{webFileLimitPrompt && <WebFileLimitDialog copy={copy} productId={productId} onClose={dismissWebFileLimitPrompt} />}
 		</div>
+		</ProjectBinReplacementProvider>
 		</SourceMonitorPresentationProvider>
 		</MeterPanelControlsProvider>
 		</TrackAutomationRuntimeProvider>

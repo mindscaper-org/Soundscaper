@@ -2,7 +2,7 @@
 
 import { writeFile } from 'node:fs/promises';
 import { expect, test } from './audio-editor-test-fixtures.js';
-import { bootEditor, chooseNestedCommandAction } from './audio-editor-test-helpers.js';
+import { bootEditor, chooseNestedCommandAction, dockWorkspacePanel } from './audio-editor-test-helpers.js';
 import { createDeterministicSilentVideoFixture } from './fixtures/deterministic-av-media.js';
 import { videoRetimePreviewMedia } from './fixtures/video-retime-preview-media.js';
 import { FRAMESCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
@@ -57,6 +57,96 @@ for (const frozen of [false, true]) test(`ordinary shorter bin replacement prese
 	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
 	expect(await savedOccurrence(page, projectId, clipId)).toEqual(replaced);
 });
+
+test('docking the Project Bin during preparation keeps the shorter-video replacement review', async ({ page }) => {
+	const editor = await bootEditor(page, '/framescaper/embed/en/');
+	await editor.locator('[data-project-bin-input]').setInputFiles(createDeterministicSilentVideoFixture('original.webm'));
+	const card = editor.locator('[data-project-bin-item]').first();
+	await expect(card).toBeVisible();
+	const original = await card.getAttribute('data-source-id');
+	await card.getByRole('button', { name: /Add to timeline/u }).click();
+	await expect(editor).toHaveAttribute('data-clip-count', '1');
+	await expect(editor.locator('[data-save-state]')).toHaveAttribute('data-state', 'saved');
+	const oldInput = await editor.locator('[data-project-bin-replacement-input]').elementHandle();
+	const name = 'held-shorter-video.webm';
+	const held = await holdReplacementRead(page, name);
+	try {
+		await card.getByRole('button', { name: /More file actions/u }).click();
+		const picker = page.waitForEvent('filechooser');
+		await page.getByRole('menuitem', { name: 'Replace', exact: true }).click();
+		await (await picker).setFiles({ ...videoRetimePreviewMedia.file, name });
+		await expect.poll(() => held.evaluate(state => state.entered)).toBe(true);
+		await expect(editor).toHaveAttribute('data-edit-block-reason', 'importing');
+		await dockWorkspacePanel(editor, 'project-bin', 'left');
+		await expect.poll(() => oldInput.evaluate(node => node.isConnected)).toBe(false);
+	} finally {
+		await held.evaluate(state => state.release());
+		await held.dispose();
+	}
+	await expect(editor).not.toHaveAttribute('data-edit-block-reason', 'importing');
+	const choice = page.getByRole('alertdialog', { name: 'Replacement file is shorter', exact: true });
+	await expect(choice).toBeVisible();
+	await expect.poll(() => storedVideoSources(page)).toHaveLength(2);
+	await expect(card).toHaveAttribute('data-source-id', original);
+	await choice.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(choice).toBeHidden();
+	await expect.poll(() => storedVideoSources(page)).toEqual([original]);
+	await expect(editor).toHaveAttribute('data-clip-count', '1');
+});
+
+async function holdReplacementRead(page, name) {
+	return page.evaluateHandle(name => {
+		const held = new WeakSet();
+		let release;
+		const pending = new Promise(resolve => { release = resolve; });
+		const { slice, stream, arrayBuffer } = Blob.prototype;
+		const matches = blob => held.has(blob) || blob instanceof File && blob.name === name;
+		const state = { entered: false, release() {
+			release();
+			Object.assign(Blob.prototype, { slice, stream, arrayBuffer });
+		} };
+		Blob.prototype.slice = function (...args) {
+			const result = slice.apply(this, args);
+			if (matches(this)) held.add(result);
+			return result;
+		};
+		Blob.prototype.arrayBuffer = async function (...args) {
+			if (matches(this)) { state.entered = true; await pending; }
+			return arrayBuffer.apply(this, args);
+		};
+		Blob.prototype.stream = function (...args) {
+			const source = stream.apply(this, args);
+			if (!matches(this)) return source;
+			let reader;
+			return new ReadableStream({
+				async pull(controller) {
+					state.entered = true;
+					await pending;
+					reader ??= source.getReader();
+					const chunk = await reader.read();
+					if (chunk.done) { reader.releaseLock(); controller.close(); }
+					else controller.enqueue(chunk.value);
+				},
+				cancel(reason) { return reader ? reader.cancel(reason) : source.cancel(reason); },
+			}, { highWaterMark: 0 });
+		};
+		return state;
+	}, name);
+}
+
+async function storedVideoSources(page) {
+	return page.evaluate(async databaseName => {
+		const result = request => new Promise((resolve, reject) => {
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		const database = await result(indexedDB.open(databaseName));
+		try {
+			const keys = await result(database.transaction('mediaAssets', 'readonly').objectStore('mediaAssets').getAllKeys());
+			return keys.filter(id => typeof id === 'string' && id.startsWith('video-source-'));
+		} finally { database.close(); }
+	}, FRAMESCAPER_DATABASE_NAME);
+}
 
 async function savedOccurrence(page, projectId, clipId) {
 	return page.evaluate(async ({ databaseName, projectId, clipId }) => {

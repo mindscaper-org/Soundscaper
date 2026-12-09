@@ -14,6 +14,7 @@ import ProjectBinCard from './ProjectBinCard.jsx';
 import ProjectBinNotices from './ProjectBinNotices.tsx';
 import ProjectBinRemoveDialog from './ProjectBinRemoveDialog.tsx';
 import ProjectBinMediaChoiceDialog from './ProjectBinMediaChoiceDialog.tsx';
+import { useProjectBinReplacementRequest } from './ProjectBinReplacementProvider.tsx';
 import ProjectBinVideoProxyDialog from './ProjectBinVideoProxyDialog.jsx';
 import { WorkspacePanelOverlayPortal } from './WorkspacePanelOverlayPortal.tsx';
 import {
@@ -39,6 +40,7 @@ export default function ProjectBinPanel({ controller, snapshot, copy: providedCo
 	const copy = useMemo(() => snapshot.productId === 'framescaper' ? { ...providedCopy, projectBinImport: providedCopy['ui.framescaperInputs.addMedia'] ?? FRAMESCAPER_INPUTS_COPY.addMedia, projectBinDropTitle: providedCopy['ui.framescaperInputs.dropFiles'] ?? FRAMESCAPER_INPUTS_COPY.dropFiles } : providedCopy, [providedCopy, snapshot.productId]);
 	const inputRef = useRef(null);
 	const replacementInputRef = useRef(null);
+	const requestReplacement = useProjectBinReplacementRequest();
 	const linkedAudioRelinkRequestRef = useRef(0);
 	const linkedAudioRelinkProjectRef = useRef(null);
 	const relinkChangedChoiceRef = useRef(null);
@@ -47,7 +49,6 @@ export default function ProjectBinPanel({ controller, snapshot, copy: providedCo
 	const openCardMenu = useCallback((event, item) => openItemMenuRef.current?.(event, item), []);
 	const [itemMenu, setItemMenu] = useState(null);
 	const [replacementClipId, setReplacementClipId] = useState(null);
-	const [replacementChoice, setReplacementChoice] = useState(null);
 	const [removeConfirmation, setRemoveConfirmation] = useState(null);
 	const [relinkChangedChoice, setRelinkChangedChoice] = useState(null);
 	const [proxyClipId, setProxyClipId] = useState(null);
@@ -289,25 +290,6 @@ export default function ProjectBinPanel({ controller, snapshot, copy: providedCo
 		setReplacementClipId(clipId);
 		replacementInputRef.current?.click();
 	};
-	const stageReplacement = async (clipId, file) => {
-		const prepared = await controller.actions.projectBin.prepareReplacement(clipId, file);
-		if (!prepared) return;
-		if (prepared.requiresChoice) {
-			setReplacementChoice(prepared);
-			return;
-		}
-		controller.actions.projectBin.applyReplacement(prepared.token, 'keep-spacing');
-	};
-	const cancelReplacementChoice = () => {
-		const token = replacementChoice?.token;
-		setReplacementChoice(null);
-		if (token) run(() => controller.actions.projectBin.cancelReplacement(token));
-	};
-	const applyReplacementChoice = (shortfallMode) => {
-		const token = replacementChoice?.token;
-		setReplacementChoice(null);
-		if (token) run(() => controller.actions.projectBin.applyReplacement(token, shortfallMode));
-	};
 
 	return (
 		<>
@@ -347,7 +329,7 @@ export default function ProjectBinPanel({ controller, snapshot, copy: providedCo
 					event.currentTarget.value = '';
 					const clipId = replacementClipId;
 					setReplacementClipId(null);
-					if (file && clipId) run(() => stageReplacement(clipId, file));
+					if (file && clipId) requestReplacement?.(clipId, file);
 				}}
 			/>
 			<div className="kw-audio-editor__project-bin-import" data-project-bin-import>
@@ -512,16 +494,6 @@ export default function ProjectBinPanel({ controller, snapshot, copy: providedCo
 					message={relinkChangedChoice.kind === 'audio' ? copy.projectBinRelinkAudioChangedConfirm : copy.projectBinRelinkChangedConfirm}
 					cancelLabel={copy.projectBinRelinkChangedCancel} onCancel={cancelRelinkChangedChoice}
 					actions={[{ label: copy.projectBinRelinkChangedReplace, disabled: mutationBlocked, onClick: applyRelinkChangedChoice }]} />
-			</WorkspacePanelOverlayPortal>
-		)}
-		{replacementChoice && (
-			<WorkspacePanelOverlayPortal target={overlayTarget}>
-				<ProjectBinMediaChoiceDialog kind="replacement" title={copy.projectBinReplacementShortTitle}
-					message={copy.projectBinReplacementShortMessage} cancelLabel={copy.cancel} onCancel={cancelReplacementChoice}
-					actions={[
-						{ label: copy.projectBinKeepSpacing, disabled: mutationBlocked, variant: 'secondary', onClick: () => applyReplacementChoice('keep-spacing') },
-						{ label: copy.projectBinContractGaps, disabled: mutationBlocked, onClick: () => applyReplacementChoice('contract-gaps') },
-					]} />
 			</WorkspacePanelOverlayPortal>
 		)}
 		</>
