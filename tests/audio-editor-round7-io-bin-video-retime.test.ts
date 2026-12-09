@@ -11,7 +11,7 @@ import {
 	resolveFramescaperVideoRetimeMapRetime,
 } from '../src/framescaper/editor-project-retime-retime-command.ts';
 import { projectBinVideoPreviewModel } from '../src/common/editor/ui/workspace/project-bin-video-preview-model.ts';
-import { createProjectBinRetimePlayback, type ProjectBinRetimeMedia } from '../src/common/editor/controller/import/project-bin-video-playback.ts';
+import { claimProjectBinVideoPreviewPosition, createProjectBinRetimePlayback, type ProjectBinRetimeMedia } from '../src/common/editor/controller/import/project-bin-video-playback.ts';
 import { createVideoTimingAssetPublication, validateVideoTimingAssetBytes } from '../src/common/editor/video-timing-asset.ts';
 import { registerVideoTimingIndex, unregisterVideoTimingIndex } from '../src/common/editor/video-source-time.ts';
 import { framescaperModelOptions } from './helpers/framescaper-model-fixture-common.ts';
@@ -115,11 +115,42 @@ function playbackHarness(sourceTimeAtFrame: (frame: number) => number) {
 			const pending = [...frames.values()]; frames.clear();
 			for (const callback of pending) callback();
 		},
-		create() { return createProjectBinRetimePlayback({ media, sampleRate: 48_000, durationFrames: 48_000, sourceTimeAtFrame,
+		create(initialPositionFrames?: number) { return createProjectBinRetimePlayback({ media, sampleRate: 48_000, durationFrames: 48_000, initialPositionFrames, sourceTimeAtFrame,
 			now: () => now, requestFrame(callback) { const id = ++nextId; frames.set(id, callback); return id; },
 			cancelFrame(id) { frames.delete(id); }, onComplete() { completions += 1; } }); },
 	};
 }
+
+test('a relocated bin preview retains position only for its active session and unchanged playback binding', () => {
+	const session = Object.freeze({});
+	const original = claimProjectBinVideoPreviewPosition(session, 'camera');
+	assert.equal(original.position, null);
+	original.remember(2.75);
+	const relocated = claimProjectBinVideoPreviewPosition(session, 'camera');
+	assert.equal(relocated.position, 2.75);
+	original.remember(9);
+	assert.equal(claimProjectBinVideoPreviewPosition(session, 'camera').position, 2.75);
+	assert.equal(claimProjectBinVideoPreviewPosition(session, 'different source').position, null);
+	assert.equal(claimProjectBinVideoPreviewPosition(Object.freeze({}), 'camera').position, null);
+});
+
+test('retimed playback relocates using its elapsed timeline samples', () => {
+	const preview = retimedPreview(createFramescaperVideoRetimeReverseCommandRetime({ clipId: 'video-clip', expectedRetimeMap: null }));
+	const harness = playbackHarness(preview.sourceTimeAtFrame);
+	const first = harness.create();
+	first.play(); harness.advance(400);
+	assert.equal(harness.media.currentTime, 0.5);
+	const position = first.positionFrames();
+	assert.equal(position, 19_200);
+	first.dispose();
+	const moved = harness.create(position);
+	assert.equal(harness.media.currentTime, 0.5);
+	moved.play(); harness.advance(100);
+	assert.equal(harness.media.currentTime, 0.4);
+	harness.advance(500);
+	assert.equal(harness.completions, 1);
+	moved.dispose();
+});
 
 test('retimed bin clock pauses, resumes, naturally rewinds and replays without native playback', () => {
 	const preview = retimedPreview(createFramescaperVideoRetimeReverseCommandRetime({ clipId: 'video-clip', expectedRetimeMap: null }));

@@ -11,7 +11,7 @@ import ProjectBinNameEditor from './ProjectBinNameEditor.tsx';
 import { formatProjectBinSource } from './project-bin-model.ts';
 import { useProjectBinWaveformPath, useProjectBinTransformBadges, useProjectBinMediaTiming, useProjectBinDuration, useProjectBinAudioDuration, useProjectBinInstanceCount } from './useProjectBinPresentation.ts';
 import { productVideoVisualPreviewRuntimeFor } from './product-video-visual-preview-runtime.ts';
-import { createProjectBinRetimePlayback } from '../../controller/import/project-bin-video-playback.ts';
+import { claimProjectBinVideoPreviewPosition, createProjectBinRetimePlayback } from '../../controller/import/project-bin-video-playback.ts';
 import { videoTimingRegistryToken } from '../../video-source-time.ts';
 import { useSourceMonitorPresentation } from './source-monitor-presentation.tsx';
 
@@ -31,6 +31,7 @@ export default function ProjectBinCard({ preview, ...properties }) {
 		available={visual?.available} buffer={visual?.buffer} peaks={visual?.peaks}
 		posterUrl={visual?.posterUrl || visual?.thumbnails?.[0]?.url || null} mediaUrl={visual?.mediaUrl}
 		previewActive={previewActive} previewState={previewActive ? preview.state : null}
+		previewSession={previewActive ? preview.videoPlaybackSession : undefined}
 		previewAudioSourceId={previewActive ? preview.audioSourceId : null} timingToken={videoTimingRegistryToken()} />;
 }
 
@@ -50,7 +51,7 @@ const ProjectBinCardContent = memo(function ProjectBinCardContent({
 	missing,
 	selectedMediaTrack,
 	available, buffer, peaks, posterUrl, mediaUrl, timingToken,
-	previewActive, previewState, previewAudioSourceId,
+	previewActive, previewState, previewSession, previewAudioSourceId,
 	playbackGain = 1,
 	run,
 	onOpenMenu,
@@ -59,6 +60,7 @@ const ProjectBinCardContent = memo(function ProjectBinCardContent({
 	const monitorPresentation = useSourceMonitorPresentation();
 	const videoRef = useRef(null);
 	const retimePlaybackRef = useRef(null);
+	const initialRetimePosition = useRef(0);
 	const unavailable = Boolean(missing || !source || available === false);
 	const disabled = mutationBlocked || unavailable;
 	const name = clip.title || source?.name || copy.clip;
@@ -103,11 +105,40 @@ const ProjectBinCardContent = memo(function ProjectBinCardContent({
 	previewCompletionRef.current = () => run(() => controller.actions.projectBin.stopPreview());
 	const retimeUnavailable = Boolean(videoClip?.retimeMap && !videoPreview?.sourceTimeAtFrame);
 
+	useLayoutEffect(() => {
+		const media = videoRef.current;
+		if (!media || !previewSession || !mediaUrl) return;
+		const binding = JSON.stringify([mediaUrl, videoStartSeconds, videoEndSeconds, videoPlaybackRate, retimeIdentity]);
+		const position = claimProjectBinVideoPreviewPosition(previewSession, binding);
+		initialRetimePosition.current = position.position ?? 0;
+		const nativePosition = position.position !== null && position.position >= videoStartSeconds
+			&& position.position < videoEndSeconds ? position.position : videoStartSeconds;
+		const restoreNativePosition = () => {
+			if (media.currentTime === nativePosition) return;
+			try { media.currentTime = nativePosition; }
+			catch { /* The decoder may be waiting for metadata. */ }
+		};
+		if (!retimeIdentity) {
+			restoreNativePosition();
+			if (media.readyState === 0) media.addEventListener('loadedmetadata', restoreNativePosition, { once: true });
+		}
+		// A dock move detaches the old element before the new one starts playback.
+		return () => {
+			const retimePlayback = retimePlaybackRef.current;
+			position.remember(retimeIdentity
+				? retimePlayback?.positionFrames() ?? initialRetimePosition.current : media.currentTime);
+			media.removeEventListener('loadedmetadata', restoreNativePosition);
+			if (retimePlayback) retimePlayback.dispose();
+			else media.pause();
+		};
+	}, [previewSession, mediaUrl, retimeIdentity, videoStartSeconds, videoEndSeconds, videoPlaybackRate]);
+
 	useEffect(() => {
 		const media = videoRef.current;
 		if (!media || !previewActive || !retimeIdentity) return;
 		const playback = createProjectBinRetimePlayback({
 			media, sampleRate: retimeSampleRate, durationFrames: retimeDuration,
+			initialPositionFrames: initialRetimePosition.current,
 			sourceTimeAtFrame: frame => retimeMappingRef.current(frame),
 			now: () => performance.now(),
 			requestFrame: callback => requestAnimationFrame(callback),
@@ -119,7 +150,7 @@ const ProjectBinCardContent = memo(function ProjectBinCardContent({
 			playback.dispose();
 			if (retimePlaybackRef.current === playback) retimePlaybackRef.current = null;
 		};
-	}, [controller, previewActive, retimeIdentity, retimeSampleRate, retimeDuration, mediaUrl]);
+	}, [controller, previewActive, previewSession, retimeIdentity, retimeSampleRate, retimeDuration, mediaUrl]);
 
 	useEffect(() => {
 		if (videoRef.current) videoRef.current.volume = Math.max(0, Math.min(1, playbackGain));
@@ -149,9 +180,9 @@ const ProjectBinCardContent = memo(function ProjectBinCardContent({
 			return;
 		}
 		let active = true;
-		void media.play().catch(() => { if (active) previewCompletionRef.current(); });
+		void media.play().catch(() => { if (active && videoRef.current === media) previewCompletionRef.current(); });
 		return () => { active = false; };
-	}, [controller, previewActive, previewPlaying, previewState, retimeIdentity, retimeUnavailable, videoEndSeconds, videoStartSeconds, videoPlaybackRate, videoEmbeddedAudio, mediaUrl]);
+	}, [controller, previewActive, previewPlaying, previewState, previewSession, retimeIdentity, retimeUnavailable, videoEndSeconds, videoStartSeconds, videoPlaybackRate, videoEmbeddedAudio, mediaUrl]);
 	const keepVideoAudioBinding = (event) => {
 		// Native decoder initialization can report stale mute state after the first render.
 		if (!videoEmbeddedAudio && !event.currentTarget.muted) event.currentTarget.muted = true;
@@ -219,13 +250,15 @@ const ProjectBinCardContent = memo(function ProjectBinCardContent({
 							onLoadedMetadata={keepVideoAudioBinding}
 							onVolumeChange={keepVideoAudioBinding}
 							onTimeUpdate={(event) => {
-								if (!retimeIdentity && videoEndSeconds && event.currentTarget.currentTime >= videoEndSeconds) {
+								if (event.currentTarget === videoRef.current && !retimeIdentity && videoEndSeconds && event.currentTarget.currentTime >= videoEndSeconds) {
 									event.currentTarget.pause();
 									event.currentTarget.currentTime = videoStartSeconds;
 									run(() => controller.actions.projectBin.stopPreview());
 								}
 							}}
-							onEnded={() => { if (!retimeIdentity) run(() => controller.actions.projectBin.stopPreview()); }}
+							onEnded={event => {
+								if (event.currentTarget === videoRef.current && !retimeIdentity) run(() => controller.actions.projectBin.stopPreview());
+							}}
 						/>
 					) : posterUrl
 						? <img src={posterUrl} alt="" draggable="false" />

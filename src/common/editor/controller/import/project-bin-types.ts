@@ -71,6 +71,8 @@ export interface ProjectBinPreview {
 	readonly state: 'playing' | 'paused' | 'stopped';
 	readonly kind: ProjectBinMediaKind;
 	readonly mediaUrl?: string | null;
+	/** Shared across publications while the same video preview remains active. */
+	readonly videoPlaybackSession?: object;
 	/** Current authored companion, auditioned by the preview engine instead of embedded media audio. */
 	readonly audioSourceId?: string;
 }

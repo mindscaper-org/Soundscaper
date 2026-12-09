@@ -118,6 +118,7 @@ export function createProjectBinPreviewService(
 				binItemId: clip.binItemId || clip.id,
 				state: 'playing' as const,
 				kind: 'video' as const,
+				videoPlaybackSession: Object.freeze({}),
 				mediaUrl: visual?.mediaUrl || null,
 			});
 			dependencies.setPreview(preview);
@@ -150,7 +151,10 @@ export function createProjectBinPreviewService(
 				binItemId: clip.binItemId || clip.id,
 				state: videoClip ? 'paused' as const : 'playing' as const,
 				kind: videoClip ? 'video' as const : 'audio' as const,
-				...(videoClip ? { mediaUrl: dependencies.getVisualData(clipId)?.mediaUrl || null, audioSourceId: source.id } : {}),
+				...(videoClip ? {
+					mediaUrl: dependencies.getVisualData(clipId)?.mediaUrl || null,
+					audioSourceId: source.id, videoPlaybackSession: Object.freeze({}),
+				} : {}),
 			});
 			startingPreview = preview;
 			playbackRequested = true;
