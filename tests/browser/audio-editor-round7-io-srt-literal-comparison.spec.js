@@ -26,6 +26,7 @@ for (const text of ['The relation is a < b.', 'The relation is a<b.']) test(`Cap
 	finally { await unlink(path); }
 	expect(buffer.toString('utf8')).toContain(`\n${text}\n`);
 	const fileName = download.suggestedFilename();
+	await dialog.getByRole('checkbox', { name: 'Replace selected track', exact: true }).check();
 	await input.setInputFiles({ name: fileName, mimeType: 'application/x-subrip', buffer });
 	await expect(dialog.getByRole('status')).toHaveText(`${fileName}: No interchange losses.`);
 	expect(JSON.parse(await document.inputValue())[0].cues[0]).toMatchObject({

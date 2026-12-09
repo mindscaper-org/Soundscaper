@@ -50,7 +50,7 @@ test.describe('Framescaper selected-web nested-sequence authoring', () => {
 			requirementIds: ['framescaper.nested-sequences'],
 		});
 
-		await nestedAction(page, editor, 'Move nested sequence');
+		await nestedAction(page, editor, 'Move nested sequence', 30);
 		await saveProject(page, editor);
 		await expect.poll(() => storedNestedState(page, projectId)).toMatchObject({
 			subsequences: [{ sequenceStartFrame: 30 }],
@@ -108,9 +108,15 @@ async function assertNestedMenuAccessibility(page, editor, browserName) {
 	await page.emulateMedia({ forcedColors: 'none' });
 }
 
-async function nestedAction(page, editor, action) {
+async function nestedAction(page, editor, action, startFrame) {
 	await expect(editor.getByRole('tab', { selected: true })).toBeEnabled();
 	await chooseNestedCommandAction(page, editor, 'Tracks', ['Nested sequences', action]);
+	if (action !== 'Create shared sequence') {
+		const dialog = page.getByRole('dialog', { name: action, exact: true });
+		if (startFrame !== undefined) await dialog.getByRole('spinbutton', { name: 'Parent start frame' }).fill(String(startFrame));
+		await dialog.getByRole('button', { name: action, exact: true }).click();
+		await expect(dialog).toBeHidden();
+	}
 	await expect(editor.getByRole('tab', { selected: true })).toBeEnabled();
 	await expect(editor.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
 }
