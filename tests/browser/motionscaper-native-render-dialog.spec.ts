@@ -59,6 +59,51 @@ test('browser Render does not advertise unavailable native ProRes', async ({ pag
 	await expect(page.getByRole('option', { name: /ProRes/u })).toHaveCount(0);
 });
 
+test('late Cancel during native cleanup keeps the publication failure in Render Queue', async ({ page }) => {
+	await page.goto('/embed/en/');
+	await page.evaluate(profile => {
+		let release!: () => void;
+		const cleanup = new Promise<void>(resolve => { release = resolve; });
+		const state = { bytes: 0, commits: 0, cancellations: 0, release };
+		Object.defineProperty(globalThis, 'motionLateCancellationTestState', { value: state });
+		Object.defineProperty(globalThis, 'scapeDesktop', { value: { v1: { motionDelivery: {
+			getProfile: () => Promise.resolve(profile),
+			begin: () => Promise.resolve({ token: 'chosen' }),
+			write: ({ bytes }: { bytes: Uint8Array }) => { state.bytes += bytes.byteLength; return Promise.resolve(); },
+			commit: () => { state.commits++; return Promise.reject(new Error('Native publication failed before cleanup.')); },
+			cancel: () => { state.cancellations++; return cleanup; },
+		} } } });
+	}, MOTION_PRORES_DELIVERY_PROFILE);
+	await menu(page, 'File', 'New Composition');
+	await page.getByLabel('Project title', { exact: true }).fill('Failed native render');
+	await page.getByLabel('Width', { exact: true }).fill('32');
+	await page.getByLabel('Height', { exact: true }).fill('32');
+	await page.getByLabel('Duration in frames', { exact: true }).fill('1');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await menu(page, 'File', 'Render');
+	const render = page.getByRole('dialog', { name: 'Render Composition', exact: true });
+	await render.getByLabel('Output format', { exact: true }).selectOption('prores');
+	await render.getByRole('button', { name: 'Render', exact: true }).click();
+	await expect.poll(() => page.evaluate(() => (Reflect.get(globalThis, 'motionLateCancellationTestState') as { cancellations: number }).cancellations)).toBe(1);
+	await render.getByRole('button', { name: 'Close', exact: true }).last().click();
+	await menu(page, 'File', 'Render Queue');
+	const queue = page.getByRole('dialog', { name: 'Render Queue', exact: true });
+	await expect(queue.getByRole('status')).toHaveText('Rendering');
+	await queue.getByRole('button', { name: 'Cancel', exact: true }).click();
+	const result = await page.evaluate(() => {
+		const state = Reflect.get(globalThis, 'motionLateCancellationTestState') as { bytes: number; commits: number; cancellations: number; release(): void };
+		state.release();
+		return { bytes: state.bytes, commits: state.commits, cancellations: state.cancellations };
+	});
+	expect(result.bytes).toBeGreaterThan(32 * 32 * 16);
+	expect(result.commits).toBe(1);
+	expect(result.cancellations).toBe(1);
+	await expect(queue.getByRole('status')).toHaveText('Failed');
+	await expect(queue).toContainText('Native publication failed before cleanup.');
+	await expect(queue.getByRole('button', { name: 'Retry Original Revision', exact: true })).toBeVisible();
+});
+
 test('native render queue retains failed cleanup and retries the original revision through a fresh destination', async ({ page }) => {
 	await page.goto('/embed/en/');
 	await page.evaluate(profile => {

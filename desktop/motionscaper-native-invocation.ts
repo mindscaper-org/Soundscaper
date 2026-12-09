@@ -10,7 +10,7 @@ export function executeMotionscaperNativeHelper(executable: MotionNativeExecutab
 		let stdout = ''; let stderr = ''; let bytes = 0; let failure: Error | null = null;
 		let force: ReturnType<typeof setTimeout> | undefined;
 		const terminate = (error: Error) => { if (failure) return; failure = error; child.kill(); force = setTimeout(() => { child.kill('SIGKILL'); }, 2000); };
-		const abort = () => { terminate(new Error('Motionscaper native operation was cancelled.')); };
+		const abort = () => { terminate(new DOMException('Motionscaper native operation was cancelled.', 'AbortError')); };
 		signal.addEventListener('abort', abort, { once: true });
 		if (signal.aborted) abort();
 		const timeout = setTimeout(() => { terminate(new Error('Motionscaper native helper exceeded its execution deadline.')); }, timeoutMs);

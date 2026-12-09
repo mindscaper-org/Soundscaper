@@ -30,6 +30,8 @@ export interface MotionDeliveryQueueOptions {
 	readonly deliver?: typeof renderMotionscaperDelivery;
 }
 const MIB = 1024 * 1024;
+// Electron preserves the desktop error name in the message, even when crossing into the isolated renderer as Error.
+const NATIVE_ABORT_PREFIX = "Error invoking remote method 'motionscaper:v1:delivery': AbortError:";
 function bound(value: number | undefined, fallback: number, maximum: number): number {
 	const result = value ?? fallback;
 	if (!Number.isSafeInteger(result) || result < 1 || result > maximum) throw new RangeError('Motion render queue admission is invalid.');
@@ -118,10 +120,12 @@ export class MotionscaperDeliveryQueue {
 					try { if (!handedToDelivery) await job.intent.writable?.abort(error); } catch (failure) { failures.push(failure); job.cleanupRequired = true; }
 					const failure = aggregateScapeErrors(error, failures, 'Motion render admission and destination cleanup failed.');
 					job.cleanup = pendingMotionDeliveryCleanup(failure); job.cleanupRequired ||= job.cleanup.length > 0;
-					const cancelled = job.controller.signal.aborted || failure instanceof DOMException && failure.name === 'AbortError';
+					const primary = primaryRenderFailure(failure);
+					const cancelled = primary instanceof Error && (primary.name === 'AbortError'
+						|| job.intent.format === 'prores' && primary.message.startsWith(NATIVE_ABORT_PREFIX));
 					const status = cancelled ? 'cancelled' : 'failed';
 					const message = renderFailureMessage(failure, job.intent.project);
-					const originalError = job.cleanupRequired ? renderFailureMessage(primaryRenderFailure(failure), job.intent.project) : message;
+					const originalError = job.cleanupRequired ? renderFailureMessage(primary, job.intent.project) : message;
 					job.outcome = { status, error: cancelled ? null : originalError };
 					this.#update(job, { status, error: message, cleanupRequired: job.cleanupRequired }); job.reject(failure);
 				} finally { this.#active = null; }
