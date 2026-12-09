@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import { createNativeMediaCapabilitySnapshotV1 } from '../src/common/editor/native-media-capability-snapshot.ts';
@@ -82,6 +83,29 @@ test('a carrier-free encoded delivery enqueues one exact stageless V14 job', asy
 		reservations: { ...RESERVATIONS, scratchBytes: 0 },
 		recoveryClass: 'atomic-restart',
 	});
+});
+
+test('queuing an exact V14 delivery reuses the bytes already fingerprinted at each admission', async (context) => {
+	const project = carrierFreeProject();
+	const stringify = JSON.stringify;
+	let nodeListKeysWritten = 0;
+	context.mock.method(JSON, 'stringify', (...args: Parameters<typeof JSON.stringify>) => {
+		if (args[0] === 'nodes') nodeListKeysWritten += 1;
+		return stringify(...args);
+	});
+	let request: Data | undefined;
+	install(context, liveServices({ enqueue: async (row: Data) => { request = row; return {}; } }));
+	const runtime = createRuntime(PROFILE, owner(project) as never);
+
+	await enqueue(runtime);
+
+	assert.ok(request);
+	assert.equal(request.relativeDestination, destination(project));
+	assert.equal(typeof request.planPayload, 'string');
+	const payload = request.planPayload as string;
+	assert.equal(request.planFingerprint, createHash('sha256').update(payload).digest('hex'));
+	assert.equal(JSON.parse(payload).version, 14);
+	assert.equal(nodeListKeysWritten, 15, 'all admitted queue steps reuse their canonical payload');
 });
 
 test('an image-sequence delivery names its rate and format in the queued destination', async (context) => {

@@ -6,6 +6,7 @@ import {
 	canonicalizeNativeMediaSummaryValue,
 	fingerprintNativeMediaPlan,
 	nativeMediaPlanViolation,
+	type NativeMediaPlanFingerprint,
 } from './native-media-plan-canonical-form.ts';
 import { nativeMediaPlanVideoTimingAssetInputs } from './native-media-plan-video-timing.ts';
 import type {
@@ -85,21 +86,30 @@ export function createNativeMediaPlanEnvelopeV2(
 	value: unknown,
 	timingSidecars?: UnifiedExactRenderTimingSidecars,
 ): NativeMediaPlanEnvelopeV2 {
+	return createNativeMediaPlanEnvelopeAndPayloadV2(value, timingSidecars).envelope;
+}
+
+/** Use the fingerprinted bytes when the admitted plan also crosses a transport. */
+export function createNativeMediaPlanEnvelopeAndPayloadV2(
+	value: unknown,
+	timingSidecars?: UnifiedExactRenderTimingSidecars,
+): Readonly<{ envelope: NativeMediaPlanEnvelopeV2; planPayload: string }> {
 	const version = planVersion(value);
 	if (timingSidecars === undefined) {
 		if (version === 13) assertUnifiedExactRenderPlanV13(value);
 		else assertUnifiedExactRenderPlanV14(value);
 	} else assertUnifiedExactRenderPlanWithTimingSidecars(value, timingSidecars);
-	const result = envelope(value, version);
+	const fingerprint = fingerprintNativeMediaPlan(value);
+	const result = envelope(fingerprint, version);
 	if (timingSidecars !== undefined) VERIFIED_TIMING.set(result, new Map(timingSidecars));
-	return result;
+	return { envelope: result, planPayload: fingerprint.canonical };
 }
 
 /** Metadata custody only. Execution must re-admit the plan with verified timing bodies. */
 export function createNativeMediaPlanEnvelopeWithDeferredTimingReferencesV2(value: unknown): NativeMediaPlanEnvelopeV2 {
 	const version = planVersion(value);
 	assertUnifiedExactRenderPlanWithDeferredTimingReferences(value);
-	return envelope(value, version);
+	return envelope(fingerprintNativeMediaPlan(value), version);
 }
 
 /** Reuse only detached immutable snapshots issued by this module; external plans still admit fully. */
@@ -108,8 +118,7 @@ export function prepareNativeMediaPlanEnvelopeWithDeferredTimingReferencesV2(val
 		|| createNativeMediaPlanEnvelopeWithDeferredTimingReferencesV2(value);
 }
 
-function envelope(value: unknown, version: NativeMediaPlanVersionV2): NativeMediaPlanEnvelopeV2 {
-	const fingerprint = fingerprintNativeMediaPlan(value);
+function envelope(fingerprint: NativeMediaPlanFingerprint, version: NativeMediaPlanVersionV2): NativeMediaPlanEnvelopeV2 {
 	const plan = deepFreeze(JSON.parse(fingerprint.canonical)) as UnifiedExactRenderPlanV13 | UnifiedExactRenderPlanV14;
 	const result = Object.freeze({
 		envelopeVersion: NATIVE_MEDIA_PLAN_ENVELOPE_V2_VERSION,

@@ -2,8 +2,7 @@
 
 /** Menu-only selected-baseline admission of one exact V14 render queue job. */
 
-import { canonicalizeNativeMediaPlan } from '../common/editor/native-media-plan-canonical-form.ts';
-import { createNativeMediaPlanEnvelopeV2, createNativeMediaPlanEnvelopeWithDeferredTimingReferencesV2 } from '../common/editor/native-media-plan-envelope-v2.ts';
+import { createNativeMediaPlanEnvelopeAndPayloadV2 } from '../common/editor/native-media-plan-envelope-v2.ts';
 import { nativeMediaV14RequiresEvaluatedCarrier } from '../common/editor/native-media-v14-render-family.ts';
 import {
 	NATIVE_MEDIA_CAPABILITY_IDS,
@@ -75,6 +74,8 @@ interface QueueSnapshotNativeMedia extends FramescaperQueueDelivery {
 	readonly planFingerprint: string;
 	readonly planPayload: string;
 	readonly inputFingerprints: readonly NativeQueueInputFingerprintV1[];
+	readonly requiresCarrier: boolean;
+	readonly includesAudio: boolean;
 }
 
 /** Bind without creating chrome; the existing File > Export menu is the only caller. */
@@ -191,9 +192,7 @@ async function prepareSelectedNativeMediaLiveCarrier(
 	snapshot: QueueSnapshotNativeMedia,
 	restartJobId: string | null,
 ): Promise<PreparedSelectedNativeMediaLiveCarrier | null> {
-	const envelope = createNativeMediaPlanEnvelopeWithDeferredTimingReferencesV2(JSON.parse(snapshot.planPayload) as unknown);
-	if (envelope.planVersion !== 14) throw new Error('The selected nativeMedia carrier route lost plan V14.');
-	if (!nativeMediaV14RequiresEvaluatedCarrier(envelope.plan)) return null;
+	if (!snapshot.requiresCarrier) return null;
 	if (typeof owner.prepareNativeRenderInputStreamNativeMedia !== 'function'
 		|| typeof bridge.stageLiveRenderInputs !== 'function'
 		|| typeof bridge.writeLiveRenderInput !== 'function'
@@ -204,7 +203,7 @@ async function prepareSelectedNativeMediaLiveCarrier(
 	const producer = exactLiveProducer(await owner.prepareNativeRenderInputStreamNativeMedia(Object.freeze({
 		planPayload: snapshot.planPayload, planFingerprint: snapshot.planFingerprint,
 		projectId: snapshot.projectId, projectRevision: snapshot.projectRevision,
-	})), envelope.summary.includesAudio);
+	})), snapshot.includesAudio);
 	let stageId: string | undefined;
 	let scratchByteLength = 0;
 	try {
@@ -352,17 +351,19 @@ function queueSnapshot(
 	const plan = createFramescaperProjectUnifiedExactRenderPlanNativeMedia(
 		profile, project, authority, delivery,
 	);
-	const envelope = createNativeMediaPlanEnvelopeV2(plan, framescaperNativePlanTimingAuthority(project, authority.timingViews, plan.sources.map(source => source.sourceId)));
+	const timing = framescaperNativePlanTimingAuthority(project, authority.timingViews, plan.sources.map(source => source.sourceId));
+	const { envelope, planPayload } = createNativeMediaPlanEnvelopeAndPayloadV2(plan, timing);
 	if (envelope.planVersion !== 14 || !SHA256.test(envelope.fingerprint)) {
 		throw new Error('Selected nativeMedia queue admission did not create exact plan V14.');
 	}
-	const planPayload = canonicalizeNativeMediaPlan(envelope.plan);
 	return Object.freeze({
 		projectId: stableId(project.id, 'project ID'),
 		projectRevision: integer(project.revision, 'project revision', 0),
 		planFingerprint: envelope.fingerprint,
 		planPayload,
 		inputFingerprints: sourceFingerprints(project, envelope.summary.videoSourceInputs),
+		requiresCarrier: nativeMediaV14RequiresEvaluatedCarrier(envelope.plan),
+		includesAudio: envelope.summary.includesAudio,
 		delivery,
 	});
 }
