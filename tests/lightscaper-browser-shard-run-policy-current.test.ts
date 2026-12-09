@@ -130,8 +130,16 @@ test('CI empty-shard admission requires a valid focused plan for the current che
 	await assert.rejects(() => invoke(true), /collected no tests/u);
 	await writeFile(join(directory, 'plan.json'), JSON.stringify(plan));
 	assert.equal((await invoke(true)).stdout, 'workers=2\nretries=1\n');
-	await writeFile(join(directory, 'plan.json'), JSON.stringify({ ...plan, revision: '0'.repeat(40) }));
+	const emptySelection = { config: { rootDir: report.config.rootDir }, suites: [] };
+	await writeFile(join(directory, 'collection.json'), JSON.stringify(emptySelection));
+	assert.equal((await invoke(true)).stdout, 'workers=2\nretries=1\n');
+	await assert.rejects(() => invoke(false), /Playwright list object/u);
+	await writeFile(join(directory, 'tests/browser/image.spec.js'), '');
+	const currentPlan = { ...plan, sourceFingerprint: currentModuleSourceFingerprint(directory) };
+	await writeFile(join(directory, 'plan.json'), JSON.stringify({ ...currentPlan, browserTests: ['tests/browser/image.spec.js'] }));
+	await assert.rejects(() => invoke(true), /Playwright list object/u);
+	await writeFile(join(directory, 'plan.json'), JSON.stringify({ ...currentPlan, revision: '0'.repeat(40) }));
 	await assert.rejects(() => invoke(true), /wrong source revision/u);
-	await writeFile(join(directory, 'plan.json'), JSON.stringify({ ...plan, sourceFingerprint: '0'.repeat(64) }));
+	await writeFile(join(directory, 'plan.json'), JSON.stringify({ ...currentPlan, sourceFingerprint: '0'.repeat(64) }));
 	await assert.rejects(() => invoke(true), /fingerprint/u);
 });
