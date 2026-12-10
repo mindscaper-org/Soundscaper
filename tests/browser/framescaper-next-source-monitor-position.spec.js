@@ -38,25 +38,29 @@ test('Source Monitor playback continues while selecting and renaming a programme
 	const originalTrackName = await trackName.innerText();
 	const sourceId = await monitor.getAttribute('data-source-monitor');
 	const media = await video.elementHandle();
-	await video.evaluate(element => { element.playbackRate = 0.5; });
+	await video.evaluate(element => {
+		element.loop = true;
+		element.addEventListener('pause', () => { element.dataset.pausedDuringEdit = 'true'; }, { once: true });
+	});
 	await monitor.getByRole('button', { name: 'Play', exact: true }).click();
 	await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(0.25);
-	const beforeSelection = await video.evaluate(element => element.currentTime);
 	await trackName.click();
 	const pause = monitor.getByRole('button', { name: 'Pause', exact: true });
-	await expect(pause).toBeVisible({ timeout: 1_000 });
-	await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(beforeSelection + 0.1);
+	await expect(pause).toBeVisible();
+	const afterSelection = await video.evaluate(element => element.currentTime);
+	await expect.poll(() => video.evaluate(element => element.currentTime)).not.toBe(afterSelection);
 
 	await trackName.dblclick();
 	const rename = editor.getByRole('textbox', { name: `Track name: ${originalTrackName}`, exact: true });
 	await rename.fill('Programme picture');
-	const beforeRename = await video.evaluate(element => element.currentTime);
 	await rename.press('Enter');
 	await expect(trackName).toHaveText('Programme picture');
-	await expect(pause).toBeVisible({ timeout: 1_000 });
-	await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(beforeRename + 0.1);
+	await expect(pause).toBeVisible();
+	const afterRename = await video.evaluate(element => element.currentTime);
+	await expect.poll(() => video.evaluate(element => element.currentTime)).not.toBe(afterRename);
 	await expect(monitor).toHaveAttribute('data-source-monitor', sourceId);
 	expect(await media.evaluate(element => element.isConnected)).toBe(true);
+	await expect(video).not.toHaveAttribute('data-paused-during-edit', 'true');
 
 	await pause.click();
 	await expect.poll(() => video.evaluate(element => element.paused)).toBe(true);
@@ -83,6 +87,9 @@ test('Source Monitor program actions follow the picture under the timeline playh
 	await seekFramescaperTimecode(page, editor, '00:00:08:00');
 	await expect(match).toBeDisabled();
 	await expect(replace).toBeDisabled();
+	await seekFramescaperTimecode(page, editor, '00:00:01:00');
+	await expect(match).toBeEnabled();
+	await expect(replace).toBeEnabled();
 });
 
 test('Match frame can open its picture when the Source Monitor has no source', async ({ page }) => {

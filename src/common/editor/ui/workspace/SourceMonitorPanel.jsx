@@ -7,6 +7,7 @@ import { cancelVideoPreviewMediaSeek, seekVideoPreviewMedia } from '../../contro
 import { resolveVideoDisplayGeometry } from '../../video-display-geometry.ts';
 import '../audio-editor-design-system/23-source-monitor.css';
 import EditorControlLabel from '../EditorControlLabel.tsx';
+import { useAudioEditorTelemetrySelector } from '../DesignSystemRuntime.jsx';
 import { editorProjectEditSessionKey } from '../project-edit-session-key.ts';
 import { useSourceMonitorMedia } from './use-source-monitor-media.ts';
 
@@ -35,7 +36,9 @@ export default function SourceMonitorPanel({ controller, snapshot, copy, run, bl
 	const projectSession = editorProjectEditSessionKey(controller, snapshot.project?.id);
 	const generatedProject = generated ? snapshot.project : null;
 	const disabled = blocked || snapshot.readOnly;
-	const programActions = snapshot.project ? controller.actions.video.sourceMonitorProgramAvailability?.() : undefined;
+	const programActions = useAudioEditorTelemetrySelector(controller,
+		() => snapshot.project ? controller.actions.video.sourceMonitorProgramAvailability?.() : undefined,
+		(previous, next) => previous?.matchFrame === next?.matchFrame && previous?.replace === next?.replace);
 	const generatedIsCurrent = useCallback(() => sourceMonitorIdentityIsCurrent(controller, {
 		sourceId: view.sourceId, openRevision: view.openRevision, project: snapshot.project,
 	}), [controller, view.sourceId, view.openRevision, snapshot.project]);
