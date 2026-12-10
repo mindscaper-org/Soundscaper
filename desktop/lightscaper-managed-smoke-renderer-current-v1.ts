@@ -21,16 +21,14 @@ export function rejectLightscaperManagedSmokeCustodyCurrentV1(id: number): void 
 export async function prepareLightscaperManagedSmokeNativeCurrentV1(plan: Readonly<{ stage: 1 | 2 | 3; locale: string; backend: 'web' | 'native' }>): Promise<void> {
 	if (plan.backend !== 'native') return;
 	const root = await wait(() => document.querySelector<HTMLElement>('[data-lightscaper-bound="true"]'), 'actual Photo workspace before native opt-in');
-	if (root.querySelector('[data-photo-library]')) throw new Error('Native storage choice must precede the first Library open.');
 	const file = root.querySelector('[data-photo-restore-menu]')?.closest<HTMLDetailsElement>('details[name="lightscaper-application-menu"]');
 	if (!file || !file.querySelector('[data-photo-backup-menu]')) throw new Error('Native storage choice must belong to the actual File menu.');
 	file.open = true;
 	const submenu = await wait(() => file.querySelector<HTMLDetailsElement>('[data-photo-backend-menu]'), 'complete native backend File-menu choice'); submenu.open = true;
+	if (submenu.querySelector('[data-photo-backend-choice="web"]')?.getAttribute('aria-checked') !== 'true') throw new Error('Native storage must be selected explicitly from the default Web backend.');
 	await clickSelector(submenu, '[data-photo-backend-choice="native"]');
 	const current = await wait(() => { const next = document.querySelector<HTMLElement>('[data-lightscaper-bound="true"]'); return next && next !== root && !next.inert && next.querySelector('[data-photo-backend-choice="native"]')?.getAttribute('aria-checked') === 'true' ? next : null; }, 'joined native backend workspace replacement');
 	if (plan.stage !== 1) {
-		const copy = bundledLightscaperEditorCopyForLocale(plan.locale), view = [...current.querySelectorAll('summary')].find(node => text(node) === copy.photoViewMenu)?.closest('details');
-		if (!view) throw new Error('Actual View menu is missing.'); view.open = true; await clickButton(current, copy.photoShowLibrary);
 		await wait(() => { const library = current.querySelector('[data-photo-library]'); return library?.getAttribute('aria-busy') === 'false' && library.querySelectorAll('[data-photo-id]').length === 2; }, 'actual reopened native Library before archive admission');
 	}
 }
@@ -53,7 +51,8 @@ export async function runLightscaperManagedSmokeCurrentV1(plan: LightscaperSmoke
 	let initial: LightscaperSmokeRendererReportCurrentV1['initial'] = null;
 	let preview: LightscaperSmokeRendererReportCurrentV1['preview'] = null;
 	if (plan.stage === 1) {
-		if (app.querySelector('[data-photo-library]')) throw new Error('The managed Photo Library must remain menu opt-in at first launch.');
+		const initialLibrary = await wait(() => app.querySelector('[data-photo-library][aria-busy="false"]'), 'ready Photo Library at first launch');
+		if (initialLibrary.querySelector('[data-photo-id]')) throw new Error('First launch must start with an empty Photo Library.');
 		await action(copy.photoImportPhotos);
 		const importing = await dialog(copy.photoImportPhotos);
 		assignFiles(await wait(() => importing.querySelector<HTMLInputElement>('input[type="file"]'), 'photo import file input'), plan.fixtures);
