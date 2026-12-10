@@ -3,6 +3,7 @@
 const ENGLISH = Object.freeze({
 	run: 'Run',
 	editMacro: 'Edit macro',
+	steps: 'Macro steps',
 	macroOptions: 'Macro options',
 	paletteOptions: 'Macros palette options',
 	cancelRun: 'Cancel run',

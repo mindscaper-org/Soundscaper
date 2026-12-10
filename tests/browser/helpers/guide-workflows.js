@@ -43,7 +43,7 @@ export async function runMacro(page, state, entry) {
 	for (const name of entry.effects) {
 		await manager().locator('[data-macro-steps] [data-macro-add-effect]').click();
 		await page.getByRole('menu', { name: 'Choose an effect' }).getByRole('menuitem', { name, exact: true }).click();
-		await expect(manager().locator('[data-macro-effect-stack]').getByRole('group', { name, exact: true })).toBeVisible();
+		await expect(manager().locator('[data-macro-effect-stack]').getByRole('row', { name, exact: true })).toBeVisible();
 	}
 	await manager().getByRole('button', { name: 'Run macro', exact: true }).click();
 	await expect(manager().getByRole('status')).toHaveText('Macro applied.', { timeout: RUN_TIMEOUT });

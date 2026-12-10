@@ -44,7 +44,7 @@ for (const destination of ['next-step', 'add-effect', 'other-control'] as const)
 			await render(destination === 'next-step' ? ['second'] : []);
 			assert.deepEqual(removed, ['first']);
 			assert.equal(document.activeElement, destination === 'other-control' ? other
-				: destination === 'next-step' ? dom.one('.effect-slot') : dom.one('[data-macro-add-effect]'));
+				: destination === 'next-step' ? dom.one('[data-macro-step-cell="0"]') : dom.one('[data-macro-add-effect]'));
 		} finally {
 			await act(async () => { root.unmount(); });
 			if (previousReact) Object.defineProperty(globalThis, 'React', previousReact);

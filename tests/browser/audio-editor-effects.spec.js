@@ -514,7 +514,7 @@ import { observeKnobWindowBlur } from './helpers/knob-window-blur-observer.js';
 		await expect(page.getByRole('dialog', { name: 'Choose an effect', exact: true })).toHaveCount(0);
 		await page.getByRole('menu', { name: 'Choose an effect' }).getByRole('menuitem', { name: 'Invert', exact: true }).click();
 		manager = page.getByRole('dialog', { name: 'Macro manager', exact: true });
-		await expect(manager.locator('[data-macro-effect-stack]').getByRole('group', { name: 'Invert', exact: true })).toBeVisible();
+		await expect(manager.getByRole('grid', { name: 'Macro steps', exact: true }).getByRole('row', { name: 'Invert', exact: true })).toBeVisible();
 		await expect(manager.getByRole('button', { name: 'Disable effect', exact: true })).toHaveCount(0);
 
 		await manager.locator('[data-macro-import-file]').setInputFiles({
@@ -528,9 +528,9 @@ import { observeKnobWindowBlur } from './helpers/knob-window-blur-observer.js';
 		await expect(manager.locator('.effect-slot__name-text')).toHaveText(['Echo', 'Invert']);
 		await manager.getByLabel('Macro name', { exact: true }).focus();
 		await page.keyboard.press('Tab');
-		await expect(manager.getByRole('group', { name: 'Echo', exact: true })).toBeFocused();
+		await expect(manager.getByRole('row', { name: 'Echo', exact: true }).getByRole('button', { name: 'Select effect', exact: true })).toBeFocused();
 		await page.keyboard.press('ArrowDown');
-		await expect(manager.getByRole('group', { name: 'Invert', exact: true })).toBeFocused();
+		await expect(manager.getByRole('row', { name: 'Invert', exact: true }).getByRole('button', { name: 'Select effect', exact: true })).toBeFocused();
 
 		await manager.locator('[data-macro-import-file]').setInputFiles({
 			name: 'oversized-chain.txt',
@@ -540,7 +540,7 @@ import { observeKnobWindowBlur } from './helpers/knob-window-blur-observer.js';
 		await expect(manager.getByRole('alert')).toContainText('The macro could not be imported:');
 		await expect(manager.locator('.effect-slot__name-text')).toHaveText(['Echo', 'Invert']);
 
-		await manager.getByRole('group', { name: 'Echo', exact: true })
+		await manager.getByRole('row', { name: 'Echo', exact: true })
 			.getByRole('button', { name: 'Select effect', exact: true }).click();
 		const echoSettings = page.getByRole('dialog', { name: 'Echo', exact: true });
 		const delayInput = echoSettings.locator('[data-effect-param="delaySeconds"] input');
@@ -550,7 +550,7 @@ import { observeKnobWindowBlur } from './helpers/knob-window-blur-observer.js';
 		// Reopen once and wait on the controlled value. Repeated reopen/close cycles
 		// can race the pending React publication and hide whether the commit settled.
 		const macros = page.getByRole('dialog', { name: 'Macro manager', exact: true });
-		await macros.getByRole('group', { name: 'Echo', exact: true })
+		await macros.getByRole('row', { name: 'Echo', exact: true })
 			.getByRole('button', { name: 'Select effect', exact: true }).click();
 		const echoCommitted = page.getByRole('dialog', { name: 'Echo', exact: true });
 		await expect(echoCommitted.locator('[data-effect-param="delaySeconds"] input')).toHaveValue('0.75');
@@ -606,7 +606,7 @@ import { observeKnobWindowBlur } from './helpers/knob-window-blur-observer.js';
 		await picker().getByRole('menuitem', { name: 'Amplify', exact: true }).click();
 		await expect(manager.locator('.effect-slot__name-text')).toHaveText(['Bass and Treble', 'Amplify']);
 
-		await manager.getByRole('group', { name: 'Amplify', exact: true })
+		await manager.getByRole('row', { name: 'Amplify', exact: true })
 			.getByRole('button', { name: 'Select effect', exact: true }).click();
 		const amplify = page.getByRole('dialog', { name: 'Amplify', exact: true });
 		await commitInput(amplify.getByRole('spinbutton', { name: 'Amplification (dB)' }), '-6');

@@ -328,7 +328,7 @@ function macroProject(id: string) {
 
 export async function click(button: ReactTestElement): Promise<void> {
 	await act(async () => {
-		void reactProps(button).onClick({});
+		void reactProps(button).onClick({ currentTarget: button });
 		await Promise.resolve();
 	});
 }

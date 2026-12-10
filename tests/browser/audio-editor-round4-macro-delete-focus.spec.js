@@ -3,6 +3,27 @@
 import { expect, test } from './audio-editor-test-fixtures.js';
 import { bootEditor, chooseCommandAction } from './audio-editor-test-helpers.js';
 
+test('the macro step grid keeps columns on vertical navigation and reorders from the keyboard', async ({ page }) => {
+	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
+	await chooseCommandAction(page, editor, 'Tools', 'Macro manager');
+	const manager = page.getByRole('dialog', { name: 'Macro manager', exact: true });
+	await manager.locator('[data-macro-import-file]').setInputFiles({
+		name: 'steps.txt', mimeType: 'text/plain', buffer: Buffer.from('Echo:\nInvert:\n'),
+	});
+	const grid = manager.getByRole('grid', { name: 'Macro steps', exact: true });
+	const echo = grid.getByRole('row', { name: 'Echo', exact: true });
+	const invert = grid.getByRole('row', { name: 'Invert', exact: true });
+	await echo.getByRole('button', { name: 'Select effect', exact: true }).focus();
+	await page.keyboard.press('ArrowRight');
+	await expect(echo.getByRole('button', { name: 'Effect settings', exact: true })).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	const settings = invert.getByRole('button', { name: 'Effect settings', exact: true });
+	await expect(settings).toBeFocused();
+	await page.keyboard.press('Control+ArrowUp');
+	await expect(grid.getByRole('row').first()).toHaveAccessibleName('Invert');
+	await expect(settings).toBeFocused();
+});
+
 test('deleting the final macro program hands keyboard authoring to New program', async ({ page }) => {
 	const editor = await bootEditor(page, '/embed/en/', { showProjectBin: false });
 	await chooseCommandAction(page, editor, 'Tools', 'Macro manager');

@@ -19,7 +19,7 @@ export function useMacroStepRemovalFocus(list: RefObject<HTMLElement | null>,
 		const document = request.control.ownerDocument;
 		if (document.activeElement !== request.control && document.activeElement !== document.body) return;
 		const rows = list.current?.querySelectorAll<HTMLElement>('.effect-slot');
-		(rows?.[Math.min(request.index, effects.length - 1)]
+		(rows?.[Math.min(request.index, effects.length - 1)]?.querySelector<HTMLElement>('[data-macro-step-cell="0"]')
 			?? list.current?.querySelector<HTMLElement>('[data-macro-add-effect]'))?.focus();
 	}, [effects, list]);
 	return (effectId: string, index: number): void => {

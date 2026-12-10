@@ -160,10 +160,6 @@
 	padding: 4px 0;
 }
 
-.audio-editor-macros-palette__effect .effect-slot__content > .toggle-button {
-	display: none;
-}
-
 .audio-editor-macros-palette__steps > .audio-editor-panel-hint {
 	display: grid;
 	min-height: 140px;

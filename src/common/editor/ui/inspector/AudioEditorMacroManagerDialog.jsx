@@ -478,11 +478,11 @@ export function AudioEditorMacroManagerDialog({
 							</label>
 							<MacroManagerStepList
 								copy={copy}
+								gridLabel={managerCopy.steps}
 								effects={effects}
 								effectTypes={macroEffectTypes}
 								replaceEffectOptions={replaceEffectOptions}
 								onAddEffect={(type) => setEffects((current) => [...current, createEffectMacroStep(type)])}
-								onChangeEffect={changeEffectType}
 								onRemoveEffect={(effectId) => setEffects((current) => current.filter((effect) => effect.id !== effectId))}
 								onReorderEffect={(fromIndex, toIndex) => setEffects((current) => {
 									if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || toIndex >= current.length) return current;
