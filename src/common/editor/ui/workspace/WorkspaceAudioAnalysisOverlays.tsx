@@ -9,9 +9,11 @@ import MicrophoneBleedSurface from './MicrophoneBleedSurface.tsx';
 
 const DialogueAlignmentDialog = lazyEditorModule(() => import('../dialogs/DialogueAlignmentDialog.tsx'));
 const AnalysisDialog = lazyEditorModule(() => import('../dialogs/AnalysisDialog.jsx'));
+const LocalAudioBrowserDialog = typeof __SCAPE_PRODUCT__ === 'undefined' || __SCAPE_PRODUCT__ === 'soundscaper'
+	? lazyEditorModule(() => import('../dialogs/LocalAudioBrowserDialog.tsx')) : null;
 const SessionSnapshotsDialog = lazyEditorModule(() => import('../dialogs/SessionSnapshotsDialog.tsx'));
 const TrackPlaylistsDialog = lazyEditorModule(() => import('../dialogs/TrackPlaylistsDialog.tsx'));
-type Props = Pick<SubprojectsDialogProps, 'controller' | 'openScapeReference'> & ComponentProps<typeof MicrophoneBleedSurface> & Pick<ComponentProps<typeof TrackPlaylistsDialog>, 'controller' | 'snapshot'> & Pick<ComponentProps<typeof SessionSnapshotsDialog>, 'controller'> & Pick<DialogueAlignmentDialogProps, 'controller' | 'snapshot'> & {
+type Props = Pick<SubprojectsDialogProps, 'controller' | 'openScapeReference'> & ComponentProps<typeof MicrophoneBleedSurface> & Pick<ComponentProps<typeof TrackPlaylistsDialog>, 'controller' | 'snapshot'> & Pick<ComponentProps<typeof SessionSnapshotsDialog>, 'controller'> & Pick<DialogueAlignmentDialogProps, 'controller' | 'snapshot'> & Pick<ComponentProps<NonNullable<typeof LocalAudioBrowserDialog>>, 'controller' | 'snapshot'> & {
 	readonly surfaceRequestId?: string | number;
 	readonly fileService: unknown;
 };
@@ -22,6 +24,7 @@ export default function WorkspaceAudioAnalysisOverlays({ activeSurface, surfaceR
 		<SubprojectSurface openScapeReference={openScapeReference} activeSurface={activeSurface} controller={controller} snapshot={snapshot} copy={copy} onClose={onClose} />
 		{activeSurface === 'track-playlists' && <TrackPlaylistsDialog controller={controller} snapshot={snapshot} copy={copy} onClose={onClose} />}
 		{activeSurface === 'session-snapshots' && <SessionSnapshotsDialog controller={controller} snapshot={snapshot} copy={copy} onClose={onClose} />}
+		{LocalAudioBrowserDialog && activeSurface === 'local-audio-browser' && <LocalAudioBrowserDialog controller={controller} snapshot={snapshot} copy={copy} onClose={onClose} />}
 		{activeSurface?.startsWith('offline-analysis-') && <div data-editor-surface={activeSurface}>
 			<AnalysisDialog mode={activeSurface.slice('offline-analysis-'.length)} requestId={surfaceRequestId}
 				controller={controller} snapshot={snapshot} copy={copy} fileService={fileService} onClose={onClose} />

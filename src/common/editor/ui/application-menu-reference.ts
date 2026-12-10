@@ -37,6 +37,7 @@ const REFERENCE_SEEDS: readonly ReferenceSeed[] = Object.freeze([
 	['cancel-switch-product-to-framescaper', 'Cancel: Edit in Framescaper', 'File', SOUNDSCAPER],
 	['cancel-switch-product-to-soundscaper', 'Cancel: Edit in Soundscaper', 'File', FRAMESCAPER],
 	['delivery-queue', 'Delivery queue', 'File', BOTH],
+	['browse-local-audio', 'Browse local audio', 'File', SOUNDSCAPER],
 	['subprojects', 'Subprojects', 'File', SOUNDSCAPER],
 	['insert-subproject', 'Insert subproject', 'File', SOUNDSCAPER],
 	['delivery-report', 'Delivery Report', 'File', BOTH],

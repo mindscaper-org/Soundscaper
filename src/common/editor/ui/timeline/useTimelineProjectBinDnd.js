@@ -11,6 +11,8 @@ import { sampleFrameToVideoFrame, videoFrameRangeToSampleRange } from '../../tim
 import { rebaseSequenceVisualFrame } from '../../timeline-visual-placement-time.ts';
 import { compatibleMediaTrack } from './geometry.ts';
 import { withWebFileLoadLimitContext } from '../../web-file-limit-failure.ts';
+import { LOCAL_AUDIO_DRAG_TYPE, takeLocalAudioDrag } from '../../controller/import/local-audio-drag.ts';
+import { editorProjectEditSessionKey } from '../project-edit-session-key.ts';
 import { NEW_AUDIO_TRACK_DROP_TARGET } from './constants.ts';
 import {
 	dataTransferHasType,
@@ -36,8 +38,9 @@ export function useTimelineProjectBinDnd({
 	const onTimelineDragOver = useCallback((event) => {
 		const binDrag = dataTransferHasType(event.dataTransfer, AUDIO_EDITOR_PROJECT_BIN_DRAG_TYPE);
 		const fileDrag = dataTransferHasType(event.dataTransfer, 'Files');
+		const localAudioDrag = dataTransferHasType(event.dataTransfer, LOCAL_AUDIO_DRAG_TYPE);
 		const freesoundDrag = dataTransferHasType(event.dataTransfer, AUDIO_EDITOR_FREESOUND_RESULT_DRAG_TYPE);
-		if (!binDrag && !fileDrag && !freesoundDrag) return;
+		if (!binDrag && !fileDrag && !freesoundDrag && !localAudioDrag) return;
 		event.preventDefault();
 		if (mutationsBlocked || !project) {
 			event.dataTransfer.dropEffect = 'none';
@@ -124,8 +127,9 @@ export function useTimelineProjectBinDnd({
 	const onTimelineDrop = useCallback((event) => {
 		const binDrag = dataTransferHasType(event.dataTransfer, AUDIO_EDITOR_PROJECT_BIN_DRAG_TYPE);
 		const freesoundDrag = dataTransferHasType(event.dataTransfer, AUDIO_EDITOR_FREESOUND_RESULT_DRAG_TYPE);
+		const localAudioDrag = dataTransferHasType(event.dataTransfer, LOCAL_AUDIO_DRAG_TYPE);
 		const files = [...(event.dataTransfer?.files || [])];
-		if (!binDrag && !freesoundDrag && !files.length) return;
+		if (!binDrag && !freesoundDrag && !localAudioDrag && !files.length) return;
 		event.preventDefault();
 		const payload = binDrag ? projectBinPayloadFromDataTransfer(event.dataTransfer) : null;
 		const freesoundSoundId = freesoundDrag ? parseFreesoundResultDragPayload(
@@ -159,14 +163,20 @@ export function useTimelineProjectBinDnd({
 			}, { confirmFileSizeWarning }));
 			return;
 		}
-		if (files.length) {
+		const readLocalFile = localAudioDrag ? takeLocalAudioDrag(event.dataTransfer) : null;
+		if (readLocalFile || files.length) {
 			const placement = {
 				destination: 'timeline',
 				...(target.trackId ? { trackId: target.trackId } : {}),
 				timelineStartFrame: target.timelineStartFrame,
 			};
-			run(() => importRoutedFiles ? importRoutedFiles(files, placement)
-				: withWebFileLoadLimitContext(() => controller.actions.project.importFiles(files, placement)));
+			const session = editorProjectEditSessionKey(controller, project.id);
+			run(async () => {
+				const batch = readLocalFile ? [await readLocalFile()] : files;
+				if (readLocalFile && editorProjectEditSessionKey(controller, controller.project?.id) !== session) return;
+				return importRoutedFiles ? importRoutedFiles(batch, placement)
+					: withWebFileLoadLimitContext(() => controller.actions.project.importFiles(batch, placement));
+			});
 		}
 	}, [clearProjectBinDragState, controller, confirmFileSizeWarning, importFreesoundSound, importRoutedFiles, mutationsBlocked, project, run, timelineDropTargetAt]);
 

@@ -45,6 +45,7 @@ export const MENU_TOOLTIP_COMMANDS: Readonly<Record<string, readonly [string, st
 	"switch-product": ["Edit in Soundscaper", "Continue working on an editable copy in the companion application."],
 	"cancel-switch-product": ["Cancel: Edit in Soundscaper", "Stop the pending transfer to the companion application."],
 	"import-audio": ["Import", "Bring existing media into this session for use on the timeline."],
+	"browse-local-audio": ["Browse local audio", "Preview audio from folders you choose and add it to the timeline."],
 	'framescaper-import-legacy-video': ['Import H.26x or MPEG-2 video', 'Open a legacy video file on the timeline using the built-in decoder.'],
 	'framescaper-import-legacy-video-copy': ['Import legacy video as WebM', 'Convert a legacy video and its audio to a WebM copy for the timeline.'],
 	'framescaper-import-legacy-picture-copy': ['Import legacy picture as WebM', 'Convert the picture from a legacy video to a silent WebM copy.'],

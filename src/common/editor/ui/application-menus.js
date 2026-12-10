@@ -215,6 +215,7 @@ export default function createApplicationMenus({
 					readOnly: Boolean(snapshot.readOnly), hasSubprojectLinks: Boolean(project?.metadata?.subprojects?.length), crossProductHandoffAvailable, actions }),
 				divider(),
 				{ id: 'import-audio', label: copy.importFile, preserveLabel: true, shortcut: 'Ctrl+I', disabled: blocked, onClick: actions.importFiles },
+				...(productId === 'soundscaper' && actions.browseLocalAudio ? [{ id: 'browse-local-audio', label: copy['ui.localAudioBrowser.title'] ?? 'Browse local audio', onClick: actions.browseLocalAudio }] : []),
 				...(actions.importLegacyVideo ? [{
 					id: 'framescaper-import-legacy-video', label: copy['ui.framescaperNative.importLegacyVideo']
 						?? 'Import H.26x or MPEG-2 video', disabled: editBlocked, onClick: actions.importLegacyVideo,

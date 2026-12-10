@@ -10,6 +10,7 @@ import { ENGLISH_COPY } from './catalogs.js';
 import { ARA_COPY_BY_LOCALE } from './editor-ara-copy.ts';
 import { acceptableTranslation } from './translation-catalog.js';
 import { MACRO_MANAGER_COPY_BY_LOCALE } from './editor-macro-manager-copy.ts';
+import { LOCAL_AUDIO_BROWSER_COPY } from './editor-local-audio-browser-copy.ts';
 import { TRACK_AUTOMATION_COPY_BY_LOCALE } from './editor-track-automation-copy.ts';
 import { EFFECT_MACRO_TEMPLATE_COPY_BY_LOCALE } from './editor-effect-macro-template-copy.ts';
 import { SOUNDSCAPER_NATIVE_SERVICES_COPY } from './editor-soundscaper-native-services-copy.ts';
@@ -145,6 +146,7 @@ const inventory = buildEditorCopyInventory(ENGLISH_COPY, [
 	{ owner: 'blender', ...BLENDER_COPY_BY_LOCALE },
 	{ owner: 'about', ...ABOUT_DIALOG_COPY_BY_LOCALE },
 	{ owner: 'macroManager', ...MACRO_MANAGER_COPY_BY_LOCALE },
+	{ owner: 'localAudioBrowser', en: LOCAL_AUDIO_BROWSER_COPY },
 	{ owner: 'trackAutomation', ...TRACK_AUTOMATION_COPY_BY_LOCALE },
 	{ owner: 'effectMacroTemplate', en: templateEnglish },
 	{ owner: 'soundscaperNative', en: SOUNDSCAPER_NATIVE_SERVICES_COPY, aliases: processingAliases },

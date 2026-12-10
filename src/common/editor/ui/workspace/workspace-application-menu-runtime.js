@@ -246,6 +246,7 @@ export function createWorkspaceApplicationMenus({
 				importFiles: () => fileService.isDesktop
 					? run(() => openDesktopFiles('media', true, { destination: 'timeline' }))
 					: importInputRef.current?.click(),
+				browseLocalAudio: () => openSurface('local-audio-browser'),
 				importLegacyVideo: fileService.isDesktop && productId === 'framescaper'
 					? () => run(() => openDesktopFiles('legacy-video', false, { destination: 'timeline' }))
 					: null,
