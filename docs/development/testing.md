@@ -301,6 +301,8 @@ updating the pin; application cancellation handlers must still honor real cancel
 Quality runs Firefox with a private Xvfb display for each worker's browser.
 The preflight uses the same launcher to verify WebGL2, PulseAudio clock progress,
 and independent keyboard focus across two browsers.
+Combined Soundscaper qualification splits Firefox across six single-worker
+shards, with up to three running at a time.
 
 `check-all` schedules up to four checks or test shards at once. It splits lint
 using the existing eight lint shards, Node suites across six execution slots,

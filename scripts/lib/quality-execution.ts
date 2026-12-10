@@ -29,7 +29,7 @@ export function qualityExecution(plan: ModuleTestPlan) {
 	if (dualOrigin) sites.add('soundscaper');
 	if (links) sites.add('motionscaper');
 	const limits = plan.qualityShardLimits ?? { node: 5, browser: 3, firefox: 4 };
-	for (const [value, maximum] of [[limits.node, 5], [limits.browser, 3], [limits.firefox, 4]] as const) {
+	for (const [value, maximum] of [[limits.node, 5], [limits.browser, 3], [limits.firefox, 6]] as const) {
 		if (!Number.isSafeInteger(value) || value < 1 || value > maximum) throw new Error('Invalid Quality shard limit.');
 	}
 	const node = NODE_TEST_SHARD_IDS.slice(0, full ? 5 : Math.min(limits.node, Math.ceil(plan.nodeTests.length / 300)));

@@ -40,7 +40,7 @@ test('shared qualification and four product workflows fit in 19 concurrent test 
 	const policy = parseModulePolicy({ schemaVersion: 1, modules, browserTests });
 	const scopes = [...PRODUCT_IDS, 'shared'];
 	const node = scopes.flatMap(id => Array.from({ length: 1_500 }, (_, index) => `tests/${id}-${index}.test.ts`));
-	const browser = scopes.flatMap(id => Array.from({ length: 400 }, (_, index) => `tests/browser/${id}-${index}.spec.ts`));
+	const browser = scopes.flatMap(id => Array.from({ length: 600 }, (_, index) => `tests/browser/${id}-${index}.spec.ts`));
 	const plan: RepositoryModulePlan = {
 		schemaVersion: 1, revision: 'head', comparisonRevision: null, sourceFingerprint: 'fingerprint',
 		mode: 'full', modules: PRODUCT_IDS, products: PRODUCT_IDS, reasons: [], nodeTests: node, browserTests: browser,
@@ -49,12 +49,14 @@ test('shared qualification and four product workflows fit in 19 concurrent test 
 	const plans = distributeQualityPlan(plan, policy, buildModuleTestSuites({ policy, snapshot, nodeTests: node, browserTests: browser }));
 	assert.equal(plans.size, 5);
 	assert.equal(plans.get('shared')?.qualityPartition, 'shared');
+	assert.deepEqual(qualityExecution(plans.get('soundscaper')!).firefox, [1, 2, 3, 4, 5, 6]);
 	assert.deepEqual(jobs['native-platform-compile'].needs, ['build', 'lint', 'typecheck', 'audits', 'tests', 'browser', 'firefox', 'browser-lightscaper-gpu']);
 	let peak = 0;
 	for (const scope of plans.values()) {
 		const run = qualityExecution(scope);
 		assert.ok(run.node.length && run.browser.length && run.firefox.length);
-		peak += Math.max(run.node.length + run.browserParallel + run.firefox.length + Number(run.gpu),
+		const firefoxRunners = Math.min(run.firefox.length, jobs.firefox.strategy?.['max-parallel'] ?? Infinity);
+		peak += Math.max(run.node.length + run.browserParallel + firefoxRunners + Number(run.gpu),
 			run.native ? jobCount(jobs['native-platform-compile']) : 1);
 	}
 	assert.ok(peak <= 19, `distributed test qualification can occupy ${peak} runners`);

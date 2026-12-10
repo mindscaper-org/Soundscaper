@@ -40,7 +40,7 @@ export function distributeQualityPlan(plan: RepositoryModulePlan, policy: Module
 		if (id !== 'shared' && !nodeTests.length && !browserTests.length) continue;
 		result.set(id, { ...plan, mode: 'focused', modules: id === 'shared' ? [] : [id], productGate: undefined,
 			qualityPartition: id === 'shared' ? 'shared' : 'product',
-			qualityShardLimits: id === 'soundscaper' ? { node: 1, browser: 3, firefox: 2, browserParallel: 3 }
+			qualityShardLimits: id === 'soundscaper' ? { node: 1, browser: 3, firefox: 6, browserParallel: 2 }
 				: id === 'shared' ? { node: 1, browser: 1, firefox: 1, browserParallel: 1 }
 					: { node: 1, browser: 3, firefox: 1, browserParallel: 1 },
 			products: [...sites], nodeTests, browserTests });
