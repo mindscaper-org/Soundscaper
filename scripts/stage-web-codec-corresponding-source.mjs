@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
 	createDesktopBundledCodecCorrespondingSourceZip, fetchVerifiedDesktopBundledCodecSource,
@@ -15,6 +15,7 @@ import { stageMusepackCorrespondingSource } from './lib/musepack-corresponding-s
 import { stageLegacyAudioCorrespondingSource } from './lib/legacy-audio-corresponding-source.mjs';
 import { stageSndfileWasmCorrespondingSource } from './lib/sndfile-wasm-corresponding-source.mjs';
 import { stageWmvCorrespondingSource } from './lib/wmv-corresponding-source.mjs';
+import { assertNoTimelineCodecPayload } from './lib/timeline-codec-payload-audit.mjs';
 
 const root = new URL('../', import.meta.url);
 const repositoryRoot = resolve(import.meta.dirname, '..');
@@ -24,10 +25,7 @@ await stageWebCodecSources();
 
 async function stageWebCodecSources() {
 	if (productId === 'lightscaper' || productId === 'motionscaper') {
-		// The timeline editors own the payloads handled by this staging step.
-		const assets = await readdir(join(rendererRoot, 'assets'));
-		const payload = assets.find(name => /^(?:wma|legacy-audio|musepack|ape-encoder|amr|sndfile-codec|wmv)(?:-[\w-]+)?\.wasm$/u.test(name));
-		if (payload) throw new Error(`${payload} requires its corresponding-source staging on ${productId}.`);
+		await assertNoTimelineCodecPayload({ rendererRoot, productId });
 		return;
 	}
 	const source = await validateDesktopBundledCodecSourceCheckout({ repositoryRoot });

@@ -37,6 +37,7 @@ import {
 } from './lib/desktop-project-library-runtime.mjs';
 import { DESKTOP_CODEC_POLICY } from './lib/desktop-codec-policy.mjs';
 import { auditDesktopRendererCodecComposition } from './lib/desktop-renderer-codec-audit.mjs';
+import { assertNoTimelineCodecPayload } from './lib/timeline-codec-payload-audit.mjs';
 import { stageWmvCorrespondingSource } from './lib/wmv-corresponding-source.mjs';
 import { stageMusepackCorrespondingSource } from './lib/musepack-corresponding-source.mjs';
 import { stageLegacyAudioCorrespondingSource } from './lib/legacy-audio-corresponding-source.mjs';
@@ -410,6 +411,10 @@ export async function buildRenderer({
 }
 
 async function stageRendererCodecSource({ repositoryRoot, rendererRoot, productId }) {
+	if (productId === 'motionscaper') {
+		await assertNoTimelineCodecPayload({ rendererRoot, productId });
+		return;
+	}
 	await stageLegacyAudioCorrespondingSource({ repositoryRoot, rendererRoot });
 	await stageSndfileWasmCorrespondingSource({ repositoryRoot, rendererRoot });
 	await stageMusepackCorrespondingSource({ repositoryRoot, rendererRoot });

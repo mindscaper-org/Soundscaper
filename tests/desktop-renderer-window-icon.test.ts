@@ -84,3 +84,18 @@ test('desktop preparation regenerates its window icon after Vite clears the rend
 		assert.deepEqual(phases, ['vite', 'smoke', 'codec-source', 'audit']);
 	}
 });
+
+test('Motionscaper stages a renderer without timeline codec source and rejects an unexpected payload', async (context) => {
+	const rendererRoot = await mkdtemp(join(tmpdir(), 'scape-motion-renderer-'));
+	context.after(() => rm(rendererRoot, { recursive: true, force: true }));
+	await mkdir(join(rendererRoot, 'assets'));
+	await writeFile(join(rendererRoot, 'index.html'), '<!doctype html>');
+	const prepare = () => buildRenderer({
+		repositoryRoot, rendererRoot, productId: 'motionscaper',
+		runBuild: async () => {}, buildSmoke: async () => {},
+	});
+	await prepare();
+	assert.deepEqual((await readdir(rendererRoot)).sort(), ['assets', 'index.html', 'offline-icons']);
+	await writeFile(join(rendererRoot, 'assets', 'legacy-audio-AbCd1234.wasm'), 'unexpected codec payload');
+	await assert.rejects(prepare, /legacy-audio-AbCd1234\.wasm requires its corresponding-source staging on motionscaper/u);
+});
