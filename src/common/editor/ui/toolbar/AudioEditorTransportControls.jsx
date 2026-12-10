@@ -18,7 +18,6 @@ import { editorProjectEditSessionKey } from '../project-edit-session-key.ts';
 import AudioEditorSplitButton from '../AudioEditorSplitButton.tsx';
 import { useAudioEditorTelemetrySelector } from '../DesignSystemRuntime.jsx';
 import { formatOptionsLabel } from '../localization-template.ts';
-import { formatPlaybackSpeed } from '../meter-settings.ts';
 export { default as RecordFlyout } from './RecordFlyout.jsx';
 import { AudioDevicesFlyout } from './AudioDevicesFlyout.jsx';
 import WorkspaceSwitcherControl from './WorkspaceSwitcherControl.jsx';
@@ -27,7 +26,7 @@ import { createMusicalDurationTimeCodeMap } from '../time-code-musical-map.ts';
 import { useEditorStatusHelpPresentation } from '../useEditorStatusHelpPresentation.ts';
 import { FRAMESCAPER_INPUTS_COPY } from '../../../i18n/editor-framescaper-inputs-copy.ts';
 import { lazyEditorModule } from '../../../offline/lazy-module.tsx';
-import EditorControlLabel from '../EditorControlLabel.tsx';
+import PlaybackSpeedFlyoutControls from './PlaybackSpeedFlyoutControls.tsx';
 const FramescaperInputsSetupFlyout = lazyEditorModule(() => import('./FramescaperInputsSetupFlyout.tsx'));
 export { default as TelemetryTimeCode } from './TelemetryTimeCode.tsx';
 
@@ -95,26 +94,9 @@ export function PlaySpeedFlyout({ copy, snapshot, blocked, controller, run, clos
 					playback: { playAtSpeedMode: preservePitch ? 'naive' : 'staffpad' },
 				}))}
 			/>
-			<label className="kw-audio-editor__play-at-speed-slider">
-				<EditorControlLabel>{copy.playbackSpeed}</EditorControlLabel>
-				<input
-					type="range"
-					min={minimum}
-					max={maximum}
-					step="0.01"
-					value={snapshot.playbackOptions?.rate || 1}
-					aria-label={copy.playbackSpeed}
-					disabled={blocked || transportState === 'playing'}
-					onChange={(event) => run(() => controller.actions.transport.setPlayAtSpeedRate(Number(event.currentTarget.value)))}
-					onDoubleClick={(event) => {
-						if (blocked || transportState === 'playing') return;
-						event.preventDefault();
-						event.stopPropagation();
-						run(() => controller.actions.transport.setPlayAtSpeedRate(1));
-					}}
-				/>
-				<output aria-hidden="true">{formatPlaybackSpeed(snapshot.playbackOptions?.rate || 1)}×</output>
-			</label>
+			<PlaybackSpeedFlyoutControls rate={snapshot.playbackOptions?.rate || 1} minimum={minimum} maximum={maximum} copy={copy}
+				disabled={blocked || Boolean(snapshot.recording || snapshot.playbackOptions?.preparing) || transportState === 'playing'}
+				update={(rate) => { run(() => controller.actions.transport.setPlayAtSpeedRate(rate)); }} />
 		</div>
 	);
 }

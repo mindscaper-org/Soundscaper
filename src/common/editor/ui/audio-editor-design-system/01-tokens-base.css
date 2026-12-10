@@ -122,11 +122,6 @@
 	width: 100%;
 }
 
-.kw-audio-editor__play-at-speed-slider output {
-	min-width: 2.35rem;
-	text-align: right;
-}
-
 /* The surrounding document mirrors editor chrome for RTL locales. Audio time
  * and frequency surfaces deliberately keep their physical left-to-right axis. */
 :where(html[dir='rtl']) :is(

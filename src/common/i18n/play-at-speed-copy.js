@@ -14,6 +14,8 @@ const PLAY_AT_SPEED_COPY_ENTRIES = Object.freeze([
 	['cancelPlayAtSpeed', 'Cancel play at speed'],
 	['pausePlayAtSpeed', 'Pause play at speed'],
 	['playbackSpeed', 'Playback speed'],
+	['playbackSpeedPercent', 'Playback speed (%)'],
+	['playbackSpeedPresets', 'Playback speed presets'],
 	['playAtSpeedPreservePitch', 'Preserve pitch'],
 	['playAtSpeedMode', 'Play-at-speed pitch behavior'],
 	['playAtSpeedNaive', 'Change speed and pitch'],

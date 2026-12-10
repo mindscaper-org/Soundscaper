@@ -79,7 +79,15 @@ test.describe('transport audition shortcuts', () => {
 		const selectionStyle = await selection.getAttribute('style');
 		await playOptions(editor).click();
 		const menu = page.getByRole('menu', { name: 'Play options', exact: true });
-		await menu.getByRole('slider', { name: 'Playback speed', exact: true }).fill('1.5');
+		await menu.getByRole('button', { name: '150%', exact: true }).click();
+		const speed = menu.getByRole('spinbutton', { name: 'Playback speed (%)', exact: true });
+		await expect(speed).toHaveValue('150');
+		await speed.fill('137');
+		await speed.press('Enter');
+		await expect(menu.getByRole('slider', { name: 'Playback speed', exact: true })).toHaveValue('1.37');
+		await speed.fill('160');
+		await speed.press('Escape');
+		await expect(speed).toHaveValue('137');
 		await menuItem(menu, 'Play selection').click();
 
 		const pause = editor.getByRole('button', { name: /^Pause(?: play at speed)?$/u });

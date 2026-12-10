@@ -1,0 +1,25 @@
+.kw-audio-editor__play-at-speed-percent {
+	width: 4.5em;
+	color: var(--text);
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: 3px;
+	font: inherit;
+	font-variant-numeric: tabular-nums;
+}
+.kw-audio-editor__play-at-speed-presets {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 4px;
+	padding: 0 12px 8px;
+}
+.kw-audio-editor__play-at-speed-presets button {
+	color: var(--text);
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 3px;
+	font: inherit;
+	font-variant-numeric: tabular-nums;
+}
+.kw-audio-editor__play-at-speed-presets button[aria-pressed='true'] { border-color: var(--accent); }
+.kw-audio-editor__play-at-speed-presets button:disabled { opacity: 0.55; }
