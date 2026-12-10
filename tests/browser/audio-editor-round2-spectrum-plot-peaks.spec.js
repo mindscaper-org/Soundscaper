@@ -22,6 +22,20 @@ test('Plot spectrum displays the measured peak of a high-frequency tone', async 
 	const points = await dialog.locator('[data-analysis-spectrum] polyline').getAttribute('points');
 	const plottedPeakDb = -Math.min(...points.split(' ').map((point) => Number(point.split(',')[1]))) / 150 * 120;
 	expect(Math.abs(plottedPeakDb - report.peak.db)).toBeLessThan(1);
+	const plot = dialog.getByRole('img', { name: 'Plot spectrum', exact: true });
+	const box = await plot.boundingBox();
+	expect(box).toBeTruthy();
+	const bin = report.peak.frequency * report.size / report.sampleRate;
+	const x = box.x + box.width * Math.log(bin) / Math.log(report.bins.length - 1);
+	const y = box.y + box.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.wheel(0, -180);
+	await expect(dialog.locator('.audio-editor-spectrum__readout')).toContainText(`${report.peak.frequency.toFixed(1)} Hz`);
+	const zoomed = await plot.locator('polyline').getAttribute('points');
+	await page.mouse.down();
+	await page.mouse.move(x - 30, y, { steps: 4 });
+	await page.mouse.up();
+	await expect(plot.locator('polyline')).not.toHaveAttribute('points', zoomed);
 });
 
 test('Plot spectrum overlays selected tracks with their own frequencies and track colors', async ({ page }) => {

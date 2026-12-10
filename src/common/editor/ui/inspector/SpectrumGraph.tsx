@@ -133,7 +133,7 @@ export function SpectrumGraph({ curves, target, binHz, copy, view, setView, canv
 			}}>
 			{canvas ? <canvas ref={canvasRef} width={320} height={112} role="img" aria-label={chartLabel}
 				data-live-analysis-spectrum={live ? '' : undefined} data-analysis-spectrum />
-				: <svg className="audio-editor-analysis-dialog__plot" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={chartLabel} data-analysis-spectrum>
+				: <svg className="audio-editor-analysis-dialog__plot" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={chartLabel} data-analysis-spectrum>
 					{plots.map(plot => <polyline key={plot.id} points={spectrumPlotPoints(plot.points)}
 						style={spectrumCurveStyle(plot)} data-spectrum-track-id={plot.id}><title>{plot.name}</title></polyline>)}
 				</svg>}

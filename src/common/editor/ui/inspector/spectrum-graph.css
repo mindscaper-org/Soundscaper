@@ -25,6 +25,7 @@
 .audio-editor-spectrum__surface:active { cursor: grabbing; }
 .audio-editor-spectrum__surface:focus-visible { outline: 2px solid currentColor; }
 .audio-editor-spectrum__surface :is(canvas, svg) { display: block; width: 100%; }
+.audio-editor-spectrum__surface > svg { margin: 0; border: 0; }
 .audio-editor-spectrum__marker {
 	position: absolute;
 	width: 8px;
