@@ -195,10 +195,10 @@ the web `dist/` untouched. Packaging writes ignored artifacts to
 Pushing a product-owned beta or release-candidate tag declared by
 `config/product-release-lines.json` (for example,
 `soundscaper-v1.0.0-rc.1`) runs unit, reproducibility, and native
-packaging checks for that product. The same workflow runs the two-product CI
-suite nightly from the default branch at 02:17 UTC and can be started manually
-from **Desktop preview and nightly**. Each selected product is prepared,
-packaged, and smoke-tested in separate jobs for every supported
+packaging checks for that product. **Desktop preview and nightly** runs shared
+and Soundscaper checks and prepares Soundscaper packages on the default branch
+at 02:17 UTC. Run it manually to include Framescaper packaging. Each selected
+product is prepared, packaged, and smoke-tested in separate jobs for every supported
 OS/architecture. Each packaging job uploads its verified installers to the
 Actions run for 14 days; these are CI artifacts, not a public release channel.
 Browser tests and combined Node/Chromium coverage run in **Quality**; the
@@ -255,11 +255,10 @@ not relabel a software fallback as hardware evidence.
 ### Nightly test runner artifacts
 
 For native diagnostics and coverage collection, see
-[end-to-end coverage](docs/development/end-to-end-coverage.md). The separate
-**Desktop test artifacts (internal)** workflow runs on every push to `main`.
-A manual run on `main` can package `nightly-with-tests` for selected targets:
-`all`, `windows`, or `win-x64`. CI builds and uploads the packages without
-running their tests. Launch an artifact on a real machine to run GPU,
+[end-to-end coverage](docs/development/end-to-end-coverage.md). Run
+**Desktop test artifacts (internal)** manually on `main` to package
+`nightly-with-tests` for `all`, `windows`, or `win-x64`. CI builds and uploads
+the packages without running their tests. Launch an artifact on a real machine to run GPU,
 performance, desktop, and real-model tests and write a report. Ordinary
 cross-browser workflows and dual-origin tests stay in CI; the nightly suite
 focuses on work CI or WSL cannot reliably validate. The build reuses pinned, already published

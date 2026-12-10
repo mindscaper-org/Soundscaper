@@ -42,7 +42,7 @@ test('desktop preview never cancels scheduled, tagged, or manual distribution ru
 	assert.doesNotMatch(header, /workflow_run:/u);
 });
 
-test('push and manual test artifact packaging cannot be cancelled by another run', async () => {
+test('manual test artifact packaging cannot be cancelled by another run', async () => {
 	const workflow = await readWorkflow('desktop-nightly-tests.yml');
 	const header = workflow.slice(0, workflow.indexOf('\njobs:\n'));
 
@@ -174,7 +174,7 @@ for (const [workflowName, { staticJobs, buildJob, historyJobs, coverageGate }] o
 			assert.match(extractJob(workflow, 'coverage'), /^\s+needs: (?:tests|\[[^\]\n]*\btests\b[^\]\n]*\])$/mu,
 				'the thresholds may only be checked once every shard has reported');
 		} else {
-			assert.match(tests, /npm run test -- --module-shard=/u);
+			assert.match(tests, /npm run test -- --\$TEST_SHARD_KIND=/u);
 			assert.doesNotMatch(tests, /coverage:|test:shard/u);
 		}
 	});

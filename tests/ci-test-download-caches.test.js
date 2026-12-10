@@ -27,7 +27,8 @@ for (const workflow of ['quality-suites.yml', 'desktop-preview.yml', 'soundscape
 				const prerequisites = job.indexOf('id: test-prerequisites');
 				const cache = job.indexOf('path: .wrangler/test-download-cache/boost');
 				assert.ok(prerequisites >= 0 && cache > prerequisites && boost > cache);
-				assert.match(job, /node scripts\/ci-test-prerequisites\.mjs --node-module-shard=\$\{\{ matrix\.shard \}\}/u);
+				const shardKind = workflow === 'desktop-preview.yml' ? '$TEST_SHARD_KIND' : 'module-shard';
+				assert.ok(job.includes(`node scripts/ci-test-prerequisites.mjs --node-${shardKind}=\${{ matrix.shard }}`));
 				for (const step of [cache, boost]) {
 					assert.match(job.slice(0, step).split(/\n {6}- /u).at(-1), /if: steps\.test-prerequisites\.outputs\.boost == 'true'/u);
 				}

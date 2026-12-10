@@ -2,11 +2,12 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import type { RepositoryModulePlan } from '../scripts/lib/check-module-repository.ts';
+import { readModuleExecutionPlan, type RepositoryModulePlan } from '../scripts/lib/check-module-repository.ts';
+import { qualityExecution } from '../scripts/lib/quality-execution.ts';
 import { planQualityWorkflow } from '../scripts/plan-quality-workflow.ts';
 
 test('a direct push publishes its matrix and must meet the real product coverage floor before it can pass', context => {
@@ -26,7 +27,8 @@ test('a direct push publishes its matrix and must meet the real product coverage
 	write('.gitignore', '.wrangler/\ncoverage/\nnode_modules/\n');
 	write('package.json', '{"type":"module"}');
 	write('.c8rc.json', JSON.stringify({ all: true, extension: ['.js'], include: ['src/**/*.js'], exclude: [] }));
-	write('config/module-policy.json', JSON.stringify({ schemaVersion: 1, modules: ['lightscaper', 'motionscaper'].map(id => ({
+	const products = ['lightscaper', 'motionscaper', 'soundscaper', 'framescaper'];
+	write('config/module-policy.json', JSON.stringify({ schemaVersion: 1, modules: products.map(id => ({
 		id, sourcePrefixes: [`src/${id}/`], nodeTests: [`tests/${id}.test.js`], products: [id],
 	})) }));
 	copyFileSync(join(source, 'config/coverage-gates.json'), join(root, 'config/coverage-gates.json'));
@@ -34,7 +36,7 @@ test('a direct push publishes its matrix and must meet the real product coverage
 	copyFileSync(join(source, 'scripts/check-shard-coverage.mjs'), join(root, 'scripts/check-shard-coverage.mjs'));
 	symlinkSync(join(source, 'scripts/lib'), join(root, 'scripts/lib'), 'dir');
 	symlinkSync(join(source, 'node_modules'), join(root, 'node_modules'), 'dir');
-	for (const product of ['lightscaper', 'motionscaper']) {
+	for (const product of products) {
 		write(`src/${product}/catalog.js`, 'export function catalog() { return 1; }');
 		write(`tests/${product}.test.js`, `import { catalog } from '../src/${product}/catalog.js'; catalog();`);
 	}
@@ -94,4 +96,36 @@ test('a direct push publishes its matrix and must meet the real product coverage
 	assert.deepEqual([...planQualityWorkflow(root, null, { lightscaper: base }, light).keys()], ['lightscaper', 'motionscaper']);
 	write('src/shared.ts', 'export const shared = true;');
 	assert.equal(planQualityWorkflow(root, null, {}, light).get('shared')?.qualityPartition, 'shared');
+
+	const entry = new URL('../scripts/plan-quality-workflow.ts', import.meta.url).href;
+	const selectionPath = join(root, '.wrangler/quality-plans');
+	const writeWorkflowPlan = (fullProductCI: boolean, comparison?: string): string => {
+		rmSync(selectionPath, { force: true, recursive: true });
+		writeFileSync(output, '');
+		execFileSync(process.execPath, ['--input-type=module', '-e',
+			`import { writeQualityWorkflowPlan } from ${JSON.stringify(entry)}; writeQualityWorkflowPlan(process.cwd());`], {
+			cwd: root,
+			env: { ...env, SCAPE_QUALITY_FULL_PRODUCT_CI: String(fullProductCI), SCAPE_PULL_REQUEST_BASE: comparison ?? '',
+				SCAPE_QUALITY_BASES: '{}', SCAPE_QUALITY_BOOTSTRAP_BASE: '', SCAPE_CAN_DEFER_TO_PR: 'false' },
+		});
+		return readFileSync(output, 'utf8');
+	};
+	assert.match(writeWorkflowPlan(false), /^combined=false\nproducts=\["soundscaper"\]/u);
+	const sharedExecution = () => qualityExecution(readModuleExecutionPlan(root, join(selectionPath, 'shared.json')));
+	const partial = sharedExecution();
+	assert.deepEqual([partial.gpu, partial.links, partial.dualOrigin, partial.native], [false, false, true, true]);
+	assert.equal(existsSync(join(selectionPath, 'coverage.json')), false);
+	for (const product of ['lightscaper', 'framescaper', 'motionscaper']) {
+		assert.equal(existsSync(join(selectionPath, `${product}.json`)), false);
+	}
+	assert.match(writeWorkflowPlan(true), /^combined=true\nproducts=\["soundscaper","framescaper","lightscaper","motionscaper"\]/u);
+	const full = sharedExecution();
+	assert.deepEqual([full.gpu, full.links, full.dualOrigin, full.native], [true, true, true, true]);
+	assert.equal(existsSync(join(selectionPath, 'coverage.json')), true);
+	rmSync(join(root, 'src/shared.ts'));
+	assert.match(writeWorkflowPlan(false, base), /^combined=false\nproducts=\[\]/u);
+	assert.equal(existsSync(join(selectionPath, 'shared.json')), false);
+	write('src/soundscaper/catalog.js', 'export function catalog() { return 4; }');
+	assert.match(writeWorkflowPlan(false, base), /^combined=false\nproducts=\["soundscaper"\]/u);
+	assert.equal(existsSync(join(selectionPath, 'shared.json')), false);
 });

@@ -9,7 +9,7 @@ import { extractJob, readWorkflow } from './helpers/workflow-jobs.js';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
-test('desktop packaging audits ten nightly product targets while tags select one release line', async () => {
+test('desktop packaging audits the selected scheduled, manual, or tagged products', async () => {
 	const [workflow, metadata] = await Promise.all([
 		readFile(resolve(ROOT, '.github/workflows/desktop-preview.yml'), 'utf8'),
 		readFile(resolve(ROOT, 'package.json'), 'utf8').then(JSON.parse),
@@ -38,8 +38,9 @@ test('desktop packaging audits ten nightly product targets while tags select one
 	const packageJob = workflow.slice(packageStart, aggregateStart);
 	const aggregateJob = workflow.slice(aggregateStart, nextJob);
 	assert.match(packageJob, /name: Audit the desktop package/u);
-	assert.match(qualityJob, /resolveProductReleaseTag[\s\S]*?release \? \[release\.productId\] : \['soundscaper', 'framescaper'\]/u);
-	assert.match(qualityJob, /package-audit-arguments:[\s\S]*?package-audit-arguments=' \+ \(release \? '--product ' \+ release\.productId : ''\)/u);
+	assert.match(qualityJob, /resolveProductReleaseTag[\s\S]*?release\?\.productId \?\? \(process\.env\.DESKTOP_NIGHTLY == 'true' \? 'soundscaper' : null\)/u);
+	assert.match(qualityJob, /const products = product \? \[product\] : \['soundscaper', 'framescaper'\]/u);
+	assert.match(qualityJob, /package-audit-arguments:[\s\S]*?package-audit-arguments=' \+ \(product \? '--product ' \+ product : ''\)/u);
 	assert.match(packageJob, /strategy:\s+fail-fast: false\s+matrix:\s+product: \$\{\{ fromJSON\(needs\.quality\.outputs\.release-products\) \}\}[\s\S]*?platform: win\s+arch: x64[\s\S]*?platform: win\s+arch: arm64[\s\S]*?platform: mac\s+arch: arm64/u);
 	assert.match(packageJob, /milestone-5-package-audit-\$\{\{ matrix\.product \}\}-\$\{\{ matrix\.target\.platform \}\}-\$\{\{ matrix\.target\.arch \}\}\.json/u);
 	assert.match(aggregateJob, /needs: \[quality, package, package-linux, flatpak\]/u);

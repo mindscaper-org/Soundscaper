@@ -57,6 +57,7 @@ test('handbook-only changes do not start product quality or desktop artifact bui
 		const workflow = await readWorkflow(name);
 		const header = workflow.slice(0, workflow.indexOf('\njobs:\n'));
 		assert.equal(header.match(/paths-ignore:\n\s+- 'handbook\/\*\*'\n\s+- 'docs\/\*\*'\n\s+- 'tests\/browser\/handbook\/\*\*'/gu)?.length,
-			name === 'quality.yml' ? 2 : 1, name);
+			name === 'quality.yml' ? 2 : undefined, name);
+		if (name === 'desktop-nightly-tests.yml') assert.doesNotMatch(header, /^ {2}push:/mu);
 	}
 });

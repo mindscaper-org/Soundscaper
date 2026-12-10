@@ -30,6 +30,7 @@ export interface ModuleTestPlan {
 	readonly reasons: readonly string[];
 	readonly qualityShardLimits?: Readonly<{ node: number; browser: number; firefox: number; browserParallel?: number }>;
 	readonly qualityPartition?: 'shared' | 'product';
+	readonly qualitySharedChecks?: 'soundscaper';
 }
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort();

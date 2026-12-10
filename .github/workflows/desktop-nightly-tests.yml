@@ -1,13 +1,6 @@
 name: Desktop test artifacts (internal)
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - 'handbook/**'
-      - 'docs/**'
-      - 'tests/browser/handbook/**'
   workflow_dispatch:
     inputs:
       nightly_tests_targets:
@@ -30,7 +23,7 @@ concurrency:
 
 jobs:
   lightscaper-internal-desktop:
-    if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && github.ref_type != 'tag'
+    if: github.ref_type != 'tag'
     uses: ./.github/workflows/lightscaper-desktop-native-internal.yml
 
   nightly-test-targets:

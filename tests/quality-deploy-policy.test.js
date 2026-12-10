@@ -51,12 +51,13 @@ test('a focused deploy waits for shared checks and its own product result on mai
 		const job = extractJob(workflow, `deploy-${product}`);
 		assert.match(job, /^\s+needs: \[plan, shared\]$/mu);
 		const predicate = deployPredicate(job);
-		for (const [products, ref, shared, expected] of [
-			[[product], 'main', 'success', true], [[], 'main', 'success', false],
-			[[product], 'next', 'success', false], [[product], 'main', 'failure', false],
+		for (const [products, ref, shared, sharedSuite, expected] of [
+			[[product], 'main', 'success', 'false', true], [[], 'main', 'success', 'false', false],
+			[[product], 'topic', 'success', 'false', false], [[product], 'main', 'failure', 'false', false],
+			[[product], 'main', 'success', 'true', false],
 		]) {
 			assert.equal(runInNewContext(`(${predicate})`, { github: { event_name: 'push', ref: `refs/heads/${ref}` },
-				needs: { plan: { result: 'success', outputs: { combined: 'false', products: JSON.stringify(products) } }, shared: { result: shared } },
+				needs: { plan: { result: 'success', outputs: { shared: sharedSuite, products: JSON.stringify(products) } }, shared: { result: shared } },
 				cancelled: () => false, fromJSON: JSON.parse, contains: (values, id) => values.includes(id) }), expected);
 		}
 	}
@@ -67,13 +68,13 @@ test('a focused deploy waits for shared checks and its own product result on mai
 	assert.match(publish, /needs.qualify.result == 'success'/u);
 });
 
-test('the sync requests deployment of the exact commit it pushed without changing token recursion protection', async () => {
+test('translation sync requests reduced automatic Quality using its workflow token', async () => {
 	const sync = await readWorkflow('sync-audacity-translations.yml');
 	assert.match(sync, /permissions:\n\s+contents: write\n\s+actions: write/u);
 	const dispatch = sync.slice(sync.indexOf('- name: Run the quality gate on the synced layer'));
 	assert.match(dispatch, /if: steps\.commit\.outputs\.changed == 'true'/u);
 	assert.match(dispatch, /GH_TOKEN: \$\{\{ github\.token \}\}/u);
 	assert.match(dispatch, /gh workflow run quality\.yml --ref main/u);
-	assert.match(dispatch, /-f deploy_translations=true/u);
-	assert.match(dispatch, /-f translation_sync_sha="\$\(git rev-parse HEAD\)"/u);
+	assert.match(dispatch, /-f qualify_all_products=false/u);
+	assert.doesNotMatch(dispatch, /-f deploy_translations=true/u);
 });

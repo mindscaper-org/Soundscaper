@@ -184,7 +184,7 @@ test('desktop preview delegates browser GPU and combined coverage qualification 
 	assert.match(quality, /name: Require every static shard to succeed/u);
 	assert.match(quality, /run: test "\$STATIC_JOB_RESULTS" = 'success,success,success,success'/u);
 	assert.match(tests, /^ {4}needs: build$/mu);
-	assert.match(tests, /run: xvfb-run --auto-servernum npm run test -- --module-shard=\$\{\{ matrix\.shard \}\}/u);
+	assert.match(tests, /run: xvfb-run --auto-servernum npm run test -- --\$TEST_SHARD_KIND=\$\{\{ matrix\.shard \}\}/u);
 	assert.doesNotMatch(workflow, /^ {2}(?:browser(?:-[a-z-]+)?|firefox|coverage):$/mu,
 		'the deliberate desktop nightly policy does not duplicate browser or combined coverage jobs');
 	assert.doesNotMatch(workflow, /^ +run:.*(?:npx playwright test|npm run test:browser|npm run coverage:check)/mu);

@@ -1,18 +1,8 @@
 name: Quality / Lightscaper
 
 on:
-  pull_request:
-    paths-ignore:
-      - 'handbook/**'
-      - 'docs/**'
-      - 'tests/browser/handbook/**'
   push:
-    branches: [main]
     tags: ['motionscaper-v*', '!motionscaper-v*-*']
-    paths-ignore:
-      - 'handbook/**'
-      - 'docs/**'
-      - 'tests/browser/handbook/**'
   workflow_dispatch:
     inputs:
       plan_run:

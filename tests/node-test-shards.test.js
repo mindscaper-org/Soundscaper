@@ -9,6 +9,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import test, { after } from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 import {
 	NODE_TEST_SHARD_IDS,
@@ -251,18 +252,22 @@ test('the Electron CPU profiling test runs alone before the parallel Node batch'
 for (const workflowName of SHARDED_WORKFLOWS) {
 	test(`${workflowName} runs one job per shard and no more`, async () => {
 		const job = extractJob(fullQualityMatrices(await readWorkflow(workflowName)), 'tests');
-		const matrix = /shard: \[([^\]]+)\]/u.exec(job)?.[1];
-		assert.ok(matrix, `${workflowName} must drive its test jobs from a shard matrix`);
-		assert.deepEqual(
-			matrix.split(',').map((entry) => entry.trim()).sort(),
-			(workflowName === 'quality-suites.yml' ? NODE_TEST_SHARD_IDS.slice(0, 5) : [...NODE_TEST_SHARD_IDS]).sort(),
-			`${workflowName} must run every shard the classifier can produce, and only those`,
-		);
-		assert.match(
-			job,
-			/npm run test(?::shard)? -- --module-shard=\$\{\{ matrix\.shard \}\} --require-linux-native/u,
-			`${workflowName} must turn native prerequisite skips into failures`,
-		);
+		let shardKind = 'module-shard';
+		if (workflowName === 'quality-suites.yml') {
+			const matrix = /shard: \[([^\]]+)\]/u.exec(job)?.[1];
+			assert.ok(matrix);
+			assert.deepEqual(matrix.split(',').map(entry => entry.trim()), NODE_TEST_SHARD_IDS.slice(0, 5));
+		} else {
+			const expression = /shard: \$\{\{ (.+) \}\}/u.exec(job)?.[1];
+			assert.ok(expression);
+			const shards = event_name => runInNewContext(expression, { github: { event_name }, fromJSON: JSON.parse });
+			assert.deepEqual(shards('schedule'), ['common-1', 'common-2', 'soundscaper']);
+			assert.deepEqual(shards('workflow_dispatch'), [...NODE_TEST_SHARD_IDS]);
+			assert.deepEqual(shards('push'), [...NODE_TEST_SHARD_IDS]);
+			shardKind = '$TEST_SHARD_KIND';
+		}
+		assert.ok(job.includes(`--${shardKind}=\${{ matrix.shard }} --require-linux-native`),
+			`${workflowName} must turn native prerequisite skips into failures`);
 		const boostProvision = 'node scripts/ci-provision-framescaper-boost.mjs';
 		assert.match(
 			job,

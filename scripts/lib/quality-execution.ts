@@ -20,9 +20,10 @@ export function qualityExecution(plan: ModuleTestPlan) {
 	if (plan.modules.length && !plan.nodeTests.length && !plan.browserTests.length) throw new Error('Quality selected an owner with no tests.');
 	const native = plan.qualityPartition ? plan.qualityPartition === 'shared' : work && (full || !plan.productGate);
 	const includes = (...ids: string[]): boolean => native || (!plan.qualityPartition && ids.some(id => plan.modules.includes(id)));
-	const gpu = includes('framescaper', 'lightscaper');
+	const soundscaperOnly = plan.qualitySharedChecks === 'soundscaper';
+	const gpu = !soundscaperOnly && includes('framescaper', 'lightscaper');
 	const dualOrigin = includes('soundscaper', 'framescaper');
-	const links = includes('framescaper', 'motionscaper');
+	const links = !soundscaperOnly && includes('framescaper', 'motionscaper');
 	const sites = new Set(full ? PRODUCT_IDS : plan.products);
 	if (gpu || dualOrigin || links) sites.add('framescaper');
 	if (gpu) sites.add('lightscaper');

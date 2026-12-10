@@ -38,7 +38,7 @@ test('desktop preview leaves browser testing and combined coverage to Quality', 
 	assert.deepEqual([...npmScriptsRunBy(preview)].filter(script => script.startsWith('coverage:') || script === 'test:shard'), [],
 		'coverage commands belong to Quality; collect-coverage: false only disables fixture coverage');
 	assert.doesNotMatch(preview, /coverage-shard-|verified-(?:framescaper-)?site-|checked-soundscaper-handbook/u);
-	assert.match(extractJob(preview, 'tests'), /npm run test -- --module-shard=\$\{\{ matrix\.shard \}\} --require-linux-native/u);
+	assert.match(extractJob(preview, 'tests'), /npm run test -- --\$TEST_SHARD_KIND=\$\{\{ matrix\.shard \}\} --require-linux-native/u);
 	assert.match(extractJob(quality, 'coverage'), /npm run coverage:check/u);
 
 	const jobs = new Set([...preview.matchAll(/^ {2}([a-z][a-z0-9-]*):$/gmu)].map(match => match[1]));
@@ -63,6 +63,12 @@ test('desktop distribution and automated test artifacts have separate workflow e
 	assert.match(previewHeader, /push:\s+tags:/u);
 	assert.match(previewHeader, /workflow_dispatch:/u);
 	assert.doesNotMatch(previewHeader, /workflow_run:|artifact_variant:|nightly_tests_targets:/u);
+	const tests = extractJob(preview, 'tests');
+	assert.match(tests, /fromJSON\(github\.event_name == 'schedule' && '\["common-1","common-2","soundscaper"\]'/u);
+	assert.match(tests, /TEST_SHARD_KIND: \$\{\{ github\.event_name == 'schedule' && 'shard' \|\| 'module-shard'/u);
+	assert.match(tests, /--node-\$TEST_SHARD_KIND=\$\{\{ matrix\.shard \}\}/u);
+	assert.match(extractJob(preview, 'lightscaper-internal-desktop'), /if: github\.event_name == 'workflow_dispatch'/u);
+	assert.match(extractJob(preview, 'soundscaper-project-library-lease-matrix'), /if: .*github\.event_name != 'schedule'/u);
 	for (const job of ['package', 'release-inventory', 'soundscaper-project-library-lease-matrix']) {
 		assert.ok(extractJob(preview, job).length > 0, `${job} belongs to desktop distribution`);
 	}
@@ -71,7 +77,7 @@ test('desktop distribution and automated test artifacts have separate workflow e
 	}
 
 	assert.match(testedHeader, /^name: Desktop test artifacts \(internal\)$/mu);
-	assert.match(testedHeader, /push:\s+branches:\s+- main/u);
+	assert.doesNotMatch(testedHeader, /push:/u);
 	assert.match(testedHeader, /workflow_dispatch:\s+inputs:\s+nightly_tests_targets:/u);
 	assert.doesNotMatch(testedHeader, /workflow_run:|schedule:|push:\s+tags:|artifact_variant:/u);
 	for (const job of ['nightly-test-targets', 'package-with-tests']) {

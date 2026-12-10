@@ -112,17 +112,24 @@ export function writeQualityWorkflowPlan(root: string): void {
 	const equivalentPr = SCAPE_CAN_DEFER_TO_PR === 'true' && GITHUB_REPOSITORY && selected.size > 0
 		? findEquivalentNextPullRequest(root, GITHUB_REPOSITORY, Number(GITHUB_REPOSITORY_ID), revision,
 			base => coversQualityPlan(selected, planPreparedQuality(collect, base, {}))) : undefined;
-	const plans = equivalentPr ? new Map<string, RepositoryModulePlan>() : distributedPlans(collect, selected);
+	const fullProductCI = process.env.SCAPE_QUALITY_FULL_PRODUCT_CI !== 'false';
+	const plans = new Map(equivalentPr ? [] : distributedPlans(collect, selected));
+	if (!fullProductCI) {
+		for (const product of PRODUCT_IDS) if (product !== 'soundscaper') plans.delete(product);
+		const shared = plans.get('shared');
+		if (shared) plans.set('shared', { ...shared, qualitySharedChecks: 'soundscaper' });
+	}
 	const directory = resolve(root, '.wrangler/quality-plans');
 	mkdirSync(directory, { recursive: true });
 	for (const [scope, plan] of plans) writeFileSync(resolve(directory, `${scope}.json`), JSON.stringify(plan) + '\n');
 	const products = [...plans.keys()].filter(id => id !== 'shared');
 	const bootstrap = !equivalentPr && repositoryBase === null && !combined;
-	const selection = { schemaVersion: 1, revision, products, combined: !equivalentPr && Boolean(combined), equivalentPr: equivalentPr ?? null };
+	// A partial run cannot certify combined coverage or unlock a coordinated deploy.
+	const selection = { schemaVersion: 1, revision, products, combined: !equivalentPr && fullProductCI && Boolean(combined), equivalentPr: equivalentPr ?? null };
 	writeFileSync(resolve(directory, 'selection.json'), JSON.stringify(selection) + '\n');
 	if (selection.combined) writeFileSync(resolve(directory, 'coverage.json'), JSON.stringify(combined) + '\n');
 	if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT,
-		`combined=${String(selection.combined)}\nproducts=${JSON.stringify(products)}\nbootstrap=${String(bootstrap)}\nequivalent_pr=${equivalentPr ?? ''}\n`);
+		`combined=${String(selection.combined)}\nproducts=${JSON.stringify(products)}\nbootstrap=${String(bootstrap)}\nequivalent_pr=${equivalentPr ?? ''}\nshared=${String(plans.has('shared'))}\n`);
 	if (equivalentPr) {
 		const url = `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${GITHUB_REPOSITORY}/actions/runs/${equivalentPr}`;
 		const summary = `Quality for this tree is covered by the [pull request run](${url}).\n`;
@@ -130,10 +137,13 @@ export function writeQualityWorkflowPlan(root: string): void {
 		process.stdout.write(summary);
 		return;
 	}
-	if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY,
-		[...plans].map(([scope, plan]) => `- **${scope}** at \`${plan.revision}\` against \`${plan.comparisonRevision ?? 'full run'}\`: `
-			+ `${plan.nodeTests.length} Node files, ${plan.browserTests.length} browser specs.\n`
-			+ (plan.reasons[0] ? `  ${plan.reasons[0]}\n` : '')).join('') || 'No outstanding product changes.\n');
+	if (GITHUB_STEP_SUMMARY) {
+		if (!fullProductCI) appendFileSync(GITHUB_STEP_SUMMARY, 'Automatic product qualification is paused for Framescaper, Lightscaper and Motionscaper.\n\n');
+		appendFileSync(GITHUB_STEP_SUMMARY,
+			[...plans].map(([scope, plan]) => `- **${scope}** at \`${plan.revision}\` against \`${plan.comparisonRevision ?? 'full run'}\`\n`
+				+ `  ${plan.nodeTests.length} Node files, ${plan.browserTests.length} browser specs.\n`
+				+ (plan.reasons[0] ? `  ${plan.reasons[0]}\n` : '')).join('') || 'No product checks selected.\n');
+	}
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {

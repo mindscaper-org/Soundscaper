@@ -20,7 +20,8 @@ try {
 	const sources = ['shared', ...selection.products];
 	for (const scope of sources) {
 		const plan = readModuleExecutionPlan(root, join(plans, `${scope}.json`));
-		if (plan.qualityPartition !== (scope === 'shared' ? 'shared' : 'product') || (scope !== 'shared' && plan.modules[0] !== scope)) {
+		if (plan.qualitySharedChecks !== undefined || plan.qualityPartition !== (scope === 'shared' ? 'shared' : 'product')
+			|| (scope !== 'shared' && plan.modules[0] !== scope)) {
 			throw new Error(`Unexpected coverage plan for ${scope}.`);
 		}
 		if (!qualityExecution(plan).profiles.length) continue;

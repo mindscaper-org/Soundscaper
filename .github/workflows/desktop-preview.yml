@@ -34,7 +34,7 @@ concurrency:
 
 jobs:
   lightscaper-internal-desktop:
-    if: github.ref_type != 'tag'
+    if: github.event_name == 'workflow_dispatch' && github.ref_type != 'tag'
     needs: quality
     uses: ./.github/workflows/lightscaper-desktop-native-internal.yml
 
@@ -179,6 +179,7 @@ jobs:
         id: release-scope
         env:
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          DESKTOP_NIGHTLY: ${{ github.event_name == 'schedule' }}
         run: >-
           node --input-type=module -e
           "import { appendFileSync } from 'node:fs';
@@ -186,12 +187,13 @@ jobs:
           from './scripts/lib/product-release-lines.mjs';
           const tag = process.env.RELEASE_TAG;
           const release = tag ? resolveProductReleaseTag(tag, readProductReleaseLinesSync()) : null;
-          const products = release ? [release.productId] : ['soundscaper', 'framescaper'];
+          const product = release?.productId ?? (process.env.DESKTOP_NIGHTLY == 'true' ? 'soundscaper' : null);
+          const products = product ? [product] : ['soundscaper', 'framescaper'];
           appendFileSync(process.env.GITHUB_OUTPUT,
           'products=' + JSON.stringify(products) + '\n'
-          + 'product-pattern=' + (release ? release.productId : '*') + '\n'
-          + 'assembler-arguments=' + (release ? '--product ' + release.productId : '--suite') + '\n'
-          + 'package-audit-arguments=' + (release ? '--product ' + release.productId : '') + '\n'
+          + 'product-pattern=' + (product ?? '*') + '\n'
+          + 'assembler-arguments=' + (product ? '--product ' + product : '--suite') + '\n'
+          + 'package-audit-arguments=' + (product ? '--product ' + product : '') + '\n'
           + 'channel=' + (release?.channel ?? 'nightly-suite') + '\n');"
 
       - name: Pin npm
@@ -221,12 +223,14 @@ jobs:
   tests:
     name: Tests / ${{ matrix.shard }}
     needs: build
+    env:
+      TEST_SHARD_KIND: ${{ github.event_name == 'schedule' && 'shard' || 'module-shard' }}
     strategy:
       fail-fast: false
-      # Balance module and integration suites across five stable artifact slots.
-      # The build publishes the test fixture. The other static jobs can overlap.
+      # Scheduled builds run the Soundscaper and shared owner shards.
+      # Full manual and release runs balance module suites across all slots.
       matrix:
-        shard: [common-1, common-2, framescaper, soundscaper, lightscaper, motionscaper]
+        shard: ${{ fromJSON(github.event_name == 'schedule' && '["common-1","common-2","soundscaper"]' || '["common-1","common-2","framescaper","soundscaper","lightscaper","motionscaper"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -269,7 +273,7 @@ jobs:
 
       - name: Resolve the selected test prerequisites
         id: test-prerequisites
-        run: node scripts/ci-test-prerequisites.mjs --node-module-shard=${{ matrix.shard }} >> "$GITHUB_OUTPUT"
+        run: node scripts/ci-test-prerequisites.mjs --node-$TEST_SHARD_KIND=${{ matrix.shard }} >> "$GITHUB_OUTPUT"
 
       - name: Provision the pinned AMR-WB+ decoder
         if: steps.test-prerequisites.outputs.wbplus == 'true'
@@ -336,7 +340,7 @@ jobs:
           path: .wrangler/node-desktop-runtime-fixture
 
       - name: Run the ${{ matrix.shard }} Node test shard
-        run: xvfb-run --auto-servernum npm run test -- --module-shard=${{ matrix.shard }} --require-linux-native --desktop-runtime-fixture=.wrangler/node-desktop-runtime-fixture
+        run: xvfb-run --auto-servernum npm run test -- --$TEST_SHARD_KIND=${{ matrix.shard }} --require-linux-native --desktop-runtime-fixture=.wrangler/node-desktop-runtime-fixture
         env:
           # A few tests stage large buffers. Keep their existing heap headroom;
           # the ubuntu-24.04 runner has 16 GiB, leaving room for Electron and xvfb.
@@ -1062,7 +1066,7 @@ jobs:
           retention-days: 14
 
   soundscaper-project-library-lease-matrix:
-    if: ${{ !startsWith(github.ref, 'refs/tags/motionscaper-v') }}
+    if: ${{ github.event_name != 'schedule' && !startsWith(github.ref, 'refs/tags/motionscaper-v') }}
     name: Soundscaper v1 + Framescaper v1 packaged lease matrix / ${{ matrix.target.platform }} / ${{ matrix.target.arch }}
     needs: [quality, tests, prepare-assistance-runtime-handoff]
     runs-on: ${{ matrix.target.runner }}

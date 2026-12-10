@@ -12,7 +12,8 @@ interface Step { id?: string; name: string; if?: string; run?: string; uses?: st
 interface Job { needs?: string[] | string; if?: string; uses?: string; with?: Record<string, string>; outputs?: Record<string, string>; steps: Step[]; env?: Record<string, string> }
 const require = createRequire(import.meta.url);
 const { load } = require('js-yaml') as { load: (input: string) => {
-	on: { push: { branches: string[]; tags?: string[]; 'paths-ignore'?: string[] }; pull_request?: object; schedule: { cron: string }[] };
+	on: { push: { branches?: string[]; tags?: string[]; 'paths-ignore'?: string[] }; pull_request?: object; schedule: { cron: string }[];
+		workflow_dispatch?: { inputs?: Record<string, { default?: boolean }> } };
 	concurrency?: { group: string; 'cancel-in-progress': string };
 	jobs: Record<string, Job>;
 } };
@@ -21,7 +22,7 @@ const { on, jobs } = workflow('quality.yml');
 const suites = workflow('quality-suites.yml').jobs;
 
 test('direct pushes use verified branch history and force pushes select the distributed inventory', () => {
-	assert.deepEqual(on.push.branches, ['main', 'next']);
+	assert.deepEqual(on.push.branches, ['main']);
 	assert.ok(on.schedule.length);
 	assert.ok(on.schedule.every(entry => !workflow('desktop-preview.yml').on.schedule.some(other => other.cron === entry.cron)),
 		'full Quality and desktop qualification share the same 20 runners');
@@ -39,8 +40,14 @@ test('each top-level product workflow can be cancelled separately and admits onl
 	const groups = new Set<string>();
 	for (const product of PRODUCT_IDS) {
 		const entry = workflow(`quality-${product}.yml`);
-		assert.deepEqual(entry.on.push, { ...on.push, branches: ['main'] });
-		assert.deepEqual(entry.on.pull_request, on.pull_request);
+		assert.ok(entry.on.workflow_dispatch);
+		if (product === 'soundscaper') {
+			assert.deepEqual(entry.on.push, { ...on.push, branches: ['main'] });
+			assert.deepEqual(entry.on.pull_request, on.pull_request);
+		} else {
+			assert.deepEqual(entry.on.push, { tags: on.push.tags }, 'only explicit release tags start these workflows automatically');
+			assert.equal(entry.on.pull_request, undefined);
+		}
 		const gate = entry.jobs.qualify!;
 		assert.equal(jobs[product], undefined);
 		assert.equal(gate.uses, './.github/workflows/quality-product.yml');
@@ -77,6 +84,20 @@ test('each top-level product workflow can be cancelled separately and admits onl
 	assert.equal(coverage.steps[validation]!.env!.SCAPE_QUALITY_RESULTS, '${{ toJSON(needs) }}');
 	assert.equal(coverage.steps.find(step => step.name === "Download every shard's coverage")!.with!.pattern,
 		'coverage-shard-${{ inputs.scope }}-*');
+});
+
+test('only releases and full manual Quality runs enable all product scopes', () => {
+	assert.equal(on.workflow_dispatch?.inputs?.qualify_all_products?.default, true);
+	const plan = jobs.plan!.steps.find(step => step.id === 'plan')!;
+	const expression = plan.env!.SCAPE_QUALITY_FULL_PRODUCT_CI!.replace(/^\$\{\{\s*(.*?)\s*\}\}$/u, '$1');
+	for (const [event, ref, qualify, expected] of [
+		['push', 'branch', false, false], ['pull_request', 'branch', false, false], ['schedule', 'branch', false, false],
+		['push', 'tag', false, true], ['workflow_dispatch', 'branch', true, true], ['workflow_dispatch', 'branch', false, false],
+	]) {
+		assert.equal(runInNewContext(expression, { github: { event_name: event, ref_type: ref }, inputs: { qualify_all_products: qualify } }), expected);
+	}
+	assert.match(jobs.shared!.with!.scope, /needs\.plan\.outputs\.shared == 'true'/u);
+	assert.match(jobs['product-evidence']!.if!, /needs\.plan\.outputs\.shared == 'false'/u);
 });
 
 test('the coverage summary requires the shared results and checks separately completed product runs', () => {
@@ -138,15 +159,13 @@ test('a failed coordinator artifact download retries the same immutable plan bef
 	assert.ok(steps.indexOf(retry) < steps.findIndex(step => step.id === 'selection'));
 });
 
-test('the duplicate next push records the qualifying PR and skips shared tests', () => {
+test('only scheduled and manual coordinator runs dispatch selected product workflows', () => {
 	const plan = jobs.plan!.steps.find(step => step.id === 'plan')!;
-	assert.equal(plan.env!.SCAPE_CAN_DEFER_TO_PR,
-		"${{ github.event_name == 'push' && github.ref == 'refs/heads/next' && !github.event.forced }}");
-	assert.equal(jobs.plan!.outputs!.equivalent_pr, '${{ steps.plan.outputs.equivalent_pr }}');
-	assert.match(jobs.shared!.if!, /needs\.plan\.outputs\.equivalent_pr == ''/u);
-	assert.match(jobs.coverage!.if!, /needs\.plan\.outputs\.equivalent_pr == ''/u);
+	assert.equal(plan.env!.SCAPE_CAN_DEFER_TO_PR, undefined);
 	const launch = jobs.plan!.steps.find(step => step.id === 'launch')!;
 	assert.match(launch.if!, /steps\.plan\.outputs\.products != '\[\]'/u);
+	assert.match(launch.if!, /github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'/u);
+	assert.doesNotMatch(launch.if!, /github\.event_name == 'push'/u);
 	assert.equal(jobs.dispatch!.if, "needs.plan.outputs.launch == 'dispatch'");
 	assert.equal(jobs['product-fallback']!.if, "needs.plan.outputs.launch == 'local'");
 	assert.equal(jobs['product-fallback']!.uses, './.github/workflows/quality-suites.yml');

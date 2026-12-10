@@ -7,7 +7,7 @@ on:
       - 'docs/**'
       - 'tests/browser/handbook/**'
   push:
-    branches: [main, next]
+    branches: [main]
     tags:
       - 'motionscaper-v*'
       - '!motionscaper-v*-*'
@@ -20,6 +20,10 @@ on:
     - cron: '47 22 * * *'
   workflow_dispatch:
     inputs:
+      qualify_all_products:
+        description: Include the full product qualification gate
+        type: boolean
+        default: true
       deploy_translations:
         description: Publish the exact translation-sync commit after all planned Quality checks
         type: boolean
@@ -51,6 +55,7 @@ jobs:
       actions: read
     outputs:
       combined: ${{ steps.plan.outputs.combined }}
+      shared: ${{ steps.plan.outputs.shared }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
       products: ${{ steps.plan.outputs.products }}
       bootstrap: ${{ steps.plan.outputs.bootstrap }}
@@ -85,10 +90,10 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          SCAPE_CAN_DEFER_TO_PR: ${{ github.event_name == 'push' && github.ref == 'refs/heads/next' && !github.event.forced }}
           SCAPE_PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
           SCAPE_QUALITY_BASES: ${{ steps.baseline.outputs.bases }}
           SCAPE_QUALITY_BOOTSTRAP_BASE: ${{ steps.baseline.outputs.bootstrap_base }}
+          SCAPE_QUALITY_FULL_PRODUCT_CI: ${{ github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.qualify_all_products) }}
           NODE_OPTIONS: --max-old-space-size=8192
         run: node scripts/plan-quality-workflow.ts
 
@@ -107,8 +112,7 @@ jobs:
         id: launch
         if: >-
           steps.plan.outputs.products != '[]' &&
-          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
-          (github.event_name == 'push' && github.ref == 'refs/heads/next'))
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         env:
           SCAPE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
           SCAPE_QUALITY_PRODUCTS: ${{ steps.plan.outputs.products }}
@@ -130,7 +134,7 @@ jobs:
     if: needs.plan.outputs.equivalent_pr == ''
     uses: ./.github/workflows/quality-suites.yml
     with:
-      scope: ${{ needs.plan.outputs.combined == 'true' && 'shared' || 'static' }}
+      scope: ${{ needs.plan.outputs.shared == 'true' && 'shared' || 'static' }}
       plan_artifact: ${{ needs.plan.outputs.artifact }}
       plan_run: ${{ github.run_id }}
 
@@ -171,7 +175,7 @@ jobs:
       plan_run: ${{ github.run_id }}
 
   coverage:
-    name: ${{ needs.plan.outputs.bootstrap == 'true' && 'Product coverage (bootstrap)' || 'Coverage' }}
+    name: ${{ needs.plan.outputs.combined == 'true' && 'Coverage' || needs.plan.outputs.bootstrap == 'true' && 'Product coverage (bootstrap)' || 'Selected Quality results' }}
     if: "!cancelled() && needs.plan.outputs.equivalent_pr == ''"
     needs: [plan, shared, dispatch, product-fallback]
     runs-on: ubuntu-24.04
@@ -275,7 +279,7 @@ jobs:
     name: ${{ matrix.product }} / Coverage
     needs: [plan, coverage]
     if: >-
-      !cancelled() && needs.plan.outputs.combined == 'false' &&
+      !cancelled() && needs.plan.outputs.shared == 'false' &&
       needs.coverage.outputs.passed != '' && needs.coverage.outputs.passed != '[]'
     strategy:
       fail-fast: false
@@ -293,7 +297,7 @@ jobs:
     needs: [plan, shared]
     if: >-
       !cancelled() && needs.plan.result == 'success' && needs.shared.result == 'success' &&
-      needs.plan.outputs.combined == 'false' &&
+      needs.plan.outputs.shared == 'false' &&
       contains(fromJSON(needs.plan.outputs.products), 'framescaper') &&
       github.ref == 'refs/heads/main' && github.event_name == 'push'
     uses: ./.github/workflows/quality-deploy.yml
@@ -307,7 +311,7 @@ jobs:
     needs: [plan, shared]
     if: >-
       !cancelled() && needs.plan.result == 'success' && needs.shared.result == 'success' &&
-      needs.plan.outputs.combined == 'false' &&
+      needs.plan.outputs.shared == 'false' &&
       contains(fromJSON(needs.plan.outputs.products), 'soundscaper') &&
       github.ref == 'refs/heads/main' && github.event_name == 'push'
     uses: ./.github/workflows/quality-deploy.yml

@@ -212,6 +212,7 @@ export function readModuleExecutionPlan(root: string, file: string): RepositoryM
 	const policy = parseModulePolicy(JSON.parse(readFileSync(resolve(root, 'config/module-policy.json'), 'utf8')));
 	if (!Array.isArray(value.products) || value.products.some(id => !PRODUCT_IDS.includes(id))
 		|| (value.productGate !== undefined && (value.productGate !== true || value.mode !== 'focused'))
+		|| (value.qualitySharedChecks !== undefined && (value.qualityPartition !== 'shared' || value.qualitySharedChecks !== 'soundscaper'))
 		|| (value.qualityPartition !== undefined && (value.mode !== 'focused' || value.productGate
 			|| !['product', 'shared'].includes(value.qualityPartition)))) {
 		throw new Error('The module plan names an invalid product target.');

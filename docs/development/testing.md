@@ -161,26 +161,22 @@ and product switching.
 
 ### Direct pushes and pull requests
 
-On a push to `main` or `next`, Quality looks for successful shared and product
+On a push to `main`, Quality looks for successful shared and product
 results from the same repository and branch. Each comparison SHA must be an
 ancestor of the branch tip immediately before the push. The diff includes
 earlier unverified pushes. On `main`, automatic Pages publishers also need a
-successful deployment before advancing their push baselines. PRs use their
-base revision. Force pushes, manual dispatches and tagged release checks plan
-the complete set of checks across the separate workflows. Scheduled Quality
-does the same on the default branch at 22:47 UTC.
+successful deployment before advancing their push baselines. Pull requests use
+their base revision. Force pushes and the scheduled Quality run at 22:47 UTC
+use the complete inventory to select checks.
 
-A push to `next` starts the Quality planner. A non-forced push defers to an
-active or successful `next`-to-`main` pull request when its plan covers the
-same tree and every required scope. In that case the push starts no product
-workflows. If the push needs its own qualification, the planner starts the
-selected product workflows. Until those workflows exist on the default
-branch, GitHub requires the planner to call the selected product suites as
-jobs in its own run. This applies to manual runs during the rollout as well.
-Before `next` has a verified shared result, a push with a known previous tip
-can qualify an owned change independently. The **Product coverage
-(bootstrap)** result certifies those products from fresh builds and tests.
-A successful combined run establishes the shared baseline.
+Automatic product qualification for Framescaper, Lightscaper, and Motionscaper
+is paused for branch pushes, pull requests, and scheduled runs. Shared checks
+and selected Soundscaper checks continue and may use other products as
+integration fixtures. Lightscaper GPU browser qualification and the independent
+Motionscaper composition-link checks run with the full gate. Run **Quality** manually with
+**Include the full product qualification gate** enabled. Tagged release checks
+also run the complete gate. Only a successful combined run establishes a
+shared baseline.
 
 **Quality / Soundscaper**, **Quality / Framescaper**, **Quality / Motionscaper**
 and **Quality / Lightscaper** are separate workflow runs in GitHub Actions.
@@ -196,22 +192,23 @@ common Node tests, and dedicated integration and native checks. Shared lint,
 typechecking, architecture and audits run once.
 
 The **Coverage** job waits for all selected workflows and checks the combined
-Node and Chromium evidence when required. For a retry, rerun the affected
-product first, then rerun the failed jobs in **Quality** while the plan and
+Node and Chromium evidence. Partial runs report **Selected Quality results**.
+For a retry, rerun the affected product first, then rerun the failed jobs in **Quality** while the plan and
 coverage artifacts are available. Rerunning the planning job issues a new
 plan, so rerun the selected product workflows for that plan too.
 
 On `main`, a focused Pages deploy requires Shared and its own product result.
-Changes that need coordinated qualification can publish both Pages sites
-after combined coverage passes, with Framescaper's receiver verified before
-the retired Soundscaper routes are updated. Translation dispatches require
-the exact pushed SHA. Motionscaper's tagged production release waits for
-Quality on the exact tag.
+Publishing both Pages sites requires combined coverage, with Framescaper's
+receiver verified before the retired Soundscaper routes are updated. The
+translation-sync bot runs reduced Quality during the pause. To publish a sync
+commit, run full **Quality** manually on `main` with `deploy_translations`
+enabled and `translation_sync_sha` set to the exact pushed SHA. Motionscaper's
+tagged production release waits for Quality on the exact tag.
 
 Inspect affected tests for a comparison revision from the Plan Quality summary:
 
 ```sh
-GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/next npm run check:affected -- --ci --base="$VERIFIED_SHA" --list
+GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main npm run check:affected -- --ci --base="$VERIFIED_SHA" --list
 ```
 
 See [coverage floors](end-to-end-coverage.md#node-and-chromium-coverage-floors)
@@ -275,6 +272,11 @@ the aggregate and the Node tests to pass. Flatpak can start after the audited
 Linux packages are ready, and release inventory waits for both package matrices
 and Flatpak. Browser testing and combined coverage remain in Quality.
 
+The scheduled desktop workflow runs the Soundscaper and shared Node shards
+and builds Soundscaper packages. A manual desktop run also builds Framescaper
+packages and runs Lightscaper desktop qualification. Run **Desktop test
+artifacts (internal)** manually for the cross-product diagnostic builds.
+
 CI shares a pool of 20 runners. A single Desktop preview and nightly run can
 request up to 18 concurrently, including the reusable native and AI jobs.
 
@@ -282,8 +284,8 @@ The **Handbook** workflow runs handbook lint, tooling type checks, Node tests,
 content checks, builds, browser tests, and publication every Monday at 04:43 UTC
 or manually on `main`. Product checks still exercise editor workflows that use
 handbook guides or examples as fixtures. Changes confined to `handbook/`,
-`docs/`, and `tests/browser/handbook/` skip Quality and desktop test-artifact
-workflows. See [handbook deployment](../../handbook/README.md#deployment) for
+`docs/`, and `tests/browser/handbook/` skip Quality.
+See [handbook deployment](../../handbook/README.md#deployment) for
 local commands and the independent `/docs` Workers.
 
 Maintainers can run that gate and the complete ordinary Playwright suite

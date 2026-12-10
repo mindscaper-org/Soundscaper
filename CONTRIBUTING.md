@@ -32,11 +32,11 @@ execute a plan that requires full suites.
 The module manifest, dependency rules and inherited coverage requirements are
 described in [architecture](docs/architecture/overview.md#shared-module-ownership)
 and [testing](docs/development/testing.md#module-and-affected-checks).
-Quality plans direct pushes to `main` and `next` using verified shared and
-product results. Each product has its own cancellable Quality workflow. The
-Plan Quality summary records the comparison SHAs and test counts. Shared and
-release changes use evidence from the separate workflows to enforce combined
-Node and Chromium coverage.
+Quality plans direct pushes to `main` using verified shared and product results.
+Each product has its own cancellable Quality workflow. The Plan Quality summary
+records the comparison SHAs and test counts. Automatic product qualification
+currently selects Soundscaper. Full manual and release runs enforce combined
+Node and Chromium coverage across all products.
 
 Inspect or run the Node portion of a module, including its integration consumers:
 

@@ -88,8 +88,8 @@ The source runtime-family register describes supported build targets.
 `desktop-prepare` generates authenticated manifests for the native archives.
 Run the manual **Update AI assets** workflow on main to publish the authenticated
 runtime archives for the selected targets and read back their complete public
-responses. The separate **Desktop test artifacts (internal)** workflow runs on
-every push to `main` and can also be dispatched manually there. It reuses the
+responses. Run the separate **Desktop test artifacts (internal)** workflow
+manually on `main`. It reuses the
 committed runtime handoff snapshots in
 `config/desktop-test-assistance-runtime-snapshots/` without compiling or publishing
 engines.
