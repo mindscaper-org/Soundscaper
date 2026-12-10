@@ -7,15 +7,16 @@ import { createVideoSource } from '../src/common/editor/project-media-factory.ts
 import { clipFixture, createHarness, projectFixture } from './helpers/project-bin-service-harness.ts';
 
 test('video replacement keeps the imported source current until required activation settles', async () => {
-	const activation = deferred();
+	const activation = deferred(), started = deferred();
 	const requests: string[] = [];
 	const harness = replacementHarness(async sourceId => {
 		requests.push(sourceId);
+		started.resolve();
 		await activation.promise;
 	});
 	const preparing = harness.service.prepareProjectBinReplacement('bin', { name: 'replacement.mp4' });
 	try {
-		await Promise.resolve(); await Promise.resolve();
+		await Promise.race([started.promise, preparing]);
 		assert.deepEqual(requests, ['new-video']);
 		assert.equal(harness.restoreCount, 0, 'Restoration must not retire a pending exact timing lease.');
 		assert.equal(harness.project.sources.some(source => source.id === 'new-video'), true);
@@ -26,6 +27,32 @@ test('video replacement keeps the imported source current until required activat
 	assert.ok(prepared);
 	assert.equal(harness.service.applyProjectBinReplacement(prepared.token), 'bin');
 	assert.equal(harness.commits.length, 1);
+});
+
+test('replacement drains existing saves and keeps the activation candidate out of autosave', async () => {
+	const drain = deferred();
+	const events: string[] = [];
+	const harness = replacementHarness(async () => {
+		assert.deepEqual(events, ['suspend', 'drain']);
+		events.push('activate');
+	}, {
+		replacementSaves: {
+			suspendProject: () => { events.push('suspend'); },
+			resumeProject: () => { assert.equal(harness.project, harness.base); events.push('resume'); },
+			drain: () => { events.push('drain'); return drain.promise; },
+		},
+		projectChanged: () => { events.push('autosave'); },
+	});
+	const preparing = harness.service.prepareProjectBinReplacement('bin', { name: 'replacement.mp4' });
+	try {
+		assert.deepEqual(events, ['suspend', 'drain']);
+		assert.equal(harness.project, harness.base);
+	} finally { drain.resolve(); await preparing.catch(() => undefined); }
+	const prepared = await preparing;
+	assert.ok(prepared);
+	assert.deepEqual(events, ['suspend', 'drain', 'activate', 'resume', 'autosave']);
+	assert.equal(await harness.service.cancelProjectBinReplacement(prepared.token), true);
+	assert.deepEqual(harness.deletedMedia, ['new-video']);
 });
 
 test('required replacement activation failure restores the original and retires the staged media', async () => {
@@ -109,7 +136,8 @@ for (const fail of [false, true]) test(`newer history with the same present reta
 	assert.equal(harness.commits.length, 0);
 });
 
-function replacementHarness(awaitVideoSourceActivation: NonNullable<Parameters<typeof createHarness>[1]>['awaitVideoSourceActivation']) {
+function replacementHarness(awaitVideoSourceActivation: NonNullable<Parameters<typeof createHarness>[1]>['awaitVideoSourceActivation'],
+	options?: Parameters<typeof createHarness>[1]) {
 	const original = createVideoSource({ id: 'old-video', storageKey: 'old-video', name: 'Original',
 		contentSha256: '12'.repeat(32), sampleFrameCount: 48_000, sourceFrameCount: 10,
 		frameRate: { num: 10, den: 1 }, width: 96, height: 54 });
@@ -128,6 +156,7 @@ function replacementHarness(awaitVideoSourceActivation: NonNullable<Parameters<t
 	};
 	const protectedSourceIds = new Set<string>();
 	const harness = createHarness(base, {
+		...options,
 		protectedSourceIds, awaitVideoSourceActivation,
 		importProjectBinFile: async () => { harness.replaceImportedDocument(imported); return { clipId: 'imported-bin' }; },
 	});

@@ -73,6 +73,11 @@ export interface ProjectBinReplacementDependencies {
 	commit(command: AudioEditorCommand): unknown;
 	captureActiveDocument(): ProjectBinDocumentSnapshot;
 	restoreActiveDocument(snapshot: ProjectBinDocumentSnapshot): void;
+	readonly replacementSaves: {
+		suspendProject(projectId: string): void;
+		resumeProject(projectId: string): void;
+		drain(): Promise<unknown>;
+	};
 	setImporting(importing: boolean): void;
 	claimImporting?(): ImportBusyClaim;
 	importProjectBinFile(
@@ -131,10 +136,16 @@ export function createProjectBinReplacementService(
 		let importedHistory: unknown;
 		let releaseProtection = (): void => undefined;
 		let protectionTransferred = false;
+		let saveSuspended = false;
 		const importing = dependencies.claimImporting?.();
 		if (!importing) dependencies.setImporting(true);
-		dependencies.publish();
 		try {
+			// The candidate is temporarily active while its exact video timing is prepared.
+			dependencies.replacementSaves.suspendProject(baseProject.id);
+			saveSuspended = true;
+			dependencies.publish();
+			await dependencies.replacementSaves.drain().catch(() => undefined);
+			assertCurrent(task, projectToken);
 			const result = await dependencies.importProjectBinFile(file, { signal: task.signal });
 			assertCurrent(task, projectToken);
 			const importedProject = dependencies.getProject();
@@ -233,20 +244,21 @@ export function createProjectBinReplacementService(
 				shortenedClipIds: Object.freeze(shortenedClipIds),
 			});
 		} finally {
-			if (!protectionTransferred) releaseProtection();
-			if (!restored && taskOwnsWork(task)) {
-				let projectIsCurrent = true;
-				try {
-					dependencies.assertProject(projectToken);
-				} catch {
-					projectIsCurrent = false;
+			try {
+				if (!protectionTransferred) releaseProtection();
+				if (!restored && taskOwnsWork(task)) {
+					const projectIsCurrent = isCurrentAssertion(() => dependencies.assertProject(projectToken));
+					if (projectIsCurrent && (importedDocument === null || dependencies.getProject() === importedDocument
+						&& dependencies.captureActiveDocument().history === importedHistory)) restoreBaseDocument(baseDocument);
+					else {
+						finishImporting();
+						if (projectIsCurrent) dependencies.projectChanged();
+					}
 				}
-				if (projectIsCurrent && (importedDocument === null || dependencies.getProject() === importedDocument
-					&& dependencies.captureActiveDocument().history === importedHistory)) restoreBaseDocument(baseDocument);
-				// A switched project must not be replaced by this task's saved document.
-				else finishImporting();
+			} finally {
+				resumeProjectSaves();
+				task.finish();
 			}
-			task.finish();
 		}
 
 		function restoreBaseDocument(snapshot: ProjectBinDocumentSnapshot): void {
@@ -257,8 +269,14 @@ export function createProjectBinReplacementService(
 			restored = true;
 		}
 		function finishImporting(): void {
+			resumeProjectSaves();
 			if (importing) importing.finish();
 			else dependencies.setImporting(false);
+		}
+		function resumeProjectSaves(): void {
+			if (!saveSuspended) return;
+			saveSuspended = false;
+			dependencies.replacementSaves.resumeProject(baseProject.id);
 		}
 	}
 

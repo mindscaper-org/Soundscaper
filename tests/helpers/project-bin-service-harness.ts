@@ -17,6 +17,7 @@ import type {
 } from '../../src/common/editor/controller/import/project-bin-types.ts';
 
 interface HarnessOptions {
+	readonly replacementSaves?: ProjectBinServiceDependencies['replacementSaves'];
 	readonly importProjectBinFile?: ProjectBinServiceDependencies['importProjectBinFile'];
 	readonly awaitVideoSourceActivation?: (sourceId: string, options: Readonly<{ signal: AbortSignal }>) => Promise<void>;
 	readonly applySelection?: (project: ProjectBinProject, command: Extract<AudioEditorCommand, { type: 'selection/set' }>) => ProjectBinProject;
@@ -123,6 +124,7 @@ export function createHarness(initialProject: ProjectBinProject, options: Harnes
 			restoreCount += 1;
 		},
 		setImporting: (value) => { importing = value; },
+		replacementSaves: options.replacementSaves ?? { suspendProject() {}, resumeProject() {}, drain: async () => {} },
 		importProjectBinFile: options.importProjectBinFile ?? (async () => null),
 		awaitVideoSourceActivation: options.awaitVideoSourceActivation,
 		projectChanged: options.projectChanged ?? (() => undefined),

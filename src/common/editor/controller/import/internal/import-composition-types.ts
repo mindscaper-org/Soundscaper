@@ -138,6 +138,7 @@ export interface ImportCompositionDependencies {
 	readonly cacheSourceBuffer: DerivedAudioCompositionDependencies['cacheSourceBuffer'];
 	readonly captureActiveDocument: ProjectBinServiceDependencies['captureActiveDocument'];
 	readonly restoreActiveDocument: ProjectBinServiceDependencies['restoreActiveDocument'];
+	readonly replacementSaves: ProjectBinServiceDependencies['replacementSaves'];
 	readonly switchProject: (
 		project: ImportCompositionProject,
 		options?: Readonly<{ save?: boolean }>,

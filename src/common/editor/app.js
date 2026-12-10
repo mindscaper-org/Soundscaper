@@ -544,7 +544,7 @@ export function createAudioEditorController(_root = null, options = {}) {
 		getProject: () => documentState.project, editingBlocked, commit: bindings.commit, commitMidiTransfer: bindings.midiController.commitTransfer, previewMidiTransfer: bindings.previewMidiTransfer, updateSelection: bindings.updateSelection, setStatus: bindings.setStatus, publishDocumentSnapshot, handleError: bindings.handleError, preflightStorage: bindings.preflightStorage, projectSampleRate,
 		activateStoredSource: bindings.activateStoredSource, invalidateSourceRuntime: sources.sourceLifecycle.invalidateSourceRuntime, retireSourceChunkProvider: sources.sourceLifecycle.retireSourceChunkProvider,
 		retireTimelinePlayback, cacheSourceBuffer: bindings.cacheSourceBuffer,
-		...createControllerDocumentCheckpoints(documentState),
+		...createControllerDocumentCheckpoints(documentState), replacementSaves: doc.saves,
 		switchProject: bindings.switchProject, projectChanged: bindings.projectChanged, warnEnvelope,
 	});
 	const recording = createRecordingComposition({

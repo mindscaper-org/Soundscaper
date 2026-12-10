@@ -233,6 +233,7 @@ export function createImportComposition(dependencies: ImportCompositionDependenc
 		getVisualData: (clipId) => projectVisual.getProjectBinClipVisualData(clipId),
 		captureActiveDocument: dependencies.captureActiveDocument,
 		restoreActiveDocument: dependencies.restoreActiveDocument,
+		replacementSaves: dependencies.replacementSaves,
 		setImporting: (importing) => { state.importing = importing; },
 		claimImporting: () => claimImportBusyState(state),
 		importProjectBinFile: async (file, { signal }) => {
