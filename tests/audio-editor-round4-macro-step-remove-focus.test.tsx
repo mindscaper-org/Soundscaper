@@ -26,7 +26,7 @@ for (const destination of ['next-step', 'add-effect', 'other-control'] as const)
 			await act(async () => { root.render(<>
 				<button data-other-control type="button">Other authoring</button>
 				<MacroManagerStepList copy={ENGLISH_COPY} effects={effects.filter(effect => ids.includes(effect.id))}
-					effectTypes={[]} replaceEffectOptions={[]} onAddEffect={() => undefined} onChangeEffect={() => undefined}
+					effectTypes={[]} replaceEffectOptions={[]} onAddEffect={() => undefined}
 					onReorderEffect={() => undefined} onReplaceEffect={() => undefined} onSelectEffect={() => undefined}
 					onRemoveEffect={(id: string) => { removed.push(id); }} />
 			</>); });

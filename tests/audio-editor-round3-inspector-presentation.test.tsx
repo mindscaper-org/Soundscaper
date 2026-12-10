@@ -18,7 +18,7 @@ void test('inspector membership, image targeting, spectrum geometry and masterin
 	let project = { id: 'project', clips, sources }; const snapshot = { project, selectedClipId: 'clip', selectedClipIds: ids };
 	const image = { schemaVersion: 1, kind: 'image', id: 'image', sourceId: 'source', sequenceId: 'main', sequenceStartFrame: 5, sequenceFrameCount: 25, sourceStartTicks: '0' };
 	const imageProject = { clips: [{ get id() { imageReads++; return 'other'; } }, image], sources, tracks: [{ id: 'track', clipIds: ['image'] }], sequences: [{ id: 'main', rate: { num: 25, den: 1 } }], sampleRate: 48000 };
-	let curves = [{ count: 2048, readDb: (bin: number) => { binReads++; return bin === 100 ? -3 : -100; } }];
+	let curves = [{ count: 2048, readDb: (bin: number): number => { binReads++; return bin === 100 ? -3 : -100; } }];
 	const entry = { id: 'entry', annotationId: 'region', title: 'Region', titleOverride: null, durationFrames: 100, gapBeforeFrames: 1, fadeInFrames: 2, fadeOutFrames: 3,
 		metadata: { get title() { metadataReads++; return 'Title'; } } } as unknown as DocumentMasteringSequenceEntrySnapshot;
 	let entries = [entry]; let result: readonly unknown[] = [];
