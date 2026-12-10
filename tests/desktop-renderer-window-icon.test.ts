@@ -92,7 +92,8 @@ test('Motionscaper stages a renderer without timeline codec source and rejects a
 	await writeFile(join(rendererRoot, 'index.html'), '<!doctype html>');
 	const prepare = () => buildRenderer({
 		repositoryRoot, rendererRoot, productId: 'motionscaper',
-		runBuild: async () => {}, buildSmoke: async () => {},
+		runBuild: async () => {},
+		buildSmoke: async () => ({ entryPoint: '', outputPath: '', sourceMapPath: null }),
 	});
 	await prepare();
 	assert.deepEqual((await readdir(rendererRoot)).sort(), ['assets', 'index.html', 'offline-icons']);
