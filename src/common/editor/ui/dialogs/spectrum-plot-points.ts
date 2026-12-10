@@ -1,16 +1,21 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+
 import { useMemo } from 'react';
-import { createSpectrumPlotProjector, SPECTRUM_PLOT_COLUMN_WIDTH } from '../../spectrum-plot-geometry.ts';
-const EMPTY_BINS: readonly Readonly<{ db?: number }>[] = [];
+import { spectrumViewColumns, type ReadSpectrumDb, type SpectrumView } from '../../spectrum-graph-view.ts';
+import { SPECTRUM_PLOT_COLUMN_WIDTH } from '../../spectrum-plot-geometry.ts';
 
-export function useSpectrumPlotPoints(bins: Parameters<typeof spectrumPlotPoints>[0] = EMPTY_BINS) {
-	return useMemo(() => spectrumPlotPoints(bins), [bins]);
+interface SpectrumPlotInput {
+	readonly count: number;
+	readonly readDb: ReadSpectrumDb;
+	readonly columns?: readonly number[];
 }
 
-export function spectrumPlotColumns(bins: readonly Readonly<{ db?: number }>[]): number[] {
-	return createSpectrumPlotProjector(bins.length)(bin => Number(bins[bin]?.db));
+export function useSpectrumViewColumns<Curve extends SpectrumPlotInput>(curves: readonly Curve[], view: SpectrumView) {
+	return useMemo(() => curves.map(curve => ({ ...curve,
+		points: spectrumViewColumns(curve.count, curve.readDb, view, curve.columns),
+	})), [curves, view]);
 }
 
-export function spectrumPlotPoints(bins: readonly Readonly<{ db?: number }>[]): string {
-	return spectrumPlotColumns(bins).map((y, index) => `${String(index * SPECTRUM_PLOT_COLUMN_WIDTH)},${String(y)}`).join(' ');
+export function spectrumPlotPoints(columns: readonly number[]): string {
+	return columns.map((y, index) => `${index * SPECTRUM_PLOT_COLUMN_WIDTH},${y}`).join(' ');
 }

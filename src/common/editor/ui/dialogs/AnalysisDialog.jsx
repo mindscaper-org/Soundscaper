@@ -8,8 +8,7 @@ import { resolveSelectionRange } from '../../selection-range.ts';
 import AudioEditorDialogShell from '../AudioEditorDialogShell.tsx';
 import { formatDb, formatLoudness, macroFileName } from '../inspector/inspector-helpers.ts';
 import { formatLocalizedTemplate } from '../localization-template.ts';
-import { useSpectrumPlotPoints } from './spectrum-plot-points.ts';
-import { resolveAudioEditorColor } from '../timeline/TimelineOverlayComponents.jsx';
+import SpectrumResult from '../inspector/SpectrumResult.tsx';
 import './analysis-dialog.css';
 import RepeatedSoundDialog from './RepeatedSoundDialog.tsx';
 
@@ -154,39 +153,6 @@ function LevelsResult({ result, copy }) {
 		<div className="audio-editor-analysis-grid" data-analysis-values>{values.map(([key, label, value]) =>
 			<div key={key}><EditorControlLabel>{label}</EditorControlLabel><strong data-analysis-value={key}>{value}</strong></div>)}</div>
 	</section>;
-}
-
-function SpectrumResult({ report, copy }) {
-	const tracks = report.tracks?.length > 1 ? report.tracks : null;
-	return <section className="audio-editor-analysis-report" data-analysis-report="spectrum">
-		<h4>{copy.plotSpectrum}</h4>
-		<svg className="audio-editor-analysis-dialog__plot" viewBox="0 0 635 150" role="img" aria-label={copy.plotSpectrum} data-analysis-spectrum>
-			{tracks ? tracks.map(track => <SpectrumCurve key={track.trackId} report={track} />) : <SpectrumCurve report={report} />}
-		</svg>
-		{tracks ? <ul className="audio-editor-analysis-dialog__legend">{tracks.map(track =>
-			<li key={track.trackId} style={spectrumTrackStyle(track.color)}><strong>{track.name}</strong> · <SpectrumPeak report={track} copy={copy} /></li>)}</ul>
-			: <p><strong><SpectrumPeak report={report} copy={copy} /></strong></p>}
-		<p>{formatLocalizedTemplate(copy.spectrumConfiguration, { size: report.size, sampleRate: report.sampleRate })}</p>
-	</section>;
-}
-
-function spectrumTrackStyle(color) {
-	return color ? { '--spectrum-color': `var(--clip-${resolveAudioEditorColor(color)}-header)` } : undefined;
-}
-
-function SpectrumCurve({ report }) {
-	const points = useSpectrumPlotPoints(report.bins);
-	return <polyline points={points} style={spectrumTrackStyle(report.color)} data-spectrum-track-id={report.trackId}>
-		{report.name && <title>{report.name}</title>}
-	</polyline>;
-}
-
-function SpectrumPeak({ report, copy }) {
-	if (!report.peak) return copy.spectrumNoPeak;
-	return formatLocalizedTemplate(copy.spectrumPeakDetail, {
-		label: copy.spectrumPeak, frequency: Number(report.peak.frequency).toFixed(1),
-		level: formatDb(report.peak.db, 'dB'),
-	});
 }
 
 function ClippingResult({ report, copy, sampleRate }) {

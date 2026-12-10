@@ -76,4 +76,14 @@ test('Plot spectrum overlays selected tracks with their own frequencies and trac
 		const peakDb = -Math.min(...points.split(' ').map(point => Number(point.split(',')[1]))) / 150 * 120;
 		expect(Math.abs(peakDb - track.peak.db)).toBeLessThan(1);
 	}
+	await dialog.getByRole('button', { name: 'Show Lead curve', exact: true }).click();
+	await expect(leadCurve).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Zoom level', exact: true }).click();
+	const full = await bassCurve.getAttribute('points');
+	await dialog.getByRole('button', { name: 'Zoom in on spectrum', exact: true }).click();
+	await expect(bassCurve).not.toHaveAttribute('points', full);
+	await dialog.getByRole('button', { name: 'Reset spectrum view', exact: true }).click();
+	await expect(bassCurve).toHaveAttribute('points', full);
+	await dialog.getByRole('button', { name: 'Show Lead curve', exact: true }).click();
+	await expect(leadCurve).toHaveCount(1);
 });

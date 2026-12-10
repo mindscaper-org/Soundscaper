@@ -23,6 +23,7 @@ export interface SpectrumCurveReport extends SpectrumCurveDetails {
 
 interface LiveSpectrumCurveReport extends SpectrumCurveDetails {
 	readonly columns: readonly number[];
+	readonly levels: Float32Array;
 }
 
 export interface SpectrumPlotReport extends SpectrumCurveReport {
@@ -110,5 +111,5 @@ function spectrumCurve(values: Float32Array, metadata: EffectSpectrumMetadata,
 		if (db > peakDb) { peakDb = db; peakBin = bin; }
 	}
 	const peak = peakBin < 0 ? null : Object.freeze({ frequency: peakBin * metadata.sampleRate / metadata.fftSize, db: peakDb });
-	return Object.freeze({ columns: Object.freeze(projectColumns(bin => values[bin]!)), peak });
+	return Object.freeze({ columns: Object.freeze(projectColumns(bin => values[bin]!)), levels: values.slice(), peak });
 }

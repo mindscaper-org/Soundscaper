@@ -1,12 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { observeLivePlaybackSpectrum, observeSelectedSpectrum, type LivePlaybackSpectrumReport, type SpectrumPlotReport } from '../../controller/analysis/live-spectrum-session.ts';
 import type { EnginePublicApi } from '../../engine/public-api.ts';
 import { resolveSelectionRange } from '../../selection-range.ts';
-import { SPECTRUM_PLOT_COLUMN_WIDTH, SPECTRUM_PLOT_HEIGHT, SPECTRUM_PLOT_WIDTH } from '../../spectrum-plot-geometry.ts';
-import { spectrumPlotColumns } from '../dialogs/spectrum-plot-points.ts';
-import { resolveAudioEditorColor } from '../timeline/TimelineOverlayComponents.jsx';
 import SpectrumResult from './SpectrumResult.tsx';
 
 interface Props {
@@ -65,37 +62,7 @@ function SpectrumContent({ controller, snapshot, copy, selected }: Props & { rea
 		sampleRate: project?.sampleRate ?? 48_000 };
 	return <div data-spectrum-mode={selected ? 'selection' : 'live'}>
 		{!selected && <p className="audio-editor-panel-hint">{copy.spectrumLiveInstructions}</p>}
-		<SpectrumResult report={display} copy={copy}>
-			<SpectrumCanvas report={display} live={!selected} label={copy.spectrum} />
-		</SpectrumResult>
+		<SpectrumResult report={display} copy={copy} inspector live={!selected} />
 		{error && <p className="audio-editor-field-error" role="alert">{error}</p>}
 	</div>;
-}
-
-function SpectrumCanvas({ report, live, label }: { readonly report: SpectrumPlotReport | LivePlaybackSpectrumReport; readonly live: boolean; readonly label: string }) {
-	const ref = useRef<HTMLCanvasElement>(null);
-	useEffect(() => {
-		const frame = requestAnimationFrame(() => {
-			const canvas = ref.current;
-			const context = canvas?.getContext('2d');
-			if (!context || !canvas) return;
-			context.fillStyle = '#11141a'; context.fillRect(0, 0, canvas.width, canvas.height);
-			const style = getComputedStyle(canvas);
-			for (const curve of [...(report.tracks ?? []), report]) {
-				context.strokeStyle = curve.color ? style.getPropertyValue(`--clip-${resolveAudioEditorColor(curve.color)}-header`).trim() || '#66d3c5' : '#66d3c5';
-				context.lineWidth = 1.5; context.beginPath();
-				const columns = 'columns' in curve ? curve.columns : spectrumPlotColumns(curve.bins);
-				columns.forEach((y, index) => {
-					const x = index * SPECTRUM_PLOT_COLUMN_WIDTH / SPECTRUM_PLOT_WIDTH * canvas.width;
-					const yPosition = y / SPECTRUM_PLOT_HEIGHT * canvas.height;
-					if (index) context.lineTo(x, yPosition);
-					else context.moveTo(x, yPosition);
-				});
-				context.stroke();
-			}
-		});
-		return () => cancelAnimationFrame(frame);
-	}, [report]);
-	return <canvas ref={ref} width={320} height={112} role="img" aria-label={label}
-		data-live-analysis-spectrum={live ? '' : undefined} data-analysis-spectrum />;
 }
