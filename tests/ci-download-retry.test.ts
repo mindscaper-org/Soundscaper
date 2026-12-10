@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { downloadCiBytes } from '../scripts/lib/ci-download-retry.mjs';
 import { stageWmvCorrespondingSource } from '../scripts/lib/wmv-corresponding-source.mjs';
+import { deferred } from './helpers/async-test-control.ts';
 
 test('CI downloads discard transient responses and retry the complete bounded body', async () => {
 	let requests = 0;
@@ -77,7 +78,7 @@ test('Framescaper source staging retries transient HTTP failures and timeouts an
 	await mkdir(assets);
 	await copyFile(resolve(repositoryRoot, 'src/common/editor/wmv/wmv.wasm'), resolve(assets, 'wmv-test.wasm'));
 	const attempts = new Map<string, number>();
-	const finalAttempts = Promise.withResolvers<void>();
+	const finalAttempts = deferred<void>();
 	context.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
 		assert.equal(init?.redirect, 'error');
 		const url = String(input);

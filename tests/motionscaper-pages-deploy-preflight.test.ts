@@ -55,8 +55,9 @@ test('Lightscaper audits its own install artwork after the first publish', () =>
 });
 
 interface ServedRoute { cacheControl: string; serviceWorkerAllowed?: string; status?: number }
+interface DeploymentOptions { productId?: string; origin?: string }
 
-function deployment(includeArtwork = true, { productId = 'motionscaper', origin = `https://${productId}.org` } = {}) {
+function deployment(includeArtwork = true, { productId = 'motionscaper', origin = `https://${productId}.org` }: DeploymentOptions = {}) {
 	const served = new Map<string, ServedRoute>((includeArtwork ? published : predecessor)
 		.map(({ path, ...descriptor }) => [path.replace('motionscaper', productId), descriptor]));
 	const requests: URL[] = [];
