@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 type DataRecord = Record<string, unknown>;
-type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean) => boolean;
+type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
+type OwnedClip = Readonly<{ clip: DataRecord; index: number }>;
 
 /** Rebuild relationships that cannot pass document validation one member at a time. */
 export function restoreSoundscaperRecoveryClipGroups(
@@ -25,39 +26,55 @@ export function restoreSoundscaperRecoveryClipGroups(
 	}
 	const ownerByClipId = new Map(tracks.flatMap(track => values(track.clipIds).map(id => [id, track.id] as const)));
 	const orderedByTrack = new Map(tracks.map(track => [track.id, values(track.clipIds)]));
-	const clips = values(raw.clips);
-	const consumed = new Set<number>();
-	for (const [index, value] of clips.entries()) {
-		if (consumed.has(index)) continue;
+	const clips = values(raw.clips).map((value, index): OwnedClip | null => {
 		const clip = record(value);
-		if (!clip || !ownerByClipId.has(clip.id)) {
+		return clip && ownerByClipId.has(clip.id) ? { clip, index } : null;
+	});
+	const owned = clips.filter(clip => clip !== null);
+	if (owned.length && owned.length === clips.length && admit(owned, false, false)) return;
+	const byLink = new Map<string, OwnedClip[]>();
+	for (const entry of owned) {
+		const link = entry.clip.avLinkId;
+		if (typeof link !== 'string' || !link) continue;
+		const group = byLink.get(link);
+		if (group) group.push(entry);
+		else byLink.set(link, [entry]);
+	}
+	const consumed = new Set<number>();
+	for (const [index, entry] of clips.entries()) {
+		if (consumed.has(index)) continue;
+		if (!entry) {
 			note(`clips[${String(index)}]`, 'Removed a clip without a valid owning track.');
 			continue;
 		}
-		const link = typeof clip.avLinkId === 'string' && clip.avLinkId ? clip.avLinkId : null;
-		const block = link ? clips.flatMap((value, at) => {
-			const candidate = record(value);
-			return candidate?.avLinkId === link && ownerByClipId.has(candidate.id) ? [{ clip: candidate, index: at }] : [];
-		}) : [{ clip, index }];
-		for (const entry of block) consumed.add(entry.index);
+		const link = typeof entry.clip.avLinkId === 'string' ? byLink.get(entry.clip.avLinkId) : undefined;
+		const block = link ?? [entry];
+		for (const member of block) consumed.add(member.index);
 		if (admit(block, false) || !link) continue;
 		// If its other member is genuinely damaged, retain a valid independent
 		// recording with an explicit reported link removal rather than losing both.
-		for (const entry of block) admit([entry], true);
+		for (const member of block) admit([member], true);
 	}
 
-	function admit(block: readonly Readonly<{ clip: DataRecord; index: number }>[], detach: boolean): boolean {
+	function admit(block: readonly OwnedClip[], detach: boolean, reportFailure = true): boolean {
 		return attempt(`clips[${String(block[0]!.index)}]`, draft => {
 			const additions = block.map(({ clip }) => detach ? { ...clip, avLinkId: null } : clip);
 			draft.clips = [...values(draft.clips), ...additions];
+			const additionsByTrack = new Map<unknown, unknown[]>();
+			for (const clip of additions) {
+				const owner = ownerByClipId.get(clip.id);
+				const ids = additionsByTrack.get(owner);
+				if (ids) ids.push(clip.id);
+				else additionsByTrack.set(owner, [clip.id]);
+			}
 			draft.tracks = records(draft.tracks).map(track => {
 				if (!Object.hasOwn(track, 'clipIds')) return track;
-				const added = additions.filter(clip => ownerByClipId.get(clip.id) === track.id);
-				if (added.length === 0) return track;
-				const admitted = new Set([...values(track.clipIds), ...added.map(clip => clip.id)]);
+				const added = additionsByTrack.get(track.id);
+				if (!added) return track;
+				const admitted = new Set([...values(track.clipIds), ...added]);
 				return { ...track, clipIds: orderedByTrack.get(track.id)?.filter(id => admitted.has(id)) ?? [] };
 			});
-		}, true);
+		}, true, reportFailure);
 	}
 }
 

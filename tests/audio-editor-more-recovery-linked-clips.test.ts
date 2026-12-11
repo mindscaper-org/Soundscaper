@@ -8,6 +8,7 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { bindSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-binding.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
+import { restoreSoundscaperRecoveryClipGroups } from '../src/soundscaper/editor-project-recovery-clip-groups.ts';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 import { COPY, createAudioEditorController, createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
 
@@ -55,4 +56,25 @@ for (const damage of ['metadata', 'missing-picture', 'broken-sound'] as const) t
 		: [[damage === 'missing-picture' ? 'sound-clip' : 'picture-clip', null]]);
 	assert.deepEqual(restored.project.tracks.map(track => track.laneGroupId), ['camera-pair', 'camera-pair']);
 	assert.deepEqual(store.memory.projects.get(original.id), damaged);
+});
+
+test('recovery admits intact clips together while preserving stored order and track ownership', () => {
+	const clips = [
+		{ id: 'picture', avLinkId: 'camera' }, { id: 'music' }, { id: 'sound', avLinkId: 'camera' },
+		...Array.from({ length: 64 }, (_, index) => ({ id: `effect-${String(index)}` })),
+	];
+	const tracks = [
+		{ id: 'video-track', clipIds: ['picture'] },
+		{ id: 'audio-track', clipIds: clips.slice(1).reverse().map(({ id }) => id) },
+	];
+	const draft: Record<string, unknown> = { tracks: tracks.map(track => ({ ...track, clipIds: [] })), clips: [] };
+	let admissions = 0;
+	restoreSoundscaperRecoveryClipGroups({ tracks, clips }, new Set(tracks.map(({ id }) => id)), (_path, update) => {
+		admissions += 1;
+		update(draft);
+		return true;
+	}, path => assert.fail(`Unexpected repair report at ${path}`));
+	assert.deepEqual(draft.clips, clips);
+	assert.deepEqual(draft.tracks, tracks);
+	assert.equal(admissions, 1);
 });
