@@ -192,11 +192,10 @@ test('manual nightly-with-tests target selection preserves all targets and selec
 
 test('desktop test artifacts validate packaged runtimes without rerunning the shared CI suites', async () => {
 	const workflow = await readFile(resolve(ROOT, '.github/workflows/desktop-nightly-tests.yml'), 'utf8');
-	assert.match(workflow, /^ {2}push:\s+branches:\s+- main$/mu);
+	const definition = require('js-yaml').load(workflow);
+	assert.deepEqual(Object.keys(definition.on), ['workflow_dispatch']);
 	assert.match(workflow, /workflow_dispatch:\s+inputs:\s+nightly_tests_targets:/u);
 	assert.match(workflow, /nightly_tests_targets:[\s\S]*?default: all[\s\S]*?type: choice\s+options:\s+- all\s+- windows\s+- win-x64/u);
-	assert.doesNotMatch(workflow, /workflow_run:/u);
-	assert.doesNotMatch(workflow, /schedule:\s+(?:#.*\n\s+)*- cron:|push:\s+tags:/u);
 	assert.doesNotMatch(workflow, /artifact_variant:/u);
 	for (const shared of ['quality', 'tests', 'coverage', 'browser', 'firefox']) {
 		assert.doesNotMatch(workflow, new RegExp(`^  ${shared}:`, 'mu'), `${shared} must not run before packaging`);
@@ -223,7 +222,7 @@ test('desktop test artifacts validate packaged runtimes without rerunning the sh
 	assert.match(testJob, /needs: \[nightly-test-targets, browser-sites, professional-native-source, professional-native-build, motionscaper-native-build\]/u);
 	assert.match(testGuard, /needs\.nightly-test-targets\.result == 'success'/u);
 	assert.match(testGuard, /needs\.professional-native-source\.result == 'success'/u);
-	const { steps } = require('js-yaml').load(workflow).jobs['package-with-tests'];
+	const { steps } = definition.jobs['package-with-tests'];
 	const downloadSources = steps.findIndex(step => step.uses?.startsWith('actions/download-artifact@')
 		&& step.with?.name === 'nightly-professional-native-source-cache');
 	const restoreSources = steps.findIndex(step => step.run?.startsWith(
