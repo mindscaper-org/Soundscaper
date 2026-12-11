@@ -73,6 +73,8 @@ export const EAGER_CHUNK_GROUPS: ReadonlySet<string> = new Set([
 	'editor-ffmpeg-runtime',
 	'editor-production-meter',
 	'editor-presentation',
+	// Photo and timeline bootstraps both read the shared theme and component copy.
+	'editor-appearance',
 	'editor-shell',
 	// The Motionscaper shell reads this isolated visual label table at startup.
 	'editor-visual-effect-copy',

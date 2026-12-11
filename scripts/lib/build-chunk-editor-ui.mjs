@@ -27,9 +27,17 @@ export const editorUiChunkGroups = [
 		test: new RegExp([
 			/src[\\/]common[\\/](?:editor[\\/](?:platform[\\/]bounded-transfer\.ts|(?:abort-error|abort-race|desktop-read-profile|closed-domain-value|code-unit-order|error-diagnostic-message|exact-record-id-index|file-validation-failure|format-file-(?:failure|parser-failure)|image-export-graphic-request|image-export-text-v1|native-media-plan-canonical-form|pcm-stream-settlement|photo-library-develop-(?:(?:proxy|original|full-resolution|mask-raster)-port-v1|proxy-port-v2|original-current-v1)|photo-library-saved-collection-port-v1|project-validation-primitives|published-project-binary|safe-visual-text|unicode-scalar-text|scape-archive-limits|scape-blob-budget|scape-literal-json-keys|scape-project-format|video-preview-capture-admission|web-file-limit-failure|worker-error-transport|worker-protocol|worker-request-broker)\.ts|stable-id\.js)|i18n[\\/](?:editor-(?:file-validation|format-file-failure|id3-metadata)-copy|editor-copy-(?:scope|origin))\.ts)$/.source,
 			/src[\\/]common[\\/](?:foundation[\\/](?:abort-error|abort-race|closed-domain-value)|scape[\\/]archive-limits)\.ts$/.source,
-			// The photo bootstrap shares the palette and component copy without the timeline shell.
-			/src[\\/]common[\\/](?:editor[\\/](?:controller[\\/]preferences[\\/]skin-preview\.ts|skin-preferences\.ts|ui[\\/](?:EditorComponentCopyProvider\.tsx|editor-theme\.ts|theme-contrast\.ts|skins[\\/](?:EditorSkinProvider\.tsx|skin-themes\.ts)))|i18n[\\/]editor-design-system-copy\.ts)$/.source,
 		].join('|')),
+		priority: 99,
+		minSize: 0,
+		maxSize: 400_000,
+		includeDependenciesRecursively: false,
+	},
+	{
+		// Photo and timeline bootstraps share themes and component copy. File codecs
+		// that report errors can load the neutral foundations without React or UI.
+		name: 'editor-appearance',
+		test: /src[\\/]common[\\/](?:editor[\\/](?:controller[\\/]preferences[\\/]skin-preview\.ts|skin-preferences\.ts|ui[\\/](?:EditorComponentCopyProvider\.tsx|editor-theme\.ts|theme-contrast\.ts|skins[\\/](?:EditorSkinProvider\.tsx|skin-themes\.ts)))|i18n[\\/]editor-design-system-copy\.ts)$/,
 		priority: 99,
 		minSize: 0,
 		maxSize: 400_000,
