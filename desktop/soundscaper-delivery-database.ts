@@ -115,13 +115,14 @@ export function renewSoundscaperDeliveryWriterLease(
 	database.exec('BEGIN IMMEDIATE');
 	try {
 		assertSoundscaperDeliveryWriterLease(database, lease, renewedAtMs);
-		const changed = database.prepare(`
-			UPDATE delivery_writer_lease SET expires_at_ms = ?
+		const row = database.prepare(`
+			UPDATE delivery_writer_lease SET expires_at_ms = MAX(expires_at_ms, ?)
 			WHERE singleton = 1 AND active = 1 AND lease_id = ? AND fencing_token = ?
-		`).run(expiresAtMs, lease.leaseId, lease.fencingToken).changes;
-		if (changed !== 1) throw new SoundscaperDeliveryDatabaseError('The delivery lease renewal lost its fence.');
+			RETURNING expires_at_ms
+		`).get(expiresAtMs, lease.leaseId, lease.fencingToken) as Readonly<{ expires_at_ms: number }> | undefined;
+		if (!row) throw new SoundscaperDeliveryDatabaseError('The delivery lease renewal lost its fence.');
 		database.exec('COMMIT');
-		return Object.freeze({ ...lease, expiresAtMs });
+		return Object.freeze({ ...lease, expiresAtMs: row.expires_at_ms });
 	} catch (error) {
 		database.exec('ROLLBACK');
 		throw error;

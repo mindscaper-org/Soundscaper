@@ -11,6 +11,7 @@ import {
 	acquireSoundscaperDeliveryWriterLease,
 	initializeSoundscaperDeliveryDatabase,
 	releaseSoundscaperDeliveryWriterLease,
+	renewSoundscaperDeliveryWriterLease,
 } from '../desktop/soundscaper-delivery-database.ts';
 import { SoundscaperDeliveryQueueRepository } from '../desktop/soundscaper-delivery-queue-repository.ts';
 import { SoundscaperDeliveryRootStore } from '../desktop/soundscaper-delivery-root.ts';
@@ -20,6 +21,16 @@ import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures
 const JOB = 'a'.repeat(48);
 const SECOND_JOB = 'b'.repeat(48);
 const CLAIM = 'c'.repeat(48);
+
+test('a backward wall-clock adjustment cannot shorten a renewed delivery lease', context => {
+	const { database, lease } = createFixture(context, ':memory:', 20_000);
+	const renewed = renewSoundscaperDeliveryWriterLease(database, lease, 5_000);
+	assert.equal(renewed.expiresAtMs, lease.expiresAtMs);
+	assert.throws(() => acquireSoundscaperDeliveryWriterLease(database, {
+		leaseId: 'other-lease', instanceId: 'other-instance', processId: 102,
+		nowMs: lease.expiresAtMs - 1,
+	}), /Another process holds/u);
+});
 
 test('delivery mutations retain their last timestamp when the wall clock moves backwards', context => {
 	const fixture = createFixture(context);

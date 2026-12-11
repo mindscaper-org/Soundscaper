@@ -7,6 +7,12 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import {
+	acquireSoundscaperDeliveryWriterLease, initializeSoundscaperDeliveryDatabase,
+	releaseSoundscaperDeliveryWriterLease,
+} from '../desktop/soundscaper-delivery-database.ts';
+import { SoundscaperDeliveryQueueRepository } from '../desktop/soundscaper-delivery-queue-repository.ts';
+import { SoundscaperDeliveryRootStore } from '../desktop/soundscaper-delivery-root.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import {
@@ -16,6 +22,50 @@ import { description, result } from './helpers/soundscaper-delivery-adapter-fixt
 import {
 	createSoundscaperDeliveryFilesystemFixture,
 } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+
+test('startup renews its delivery writer lease throughout interrupted-job recovery', async (context) => {
+	const fixture = await interruptedJobFixture(context);
+	const runtimeSetInterval = globalThis.setInterval;
+	let renew: (() => void) | undefined;
+	context.mock.method(globalThis, 'setInterval', (callback: () => void, delay: number) => {
+		renew = callback;
+		return runtimeSetInterval(callback, delay);
+	});
+	let now = 1_000;
+	const service = await SoundscaperDeliveryService.start({
+		...fixture.options,
+		now: () => now,
+		observeRoot: async () => {
+			await Promise.resolve();
+			now = 21_000;
+			renew?.();
+			now = 31_001;
+			return fixture.observedRoot;
+		},
+	});
+	try { assert.equal(service.list().entries[0]?.state, 'waiting-for-project'); }
+	finally { await service.close(); }
+});
+
+test('a delivery startup that fails during recovery releases its writer lease immediately', async (context) => {
+	const fixture = await interruptedJobFixture(context);
+	let nowFailed = false;
+	await assert.rejects(SoundscaperDeliveryService.start({
+		...fixture.options,
+		now: () => {
+			if (nowFailed) throw new Error('test recovery clock failed');
+			return 1_000;
+		},
+		observeRoot: () => {
+			nowFailed = true;
+			return Promise.resolve(fixture.observedRoot);
+		},
+	}), /test recovery clock failed/u);
+	const service = await SoundscaperDeliveryService.start({
+		...fixture.options, now: () => 1_000, observeRoot: () => Promise.resolve(fixture.observedRoot),
+	});
+	await service.close();
+});
 
 test('startup blocks ambiguous finals and foreign recovery stages without stopping other jobs', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-recovery-adversarial-'));
@@ -104,6 +154,33 @@ test('startup blocks ambiguous finals and foreign recovery stages without stoppi
 	assert.deepEqual([...await readFile(foreignStagePath)], [9, 9, 9, 9]);
 	await recovered.close();
 });
+
+async function interruptedJobFixture(context: test.TestContext) {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-recovery-lease-'));
+	context.after(() => rm(root, { recursive: true, force: true }));
+	const databasePath = join(root, 'delivery.sqlite');
+	const database = new DatabaseSync(databasePath);
+	const observedRoot = { canonicalPath: join(root, 'outputs'), volumeIdentity: 'volume', directoryIdentity: 'dir' };
+	try {
+		initializeSoundscaperDeliveryDatabase(database);
+		const lease = acquireSoundscaperDeliveryWriterLease(database, {
+			leaseId: 'interrupted-lease', instanceId: 'interrupted-instance', processId: 1, nowMs: 1_000,
+		});
+		const repository = new SoundscaperDeliveryQueueRepository(database, () => lease, () => 1_000);
+		const grant = new SoundscaperDeliveryRootStore(database).authorize(observedRoot, 1_000);
+		const jobId = 'a'.repeat(48);
+		repository.insert([{ jobId, description: deliveryDescription(grant.grantId, 'Interrupted job'), batch: null }]);
+		assert.equal(repository.claim(jobId, 'b'.repeat(48)), true);
+		releaseSoundscaperDeliveryWriterLease(database, lease);
+	} finally { database.close(); }
+	return {
+		observedRoot,
+		options: {
+			databasePath, filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private-staging')),
+			readProjectIdentity: () => description().projectIdentity,
+		},
+	};
+}
 
 function deliveryDescription(destinationGrantId: string, label: string) {
 	return createSoundscaperDeliveryDescriptionV1({
