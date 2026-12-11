@@ -148,9 +148,10 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 		...currentMetadata,
 		media: retainedMediaValue,
 	}).media;
-	if (retainedMedia.some((candidate) => !currentMetadata.media.some(
-		(currentMedia) => sameMedia(currentMedia, candidate),
-	))) throw new Error('Soundscaper desktop baseline retained media is outside current metadata');
+	const currentMediaById = new Map(currentMetadata.media.map((row) => [row.id, row]));
+	if (retainedMedia.some((candidate) => !sameMedia(currentMediaById.get(candidate.id), candidate))) {
+		throw new Error('Soundscaper desktop baseline retained media is outside current metadata');
+	}
 	if (currentMetadata.revision !== expectedMetadataRevision) {
 		throw new SoundscaperDesktopProjectLibraryPublicationRefusal(
 			'compare-and-swap',
@@ -209,7 +210,7 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 		descriptor,
 		chunks,
 	})));
-	const media = [...retainedMedia];
+	const mediaById = new Map(retainedMedia.map((row) => [row.id, row]));
 	for (const { descriptor } of bodies) {
 		const candidate = {
 			id: descriptor.bindingId,
@@ -218,18 +219,17 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 			byteLength: descriptor.byteLength,
 			sha256: descriptor.sha256,
 		};
-		const prior = media.find((row) => row.id === candidate.id);
-		if (prior) {
-			if (JSON.stringify(prior) !== JSON.stringify(candidate)) {
-				throw new Error('Soundscaper desktop baseline freeze metadata binding conflicts with existing inventory');
-			}
-		} else media.push(candidate);
+		const prior = mediaById.get(candidate.id);
+		if (prior && !sameMedia(prior, candidate)) {
+			throw new Error('Soundscaper desktop baseline freeze metadata binding conflicts with existing inventory');
+		}
+		if (!prior) mediaById.set(candidate.id, candidate);
 	}
 	const nextMetadata = validateSoundscaperDesktopLibraryMetadata({
 		schemaVersion: 1,
 		revision: increment(expectedMetadataRevision, 'metadata revision'),
 		projects: [...currentMetadata.projects.filter((candidate) => candidate.projectId !== projectId), projectRow],
-		media,
+		media: [...mediaById.values()],
 	});
 	const bundle = validateSoundscaperDesktopProjectLibraryTransferBundle({
 		metadataRevision: nextMetadata.revision,
@@ -252,10 +252,11 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 }
 
 function sameMedia(
-	left: Readonly<SoundscaperDesktopLibraryMedia>,
+	left: Readonly<SoundscaperDesktopLibraryMedia> | undefined,
 	right: Readonly<SoundscaperDesktopLibraryMedia>,
 ): boolean {
-	return JSON.stringify(left) === JSON.stringify(right);
+	return left?.id === right.id && left.relativeFile === right.relativeFile
+		&& left.category === right.category && left.byteLength === right.byteLength && left.sha256 === right.sha256;
 }
 
 function normalizeExpectedProject(

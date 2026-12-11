@@ -275,10 +275,10 @@ function validatedBundle(
 			&& !sameSoundscaperDesktopProjectLibraryTransferBody(body, legacy[index]!)
 	))) throw new Error('Soundscaper desktop baseline freeze body set is incomplete or conflicts with the document');
 	if (metadata) {
+		const mediaById = new Map(metadata.media.map((row) => [row.id, row]));
 		for (const body of bodies) {
-			const matches = metadata.media.filter(({ id }) => id === body.bindingId);
-			if (matches.length !== 1 || matches[0]!.byteLength !== body.byteLength
-				|| matches[0]!.sha256 !== body.sha256) {
+			const media = mediaById.get(body.bindingId);
+			if (media?.byteLength !== body.byteLength || media.sha256 !== body.sha256) {
 				throw new Error('Soundscaper desktop baseline freeze body is absent from exact metadata inventory');
 			}
 		}
