@@ -345,9 +345,10 @@ function reconcileGraphAfterInheritedCommand(
 			channelMap: defaultMixerChannelMapV21(sourceChannels, destinationChannels),
 		};
 	});
+	const assignedTrackIds = new Set(edges.flatMap(edge => edge.source.kind === 'track' && edge.enabled && edge.kind !== 'sidechain'
+		? [edge.source.id] : []));
 	for (const trackId of audioTrackIds) {
-		if (edges.some((edge) => edge.source.kind === 'track' && edge.source.id === trackId && edge.enabled
-			&& edge.kind !== 'sidechain')) continue;
+		if (assignedTrackIds.has(trackId)) continue;
 		edges.push(defaultTrackAssignment(
 			trackId,
 			trackWidths.get(trackId) ?? masterChannels,
@@ -360,7 +361,7 @@ function reconcileGraphAfterInheritedCommand(
 	}));
 	return reconcileAutoDuckControlRoutes(previousProject, project, reconcileFolderMixerGraphV21(project as never, normalizeMixerGraphV21({
 		...previous, groups, sends, cues, vcas, outputs, edges,
-	})));
+	})), trackWidths, audioTrackIds);
 }
 
 type CanonicalAssignmentEndpointV21 =
