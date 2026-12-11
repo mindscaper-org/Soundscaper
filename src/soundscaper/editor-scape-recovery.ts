@@ -3,7 +3,7 @@
 import { createDigest, digestBytes, hex } from '../common/media/bytes.ts';
 import { awaitScapeOperation } from '../common/scape/abort.ts';
 import { verifyScapeAssetBytes, verifyScapeExtractedAsset } from '../common/scape/asset-bytes.ts';
-import type { ScapeArchiveEntry } from '../common/scape/archive-envelope.ts';
+import type { ScapeArchiveEntry, ScapeAssetDescriptor } from '../common/scape/archive-envelope.ts';
 import { readScapeArchiveEnvelope } from '../common/editor/scape-archive-envelope.ts';
 import type { ScapeArchiveLimits } from '../common/scape/archive-limits.ts';
 import type { ScapeArchiveReaderFactory, ScapeArchiveByteSourceReaderFactory } from '../common/editor/scape-archive-reader.ts';
@@ -19,6 +19,9 @@ import { isProjectOpenRecoveryBlocked } from '../common/editor/controller/docume
 import type { ScapeProjectAssetExtension } from '../common/editor/scape-project-asset-extension.ts';
 import { extractScapeAudio, type ScapeAudioSource } from '../common/editor/scape-archive-media.ts';
 import { ScapeAudioChunkBudget } from '../common/editor/scape-expanded-byte-budget.ts';
+import { EXTERNAL_MEDIA_ENCODING } from '../common/editor/desktop-external-media.ts';
+import { decodeVideoTimingAsset, type VideoTimingIndex } from '../common/editor/video-timing-asset.ts';
+import { normalizeVideoTimingAssetReference, VIDEO_TIMING_ASSET_MAXIMUM_BYTES } from '../common/editor/video-timing-asset-reference.ts';
 import { repairSoundscaperProject } from './editor-project-recovery-repair.ts';
 
 export interface SoundscaperScapeRecoveryOptions extends FileSizeWarningOptions {
@@ -31,6 +34,7 @@ export interface SoundscaperScapeRecoveryOptions extends FileSizeWarningOptions 
 
 const encoder = new TextEncoder();
 const mediaKinds = new Set(['audio', 'video', 'video-timing']);
+type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
 
 /** Reuse strict archive admission and import. Only verified media enters a fresh repaired document. */
 export async function recoverSoundscaperScape<Result>(
@@ -47,12 +51,14 @@ export async function recoverSoundscaperScape<Result>(
 		if (classifyProjectSchemaIdentity(original, 'soundscaper').disposition !== 'current') return null;
 		const sources: readonly unknown[] = original && typeof original === 'object'
 			&& 'sources' in original && Array.isArray(original.sources) ? original.sources : [];
-		const audioById = new Map<string, ScapeAudioSource>(sources.flatMap(value =>
-			value && typeof value === 'object' && 'kind' in value && value.kind === 'audio'
-				&& 'id' in value && typeof value.id === 'string' ? [[value.id, value as unknown as ScapeAudioSource]] : []));
+		const sourcesById = new Map<string, Readonly<Record<string, unknown>>>();
+		for (const value of sources) {
+			const source = record(value);
+			if (typeof source?.id === 'string') sourcesById.set(source.id, source);
+		}
 		const audioChunkBudget = new ScapeAudioChunkBudget();
-		const available = new Set<string>();
-		const unavailable = new Set<string>();
+		const verifiedAssets = new Map<string, ScapeAssetDescriptor>();
+		const verifiedTiming = new Map<string, TimingSummary>();
 		for (const asset of envelope.manifest.assets) {
 			signal?.throwIfAborted();
 			const entry = envelope.entryByName.get(asset.entry);
@@ -68,32 +74,38 @@ export async function recoverSoundscaperScape<Result>(
 				size += length;
 			});
 			try {
-				const source = asset.kind === 'audio' ? audioById.get(asset.sourceId) : undefined;
-				if (source) {
-					const extracted = await extractScapeAudio(entry, { write: () => Promise.resolve() }, source, signal,
+				const source = sourcesById.get(asset.sourceId);
+				if (source?.kind === 'audio' && asset.kind === 'audio' && asset.encoding !== EXTERNAL_MEDIA_ENCODING) {
+					const extracted = await extractScapeAudio(entry, { write: () => Promise.resolve() }, source as unknown as ScapeAudioSource, signal,
 						{ consume: consumeBytes }, { consume: bounded((id: string) => { audioChunkBudget.consume(id); }) });
 					verifyScapeExtractedAsset(asset, extracted.digest, extracted.size, asset.entry);
-					available.add(asset.sourceId);
-					continue;
+				} else {
+					const timingBytes = asset.kind === 'video-timing' && asset.size <= VIDEO_TIMING_ASSET_MAXIMUM_BYTES
+						? new Uint8Array(asset.size) : null;
+					await awaitScapeOperation(entry.getData(new WritableStream<Uint8Array>({ write(bytes) {
+						signal?.throwIfAborted();
+						consumeBytes(bytes.byteLength, asset.entry);
+						digest.update(bytes);
+						timingBytes?.set(bytes, size - bytes.byteLength);
+					} }), { signal, strictness: 'strict', checkOverlappingEntry: true }), signal);
+					verifyScapeExtractedAsset(asset, hex(digest.digest()), size, asset.entry);
+					if (timingBytes) {
+						const { frameCount, timescale, finalFrameDurationTicks } = decodeVideoTimingAsset(timingBytes);
+						verifiedTiming.set(asset.sourceId, { frameCount, timescale, finalFrameDurationTicks });
+					}
 				}
-				await awaitScapeOperation(entry.getData(new WritableStream<Uint8Array>({ write(bytes) {
-					signal?.throwIfAborted();
-					consumeBytes(bytes.byteLength, asset.entry);
-					digest.update(bytes);
-				} }), { signal, strictness: 'strict', checkOverlappingEntry: true }), signal);
-				verifyScapeExtractedAsset(asset, hex(digest.digest()), size, asset.entry);
-				available.add(asset.sourceId);
+				verifiedAssets.set(asset.sourceId, asset);
 			} catch (error) {
 				signal?.throwIfAborted();
 				if (budgetFailure || isProjectOpenRecoveryBlocked(error) || !mediaKinds.has(asset.kind)) throw error;
-				unavailable.add(asset.sourceId);
 			}
 		}
-		for (const id of unavailable) available.delete(id);
-		for (const value of sources) {
-			const key = videoTimingKey(value);
-			if (key && !available.has(key) && value && typeof value === 'object' && 'id' in value && typeof value.id === 'string') {
-				available.delete(value.id);
+		const available = new Set<string>();
+		for (const [id, source] of sourcesById) {
+			const asset = verifiedAssets.get(id);
+			if (!asset || asset.kind !== source.kind) continue;
+			if (source.kind === 'audio' || (source.kind === 'video' && matchesRecoveredVideo(source, asset, verifiedAssets, verifiedTiming))) {
+				available.add(id);
 			}
 		}
 		const repaired = repairSoundscaperProject(original, available);
@@ -129,6 +141,27 @@ export async function recoverSoundscaperScape<Result>(
 		const result = await consume(new Blob(), { archiveReaderFactory, collision: 'copy' });
 		return Object.freeze({ ...result, recoveryChanges: repaired.changes });
 	}, { blob: options.archiveReaderFactory, byteSource: options.archiveByteSourceReaderFactory });
+}
+
+function matchesRecoveredVideo(source: Readonly<Record<string, unknown>>, original: ScapeAssetDescriptor,
+	verifiedAssets: ReadonlyMap<string, ScapeAssetDescriptor>, verifiedTiming: ReadonlyMap<string, TimingSummary>): boolean {
+	if (original.encoding !== EXTERNAL_MEDIA_ENCODING && source.contentSha256 !== undefined
+		&& original.sha256 !== source.contentSha256) return false;
+	if (source.timingAsset == null) return true;
+	try {
+		const reference = normalizeVideoTimingAssetReference(source.timingAsset);
+		const timing = verifiedAssets.get(reference.storageKey);
+		const summary = verifiedTiming.get(reference.storageKey);
+		return timing?.kind === 'video-timing' && timing.sha256 === reference.sha256
+			&& timing.size === reference.byteLength && timing.encoding === reference.encoding
+			&& source.contentSha256 === reference.sourceSha256
+			&& summary?.frameCount === reference.frameCount && summary.timescale === reference.timescale
+			&& String(summary.finalFrameDurationTicks) === reference.finalFrameDurationTicks;
+	} catch { return false; }
+}
+
+function record(value: unknown): Readonly<Record<string, unknown>> | null {
+	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Readonly<Record<string, unknown>> : null;
 }
 
 function videoTimingKey(value: unknown): string | null {

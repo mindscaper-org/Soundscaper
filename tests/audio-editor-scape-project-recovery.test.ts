@@ -21,6 +21,7 @@ import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-projec
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
 import { createAudioEditorFileService } from '../src/common/editor/file-service.js';
 import { registerDesktopOriginalFile } from '../src/common/editor/desktop-original-file-port.ts';
+import { attachExternalMedia } from '../src/common/editor/desktop-external-media.ts';
 import { COPY, createAudioEditorController, createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 
@@ -286,7 +287,7 @@ test('recovery preserves future-version read-only custody without publishing a r
 	assert.deepEqual(await store.listProjects(), []);
 });
 
-for (const damage of ['document', 'timing'] as const) {
+for (const damage of ['document', 'timing', 'original-identity', 'timing-descriptor', 'timing-body'] as const) {
 	test(`archive recovery preserves video timing authority after ${damage} damage`, async (context) => {
 		const sender = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false });
 		const recipient = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false });
@@ -309,11 +310,27 @@ for (const damage of ['document', 'timing'] as const) {
 		assert.ok(exported.blob);
 		const archive = await rewriteArchive(exported.blob, (entries) => {
 			const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json'))) as {
-				project: { size: number; sha256: string }; assets: { kind: string; entry: string }[];
+				project: { size: number; sha256: string }; assets: { kind: string; entry: string; sourceId: string; sha256: string }[];
 			};
 			if (damage === 'timing') {
 				const bytes = entries.get(manifest.assets.find(({ kind }) => kind === 'video-timing')!.entry)!;
 				bytes[bytes.length - 1] ^= 0x20;
+			} else if (damage === 'original-identity' || damage === 'timing-descriptor' || damage === 'timing-body') {
+				const asset = manifest.assets.find(({ kind }) => kind === (damage === 'original-identity' ? 'video' : 'video-timing'))!;
+				const bytes = entries.get(asset.entry)!;
+				bytes[damage === 'timing-body' ? 0 : bytes.length - 1] ^= 0x20;
+				asset.sha256 = digestBytes(bytes);
+				if (damage === 'timing-body') {
+					asset.sourceId = `video-timing-sha256:${asset.sha256}`;
+					const raw = JSON.parse(new TextDecoder().decode(entries.get('project.json'))) as {
+						sources: { timingAsset: { storageKey: string; sha256: string } }[];
+					};
+					Object.assign(raw.sources[0]!.timingAsset, { storageKey: asset.sourceId, sha256: asset.sha256 });
+					const projectBytes = encoder.encode(JSON.stringify(raw));
+					Object.assign(manifest.project, { size: projectBytes.byteLength, sha256: digestBytes(projectBytes) });
+					entries.set('project.json', projectBytes);
+				}
+				entries.set('manifest.json', encoder.encode(JSON.stringify(manifest)));
 			} else {
 				const raw = JSON.parse(new TextDecoder().decode(entries.get('project.json'))) as { tracks: { gain: number }[] };
 				raw.tracks[0]!.gain = -999;
@@ -327,3 +344,36 @@ for (const damage of ['document', 'timing'] as const) {
 		if (damage === 'document') assert.ok(await recipient.loadMediaAsset(timing.reference.storageKey));
 	});
 }
+
+test('archive recovery preserves external audio when repairing unrelated document damage', async context => {
+	const sender = createSoundscaperEphemeralProjectStore(), recipient = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await sender.close(); await recipient.close(); });
+	const body = encoder.encode('original external audio');
+	const source = attachExternalMedia(createAudioSource({ id: 'external-voice', name: 'voice.mp3',
+		frameCount: 2, sampleRate: 48_000, channelCount: 1, mimeType: 'audio/mpeg' }), {
+		reference: 'selected-voice', byteLength: body.length, sha256: digestBytes(body),
+	}, 'audio');
+	const clip = createAudioClip({ id: 'spoken', sourceId: source.id, durationFrames: 2 });
+	const project = createSoundscaperProject({ id: 'thin-recovery', sources: [source], clips: [clip],
+		tracks: [createAudioTrack({ id: 'dialogue', clipIds: [clip.id] })] });
+	const runtime = createSoundscaperScapeNativeRuntime();
+	const exported = await runtime.exportScapeProject(project, sender, { externalMedia: true });
+	assert.ok(exported.blob);
+	assert.equal(exported.manifest.assets[0]?.encoding, 'external-file-v1');
+	const damaged = await rewriteArchive(exported.blob, entries => {
+		const raw = JSON.parse(new TextDecoder().decode(entries.get('project.json'))) as { tracks: { gain: number }[] };
+		raw.tracks[0]!.gain = -999;
+		const bytes = encoder.encode(JSON.stringify(raw));
+		entries.set('project.json', bytes);
+		const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json'))) as { project: { size: number; sha256: string } };
+		Object.assign(manifest.project, { size: bytes.byteLength, sha256: digestBytes(bytes) });
+		entries.set('manifest.json', encoder.encode(JSON.stringify(manifest)));
+	});
+	const result = await runtime.importScapeProject(damaged, recipient, { recover: true,
+		resolveExternalMedia: async () => new Blob([body], { type: 'audio/mpeg' }),
+		decodeExternalAudio: async () => [Float32Array.of(0.25, -0.5)],
+	});
+	assert.ok(result.recoveryChanges?.length);
+	assert.equal(result.project.clips.length, 1);
+	assert.equal(result.project.sources.length, 1);
+});
