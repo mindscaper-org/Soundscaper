@@ -9,7 +9,6 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import test, { after } from 'node:test';
-import { runInNewContext } from 'node:vm';
 
 import {
 	NODE_TEST_SHARD_IDS,
@@ -258,12 +257,7 @@ for (const workflowName of SHARDED_WORKFLOWS) {
 			assert.ok(matrix);
 			assert.deepEqual(matrix.split(',').map(entry => entry.trim()), NODE_TEST_SHARD_IDS.slice(0, 5));
 		} else {
-			const expression = /shard: \$\{\{ (.+) \}\}/u.exec(job)?.[1];
-			assert.ok(expression);
-			const shards = event_name => runInNewContext(expression, { github: { event_name }, fromJSON: JSON.parse });
-			assert.deepEqual(shards('schedule'), ['common-1', 'common-2', 'soundscaper']);
-			assert.deepEqual(shards('workflow_dispatch'), [...NODE_TEST_SHARD_IDS]);
-			assert.deepEqual(shards('push'), [...NODE_TEST_SHARD_IDS]);
+			assert.match(job, /shard: \[soundscaper\]/u);
 			shardKind = '$TEST_SHARD_KIND';
 		}
 		assert.ok(job.includes(`--${shardKind}=\${{ matrix.shard }} --require-linux-native`),
@@ -294,8 +288,7 @@ test('the Electron protocol test shard restores its native binary before running
 	assert.ok(job.indexOf(restore) < job.indexOf('npm run test:shard'));
 });
 
-test('the tagged stable workflow also runs every execution shard once', async () => {
-	const job = extractJob(await readWorkflow('soundscaper-stable-1.yml'), 'tests');
-	const shards = [...job.matchAll(/^\s+- shard: ([\w-]+)$/gmu)].map((match) => match[1]);
-	assert.deepEqual(shards.sort(), [...NODE_TEST_SHARD_IDS].sort());
+test('the tagged stable workflow uses the Soundscaper qualification', async () => {
+	const job = extractJob(await readWorkflow('soundscaper-stable-1.yml'), 'quality');
+	assert.match(job, /uses: \.\/\.github\/workflows\/quality\.yml/u);
 });

@@ -38,8 +38,8 @@ test('desktop packaging audits the selected scheduled, manual, or tagged product
 	const packageJob = workflow.slice(packageStart, aggregateStart);
 	const aggregateJob = workflow.slice(aggregateStart, nextJob);
 	assert.match(packageJob, /name: Audit the desktop package/u);
-	assert.match(qualityJob, /resolveProductReleaseTag[\s\S]*?release\?\.productId \?\? \(process\.env\.DESKTOP_NIGHTLY == 'true' \? 'soundscaper' : null\)/u);
-	assert.match(qualityJob, /const products = product \? \[product\] : \['soundscaper', 'framescaper'\]/u);
+	assert.match(qualityJob, /resolveProductReleaseTag[\s\S]*const product = 'soundscaper'/u);
+	assert.match(qualityJob, /const products = \[product\]/u);
 	assert.match(qualityJob, /package-audit-arguments:[\s\S]*?package-audit-arguments=' \+ \(product \? '--product ' \+ product : ''\)/u);
 	assert.match(packageJob, /strategy:\s+fail-fast: false\s+matrix:\s+product: \$\{\{ fromJSON\(needs\.quality\.outputs\.release-products\) \}\}[\s\S]*?platform: win\s+arch: x64[\s\S]*?platform: win\s+arch: arm64[\s\S]*?platform: mac\s+arch: arm64/u);
 	assert.match(packageJob, /milestone-5-package-audit-\$\{\{ matrix\.product \}\}-\$\{\{ matrix\.target\.platform \}\}-\$\{\{ matrix\.target\.arch \}\}\.json/u);
@@ -57,7 +57,6 @@ test('desktop packaging audits the selected scheduled, manual, or tagged product
 	assert.equal([...aggregateJob.matchAll(/node scripts\/audit-milestone-5-packages\.mjs/gu)].length, 1);
 	assert.match(aggregateJob, /--input-directory[\s\S]*?--package-directory[\s\S]*?--require-pass/u);
 	assert.match(packageJob, /--package-root "release\/milestone-5-package"\s+--require-pass/u);
-	assert.match(packageJob, /--require-pass\s+\$\{\{ github\.ref_type != 'tag' && matrix\.product == 'framescaper' && '--nightly' \|\| '' \}\}/u);
 	assert.doesNotMatch(aggregateJob, /--nightly/u);
 	assert.match(packageJob, /path: release\/milestone-5-package\/\s+compression-level: 0/u);
 	assert.match(aggregateJob, /node scripts\/audit-milestone-5-packages\.mjs[\s\S]*?--package-directory[\s\S]*?--output[\s\S]*?needs\.quality\.outputs\.package-audit-arguments/u);

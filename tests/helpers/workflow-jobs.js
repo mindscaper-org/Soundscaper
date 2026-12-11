@@ -17,7 +17,12 @@ const NPM_RUN = /\bnpm run\s+(?:--silent\s+)?([\w:][\w:-]*)/gu;
 const MATRIX_BLOCK = /^ +matrix:\n/mu;
 
 export async function readWorkflow(workflowName) {
-	return readFile(new URL(`.github/workflows/${workflowName}`, ROOT), 'utf8');
+	try {
+		return await readFile(new URL(`.github/workflows/${workflowName}`, ROOT), 'utf8');
+	} catch (error) {
+		if (error.code !== 'ENOENT') throw error;
+		return readFile(new URL(`evidence/repository-split/workflows/${workflowName}`, ROOT), 'utf8');
+	}
 }
 
 export function extractJob(workflow, jobName) {

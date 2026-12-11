@@ -14,8 +14,10 @@ compositions.push('lightscaper-browser');
 const selected = process.argv[2];
 
 if (selected === undefined) {
+	const repositoryProduct = process.env.SCAPE_TYPECHECK_PRODUCT;
+	if (repositoryProduct && !PRODUCT_IDS.includes(repositoryProduct)) throw new Error(`Unknown repository product: ${repositoryProduct}`);
 	// A fresh process for each graph bounds compiler memory on four-core CI.
-	for (const composition of compositions) {
+	for (const composition of compositions.filter(id => !repositoryProduct || id.startsWith(`${repositoryProduct}-`))) {
 		const result = spawnSync(process.execPath, [import.meta.filename, composition], { stdio: 'inherit' });
 		if (result.error) throw result.error;
 		if (result.status !== 0) process.exit(result.status ?? 1);

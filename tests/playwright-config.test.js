@@ -273,12 +273,8 @@ test('each site-verifying workflow publishes and consumes a verified Framescaper
 
 test('desktop verification gates Electron packaging on static checks and Node tests', async () => {
 	const workflow = await readFile(new URL('../.github/workflows/desktop-preview.yml', import.meta.url), 'utf8');
-	for (const jobName of ['package', 'soundscaper-project-library-lease-matrix']) {
-		const needs = jobName === 'package'
-			? /needs: \[quality, tests, publish-assistance-runtime-handoff, professional-native-build, milestone-5-native-audit-source\]/u
-			: /needs: \[quality, tests, prepare-assistance-runtime-handoff\]/u;
-		assert.match(extractJob(workflow, jobName), needs);
-	}
+	assert.match(extractJob(workflow, 'package'),
+		/needs: \[quality, tests, publish-assistance-runtime-handoff, professional-native-build\]/u);
 	assert.doesNotMatch(workflow, /^ {2}project-library-handoff:/mu);
 });
 

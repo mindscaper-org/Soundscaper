@@ -18,10 +18,12 @@ export function qualityExecution(plan: ModuleTestPlan) {
 	}
 	if (plan.products.some(id => !PRODUCT_IDS.includes(id))) throw new Error('Unknown Quality product.');
 	if (plan.modules.length && !plan.nodeTests.length && !plan.browserTests.length) throw new Error('Quality selected an owner with no tests.');
-	const native = plan.qualityPartition ? plan.qualityPartition === 'shared' : work && (full || !plan.productGate);
-	const includes = (...ids: string[]): boolean => native || (!plan.qualityPartition && ids.some(id => plan.modules.includes(id)));
+	const shared = plan.qualityPartition ? plan.qualityPartition === 'shared' : work && (full || !plan.productGate);
+	const native = shared || (plan.qualityPartition === 'product' && plan.productGate === true && plan.modules.includes('soundscaper'));
+	const includes = (...ids: string[]): boolean => shared || (!plan.qualityPartition && ids.some(id => plan.modules.includes(id)));
 	const soundscaperOnly = plan.qualitySharedChecks === 'soundscaper';
-	const gpu = !soundscaperOnly && includes('framescaper', 'lightscaper');
+	const gpu = !soundscaperOnly && (includes('framescaper', 'lightscaper')
+		|| (plan.productGate === true && plan.modules.includes('lightscaper')));
 	const dualOrigin = includes('soundscaper', 'framescaper');
 	const links = !soundscaperOnly && includes('framescaper', 'motionscaper');
 	const sites = new Set(full ? PRODUCT_IDS : plan.products);

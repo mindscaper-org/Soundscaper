@@ -47,63 +47,22 @@ test('desktop preview leaves browser testing and combined coverage to Quality', 
 			assert.ok(jobs.has(dependency), `missing prerequisite ${dependency}`);
 		}
 	}
-	for (const jobName of ['publish-assistance-runtime-handoff', 'package', 'soundscaper-project-library-lease-matrix']) {
+	for (const jobName of ['publish-assistance-runtime-handoff', 'package']) {
 		assert.match(extractJob(preview, jobName), /needs: \[quality, tests(?:,|\])/u);
 	}
 });
 
-test('desktop distribution and automated test artifacts have separate workflow entry points', async () => {
+test('desktop preview packages and tests Soundscaper alone', async () => {
 	const preview = await readWorkflow('desktop-preview.yml');
-	const tested = await readWorkflow('desktop-nightly-tests.yml');
-	const previewHeader = preview.slice(0, preview.indexOf('\njobs:\n'));
-	const testedHeader = tested.slice(0, tested.indexOf('\njobs:\n'));
-
-	assert.match(previewHeader, /^name: Desktop preview and nightly$/mu);
-	assert.match(previewHeader, /schedule:\s+(?:#.*\n\s+)*- cron:/u);
-	assert.match(previewHeader, /push:\s+tags:/u);
-	assert.match(previewHeader, /workflow_dispatch:/u);
-	assert.doesNotMatch(previewHeader, /workflow_run:|artifact_variant:|nightly_tests_targets:/u);
+	const header = preview.slice(0, preview.indexOf('\njobs:\n'));
+	assert.match(header, /schedule:\s+(?:#.*\n\s+)*- cron:/u);
+	assert.match(header, /push:\s+tags:[\s\S]*Soundscaper-rc/u);
+	assert.doesNotMatch(header, /Framescaper-|motionscaper-v|nightly_tests_targets:/u);
 	const tests = extractJob(preview, 'tests');
-	assert.match(tests, /fromJSON\(github\.event_name == 'schedule' && '\["common-1","common-2","soundscaper"\]'/u);
-	assert.match(tests, /TEST_SHARD_KIND: \$\{\{ github\.event_name == 'schedule' && 'shard' \|\| 'module-shard'/u);
+	assert.match(tests, /shard: \[soundscaper\]/u);
 	assert.match(tests, /--node-\$TEST_SHARD_KIND=\$\{\{ matrix\.shard \}\}/u);
-	assert.match(extractJob(preview, 'lightscaper-internal-desktop'), /if: github\.event_name == 'workflow_dispatch'/u);
-	assert.match(extractJob(preview, 'soundscaper-project-library-lease-matrix'), /if: .*github\.event_name != 'schedule'/u);
-	for (const job of ['package', 'release-inventory', 'soundscaper-project-library-lease-matrix']) {
-		assert.ok(extractJob(preview, job).length > 0, `${job} belongs to desktop distribution`);
-	}
-	for (const job of ['nightly-test-targets', 'verify-assistance-runtime-handoff', 'package-with-tests']) {
-		assert.doesNotMatch(preview, new RegExp(`^  ${job}:`, 'mu'));
-	}
-
-	assert.match(testedHeader, /^name: Desktop test artifacts \(internal\)$/mu);
-	assert.doesNotMatch(testedHeader, /push:/u);
-	assert.match(testedHeader, /workflow_dispatch:\s+inputs:\s+nightly_tests_targets:/u);
-	assert.doesNotMatch(testedHeader, /workflow_run:|schedule:|push:\s+tags:|artifact_variant:/u);
-	for (const job of ['nightly-test-targets', 'package-with-tests']) {
-		assert.ok(extractJob(tested, job).length > 0, `${job} belongs to automated tests`);
-	}
-	assert.doesNotMatch(tested, /^ {2}verify-assistance-runtime-handoff:/mu);
-	for (const job of ['quality', 'tests', 'coverage', 'browser', 'firefox']) {
-		assert.doesNotMatch(tested, new RegExp(`^  ${job}:`, 'mu'));
-	}
-	for (const job of ['package', 'release-inventory', 'soundscaper-project-library-lease-matrix']) {
-		assert.doesNotMatch(tested, new RegExp(`^  ${job}:`, 'mu'));
-	}
-	assert.match(testedHeader, /cancel-in-progress: false/u);
-	assert.match(extractJob(tested, 'package-with-tests'), /stage-desktop-test-runtime-snapshot\.mjs/u);
-	assert.doesNotMatch(tested, /desktop:publish:assistance-runtimes|R2_MODELS_|desktop-prepare\.mjs/u);
-	assert.doesNotMatch(extractJob(tested, 'package-with-tests'),
-		/desktop:publish:assistance-runtimes|R2_MODELS_/u);
-	const stable = await readWorkflow('soundscaper-stable-1.yml');
-	const assetUpdate = await readWorkflow('update-ai-assets.yml');
-	for (const [name, workflow] of [['desktop preview', preview], ['stable release', stable]]) {
-		assert.match(workflow, /publish-assistance-runtime-assets\.mjs --verify/u, `${name} must verify published AI archives`);
-	}
+	assert.match(extractJob(preview, 'package'), /publish-assistance-runtime-assets\.mjs --verify/u);
 	assert.match(extractJob(preview, 'publish-assistance-runtime-handoff'),
 		/scripts\/publish-assistance-runtime-handoff\.ts/u);
 	assert.doesNotMatch(extractJob(preview, 'package'), /R2_MODELS_ACCESS_KEY_ID/u);
-	assert.doesNotMatch(stable, /desktop:publish:assistance-runtimes|R2_MODELS_ACCESS_KEY_ID/u,
-		'stable release must leave AI runtime publication to Update AI assets');
-	assert.match(assetUpdate, /desktop:publish:assistance-runtimes/u);
 });

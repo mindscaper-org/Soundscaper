@@ -25,7 +25,7 @@ test('preview publishes all target AI archives once and packages the authenticat
 	assert.match(preparation, /name: \$\{\{ inputs\.handoff-artifact-prefix \}\}-\$\{\{ fromJSON\(inputs\.target\)\.platform \}\}-\$\{\{ fromJSON\(inputs\.target\)\.arch \}\}/u);
 	assert.match(publisher, /SOUNDSCAPER_SOURCE_REVISION: \$\{\{ github\.sha \}\}/u);
 	assert.match(publisher, /R2_MODELS_ACCESS_KEY_ID: \$\{\{ secrets\.R2_MODELS_ACCESS_KEY_ID \}\}/u);
-	assert.match(packager, /needs: \[quality, tests, publish-assistance-runtime-handoff, professional-native-build, milestone-5-native-audit-source\]/u);
+	assert.match(packager, /needs: \[quality, tests, publish-assistance-runtime-handoff, professional-native-build\]/u);
 	const packageSteps = packager.split(/^ {6}- name: /mu);
 	for (const [name, contract] of [
 		['Download the published AI runtime handoff', /name: assistance-runtime-handoff-\$\{\{ matrix\.target\.platform \}\}-\$\{\{ matrix\.target\.arch \}\}/u],

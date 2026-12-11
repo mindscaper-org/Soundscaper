@@ -64,7 +64,7 @@ test('nightly quality aggregates every static shard and preserves release scope 
 		assert.ok(job(workflow, 'build').outputs?.[output]);
 	}
 	assert.equal(job(workflow, 'tests').needs, 'build', 'Node shards need the build fixture and can overlap other static jobs');
-	for (const id of ['package', 'package-linux', 'publish-assistance-runtime-handoff', 'soundscaper-project-library-lease-matrix']) {
+	for (const id of ['package', 'package-linux', 'publish-assistance-runtime-handoff']) {
 		const needs = job(workflow, id).needs;
 		assert.ok(Array.isArray(needs) && needs.includes('quality') && needs.includes('tests'));
 	}

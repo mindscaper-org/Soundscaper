@@ -6,7 +6,8 @@ The Vite entry selects one independently built product from `src/soundscaper/`,
 React presentation belongs in its `ui/` directory. Lightscaper owns its photo
 catalog and Session composition under `src/lightscaper/`, as described in its
 [application boundaries](lightscaper.md). The products deploy to separate
-origins; sharing this repository does not share browser storage or locks.
+origins with separate browser storage and locks. See [repository ownership](repository-ownership.md)
+for the canonical paths and dependency snapshots.
 
 ## Shared module ownership
 

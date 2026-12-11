@@ -180,7 +180,7 @@ test('CI refuses to append a handoff beyond the bounded GITHUB_ENV size', async 
 test('all OS-capable desktop staging paths build the codec host while Linux receives no payload', async () => {
 	const [workflow, testedWorkflow, ciEntry] = await Promise.all([
 		readFile(join(ROOT, '.github/workflows/desktop-preview.yml'), 'utf8'),
-		readFile(join(ROOT, '.github/workflows/desktop-nightly-tests.yml'), 'utf8'),
+		readFile(join(ROOT, 'evidence/repository-split/workflows/desktop-nightly-tests.yml'), 'utf8'),
 		readFile(join(ROOT, 'scripts/ci-build-os-audio-codec-host.mjs'), 'utf8'),
 	]);
 	const previewProducerJob = jobSource(workflow, 'prepare-assistance-runtime-handoff', 'publish-assistance-runtime-handoff');
@@ -196,10 +196,7 @@ test('all OS-capable desktop staging paths build the codec host while Linux rece
 	const testsJob = jobSource(testedWorkflow, 'package-with-tests', null);
 	assert.match(testsJob,
 		/if: matrix\.target\.platform != 'linux'[\s\S]*ci-build-os-audio-codec-host/u);
-	const leaseJob = jobSource(workflow, 'soundscaper-project-library-lease-matrix', null);
-	assert.match(leaseJob,
-		/if: matrix\.target\.platform != 'linux'[\s\S]*ci-build-os-audio-codec-host/u);
-	for (const job of [packageJob, testsJob, leaseJob]) {
+	for (const job of [packageJob, testsJob]) {
 		assert.equal(job.match(/node scripts\/ci-build-os-audio-codec-host\.mjs/gu)?.length, 1);
 		for (const argument of [
 			'--desktop-platform=${{ matrix.target.platform }}',

@@ -25,7 +25,7 @@ test('AppX CI is opt-in, reuses native Windows matrix inputs and uploads evidenc
 	assert.match(build.if ?? '', /matrix\.target\.platform == 'win'/u);
 	assert.equal(upload.if, build.if);
 	assert.match(build.run ?? '', /--prepared --arch=\$\{\{ matrix\.target\.arch \}\}/u);
-	assert.match(build.env?.SCAPE_APPX_IDENTITY_NAME ?? '', /vars\[matrix\.product.*'SOUNDSCAPER_APPX_IDENTITY_NAME'.*'FRAMESCAPER_APPX_IDENTITY_NAME'\]/u);
+	assert.match(build.env?.SCAPE_APPX_IDENTITY_NAME ?? '', /vars\.SOUNDSCAPER_APPX_IDENTITY_NAME/u);
 	assert.match(upload.with?.path ?? '', /release\/appx\/\*\.appx/u);
 	assert.match(upload.with?.path ?? '', /release\/appx\/\*\.json/u);
 	assert.equal(upload.with?.['if-no-files-found'], 'error');

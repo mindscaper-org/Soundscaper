@@ -128,44 +128,6 @@ function desktopTargetCells(targetIds) {
 	}).sort();
 }
 
-test('desktop preview CI runs both selected products on every test-activated target', async () => {
-	const [workflow, runner, children, closure] = await Promise.all([
-		readFile(new URL('../.github/workflows/desktop-preview.yml', import.meta.url), 'utf8'),
-		readFile(new URL('../scripts/lib/desktop-project-library-lease-matrix.mjs', import.meta.url), 'utf8'),
-		readFile(new URL('../scripts/lib/desktop-project-library-lease-children.mjs', import.meta.url), 'utf8'),
-		readFile(new URL('../config/milestone-2-closure.json', import.meta.url), 'utf8').then(JSON.parse),
-	]);
-	const jobMarker = '\n  soundscaper-project-library-lease-matrix:';
-	const jobIndex = workflow.indexOf(jobMarker);
-	assert.notEqual(jobIndex, -1, 'missing packaged lease job');
-	const leaseJob = workflow.slice(jobIndex);
-	const activated = desktopTargetCells(closure.testActivation.desktopTargets);
-	assert.deepEqual(activated, ['linux/arm64', 'linux/x64', 'mac/arm64', 'win/arm64', 'win/x64']);
-	for (const cell of activated) {
-		const [platform, arch] = cell.split('/');
-		assert.match(leaseJob, new RegExp(`platform: ${platform}\\n\\s+arch: ${arch}\\n`, 'u'), cell);
-	}
-	assert.deepEqual(
-		[...leaseJob.matchAll(/^\s+platform: (\w+)\n\s+arch: (\w+)$/gmu)]
-			.map(([, platform, arch]) => `${platform}/${arch}`).sort(),
-		activated,
-		'the packaged lease matrix must be exactly the test-activated desktop targets',
-	);
-	for (const cell of desktopTargetCells(closure.platformSet.retiredDesktopTargets)) {
-		const [platform, arch] = cell.split('/');
-		assert.doesNotMatch(leaseJob, new RegExp(`platform: ${platform}\\n\\s+arch: ${arch}\\n`, 'u'), cell);
-	}
-	assert.match(leaseJob, /for product in soundscaper framescaper/u);
-	assert.match(leaseJob, /release\/desktop-lease-matrix\/\$product/u);
-	assert.match(leaseJob, /desktop:smoke:project-library-lease-matrix/u);
-	assert.match(leaseJob, /soundscaper-v1-framescaper-v1-lease-matrix-\$\{\{ matrix\.target\.platform \}\}-\$\{\{ matrix\.target\.arch \}\}\.json/u);
-	assert.match(runner, /\[\s*'soundscaper',\s*'framescaper'\s*\]/u);
-	assert.match(runner, /for \(const productId of \['soundscaper', 'framescaper'\]\)/u);
-	assert.match(children, /runRendererLoss[\s\S]*awaitLeaseMatrixControlFile\(child\.control\.result, child\)/u);
-	assert.match(children, /void terminateTree\(child, scope\.platform\)\.catch\(\(\) => undefined\)/u);
-	assert.ok(Buffer.byteLength(formatDesktopProjectLibraryLeaseMatrix({ cases: [] })) < 1024 * 1024);
-});
-
 const ORDER = ['soundscaper', 'soundscaper'];
 
 test('every per-product lease workflow keeps one writer instance alive at a time', async (context) => {

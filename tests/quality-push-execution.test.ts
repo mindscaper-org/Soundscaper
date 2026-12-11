@@ -9,6 +9,7 @@ import test from 'node:test';
 import { readModuleExecutionPlan, type RepositoryModulePlan } from '../scripts/lib/check-module-repository.ts';
 import { qualityExecution } from '../scripts/lib/quality-execution.ts';
 import { planQualityWorkflow } from '../scripts/plan-quality-workflow.ts';
+import { repositoryProductPlan } from '../scripts/plan-repository-quality.ts';
 
 test('a direct push publishes its matrix and must meet the real product coverage floor before it can pass', context => {
 	const source = resolve(import.meta.dirname, '..');
@@ -30,7 +31,10 @@ test('a direct push publishes its matrix and must meet the real product coverage
 	const products = ['lightscaper', 'motionscaper', 'soundscaper', 'framescaper'];
 	write('config/module-policy.json', JSON.stringify({ schemaVersion: 1, modules: products.map(id => ({
 		id, sourcePrefixes: [`src/${id}/`], nodeTests: [`tests/${id}.test.js`], products: [id],
-	})) }));
+	})), browserTests: [{ files: ['tests/browser/audio-editor-*.spec.js'], modules: ['soundscaper'],
+		products: ['soundscaper', 'framescaper'] }] }));
+	write('tests/browser/audio-editor-audio.spec.js', "export const route = '/embed/en/';");
+	write('tests/browser/audio-editor-peer.spec.js', "export const route = '/framescaper/embed/en/';");
 	copyFileSync(join(source, 'config/coverage-gates.json'), join(root, 'config/coverage-gates.json'));
 	mkdirSync(join(root, 'scripts'));
 	copyFileSync(join(source, 'scripts/check-shard-coverage.mjs'), join(root, 'scripts/check-shard-coverage.mjs'));
@@ -88,6 +92,13 @@ test('a direct push publishes its matrix and must meet the real product coverage
 	write('src/motionscaper/catalog.js', 'export function catalog() { return 3; }');
 	commit('later motionscaper change');
 	assert.deepEqual([...planQualityWorkflow(root, base, {}).keys()], ['lightscaper', 'motionscaper']);
+	const soundscaper = repositoryProductPlan(root, 'soundscaper');
+	assert.deepEqual(soundscaper.nodeTests, ['tests/soundscaper.test.js']);
+	assert.deepEqual(soundscaper.browserTests, ['tests/browser/audio-editor-audio.spec.js']);
+	assert.deepEqual(qualityExecution(soundscaper).sites, ['soundscaper']);
+	assert.equal(soundscaper.productGate, true);
+	assert.equal(qualityExecution(soundscaper).dualOrigin, false);
+	assert.equal(qualityExecution(repositoryProductPlan(root, 'lightscaper')).gpu, true);
 	const scoped = planQualityWorkflow(root, base, { lightscaper: light });
 	assert.deepEqual([...scoped.keys()], ['motionscaper']);
 	assert.deepEqual(scoped.get('motionscaper')?.nodeTests, ['tests/motionscaper.test.js']);

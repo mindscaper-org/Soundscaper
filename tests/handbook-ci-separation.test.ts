@@ -13,7 +13,7 @@ test('handbook publication runs weekly or manually without any product gate', as
 	assert.match(header, /schedule:\s+(?:#.*\n\s+)*- cron: '43 4 \* \* 1'/u);
 	assert.match(header, /workflow_dispatch:/u);
 	assert.doesNotMatch(header, /push:|pull_request:|workflow_run:/u);
-	assert.match(workflow, /product: \[soundscaper, framescaper\]/u);
+	assert.match(workflow, /product: \[soundscaper\]/u);
 	assert.match(workflow, /SCAPE_PRODUCT: \$\{\{ matrix\.product \}\}/u);
 	assert.match(workflow, /npm run lint:docs/u);
 	assert.match(workflow, /npm run typecheck:docs/u);

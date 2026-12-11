@@ -799,7 +799,7 @@
 			"artifactSurfaces": [],
 			"provenanceKind": "ci-generated-target-build-results",
 			"license": "GPL-2.0-or-later",
-			"evidence": ["native/framescaper-media-host/source-manifest.json", "native/framescaper-media-host/THIRD_PARTY_NOTICES.md", "config/framescaper-media-host-payload-manifest.json", ".github/workflows/framescaper-media-host-native-build.yml", "scripts/audit-framescaper-media-host.mjs", "scripts/lib/framescaper-media-host-build-result.mjs", "tests/framescaper-media-host-source-manifest.test.js", "tests/framescaper-media-host-build-result.test.js", "tests/framescaper-native-host-build-recipes.test.js", "THIRD_PARTY_LICENSES.md"]
+			"evidence": ["native/framescaper-media-host/source-manifest.json", "native/framescaper-media-host/THIRD_PARTY_NOTICES.md", "config/framescaper-media-host-payload-manifest.json", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "scripts/audit-framescaper-media-host.mjs", "scripts/lib/framescaper-media-host-build-result.mjs", "tests/framescaper-media-host-source-manifest.test.js", "tests/framescaper-media-host-build-result.test.js", "tests/framescaper-native-host-build-recipes.test.js", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
 			"id": "framescaper-openfx-1-5-1-source-candidate",
@@ -807,7 +807,7 @@
 			"artifactSurfaces": [],
 			"provenanceKind": "ci-generated-target-build-results",
 			"license": "BSD-3-Clause",
-			"evidence": ["native/framescaper-openfx-host/source-manifest.json", "native/framescaper-openfx-host/THIRD_PARTY_NOTICES.md", "config/framescaper-openfx-host-payload-manifest.json", ".github/workflows/framescaper-openfx-native-build.yml", "scripts/audit-framescaper-openfx-host.mjs", "scripts/lib/framescaper-openfx-host-build-result.mjs", "tests/framescaper-openfx-host-source-manifest.test.js", "tests/framescaper-openfx-host-build-result.test.js", "tests/framescaper-native-host-build-recipes.test.js", "THIRD_PARTY_LICENSES.md"]
+			"evidence": ["native/framescaper-openfx-host/source-manifest.json", "native/framescaper-openfx-host/THIRD_PARTY_NOTICES.md", "config/framescaper-openfx-host-payload-manifest.json", "evidence/repository-split/workflows/framescaper-openfx-native-build.yml", "scripts/audit-framescaper-openfx-host.mjs", "scripts/lib/framescaper-openfx-host-build-result.mjs", "tests/framescaper-openfx-host-source-manifest.test.js", "tests/framescaper-openfx-host-build-result.test.js", "tests/framescaper-native-host-build-recipes.test.js", "THIRD_PARTY_LICENSES.md"]
 		}
 	],
 	"ffmpeg": {
@@ -1364,7 +1364,7 @@
 			"scope": "additional-bundled-video-codec-execution",
 			"blocker": "Stable bundled-video distribution remains deliberately disabled. The repository-owned Framescaper media host is a separate test tier with authenticated static x264, x265 Main10, libvpx, libopus, and zlib sources; its five-target CI producer performs exact-source construction, binary inspection, runtime self-test, result authentication, and package staging. Successful test artifacts do not make that host a stable Soundscaper provider. Existing compressed-audio WebAssembly providers, target-native operating-system audio providers, and live-checked user-installed FFmpeg routes remain independently governed and do not admit a bundled-video release.",
 			"enableRequires": ["codec-license-inventory", "corresponding-source-where-required", "jurisdiction-specific-patent-review", "package-notice-delivery", "supported-target-payload-build-self-test-and-package-verification"],
-			"evidence": ["roadmap.md#5-electron-native-services-and-extensibility", "docs/policies/licensing.md", "docs/architecture/desktop-codec-providers.md", "desktop/desktop-audio-codec-registration.mjs", "desktop/bundled-audio-codec-runtime.ts", "desktop/bundled-audio-codec-helper-process.ts", "desktop/bundled-audio-codec-operation-runner.ts", "desktop/bundled-audio-codec-runtime-payload.mjs", "desktop/os-audio-codec-runtime.ts", "desktop/os-audio-codec-native-payload.mjs", "desktop/external-ffmpeg-video-operation-service.ts", "desktop/external-ffmpeg-video-verification.ts", "desktop/external-ffmpeg-video-canary-inspection.ts", "desktop/desktop-video-codec-main-ipc.ts", "src/common/editor/desktop-video-codec-runtime.ts", "native/os-audio-codec-host/CMakeLists.txt", "scripts/lib/os-audio-codec-host-ci.mjs", "scripts/lib/desktop-os-audio-codec-native-staging.mjs", "scripts/lib/desktop-os-audio-codec-native-package-verification.mjs", "native/framescaper-media-host/build/ffmpeg-9.0.1-external-sources.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "tests/desktop-audio-codec-runtime-staging.test.js", "tests/desktop-bundled-audio-codec-operation-runner.test.ts", "tests/desktop-packaged-os-audio-codec-native.test.js", "tests/external-ffmpeg-video-verification.test.ts", "tests/external-ffmpeg-video-canary-inspection.test.ts", "tests/desktop-video-codec-main-ipc.test.ts", "tests/production-security-desktop-codec-policy.test.js"]
+			"evidence": ["roadmap.md#5-electron-native-services-and-extensibility", "docs/policies/licensing.md", "docs/architecture/desktop-codec-providers.md", "desktop/desktop-audio-codec-registration.mjs", "desktop/bundled-audio-codec-runtime.ts", "desktop/bundled-audio-codec-helper-process.ts", "desktop/bundled-audio-codec-operation-runner.ts", "desktop/bundled-audio-codec-runtime-payload.mjs", "desktop/os-audio-codec-runtime.ts", "desktop/os-audio-codec-native-payload.mjs", "desktop/external-ffmpeg-video-operation-service.ts", "desktop/external-ffmpeg-video-verification.ts", "desktop/external-ffmpeg-video-canary-inspection.ts", "desktop/desktop-video-codec-main-ipc.ts", "src/common/editor/desktop-video-codec-runtime.ts", "native/os-audio-codec-host/CMakeLists.txt", "scripts/lib/os-audio-codec-host-ci.mjs", "scripts/lib/desktop-os-audio-codec-native-staging.mjs", "scripts/lib/desktop-os-audio-codec-native-package-verification.mjs", "native/framescaper-media-host/build/ffmpeg-9.0.1-external-sources.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "tests/desktop-audio-codec-runtime-staging.test.js", "tests/desktop-bundled-audio-codec-operation-runner.test.ts", "tests/desktop-packaged-os-audio-codec-native.test.js", "tests/external-ffmpeg-video-verification.test.ts", "tests/external-ffmpeg-video-canary-inspection.test.ts", "tests/desktop-video-codec-main-ipc.test.ts", "tests/production-security-desktop-codec-policy.test.js"]
 		},
 		{
 			"id": "local-models",
@@ -1543,7 +1543,7 @@
 			"status": "blocked",
 			"blocker": "The stable distribution policy deliberately excludes a redistributed native FFmpeg media host. Authenticated source, notices, a closed component recipe, target-native five-target CI production, binary inspection, runtime self-test, and package staging are enabled for build and testing.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "config/ffmpeg-runtime-manifest.json", "desktop/ffmpeg-corresponding-source.json", "native/framescaper-media-host/source-manifest.json", "native/framescaper-media-host/THIRD_PARTY_NOTICES.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-external-sources.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json", "config/electron-alternate-ffmpeg-manifest.json", "scripts/lib/desktop-codec-policy.mjs", "scripts/lib/electron-alternate-ffmpeg.mjs", "THIRD_PARTY_LICENSES.md"]
+			"evidence": ["docs/policies/licensing.md", "config/ffmpeg-runtime-manifest.json", "desktop/ffmpeg-corresponding-source.json", "native/framescaper-media-host/source-manifest.json", "native/framescaper-media-host/THIRD_PARTY_NOTICES.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-external-sources.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json", "config/electron-alternate-ffmpeg-manifest.json", "scripts/lib/desktop-codec-policy.mjs", "scripts/lib/electron-alternate-ffmpeg.mjs", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
 			"id": "codec-hardware-acceleration",
@@ -1570,7 +1570,7 @@
 			"status": "blocked",
 			"blocker": "H.264 decode and MP4 demux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded AVC patent-distribution posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-decode-h264-mov",
@@ -1586,7 +1586,7 @@
 			"status": "blocked",
 			"blocker": "H.264 decode and MOV demux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded AVC patent-distribution posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-decode-hevc-mp4",
@@ -1602,7 +1602,7 @@
 			"status": "blocked",
 			"blocker": "HEVC decode and MP4 demux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded HEVC patent-pool posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-decode-hevc-mov",
@@ -1618,7 +1618,7 @@
 			"status": "blocked",
 			"blocker": "HEVC decode and MOV demux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded HEVC patent-pool posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-decode-vp9-webm",
@@ -1634,7 +1634,7 @@
 			"status": "blocked",
 			"blocker": "VP9 decode and WebM demux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded patent-distribution posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-decode-av1-mp4",
@@ -1650,7 +1650,7 @@
 			"status": "blocked",
 			"blocker": "AV1 decode and MP4 demux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded AV1 patent-licence posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-decode-av1-webm",
@@ -1666,7 +1666,7 @@
 			"status": "blocked",
 			"blocker": "AV1 decode and WebM demux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded AV1 patent-licence posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-decode-prores-mov",
@@ -1682,7 +1682,7 @@
 			"status": "blocked",
 			"blocker": "ProRes decode and MOV demux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded format and interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-decode-dnxhr-mxf",
@@ -1698,7 +1698,7 @@
 			"status": "blocked",
 			"blocker": "DNxHR decode and MXF demux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded format and patent posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-decode-png-image-sequence",
@@ -1714,7 +1714,7 @@
 			"status": "blocked",
 			"blocker": "PNG decode and image-sequence demux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded sequence-interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-decode-tiff-image-sequence",
@@ -1730,7 +1730,7 @@
 			"status": "blocked",
 			"blocker": "TIFF decode and image-sequence demux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded sequence-interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-decode-openexr-image-sequence",
@@ -1746,7 +1746,7 @@
 			"status": "blocked",
 			"blocker": "The internal EXR decoder and image-sequence demux are enabled for authenticated build and testing without libOpenEXR, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded HDR-interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json", "THIRD_PARTY_LICENSES.md"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json", "THIRD_PARTY_LICENSES.md"]
 		},
 		{
 			"id": "codec-encode-h264-mp4",
@@ -1762,7 +1762,7 @@
 			"status": "blocked",
 			"blocker": "libx264 encode and MP4 mux are enabled for authenticated build and testing, and the five-target producer owns source, notice, and binary verification; stable redistribution remains disabled by the recorded AVC patent-distribution posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-vp8-webm",
@@ -1778,7 +1778,7 @@
 			"status": "blocked",
 			"blocker": "libvpx VP8 encode and WebM mux are enabled for authenticated build and testing, and the five-target producer owns source, notice, and binary verification; stable redistribution remains disabled by the recorded patent-distribution posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-vp9-webm",
@@ -1794,7 +1794,7 @@
 			"status": "blocked",
 			"blocker": "libvpx-vp9 encode and WebM mux are enabled for authenticated build and testing, and the five-target producer owns source, notice, and binary verification; stable redistribution remains disabled by the recorded patent-distribution posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-av1-webm",
@@ -1810,7 +1810,7 @@
 			"status": "blocked",
 			"blocker": "libsvtav1 encode and WebM mux are enabled for authenticated build and testing, and the five-target producer owns source, notice, and binary verification; stable redistribution remains disabled by the recorded patent-distribution posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-hevc-mp4-main10-hdr10",
@@ -1826,7 +1826,7 @@
 			"status": "blocked",
 			"blocker": "x265 Main10 encode and MP4 mux are enabled for authenticated build and testing, an actual 10-bit Main10 encode is a runtime canary, and the five-target producer owns source, notice, and binary verification; stable redistribution remains disabled by the recorded HEVC patent-pool and HDR10-metadata posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-hevc-mp4-main10-sdr",
@@ -1842,7 +1842,7 @@
 			"status": "blocked",
 			"blocker": "x265 Main10 encode and MP4 mux are enabled for authenticated build and testing, an actual 10-bit Main10 encode is a runtime canary, and the five-target producer owns source, notice, and binary verification; stable redistribution remains disabled by the recorded HEVC patent-pool and color-interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-prores-mov-proxy",
@@ -1858,7 +1858,7 @@
 			"status": "blocked",
 			"blocker": "ProRes Proxy encode and MOV mux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded format and interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-prores-mov-422-hq",
@@ -1874,7 +1874,7 @@
 			"status": "blocked",
 			"blocker": "ProRes 422 HQ encode and MOV mux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded format and interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-prores-mov-4444",
@@ -1890,7 +1890,7 @@
 			"status": "blocked",
 			"blocker": "ProRes 4444 encode and MOV mux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded format and alpha-interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-dnxhr-mxf-hqx",
@@ -1906,7 +1906,7 @@
 			"status": "blocked",
 			"blocker": "DNxHR HQX encode and MXF mux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded format, patent, and interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-ffv1-matroska",
@@ -1922,7 +1922,7 @@
 			"status": "blocked",
 			"blocker": "FFV1 encode and Matroska mux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded lossless-interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-png-image-sequence",
@@ -1938,7 +1938,7 @@
 			"status": "blocked",
 			"blocker": "PNG encode and image-sequence mux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded alpha-interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-tiff-image-sequence",
@@ -1954,7 +1954,7 @@
 			"status": "blocked",
 			"blocker": "TIFF encode and image-sequence mux are enabled for authenticated build and testing, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded alpha-interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json"]
 		},
 		{
 			"id": "codec-encode-openexr-image-sequence",
@@ -1970,7 +1970,7 @@
 			"status": "blocked",
 			"blocker": "The internal EXR encoder and image-sequence mux are enabled for authenticated build and testing without libOpenEXR, and the five-target producer owns binary verification; stable redistribution remains disabled by the recorded alpha/HDR-interoperability posture.",
 			"testActivation": "enabled",
-			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", ".github/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json", "THIRD_PARTY_LICENSES.md"]
+			"evidence": ["docs/policies/licensing.md", "docs/architecture/native-services.md", "native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json", "native/framescaper-media-host/tests/codec_closure_canary.cpp", "evidence/repository-split/workflows/framescaper-media-host-native-build.yml", "config/framescaper-media-host-payload-manifest.json", "THIRD_PARTY_LICENSES.md"]
 		}
 	],
 	"localModelEvidence": [

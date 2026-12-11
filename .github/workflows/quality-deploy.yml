@@ -2,12 +2,6 @@ name: Deploy qualified Pages site
 
 on:
   workflow_call:
-    inputs:
-      product:
-        required: true
-        type: string
-      plan_artifact:
-        type: string
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
@@ -19,35 +13,12 @@ permissions:
   actions: read
 
 jobs:
-  qualify:
-    name: Require this site's product workflow
-    if: inputs.plan_artifact != ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 340
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          SCAPE_QUALITY_PLAN_ARTIFACT: ${{ inputs.plan_artifact }}
-          SCAPE_QUALITY_PRODUCTS: ${{ format('["{0}"]', inputs.product) }}
-        run: node scripts/quality-workflow-handoff.ts wait-products
-
   publish:
     name: Publish
-    needs: qualify
-    if: >-
-      !cancelled() && (needs.qualify.result == 'success' ||
-      (needs.qualify.result == 'skipped' && inputs.product == 'repository'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     concurrency:
-      group: deploy-production-${{ inputs.product }}
+      group: deploy-production-soundscaper
       cancel-in-progress: false
     steps:
       - name: Check out source
@@ -61,19 +32,9 @@ jobs:
       - run: npm install --global npm@12.0.1
       - run: npm ci
 
-      # Shared changes can alter the retired Soundscaper routes and their receiver
-      # together. Publish and verify the Framescaper receiver first.
-      - name: Publish the Framescaper receiver
-        if: inputs.product == 'repository'
-        uses: ./.github/actions/publish-quality-site
-        with:
-          product: framescaper
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
       - name: Publish the qualified product
         uses: ./.github/actions/publish-quality-site
         with:
-          product: ${{ inputs.product == 'repository' && 'soundscaper' || inputs.product }}
+          product: soundscaper
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

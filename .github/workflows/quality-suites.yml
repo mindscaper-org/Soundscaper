@@ -10,6 +10,10 @@ on:
       plan_artifact:
         required: true
         type: string
+      repository_scope:
+        description: Run the static gates for a standalone product repository
+        type: boolean
+        default: false
       plan_run:
         required: true
         type: string
@@ -25,7 +29,7 @@ jobs:
     needs: [lint, typecheck, audits]
     if: >-
       !cancelled() && inputs.scope != 'static' &&
-      (inputs.scope != 'shared' || (needs.lint.result == 'success' &&
+      ((inputs.scope != 'shared' && !inputs.repository_scope) || (needs.lint.result == 'success' &&
       needs.typecheck.result == 'success' && needs.audits.result == 'success'))
     outputs:
       node: ${{ steps.execution.outputs.node }}
@@ -226,7 +230,7 @@ jobs:
 
   lint:
     name: Lint
-    if: inputs.scope == 'shared' || inputs.scope == 'static'
+    if: inputs.repository_scope || inputs.scope == 'shared' || inputs.scope == 'static'
     runs-on: ubuntu-24.04
     # Run 47013957548 took nearly 45 minutes to finish the source and test batches.
     # Allow desktop and tooling lint to finish on runners at that speed.
@@ -269,7 +273,7 @@ jobs:
 
   typecheck:
     name: Typecheck
-    if: inputs.scope == 'shared' || inputs.scope == 'static'
+    if: inputs.repository_scope || inputs.scope == 'shared' || inputs.scope == 'static'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -303,11 +307,12 @@ jobs:
       - name: Type-check every project
         run: npm run typecheck
         env:
+          SCAPE_TYPECHECK_PRODUCT: ${{ inputs.repository_scope && inputs.scope || '' }}
           NODE_OPTIONS: --max-old-space-size=8192
 
   audits:
     name: Architecture and audits
-    if: inputs.scope == 'shared' || inputs.scope == 'static'
+    if: inputs.repository_scope || inputs.scope == 'shared' || inputs.scope == 'static'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -500,10 +505,6 @@ jobs:
         timeout-minutes: 10
         run: bash scripts/ci-apt-install.sh xvfb
 
-      - name: Install Lightscaper native association test prerequisites
-        timeout-minutes: 10
-        run: bash scripts/ci-apt-install.sh libglib2.0-dev pkg-config shared-mime-info
-
       - name: Allow unprivileged user namespaces for the native isolation launcher
         # ubuntu-24.04 images restrict unprivileged user namespaces through
         # AppArmor, so the milestone-5 launcher's unshare(CLONE_NEWUSER) fails
@@ -654,6 +655,7 @@ jobs:
         env:
           SCAPE_QUALITY_RESULTS: ${{ toJSON(needs) }}
           SCAPE_QUALITY_SCOPE: ${{ inputs.scope }}
+          SCAPE_QUALITY_REPOSITORY_SCOPE: ${{ inputs.repository_scope }}
 
       - name: Download every shard's coverage
         if: needs.build.outputs.profiles != '[]'

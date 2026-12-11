@@ -2,7 +2,6 @@ name: Handbook
 
 on:
   schedule:
-    # Refresh both handbooks once a week, on Monday at 04:43 UTC.
     - cron: '43 4 * * 1'
   workflow_dispatch:
 
@@ -22,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        product: [soundscaper, framescaper]
+        product: [soundscaper]
     env:
       SCAPE_PRODUCT: ${{ matrix.product }}
       NODE_OPTIONS: --max-old-space-size=8192

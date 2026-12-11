@@ -12,11 +12,7 @@ test('the stable tag runs ordinary checks, packages every target, deploys, and p
 	assert.match(workflow, /verifyCheckedInSoundscaperRelease/u);
 	assert.match(workflow, /RELEASE_TAG:\s*\$\{\{ github\.ref_name \}\}/u);
 	assert.match(workflow, /npm run check:static/u);
-	for (const shard of ['framescaper', 'soundscaper', 'common']) {
-		assert.match(workflow, new RegExp(`shard: ${shard}`, 'u'));
-	}
-	assert.match(workflow, /npm run coverage:check/u);
-	assert.match(workflow, /npm run test:browser/u);
+	assert.match(workflow, /uses: \.\/\.github\/workflows\/quality\.yml/u);
 	assert.match(workflow, /uses: \.\/\.github\/workflows\/soundscaper-professional-native-build\.yml/u);
 	for (const target of ['linux-x64', 'linux-arm64', 'mac-arm64', 'win-x64', 'win-arm64']) {
 		assert.match(workflow, new RegExp(`target: ${target}`, 'u'));
@@ -48,7 +44,7 @@ test('the stable tag runs ordinary checks, packages every target, deploys, and p
 test('release workflow dependencies keep publishing behind checks and deployment', async () => {
 	const workflow = await readFile(new URL('.github/workflows/soundscaper-stable-1.yml', ROOT), 'utf8');
 	const assembly = workflowJob(workflow, 'assemble');
-	assert.match(assembly, /needs: \[source, coverage, browser, package\]/u);
+	assert.match(assembly, /needs: \[source, quality, package\]/u);
 	assert.match(workflowJob(workflow, 'draft-release'), /needs: assemble/u);
 	assert.match(workflowJob(workflow, 'deploy-web'), /needs: \[source, draft-release\]/u);
 	assert.match(workflowJob(workflow, 'publish-release'), /needs: deploy-web/u);

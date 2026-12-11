@@ -5830,7 +5830,7 @@
 						},
 						{
 							"kind": "workflow",
-							"path": ".github/actions/motionscaper-linux-qualification/action.yml"
+							"path": "evidence/repository-split/actions/motionscaper-linux-qualification/action.yml"
 						},
 						{
 							"kind": "document",

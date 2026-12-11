@@ -51,7 +51,7 @@ test('only the evidenced local-model surface is enabled among future distributio
 	for (const evidence of [
 		'native/framescaper-media-host/build/ffmpeg-9.0.1-external-sources.json',
 		'native/framescaper-media-host/tests/codec_closure_canary.cpp',
-		'.github/workflows/framescaper-media-host-native-build.yml',
+		'evidence/repository-split/workflows/framescaper-media-host-native-build.yml',
 	]) assert.ok(gates.get('native-codecs').evidence.includes(evidence));
 	for (const path of [
 		'src/common/editor/reviewed-effects/catalog.ts',
@@ -201,7 +201,7 @@ test('native policy rows separate distribution requirements from test activation
 		for (const evidence of [
 			'native/framescaper-media-host/build/ffmpeg-9.0.1-configure.json',
 			'native/framescaper-media-host/tests/codec_closure_canary.cpp',
-			'.github/workflows/framescaper-media-host-native-build.yml',
+			'evidence/repository-split/workflows/framescaper-media-host-native-build.yml',
 		]) assert.ok(row.evidence.includes(evidence), `${row.id} needs ${evidence}`);
 	}
 	assert.equal(matrix.nativeFormatPolicies.some(({ id }) => [
