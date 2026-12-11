@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -14,7 +14,6 @@ import {
 	createDesktopProjectLibraryLeaseMatrixPlan,
 	DESKTOP_PROJECT_LIBRARY_HISTORICAL_LEASE_WORKFLOWS,
 	DESKTOP_PROJECT_LIBRARY_LEASE_WORKFLOWS,
-	formatDesktopProjectLibraryLeaseMatrix,
 	isDesktopProjectLibraryWriterLeaseBusy,
 	removeDesktopProjectLibraryLeaseMatrixSmokeRoot,
 	runDesktopProjectLibraryLeaseMatrixCase,
@@ -111,22 +110,6 @@ test('current packaged lease smoke exercises both product-family v1 baselines', 
 		JSON.parse(createDesktopProjectLibraryLeaseMatrixDocument('frame', 8, 'Frame', 'framescaper')).schemaFamily,
 	], ['soundscaper', 'framescaper']);
 });
-
-// The closure register separates historical platform coverage from automated test
-// activation: platformSet records what milestone 2 historically exercised, while
-// testActivation records what CI must actually run. The packaged lease job has to
-// be exactly testActivation.desktopTargets — no fewer, so an activated target
-// cannot quietly stop running, and no more, so a retired target cannot reappear.
-const DESKTOP_TARGET_PLATFORMS = new Map([['windows', 'win'], ['macos', 'mac'], ['linux', 'linux']]);
-
-function desktopTargetCells(targetIds) {
-	return targetIds.map((id) => {
-		const [os, arch] = id.split('-');
-		const platform = DESKTOP_TARGET_PLATFORMS.get(os);
-		assert.ok(platform, `unknown desktop target OS in ${id}`);
-		return `${platform}/${arch}`;
-	}).sort();
-}
 
 const ORDER = ['soundscaper', 'soundscaper'];
 
