@@ -203,8 +203,6 @@ export class SoundscaperDeliveryService {
 				planFingerprint: admission.planFingerprints[index]!,
 			});
 			assertSoundscaperDeliveryCurrentV1(description, currentAuthority);
-			const root = this.#roots.require(description.destinationGrantId);
-			if (root.revokedAtMs !== null) throw new Error('The selected delivery root needs authorization.');
 			if ((plan.batch === null) !== (batch === null)) {
 				throw new Error('Persistent delivery batch authority and exact plan batch must match, including null.');
 			}
@@ -215,6 +213,11 @@ export class SoundscaperDeliveryService {
 		if (items.some(({ description }) => !sameProject(
 			description.projectIdentity, items[0]!.description.projectIdentity,
 		))) throw new Error('One persistent delivery batch must belong to one exact project revision.');
+		for (const { description } of items) {
+			if (this.#roots.require(description.destinationGrantId).revokedAtMs !== null) {
+				throw new Error('The selected delivery root needs authorization.');
+			}
+		}
 		this.#repository.insert(items);
 		return Object.freeze(items.map(({ jobId }) => this.#summary(this.#row(jobId), null)));
 	}
@@ -266,7 +269,7 @@ export class SoundscaperDeliveryService {
 			? this.#rows("state = 'queued' AND project_id = ? ORDER BY position", project.projectId)
 			: [this.#row(expectedJobId)].filter((row) => row.state === 'queued' && row.project_id === project.projectId);
 		for (const row of candidates) {
-			const description = this.#description(row);
+			const description = soundscaperDeliveryDescription(row);
 			validateSoundscaperPersistentAudioDeliveryPlanV1(parseSoundscaperDeliveryPlanV1(description));
 			try { assertSoundscaperDeliveryCurrentV1(description, authority); }
 			catch (error) {
@@ -295,7 +298,7 @@ export class SoundscaperDeliveryService {
 	/** Main-private opaque root lookup used only to re-open the directory picker for a job. */
 	destinationGrantIdForJob(jobId: string): string {
 		this.#assertWriter();
-		return this.#description(this.#row(jobId)).destinationGrantId;
+		return soundscaperDeliveryDescription(this.#row(jobId)).destinationGrantId;
 	}
 
 	updateProgress(claimId: string, progress: number): void {
@@ -310,26 +313,28 @@ export class SoundscaperDeliveryService {
 		claimId: string; fileName: string; size?: number; maximumSize?: number;
 		finalPrefixByteLength?: number;
 	}>): Promise<Readonly<{ writeId: string; chunkSize: number }>> {
+		const root = this.#roots.require(this.#claim(request.claimId).destination_grant_id);
+		const validRoot = await this.#roots.revalidate(root);
 		const row = this.#claim(request.claimId);
 		if (row.staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
-		const root = this.#roots.require(row.destination_grant_id);
-		const validRoot = await this.#roots.revalidate(root);
-		this.#assertWriter();
-		if (!validRoot) {
+		if (!validRoot || this.#roots.require(root.grantId).revokedAtMs !== null) {
 			this.#state(row.job_id, 'needs-authorization', 'authorization-required');
 			throw new Error('The delivery destination needs authorization.');
 		}
 		const stagingName = randomId();
-		this.#repository.prepareWrite(row.job_id, stagingName, request.fileName);
 		try {
 			const write = await SoundscaperDeliveryWrite.open(this.#filesystem, root, {
 				...request, jobId: row.job_id, stagingName,
 				confirmFileSizeWarning: this.#confirmFileSizeWarning,
 				assertFence: (operation) => { this.#fileFence(operation); if (operation !== 'size-warning') return;
 					this.#claim(request.claimId); if (this.#roots.require(row.destination_grant_id).revokedAtMs !== null) throw new Error('The delivery root is revoked.'); },
+			}, () => {
+				if (this.#claim(request.claimId).staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
+				if (this.#roots.require(root.grantId).revokedAtMs !== null) throw new Error('The delivery root is revoked.');
+				this.#repository.prepareWrite(row.job_id, stagingName, request.fileName);
 			});
-			this.#assertWriter();
 			try {
+				this.#assertWriter();
 				this.#repository.authenticateWrite(
 					row.job_id, write.volumeIdentity, write.fileIdentity, write.stagingRecoveryToken,
 				);
@@ -340,7 +345,8 @@ export class SoundscaperDeliveryService {
 			this.#writes.set(write.writeId, write);
 			return Object.freeze({ writeId: write.writeId, chunkSize: 4 * 1024 * 1024 });
 		} catch (error) {
-			try { this.#assertWriter(); this.#clearStaging(row.job_id); } catch { /* fenced owner cannot mutate */ }
+			try { this.#assertWriter(); if (this.#row(row.job_id).staging_name === stagingName) this.#clearStaging(row.job_id); }
+			catch { /* fenced owner cannot mutate */ }
 			throw error;
 		}
 	}
@@ -415,8 +421,8 @@ export class SoundscaperDeliveryService {
 		this.#state(row.job_id, 'queued', null, { clearAttempt: true });
 	}
 
-	pause(): void { this.#setPaused(true); }
-	resume(): void { this.#setPaused(false); }
+	pause(): void { this.#repository.setPaused(true); }
+	resume(): void { this.#repository.setPaused(false); }
 
 	async cancel(jobId: string): Promise<void> {
 		const row = this.#row(jobId);
@@ -478,10 +484,6 @@ export class SoundscaperDeliveryService {
 		}
 	}
 
-	#setPaused(paused: boolean): void {
-		this.#repository.setPaused(paused);
-	}
-
 	#state(
 		jobId: string,
 		state: SoundscaperDeliveryPersistedState,
@@ -524,10 +526,6 @@ export class SoundscaperDeliveryService {
 
 	#summary(row: QueueRow, current: SoundscaperDeliveryProjectIdentityV1 | null): SoundscaperDeliverySummary {
 		return soundscaperDeliverySummary(row, current, this.#repository.attemptReports(row.job_id));
-	}
-
-	#description(row: QueueRow): SoundscaperDeliveryDescriptionV1 {
-		return soundscaperDeliveryDescription(row);
 	}
 
 	async #assertCurrent(

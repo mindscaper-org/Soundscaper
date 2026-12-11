@@ -171,7 +171,7 @@ export class SoundscaperDeliveryWrite {
 	#sealed: SoundscaperDeliveryFileInspection | null = null;
 
 	private constructor(
-		declaration: SoundscaperDeliveryWriteDeclaration,
+		declaration: SoundscaperDeliveryWriteDeclaration, prepareStage?: () => void,
 		session: SoundscaperDeliveryFilesystemSession,
 		stagingName: string,
 	) {
@@ -227,6 +227,7 @@ export class SoundscaperDeliveryWrite {
 		await confirmDesktopFileSizeWarning({
 			fileName: finalName, byteLength: maximumBytes, thresholdBytes: 65 * 1024 ** 3,
 		}, declaration.confirmFileSizeWarning, () => fence('size-warning'));
+		prepareStage?.();
 		let session: SoundscaperDeliveryFilesystemSession | null = null;
 		try {
 			session = await filesystem.open({

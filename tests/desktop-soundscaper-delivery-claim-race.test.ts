@@ -57,20 +57,74 @@ test('a removed destination cannot return a cancelled job to the authorization q
 	assert.equal(fixture.service.list().entries[0]?.state, 'cancelled');
 });
 
+test('one claim admits only one write while its destination is being checked', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 2);
+	const claim = await fixture.claim(fixture.jobs[0]);
+	assert.ok(claim);
+	fixture.gateRevalidation();
+	const writes = [
+		fixture.service.beginWrite({ claimId: claim.claimId, fileName: 'first.wav', size: 4 }),
+		fixture.service.beginWrite({ claimId: claim.claimId, fileName: 'second.wav', size: 4 }),
+	];
+	await fixture.revalidating;
+	fixture.releaseRevalidation();
+	const outcomes = await Promise.allSettled(writes);
+	assert.deepEqual(outcomes.map(({ status }) => status).sort(), ['fulfilled', 'rejected']);
+	assert.equal(fixture.service.events().events.filter(({ type }) => type === 'write-prepared').length, 1);
+	for (const outcome of outcomes) {
+		if (outcome.status === 'fulfilled') await fixture.service.abortWrite(outcome.value.writeId);
+		else assert.match(String(outcome.reason), /already owns a staging file/u);
+	}
+});
+
+test('a write whose claim is cancelled during destination observation leaves no staging record', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 1);
+	const job = fixture.jobs[0]!;
+	const claim = await fixture.claim(job);
+	assert.ok(claim);
+	fixture.gateRevalidation();
+	const write = fixture.service.beginWrite({ claimId: claim.claimId, fileName: 'master.wav', size: 4 });
+	await fixture.revalidating;
+	await fixture.service.cancel(job);
+	fixture.releaseRevalidation();
+	await assert.rejects(write, /claim is stale or unknown/u);
+	assert.equal(fixture.service.list().entries[0]?.state, 'cancelled');
+	assert.equal(fixture.service.events().events.some(({ type }) => type === 'write-prepared'), false);
+});
+
+test('enqueue rechecks a destination revoked while reading the saved project', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	fixture.gateProjectRead();
+	const enqueued = fixture.enqueue();
+	await fixture.readingProject;
+	await fixture.service.revokeRoot(fixture.grantId);
+	fixture.releaseProjectRead();
+	await assert.rejects(enqueued, /needs authorization/u);
+	assert.equal(fixture.service.list().entries.length, 2);
+});
+
 async function deliveryClaimFixture(context: import('node:test').TestContext, expectedRevalidations: number) {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-claim-race-'));
 	const outputRoot = join(root, 'outputs');
 	await mkdir(outputRoot);
 	const revalidating = deferred<void>();
 	const releaseRevalidation = deferred<void>();
+	const readingProject = deferred<void>();
+	const releaseProjectRead = deferred<void>();
 	let raceClaims = false;
+	let raceProjectRead = false;
 	let revalidations = 0;
 	const service = await SoundscaperDeliveryService.start({
 		databasePath: join(root, 'delivery.sqlite'),
 		filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private-staging')),
-		readProjectIdentity: async (projectId: string) => projectId === 'album-project'
-			? { projectId, projectRevision: 17, projectSha256: 'a'.repeat(64) }
-			: null,
+		readProjectIdentity: async (projectId: string) => {
+			if (raceProjectRead) {
+				readingProject.resolve();
+				await releaseProjectRead.promise;
+			}
+			return projectId === 'album-project'
+				? { projectId, projectRevision: 17, projectSha256: 'a'.repeat(64) } : null;
+		},
 		observeRoot: async (path: unknown) => {
 			if (raceClaims) {
 				revalidations += 1;
@@ -89,11 +143,16 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 	const second = await service.enqueue(queued, null, admission(queued));
 	return {
 		service,
+		grantId: grant.grantId,
 		jobs: [first.jobId, second.jobId] as const,
 		claim: (jobId?: string) => service.claimNext(authority(queued), jobId),
+		enqueue: () => service.enqueue(queued, null, admission(queued)),
 		gateRevalidation: () => { raceClaims = true; },
 		revalidating: revalidating.promise,
 		releaseRevalidation: releaseRevalidation.resolve,
+		gateProjectRead: () => { raceProjectRead = true; },
+		readingProject: readingProject.promise,
+		releaseProjectRead: releaseProjectRead.resolve,
 		removeDestination: () => rename(outputRoot, join(root, 'moved')),
 	};
 }

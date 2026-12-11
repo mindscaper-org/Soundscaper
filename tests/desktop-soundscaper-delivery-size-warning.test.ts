@@ -118,6 +118,9 @@ test('the delivery service passes native approval and fences cancellation and ro
 		} else {
 			await assert.rejects(pending, /stale|authorization|revoked/u);
 			assert.equal(filesystem.opened.length, 0);
+			assert.equal(service.list().entries[0]?.state,
+				action === 'cancel' ? 'cancelled' : 'needs-authorization');
+			assert.equal(service.events().events.some(({ type }) => type === 'write-prepared'), false);
 		}
 		assert.equal(prompts, 1);
 		await service.close();
