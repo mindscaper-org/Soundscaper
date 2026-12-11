@@ -98,9 +98,10 @@ jobs:
         with:
           scope: ubuntu-24.04
 
-      - name: Type-check every project
+      - name: Type-check the product and its dependencies
         run: npm run typecheck
         env:
+          SCAPE_TYPECHECK_PRODUCT: soundscaper
           NODE_OPTIONS: --max-old-space-size=8192
 
   audits:

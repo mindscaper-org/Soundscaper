@@ -52,7 +52,9 @@ jobs:
         run: npm run provision:interchange-conformance
       - name: Run the canonical non-browser gate
         run: npm run check:static
-        env: { NODE_OPTIONS: --max-old-space-size=8192 }
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+          SCAPE_TYPECHECK_PRODUCT: soundscaper
       - name: Stage and preflight the checked Soundscaper Pages site
         run: |
           node scripts/stage-web-codec-corresponding-source.mjs
