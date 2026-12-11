@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { useEffect, useMemo, useState } from 'react';
-import type { ThemeTokens } from '@audacity-ui/tokens';
 import { useTheme } from '@soundscaper/design-system/ThemeProvider';
 import { useEditorSkin } from './skins/EditorSkinProvider.tsx';
 import type { SkinMode } from './skins/skin-themes.ts';
@@ -82,7 +81,14 @@ export function useAudioEditorThemeVariables() {
 // token clears AA on all three — the dark theme's pressed blue is the case —
 // take the candidate whose worst fill reads best, so the weakest state is as
 // strong as the token pair allows.
-export function readablePrimaryButtonText(theme: ThemeTokens): string {
+export function readablePrimaryButtonText(theme: {
+	readonly background: { readonly control: { readonly button: { readonly primary: {
+		readonly idle: string;
+		readonly hover: string;
+		readonly active: string;
+	} } } };
+	readonly foreground: { readonly text: { readonly primary: string; readonly inverse: string } };
+}): string {
 	const fills = theme.background.control.button.primary;
 	const backgrounds = [fills.idle, fills.hover, fills.active];
 	const candidates = [theme.foreground.text.primary, theme.foreground.text.inverse];
