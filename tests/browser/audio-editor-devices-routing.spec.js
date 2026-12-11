@@ -416,7 +416,7 @@ test.describe('audio editor React/design-system workflows', () => {
 		await expect(control).toBeVisible();
 		const speed = control.getByRole('slider', { name: 'Playback speed', exact: true });
 		await speed.fill('1.5');
-		await expect(control.locator('output')).toHaveText('1.5×');
+		await expect(control.getByRole('spinbutton', { name: 'Playback speed (%)', exact: true })).toHaveValue('150');
 		await page.keyboard.press('Escape');
 
 		// Moving the slider off the neutral rate retunes that same control.

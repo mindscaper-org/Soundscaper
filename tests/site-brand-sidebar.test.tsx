@@ -243,9 +243,9 @@ test('a Framescaper rail names its own workspace and links across to the other o
 test('the rail reserves product names for its brand and gives all editor links their product logos', async () => {
 	for (const [productId, name, locale, parentSite, editorIds, editorLabels] of [
 		['soundscaper', 'Soundscaper', 'en', 'https://mindscaper.org/',
-			['soundscaper', 'framescaper', 'lightscaper', 'motionscaper'], ['Audio editor', 'Video editor', 'Photo editor', 'Motion Workspace']],
+			['soundscaper', 'framescaper'], ['Audio editor', 'Video editor']],
 		['framescaper', 'Framescaper', 'de', 'https://mindscaper.org/de/',
-			['framescaper', 'soundscaper', 'lightscaper', 'motionscaper'], ['Video-Editor', 'Audio-Editor', 'Foto-Editor', 'Motion-Arbeitsbereich']],
+			['framescaper', 'soundscaper'], ['Video-Editor', 'Audio-Editor']],
 		['motionscaper', 'Motionscaper', 'en', 'https://mindscaper.org/',
 			['motionscaper', 'soundscaper', 'framescaper', 'lightscaper'], ['Motion Workspace', 'Audio editor', 'Video editor', 'Photo editor']],
 	] as const) {

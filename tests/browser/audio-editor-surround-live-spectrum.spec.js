@@ -12,8 +12,9 @@ test('live Spectrum includes a surround recording with signal only in its rear c
 	const analysis = editor.locator('[data-workspace-panel="analysis"]');
 	await analysis.locator('[data-analysis-section="spectrum"] summary').click();
 	await editor.getByRole('button', { name: 'Play', exact: true }).click();
-	const legend = analysis.locator('[data-analysis-report="spectrum"] li');
-	await expect(legend).toContainText(/110\d\.\d Hz/);
-	await expect(legend).not.toContainText('−∞');
+	const legend = analysis.locator('[data-analysis-report="spectrum"]').getByRole('listitem');
+	const curve = legend.filter({ has: page.getByRole('button', { name: 'Rear programme', exact: true }) });
+	await expect(curve).toContainText(/110\d\.\d Hz/);
+	await expect(curve).not.toContainText('−∞');
 	await editor.getByRole('button', { name: 'Stop', exact: true }).click();
 });

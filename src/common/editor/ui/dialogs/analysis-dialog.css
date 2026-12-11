@@ -5,6 +5,11 @@
 	gap: 12px;
 }
 
+.audio-editor-analysis-dialog__plot,
+.audio-editor-analysis-dialog__legend {
+	--spectrum-color: #66d3c5;
+}
+
 .audio-editor-analysis-dialog__plot {
 	display: block;
 	width: 100%;
@@ -16,7 +21,7 @@
 
 .audio-editor-analysis-dialog__plot polyline {
 	fill: none;
-	stroke: var(--spectrum-color, #66d3c5);
+	stroke: var(--spectrum-color);
 	stroke-width: 2;
 }
 

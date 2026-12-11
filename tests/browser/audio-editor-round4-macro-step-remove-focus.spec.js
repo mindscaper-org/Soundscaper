@@ -15,18 +15,18 @@ test('keyboard removal of macro steps preserves continued step authoring', async
 		await expect(picker).toHaveCount(0);
 		await expect(manager.getByRole('button', { name: 'Add effect', exact: true })).toBeFocused();
 	}
-	const slots = manager.locator('.effect-slot');
+	const slots = manager.getByRole('grid', { name: 'Macro steps', exact: true }).getByRole('row');
 	await expect(slots).toHaveCount(2);
 	const actions = slots.first().getByRole('button', { name: 'Effect settings', exact: true });
 	await actions.focus();
 	await actions.press('Enter');
 	await page.getByRole('menuitem', { name: 'Remove effect', exact: true }).press('Enter');
 	await expect(slots).toHaveCount(1);
-	await expect(slots.first()).toBeFocused();
-	await slots.first().press('Enter');
-	await expect(slots.first().locator('.effect-slot__drag-handle')).toBeFocused();
-	await slots.first().getByRole('button', { name: 'Effect settings', exact: true }).focus();
-	await slots.first().getByRole('button', { name: 'Effect settings', exact: true }).press('Enter');
+	const remainingStep = slots.first().getByRole('button', { name: 'Select effect', exact: true });
+	await expect(remainingStep).toBeFocused();
+	await remainingStep.press('ArrowRight');
+	await expect(actions).toBeFocused();
+	await actions.press('Enter');
 	await page.getByRole('menuitem', { name: 'Remove effect', exact: true }).press('Enter');
 	await expect(slots).toHaveCount(0);
 	const add = manager.getByRole('button', { name: 'Add effect', exact: true });

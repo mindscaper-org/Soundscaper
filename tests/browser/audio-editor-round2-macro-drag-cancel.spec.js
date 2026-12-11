@@ -16,8 +16,11 @@ test(cancel ? 'Escape cancels a native macro step drag without saving the previe
 	}
 	const names = manager.locator('.effect-slot__name-text');
 	await expect(names).toHaveText(['Invert', 'Fade In', 'Fade Out']);
-	const from = await manager.locator('.effect-slot__drag-handle').first().boundingBox();
-	const to = await manager.locator('.effect-slot').nth(2).boundingBox();
+	const grid = manager.getByRole('grid', { name: 'Macro steps', exact: true });
+	const from = await grid.getByRole('row', { name: 'Invert', exact: true })
+		.getByRole('button', { name: 'Press Enter to reorder effect', exact: true }).boundingBox();
+	const target = grid.getByRole('row', { name: 'Fade Out', exact: true });
+	const to = await target.boundingBox();
 	if (!from || !to) throw new Error('Missing macro step drag bounds');
 	await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
 	await page.mouse.down();
@@ -25,7 +28,7 @@ test(cancel ? 'Escape cancels a native macro step drag without saving the previe
 	await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
 	await page.mouse.move(to.x + to.width / 2 + 1, to.y + to.height / 2);
 	await expect(manager.locator('.effect-slot--dragging')).toHaveCount(1);
-	await expect.poll(async () => manager.locator('.effect-slot').nth(2).evaluate((element) => element.style.outline)).toBe('1px solid var(--accent)');
+	await expect.poll(async () => target.evaluate((element) => element.style.outline)).toBe('1px solid var(--accent)');
 	if (cancel) await page.keyboard.press('Escape');
 	await page.mouse.up();
 	await expect(manager).toBeVisible();

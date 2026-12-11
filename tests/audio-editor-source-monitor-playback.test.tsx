@@ -6,6 +6,7 @@ import React, { act } from 'react';
 
 import { createSourceMonitorService } from '../src/common/editor/controller/clip-video/internal/source-monitor-service.ts';
 import SourceMonitorPanel from '../src/common/editor/ui/workspace/SourceMonitorPanel.jsx';
+import { stoppedSourceMonitorTelemetry } from './helpers/source-monitor-telemetry-fixture.ts';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
 
 Reflect.set(globalThis, 'React', React);
@@ -30,7 +31,7 @@ test('source playback publishes its live clock before mark, step, and ending, pr
 	};
 	try {
 		await act(async () => { root.render(<SourceMonitorPanel
-			controller={{ actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'clip.mp4' }),
+			controller={{ ...stoppedSourceMonitorTelemetry, actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'clip.mp4' }),
 				replace: () => { calls.push(`replace:${frame}`); } } } }}
 			snapshot={{ readOnly: false }} copy={{}} run={(operation: () => unknown) => operation()} blocked={false} />); });
 		const video = dom.one('video');
@@ -73,7 +74,7 @@ test('opening a different source clears playback before positioning its stopped 
 	let paused = 0;
 	const sourceMonitor = { view: () => ({ sourceId, positionFrame: 0, mediaSeconds: 0, sourceFrameCount: 25 }) };
 	const render = () => root.render(<SourceMonitorPanel
-		controller={{ actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: `${sourceId}.mp4` }) } } }}
+		controller={{ ...stoppedSourceMonitorTelemetry, actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: `${sourceId}.mp4` }) } } }}
 		snapshot={{ readOnly: false }} copy={{}} run={(operation: () => unknown) => operation()} blocked={false} />);
 	try {
 		await act(async () => { render(); });
@@ -105,7 +106,7 @@ test('detaching a source monitor publishes only the current playback session clo
 	const project = { id: 'editor', sources: [{ id: 'camera', kind: 'video', frameRate: { num: 25, den: 1 }, sourceFrameCount: 150 }] };
 	const sourceMonitor = createSourceMonitorService({ getProject: () => project,
 		lifetime: { assertActive: () => undefined }, publishProjectState: () => undefined });
-	const controller = { actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'camera.mp4' }) } } };
+	const controller = { ...stoppedSourceMonitorTelemetry, actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'camera.mp4' }) } } };
 	const mount = () => root.render(<SourceMonitorPanel controller={controller} snapshot={{ project, readOnly: false }} copy={{}}
 		run={(operation: () => unknown) => operation()} blocked={false} />);
 	const play = async (position: number) => {
@@ -147,7 +148,7 @@ test('Match frame reopening the current source cancels playback but ordinary mar
 		seekMediaTime: (seconds: number) => { mediaSeconds = seconds; render(); },
 	};
 	const render = () => root.render(<SourceMonitorPanel
-		controller={{ actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'source.mp4' }) } } }}
+		controller={{ ...stoppedSourceMonitorTelemetry, actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'source.mp4' }) } } }}
 		snapshot={{ readOnly: false }} copy={{}} run={(operation: () => unknown) => operation()} blocked={false} />);
 	try {
 		await act(async () => { render(); });
@@ -191,7 +192,7 @@ test('a queued playback clock cannot overwrite a same-source Match frame session
 		seekMediaTime: (seconds: number) => { published.push(seconds); mediaSeconds = seconds; },
 	};
 	const render = () => root.render(<SourceMonitorPanel
-		controller={{ actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'source.mp4' }) } } }}
+		controller={{ ...stoppedSourceMonitorTelemetry, actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'source.mp4' }) } } }}
 		snapshot={{ readOnly: false }} copy={{}} run={(operation: () => unknown) => operation()} blocked={false} />);
 	try {
 		await act(async () => { render(); });
@@ -242,7 +243,7 @@ test('a newly committed clock handler cannot adopt the previous playback session
 			currentTimeUpdate();
 		}, [revision]);
 		return <SourceMonitorPanel
-			controller={{ actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'source.mp4' }) } } }}
+			controller={{ ...stoppedSourceMonitorTelemetry, actions: { video: { sourceMonitor, getSourceVisualData: () => ({ mediaUrl: 'source.mp4' }) } } }}
 			snapshot={{ readOnly: false }} copy={{}} run={(operation: () => unknown) => operation()} blocked={false} />;
 	}
 	try {

@@ -33,6 +33,8 @@ for (const destination of ['next-step', 'add-effect', 'other-control'] as const)
 		};
 		try {
 			await render(destination === 'next-step' ? ['first', 'second'] : ['first']);
+			assert.deepEqual(dom.container.querySelectorAll('[data-macro-step-cell]')
+				.filter(node => node.getAttribute('tabindex') === '0'), [dom.one('[data-macro-step-cell="0"]')]);
 			const settings = dom.one('[aria-label="Effect settings"]'); settings.focus();
 			await act(async () => { reactProps(settings).onClick?.({ currentTarget: settings, stopPropagation: () => undefined }); });
 			const remove = (document.body as unknown as ReactTestElement).querySelectorAll('[role="menuitem"]')
@@ -45,6 +47,7 @@ for (const destination of ['next-step', 'add-effect', 'other-control'] as const)
 			assert.deepEqual(removed, ['first']);
 			assert.equal(document.activeElement, destination === 'other-control' ? other
 				: destination === 'next-step' ? dom.one('[data-macro-step-cell="0"]') : dom.one('[data-macro-add-effect]'));
+			if (destination === 'next-step') assert.equal(dom.one('[data-macro-step-cell="0"]').getAttribute('tabindex'), '0');
 		} finally {
 			await act(async () => { root.unmount(); });
 			if (previousReact) Object.defineProperty(globalThis, 'React', previousReact);

@@ -56,8 +56,9 @@ export async function runPlayAtSpeed(page, state, entry) {
 	await editor.getByRole('button', { name: 'Play options', exact: true }).click();
 	const control = editor.locator('[data-play-at-speed]');
 	await expect(control).toBeVisible();
-	await control.getByRole('slider', { name: 'Playback speed', exact: true }).fill(String(entry.rate));
-	await expect(control.locator('output')).toHaveText(new RegExp(`^${String(entry.rate)}0*×$`, 'u'));
+	const percent = control.getByRole('spinbutton', { name: 'Playback speed (%)', exact: true });
+	await commitInput(percent, String(entry.rate * 100));
+	await expect(control.getByRole('slider', { name: 'Playback speed', exact: true })).toHaveValue(String(entry.rate));
 	await page.keyboard.press('Escape');
 	await expect(control).toBeHidden();
 	await editor.getByRole('button', { name: 'Play at speed', exact: true }).click();

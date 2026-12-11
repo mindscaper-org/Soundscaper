@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act } from 'react';
 import SourceMonitorPanel from '../src/common/editor/ui/workspace/SourceMonitorPanel.jsx';
+import { stoppedSourceMonitorTelemetry } from './helpers/source-monitor-telemetry-fixture.ts';
 import { createSourceMonitorService } from '../src/common/editor/controller/clip-video/internal/source-monitor-service.ts';
 import { deferred } from './helpers/async-test-control.ts';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
@@ -70,7 +71,7 @@ async function fixture(frames: number, frameRate = 25) {
 	});
 	monitor.openSource('camera');
 	render = () => root.render(<SourceMonitorPanel
-		controller={{ actions: { video: { sourceMonitor: monitor, getSourceVisualData: () => ({ mediaUrl: 'source.mp4' }) } } }}
+		controller={{ ...stoppedSourceMonitorTelemetry, actions: { video: { sourceMonitor: monitor, getSourceVisualData: () => ({ mediaUrl: 'source.mp4' }) } } }}
 		snapshot={{ readOnly: false }} copy={{}} blocked={false} run={(operation: () => unknown) => operation()} />);
 	await act(async () => { render(); });
 	const video = dom.one('video');

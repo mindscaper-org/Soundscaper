@@ -102,7 +102,7 @@ test.describe('Soundscaper native production workflows', () => {
 		await expect(runMacro).toBeDisabled();
 		await expect(manager.locator('[data-macro-noise-profile-required]')).toBeVisible();
 
-		await manager.getByRole('group', { name: 'Noise Reduction', exact: true })
+		await manager.getByRole('row', { name: 'Noise Reduction', exact: true })
 			.getByRole('button', { name: 'Select effect', exact: true }).click();
 		const noiseReduction = page.getByRole('dialog', { name: 'Noise Reduction', exact: true });
 		await noiseReduction.getByRole('button', { name: 'Get noise profile', exact: true }).click();

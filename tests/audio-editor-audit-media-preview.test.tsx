@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act } from 'react';
 import SourceMonitorPanel from '../src/common/editor/ui/workspace/SourceMonitorPanel.jsx';
+import { stoppedSourceMonitorTelemetry } from './helpers/source-monitor-telemetry-fixture.ts';
 import { installReactTestDom, reactProps } from './helpers/react-test-dom.ts';
 import { AudioEditorListeningGainContext, AudioEditorListeningOutputDeviceContext, useAudioEditorListeningMedia } from '../src/common/editor/ui/audio-editor-listening-preview.tsx';
 
@@ -13,7 +14,7 @@ test('inactive source monitors capture their playhead and pause without resuming
 	const root = createRoot(dom.container as unknown as Element);
 	const captures: number[] = [];
 	let seconds = 0, pauses = 0;
-	const controller = { actions: { video: { getSourceVisualData: () => ({ mediaUrl: 'source.mp4' }), sourceMonitor: { view: () => ({ sourceId: 'source', mediaSeconds: seconds, positionFrame: Math.floor(seconds * 25), sourceFrameCount: 100 }), seekMediaTime(value: number) { captures.push(value); seconds = value; } } } } };
+	const controller = { ...stoppedSourceMonitorTelemetry, actions: { video: { getSourceVisualData: () => ({ mediaUrl: 'source.mp4' }), sourceMonitor: { view: () => ({ sourceId: 'source', mediaSeconds: seconds, positionFrame: Math.floor(seconds * 25), sourceFrameCount: 100 }), seekMediaTime(value: number) { captures.push(value); seconds = value; } } } } };
 	const render = (active: boolean) => <SourceMonitorPanel controller={controller} snapshot={{ readOnly: false }} copy={{}} run={(operation: () => unknown) => operation()} blocked={false} panelActive={active} />;
 	try {
 		await act(async () => root.render(render(true)));
