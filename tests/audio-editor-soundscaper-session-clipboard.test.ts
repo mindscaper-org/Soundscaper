@@ -69,6 +69,25 @@ test('track duplicate clipboard requires a fresh target track identity', () => {
 	}
 });
 
+test('preparing a live track duplicate validates the project once', () => {
+	const project = clipboardProject();
+	let projectInventories = 0;
+	const counted = new Proxy(project, {
+		ownKeys(target) {
+			projectInventories += 1;
+			return Reflect.ownKeys(target);
+		},
+	});
+	createSoundscaperTrackDuplicateClipboardV8(counted, 'voice');
+	const inventoriesPerValidation = projectInventories;
+	assert.ok(inventoriesPerValidation > 0);
+	projectInventories = 0;
+	assert.deepEqual(prepareCurrentSoundscaperTrackDuplicateCarrierV8(counted, duplicateRequest()), {
+		sourceTrackId: 'voice', effectIds: duplicateRequest().effectIds,
+	});
+	assert.equal(projectInventories, inventoriesPerValidation);
+});
+
 test('track duplicate clipboard requires one-to-one effect remapping', () => {
 	const project = clipboardProject();
 	for (const effectIds of [

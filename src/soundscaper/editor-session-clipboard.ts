@@ -89,42 +89,47 @@ export function prepareSoundscaperTrackDuplicateCarrierV8(
 	if (request.sourceTrackId !== clipboard.sourceTrackId) {
 		throw new RangeError('Soundscaper clipboard V8 changed its source track identity.')
 	}
-	if (request.targetTrackId === request.sourceTrackId
-		|| project.tracks.some(({ id }) => id === request.targetTrackId)) {
-		throw new RangeError('Soundscaper clipboard V8 requires one fresh target track identity.')
-	}
-	const sourceTrack = project.tracks.find(({ id }) => id === clipboard.sourceTrackId)
-	if (!sourceTrack) throw new ReferenceError('Soundscaper clipboard V8 source track is unavailable.')
-	const currentEffectIds = trackEffectIds(sourceTrack, 'clipboard source track')
-	if (!sameStrings(currentEffectIds, clipboard.effectIds)
-		|| !sameStrings(request.effectIds.map(({ sourceId }) => sourceId), clipboard.effectIds)) {
-		throw new RangeError('Soundscaper clipboard V8 source effects changed; recopy the track.')
-	}
-	const occupiedEffectIds = new Set(project.tracks.filter(({ type }) => type === 'audio').flatMap((track) => (
-		trackEffectIds(track, `project track ${track.id}`)
-	)))
-	for (const { targetId } of request.effectIds) {
-		if (occupiedEffectIds.has(targetId)) {
-			throw new RangeError('Soundscaper clipboard V8 target effect identity is already in use.')
-		}
-	}
-	return Object.freeze({
-		sourceTrackId: clipboard.sourceTrackId,
-		effectIds: Object.freeze(request.effectIds.map((entry) => Object.freeze({ ...entry }))),
-	})
+	return prepareValidatedTrackDuplicateCarrier(project, request, clipboard.effectIds)
 }
 
-/** Create and consume one V8 carrier within the real controller duplicate preparation. */
+/** Use the current project's own effect inventory when the controller prepares a duplicate. */
 export function prepareCurrentSoundscaperTrackDuplicateCarrierV8(
 	project: SoundscaperClipboardProject | unknown,
 	request: ControllerTrackDuplicateRequest | unknown,
 ): Readonly<ControllerTrackDuplicateCarrier> {
 	const normalizedRequest = normalizeRequest(request)
-	return prepareSoundscaperTrackDuplicateCarrierV8(
-		project,
-		createSoundscaperTrackDuplicateClipboardV8(project, normalizedRequest.sourceTrackId),
-		normalizedRequest,
-	)
+	validateSoundscaperClipboardAuthority(project)
+	return prepareValidatedTrackDuplicateCarrier(project as SoundscaperClipboardProject, normalizedRequest)
+}
+
+function prepareValidatedTrackDuplicateCarrier(
+	project: SoundscaperClipboardProject,
+	request: Readonly<ControllerTrackDuplicateRequest>,
+	capturedEffectIds?: readonly string[],
+): Readonly<ControllerTrackDuplicateCarrier> {
+	if (request.targetTrackId === request.sourceTrackId
+		|| project.tracks.some(({ id }) => id === request.targetTrackId)) {
+		throw new RangeError('Soundscaper clipboard V8 requires one fresh target track identity.')
+	}
+	const sourceTrack = project.tracks.find(({ id }) => id === request.sourceTrackId)
+	if (!sourceTrack) throw new ReferenceError('Soundscaper clipboard V8 source track is unavailable.')
+	const currentEffectIds = trackEffectIds(sourceTrack, 'clipboard source track')
+	if ((capturedEffectIds && !sameStrings(currentEffectIds, capturedEffectIds))
+		|| !sameStrings(request.effectIds.map(({ sourceId }) => sourceId), currentEffectIds)) {
+		throw new RangeError('Soundscaper clipboard V8 source effects changed; recopy the track.')
+	}
+	if (request.effectIds.length) {
+		const occupiedEffectIds = new Set(project.tracks.filter(({ type }) => type === 'audio').flatMap((track) => (
+			trackEffectIds(track, `project track ${track.id}`)
+		)))
+		if (request.effectIds.some(({ targetId }) => occupiedEffectIds.has(targetId))) {
+			throw new RangeError('Soundscaper clipboard V8 target effect identity is already in use.')
+		}
+	}
+	return Object.freeze({
+		sourceTrackId: request.sourceTrackId,
+		effectIds: request.effectIds,
+	})
 }
 
 function normalizeRequest(value: unknown): Readonly<ControllerTrackDuplicateRequest> {
