@@ -285,6 +285,33 @@ test('recovery validates PCM under its storage key and preserves the shared orig
 	assert.ok(await store.loadProject(project.id));
 });
 
+test('recovery cannot bind clips to an unreadable source that repeats another source ID', async context => {
+	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
+	context.after(async () => { await store.close(); });
+	const conflicting = createAudioSource({ id: 'conflicting-source', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
+	const intact = createAudioSource({ id: 'intact-source', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
+	const clips = [conflicting, intact].map((source, index) => createAudioClip({
+		id: `${source.id}-clip`, sourceId: source.id, durationFrames: 2, timelineStartFrame: index * 2,
+	}));
+	const project = createSoundscaperProject({ id: 'ambiguous-recovery-sources', sources: [conflicting, intact], clips,
+		tracks: [createAudioTrack({ id: 'source-recovery', clipIds: clips.map(({ id }) => id) })] });
+	for (const source of [conflicting, intact]) {
+		const writer = await store.beginSourceWrite(source.storageKey, source);
+		await writer.write([Float32Array.of(0.25, 0.5)]);
+		await writer.commit();
+	}
+	await store.saveProject(project);
+	const damaged = { ...project, sources: [{ ...conflicting, storageKey: 'missing-original' }, conflicting, intact, intact] };
+	store.memory.projects.set(project.id, damaged);
+	const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
+	assert.equal(inspection.candidates[0]?.status, 'repairable');
+	const restored = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+	assert.deepEqual(restored.project.sources.map(source => source.storageKey), [intact.storageKey]);
+	assert.deepEqual(restored.project.clips.map(clip => clip.sourceId), [intact.id]);
+	assert.ok(restored.changes.filter(change => change.reason.includes('ambiguous source ID')).length === 2);
+	assert.deepEqual(store.memory.projects.get(project.id), damaged);
+});
+
 test('history-only projects remain discoverable and stale recovery inspections cannot publish', async (context) => {
 	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
 	context.after(async () => { await store.close(); });

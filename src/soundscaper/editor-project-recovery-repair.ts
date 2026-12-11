@@ -32,19 +32,38 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const changes: SoundscaperProjectRecoveryChange[] = [];
 	const note = (path: string, reason: string, reasonCode: ProjectRecoveryReasonCode = 'data-reset'): void => { changes.push({ path, reason, reasonCode }); };
 	const available = new Set<string>();
-	raw.sources = values(raw.sources).filter((source, index) => {
+	const sources = values(raw.sources);
+	const firstSourceById = new Map<string, RecordValue>();
+	const ambiguousIds = new Set<string>();
+	for (const value of sources) {
+		const source = record(value);
+		if (typeof source?.id !== 'string') continue;
+		const first = firstSourceById.get(source.id);
+		if (!first) firstSourceById.set(source.id, source);
+		else if (!sameProjectSnapshot(first, source)) ambiguousIds.add(source.id);
+	}
+	raw.sources = sources.filter((source, index) => {
 		const candidate = record(source);
 		const sourceId = candidate?.id;
+		const path = `sources[${String(index)}]`;
 		if (candidate && typeof sourceId === 'string' && availableSourceIds.has(sourceId)) {
+			// Clips name only an ID. Proof of one conflicting body cannot identify the intended source.
+			if (ambiguousIds.has(sourceId)) {
+				note(path, 'Removed media with an ambiguous source ID.', 'media-unavailable');
+				return false;
+			}
+			if (available.has(sourceId)) {
+				note(path, 'Removed a repeated copy of the same media record.');
+				return false;
+			}
 			if (typeof candidate.name !== 'string' || !candidate.name.trim()) {
 				candidate.name = sourceId;
-				const path = `sources[${String(index)}].name`;
-				if (candidate.kind === 'audio') note(path, 'Reset an invalid media name; verified audio remains available.', 'media-name-reset');
-				else note(path, 'Reset an invalid media name; verified video remains available.');
+				if (candidate.kind === 'audio') note(`${path}.name`, 'Reset an invalid media name; verified audio remains available.', 'media-name-reset');
+				else note(`${path}.name`, 'Reset an invalid media name; verified video remains available.');
 			}
 			available.add(sourceId); return true;
 		}
-		note(`sources[${String(index)}]`, 'Removed media that is missing or unreadable.', 'media-unavailable');
+		note(path, 'Removed media that is missing or unreadable.', 'media-unavailable');
 		return false;
 	});
 	raw.clips = repairClips(raw.clips, 'clips', available, note);
