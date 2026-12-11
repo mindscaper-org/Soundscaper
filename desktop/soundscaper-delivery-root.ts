@@ -171,7 +171,7 @@ export class SoundscaperDeliveryWrite {
 	#sealed: SoundscaperDeliveryFileInspection | null = null;
 
 	private constructor(
-		declaration: SoundscaperDeliveryWriteDeclaration, prepareStage?: () => void,
+		declaration: SoundscaperDeliveryWriteDeclaration,
 		session: SoundscaperDeliveryFilesystemSession,
 		stagingName: string,
 	) {
@@ -202,7 +202,7 @@ export class SoundscaperDeliveryWrite {
 	static async open(
 		filesystem: SoundscaperDeliveryFilesystemAuthority,
 		root: SoundscaperDeliveryRoot,
-		declaration: SoundscaperDeliveryWriteDeclaration,
+		declaration: SoundscaperDeliveryWriteDeclaration, prepareStage?: () => void,
 	): Promise<SoundscaperDeliveryWrite> {
 		const finalName = fileName(declaration.fileName);
 		const jobId = id(declaration.jobId, 'job');
