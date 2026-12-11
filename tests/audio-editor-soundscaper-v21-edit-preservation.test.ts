@@ -152,7 +152,7 @@ test('multiple rendered replacements ripple automation by each actual change in 
 	const entries = clips.slice(0, 2).map(({ id }) => ({ clipId: id, source: {
 		id: `${id}-render`, name: 'Rendered', storageKey: `${id}-render`, frameCount: 6, channelCount: 1, sampleRate: 48_000,
 	} }));
-	for (const ordered of [entries, entries.toReversed()]) {
+	for (const ordered of [entries, [...entries].reverse()]) {
 		const result = applySoundscaperProjectCommand(project, { type: 'clip/render-replace-many', entries: ordered, rippleMode: 'track' });
 		assert.deepEqual(result.clips.map(clip => clip.timelineStartFrame), [10, 22, 34]);
 		assert.equal(lane(result, 'voice-gain').points.at(-1)?.position, 104);
