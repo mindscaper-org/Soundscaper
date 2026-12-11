@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 
 const ROOT = new URL('../', import.meta.url);
-const DESIGN_SYSTEM_RUNTIME = new URL('src/common/editor/ui/DesignSystemRuntime.jsx', ROOT);
+const DESIGN_SYSTEM_RUNTIME = new URL('src/common/editor/ui/editor-theme.ts', ROOT);
 const DESIGN_SYSTEM_STYLES = new URL('src/common/editor/ui/audio-editor-design-system/', ROOT);
 const DIALOG_STYLES = new URL('src/common/editor/ui/dialogs/', ROOT);
 

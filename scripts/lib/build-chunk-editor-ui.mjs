@@ -8,7 +8,7 @@ import { fileSavingChunkGroups } from './build-chunk-file-saving.mjs';
 // closure one owner keeps optional photo dialogs out of the timeline shell,
 // whose theme provider may otherwise acquire a privacy-route initialization
 // back-edge through the reachability-placed musical time-code context.
-export const EDITOR_DIALOG_FOUNDATION_CHUNK_TEST = /(?:src[\\/]common[\\/]editor[\\/]ui[\\/](?:AudioEditorDialogShell\.tsx|AudioEditorResizableSurface\.jsx|dialog-(?:escape-ownership|focus-ownership|drag-bounds|move-lifecycle)\.ts|file-input-selection\.ts|modal-native-range-keys\.ts|focus-restoration\.ts|resizable-surface-mouse-lifecycle\.ts)$|(?:^|[\\/])vendor[\\/]audacity-design-system[\\/]components[\\/]src[\\/]DialogHeader[\\/])/;
+export const EDITOR_DIALOG_FOUNDATION_CHUNK_TEST = /(?:src[\\/]common[\\/]editor[\\/]ui[\\/](?:AudioEditorDialogShell\.tsx|AudioEditorResizableSurface\.jsx|dialog-(?:escape-ownership|focus-ownership|drag-bounds|move-lifecycle)\.ts|file-input-selection\.ts|modal-native-range-keys\.ts|focus-restoration\.ts|resizable-surface-mouse-lifecycle\.ts|EditorNativeControls\.tsx|editor-native-controls\.css)$|(?:^|[\\/])vendor[\\/]audacity-design-system[\\/]components[\\/]src[\\/]DialogHeader[\\/])/;
 
 export const HDR_MERGE_COPY_CHUNK_TEST = /src[\\/]common[\\/]i18n[\\/]image-hdr-merge-copy\.ts$/;
 
@@ -24,7 +24,12 @@ export const editorUiChunkGroups = [
 		// Shared file-failure identities and their literal labels must not acquire
 		// timeline or broad catalog co-owners when a byte codec reports bad input.
 		name: 'editor-neutral-foundations',
-		test: new RegExp([/src[\\/]common[\\/](?:editor[\\/](?:platform[\\/]bounded-transfer\.ts|(?:abort-error|abort-race|desktop-read-profile|closed-domain-value|code-unit-order|error-diagnostic-message|exact-record-id-index|file-validation-failure|format-file-(?:failure|parser-failure)|image-export-graphic-request|image-export-text-v1|native-media-plan-canonical-form|pcm-stream-settlement|photo-library-develop-(?:(?:proxy|original|full-resolution|mask-raster)-port-v1|proxy-port-v2|original-current-v1)|photo-library-saved-collection-port-v1|project-validation-primitives|published-project-binary|safe-visual-text|unicode-scalar-text|scape-archive-limits|scape-blob-budget|scape-literal-json-keys|scape-project-format|video-preview-capture-admission|web-file-limit-failure|worker-error-transport|worker-protocol|worker-request-broker)\.ts|stable-id\.js)|i18n[\\/](?:editor-(?:file-validation|format-file-failure|id3-metadata)-copy|editor-copy-(?:scope|origin))\.ts)$/.source, /src[\\/]common[\\/](?:foundation[\\/](?:abort-error|abort-race|closed-domain-value)|scape[\\/]archive-limits)\.ts$/.source].join('|')),
+		test: new RegExp([
+			/src[\\/]common[\\/](?:editor[\\/](?:platform[\\/]bounded-transfer\.ts|(?:abort-error|abort-race|desktop-read-profile|closed-domain-value|code-unit-order|error-diagnostic-message|exact-record-id-index|file-validation-failure|format-file-(?:failure|parser-failure)|image-export-graphic-request|image-export-text-v1|native-media-plan-canonical-form|pcm-stream-settlement|photo-library-develop-(?:(?:proxy|original|full-resolution|mask-raster)-port-v1|proxy-port-v2|original-current-v1)|photo-library-saved-collection-port-v1|project-validation-primitives|published-project-binary|safe-visual-text|unicode-scalar-text|scape-archive-limits|scape-blob-budget|scape-literal-json-keys|scape-project-format|video-preview-capture-admission|web-file-limit-failure|worker-error-transport|worker-protocol|worker-request-broker)\.ts|stable-id\.js)|i18n[\\/](?:editor-(?:file-validation|format-file-failure|id3-metadata)-copy|editor-copy-(?:scope|origin))\.ts)$/.source,
+			/src[\\/]common[\\/](?:foundation[\\/](?:abort-error|abort-race|closed-domain-value)|scape[\\/]archive-limits)\.ts$/.source,
+			// The photo bootstrap shares the palette and component copy without the timeline shell.
+			/src[\\/]common[\\/](?:editor[\\/](?:controller[\\/]preferences[\\/]skin-preview\.ts|skin-preferences\.ts|ui[\\/](?:EditorComponentCopyProvider\.tsx|editor-theme\.ts|theme-contrast\.ts|skins[\\/](?:EditorSkinProvider\.tsx|skin-themes\.ts)))|i18n[\\/]editor-design-system-copy\.ts)$/.source,
+		].join('|')),
 		priority: 99,
 		minSize: 0,
 		maxSize: 400_000,

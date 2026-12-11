@@ -62,5 +62,5 @@ test('the photo recovery file picker shares the neutral dialog owner without acq
 	assert.deepEqual(staticRelativeDependencies(source).map(specifier => {
 		const path = resolveRelativeModule(dialog, specifier); assert.ok(path, specifier);
 		return chunkGroupForModulePath(path);
-	}), [owner, owner]);
+	}), [owner, owner, owner]);
 });

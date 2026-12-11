@@ -2,7 +2,7 @@
 
 import LightscaperAppCurrentV1, { type LightscaperAppPropsCurrentV1 } from '../../common/editor/ui/lightscaper/LightscaperAppCurrentV1.tsx';
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useAudioEditorThemeVariables, useSiteTheme } from '../../common/editor/ui/DesignSystemRuntime.jsx';
+import { useAudioEditorThemeVariables, useSiteTheme } from '../../common/editor/ui/editor-theme.ts';
 import { EditorSkinProvider } from '../../common/editor/ui/skins/EditorSkinProvider.tsx';
 import { EditorComponentCopyProvider } from '../../common/editor/ui/EditorComponentCopyProvider.tsx';
 import { LightscaperPhotoBackendSwitchCurrentV1 } from '../../common/editor/controller/composition/lightscaper-photo-backend-switch-current-v1.ts';

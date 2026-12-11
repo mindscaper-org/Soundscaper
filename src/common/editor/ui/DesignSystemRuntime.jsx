@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { AccessibilityProfileProvider } from '@soundscaper/design-system/contexts/AccessibilityProfileContext';
-import { useTheme } from '@soundscaper/design-system/ThemeProvider';
 
 import { EditorComponentCopyProvider } from './EditorComponentCopyProvider.tsx';
-import { EditorSkinProvider, useEditorSkin } from './skins/EditorSkinProvider.tsx';
+import { EditorSkinProvider } from './skins/EditorSkinProvider.tsx';
 import { EditorNotificationProvider } from './EditorNotificationProvider.tsx';
 import { EditorStatusHelpProvider } from './EditorStatusHelpProvider.tsx';
 import EditorMusicalTimeCodeProvider from './EditorMusicalTimeCodeProvider.tsx';
 import { EditorMenuTooltips } from './EditorMenuTooltips.tsx';
 
-import { wcagContrastRatio } from './theme-contrast.ts';
+import { useSiteTheme } from './editor-theme.ts';
+export { useAudioEditorThemeVariables, useSiteTheme } from './editor-theme.ts';
 export { useElementSize, retainElementSize } from './use-element-size.ts';
 
 const PORTAL_BODY_CLASS = 'kw-audio-editor-design-system-mounted';
@@ -78,121 +78,12 @@ export function useAudioEditorTelemetrySelector(controller, selector, isEqual = 
 	);
 }
 
-// The component package consumes its theme as JavaScript rather than exposing
-// a semantic CSS-variable sheet. Project the same active theme into the small
-// set of variables used by editor-owned surfaces (canvas, timeline, and
-// application layout) and targeted component fixes, so they cannot drift into
-// a second palette.
-export function useAudioEditorThemeVariables() {
-	const { theme } = useTheme();
-	const { mode, skin } = useEditorSkin();
-
-	return useMemo(() => ({
-		'--accent': theme.accent.primary,
-		'--accent-strong': skin === 'retro' ? theme.accent.primary : theme.background.control.button.primary.active,
-		'--accent-soft': theme.semantic.info.backgroundSubtle,
-		'--bg': theme.background.surface.default,
-		'--panel': theme.background.surface.elevated,
-		'--control': theme.background.control.input.idle,
-		'--skin-timecode-bg': theme.background.control.timecode.idle,
-		'--skin-timecode-hover': theme.background.control.timecode.hover,
-		'--text': theme.foreground.text.primary,
-		'--primary-button-bg': theme.background.control.button.primary.idle,
-		'--primary-button-hover': theme.background.control.button.primary.hover,
-		// Both themes paint the primary button a light blue, so the readable
-		// label is the dark one in both — the body token in light, the inverse
-		// token in dark. Naming either outright fails the other theme's scan.
-		'--primary-button-text': readablePrimaryButtonText(theme),
-		'--muted': theme.foreground.text.secondary,
-		'--line': theme.border.onSurface,
-		'--dialog-separator': theme.border.onElevated,
-		'--stage': theme.background.canvas.default,
-		'--stage-raised': theme.background.surface.inset,
-		'--stage-hover': theme.background.surface.hover,
-		'--stage-line': theme.background.canvas.grid.major,
-		'--stage-grid-major': theme.background.canvas.grid.major,
-		'--stage-grid-minor': theme.background.canvas.grid.minor,
-		'--stage-text': theme.foreground.text.contrastPrimary,
-		'--stage-muted': theme.foreground.text.contrastSecondary,
-		'--danger': theme.semantic.error.text,
-		'--danger-bg': theme.semantic.error.backgroundSubtle,
-		'--danger-line': theme.semantic.error.border,
-		'--success': theme.semantic.success.text,
-		'--success-bg': theme.semantic.success.backgroundSubtle,
-		'--toolbar-bg': theme.background.toolbar,
-		'--toolbar-border': theme.border.default,
-		'--toolbar-divider': theme.border.divider,
-		'--toolbar-button-bg': theme.background.control.button.secondary.idle,
-		'--toolbar-button-hover': theme.background.control.button.secondary.hover,
-		'--toolbar-button-active': theme.background.control.button.secondary.active,
-		'--toolbar-button-primary': theme.background.control.button.primary.idle,
-		'--toolbar-button-primary-hover': theme.background.control.button.primary.hover,
-		// The vendored Footer stylesheet reads these design tokens directly and
-		// falls back to a light literal when they are undefined, which painted
-		// every dialog footer light regardless of theme.
-		'--background-surface-bg-surface-primary-idle': theme.background.surface.default,
-		'--stroke-main-stroke-primary': theme.border.default,
-		...(skin === 'high-contrast' ? {
-			'--accent': mode === 'dark' ? '#ffffff' : '#000000',
-			'--line': mode === 'dark' ? '#ffffff' : '#000000',
-			'--bg': mode === 'dark' ? '#000000' : '#ffffff',
-			'--panel': mode === 'dark' ? '#000000' : '#ffffff',
-			'--control': mode === 'dark' ? '#000000' : '#ffffff',
-			'--text': mode === 'dark' ? '#ffffff' : '#000000',
-			'--muted': mode === 'dark' ? '#eeeeee' : '#222222',
-			'--stage': '#000000',
-			'--stage-raised': mode === 'dark' ? '#000000' : '#ffffff',
-		} : {}),
-		colorScheme: mode,
-	}), [theme, mode, skin]);
-}
-
-// Button.css swaps the primary fill for :hover and for :active but paints the
-// label from a single variable, so the colour has to stay readable on every
-// fill the label is shown on rather than on the idle one alone. Where no text
-// token clears AA on all three — the dark theme's pressed blue is the case —
-// take the candidate whose worst fill reads best, so the weakest state is as
-// strong as the token pair allows.
-export function readablePrimaryButtonText(theme) {
-	const fills = theme.background.control.button.primary;
-	const backgrounds = [fills.idle, fills.hover, fills.active];
-	const candidates = [theme.foreground.text.primary, theme.foreground.text.inverse];
-	let best = candidates[0];
-	let bestRatio = -1;
-	for (const candidate of candidates) {
-		const ratio = backgrounds.reduce(
-			(worst, background) => Math.min(worst, wcagContrastRatio(candidate, background)),
-			Number.POSITIVE_INFINITY,
-		);
-		if (ratio > bestRatio) {
-			best = candidate;
-			bestRatio = ratio;
-		}
-	}
-	return best;
-}
-
 export function ActionBoundary({ name, children, className = '' }) {
 	return (
 		<span className={`audio-editor-action-boundary ${className}`} data-editor-action={name}>
 			{children}
 		</span>
 	);
-}
-
-/** @returns {'dark' | 'light'} */
-export function useSiteTheme() {
-	const readTheme = () => document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-	const [theme, setTheme] = useState(readTheme);
-
-	useEffect(() => {
-		if (typeof MutationObserver === 'undefined') return undefined;
-		const observer = new MutationObserver(() => setTheme(readTheme()));
-		observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-		return () => observer.disconnect();
-	}, []);
-
-	return theme;
 }
 
 function usePortalSentinel(optionsLabel) {

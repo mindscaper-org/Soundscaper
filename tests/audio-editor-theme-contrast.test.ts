@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { darkTheme, lightTheme } from '@audacity-ui/tokens';
 
-import { readablePrimaryButtonText } from '../src/common/editor/ui/DesignSystemRuntime.jsx';
+import { readablePrimaryButtonText } from '../src/common/editor/ui/editor-theme.ts';
 import { readableTextColor, relativeLuminance, wcagContrastRatio } from '../src/common/editor/ui/theme-contrast.ts';
 
 const THEMES = Object.freeze([

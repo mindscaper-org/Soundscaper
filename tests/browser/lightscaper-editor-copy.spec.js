@@ -21,8 +21,10 @@ test('the published Arabic photo menu and lazy importer use the small translated
 	await expect(app.locator('[data-photo-library]')).toBeVisible();
 	const menu = app.getByRole('navigation', { name: copy.menu, exact: true });
 	await expect(topLevelSummary(menu, copy.view)).toBeVisible();
-	await topLevelSummary(menu, copy.file).focus(); await page.keyboard.press('Enter');
-	await menu.getByRole('button', { name: copy.importer, exact: true }).focus(); await page.keyboard.press('Enter');
+	await topLevelSummary(menu, copy.file).press('Enter');
+	const importer = menu.getByRole('button', { name: copy.importer, exact: true });
+	await expect(importer).toBeEnabled();
+	await importer.press('Enter');
 	const dialog = page.getByRole('dialog', { name: copy.importer, exact: true });
 	await expect(dialog).toBeVisible(); await expect(dialog.getByLabel(copy.choose)).toBeVisible();
 	await dialog.locator('.lightscaper-dialog-actions').getByRole('button', { name: copy.close, exact: true }).click();
