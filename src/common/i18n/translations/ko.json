@@ -2,7 +2,7 @@
 	"schemaVersion": 2,
 	"locale": "ko",
 	"provenance": {
-		"machine": {"model":"gpt-6-luna","modelDigest":"sha256:7e7aeddf970a4b2947dde50f4e0886e3b9718888ac44fefa58c02c6cb0c1f017","promptVersion":"i18n-machine-v1"},
+		"machine": {"model":"Codex","modelDigest":"sha256:f662a125e7c419eaa42b3e635bd177bb7abb44c588cb86c01db78876607aa770","promptVersion":"i18n-machine-v1"},
 		"audacity": {"repository":"audacity/audacity","headSha":"af51a29faf6362bb01744004ae90b6ab63abf42b","runId":46387592685,"artifactId":15360988432,"workflowUrl":"https://github.com/audacity/audacity/actions/runs/46387592685","archiveName":"Audacity_locale_263340911.zip","archiveSha256":"233868b977dd471164ef83f402ce7e82846a5a541ab22dfa00dc8a67b6f12be9","archiveByteLength":16697453,"licenseSpdx":"GPL-3.0-only","upstreamProjectUrl":"https://github.com/audacity/audacity","upstreamLicenseUrl":"https://github.com/audacity/audacity/blob/af51a29faf6362bb01744004ae90b6ab63abf42b/LICENSE.txt","modificationNotice":"Soundscaper converts reviewed Audacity Qt TS messages to per-locale JSON catalogs, excludes unsafe or inapplicable entries, adapts reviewed placeholders and mnemonics, and removes ellipsis punctuation.","mappingVersion":4,"mappingSha256":"797820fac1c286d704e84032b05d8eccfb117944f07bc4c0f4502566ef70de11"}
 	},
 	"entries": {
@@ -2582,6 +2582,8 @@
 		"playbackMeterSettings": ["machine","Playback meter settings","재생 미터 설정"],
 		"playbackOnRulerClick": ["machine","Click timeline ruler to start playback","타임라인 룰러 클릭 시 재생 시작"],
 		"playbackSpeed": ["machine","Playback speed","재생 속도"],
+		"playbackSpeedPercent": ["machine","Playback speed (%)","재생 속도 (%)"],
+		"playbackSpeedPresets": ["machine","Playback speed presets","재생 속도 사전 설정"],
 		"playbackVolume": ["machine","Playback volume","재생 볼륨"],
 		"playhead": ["machine","Playhead","재생 헤드"],
 		"plotSpectrum": ["machine","Plot spectrum","스펙트럼 표시"],
