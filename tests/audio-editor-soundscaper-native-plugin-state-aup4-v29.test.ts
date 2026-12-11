@@ -14,6 +14,7 @@ import { createAup4ProjectTree } from '../src/common/editor/aup4-profile.js'
 import {
 	embedSoundscaperNativePluginStatesInAup4,
 	recoverSoundscaperNativePluginStatesFromAup4,
+	SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES,
 	SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE,
 } from '../src/soundscaper/editor-native-plugin-state-aup4.ts'
 import { importSoundscaperAudacityProject } from '../src/soundscaper/editor-audacity-project-import.ts'
@@ -47,6 +48,58 @@ function state(instanceId: string, stateBody: ReturnType<typeof body>, format: '
 		latencySamples: 64,
 	})
 }
+
+test('AUP4 rejects aggregate plug-in state overflow before reading the bodies', async () => {
+	const bodyCount = 9
+	const byteLength = SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES / (bodyCount - 1)
+	const project = createSoundscaperProject({
+		id: 'aup4-native-state-over-budget',
+		nativePluginStates: Array.from({ length: bodyCount }, (_, index) => {
+			const sha256 = String(index).repeat(64)
+			return state(`insert-${String(index)}`, { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, byteLength, sha256 })
+		}),
+	})
+	await assert.rejects(() => embedSoundscaperNativePluginStatesInAup4(project, {
+		loadNativePluginStateBody: () => { throw new Error('an over-budget export must not load a body') },
+	}), /aggregate byte ceiling/u)
+})
+
+test('AUP4 refuses an incorrectly sized state Blob before copying it into memory', async () => {
+	const stateBody = body(Uint8Array.of(1))
+	const project = createSoundscaperProject({
+		id: 'aup4-native-state-oversized-blob', nativePluginStates: [state('insert', stateBody)],
+	})
+	const blob = new Blob([Uint8Array.of(1, 2)])
+	blob.arrayBuffer = () => Promise.reject(new Error('an incorrectly sized Blob must not be read'))
+	await assert.rejects(() => embedSoundscaperNativePluginStatesInAup4(project, {
+		loadNativePluginStateBody: () => blob,
+	}), /changed byte length/u)
+})
+
+test('AUP4 rejects inconsistent byte lengths for the same plug-in body', async () => {
+	const bytes = Uint8Array.of(1, 2)
+	const descriptor = body(bytes)
+	const project = createSoundscaperProject({
+		id: 'aup4-native-state-inconsistent-body', nativePluginStates: [
+			state('old', { ...descriptor, byteLength: 1 }), state('new', descriptor),
+		],
+	})
+	await assert.rejects(() => embedSoundscaperNativePluginStatesInAup4(project, {
+		loadNativePluginStateBody: () => bytes,
+	}), /disagree on byte length/u)
+})
+
+test('AUP4 rejects unowned binary content in the native plug-in state root', async () => {
+	const bytes = Uint8Array.of(1, 2)
+	const project = createSoundscaperProject({
+		id: 'aup4-native-state-root-payload', nativePluginStates: [state('insert', body(bytes))],
+	})
+	const portable = await embedSoundscaperNativePluginStatesInAup4(project, { loadNativePluginStateBody: () => bytes })
+	const carrier = structuredClone(portable)
+	const entries = (carrier.opaqueExtensions as { aup4UnknownNodes: { node: { content: unknown[] } }[] }).aup4UnknownNodes
+	entries[0]!.node.content.push({ kind: 'blob', name: 'unowned', value: bytes })
+	await assert.rejects(() => recoverSoundscaperNativePluginStatesFromAup4(carrier, {}), /inventory is malformed/u)
+})
 
 for (const format of ['vst3', 'vst2'] as const) test(`AUP4 V29 restores ${format} instances and deduplicated opaque bodies through binary XML`, async () => {
 	const bytes = Uint8Array.from([0, 7, 13, 255])
