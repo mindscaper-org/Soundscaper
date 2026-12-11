@@ -12,6 +12,10 @@ import {
 import {
 	SoundscaperDeliveryFilesystemUnavailableError,
 } from '../desktop/soundscaper-delivery-filesystem-authority.ts';
+import {
+	DELIVERY_FILESYSTEM_MAXIMUM_CONTROL_BYTES,
+	DeliveryFilesystemFrameReader,
+} from '../desktop/soundscaper-delivery-filesystem-frame-reader.ts';
 
 const ROOT = Object.freeze({
 	grantId: '1'.repeat(48), rootPath: '/authorized/output',
@@ -106,6 +110,26 @@ test('SDF1 final inspection is a root-authenticated native operation, never a ch
 	assert.equal(JSON.stringify(helper.lastJson).includes('master.wav/'), false);
 });
 
+test('SDF1 grants full filesystem deadlines to recovery and final inspection', async (context) => {
+	const helper = new FakeHelper();
+	const authority = createSoundscaperDeliveryFilesystemProcessAuthority({
+		executablePath: '/installed/soundscaper_delivery_fs', spawnProcess: helper.spawn as never,
+	});
+	const runtimeSetTimeout = globalThis.setTimeout;
+	const deadlines: number[] = [];
+	context.mock.method(globalThis, 'setTimeout', (callback: () => void, delay: number) => {
+		deadlines.push(delay);
+		return runtimeSetTimeout(callback, delay);
+	});
+	await authority.removeRecovered(ROOT, 'opaque-native-recovery-token', FILE_IDENTITY, () => undefined);
+	const final = new FakeHelper();
+	const inspection = createSoundscaperDeliveryFilesystemProcessAuthority({
+		executablePath: '/installed/soundscaper_delivery_fs', spawnProcess: final.spawn as never,
+	});
+	assert.equal(await inspection.inspectFinal(ROOT, 'master.wav', () => undefined), null);
+	assert.deepEqual(deadlines.filter((delay) => delay !== 2_000), [120_000, 120_000]);
+});
+
 test('SDF1 turns helper spawn failure into a controlled session refusal', async () => {
 	const output = new PassThrough();
 	const error = new PassThrough();
@@ -184,6 +208,84 @@ test('SDF1 kills a helper that stops acknowledging a data request', async () => 
 	await session.abandon();
 });
 
+test('SDF1 detects a helper stdout close before the request deadline', async () => {
+	const helper = new FakeHelper(undefined, 'missing', 0x02);
+	const authority = createSoundscaperDeliveryFilesystemProcessAuthority({
+		executablePath: '/installed/soundscaper_delivery_fs',
+		spawnProcess: helper.spawn as never,
+		requestTimeoutMs: 100,
+	});
+	const session = await authority.open({
+		root: ROOT, reference: '2'.repeat(48), finalName: 'master.wav',
+		maximumBytes: 4, finalPrefixByteLength: 0, fence: () => undefined,
+	});
+	const pending = session.write(0, new Uint8Array([1]));
+	helper.output.destroy();
+	await assert.rejects(pending, /closed unexpectedly/u);
+	assert.equal(helper.killed, true);
+	await session.abandon();
+});
+
+test('SDF1 consumes a final fragmented response before helper stdout ends', async () => {
+	const output = new PassThrough();
+	const reader = new DeliveryFilesystemFrameReader(output);
+	const payload = Buffer.alloc(DELIVERY_FILESYSTEM_MAXIMUM_CONTROL_BYTES, 0x7f);
+	const header = Buffer.alloc(16);
+	header.write('SDF1');
+	header[4] = 1;
+	header[5] = 0x88;
+	header.writeUInt32BE(9, 8);
+	header.writeUInt32BE(payload.byteLength, 12);
+	const first = reader.read();
+	setImmediate(() => {
+		for (const byte of header) output.write(Buffer.from([byte]));
+		for (let offset = 0; offset < payload.length; offset += 64) {
+			output.write(payload.subarray(offset, offset + 64));
+		}
+		output.end();
+	});
+	assert.deepEqual(await first, { opcode: 0x88, requestId: 9, payload });
+	await assert.rejects(reader.read(), /closed unexpectedly/u);
+});
+
+test('SDF1 reports helper stdin errors as request failures', async () => {
+	const helper = new FakeHelper(undefined, 'missing', 0x02);
+	const authority = createSoundscaperDeliveryFilesystemProcessAuthority({
+		executablePath: '/installed/soundscaper_delivery_fs',
+		spawnProcess: helper.spawn as never,
+		requestTimeoutMs: 100,
+	});
+	const session = await authority.open({
+		root: ROOT, reference: '2'.repeat(48), finalName: 'master.wav',
+		maximumBytes: 4, finalPrefixByteLength: 0, fence: () => undefined,
+	});
+	const pending = session.write(0, new Uint8Array([1]));
+	helper.input.destroy(new Error('helper pipe write failed'));
+	await assert.rejects(pending, /helper pipe write failed/u);
+	assert.equal(helper.killed, true);
+	await session.abandon();
+});
+
+test('SDF1 refuses an overlapping request without losing the active byte stream', async () => {
+	const helper = new FakeHelper();
+	const authority = createSoundscaperDeliveryFilesystemProcessAuthority({
+		executablePath: '/installed/soundscaper_delivery_fs', spawnProcess: helper.spawn as never,
+	});
+	const session = await authority.open({
+		root: ROOT, reference: '2'.repeat(48), finalName: 'master.wav',
+		maximumBytes: 4, finalPrefixByteLength: 0, fence: () => undefined,
+	});
+	const first = session.write(0, new Uint8Array([1]));
+	const overlapping = session.write(0, new Uint8Array([2]));
+	await Promise.all([
+		assert.rejects(overlapping, /already has a request in flight/u),
+		assert.doesNotReject(first),
+	]);
+	assert.equal(await session.write(1, new Uint8Array([3])), 1);
+	assert.deepEqual([...helper.data], [1, 3]);
+	await session.abort();
+});
+
 test('SDF1 retires a helper whose acknowledgement has the wrong request id', async () => {
 	const helper = new FakeHelper();
 	const authority = createSoundscaperDeliveryFilesystemProcessAuthority({
@@ -203,6 +305,7 @@ test('SDF1 retires a helper whose acknowledgement has the wrong request id', asy
 
 class FakeHelper {
 	readonly opcodes: number[] = [];
+	readonly input: Writable;
 	readonly output = new PassThrough();
 	readonly error = new PassThrough();
 	readonly child = new EventEmitter() as EventEmitter & Record<string, unknown>;
@@ -219,12 +322,12 @@ class FakeHelper {
 		this.failCode = failCode;
 		this.recoveryStatus = recoveryStatus;
 		this.stallOpcode = stallOpcode;
-		const input = new Writable({ write: (chunk, _encoding, done) => {
+		this.input = new Writable({ write: (chunk, _encoding, done) => {
 			try { this.#request(Buffer.from(chunk)); done(); } catch (error) { done(error as Error); }
 		} });
-		input.on('finish', () => this.#exit());
+		this.input.on('finish', () => this.#exit());
 		Object.assign(this.child, {
-			stdin: input, stdout: this.output, stderr: this.error,
+			stdin: this.input, stdout: this.output, stderr: this.error,
 			exitCode: null, signalCode: null,
 			kill: () => { this.killed = true; this.#exit(); return true; },
 		});

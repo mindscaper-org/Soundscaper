@@ -14,7 +14,6 @@ import {
 	DELIVERY_FILESYSTEM_MAXIMUM_CONTROL_BYTES as MAXIMUM_CONTROL_BYTES,
 	DELIVERY_FILESYSTEM_VERSION as VERSION,
 	DeliveryFilesystemFrameReader,
-	type DeliveryFilesystemFrame as Frame,
 } from './soundscaper-delivery-filesystem-frame-reader.ts';
 
 export const MAXIMUM_CHUNK_BYTES = 4 * 1024 * 1024;
@@ -37,6 +36,7 @@ export class FramedPeer {
 	#requestId = 0;
 	#closed = false;
 	#failed = false;
+	#pending = false;
 
 	constructor(
 		child: ChildProcessWithoutNullStreams,
@@ -47,25 +47,29 @@ export class FramedPeer {
 		this.#reader = new DeliveryFilesystemFrameReader(child.stdout);
 		this.#requestTimeoutMs = requestTimeoutMs;
 		this.#decodeProcessError = decodeProcessError;
-		child.once('error', (error) => { this.#failed = true; this.#reader.fail(error); });
+		child.on('error', (error) => { this.#fail(error); });
+		child.stdin.on('error', (error) => { this.#fail(error); });
 	}
 
-	async request(opcode: number, payload: Buffer, expectedOpcode: number): Promise<unknown> {
+	async request(opcode: number, payload: Uint8Array, expectedOpcode: number): Promise<unknown> {
 		if (this.#closed) throw new Error('Soundscaper delivery filesystem helper is closed.');
 		if (this.#failed) throw new Error('Soundscaper delivery filesystem helper has failed.');
+		if (this.#pending) throw new Error('Soundscaper delivery filesystem helper already has a request in flight.');
 		if (payload.byteLength > (opcode === OP.data ? MAXIMUM_CHUNK_BYTES : MAXIMUM_CONTROL_BYTES)) {
 			throw new RangeError('Soundscaper delivery filesystem helper payload is too large.');
 		}
 		const requestId = ++this.#requestId;
+		this.#pending = true;
 		const exchange = (async () => {
-			await writeFrame(this.#child, { opcode, requestId, payload });
+			await writeFrame(this.#child, opcode, requestId, payload);
 			return this.#reader.read();
 		})();
 		try {
 			const response = await awaitDeliveryFilesystemRequest(
 				exchange,
 				deliveryFilesystemRequestTimeout(
-					opcode === OP.data || opcode === OP.patch || opcode === OP.seal || opcode === OP.publish,
+					opcode === OP.data || opcode === OP.patch || opcode === OP.seal || opcode === OP.publish
+						|| opcode === OP.recover || opcode === OP.inspectFinal,
 					this.#requestTimeoutMs,
 				),
 				(error) => this.#fail(error),
@@ -77,7 +81,7 @@ export class FramedPeer {
 		} catch (error) {
 			this.#fail(error instanceof Error ? error : new Error(String(error)));
 			throw error;
-		}
+		} finally { this.#pending = false; }
 	}
 
 	#fail(error: Error): void {
@@ -123,22 +127,22 @@ export function startPeer(
 	return new FramedPeer(child, requestTimeoutMs, decodeProcessError);
 }
 
-async function writeFrame(child: ChildProcessWithoutNullStreams, frame: Frame): Promise<void> {
-	const header = Buffer.alloc(HEADER_BYTES);
-	MAGIC.copy(header, 0);
-	header[4] = VERSION;
-	header[5] = frame.opcode;
-	header.writeUInt16BE(0, 6);
-	header.writeUInt32BE(frame.requestId, 8);
-	header.writeUInt32BE(frame.payload.byteLength, 12);
-	const value = Buffer.concat([header, frame.payload]);
-	if (child.stdin.write(value)) return;
+async function writeFrame(
+	child: ChildProcessWithoutNullStreams, opcode: number, requestId: number, payload: Uint8Array,
+): Promise<void> {
+	const value = Buffer.allocUnsafe(HEADER_BYTES + payload.byteLength);
+	MAGIC.copy(value, 0);
+	value[4] = VERSION;
+	value[5] = opcode;
+	value.writeUInt16BE(0, 6);
+	value.writeUInt32BE(requestId, 8);
+	value.writeUInt32BE(payload.byteLength, 12);
+	value.set(payload, HEADER_BYTES);
 	await new Promise<void>((resolve, reject) => {
-		const cleanup = () => { child.stdin.off('drain', drained); child.stdin.off('error', failed); };
-		const drained = () => { cleanup(); resolve(); };
-		const failed = (error: Error) => { cleanup(); reject(error); };
-		child.stdin.once('drain', drained);
-		child.stdin.once('error', failed);
+		child.stdin.write(value, (error) => {
+			if (error) reject(error);
+			else resolve();
+		});
 	});
 }
 
