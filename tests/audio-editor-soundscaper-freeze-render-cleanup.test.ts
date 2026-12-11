@@ -1,11 +1,78 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
-import { renderFreezeBody, type FreezeStore } from '../src/soundscaper/editor-audio-track-freeze-render.ts';
+import { hashFreezeBody, renderFreezeBody, stageFreezeSource, type FreezeStore } from '../src/soundscaper/editor-audio-track-freeze-render.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+
+test('a late freeze render gives cancellation precedence over returning PCM', async () => {
+	const source = createAudioSource({ id: 'late-source', frameCount: 8, channelCount: 1, sampleRate: 48_000 });
+	const clip = createAudioClip({ id: 'late-clip', sourceId: source.id, durationFrames: 8 });
+	const track = createAudioTrack({ id: 'late-track', clipIds: [clip.id] });
+	const project = createSoundscaperProject({ sources: [source], clips: [clip], tracks: [track] });
+	const abort = new AbortController();
+	const reason = new DOMException('Freeze canceled', 'AbortError');
+	let disposed = false;
+	const store = {
+		getSourceMetadata: async () => ({ id: source.id, frameCount: 8, channelCount: 1, sampleRate: 48_000, chunkFrames: 65_536 }),
+		readSourceChunk: async () => ({ index: 0, frames: 8, channels: [new Float32Array(8)] }),
+	} as unknown as FreezeStore;
+	await assert.rejects(renderFreezeBody(store, { project }, () => ({
+		loadProject: () => undefined,
+		renderTrack: async () => { abort.abort(reason); return { channels: [new Float32Array(8)] }; },
+		dispose: async () => { disposed = true; },
+	}), { project, trackId: track.id, renderStartFrame: 0, renderFrameCount: 8, sampleRate: 48_000, signal: abort.signal }),
+	(error: unknown) => error === reason);
+	assert.equal(disposed, true);
+});
+
+test('freeze staging preserves an underlying write error when cleanup also fails', async () => {
+	const writeFailure = new Error('write failed');
+	const cleanupFailure = new Error('cleanup failed');
+	const store = {
+		beginSourceWrite: async () => ({
+			write: () => { throw writeFailure; },
+			abort: () => { throw cleanupFailure; },
+		}),
+	} as unknown as FreezeStore;
+	await assert.rejects(stageFreezeSource(store, {
+		sourceId: 'staged-freeze', contentSha256: '1'.repeat(64), frameCount: 1, sampleRate: 48_000, channelCount: 1,
+		body: { channels: [Float32Array.of(0.5)], frameCount: 1, sampleRate: 48_000 },
+	}), (error: unknown) => error instanceof AggregateError && error.cause === cleanupFailure
+		&& error.errors[0] === writeFailure && error.errors[1] === cleanupFailure);
+});
+
+for (const timing of ['before staging', 'during the last write']) test(`freeze releases writer custody when canceled ${timing}`, async () => {
+	const abort = new AbortController();
+	const reason = new DOMException('Freeze canceled', 'AbortError');
+	const calls: string[] = [];
+	const store = {
+		beginSourceWrite: async () => {
+			calls.push('begin');
+			return {
+				write: () => { calls.push('write'); abort.abort(reason); return Promise.resolve(); },
+				abort: async () => { calls.push('abort'); },
+			};
+		},
+	} as unknown as FreezeStore;
+	if (timing === 'before staging') abort.abort(reason);
+	await assert.rejects(stageFreezeSource(store, {
+		sourceId: 'staged-freeze', contentSha256: '1'.repeat(64), frameCount: 1, sampleRate: 48_000, channelCount: 1,
+		body: { channels: [Float32Array.of(0.5)], frameCount: 1, sampleRate: 48_000 }, signal: abort.signal,
+	}), (error: unknown) => error === reason);
+	assert.deepEqual(calls, timing === 'before staging' ? [] : ['begin', 'write', 'abort']);
+});
+
+test('freeze hashes stored PCM bits without re-encoding a signaling NaN', () => {
+	const words = Uint32Array.of(0x3f800000, 0x7f800123, 0x80000000, 0x40000000);
+	const channels = [new Float32Array(words.buffer).subarray(1, 3)];
+	const stored = Buffer.from('020000002301807f00000080', 'hex');
+	const expected = createHash('sha256').update(stored).digest('hex');
+	assert.equal(hashFreezeBody({ channels, frameCount: 2, sampleRate: 48_000 }), expected);
+});
 
 test('freeze render retires stored source readers when engine disposal throws synchronously', async () => {
 	const source = createAudioSource({

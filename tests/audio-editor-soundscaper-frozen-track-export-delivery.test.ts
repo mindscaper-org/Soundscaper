@@ -59,6 +59,16 @@ test('a fresh freeze delivers its render to export instead of reading as a lost 
 	assert.deepEqual(video.requiredVideoSourceIds, []);
 });
 
+for (const sourceId of ['voice-source', 'voice-freeze']) test(`a freeze loses authority when ${sourceId} changes storage without changing its digest`, () => {
+	const { project, playback } = frozenFixture();
+	const moved = {
+		...project,
+		sources: project.sources.map(source => source.id === sourceId ? { ...source, storageKey: 'replacement:pcm' } : source),
+	};
+	assert.equal(playback.getFreezeStatus(moved, 'voice'), 'stale');
+	assert.deepEqual(playback.projectForPlayback(moved).requiredAudioSourceIds, []);
+});
+
 test('the Soundscaper keyed video strategy exports the frozen render playback renders', () => {
 	const { project, playback } = frozenFixture();
 	const strategy = createSoundscaperVideoExportStrategy(
