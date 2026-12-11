@@ -135,6 +135,45 @@ test('fixed-position rendered replacement leaves later automation at the same fr
 	const rippled = applySoundscaperProjectCommand(project, { ...replacement, rippleMode: 'track' });
 	assert.equal(rippled.clips.find(({ id }) => id === 'later-clip')?.timelineStartFrame, 22);
 	assert.equal(lane(rippled, 'voice-gain').points.at(-1)?.position, 102);
+	const defaultRipple = applySoundscaperProjectCommand(project, replacement);
+	assert.deepEqual(defaultRipple.clips, rippled.clips);
+	assert.deepEqual(defaultRipple.automationLanes, rippled.automationLanes);
+});
+
+test('multiple rendered replacements ripple automation by each actual change in duration', () => {
+	const source = createAudioSource({ id: 'voice-source', frameCount: 100, channelCount: 1 });
+	const clips = [10, 20, 30].map((timelineStartFrame, index) => createAudioClip({
+		id: `clip-${String(index)}`, sourceId: source.id, timelineStartFrame, sourceDurationFrames: 4, durationFrames: 4,
+	}));
+	const project = createSoundscaperProject({ id: 'multi-replacement', now: NOW, sources: [source], clips,
+		tracks: [createAudioTrack({ id: 'voice', clipIds: clips.map(({ id }) => id) })],
+		automationLanes: [stripLane('voice-gain', { kind: 'track', id: 'voice' })],
+	});
+	const entries = clips.slice(0, 2).map(({ id }) => ({ clipId: id, source: {
+		id: `${id}-render`, name: 'Rendered', storageKey: `${id}-render`, frameCount: 6, channelCount: 1, sampleRate: 48_000,
+	} }));
+	for (const ordered of [entries, entries.toReversed()]) {
+		const result = applySoundscaperProjectCommand(project, { type: 'clip/render-replace-many', entries: ordered, rippleMode: 'track' });
+		assert.deepEqual(result.clips.map(clip => clip.timelineStartFrame), [10, 22, 34]);
+		assert.equal(lane(result, 'voice-gain').points.at(-1)?.position, 104);
+	}
+});
+
+test('a rounded group replacement uses the suffix ripple applied to the clips', () => {
+	const source = createAudioSource({ id: 'group-source', frameCount: 100, channelCount: 1 });
+	const clips = [[10, 3], [11, 4], [30, 4]].map(([timelineStartFrame, durationFrames], index) => createAudioClip({
+		id: `clip-${String(index)}`, sourceId: source.id, timelineStartFrame, durationFrames, sourceDurationFrames: durationFrames,
+	}));
+	const project = createSoundscaperProject({ id: 'group-replacement', now: NOW, sources: [source], clips,
+		tracks: [createAudioTrack({ id: 'voice', clipIds: clips.map(({ id }) => id) })],
+		automationLanes: [stripLane('voice-gain', { kind: 'track', id: 'voice' })],
+	});
+	const grouped = applySoundscaperProjectCommand(project, { type: 'clip/group', clipIds: ['clip-0', 'clip-1'], groupId: 'group' });
+	const result = applySoundscaperProjectCommand(grouped, { type: 'clip/render-replace-many', rippleMode: 'track', entries: [{
+		clipId: 'clip-0', source: { id: 'rendered', name: 'Rendered', storageKey: 'rendered', frameCount: 2, channelCount: 1, sampleRate: 48_000 },
+	}] });
+	assert.deepEqual(result.clips.map(clip => [clip.timelineStartFrame, clip.durationFrames]), [[10, 2], [11, 3], [28, 4]]);
+	assert.equal(lane(result, 'voice-gain').points.at(-1)?.position, 98);
 });
 
 test('input edits preserve frozen authority verbatim so freshness classification can report stale', () => {

@@ -8,6 +8,8 @@ import type { AutomationLaneV21 } from '../common/editor/automation-lane-v21.ts'
 import { clipboardContainsVideo, pasteSpanForTrack } from '../common/editor/commands/clipboard-time-runtime.js';
 import type { AudioEditorCommand } from '../common/editor/commands/protocol.ts';
 import { mergeEditingRanges } from '../common/editor/commands/editing-selection-authority.ts';
+import { firstById, requireIndexedClip } from '../common/editor/commands/editing-work-index.ts';
+import { renderedClipGeometrySteps, renderedClipPlacement, renderedClipRipplePlacements } from '../common/editor/commands/rendered-clip-geometry.ts';
 import {
 	resolveRangeSequenceGeometry,
 	type RangeSampleSpan,
@@ -133,8 +135,8 @@ function planAutomationEdits(
 		return removedClipPlan(previous, commanded);
 	}
 	if (command.type === 'clip/render-replace-many') {
-		if (command.rippleMode !== 'track') return emptyPlan();
-		return renderedClipReplacementPlan(previous, commanded, command);
+		if (command.rippleMode === 'none') return emptyPlan();
+		return renderedClipReplacementPlan(previous, command);
 	}
 	if (command.type === 'project-bin/replace-media' && command.shortfallMode === 'contract-gaps') {
 		return binReplacementPlan(previous, commanded, command);
@@ -262,71 +264,44 @@ function removedClipPlan(
 
 function renderedClipReplacementPlan(
 	previous: SoundscaperProject,
-	commanded: Readonly<Record<string, unknown>>,
 	command: Extract<AudioEditorCommand, { readonly type: 'clip/render-replace-many' }>,
 ): PlannedAutomationEditsV21 {
-	const previousClips = resolvedClipRecords(previous);
-	const nextById = new Map(resolvedClipRecords(commanded)
-		.map((clip) => [String(clip.id), clip]));
-	const trackByClipId = trackOwnership(previous);
-	const pending = new Set(command.entries.map(({ clipId }) => clipId));
+	const clips = resolveRuntimeProjectProjection(previous).clips.map(clip => ({ ...clip }));
+	const byId = firstById(clips);
+	const tracks = previous.tracks.map(track => ({ id: track.id,
+		clipIds: Array.isArray(track.clipIds) ? track.clipIds as readonly string[] : undefined }));
+	const entries = command.entries.map(({ clipId, source, insertionFrame }) => {
+		const clip = requireIndexedClip(byId, clipId);
+		const frameCount = positiveSafeInteger(source.frameCount, 'replacement source.frameCount');
+		return { clip, source: { frameCount }, ratio: frameCount / clip.durationFrames, insertionFrame,
+			originalStartFrame: clip.timelineStartFrame };
+	});
 	const byTrackId = new Map<string, AutomationLaneTimelineReplacementV21[]>();
-	while (pending.size > 0) {
-		const seed = pending.values().next().value;
-		if (seed === undefined) break;
-		const related = relatedClipIds(previousClips, seed);
-		for (const clipId of related) pending.delete(clipId);
-		const originals = previousClips.filter((clip) => related.has(String(clip.id)));
-		const replacements = originals.map((clip) => nextById.get(String(clip.id)))
-			.filter((clip): clip is DataRecord => clip !== undefined);
-		if (originals.length === 0 || replacements.length !== originals.length) {
-			throw new RangeError('Rendered replacement did not retain complete related clip authority.');
-		}
-		const startFrame = Math.min(...originals.map(clipStart));
-		const endFrame = Math.max(...originals.map(clipEnd));
-		const nextEndFrame = Math.max(...replacements.map(clipEnd));
-		const insertionFrames = command.entries.filter(({ clipId }) => related.has(clipId))
-			.map(({ insertionFrame }) => insertionFrame);
+	// Each step sees the same placements as the clip mutation after earlier ripples.
+	for (const step of renderedClipGeometrySteps(clips, tracks, entries, byId)) {
+		const { anchor: startFrame, oldEnd: endFrame, delta, relatedTracks } = step;
+		const insertionFrames = step.targets.map(({ insertionFrame, clip, originalStartFrame }) =>
+			insertionFrame === undefined ? undefined : insertionFrame + (clip.timelineStartFrame - originalStartFrame));
 		const insertionFrame = insertionFrames.find(frame => frame !== undefined);
 		if (insertionFrame !== undefined && (!Number.isSafeInteger(insertionFrame)
-			|| insertionFrame < startFrame || insertionFrame > endFrame || nextEndFrame <= endFrame
+			|| insertionFrame < startFrame || insertionFrame > endFrame || delta <= 0
 			|| insertionFrames.some(frame => frame !== insertionFrame))) {
 			throw new RangeError('Joined insertion must retain one valid insertion point and extend its clip.');
 		}
 		const edit = insertionFrame === undefined ? {
 			startFrame, endFrame,
-			insertedDurationFrames: nextEndFrame - startFrame,
-		} : { startFrame: insertionFrame, endFrame: insertionFrame, insertedDurationFrames: nextEndFrame - endFrame };
-		for (const trackId of new Set(originals.map((clip) => trackByClipId.get(String(clip.id))))) {
-			if (trackId === undefined) continue;
+			insertedDurationFrames: endFrame - startFrame + delta,
+		} : { startFrame: insertionFrame, endFrame: insertionFrame, insertedDurationFrames: delta };
+		for (const { id: trackId } of relatedTracks) {
 			const edits = byTrackId.get(trackId) ?? [];
 			edits.push(edit);
 			byTrackId.set(trackId, edits);
 		}
+		for (const placement of renderedClipRipplePlacements(step, byId)) placement.clip.timelineStartFrame = placement.timelineStartFrame;
+		const targetFrames = firstById(step.targets.map(target => ({ id: target.clip.id, frames: target.source.frameCount })));
+		for (const clip of step.related) Object.assign(clip, renderedClipPlacement(step, clip, targetFrames.get(clip.id)?.frames));
 	}
-	for (const edits of byTrackId.values()) edits.sort((left, right) => right.startFrame - left.startFrame);
 	return { byTrackId, global: [] };
-}
-
-function relatedClipIds(clips: readonly DataRecord[], seed: string): ReadonlySet<string> {
-	const result = new Set([seed]);
-	let changed = true;
-	while (changed) {
-		changed = false;
-		const groups = new Set(clips.filter((clip) => result.has(String(clip.id)))
-			.map(({ groupId }) => groupId).filter(Boolean).map(String));
-		const links = new Set(clips.filter((clip) => result.has(String(clip.id)))
-			.map(({ avLinkId }) => avLinkId).filter(Boolean).map(String));
-		for (const clip of clips) {
-			if ((clip.groupId && groups.has(String(clip.groupId)))
-				|| (clip.avLinkId && links.has(String(clip.avLinkId)))) {
-				const size = result.size;
-				result.add(String(clip.id));
-				if (result.size !== size) changed = true;
-			}
-		}
-	}
-	return result;
 }
 
 function commonEditSeries(
