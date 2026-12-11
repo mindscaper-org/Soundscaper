@@ -74,3 +74,19 @@ function nestedOpaqueState(depth: number): Readonly<Record<string, unknown>> {
 	for (let index = 0; index < depth; index += 1) value = Object.freeze({ child: value })
 	return value
 }
+
+test('import uses the supplied absolute gain automation without thinning its legacy staging envelope', () => {
+	const track = createAudioTrack({ id: 'dense-staging', envelope: Array.from({ length: 4_097 }, (_, frame) => ({
+		frame, value: frame % 2,
+	})) })
+	const other = createAudioTrack({ id: 'short-staging', envelope: [{ frame: 0, value: 0.5 }] })
+	const decoded = createAudioEditorProjectV17({ id: 'dense-gain-import', now: NOW, tracks: [track, other] })
+	const lane = {
+		id: 'explicit-track-gain', address: { kind: 'strip', strip: { kind: 'track', id: track.id }, parameterId: 'gain' },
+		timebase: 'absolute-samples', points: [{ id: 'explicit-start', position: 0, value: 0.75 }], segments: [],
+	} as const
+	const imported = importSoundscaperAudacityProject(decoded, { automationLanes: [lane], sendTaps: [] })
+	assert.deepEqual(imported.automationLanes.map(({ id, points }) => [id, points.map(({ value }) => value)]), [
+		['imported-volume:2', [0.5]], [lane.id, [0.75]],
+	])
+})
