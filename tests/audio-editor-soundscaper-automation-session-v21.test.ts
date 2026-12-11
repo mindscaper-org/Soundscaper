@@ -105,6 +105,86 @@ test('trim preview refuses a descriptor-range overflow before capture or preview
 	assert.equal(fixture.coordinator.cancelGesture(token), true);
 });
 
+test('a rejected gesture start leaves the armed lane ready for a valid gesture', () => {
+	const fixture = createFixture();
+	fixture.authority.transportState = 'playing';
+	fixture.coordinator.setMode('touch', 'voice-gain');
+	const armed = fixture.coordinator.getSnapshot();
+	assert.throws(() => fixture.coordinator.beginGesture('voice-gain', 5), /parameter range/iu);
+	assert.deepEqual(fixture.coordinator.getSnapshot(), armed);
+	const token = fixture.coordinator.beginGesture('voice-gain', 0.5);
+	assert.equal(fixture.coordinator.cancelGesture(token), true);
+});
+
+test('re-grabbing a latched control retires the previous gesture token', () => {
+	const fixture = createFixture();
+	const first = armWritingGesture(fixture, 'latch');
+	fixture.authority.positionFrame = 20;
+	fixture.coordinator.releaseGesture(first, 0.25);
+	fixture.authority.positionFrame = 30;
+	const second = fixture.coordinator.beginGesture('voice-gain', 0.75);
+	assert.notEqual(first.generation, second.generation);
+	assert.throws(() => fixture.coordinator.previewGesture(first, 0.25), /stale/iu);
+	assert.throws(() => fixture.coordinator.releaseGesture(first), /stale/iu);
+	assert.throws(() => fixture.coordinator.cancelGesture(first), /stale/iu);
+	assert.equal(fixture.coordinator.previewGesture(second, 0.75).value, 0.75);
+});
+
+test('switching modes discards an unsynchronized capture from a stale project revision', () => {
+	const fixture = createFixture();
+	const token = armWritingGesture(fixture, 'latch');
+	fixture.authority.positionFrame = 20;
+	fixture.coordinator.releaseGesture(token, 0.25);
+	fixture.authority.projectRevision = fixture.authority.projectRevision! + 1;
+	assert.equal(fixture.coordinator.setMode('read').active, false);
+	assert.equal(fixture.commits.length, 0);
+	assert.equal(fixture.restores, 1);
+});
+
+test('release after an unobserved transport failure discards automation capture', () => {
+	const fixture = createFixture();
+	const token = armWritingGesture(fixture, 'touch');
+	fixture.authority.positionFrame = 20;
+	fixture.coordinator.previewGesture(token, 0.25);
+	fixture.authority.transportState = 'failed';
+	assert.throws(() => fixture.coordinator.releaseGesture(token), /authority/iu);
+	assert.equal(fixture.commits.length, 0);
+	assert.equal(fixture.restores, 1);
+});
+
+test('musical capture prepares tempo facts once and retains exact capture positions', () => {
+	const base = projectFixture();
+	const tempoMap = { mode: 'musical' as const, events: Array.from({ length: 64 }, (_, num) => ({
+		beat: { num, den: 1 }, bpm: { num: 120, den: 1 },
+	})) };
+	const project = createSoundscaperProject({ ...base, tempoMap, automationLanes: [{
+		...base.automationLanes[0]!, timebase: 'musical-beats', points: [
+			{ id: 'start', position: { num: 0, den: 1 }, value: 0.5 },
+			{ id: 'end', position: { num: 100, den: 1 }, value: 0.5 },
+		],
+	}] });
+	const fixture = createFixture({ project });
+	let tempoReads = 0;
+	fixture.authority.tempoMap = { ...tempoMap, events: new Proxy(tempoMap.events, {
+		get(target, property, receiver) {
+			if (typeof property === 'string' && /^\d+$/u.test(property)) tempoReads += 1;
+			return Reflect.get(target, property, receiver);
+		},
+	}) };
+	fixture.authority.transportState = 'playing';
+	fixture.coordinator.setMode('touch', 'voice-gain');
+	const token = fixture.coordinator.beginGesture();
+	const preparationReads = tempoReads;
+	for (let frame = 24_000; frame <= 240_000; frame += 24_000) {
+		assert.equal(fixture.coordinator.previewGesture(token, 0.25, frame).value, 0.25);
+	}
+	assert.equal(tempoReads, preparationReads, 'subsequent gesture samples do not re-read the tempo map');
+	const released = fixture.coordinator.releaseGesture(token, 0.25, 264_000);
+	assert.ok(released.result?.lane);
+	assert.ok((released.result.lane.points as { position: unknown }[]).some(({ position }) =>
+		JSON.stringify(position) === JSON.stringify({ num: 11, den: 1 })));
+});
+
 test('a backward seek or loop refuses capture and restores readback without committing', () => {
 	const fixture = createFixture();
 	fixture.authority.transportState = 'playing';
@@ -384,9 +464,9 @@ function createHistoryFixture() {
 }
 
 function createFixture(
-	options: Readonly<{ readonly commitFailure?: unknown; readonly restoreFailure?: unknown }> = {},
+	options: Readonly<{ readonly commitFailure?: unknown; readonly restoreFailure?: unknown; readonly project?: SoundscaperProject }> = {},
 ) {
-	const project = projectFixture();
+	const project = options.project ?? projectFixture();
 	const lane = project.automationLanes[0]!;
 	const authority: MutableAuthority = {
 		projectId: project.id,

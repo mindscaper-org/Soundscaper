@@ -80,6 +80,18 @@ test('changing Write target during Play commits the old lane and captures the ne
 	assert.equal(valueAt(f.lane('music-gain'), 250), 1);
 });
 
+test('switching a gesture target checks transport again after the previous capture commits', () => {
+	const f = fixture(undefined, () => { f.authority.transportState = 'stopped'; });
+	f.authority.transportState = 'playing'; f.move(100);
+	f.session.setMode('latch', 'voice-gain');
+	const token = f.session.beginGesture('voice-gain', 0.5);
+	f.move(200);
+	f.session.releaseGesture(token, 0.25);
+	assert.throws(() => f.session.beginGesture('music-gain', 0.75), /active transport/iu);
+	assert.equal(f.history.undoStack.length, 1);
+	assert.equal(f.session.getSnapshot().active, false);
+});
+
 for (const mode of ['read', 'trim', 'touch', 'latch'] as const) test(`selecting ${mode} while playing still waits for its own gesture`, () => {
 	const f = fixture(); f.authority.transportState = 'playing'; f.move(100);
 	assert.equal(f.session.setMode(mode, 'voice-gain').active, false);
@@ -154,7 +166,7 @@ function fixture(project = createSoundscaperProject({ id: 'running-write', track
 		automationLanes: ['voice', 'music'].map(id => ({ id: `${id}-gain`,
 			address: { kind: 'strip' as const, strip: { kind: 'track' as const, id }, parameterId: 'gain' },
 			timebase: 'absolute-samples' as const, points: [{ id: `${id}-a`, position: 0, value: .2 },
-				{ id: `${id}-b`, position: 1000, value: .2 }], segments: [{ kind: 'hold' }] })) })) {
+				{ id: `${id}-b`, position: 1000, value: .2 }], segments: [{ kind: 'hold' }] })) }), onCommit?: () => void) {
 	let history = createSoundscaperProjectHistory(project), locked = false;
 	const authority = { projectId: project.id, projectRevision: project.revision, readOnly: false, lockReadOnly: false,
 		transportState: 'stopped', positionFrame: 0, sampleRate: project.sampleRate, tempoMap: project.tempoMap };
@@ -166,6 +178,7 @@ function fixture(project = createSoundscaperProject({ id: 'running-write', track
 		commit: command => {
 			history = executeSoundscaperProjectCommand(history, command as AudioEditorCommand);
 			authority.projectRevision = history.present.revision;
+			onCommit?.();
 			return history.present;
 		} });
 	return { authority, session, previews, lane, get history() { return history; },
