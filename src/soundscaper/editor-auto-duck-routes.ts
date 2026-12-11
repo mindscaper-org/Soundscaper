@@ -31,13 +31,18 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 	for (const rack of racks(project, graph)) for (const effect of rack.effects) {
 		if (effect.type !== 'audacity-auto-duck') continue;
 		const control = effect.context?.controlTrackId;
-		if (typeof control !== 'string' || !project.tracks.some(track => track.id === control && track.type === 'audio')) continue;
+		const key = effectKey(rack.strip, effect.id);
 		const targetsEffect = (edge: MixerEdgeV21) => edge.destination.kind === 'effect-sidechain'
 			&& edge.destination.effectId === effect.id
 			&& mixerEndpointKeyV21(edge.destination.strip) === mixerEndpointKeyV21(rack.strip);
+		const previousControl = previousControls.get(key);
+		if (control === null || control === undefined || control === '') {
+			if (typeof previousControl === 'string' && previousControl) edges = edges.filter(edge => !targetsEffect(edge));
+			continue;
+		}
+		if (typeof control !== 'string' || !project.tracks.some(track => track.id === control && track.type === 'audio')) continue;
 		const assigned = edges.filter(targetsEffect);
-		const key = effectKey(rack.strip, effect.id);
-		const changedControl = previousControls.has(key) && previousControls.get(key) !== control;
+		const changedControl = previousControls.has(key) && previousControl !== control;
 		// An unchanged selector cannot rewrite advanced routing authored elsewhere.
 		if (assigned.length > 0 && !changedControl) continue;
 		if (assigned.length === 1 && assigned[0]!.source.kind === 'track' && assigned[0]!.source.id === control) continue;

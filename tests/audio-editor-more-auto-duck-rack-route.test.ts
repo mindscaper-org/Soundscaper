@@ -64,6 +64,14 @@ for (const scope of ['track', 'master', 'group', 'send'] as const) {
 		assert.deepEqual(routes()[0]!.channelMap, [1, 0]);
 		controller.actions.edit.undo();
 		assert.deepEqual(routes()[0]!.source, { kind: 'track', id: 'control' });
+		const routeBeforeClearing = routes()[0];
+		controller.actions.effects.update(scope, targetId, effectId, { context: { controlTrackId: null } });
+		assert.deepEqual(routes(), [], 'clearing Control Track disconnects the old detector');
+		controller.actions.edit.undo();
+		assert.deepEqual(routes(), [routeBeforeClearing], 'undo restores the detector route exactly');
+		controller.actions.edit.redo();
+		assert.deepEqual(routes(), [], 'redo disconnects the detector again');
+		controller.actions.edit.undo();
 		controller.actions.effects.copy(scope, targetId, effectId);
 		assert.equal(routes().length, 2, 'copying the rack materializes the duplicate detector route');
 		controller.actions.effects.copyStack(scope, targetId);
