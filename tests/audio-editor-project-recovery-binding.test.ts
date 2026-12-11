@@ -184,3 +184,31 @@ test('repairing a damaged project reconnects its durable recording checkpoints t
 	for await (const chunk of store.readSourceChunks(source.id)) pcm.push(...chunk.channels[0]!);
 	assert.deepEqual(pcm, [0.125, 0.25, 0.375, 0.5]);
 });
+
+test('retrying activation keeps the recording checkpoint snapshot already copied to the recovered project', async context => {
+	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
+	context.after(async () => { await store.close(); });
+	const track = createAudioTrack({ id: 'retry-recording-track' });
+	const project = createSoundscaperProject({ id: 'retry-checkpoint-copy', tracks: [track] });
+	await store.saveProject(project);
+	const journals = new RecordingRecoveryJournalRepository(store.analysisRepository);
+	const original = await journals.create(project.id, 'retry-project-take', project);
+	const failure = new Error('Project activation interrupted.');
+	const opened: string[] = [];
+	const binding = bindSoundscaperProjectRecovery(store, recovered => {
+		opened.push(recovered.id);
+		if (opened.length === 1) throw failure;
+	});
+	const inspection = await binding.inspect(project.id);
+	await assert.rejects(binding.recover(inspection, 0), error => error === failure);
+	const recoveredId = opened[0]!;
+	const copied = await journals.load(recoveredId);
+	assert.ok(copied);
+	await journals.addLane(original, 'late-lane', {
+		trackId: track.id, startFrame: 0, sourceOffsetFrames: 0, sampleRate: 48_000, selection: null,
+	});
+	const result = await binding.recover(inspection, 0);
+	assert.equal(result.project.id, recoveredId);
+	assert.deepEqual(opened, [recoveredId, recoveredId]);
+	assert.deepEqual(await journals.load(recoveredId), copied);
+});

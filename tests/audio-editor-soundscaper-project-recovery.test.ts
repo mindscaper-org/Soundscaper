@@ -95,6 +95,40 @@ test('repair retains valid audio and drops missing clips, broken effects and dan
 	assert.deepEqual((corrupt.tracks as Record<string, unknown>[])[0]!.clipIds, ['repair-clip', 'absent']);
 });
 
+test('repair retains the first usable effect for each ID and reports the discarded slots', () => {
+	const original = fixture('repair-effects');
+	const corrupt = structuredClone(original);
+	const effects = [
+		{ id: 'later', enabled: false },
+		{ id: 'first', type: 'gain', enabled: true, params: { gainDb: 2 } },
+		{ id: 'first', type: 'gain', enabled: false, params: { gainDb: 3 } },
+		{ id: 'later', type: 'gain', enabled: true, params: { gainDb: 4 } },
+	];
+	const repaired = repairSoundscaperProject({ ...corrupt, tracks: [{ ...corrupt.tracks[0], effects }] }, new Set(['repair-effects-source']));
+	assert.deepEqual(repaired.project.tracks[0]?.effects, [effects[1], effects[3]]);
+	assert.deepEqual(repaired.changes.filter(({ reasonCode }) => reasonCode === 'effect-removed').map(({ path }) => path), [
+		'tracks[0].effects[0]', 'tracks[0].effects[2]',
+	]);
+});
+
+test('recovery validates the exact PCM bits of offset channel views', async () => {
+	const channel = Float32Array.of(99, -0, 0.25, 99).subarray(1, 3);
+	const bytes = Buffer.alloc(12);
+	bytes.writeUInt32LE(2);
+	bytes.writeFloatLE(-0, 4);
+	bytes.writeFloatLE(0.25, 8);
+	const source = { kind: 'audio', id: 'pcm-bits', sampleRate: 48_000, frameCount: 2, channelCount: 1,
+		contentSha256: createHash('sha256').update(bytes).digest('hex') };
+	const store = {
+		getSourceMetadata: async () => source,
+		async *readSourceChunks() { yield { index: 0, frames: 2, channels: [channel] }; },
+	};
+	const project = { id: 'exact-pcm-bits', sources: [source] };
+	assert.deepEqual(await readSoundscaperRecoveryAvailableMediaSources(store, project), new Set([source.id]));
+	channel[0] = 0;
+	assert.deepEqual(await readSoundscaperRecoveryAvailableMediaSources(store, project), new Set());
+});
+
 test('repair refuses foreign or newer schemas and removes media that cannot be read', () => {
 	const original = fixture('missing');
 	assert.throws(() => repairSoundscaperProject({ ...original, schemaFamily: 'framescaper' }, new Set()));
@@ -223,6 +257,7 @@ test('an indeterminate native publication retry resolves the same copy without p
 		throw new SoundscaperDesktopProjectLibraryCommittedError('publication', copy.id, new Error('Shadow unavailable'));
 	};
 	await assert.rejects(createSoundscaperProjectRecoveryCopy(store, inspection, 0), /indeterminate/iu);
+	await assert.rejects(createSoundscaperProjectRecoveryCopy(store, inspection, 1), /retry the same recovery/iu);
 	verificationUnavailable = false;
 	const result = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
 	assert.equal(publications, 1);

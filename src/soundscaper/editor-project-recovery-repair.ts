@@ -248,9 +248,22 @@ function reconcileRequirements(draft: RecordValue): void {
 }
 function repairEffects(value: unknown, path: string, note: (path: string, reason: string, reasonCode?: ProjectRecoveryReasonCode) => void): unknown[] {
 	const result: unknown[] = [];
+	const ids = new Set<string>();
 	for (const [index, effect] of values(value).entries()) {
-		try { validatePersistedAudioEffects([...result, effect], path); result.push(effect); }
-		catch (error) { note(`${path}[${String(index)}]`, `Removed an invalid effect: ${error instanceof Error ? error.message : String(error)}`, 'effect-removed'); }
+		const slot = `${path}[${String(index)}]`;
+		const id = record(effect)?.id;
+		if (typeof id === 'string' && ids.has(id)) {
+			note(slot, `Removed an invalid effect: ${path} cannot contain duplicate IDs: ${id}.`, 'effect-removed');
+			continue;
+		}
+		try {
+			validatePersistedAudioEffects([effect], path);
+			if (typeof id === 'string') ids.add(id);
+			result.push(effect);
+		} catch (error) {
+			const message = error instanceof Error ? error.message.replace(`${path}[0]`, slot) : String(error);
+			note(slot, `Removed an invalid effect: ${message}`, 'effect-removed');
+		}
 	}
 	return result;
 }

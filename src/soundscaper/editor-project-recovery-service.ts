@@ -23,9 +23,10 @@ export type { SoundscaperProjectRecoveryInspection, SoundscaperProjectRecoveryRe
 interface InspectionAuthority {
 	readonly store: SoundscaperProjectRecoveryStore;
 	readonly rows: readonly ProjectRecoveryCandidate[];
-	readonly publications: Map<number, PendingPublication>;
+	publication: PendingPublication | null;
 }
 interface PendingPublication {
+	readonly candidateIndex: number;
 	readonly expected: ProjectDocument;
 	readonly sourceRevision: number | null;
 	readonly changes: SoundscaperProjectRepair['changes'];
@@ -57,7 +58,7 @@ export async function inspectSoundscaperProjectRecovery(
 	const inspection: SoundscaperProjectRecoveryInspection = Object.freeze({
 		projectId, title: typeof title === 'string' ? title : 'Damaged project', candidates: Object.freeze(candidates),
 	});
-	INSPECTIONS.set(inspection, { store, rows, publications: new Map() });
+	INSPECTIONS.set(inspection, { store, rows, publication: null });
 	return inspection;
 }
 
@@ -71,8 +72,11 @@ export async function createSoundscaperProjectRecoveryCopy(
 	const row = authority.rows[candidateIndex];
 	const candidate = inspection.candidates[candidateIndex];
 	if (!row || !candidate || candidate.status === 'unrecoverable') throw new Error('This recovery candidate cannot be restored.');
-	const pending = authority.publications.get(candidateIndex);
-	if (pending) return complete(inspection, await verifyPublication(store, pending.expected), pending.sourceRevision, pending.changes);
+	const pending = authority.publication;
+	if (pending) {
+		if (pending.candidateIndex !== candidateIndex) throw new Error('A recovered copy publication is unresolved; retry the same recovery.');
+		return complete(inspection, await verifyPublication(store, pending.expected), pending.sourceRevision, pending.changes);
+	}
 	const current = (await store.readProjectRecoveryCandidates(inspection.projectId)).find(({ key }) => key === row.key);
 	if (!current || !sameProjectSnapshot(row, current)) throw new Error('The saved recovery candidate changed; inspect the project again.');
 	const repaired = await prepare(store, current);
@@ -104,7 +108,7 @@ export async function createSoundscaperProjectRecoveryCopy(
 				if (!(error instanceof SoundscaperDesktopProjectLibraryCommittedError
 					|| error instanceof SoundscaperDesktopProjectLibraryIndeterminateError)
 					|| error.operation !== 'publication' || error.projectId !== copy.id) throw error;
-				authority.publications.set(candidateIndex, { expected: copy, sourceRevision: row.revision, changes: repaired.changes });
+				authority.publication = { candidateIndex, expected: copy, sourceRevision: row.revision, changes: repaired.changes };
 				// A main publication can outlive renderer reconciliation. Retain exact aliases
 				// and the copy ID until its authoritative saved snapshot can be verified.
 				try { return await verifyPublication(store, copy); }
