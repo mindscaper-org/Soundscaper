@@ -278,26 +278,34 @@ function queueUnreferenced(
 	`).all() as {
 		projectId: string; projectRevision: number; relativeFile: string; publishedAtMs: number;
 	}[];
-	for (const row of revisions) {
-		if (roots.revisions.has(revisionKey(row.projectId, row.projectRevision))) continue;
-		database.prepare(`
+	const unretainedRevisions = revisions.filter(row => !roots.revisions.has(revisionKey(row.projectId, row.projectRevision)));
+	if (unretainedRevisions.length > 0) {
+		const deleteOwnership = database.prepare(`
 			DELETE FROM project_revision_bodies WHERE project_id = ? AND project_revision = ?
-		`).run(row.projectId, row.projectRevision);
-		database.prepare(`
+		`);
+		const deleteRevision = database.prepare(`
 			DELETE FROM project_revisions WHERE project_id = ? AND project_revision = ?
-		`).run(row.projectId, row.projectRevision);
-		queue.run(`projects/${row.relativeFile}`, 'project', row.publishedAtMs);
+		`);
+		for (const row of unretainedRevisions) {
+			deleteOwnership.run(row.projectId, row.projectRevision);
+			deleteRevision.run(row.projectId, row.projectRevision);
+			queue.run(`projects/${row.relativeFile}`, 'project', row.publishedAtMs);
+		}
 	}
 	const bodies = database.prepare(`
 		SELECT body_id AS bodyId, relative_file AS relativeFile, published_at_ms AS publishedAtMs
 		FROM managed_bodies
 	`).all() as { bodyId: string; relativeFile: string; publishedAtMs: number }[];
-	for (const row of bodies) {
-		if (roots.bodies.has(row.bodyId) || database.prepare(`
-			SELECT 1 AS owned FROM project_revision_bodies WHERE body_id = ? LIMIT 1
-		`).get(row.bodyId)) continue;
-		database.prepare('DELETE FROM managed_bodies WHERE body_id = ?').run(row.bodyId);
-		queue.run(`media/${row.relativeFile}`, 'media', row.publishedAtMs);
+	const unretainedBodies = bodies.filter(row => !roots.bodies.has(row.bodyId));
+	if (unretainedBodies.length > 0) {
+		const ownership = database.prepare('SELECT DISTINCT body_id AS bodyId FROM project_revision_bodies');
+		const owned = new Set(ownership.all().map(({ bodyId }) => bodyId));
+		const deleteBody = database.prepare('DELETE FROM managed_bodies WHERE body_id = ?');
+		for (const row of unretainedBodies) {
+			if (owned.has(row.bodyId)) continue;
+			deleteBody.run(row.bodyId);
+			queue.run(`media/${row.relativeFile}`, 'media', row.publishedAtMs);
+		}
 	}
 	discardReintroducedPaths(database);
 	const queued = database.prepare(`

@@ -114,6 +114,46 @@ test('Soundscaper reclamation reports and preserves a refused target', async (co
 	assert.equal(database.prepare('SELECT count(*) AS count FROM storage_reclamation').get()?.count, 1);
 });
 
+test('Soundscaper reclamation batches ownership lookup and reuses deletion statements', async (context) => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retention-batch-'));
+	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
+	const database = new DatabaseSync(':memory:');
+	context.after(async () => {
+		database.close();
+		await rm(appDataPath, { recursive: true, force: true });
+	});
+	initializeSoundscaperDesktopProjectLibraryDatabase(database);
+	const currentProject = projectRow('live-entry', 'live-project', 'f'.repeat(64));
+	const currentBody = mediaRow('f', '1');
+	const retired = Array.from({ length: 12 }, (_, index) => {
+		const digit = index.toString(16);
+		return [projectRow(`retired-${index}`, `retired-project-${index}`, digit.repeat(64)), mediaRow(digit, '2')] as const;
+	});
+	for (const [project, body] of [[currentProject, currentBody] as const, ...retired]) {
+		insertRevision(database, project, body);
+		await writeManagedFile(paths.projectsRoot, project.metadataFile);
+		await writeManagedFile(paths.managedMediaRoot, body.relativeFile);
+	}
+	installMetadata(database, metadata(1, [currentProject], [currentBody]));
+	const prepare = context.mock.method(database, 'prepare');
+	assert.deepEqual(await reclaimSoundscaperDesktopProjectLibraryStorage(database, paths), {
+		projectFiles: retired.length, mediaFiles: retired.length,
+	});
+	const statements = prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
+	prepare.mock.restore();
+	for (const [project, body] of retired) {
+		await assert.rejects(access(join(paths.projectsRoot, project.metadataFile)), { code: 'ENOENT' });
+		await assert.rejects(access(join(paths.managedMediaRoot, body.relativeFile)), { code: 'ENOENT' });
+	}
+	await access(join(paths.projectsRoot, currentProject.metadataFile));
+	await access(join(paths.managedMediaRoot, currentBody.relativeFile));
+	assert.equal(database.prepare('SELECT count(*) AS count FROM managed_bodies').get()?.count, 1);
+	assert.ok(statements.filter(sql => /SELECT\s.*FROM project_revision_bodies/su.test(sql)).length <= 2);
+	for (const table of ['project_revisions', 'project_revision_bodies', 'managed_bodies']) {
+		assert.equal(statements.filter(sql => sql.includes(`DELETE FROM ${table} WHERE`)).length, 1, table);
+	}
+});
+
 test('current media selection reads all exact retained revisions with one prepared lookup', (context) => {
 	using database = new DatabaseSync(':memory:');
 	initializeSoundscaperDesktopProjectLibraryDatabase(database);
