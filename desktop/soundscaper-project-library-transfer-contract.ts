@@ -18,6 +18,7 @@ import {
 	SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_MIME_TYPE,
 } from './soundscaper-project-library-media-binding.ts';
 import {
+	findSoundscaperDesktopLibraryProject,
 	soundscaperDesktopLibraryMediaLookup,
 	validateSoundscaperDesktopLibraryMetadata,
 	type SoundscaperDesktopLibraryMetadata,
@@ -85,9 +86,8 @@ export function validateSoundscaperDesktopProjectLibraryHostBundle(
 	const projectId = validateSoundscaperDesktopProjectLibraryProjectId(expectedProjectId);
 	const record = snapshotClosedRecord(value, HOST_BUNDLE_FIELDS, 'Soundscaper desktop baseline host bundle');
 	const metadata = readVerifiedMetadata?.(record.metadata) ?? validateSoundscaperDesktopLibraryMetadata(record.metadata);
-	const matches = metadata.projects.filter((project) => project.projectId === projectId);
-	if (matches.length !== 1) throw new Error('Soundscaper desktop baseline metadata has no unique requested project');
-	const project = matches[0]!;
+	const project = findSoundscaperDesktopLibraryProject(metadata, projectId);
+	if (!project) throw new Error('Soundscaper desktop baseline metadata has no unique requested project');
 	const document = readVerifiedDocument?.(record.document, project.byteLength, project.sha256)
 		?? authenticateDocument(project, record.document);
 	return validatedBundle(metadata.revision, project, document, record.bodies, metadata);

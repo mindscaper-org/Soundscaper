@@ -54,6 +54,16 @@ export interface SoundscaperDesktopLibraryMetadata {
 
 type MediaLookup = (id: string) => Readonly<SoundscaperDesktopLibraryMedia> | undefined;
 const mediaLookups = new WeakMap<Readonly<SoundscaperDesktopLibraryMetadata>, MediaLookup | null>();
+const projectIndexes = new WeakMap<Readonly<SoundscaperDesktopLibraryMetadata>, ReadonlyMap<string, Readonly<SoundscaperDesktopLibraryProject>>>();
+
+export function findSoundscaperDesktopLibraryProject(
+	metadata: Readonly<SoundscaperDesktopLibraryMetadata>, projectId: string,
+): Readonly<SoundscaperDesktopLibraryProject> | undefined {
+	const index = projectIndexes.get(metadata);
+	if (index) return index.get(projectId);
+	const matches = metadata.projects.filter((project) => project.projectId === projectId);
+	return matches.length === 1 ? matches[0] : undefined;
+}
 
 export function soundscaperDesktopLibraryMediaLookup(metadata: Readonly<SoundscaperDesktopLibraryMetadata>): MediaLookup {
 	const cached = mediaLookups.get(metadata);
@@ -88,7 +98,9 @@ export function validateSoundscaperDesktopLibraryMetadata(
 	const media = denseArray(record.media, 'metadata media', MAXIMUM_MEDIA)
 		.map((entry) => validateMedia(entry));
 	assertUnique(projects.map(({ id }) => id), 'project id');
-	assertUnique(projects.map(({ projectId }) => projectId), 'project identity');
+	const byProjectId = new Map<string, Readonly<SoundscaperDesktopLibraryProject>>();
+	for (const project of projects) byProjectId.set(project.projectId, project);
+	if (byProjectId.size !== projects.length) throw new TypeError('Soundscaper desktop baseline metadata has a duplicate project identity');
 	assertUnique(projects.map(({ metadataFile }) => metadataFile.toLowerCase()), 'project path');
 	assertUnique(media.map(({ id }) => id), 'media id');
 	assertUnique(media.map(({ relativeFile }) => relativeFile.toLowerCase()), 'media path');
@@ -101,6 +113,7 @@ export function validateSoundscaperDesktopLibraryMetadata(
 	if (new TextEncoder().encode(JSON.stringify(metadata)).byteLength > MAXIMUM_METADATA_BYTES) {
 		throw new RangeError('Soundscaper desktop baseline metadata exceeds its byte limit');
 	}
+	projectIndexes.set(metadata, byProjectId);
 	mediaLookups.set(metadata, null);
 	return metadata;
 }
