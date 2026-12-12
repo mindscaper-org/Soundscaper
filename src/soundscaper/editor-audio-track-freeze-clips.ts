@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import {
+	readClosedDomainArray, readClosedDomainField, readClosedDomainRecord, type ClosedDomainRecord,
+} from '../common/foundation/closed-domain-value.ts';
+
+// Match the V1 freeze digest's timeline collection bound.
+const MAXIMUM_FREEZE_CLIPS = 100_000;
+
+export type FreezeTrackClipSelector = (track: ClosedDomainRecord) => readonly ClosedDomainRecord[];
+
+/** Admit the timeline once per operation, then resolve each track's authored clip order. */
+export function createFreezeTrackClipSelector(timeline: readonly ClosedDomainRecord[]): FreezeTrackClipSelector {
+	let clipsById: ReadonlyMap<string, ClosedDomainRecord> | undefined;
+	return track => {
+		const clips = clipsById ??= indexFreezeClips(timeline);
+		const clipIds = readClosedDomainArray(readClosedDomainField(track, 'clipIds', 'frozen audio track'),
+			'frozen audio track.clipIds', 1, MAXIMUM_FREEZE_CLIPS);
+		return clipIds.map(clipId => {
+			const clip = typeof clipId === 'string' ? clips.get(clipId) : undefined;
+			if (!clip) throw new ReferenceError('The frozen track clip does not exist in the timeline.');
+			return clip;
+		});
+	};
+}
+
+function indexFreezeClips(timeline: readonly ClosedDomainRecord[]): ReadonlyMap<string, ClosedDomainRecord> {
+	const clips = readClosedDomainArray(timeline, 'audio track freeze clips', 1, MAXIMUM_FREEZE_CLIPS);
+	const index = new Map<string, ClosedDomainRecord>();
+	for (const [position, value] of clips.entries()) {
+		const label = `audio track freeze clips[${String(position)}]`;
+		if (typeof value !== 'object' || value === null) throw new TypeError(`${label} must be a plain record.`);
+		const clip = readClosedDomainRecord(value, label, Object.getOwnPropertyNames(value), []);
+		const id = readClosedDomainField(clip, 'id', label);
+		if (typeof id !== 'string' || !id) throw new TypeError(`${label}.id must be nonempty.`);
+		if (index.has(id)) throw new RangeError(`The freeze digest clips contain duplicate ID ${id}.`);
+		index.set(id, clip);
+	}
+	return index;
+}
