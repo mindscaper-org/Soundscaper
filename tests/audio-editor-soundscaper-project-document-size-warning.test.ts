@@ -100,9 +100,20 @@ test('ordinary desktop saves carry one detached snapshot across asynchronous adm
 	const documentBytes = Buffer.byteLength(JSON.stringify(saved));
 	const clone = context.mock.method(globalThis, 'structuredClone');
 	const encode = context.mock.method(TextEncoder.prototype, 'encode');
+	const stringify = context.mock.method(JSON, 'stringify');
+	const canonicalizationsBeforeQueue: number[] = [];
 	begins = 0;
 	reads = 0;
-	for (let index = 0; index < 6; index += 1) assert.deepEqual(await adapter.saveProject(saved), saved);
+	for (let index = 0; index < 6; index += 1) {
+		stringify.mock.resetCalls();
+		const result = await adapter.saveProject(saved, { admitProjectPublication(bytes: number) {
+			assert.equal(bytes, 2 * documentBytes);
+			canonicalizationsBeforeQueue.push(stringify.mock.calls.filter(({ arguments: [value] }) => value !== null
+				&& typeof value === 'object' && Object.getPrototypeOf(value) === null && 'id' in value && value.id === saved.id).length);
+		} });
+		assert.deepEqual(result, saved);
+	}
+	assert.deepEqual(canonicalizationsBeforeQueue, [1, 1, 1, 1, 1, 1]);
 	assert.equal(clone.mock.calls.filter(({ arguments: [value] }) => value !== null && typeof value === 'object'
 		&& 'id' in value && value.id === saved.id).length, 6);
 	assert.equal(encode.mock.calls.filter(({ result }) => result instanceof Uint8Array && result.byteLength >= documentBytes).length, 6);
@@ -117,6 +128,7 @@ test('ordinary desktop saves carry one detached snapshot across asynchronous adm
 	} finally { release.resolve(); }
 	assert.deepEqual(await saving, saved);
 	assert.deepEqual(await session.listProjects(), catalog);
+	assert.equal((await session.readProjectBundle(saved.id))?.document, JSON.stringify(saved));
 });
 
 test('a prepared desktop publication can be queued once by its exact store and authority', async () => {

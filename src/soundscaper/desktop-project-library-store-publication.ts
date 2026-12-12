@@ -16,10 +16,14 @@ export async function snapshotSoundscaperDesktopStorePublication(
 ) {
 	const options = projectPublicationWarningOptions(optionsValue);
 	const snapshot = snapshotSoundscaperDesktopProject(profile, project);
-	const storeDocument = serializeScapeProjectDocument(snapshot.project);
-	const storeBytes = storeDocument === snapshot.document ? snapshot.byteLength : new TextEncoder().encode(storeDocument).byteLength;
+	let needsNativeWarning = false;
+	if (snapshot.byteLength > MAXIMUM_PROJECT_PUBLICATION_DOCUMENT_BYTES) {
+		const storeDocument = serializeScapeProjectDocument(snapshot.project);
+		needsNativeWarning = storeDocument !== snapshot.document
+			&& new TextEncoder().encode(storeDocument).byteLength < snapshot.byteLength;
+	}
 	await admitProjectPublication(store, snapshot.project, optionsValue);
-	if (snapshot.byteLength > storeBytes) {
+	if (needsNativeWarning) {
 		await confirmFileSizeWarning(snapshot.byteLength, MAXIMUM_PROJECT_PUBLICATION_DOCUMENT_BYTES, 'Project document', options);
 	}
 	options.signal?.throwIfAborted(); options.assertCurrent?.();
