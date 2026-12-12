@@ -214,6 +214,22 @@ export class SoundscaperDeliveryPublication {
 		this.#repository.setState(row.job_id, 'queued', null, true);
 	}
 
+	async removeCurrentPartial(
+		row: SoundscaperDeliveryQueueRow,
+		root: SoundscaperDeliveryRoot | undefined,
+		write: SoundscaperDeliveryWrite | undefined,
+	): Promise<boolean> {
+		const current = this.#repository.currentAttempt(row);
+		if (!current) return false;
+		try {
+			await this.removeRecordedPartial(current, root, write);
+			return true;
+		} catch {
+			if (this.#repository.currentAttempt(row)) this.#repository.setState(row.job_id, 'failed', 'staging-ownership-lost');
+			return false;
+		}
+	}
+
 	async removeRecordedPartial(
 		row: SoundscaperDeliveryQueueRow,
 		knownRoot?: SoundscaperDeliveryRoot,

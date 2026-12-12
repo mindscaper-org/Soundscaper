@@ -175,9 +175,8 @@ export class SoundscaperDeliveryService {
 			root = this.#roots.reauthorize(prepared);
 		});
 		for (const row of this.#repository.rows("destination_grant_id = ? AND state = 'needs-authorization'", grantId)) {
-			if (await this.#removePartial(row, root) && this.#repository.currentAttempt(row)) {
-				this.#repository.setState(row.job_id, 'queued', null, true);
-			}
+			if (!await this.#removePartial(row, root) || !this.#repository.currentAttempt(row)) continue;
+			this.#repository.setState(row.job_id, 'queued', null, true);
 		}
 		return Object.freeze({ grantId: root.grantId });
 	}
@@ -479,18 +478,10 @@ export class SoundscaperDeliveryService {
 	}
 
 	async #removePartial(row: QueueRow, root?: SoundscaperDeliveryRoot): Promise<boolean> {
-		const current = this.#repository.currentAttempt(row);
-		if (!current) return false;
 		const write = this.#sealedWrites.get(row.job_id);
-		try {
-			await this.#publication.removeRecordedPartial(current, root, write);
-			if (write?.settled && this.#sealedWrites.get(row.job_id) === write) this.#sealedWrites.delete(row.job_id);
-			return true;
-		}
-		catch {
-			if (this.#repository.currentAttempt(row)) this.#repository.setState(row.job_id, 'failed', 'staging-ownership-lost');
-			return false;
-		}
+		const removed = await this.#publication.removeCurrentPartial(row, root, write);
+		if (removed && write?.settled && this.#sealedWrites.get(row.job_id) === write) this.#sealedWrites.delete(row.job_id);
+		return removed;
 	}
 
 	async #assertCurrent(
