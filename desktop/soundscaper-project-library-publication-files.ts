@@ -27,6 +27,7 @@ import {
 import type {
 	SoundscaperDesktopProjectLibraryPublicationPlan,
 } from './soundscaper-project-library-publication-contract.ts';
+import { resolveSoundscaperDesktopAdmittedPublicationChunk, type SoundscaperDesktopPublicationChunk } from './soundscaper-project-library-publication-transport.ts';
 import type { SoundscaperDesktopProjectLibraryTransferBody } from './soundscaper-project-library-transfer-contract.ts';
 
 export interface SoundscaperDesktopProjectLibraryPublicationStage {
@@ -266,7 +267,7 @@ async function writeStaticStage(
 async function writeStreamStage(
 	handle: FileHandle,
 	stage: SoundscaperDesktopProjectLibraryPublicationStage,
-	chunks: AsyncIterable<Uint8Array>,
+	chunks: AsyncIterable<SoundscaperDesktopPublicationChunk>,
 	signal?: AbortSignal,
 ): Promise<void> {
 	const hash = createHash('sha256');
@@ -274,14 +275,16 @@ async function writeStreamStage(
 	try {
 		for await (const value of chunks) {
 			throwIfAborted(signal);
-			if (!(value instanceof Uint8Array) || value.byteLength < 1
-				|| value.byteLength > MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES) {
+			const admitted = resolveSoundscaperDesktopAdmittedPublicationChunk(value);
+			const chunk = admitted ?? value;
+			if (!(chunk instanceof Uint8Array) || chunk.byteLength < 1
+				|| chunk.byteLength > MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES) {
 				throw new RangeError('Soundscaper desktop baseline publication chunk is invalid');
 			}
-			if (value.byteLength > stage.byteLength - offset) {
+			if (chunk.byteLength > stage.byteLength - offset) {
 				throw new RangeError('Soundscaper desktop baseline publication body exceeds its declared byte length');
 			}
-			const bytes = Uint8Array.from(value);
+			const bytes = admitted ?? Uint8Array.from(chunk);
 			await writeExactly(handle, bytes, offset, signal);
 			hash.update(bytes);
 			offset += bytes.byteLength;

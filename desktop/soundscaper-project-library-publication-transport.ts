@@ -35,11 +35,17 @@ export interface SoundscaperDesktopProjectLibraryPublicationAdmission {
 	readonly requiredBodyIndexes: readonly number[];
 }
 
-export interface SoundscaperDesktopProjectLibraryPublicationChunkRequest {
+export interface SoundscaperDesktopAdmittedPublicationChunk {
+	readonly byteLength: number;
+}
+
+export type SoundscaperDesktopPublicationChunk = Uint8Array | SoundscaperDesktopAdmittedPublicationChunk;
+
+export interface SoundscaperDesktopProjectLibraryPublicationChunkRequest<Chunk extends SoundscaperDesktopPublicationChunk = Uint8Array> {
 	readonly publicationId: string;
 	readonly bodyIndex: number;
 	readonly offset: number;
-	readonly bytes: Uint8Array;
+	readonly bytes: Chunk;
 }
 
 export interface SoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement {
@@ -108,6 +114,7 @@ const COMPLETION_FIELDS = ['publicationId'] as const;
 const PUBLICATION_ID = /^[a-f0-9]{48}$/u;
 const DIGEST = /^[a-f0-9]{64}$/u;
 const MAXIMUM_BODY_DESCRIPTORS = 4_094;
+const admittedPublicationChunks = new WeakMap<object, Uint8Array>();
 
 export function validateSoundscaperDesktopProjectLibraryPublicationBeginRequest(
 	value: unknown,
@@ -224,6 +231,26 @@ export function validateSoundscaperDesktopProjectLibraryPublicationAdmission(
 export function validateSoundscaperDesktopProjectLibraryPublicationChunkRequest(
 	value: unknown,
 ): Readonly<SoundscaperDesktopProjectLibraryPublicationChunkRequest> {
+	return readPublicationChunkRequest(value, bytes => bytes.slice());
+}
+
+export function prepareSoundscaperDesktopProjectLibraryPublicationChunkRequest(value: unknown) {
+	return readPublicationChunkRequest(value, bytes => {
+		const snapshot = bytes.slice();
+		const chunk: SoundscaperDesktopAdmittedPublicationChunk = Object.freeze({ byteLength: snapshot.byteLength });
+		admittedPublicationChunks.set(chunk, snapshot);
+		return chunk;
+	});
+}
+
+/** Resolve only the detached Main snapshot represented by the admitted chunk. */
+export function resolveSoundscaperDesktopAdmittedPublicationChunk(value: unknown): Uint8Array | undefined {
+	return value !== null && typeof value === 'object' ? admittedPublicationChunks.get(value) : undefined;
+}
+
+function readPublicationChunkRequest<Chunk extends SoundscaperDesktopPublicationChunk>(
+	value: unknown, capture: (bytes: Uint8Array) => Chunk,
+): Readonly<SoundscaperDesktopProjectLibraryPublicationChunkRequest<Chunk>> {
 	const record = snapshotClosedRecord(value, CHUNK_FIELDS, 'Soundscaper desktop baseline publication chunk');
 	const bytes = binaryView(record.bytes);
 	if (bytes.byteLength < 1
@@ -234,13 +261,13 @@ export function validateSoundscaperDesktopProjectLibraryPublicationChunkRequest(
 		publicationId: publicationId(record.publicationId),
 		bodyIndex: nonNegativeInteger(record.bodyIndex, 'publication body index'),
 		offset: nonNegativeInteger(record.offset, 'publication chunk offset'),
-		bytes: bytes.slice(),
+		bytes: capture(bytes),
 	});
 }
 
 export function validateSoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement(
 	value: unknown,
-	request: Readonly<SoundscaperDesktopProjectLibraryPublicationChunkRequest>,
+	request: Readonly<SoundscaperDesktopProjectLibraryPublicationChunkRequest<SoundscaperDesktopPublicationChunk>>,
 ): Readonly<SoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement> {
 	const record = snapshotClosedRecord(
 		value,

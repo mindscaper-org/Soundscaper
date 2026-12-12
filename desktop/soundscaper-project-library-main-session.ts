@@ -16,12 +16,13 @@ import type { SoundscaperDesktopProjectLibraryLease } from './soundscaper-projec
 import type { SoundscaperDesktopConditionalPublication } from './soundscaper-project-library-write-fence.ts';
 import {
 	prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest,
+	prepareSoundscaperDesktopProjectLibraryPublicationChunkRequest,
 	prepareSoundscaperDesktopProjectWriteFenceCheckRequest,
 	validateSoundscaperDesktopProjectLibraryPublicationAdmission,
 	validateSoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement,
-	validateSoundscaperDesktopProjectLibraryPublicationChunkRequest,
 	validateSoundscaperDesktopProjectLibraryPublicationCompletionRequest,
 	type SoundscaperDesktopAdmittedPublicationProject,
+	type SoundscaperDesktopAdmittedPublicationChunk,
 	type SoundscaperDesktopProjectLibraryPublicationAdmission,
 	type SoundscaperDesktopProjectLibraryPublicationBeginRequest,
 	type SoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement,
@@ -165,7 +166,7 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 
 	async write(session: MainSession, value: unknown) {
 		this.#assertSession(session);
-		const request = validateSoundscaperDesktopProjectLibraryPublicationChunkRequest(value);
+		const request = prepareSoundscaperDesktopProjectLibraryPublicationChunkRequest(value);
 		const upload = this.#ownedUpload(session, request.publicationId);
 		const result = await upload.write(request.bodyIndex, request.offset, request.bytes);
 		return validateSoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement(result, request);
@@ -429,7 +430,7 @@ class PublicationUpload {
 		this.#admitted = true;
 	}
 
-	async write(bodyIndex: number, offset: number, bytes: Uint8Array) {
+	async write(bodyIndex: number, offset: number, chunk: SoundscaperDesktopAdmittedPublicationChunk) {
 		if (!this.#admitted) throw new Error('Soundscaper desktop baseline publication has not been admitted');
 		if (this.#writePending) throw new Error('Soundscaper desktop baseline publication chunk write is already pending');
 		const nextIndex = this.#requiredBodyIndexes[this.#requiredPosition];
@@ -437,14 +438,14 @@ class PublicationUpload {
 		if (!descriptor || bodyIndex !== nextIndex || offset !== this.#offset) {
 			throw new Error('Soundscaper desktop baseline publication chunks must be sequential by body and offset');
 		}
-		if (bytes.byteLength > descriptor.byteLength - this.#offset) {
+		if (chunk.byteLength > descriptor.byteLength - this.#offset) {
 			throw new RangeError('Soundscaper desktop baseline publication chunk exceeds its declared body');
 		}
 		this.#writePending = true;
 		const stream = this.#streams.get(bodyIndex)!;
 		try {
-			await stream.offer(bytes);
-			this.#offset += bytes.byteLength;
+			await stream.offer(chunk);
+			this.#offset += chunk.byteLength;
 			const complete = this.#offset === descriptor.byteLength;
 			const nextOffset = this.#offset;
 			if (complete) {
@@ -477,15 +478,15 @@ class PublicationUpload {
 	}
 }
 
-class PublicationByteStream implements AsyncIterable<Uint8Array>, AsyncIterator<Uint8Array> {
+class PublicationByteStream implements AsyncIterableIterator<SoundscaperDesktopAdmittedPublicationChunk> {
 	readonly #ready = deferred<void>();
 	#complete = false;
 	#failure: unknown = null;
-	#pending: { bytes: Uint8Array; consumed: ReturnType<typeof deferred<void>> } | null = null;
+	#pending: { chunk: SoundscaperDesktopAdmittedPublicationChunk; consumed: ReturnType<typeof deferred<void>> } | null = null;
 	#waiting: ReturnType<typeof deferred<void>> | null = null;
 	#read = false;
 
-	[Symbol.asyncIterator](): AsyncIterator<Uint8Array> {
+	[Symbol.asyncIterator](): this {
 		return this;
 	}
 
@@ -493,7 +494,7 @@ class PublicationByteStream implements AsyncIterable<Uint8Array>, AsyncIterator<
 		return this.#ready.promise;
 	}
 
-	async next(): Promise<IteratorResult<Uint8Array>> {
+	async next(): Promise<IteratorResult<SoundscaperDesktopAdmittedPublicationChunk>> {
 		if (!this.#read) { this.#read = true; this.#ready.resolve(); }
 		while (!this.#pending) {
 			if (this.#failure !== null) throw this.#failure;
@@ -505,15 +506,15 @@ class PublicationByteStream implements AsyncIterable<Uint8Array>, AsyncIterator<
 		const pending = this.#pending;
 		this.#pending = null;
 		pending.consumed.resolve();
-		return { done: false, value: pending.bytes };
+		return { done: false, value: pending.chunk };
 	}
 
-	offer(bytes: Uint8Array): Promise<void> {
+	offer(chunk: SoundscaperDesktopAdmittedPublicationChunk): Promise<void> {
 		if (this.#failure !== null) return Promise.reject(this.#failure);
 		if (this.#complete) return Promise.reject(new Error('Soundscaper desktop baseline publication body is complete'));
 		if (this.#pending) return Promise.reject(new Error('Soundscaper desktop baseline publication stream capacity is exhausted'));
 		const consumed = deferred<void>();
-		this.#pending = { bytes, consumed };
+		this.#pending = { chunk, consumed };
 		this.#wake();
 		return consumed.promise;
 	}

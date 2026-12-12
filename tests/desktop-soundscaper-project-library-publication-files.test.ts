@@ -345,6 +345,41 @@ for (const mode of ['publish', 'recover', 'copy'] as const) {
 	});
 }
 
+test('raw PCM streams detach caller-owned bytes before the asynchronous stage write', async context => {
+	const { host, request, bodyPath, pcm } = await pcmPublication(context);
+	const expected = pcm.slice();
+	const probe = await open(new URL(import.meta.url), 'r');
+	const prototype = Object.getPrototypeOf(probe) as {
+		write(buffer: Uint8Array, offset: number, length: number, position: number): Promise<{ bytesWritten: number }>;
+	};
+	const write = prototype.write;
+	await probe.close();
+	let bodyWrites = 0;
+	context.mock.method(prototype, 'write', function (this: FileHandle,
+		buffer: Uint8Array, offset: number, length: number, position: number,
+	) {
+		if (buffer.byteLength === expected.byteLength) {
+			bodyWrites += 1;
+			pcm.fill(0xff);
+		}
+		return write.call(this, buffer, offset, length, position);
+	});
+	await host.publish(request);
+	assert.ok(bodyWrites > 0);
+	assert.notDeepEqual(pcm, expected);
+	assert.deepEqual(new Uint8Array(await readFile(bodyPath)), expected);
+});
+
+test('a raw PCM stream cannot forge an admitted chunk with a matching length', async context => {
+	const { host, request, pcm } = await pcmPublication(context);
+	const forged = Object.freeze({ byteLength: pcm.byteLength });
+	const [body] = request.bodies;
+	assert.ok(body);
+	await assert.rejects(host.publish({ ...request, bodies: [{ ...body,
+		chunks: { async *[Symbol.asyncIterator]() { yield forged; } },
+	}] }), /publication chunk is invalid/u);
+});
+
 test('publication settlement still authenticates PCM replaced after commit', async (context) => {
 	const { database, host, request, bodyPath, pcm, atCheckpoint } = await pcmPublication(context);
 	atCheckpoint((phase) => {

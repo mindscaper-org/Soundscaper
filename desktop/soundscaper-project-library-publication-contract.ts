@@ -12,6 +12,7 @@ import {
 } from './soundscaper-project-library-current-project.ts';
 import {
 	SoundscaperDesktopAdmittedPublicationProject, snapshotSoundscaperDesktopPublicationProject,
+	type SoundscaperDesktopPublicationChunk,
 } from './soundscaper-project-library-publication-transport.ts';
 import {
 	freezeRelativeFileForSoundscaperDesktopLibraryBinding,
@@ -48,7 +49,7 @@ export type SoundscaperDesktopProjectLibraryPublicationRefusalCode =
 
 export interface SoundscaperDesktopProjectLibraryPublicationBodyInput {
 	readonly descriptor: Readonly<SoundscaperDesktopProjectLibraryTransferBody>;
-	readonly chunks: AsyncIterable<Uint8Array>;
+	readonly chunks: AsyncIterable<SoundscaperDesktopPublicationChunk>;
 }
 
 export interface SoundscaperDesktopProjectLibraryExpectedProject {
@@ -68,7 +69,7 @@ export interface SoundscaperDesktopProjectLibraryPlannedBody {
 	readonly bodyId: string;
 	readonly mediaRelativeFile: string;
 	readonly descriptor: Readonly<SoundscaperDesktopProjectLibraryTransferBody>;
-	readonly chunks: AsyncIterable<Uint8Array>;
+	readonly chunks: AsyncIterable<SoundscaperDesktopPublicationChunk>;
 }
 
 export interface SoundscaperDesktopProjectLibraryPublicationPlan {
@@ -277,10 +278,10 @@ function normalizeBodyInput(value: unknown): SoundscaperDesktopProjectLibraryPub
 	const descriptor = validateSoundscaperDesktopProjectLibraryTransferBody(record.descriptor);
 	const chunks = record.chunks;
 	if (!chunks || (typeof chunks !== 'object' && typeof chunks !== 'function')
-		|| typeof (chunks as AsyncIterable<Uint8Array>)[Symbol.asyncIterator] !== 'function') {
+		|| typeof (chunks as AsyncIterable<SoundscaperDesktopPublicationChunk>)[Symbol.asyncIterator] !== 'function') {
 		throw new TypeError('Soundscaper desktop baseline publication body requires an async byte stream');
 	}
-	return Object.freeze({ descriptor, chunks: chunks as AsyncIterable<Uint8Array> });
+	return Object.freeze({ descriptor, chunks: chunks as AsyncIterable<SoundscaperDesktopPublicationChunk> });
 }
 
 function snapshotClosedRecord<const Field extends string>(
