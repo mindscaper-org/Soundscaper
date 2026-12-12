@@ -3,8 +3,9 @@
 import { confirmFileSizeWarning, type FileSizeWarningConfirmation, type FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts'
 import { admitSoundscaperDesktopPublication, rendererPublicationRequest, soundscaperDesktopMediaWarningOptions, soundscaperDesktopPublicationWarningOptions, type SoundscaperDesktopRendererPublication as RendererPublication } from './desktop-project-library-publication-warning.ts'
 import { SoundscaperDesktopFreezeSizeAdmission, assertSoundscaperDesktopMediaPublicationCurrent } from './desktop-project-library-freeze-size-warning.ts'
+import { raceAbortablePromise } from '../common/foundation/abort-race.ts'
 import { SCAPE_ARCHIVE_LIMITS } from '../common/scape/archive-limits.ts';
-import { throwIfScapeAborted } from '../common/scape/abort.ts'
+import { scapeAbortReason, throwIfScapeAborted } from '../common/scape/abort.ts'
 import type { EditorProjectRuntimeProfile } from '../common/editor/project-runtime-profile.ts'
 import {
 	assertSoundscaperProjectProfile,
@@ -41,6 +42,7 @@ import {
 } from './desktop-project-library-renderer-catalog.ts'
 import {
 	assertSoundscaperDesktopLocalPublicationCas,
+	assertSoundscaperDesktopPublicationResult,
 	assertSoundscaperDesktopWitnessRevision,
 	createSoundscaperDesktopPublicationId,
 	SoundscaperDesktopWitnessLedger,
@@ -340,11 +342,13 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		signal?: AbortSignal,
 	): Promise<SoundscaperProject | null> {
 		throwIfScapeAborted(signal)
-		const raw = await this.#bridge.readProjectBundle(projectId)
+		const raw = await raceAbortablePromise(this.#bridge.readProjectBundle(projectId), signal, scapeAbortReason)
 		throwIfScapeAborted(signal)
 		if (raw === null) {
 			this.#mediaAdmission.forget(projectId)
-			const catalog = validateSoundscaperDesktopCatalogSnapshot(await this.#bridge.listProjects())
+			const catalog = validateSoundscaperDesktopCatalogSnapshot(
+				await raceAbortablePromise(this.#bridge.listProjects(), signal, scapeAbortReason),
+			)
 			throwIfScapeAborted(signal)
 			if (catalog.projects.some(({ id }) => id === projectId)) {
 				throw new Error('The desktop  project bundle is absent from a catalog that still owns it.')
@@ -354,6 +358,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		}
 		const snapshot = validateSoundscaperDesktopBundle(this.#profile, raw, projectId)
 		const project = await this.#reconcile(snapshot, signal)
+		throwIfScapeAborted(signal)
 		this.#ledger.rememberCurrent(snapshot)
 		return project
 	}
@@ -399,7 +404,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 				await this.#bridge.finishPublication({ publicationId }),
 				projectId,
 			)
-			assertPublicationResult(request, result)
+			assertSoundscaperDesktopPublicationResult(request, result)
 			committed = true
 			assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
 			const reconciled = await this.#reconcile(result, request.signal, mediaOptions)
@@ -513,17 +518,6 @@ interface NormalizedPublication extends RendererPublication {
 	readonly allowImportedRevision: boolean
 	readonly expectedMetadataRevision: number
 	readonly expectedProject: Readonly<{ readonly projectRevision: number; readonly projectSha256: string }> | null
-}
-
-function assertPublicationResult(
-	request: NormalizedPublication,
-	result: Readonly<SoundscaperDesktopBundleSnapshot>,
-): void {
-	if (result.bundle.metadataRevision !== request.expectedMetadataRevision + 1
-		|| result.bundle.document !== request.document
-		|| result.bundle.project.sha256 !== request.documentSha256) {
-		throw new Error('The committed desktop  publication changed its requested project.')
-	}
 }
 
 function assertShadowStore(value: unknown): asserts value is SoundscaperDesktopProjectLibraryShadowStore {
