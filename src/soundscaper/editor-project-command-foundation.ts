@@ -37,7 +37,7 @@ import type { SoundscaperProject } from './editor-project.ts';
 import { assertSoundscaperFreezeNativeStateCurrent, updateSoundscaperFreezeNativeState } from './editor-audio-track-freeze-native-state.ts';
 import { preserveAutomationLanesAfterInheritedCommand, preserveGlobalAutomationAfterReplacementBatch } from './editor-automation-edit-preservation.ts';
 import { applySoundscaperMixerSurfaceCommand } from './editor-project-mixer-surface.ts';
-import { restoreMissingTrackAssignments, restoreRemovedMixerGroupRoutes } from './editor-folder-mixer-routing.ts';
+import { restoreMissingTrackAssignments, restoreRemovedMixerGroupRoutes, restoreUnfedMixerOutputs } from './editor-folder-mixer-routing.ts';
 import { restateSoundscaperMixerChannelMap, soundscaperMixerWidths } from './editor-mixer-channel-maps.ts';
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
 import { validateSoundscaperProject } from './editor-project-validation.ts';
@@ -282,8 +282,14 @@ function reconcileGraphAfterInheritedCommand(
 	const nodeEffects = new Map([...groups, ...sends, ...cues].map((strip) => [
 		strip.id, new Set(strip.effects.map((effect) => String(effect.id))),
 	]));
+	let lostTrackOutputs: Set<string> | undefined;
 	const edgeIsLive = (edge: MixerEdgeV21): boolean => {
-		if (edge.source.kind === 'track' && !audioTrackIds.has(edge.source.id)) return false;
+		if (edge.source.kind === 'track' && !audioTrackIds.has(edge.source.id)) {
+			if (edge.enabled && edge.destination.kind === 'output') {
+				(lostTrackOutputs ??= new Set()).add(edge.destination.id);
+			}
+			return false;
+		}
 		if (edge.source.kind === 'mixer-node' && retiredFolderGroupIds.has(edge.source.id)) return false;
 		if (edge.destination.kind === 'mixer-node' && retiredFolderGroupIds.has(edge.destination.id)) return false;
 		if (edge.destination.kind !== 'effect-sidechain') return true;
@@ -304,7 +310,8 @@ function reconcileGraphAfterInheritedCommand(
 		...previous, groups, sends, cues, vcas, outputs, edges,
 	}));
 	const repaired = restoreRemovedMixerGroupRoutes(previous, folderGraph, trackWidths, masterChannels);
-	return reconcileAutoDuckControlRoutes(previousProject, project, repaired, trackWidths, audioTrackIds);
+	const complete = lostTrackOutputs ? restoreUnfedMixerOutputs(repaired, lostTrackOutputs, masterChannels) : repaired;
+	return reconcileAutoDuckControlRoutes(previousProject, project, complete, trackWidths, audioTrackIds);
 }
 
 function reconcileLanesAfterInheritedCommand(

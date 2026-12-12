@@ -21,6 +21,24 @@ export function restoreMissingTrackAssignments(edges: MixerEdgeV21[], trackIds: 
 	}
 }
 
+/** Preserve outputs after their last direct route is removed. */
+export function restoreUnfedMixerOutputs(graph: MixerGraphV21, affectedOutputs: ReadonlySet<string>,
+	masterChannels: number): MixerGraphV21 {
+	const unfed = new Set(affectedOutputs);
+	for (const edge of graph.edges) {
+		if (edge.enabled && edge.destination.kind === 'output') unfed.delete(edge.destination.id);
+		if (!unfed.size) return graph;
+	}
+	const edges = [...graph.edges];
+	const indexes = indexRoutes(edges);
+	for (const output of graph.outputs) {
+		if (unfed.has(output.id)) {
+			addAssignment(edges, indexes, MASTER, { kind: 'output', id: output.id }, masterChannels, output.channelCount, true);
+		}
+	}
+	return normalizeMixerGraphV21({ ...graph, edges });
+}
+
 /** Restore programme paths cut by removing a group, keeping usable paths intact. */
 export function restoreRemovedMixerGroupRoutes(previous: MixerGraphV21, graph: MixerGraphV21,
 	trackWidths: ReadonlyMap<string, number>, masterChannels: number): MixerGraphV21 {
