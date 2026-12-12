@@ -20,6 +20,7 @@
  * so no how-to can turn into an exercise by accident.
  */
 
+import { ANALYSIS_COPY_BY_LOCALE } from '../../src/common/i18n/analysis-copy.js';
 import { describeFreesoundStep } from './freesound-steps.mjs';
 import { describeClips, describeEditingPreference } from './editing-steps.mjs';
 import { describeTrackMenu } from './track-menu-steps.mjs';
@@ -34,6 +35,7 @@ const STEP_KINDS = Object.freeze([
 	'add-track', 'play', 'generate', 'marker', 'check', 'note', 'rack-effect',
 	'open-audacity-project', 'export-project', 'open-project-file', 'resample', 'drag-clip', 'mix-render',
 	'contrast', 'macro', 'play-at-speed', 'freesound-search', 'freesound-insert', 'editing-preference', 'spectral-range',
+	'spectrum-graph',
 ]);
 
 const CONTRAST_ROLES = new Set(['foreground', 'background']);
@@ -109,7 +111,7 @@ export function contrast(role, extras) {
 }
 
 /**
- * Build a macro in the Macros palette from the named effects, in order, and run
+ * Build a macro in the Macro manager from the named effects, in order, and run
  * it on the current selection. Effects are named the way the effect picker
  * lists them and keep their default settings.
  */
@@ -118,7 +120,7 @@ export function macro({ name, effects }, extras) {
 	if (!Array.isArray(effects) || effects.length === 0 || effects.some((effect) => typeof effect !== 'string' || effect.length === 0)) {
 		throw new TypeError('A macro step needs the names of the effects it chains.');
 	}
-	return step({ kind: 'macro', name, effects: Object.freeze([...effects]) }, extras);
+	return step({ kind: 'macro', path: Object.freeze(['Tools', 'Macro manager']), name, effects: Object.freeze([...effects]) }, extras);
 }
 
 /** Set the transport's playback speed, play at that speed, then pause. */
@@ -211,6 +213,12 @@ export function nyquist({ menu: menuName, name, fields = [] }, extras) {
 export function analyze({ name, dialog }, extras) {
 	if (typeof name !== 'string' || typeof dialog !== 'string') throw new TypeError('An analyze step needs the analyzer and dialog names.');
 	return step({ kind: 'analyze', name, dialog }, extras);
+}
+
+/** Inspect the graph in the open Plot spectrum dialog. */
+export function spectrumGraph(action, extras) {
+	if (!Object.hasOwn(SPECTRUM_GRAPH_INSTRUCTIONS, action)) throw new RangeError('Unknown spectrum graph action.');
+	return step({ kind: 'spectrum-graph', action }, extras);
 }
 
 /** Export the project through File → Export audio in the named format; `mode` picks a non-default export mode. */
@@ -376,6 +384,13 @@ export function validateTutorial(tutorial, fixtures) {
 const bold = (text) => `**${text}**`;
 const menuPath = (path) => bold(path.join(' → '));
 
+const spectrumCopy = ANALYSIS_COPY_BY_LOCALE.en;
+const SPECTRUM_GRAPH_INSTRUCTIONS = Object.freeze({
+	peak: `Move the pointer near a spike in the graph to read its ${bold(spectrumCopy.spectrumPeak)}.`,
+	'zoom-frequency': `Choose ${bold(spectrumCopy.spectrumZoomFrequency)} and press ${bold('+')} (${spectrumCopy.spectrumZoomIn}) to show a smaller frequency range.`,
+	reset: `Choose ${bold(spectrumCopy.spectrumResetView)} to see the full graph again.`,
+});
+
 function describeSetting(setting, facet) {
 	if ('value' in setting) return `${setting.expand ? `expand ${bold(setting.label)} and ` : ''}set ${bold(setting.label)} to \`${setting.value}\``;
 	if ('option' in setting) {
@@ -462,10 +477,10 @@ export function describeStep(entry, { fixture, facet = 'howto' }) {
 		}
 		case 'macro': {
 			const chain = listPhrases(entry.effects.map((effect) => bold(effect)));
-			return `Choose ${menuPath(['Tools', 'Macros palette'])} and press ${bold('New macro')}. Type \`${entry.name}\` into ${bold('Macro name')}. Press ${bold('Add effect')} and choose ${chain}, pressing ${bold('Add effect')} again for each one. Press ${bold('Run macro')}; the dialog reports that the macro was applied. Press ${bold('Close')}.`;
+			return `Choose ${menuPath(entry.path)} and press ${bold('New macro')}. Type \`${entry.name}\` into ${bold('Macro name')}. Press ${bold('Add effect')} and choose ${chain}, pressing ${bold('Add effect')} again for each one. Press ${bold('Run macro')}. When the dialog reports that the macro was applied, press ${bold('Close')}.`;
 		}
 		case 'play-at-speed':
-			return `Press ${bold('Play options')} beside the Play button, set ${bold('Playback speed')} to \`${String(entry.rate)}×\`, and press Escape to close the options. The Play button now reads ${bold('Play at speed')}; press it to listen, then press ${bold('Pause play at speed')}.`;
+			return `Open ${bold('Play options')} beside the Play button, enter \`${entry.rate * 100}\` in ${bold('Playback speed (%)')} and press Enter. Press Escape to close the options. Press ${bold('Play at speed')} to listen, then ${bold('Pause play at speed')}. Reopen ${bold('Play options')} and choose the ${bold('100%')} preset to return to normal speed.`;
 		case 'select-range':
 			return howto
 				? `Drag in the ruler above the clip to select ${entry.where}.`
@@ -499,6 +514,8 @@ export function describeStep(entry, { fixture, facet = 'howto' }) {
 		}
 		case 'analyze':
 			return `Choose ${menuPath(['Analyze', entry.name])}. The ${bold(entry.dialog)} dialog opens with the selection report.`;
+		case 'spectrum-graph':
+			return SPECTRUM_GRAPH_INSTRUCTIONS[entry.action];
 		case 'export': {
 			const mode = entry.mode ? ` set ${bold('Output')} to ${bold(entry.mode)},` : '';
 			return `Choose ${menuPath(['File', 'Export audio'])}, set ${bold('Format')} to ${bold(entry.format)},${mode} and press ${bold('Export')}. The file downloads as soon as the render finishes, and its link stays in the dialog.`;

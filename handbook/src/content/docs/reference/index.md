@@ -5,9 +5,8 @@ sidebar:
   order: 1
 ---
 
-Reference pages are generated from reviewed runtime registries and committed to
-the repository. They describe implemented behavior, not roadmap entries or the
-mere presence of source files and tests.
+The generated reference pages come from reviewed runtime registries and describe
+features available in the editor.
 
 Use this section to answer questions such as:
 
@@ -24,7 +23,9 @@ Use this section to answer questions such as:
 Generated pages include their source provenance and are checked for drift in
 the repository quality gate.
 
-The hand-written [Macro programs](/reference/macro-programs/) page documents
-the JavaScript API a macro program runs against. [Overwrite an imported file
-on desktop](/reference/overwrite-original-file/) describes the Electron File
-command shared by both products. Their behavior is checked by the editor's tests.
+These references cover individual workflows and controls.
+
+- [Macro step keyboard controls](/reference/macro-step-keyboard-controls/)
+- [Macro programs](/reference/macro-programs/)
+- [Overwrite an imported file on desktop](/reference/overwrite-original-file/)
+- [Spectrum graphs](/reference/spectrum-graphs/)

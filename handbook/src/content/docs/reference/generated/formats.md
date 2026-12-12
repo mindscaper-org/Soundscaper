@@ -26,6 +26,7 @@ Project files and label files are listed separately in [Project and label files]
 | AMR-WB | .awb | libvo_amrwbenc / AMR-WB | Lossy | 1 | Built in (AMR codec) | Soundscaper, Framescaper |
 | Akai MPC2000 | .mpc | libsndfile / Akai MPC2000 | Depends on settings | 2 | Built in (libsndfile) | Soundscaper, Framescaper |
 | Amiga IFF (SVX) | .iff | libsndfile / Amiga IFF (SVX) | Depends on settings | 1 | Built in (libsndfile) | Soundscaper, Framescaper |
+| Apple Lossless (ALAC / M4A) | .m4a | alac / M4A | Lossless | 8 | Built in (libsndfile) | Soundscaper, Framescaper |
 | Audio Visual Research (AVR) | .avr | libsndfile / Audio Visual Research (AVR) | Depends on settings | 2 | Built in (libsndfile) | Soundscaper, Framescaper |
 | BW64 / ADM | .wav | PCM / BW64 | Lossless | 32 | Built in | Soundscaper, Framescaper |
 | Broadcast WAV (BWF) | .wav | PCM / BWF | Lossless | 32 | Built in | Soundscaper, Framescaper |

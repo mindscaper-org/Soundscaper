@@ -287,15 +287,15 @@ export const EDITING_GUIDES = Object.freeze([
 		title: 'Listen faster or slower without changing the recording',
 		description: 'Slow a passage down to transcribe it or speed a long take up to review it, leaving the project untouched.',
 		audacity: 'The Play-at-Speed slider (Audacity 3; Audacity 4 has no play-at-speed)',
-		intro: 'Transcribing an interview, learning a solo or skimming a two-hour recording all go better at a speed other than real time. Play-at-speed changes only how fast you hear the project; nothing is rendered and the clips are exactly as they were when you stop. Audacity 3 kept a speed slider in its toolbar, which Audacity 4 has not brought back.',
+		intro: 'Slow down an interview to transcribe it, learn a solo at a comfortable pace, or skim a long recording faster. Playback speed is a listening setting that leaves the project edits and export speed intact.',
 		steps: [
 			open(),
 			importAudio('music-loop', { what: 'the recording you want to listen to' }),
-			playAtSpeed(0.75, { see: 'The recording plays at three quarters of its speed.' }),
+			playAtSpeed(0.875, { see: 'The Play button reads Play again after the reset.' }),
 		],
 		tips: [
-			'**Preserve pitch** in the same options keeps a voice sounding natural while it is slowed; turn it off for a tape-style pitch drop.',
-			'Set the speed back to `1×` and the button is an ordinary Play again. To change the recording itself, use [Change tempo](guide:change-tempo-without-changing-pitch).',
+			'For a quick choice, use a preset such as **75%** for slower playback or **150%** for faster playback.',
+			'Enable **Preserve pitch** in the same options to keep voices at their original pitch while you listen. To change the recording itself, use [Change tempo](guide:change-tempo-without-changing-pitch).',
 		],
 	},
 	{

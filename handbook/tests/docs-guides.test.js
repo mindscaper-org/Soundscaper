@@ -41,6 +41,7 @@ import {
 	tutorialRoute,
 } from '../../scripts/lib/docs-reference/guides.mjs';
 import { AUDACITY_PINNED_BUILTIN_EFFECT_REGISTRATIONS } from '../../src/common/editor/audacity-pinned-ui-inventory.js';
+import { PLAY_AT_SPEED_COPY_BY_LOCALE } from '../../src/common/i18n/play-at-speed-copy.js';
 
 const fixture = (id) => GUIDE_FIXTURES[id];
 const howto = (entry) => describeStep(entry, { fixture, facet: 'howto' });
@@ -216,15 +217,34 @@ test('the workflow steps validate their input and describe the surfaces they dri
 	assert.match(howto(contrast('background')), /^In the \*\*Contrast\*\* panel, press \*\*Measure background\*\*\./u);
 	assert.match(howto(contrast('foreground')), /press \*\*Measure foreground\*\*\. The panel reports the foreground level/u);
 	const chain = howto(macro({ name: 'Finish', effects: ['Normalize', 'Fade Out'] }));
-	assert.match(chain, /\*\*Tools → Macros palette\*\* and press \*\*New macro\*\*\. Type `Finish` into \*\*Macro name\*\*/u);
+	assert.match(chain, /\*\*Tools → Macro manager\*\* and press \*\*New macro\*\*\. Type `Finish` into \*\*Macro name\*\*/u);
 	assert.match(chain, /choose \*\*Normalize\*\* and \*\*Fade Out\*\*/u);
 	assert.match(chain, /\*\*Run macro\*\*/u);
-	assert.match(howto(playAtSpeed(0.75)), /set \*\*Playback speed\*\* to `0\.75×`.*\*\*Play at speed\*\*.*\*\*Pause play at speed\*\*/u);
 	assert.match(howto(mixRender()), /leave \*\*Mix down\*\*, \*\*Render effects\*\* and \*\*Replace originals\*\* checked/u);
 	assert.match(howto(mixRender({ replaceOriginals: false })), /turn off \*\*Replace originals\*\*/u);
 	assert.match(howto(check({ muted: 'all' })), /every track’s \*\*Mute\*\* button lit/u);
 	assert.match(howto(check({ muted: 'none' })), /no track muted/u);
 	assert.match(howto(check({ panel: { id: 'mixer', name: 'Mixer' } })), /the \*\*Mixer\*\* panel open/u);
+});
+
+test('the playback-speed how-to uses exact percentage entry and a normal-speed preset', () => {
+	const guide = SOUNDSCAPER_GUIDES.find(({ id }) => id === 'listen-at-a-different-speed');
+	assert.ok(guide);
+	const playback = guide.steps.find(({ kind }) => kind === 'play-at-speed');
+	assert.equal(playback?.rate, 0.875, 'exercise a fractional percentage outside the presets');
+	const page = pageFor(renderGuides(), guide);
+	const { playbackSpeedPercent, playAtSpeed, pausePlayAtSpeed } = PLAY_AT_SPEED_COPY_BY_LOCALE.en;
+	assert.ok(page.includes(`enter \`87.5\` in **${playbackSpeedPercent}** and press Enter`));
+	assert.ok(page.includes(`**${playAtSpeed}** to listen, then **${pausePlayAtSpeed}**`));
+	assert.ok(page.includes('choose the **100%** preset to return to normal speed'));
+});
+
+test('the macro how-to links to keyboard controls and uses the palette to rerun a saved macro', () => {
+	const guide = SOUNDSCAPER_GUIDES.find(({ id }) => id === 'apply-the-same-effects-every-time');
+	assert.ok(guide);
+	const page = pageFor(renderGuides(), guide);
+	assert.match(page, /\[Macro step keyboard controls\]\(\/reference\/macro-step-keyboard-controls\/\)/u);
+	assert.match(page, /The macro is saved with the editor.*\*\*Tools → Macros palette\*\*/u);
 });
 
 test('file workflow prose names the application menu commands the browser suite drives', () => {

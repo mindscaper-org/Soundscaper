@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { analyze, check, contrast, importAudio, menu, nyquist, open, selectRange } from '../steps.mjs';
+import { analyze, check, contrast, importAudio, menu, nyquist, open, selectRange, spectrumGraph } from '../steps.mjs';
 
 const selectAll = (extras) => menu(['Select', 'Select all'], extras);
 
@@ -27,16 +27,20 @@ export const ANALYSIS_GUIDES = Object.freeze([
 		title: 'See which frequencies a sound contains',
 		description: 'Plot the spectrum of a selection to find hum, hiss or resonances.',
 		audacity: 'Analyze → Plot Spectrum',
-		intro: 'A waveform shows how loud a sound is over time; a spectrum shows which frequencies it is made of. Plotting the spectrum of a problem passage is the fastest way to find a 50 or 60 Hz hum, a whistle from a monitor, or the frequency a room is ringing at — and then to know where to point an equalizer.',
+		intro: 'Use a spectrum plot to find the frequency of a steady hum, whistle or resonance in a recording. You can use that frequency to set a narrow equalizer cut.',
 		steps: [
 			open(),
 			importAudio('noisy-take', { what: 'the recording with the problem in it' }),
-			selectAll(),
+			selectRange(0.25, 0.75, { where: 'a passage where you can hear the unwanted sound clearly' }),
 			analyze({ name: 'Plot spectrum', dialog: 'Plot spectrum' }, { see: 'A graph of level against frequency for the selection.' }),
+			spectrumGraph('peak', { see: 'A marker on the nearest visible peak. The readout below the graph gives frequency in Hz and level in dB.' }),
+			spectrumGraph('zoom-frequency', { see: 'The level range stays the same.' }),
+			spectrumGraph('reset'),
 		],
 		tips: [
-			'Select only the problem passage — a stretch of hum on its own, say — so the spectrum is not dominated by the music or speech around it.',
-			'A tall narrow spike is a tone; a broad plateau is noise. Tones respond to a narrow EQ cut, noise to [Noise Reduction](guide:remove-background-noise).',
+			'If Soundscaper asks for more samples, select a longer stretch of the unwanted sound and plot it again.',
+			'A narrow spike can point to a steady tone. For mains hum, try [a notch filter](guide:remove-mains-hum-with-a-notch-filter) at the measured frequency.',
+			'To compare tracks or change how you zoom and pan, see [spectrum graph controls](/reference/spectrum-graphs/).',
 		],
 	},
 	{

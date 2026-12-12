@@ -14,6 +14,9 @@ AUP/AUP3/AUP4, WAV, MP3, FLAC, Opus, OGG, M4A, AIFF, and WebM; additional video
 containers are supported by the video import path. Availability can depend on
 the active product and runtime.
 
+To audition a local sample before adding it, use the Soundscaper folder browser.
+See [Browse and place local audio](/soundscaper/browse-and-place-local-audio/).
+
 Importing media adds a project-owned source. It does not make the original file
 your editable project document.
 

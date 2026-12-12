@@ -32,7 +32,9 @@ available in every project you open in this editor. Use **Export program** and
 [Sharing programs](#sharing-programs) for what that involves.
 
 The [Apply the same chain of effects every time](/guides/effects/apply-the-same-effects-every-time/)
-guide covers the step-list side of the same dialog.
+guide covers the step-list side of the same dialog. The
+[Macro step keyboard controls](/reference/macro-step-keyboard-controls/) list
+the grid's navigation and reorder shortcuts.
 
 ## Writing a program
 
@@ -121,8 +123,8 @@ outputs remain available.
 
 Outputs use `-processed` names and a number if necessary. Existing files are
 never overwritten. Programs can request reference audio through
-`sound.input.audio`; each named reference is chosen once and reused across
-the batch. An imported program must be reviewed and enabled before batch use.
+`sound.input.audio`. Each named reference is chosen once and reused across
+the batch.
 
 ### Run from a terminal {#command-line}
 

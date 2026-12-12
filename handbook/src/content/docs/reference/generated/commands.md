@@ -74,6 +74,7 @@ Product availability follows each product profile’s command filters and each l
 | Beats and measures ruler | `beats-measures-ruler` | — | Timeline ruler | Soundscaper, Framescaper | Audacity |
 | Bias | `juce-effect-bias` | — | Effect > JUCE | Soundscaper | Soundscaper local |
 | Bitcrusher | `bitcrusher` | — | Effect > Distortion and modulation | Soundscaper | Soundscaper local |
+| Browse local audio | `browse-local-audio` | — | File | Soundscaper | Soundscaper local |
 | Buffering | `parallel-stack-buffering` | — | Edit > Preferences > Advanced > Processing > Buffering | Soundscaper | Soundscaper local |
 | Built-in generators | `effect://builtin/generators` | — | Generate | Soundscaper | Audacity |
 | Built-in processors | `effect://builtin/processors` | — | Effect | Soundscaper | Audacity |

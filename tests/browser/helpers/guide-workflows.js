@@ -34,7 +34,7 @@ export async function runContrast(page, state, entry) {
  */
 export async function runMacro(page, state, entry) {
 	const { editor } = state;
-	await chooseCommandAction(page, editor, 'Tools', 'Macro manager');
+	await chooseCommandAction(page, editor, ...entry.path);
 	const manager = () => page.getByRole('dialog', { name: 'Macro manager', exact: true });
 	await expect(manager()).toBeVisible();
 	await manager().getByRole('region', { name: 'Macros', exact: true }).getByRole('button', { name: 'New macro', exact: true }).click();
@@ -50,19 +50,29 @@ export async function runMacro(page, state, entry) {
 	await closeDialog(manager());
 }
 
-/** Set the playback speed from the transport's play options, play at it, then pause. */
+/** Enter an exact playback speed, audition it, then restore normal speed. */
 export async function runPlayAtSpeed(page, state, entry) {
 	const { editor } = state;
-	await editor.getByRole('button', { name: 'Play options', exact: true }).click();
-	const control = editor.locator('[data-play-at-speed]');
+	const options = editor.getByRole('button', { name: 'Play options', exact: true });
+	await options.click();
+	const control = page.getByRole('menu', { name: 'Play options', exact: true });
 	await expect(control).toBeVisible();
 	const percent = control.getByRole('spinbutton', { name: 'Playback speed (%)', exact: true });
-	await commitInput(percent, String(entry.rate * 100));
-	await expect(control.getByRole('slider', { name: 'Playback speed', exact: true })).toHaveValue(String(entry.rate));
+	const requested = String(entry.rate * 100);
+	await percent.fill(requested);
+	await percent.press('Enter');
 	await page.keyboard.press('Escape');
 	await expect(control).toBeHidden();
 	await editor.getByRole('button', { name: 'Play at speed', exact: true }).click();
 	const pause = editor.getByRole('button', { name: 'Pause play at speed', exact: true });
 	await expect(pause).toBeVisible({ timeout: RUN_TIMEOUT });
 	await pause.click();
+	await options.click();
+	await expect(percent).toHaveValue(requested);
+	const reset = control.getByRole('button', { name: '100%', exact: true });
+	await reset.click();
+	await expect(reset).toHaveAttribute('aria-pressed', 'true');
+	await expect(percent).toHaveValue('100');
+	await page.keyboard.press('Escape');
+	await expect(editor.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 }

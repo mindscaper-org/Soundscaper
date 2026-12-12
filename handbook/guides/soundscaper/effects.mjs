@@ -294,11 +294,12 @@ export const EFFECT_GUIDES = Object.freeze([
 			open(),
 			importAudio('quiet-take', { what: 'a recording to process' }),
 			selectAll({ why: 'A macro runs on the selection, just as each effect would on its own.' }),
-			macro({ name: 'Episode finish', effects: ['Normalize', 'Fade Out'] }, { why: 'Each step keeps its default settings here; press a step’s **Select effect** button to change them before you run.', see: 'The recording is normalized and fades to silence at the end.' }),
+			macro({ name: 'Episode finish', effects: ['Normalize', 'Fade Out'] }, { why: 'To change a step’s parameters before running the macro, activate its effect name.', see: 'The recording is normalized and fades to silence at the end.' }),
 			play(),
 		],
 		tips: [
 			'The macro is saved with the editor, so it is waiting under **Tools → Macros palette** for the next recording.',
+			'Use the [Macro step keyboard controls](/reference/macro-step-keyboard-controls/) to edit or reorder a saved chain.',
 			'**Export macro** writes the chain as an Audacity macro text file, and **Import macro** reads one, so a routine can move between the two programs.',
 		],
 	},
