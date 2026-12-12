@@ -111,6 +111,34 @@ test('full feature validation reads one manifest context', () => {
 	assert.equal(passes, 1, 'full feature validation should read the timeline context once');
 });
 
+test('validating an unfrozen project skips the Freeze source index', () => {
+	const project = createSoundscaperProject({
+		id: 'unfrozen-large-source-catalog',
+		sources: Array.from({ length: 128 }, (_, index) => createAudioSource({
+			id: 'unfrozen-source-' + String(index), frameCount: 48, sampleRate: 48_000, channelCount: 1,
+		})),
+	});
+	const tracked = project.sources.at(-1)!;
+	let reads = 0;
+	const sources = [...project.sources.slice(0, -1), new Proxy(tracked, {
+		get(target, key, receiver) {
+			if (key === 'id' && new Error().stack?.includes('at exactRecordIdIndex')) reads += 1;
+			return Reflect.get(target, key, receiver);
+		},
+	})];
+	assert.equal(validateSoundscaperProjectFeatureRequirements({ ...project, sources }), true);
+	assert.equal(reads, 0);
+	assert.throws(() => validateSoundscaperProjectFeatureRequirements({
+		...project, sources: [...project.sources, tracked],
+	}), /Duplicate project source ID/u);
+
+	const frozen = installFreeze(fixture().project);
+	assert.equal(validateSoundscaperProjectFeatureRequirements(frozen), true);
+	assert.throws(() => validateSoundscaperProjectFeatureRequirements({
+		...frozen, sources: frozen.sources.filter(source => source.id !== 'voice-freeze'),
+	}), /missing|exist/u);
+});
+
 test('a native plug-in can be bound into a project that already owns a frozen track', () => {
 	const frozen = installFreeze(fixture().project);
 	const bound = applySoundscaperProjectCommand(frozen, binding(), { now: NOW });
