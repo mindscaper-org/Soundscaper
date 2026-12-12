@@ -4,7 +4,6 @@ import { randomBytes } from 'node:crypto';
 import { chmod } from 'node:fs/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import { openLocalDesktopDatabase } from './desktop-database.ts';
-
 import {
 	assertSoundscaperDeliveryCurrentV1,
 	parseSoundscaperDeliveryPlanV1,
@@ -302,7 +301,7 @@ export class SoundscaperDeliveryService {
 	}
 
 	updateProgress(claimId: string, progress: number): void {
-		const row = this.#claim(claimId);
+		const row = this.#claim(claimId, 'job-id');
 		if (typeof progress !== 'number' || !Number.isFinite(progress) || progress < 0 || progress > 1) {
 			throw new RangeError('Soundscaper delivery progress must be from zero through one.');
 		}
@@ -317,7 +316,7 @@ export class SoundscaperDeliveryService {
 		writeId: string; offset: number; bytes: Uint8Array;
 	}>): Promise<Readonly<{ nextOffset: number }>> {
 		const write = this.#write(request.writeId);
-		this.#claim(write.claimId);
+		this.#claim(write.claimId, 'job-id');
 		try {
 			const nextOffset = await write.write(request.offset, request.bytes);
 			this.#assertWriter();
@@ -329,7 +328,7 @@ export class SoundscaperDeliveryService {
 		writeId: string; bytes: Uint8Array;
 	}>): Promise<Readonly<{ byteLength: number }>> {
 		const write = this.#write(request.writeId);
-		this.#claim(write.claimId);
+		this.#claim(write.claimId, 'job-id');
 		try {
 			const byteLength = await write.patchFinalPrefix(request.bytes);
 			this.#assertWriter();
@@ -495,9 +494,10 @@ export class SoundscaperDeliveryService {
 		}
 	}
 
-	#claim(claimId: unknown): QueueRow {
-		const row = this.#repository.rows("claim_id = ? AND state = 'running'", id(claimId, 'claim'))[0];
-		if (!row) throw new Error('The Soundscaper delivery claim is stale or unknown.');
+	#claim(claimId: unknown): QueueRow;
+	#claim(claimId: unknown, projection: 'job-id'): Pick<QueueRow, 'job_id'>;
+	#claim(claimId: unknown, projection?: 'job-id'): Pick<QueueRow, 'job_id'> {
+		const row = this.#repository.requireRunningClaim(claimId, projection);
 		this.#assertWriter();
 		return row;
 	}

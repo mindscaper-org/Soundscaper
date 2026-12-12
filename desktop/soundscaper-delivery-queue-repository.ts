@@ -20,6 +20,7 @@ import {
 } from './soundscaper-delivery-service-contract.ts';
 
 const RETAINED_EVENTS = 10_000;
+const RUNNING_CLAIM_FILTER = "claim_id = ? AND state = 'running'";
 
 export interface SoundscaperDeliveryInsertItem {
 	readonly jobId: string;
@@ -35,6 +36,7 @@ export class SoundscaperDeliveryQueueRepository {
 	readonly #lease: () => SoundscaperDeliveryWriterLease;
 	readonly #now: () => number;
 	#eventWrites: Readonly<{ advance: StatementSync; insert: StatementSync; prune: StatementSync }> | undefined;
+	#selectRunningClaimIdentity: StatementSync | undefined;
 
 	constructor(
 		database: DatabaseSync,
@@ -102,6 +104,16 @@ export class SoundscaperDeliveryQueueRepository {
 		const current = this.row(previous.job_id);
 		return current.attempt === previous.attempt && current.claim_id === previous.claim_id
 			&& current.state === previous.state ? current : null;
+	}
+
+	requireRunningClaim(claimId: unknown, projection?: 'job-id'): Pick<SoundscaperDeliveryQueueRow, 'job_id'> {
+		const id = soundscaperDeliveryId(claimId, 'claim');
+		const select = projection === 'job-id'
+			? (this.#selectRunningClaimIdentity ??= this.#database.prepare(`SELECT job_id FROM delivery_queue WHERE ${RUNNING_CLAIM_FILTER}`))
+			: this.#database.prepare(`SELECT * FROM delivery_queue WHERE ${RUNNING_CLAIM_FILTER}`);
+		const row = select.get(id) as Pick<SoundscaperDeliveryQueueRow, 'job_id'> | undefined;
+		if (!row) throw new Error('The Soundscaper delivery claim is stale or unknown.');
+		return row;
 	}
 
 	rows(where: string, ...parameters: string[]): SoundscaperDeliveryQueueRow[] {

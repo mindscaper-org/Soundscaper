@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import test from 'node:test';
 
@@ -17,6 +20,11 @@ import {
 import {
 	createSoundscaperPersistentAudioDeliveryPlanV1,
 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
+import { createExportPlan } from '../src/common/editor/export.js';
+import { createCurrentAudioEditorProject } from '../src/common/editor/project-current.ts';
+import { canonicalPersistentJsonRecord } from '../src/common/editor/controller/export/internal/delivery/persistent-audio-delivery-execution.ts';
+import { admission, authority, deliveryClaimFixture } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { result as deliveryResult } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 
 const OWNER = Object.freeze({ id: 'owner' });
 const OTHER_OWNER = Object.freeze({ id: 'other-owner' });
@@ -102,6 +110,126 @@ test('one authenticated owner-scoped worker port carries bounded backpressured m
 	});
 	await registration.dispose();
 	assert.equal(listeners.size, 0);
+});
+
+test('native delivery packets verify the live claim without loading its persisted plan', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const chapterCount = 128;
+	const frameCount = chapterCount * 48_000;
+	const project = createCurrentAudioEditorProject({
+		id: 'album-project', sampleRate: 48_000,
+		sources: [{ id: 'programme', storageKey: 'programme', frameCount, channelCount: 2, sampleRate: 48_000 }],
+		clips: [{ id: 'programme-clip', sourceId: 'programme', durationFrames: frameCount }],
+		tracks: [
+			{ id: 'audio', type: 'audio', clipIds: ['programme-clip'] },
+			{ id: 'labels', type: 'label', labels: Array.from({ length: chapterCount }, (_, index) => ({
+				id: `cue-${String(index)}`, startFrame: index * 48_000, endFrame: index * 48_000,
+				title: `Chapter ${String(index)} — ${'field recording and notes '.repeat(5)}`,
+			})) },
+		],
+	});
+	const settings = { format: 'wav', range: 'project', embedChapters: true, embeddedChapterTrack: 'label:labels' };
+	const exportPlan = createExportPlan(project, settings);
+	assert.equal(exportPlan.markers.length, chapterCount);
+	const queued = createSoundscaperDeliveryDescriptionV1({
+		label: 'Programme with chapter cues', destinationGrantId: fixture.grantId,
+		projectIdentity: { ...PROJECT, projectRevision: 17 },
+		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+			settings: canonicalPersistentJsonRecord(settings, 'settings'),
+			exportPlan: canonicalPersistentJsonRecord(exportPlan, 'export'),
+		}),
+	});
+	const job = await fixture.service.enqueue(queued, null, admission(queued));
+	const channel = new MessageChannel();
+	const listeners = new Map<string, (event: unknown, value?: unknown) => void>();
+	const registration = registerSoundscaperDeliveryWorkerPort({
+		on: (key, listener) => { listeners.set(key, listener); },
+		removeListener: key => { listeners.delete(key); },
+		ownerFor: () => OWNER, service: fixture.service,
+		admitCurrentAuthority: () => authority(queued), completionAuthority: () => authority(queued),
+	});
+	try {
+		listeners.get(SOUNDSCAPER_DELIVERY_WORKER_PORT_CHANNEL)!({ ports: [channel.port1] },
+			{ jobId: job.jobId, currentAuthority: authority(queued) });
+		const offered = await receive(channel.port2);
+		assert.equal(offered.type, 'claimed');
+		const nativeClaim = offered.claim as { claimId: string };
+		const packetBytes = 65_536;
+		const packets = 64;
+		const expected = Uint8Array.from({ length: packets * packetBytes }, (_, index) => index % 251);
+		const started = await request(channel.port2, 0, 'write-begin', {
+			fileName: 'programme.wav', size: expected.byteLength, finalPrefixByteLength: 32,
+		}) as { writeId: string; chunkSize: number };
+		let claimReads = 0;
+		let copiedDescriptionBytes = 0;
+		const statements = new Set<StatementSync>();
+		const observe = (statement: StatementSync, rows: ReadonlyArray<Record<string, unknown> | undefined>) => {
+			if (!statement.sourceSQL.includes("claim_id = ? AND state = 'running'")) return;
+			claimReads++;
+			statements.add(statement);
+			for (const row of rows) {
+				if (typeof row?.description_json === 'string') copiedDescriptionBytes += Buffer.byteLength(row.description_json);
+			}
+		};
+		const { all, get } = StatementSync.prototype;
+		const allReads = context.mock.method(StatementSync.prototype, 'all', function (this: StatementSync, ...args: Parameters<typeof all>) {
+			const rows = all.call(this, ...args);
+			observe(this, rows);
+			return rows;
+		});
+		const getReads = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: Parameters<typeof get>) {
+			const row = get.call(this, ...args);
+			observe(this, [row]);
+			return row;
+		});
+		const prefix = new Uint8Array(32).fill(7);
+		let sequence = 1;
+		try {
+			for (let index = 0; index < packets; index++) {
+				await request(channel.port2, sequence++, 'progress', { progress: index / packets });
+				const offset = index * packetBytes;
+				const data = expected.slice(offset, offset + packetBytes);
+				assert.deepEqual(await request(channel.port2, sequence++, 'write-chunk', {
+					writeId: started.writeId, offset, bytes: data,
+				}, [data.buffer]), { nextOffset: offset + packetBytes });
+			}
+			assert.deepEqual(await request(channel.port2, sequence++, 'write-prefix', { writeId: started.writeId, bytes: prefix }),
+				{ byteLength: expected.byteLength });
+		} finally { allReads.mock.restore(); getReads.mock.restore(); }
+		expected.set(prefix);
+		assert.deepEqual(await request(channel.port2, sequence++, 'write-finish', { writeId: started.writeId }), { byteLength: expected.byteLength });
+		const completion = await request(channel.port2, sequence, 'complete', { report: deliveryResult(queued, expected.byteLength).report });
+		assert.equal((completion as { state: string }).state, 'completed');
+		assert.deepEqual(new Uint8Array(await readFile(join(fixture.outputRoot, 'programme.wav'))), expected);
+
+		const successor = await fixture.claim(fixture.jobs[0]);
+		assert.ok(successor);
+		assert.throws(() => fixture.service.updateProgress(nativeClaim.claimId, 0.1), /claim is stale or unknown/u);
+		fixture.service.updateProgress(successor.claimId, 0.25);
+		assert.throws(() => fixture.service.updateProgress(successor.claimId, 0.125), /cannot move backwards/u);
+		assert.equal(fixture.service.list({ currentProjectIdentity: queued.projectIdentity }).entries[0]?.progress, 0.25);
+		const { writeId: successorWrite } = await fixture.service.beginWrite({
+			claimId: successor.claimId, fileName: 'successor.wav', size: 32, finalPrefixByteLength: 32,
+		});
+		await fixture.service.writeChunk({ writeId: successorWrite, offset: 0, bytes: prefix });
+		using writer = new DatabaseSync(join(fixture.outputRoot, '..', 'delivery.sqlite'));
+		const lease = writer.prepare('SELECT expires_at_ms AS expiresAt FROM delivery_writer_lease WHERE singleton = 1').get();
+		assert.ok(typeof lease?.expiresAt === 'number');
+		const setExpiry = writer.prepare('UPDATE delivery_writer_lease SET expires_at_ms = ? WHERE singleton = 1');
+		setExpiry.run(0);
+		try {
+			assert.throws(() => fixture.service.updateProgress(successor.claimId, 0.5), /lease expired/u);
+			await assert.rejects(fixture.service.writeChunk({ writeId: successorWrite, offset: 32, bytes: prefix }), /lease expired/u);
+			await assert.rejects(fixture.service.patchFinalPrefix({ writeId: successorWrite, bytes: prefix }), /lease expired/u);
+		} finally { setExpiry.run(lease.expiresAt); }
+		await fixture.service.releaseClaim(successor.claimId);
+		assert.equal(claimReads, 2 * packets + 1);
+		assert.equal(copiedDescriptionBytes, 0);
+		assert.equal(statements.size, 1);
+	} finally {
+		channel.port2.close();
+		await registration.dispose();
+	}
 });
 
 test('an owner project switch at completion cannot cross the final publication fence', async () => {
