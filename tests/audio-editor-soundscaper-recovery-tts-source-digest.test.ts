@@ -15,7 +15,8 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
-for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 'explicit-wrong-source-digest', 'conflicting-script-digest',
+for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 'unrelated-corrupt-pcm-and-missing-source-digest',
+	'explicit-wrong-source-digest', 'conflicting-script-digest',
 	'bad-pcm-body', 'bad-script-body', 'wrong-script-descriptor', 'wrong-script-owner', 'duplicate-source', 'duplicate-script-id'] as const) {
 	void test(`A real recovered archive reopens exact script and PCM evidence after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
@@ -61,8 +62,9 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 		const exported = await runtime.exportScapeProject(project, sender);
 		assert.ok(exported.blob);
 		const sourceDescriptor = exported.manifest.assets.find(({ sourceId }) => sourceId === target.source.id);
+		const otherDescriptor = exported.manifest.assets.find(({ sourceId }) => sourceId === entries[2]!.source.id);
 		const scriptDescriptor = exported.manifest.assets.find(({ sourceId }) => sourceId === targetScript.reference.body.storageKey);
-		assert.ok(sourceDescriptor && scriptDescriptor);
+		assert.ok(sourceDescriptor && scriptDescriptor && otherDescriptor);
 		assert.equal(sourceDescriptor.sha256, targetScript.reference.sourceSha256);
 		const foreignScript = damage === 'wrong-script-owner' ? scriptForAnotherSource(targetScript) : null;
 		const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
@@ -86,15 +88,17 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 				entry: foreignScript.entry, size: foreignScript.reference.byteLength, sha256: foreignScript.reference.sha256 });
 			else descriptor.mimeType = 'application/json';
 		}) : edited;
-		if (damage === 'bad-pcm-body' || damage === 'bad-script-body' || foreignScript) {
+		const otherAudioOmitted = damage === 'unrelated-corrupt-pcm-and-missing-source-digest';
+		if (damage === 'bad-pcm-body' || damage === 'bad-script-body' || foreignScript || otherAudioOmitted) {
 			const files = unzipSync(new Uint8Array(await archive.arrayBuffer()));
 			if (foreignScript) {
 				delete files[scriptDescriptor.entry];
 				files[foreignScript.entry] = foreignScript.bytes;
 			} else {
-				const corrupted = files[damage === 'bad-pcm-body' ? sourceDescriptor.entry : scriptDescriptor.entry];
+				const descriptor = otherAudioOmitted ? otherDescriptor : damage === 'bad-pcm-body' ? sourceDescriptor : scriptDescriptor;
+				const corrupted = files[descriptor.entry];
 				assert.ok(corrupted);
-				const offset = damage === 'bad-pcm-body' ? 4 : 0;
+				const offset = descriptor === scriptDescriptor ? 0 : 4;
 				corrupted[offset] = corrupted[offset]! ^ 1;
 			}
 			archive = new Blob([Uint8Array.from(zipSync(files, { level: 0 }))]);
@@ -106,16 +110,17 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 		const digestRepairs = (imported.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.endsWith('.contentSha256')) ?? [];
 		const targetAudioOmitted = damage === 'bad-pcm-body' || damage === 'explicit-wrong-source-digest' || damage === 'duplicate-source';
-		assert.deepEqual(reopened.clips, targetAudioOmitted ? project.clips.slice(1) : project.clips);
-		for (const { source, pcm } of targetAudioOmitted ? entries.slice(1) : entries) {
+		const retained = otherAudioOmitted ? entries.slice(0, 2) : targetAudioOmitted ? entries.slice(1) : entries;
+		assert.deepEqual(reopened.clips, retained.map(({ clip }) => clip));
+		for (const { source, pcm } of retained) {
 			const stored: number[] = [];
 			for await (const chunk of recipient.readSourceChunks(source.storageKey)) stored.push(...chunk.channels[0]!);
 			assert.deepEqual(stored, [...pcm]);
 		}
-		assert.deepEqual(reopened.sources.find(({ id }) => id === 'legacy-tone'), entries[2]!.source);
+		assert.deepEqual(reopened.sources.find(({ id }) => id === 'legacy-tone'), otherAudioOmitted ? undefined : entries[2]!.source);
 		const preservedBody = canonicalMediaContentBlob(await recipient.loadMediaAsset(preserved.reference.body.storageKey));
 		assert.deepEqual(new Uint8Array(await preservedBody.arrayBuffer()), preserved.bytes);
-		if (damage !== 'unrelated-metadata' && damage !== 'missing-referenced-source-digest') {
+		if (damage !== 'unrelated-metadata' && damage !== 'missing-referenced-source-digest' && !otherAudioOmitted) {
 			assert.deepEqual(reopened.assistanceAssets, [preserved.reference]);
 			assert.equal(await recipient.getMediaAssetMetadata(foreignScript?.reference.storageKey ?? targetScript.reference.body.storageKey), null);
 			assert.deepEqual(digestRepairs, []);
@@ -132,10 +137,10 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 		const targetBody = canonicalMediaContentBlob(await recipient.loadMediaAsset(targetScript.reference.body.storageKey));
 		assert.deepEqual(new Uint8Array(await targetBody.arrayBuffer()), targetScript.bytes);
 		assert.deepEqual(reopened.assistanceAssets, project.assistanceAssets);
-		assert.deepEqual(reopened.sources, project.sources);
+		assert.deepEqual(reopened.sources, retained.map(({ source }) => source));
 		const reexported = await runtime.exportScapeProject(reopened, recipient);
-		assert.deepEqual(reexported.manifest.assets, exported.manifest.assets);
-		assert.deepEqual(digestRepairs.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'missing-referenced-source-digest'
+		assert.deepEqual(reexported.manifest.assets, exported.manifest.assets.filter(asset => !otherAudioOmitted || asset.sourceId !== otherDescriptor.sourceId));
+		assert.deepEqual(digestRepairs.map(({ path, reasonCode }) => [path, reasonCode]), damage !== 'unrelated-metadata'
 			? [['sources[0].contentSha256', 'data-reset']] : []);
 	});
 }

@@ -10,7 +10,7 @@ import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { ScapeAssetDescriptor } from '../common/scape/archive-envelope.ts';
 import type { SoundscaperProjectRepair } from './editor-project-recovery-repair.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
-import { validateSoundscaperProject } from './editor-project-validation.ts';
+import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 interface ScriptCandidate {
@@ -64,25 +64,38 @@ export function createTtsSourceDigestRecovery(original: DataRecord) {
 				verifiedScripts.set(reference.sourceId, reference.sourceSha256);
 			} catch { signal?.throwIfAborted(); }
 		},
-		repair(available: ReadonlySet<string>, verifiedAudioDigest: (id: string) => string | null): SoundscaperProjectRepair | null {
-			if (!verifiedScripts.size || !sources.every(value => {
-				const source = record(value);
-				return typeof source?.id === 'string' && available.has(source.id);
-			})) return null;
-			const changes: SoundscaperProjectRecoveryChange[] = [];
+		prepare(available: ReadonlySet<string>, verifiedAudioDigest: (id: string) => string | null) {
+			if (!verifiedScripts.size) return null;
+			const restorations = new Map<string, Readonly<{ digest: string; change: SoundscaperProjectRecoveryChange }>>();
 			const recoveredSources = sources.map((value, index) => {
 				const source = record(value);
-				if (typeof source?.id !== 'string') return value;
+				if (typeof source?.id !== 'string' || !available.has(source.id)) return value;
 				const digest = verifiedScripts.get(source.id);
 				if (!digest || digest !== verifiedAudioDigest(source.id)) return value;
-				changes.push({ path: `sources[${String(index)}].contentSha256`, reasonCode: 'data-reset',
+				const change = Object.freeze({ path: `sources[${String(index)}].contentSha256`, reasonCode: 'data-reset' as const,
 					reason: 'Restored the missing audio fingerprint from the verified PCM and its saved speech script.' });
+				restorations.set(source.id, { digest, change });
 				return { ...source, contentSha256: digest };
 			});
-			if (!changes.length) return null;
+			if (!restorations.size) return null;
 			const project = { ...original, sources: recoveredSources };
-			try { return validateSoundscaperProject(project) ? { project, changes: Object.freeze(changes.map(change => Object.freeze(change))) } : null; }
-			catch { return null; }
+			return {
+				project,
+				admit(): SoundscaperProjectRepair | null {
+					if (!recoveredSources.every(value => {
+						const source = record(value);
+						return typeof source?.id === 'string' && available.has(source.id);
+					})) return null;
+					try { return validateSoundscaperProject(project) ? { project, changes: [] } : null; }
+					catch { return null; }
+				},
+				retainedChanges(recovered: SoundscaperProject): readonly SoundscaperProjectRecoveryChange[] {
+					return recovered.sources.flatMap(source => {
+						const restoration = restorations.get(source.id);
+						return restoration && source.contentSha256 === restoration.digest ? [restoration.change] : [];
+					});
+				},
+			};
 		},
 	};
 }

@@ -186,8 +186,10 @@ export async function recoverSoundscaperScape<Result>(
 			return descriptor?.kind === 'audio' && descriptor.encoding === AUDIO_ENCODING ? descriptor.sha256 : null;
 		};
 		const hasVerifiedAudioOriginal = (id: string): boolean => verifiedAudioDigest(id) !== null;
-		const repaired = admitRepairedSources(original, sources, available, repairedSources)
-			?? ttsSourceDigests?.repair(available, verifiedAudioDigest) ?? repairSoundscaperProject(original, available, {
+		const speech = ttsSourceDigests?.prepare(available, verifiedAudioDigest);
+		const repairInput = speech?.project ?? original;
+		const repaired = admitRepairedSources(repairInput, speech?.project.sources ?? sources, available, repairedSources)
+			?? speech?.admit() ?? repairSoundscaperProject(repairInput, available, {
 			verifiedVideoOriginals,
 			hasVerifiedAudioOriginal,
 			hasVerifiedAudioTranscript({ sourceId, body }) {
@@ -204,7 +206,8 @@ export async function recoverSoundscaperScape<Result>(
 				return native?.verified === true && native.asset.size === body.byteLength && native.asset.sha256 === body.sha256;
 			},
 		});
-		if (!repaired.changes.length) {
+		const changes = speech ? Object.freeze([...speech.retainedChanges(repaired.project), ...repaired.changes]) : repaired.changes;
+		if (!changes.length) {
 			verifyExtensionBody(invalidExtensionBodies[0]);
 			return null;
 		}
@@ -249,7 +252,7 @@ export async function recoverSoundscaperScape<Result>(
 		assertCurrent();
 		const result = await consume(input, { archiveReaderFactory: openRecoveredArchive,
 			archiveByteSourceReaderFactory: openRecoveredArchive, collision: 'copy' });
-		return Object.freeze({ ...result, recoveryChanges: repaired.changes });
+		return Object.freeze({ ...result, recoveryChanges: changes });
 	}, { blob: options.archiveReaderFactory, byteSource: options.archiveByteSourceReaderFactory });
 }
 
