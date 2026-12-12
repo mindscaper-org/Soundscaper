@@ -9,7 +9,22 @@ import {
 import type { AutomationWriteCaptureSampleV21 } from '../common/editor/automation-write-mode-v21.ts';
 import { createSampleFrameBeatProjector } from '../common/editor/timeline-tempo-inverse.ts';
 import { compareRationals } from '../common/editor/timeline-time.ts';
-import type { SoundscaperAutomationAuthority } from './editor-automation-session-types.ts';
+import type { SoundscaperAutomationAuthority, SoundscaperAutomationGestureToken } from './editor-automation-session-types.ts';
+
+type GestureIdentity = Pick<SoundscaperAutomationGestureToken, 'laneId' | 'generation'>;
+
+export function createAutomationGestureToken(identity: GestureIdentity): SoundscaperAutomationGestureToken {
+	return Object.freeze({
+		type: 'soundscaper-automation-gesture-v21',
+		laneId: identity.laneId,
+		generation: identity.generation,
+	});
+}
+
+export function matchesAutomationGestureToken(value: SoundscaperAutomationGestureToken, identity: GestureIdentity): boolean {
+	return value?.type === 'soundscaper-automation-gesture-v21'
+		&& value.laneId === identity.laneId && value.generation === identity.generation;
+}
 
 export function createAutomationCaptureFrames(
 	lane: AutomationLaneV21,

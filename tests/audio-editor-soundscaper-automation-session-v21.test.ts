@@ -6,18 +6,10 @@ import test from 'node:test';
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
 import { stripParameterDescriptor } from '../src/common/editor/effect-parameter-descriptors.ts';
 import {
-	createAudioTrack,
-} from '../src/common/editor/project-media-factory.ts';
-import {
 	createSoundscaperAutomationControllerBinding,
 	resolveSoundscaperAutomationTarget,
 } from '../src/soundscaper/editor-automation-controller.ts';
-import {
-	createSoundscaperAutomationSession,
-	type SoundscaperAutomationAuthority,
-	type SoundscaperAutomationGestureToken,
-	type SoundscaperAutomationSession,
-} from '../src/soundscaper/editor-automation-session.ts';
+import { createSoundscaperAutomationSession } from '../src/soundscaper/editor-automation-session.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import {
 	createSoundscaperProjectHistory,
@@ -30,12 +22,13 @@ import {
 	type SoundscaperProject,
 } from '../src/soundscaper/editor-project.ts';
 
-const NOW = '2026-08-14T12:00:00.000Z';
-const ADDRESS = Object.freeze({
-	kind: 'strip' as const,
-	strip: Object.freeze({ kind: 'track' as const, id: 'voice' }),
-	parameterId: 'gain' as const,
-});
+import {
+	armWritingGesture,
+	AUTOMATION_FIXTURE_NOW as NOW,
+	createFixture,
+	projectFixture,
+	type MutableAuthority,
+} from './helpers/soundscaper-automation-session-fixtures.ts';
 
 test('the session coordinator applies every ownership mode across gestures and transport', () => {
 	const fixture = createFixture();
@@ -140,6 +133,18 @@ test('switching modes discards an unsynchronized capture from a stale project re
 	assert.equal(fixture.commits.length, 0);
 	assert.equal(fixture.restores, 1);
 });
+
+for (const mode of ['touch', 'write'] as const) {
+	test(`switching to ${mode} respects a project lock acquired by the outgoing commit`, () => {
+		const fixture = createFixture({ afterCommit: authority => { authority.lockReadOnly = true; } });
+		const gesture = armWritingGesture(fixture, 'latch');
+		fixture.authority.positionFrame = 20;
+		fixture.coordinator.previewGesture(gesture, 0.75);
+		assert.throws(() => fixture.coordinator.setMode(mode, 'voice-gain'), /requires writable project authority/u);
+		assert.equal(fixture.commits.length, 1);
+		assert.equal(fixture.coordinator.getSnapshot().mode, 'read');
+	});
+}
 
 test('release after an unobserved transport failure discards automation capture', () => {
 	const fixture = createFixture();
@@ -388,31 +393,6 @@ test('every writing mode cancels on each authority loss without entering history
 	}
 });
 
-interface MutableAuthority extends SoundscaperAutomationAuthority {
-	projectId: string | null;
-	projectRevision: number | null;
-	readOnly: boolean;
-	lockReadOnly: boolean;
-	transportState: string;
-	positionFrame: number;
-	sampleRate: number;
-	tempoMap?: SoundscaperAutomationAuthority['tempoMap'];
-}
-
-function armWritingGesture<Result>(
-	fixture: Readonly<{
-		authority: MutableAuthority;
-		coordinator: SoundscaperAutomationSession<Result>;
-	}>,
-	mode: 'trim' | 'touch' | 'latch' | 'write',
-): SoundscaperAutomationGestureToken {
-	fixture.coordinator.setMode(mode, 'voice-gain');
-	fixture.authority.positionFrame = 10;
-	fixture.authority.transportState = 'playing';
-	if (mode === 'write') fixture.coordinator.synchronize();
-	return fixture.coordinator.beginGesture('voice-gain', 0.5);
-}
-
 function createHistoryFixture() {
 	const project = projectFixture();
 	let history = createSoundscaperProjectHistory(project);
@@ -464,84 +444,4 @@ function createHistoryFixture() {
 			synchronizeRevision();
 		},
 	};
-}
-
-function createFixture(
-	options: Readonly<{ readonly commitFailure?: unknown; readonly restoreFailure?: unknown; readonly project?: SoundscaperProject }> = {},
-) {
-	const project = options.project ?? projectFixture();
-	const lane = project.automationLanes[0]!;
-	const authority: MutableAuthority = {
-		projectId: project.id,
-		projectRevision: project.revision,
-		readOnly: false,
-		lockReadOnly: false,
-		transportState: 'stopped',
-		positionFrame: 0,
-		sampleRate: project.sampleRate,
-		tempoMap: project.tempoMap,
-	};
-	const commits: AudioEditorCommand[] = [];
-	let targetAvailable = true;
-	let targetLocked = false;
-	let restores = 0;
-	const coordinator = createSoundscaperAutomationSession({
-		captureAuthority: () => authority,
-		resolveTarget: (laneId) => targetAvailable && laneId === lane.id ? {
-			lane,
-			descriptor: stripParameterDescriptor(lane.address),
-			controlValue: 0.5,
-			locked: targetLocked,
-		} : null,
-		commit: (command) => {
-			commits.push(command as AudioEditorCommand);
-			if (options.commitFailure !== undefined) throw options.commitFailure;
-			return command;
-		},
-		restoreReadback: () => {
-			restores += 1;
-			if (options.restoreFailure !== undefined) throw options.restoreFailure;
-		},
-	});
-	const original = structuredClone(authority);
-	return {
-		authority,
-		commits,
-		coordinator,
-		get restores() { return restores; },
-		get targetAvailable() { return targetAvailable; },
-		set targetAvailable(value: boolean) { targetAvailable = value; },
-		get targetLocked() { return targetLocked; },
-		set targetLocked(value: boolean) { targetLocked = value; },
-		reset() {
-			coordinator.resetProject();
-			Object.assign(authority, structuredClone(original));
-			commits.length = 0;
-			restores = 0;
-			targetAvailable = true;
-			targetLocked = false;
-			coordinator.synchronize();
-		},
-	};
-}
-
-function projectFixture() {
-	return createSoundscaperProject({
-		id: 'automation-session-project',
-		title: 'Automation session project',
-		now: NOW,
-		tracks: [createAudioTrack({ id: 'voice', name: 'Voice', clipIds: [] })],
-		sequences: [{ id: 'main-sequence', trackIds: ['voice'] }],
-		primarySequenceId: 'main-sequence',
-		automationLanes: [{
-			id: 'voice-gain',
-			address: ADDRESS,
-			timebase: 'absolute-samples',
-			points: [
-				{ id: 'start', position: 0, value: 0.5 },
-				{ id: 'end', position: 48_000, value: 0.5 },
-			],
-			segments: [{ kind: 'linear' }],
-		}],
-	});
 }
