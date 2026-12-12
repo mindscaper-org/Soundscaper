@@ -47,14 +47,18 @@ export function restoreSoundscaperRecoveryAlternatives(
 			const activePlaylist = record(playlists?.[active]);
 			const partial = collection !== null && playlists !== null && activePlaylist !== null;
 			if (attempt(entryPath, draft => { append(draft, entry); }, false, !partial) || !partial) continue;
-			const recoveredActive = repairActivePlaylistName(activePlaylist);
+			const namedActive = repairActivePlaylistName(activePlaylist);
+			const recoveredActive = { ...namedActive, state: null };
 			const recoveredCollection = { ...collection, activeId: activePlaylist.id };
 			if (!attempt(entryPath, draft => { append(draft, { ...recoveredCollection, playlists: [recoveredActive] }); })) continue;
 			if (recoveredCollection.activeId !== collection.activeId) {
 				note(`${entryPath}.activeId`, 'Restored the active playlist ID from its live timeline marker.', 'data-reset');
 			}
-			if (recoveredActive !== activePlaylist) {
+			if (namedActive !== activePlaylist) {
 				note(`${entryPath}.playlists[${String(active)}].name`, 'Reset an invalid active playlist name.', 'data-reset');
+			}
+			if (!Object.hasOwn(activePlaylist, 'state')) {
+				note(`${entryPath}.playlists[${String(active)}].state`, 'Restored the live timeline marker for the active playlist.', 'data-reset');
 			}
 			const accepted = new Map<number, unknown>([[active, recoveredActive]]);
 			for (const [playlistIndex, playlist] of playlists.entries()) {
@@ -86,7 +90,12 @@ function recoverActivePlaylistIndex(playlists: readonly unknown[], activeId: unk
 		if (marker === -1) marker = index;
 		else ambiguous = true;
 	}
-	return ambiguous ? -1 : marker;
+	if (ambiguous || marker !== -1 || typeof activeId !== 'string') return ambiguous ? -1 : marker;
+	const declared = playlists.findIndex(entry => record(entry)?.id === activeId);
+	const playlist = record(playlists[declared]);
+	// With no live marker, only an unambiguous declared entry missing its state can use the live timeline.
+	return playlist && !Object.hasOwn(playlist, 'state')
+		&& !playlists.slice(declared + 1).some(entry => record(entry)?.id === activeId) ? declared : -1;
 }
 
 function repairActivePlaylistName(playlist: DataRecord): DataRecord {

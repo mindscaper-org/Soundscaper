@@ -104,6 +104,63 @@ for (const activeId of ['absent', 'original']) {
 	});
 }
 
+void test('recovery restores a missing live playlist marker without discarding playable alternatives', async context => {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const { project, source, track } = playlistWithLiveAndDormantEdits('missing-marker');
+	const collection = readTrackPlaylists(project)[0];
+	assert.ok(collection);
+	const writer = await store.beginSourceWrite(source.storageKey, source);
+	await writer.write([Float32Array.of(0.25, -0.5)]);
+	await writer.commit();
+	await store.saveProject(project);
+	const damaged = { ...project, metadata: { ...project.metadata,
+		trackPlaylists: [{ ...collection, playlists: collection.playlists.map(entry => entry.id === collection.activeId
+			? { id: entry.id, name: entry.name } : entry) }],
+	} };
+	store.memory.projects.set(project.id, damaged);
+
+	const recovery = createSoundscaperProjectRecoveryActions(store);
+	const inspection = await recovery.inspect(project.id);
+	assert.equal(inspection.candidates[0]?.status, 'repairable');
+	const result = await recovery.recover(inspection, 0);
+	assert.deepEqual(readTrackPlaylists(result.project), [collection]);
+	assert.deepEqual(result.project.clips, project.clips);
+	const recalled = applySoundscaperProjectCommand(result.project, { type: 'track/playlist-activate', trackId: track.id, id: 'original' });
+	assert.deepEqual(recalled.clips.map(clip => clip.id), ['original-clip']);
+	assert.ok(result.changes.some(change => change.path === 'metadata.trackPlaylists[0].playlists[1].state'
+		&& change.reasonCode === 'data-reset'));
+	assert.deepEqual(store.memory.projects.get(project.id), damaged);
+});
+
+void test('recovery does not designate a saved playlist arrangement as the live timeline', () => {
+	const { project, source } = playlistWithLiveAndDormantEdits('conflicting-marker');
+	const collection = readTrackPlaylists(project)[0];
+	const saved = collection?.playlists[0]?.state;
+	assert.ok(collection && saved);
+	const damaged = { ...project, metadata: { ...project.metadata,
+		trackPlaylists: [{ ...collection, playlists: collection.playlists.map(entry => entry.id === collection.activeId ? { ...entry, state: saved } : entry) }],
+	} };
+	const repaired = repairSoundscaperProject(damaged, new Set([source.id]));
+	assert.deepEqual(readTrackPlaylists(repaired.project), []);
+	assert.deepEqual(repaired.project.clips, project.clips);
+});
+
+void test('recovery rejects duplicate claims to an active playlist with a missing live marker', () => {
+	const { project, source } = playlistWithLiveAndDormantEdits('duplicate-active');
+	const collection = readTrackPlaylists(project)[0];
+	const dormant = collection?.playlists[0];
+	assert.ok(collection && dormant);
+	const damaged = { ...project, metadata: { ...project.metadata,
+		trackPlaylists: [{ ...collection, playlists: [
+			{ id: collection.activeId, name: 'Current edit' }, { ...dormant, id: collection.activeId },
+		] }],
+	} };
+	const repaired = repairSoundscaperProject(damaged, new Set([source.id]));
+	assert.deepEqual(readTrackPlaylists(repaired.project), []);
+	assert.deepEqual(repaired.project.clips, project.clips);
+});
+
 void test('recovery retains the live arrangement when the active ID and multiple live markers conflict', () => {
 	const { project, source } = playlistWithLiveAndDormantEdits('ambiguous');
 	const collection = readTrackPlaylists(project)[0];
