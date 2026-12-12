@@ -152,17 +152,23 @@ export function createSoundscaperAudioFreezeActions(
 			}
 		},
 	});
-	let active: Readonly<{ trackId: string; abort: AbortController; promise: Promise<unknown> }> | null = null;
+	let active: Readonly<{
+		trackId: string;
+		abort: AbortController;
+		promise: Promise<unknown>;
+		assertOwner: (() => void) | undefined;
+	}> | null = null;
 	let disposal: Promise<void> | null = null;
 	const run = (trackId: string, operation: (signal: AbortSignal, assertOwner: () => void) => Promise<unknown>): Promise<unknown> => {
 		if (disposal) return Promise.reject(new Error('Soundscaper audio freeze actions are disposed.'));
 		const previous = active;
 		previous?.abort.abort(new DOMException('A newer audio freeze operation replaced this task.', 'AbortError'));
 		const abort = new AbortController();
+		let assertOwner: (() => void) | undefined;
 		const promise = (async () => {
 			const projectId = (controller.project as SoundscaperProject | null)?.id;
 			const generation = projectId === undefined ? undefined : controller.captureProjectGeneration?.(projectId);
-			const assertOwner = (): void => {
+			assertOwner = (): void => {
 				if (generation) controller.assertProjectGeneration?.(generation);
 				if ((controller.project as SoundscaperProject | null)?.id !== projectId) throw new EditorProjectChangedError();
 			};
@@ -171,7 +177,7 @@ export function createSoundscaperAudioFreezeActions(
 			assertOwner();
 			return operation(abort.signal, assertOwner);
 		})();
-		const entry = Object.freeze({ trackId, abort, promise });
+		const entry = Object.freeze({ trackId, abort, promise, assertOwner });
 		active = entry;
 		void promise.finally(() => { if (active === entry) active = null; }).catch(() => undefined);
 		return promise;
@@ -200,9 +206,17 @@ export function createSoundscaperAudioFreezeActions(
 			});
 		}),
 		getStatus: (trackId: string): SoundscaperAudioTrackFreezeStatus | 'verifying' => {
-			if (active?.trackId === trackId) return 'verifying';
-			if (disposal || !controller.project || typeof controller.project !== 'object') return 'unknown';
-			return environment.playback.getFreezeStatus(controller.project, trackId);
+			const project = controller.project;
+			if (disposal || !project || typeof project !== 'object') return 'unknown';
+			if (active?.trackId === trackId && active.assertOwner && !active.abort.signal.aborted) {
+				try {
+					active.assertOwner();
+					return 'verifying';
+				} catch (error) {
+					if (!(error instanceof EditorProjectChangedError)) throw error;
+				}
+			}
+			return environment.playback.getFreezeStatus(project, trackId);
 		},
 	});
 	return Object.freeze({

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AudioTrackFreezeCoordinatorCommandV21 } from '../src/common/editor/audio-track-freeze-coordinator-v21.ts';
+import { EditorProjectGeneration } from '../src/common/editor/controller/shared/lifecycle.ts';
 import { publishProjectView } from '../src/common/editor/controller/document/document-snapshot.ts';
 import type { EngineRenderMixOptions } from '../src/common/editor/engine/public-api.ts';
 import {
@@ -314,6 +315,47 @@ test('disposing during source metadata lookup stops before offline graph load', 
 	assert.equal(graphLoads, 0, 'an aborted render never loads its project graph');
 	assert.equal(renderCalls, 0);
 	playback.dispose();
+});
+
+test('a pending Freeze does not own the same track in a replacement document', async () => {
+	const { store, playback, liveSourceSha256 } = await prepareVoiceFreeze();
+	const first = projectFixture(liveSourceSha256);
+	let current = first;
+	const generation = new EditorProjectGeneration();
+	generation.activate(first.id);
+	const waiting = deferred();
+	const prepareStarted = deferred();
+	const calls: Array<Readonly<{ project: Record<string, unknown>; options: EngineRenderMixOptions }>> = [];
+	const controller = {
+		get project() { return current; },
+		captureProjectGeneration: generation.capture.bind(generation),
+		assertProjectGeneration: generation.assertCurrent.bind(generation),
+		actions: { edit: { commit() { throw new Error('an old Freeze unexpectedly attempted publication'); } } },
+	};
+	const binding = createSoundscaperAudioFreezeActions({ store, playback }, controller, {
+		async prepareProject() { prepareStarted.resolve(); await waiting.promise; },
+		createRenderEngine: () => fakeRenderEngine(calls),
+	});
+	const oldFreeze = binding.actions.freeze('voice');
+	const stale = assert.rejects(oldFreeze, { name: 'AbortError' });
+	try {
+		await prepareStarted.promise;
+		assert.equal(binding.actions.getStatus('voice'), 'verifying');
+		assert.equal(binding.actions.getStatus('elsewhere'), 'unknown');
+		current = createSoundscaperProject({ ...first, id: 'alternate-project' });
+		generation.activate(current.id);
+		assert.equal(binding.actions.getStatus('voice'), 'none');
+		current = createSoundscaperProject({ ...first, title: 'Reopened before the old Freeze completed' });
+		generation.activate(current.id);
+		assert.equal(binding.actions.getStatus('voice'), 'none');
+	} finally {
+		waiting.resolve();
+		await stale;
+		await binding.dispose();
+		playback.dispose();
+	}
+	assert.deepEqual(calls, []);
+	assert.equal(store.has('voice-freeze'), false);
 });
 
 async function prepareVoiceFreeze() {
