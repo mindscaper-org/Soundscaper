@@ -97,6 +97,12 @@ export class SoundscaperDeliveryQueueRepository {
 		return row;
 	}
 
+	currentAttempt(previous: SoundscaperDeliveryQueueRow): SoundscaperDeliveryQueueRow | null {
+		const current = this.row(previous.job_id);
+		return current.attempt === previous.attempt && current.claim_id === previous.claim_id
+			&& current.state === previous.state ? current : null;
+	}
+
 	rows(where: string, ...parameters: string[]): SoundscaperDeliveryQueueRow[] {
 		return this.#database.prepare(`SELECT * FROM delivery_queue WHERE ${where}`)
 			.all(...parameters) as SoundscaperDeliveryQueueRow[];

@@ -271,6 +271,28 @@ test('a current delivery still reports a genuine publication conflict', async co
 	assert.deepEqual([...await readFile(destination)], [...foreign]);
 });
 
+test('a late native abort reply cannot retire a replacement claim', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const job = fixture.jobs[0];
+	const first = await fixture.claim(job);
+	assert.ok(first);
+	fixture.gateAbortReceipt();
+	await sealDelivery(fixture.service, first.claimId);
+	const release = fixture.service.releaseClaim(first.claimId);
+	await fixture.aborting;
+	let replacement: Awaited<ReturnType<SoundscaperDeliveryService['claimNext']>>;
+	try {
+		await fixture.service.releaseClaim(first.claimId);
+		replacement = await fixture.claim(job);
+		assert.ok(replacement);
+		await sealDelivery(fixture.service, replacement.claimId);
+	} finally { fixture.releaseAbortReceipt(); }
+	await release;
+	assert.equal(fixture.service.list({ currentProjectIdentity: first.description.projectIdentity }).entries[0]?.state, 'running');
+	assert.equal((await completeDelivery(fixture.service, replacement)).state, 'completed');
+	assert.deepEqual([...await readFile(join(fixture.outputRoot, 'preflight.wav'))], [1, 2, 3, 4]);
+});
+
 test('enqueue rechecks a destination revoked while reading the saved project', async (context) => {
 	const fixture = await deliveryClaimFixture(context, 0);
 	fixture.gateProjectRead();
@@ -310,6 +332,8 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 	const releaseProjectRead = deferred<void>();
 	const stageReady = deferred<void>();
 	const stageReceipt = deferred<void>();
+	const aborting = deferred<void>();
+	const abortReceipt = deferred<void>();
 	const published = deferred<void>();
 	const publishedReceipt = deferred<void>();
 	const privateStagingRoot = join(root, 'private-staging');
@@ -317,6 +341,7 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 	let raceClaims = false;
 	let raceProjectRead = false;
 	let raceStageReceipt = false;
+	let raceAbortReceipt = false;
 	let racePublishedReceipt = false;
 	let revalidations = 0;
 	const service = await SoundscaperDeliveryService.start({
@@ -328,6 +353,16 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 				if (raceStageReceipt) {
 					stageReady.resolve();
 					await stageReceipt.promise;
+				}
+				if (raceAbortReceipt) {
+					raceAbortReceipt = false;
+					const abort = stage.abort.bind(stage);
+					context.mock.method(stage, 'abort', async () => {
+						const receipt = await abort();
+						aborting.resolve();
+						await abortReceipt.promise;
+						return receipt;
+					});
 				}
 				if (racePublishedReceipt) {
 					const publish = stage.publish.bind(stage);
@@ -382,6 +417,9 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 		gateStageReceipt: () => { raceStageReceipt = true; },
 		stageReady: stageReady.promise,
 		releaseStageReceipt: stageReceipt.resolve,
+		gateAbortReceipt: () => { raceAbortReceipt = true; },
+		aborting: aborting.promise,
+		releaseAbortReceipt: abortReceipt.resolve,
 		gatePublishedReceipt: () => { racePublishedReceipt = true; },
 		published: published.promise,
 		releasePublishedReceipt: publishedReceipt.resolve,

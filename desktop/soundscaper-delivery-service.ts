@@ -160,7 +160,7 @@ export class SoundscaperDeliveryService {
 		if (!changed) return false;
 		await Promise.all(this.#repository.rows('destination_grant_id = ?', grantId).map(async row => {
 			if (row.state === 'running' && !await this.#abortRowWrite(row)) return;
-			if (!TERMINAL.has(this.#repository.row(row.job_id).state)) {
+			if (!TERMINAL.has(row.state) && this.#repository.currentAttempt(row)) {
 				this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
 			}
 		}));
@@ -175,8 +175,9 @@ export class SoundscaperDeliveryService {
 			root = this.#roots.reauthorize(prepared);
 		});
 		for (const row of this.#repository.rows("destination_grant_id = ? AND state = 'needs-authorization'", grantId)) {
-			if (!await this.#removePartial(row, root)) continue;
-			this.#repository.setState(row.job_id, 'queued', null, true);
+			if (await this.#removePartial(row, root) && this.#repository.currentAttempt(row)) {
+				this.#repository.setState(row.job_id, 'queued', null, true);
+			}
 		}
 		return Object.freeze({ grantId: root.grantId });
 	}
@@ -374,14 +375,12 @@ export class SoundscaperDeliveryService {
 	async fail(claimId: string, failureCode = 'render-failed', reportValue: unknown = null): Promise<void> {
 		const row = this.#claim(claimId);
 		const report = reportValue === null ? null : sealSoundscaperDeliveryReportV1(reportValue);
-		if (!await this.#abortRowWrite(row) || !await this.#removePartial(this.#repository.row(row.job_id))) return;
-		this.#repository.settleFailed(row.job_id, safeFailureCode(failureCode), report);
+		await this.#retireRow(row, () => this.#repository.settleFailed(row.job_id, safeFailureCode(failureCode), report));
 	}
 	/** Renderer loss is atomic restart, never a rendered failure. */
 	async releaseClaim(claimId: string): Promise<void> {
 		const row = this.#claim(claimId);
-		if (!await this.#abortRowWrite(row) || !await this.#removePartial(this.#repository.row(row.job_id))) return;
-		this.#repository.setState(row.job_id, 'queued', null, true);
+		await this.#retireRow(row, () => this.#repository.setState(row.job_id, 'queued', null, true));
 	}
 
 	pause(): void { this.#repository.setPaused(true); }
@@ -390,8 +389,8 @@ export class SoundscaperDeliveryService {
 	async cancel(jobId: string): Promise<void> {
 		const row = this.#repository.row(jobId);
 		if (TERMINAL.has(row.state)) throw new Error('The delivery job is already settled.');
-		if (!await this.#abortRowWrite(row) || !await this.#removePartial(this.#repository.row(jobId))) return;
-		this.#repository.setState(jobId, 'cancelled', null);
+		if (row.state === 'queued' && row.staging_name === null) this.#repository.setState(jobId, 'cancelled', null);
+		else await this.#retireRow(row, () => this.#repository.setState(jobId, 'cancelled', null));
 	}
 
 	retry(jobId: string): void {
@@ -452,11 +451,19 @@ export class SoundscaperDeliveryService {
 		}
 	}
 
+	async #retireRow(row: QueueRow, settle: () => void): Promise<void> {
+		if (!await this.#abortRowWrite(row) || !await this.#removePartial(row)) return;
+		if (this.#repository.currentAttempt(row)) settle();
+	}
+
 	async #abortRowWrite(row: QueueRow): Promise<boolean> {
 		const publication = this.#publication.retire(row);
 		if (publication) { await publication; return false; }
 		const opening = this.#writeAdmission.retire(row.job_id);
-		if (opening) await opening;
+		if (opening) {
+			await opening;
+			if (!this.#repository.currentAttempt(row)) return false;
+		}
 		const write = [...this.#writes.values()].find((candidate) => candidate.jobId === row.job_id)
 			?? this.#sealedWrites.get(row.job_id);
 		if (!write) return true;
@@ -472,14 +479,16 @@ export class SoundscaperDeliveryService {
 	}
 
 	async #removePartial(row: QueueRow, root?: SoundscaperDeliveryRoot): Promise<boolean> {
+		const current = this.#repository.currentAttempt(row);
+		if (!current) return false;
 		const write = this.#sealedWrites.get(row.job_id);
 		try {
-			await this.#publication.removeRecordedPartial(row, root, write);
-			if (write?.settled) this.#sealedWrites.delete(row.job_id);
+			await this.#publication.removeRecordedPartial(current, root, write);
+			if (write?.settled && this.#sealedWrites.get(row.job_id) === write) this.#sealedWrites.delete(row.job_id);
 			return true;
 		}
 		catch {
-			this.#repository.setState(row.job_id, 'failed', 'staging-ownership-lost');
+			if (this.#repository.currentAttempt(row)) this.#repository.setState(row.job_id, 'failed', 'staging-ownership-lost');
 			return false;
 		}
 	}
