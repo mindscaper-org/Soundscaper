@@ -45,11 +45,12 @@ export function preserveGlobalAutomationAfterReplacementBatch(
 		if (programmeLanes.some(lane => !sameProjectSnapshot(openingLanes.get(lane.id), lane))) return commanded;
 	}
 	const replacement = commands.find(child => child.type === 'range/replace');
-	const replacementEdit = replacement ? [...planAutomationEdits(previous, commanded, replacement).byTrackId.values()][0]?.[0] : undefined;
+	const firstReplacementPlan = replacement ? planAutomationEdits(previous, commanded, replacement) : undefined;
+	const replacementEdit = firstReplacementPlan && [...firstReplacementPlan.byTrackId.values()][0]?.[0];
 	const byTrackId = new Map<string, readonly AutomationLaneTimelineReplacementV21[]>();
 	for (const child of commands) {
 		if (child.type === 'selection/set') continue;
-		const plan = planAutomationEdits(previous, commanded, child);
+		const plan = (child === replacement ? firstReplacementPlan : undefined) ?? planAutomationEdits(previous, commanded, child);
 		// A child that already edited the complete programme must not move it twice.
 		if (plan.global === null || plan.global.length) return commanded;
 		for (const [trackId, edits] of plan.byTrackId) {

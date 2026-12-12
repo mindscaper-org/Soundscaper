@@ -95,7 +95,7 @@ test('range replacement discards its old automation interval and holds across ne
 	assert.deepEqual(lane(result, 'music-gain'), lane(project, 'music-gain'));
 });
 
-test('nested range replacements move programme automation once', () => {
+test('nested range replacements move programme automation once and reuse the first plan', () => {
 	const project = fixture();
 	const document = soundscaperProjectForCommandConsumers(project);
 	const replacements = ['voice', 'music'].map(trackId => prepareRangeReplacementCommand(document, {
@@ -114,6 +114,15 @@ test('nested range replacements move programme automation once', () => {
 		assert.deepEqual(result.clips, flat.clips);
 		for (const id of ['voice-gain', 'music-gain', 'master-gain']) assert.deepEqual(positions(result, id), positions(flat, id));
 	}
+	const edited = replacements.reduce((current, command) => applySoundscaperProjectCommand(current, command), project);
+	let clipReads = 0;
+	const observed = new Proxy(edited, { get(target, property, receiver) {
+		if (property === 'clips') clipReads += 1;
+		return Reflect.get(target, property, receiver);
+	} });
+	const programme = preserveGlobalAutomationAfterReplacementBatch(project, observed, { type: 'batch', commands: replacements });
+	assert.equal(clipReads, 7);
+	assert.deepEqual(positions(programme as typeof flat, 'master-gain'), positions(flat, 'master-gain'));
 });
 
 test('replacement skips geometry planning when it has no applicable automation lanes', () => {
