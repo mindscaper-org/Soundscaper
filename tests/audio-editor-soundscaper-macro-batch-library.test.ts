@@ -17,6 +17,22 @@ type SessionOptions = Parameters<typeof createSoundscaperMacroFileSession>[1];
 type SessionController = ReturnType<NonNullable<SessionOptions['createController']>>;
 type SavedMacro = SessionOptions['savedMacros'][number];
 
+void test('an already cancelled desktop macro batch skips the saved library snapshot', async () => {
+	let libraryReads = 0;
+	const parent = { actions: { macros: { library: { list() { ++libraryReads; return []; } } } } } as unknown as BindingParent;
+	const fileService = { isDesktop: true } as unknown as SessionOptions['fileService'];
+	const binding = createDesktopMacroFileBatchBinding(parent, { fileService });
+	assert.ok(binding);
+	const cancellation = new DOMException('The batch chooser was cancelled.', 'AbortError');
+	await assert.rejects(binding.applyToFiles({
+		macro: { kind: 'script', name: 'Batch WAV', source: 'await sound.select.all();' },
+		items: [{ input: { id: 'one', name: 'Input.wav' }, target: { batchId: 'batch', index: 0, name: 'Output.wav' } }],
+		format: 'wav', signal: AbortSignal.abort(cancellation),
+	}), error => error === cancellation);
+	assert.equal(libraryReads, 0);
+	await binding.drain();
+});
+
 void test('a desktop macro batch keeps the saved macros it started with across every input', async () => {
 	const project = createSoundscaperProject({ id: 'temporary-macro-audio',
 		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],

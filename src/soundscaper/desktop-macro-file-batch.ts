@@ -16,6 +16,7 @@ export function createDesktopMacroFileBatchBinding(parent: Parent, options: Pick
 	if (!fileService?.isDesktop) return null;
 	const active = new Map<AbortController, Promise<unknown>>();
 	const applyToFiles: DesktopMacroFileBatchAction = async request => {
+		request.signal.throwIfAborted();
 		const macro = structuredClone(request.macro);
 		const savedMacros = structuredClone(parent.actions.macros.library.list());
 		const cancellation = new AbortController();
