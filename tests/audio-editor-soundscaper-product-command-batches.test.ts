@@ -75,10 +75,22 @@ test('ordered batches publish the final detached draft without copying it again'
 	assert.equal(finalDraftCopies, 1);
 });
 
-test('renaming a snapshot to its existing name preserves its revision and history', () => {
+test('renaming a snapshot to its existing name preserves history without copying the complete project', context => {
 	const history = createSoundscaperProjectHistory(apply(fixture(), snapshot, { now: NOW }));
 	const command = { type: 'project/snapshot-rename', id: snapshot.id, name: ` ${snapshot.name} ` } as const;
+	const clone = globalThis.structuredClone;
+	let projectCopies = 0;
+	context.mock.method(globalThis, 'structuredClone', (value: unknown) => {
+		if (value === history.present) projectCopies += 1;
+		return clone(value);
+	});
 	assert.strictEqual(executeSoundscaperProjectCommand(history, command), history);
+	assert.equal(projectCopies, 0);
+	const renamed = apply(history.present, { ...command, name: 'New name' });
+	assert.equal(renamed.revision, history.present.revision + 1);
+	assert.notStrictEqual(renamed.tracks, history.present.tracks);
+	assert.equal(readSessionSnapshots(renamed)[0]?.name, 'New name');
+	assert.equal(readSessionSnapshots(history.present)[0]?.name, snapshot.name);
 });
 
 test('a mastering no-op returns without copying the complete project', context => {

@@ -89,11 +89,12 @@ export function applySoundscaperProjectCommand(
 		return draft ? finalize(draft, project, options) : project;
 	}
 	if (SESSION_SNAPSHOT_COMMAND_TYPES.some(type => type === command.type)) {
-		const draft = structuredClone(project) as Record<string, unknown>;
+		const renaming = command.type === 'project/snapshot-rename';
+		const draft = renaming ? { ...project, metadata: { ...project.metadata } } : structuredClone(project);
 		applySessionSnapshotCommand(draft, command as SessionSnapshotCommand);
 		if (command.type === 'project/snapshot-restore' && sameProjectSnapshot(draft, project)) return project;
-		if (command.type === 'project/snapshot-rename' && sameProjectSnapshot(draft.metadata, project.metadata)) return project;
-		return finalize(draft, project, options);
+		if (renaming && sameProjectSnapshot(draft.metadata, project.metadata)) return project;
+		return finalize(renaming ? structuredClone(draft) : draft, project, options);
 	}
 	if (hasAssistanceAssetUpsertCommandTypeV1(command)) {
 		return applyAssistanceCommand(project, command, options);
