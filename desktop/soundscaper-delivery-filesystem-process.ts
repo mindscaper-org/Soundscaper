@@ -283,7 +283,10 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 
 	async abort(): Promise<'missing' | 'removed' | 'foreign'> {
 		if (this.#settled) return 'missing';
+		this.#settled = true;
 		try {
+			await this.#peer.waitForCurrentRequest();
+			this.#fence('native-stage-abort-ready');
 			const response = exactRecord(
 				await this.#peer.request(OP.abort, Buffer.alloc(0), OP.aborted),
 				['schemaVersion', 'status'], 'ABORTED',
@@ -292,7 +295,7 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 				throw new Error('Invalid delivery helper ABORTED response.');
 			}
 		}
-		finally { this.#settled = true; await this.#peer.close(); }
+		finally { await this.#peer.close(); }
 		this.#fence('native-stage-abort');
 		return 'removed';
 	}

@@ -14,6 +14,10 @@ import {
 } from '../desktop/soundscaper-delivery-filesystem-process.ts';
 import { DELIVERY_FILESYSTEM_HEADER_BYTES } from '../desktop/soundscaper-delivery-filesystem-frame-reader.ts';
 import { SoundscaperDeliveryWrite } from '../desktop/soundscaper-delivery-root.ts';
+import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
+import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
+import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
+import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 
 const REPOSITORY = resolve(import.meta.dirname, '..');
 
@@ -25,6 +29,7 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		const executable = join(temporary, 'soundscaper_delivery_fs');
 		compileNativeTestFixture({ repositoryRoot: REPOSITORY, kind: 'delivery-filesystem', outputPath: executable });
 		const outputRoot = await mkdtemp(join(temporary, 'output-'));
+		await assertCancellationDuringNativeWrite(executable, outputRoot, join(temporary, 'queue.sqlite'));
 		const details = await stat(outputRoot, { bigint: true });
 		const volumeIdentity = `device:${details.dev.toString(16)}`;
 		const root = Object.freeze({
@@ -132,6 +137,50 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		await rm(temporary, { recursive: true, force: true });
 	}
 });
+
+async function assertCancellationDuringNativeWrite(executablePath: string, outputRoot: string, databasePath: string): Promise<void> {
+	const filesystem = createSoundscaperDeliveryFilesystemProcessAuthority({ executablePath });
+	const service = await SoundscaperDeliveryService.start({ databasePath, filesystem, readProjectIdentity: () => PROJECT });
+	try {
+		const root = await service.authorizeRoot(outputRoot);
+		const description = createSoundscaperDeliveryDescriptionV1({
+			label: 'Cancel while writing', projectIdentity: PROJECT, destinationGrantId: root.grantId,
+			plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+				settings: { format: 'wav', sampleRate: 48_000 }, exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+			}),
+		});
+		const authority = { projectIdentity: PROJECT, planFingerprint: description.planFingerprint };
+		const job = await service.enqueue(description, null, {
+			projectIdentity: PROJECT, planFingerprints: [description.planFingerprint], saved: true, clean: true, named: true,
+		});
+		const claim = await service.claimNext(authority, job.jobId);
+		assert.ok(claim);
+		const fileName = 'cancel-during-write.wav';
+		const write = await service.beginWrite({ claimId: claim.claimId, fileName, size: 4 });
+		const bytes = Uint8Array.of(1, 2, 3, 4);
+		// Both calls enter Main before the helper can return DATA acknowledgement.
+		const [written, cancelled] = await Promise.allSettled([
+			service.writeChunk({ writeId: write.writeId, offset: 0, bytes }), service.cancel(job.jobId),
+		]);
+		if (cancelled.status === 'rejected') throw cancelled.reason;
+		assert.deepEqual(written, { status: 'fulfilled', value: { nextOffset: bytes.byteLength } });
+		assert.equal(service.list().entries[0]?.state, 'cancelled');
+		assert.deepEqual(await readdir(outputRoot), []);
+		await assert.rejects(service.finishWrite(write.writeId), /stale or unknown/u);
+
+		service.retry(job.jobId);
+		const retry = await service.claimNext(authority, job.jobId);
+		assert.ok(retry);
+		const successor = await service.beginWrite({ claimId: retry.claimId, fileName, size: bytes.byteLength });
+		assert.notEqual(successor.writeId, write.writeId);
+		await service.writeChunk({ writeId: successor.writeId, offset: 0, bytes });
+		await service.finishWrite(successor.writeId);
+		const completed = await service.complete({ claimId: retry.claimId, report: result(description).report,
+			currentAuthority: authority, revalidateAuthority: () => authority });
+		assert.equal(completed.state, 'completed');
+		assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, fileName))), bytes);
+	} finally { await service.close(); }
+}
 
 async function descriptorForIdentity(
 	processId: number,

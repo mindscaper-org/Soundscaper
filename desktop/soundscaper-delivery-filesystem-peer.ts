@@ -38,6 +38,7 @@ export class FramedPeer {
 	#closed = false;
 	#failed = false;
 	#pending = false;
+	#requestFinished: { readonly promise: Promise<void>; readonly resolve: () => void } | undefined;
 
 	constructor(
 		child: ChildProcessWithoutNullStreams,
@@ -82,7 +83,21 @@ export class FramedPeer {
 		} catch (error) {
 			this.#fail(error instanceof Error ? error : new Error(String(error)));
 			throw error;
-		} finally { this.#pending = false; }
+		} finally {
+			this.#pending = false;
+			this.#requestFinished?.resolve();
+			this.#requestFinished = undefined;
+		}
+	}
+
+	waitForCurrentRequest(): Promise<void> {
+		if (!this.#pending) return Promise.resolve();
+		if (!this.#requestFinished) {
+			let resolve!: () => void;
+			const promise = new Promise<void>(finish => { resolve = finish; });
+			this.#requestFinished = { promise, resolve };
+		}
+		return this.#requestFinished.promise;
 	}
 
 	#fail(error: Error): void {

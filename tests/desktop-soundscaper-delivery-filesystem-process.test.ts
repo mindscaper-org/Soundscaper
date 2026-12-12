@@ -286,6 +286,25 @@ test('SDF1 refuses an overlapping request without losing the active byte stream'
 	await session.abort();
 });
 
+test('SDF1 refuses an abort if the writer changes while a DATA acknowledgement is in flight', async () => {
+	const helper = new FakeHelper();
+	const authority = createSoundscaperDeliveryFilesystemProcessAuthority({
+		executablePath: '/installed/soundscaper_delivery_fs', spawnProcess: helper.spawn as never,
+	});
+	let current = true;
+	const session = await authority.open({
+		root: ROOT, reference: '2'.repeat(48), finalName: 'master.wav', maximumBytes: 4, finalPrefixByteLength: 0,
+		fence: () => { if (!current) throw new Error('The delivery writer changed.'); },
+	});
+	const write = session.write(0, Uint8Array.of(1));
+	const cancel = session.abort();
+	current = false;
+	await Promise.all([assert.rejects(write, /writer changed/u), assert.rejects(cancel, /writer changed/u)]);
+	assert.deepEqual(helper.opcodes, [0x01, 0x02]);
+	assert.equal(session.settled, true);
+	assert.equal(helper.exited, true);
+});
+
 test('SDF1 retires a helper whose acknowledgement has the wrong request id', async () => {
 	const helper = new FakeHelper();
 	const authority = createSoundscaperDeliveryFilesystemProcessAuthority({
