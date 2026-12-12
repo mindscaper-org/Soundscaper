@@ -130,6 +130,25 @@ test('retiring a gesture on project replacement does not schedule another projec
 	binding.dispose();
 });
 
+test('retiring a retargeted Touch gesture does not preview its new parameter', () => {
+	const host = createHost();
+	const binding = createSoundscaperAutomationControllerBinding(host.host);
+	binding.actions.setMode('touch', 'voice-gain');
+	host.startTransport();
+	binding.actions.beginGesture('voice-gain', 0.75);
+	const project = host.host.project;
+	const lane = project.automationLanes[0]!;
+	const retargeted = applySoundscaperProjectCommand(project, {
+		type: 'automation-lane/set', laneId: lane.id, expected: { ...lane },
+		lane: { ...lane, address: { ...ADDRESS, parameterId: 'pan' } },
+	}, { now: NOW });
+	host.replaceProject(retargeted);
+	assert.equal(binding.actions.getSnapshot().active, false);
+	assert.deepEqual(host.livePreviews, [[ADDRESS, 0.75]]);
+	assert.equal(host.commitCount, 0);
+	binding.dispose();
+});
+
 test('position ticks reuse a validated target until the document changes', () => {
 	const host = createHost();
 	let validations = 0;
