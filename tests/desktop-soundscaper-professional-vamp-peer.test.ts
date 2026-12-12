@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 
 import type { NativeChildIsolationArtifactDescriptor } from '../desktop/native-child-isolation-launcher.ts';
 import {
@@ -13,6 +15,52 @@ import {
 	createSoundscaperProfessionalVampPeer,
 	type ProfessionalVampPeerLauncher,
 } from '../desktop/soundscaper-professional-vamp-peer.ts';
+import { VAMP_PEER_OPERATION, VAMP_PEER_VERSION, VampPeerWriter } from '../desktop/vamp-analyzer-peer-codec.ts';
+
+const execFileAsync = promisify(execFile);
+
+test('the native Vamp runner separates vendor diagnostics from replies', {
+	skip: process.platform !== 'linux',
+}, async (context) => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-vamp-diagnostic-'));
+	context.after(() => rm(root, { recursive: true, force: true }));
+	const host = resolve(import.meta.dirname, '../native/soundscaper-professional-host');
+	const source = join(host, 'src');
+	const runner = join(root, 'vamp-peer');
+	await execFileAsync('c++', [
+		'-std=c++20', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror', '-I', source,
+		join(source, 'vamp_analyzer_peer.cpp'), join(host, 'tests/vamp_peer_diagnostic_fixture.cpp'), '-o', runner,
+	]);
+
+	const scan = new VampPeerWriter();
+	scan.byte(VAMP_PEER_VERSION);
+	scan.byte(VAMP_PEER_OPERATION.scan);
+	scan.text('/fixture.so');
+	scan.number(48_000);
+	const close = Uint8Array.of(VAMP_PEER_VERSION, VAMP_PEER_OPERATION.close);
+	const result = spawnSync(runner, [], {
+		input: Buffer.concat([nativeVampFrame(scan.value()), nativeVampFrame(close)]),
+		timeout: 5_000,
+	});
+	assert.ifError(result.error);
+	assert.equal(result.status, 0, result.stderr.toString());
+	assert.equal(result.stderr.toString(), 'Vamp fixture scan diagnostic\n');
+
+	const refused = new VampPeerWriter();
+	refused.byte(VAMP_PEER_VERSION);
+	refused.byte(VAMP_PEER_OPERATION.scan);
+	refused.unsigned32(2);
+	refused.text('Fixture scan was refused.');
+	const closed = Uint8Array.of(VAMP_PEER_VERSION, VAMP_PEER_OPERATION.close, 0, 0, 0, 0, 0, 0, 0, 0);
+	assert.deepEqual(result.stdout, Buffer.concat([nativeVampFrame(refused.value()), nativeVampFrame(closed)]));
+});
+
+function nativeVampFrame(body: Uint8Array): Buffer {
+	const header = Buffer.alloc(8);
+	header.write('M5A1');
+	header.writeUInt32LE(body.byteLength, 4);
+	return Buffer.concat([header, body]);
+}
 
 test('the Vamp peer snapshots one exact library and launches M5A1 on the authenticated peer artifact', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-vamp-peer-'));

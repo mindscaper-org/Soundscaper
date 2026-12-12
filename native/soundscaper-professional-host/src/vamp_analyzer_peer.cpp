@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 #include "vamp_analyzer_peer.h"
+#include "professional_peer_reply_stream.h"
 #include "vamp_analyzer_adapter.h"
 
 #include <algorithm>
@@ -266,13 +267,13 @@ FrameReadStatus readFrame(std::vector<std::uint8_t> &body)
 	return exactRead(stdin, body.data(), body.size()) ? FrameReadStatus::ready : FrameReadStatus::malformed;
 }
 
-bool writeFrame(const std::vector<std::uint8_t> &body)
+bool writeFrame(std::FILE *output, const std::vector<std::uint8_t> &body)
 {
 	if (body.empty() || body.size() > maximumFrameBytes) return false;
 	std::uint8_t header[8];
 	std::copy(magic.begin(), magic.end(), header);
 	encode32(header + magic.size(), static_cast<std::uint32_t>(body.size()));
-	return exactWrite(stdout, header, sizeof(header)) && exactWrite(stdout, body.data(), body.size());
+	return exactWrite(output, header, sizeof(header)) && exactWrite(output, body.data(), body.size());
 }
 
 std::filesystem::path utf8Path(const std::string &value)
@@ -419,12 +420,14 @@ private:
 
 int runVampAnalyzerPeer()
 {
+	std::unique_ptr<std::FILE, int (*)(std::FILE *)> output(professional::protectReplyStream(), std::fclose);
+	if (output == nullptr) return 125;
 	AnalyzerPeer peer;
 	for (;;) {
 		std::vector<std::uint8_t> request, answer;
 		const FrameReadStatus status = readFrame(request);
 		if (status != FrameReadStatus::ready) return status == FrameReadStatus::cleanEof ? 0 : 125;
-		if (!peer.dispatch(request, answer) || !writeFrame(answer)) return 125;
+		if (!peer.dispatch(request, answer) || !writeFrame(output.get(), answer)) return 125;
 		if (peer.finished()) return 0;
 	}
 }
