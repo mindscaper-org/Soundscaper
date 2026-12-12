@@ -6,40 +6,29 @@ import test from 'node:test';
 
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
 import {
+	freezeRelativeFileForSoundscaperDesktopLibraryBinding,
 	SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_ENCODING,
 	SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_MIME_TYPE,
 } from '../desktop/soundscaper-project-library-media-binding.ts';
+import { createSoundscaperDesktopProjectLibraryTransferBodies } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
-test('a Soundscaper transfer session validates one project bundle for all of its body chunks', async () => {
+for (const delayedMissing of [false, true]) test(delayedMissing
+	? 'an earlier missing-project read cannot evict a newer transfer snapshot'
+	: 'a Soundscaper transfer session validates one project bundle for all of its body chunks', async () => {
 	const project = createSoundscaperProject({ id: 'transfer-cache-project', title: 'Transfer cache project' });
-	const document = JSON.stringify(project);
-	const bytes = new TextEncoder().encode(document);
-	const projectSha256 = createHash('sha256').update(bytes).digest('hex');
-	const projectRow = {
-		id: 'transfercache',
-		projectId: project.id,
-		name: project.title,
-		metadataFile: `transfercache/${String(project.revision)}-${projectSha256}.json`,
-		preferredProduct: 'soundscaper',
-		updatedAtMs: 0,
-		schemaFamily: 'soundscaper',
-		schemaVersion: 1,
-		projectRevision: project.revision,
-		byteLength: bytes.byteLength,
-		sha256: projectSha256,
-	} as const;
+	const hostBundle = transferHostBundle(project);
 	let bundleReads = 0;
+	let releaseMissing!: () => void;
+	const missing = new Promise<void>((resolve) => { releaseMissing = resolve; });
 	const service = SoundscaperDesktopProjectLibraryTransferService.create({
 		host: {
 			async readProjectBundle() {
 				bundleReads += 1;
-				return {
-					metadata: { schemaVersion: 1, revision: 1, projects: [projectRow], media: [] },
-					document,
-					bodies: [],
-				};
+				if (delayedMissing && bundleReads === 1) { await missing; return null; }
+				return hostBundle;
 			},
 			async readBodyChunk() {
 				throw new Error('A missing body must not reach the data plane');
@@ -47,8 +36,13 @@ test('a Soundscaper transfer session validates one project bundle for all of its
 		},
 	});
 	const session = service.openSession(createSoundscaperDesktopProjectLibraryHandshake());
+	const oldRead = delayedMissing ? session.readProjectBundle(project.id) : null;
 	const bundle = await session.readProjectBundle(project.id);
 	assert.ok(bundle);
+	if (oldRead) {
+		releaseMissing();
+		assert.equal(await oldRead, null);
+	}
 	const request = {
 		projectId: project.id,
 		metadataRevision: bundle.metadataRevision,
@@ -70,5 +64,95 @@ test('a Soundscaper transfer session validates one project bundle for all of its
 
 	await assert.rejects(session.readBodyChunk(request), /body descriptor changed/iu);
 	await assert.rejects(session.readBodyChunk(request), /body descriptor changed/iu);
-	assert.equal(bundleReads, 1);
+	assert.equal(bundleReads, delayedMissing ? 2 : 1);
 });
+
+test('body chunks compare only the addressed freeze descriptor', async (context) => {
+	const freezes = Array.from({ length: 10 }, (_, index) => {
+		const makeSource = (id: string) => createAudioSource({
+			id, storageKey: id, contentSha256: 'b'.repeat(64), frameCount: 4, channelCount: 2,
+			sampleRate: 48_000, originalSampleRate: 48_000, sampleFormat: 'float32', chunkFrames: 65_536,
+		});
+		const live = makeSource(`live-${index}`);
+		const freeze = makeSource(`freeze-${index}`);
+		const clip = createAudioClip({
+			id: `clip-${index}`, sourceId: live.id, title: 'Live clip', timelineStartFrame: 0,
+			durationFrames: 4, sourceStartFrame: 0, sourceDurationFrames: 4,
+		});
+		const track = createAudioTrack({
+			id: `track-${index}`, name: 'Frozen track', clipIds: [clip.id],
+			audioFreeze: {
+				schemaVersion: 1, derivedSourceId: freeze.id, inputDigestSha256: '1'.repeat(64),
+				rackDigestSha256: '2'.repeat(64), automationDigestSha256: '3'.repeat(64),
+				freshnessDigestSha256: '4'.repeat(64), renderStartFrame: 0, renderFrameCount: 4,
+				capturePosition: 'post-insert-pre-strip',
+			},
+		});
+		return { live, freeze, clip, track };
+	});
+	const project = createSoundscaperProject({
+		id: 'transfer-frozen-project', title: 'Frozen project',
+		sources: freezes.flatMap(({ live, freeze }) => [live, freeze]),
+		clips: freezes.map(({ clip }) => clip),
+		tracks: freezes.map(({ track }) => track),
+		sequences: [{ id: 'main-sequence', trackIds: freezes.map(({ track }) => track.id) }],
+		primarySequenceId: 'main-sequence',
+	});
+	const hostBundle = transferHostBundle(project);
+	const bytes = Uint8Array.of(1, 2, 3, 4);
+	const service = SoundscaperDesktopProjectLibraryTransferService.create({
+		host: {
+			readProjectBundle: () => Promise.resolve(hostBundle),
+			readBodyChunk: () => Promise.resolve(bytes),
+		},
+	});
+	const session = service.openSession(createSoundscaperDesktopProjectLibraryHandshake());
+	const bundle = await session.readProjectBundle(project.id);
+	assert.ok(bundle);
+	assert.equal(bundle.bodies.length, 10);
+	const body = bundle.bodies.at(-1)!;
+	const stringify = JSON.stringify;
+	let descriptorSerializations = 0;
+	context.mock.method(JSON, 'stringify', (value: unknown) => {
+		if (value && typeof value === 'object' && Object.hasOwn(value, 'bindingId')) descriptorSerializations += 1;
+		return stringify(value);
+	});
+	assert.deepEqual(await session.readBodyChunk({
+		projectId: project.id,
+		metadataRevision: bundle.metadataRevision,
+		projectRevision: bundle.project.projectRevision,
+		projectSha256: bundle.project.sha256,
+		body,
+		offset: 0,
+		length: 4,
+	}), bytes);
+	assert.equal(descriptorSerializations, 2);
+});
+
+function transferHostBundle(project: ReturnType<typeof createSoundscaperProject>) {
+	const document = JSON.stringify(project);
+	const bytes = new TextEncoder().encode(document);
+	const projectSha256 = createHash('sha256').update(bytes).digest('hex');
+	const row = {
+		id: 'transfercache',
+		projectId: project.id,
+		name: project.title,
+		metadataFile: `transfercache/${String(project.revision)}-${projectSha256}.json`,
+		preferredProduct: 'soundscaper',
+		updatedAtMs: 0,
+		schemaFamily: 'soundscaper',
+		schemaVersion: 1,
+		projectRevision: project.revision,
+		byteLength: bytes.byteLength,
+		sha256: projectSha256,
+	} as const;
+	const bodies = createSoundscaperDesktopProjectLibraryTransferBodies(project, projectSha256);
+	const media = bodies.map(body => ({
+		id: body.bindingId,
+		category: body.kind,
+		relativeFile: freezeRelativeFileForSoundscaperDesktopLibraryBinding(body.bindingId),
+		byteLength: body.byteLength,
+		sha256: body.sha256,
+	}));
+	return { metadata: { schemaVersion: 1, revision: 1, projects: [row], media }, document, bodies };
+}
