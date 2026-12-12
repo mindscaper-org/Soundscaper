@@ -43,6 +43,30 @@ test('visibly all-track ripple transforms master authority as one common interva
 	assert.deepEqual(positions(result, 'master-gain'), [0, 20, 60]);
 });
 
+test('a ripple range collapsed by the video grid leaves audio and master automation untouched', () => {
+	const source = createAudioSource({ id: 'voice-source', frameCount: 48_000, channelCount: 1 });
+	const project = createSoundscaperProject({ sampleRate: 48_000, sources: [source],
+		tracks: [createAudioTrack({ id: 'voice', clipIds: ['voice-clip'] }), { id: 'picture', type: 'video', clipIds: [] }],
+		clips: [createAudioClip({ id: 'voice-clip', sourceId: source.id, timelineStartFrame: 1_600, durationFrames: 100 })],
+		sequences: [{ id: 'programme', rate: { num: 30, den: 1 }, trackIds: ['voice', 'picture'] }],
+		primarySequenceId: 'programme', automationLanes: [stripLane('voice-gain', { kind: 'track', id: 'voice' }),
+			stripLane('master-gain', { kind: 'master' })],
+	});
+	const command = prepareRangeDeleteCommand(soundscaperProjectForCommandConsumers(project), {
+		startFrame: 0, endFrame: 1, trackIds: ['voice', 'picture'], rippleMode: 'track',
+	});
+	const result = applySoundscaperProjectCommand(project, command);
+	assert.deepEqual(result.clips, project.clips);
+	assert.deepEqual(result.automationLanes, project.automationLanes);
+	const insert = prepareThreePointEditCommand(soundscaperProjectForCommandConsumers(project), {
+		mode: 'insert', startFrame: 0, endFrame: 1,
+		placements: [{ trackId: 'voice', clipId: 'inserted', sourceId: source.id, sourceIn: 0, sourceCount: 1 }],
+	}, stableIds());
+	const inserted = applySoundscaperProjectCommand(project, insert);
+	assert.equal(inserted.clips.find(clip => clip.id === 'voice-clip')?.timelineStartFrame, 1_601);
+	assert.equal(lane(inserted, 'voice-gain').points.at(-1)?.position, 101);
+});
+
 test('range replacement discards its old automation interval and holds across new material', () => {
 	const project = fixture();
 	const command = prepareRangeReplacementCommand(
@@ -99,6 +123,24 @@ test('all-track paste and three-point insert open the same track and master auto
 			assert.deepEqual(positions(result, id), [0, 50, 70, 120], `${command.type}: ${id}`);
 		}
 	}
+});
+
+for (const mode of ['insert-track', 'insert-all'] as const) test(`${mode} paste ripples automation on an empty addressed track`, () => {
+	const original = fixture();
+	const source = createAudioSource({ id: 'voice-source', frameCount: 100, channelCount: 1 });
+	const project = createSoundscaperProject({ ...original, sources: [source],
+		clips: [createAudioClip({ id: 'voice-clip', sourceId: source.id, timelineStartFrame: 60, durationFrames: 20 })],
+		tracks: [createAudioTrack({ id: 'voice', clipIds: ['voice-clip'] }), original.tracks[1]!],
+	});
+	const paste = preparePasteCommand({ schemaVersion: 2, sampleRate: 48_000, durationFrames: 20,
+		tracks: ['voice', 'music'].map(sourceTrackId => ({ sourceTrackId, sourceTrackName: sourceTrackId,
+			sourceTrackType: 'audio', sourceLaneGroupId: null, clips: [] })),
+	}, { atFrame: 50, mode, project: soundscaperProjectForCommandConsumers(project) }, stableIds());
+	const result = applySoundscaperProjectCommand(project, paste);
+	assert.equal(result.clips.find(clip => clip.id === 'voice-clip')?.timelineStartFrame, 80);
+	assert.equal(lane(result, 'voice-gain').points.at(-1)?.position, 120);
+	assert.equal(lane(result, 'music-gain').points.at(-1)?.position, 120);
+	assert.equal(lane(result, 'master-gain').points.at(-1)?.position, mode === 'insert-all' ? 120 : 100);
 });
 
 test('fixed-position rendered replacement leaves later automation at the same frame', () => {

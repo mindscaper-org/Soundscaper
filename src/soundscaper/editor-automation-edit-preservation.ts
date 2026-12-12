@@ -181,10 +181,16 @@ function rangePlan(
 	insertion = false,
 ): PlannedAutomationEditsV21 {
 	const geometry = resolveRangeSequenceGeometry(project, trackIds, base);
+	const fallbackSpan = sampleSpan(base);
 	const byTrackId = new Map<string, readonly AutomationLaneTimelineReplacementV21[]>();
 	for (const trackId of trackIds) {
-		const span = geometry.trackRanges.get(trackId) ?? sampleSpan(base);
-		if (span === null) continue;
+		const resolved = geometry.trackRanges.get(trackId);
+		if (resolved === null && !insertion) {
+			// Ripple delete skips a range that collapses on the picture grid.
+			byTrackId.set(trackId, []);
+			continue;
+		}
+		const span = resolved ?? fallbackSpan;
 		byTrackId.set(trackId, [insertion ? {
 			startFrame: span.startFrame,
 			endFrame: span.startFrame,
@@ -209,13 +215,16 @@ function clipboardInsertPlan(
 	if (!Number.isFinite(scale) || scale <= 0) throw new RangeError('The clipboard sample rate is invalid.');
 	const durationFrames = Math.max(1, Math.round(command.clipboard.durationFrames * scale));
 	const targetIds = new Set(command.clipboard.tracks.map((track) => (
-		command.trackMap?.[track.sourceTrackId] ?? track.sourceTrackId
+		command.trackMap?.[track.sourceTrackId] || track.sourceTrackId
 	)));
-	const trackIds = command.collisionTrackIds?.length
-		? command.collisionTrackIds
-		: command.mode === 'insert-all'
-			? mediaTrackIds(project)
-			: mediaTrackIds(project).filter((trackId) => targetIds.has(trackId));
+	const collisionTrackIds = new Set(command.collisionTrackIds ?? []);
+	const trackIds = project.tracks.flatMap(track => {
+		if (!Array.isArray(track.clipIds)) return [];
+		if (collisionTrackIds.has(track.id)) return [track.id];
+		// Empty lanes have no collision clips and can still carry authored automation.
+		const addressed = command.mode === 'insert-all' || targetIds.has(track.id);
+		return addressed && (collisionTrackIds.size === 0 || track.clipIds.length === 0) ? [track.id] : [];
+	});
 	const conform = clipboardContainsVideo(command.clipboard) as boolean;
 	const byTrackId = new Map<string, readonly AutomationLaneTimelineReplacementV21[]>();
 	for (const trackId of trackIds) {
