@@ -16,6 +16,7 @@ import {
 } from '../common/editor/commands/range-sequence-geometry.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { resolveRuntimeProjectProjection } from '../common/editor/runtime-clip-projection.ts';
+import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 
 interface PlannedAutomationEditsV21 {
 	readonly byTrackId: ReadonlyMap<string, readonly AutomationLaneTimelineReplacementV21[]>;
@@ -32,15 +33,21 @@ export function preserveGlobalAutomationAfterReplacementBatch(
 	command: Extract<AudioEditorCommand, { type: 'batch' }>,
 ): Readonly<Record<string, unknown>> {
 	if (!commanded.automationLanes.length) return commanded;
-	if (command.commands.some(child => child.type !== 'range/replace' && child.type !== 'range/ripple-delete' && child.type !== 'selection/set'
-			&& !(child.type === 'clipboard/paste' && child.mode === 'insert-track'))) return commanded;
+	const commands = replacementBatchLeaves(command);
+	if (!commands) return commanded;
 	const edgeTracks = new Map(previous.mixer.edges.flatMap(edge => edge.source.kind === 'track'
 		? [[edge.id, edge.source.id] as const] : []));
-	if (!commanded.automationLanes.some(lane => addressedTrackId(lane, edgeTracks) === null)) return commanded;
-	const replacement = command.commands.find(child => child.type === 'range/replace');
+	const programmeLanes = commanded.automationLanes.filter(lane => addressedTrackId(lane, edgeTracks) === null);
+	if (!programmeLanes.length) return commanded;
+	if (command.commands.some(child => child.type === 'batch')) {
+		// A complete inner batch may already have applied this programme edit.
+		const openingLanes = new Map(previous.automationLanes.map(lane => [lane.id, lane]));
+		if (programmeLanes.some(lane => !sameProjectSnapshot(openingLanes.get(lane.id), lane))) return commanded;
+	}
+	const replacement = commands.find(child => child.type === 'range/replace');
 	const replacementEdit = replacement ? [...planAutomationEdits(previous, commanded, replacement).byTrackId.values()][0]?.[0] : undefined;
 	const byTrackId = new Map<string, readonly AutomationLaneTimelineReplacementV21[]>();
-	for (const child of command.commands) {
+	for (const child of commands) {
 		if (child.type === 'selection/set') continue;
 		const plan = planAutomationEdits(previous, commanded, child);
 		// A child that already edited the complete programme must not move it twice.
@@ -63,6 +70,18 @@ export function preserveGlobalAutomationAfterReplacementBatch(
 				: replaceAutomationLaneTimelineIntervalV21(current, edit, options)
 		), lane)
 	)) };
+}
+
+function replacementBatchLeaves(command: AudioEditorCommand): readonly AudioEditorCommand[] | null {
+	const leaves: AudioEditorCommand[] = [];
+	const collect = (child: AudioEditorCommand): boolean => {
+		if (child.type === 'batch') return child.commands.every(collect);
+		if (child.type !== 'range/replace' && child.type !== 'range/ripple-delete' && child.type !== 'selection/set'
+			&& !(child.type === 'clipboard/paste' && child.mode === 'insert-track')) return false;
+		leaves.push(child);
+		return true;
+	};
+	return collect(command) ? leaves : null;
 }
 
 function isSilentReplacementSuffix(edit: AutomationLaneTimelineReplacementV21, replacement: AutomationLaneTimelineReplacementV21): boolean {

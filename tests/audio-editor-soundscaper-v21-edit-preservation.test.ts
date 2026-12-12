@@ -95,6 +95,27 @@ test('range replacement discards its old automation interval and holds across ne
 	assert.deepEqual(lane(result, 'music-gain'), lane(project, 'music-gain'));
 });
 
+test('nested range replacements move programme automation once', () => {
+	const project = fixture();
+	const document = soundscaperProjectForCommandConsumers(project);
+	const replacements = ['voice', 'music'].map(trackId => prepareRangeReplacementCommand(document, {
+		trackId, startFrame: 20, endFrame: 60,
+		source: { name: 'processed.wav', storageKey: `${trackId}-processed`, frameCount: 20, channelCount: 2 },
+	}, stableIds(`${trackId}-replacement-source`, `${trackId}-replacement-clip`)) as AudioEditorCommand);
+	const flat = applySoundscaperProjectCommand(project, { type: 'batch', commands: replacements });
+	assert.deepEqual(positions(flat, 'master-gain'), [0, 20, 40, 80]);
+	const split = applySoundscaperProjectCommand(project, {
+		type: 'batch', commands: replacements.map(command => ({ type: 'batch', commands: [command] })),
+	});
+	const wrapped = applySoundscaperProjectCommand(project, {
+		type: 'batch', commands: [{ type: 'batch', commands: replacements }],
+	});
+	for (const result of [split, wrapped]) {
+		assert.deepEqual(result.clips, flat.clips);
+		for (const id of ['voice-gain', 'music-gain', 'master-gain']) assert.deepEqual(positions(result, id), positions(flat, id));
+	}
+});
+
 test('replacement skips geometry planning when it has no applicable automation lanes', () => {
 	const original = fixture();
 	const project = createSoundscaperProject({ ...original,
