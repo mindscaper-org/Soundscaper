@@ -76,13 +76,15 @@ export function planFreezeRange(project: SoundscaperProject, trackId: string) {
 	assertFreezeRackWidth(runtime, trackId);
 	const track = exactRecordById(runtime.tracks, trackId, 'audio freeze track');
 	assertSoundscaperFreezeSidechainBoundary(project, track);
-	const clipsById = exactRecordIdIndex(runtime.clips);
-	const clips = arrayValue(track.clipIds, 'audio freeze track.clipIds').map(id => {
-		const clip = clipsById.get(String(id));
-		if (!clip) throw new ReferenceError(`audio freeze clip ${String(id)} must exist exactly once.`);
+	const clipIds = arrayValue(track.clipIds, 'audio freeze track.clipIds').map(String);
+	if (clipIds.length === 0) throw new RangeError('An empty audio track cannot be frozen.');
+	const owned = new Set(clipIds);
+	const clipsById = exactRecordIdIndex(runtime.clips.filter(({ id }) => typeof id === 'string' && owned.has(id)));
+	const clips = clipIds.map(id => {
+		const clip = clipsById.get(id);
+		if (!clip) throw new ReferenceError(`audio freeze clip ${id} must exist exactly once.`);
 		return clip;
 	});
-	if (clips.length === 0) throw new RangeError('An empty audio track cannot be frozen.');
 	const renderStartFrame = Math.min(...clips.map((clip) => nonNegativeInteger(clip.timelineStartFrame, 'clip start')));
 	const laneEndFrame = freezeLaneEndFrame(clips);
 	const sampleRate = positiveInteger(project.sampleRate, 'project sample rate');
