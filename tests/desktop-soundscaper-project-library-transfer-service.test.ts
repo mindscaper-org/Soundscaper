@@ -114,10 +114,13 @@ test('body chunks compare the addressed freeze descriptor without serializing it
 		primarySequenceId: 'main-sequence',
 	});
 	const inventoryScans = context.mock.fn(Array.prototype.filter);
+	const clipScans = context.mock.fn(Array.prototype.some);
 	const originalFilter = Object.getOwnPropertyDescriptor(Array.prototype, 'filter')!;
+	const originalSome = Object.getOwnPropertyDescriptor(Array.prototype, 'some')!;
 	let hostBundle: ReturnType<typeof transferHostBundle>;
 	let rendererBodies: ReturnType<typeof soundscaperDesktopBodiesForProject>;
 	Object.defineProperty(Array.prototype, 'filter', { ...originalFilter, value: inventoryScans });
+	Object.defineProperty(Array.prototype, 'some', { ...originalSome, value: clipScans });
 	try {
 		hostBundle = transferHostBundle(project);
 		rendererBodies = soundscaperDesktopBodiesForProject(
@@ -125,12 +128,18 @@ test('body chunks compare the addressed freeze descriptor without serializing it
 		);
 	} finally {
 		Object.defineProperty(Array.prototype, 'filter', originalFilter);
+		Object.defineProperty(Array.prototype, 'some', originalSome);
 	}
 	assert.deepEqual(rendererBodies.bodies, hostBundle.bodies);
 	assert.equal(inventoryScans.mock.calls.filter(({ this: records }) => {
 		const first: unknown = Array.isArray(records) ? records[0] : null;
 		return first !== null && typeof first === 'object' && 'id' in first && first.id === 'live-0';
 	}).length, 0, 'derive and validate every freeze without rescanning the source inventory');
+	const clipInventoryScans = clipScans.mock.calls.filter(({ this: records }) => {
+		const first: unknown = Array.isArray(records) ? records[0] : null;
+		return first !== null && typeof first === 'object' && 'id' in first && first.id === 'clip-0';
+	}).length;
+	assert.ok(clipInventoryScans <= 15, `retained clip ownership made ${String(clipInventoryScans)} inventory scans`);
 
 	const bytes = Uint8Array.of(1, 2, 3, 4);
 	const service = SoundscaperDesktopProjectLibraryTransferService.create({

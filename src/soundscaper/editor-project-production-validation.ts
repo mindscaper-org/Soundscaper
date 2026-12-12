@@ -166,6 +166,7 @@ function validateAudioFreezeRelationships(project: Record<string, unknown>): voi
 	const binClips = recordArray(projectBin.clips, 'project.projectBin.clips')
 	const derivedSourceIds = new Set<string>()
 	let sourcesById: ReadonlyMap<unknown, (typeof sources)[number] | null> | undefined
+	let clipSourceIds: Set<unknown> | undefined
 	for (const [index, track] of tracks.entries()) {
 		if (!Object.hasOwn(track, 'audioFreeze')) continue
 		if (track.type !== 'audio') throw new RangeError('Only an audio track may own audioFreeze')
@@ -192,7 +193,12 @@ function validateAudioFreezeRelationships(project: Record<string, unknown>): voi
 		if (source.frameCount !== freeze.renderFrameCount || source.sampleRate !== project.sampleRate) {
 			throw new RangeError('An audio freeze derived source geometry must match its render and project')
 		}
-		if ([...clips, ...binClips].some((clip) => clip.sourceId === freeze.derivedSourceId)) {
+		if (!clipSourceIds) {
+			clipSourceIds = new Set<unknown>()
+			for (const clip of clips) clipSourceIds.add(clip.sourceId)
+			for (const clip of binClips) clipSourceIds.add(clip.sourceId)
+		}
+		if (clipSourceIds.has(freeze.derivedSourceId)) {
 			throw new RangeError('A freeze derived source cannot replace retained editable clips in canonical state')
 		}
 		assertNoDocumentMediaBody(source, `freeze derived source ${freeze.derivedSourceId}`)
