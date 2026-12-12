@@ -54,7 +54,7 @@ export function soundscaperFreezeSidechainProblem(project: DataRecord, track: Da
 	const engineTrack = track as EngineTrack;
 	const ownedClipIds = new Set(engineTrack.clipIds);
 	const hasTrackInserts = hasActiveTrackInserts(engineTrack);
-	for (const { clipId, controlTrackId } of activeClipAutoDuckRoutes(project)) {
+	for (const { clipId, controlTrackId } of activeClipAutoDuckRoutes(project, hasTrackInserts ? undefined : ownedClipIds)) {
 		if (ownedClipIds.has(clipId)) return 'Freeze cannot render a clip keyed by an Auto Duck sidechain.';
 		if (hasTrackInserts && controlTrackId === track.id) return 'This track is an Auto Duck control track for a clip and cannot be frozen with track effects enabled.';
 	}
@@ -85,9 +85,9 @@ function indexClipAutoDuckRoutes(project: DataRecord) {
 	return { clips, controlTracks };
 }
 
-function* activeClipAutoDuckRoutes(project: DataRecord) {
+function* activeClipAutoDuckRoutes(project: DataRecord, onlyClips?: ReadonlySet<unknown>) {
 	for (const clip of (project as EngineProject).clips ?? []) {
-		if (clip.kind !== 'audio') continue;
+		if (clip.kind !== 'audio' || (onlyClips && !onlyClips.has(clip.id))) continue;
 		for (const effect of activeRackEffects(clip)) {
 			const control = effect.context?.controlTrackId;
 			if (effect.type !== 'audacity-auto-duck' || effect.enabled === false || effect.bypassed === true
