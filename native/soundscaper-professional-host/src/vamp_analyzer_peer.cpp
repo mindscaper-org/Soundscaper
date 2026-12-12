@@ -13,6 +13,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace soundscaper::vamp {
@@ -148,6 +149,7 @@ public:
 			&& append(value.data(), value.size());
 	}
 	const std::vector<std::uint8_t> &bytes() const { return bytes_; }
+	std::vector<std::uint8_t> takeBytes() && noexcept { return std::move(bytes_); }
 private:
 	bool append(const void *value, std::size_t length)
 	{
@@ -276,7 +278,7 @@ public:
 		if (status == Status::ok) {
 			if (!response.blob(payload.bytes())) return false;
 		} else if (!response.text(detail.empty() ? "The Vamp analyzer request was refused." : detail)) return false;
-		answer = response.bytes();
+		answer = std::move(response).takeBytes();
 		return true;
 	}
 private:
