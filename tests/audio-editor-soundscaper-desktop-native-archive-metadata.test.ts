@@ -108,12 +108,18 @@ void test('desktop Scape export verifies its native state at preflight and trans
 	const owner = {};
 	const adapter = await connect(owner);
 	const runtime = createSoundscaperScapeNativeRuntime();
-	const archive = await runtime.exportScapeProject(project, adapter);
-	assert.ok(archive.blob);
-	assert.deepEqual(wireBodies.splice(0), [bytes.byteLength]);
-	assert.deepEqual(stateReads.splice(0), [CHANNELS.readNativePluginStateMetadata, CHANNELS.readNativePluginState]);
 	const entry = `native-plugin-state/${stateBody.sha256}.bin`;
-	assert.deepEqual(unzipSync(new Uint8Array(await archive.blob.arrayBuffer()))[entry], Uint8Array.from(bytes));
+	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
+	try {
+		assert.deepEqual(main.persistNativePluginState(bytes), stateBody);
+		for (let save = 0; save < 4; save++) {
+			const archive = await runtime.exportScapeProject(project, adapter);
+			assert.ok(archive.blob);
+			assert.deepEqual(wireBodies.splice(0), [bytes.byteLength]);
+			assert.deepEqual(stateReads.splice(0), [CHANNELS.readNativePluginStateMetadata, CHANNELS.readNativePluginState]);
+			assert.deepEqual(unzipSync(new Uint8Array(await archive.blob.arrayBuffer()))[entry], Uint8Array.from(bytes));
+		}
+	} finally { prepare.mock.restore(); }
 
 	const readMetadata = handlers.get(CHANNELS.readNativePluginStateMetadata)!;
 	assert.throws(() => readMetadata({}, stateBody.bodyId), /handshake/u);
@@ -198,4 +204,7 @@ void test('desktop Scape export verifies its native state at preflight and trans
 		} finally { replacementReceipt = undefined; }
 		assert.deepEqual(copies, { request: 2, main: 1, receipt: 0 });
 	});
+	const lookups = prepare.mock.calls.filter(({ arguments: [sql] }) =>
+		String(sql).includes('SELECT sha256, byte_length, bytes FROM native_plugin_state_bodies'));
+	assert.equal(lookups.length, 1, 'unchanged native state recapture and both archive reads share one prepared lookup');
 });

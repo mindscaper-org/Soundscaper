@@ -3,7 +3,7 @@ import { readSessionSnapshots } from '../src/common/editor/session-snapshots.ts'
 import { normalizeSoundscaperNativePluginStates } from '../src/soundscaper/editor-native-plugin-state.ts';
 
 import { createHash } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync, StatementSync } from 'node:sqlite'
 
 import {
 	validateSoundscaperDesktopCurrentProject,
@@ -26,6 +26,7 @@ export interface SoundscaperNativePluginStateBodyRecord extends
 /** Content-addressed opaque-state custody owned by desktop library V11. */
 export class SoundscaperNativePluginStateStore {
 	readonly #database: DatabaseSync
+	#selectBody: StatementSync | undefined
 
 	constructor(database: DatabaseSync) {
 		this.#database = database
@@ -41,9 +42,7 @@ export class SoundscaperNativePluginStateStore {
 			VALUES (?, ?, ?, ?, ?)
 		`).run(descriptor.bodyId, sha256, bytes.byteLength, bytes, timestamp(now))
 		if (inserted.changes === 1) return descriptor
-		const row = this.#database.prepare(`
-			SELECT sha256, byte_length, bytes FROM native_plugin_state_bodies WHERE body_id = ?
-		`).get(descriptor.bodyId)
+		const row = this.#readBodyRow(descriptor.bodyId)
 		if (row?.sha256 !== sha256 || row.byte_length !== bytes.byteLength
 			|| !(row.bytes instanceof Uint8Array) || Buffer.compare(row.bytes, bytes) !== 0) {
 			throw new Error('The native plug-in state body collides with different persisted bytes.')
@@ -60,9 +59,7 @@ export class SoundscaperNativePluginStateStore {
 
 	read(bodyId: unknown): Readonly<SoundscaperNativePluginStateBodyRecord> | null {
 		const id = stateBodyId(bodyId)
-		const row = this.#database.prepare(`
-			SELECT sha256, byte_length, bytes FROM native_plugin_state_bodies WHERE body_id = ?
-		`).get(id)
+		const row = this.#readBodyRow(id)
 		if (!row) return null
 		if (typeof row.sha256 !== 'string' || typeof row.byte_length !== 'number'
 			|| !(row.bytes instanceof Uint8Array)) {
@@ -75,6 +72,13 @@ export class SoundscaperNativePluginStateStore {
 			throw new Error('The persisted native plug-in state body failed its content digest.')
 		}
 		return Object.freeze({ ...descriptor, bytes })
+	}
+
+	#readBodyRow(id: string) {
+		const select = this.#selectBody ??= this.#database.prepare(`
+			SELECT sha256, byte_length, bytes FROM native_plugin_state_bodies WHERE body_id = ?
+		`)
+		return select.get(id)
 	}
 
 	/** Reclaim bodies absent from every durable revision or publication journal. */
