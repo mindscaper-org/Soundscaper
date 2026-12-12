@@ -172,7 +172,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		this.#assertOperational();
 		return this.#exclusive(async () => {
 			throwIfAborted(signal);
-			let now = this.#timestamp();
+			const now = this.#timestamp();
 			assertSoundscaperDesktopProjectLibraryDatabaseIdentity(this.#database);
 			const current = readSoundscaperDesktopProjectLibraryMetadataSnapshot(this.#database);
 			const projectId = publicationProjectId(value);
@@ -187,7 +187,6 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			);
 			await this.#documentSizeAdmission.admit(plan.bundle.project, current.metadata.projects,
 				soundscaperDocumentPublicationGuard(this.#database, plan, () => this.#timestamp(), signal, conditional));
-			now = this.#timestamp();
 			const transactionId = this.#newId();
 			const stages = await stageSoundscaperDesktopProjectLibraryPublication(
 				this.paths,
@@ -197,7 +196,6 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 				reusedBodyIndexes,
 				linkFile,
 			);
-			let prepared = false;
 			try {
 				throwIfAborted(signal);
 				prepareSoundscaperDesktopProjectLibraryPublication(
@@ -205,14 +203,12 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 					transactionId,
 					plan,
 					stages,
-					now,
+					this.#timestamp(),
 				);
-				prepared = true;
 			} catch (error) {
 				await cleanupSoundscaperDesktopProjectLibraryStages(this.paths.libraryRoot, stages);
 				throw error;
 			}
-			if (!prepared) throw new Error('Soundscaper desktop baseline publication did not prepare');
 			this.#checkpoint('prepared');
 			let committed = false;
 			try {
@@ -224,7 +220,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 					this.#database,
 					transactionId,
 					plan.lease,
-					now,
+					this.#timestamp(),
 				);
 				this.#checkpoint('materialized');
 				const publication = readSoundscaperDesktopProjectLibraryPublicationById(
@@ -236,7 +232,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 					this.#database,
 					publication,
 					plan.lease,
-					now,
+					this.#timestamp(),
 					conditional ? () => assertSoundscaperDesktopFencedPublication(
 						this.#database, conditional.fences, projectId, conditional.token,
 						conditional.expectedDocument, plan.expectedProject!.projectRevision,
@@ -252,7 +248,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 					this.#database,
 					transactionId,
 					plan.lease,
-					now,
+					this.#timestamp(),
 				);
 				this.#checkpoint('complete');
 				await this.reclaimStorage().catch(() => undefined);
@@ -272,9 +268,8 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		const options = snapshotRequired(value, RECOVER_FIELDS, 'Soundscaper desktop baseline publication recovery');
 		const lease = options.lease as SoundscaperDesktopProjectLibraryLease;
 		return this.#exclusive(async () => {
-			const now = this.#timestamp();
 			assertSoundscaperDesktopProjectLibraryDatabaseIdentity(this.#database);
-			assertSoundscaperDesktopProjectLibraryPublicationLease(this.#database, lease, now);
+			assertSoundscaperDesktopProjectLibraryPublicationLease(this.#database, lease, this.#timestamp());
 			let publication = readSoundscaperDesktopProjectLibraryPendingPublication(this.#database);
 			if (!publication) return freezeRecovery('clean', null);
 			if (publication.state === 'prepared') {
@@ -286,7 +281,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 					this.#database,
 					publication.transactionId,
 					lease,
-					now,
+					this.#timestamp(),
 				);
 				this.#checkpoint('materialized');
 				publication = readSoundscaperDesktopProjectLibraryPublicationById(
@@ -303,7 +298,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 					this.#database,
 					publication,
 					lease,
-					now,
+					this.#timestamp(),
 				);
 				this.#checkpoint('committed');
 				publication = readSoundscaperDesktopProjectLibraryPublicationById(
@@ -320,7 +315,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 					this.#database,
 					publication.transactionId,
 					lease,
-					now,
+					this.#timestamp(),
 				);
 				this.#checkpoint('complete');
 			}

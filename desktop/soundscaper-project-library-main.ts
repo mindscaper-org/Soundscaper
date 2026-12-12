@@ -158,6 +158,7 @@ export class SoundscaperDesktopProjectLibraryMain {
 
 	static async #openLibrary(options: Readonly<StartOptions>, releaseDirectory: () => void): Promise<SoundscaperDesktopProjectLibraryMain> {
 		const leaseTtlMs = options.testControl?.leaseTtlMs ?? LEASE_TTL_MS;
+		const renewIntervalMs = options.testControl?.renewIntervalMs ?? RENEW_INTERVAL_MS;
 		const paths = createSoundscaperDesktopProjectLibraryPaths(options.appDataPath);
 		await createPrivateLibrary(paths);
 		const database = openLocalDesktopDatabase(paths.databasePath, {
@@ -168,6 +169,7 @@ export class SoundscaperDesktopProjectLibraryMain {
 		});
 		let catalog: SoundscaperDesktopProjectLibraryCatalog | null = null;
 		let lease: SoundscaperDesktopProjectLibraryLease | null = null;
+		let startupHeartbeat: ReturnType<typeof setInterval> | null = null;
 		try {
 			await chmod(paths.databasePath, 0o600);
 			// A live holder can renew while another process performs this idempotent
@@ -197,9 +199,21 @@ export class SoundscaperDesktopProjectLibraryMain {
 				() => readyCatalog.acquireLease({ ttlMs: leaseTtlMs }),
 				{ waitMs: leaseTtlMs + 1_000 },
 			);
-			const recovery = await recoverPending(database, catalog, host, lease);
-			await reclaimUnjournaledSoundscaperDesktopPublicationStages(database, paths, lease);
+			const startup: { lease: SoundscaperDesktopProjectLibraryLease; failure?: { reason: unknown } } = { lease };
+			const readStartupLease = () => {
+				if (startup.failure) throw startup.failure.reason;
+				return startup.lease;
+			};
+			startupHeartbeat = setInterval(() => {
+				if (startup.failure) return;
+				try { startup.lease = readyCatalog.renewLease(startup.lease, { ttlMs: leaseTtlMs }); }
+				catch (reason) { startup.failure = { reason }; }
+			}, renewIntervalMs);
+			startupHeartbeat.unref?.();
+			const recovery = await recoverPending(database, catalog, host, startup.lease);
+			await reclaimUnjournaledSoundscaperDesktopPublicationStages(database, paths, readStartupLease());
 			await host.reclaimStorage().catch(() => undefined);
+			lease = readStartupLease();
 			// Reclaim opaque state only before a renderer can open a session. A live
 			// undo stack may still own a newly persisted body not present in a durable
 			// project revision, so publication-time reclamation would be unsafe.
@@ -225,7 +239,7 @@ export class SoundscaperDesktopProjectLibraryMain {
 					tookOverStaleLease: lease.tookOverStaleLease,
 					recovery,
 				}),
-				options.testControl?.renewIntervalMs ?? RENEW_INTERVAL_MS,
+				renewIntervalMs,
 				leaseTtlMs,
 				releaseDirectory,
 			);
@@ -235,6 +249,8 @@ export class SoundscaperDesktopProjectLibraryMain {
 			}
 			database.close();
 			throw error;
+		} finally {
+			if (startupHeartbeat) clearInterval(startupHeartbeat);
 		}
 	}
 
@@ -280,14 +296,14 @@ export class SoundscaperDesktopProjectLibraryMain {
 	async #close(): Promise<void> {
 		const failures: unknown[] = [];
 		try { await this.#sessions.close(); } catch (error) { failures.push(error); }
-		if (this.#renewTimer) clearInterval(this.#renewTimer);
-		this.#renewTimer = null;
-		if (this.#fencePromise) await this.#fencePromise.catch((error: unknown) => failures.push(error));
 		if (this.#fenced === null) {
 			try {
 				await recoverPending(this.#database, this.#catalog, this.#host, this.#lease);
 			} catch (error) { failures.push(error); }
 		}
+		if (this.#renewTimer) clearInterval(this.#renewTimer);
+		this.#renewTimer = null;
+		if (this.#fencePromise) await this.#fencePromise.catch((error: unknown) => failures.push(error));
 		try {
 			if (!this.#catalog.releaseLease(this.#lease) && this.#fenced === null) {
 				this.#fenced = new Error('Soundscaper desktop baseline main lost its writer lease before shutdown');
@@ -304,7 +320,7 @@ export class SoundscaperDesktopProjectLibraryMain {
 	}
 
 	#renewLease(): void {
-		if (this.#closed || this.#fenced !== null) return;
+		if (this.#fenced !== null) return;
 		try {
 			this.#lease = this.#catalog.renewLease(this.#lease, { ttlMs: this.#leaseTtlMs });
 			this.#lifecycle.updateLease(this.#lease);
