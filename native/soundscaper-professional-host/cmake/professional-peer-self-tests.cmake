@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
-add_executable(soundscaper_professional_peer_state_self_test tests/professional_peer_state_self_test.cpp)
+add_executable(soundscaper_professional_peer_state_self_test
+	tests/professional_peer_state_self_test.cpp src/professional_ara_peer.cpp)
 target_compile_features(soundscaper_professional_peer_state_self_test PRIVATE cxx_std_20)
 target_compile_definitions(soundscaper_professional_peer_state_self_test PRIVATE SOUNDSCAPER_PRO_STATIC=1)
 target_include_directories(soundscaper_professional_peer_state_self_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
