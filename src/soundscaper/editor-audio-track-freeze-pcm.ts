@@ -5,6 +5,7 @@ import {
 	type TransientAnalysisPcmSource,
 	type TransientAnalysisPcmStore,
 } from '../common/editor/controller/analysis/transient-analysis-pcm-access.ts';
+import { LINKED_AUDIO_ORIGINAL_SOURCE_STORAGE_TYPE } from '../common/editor/storage/linked-audio-original-source-reader.ts';
 import { sameStoredSourceIdentity, type StorageRecord } from '../common/editor/storage/media-records.ts';
 import {
 	createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier, legacyRecoveryModelWaveBitDepth,
@@ -30,7 +31,7 @@ export interface VerifiedFreezePcm extends FreezePcmDigest {
 /** Bind a verified freeze input or render to the stored PCM generation. */
 export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStore) {
 	const pcm = createTransientAnalysisPcmAccess({ store });
-	return Object.freeze({ hashSourceContent, verifySource, createInputVerifier, sourcesAreCurrent, dispose: pcm.dispose });
+	return Object.freeze({ hashSourceContent, verifySource, createInputVerifier, sourcesAreCurrent, linkedInputsAreCurrent, dispose: pcm.dispose });
 
 	async function hashSourceContent(
 		projectId: string,
@@ -47,6 +48,7 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		source: DataRecord,
 		signal?: AbortSignal,
 		bitDepthFor?: WaveDepthLookup,
+		access = pcm,
 	): Promise<FreezePcmDigest> {
 		if (!source || typeof source !== 'object' || Array.isArray(source)) {
 			throw new TypeError('audio freeze PCM source must be a record.');
@@ -55,7 +57,7 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		readSignal.throwIfAborted();
 		const bitDepth = bitDepthFor?.(source) ?? null;
 		const legacyWave = bitDepth === null ? null : await createRecoveryModelWaveVerifier(source, bitDepth);
-		const actual = await pcm.resolveSourceSha256(
+		const actual = await access.resolveSourceSha256(
 			projectId, { ...source, contentSha256: undefined } as TransientAnalysisPcmSource,
 			readSignal, legacyWave?.write,
 		);
@@ -91,8 +93,14 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		}
 		const authority = await readAuthority(storageId, signal);
 		if (!authority) throw new Error(`Stored PCM for ${String(source.id)} is unavailable.`);
-		const proof = await hashPcmContent(projectId, source, signal, bitDepthFor);
-		return Object.freeze({ ...proof, authority });
+		const access = authority.storage === LINKED_AUDIO_ORIGINAL_SOURCE_STORAGE_TYPE
+			? createTransientAnalysisPcmAccess({ store }) : pcm;
+		try {
+			const proof = await hashPcmContent(projectId, source, signal, bitDepthFor, access);
+			return Object.freeze({ ...proof, authority });
+		} finally {
+			if (access !== pcm) access.dispose();
+		}
 	}
 
 	/** Share exact input receipts only among tracks in the same verification pass. */
@@ -139,4 +147,23 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		return Object.freeze({ id, sourceToken, mediaChunkToken, mediaContentToken, baseSourceId, storage, path,
 			pcmEncodingVersion, sampleRate, frameCount, channelCount, chunkFrames });
 	}
+}
+
+/** A linked PCM token identifies the saved binding, so a warm play must also verify the external input. */
+async function linkedInputsAreCurrent(
+	authorities: readonly FreezePcmAuthority[],
+	expected: readonly Readonly<{ readonly sourceId: string; readonly contentSha256: string }>[],
+	sources: ReadonlyMap<unknown, DataRecord | null>,
+	verifyInput: (source: DataRecord) => Promise<VerifiedFreezePcm>,
+): Promise<boolean> {
+	if (!authorities.some(({ storage }) => storage === LINKED_AUDIO_ORIGINAL_SOURCE_STORAGE_TYPE)) return true;
+	const linkedStorageKeys = new Set(authorities.filter(({ storage }) => storage === LINKED_AUDIO_ORIGINAL_SOURCE_STORAGE_TYPE)
+		.map(({ id }) => id));
+	for (const { sourceId, contentSha256 } of expected) {
+		const source = sources.get(sourceId);
+		const storageKey = source?.storageKey ?? sourceId;
+		if (source && typeof storageKey === 'string' && linkedStorageKeys.has(storageKey)
+			&& (await verifyInput(source)).contentSha256 !== contentSha256) return false;
+	}
+	return true;
 }

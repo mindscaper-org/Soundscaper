@@ -156,7 +156,8 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 				previous = admissions.get(key);
 				if (keepVerified && previous?.sourceAuthorities && sameAudioTrackFreezeV1(freeze, previous.freeze)
 					&& identitiesMatchDescriptors(sources, previous, bitDepthFor)
-					&& await pcm.sourcesAreCurrent(previous.sourceAuthorities, signal, observed)) {
+					&& await pcm.sourcesAreCurrent(previous.sourceAuthorities, signal, observed)
+					&& await pcm.linkedInputsAreCurrent(previous.sourceAuthorities, previous.sourceContentIdentities, sources, verifyInput)) {
 					prepared.push({ key, previous, authorities: previous.sourceAuthorities, request: null });
 					continue;
 				}
