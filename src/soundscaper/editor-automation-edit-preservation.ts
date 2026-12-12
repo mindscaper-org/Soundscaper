@@ -31,8 +31,12 @@ export function preserveGlobalAutomationAfterReplacementBatch(
 	commanded: SoundscaperProject,
 	command: Extract<AudioEditorCommand, { type: 'batch' }>,
 ): Readonly<Record<string, unknown>> {
+	if (!commanded.automationLanes.length) return commanded;
 	if (command.commands.some(child => child.type !== 'range/replace' && child.type !== 'range/ripple-delete' && child.type !== 'selection/set'
 			&& !(child.type === 'clipboard/paste' && child.mode === 'insert-track'))) return commanded;
+	const edgeTracks = new Map(previous.mixer.edges.flatMap(edge => edge.source.kind === 'track'
+		? [[edge.id, edge.source.id] as const] : []));
+	if (!commanded.automationLanes.some(lane => addressedTrackId(lane, edgeTracks) === null)) return commanded;
 	const replacement = command.commands.find(child => child.type === 'range/replace');
 	const replacementEdit = replacement ? [...planAutomationEdits(previous, commanded, replacement).byTrackId.values()][0]?.[0] : undefined;
 	const byTrackId = new Map<string, readonly AutomationLaneTimelineReplacementV21[]>();
@@ -50,9 +54,6 @@ export function preserveGlobalAutomationAfterReplacementBatch(
 		}
 	}
 	if (!coversEveryMediaTrack(previous, [...byTrackId.keys()])) return commanded;
-	const edgeTracks = new Map(previous.mixer.edges.flatMap(edge => edge.source.kind === 'track'
-		? [[edge.id, edge.source.id] as const] : []));
-	if (!commanded.automationLanes.some(lane => addressedTrackId(lane, edgeTracks) === null)) return commanded;
 	const edits = commonEditSeries(byTrackId);
 	if (edits === null) throw new RangeError('All-track automation cannot reconcile distinct sequence interval maps.');
 	const options = { sampleRate: previous.sampleRate, tempoMap: previous.tempoMap };
@@ -78,6 +79,7 @@ export function preserveAutomationLanesAfterInheritedCommand(
 	command: AudioEditorCommand,
 	lanes: readonly AutomationLaneV21[],
 ): readonly AutomationLaneV21[] {
+	if (!lanes.length) return lanes;
 	const plan = planAutomationEdits(previous, commanded, command);
 	if (plan.byTrackId.size === 0 && plan.global?.length === 0) return lanes;
 	const edgeTracks = new Map(previous.mixer.edges.flatMap(edge => edge.source.kind === 'track'

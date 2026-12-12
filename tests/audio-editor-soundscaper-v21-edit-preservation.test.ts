@@ -22,6 +22,10 @@ import {
 	soundscaperProjectForCommandConsumers,
 } from '../src/soundscaper/editor-project-commands.ts';
 import {
+	preserveAutomationLanesAfterInheritedCommand,
+	preserveGlobalAutomationAfterReplacementBatch,
+} from '../src/soundscaper/editor-automation-edit-preservation.ts';
+import {
 	createSoundscaperProjectHistory,
 	executeSoundscaperProjectCommand,
 	undoSoundscaperProjectCommand,
@@ -89,6 +93,32 @@ test('range replacement discards its old automation interval and holds across ne
 		'hold', 'hold', 'linear',
 	]);
 	assert.deepEqual(lane(result, 'music-gain'), lane(project, 'music-gain'));
+});
+
+test('replacement skips geometry planning when it has no applicable automation lanes', () => {
+	const original = fixture();
+	const project = createSoundscaperProject({ ...original,
+		automationLanes: original.automationLanes.filter(({ id }) => id !== 'master-gain') });
+	const command = prepareRangeReplacementCommand(soundscaperProjectForCommandConsumers(project), {
+		trackId: 'voice', startFrame: 20, endFrame: 60,
+		source: { name: 'processed.wav', storageKey: 'processed', frameCount: 20, channelCount: 2 },
+	}, stableIds('replacement-source', 'replacement-clip')) as AudioEditorCommand;
+	const edited = applySoundscaperProjectCommand(project, command);
+	let geometryReads = 0;
+	const observe = (snapshot: typeof edited) => new Proxy(snapshot, {
+		get(target, property, receiver) {
+			if (property === 'clips') geometryReads += 1;
+			return Reflect.get(target, property, receiver);
+		},
+	});
+	const noLanes = { ...edited, automationLanes: [] };
+	const lanes = preserveAutomationLanesAfterInheritedCommand(project, observe(noLanes), command, noLanes.automationLanes);
+	const trackReads = geometryReads;
+	const trackOnly = observe(edited);
+	const result = preserveGlobalAutomationAfterReplacementBatch(project, trackOnly, { type: 'batch', commands: [command] });
+	assert.deepEqual([trackReads, geometryReads - trackReads], [0, 0]);
+	assert.strictEqual(lanes, noLanes.automationLanes);
+	assert.strictEqual(result, trackOnly);
 });
 
 test('insert paste opens only target-track automation and carries no strip lanes from clipboard', () => {
