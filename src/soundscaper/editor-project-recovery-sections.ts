@@ -11,7 +11,7 @@ type MediaOmission = Required<SoundscaperProjectRecoveryChange>;
 const ALTERNATIVES = ['subprojects', 'trackPlaylists', 'sessionSnapshots'] as const;
 
 /** Restore independent fields when one damaged field keeps a complete section from being admitted. */
-export function restoreRecoveryRecord(section: 'metadata' | 'master', value: unknown, attempt: Admission): void {
+export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', value: unknown, attempt: Admission): void {
 	const saved = record(value);
 	const base = saved && { ...saved };
 	if (section === 'metadata' && base) for (const key of ALTERNATIVES) delete base[key];

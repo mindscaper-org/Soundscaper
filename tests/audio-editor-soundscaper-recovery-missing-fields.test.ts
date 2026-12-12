@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BlobWriter, Uint8ArrayReader, ZipWriter } from '@zip.js/zip.js';
+import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { serializeScapeProjectDocument } from '../src/common/editor/scape-project-document.ts';
 import { digestBytes } from '../src/common/media/bytes.ts';
 import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/editor-project-recovery-service.ts';
@@ -30,6 +31,28 @@ void test('managed recovery reports required fields restored into a damaged docu
 	assert.deepEqual(copy.changes, candidate.changes);
 	assert.equal(copy.project.title, 'Field recording (recovered)');
 	assert.deepEqual(await store.loadProject(copy.project.id), copy.project);
+	assert.deepEqual(store.memory.projects.get(original.id), damaged);
+});
+
+void test('managed recovery resets an invalid zoom while preserving the saved viewport', async context => {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const track = createAudioTrack({ id: 'viewport-track' });
+	const original = createSoundscaperProject({ id: 'damaged-project-zoom', tracks: [track], view: {
+		scrollFrame: 12_000, playheadFrame: 21_600, pixelsPerSecond: 225, horizontalPosition: 56.25,
+		verticalPosition: 84, selectedTrackIds: [track.id], panelState: { mixer: true },
+	} });
+	await store.saveProject(original);
+	const damaged = { ...original, view: { ...original.view, zoom: 0 } };
+	store.memory.projects.set(original.id, damaged);
+	const recovery = createSoundscaperProjectRecoveryActions(store);
+	const inspection = await recovery.inspect(original.id);
+	assert.equal(inspection.candidates[0]?.status, 'repairable');
+	const result = await recovery.recover(inspection, 0);
+	const defaults = createSoundscaperProject();
+	assert.deepEqual(result.project.view, { ...original.view, zoom: defaults.view.zoom });
+	assert.ok(result.changes.some(change => change.path === 'view.zoom' && change.reasonCode === 'data-reset'));
+	assert.deepEqual(await store.loadProject(result.project.id), result.project);
 	assert.deepEqual(store.memory.projects.get(original.id), damaged);
 });
 
