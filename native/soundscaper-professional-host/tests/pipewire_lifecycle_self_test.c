@@ -35,6 +35,9 @@ static int checkNegotiation(struct spa_chunk *chunk)
 {
 	soundscaper_pipewire_session session = {0};
 	REQUIRE(setup(&session, SOUNDSCAPER_DEVICE_OUTPUT));
+	on_param_changed(&session, SPA_PARAM_Format, NULL);
+	REQUIRE(atomic_load(&session.negotiated) == PIPEWIRE_FORMAT_PENDING);
+	REQUIRE(!atomic_load(&session.lost_device));
 	negotiate(&session, SPA_AUDIO_FORMAT_S16, 48000u, 2u);
 	REQUIRE(atomic_load(&session.negotiated) == PIPEWIRE_FORMAT_REFUSED);
 	REQUIRE(!atomic_load(&session.lost_device));
@@ -45,6 +48,29 @@ static int checkNegotiation(struct spa_chunk *chunk)
 	negotiate(&session, SPA_AUDIO_FORMAT_F32, 48000u, 2u);
 	REQUIRE(atomic_load(&session.negotiated) == PIPEWIRE_FORMAT_EXACT);
 	REQUIRE(soundscaper_pipewire_write(&session, planes, 4u, NULL) == SOUNDSCAPER_AUDIO_IO_OK);
+	soundscaper_ring_release(&session.ring);
+	return 0;
+}
+
+static int checkInvalidatedFormat(float *graph, struct spa_chunk *chunk, const struct spa_pod *format)
+{
+	soundscaper_pipewire_session session = {0};
+	REQUIRE(setup(&session, SOUNDSCAPER_DEVICE_OUTPUT));
+	negotiate(&session, SPA_AUDIO_FORMAT_F32, 48000u, 2u);
+	REQUIRE(soundscaper_pipewire_write(&session, planes, 4u, NULL) == SOUNDSCAPER_AUDIO_IO_OK);
+	on_param_changed(&session, SPA_PARAM_Props, NULL);
+	REQUIRE(atomic_load(&session.negotiated) == PIPEWIRE_FORMAT_EXACT);
+	on_param_changed(&session, SPA_PARAM_Format, format);
+	REQUIRE(soundscaper_pipewire_write(&session, planes, 4u, NULL) == SOUNDSCAPER_AUDIO_IO_DEVICE_LOST);
+	chunk->size = 8u * sizeof(float);
+	on_process(&session);
+	REQUIRE(chunk->size == 0u && chunk->flags == SPA_CHUNK_FLAG_EMPTY && callback_buffer.size == 0u);
+	REQUIRE(soundscaper_ring_available(&session.ring) == 8u);
+	negotiate(&session, SPA_AUDIO_FORMAT_F32, 48000u, 2u);
+	on_process(&session);
+	for (uint32_t sample = 0u; sample < 8u; ++sample) REQUIRE(graph[sample] == 0.0f);
+	REQUIRE(soundscaper_ring_available(&session.ring) == 8u);
+	REQUIRE(soundscaper_pipewire_frames(&session) == 0u);
 	soundscaper_ring_release(&session.ring);
 	return 0;
 }
@@ -253,6 +279,9 @@ int main(void)
 		|| checkReconfiguration(&chunk, SPA_AUDIO_FORMAT_F32, 44100u, 2u)
 		|| checkReconfiguration(&chunk, SPA_AUDIO_FORMAT_F32, 48000u, 1u)
 		|| checkTerminalPlayback(graph, &chunk) || checkTerminalCapture();
+	const struct spa_pod unsupported = { .type = SPA_TYPE_None };
+	const int withdrawnFormat = checkInvalidatedFormat(graph, &chunk, NULL);
+	const int malformedFormat = checkInvalidatedFormat(graph, &chunk, &unsupported);
 	const int cleanPlayback = checkPlaybackChunkFlags(graph, &chunk, SPA_CHUNK_FLAG_NONE);
 	const int emptyPlayback = checkPlaybackChunkFlags(graph, &chunk, SPA_CHUNK_FLAG_EMPTY);
 	const int corruptPlayback = checkPlaybackChunkFlags(graph, &chunk, SPA_CHUNK_FLAG_CORRUPTED);
@@ -263,6 +292,6 @@ int main(void)
 	const int truncatedPadding = checkPaddedCapture(24u, 0u);
 	const int wrappedOffset = checkPaddedCapture(24u, 2u);
 	const int unmapped = checkUnmappedCapture();
-	return lifecycle || cleanPlayback || emptyPlayback || corruptPlayback || queuedFrames
+	return lifecycle || withdrawnFormat || malformedFormat || cleanPlayback || emptyPlayback || corruptPlayback || queuedFrames
 		|| empty || corrupt || padded || truncatedPadding || wrappedOffset || unmapped;
 }

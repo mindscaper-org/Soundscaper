@@ -173,16 +173,17 @@ static void on_state_changed(void *data, enum pw_stream_state old, enum pw_strea
 static void on_param_changed(void *data, uint32_t id, const struct spa_pod *param)
 {
 	soundscaper_pipewire_session *session = data;
-	if (param == NULL || id != SPA_PARAM_Format) return;
-	struct spa_audio_info_raw info;
-	memset(&info, 0, sizeof(info));
-	if (spa_format_audio_raw_parse(param, &info) < 0) return;
-	const int exact = info.format == SPA_AUDIO_FORMAT_F32 && info.rate == session->sample_rate
+	if (id != SPA_PARAM_Format) return;
+	struct spa_audio_info_raw info = {0};
+	const int exact = param != NULL && spa_format_audio_raw_parse(param, &info) >= 0
+		&& info.format == SPA_AUDIO_FORMAT_F32 && info.rate == session->sample_rate
 		&& info.channels == session->channel_count;
 	if (!exact && atomic_load_explicit(&session->negotiated, memory_order_relaxed) == PIPEWIRE_FORMAT_EXACT) {
 		atomic_store_explicit(&session->lost_device, 1, memory_order_release);
 	}
-	atomic_store_explicit(&session->negotiated, exact ? PIPEWIRE_FORMAT_EXACT : PIPEWIRE_FORMAT_REFUSED, memory_order_release);
+	/* A null format withdraws the grant. Initial negotiation may still provide it. */
+	const int negotiated = param == NULL ? PIPEWIRE_FORMAT_PENDING : exact ? PIPEWIRE_FORMAT_EXACT : PIPEWIRE_FORMAT_REFUSED;
+	atomic_store_explicit(&session->negotiated, negotiated, memory_order_release);
 }
 
 static const struct pw_stream_events STREAM_EVENTS = {
