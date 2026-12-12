@@ -76,7 +76,15 @@ export class SoundscaperDeliveryWriteAdmission {
 				// Record the native identity before retirement so interrupted cleanup can recover it.
 				repository.authenticateWrite(row.job_id, write.volumeIdentity, write.fileIdentity, write.stagingRecoveryToken);
 			} catch (error) {
-				await write.abandon();
+				clearPrepared = false;
+				try {
+					this.#runtime.assertWriter();
+					await write.abort();
+					clearPrepared = true;
+				} catch {
+					// Keep the reservation when a stage could not be retired by its current writer.
+					await write.abandon().catch(() => undefined);
+				}
 				throw error;
 			}
 			if (opening.retired) {
