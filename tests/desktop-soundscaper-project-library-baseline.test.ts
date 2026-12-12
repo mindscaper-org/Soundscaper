@@ -351,9 +351,10 @@ test('a refused preload publication ID can be retried after IPC or admission fai
 				if (channel === SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.handshake) return value
 				attempts += 1
 				if (attempts === 1 && failure === 'ipc') throw new Error('publication refused')
-				if (attempts === 1) return { publicationId, maximumChunkBytes: 1, bodyCount: 0, requiredBodyIndexes: [] }
+				if (attempts === 1) return { publicationId, projectEntryId: 'entry0001', maximumChunkBytes: 1, bodyCount: 0, requiredBodyIndexes: [] }
 				return {
 					publicationId,
+					projectEntryId: 'entry0001',
 					maximumChunkBytes: MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES,
 					bodyCount: 0,
 					requiredBodyIndexes: [],
@@ -362,18 +363,23 @@ test('a refused preload publication ID can be retried after IPC or admission fai
 		})
 		await bridge.connect()
 		await assert.rejects(() => bridge.beginPublication(request))
-		assert.equal((await bridge.beginPublication(request)).publicationId, publicationId, failure)
+		const admission = await bridge.beginPublication(request)
+		assert.equal(admission.publicationId, publicationId, failure)
+		assert.equal(admission.projectEntryId, 'entry0001', failure)
 	}
 })
 
 test('publication admission requires sorted, dense missing-body indexes at both bridge boundaries', () => {
 	const admission = {
-		publicationId: 'a'.repeat(48), maximumChunkBytes: MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES,
+		publicationId: 'a'.repeat(48), projectEntryId: 'entry0001', maximumChunkBytes: MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES,
 		bodyCount: 2, requiredBodyIndexes: [0, 1],
 	}
 	assert.deepEqual(validateSoundscaperDesktopProjectLibraryPublicationAdmission(admission, 2)
 		.requiredBodyIndexes, [0, 1])
 	assert.deepEqual(validateSoundscaperDesktopAdmission(admission, 2).requiredBodyIndexes, [0, 1])
+	const invalidReceipt = { ...admission, projectEntryId: '../other-entry' }
+	assert.throws(() => validateSoundscaperDesktopProjectLibraryPublicationAdmission(invalidReceipt, 2))
+	assert.throws(() => validateSoundscaperDesktopAdmission(invalidReceipt, 2))
 	for (const requiredBodyIndexes of [[1, 0], [0, 0], [2], new Array(1)]) {
 		assert.throws(() => validateSoundscaperDesktopProjectLibraryPublicationAdmission(
 			{ ...admission, requiredBodyIndexes }, 2))

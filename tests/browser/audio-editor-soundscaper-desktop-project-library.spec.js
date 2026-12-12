@@ -206,17 +206,17 @@ function installDesktopProjectLibrary() {
 			if (request.writeFence && fences.get(request.project.id) !== request.writeFence) {
 				throw new Error('Desktop publication lost its write fence.');
 			}
-			pending.set(request.publicationId, structuredClone(request.project));
-			return { publicationId: request.publicationId, maximumChunkBytes: 4 * 1024 * 1024, bodyCount: 0, requiredBodyIndexes: [] };
+			const projectEntryId = entry?.rowId ?? `fixture${++rowNumber}`;
+			pending.set(request.publicationId, { project: structuredClone(request.project), projectEntryId });
+			return { publicationId: request.publicationId, projectEntryId, maximumChunkBytes: 4 * 1024 * 1024, bodyCount: 0, requiredBodyIndexes: [] };
 		},
 		writePublicationChunk: async () => { throw new Error('Unexpected freeze body.'); },
 		finishPublication: async ({ publicationId }) => {
 			calls.push('finishPublication');
-			const project = pending.get(publicationId);
-			if (!project) throw new Error('Unknown desktop publication.');
+			const publication = pending.get(publicationId);
+			if (!publication) throw new Error('Unknown desktop publication.');
 			pending.delete(publicationId);
-			const existing = projects.get(project.id);
-			return commit(project, existing?.rowId ?? `fixture${++rowNumber}`);
+			return commit(publication.project, publication.projectEntryId);
 		},
 		abortPublication: async ({ publicationId }) => {
 			calls.push('abortPublication');

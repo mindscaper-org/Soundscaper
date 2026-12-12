@@ -140,7 +140,7 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 				publicationId: upload.id,
 				maximumChunkBytes: MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES,
 				bodyCount: request.bodies.length,
-				requiredBodyIndexes: upload.requiredBodyIndexes,
+				...upload.admission,
 			}, request.bodies.length);
 		} catch (error) {
 			try { await upload.abort(error); }
@@ -356,6 +356,7 @@ class PublicationUpload {
 	readonly #writeFences: DesktopProjectWriteFences;
 	readonly #streams = new Map<number, PublicationByteStream>();
 	#admitted = false;
+	#projectEntryId = '';
 	#requiredBodyIndexes: readonly number[] = [];
 	#requiredPosition = 0;
 	#offset = 0;
@@ -382,8 +383,8 @@ class PublicationUpload {
 	belongsTo(session: MainSession): boolean {
 		return this.#owner === session;
 	}
-	get requiredBodyIndexes(): readonly number[] {
-		return this.#requiredBodyIndexes;
+	get admission() {
+		return { projectEntryId: this.#projectEntryId, requiredBodyIndexes: this.#requiredBodyIndexes };
 	}
 
 	get readyToFinish(): boolean {
@@ -416,6 +417,7 @@ class PublicationUpload {
 			token: this.#request.writeFence,
 			expectedDocument: this.#request.expectedDocument,
 		}, reused, {
+			onProjectEntryId: entryId => { this.#projectEntryId = entryId; },
 			beforePrepare: () => {
 				this.#staged.resolve();
 				return this.#finishRequested.promise;
@@ -465,7 +467,6 @@ class PublicationUpload {
 		}
 		if (!this.#result) throw new Error('Soundscaper desktop baseline publication did not start');
 		this.#finishRequested.resolve();
-		// The publication host returns the same validated bundle it committed.
 		return this.#result;
 	}
 

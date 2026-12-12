@@ -65,12 +65,13 @@ test('Finish returns the already-authenticated publication document', async (con
 	const { session } = await openPublicationFixture(context, (phase) => {
 		if (phase === 'complete') encodedAtCommit = encodingCount();
 	});
-	await session.beginPublication({
+	const admission = await session.beginPublication({
 		publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [],
 	});
 
 	const finished = await session.finishPublication({ publicationId });
 	assert.equal(finished.project.projectId, project.id);
+	assert.equal(finished.project.id, admission.projectEntryId);
 	assert.equal(finished.document, document);
 	assert.ok(encodedAtCommit >= 0);
 	assert.equal(encodingCount(), encodedAtCommit, 'main should not re-encode the document after committing it');

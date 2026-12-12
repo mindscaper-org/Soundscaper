@@ -172,9 +172,10 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		signal?: AbortSignal,
 		conditional?: Readonly<{ fences: DesktopProjectWriteFences; token: string; expectedDocument: unknown }>,
 		reusedBodyIndexes: ReadonlySet<number> = new Set(),
-		{ linkFile, beforePrepare }: Readonly<{
+		{ linkFile, beforePrepare, onProjectEntryId }: Readonly<{
 			linkFile?: typeof import('node:fs/promises').link | undefined;
 			beforePrepare?: () => Promise<void>;
+			onProjectEntryId?: (entryId: string) => void;
 		}> = {},
 	): Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle>> {
 		this.#assertOperational();
@@ -193,6 +194,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 				now,
 				retainedMedia,
 			);
+			onProjectEntryId?.(plan.entryId);
 			await this.#documentSizeAdmission.admit(plan.bundle.project, current.metadata.projects,
 				soundscaperDocumentPublicationGuard(this.#database, plan, () => this.#timestamp(), signal, conditional));
 			const transactionId = this.#newId();

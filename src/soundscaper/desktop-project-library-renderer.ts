@@ -378,7 +378,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		assertSoundscaperDesktopLocalPublicationCas(this.#profile, current, request)
 		assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
 		const publicationId = createSoundscaperDesktopPublicationId()
-		let finishRequested = false
+		let finishEntryId: string | null = null
 		let committed = false
 		try {
 			const admission = validateSoundscaperDesktopAdmission(await this.#bridge.beginPublication({
@@ -400,13 +400,13 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 				await this.#uploadBody(publicationId, bodyIndex, planned.bodies[bodyIndex]!, request.project, request.signal)
 			}
 			assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
-			finishRequested = true
+			finishEntryId = admission.projectEntryId
 			const result = validateSoundscaperDesktopBundle(
 				this.#profile,
 				await this.#bridge.finishPublication({ publicationId }),
 				projectId,
 			)
-			assertSoundscaperDesktopPublicationResult(request, result)
+			assertSoundscaperDesktopPublicationResult(request, result, finishEntryId)
 			committed = true
 			assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
 			const reconciled = await this.#reconcile(result, request.signal, mediaOptions)
@@ -427,9 +427,9 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 				)
 			}
 			// Main can commit this upload only after the renderer requests Finish.
-			if (isSoundscaperDesktopWriteFenceRefusal(primary)
-				|| (request.createOnly && (!finishRequested || isSoundscaperDesktopCreateRefusal(error)))) throw primary
-			const recovered = await this.#catalog.recoverPublication(request, primary)
+			if (finishEntryId === null || isSoundscaperDesktopWriteFenceRefusal(primary)
+				|| (request.createOnly && isSoundscaperDesktopCreateRefusal(error))) throw primary
+			const recovered = await this.#catalog.recoverPublication(request, finishEntryId, primary)
 			if (recovered === null) throw primary
 			try {
 				const reconciled = await this.#reconcile(recovered, request.signal, mediaOptions)

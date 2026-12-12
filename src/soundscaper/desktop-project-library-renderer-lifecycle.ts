@@ -185,8 +185,10 @@ export function assertSoundscaperDesktopWitnessRevision(
 export function assertSoundscaperDesktopPublicationResult(
 	request: Readonly<{ expectedMetadataRevision: number; document: string; documentSha256: string }>,
 	result: Readonly<SoundscaperDesktopBundleSnapshot>,
+	projectEntryId: string,
 ): void {
 	if (result.bundle.metadataRevision !== request.expectedMetadataRevision + 1
+		|| result.bundle.project.id !== projectEntryId
 		|| result.bundle.document !== request.document
 		|| result.bundle.project.sha256 !== request.documentSha256) {
 		throw new Error('The committed desktop  publication changed its requested project.');

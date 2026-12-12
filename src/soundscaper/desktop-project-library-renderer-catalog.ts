@@ -188,6 +188,7 @@ export class SoundscaperDesktopRendererCatalog {
 				projectSha256: string;
 			}> | null;
 		}>,
+		projectEntryId: string,
 		primary: unknown,
 	): Promise<Readonly<SoundscaperDesktopBundleSnapshot> | null> {
 		const projectId = String(request.project.id);
@@ -195,9 +196,10 @@ export class SoundscaperDesktopRendererCatalog {
 			const raw = await this.#bridge.readProjectBundle(projectId);
 			if (raw !== null) {
 				const snapshot = validateSoundscaperDesktopBundle(this.#profile, raw, projectId);
-				if (snapshot.bundle.metadataRevision === request.expectedMetadataRevision + 1
-					&& sameSoundscaperDesktopProject(snapshot.project, request.project)) {
-					return snapshot;
+				if (snapshot.bundle.metadataRevision === request.expectedMetadataRevision + 1) {
+					// Fresh publications own the entry allocated during admission, even when another document is identical.
+					if (request.expectedProject === null && snapshot.bundle.project.id !== projectEntryId) return null;
+					if (snapshot.bundle.project.id === projectEntryId && sameSoundscaperDesktopProject(snapshot.project, request.project)) return snapshot;
 				}
 				if (request.expectedProject
 					&& snapshot.bundle.metadataRevision === request.expectedMetadataRevision

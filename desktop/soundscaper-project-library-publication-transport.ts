@@ -29,6 +29,7 @@ export interface SoundscaperDesktopProjectLibraryPublicationBeginRequest {
 
 export interface SoundscaperDesktopProjectLibraryPublicationAdmission {
 	readonly publicationId: string;
+	readonly projectEntryId: string;
 	readonly maximumChunkBytes: number;
 	readonly bodyCount: number;
 	readonly requiredBodyIndexes: readonly number[];
@@ -61,7 +62,7 @@ const BEGIN_FIELDS = ['publicationId', 'expectedMetadataRevision', 'expectedProj
 const FENCE_CHECK_FIELDS = ['projectId', 'writeFence', 'expectedDocument'] as const;
 const FENCED_BEGIN_FIELDS = [...BEGIN_FIELDS, 'writeFence', 'expectedDocument'] as const;
 const EXPECTED_FIELDS = ['projectRevision', 'projectSha256'] as const;
-const ADMISSION_FIELDS = ['publicationId', 'maximumChunkBytes', 'bodyCount', 'requiredBodyIndexes'] as const;
+const ADMISSION_FIELDS = ['publicationId', 'projectEntryId', 'maximumChunkBytes', 'bodyCount', 'requiredBodyIndexes'] as const;
 const CHUNK_FIELDS = ['publicationId', 'bodyIndex', 'offset', 'bytes'] as const;
 const ACKNOWLEDGEMENT_FIELDS = ['bodyIndex', 'nextOffset', 'complete'] as const;
 const COMPLETION_FIELDS = ['publicationId'] as const;
@@ -144,6 +145,10 @@ export function validateSoundscaperDesktopProjectLibraryPublicationAdmission(
 	if (record.maximumChunkBytes !== MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES) {
 		throw new Error('Soundscaper desktop baseline publication admission chunk bound changed');
 	}
+	const projectEntryId = record.projectEntryId;
+	if (typeof projectEntryId !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/u.test(projectEntryId)) {
+		throw new TypeError('Soundscaper desktop baseline publication admission project entry id is invalid');
+	}
 	const requiredBodyIndexes = denseArray(record.requiredBodyIndexes,
 		'Soundscaper desktop baseline required publication bodies', bodyCount).map((index) =>
 		nonNegativeInteger(index, 'required body index'));
@@ -153,6 +158,7 @@ export function validateSoundscaperDesktopProjectLibraryPublicationAdmission(
 	}
 	return Object.freeze({
 		publicationId: publicationId(record.publicationId),
+		projectEntryId,
 		maximumChunkBytes: MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES,
 		bodyCount,
 		requiredBodyIndexes: Object.freeze(requiredBodyIndexes),

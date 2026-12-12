@@ -11,9 +11,10 @@ export interface SoundscaperDesktopReadOptions {
 
 export function validateSoundscaperDesktopAdmission(value: unknown, bodyCount: number) {
 	const result = allowedRecord(value,
-		['publicationId', 'maximumChunkBytes', 'bodyCount', 'requiredBodyIndexes'], [],
+		['publicationId', 'projectEntryId', 'maximumChunkBytes', 'bodyCount', 'requiredBodyIndexes'], [],
 		'Soundscaper desktop admission');
 	if (typeof result.publicationId !== 'string' || !/^[a-f0-9]{48}$/u.test(result.publicationId)
+		|| typeof result.projectEntryId !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/u.test(result.projectEntryId)
 		|| result.maximumChunkBytes !== SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES
 		|| result.bodyCount !== bodyCount) throw new Error('The Soundscaper desktop admission changed.');
 	const raw = result.requiredBodyIndexes;
@@ -32,7 +33,7 @@ export function validateSoundscaperDesktopAdmission(value: unknown, bodyCount: n
 		}
 		requiredBodyIndexes.push(index);
 	}
-	return Object.freeze({ publicationId: result.publicationId,
+	return Object.freeze({ publicationId: result.publicationId, projectEntryId: result.projectEntryId,
 		maximumChunkBytes: SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES,
 		requiredBodyIndexes: Object.freeze(requiredBodyIndexes) });
 }

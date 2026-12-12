@@ -71,9 +71,10 @@ test('a failed desktop freeze upload retires its PCM cursor and reports both fai
 	const cleanupFailure = new Error('PCM cursor cleanup failed');
 	let released = false;
 	await assert.rejects(streamSoundscaperDesktopFreezeBody(project, body, {
-		async *readSourceChunks() {
-			try { yield [SAMPLES]; }
-			finally { released = true; throw cleanupFailure; }
+		readSourceChunks() {
+			const cursor = (async function* () { yield [SAMPLES]; })();
+			cursor.return = async () => { released = true; throw cleanupFailure; };
+			return cursor;
 		},
 	}, () => { throw uploadFailure; }), error => error instanceof AggregateError
 		&& error.errors[0] === uploadFailure && error.errors[1] === cleanupFailure);
@@ -314,11 +315,13 @@ test('desktop publication recovery distinguishes committed, unchanged, and diver
 		reconcile: async (value) => value.project,
 	});
 	const request = { project, expectedMetadataRevision: 7, expectedProject: null };
-	assert.deepEqual((await catalog.recoverPublication(request, new Error('ack lost')))?.project, project);
+	const entryId = committed.bundle.project.id;
+	assert.deepEqual((await catalog.recoverPublication(request, entryId, new Error('ack lost')))?.project, project);
+	assert.equal(await catalog.recoverPublication(request, 'uncommitted-entry', new Error('ack lost')), null);
 	result = null;
-	assert.equal(await catalog.recoverPublication(request, new Error('publish refused')), null);
+	assert.equal(await catalog.recoverPublication(request, entryId, new Error('publish refused')), null);
 	catalogRevision = 8;
-	await assert.rejects(catalog.recoverPublication(request, new Error('ack lost')),
+	await assert.rejects(catalog.recoverPublication(request, entryId, new Error('ack lost')),
 		SoundscaperDesktopProjectLibraryIndeterminateError);
 });
 

@@ -36,6 +36,7 @@ void test('fresh desktop creation grants exactly one creator for an occupied pro
 	type Bundle = Awaited<ReturnType<typeof session.readProjectBundle>>;
 	let transformBundleReply: ((id: string, value: Bundle) => Bundle | Promise<Bundle>) | undefined;
 	let beforeBegin: (() => Promise<void>) | undefined;
+	let afterAbort: ((aborted: boolean) => Promise<void>) | undefined;
 	try {
 		Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 			configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze({
@@ -49,6 +50,11 @@ void test('fresh desktop creation grants exactly one creator for an occupied pro
 					beforeBegin = undefined;
 					await interleave?.();
 					return session.beginPublication(request);
+				},
+				async abortPublication(request: unknown) {
+					const aborted = await session.abortPublication(request);
+					await afterAbort?.(aborted);
+					return aborted;
 				},
 			}) }),
 		});
@@ -180,6 +186,24 @@ void test('fresh desktop creation grants exactly one creator for an occupied pro
 			assert.deepEqual(await readNativeProject(project.id), project);
 			assert.equal(await store.loadProject(project.id), null);
 		});
+		for (const loseAbortReply of [false, true]) {
+			await context.test(`a dropped Finish cannot adopt a competing identical project ${loseAbortReply ? 'without' : 'with'} its Abort reply`, async () => {
+				const project = createSoundscaperProject({ id: `foreign-project-after-dropped-finish-${String(loseAbortReply)}`, title: 'Identical mix' });
+				replyFaults.finishPublication = 'before';
+				afterAbort = async aborted => {
+					assert.equal(aborted, true);
+					assert.equal(await session.readProjectBundle(project.id), null);
+					await publishNative(project, (loseAbortReply ? '59' : '58').repeat(24));
+					if (loseAbortReply) throw LOST_REPLY;
+				};
+				try {
+					await assert.rejects(adapter.createProjectIfAbsent(project), error => loseAbortReply
+						? error instanceof AggregateError && error.cause === LOST_REPLY : error === LOST_REPLY);
+				} finally { afterAbort = undefined; }
+				assert.deepEqual(await readNativeProject(project.id), project);
+				assert.equal(await store.loadProject(project.id), null);
+			});
+		}
 		await context.test('a genuinely lost Finish reply still recovers this operation’s committed project', async () => {
 			const project = createSoundscaperProject({ id: 'created-with-lost-reply', title: 'Confirmed mix' });
 			replyFaults.finishPublication = 'after';
