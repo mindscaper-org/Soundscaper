@@ -356,6 +356,8 @@ export function restoreSoundscaperRecoveryAlternatives(
 			? exactRecordIdIndex(entries.map(record).filter(snapshot => snapshot !== null)) : null;
 		const recoverSubprojectTitle = key === 'subprojects' && entries.length <= SUBPROJECT_LIMIT
 			? createSubprojectTitleRecovery(entries, sources) : null;
+		const playlistOwners = key === 'trackPlaylists'
+			? exactRecordIdIndex(entries.map(entry => ({ id: record(entry)?.trackId, entry }))) : null;
 		for (const [index, entry] of entries.entries()) {
 			const entryPath = `${path}[${String(index)}]`;
 			const append = (draft: DataRecord, entry: unknown): void => {
@@ -382,7 +384,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 			const activePlaylist = record(playlists?.[active]);
 			const partial = collection !== null && playlists !== null && activePlaylist !== null;
 			if (attempt(entryPath, draft => { append(draft, entry); }, false, !partial) || !partial) continue;
-			const namedActive = repairActivePlaylistName(activePlaylist);
+			const namedActive = repairPlaylistName(activePlaylist);
 			const recoveredActive = { ...namedActive, state: null };
 			const recoveredCollection = { ...collection, activeId: activePlaylist.id };
 			if (!attempt(entryPath, draft => { append(draft, { ...recoveredCollection, playlists: [recoveredActive] }); })) continue;
@@ -396,11 +398,16 @@ export function restoreSoundscaperRecoveryAlternatives(
 				note(`${entryPath}.playlists[${String(active)}].state`, 'Restored the live timeline marker for the active playlist.', 'data-reset');
 			}
 			const accepted = new Map<number, unknown>([[active, recoveredActive]]);
+			const playlistsById = playlistOwners?.get(collection.trackId)?.entry === entry
+				? exactRecordIdIndex(playlists.map(record).filter(playlist => playlist !== null)) : null;
 			for (const [playlistIndex, playlist] of playlists.entries()) {
 				if (playlistIndex === active) continue;
 				const playlistPath = `${entryPath}.playlists[${String(playlistIndex)}]`;
-				const repaired = repairDormantPlaylist(playlist, availableSources, playlistPath);
-				accepted.set(playlistIndex, repaired?.playlist ?? playlist);
+				const dormant = record(playlist);
+				const named = dormant && playlistsById?.get(dormant.id) === dormant && record(dormant.state)
+					? repairPlaylistName(dormant) : playlist;
+				const repaired = repairDormantPlaylist(named, availableSources, playlistPath);
+				accepted.set(playlistIndex, repaired?.playlist ?? named);
 				const surviving = playlists.flatMap((_, index) => accepted.has(index) ? [accepted.get(index)] : []);
 				if (!attempt(playlistPath, draft => {
 					const current = record(draft.metadata)?.[key] as unknown[];
@@ -409,6 +416,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 					accepted.delete(playlistIndex);
 					continue;
 				}
+				if (named !== playlist) note(`${playlistPath}.name`, 'Reset an invalid dormant playlist name.', 'data-reset');
 				for (const change of repaired?.omissions ?? []) note(change.path, change.reason, change.reasonCode);
 			}
 		}
@@ -458,7 +466,7 @@ function recoverActivePlaylistIndex(playlists: readonly unknown[], activeId: unk
 		&& !playlists.slice(declared + 1).some(entry => record(entry)?.id === activeId) ? declared : -1;
 }
 
-function repairActivePlaylistName(playlist: DataRecord): DataRecord {
+function repairPlaylistName(playlist: DataRecord): DataRecord {
 	try { trackPlaylistName(playlist.name); return playlist; }
 	catch { return { ...playlist, name: 'Recovered playlist' }; }
 }
