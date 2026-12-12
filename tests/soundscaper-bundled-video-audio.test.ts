@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from 'mediabunny';
+import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacket, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from 'mediabunny';
 import { AC3_ENCODER_DELAY, AC3_FRAME_SAMPLES, readAc3Syncframe } from '../src/common/editor/ac3/ac3-syncframes.ts';
 import type { DesktopAudioCodecRuntime } from '../src/common/editor/desktop-audio-codec-runtime.ts';
 import type { DesktopPcmStreamProducer } from '../src/common/editor/desktop-audio-pcm-stream-write.ts';
@@ -120,6 +120,30 @@ test('the mux rejects picture geometry and packets that disagree with the delive
 	] as const) {
 		await assert.rejects(muxSoundscaperVideoAudio({ ...request, ...changes }), refusal);
 	}
+});
+
+test('bundled audio muxing preserves the planned fractional picture endpoint and rejects different video timing', async () => {
+	const frameRate = { num: 30_000, den: 1001 };
+	const expectedEnd = frameRate.den / frameRate.num;
+	const audio = aacLcM4a48_000Fixture();
+	const request = {
+		format: 'mp4', codec: 'aac', audio: new Blob([Uint8Array.from(audio)]), width: 64, height: 32,
+		frameRate, videoFrameCount: 1, channelCount: 2, frameCount: 1602, maximumOutputBytes: 64_000,
+	} as const;
+	const valid = await encodeFixturePicture({ duration: expectedEnd, frameRate: frameRate.num / frameRate.den });
+	const wrong = await encodeFixturePicture({ duration: 0.1, frameRate: frameRate.num / frameRate.den });
+	const validPacket = await firstPicturePacket(valid.bytes);
+	const wrongPacket = await firstPicturePacket(wrong.bytes);
+	assert.ok(Math.abs(validPacket.duration - expectedEnd) < 0.0001);
+	assert.ok(Math.abs(wrongPacket.duration - 0.1) < 0.0001);
+	assert.deepEqual(wrongPacket.data, validPacket.data);
+	const muxed = await muxSoundscaperVideoAudio({ ...request, picture: new Blob([valid.bytes]) });
+	const muxedPacket = await firstPicturePacket(muxed);
+	assert.deepEqual(muxedPacket.data, validPacket.data);
+	assert.deepEqual(await aacPacketBytes(muxed), await aacPacketBytes(audio));
+	assert.ok(Math.abs(muxedPacket.timestamp + muxedPacket.duration - expectedEnd) < 0.0001);
+	await assert.rejects(muxSoundscaperVideoAudio({ ...request, picture: new Blob([wrong.bytes]) }),
+		/picture presentation duration does not match the delivery plan/u);
 });
 
 test('bundled video reads exact consecutive AC-3 blocks and keeps all coded packets', async context => {
@@ -245,7 +269,18 @@ async function audioPacketBytes(bytes: Uint8Array, codec: string): Promise<Uint8
 	} finally { input.dispose(); }
 }
 
-async function encodeFixturePicture() {
+async function firstPicturePacket(bytes: Uint8Array): Promise<EncodedPacket> {
+	const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(new Blob([Uint8Array.from(bytes)])) });
+	try {
+		const track = await input.getPrimaryVideoTrack();
+		assert.ok(track);
+		const packet = await new EncodedPacketSink(track).getFirstPacket();
+		assert.ok(packet);
+		return packet;
+	} finally { input.dispose(); }
+}
+
+async function encodeFixturePicture(timing?: Readonly<{ duration: number; frameRate: number }>) {
 	const original = new Input({ formats: ALL_FORMATS, source: new BlobSource(unequalAvPreviewFixture(2)) });
 	const video = await original.getPrimaryVideoTrack();
 	assert.ok(video);
@@ -255,9 +290,9 @@ async function encodeFixturePicture() {
 	const pictureTarget = new BufferTarget();
 	const picture = new Output({ target: pictureTarget, format: new Mp4OutputFormat() });
 	const source = new EncodedVideoPacketSource('avc');
-	picture.addVideoTrack(source, { frameRate: 30 });
+	picture.addVideoTrack(source, { frameRate: timing?.frameRate ?? 30 });
 	await picture.start();
-	await source.add(packet, { decoderConfig });
+	await source.add(timing ? new EncodedPacket(packet.data, packet.type, packet.timestamp, timing.duration) : packet, { decoderConfig });
 	source.close();
 	await picture.finalize();
 	original.dispose();

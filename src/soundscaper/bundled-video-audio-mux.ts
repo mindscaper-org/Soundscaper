@@ -62,12 +62,27 @@ export async function muxSoundscaperVideoAudio(request: BundledVideoMuxRequest):
 		}
 		await output.start();
 		let videoPackets = 0;
+		let pictureEnd = 0;
 		for await (const packet of new EncodedPacketSink(video).packets()) {
 			assertCurrent();
 			if (videoPackets >= request.videoFrameCount) throw new Error('Video export contains extra picture frames.');
+			pictureEnd = Math.max(pictureEnd, packet.timestamp + packet.duration);
 			await videoOutput.add(packet, videoPackets++ === 0 ? { decoderConfig: videoConfig } : undefined);
 		}
 		if (videoPackets !== request.videoFrameCount) throw new Error('Video export contains fewer picture frames than planned.');
+		const timescale = await video.getTimeResolution();
+		assertCurrent();
+		const pictureEndTicks = Math.round(pictureEnd * timescale);
+		if (!Number.isSafeInteger(timescale) || timescale <= 0 || !Number.isSafeInteger(pictureEndTicks)) {
+			throw new Error('Video export has an invalid picture presentation clock.');
+		}
+		const rateNumerator = BigInt(request.frameRate.num);
+		const plannedEnd = BigInt(videoPackets) * BigInt(request.frameRate.den) * BigInt(timescale);
+		const endDifference = BigInt(pictureEndTicks) * rateNumerator - plannedEnd;
+		// Timestamp and duration can each round to the encoded track clock.
+		if (endDifference < -rateNumerator || endDifference > rateNumerator) {
+			throw new Error('The picture presentation duration does not match the delivery plan.');
+		}
 		videoOutput.close();
 		let audioPackets = 0;
 		const rate = VIDEO_BUNDLED_AUDIO_SAMPLE_RATE;
