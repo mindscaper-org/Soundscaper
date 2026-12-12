@@ -185,16 +185,17 @@ function projectAudioClipRacks(value: unknown, affected: ReadonlySet<string>): r
 
 function projectRack(owner: DataRecord, affected: ReadonlySet<string>): DataRecord {
 	if (!Array.isArray(owner.effects)) return owner
-	let changed = false
-	const effects = owner.effects.map((candidate) => {
-		const effect = dataRecord(candidate)
+	const rack: readonly unknown[] = owner.effects
+	let effects: unknown[] | undefined
+	for (let index = 0; index < rack.length; index += 1) {
+		const effect = dataRecord(rack[index])
 		const instanceId = effect?.type === 'native-plugin' ? effect.params : null
 		const id = dataRecord(instanceId)?.instanceId
-		if (typeof id !== 'string' || !affected.has(id) || effect?.bypassed === true) return candidate
-		changed = true
-		return Object.freeze({ ...effect, bypassed: true })
-	})
-	return changed ? Object.freeze({ ...owner, effects: Object.freeze(effects) }) : owner
+		if (typeof id !== 'string' || !affected.has(id) || effect?.bypassed === true) continue
+		effects ??= rack.slice()
+		effects[index] = Object.freeze({ ...effect, bypassed: true })
+	}
+	return effects ? Object.freeze({ ...owner, effects: Object.freeze(effects) }) : owner
 }
 
 function rackNativeInstanceIds(owner: DataRecord): readonly string[] {
