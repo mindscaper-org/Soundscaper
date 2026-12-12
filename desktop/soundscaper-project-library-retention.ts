@@ -2,7 +2,7 @@
 
 import { createHash } from 'node:crypto';
 import { lstatSync, unlinkSync } from 'node:fs';
-import { lstat, readdir, unlink } from 'node:fs/promises';
+import { lstat, readdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { withProjectLibraryImmediateTransaction } from './project-library-immediate-transaction.ts';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
@@ -31,6 +31,7 @@ import {
 
 const MAXIMUM_CACHED_COMPLETED_INVENTORIES = 32;
 const MAXIMUM_CACHED_COMPLETED_INVENTORY_CHARACTERS = 4 * 1024 * 1024;
+const RECLAMATION_BATCH_SIZE = 16;
 
 export interface SoundscaperDesktopProjectLibraryReclamationResult {
 	readonly projectFiles: number;
@@ -126,25 +127,47 @@ async function reclaimStorage(
 	paths: Readonly<SoundscaperDesktopProjectLibraryPaths>,
 ): Promise<Readonly<SoundscaperDesktopProjectLibraryReclamationResult>> {
 	assertSoundscaperDesktopProjectLibraryDatabaseIdentity(database);
-	const roots = retainedRoots(database);
-	const queued = transaction(database, () => queueUnreferenced(database, roots));
+	const queued = transaction(database, () => queueUnreferenced(database, retainedRoots(database)));
+	if (queued.length === 0) return Object.freeze({ projectFiles: 0, mediaFiles: 0 });
+	const pendingPublication = database.prepare(`SELECT 1 FROM publication_journal
+		WHERE state IN ('prepared', 'materialized', 'committed') LIMIT 1`);
+	const unownedReceipt = database.prepare(`SELECT 1 FROM storage_reclamation
+		WHERE relative_file = ? AND role = ?
+		AND (role <> 'project' OR NOT EXISTS (
+			SELECT 1 FROM project_revisions WHERE relative_file = substr(storage_reclamation.relative_file, 10)
+		)) AND (role <> 'media' OR NOT EXISTS (
+			SELECT 1 FROM managed_bodies WHERE relative_file = substr(storage_reclamation.relative_file, 7)
+		))`);
+	const retireReceipt = database.prepare('DELETE FROM storage_reclamation WHERE relative_file = ? AND role = ?');
 	const removed: ReclamationRow[] = [];
 	const failures: unknown[] = [];
-	for (const row of queued) {
-		try {
-			await unlinkReclamationFile(paths, row);
-			removed.push(row);
-		} catch (error) {
-			if (errorCode(error) === 'ENOENT') removed.push(row);
-			else failures.push(error);
+	for (let offset = 0; offset < queued.length; offset += RECLAMATION_BATCH_SIZE) {
+		const inspected: { readonly row: ReclamationRow; readonly path: string; readonly present: boolean }[] = [];
+		for (const row of queued.slice(offset, offset + RECLAMATION_BATCH_SIZE)) {
+			try {
+				const path = reclamationPath(paths, row);
+				inspected.push({ row, path, present: await inspectReclamationFile(paths, path) });
+			} catch (error) { failures.push(error); }
 		}
-	}
-	if (removed.length > 0) {
+		if (inspected.length === 0) continue;
 		transaction(database, () => {
-			const statement = database.prepare(
-				'DELETE FROM storage_reclamation WHERE relative_file = ? AND role = ?',
-			);
-			for (const row of removed) statement.run(row.relativeFile, row.role);
+			// Publication can link a new file before its committed ownership rows exist.
+			if (pendingPublication.get()) return;
+			for (const { row, path, present } of inspected) {
+				if (!unownedReceipt.get(row.relativeFile, row.role)) continue;
+				try {
+					const entry = lstatSync(path, { throwIfNoEntry: false });
+					if (entry) {
+						if (!present) continue;
+						assertReclamationFile(entry);
+						unlinkSync(path);
+					}
+				} catch (error) {
+					if (errorCode(error) !== 'ENOENT') { failures.push(error); continue; }
+				}
+				retireReceipt.run(row.relativeFile, row.role);
+				removed.push(row);
+			}
 		});
 	}
 	if (failures.length === 1) throw failures[0];
@@ -159,30 +182,37 @@ function reportReclamationError(error: unknown): void {
 	console.error('Soundscaper project-library reclamation failed:', error);
 }
 
-async function unlinkReclamationFile(
+async function inspectReclamationFile(
 	paths: Readonly<SoundscaperDesktopProjectLibraryPaths>,
-	row: ReclamationRow,
-): Promise<void> {
-	const path = reclamationPath(paths, row);
+	path: string,
+): Promise<boolean> {
 	const root = resolve(paths.libraryRoot);
 	const parts = relative(root, path).split(sep);
 	let parent = root;
-	const rootEntry = await lstat(parent);
-	if (!rootEntry.isDirectory() || rootEntry.isSymbolicLink()) {
-		throw new TypeError('Soundscaper desktop baseline reclamation root is not a real directory');
-	}
-	for (const part of parts.slice(0, -1)) {
-		parent = resolve(parent, part);
-		const entry = await lstat(parent);
-		if (!entry.isDirectory() || entry.isSymbolicLink()) {
-			throw new TypeError('Soundscaper desktop baseline reclamation scope contains a non-directory');
+	try {
+		const rootEntry = await lstat(parent);
+		if (!rootEntry.isDirectory() || rootEntry.isSymbolicLink()) {
+			throw new TypeError('Soundscaper desktop baseline reclamation root is not a real directory');
 		}
+		for (const part of parts.slice(0, -1)) {
+			parent = resolve(parent, part);
+			const entry = await lstat(parent);
+			if (!entry.isDirectory() || entry.isSymbolicLink()) {
+				throw new TypeError('Soundscaper desktop baseline reclamation scope contains a non-directory');
+			}
+		}
+		assertReclamationFile(await lstat(path));
+		return true;
+	} catch (error) {
+		if (errorCode(error) === 'ENOENT') return false;
+		throw error;
 	}
-	const entry = await lstat(path);
+}
+
+function assertReclamationFile(entry: Pick<Awaited<ReturnType<typeof lstat>>, 'isFile' | 'isSymbolicLink'>): void {
 	if (!entry.isFile() || entry.isSymbolicLink()) {
 		throw new TypeError('Soundscaper desktop baseline reclamation target is not a regular file');
 	}
-	await unlink(path);
 }
 
 function retainedRoots(database: DatabaseSync): Readonly<{
