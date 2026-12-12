@@ -4,6 +4,7 @@
 
 #include "professional_host_api.h"
 #include "professional_ara_peer.h"
+#include "professional_peer_audio.h"
 #include "professional_peer_codec.h"
 #include "professional_peer_state.h"
 #include "professional_host_containment_probe.h"
@@ -197,7 +198,8 @@ private:
 		}
 		case Operation::scan: return inspect(reader, writer);
 		case Operation::open: return open(reader, writer);
-		case Operation::process: return process(reader, writer);
+		case Operation::process: return audio_.process(plugin_, reader, writer,
+			description_.input_channels, description_.output_channels);
 		case Operation::latency: return latency(reader, writer);
 		case Operation::save: return soundscaper::professional::writePeerPluginState(plugin_, writer);
 		case Operation::load: return load(reader);
@@ -250,33 +252,6 @@ private:
 			if (!description(writer, description_)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
 		}
 		return status;
-	}
-	soundscaper_pro_status process(Reader &reader, Writer &writer)
-	{
-		uint32_t frames = 0u, inputCount = 0u, outputCount = 0u;
-		if (plugin_ == nullptr || !reader.unsigned32(frames) || frames == 0u || frames > 65536u
-			|| !reader.unsigned32(inputCount) || inputCount != description_.input_channels) {
-			return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
-		}
-		std::vector<std::vector<float>> inputs(inputCount);
-		std::vector<const float *> inputPointers(inputCount);
-		for (uint32_t channel = 0u; channel < inputCount; ++channel) {
-			if (!reader.floats(inputs[channel], frames)) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
-			inputPointers[channel] = inputs[channel].data();
-		}
-		if (!reader.unsigned32(outputCount) || outputCount != description_.output_channels) {
-			return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
-		}
-		std::vector<std::vector<float>> outputs(outputCount, std::vector<float>(frames));
-		std::vector<float *> outputPointers(outputCount);
-		for (uint32_t channel = 0u; channel < outputCount; ++channel) outputPointers[channel] = outputs[channel].data();
-		const auto status = soundscaper_pro_plugin_process(plugin_, inputPointers.data(), inputCount,
-			outputPointers.data(), outputCount, frames);
-		if (status != SOUNDSCAPER_PRO_OK) return status;
-		if (!writer.unsigned32(soundscaper_pro_plugin_latency(plugin_))
-			|| !writer.unsigned32(outputCount)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
-		for (const auto &channel : outputs) if (!writer.floats(channel)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
-		return SOUNDSCAPER_PRO_OK;
 	}
 	soundscaper_pro_status latency(Reader &, Writer &writer)
 	{
@@ -376,6 +351,7 @@ private:
 	}
 	soundscaper_pro_plugin_instance *plugin_ = nullptr;
 	soundscaper_pro_plugin_description description_{};
+	soundscaper::professional::PeerPluginAudio audio_;
 	std::string vendorWindowId_;
 	bool finished_ = false;
 };
