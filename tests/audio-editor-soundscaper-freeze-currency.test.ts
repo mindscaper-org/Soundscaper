@@ -2,6 +2,9 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { soundscaperFreezeRenderFingerprint } from '../src/soundscaper/editor-audio-track-freeze-currency.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 import {
 	audioTrackFreezeRenderFingerprintV1,
@@ -87,6 +90,37 @@ test('a musical rack lane binds the tempo map that resolves it', () => {
 	);
 });
 
+void test('the Freeze ticket indexes only source descriptors used by its track', () => {
+	const source = createAudioSource({ id: 'voice-source', storageKey: 'voice-source-pcm', frameCount: 48,
+		sampleRate: 48_000, channelCount: 1, contentSha256: 'ab'.repeat(32) });
+	const clip = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: 48 });
+	const track = createAudioTrack({ id: 'voice', clipIds: [clip.id] });
+	const project = createSoundscaperProject({
+		id: 'freeze-fingerprint-large-source-catalog',
+		sources: [source, ...Array.from({ length: 128 }, (_, index) => createAudioSource({
+			id: 'unused-project-source-' + String(index), frameCount: 48, sampleRate: 48_000, channelCount: 1,
+		}))],
+		tracks: [track], clips: [clip],
+	});
+	const unrelated = project.sources.at(-1)!;
+	let unrelatedWrites = 0;
+	const original = Map.prototype.set;
+	Map.prototype.set = new Proxy(original, {
+		apply(target, receiver, args) {
+			if (args[0] === unrelated.id && args[1] === unrelated) unrelatedWrites += 1;
+			return Reflect.apply(target, receiver, args);
+		},
+	});
+	let fingerprint: string;
+	try { fingerprint = soundscaperFreezeRenderFingerprint(project, track.id); }
+	finally { Map.prototype.set = original; }
+	assert.equal(unrelatedWrites, 0);
+	assert.equal(soundscaperFreezeRenderFingerprint({ ...project, sources: project.sources.map(candidate =>
+		candidate.id === unrelated.id ? { ...candidate, storageKey: 'different-unused-pcm' } : candidate) }, track.id), fingerprint);
+	assert.notEqual(soundscaperFreezeRenderFingerprint({ ...project, sources: project.sources.map(candidate =>
+		candidate.id === source.id ? { ...candidate, storageKey: 'different-voice-pcm' } : candidate) }, track.id), fingerprint);
+});
+
 function fingerprintInput() {
 	return {
 		sampleRate: 48_000,
@@ -133,8 +167,6 @@ test('a rack another strip keys cannot be frozen into a self-keyed render', asyn
 	const { applySoundscaperProjectCommand } = await import(
 		'../src/soundscaper/editor-project-commands.ts'
 	);
-	const { createAudioClip, createAudioSource, createAudioTrack } = await import('../src/common/editor/project-media-factory.ts');
-	const { createSoundscaperProject } = await import('../src/soundscaper/editor-project.ts');
 
 	const base = createSoundscaperProject({
 		id: 'freeze-sidechain', title: 'Freeze sidechain', now: '2026-08-19T12:00:00.000Z',

@@ -83,20 +83,25 @@ export function soundscaperFreezeRenderFingerprint(
 		(Array.isArray(track.clipIds) ? track.clipIds as readonly unknown[] : []).map(String),
 	);
 	const clips = records(document.clips).filter((clip) => clipIds.has(String(clip.id)));
-	const sourceIds = [...new Set(clips.map((clip) => String(clip.sourceId)))].sort();
-	const sources = new Map(records(document.sources).map(source => [source.id, source]));
+	const sourceIds = new Set(clips.map(clip => String(clip.sourceId)));
+	const sources = new Map<string, DataRecord>();
+	for (const source of records(document.sources)) {
+		const { id } = source;
+		if (typeof id === 'string' && sourceIds.has(id)) sources.set(id, source);
+	}
+	const orderedSourceIds = [...sourceIds].sort();
 	const fingerprint = audioTrackFreezeRenderFingerprintV1({
 		sampleRate: Number(document.sampleRate),
 		track,
 		clips,
-		sourceContentIdentities: sourceIds.map((sourceId) => Object.freeze({
+		sourceContentIdentities: orderedSourceIds.map((sourceId) => Object.freeze({
 			sourceId,
 			contentSha256: persistedContentDigest(sources.get(sourceId)),
 		})),
 		automationLanes: records(document.automationLanes),
 		tempoMap: document.tempoMap ?? null,
 	});
-	const bindings = sourceIds.map(id => {
+	const bindings = orderedSourceIds.map(id => {
 		const source = sources.get(id);
 		return [source?.storageKey, source?.sampleRate, source?.frameCount, source?.channelCount, source?.chunkFrames];
 	});
