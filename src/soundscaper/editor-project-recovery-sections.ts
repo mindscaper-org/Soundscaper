@@ -7,6 +7,7 @@ import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
+type MediaOmission = Required<SoundscaperProjectRecoveryChange>;
 const ALTERNATIVES = ['subprojects', 'trackPlaylists', 'sessionSnapshots'] as const;
 
 /** Restore independent fields when one damaged field keeps a complete section from being admitted. */
@@ -77,11 +78,11 @@ function repairActivePlaylistName(playlist: DataRecord): DataRecord {
 }
 
 function repairDormantPlaylistMedia(value: unknown, availableSources: ReadonlySet<string>, path: string):
-	Readonly<{ playlist: DataRecord; omissions: readonly SoundscaperProjectRecoveryChange[] }> | null {
+	Readonly<{ playlist: DataRecord; omissions: readonly MediaOmission[] }> | null {
 	const playlist = record(value);
 	const state = record(playlist?.state);
 	if (!state || !Array.isArray(state.clips) || !Array.isArray(state.takeGroups)) return null;
-	const omissions: SoundscaperProjectRecoveryChange[] = [];
+	const omissions: MediaOmission[] = [];
 	const clips = (state.clips as unknown[]).filter((clip, index) => {
 		const sourceId = record(clip)?.sourceId;
 		if (typeof sourceId !== 'string' || availableSources.has(sourceId)) return true;
