@@ -29,6 +29,7 @@ export interface SoundscaperDesktopProjectLibraryFileSnapshot {
 
 interface FileInspectionOptions {
 	readonly collect?: boolean;
+	readonly entry?: Stats;
 	readonly previous?: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>;
 	readonly onChunk?: (chunk: Uint8Array) => void;
 }
@@ -50,9 +51,9 @@ interface RangeAuthentication {
 export class SoundscaperDesktopProjectLibraryFileRangeReader {
 	readonly #snapshots = new Map<string, Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>>();
 	readonly #authentications = new Map<string, RangeAuthentication>();
-	readonly #verify: SoundscaperDesktopProjectLibraryFileVerifier;
+	readonly #verify: SoundscaperDesktopProjectLibraryFileVerifier | undefined;
 
-	constructor(verify: SoundscaperDesktopProjectLibraryFileVerifier = verifySoundscaperDesktopProjectLibraryFile) {
+	constructor(verify?: SoundscaperDesktopProjectLibraryFileVerifier) {
 		this.#verify = verify;
 	}
 
@@ -121,10 +122,13 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 			return active.result;
 		}
 		const previous = this.#snapshots.get(path);
+		const result = this.#verify
+			? this.#verify(path, byteLength, sha256, signal)
+			: inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, { entry }).then(({ snapshot }) => snapshot);
 		const pending = {
 			requested: fileSnapshot(entry, byteLength, sha256),
 			signal,
-			result: this.#verify(path, byteLength, sha256, signal),
+			result,
 		};
 		this.#authentications.set(path, pending);
 		try {
@@ -250,13 +254,16 @@ export async function syncAuthenticatedSoundscaperProjectLibraryFile(
 
 async function inspectSoundscaperDesktopProjectLibraryFile(
 	path: string, byteLength: number, sha256: string, signal: AbortSignal | undefined,
-	{ collect = false, previous, onChunk }: FileInspectionOptions,
+	{ collect = false, entry, previous, onChunk }: FileInspectionOptions,
 ) {
-	const handle = await openRegular(path, signal);
+	const handle = await openRegular(path, signal, entry);
 	try {
 		const before = await handle.stat();
 		if (!before.isFile() || before.size !== byteLength) {
 			throw new Error('Soundscaper desktop baseline immutable file byte length changed');
+		}
+		if (entry && !sameFileSnapshot(entry, before)) {
+			throw new Error('Soundscaper desktop baseline immutable file failed SHA-256 snapshot verification');
 		}
 		if (!collect && !onChunk && previous?.byteLength === byteLength && previous.sha256 === sha256
 			&& sameFileSnapshot(previous, before)) {
@@ -309,7 +316,7 @@ function fileSnapshot(
 }
 
 function sameFileSnapshot(
-	snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>,
+	snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot> | Stats,
 	stat: Pick<Stats, 'dev' | 'ino' | 'size' | 'mtimeMs' | 'ctimeMs'>,
 ): boolean {
 	return snapshot.dev === stat.dev && snapshot.ino === stat.ino && snapshot.size === stat.size

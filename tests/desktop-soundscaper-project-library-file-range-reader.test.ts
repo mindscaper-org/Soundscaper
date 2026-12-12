@@ -81,6 +81,59 @@ test('warm immutable reads inspect the path once and reject replacements before 
 	await assert.rejects(reader.read(root, relativeFile, bytes.length, sha256, 0, 2), /identity changed before bounded read/u);
 });
 
+test('cold immutable ranges reuse the first path observation for hashing and still check the opened file', async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-cold-ranges-'));
+	context.after(() => rm(root, { recursive: true, force: true }));
+	const files = Array.from({ length: 16 }, (_, index) => {
+		const relativeFile = `body-${String(index)}.scaf`;
+		const bytes = new Uint8Array(256 * 1024).fill(index + 1);
+		bytes[0] = 100 + index;
+		bytes[bytes.length - 1] = 200 + index;
+		const sha256 = createHash('sha256').update(bytes).digest('hex');
+		return { relativeFile, bytes, sha256 };
+	});
+	const paths = new Set(files.map(({ relativeFile }) => join(root, relativeFile)));
+	for (const { relativeFile, bytes } of files) await writeFile(join(root, relativeFile), bytes);
+	const switchedFile = 'switched.scaf';
+	const switchedPath = join(root, switchedFile);
+	const original = files[0]!;
+	await writeFile(switchedPath, original.bytes);
+	const originalLstat = filesystem.lstat;
+	let inspected = 0;
+	let switchBeforeOpen = true;
+	const stat = context.mock.method(filesystem, 'lstat', async (name: Parameters<typeof originalLstat>[0]) => {
+		const result = await originalLstat(name);
+		if (typeof name === 'string' && paths.has(name)) inspected++;
+		if (name === switchedPath && switchBeforeOpen) {
+			switchBeforeOpen = false;
+			await rename(switchedPath, join(root, 'displaced.scaf'));
+			await writeFile(switchedPath, original.bytes);
+		}
+		return result;
+	});
+	syncBuiltinESMExports();
+	try {
+		const reader = new SoundscaperDesktopProjectLibraryFileRangeReader();
+		for (const { relativeFile, bytes, sha256 } of files) {
+			const end = bytes.length - 8;
+			assert.deepEqual(await reader.read(root, relativeFile, bytes.length, sha256, end, 8), bytes.slice(end));
+		}
+		assert.equal(inspected, 2 * files.length, 'cold ranges observe the path before and after authentication');
+		inspected = 0;
+		for (const { relativeFile, bytes, sha256 } of files) {
+			assert.deepEqual(await reader.read(root, relativeFile, bytes.length, sha256, 0, 8), bytes.slice(0, 8));
+		}
+		assert.equal(inspected, files.length, 'warm ranges still check the path once');
+		await assert.rejects(reader.read(root, switchedFile, original.bytes.length, original.sha256, 0, 8),
+			/failed SHA-256 snapshot verification/u);
+		assert.deepEqual(await reader.read(root, switchedFile, original.bytes.length, original.sha256, 0, 8),
+			original.bytes.slice(0, 8));
+	} finally {
+		stat.mock.restore();
+		syncBuiltinESMExports();
+	}
+});
+
 test('parallel ranges from one session share an in-flight digest', { timeout: 5_000 }, async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-parallel-ranges-'));
 	context.after(() => rm(root, { recursive: true, force: true }));
