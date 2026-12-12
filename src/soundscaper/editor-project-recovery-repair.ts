@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { authoredAdmChannelCount, validateAdmAuthoredRouting, type RoutingProject } from '../common/editor/adm-project-metadata.ts';
+import { createAssistanceAssetReferenceV1, type AssistanceTranscriptAssetReferenceV1 } from '../common/editor/assistance/assistance-asset-reference-v1.ts';
+import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { normalizeMixerGraphV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import { validatePersistedAudioEffects } from '../common/editor/persisted-audio-effect-validation.ts';
@@ -24,6 +26,11 @@ import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery
 import { repairSoundscaperRecoveryVideoTimecode } from './editor-project-recovery-video.ts';
 
 type RecordValue = Record<string, unknown>;
+interface RecoveryArchiveEvidence {
+	readonly verifiedVideoOriginals: ReadonlySet<string>;
+	hasVerifiedAudioTranscript(reference: Readonly<AssistanceTranscriptAssetReferenceV1>): boolean;
+}
+
 export interface SoundscaperProjectRepair {
 	readonly project: SoundscaperProject;
 	readonly changes: readonly SoundscaperProjectRecoveryChange[];
@@ -31,7 +38,7 @@ export interface SoundscaperProjectRepair {
 
 /** Salvage only current owning-family data. Every admitted result passes the production validator. */
 export function repairSoundscaperProject(value: unknown, availableSourceIds: ReadonlySet<string>,
-	verifiedVideoOriginals?: ReadonlySet<string>,
+	archiveEvidence?: RecoveryArchiveEvidence,
 ): SoundscaperProjectRepair {
 	const original = record(value);
 	if (!original || !isCurrentProjectSchemaIdentity(original, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) {
@@ -152,7 +159,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			}, false, reportFailure);
 			const candidate = record(source);
 			const verified = typeof candidate?.id === 'string'
-				&& (verifiedVideoOriginals?.has(candidate.id) ?? typeof candidate.contentSha256 === 'string');
+				&& (archiveEvidence?.verifiedVideoOriginals.has(candidate.id) ?? typeof candidate.contentSha256 === 'string');
 			const repaired = verified ? repairSoundscaperRecoveryVideoTimecode(candidate) : null;
 			if (repaired && append(repaired, false)) {
 				note(`${path}.characteristics.startTimecode`, 'Cleared an invalid source start timecode.');
@@ -173,8 +180,23 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	for (const field of ['nativePluginStates', 'assistanceAssets'] as const) {
 		const items = values(raw[field]);
 		if (items.length > 1 && attempt(field, draft => { draft[field] = items; }, false, false)) continue;
+		let byId: ReadonlyMap<unknown, RecordValue | null> | undefined;
 		for (const [index, item] of items.entries()) {
-			attempt(`${field}[${String(index)}]`, (draft) => { draft[field] = [...values(draft[field]), item]; });
+			const path = `${field}[${String(index)}]`;
+			const append = (value: unknown, reportFailure = true): boolean => attempt(path, draft => {
+				draft[field] = [...values(draft[field]), value];
+			}, false, reportFailure);
+			const reference = field === 'assistanceAssets' ? record(item) : null;
+			if (archiveEvidence && reference?.kind === 'transcript-v1' && typeof reference.id === 'string'
+				&& !Object.hasOwn(reference, 'sourceVideoTimingSha256')) {
+				byId ??= exactRecordIdIndex(items.map(record).filter(candidate => candidate !== null));
+				const repaired = byId.get(reference.id) === reference ? repairAudioTranscriptTiming(reference, archiveEvidence) : null;
+				if (repaired && append(repaired, false)) {
+					note(`${path}.sourceVideoTimingSha256`, 'Restored the missing audio-only transcript timing field.');
+					continue;
+				}
+			}
+			append(item);
 		}
 	}
 	restoreSoundscaperRecoveryMastering(raw.masteringSequences, attempt, note);
@@ -255,6 +277,14 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreSoundscaperRecoveryAlternatives(raw.metadata, project.sources, attempt, note);
 	validateSoundscaperProject(project);
 	return report(original, project, changes);
+}
+
+function repairAudioTranscriptTiming(reference: RecordValue, evidence: RecoveryArchiveEvidence): RecordValue | null {
+	const candidate = { ...reference, sourceVideoTimingSha256: null };
+	try {
+		const admitted = createAssistanceAssetReferenceV1(candidate);
+		return admitted.kind === 'transcript-v1' && evidence.hasVerifiedAudioTranscript(admitted) ? candidate : null;
+	} catch { return null; }
 }
 
 /** Restore an absent width only when both the exact project and its authored delivery routing admit. */

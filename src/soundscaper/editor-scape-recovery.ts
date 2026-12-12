@@ -17,6 +17,9 @@ import type { ProjectRecoveryChange } from '../common/editor/project-recovery-re
 import type { FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
 import { isProjectOpenRecoveryBlocked } from '../common/editor/controller/document/project-open-recovery.ts';
 import type { ScapeProjectAssetExtension } from '../common/editor/scape-project-asset-extension.ts';
+import {
+	ASSISTANCE_TRANSCRIPT_SCAPE_ENCODING_V1, ASSISTANCE_TRANSCRIPT_SCAPE_KIND_V1,
+} from '../common/editor/assistance/transcript-scape-asset-extension-v1.ts';
 import { extractScapeAudio, type ScapeAudioSource } from '../common/editor/scape-archive-media.ts';
 import { ScapeAudioChunkBudget } from '../common/editor/scape-expanded-byte-budget.ts';
 import { EXTERNAL_MEDIA_ENCODING, externalMediaForSource, normalizeExternalMedia } from '../common/editor/desktop-external-media.ts';
@@ -148,7 +151,19 @@ export async function recoverSoundscaperScape<Result>(
 				if (asset.kind === 'video' && asset.encoding !== EXTERNAL_MEDIA_ENCODING) verifiedVideoOriginals.add(id);
 			}
 		}
-		const repaired = repairSoundscaperProject(original, available, verifiedVideoOriginals);
+		const repaired = repairSoundscaperProject(original, available, {
+			verifiedVideoOriginals,
+			hasVerifiedAudioTranscript({ sourceId, body }) {
+				const source = verifiedAssets.get(sourceId);
+				const descriptor = verifiedAssets.get(body.storageKey);
+				return source?.kind === 'audio' && source.encoding === AUDIO_ENCODING
+					&& descriptor?.kind === ASSISTANCE_TRANSCRIPT_SCAPE_KIND_V1
+					&& descriptor.encoding === ASSISTANCE_TRANSCRIPT_SCAPE_ENCODING_V1
+					&& descriptor.entry === `assistance-transcript/${body.sha256}.json`
+					&& descriptor.mimeType === body.mimeType && descriptor.size === body.byteLength
+					&& descriptor.sha256 === body.sha256;
+			},
+		});
 		if (!repaired.changes.length) {
 			verifyExtensionBody(invalidExtensionBodies[0]);
 			return null;
