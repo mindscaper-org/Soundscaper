@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { computeAudioTrackFreezeDigestsV1, type AudioTrackFreezeV1 } from '../src/common/editor/audio-track-freeze-v21.ts';
+import { createEffect } from '../src/common/editor/effects.js';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperAudioTrackFreezePlaybackService } from '../src/soundscaper/editor-audio-track-freeze-playback.ts';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
@@ -41,23 +42,47 @@ void test('Freeze projection checks clips and automation once per operation', co
 	const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
 	context.after(async () => { playback.dispose(); await store.close(); });
 	let unrelatedClipReads = 0;
+	let unrelatedEffectsReads = 0;
 	let unrelatedLaneReads = 0;
 	const observed = { ...project,
-		clips: project.clips.map(clip => clip.id === 'unrelated-31' ? watchId(clip, () => { unrelatedClipReads += 1; }) : clip),
+		clips: project.clips.map(clip => clip.id === 'unrelated-31' ? watchId(new Proxy(clip, {
+			get(target, key, receiver) {
+				if (key === 'effects') unrelatedEffectsReads += 1;
+				return Reflect.get(target, key, receiver);
+			},
+		}), () => { unrelatedClipReads += 1; }) : clip),
 		automationLanes: project.automationLanes.map(lane => lane.id === unrelatedLane.id ? watchId(lane, () => { unrelatedLaneReads += 1; }) : lane),
 	};
 	assert.deepEqual(playback.projectForPlayback(observed).requiredAudioSourceIds, []);
 	const controlClipReads = unrelatedClipReads, controlLaneReads = unrelatedLaneReads;
+	const controlEffectsReads = unrelatedEffectsReads;
 	for (const { track, freeze, derivedSource } of entries) {
 		playback.admitVerifiedFreeze({ project, trackId: track.id, freeze, derivedSource, sourceContentIdentities });
 	}
 	unrelatedClipReads = 0;
 	unrelatedLaneReads = 0;
+	unrelatedEffectsReads = 0;
 	assert.deepEqual(playback.projectForPlayback(observed).requiredAudioSourceIds, entries.map(entry => entry.derivedSource.id));
 	assert.ok(unrelatedClipReads - controlClipReads <= 4, `rechecked the unrelated clip ID ${String(unrelatedClipReads - controlClipReads)} times`);
 	assert.ok(unrelatedLaneReads - controlLaneReads <= 6, `rechecked the unrelated automation lane ID ${String(unrelatedLaneReads - controlLaneReads)} times`);
 
+	assert.ok(unrelatedEffectsReads - controlEffectsReads <= 2,
+		`rechecked the unrelated clip rack ${String(unrelatedEffectsReads - controlEffectsReads)} times`);
+
 	const first = entries[0]!.track;
+	const projectWithDetector = (enabled: boolean) => createSoundscaperProject({
+		...project,
+		clips: project.clips.map(clip => clip.id === 'unrelated-31' ? createAudioClip({
+			...clip, effects: [createEffect('audacity-auto-duck', {
+				id: 'unrelated-duck', enabled, context: { controlTrackId: first.id },
+			})],
+		}) : clip),
+	});
+	assert.deepEqual(playback.projectForPlayback(projectWithDetector(true)).requiredAudioSourceIds,
+		entries.slice(1).map(entry => entry.derivedSource.id));
+	assert.deepEqual(playback.projectForPlayback(projectWithDetector(false)).requiredAudioSourceIds,
+		entries.map(entry => entry.derivedSource.id));
+
 	const reordered = { ...project, tracks: project.tracks.map(track => track.id === first.id
 		? { ...track, clipIds: [...first.clipIds].reverse() } : track) };
 	assert.equal(playback.getFreezeStatus(reordered, first.id), 'stale');

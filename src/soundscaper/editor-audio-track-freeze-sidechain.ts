@@ -26,18 +26,50 @@ export function soundscaperFreezeSidechainProblem(project: DataRecord, track: Da
 	}
 	const engineTrack = track as EngineTrack;
 	const ownedClipIds = new Set(engineTrack.clipIds);
-	const hasTrackInserts = activeRackEffects(engineTrack).some(effect => effect.enabled !== false && effect.bypassed !== true);
+	const hasTrackInserts = hasActiveTrackInserts(engineTrack);
+	for (const { clipId, controlTrackId } of activeClipAutoDuckRoutes(project)) {
+		if (ownedClipIds.has(clipId)) return 'Freeze cannot render a clip keyed by an Auto Duck sidechain.';
+		if (hasTrackInserts && controlTrackId === track.id) return 'This track is an Auto Duck control track for a clip and cannot be frozen with track effects enabled.';
+	}
+	return null;
+}
+
+export function createFreezeSidechainCheck(project: DataRecord): (track: DataRecord) => boolean {
+	let routes: Readonly<{ clips: ReadonlySet<unknown>; controlTracks: ReadonlySet<unknown> }> | undefined;
+	return track => {
+		if (hasTrackSidechain(project, track)) return true;
+		routes ??= indexClipAutoDuckRoutes(project);
+		const { clips, controlTracks } = routes;
+		const engineTrack = track as EngineTrack;
+		return engineTrack.clipIds?.some(clipId => clips.has(clipId)) === true
+			|| (controlTracks.has(engineTrack.id) && hasActiveTrackInserts(engineTrack));
+	};
+}
+
+function indexClipAutoDuckRoutes(project: DataRecord) {
+	const clips = new Set<unknown>();
+	const controlTracks = new Set<unknown>();
+	for (const { clipId, controlTrackId } of activeClipAutoDuckRoutes(project)) {
+		clips.add(clipId);
+		controlTracks.add(controlTrackId);
+	}
+	return { clips, controlTracks };
+}
+
+function* activeClipAutoDuckRoutes(project: DataRecord) {
 	for (const clip of (project as EngineProject).clips ?? []) {
 		if (clip.kind !== 'audio') continue;
 		for (const effect of activeRackEffects(clip)) {
 			const control = effect.context?.controlTrackId;
 			if (effect.type !== 'audacity-auto-duck' || effect.enabled === false || effect.bypassed === true
 				|| typeof control !== 'string' || !control) continue;
-			if (ownedClipIds.has(clip.id)) return 'Freeze cannot render a clip keyed by an Auto Duck sidechain.';
-			if (hasTrackInserts && control === track.id) return 'This track is an Auto Duck control track for a clip and cannot be frozen with track effects enabled.';
+			yield { clipId: clip.id, controlTrackId: control };
 		}
 	}
-	return null;
+}
+
+function hasActiveTrackInserts(track: EngineTrack): boolean {
+	return activeRackEffects(track).some(effect => effect.enabled !== false && effect.bypassed !== true);
 }
 
 export function assertSoundscaperFreezeSidechainBoundary(project: DataRecord, track: DataRecord): void {
