@@ -70,6 +70,34 @@ test('a frozen track and a hosted native plug-in reconcile to a manifest that va
 	]);
 });
 
+test('full feature validation derives the hosted native requirements once', () => {
+	const frozen = installFreeze(fixture().project);
+	const native = Array.from({ length: 16 }, (_, index) => ({ ...state(), instanceId: `validation-native-${String(index)}` }));
+	const hosted = { ...frozen, nativePluginStates: native };
+	const manifest = reconcileSoundscaperProjectFeatureRequirements(hosted, hosted.featureRequirements);
+	let idReads = 0;
+	const observed = { ...hosted, featureRequirements: manifest,
+		nativePluginStates: native.map(record => new Proxy(record, {
+			get(target, key, receiver) {
+				if (key === 'instanceId') idReads += 1;
+				return Reflect.get(target, key, receiver);
+			},
+		})),
+	};
+	assert.deepEqual(reconcileSoundscaperProjectFeatureRequirements(observed, manifest), manifest);
+	const readsPerReconciliation = idReads;
+	assert.ok(readsPerReconciliation > 0);
+	idReads = 0;
+	assert.equal(validateSoundscaperProjectFeatureRequirements(observed), true);
+	assert.equal(idReads, readsPerReconciliation, 'full validation should derive the same native rows once');
+
+	const requirements = manifest.requirements.map(row => row.id.startsWith(SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX)
+		? { ...row, displayName: 'Untrusted native label' } : row);
+	assert.throws(() => validateSoundscaperProjectFeatureRequirements({
+		...observed, featureRequirements: { ...manifest, requirements },
+	}), /reserved native plug-in requirement conflicts with baseline project state/u);
+});
+
 test('a native plug-in can be bound into a project that already owns a frozen track', () => {
 	const frozen = installFreeze(fixture().project);
 	const bound = applySoundscaperProjectCommand(frozen, binding(), { now: NOW });

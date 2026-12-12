@@ -36,26 +36,38 @@ export function reconcileSoundscaperNativePluginRequirements(
 	project: DataRecord,
 	manifest: ProjectFeatureRequirementsManifest,
 ): ProjectFeatureRequirementsManifest {
-	const states = nativeStates(project)
-	const expected = states.map(nativeRequirement)
-	const byId = new Map(expected.map((requirement) => [requirement.id, requirement]))
-	const retained: ProjectFeatureRequirement[] = []
-	for (const requirement of manifest.requirements) {
-		const reservedId = requirement.id.startsWith(SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX)
-		const reservedFeature = requirement.featureId.startsWith(SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX)
-		if (!reservedId && !reservedFeature) {
-			retained.push(requirement)
-			continue
+	return createSoundscaperNativePluginRequirementReconciler(project)(manifest)
+}
+
+/** Reuse the expected rows across the manifests checked within one validation. */
+export function createSoundscaperNativePluginRequirementReconciler(project: DataRecord):
+	(manifest: ProjectFeatureRequirementsManifest) => ProjectFeatureRequirementsManifest {
+	let index: ReturnType<typeof nativeRequirementIndex> | undefined
+	return manifest => {
+		const { expected, byId } = index ??= nativeRequirementIndex(project)
+		const retained: ProjectFeatureRequirement[] = []
+		for (const requirement of manifest.requirements) {
+			const reservedId = requirement.id.startsWith(SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX)
+			const reservedFeature = requirement.featureId.startsWith(SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX)
+			if (!reservedId && !reservedFeature) {
+				retained.push(requirement)
+				continue
+			}
+			const exact = byId.get(requirement.id)
+			if (!exact || !sameRequirement(requirement, exact)) {
+				throw new TypeError('A reserved native plug-in requirement conflicts with baseline project state.')
+			}
 		}
-		const exact = byId.get(requirement.id)
-		if (!exact || !sameRequirement(requirement, exact)) {
-			throw new TypeError('A reserved native plug-in requirement conflicts with baseline project state.')
-		}
+		return Object.freeze({
+			schemaVersion: 2 as const,
+			requirements: Object.freeze([...retained, ...expected]),
+		})
 	}
-	return Object.freeze({
-		schemaVersion: 2 as const,
-		requirements: Object.freeze([...retained, ...expected]),
-	})
+}
+
+function nativeRequirementIndex(project: DataRecord) {
+	const expected = nativeStates(project).map(nativeRequirement)
+	return { expected, byId: new Map(expected.map(requirement => [requirement.id, requirement])) }
 }
 
 export function nativePluginCapabilitySets(

@@ -20,7 +20,10 @@ import {
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { createFreezeRackAutomationSelector, type FreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
 import { createFreezeTrackClipSelector, type FreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
-import { reconcileSoundscaperNativePluginRequirements } from './editor-native-plugin-playback.ts';
+import {
+	createSoundscaperNativePluginRequirementReconciler,
+	reconcileSoundscaperNativePluginRequirements,
+} from './editor-native-plugin-playback.ts';
 
 export const SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX =
 	'soundscaper.audio-track-freeze.' as const;
@@ -111,17 +114,15 @@ function validateFreezeRequirements(
 	projectValue: DataRecord,
 	label: string,
 	loadExpected: typeof expectedFreezeRequirements,
+	reconcileNative = createSoundscaperNativePluginRequirementReconciler(projectValue),
 ): true {
 	const project = dataRecord(projectValue, label);
 	const manifest = normalizeProjectFeatureRequirements(
 		project.featureRequirements,
 		projectContext(project),
 	);
-	const observed = reconcileSoundscaperNativePluginRequirements(project, manifest);
-	const reconciled = reconcileSoundscaperNativePluginRequirements(
-		project,
-		reconcileFreezeRequirements(project, manifest, label, loadExpected),
-	);
+	const observed = reconcileNative(manifest);
+	const reconciled = reconcileNative(reconcileFreezeRequirements(project, manifest, label, loadExpected));
 	if (JSON.stringify(observed) !== JSON.stringify(reconciled)) {
 		throw new RangeError(`${label} audio-freeze requirements are not in exact reconciled form.`);
 	}
@@ -167,9 +168,9 @@ export function validateSoundscaperProjectFeatureRequirements(project: DataRecor
 	const label = 'Soundscaper project';
 	let expected: ReturnType<typeof expectedFreezeRequirements> | undefined;
 	const loadExpected = () => expected ??= expectedFreezeRequirements(project);
-	validateFreezeRequirements(project, label, loadExpected);
-	const reconciled = reconcileSoundscaperNativePluginRequirements(
-		project,
+	const reconcileNative = createSoundscaperNativePluginRequirementReconciler(project);
+	validateFreezeRequirements(project, label, loadExpected, reconcileNative);
+	const reconciled = reconcileNative(
 		reconcileFreezeRequirements(project, project.featureRequirements as ProjectFeatureRequirementsManifest, label, loadExpected),
 	);
 	if (JSON.stringify(project.featureRequirements) !== JSON.stringify(reconciled)) {
