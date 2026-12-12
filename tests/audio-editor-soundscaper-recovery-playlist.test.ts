@@ -39,3 +39,36 @@ void test('recovery preserves a dormant playlist with both readable and missing 
 		&& change.reasonCode === 'clip-media-unavailable'));
 	assert.deepEqual(await store.loadProject(project.id), project);
 });
+
+void test('recovery preserves playable alternatives when only the active playlist name is damaged', async context => {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const source = createAudioSource({ id: 'reed', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
+	const clip = createAudioClip({ id: 'retained-clip', sourceId: source.id, durationFrames: 2 });
+	const track = createAudioTrack({ id: 'arrangement', clipIds: [clip.id] });
+	const original = createSoundscaperProject({ id: 'malformed-active-name', sources: [source], clips: [clip], tracks: [track] });
+	const project = applySoundscaperProjectCommand(original, { type: 'track/playlist-create', trackId: track.id,
+		mode: 'empty', id: 'current', name: 'Current edit', originalId: 'original', originalName: 'Original edit' });
+	const writer = await store.beginSourceWrite(source.storageKey, source);
+	await writer.write([Float32Array.of(0.25, -0.5)]);
+	await writer.commit();
+	await store.saveProject(project);
+	const collection = readTrackPlaylists(project)[0];
+	assert.ok(collection);
+	const damaged = { ...project, metadata: { ...project.metadata,
+		trackPlaylists: [{ ...collection, playlists: collection.playlists.map(entry => entry.id === collection.activeId ? { ...entry, name: null } : entry) }],
+	} };
+	store.memory.projects.set(project.id, damaged);
+	const recovery = createSoundscaperProjectRecoveryActions(store);
+	const inspection = await recovery.inspect(project.id);
+	const result = await recovery.recover(inspection, 0);
+	const recovered = readTrackPlaylists(result.project)[0];
+	assert.equal(recovered?.activeId, 'current');
+	assert.deepEqual(recovered.playlists.map(entry => [entry.id, entry.name]), [['original', 'Original edit'], ['current', 'Recovered playlist']]);
+	assert.deepEqual(result.project.clips, []);
+	const recalled = applySoundscaperProjectCommand(result.project, { type: 'track/playlist-activate', trackId: track.id, id: 'original' });
+	assert.deepEqual(recalled.clips.map(clip => clip.id), ['retained-clip']);
+	assert.ok(result.changes.some(change => change.path === 'metadata.trackPlaylists[0].playlists[1].name'));
+	assert.deepEqual(await store.loadProject(result.project.id), result.project);
+	assert.deepEqual(store.memory.projects.get(project.id), damaged);
+});

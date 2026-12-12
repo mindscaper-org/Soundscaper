@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { TRACK_PLAYLIST_LIMIT } from '../common/editor/track-playlists.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
+import { TRACK_PLAYLIST_LIMIT, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
@@ -39,11 +39,17 @@ export function restoreSoundscaperRecoveryAlternatives(
 			};
 			const collection = key === 'trackPlaylists' ? record(entry) : null;
 			const playlists: readonly unknown[] | null = Array.isArray(collection?.playlists) ? collection.playlists : null;
-			const active = playlists?.findIndex(playlist => record(playlist)?.id === collection?.activeId) ?? -1;
-			const partial = collection !== null && playlists !== null && playlists.length <= TRACK_PLAYLIST_LIMIT && active >= 0;
+			const active = typeof collection?.activeId === 'string'
+				? playlists?.findIndex(playlist => record(playlist)?.id === collection.activeId) ?? -1 : -1;
+			const activePlaylist = record(playlists?.[active]);
+			const partial = collection !== null && playlists !== null && playlists.length <= TRACK_PLAYLIST_LIMIT && activePlaylist !== null;
 			if (attempt(entryPath, draft => { append(draft, entry); }, false, !partial) || !partial) continue;
-			const accepted = new Map<number, unknown>([[active, playlists[active]]]);
-			if (!attempt(entryPath, draft => { append(draft, { ...collection, playlists: [playlists[active]] }); })) continue;
+			const recoveredActive = repairActivePlaylistName(activePlaylist);
+			if (!attempt(entryPath, draft => { append(draft, { ...collection, playlists: [recoveredActive] }); })) continue;
+			if (recoveredActive !== activePlaylist) {
+				note(`${entryPath}.playlists[${String(active)}].name`, 'Reset an invalid active playlist name.', 'data-reset');
+			}
+			const accepted = new Map<number, unknown>([[active, recoveredActive]]);
 			for (const [playlistIndex, playlist] of playlists.entries()) {
 				if (playlistIndex === active) continue;
 				const playlistPath = `${entryPath}.playlists[${String(playlistIndex)}]`;
@@ -63,6 +69,11 @@ export function restoreSoundscaperRecoveryAlternatives(
 			}
 		}
 	}
+}
+
+function repairActivePlaylistName(playlist: DataRecord): DataRecord {
+	try { trackPlaylistName(playlist.name); return playlist; }
+	catch { return { ...playlist, name: 'Recovered playlist' }; }
 }
 
 function repairDormantPlaylistMedia(value: unknown, availableSources: ReadonlySet<string>):
