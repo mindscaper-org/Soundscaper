@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <cstdlib>
 #include <new>
@@ -150,6 +152,36 @@ void checkReverbWetMix()
 	require(tailPeak > 0.001F, "reverb produces a wet tail");
 }
 
+void checkImpulseStateEncoding()
+{
+	const float subnormal = std::numeric_limits<float>::denorm_min();
+	const std::array left{-0.0F, subnormal, 0.5F};
+	const std::array right{0.25F, -subnormal, -0.75F};
+	juce::AudioBuffer<float> ir(2, 3);
+	ir.copyFrom(0, 0, left.data(), 3);
+	ir.copyFrom(1, 0, right.data(), 3);
+	Processor convolution(Kind::convolution);
+	require(convolution.setParameter(0, 0.25) && convolution.setParameter(1, 0.5) && convolution.setParameter(2, 0.75)
+		&& convolution.setImpulse(ir, 48000, juce::String::fromUTF8("Hall \xc3\xa9")), "prepare state serialization fixture");
+	constexpr std::array<uint8_t, 71> golden{
+		0x31, 0x45, 0x4a, 0x53, 0x02, 0x00, 0x00, 0x00, // State magic and convolution kind.
+		0x00, 0x00, 0x80, 0x3e, 0x00, 0x00, 0x00, 0x3f, 0x00, 0x00, 0x40, 0x3f, // Normalized parameters.
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x70, 0xe7, 0x40, // 48 kHz.
+		0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, // Channels, frames, name bytes.
+		'H', 'a', 'l', 'l', ' ', 0xc3, 0xa9,
+		0x00, 0x00, 0x00, 0x80, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3f, // Left samples.
+		0x00, 0x00, 0x80, 0x3e, 0x01, 0x00, 0x00, 0x80, 0x00, 0x00, 0x40, 0xbf, // Right samples.
+	};
+	const auto state = convolution.saveState();
+	require(state.getSize() == golden.size() && std::memcmp(state.getData(), golden.data(), golden.size()) == 0,
+		"exact little-endian stereo impulse state bytes");
+	Processor restored(Kind::convolution);
+	require(restored.loadState(golden.data(), golden.size()) && restored.saveState() == state,
+		"golden impulse state reopens and saves unchanged");
+	require(!restored.loadState(golden.data(), golden.size() - 1) && restored.saveState() == state,
+		"truncated impulse state preserves the previously loaded state");
+}
+
 int main()
 {
 	try {
@@ -164,6 +196,7 @@ int main()
 		require(!gain.setParameter(0, NAN) && !gain.setParameter(0, 1.01), "invalid parameter");
 		checkFilterModeRouting();
 		checkReverbWetMix();
+		checkImpulseStateEncoding();
 
 		Processor reverb(Kind::convolution);
 		require(reverb.setParameter(0, 1.0), "wet mix");

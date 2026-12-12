@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 #include "processor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <bit>
 #include <cmath>
 
 namespace soundscaper::effects {
@@ -64,9 +65,16 @@ juce::MemoryBlock Processor::saveState() const
 	const auto name = impulse.name.toUTF8();
 	out.writeInt(static_cast<int>(impulse.name.getNumBytesAsUTF8()));
 	out.write(name.getAddress(), impulse.name.getNumBytesAsUTF8());
-	for (int channel = 0; channel < impulse.samples.getNumChannels(); ++channel)
-		for (int frame = 0; frame < impulse.samples.getNumSamples(); ++frame)
-			out.writeFloat(impulse.samples.getSample(channel, frame));
+	for (int channel = 0; channel < impulse.samples.getNumChannels(); ++channel) {
+		// SJE1 stores little-endian 32-bit samples in channel order.
+		if constexpr (std::endian::native == std::endian::little && sizeof(float) == sizeof(uint32_t)) {
+			out.write(impulse.samples.getReadPointer(channel),
+				static_cast<size_t>(impulse.samples.getNumSamples()) * sizeof(float));
+		} else {
+			for (int frame = 0; frame < impulse.samples.getNumSamples(); ++frame)
+				out.writeFloat(impulse.samples.getSample(channel, frame));
+		}
+	}
 	return out.getMemoryBlock();
 }
 
