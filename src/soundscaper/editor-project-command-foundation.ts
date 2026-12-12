@@ -269,13 +269,6 @@ function reconcileGraphAfterInheritedCommand(
 		previousProject as never,
 		previousMasterChannels,
 	).tracks;
-	const effectsByTrack = new Map(audioTracks.map((track) => [
-		String(track.id), new Set(recordArray(track.effects, `track ${String(track.id)}.effects`).map((effect) => String(effect.id))),
-	]));
-	const masterEffects = new Set(recordArray(
-		dataRecord(project.master, 'project.master').effects,
-		'project.master.effects',
-	).map((effect) => String(effect.id)));
 	// A group the removed folder owned goes with it. The graph is rebuilt from the
 	// previous mixer because the inherited command projects a V17-shaped one that
 	// cannot state V21 authority — but that also restored a bus the command had
@@ -287,9 +280,9 @@ function reconcileGraphAfterInheritedCommand(
 		.map(updateStrip);
 	const sends = previous.sends.map(updateStrip);
 	const cues = previous.cues.map(updateStrip);
-	const nodeEffects = new Map([...groups, ...sends, ...cues].map((strip) => [
-		strip.id, new Set(strip.effects.map((effect) => String(effect.id))),
-	]));
+	let effectsByTrack: Map<string, Set<string>> | undefined;
+	let nodeEffects: Map<string, Set<string>> | undefined;
+	let masterEffects: Set<string> | undefined;
 	let lostTrackOutputs: Set<string> | undefined;
 	const edgeIsLive = (edge: MixerEdgeV21): boolean => {
 		if (edge.source.kind === 'track' && !audioTrackIds.has(edge.source.id)) {
@@ -302,8 +295,20 @@ function reconcileGraphAfterInheritedCommand(
 		if (edge.destination.kind === 'mixer-node' && retiredFolderGroupIds.has(edge.destination.id)) return false;
 		if (edge.destination.kind !== 'effect-sidechain') return true;
 		const { strip, effectId } = edge.destination;
-		if (strip.kind === 'track') return effectsByTrack.get(strip.id)?.has(effectId) ?? false;
-		if (strip.kind === 'mixer-node') return nodeEffects.get(strip.id)?.has(effectId) ?? false;
+		if (strip.kind === 'track') {
+			effectsByTrack ??= new Map(audioTracks.map(track => [String(track.id), new Set(
+				recordArray(track.effects, `track ${String(track.id)}.effects`).map(effect => String(effect.id)),
+			)]));
+			return effectsByTrack.get(strip.id)?.has(effectId) ?? false;
+		}
+		if (strip.kind === 'mixer-node') {
+			nodeEffects ??= new Map([...groups, ...sends, ...cues].map(node => [
+				node.id, new Set(node.effects.map(effect => String(effect.id))),
+			]));
+			return nodeEffects.get(strip.id)?.has(effectId) ?? false;
+		}
+		masterEffects ??= new Set(recordArray(dataRecord(project.master, 'project.master').effects, 'project.master.effects')
+			.map(effect => String(effect.id)));
 		return masterEffects.has(effectId);
 	};
 	const priorWidths = soundscaperMixerWidths(previousMasterChannels, previousTrackWidths, previous);

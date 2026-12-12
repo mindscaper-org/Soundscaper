@@ -3,10 +3,43 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createEffect } from '../src/common/editor/effects.js';
+import type { MixerEdgeV21 } from '../src/common/editor/mixer-graph-v21.ts';
+import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 const NOW = '2026-09-29T12:00:00.000Z';
+
+void test('ordinary edits skip rack effect indexes when no mixer route targets an effect', context => {
+	const tracks = Array.from({ length: 48 }, (_, index) => createAudioTrack({ id: `dry-track-${index}`,
+		effects: [createEffect('limiter', { id: `rack-key-${index}` })],
+	}));
+	const before = createSoundscaperProject({ id: 'mixer-dry-racks', tracks, now: NOW });
+	let rackInsertions = 0;
+	const add = Set.prototype.add;
+	const observed = context.mock.method(Set.prototype, 'add', function (this: Set<unknown>, value: unknown) {
+		if (typeof value === 'string' && value.startsWith('rack-key-')
+			&& new Error().stack?.includes('at reconcileGraphAfterInheritedCommand')) rackInsertions += 1;
+		return add.call(this, value);
+	});
+	try {
+		const renamed = applySoundscaperProjectCommand(before, { type: 'project/rename', title: 'Renamed' }, { now: NOW });
+		assert.deepEqual(renamed.mixer, before.mixer);
+		assert.deepEqual(renamed.tracks, before.tracks);
+		assert.equal(rackInsertions, 0);
+	} finally { observed.mock.restore(); }
+	const key: MixerEdgeV21 = { id: 'detector', kind: 'sidechain', source: { kind: 'track', id: 'dry-track-0' },
+		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: 'dry-track-1' }, effectId: 'rack-key-1' },
+		position: 'pre-fader', level: 1, enabled: true, channelMap: [] };
+	const keyed = applySoundscaperProjectCommand(before, { type: 'mixer-graph/set', expected: { ...before.mixer },
+		mixer: { ...before.mixer, edges: [...before.mixer.edges, key] } }, { now: NOW });
+	const renamed = applySoundscaperProjectCommand(keyed, { type: 'project/rename', title: 'Keyed' }, { now: NOW });
+	assert.deepEqual(renamed.mixer.edges.find(edge => edge.id === key.id), key);
+	const removed = applySoundscaperProjectCommand(renamed, { type: 'effect/remove', scope: 'track', trackId: 'dry-track-1',
+		effectId: 'rack-key-1' }, { now: NOW });
+	assert.deepEqual(removed.mixer.edges, before.mixer.edges);
+});
 
 function project() {
 	return createSoundscaperProject({
