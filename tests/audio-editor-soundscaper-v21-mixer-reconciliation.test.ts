@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
-import { createDefaultMixerGraphV21 } from '../src/common/editor/mixer-graph-v21.ts';
+import { createDefaultMixerGraphV21, type MixerEdgeV21 } from '../src/common/editor/mixer-graph-v21.ts';
 import {
 	createAudioClip,
 	createAudioSource,
@@ -99,6 +99,45 @@ test('ordinary group removal reactivates a disabled Master assignment only when 
 		assert.deepEqual(removed.mixer.edges.filter(edge => edge.id === assignment.id), [{ ...assignment, enabled: !hasParallel }]);
 		assert.deepEqual(removed.mixer.edges.filter(edge => edge.id === 'voice-direct-output'), parallel);
 	}
+});
+
+test('ordinary group removal preserves an existing direct Main route without adding a Master copy', () => {
+	const project = createSoundscaperProject({ id: 'group-removal-direct', now: NOW, tracks: [createAudioTrack({ id: 'voice' })] });
+	const grouped = applySoundscaperProjectCommand(project, { type: 'batch', commands: [
+		{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'stems', name: 'Stems' } },
+		{ type: 'mixer/route-update', trackId: 'voice', changes: { groupId: 'stems' } },
+	] });
+	const direct: MixerEdgeV21 = { id: 'voice-direct-main', kind: 'assignment', source: { kind: 'track', id: 'voice' },
+		destination: { kind: 'output', id: 'main' }, position: 'pre-fader', level: 0.4, enabled: true, channelMap: [1, 0] };
+	const routed = applySoundscaperProjectCommand(grouped, { type: 'mixer-graph/set', expected: { ...grouped.mixer },
+		mixer: { ...grouped.mixer, edges: [...grouped.mixer.edges, direct] } });
+	const removed = applySoundscaperProjectCommand(routed, { type: 'mixer/bus-remove', busType: 'group', busId: 'stems' });
+	assert.deepEqual(removed.mixer.edges.filter(edge => edge.source.kind === 'track' && edge.source.id === 'voice'), [direct]);
+});
+
+test('ordinary group removal keeps a downstream-of-Master feed on its own Auxiliary output', () => {
+	const project = createSoundscaperProject({ id: 'group-removal-downstream', now: NOW, tracks: [createAudioTrack({ id: 'voice' })] });
+	const grouped = applySoundscaperProjectCommand(project, { type: 'batch', commands: [
+		{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'monitor', name: 'Monitor' } },
+		{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'stems', name: 'Stems' } },
+	] });
+	const monitorSource = { kind: 'mixer-node', id: 'monitor' } as const;
+	const auxDestination = { kind: 'output', id: 'aux' } as const;
+	const properties = { kind: 'assignment', position: 'post-fader', level: 1, enabled: true, channelMap: [0, 1] } as const;
+	const masterMonitor = { ...properties, id: 'master-monitor', source: { kind: 'master' } as const, destination: monitorSource };
+	const retained = grouped.mixer.edges.filter(edge => edge.source.kind !== 'mixer-node');
+	const outputs = [...grouped.mixer.outputs, { id: auxDestination.id, name: 'Aux', role: 'auxiliary', channelCount: 2 }];
+	const edges = [...retained, masterMonitor,
+		{ ...properties, id: 'monitor-stems', source: monitorSource, destination: { kind: 'mixer-node', id: 'stems' } },
+		{ ...properties, id: 'stems-aux', source: { kind: 'mixer-node', id: 'stems' }, destination: auxDestination },
+	];
+	const routed = applySoundscaperProjectCommand(grouped, { type: 'mixer-graph/set', expected: { ...grouped.mixer },
+		mixer: { ...grouped.mixer, outputs, edges } });
+	const removed = applySoundscaperProjectCommand(routed, { type: 'mixer/bus-remove', busType: 'group', busId: 'stems' });
+	assert.deepEqual(removed.mixer.outputs, routed.mixer.outputs);
+	assert.deepEqual(removed.mixer.edges, [...retained, masterMonitor,
+		{ ...properties, id: 'assignment:mixer-node:monitor:output:aux', source: monitorSource, destination: auxDestination },
+	]);
 });
 
 test('narrowing the master restates every product-authored assignment map', () => {

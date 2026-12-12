@@ -59,11 +59,28 @@ export function restoreRemovedMixerGroupRoutes(previous: MixerGraphV21, graph: M
 	const reachesOutput = visitRoutes(graph.outputs.map(output => `output:${output.id}`), predecessors);
 	const affectedOutputs = graph.outputs.filter(({ id }) => cutOutputIds.has(id));
 	if (!affectedOutputs.length && [...cutSources.keys()].every(key => reachesOutput.has(key))) return graph;
-	const masterDescendants = visitRoutes(['master'], successors);
-	const main = graph.outputs.find(output => output.role === 'main')!;
 	const edges = [...graph.edges];
 	const indexes = indexRoutes(edges);
-	for (const key of downstreamFirst(cutSources.keys(), predecessors)) {
+	const sourceOrder = downstreamFirst(cutSources.keys(), predecessors);
+	for (const output of affectedOutputs) {
+		const destination = { kind: 'output', id: output.id } as const;
+		const key = mixerEndpointKeyV21(destination);
+		const formerSources = visitRoutes([key], formerInputs);
+		const currentSources = visitRoutes([key], predecessors);
+		for (const sourceKey of sourceOrder) {
+			const source = cutSources.get(sourceKey);
+			if (!source || !formerSources.has(sourceKey) || currentSources.has(sourceKey)) continue;
+			addAssignment(edges, indexes, source, destination, widths.get(sourceKey)!, output.channelCount);
+			addConnection(predecessors, key, sourceKey);
+			visitRoutes([sourceKey], predecessors, currentSources);
+			visitRoutes([sourceKey], predecessors, reachesOutput);
+		}
+		// Keep the declared terminal when Delete Contents removed every feeder.
+		if (!predecessors.has(key)) addAssignment(edges, indexes, MASTER, destination, masterChannels, output.channelCount, true);
+	}
+	const masterDescendants = visitRoutes(['master'], successors);
+	const main = graph.outputs.find(output => output.role === 'main')!;
+	for (const key of sourceOrder) {
 		const source = cutSources.get(key);
 		if (!source || reachesOutput.has(key)) continue;
 		// A custom graph may put this source downstream of Master. In that case
@@ -74,22 +91,6 @@ export function restoreRemovedMixerGroupRoutes(previous: MixerGraphV21, graph: M
 			widths.get(key)!, viaMaster ? masterChannels : main.channelCount);
 		addConnection(predecessors, mixerEndpointKeyV21(destination), key);
 		visitRoutes([key], predecessors, reachesOutput);
-	}
-	const outputSourceOrder = affectedOutputs.length ? downstreamFirst(cutSources.keys(), predecessors) : [];
-	for (const output of affectedOutputs) {
-		const destination = { kind: 'output', id: output.id } as const;
-		const key = mixerEndpointKeyV21(destination);
-		const formerSources = visitRoutes([key], formerInputs);
-		const currentSources = visitRoutes([key], predecessors);
-		for (const sourceKey of outputSourceOrder) {
-			const source = cutSources.get(sourceKey);
-			if (!source || !formerSources.has(sourceKey) || currentSources.has(sourceKey)) continue;
-			addAssignment(edges, indexes, source, destination, widths.get(sourceKey)!, output.channelCount);
-			addConnection(predecessors, key, sourceKey);
-			visitRoutes([sourceKey], predecessors, currentSources);
-		}
-		// Keep the declared terminal when Delete Contents removed every feeder.
-		if (!predecessors.has(key)) addAssignment(edges, indexes, MASTER, destination, masterChannels, output.channelCount, true);
 	}
 	return normalizeMixerGraphV21({ ...graph, edges });
 }
