@@ -83,6 +83,70 @@ test('Finish returns the already-authenticated publication document', async (con
 	assert.equal(encodingCount(), encodedAtCommit, 'main should not re-encode the document after committing it');
 });
 
+test('Finish authenticates the persisted publication document once', async context => {
+	const { session } = await openPublicationFixture(context);
+	const project = createSoundscaperProject({ id: 'journal-document', metadata: { comments: '音形.wav · '.repeat(65_536) } });
+	const document = JSON.stringify(project);
+	const sha256 = createHash('sha256').update(document).digest('hex');
+	let encodes = 0;
+	let hashes = 0;
+	const encode = TextEncoder.prototype.encode;
+	context.mock.method(TextEncoder.prototype, 'encode', function(this: TextEncoder, input?: string) {
+		if (input === document && new Error().stack?.includes('parsePublicationRow')) encodes += 1;
+		return encode.call(this, input);
+	});
+	const hashPrototype = Object.getPrototypeOf(createHash('sha256')) as Hash;
+	const digest = hashPrototype.digest;
+	context.mock.method(hashPrototype, 'digest', function(this: Hash, ...args: unknown[]) {
+		const result: unknown = Reflect.apply(digest, this, args);
+		if (result === sha256 && new Error().stack?.includes('parsePublicationRow')) hashes += 1;
+		return result;
+	});
+	const publicationId = 'c'.repeat(48);
+	await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [] });
+	const committed = await session.finishPublication({ publicationId });
+	assert.equal(committed.document, document);
+	assert.equal(committed.project.sha256, sha256);
+	assert.deepEqual(await session.readProjectBundle(project.id), committed);
+	assert.deepEqual({ encodes, hashes }, { encodes: 1, hashes: 1 });
+});
+
+for (const damage of ['document digest', 'byte length'] as const) {
+	test(`Finish refuses a publication journal with an incorrect ${damage}`, async context => {
+		const project = createSoundscaperProject({ id: 'damaged-journal', metadata: { comments: '音形-control' } });
+		const document = JSON.stringify(project);
+		const changedDocument = document.replace('音形-control', '音形-changed');
+		const byteLength = Buffer.byteLength(document);
+		assert.notEqual(changedDocument, document);
+		assert.equal(Buffer.byteLength(changedDocument), byteLength);
+		let path = '';
+		const updateJournal = (value: string, length: number) => {
+			using database = new DatabaseSync(path);
+			const update = database.prepare(`
+				UPDATE publication_journal SET project_json = ?, project_byte_length = ? WHERE state = 'materialized'
+			`);
+			assert.equal(update.run(value, length).changes, 1);
+		};
+		const { session, databasePath } = await openPublicationFixture(context, phase => {
+			if (phase !== 'materialized') return;
+			if (damage === 'document digest') updateJournal(changedDocument, byteLength);
+			else updateJournal(document, byteLength + 1);
+		});
+		path = databasePath;
+		const publicationId = 'd'.repeat(48);
+		await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [] });
+		try {
+			await assert.rejects(session.finishPublication({ publicationId }), /publication project journal integrity is invalid/u);
+			assert.equal(await session.readProjectBundle(project.id), null);
+			using database = new DatabaseSync(path);
+			assert.equal(database.prepare('SELECT revision FROM library_metadata').get()?.revision, 0);
+			assert.equal(database.prepare('SELECT state FROM publication_journal').get()?.state, 'materialized');
+		} finally {
+			updateJournal(document, byteLength);
+		}
+	});
+}
+
 test('native bundle reads hash Unicode project documents once and refuse same-length file changes', async context => {
 	const { session, projectsRoot, databasePath } = await openPublicationFixture(context);
 	const readLimit = 1024 * 1024;

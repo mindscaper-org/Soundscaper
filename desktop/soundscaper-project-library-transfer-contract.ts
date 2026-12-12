@@ -94,6 +94,7 @@ export function validateSoundscaperDesktopProjectLibraryHostBundle(
 export function validateSoundscaperDesktopProjectLibraryTransferBundle(
 	value: unknown,
 	expectedProjectId?: string,
+	documentIntegrityMessage?: string,
 ): Readonly<SoundscaperDesktopProjectLibraryTransferBundle> {
 	const record = snapshotClosedRecord(value, PUBLIC_BUNDLE_FIELDS, 'Soundscaper desktop baseline transfer bundle');
 	const project = validateProjectRow(record.project);
@@ -104,7 +105,7 @@ export function validateSoundscaperDesktopProjectLibraryTransferBundle(
 	return validatedBundle(
 		nonNegativeInteger(record.metadataRevision, 'metadata revision'),
 		project,
-		authenticateDocument(project, record.document),
+		authenticateDocument(project, record.document, documentIntegrityMessage),
 		record.bodies,
 		null,
 	);
@@ -265,17 +266,18 @@ function createTransferBodies(
 function authenticateDocument(
 	project: Readonly<SoundscaperDesktopLibraryProject>,
 	documentValue: unknown,
+	integrityMessage = 'Soundscaper desktop baseline project document byte length or digest changed',
 ): string {
 	if (typeof documentValue !== 'string' || documentValue.length === 0) {
 		throw new TypeError('Soundscaper desktop baseline project document must be JSON text');
 	}
 	if (documentValue.length > project.byteLength) {
-		throw new Error('Soundscaper desktop baseline project document byte length or digest changed');
+		throw new Error(integrityMessage);
 	}
 	const documentBytes = new TextEncoder().encode(documentValue);
 	if (documentBytes.byteLength !== project.byteLength
 		|| createHash('sha256').update(documentBytes).digest('hex') !== project.sha256) {
-		throw new Error('Soundscaper desktop baseline project document byte length or digest changed');
+		throw new Error(integrityMessage);
 	}
 	return documentValue;
 }

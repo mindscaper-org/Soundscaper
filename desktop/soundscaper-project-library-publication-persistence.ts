@@ -63,6 +63,7 @@ const BODY_FIELDS = ['bodyId', 'mediaRelativeFile', 'descriptor'] as const;
 const STAGE_FIELDS = [
 	'role', 'bodyId', 'stageRelativeFile', 'finalRelativeFile', 'byteLength', 'sha256',
 ] as const;
+const JOURNAL_DOCUMENT_INTEGRITY_ERROR = 'Soundscaper desktop baseline publication project journal integrity is invalid';
 const DIGEST = /^[a-f0-9]{64}$/u;
 const TRANSACTION_ID = /^[a-f0-9]{48}$/u;
 const MAXIMUM_BODIES = 4_094;
@@ -329,21 +330,18 @@ function parsePublicationRow(
 	const projectSha256 = digest(row.project_sha256, 'publication project');
 	const document = stringValue(row.project_json, 'publication project JSON');
 	const projectByteLength = positiveInteger(row.project_byte_length, 'publication project byte length');
-	if (new TextEncoder().encode(document).byteLength !== projectByteLength
-		|| createHash('sha256').update(document, 'utf8').digest('hex') !== projectSha256) {
-		throw new Error('Soundscaper desktop baseline publication project journal integrity is invalid');
-	}
-	const bodies = parseBodies(row.bodies_json);
 	const project = nextMetadata.projects.find((candidate) => candidate.projectId === projectId);
 	if (!project || project.projectRevision !== projectRevision || project.sha256 !== projectSha256) {
 		throw new Error('Soundscaper desktop baseline publication project disagrees with next metadata');
 	}
+	if (project.byteLength !== projectByteLength) throw new Error(JOURNAL_DOCUMENT_INTEGRITY_ERROR);
+	const bodies = parseBodies(row.bodies_json);
 	const bundle = validateSoundscaperDesktopProjectLibraryTransferBundle({
 		metadataRevision: nextMetadata.revision,
 		project,
 		document,
 		bodies: bodies.map(({ descriptor }) => descriptor),
-	}, projectId);
+	}, projectId, JOURNAL_DOCUMENT_INTEGRITY_ERROR);
 	const entryId = stringValue(row.entry_id, 'publication entry id');
 	const projectRelativeFile = stringValue(row.project_relative_file, 'publication project file');
 	if (project.id !== entryId || project.metadataFile !== projectRelativeFile) {
