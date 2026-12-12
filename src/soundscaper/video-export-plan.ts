@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { ControllerProjectRuntime } from '../common/editor/controller/document/project-runtime.ts';
+import { exportSequenceProject } from '../common/editor/export-sequence-project.ts';
+import { brandRuntimeProjectProjection, isRuntimeProjectProjection, type RuntimeClipProject } from '../common/editor/runtime-clip-projection.ts';
+import { inheritTrackFolderMediaStateProjectionV12, projectTrackFolderMediaStateV12 } from '../common/editor/track-folder-media-runtime.ts';
 import type { VideoDeliveryAudioLayout } from '../common/editor/video-delivery-audio-layout.ts';
 import type { VideoDeliveryQuality } from '../common/editor/video-delivery-quality.ts';
 import {
@@ -62,7 +65,13 @@ function buildSoundscaperVideoKeyframeExportPlan(
 	if (request.format !== 'mp4' && request.format !== 'webm' && request.format !== 'mov') {
 		throw new RangeError('Soundscaper keyed video format must be mp4, webm, or mov.');
 	}
-	const runtimeProject = projectForPlan();
+	let runtimeProject = projectForPlan();
+	if (Array.isArray(runtimeProject.sequences) && runtimeProject.sequences.length > 1) {
+		const mediaProject = projectTrackFolderMediaStateV12(runtimeProject);
+		const selected = inheritTrackFolderMediaStateProjectionV12(mediaProject, exportSequenceProject(mediaProject));
+		runtimeProject = isRuntimeProjectProjection(runtimeProject)
+			? brandRuntimeProjectProjection(selected as RuntimeClipProject) : selected;
+	}
 	const range = resolveVideoExportRange(runtimeProject, (request.range ?? 'project') as never);
 	const inventory = createVideoKeyframeExportInventory({
 		project: runtimeProject, startFrame: range.startFrame, endFrame: range.endFrame,
