@@ -3,12 +3,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OfflineAudioContext } from 'node-web-audio-api';
+import { createExportClipProject } from '../src/common/editor/export-clips.ts';
+import { createExportPlan } from '../src/common/editor/export.js';
 import { buildProjectGraphV21 } from '../src/common/editor/engine/project-graph-v21.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperRenderEngine } from '../src/soundscaper/editor-render-engine.ts';
 
 const SAMPLE_RATE = 48_000;
 const FRAMES = 256;
@@ -40,6 +43,41 @@ void test('Soundscaper playback and delivery silence unavailable custom route ch
 	const widened = applySoundscaperProjectCommand(narrow, { type: 'clip/replace-source', clipId: 'voice-clip', sourceId: 'surround' });
 	assert.equal(service.projectForPlayback(widened).project, widened);
 	assert.deepEqual(widened.mixer.edges.find(edge => edge.id === EDGE_ID)?.channelMap, AUTHORED_MAP);
+});
+
+void test('individual clip export projects custom maps after the clip narrows its track', async () => {
+	const wide = wideProject();
+	const project = applySoundscaperProjectCommand(wide, { type: 'batch', commands: [
+		{ type: 'source/add', source: createAudioSource({ id: 'mono', frameCount: FRAMES, channelCount: 1 }) },
+		{ type: 'clip/add', trackId: 'voice', clip: createAudioClip({
+			id: 'mono-clip', sourceId: 'mono', durationFrames: FRAMES, timelineStartFrame: FRAMES * 2,
+		}) },
+	] });
+	const delivery = createSoundscaperPlaybackProjectService().projectForAudioRenderedFallbackDelivery(project).project;
+	assert.equal(delivery, project, 'the full track still supports the saved route');
+	const plan = createExportPlan(delivery, { mode: 'clips', format: 'wav', includeTail: false });
+	assert.deepEqual(plan.outputs.map(output => output.clipId), ['voice-clip', 'mono-clip']);
+	const output = plan.outputs[1];
+	assert.ok(output?.range);
+	const snapshot = createExportClipProject(delivery, output);
+	assert.deepEqual(snapshot.mixer.edges.find(edge => edge.id === EDGE_ID)?.channelMap, AUTHORED_MAP);
+	const sourceContext = new OfflineAudioContext(1, FRAMES, SAMPLE_RATE);
+	const mono = sourceContext.createBuffer(1, FRAMES, SAMPLE_RATE);
+	mono.getChannelData(0).fill(0.5);
+	const engine = createSoundscaperRenderEngine({
+		audioContextFactory: null,
+		offlineAudioContextFactory: settings => new OfflineAudioContext(settings) as unknown as globalThis.OfflineAudioContext,
+	});
+	try {
+		engine.loadProject(snapshot as unknown as EngineProject, new Map([['mono', mono as unknown as AudioBuffer]]));
+		const audio = await engine.renderMix({
+			startFrame: output.range.startFrame, endFrame: output.range.endFrame, includeTail: false,
+			includeMaster: false, includeTrackPan: false,
+		});
+		assert.ok('getChannelData' in audio);
+		assert.deepEqual(Array.from({ length: 6 }, (_, index) => audio.getChannelData(index)[FRAMES - 1]), [0, 0.5, 0, 0, 0, 0]);
+	} finally { await engine.dispose(); }
+	assert.deepEqual(snapshot.mixer.edges.find(edge => edge.id === EDGE_ID)?.channelMap, AUTHORED_MAP);
 });
 
 function wideProject(): SoundscaperProject {
