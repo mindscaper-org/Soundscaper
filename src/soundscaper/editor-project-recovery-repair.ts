@@ -117,8 +117,13 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	}
 	restoreRecoveryRecord('metadata', raw.metadata, attempt);
 	restoreRecoveryRecord('master', raw.master, attempt);
-	for (const [index, source] of values(raw.sources).entries()) {
-		attempt(`sources[${String(index)}]`, (draft) => { draft.sources = [...values(draft.sources), source]; });
+	const recoveredSources = values(raw.sources);
+	const acceptedSources = recoveredSources.length > 1
+		&& attempt('sources', (draft) => { draft.sources = recoveredSources; }, false, false);
+	if (!acceptedSources) {
+		for (const [index, source] of recoveredSources.entries()) {
+			attempt(`sources[${String(index)}]`, (draft) => { draft.sources = [...values(draft.sources), source]; });
+		}
 	}
 	// Recover sequence clocks first; hierarchy and ownership are rebuilt as tracks are admitted.
 	restoreSoundscaperRecoverySequences(raw, attempt);
