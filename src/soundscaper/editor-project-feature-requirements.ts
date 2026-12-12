@@ -31,6 +31,7 @@ export const SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_DISPLAY_NAME =
 	'Frozen audio track' as const;
 
 type DataRecord = Readonly<Record<string, unknown>>;
+type ManifestContext = Parameters<typeof normalizeProjectFeatureRequirements>[1];
 
 const SHA256 = /^[a-f0-9]{64}$/u;
 const TEXT_ENCODER = new TextEncoder();
@@ -57,6 +58,7 @@ function reconcileFreezeRequirements(
 	manifestValue: ProjectFeatureRequirementsManifest,
 	label: string,
 	loadExpected: typeof expectedFreezeRequirements,
+	context?: ManifestContext,
 ): ProjectFeatureRequirementsManifest {
 	const project = dataRecord(projectValue, label);
 	const manifest = dataRecord(manifestValue, 'project.featureRequirements');
@@ -91,7 +93,7 @@ function reconcileFreezeRequirements(
 	return normalizeProjectFeatureRequirements({
 		schemaVersion: 2,
 		requirements: [...retained, ...expected],
-	}, projectContext(project));
+	}, context ?? projectContext(project));
 }
 
 /**
@@ -107,7 +109,8 @@ export function validateSoundscaperFreezeRequirements(
 	projectValue: DataRecord,
 	label = 'Soundscaper project',
 ): true {
-	return validateFreezeRequirements(projectValue, label, expectedFreezeRequirements);
+	validateFreezeRequirements(projectValue, label, expectedFreezeRequirements);
+	return true;
 }
 
 function validateFreezeRequirements(
@@ -115,18 +118,16 @@ function validateFreezeRequirements(
 	label: string,
 	loadExpected: typeof expectedFreezeRequirements,
 	reconcileNative = createSoundscaperNativePluginRequirementReconciler(projectValue),
-): true {
+): ManifestContext {
 	const project = dataRecord(projectValue, label);
-	const manifest = normalizeProjectFeatureRequirements(
-		project.featureRequirements,
-		projectContext(project),
-	);
+	const context = projectContext(project);
+	const manifest = normalizeProjectFeatureRequirements(project.featureRequirements, context);
 	const observed = reconcileNative(manifest);
-	const reconciled = reconcileNative(reconcileFreezeRequirements(project, manifest, label, loadExpected));
+	const reconciled = reconcileNative(reconcileFreezeRequirements(project, manifest, label, loadExpected, context));
 	if (JSON.stringify(observed) !== JSON.stringify(reconciled)) {
 		throw new RangeError(`${label} audio-freeze requirements are not in exact reconciled form.`);
 	}
-	return true;
+	return context;
 }
 
 /** Rebind only pre-admitted fresh freezes after an administrative source-ID remap. */
@@ -169,10 +170,9 @@ export function validateSoundscaperProjectFeatureRequirements(project: DataRecor
 	let expected: ReturnType<typeof expectedFreezeRequirements> | undefined;
 	const loadExpected = () => expected ??= expectedFreezeRequirements(project);
 	const reconcileNative = createSoundscaperNativePluginRequirementReconciler(project);
-	validateFreezeRequirements(project, label, loadExpected, reconcileNative);
-	const reconciled = reconcileNative(
-		reconcileFreezeRequirements(project, project.featureRequirements as ProjectFeatureRequirementsManifest, label, loadExpected),
-	);
+	const context = validateFreezeRequirements(project, label, loadExpected, reconcileNative);
+	const manifest = project.featureRequirements as ProjectFeatureRequirementsManifest;
+	const reconciled = reconcileNative(reconcileFreezeRequirements(project, manifest, label, loadExpected, context));
 	if (JSON.stringify(project.featureRequirements) !== JSON.stringify(reconciled)) {
 		throw new RangeError('Soundscaper native plug-in requirements are not in exact reconciled form.');
 	}
@@ -279,7 +279,7 @@ function documentFreezeDigests(
 	});
 }
 
-function projectContext(project: DataRecord): Parameters<typeof normalizeProjectFeatureRequirements>[1] {
+function projectContext(project: DataRecord): ManifestContext {
 	return {
 		sources: dataArray(project.sources, 'project.sources'),
 		clips: dataArray(project.clips, 'project.clips'),

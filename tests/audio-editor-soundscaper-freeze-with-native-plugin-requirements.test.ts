@@ -98,6 +98,19 @@ test('full feature validation derives the hosted native requirements once', () =
 	}), /reserved native plug-in requirement conflicts with baseline project state/u);
 });
 
+test('full feature validation reads one manifest context', () => {
+	const project = fixture().project;
+	let passes = 0;
+	const observed = { ...project, clips: new Proxy(project.clips, {
+		get(target, key, receiver) {
+			if (key === 'map') passes += 1;
+			return Reflect.get(target, key, receiver);
+		},
+	}) };
+	assert.equal(validateSoundscaperProjectFeatureRequirements(observed), true);
+	assert.equal(passes, 1, 'full feature validation should read the timeline context once');
+});
+
 test('a native plug-in can be bound into a project that already owns a frozen track', () => {
 	const frozen = installFreeze(fixture().project);
 	const bound = applySoundscaperProjectCommand(frozen, binding(), { now: NOW });
