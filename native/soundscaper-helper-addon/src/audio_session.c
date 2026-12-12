@@ -294,6 +294,18 @@ static soundscaper_audio_io_status settle(
 
 #endif
 
+#if SOUNDSCAPER_AUDIO_SESSION_ALSA
+static void interleave_surround(float *restrict output, const float *const *planes, uint32_t frames, uint32_t channels)
+{
+	for (uint32_t frame = 0u; frame < frames; ++frame) {
+		for (uint32_t channel = 0u; channel < channels; ++channel) {
+			output[channel] = planes[channel][frame];
+		}
+		output += channels;
+	}
+}
+#endif
+
 soundscaper_audio_io_status soundscaper_audio_session_write(
 	soundscaper_audio_session *session,
 	const float *const *channels,
@@ -318,6 +330,14 @@ soundscaper_audio_io_status soundscaper_audio_session_write(
 			output[2u * frame + 1u] = right[frame];
 		}
 		samples = output;
+	} else if (session->channel_count == 6u || session->channel_count == 8u) {
+		const uint32_t count = session->channel_count;
+		for (uint32_t channel = 0u; channel < count; ++channel) {
+			if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
+		}
+		if (count == 6u) interleave_surround(session->interleaved, channels, frame_count, 6u);
+		else interleave_surround(session->interleaved, channels, frame_count, 8u);
+		samples = session->interleaved;
 	} else if (session->channel_count > 2u) {
 		for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
 			if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;

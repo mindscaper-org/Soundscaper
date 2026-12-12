@@ -226,13 +226,20 @@ static int test_interleaved_playback(uint32_t channel_count)
 		fprintf(stderr, "Could not open ALSA null playback with %u channels: %s\n", channel_count, granted.detail);
 		return 1;
 	}
+	const int exact_geometry = granted.sample_rate == 48000u && granted.period_frames == 256u
+		&& granted.channel_count == channel_count;
 	const float pcm[][4] = {
 		{ -0.0f, 0.125f, -0.25f, 0.5f },
 		{ 0.0f, -0.5f, 0.75f, -0.125f },
 		{ 0.25f, -0.75f, 0.5f, -0.25f },
 		{ -0.75f, 0.25f, -0.5f, 0.125f },
+		{ 0.375f, -0.125f, -0.0f, 0.625f },
+		{ -0.125f, 0.5f, -0.375f, -0.0f },
+		{ 0.625f, 0.375f, -0.25f, 0.5f },
+		{ -0.375f, -0.625f, 0.125f, 0.25f },
 	};
-	const float *channels[] = { pcm[0], pcm[1], pcm[2], pcm[3] };
+	const float *channels[sizeof(pcm) / sizeof(pcm[0])];
+	for (uint32_t channel = 0u; channel < channel_count; ++channel) channels[channel] = pcm[channel];
 	const unsigned int calls = playback_calls;
 	channels[channel_count - 1u] = NULL;
 	uint64_t lost = 1u;
@@ -240,7 +247,7 @@ static int test_interleaved_playback(uint32_t channel_count)
 	const int untouched = invalid == SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK && playback_calls == calls && lost == 0u;
 	channels[channel_count - 1u] = pcm[channel_count - 1u];
 
-	float expected[16];
+	float expected[sizeof(pcm) / sizeof(pcm[0][0])];
 	for (uint32_t channel = 0u; channel < channel_count; ++channel) {
 		for (uint32_t frame = 0u; frame < 4u; ++frame) {
 			expected[frame * channel_count + channel] = pcm[channel][frame];
@@ -259,7 +266,7 @@ static int test_interleaved_playback(uint32_t channel_count)
 		&& soundscaper_audio_session_lost_frames(session) == 2u;
 	expected_playback_pcm = NULL;
 	soundscaper_audio_session_close(session);
-	if (untouched && full_pcm && partial_pcm) return 0;
+	if (exact_geometry && untouched && full_pcm && partial_pcm) return 0;
 	fprintf(stderr, "ALSA %u-channel playback changed PCM or transfer accounting\n", channel_count);
 	return 1;
 }
@@ -319,8 +326,11 @@ int main(void)
 	const int mono_input = test_mono_capture();
 	const int mono_output = test_mono_playback();
 	const int stereo = test_interleaved_playback(2u);
-	const int surround = test_interleaved_playback(4u);
+	const int multichannel = test_interleaved_playback(3u) || test_interleaved_playback(4u)
+		|| test_interleaved_playback(7u);
+	const int surround = test_interleaved_playback(6u) || test_interleaved_playback(8u);
 	const int playback_loss = test_terminal_device_loss(SOUNDSCAPER_DEVICE_OUTPUT);
 	const int capture_loss = test_terminal_device_loss(SOUNDSCAPER_DEVICE_INPUT);
-	return playback || capture || mono_input || mono_output || stereo || surround || playback_loss || capture_loss;
+	return playback || capture || mono_input || mono_output || stereo || multichannel || surround
+		|| playback_loss || capture_loss;
 }
