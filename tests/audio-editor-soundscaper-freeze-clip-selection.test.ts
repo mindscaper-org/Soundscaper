@@ -9,7 +9,7 @@ import { createSoundscaperAudioTrackFreezePlaybackService } from '../src/soundsc
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import {
-	reconcileSoundscaperProjectFeatureRequirements, soundscaperAudioTrackFreezeRequirementId,
+	reconcileSoundscaperProjectFeatureRequirements, soundscaperAudioTrackFreezeRequirementId, validateSoundscaperProjectFeatureRequirements,
 } from '../src/soundscaper/editor-project-feature-requirements.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 
@@ -72,6 +72,11 @@ void test('Freeze projection checks clips and automation once per operation', co
 	assert.deepEqual(reconcileSoundscaperProjectFeatureRequirements(observed, observed.featureRequirements),
 		project.featureRequirements);
 	assert.ok(unrelatedClipReads <= 4, `feature reconciliation reread the unrelated clip ID ${String(unrelatedClipReads)} times`);
+	const readsPerReconciliation = unrelatedClipReads;
+	unrelatedClipReads = 0;
+	assert.equal(validateSoundscaperProjectFeatureRequirements(observed), true);
+	assert.equal(unrelatedClipReads, readsPerReconciliation,
+		'full feature validation should admit the same clip collection once');
 	unrelatedClipReads = 0;
 	unrelatedLaneReads = 0;
 	unrelatedEffectsReads = 0;

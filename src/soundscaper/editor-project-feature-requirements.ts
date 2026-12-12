@@ -45,12 +45,21 @@ export function reconcileSoundscaperFreezeRequirements(
 	manifestValue: ProjectFeatureRequirementsManifest,
 	label = 'Soundscaper project',
 ): ProjectFeatureRequirementsManifest {
+	return reconcileFreezeRequirements(projectValue, manifestValue, label, expectedFreezeRequirements);
+}
+
+function reconcileFreezeRequirements(
+	projectValue: DataRecord,
+	manifestValue: ProjectFeatureRequirementsManifest,
+	label: string,
+	loadExpected: typeof expectedFreezeRequirements,
+): ProjectFeatureRequirementsManifest {
 	const project = dataRecord(projectValue, label);
 	const manifest = dataRecord(manifestValue, 'project.featureRequirements');
 	if (manifest.schemaVersion !== 2 || !Array.isArray(manifest.requirements)) {
 		throw new TypeError('Soundscaper feature requirements must be an exact schema-2 manifest.');
 	}
-	const expected = expectedFreezeRequirements(project);
+	const expected = loadExpected(project);
 	const expectedById = new Map(expected.map((requirement) => [requirement.id, requirement]));
 	const retained: ProjectFeatureRequirement[] = [];
 	for (const [index, candidate] of manifest.requirements.entries()) {
@@ -94,6 +103,14 @@ export function validateSoundscaperFreezeRequirements(
 	projectValue: DataRecord,
 	label = 'Soundscaper project',
 ): true {
+	return validateFreezeRequirements(projectValue, label, expectedFreezeRequirements);
+}
+
+function validateFreezeRequirements(
+	projectValue: DataRecord,
+	label: string,
+	loadExpected: typeof expectedFreezeRequirements,
+): true {
 	const project = dataRecord(projectValue, label);
 	const manifest = normalizeProjectFeatureRequirements(
 		project.featureRequirements,
@@ -102,7 +119,7 @@ export function validateSoundscaperFreezeRequirements(
 	const observed = reconcileSoundscaperNativePluginRequirements(project, manifest);
 	const reconciled = reconcileSoundscaperNativePluginRequirements(
 		project,
-		reconcileSoundscaperFreezeRequirements(project, manifest, label),
+		reconcileFreezeRequirements(project, manifest, label, loadExpected),
 	);
 	if (JSON.stringify(observed) !== JSON.stringify(reconciled)) {
 		throw new RangeError(`${label} audio-freeze requirements are not in exact reconciled form.`);
@@ -146,10 +163,13 @@ export function reconcileSoundscaperProjectFeatureRequirements(
 }
 
 export function validateSoundscaperProjectFeatureRequirements(project: DataRecord): true {
-	validateSoundscaperFreezeRequirements(project);
-	const reconciled = reconcileSoundscaperProjectFeatureRequirements(
+	const label = 'Soundscaper project';
+	let expected: ReturnType<typeof expectedFreezeRequirements> | undefined;
+	const loadExpected = () => expected ??= expectedFreezeRequirements(project);
+	validateFreezeRequirements(project, label, loadExpected);
+	const reconciled = reconcileSoundscaperNativePluginRequirements(
 		project,
-		project.featureRequirements as ProjectFeatureRequirementsManifest,
+		reconcileFreezeRequirements(project, project.featureRequirements as ProjectFeatureRequirementsManifest, label, loadExpected),
 	);
 	if (JSON.stringify(project.featureRequirements) !== JSON.stringify(reconciled)) {
 		throw new RangeError('Soundscaper native plug-in requirements are not in exact reconciled form.');
