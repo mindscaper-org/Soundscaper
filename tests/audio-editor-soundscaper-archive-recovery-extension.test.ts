@@ -64,7 +64,10 @@ for (const state of ['discarded snapshot only', 'live project'] as const) {
 		assert.deepEqual(readSessionSnapshots(document), []);
 		assert.deepEqual(document.clips.map(clip => clip.id), ['healthy-clip']);
 		assert.deepEqual(document.nativePluginStates, []);
-		assert.ok(recovered.recoveryChanges?.some(change => change.path === 'metadata.sessionSnapshots[0]'));
+		const changes: unknown = recovered.recoveryChanges;
+		assert.ok(Array.isArray(changes));
+		assert.ok(changes.some((change: unknown) => change !== null && typeof change === 'object'
+			&& 'path' in change && change.path === 'metadata.sessionSnapshots[0]'));
 		assert.deepEqual(await recipient.loadProject(document.id), document);
 	});
 }
