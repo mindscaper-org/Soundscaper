@@ -85,6 +85,17 @@ export interface SoundscaperDesktopProjectLibraryPublicationPlan {
 	readonly bodies: readonly Readonly<SoundscaperDesktopProjectLibraryPlannedBody>[];
 }
 
+const plannedDocumentBytes = new WeakMap<Readonly<SoundscaperDesktopProjectLibraryPublicationPlan>, Uint8Array>();
+
+/** Transfer the encoded document to staging once for this exact plan. */
+export function takeSoundscaperDesktopPlannedDocumentBytes(
+	plan: Readonly<SoundscaperDesktopProjectLibraryPublicationPlan>,
+): Uint8Array | undefined {
+	const bytes = plannedDocumentBytes.get(plan);
+	plannedDocumentBytes.delete(plan);
+	return bytes;
+}
+
 const REQUEST_FIELDS = [
 	'lease', 'expectedMetadataRevision', 'expectedProject', 'project', 'bodies',
 ] as const;
@@ -240,7 +251,7 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 		document,
 		bodies: bodies.map(({ descriptor }) => descriptor),
 	}, projectId);
-	return Object.freeze({
+	const plan = Object.freeze({
 		lease,
 		expectedMetadataRevision,
 		expectedProject,
@@ -252,6 +263,8 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 		bundle,
 		bodies,
 	});
+	plannedDocumentBytes.set(plan, projectBytes);
+	return plan;
 }
 
 function sameMedia(

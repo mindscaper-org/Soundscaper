@@ -24,8 +24,9 @@ import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from './soundsc
 import {
 	MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES,
 } from './soundscaper-project-library-transfer-contract.ts';
-import type {
-	SoundscaperDesktopProjectLibraryPublicationPlan,
+import {
+	takeSoundscaperDesktopPlannedDocumentBytes,
+	type SoundscaperDesktopProjectLibraryPublicationPlan,
 } from './soundscaper-project-library-publication-contract.ts';
 import { resolveSoundscaperDesktopAdmittedPublicationChunk, type SoundscaperDesktopPublicationChunk } from './soundscaper-project-library-publication-transport.ts';
 import type { SoundscaperDesktopProjectLibraryTransferBody } from './soundscaper-project-library-transfer-contract.ts';
@@ -105,7 +106,7 @@ export async function stageSoundscaperDesktopProjectLibraryPublication(
 		return handle;
 	};
 	try {
-		const projectBytes = new TextEncoder().encode(plan.document);
+		const projectBytes = takeSoundscaperDesktopPlannedDocumentBytes(plan) ?? new TextEncoder().encode(plan.document);
 		const projectStage = stageDescriptor(
 			transactionId,
 			0,
