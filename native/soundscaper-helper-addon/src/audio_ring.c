@@ -143,13 +143,28 @@ uint32_t soundscaper_ring_push_planar(soundscaper_sample_ring *ring,
 	uint32_t write = atomic_load_explicit(&ring->write, memory_order_relaxed);
 	const uint32_t space = space_at(ring, write) / channels;
 	const uint32_t moved = frames < space ? frames : space;
-	for (uint32_t frame = 0u; frame < moved; ++frame) {
-		for (uint32_t channel = 0u; channel < channels; ++channel) {
-			ring->samples[write++ & ring->mask] = source[channel][frame];
+	if (channels == 1u && moved != 0u) {
+		write_interleaved_bytes(ring, write, 0u, (const uint8_t *)source[0], moved * sizeof(float));
+		write += moved;
+	} else {
+		for (uint32_t frame = 0u; frame < moved; ++frame) {
+			for (uint32_t channel = 0u; channel < channels; ++channel) {
+				ring->samples[write++ & ring->mask] = source[channel][frame];
+			}
 		}
 	}
 	atomic_store_explicit(&ring->write, write, memory_order_release);
 	return moved;
+}
+
+static void read_ring_samples(const soundscaper_sample_ring *ring, uint32_t read,
+	float *destination, uint32_t count)
+{
+	const uint32_t offset = read & ring->mask;
+	const uint32_t contiguous = ring->capacity - offset;
+	const uint32_t first = count < contiguous ? count : contiguous;
+	memcpy(destination, ring->samples + offset, (size_t)first * sizeof(float));
+	if (count > first) memcpy(destination + first, ring->samples, (size_t)(count - first) * sizeof(float));
 }
 
 uint32_t soundscaper_ring_pop_planar(soundscaper_sample_ring *ring,
@@ -159,9 +174,14 @@ uint32_t soundscaper_ring_pop_planar(soundscaper_sample_ring *ring,
 	const uint32_t write = atomic_load_explicit(&ring->write, memory_order_acquire);
 	uint32_t read = atomic_load_explicit(&ring->read, memory_order_relaxed);
 	if (frames > (write - read) / channels) return 0u;
-	for (uint32_t frame = 0u; frame < frames; ++frame) {
-		for (uint32_t channel = 0u; channel < channels; ++channel) {
-			destination[channel][frame] = ring->samples[read++ & ring->mask];
+	if (channels == 1u && frames != 0u) {
+		read_ring_samples(ring, read, destination[0], frames);
+		read += frames;
+	} else {
+		for (uint32_t frame = 0u; frame < frames; ++frame) {
+			for (uint32_t channel = 0u; channel < channels; ++channel) {
+				destination[channel][frame] = ring->samples[read++ & ring->mask];
+			}
 		}
 	}
 	atomic_store_explicit(&ring->read, read, memory_order_release);
@@ -176,11 +196,7 @@ uint32_t soundscaper_ring_pop(soundscaper_sample_ring *ring, float *destination,
 	uint32_t moved = count < available ? count : available;
 	moved -= moved % ring->frame_samples;
 	if (moved == 0u) return 0u;
-	const uint32_t offset = read & ring->mask;
-	const uint32_t contiguous = ring->capacity - offset;
-	const uint32_t first = moved < contiguous ? moved : contiguous;
-	memcpy(destination, ring->samples + offset, (size_t)first * sizeof(float));
-	if (moved > first) memcpy(destination + first, ring->samples, (size_t)(moved - first) * sizeof(float));
+	read_ring_samples(ring, read, destination, moved);
 	atomic_store_explicit(&ring->read, read + moved, memory_order_release);
 	return moved;
 }

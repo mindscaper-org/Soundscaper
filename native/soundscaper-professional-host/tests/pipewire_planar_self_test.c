@@ -27,6 +27,32 @@ static int checkInterleavedPlayback(void)
 	return 0;
 }
 
+static int checkMonoPlanarTransfers(void)
+{
+	soundscaper_sample_ring ring;
+	REQUIRE(soundscaper_ring_init(&ring, 1u, 1u));
+	const uint32_t start = UINT32_MAX - 1u;
+	atomic_store(&ring.read, start);
+	atomic_store(&ring.write, start);
+	float source[33], output[33];
+	const float *sourcePlanes[] = {source};
+	float *destination[] = {output};
+	for (uint32_t frame = 0u; frame < 33u; ++frame) {
+		source[frame] = (float)frame * 0.125f;
+		output[frame] = -1.0f;
+	}
+	source[1] = -0.0f;
+	REQUIRE(soundscaper_ring_push_planar(&ring, sourcePlanes, 33u) == 32u);
+	REQUIRE(soundscaper_ring_push_planar(&ring, sourcePlanes, 1u) == 0u);
+	REQUIRE(soundscaper_ring_pop_planar(&ring, destination, 33u) == 0u);
+	REQUIRE(atomic_load(&ring.read) == start && output[0] == -1.0f);
+	REQUIRE(soundscaper_ring_pop_planar(&ring, destination, 32u) == 32u);
+	REQUIRE(memcmp(source, output, 32u * sizeof(float)) == 0 && output[32] == -1.0f);
+	REQUIRE(atomic_load(&ring.read) == 30u && soundscaper_ring_available(&ring) == 0u);
+	soundscaper_ring_release(&ring);
+	return 0;
+}
+
 int main(void)
 {
 	enum { channels = 3, frames = 44, preludeFrames = 41, capacityFrames = 42 };
@@ -85,5 +111,5 @@ int main(void)
 		REQUIRE(output[channel][2] == 0.0f);
 	}
 	soundscaper_ring_release(&ring);
-	return checkInterleavedPlayback();
+	return checkInterleavedPlayback() || checkMonoPlanarTransfers();
 }
