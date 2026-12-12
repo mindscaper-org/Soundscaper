@@ -21,6 +21,8 @@ import {
 } from './desktop-project-library-renderer-contract.ts'
 import { createDesktopFreezeSourceReader, type DesktopFreezeSourceReader, type DesktopFreezeSource } from './desktop-project-library-freeze-sources.ts'
 
+const NATIVE_LITTLE_ENDIAN = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1
+
 export interface SoundscaperDesktopFreezeStore {
 	getSourceMetadata(sourceId: string): PromiseLike<unknown> | unknown
 	readSourceChunks(
@@ -202,21 +204,58 @@ async function assertStoredBody(
 		|| metadata.sampleRate !== source.sampleRate) {
 		throw new Error(`Recipient-local freeze source ${body.sourceId} conflicts with its desktop body.`)
 	}
-	let bytes = 0
+	throwIfScapeAborted(signal)
+	const layout = scapeAudioSourceLayout(source)
+	const chunkBudget = new ScapeAudioChunkBudget()
 	const digest = createScapeDigest()
-	const reader = scapeAudioSourceStream(
-		store, source, digest, (length) => { bytes += length }, signal,
-	).getReader()
+	const header = new Uint8Array(4)
+	const headerView = new DataView(header.buffer)
+	const cursor = store.readSourceChunks(source.storageKey || source.id, { signal })[Symbol.asyncIterator]()
+	let frames = 0
 	try {
-		while (!(await reader.read()).done) throwIfScapeAborted(signal)
+		for (;;) {
+			throwIfScapeAborted(signal)
+			const chunk = await cursor.next()
+			throwIfScapeAborted(signal)
+			if (chunk.done) break
+			const channels = Array.isArray(chunk.value) ? chunk.value as readonly Float32Array[]
+				: (chunk.value as Readonly<{ channels?: readonly Float32Array[] }>).channels
+			if (!channels?.length || channels.length !== layout.channelCount || !channels.every(channel => channel instanceof Float32Array)) {
+				throw new Error(`Stored PCM for ${source.id} is invalid.`)
+			}
+			const count = channels[0]!.length
+			if (!channels.every(channel => channel.length === count)) throw new Error(`Stored PCM for ${source.id} is not aligned.`)
+			const expected = Math.min(layout.chunkFrames, layout.frameCount - frames)
+			if (expected < 1 || count !== expected) throw new Error(`Stored PCM for ${source.id} has noncanonical PCM chunk geometry.`)
+			chunkBudget.consume(source.id)
+			headerView.setUint32(0, count, true)
+			digest.update(header)
+			// The hash consumes these planes synchronously, before the cursor can advance.
+			for (const channel of channels) digest.update(canonicalFreezePlaneBytes(channel))
+			frames += count
+		}
 	} catch (primary) {
-		await cancelFreezeRead(reader, primary)
-	} finally {
-		reader.releaseLock()
+		try { await cursor.return?.() }
+		catch (cleanup) {
+			if (cleanup !== primary) throw aggregateScapeErrors(primary, [cleanup], 'Scape audio streaming and source cleanup both failed.')
+		}
+		throw primary
 	}
-	if (bytes !== body.byteLength || scapeHex(digest.digest()) !== body.sha256) {
+	if (frames !== layout.frameCount) throw new Error(`Stored PCM for ${source.id} ended before its declared frame count.`)
+	if (layout.archiveBytes !== body.byteLength || scapeHex(digest.digest()) !== body.sha256) {
 		throw new Error(`Recipient-local freeze source ${body.sourceId} changed canonical PCM bytes.`)
 	}
+}
+
+function canonicalFreezePlaneBytes(channel: Float32Array): Uint8Array {
+	if (NATIVE_LITTLE_ENDIAN) {
+		const view = new Uint8Array(channel.buffer, channel.byteOffset, channel.byteLength)
+		return channel.buffer instanceof ArrayBuffer ? view : view.slice()
+	}
+	const bytes = new Uint8Array(channel.byteLength)
+	const view = new DataView(bytes.buffer)
+	for (const [index, sample] of channel.entries()) view.setFloat32(index * Float32Array.BYTES_PER_ELEMENT, sample, true)
+	return bytes
 }
 
 async function cancelFreezeRead(reader: ReadableStreamDefaultReader<Uint8Array>, primary: unknown): Promise<never> {
