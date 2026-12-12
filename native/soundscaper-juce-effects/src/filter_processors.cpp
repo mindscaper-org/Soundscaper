@@ -26,16 +26,21 @@ public:
 private:
 	void configure(const ParameterValues &v)
 	{
-		const int mode = static_cast<int>(std::round(v[0]));
-		if constexpr (std::is_same_v<Dsp, juce::dsp::StateVariableTPTFilter<float>>) {
-			// The catalog and persisted parameters place High-pass before Band-pass.
-			constexpr std::array modes{ Dsp::Type::lowpass, Dsp::Type::highpass, Dsp::Type::bandpass };
-			dsp.setType(modes[mode]);
-		} else {
-			dsp.setType(static_cast<typename Dsp::Type>(mode));
+		if (!previous || v[0] != (*previous)[0]) {
+			const int mode = static_cast<int>(std::round(v[0]));
+			if constexpr (std::is_same_v<Dsp, juce::dsp::StateVariableTPTFilter<float>>) {
+				// The catalog and persisted parameters place High-pass before Band-pass.
+				constexpr std::array modes{ Dsp::Type::lowpass, Dsp::Type::highpass, Dsp::Type::bandpass };
+				dsp.setType(modes[mode]);
+			} else {
+				dsp.setType(static_cast<typename Dsp::Type>(mode));
+			}
 		}
-		dsp.setCutoffFrequency(std::min(v[1], maximumCutoff));
-		if constexpr (hasResonance) dsp.setResonance(v[2]);
+		const float cutoff = std::min(v[1], maximumCutoff);
+		if (!previous || cutoff != std::min((*previous)[1], maximumCutoff)) dsp.setCutoffFrequency(cutoff);
+		if constexpr (hasResonance) {
+			if (!previous || v[2] != (*previous)[2]) dsp.setResonance(v[2]);
+		}
 		previous = v;
 	}
 	static constexpr bool hasResonance = requires(Dsp &filter, float value) { filter.setResonance(value); };
