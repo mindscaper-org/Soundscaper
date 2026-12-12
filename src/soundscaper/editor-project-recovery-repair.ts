@@ -16,7 +16,7 @@ import {
 	restoreRecoveryCollection, restoreRecoveryRecord, restoreRecoveryTiming,
 	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoveryMastering, restoreSoundscaperRecoverySequences,
 } from './editor-project-recovery-sections.ts';
-import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
+import { repairSoundscaperRecoveryTakeMedia, restoreSoundscaperRecoveryTakeGroups } from './editor-project-recovery-takes.ts';
 import { restoreSoundscaperRecoveryTracks } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 
@@ -81,7 +81,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	raw.clips = repairClips(raw.clips, 'clips', available, clipSlots, note);
 	const bin = record(raw.projectBin);
 	if (bin) raw.projectBin = { ...bin, clips: repairClips(bin.clips, 'projectBin.clips', available, binSlots, note) };
-	raw.takeGroups = repairSoundscaperRecoveryTakeMedia(raw.takeGroups, available, 'takeGroups', note);
+	const savedTakeGroups = raw.takeGroups;
+	raw.takeGroups = repairSoundscaperRecoveryTakeMedia(savedTakeGroups, available, 'takeGroups', note);
 	const clipIds = ids(raw.clips);
 	const trackIds = ids(raw.tracks);
 	raw.tracks = values(raw.tracks).map((value, index) => {
@@ -155,7 +156,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		}
 	}
 	restoreRecoveryCollection('timelineAnnotations', raw.timelineAnnotations, attempt);
-	for (const field of ['takeGroups', 'nativePluginStates', 'assistanceAssets'] as const) {
+	restoreSoundscaperRecoveryTakeGroups(raw.takeGroups, savedTakeGroups, attempt, note);
+	for (const field of ['nativePluginStates', 'assistanceAssets'] as const) {
 		const items = values(raw[field]);
 		if (items.length > 1 && attempt(field, draft => { draft[field] = items; }, false, false)) continue;
 		for (const [index, item] of items.entries()) {
