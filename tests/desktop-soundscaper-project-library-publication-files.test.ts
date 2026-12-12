@@ -310,7 +310,8 @@ for (const mode of ['publish', 'recover', 'copy'] as const) {
 	test(`${mode} authenticates unchanged PCM once across library publication phases`, async (context) => {
 		const interrupted = new Error('test interruption after journal preparation');
 		let interrupt = mode === 'recover';
-		const { database, host, request, body, bodyPath, pcm } = await pcmPublication(context, (phase) => {
+		const { database, host, request, body, bodyPath, pcm, atCheckpoint } = await pcmPublication(context);
+		atCheckpoint((phase) => {
 			if (interrupt && phase === 'prepared') throw interrupted;
 		});
 		const readProbe = await open(import.meta.filename, 'r');
@@ -345,28 +346,24 @@ for (const mode of ['publish', 'recover', 'copy'] as const) {
 }
 
 test('publication settlement still authenticates PCM replaced after commit', async (context) => {
-	let replace: (() => void) | undefined;
-	const { database, host, request, bodyPath, pcm } = await pcmPublication(context, (phase) => {
-		if (phase === 'committed') replace?.();
-	});
-	replace = () => {
+	const { database, host, request, bodyPath, pcm, atCheckpoint } = await pcmPublication(context);
+	atCheckpoint((phase) => {
+		if (phase !== 'committed') return;
 		renameSync(bodyPath, `${bodyPath}.previous`);
 		writeFileSync(bodyPath, new Uint8Array(pcm.length));
-	};
+	});
 
 	await assert.rejects(host.publish(request), /SHA-256 snapshot verification/u);
 	assert.equal(database.prepare("SELECT state FROM publication_journal").get()?.state, 'committed');
 });
 
 test('publication does not commit metadata for PCM that changed after materialization', async (context) => {
-	let replace: (() => void) | undefined;
-	const { database, host, request, bodyPath, pcm } = await pcmPublication(context, (phase) => {
-		if (phase === 'materialized') replace?.();
-	});
-	replace = () => {
+	const { database, host, request, bodyPath, pcm, atCheckpoint } = await pcmPublication(context);
+	atCheckpoint((phase) => {
+		if (phase !== 'materialized') return;
 		renameSync(bodyPath, `${bodyPath}.previous`);
 		writeFileSync(bodyPath, new Uint8Array(pcm.length));
-	};
+	});
 
 	await assert.rejects(host.publish(request), /SHA-256 snapshot verification/u);
 	assert.equal(database.prepare("SELECT state FROM publication_journal").get()?.state, 'materialized');
@@ -378,10 +375,7 @@ test('publication does not commit metadata for PCM that changed after materializ
 	assert.deepEqual(new Uint8Array(await readFile(bodyPath)), pcm);
 });
 
-async function pcmPublication(
-	context: test.TestContext,
-	checkpoint: (phase: SoundscaperDesktopProjectLibraryPublicationCheckpoint) => void,
-) {
+async function pcmPublication(context: test.TestContext) {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-verified-publication-'));
 	const database = new DatabaseSync(':memory:');
 	context.after(async () => { database.close(); await rm(root, { recursive: true, force: true }); });
@@ -393,7 +387,10 @@ async function pcmPublication(
 	});
 	catalog.acceptHandshake(handshake);
 	const lease = catalog.acquireLease({ ttlMs: 30_000 });
-	const host = SoundscaperDesktopProjectLibraryPublicationHost.create({ database, appDataPath: root, checkpoint });
+	let checkpoint: (phase: SoundscaperDesktopProjectLibraryPublicationCheckpoint) => void = () => undefined;
+	const host = SoundscaperDesktopProjectLibraryPublicationHost.create({
+		database, appDataPath: root, checkpoint: (phase: SoundscaperDesktopProjectLibraryPublicationCheckpoint) => checkpoint(phase),
+	});
 	host.acceptHandshake(handshake);
 	const pcm = Uint8Array.from({ length: 36 }, (_, index) => index);
 	const project = frozenProject(digest(pcm));
@@ -404,6 +401,7 @@ async function pcmPublication(
 			body.sourceId, body.storageKey, body.byteLength, body.sha256).relativeFile);
 	return {
 		database, host, body, bodyPath, pcm,
+		atCheckpoint: (next: typeof checkpoint) => { checkpoint = next; },
 		request: {
 			lease, expectedMetadataRevision: 0, expectedProject: null, project,
 			bodies: [{ descriptor: body, chunks: { async *[Symbol.asyncIterator]() { yield pcm; } } }],
