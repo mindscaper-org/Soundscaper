@@ -353,6 +353,38 @@ void test('desktop project reads release cancelled callers without minting a wri
 			assert.equal(copy.id, id);
 			assert.deepEqual(await store.loadProject(id), copy);
 		});
+
+		for (const [index, kind] of ['Scape import', 'conditional save', 'fenced conditional save'].entries()) {
+			await context.test(`a superseded ${kind} bundle reply cannot create the shadow or mint a write witness`, async () => {
+				const source = createSoundscaperProject({ id: `superseded-write-${index}`, title: 'Native project' });
+				const edited = { ...source, revision: 1, title: 'Superseded edit' };
+				const { metadataRevision } = await connection.listProjects();
+				const publicationId = `3${index}`.repeat(24);
+				await connection.beginPublication({ publicationId, expectedMetadataRevision: metadataRevision,
+					expectedProject: null, project: source, bodies: [] });
+				const nativeBundle = await connection.finishPublication({ publicationId });
+				const token = await renderer.claimProjectWriteFence(source.id);
+				assert.equal(await store.loadProject(source.id), null);
+
+				const entered = deferred<void>(), release = deferred<void>();
+				heldReply = { kind: 'bundle', async hold() { entered.resolve(); await release.promise; } };
+				const reason = new DOMException('Write owner changed', 'AbortError');
+				let current = true;
+				const options = { assertCurrent() { if (!current) throw reason; } };
+				const write = kind === 'Scape import' ? adapter.createScapeProjectIfAbsent(edited, options)
+					: kind === 'conditional save' ? adapter.saveProjectIfCurrent(source, edited, options)
+						: adapter.saveProjectIfCurrentWithWriteFence(source, edited, token, options);
+				const outcome = write.then(() => null, (error: unknown) => error);
+				try {
+					assert.equal(await Promise.race([entered.promise.then(() => true), outcome.then(() => false)]), true);
+					current = false;
+				} finally { release.resolve(); }
+				assert.equal(await outcome, reason);
+				assert.equal(await store.loadProject(source.id), null);
+				assert.deepEqual(await connection.readProjectBundle(source.id), nativeBundle);
+				await assert.rejects(renderer.publishProject({ project: edited }), /load witness is required/u);
+			});
+		}
 	} finally {
 		if (before) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', before);
 		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');

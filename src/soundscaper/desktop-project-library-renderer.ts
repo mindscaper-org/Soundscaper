@@ -225,7 +225,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		const request = rendererPublicationRequest(this.#profile, { project: projectValue, ...soundscaperDesktopPublicationWarningOptions(options) })
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
 		return this.#exclusive(async () => {
-			if (await this.#readProject(projectId, { signal: request.signal }) !== null) return null
+			if (await this.#readProject(projectId, { signal: request.signal, assertCurrent: request.assertCurrent }) !== null) return null
 			return this.#publishFromWitness(request, 'scape')
 		})
 	}
@@ -248,7 +248,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			throw new Error('Soundscaper desktop conditional publication requires one project identity.')
 		}
 		return this.#exclusive(async () => {
-			const current = await this.#readProject(projectId, { signal: request.signal })
+			const current = await this.#readProject(projectId, { signal: request.signal, assertCurrent: request.assertCurrent })
 			if (current === null || !sameSoundscaperDesktopProject(current, expected)) return null
 			return this.#publishFromWitness(request)
 		})
@@ -262,7 +262,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		if (String(request.project.id) !== projectId || typeof token !== 'string'
 			|| !/^[a-f0-9]{48}$/u.test(token)) throw new TypeError('Invalid fenced desktop publication')
 		return this.#exclusive(async () => {
-			const current = await this.#readProject(projectId, { signal: request.signal })
+			const current = await this.#readProject(projectId, { signal: request.signal, assertCurrent: request.assertCurrent })
 			assertSoundscaperDesktopMediaPublicationCurrent(request)
 			if (current === null || !sameSoundscaperDesktopProject(current, expected)) return null
 			if (sameSoundscaperDesktopProject(current, request.project)) {
