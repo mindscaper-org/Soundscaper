@@ -21,8 +21,8 @@ export function restoreMissingTrackAssignments(edges: MixerEdgeV21[], trackIds: 
 	}
 }
 
-/** Restore programme paths cut by retiring a folder group, keeping usable paths intact. */
-export function restoreRetiredFolderRoutes(previous: MixerGraphV21, graph: MixerGraphV21,
+/** Restore programme paths cut by removing a group, keeping usable paths intact. */
+export function restoreRemovedMixerGroupRoutes(previous: MixerGraphV21, graph: MixerGraphV21,
 	trackWidths: ReadonlyMap<string, number>, masterChannels: number): MixerGraphV21 {
 	if (previous.groups.length === graph.groups.length && previous.groups.every(({ id }, index) => id === graph.groups[index]?.id)) return graph;
 	const retained = new Set(graph.groups.map(({ id }) => id));

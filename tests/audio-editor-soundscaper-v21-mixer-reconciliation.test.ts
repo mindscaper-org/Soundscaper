@@ -78,6 +78,29 @@ test('removing a group reroutes upstream mixer nodes to master', () => {
 	assert.ok(removed.mixer.edges.some(({ id }) => id === 'assignment:mixer-node:stems:master'));
 });
 
+test('ordinary group removal reactivates a disabled Master assignment only when needed', () => {
+	const project = createSoundscaperProject({ id: 'group-removal-fallback', now: NOW,
+		tracks: [createAudioTrack({ id: 'voice' })],
+	});
+	const routed = applySoundscaperProjectCommand(project, { type: 'batch', commands: [
+		{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'stems', name: 'Stems' } },
+		{ type: 'mixer/route-update', trackId: 'voice', changes: { groupId: 'stems' } },
+	] });
+	const assignment = { id: 'assignment:track:voice:master', kind: 'assignment', source: { kind: 'track', id: 'voice' },
+		destination: { kind: 'master' }, position: 'post-fader', level: 0.6, enabled: false, channelMap: [1, 0] } as const;
+	for (const hasParallel of [false, true]) {
+		const parallel = hasParallel ? [{ ...assignment, id: 'voice-direct-output', enabled: true,
+			destination: { kind: 'output', id: 'main' } }] : [];
+		const withFallback = applySoundscaperProjectCommand(routed, {
+			type: 'mixer-graph/set', expected: { ...routed.mixer },
+			mixer: { ...routed.mixer, edges: [...routed.mixer.edges, assignment, ...parallel] },
+		});
+		const removed = applySoundscaperProjectCommand(withFallback, { type: 'mixer/bus-remove', busType: 'group', busId: 'stems' });
+		assert.deepEqual(removed.mixer.edges.filter(edge => edge.id === assignment.id), [{ ...assignment, enabled: !hasParallel }]);
+		assert.deepEqual(removed.mixer.edges.filter(edge => edge.id === 'voice-direct-output'), parallel);
+	}
+});
+
 test('narrowing the master restates every product-authored assignment map', () => {
 	// An ADM bed change rewrites masterChannels, and a bus feeding master keeps its own
 	// map, so a stale map used to survive and the graph could no longer be built.

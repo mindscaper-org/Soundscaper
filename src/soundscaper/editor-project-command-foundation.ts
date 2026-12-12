@@ -37,7 +37,7 @@ import type { SoundscaperProject } from './editor-project.ts';
 import { assertSoundscaperFreezeNativeStateCurrent, updateSoundscaperFreezeNativeState } from './editor-audio-track-freeze-native-state.ts';
 import { preserveAutomationLanesAfterInheritedCommand, preserveGlobalAutomationAfterReplacementBatch } from './editor-automation-edit-preservation.ts';
 import { applySoundscaperMixerSurfaceCommand } from './editor-project-mixer-surface.ts';
-import { restoreMissingTrackAssignments, restoreRetiredFolderRoutes } from './editor-folder-mixer-routing.ts';
+import { restoreMissingTrackAssignments, restoreRemovedMixerGroupRoutes } from './editor-folder-mixer-routing.ts';
 import { restateSoundscaperMixerChannelMap, soundscaperMixerWidths } from './editor-mixer-channel-maps.ts';
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
 import { validateSoundscaperProject } from './editor-project-validation.ts';
@@ -303,7 +303,7 @@ function reconcileGraphAfterInheritedCommand(
 	const folderGraph = reconcileFolderMixerGraphV21(project as never, normalizeMixerGraphV21({
 		...previous, groups, sends, cues, vcas, outputs, edges,
 	}));
-	const repaired = restoreRetiredFolderRoutes(previous, folderGraph, trackWidths, masterChannels);
+	const repaired = restoreRemovedMixerGroupRoutes(previous, folderGraph, trackWidths, masterChannels);
 	return reconcileAutoDuckControlRoutes(previousProject, project, repaired, trackWidths, audioTrackIds);
 }
 
