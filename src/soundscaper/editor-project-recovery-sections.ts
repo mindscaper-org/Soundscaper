@@ -3,6 +3,7 @@
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { projectSafeInteger } from '../common/editor/project-validation-primitives.ts';
+import { SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT, sessionSnapshotName } from '../common/editor/session-snapshots.ts';
 import { TRACK_PLAYLIST_LIMIT, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
 import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
@@ -92,12 +93,22 @@ export function restoreSoundscaperRecoveryAlternatives(
 		const path = `metadata.${key}`;
 		const install = (draft: DataRecord, value: unknown): void => { draft.metadata = { ...record(draft.metadata), [key]: value }; };
 		if (attempt(path, draft => { install(draft, entries); }, false, !Array.isArray(entries)) || !Array.isArray(entries)) continue;
+		const snapshotsById = key === 'sessionSnapshots' && entries.length <= SESSION_SNAPSHOT_LIMIT
+			? exactRecordIdIndex(entries.map(record).filter(snapshot => snapshot !== null)) : null;
 		for (const [index, entry] of entries.entries()) {
 			const entryPath = `${path}[${String(index)}]`;
 			const append = (draft: DataRecord, entry: unknown): void => {
 				const current = record(draft.metadata)?.[key];
 				install(draft, [...(Array.isArray(current) ? current : []), entry]);
 			};
+			const snapshot = snapshotsById ? record(entry) : null;
+			if (snapshot && snapshotsById?.get(snapshot.id) === snapshot) {
+				const renamed = repairSessionSnapshotName(snapshot);
+				if (renamed && attempt(entryPath, draft => { append(draft, renamed); }, false, false)) {
+					note(`${entryPath}.name`, 'Reset an invalid session snapshot name.', 'data-reset');
+					continue;
+				}
+			}
 			const collection = key === 'trackPlaylists' ? record(entry) : null;
 			const playlists: readonly unknown[] | null = Array.isArray(collection?.playlists) ? collection.playlists : null;
 			const active = playlists && playlists.length <= TRACK_PLAYLIST_LIMIT
@@ -135,6 +146,15 @@ export function restoreSoundscaperRecoveryAlternatives(
 				for (const change of repaired?.omissions ?? []) note(change.path, change.reason, change.reasonCode);
 			}
 		}
+	}
+}
+
+function repairSessionSnapshotName(snapshot: DataRecord): DataRecord | null {
+	if (typeof snapshot.id !== 'string' || !snapshot.id) return null;
+	try { sessionSnapshotName(snapshot.name); return null; }
+	catch {
+		const label = snapshot.id.trim().slice(0, SESSION_SNAPSHOT_NAME_LIMIT) || 'Untitled';
+		return { ...snapshot, name: sessionSnapshotName(label) };
 	}
 }
 
