@@ -16,6 +16,12 @@ interface ValidatedMetadataSnapshot {
 
 const readers = new WeakMap<DatabaseSync, () => ValidatedMetadataSnapshot>();
 const verifiedMetadata = new WeakMap<object, Readonly<SoundscaperDesktopLibraryMetadata>>();
+// Let recovery recognize row validation failures without changing the catalog's original errors.
+const damagedMetadataErrors = new WeakSet<Error>();
+
+export function isSoundscaperDesktopProjectLibraryMetadataDamage(error: unknown): boolean {
+	return error instanceof Error && damagedMetadataErrors.has(error);
+}
 
 export function resolveSoundscaperDesktopProjectLibraryMetadata(
 	value: unknown,
@@ -36,18 +42,23 @@ export function createSoundscaperDesktopProjectLibraryMetadataReader(
 			FROM library_metadata WHERE singleton = 1
 		`);
 		const raw = selectMetadata.get();
-		if (!raw) throw new Error('Soundscaper desktop baseline metadata row is missing');
-		if (snapshot) {
+		if (raw && snapshot) {
 			const { revision, json, digest, publishedAtMs } = snapshot.row;
 			if (raw.revision === revision && raw.json === json && raw.digest === digest
 				&& raw.publishedAtMs === publishedAtMs) return snapshot;
 		}
-		const row = validateMetadataRow(raw, 'persisted baseline metadata');
-		const metadata = validateMetadataIntegrity(row, 'Soundscaper desktop baseline metadata');
-		// Only the detached, frozen result of exact row validation can be reused by native bundle reads.
-		verifiedMetadata.set(metadata, metadata);
-		snapshot = Object.freeze({ metadata, row });
-		return snapshot;
+		try {
+			if (!raw) throw new Error('Soundscaper desktop baseline metadata row is missing');
+			const row = validateMetadataRow(raw, 'persisted baseline metadata');
+			const metadata = validateMetadataIntegrity(row, 'Soundscaper desktop baseline metadata');
+			// Only the detached, frozen result of exact row validation can be reused by native bundle reads.
+			verifiedMetadata.set(metadata, metadata);
+			snapshot = Object.freeze({ metadata, row });
+			return snapshot;
+		} catch (error) {
+			if (error instanceof Error) damagedMetadataErrors.add(error);
+			throw error;
+		}
 	};
 	readers.set(database, read);
 	return read;

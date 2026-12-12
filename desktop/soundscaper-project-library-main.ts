@@ -32,6 +32,7 @@ import {
 import {
 	SoundscaperDesktopProjectLibraryLifecycleHost,
 } from './soundscaper-project-library-lifecycle-host.ts';
+import { isSoundscaperDesktopProjectLibraryMetadataDamage } from './soundscaper-project-library-metadata-reader.ts';
 import {
 	SoundscaperDesktopProjectLibraryPublicationHost,
 } from './soundscaper-project-library-publication-host.ts';
@@ -281,8 +282,14 @@ export class SoundscaperDesktopProjectLibraryMain {
 
 	readProjectRecoveryCandidates(projectId: string) {
 		this.#assertWritable();
-		const current = this.#catalog.readMetadata().projects.find((project) => project.projectId === projectId);
-		return readSoundscaperDesktopProjectRecoveryCandidates(this.#database, projectId, current?.projectRevision ?? null);
+		let currentRevision: number | null = null;
+		try {
+			currentRevision = this.#catalog.readMetadata().projects.find((project) => project.projectId === projectId)?.projectRevision ?? null;
+		} catch (error) {
+			// A damaged catalog cannot name the current revision, but retained documents can still be inspected.
+			if (!isSoundscaperDesktopProjectLibraryMetadataDamage(error)) throw error;
+		}
+		return readSoundscaperDesktopProjectRecoveryCandidates(this.#database, projectId, currentRevision);
 	}
 	listProjectRecoverySummaries() { this.#assertWritable(); return listSoundscaperDesktopProjectRecoverySummaries(this.#database); }
 
