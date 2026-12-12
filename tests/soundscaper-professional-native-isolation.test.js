@@ -20,12 +20,13 @@ const ROOT = resolve(import.meta.dirname, '..');
  */
 
 test('trusted audio stays in Node while real plug-ins execute only through the isolated peer', async () => {
-	const [cmake, api, audio, jucePlugin, clap, nodeBridge, peer, peerScan, professional, dispatcher] = await Promise.all([
+	const [cmake, api, audio, jucePlugin, clap, clapPorts, nodeBridge, peer, peerScan, professional, dispatcher] = await Promise.all([
 		readFile(join(ROOT, 'native/soundscaper-professional-host/CMakeLists.txt'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/professional_host_api.h'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/juce_audio_adapter.cpp'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/juce_plugin_adapter.cpp'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/direct_clap_adapter.cpp'), 'utf8'),
+		readFile(join(ROOT, 'native/soundscaper-professional-host/src/direct_clap_audio_ports.h'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/node_api_bridge.cpp'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/professional_host_peer.cpp'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/professional_peer_scan.h'), 'utf8'),
@@ -82,9 +83,11 @@ test('trusted audio stays in Node while real plug-ins execute only through the i
 	assert.match(clap, /plugin->process/u);
 	assert.match(clap, /CLAP_EXT_STATE/u);
 	assert.match(clap, /CLAP_EXT_GUI/u);
-	assert.match(clap, /CLAP_EXT_AUDIO_PORTS/u);
-	assert.match(clap, /audioPorts->count/u);
-	assert.match(clap, /audioPorts->get/u);
+	assert.match(clap, /#include "direct_clap_audio_ports\.h"/u);
+	assert.equal([...clap.matchAll(/readClapAudioTopology\(plugin, topology\)/gu)].length, 2);
+	assert.match(clapPorts, /CLAP_EXT_AUDIO_PORTS/u);
+	assert.match(clapPorts, /audioPorts->count\(plugin, input\)/u);
+	assert.match(clapPorts, /audioPorts->get\(plugin, 0u, input, &info\)/u);
 	assert.doesNotMatch(clap, /get_plugin_count\(loaded->factory\) != 1/u);
 	assert.match(clap, /std::strlen\(descriptor->id\) >= SOUNDSCAPER_PRO_MAX_TEXT/u);
 	assert.match(clap, /plugin->on_main_thread/u);

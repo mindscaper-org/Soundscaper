@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 #include "direct_clap_adapter.h"
+#include "direct_clap_audio_ports.h"
 #include "direct_clap_gui.h"
 #include "direct_clap_parameters.h"
 #include "juce_message_dispatcher.h"
@@ -159,47 +160,6 @@ bool isInstrument(const clap_plugin_descriptor_t &descriptor)
 	return false;
 }
 
-struct AudioTopology {
-	uint32_t inputChannels = 0u;
-	uint32_t outputChannels = 0u;
-};
-
-bool mainPortChannels(
-	const clap_plugin_t *plugin, const clap_plugin_audio_ports_t *audioPorts,
-	bool input, uint32_t &channels)
-{
-	const uint32_t count = audioPorts->count(plugin, input);
-	if (count > 32u) return false;
-	uint32_t mainCount = 0u;
-	uint32_t onlyChannels = 0u;
-	uint32_t mainChannels = 0u;
-	for (uint32_t index = 0u; index < count; ++index) {
-		clap_audio_port_info_t info{};
-		if (!audioPorts->get(plugin, index, input, &info) || info.channel_count > 64u) return false;
-		onlyChannels = info.channel_count;
-		if ((info.flags & CLAP_AUDIO_PORT_IS_MAIN) != 0u) {
-			mainCount += 1u;
-			mainChannels = info.channel_count;
-		}
-	}
-	// Host contract v1 transports one main bus in each direction. A lone port
-	// that omitted the advisory MAIN flag is still unambiguous; auxiliary and
-	// side-chain buses are refused until their authored routing is explicit.
-	if (mainCount > 1u || (mainCount == 0u && count > 1u)) return false;
-	channels = mainCount == 1u ? mainChannels : (count == 1u ? onlyChannels : 0u);
-	return true;
-}
-
-bool audioTopology(const clap_plugin_t *plugin, AudioTopology &topology)
-{
-	const auto *audioPorts = static_cast<const clap_plugin_audio_ports_t *>(
-		plugin->get_extension(plugin, CLAP_EXT_AUDIO_PORTS));
-	return audioPorts != nullptr
-		&& mainPortChannels(plugin, audioPorts, true, topology.inputChannels)
-		&& mainPortChannels(plugin, audioPorts, false, topology.outputChannels)
-		&& topology.outputChannels > 0u;
-}
-
 struct StateWriter {
 	std::vector<uint8_t> bytes;
 	bool overflow = false;
@@ -243,7 +203,7 @@ class Instance final : public DirectClapInstance {
 public:
 	Instance(std::unique_ptr<LoadedClap> module, const clap_plugin_t *opened,
 		std::unique_ptr<clap_host_t> hostValue, std::shared_ptr<HostState> hostStateValue,
-		uint32_t maximumFrames, AudioTopology topologyValue)
+		uint32_t maximumFrames, ClapAudioTopology topologyValue)
 		: loaded(std::move(module)), plugin(opened), host(std::move(hostValue)), ceiling(maximumFrames),
 		topology(topologyValue), hostState(std::move(hostStateValue)), parameters(opened)
 	{
@@ -363,7 +323,7 @@ private:
 	const clap_plugin_t *plugin;
 	std::unique_ptr<clap_host_t> host;
 	const uint32_t ceiling;
-	const AudioTopology topology;
+	const ClapAudioTopology topology;
 	std::shared_ptr<HostState> hostState;
 	DirectClapParameters parameters;
 	const clap_plugin_latency_t *latencyExtension = nullptr;
@@ -401,8 +361,8 @@ soundscaper_pro_status scanDirectClap(
 		const clap_plugin_t *plugin = loaded->factory->create_plugin(loaded->factory, host.get(), descriptor->id);
 		hostState->plugin.store(plugin, std::memory_order_release);
 		const bool initialized = plugin != nullptr && plugin->init(plugin);
-		AudioTopology topology;
-		const bool topologyValid = initialized && audioTopology(plugin, topology);
+		ClapAudioTopology topology;
+		const bool topologyValid = initialized && readClapAudioTopology(plugin, topology);
 		hostState->plugin.store(nullptr, std::memory_order_release);
 		if (plugin != nullptr) plugin->destroy(plugin);
 		if (!initialized) description.status = SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
@@ -442,8 +402,8 @@ soundscaper_pro_status openDirectClap(
 	const clap_plugin_t *plugin = loaded->factory->create_plugin(loaded->factory, host.get(), descriptor->id);
 	hostState->plugin.store(plugin, std::memory_order_release);
 	const bool initialized = plugin != nullptr && plugin->init(plugin);
-	AudioTopology topology;
-	const bool topologyValid = initialized && audioTopology(plugin, topology);
+	ClapAudioTopology topology;
+	const bool topologyValid = initialized && readClapAudioTopology(plugin, topology);
 	const bool activated = topologyValid && plugin->activate(plugin, sampleRate, 1u, maximumFrames);
 	const bool processing = activated && plugin->start_processing(plugin);
 	if (!processing) {
