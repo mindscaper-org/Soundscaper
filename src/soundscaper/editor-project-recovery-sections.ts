@@ -169,6 +169,9 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note:
 			const reason = field === 'tempoMap' ? 'Omitted a tempo event with an invalid BPM and held the previous tempo.'
 				: 'Omitted a trailing signature event with an invalid denominator and held the previous meter.';
 			for (const slot of repaired.omitted) note(`${field}.events[${String(slot)}].${property}`, reason);
+			for (const slot of repaired.normalized ?? []) {
+				note(`tempoMap.events[${String(slot)}].bpm`, 'Reduced an equivalent tempo fraction without changing its BPM.');
+			}
 			continue;
 		}
 		attempt(field, restoreField);
