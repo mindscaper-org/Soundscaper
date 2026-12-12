@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { soundscaperDesktopProjectLibraryPublicationRefusalCode } from './soundscaper-project-library-publication-contract.ts';
 import { assertSoundscaperDesktopFencedPublication, matchesSoundscaperDesktopFencedCurrent, type SoundscaperDesktopConditionalPublication } from './soundscaper-project-library-write-fence.ts';
 import { SoundscaperDesktopDocumentSizeAdmission, soundscaperDocumentPublicationGuard, type SoundscaperDesktopDocumentSizeConfirmation } from './soundscaper-project-library-document-size-warning.ts';
+import { SoundscaperDesktopAdmittedPublicationProject } from './soundscaper-project-library-publication-transport.ts';
 
 import {
 	createSoundscaperDesktopProjectLibraryPaths,
@@ -172,10 +173,11 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		signal?: AbortSignal,
 		conditional?: SoundscaperDesktopConditionalPublication,
 		reusedBodies: SoundscaperDesktopProjectLibraryPublicationReusedBodies = new Set(),
-		{ linkFile, beforePrepare, onProjectEntryId }: Readonly<{
+		{ linkFile, beforePrepare, onProjectEntryId, admittedProject }: Readonly<{
 			linkFile?: typeof import('node:fs/promises').link | undefined;
 			beforePrepare?: () => Promise<void>;
 			onProjectEntryId?: (entryId: string) => void;
+			admittedProject?: SoundscaperDesktopAdmittedPublicationProject;
 		}> = {},
 	): Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle>> {
 		this.#assertOperational();
@@ -184,7 +186,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			const now = this.#timestamp();
 			assertSoundscaperDesktopProjectLibraryDatabaseIdentity(this.#database);
 			const current = readSoundscaperDesktopProjectLibraryMetadataSnapshot(this.#database);
-			const projectId = publicationProjectId(value);
+			const projectId = publicationProjectId(value, admittedProject);
 			const retainedMedia = this.currentMedia(current.metadata, projectId);
 			const entryId = this.#newId();
 			const plan = planSoundscaperDesktopProjectLibraryPublication(
@@ -193,6 +195,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 				entryId,
 				now,
 				retainedMedia,
+				admittedProject,
 			);
 			onProjectEntryId?.(plan.entryId);
 			await this.#documentSizeAdmission.admit(plan.bundle.project, current.metadata.projects,
@@ -529,7 +532,7 @@ function positiveInteger(value: unknown, label: string): number {
 	return result;
 }
 
-function publicationProjectId(value: unknown): string {
+function publicationProjectId(value: unknown, admittedProject?: SoundscaperDesktopAdmittedPublicationProject): string {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) {
 		throw new TypeError('Soundscaper desktop baseline publication must be a plain record');
 	}
@@ -537,7 +540,8 @@ function publicationProjectId(value: unknown): string {
 	if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
 		throw new TypeError('Soundscaper desktop baseline publication.project must be an own enumerable data property');
 	}
-	return String(validateSoundscaperDesktopCurrentProject(descriptor.value).id);
+	return String(admittedProject === undefined ? validateSoundscaperDesktopCurrentProject(descriptor.value).id
+		: SoundscaperDesktopAdmittedPublicationProject.forProject(admittedProject, descriptor.value).project.id);
 }
 
 function throwIfAborted(signal?: AbortSignal): void { signal?.throwIfAborted(); }

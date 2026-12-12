@@ -63,6 +63,40 @@ export interface SoundscaperDesktopExpectedProjectDocument {
 	readonly serialized: string;
 }
 
+/** Main owns this exact parsed project and text for the lifetime of one upload. */
+export class SoundscaperDesktopAdmittedPublicationProject {
+	readonly #snapshot: ReturnType<typeof snapshotSoundscaperDesktopPublicationProject>;
+
+	constructor(value: unknown) {
+		this.#snapshot = snapshotSoundscaperDesktopPublicationProject(value);
+		freezePublicationProject(this.#snapshot.project);
+		Object.freeze(this);
+	}
+
+	get project() { return this.#snapshot.project; }
+
+	static forProject(admitted: unknown, project: unknown) {
+		if (!(admitted instanceof SoundscaperDesktopAdmittedPublicationProject) || admitted.#snapshot.project !== project) {
+			throw new TypeError('Soundscaper desktop baseline publication changed its admitted project snapshot');
+		}
+		return admitted.#snapshot;
+	}
+}
+
+export function snapshotSoundscaperDesktopPublicationProject(value: unknown) {
+	const document = JSON.stringify(value);
+	if (typeof document !== 'string' || document.length === 0) {
+		throw new TypeError('Soundscaper desktop baseline publication project is not JSON serializable');
+	}
+	return Object.freeze({ document, project: validateSoundscaperDesktopCurrentProject(JSON.parse(document) as unknown) });
+}
+
+function freezePublicationProject(value: unknown): void {
+	if (value === null || typeof value !== 'object') return;
+	for (const child of Object.values(value as Record<string, unknown>)) freezePublicationProject(child);
+	Object.freeze(value);
+}
+
 const BEGIN_FIELDS = ['publicationId', 'expectedMetadataRevision', 'expectedProject', 'project', 'bodies'] as const;
 const FENCE_CHECK_FIELDS = ['projectId', 'writeFence', 'expectedDocument'] as const;
 const FENCED_BEGIN_FIELDS = [...BEGIN_FIELDS, 'writeFence', 'expectedDocument'] as const;
@@ -78,21 +112,21 @@ const MAXIMUM_BODY_DESCRIPTORS = 4_094;
 export function validateSoundscaperDesktopProjectLibraryPublicationBeginRequest(
 	value: unknown,
 ): Readonly<SoundscaperDesktopProjectLibraryPublicationBeginRequest> {
-	return prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest(value).request;
+	return readPublicationBeginRequest(value, snapshotSoundscaperDesktopPublicationProject).request;
 }
 
-export function prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest(value: unknown): Readonly<{
-	readonly request: Readonly<SoundscaperDesktopProjectLibraryPublicationBeginRequest>;
-	readonly fence: Readonly<{ token: string; expectedDocument: SoundscaperDesktopExpectedProjectDocument }> | undefined;
-}> {
+export function prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest(value: unknown) {
+	return readPublicationBeginRequest(value, project => new SoundscaperDesktopAdmittedPublicationProject(project));
+}
+
+function readPublicationBeginRequest<Snapshot extends Pick<ReturnType<typeof snapshotSoundscaperDesktopPublicationProject>, 'project'>>(
+	value: unknown, capture: (project: unknown) => Snapshot,
+) {
 	const fenced = typeof value === 'object' && value !== null && Object.hasOwn(value, 'writeFence');
 	const record = snapshotClosedRecord(value, fenced ? FENCED_BEGIN_FIELDS : BEGIN_FIELDS,
 		'Soundscaper desktop baseline publication begin');
-	const document = JSON.stringify(record.project);
-	if (typeof document !== 'string' || document.length === 0) {
-		throw new TypeError('Soundscaper desktop baseline publication project is not JSON serializable');
-	}
-	const project = validateSoundscaperDesktopCurrentProject(JSON.parse(document) as unknown);
+	const projectSnapshot = capture(record.project);
+	const { project } = projectSnapshot;
 	const expectedProject = validateExpectedProject(record.expectedProject);
 	let fence: { token: string; expectedDocument: SoundscaperDesktopExpectedProjectDocument } | undefined;
 	if (fenced) {
@@ -122,7 +156,7 @@ export function prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest(v
 		bodies: Object.freeze(bodies),
 		...(fence ? { writeFence: fence.token, expectedDocument: fence.expectedDocument.document } : {}),
 	});
-	return Object.freeze({ request, fence });
+	return Object.freeze({ request, fence, projectSnapshot });
 }
 
 export function validateSoundscaperDesktopProjectWriteFenceCheckRequest(

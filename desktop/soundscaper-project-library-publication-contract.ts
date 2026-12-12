@@ -11,6 +11,9 @@ import {
 	validateSoundscaperDesktopCurrentProject,
 } from './soundscaper-project-library-current-project.ts';
 import {
+	SoundscaperDesktopAdmittedPublicationProject, snapshotSoundscaperDesktopPublicationProject,
+} from './soundscaper-project-library-publication-transport.ts';
+import {
 	freezeRelativeFileForSoundscaperDesktopLibraryBinding,
 } from './soundscaper-project-library-media-binding.ts';
 import {
@@ -125,6 +128,7 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 	newEntryId: string,
 	now: number,
 	retainedMediaValue: unknown,
+	admittedProject?: SoundscaperDesktopAdmittedPublicationProject,
 ): Readonly<SoundscaperDesktopProjectLibraryPublicationPlan> {
 	const request = snapshotClosedRecord(value, REQUEST_FIELDS, 'Soundscaper desktop baseline publication');
 	const lease = validateSoundscaperDesktopProjectLibraryLeaseToken(
@@ -135,12 +139,10 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 		'expected metadata revision',
 	);
 	const expectedProject = normalizeExpectedProject(request.expectedProject);
-	validateSoundscaperDesktopCurrentProject(request.project);
-	const document = JSON.stringify(request.project);
-	if (typeof document !== 'string' || document.length === 0) {
-		throw new TypeError('Soundscaper desktop baseline publication project is not JSON serializable');
-	}
-	const project = validateSoundscaperDesktopCurrentProject(JSON.parse(document) as unknown);
+	if (admittedProject === undefined) validateSoundscaperDesktopCurrentProject(request.project);
+	const { project, document } = admittedProject === undefined
+		? snapshotSoundscaperDesktopPublicationProject(request.project)
+		: SoundscaperDesktopAdmittedPublicationProject.forProject(admittedProject, request.project);
 	const bodyInputs = denseArray(request.bodies, 'Soundscaper desktop baseline publication bodies', MAXIMUM_BODIES)
 		.map(normalizeBodyInput);
 	const currentMetadata = validateSoundscaperDesktopLibraryMetadata(currentMetadataValue);

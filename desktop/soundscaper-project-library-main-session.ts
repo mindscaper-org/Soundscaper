@@ -21,6 +21,7 @@ import {
 	validateSoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement,
 	validateSoundscaperDesktopProjectLibraryPublicationChunkRequest,
 	validateSoundscaperDesktopProjectLibraryPublicationCompletionRequest,
+	type SoundscaperDesktopAdmittedPublicationProject,
 	type SoundscaperDesktopProjectLibraryPublicationAdmission,
 	type SoundscaperDesktopProjectLibraryPublicationBeginRequest,
 	type SoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement,
@@ -123,16 +124,16 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 
 	async begin(session: MainSession, value: unknown) {
 		this.#assertSession(session);
-		const { request, fence } = prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest(value);
+		const { request, fence, projectSnapshot } = prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest(value);
 		if (this.#active || this.#lifecycleActive) {
 			throw new RangeError('Soundscaper desktop baseline publication capacity is exhausted');
 		}
 		const upload = new PublicationUpload(
-			request.publicationId,
 			session,
 			this.#host,
 			this.#lease,
 			request,
+			projectSnapshot,
 			fence ? { ...fence, fences: this.#writeFences } : undefined,
 		);
 		this.#active = upload;
@@ -353,6 +354,7 @@ class PublicationUpload {
 	readonly #lease: SoundscaperDesktopProjectLibraryLease;
 	readonly #owner: MainSession;
 	readonly #request: Readonly<SoundscaperDesktopProjectLibraryPublicationBeginRequest>;
+	readonly #admittedProject: SoundscaperDesktopAdmittedPublicationProject;
 	readonly #conditional: SoundscaperDesktopConditionalPublication | undefined;
 	readonly #streams = new Map<number, PublicationByteStream>();
 	#admitted = false;
@@ -365,18 +367,19 @@ class PublicationUpload {
 	#result: Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle>> | null = null;
 
 	constructor(
-		id: string,
 		owner: MainSession,
 		host: SoundscaperDesktopProjectLibraryPublicationHost,
 		lease: SoundscaperDesktopProjectLibraryLease,
 		request: Readonly<SoundscaperDesktopProjectLibraryPublicationBeginRequest>,
+		admittedProject: SoundscaperDesktopAdmittedPublicationProject,
 		conditional: SoundscaperDesktopConditionalPublication | undefined,
 	) {
-		this.id = id;
+		this.id = request.publicationId;
 		this.#owner = owner;
 		this.#host = host;
 		this.#lease = lease;
 		this.#request = request;
+		this.#admittedProject = admittedProject;
 		this.#conditional = conditional;
 	}
 
@@ -411,6 +414,7 @@ class PublicationUpload {
 			project: this.#request.project,
 			bodies,
 		}, this.#controller.signal, this.#conditional, reusedBodies, {
+			admittedProject: this.#admittedProject,
 			onProjectEntryId: entryId => { this.#projectEntryId = entryId; },
 			beforePrepare: () => {
 				this.#staged.resolve();
