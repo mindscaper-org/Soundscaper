@@ -223,7 +223,10 @@ function decorateActions(
 		descriptors.project,
 		Object.freeze({ ...lifecycleActions(actions.project, [
 			'create', 'open', 'openRecent', 'openById', 'close',
-		], () => { assertActive(); automation.actions.resetProject(); }), recovery: guardProductActions(recovery, assertActive) }),
+		], (name, [projectId]) => {
+			assertActive();
+			if (name !== 'close' || projectId === undefined || projectId === delegate.project?.id) automation.actions.resetProject();
+		}), recovery: guardProductActions(recovery, assertActive) }),
 		'project actions',
 	);
 	descriptors.edit = replacementDescriptor(

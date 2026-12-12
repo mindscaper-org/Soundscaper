@@ -64,6 +64,38 @@ test('explicit early disposal fencing also closes product actions', async () => 
 	}
 });
 
+test('closing a background project tab preserves the current project automation', async () => {
+	const environment = await createEnvironment();
+	const controller = createSoundscaperAudioEditorController(environment);
+	const background = createSoundscaperProject({ id: 'background-tab', title: 'Background' });
+	const current = createSoundscaperProject({
+		id: 'current-tab', title: 'Current', tracks: [{ id: 'voice', type: 'audio' }],
+		automationLanes: [{
+			id: 'voice-gain', address: { kind: 'strip', strip: { kind: 'track', id: 'voice' }, parameterId: 'gain' },
+			timebase: 'absolute-samples', points: [{ id: 'initial', position: 0, value: 0.5 }], segments: [],
+		}],
+	});
+	try {
+		await controller.ready;
+		await controller.actions.project.open(background);
+		await controller.actions.project.open(current);
+		const automation = controller.actions.audioAutomation;
+		const armed = automation.setMode('touch', 'voice-gain');
+		assert.equal((await controller.actions.project.close(background.id, { discard: true })).closed, true);
+		assert.equal(controller.project?.id, current.id);
+		assert.deepEqual(automation.getSnapshot(), armed);
+
+		const activeClose = controller.actions.project.close(current.id, { discard: true });
+		const closingMode = automation.getSnapshot().mode;
+		assert.equal((await activeClose).closed, true);
+		assert.equal(closingMode, 'read');
+		assert.notEqual(controller.project?.id, current.id);
+	} finally {
+		await controller.dispose();
+		await environment.close();
+	}
+});
+
 for (const entryPoint of ['named', 'generic'] as const) test(`only an available ${entryPoint} undo or redo clears the armed automation lane`, async () => {
 	const environment = await createEnvironment();
 	const controller = createSoundscaperAudioEditorController(environment);
