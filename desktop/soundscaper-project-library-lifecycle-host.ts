@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createHash } from 'node:crypto';
+import { createProjectCopyDocument } from '../src/common/editor/storage/project-copy-document.ts';
 
 import {
 	SoundscaperDesktopProjectLibraryCatalog,
@@ -188,13 +189,9 @@ function duplicateProjectDocument(
 	request: Readonly<SoundscaperDesktopProjectLibraryDuplicateRequest>,
 ) {
 	const source = validateSoundscaperDesktopCurrentProject(JSON.parse(document) as unknown);
-	const project = structuredClone(source) as unknown as Record<string, unknown>;
-	project.id = request.copyProjectId;
-	project.title = request.title;
-	project.revision = 0;
-	project.createdAt = request.timestamp;
-	project.updatedAt = request.timestamp;
-	return validateSoundscaperDesktopCurrentProject(project);
+	return validateSoundscaperDesktopCurrentProject(createProjectCopyDocument(source, {
+		id: request.copyProjectId, title: request.title, timestamp: request.timestamp,
+	}));
 }
 
 function matchSourceBodies(

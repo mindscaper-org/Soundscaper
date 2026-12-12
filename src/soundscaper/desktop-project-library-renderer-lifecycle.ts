@@ -3,6 +3,7 @@
 import type { EditorProjectRuntimeProfile } from '../common/editor/project-runtime-profile.ts';
 import { isStrictlyHigherProjectRevision } from '../common/editor/project-revision-cas.ts';
 import { serializeScapeProjectDocument } from '../common/editor/scape-project-document.ts';
+import { createProjectCopyDocument } from '../common/editor/storage/project-copy-document.ts';
 import { soundscaperProjectClone } from './editor-project-profile.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import {
@@ -156,13 +157,7 @@ export function createSoundscaperDesktopDuplicateProject(
 	source: SoundscaperProject,
 	options: Readonly<SoundscaperDesktopDuplicateOptions>,
 ): SoundscaperProject {
-	const value = structuredClone(source) as unknown as Record<string, unknown>;
-	value.id = options.id;
-	value.title = options.title;
-	value.revision = 0;
-	value.createdAt = options.timestamp;
-	value.updatedAt = options.timestamp;
-	return soundscaperProjectClone(profile, value);
+	return soundscaperProjectClone(profile, createProjectCopyDocument(source, options));
 }
 
 export function sameSoundscaperDesktopProject(
