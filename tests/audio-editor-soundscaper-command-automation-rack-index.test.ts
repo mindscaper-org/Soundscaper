@@ -6,6 +6,26 @@ import { createAudioTrack } from '../src/common/editor/project-media-factory.ts'
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
+void test('ordinary edits skip mixer normalization for an empty automation lane list', context => {
+	const tracks = Array.from({ length: 48 }, (_, index) => createAudioTrack({ id: `plain-track-${String(index)}` }));
+	const project = createSoundscaperProject({ id: 'mixer-command-without-lanes', tracks });
+	const originalFreeze = Object.freeze;
+	let reconciledAssignments = 0;
+	const observedFreeze = context.mock.method(Object, 'freeze', (value: unknown) => {
+		if (value && typeof value === 'object' && 'kind' in value && value.kind === 'assignment'
+			&& new Error().stack?.includes('at reconcileLanesAfterInheritedCommand')) reconciledAssignments += 1;
+		return originalFreeze(value);
+	});
+	let result: typeof project;
+	try {
+		result = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'Renamed' });
+	} finally { observedFreeze.mock.restore(); }
+	assert.equal(result.title, 'Renamed');
+	assert.deepEqual(result.automationLanes, []);
+	assert.deepEqual(result.mixer, project.mixer);
+	assert.equal(reconciledAssignments, 0);
+});
+
 void test('mixer edits reconcile the same track effect rack once for all automation lanes', () => {
 	const effects = Array.from({ length: 16 }, (_, index) => ({
 		id: `tracked-rack-filter-${String(index)}`, type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 },

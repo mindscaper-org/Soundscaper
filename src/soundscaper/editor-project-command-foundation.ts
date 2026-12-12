@@ -327,6 +327,7 @@ function reconcileLanesAfterInheritedCommand(
 	project: Record<string, unknown>,
 	changedEffect?: string | true,
 ): readonly AutomationLaneV21[] {
+	if (lanes.length === 0) return lanes;
 	const graph = normalizeMixerGraphV21(project.mixer);
 	const edgeIds = new Set(graph.edges.map(({ id }) => id));
 	const tracks = new Map(recordArray(project.tracks, 'project.tracks').map((track) => [String(track.id), track]));
