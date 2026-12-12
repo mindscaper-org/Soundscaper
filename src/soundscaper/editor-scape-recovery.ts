@@ -26,7 +26,7 @@ import { EXTERNAL_MEDIA_ENCODING, externalMediaForSource, normalizeExternalMedia
 import { decodeVideoTimingAsset, type VideoTimingIndex } from '../common/editor/video-timing-asset.ts';
 import { normalizeVideoTimingAssetReference, VIDEO_TIMING_ASSET_MAXIMUM_BYTES } from '../common/editor/video-timing-asset-reference.ts';
 import {
-	SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_ENCODING, SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND, SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_MIME,
+	SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND, soundscaperScapeNativeBodyIds,
 } from './editor-native-plugin-state-scape.ts';
 import { createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier } from './editor-project-recovery-model-wave.ts';
 import { repairSoundscaperProject, type SoundscaperProjectRepair } from './editor-project-recovery-repair.ts';
@@ -89,11 +89,17 @@ export async function recoverSoundscaperScape<Result>(
 		const legacyBitDepthFor = createLegacyRecoveryModelWaveLookup(original);
 		const audioChunkBudget = new ScapeAudioChunkBudget();
 		const verifiedAssets = new Map<string, ScapeAssetDescriptor>();
+		const nativeBodies = new Map<string, { asset: ScapeAssetDescriptor; verified: boolean }>();
+		let nativeBodyIdFor: ReturnType<typeof soundscaperScapeNativeBodyIds> | undefined;
 		const verifiedTiming = new Map<string, TimingSummary>();
 		const repairedSources = new Map<string, SourceRepair>();
 		const invalidExtensionBodies: InvalidExtensionBody[] = [];
 		for (const asset of envelope.manifest.assets) {
 			assertCurrent();
+			const nativeBodyId = asset.kind === SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND
+				? (nativeBodyIdFor ??= soundscaperScapeNativeBodyIds(original))(asset) : null;
+			const nativeBody = nativeBodyId ? { asset, verified: false } : null;
+			if (nativeBodyId && nativeBody) nativeBodies.set(nativeBodyId, nativeBody);
 			const entry = envelope.entryByName.get(asset.entry);
 			if (!entry?.getData) throw new Error('The recovery archive contains an unreadable entry.');
 			const digest = createDigest();
@@ -154,6 +160,7 @@ export async function recoverSoundscaperScape<Result>(
 					if (captureScript && body) await ttsSourceDigests?.authenticateBody(asset, body, signal);
 				}
 				verifiedAssets.set(asset.sourceId, asset);
+				if (nativeBody) nativeBody.verified = true;
 			} catch (error) {
 				signal?.throwIfAborted();
 				if (budgetFailure || isProjectOpenRecoveryBlocked(error) || !mediaKinds.has(asset.kind)) throw error;
@@ -193,12 +200,8 @@ export async function recoverSoundscaperScape<Result>(
 					&& descriptor.sha256 === body.sha256;
 			},
 			hasVerifiedNativePluginStateBody(body) {
-				const descriptor = verifiedAssets.get(body.bodyId);
-				return descriptor?.kind === SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND
-					&& descriptor.entry === `native-plugin-state/${body.sha256}.bin`
-					&& descriptor.encoding === SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_ENCODING
-					&& descriptor.mimeType === SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_MIME
-					&& descriptor.size === body.byteLength && descriptor.sha256 === body.sha256;
+				const native = nativeBodies.get(body.bodyId);
+				return native?.verified === true && native.asset.size === body.byteLength && native.asset.sha256 === body.sha256;
 			},
 		});
 		if (!repaired.changes.length) {
@@ -217,15 +220,23 @@ export async function recoverSoundscaperScape<Result>(
 		const store = {
 			getMediaAssetMetadata: (id: string) => extensionBodies.get(id) ?? null,
 			getNativePluginStateBodyMetadata: (id: string) => {
-				const asset = extensionBodies.get(id);
+				const asset = nativeBodies.get(id)?.asset;
 				return asset ? { byteLength: asset.size, sha256: asset.sha256 } : null;
 			},
 		};
 		const extensionAssets = await awaitScapeReadOperation(() => extension?.planExportAssets({ project, store, signal }), signal);
-		const extensionEntries = new Set(extensionAssets?.map(asset => asset.entry));
+		const extensionEntries = new Map(extensionAssets?.map(asset => [asset.entry, asset.sourceId] as const));
 		verifyExtensionBody(invalidExtensionBodies.find(({ asset }) => extensionEntries.has(asset.entry)));
-		const assets = envelope.manifest.assets.filter((asset) => asset.kind === 'video-timing'
-			? timingKeys.has(asset.sourceId) : mediaKinds.has(asset.kind) ? retained.has(asset.sourceId) : extensionEntries.has(asset.entry));
+		const assets: ScapeAssetDescriptor[] = [];
+		for (const asset of envelope.manifest.assets) {
+			if (mediaKinds.has(asset.kind)) {
+				if ((asset.kind === 'video-timing' ? timingKeys : retained).has(asset.sourceId)) assets.push(asset);
+				continue;
+			}
+			const sourceId = extensionEntries.get(asset.entry);
+			if (sourceId === undefined) continue;
+			assets.push(asset.kind === SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND && sourceId !== asset.sourceId ? { ...asset, sourceId } : asset);
+		}
 		const manifest = { ...envelope.manifest, assets,
 			project: { ...envelope.manifest.project, size: projectBytes.byteLength, sha256: digestBytes(projectBytes) } };
 		const names = new Set(assets.map(({ entry }) => entry));

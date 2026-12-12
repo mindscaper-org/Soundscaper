@@ -59,8 +59,9 @@ export function createSoundscaperNativePluginStateScapeExtension():
 				throw new TypeError('Native plug-in state export requires body metadata authority.')
 			}
 			const reads = nativeExportBodyReads.get(store)
-			const mediaKeys = reads && bodies.length
-				? new Set((project as SoundscaperProject).sources.map(({ storageKey }) => storageKey)) : null
+			const sources = (project as SoundscaperProject).sources
+			const mediaKeys = reads && bodies.length ? new Set(sources.map(({ storageKey }) => storageKey)) : null
+			let sourceIds: ReadonlySet<string> | undefined
 			const assets: PlannedScapeExportAsset[] = []
 			let nextAlias = 0
 			for (const body of bodies) {
@@ -75,7 +76,7 @@ export function createSoundscaperNativePluginStateScapeExtension():
 					nextAlias += 1
 				}
 				reads?.set(storageKey, body.bodyId)
-				assets.push(exportAsset(body, storageKey))
+				assets.push(exportAsset(body, storageKey, nativeArchiveSourceId(body.bodyId, sourceIds ??= mediaSourceIds(project))))
 			}
 			return Object.freeze(assets)
 		},
@@ -130,17 +131,52 @@ export function adaptSoundscaperScapeNativePluginStateStore<Store extends object
 	return adapted
 }
 
-function exportAsset(body: Readonly<SoundscaperNativePluginStateBody>, storageKey: string): PlannedScapeExportAsset {
+function nativeArchiveSourceId(bodyId: string, occupied: ReadonlySet<string>): string {
+	if (!occupied.has(bodyId)) return bodyId
+	let index = 0
+	let alias = `${bodyId}:archive:${String(index)}`
+	while (occupied.has(alias)) {
+		index += 1
+		alias = `${bodyId}:archive:${String(index)}`
+	}
+	return alias
+}
+
+function mediaSourceIds(project: unknown): ReadonlySet<string> {
+	const inventory: unknown = project && typeof project === 'object' ? Object.getOwnPropertyDescriptor(project, 'sources')?.value : undefined
+	const sources: readonly unknown[] = Array.isArray(inventory) ? inventory : []
+	const ids = new Set<string>()
+	for (const value of sources) {
+		if (!value || typeof value !== 'object') continue
+		const source = value as Readonly<Record<string, unknown>>
+		if ((source.kind === 'audio' || source.kind === 'video') && typeof source.id === 'string') ids.add(source.id)
+	}
+	return ids
+}
+
+/** An alternate archive ID is valid only when the authored media inventory requires it. */
+export function soundscaperScapeNativeBodyIds(project: unknown): (asset: ScapeAssetDescriptor) => string | null {
+	const occupied = mediaSourceIds(project)
+	return asset => {
+		if (asset.kind !== SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND
+			|| asset.encoding !== SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_ENCODING || asset.mimeType !== SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_MIME
+			|| !/^[a-f0-9]{64}$/u.test(asset.sha256) || asset.entry !== `native-plugin-state/${asset.sha256}.bin`) return null
+		const bodyId = `native-plugin-state:${asset.sha256}`
+		return asset.sourceId === nativeArchiveSourceId(bodyId, occupied) ? bodyId : null
+	}
+}
+
+function exportAsset(body: Readonly<SoundscaperNativePluginStateBody>, storageKey: string, sourceId: string): PlannedScapeExportAsset {
 	const source = Object.freeze({
 		kind: SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND,
-		id: body.bodyId,
+		id: sourceId,
 		storageKey: body.bodyId,
 		name: 'Native plug-in state',
 		mimeType: SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_MIME,
 	})
 	return Object.freeze({
 		source,
-		sourceId: body.bodyId,
+		sourceId,
 		storageKey,
 		kind: SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND,
 		entry: `native-plugin-state/${body.sha256}.bin`,
@@ -159,16 +195,14 @@ function validateImportAssets(project: unknown, manifest: ScapeManifest): Native
 	if (descriptors.length !== expected.size) {
 		throw new Error('The `.scape` archive native plug-in state inventory is incomplete or unreferenced.')
 	}
+	const bodyIdFor = soundscaperScapeNativeBodyIds(project)
 	for (const descriptor of descriptors) {
-		const body = expected.get(descriptor.sourceId)
-		if (!body
-			|| descriptor.entry !== `native-plugin-state/${body.sha256}.bin`
-			|| descriptor.encoding !== SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_ENCODING
-			|| descriptor.mimeType !== SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_MIME
-			|| descriptor.size !== body.byteLength
-			|| descriptor.sha256 !== body.sha256) {
+		const bodyId = bodyIdFor(descriptor)
+		const body = bodyId ? expected.get(bodyId) : undefined
+		if (!bodyId || !body || descriptor.size !== body.byteLength) {
 			throw new Error('A `.scape` native plug-in state descriptor does not match its project reference.')
 		}
+		expected.delete(bodyId)
 	}
 	return Object.freeze({ descriptors: Object.freeze(descriptors) })
 }
@@ -184,11 +218,13 @@ async function stageImportAssets(request: Readonly<ScapeProjectAssetExtensionImp
 		throw new TypeError('Native plug-in state import requires body persistence authority.')
 	}
 	const bodies = new Map(uniqueProjectBodies(request.project).map((body) => [body.bodyId, body]))
+	const bodyIdFor = soundscaperScapeNativeBodyIds(request.archiveProject)
 	for (const descriptor of validation.descriptors) {
 		throwIfScapeAborted(request.signal)
-		const expected = bodies.get(descriptor.sourceId)
+		const bodyId = bodyIdFor(descriptor)
+		const expected = bodyId ? bodies.get(bodyId) : undefined
 		const entry = request.entryByName.get(descriptor.entry)
-		if (!expected || !entry) throw new Error('A native plug-in state archive entry is missing.')
+		if (!expected || !entry || descriptor.size !== expected.byteLength) throw new Error('A native plug-in state archive entry is missing.')
 		const bytes = new Uint8Array(expected.byteLength)
 		let size = 0
 		const extracted = await extractScapeVideo(entry, {
