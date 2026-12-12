@@ -78,30 +78,62 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 			const unavailable = unavailableReadFailure(error);
 			if (unavailable) throw unavailable;
 			if (!isConfirmedMediaDamage(error)
-				&& (source.kind !== 'audio' || !await isConfirmedMissingPcmDependency(store, storageKey, error))) throw error;
+				&& (source.kind !== 'audio' || !await isConfirmedPcmDependencyDamage(store, storageKey, error))) throw error;
 			if (cacheKey !== null) availability.set(cacheKey, false);
 		}
 	}
 	return available;
 }
 
-async function isConfirmedMissingPcmDependency(store: Pick<MediaReadStore, 'getSourceMetadata'>,
+async function isConfirmedPcmDependencyDamage(store: Pick<MediaReadStore, 'getSourceMetadata'>,
 	storageKey: string, error: unknown,
 ): Promise<boolean> {
 	const diagnostic = 'Copy-on-write source dependency ';
-	if (!(error instanceof Error) || !error.message.startsWith(diagnostic) || !error.message.endsWith(' is missing.')) return false;
+	if (!(error instanceof Error)) return false;
+	const missing = error.message.startsWith(diagnostic) && error.message.endsWith(' is missing.');
+	const incomplete = error.message === 'Incomplete sample-block backing PCM.';
+	if (!missing && !incomplete) return false;
 	const visited = new Set<string>();
 	let id = storageKey;
 	while (!visited.has(id) && visited.size < OWNED_SOURCE_PCM_MAXIMUM_DEPENDENCY_COUNT) {
 		visited.add(id);
 		const metadata = await store.getSourceMetadata(id);
-		if (metadata === null) return id !== storageKey && error.message === `${diagnostic}${id} is missing.`;
+		if (metadata === null) return missing && id !== storageKey && error.message === `${diagnostic}${id} is missing.`;
 		const source = record(metadata);
 		if (source?.id !== id || (source.storage !== 'copy-on-write' && source.storage !== SAMPLE_BLOCK_SOURCE_STORAGE)
 			|| typeof source.baseSourceId !== 'string' || !source.baseSourceId) return false;
+		if (incomplete && source.storage === SAMPLE_BLOCK_SOURCE_STORAGE) {
+			if (visited.size >= OWNED_SOURCE_PCM_MAXIMUM_DEPENDENCY_COUNT) return false;
+			const pool = record(await store.getSourceMetadata(source.baseSourceId));
+			return pool?.id === source.baseSourceId && sampleBlockExceedsPool(source, pool);
+		}
 		id = source.baseSourceId;
 	}
 	return false;
+}
+
+function sampleBlockExceedsPool(source: Record<string, unknown>, pool: Record<string, unknown>): boolean {
+	const sourceFrames = source.frameCount ?? source.frameLength;
+	const poolFrames = pool.frameCount ?? pool.frameLength;
+	const channels = source.sampleBlockChannels;
+	if (pool.channelCount !== 1 || pool.baseSourceId != null || pool.storage === 'copy-on-write'
+		|| pool.storage === SAMPLE_BLOCK_SOURCE_STORAGE || !positiveSafeFrameCount(poolFrames) || !positiveSafeFrameCount(sourceFrames)
+		|| !Array.isArray(channels) || channels.length !== source.channelCount) return false;
+	// Audacity allows implicit tail silence. Confirm a stored span actually requests PCM beyond the pool.
+	return (channels as readonly unknown[]).some(channel => Array.isArray(channel) && (channel as readonly unknown[]).some(value => {
+		const block = record(value);
+		const start = block?.start;
+		const poolStart = block?.poolStartFrame;
+		const frameCount = block?.frameCount;
+		if (typeof start !== 'number' || !Number.isSafeInteger(start) || start < 0 || !positiveSafeFrameCount(frameCount)
+			|| typeof poolStart !== 'number' || !Number.isSafeInteger(poolStart) || poolStart < 0) return false;
+		const requested = Math.min(frameCount, sourceFrames - start);
+		return requested > 0 && poolStart > poolFrames - requested;
+	}));
+}
+
+function positiveSafeFrameCount(value: unknown): value is number {
+	return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
 function recoveryAudioGeneration(metadata: Record<string, unknown> | null, storageKey: string): readonly unknown[] | null {
