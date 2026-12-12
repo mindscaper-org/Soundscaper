@@ -256,11 +256,8 @@ export class SoundscaperDeliveryService {
 		expectedJobId?: string,
 	): Promise<SoundscaperDeliveryClaim | null> {
 		this.#assertWriter();
-		const project = await this.#readProjectIdentity(authority?.projectIdentity?.projectId);
-		this.#assertWriter();
-		if (!project || !sameProject(project, authority.projectIdentity)) {
-			throw new Error('The open project is not the exact committed Soundscaper project authority.');
-		}
+		const project = await this.#assertSavedProject(authority?.projectIdentity,
+			'The open project is not the exact committed Soundscaper project authority.');
 		if (!this.#repository.canClaim()) return null;
 		const candidates = expectedJobId === undefined
 			? this.#repository.rows("state = 'queued' AND project_id = ? ORDER BY position", project.projectId)
@@ -279,8 +276,10 @@ export class SoundscaperDeliveryService {
 			validateSoundscaperPersistentAudioDeliveryPlanV1(plan);
 			const root = this.#roots.require(description.destinationGrantId);
 			const validRoot = await this.#roots.revalidate(root);
-			this.#assertWriter();
+			await this.#assertSavedProject(description.projectIdentity);
 			if (!this.#repository.canClaim()) return null;
+			const currentRoot = this.#roots.require(root.grantId);
+			if (currentRoot.authorizedAtMs !== root.authorizedAtMs || currentRoot.revokedAtMs !== root.revokedAtMs) continue;
 			if (!validRoot) {
 				if (this.#repository.row(row.job_id).state === 'queued') {
 					this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
@@ -472,18 +471,19 @@ export class SoundscaperDeliveryService {
 		return removed;
 	}
 
-	async #assertCurrent(
-		description: SoundscaperDeliveryDescriptionV1,
-		authority: SoundscaperDeliveryCurrentAuthorityV1,
-	): Promise<void> {
+	async #assertCurrent(description: SoundscaperDeliveryDescriptionV1,
+		authority: SoundscaperDeliveryCurrentAuthorityV1): Promise<void> {
 		assertSoundscaperDeliveryCurrentV1(description, authority);
-		const persisted = await this.#readProjectIdentity(description.projectIdentity.projectId);
+		await this.#assertSavedProject(description.projectIdentity);
+	}
+
+	async #assertSavedProject(project: SoundscaperDeliveryDescriptionV1['projectIdentity'], message?: string) {
+		const persisted = await this.#readProjectIdentity(project?.projectId);
 		this.#assertWriter();
-		if (!persisted || !sameProject(persisted, description.projectIdentity)) {
-			throw new SoundscaperDeliveryContractError(
-				'stale-project', 'The delivery project changed after its exact plan was authorized.',
-			);
-		}
+		if (!project || !persisted || !sameProject(persisted, project)) throw new SoundscaperDeliveryContractError(
+			'stale-project', message ?? 'The delivery project changed after its exact plan was authorized.',
+		);
+		return persisted;
 	}
 
 	#claim(claimId: unknown): QueueRow;
