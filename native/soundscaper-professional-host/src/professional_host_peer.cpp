@@ -18,10 +18,12 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -88,14 +90,20 @@ private:
 		case Operation::midi: {
 			uint32_t frames = 0u, count = 0u;
 			if (!reader.unsigned32(frames) || !reader.unsigned32(count) || !frames || frames > 65536u || count > 65536u) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
-			std::vector<soundscaper_pro_midi_event> events(count);
-			for (auto &event : events) {
+			if (count == 0u) return soundscaper_pro_plugin_midi(plugin_, nullptr, count, frames);
+			std::unique_ptr<soundscaper_pro_midi_event[]> extraEvents;
+			auto *events = midiEvents_.data();
+			if (count > midiEvents_.size()) {
+				extraEvents = std::make_unique_for_overwrite<soundscaper_pro_midi_event[]>(count);
+				events = extraEvents.get();
+			}
+			for (auto &event : std::span(events, count)) {
 				uint32_t bytes = 0u;
 				if (!reader.unsigned32(event.frame) || !reader.unsigned32(bytes) || bytes > 0xffffffu) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 				event.size = ((bytes & 0xf0u) == 0xc0u || (bytes & 0xf0u) == 0xd0u) ? 2u : 3u;
 				for (uint32_t index = 0u; index < 3u; ++index) event.data[index] = static_cast<uint8_t>(bytes >> (8u * index));
 			}
-			return soundscaper_pro_plugin_midi(plugin_, events.data(), count, frames);
+			return soundscaper_pro_plugin_midi(plugin_, events, count, frames);
 		}
 		case Operation::scan: return inspect(reader, writer);
 		case Operation::open: return open(reader, writer);
@@ -256,6 +264,7 @@ private:
 	soundscaper_pro_plugin_instance *plugin_ = nullptr;
 	soundscaper_pro_plugin_description description_{};
 	soundscaper::professional::PeerPluginAudio audio_;
+	std::array<soundscaper_pro_midi_event, 64u> midiEvents_{};
 	std::string vendorWindowId_;
 	bool finished_ = false;
 };
