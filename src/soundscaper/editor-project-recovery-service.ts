@@ -44,9 +44,15 @@ export async function inspectSoundscaperProjectRecovery(
 	const candidates = [];
 	const availability = new Map<string, boolean>();
 	const usableSnapshots = new Map<number, unknown>();
+	let title: string | undefined;
 	for (const row of rows) {
 		try {
-			if (record(row.project)?.id !== projectId) throw new Error('Saved project identity does not match its storage key.');
+			const project = record(row.project);
+			if (project?.id !== projectId) throw new Error('Saved project identity does not match its storage key.');
+			if (title === undefined && isCurrentProjectSchemaIdentity(project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) {
+				const savedTitle: unknown = Object.getOwnPropertyDescriptor(project, 'title')?.value;
+				if (typeof savedTitle === 'string' && savedTitle.trim()) title = savedTitle;
+			}
 			const previous = row.revision === null ? undefined : usableSnapshots.get(row.revision);
 			// Current and retained rows can contain the same saved document. Keep their diagnostics independent.
 			const changes = sameProjectSnapshot(previous, row.project) ? NO_RECOVERY_CHANGES : (await prepare(store, row, availability)).changes;
@@ -60,9 +66,8 @@ export async function inspectSoundscaperProjectRecovery(
 				status: 'unrecoverable' as const, changes: NO_RECOVERY_CHANGES, error: message(error) }));
 		}
 	}
-	const title = rows.map(({ project }) => record(project)?.title).find((title) => typeof title === 'string' && title.trim());
 	const inspection: SoundscaperProjectRecoveryInspection = Object.freeze({
-		projectId, title: typeof title === 'string' ? title : 'Damaged project', candidates: Object.freeze(candidates),
+		projectId, title: title ?? 'Damaged project', candidates: Object.freeze(candidates),
 	});
 	INSPECTIONS.set(inspection, { store, rows, publication: null });
 	return inspection;
