@@ -103,12 +103,19 @@ export class SoundscaperDesktopWitnessLedger {
 	}
 
 	observeCatalog(snapshot: Readonly<SoundscaperDesktopCatalogSnapshot>): void {
-		const summaries = new Map(snapshot.projects.map((project) => [project.id, project]));
+		const witnessCount = this.#witnesses.size;
+		if (witnessCount === 0) return;
+		const revisions = new Map<string, number>();
+		for (const { id, revision } of snapshot.projects) {
+			if (!this.#witnesses.has(id)) continue;
+			revisions.set(id, revision);
+			if (revisions.size === witnessCount) break;
+		}
 		for (const [projectId, witness] of this.#witnesses) {
-			const summary = summaries.get(projectId);
-			if ((witness.kind === 'absent' && summary)
+			const revision = revisions.get(projectId);
+			if ((witness.kind === 'absent' && revision !== undefined)
 				|| (witness.kind === 'current'
-					&& summary?.revision !== witness.expectedProject.projectRevision)) {
+					&& revision !== witness.expectedProject.projectRevision)) {
 				this.#witnesses.delete(projectId);
 				continue;
 			}
