@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 #include "standard_processors.h"
-#include <functional>
+#include <type_traits>
 
 namespace soundscaper::effects {
 namespace {
@@ -20,7 +20,14 @@ public:
 private:
 	void configure(const ParameterValues &v)
 	{
-		dsp.setType(static_cast<typename Dsp::Type>(static_cast<int>(std::round(v[0]))));
+		const int mode = static_cast<int>(std::round(v[0]));
+		if constexpr (std::is_same_v<Dsp, juce::dsp::StateVariableTPTFilter<float>>) {
+			// The catalog and persisted parameters place High-pass before Band-pass.
+			constexpr std::array modes{ Dsp::Type::lowpass, Dsp::Type::highpass, Dsp::Type::bandpass };
+			dsp.setType(modes[mode]);
+		} else {
+			dsp.setType(static_cast<typename Dsp::Type>(mode));
+		}
 		dsp.setCutoffFrequency(std::min(v[1], maximumCutoff));
 		if constexpr (requires { dsp.setResonance(v[2]); }) dsp.setResonance(v[2]);
 	}

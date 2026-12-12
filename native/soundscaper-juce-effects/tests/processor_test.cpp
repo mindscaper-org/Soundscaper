@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <cstdlib>
 #include <new>
+#include <numbers>
 
 thread_local bool processing = false;
 thread_local size_t realtimeAllocations = 0;
@@ -29,6 +30,50 @@ void require(bool value, const char *message)
 	if (!value) throw std::runtime_error(message);
 }
 
+double filterGain(Processor &processor, double frequency)
+{
+	require(processor.reset(), "reset filter before measuring response");
+	juce::AudioBuffer<float> audio(2, 256);
+	double inputEnergy = 0.0, outputEnergy = 0.0;
+	for (int block = 0; block < 40; ++block) {
+		for (int frame = 0; frame < audio.getNumSamples(); ++frame) {
+			const int position = block * audio.getNumSamples() + frame;
+			const float sample = static_cast<float>(std::sin(2.0 * std::numbers::pi * frequency * position / 48000.0) * 0.25);
+			audio.setSample(0, frame, sample);
+			audio.setSample(1, frame, -sample);
+			if (block >= 16) inputEnergy += static_cast<double>(sample) * sample;
+		}
+		require(processor.process(audio), "process filter response");
+		if (block < 16) continue;
+		for (int frame = 0; frame < audio.getNumSamples(); ++frame) {
+			const float sample = audio.getSample(0, frame);
+			require(std::isfinite(sample) && sample == -audio.getSample(1, frame), "stereo filter response");
+			outputEnergy += static_cast<double>(sample) * sample;
+		}
+	}
+	return std::sqrt(outputEnergy / inputEnergy);
+}
+
+void checkFilterModeRouting()
+{
+	Processor filter(Kind::stateVariableFilter);
+	require(filter.prepare(48000, 256), "prepare state variable filter");
+	require(filterGain(filter, 125) > 0.98 && filterGain(filter, 8000) < 0.05, "state variable low-pass filters high frequencies");
+	for (const auto kind : { Kind::firstOrderFilter, Kind::linkwitzRileyFilter, Kind::iirFilter }) {
+		Processor other(kind);
+		require(other.setParameter(0, 0.5) && other.prepare(48000, 256), "prepare neighboring high-pass filter");
+		require(filterGain(other, 125) < 0.15 && filterGain(other, 8000) > 0.97, "neighboring high-pass response");
+	}
+	require(filter.setParameter(0, 0.5), "select state variable high-pass");
+	require(filterGain(filter, 125) < 0.025 && filterGain(filter, 8000) > 0.99, "state variable high-pass filters low frequencies");
+	const auto highPass = filter.saveState();
+	require(filter.setParameter(0, 1.0), "select state variable band-pass");
+	require(filterGain(filter, 1000) > 0.65 && filterGain(filter, 8000) < 0.15, "state variable band-pass filters high frequencies");
+	require(filter.loadState(highPass.getData(), highPass.getSize()) && filter.parameter(0) == 0.5,
+		"state variable high-pass retains its persisted mode number");
+	require(filterGain(filter, 8000) > 0.99, "restored state variable high-pass response");
+}
+
 int main()
 {
 	try {
@@ -41,6 +86,7 @@ int main()
 		require(gain.process(audio), "process gain");
 		require(std::abs(audio.getSample(0, 0) - std::pow(10.0f, -24.0f / 20.0f)) < 1e-6f, "gain amplitude");
 		require(!gain.setParameter(0, NAN) && !gain.setParameter(0, 1.01), "invalid parameter");
+		checkFilterModeRouting();
 
 		Processor reverb(Kind::convolution);
 		require(reverb.setParameter(0, 1.0), "wet mix");
