@@ -30,15 +30,37 @@ test('the Analyze menu refuses a selection that extends past the audio timeline'
 	}
 });
 
+test('menu construction reads clip geometry only when Vamp selection can enable the entry', () => {
+	for (const state of ['browser', 'unavailable', 'read-only', 'ready'] as const) {
+		let clipReads = 0;
+		const project = {
+			sampleRate: 48_000, tracks: [], selection: { startFrame: 0, endFrame: 48_000, trackIds: [], clipIds: [] },
+			get clips() { clipReads += 1; return []; },
+		};
+		const items = createApplicationMenuProductItems({
+			productId: 'soundscaper', capabilities: {}, project, durationFrames: 48_000, editBlocked: false,
+			snapshot: { readOnly: state === 'read-only' }, copy: SOUNDSCAPER_NATIVE_SERVICES_COPY,
+			actions: state === 'browser' ? {} : { soundscaperNativeServices: analyzerRuntime(state !== 'unavailable') },
+		});
+		const entry = items.analyze.find((item: { id: string }) => item.id === 'native-analyzer-use');
+		assert.equal(entry?.disabled, state === 'browser' ? undefined : state !== 'ready');
+		assert.equal(clipReads > 0, state === 'ready', state);
+	}
+});
+
 function menu(selection: boolean, runtime: boolean, durationFrames = 48_000) {
 	return createApplicationMenuProductItems({ productId: 'soundscaper', capabilities: {},
 		project: { sampleRate: 48_000, tracks: [], clips: [], selection: selection
 			? { startFrame: 0, endFrame: 48_000, trackIds: [], clipIds: [] } : null },
 		snapshot: {}, durationFrames, editBlocked: false, copy: SOUNDSCAPER_NATIVE_SERVICES_COPY,
-		actions: { soundscaperNativeServices: { vampAnalyzerAvailable: runtime, open() {}, snapshot: {
-			enabled: false, quarantined: false, payloadAvailable: true, payloadDetail: '',
-			pluginEnabled: true, pluginQuarantined: false, pluginPayloadAvailable: true,
-			pluginPayloadDetail: '', usableAudioBackends: [], enabledPluginFormats: ['vamp'],
-		} } },
+		actions: { soundscaperNativeServices: analyzerRuntime(runtime) },
 	});
+}
+
+function analyzerRuntime(available: boolean) {
+	return { vampAnalyzerAvailable: available, open() {}, snapshot: {
+		enabled: false, quarantined: false, payloadAvailable: true, payloadDetail: '',
+		pluginEnabled: true, pluginQuarantined: false, pluginPayloadAvailable: true,
+		pluginPayloadDetail: '', usableAudioBackends: [], enabledPluginFormats: ['vamp'],
+	} };
 }
