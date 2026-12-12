@@ -285,15 +285,15 @@ export class SoundscaperDeliveryPublication {
 				await syncSoundscaperRecoveredDelivery(root, String(journal.final_name), published, this.#fileFence);
 				this.#repository.markPublished(row.job_id);
 			}
-			if (!await this.#retireRecoveryStage(row, root, journalResult(journal, row).report)) return;
-			this.#repository.settleCompleted(row.job_id, journalResult(journal, row));
+			const result = journalResult(journal, row);
+			if (!await this.#retireRecoveryStage(row, root, result.report)) return;
+			this.#repository.settleCompleted(row.job_id, result);
 			return;
 		}
-		if (!await this.#retireRecoveryStage(row, root,
-			published ? journalResult(journal, row).report : null)) return;
+		const report = published ? journalResult(journal, row).report : null;
+		if (!await this.#retireRecoveryStage(row, root, report)) return;
 		this.#repository.discardJournalAndSetState(
-			row.job_id, published ? 'failed' : 'queued', published ? 'publication-conflict' : null,
-			published ? journalResult(journal, row).report : null,
+			row.job_id, published ? 'failed' : 'queued', published ? 'publication-conflict' : null, report,
 		);
 	}
 

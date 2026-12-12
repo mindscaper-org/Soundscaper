@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { link, lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -14,6 +14,7 @@ import {
 import { SoundscaperDeliveryQueueRepository } from '../desktop/soundscaper-delivery-queue-repository.ts';
 import { SoundscaperDeliveryRootStore } from '../desktop/soundscaper-delivery-root.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
+import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import {
 	createSoundscaperPersistentAudioDeliveryPlanV1,
@@ -73,7 +74,10 @@ test('startup blocks ambiguous finals and foreign recovery stages without stoppi
 	const privateRoot = join(root, 'private-staging');
 	const databasePath = join(root, 'delivery.sqlite');
 	await mkdir(outputRoot);
-	context.after(() => rm(root, { recursive: true, force: true }));
+	const session: { service?: SoundscaperDeliveryService } = {};
+	context.after(async () => {
+		try { await session.service?.close(); } finally { await rm(root, { recursive: true, force: true }); }
+	});
 	let finalInspections = 0;
 	const baseFilesystem = createSoundscaperDeliveryFilesystemFixture(privateRoot);
 	const filesystem = Object.freeze({
@@ -88,20 +92,40 @@ test('startup blocks ambiguous finals and foreign recovery stages without stoppi
 		readProjectIdentity: async () => description().projectIdentity,
 	});
 	const service = await start();
+	session.service = service;
 	const grant = await service.authorizeRoot(outputRoot);
 	const database = new DatabaseSync(databasePath);
 	const prepared = [] as Array<Readonly<{ jobId: string; finalName: string; recoveryToken: string }>>;
-	for (const finalName of ['symlink.wav', 'directory.wav', 'foreign-stage.wav', 'continues.wav']) {
-		const queuedDescription = deliveryDescription(grant.grantId, finalName);
+	const journalTexts = new Set<string>();
+	const planTexts = new Set<string>();
+	const results = new Map<string, ReturnType<typeof result>>();
+	const audio = Uint8Array.of(1, 2, 3, 4);
+	for (const finalName of ['symlink.wav', 'directory.wav', 'foreign-stage.wav', 'continues.wav', 'linked.wav', 'foreign-copy.wav']) {
+		const measure = finalName === 'linked.wav' || finalName === 'foreign-copy.wav';
+		const queuedDescription = deliveryDescription(grant.grantId, finalName, measure ? `${finalName}-${'x'.repeat(32 * 1_024)}` : '');
 		const queued = await service.enqueue(queuedDescription, null, admission(queuedDescription));
 		const claim = await service.claimNext(authority(queuedDescription));
 		const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: finalName, size: 4 });
-		await service.writeChunk({
-			writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]),
-		});
+		await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: audio });
 		await service.finishWrite(writer.writeId);
 		const row = database.prepare('SELECT * FROM delivery_queue WHERE job_id = ?')
 			.get(queued.jobId) as Record<string, unknown>;
+		const candidate = result(queuedDescription, audio.length, String(row.staged_sha256), finalName);
+		const report: DeliveryReport = measure ? {
+			...candidate.report,
+			items: Array.from({ length: 240 }, (_, clip) => ({
+				code: 'converted-source', severity: 'info', disposition: 'converted',
+				scope: { track: finalName, clip }, data: { details: 'Converted the exact source to the destination project sample rate.' },
+			})),
+			counts: { preserved: 0, converted: 240, missing: 0, omitted: 0 },
+		} : candidate.report;
+		const expected = { ...candidate, report };
+		const serialized = JSON.stringify(expected);
+		if (measure) {
+			journalTexts.add(serialized);
+			planTexts.add(queuedDescription.planPayload);
+			results.set(finalName, expected);
+		}
 		database.prepare(`
 			INSERT INTO delivery_publication_journal (
 				job_id, staging_name, final_name, byte_length, sha256, result_json, phase, created_at_ms
@@ -109,7 +133,7 @@ test('startup blocks ambiguous finals and foreign recovery stages without stoppi
 		`).run(
 			queued.jobId, String(row.staging_name), finalName,
 			Number(row.staged_byte_length), String(row.staged_sha256),
-			JSON.stringify(result(queuedDescription, 4, String(row.staged_sha256), finalName)),
+			serialized,
 			prepared.length + 1,
 		);
 		// Let this single-writer fixture prepare the next row; all journal rows are
@@ -139,8 +163,26 @@ test('startup blocks ambiguous finals and foreign recovery stages without stoppi
 	const identityAfterTamper = await stat(foreignStagePath, { bigint: true });
 	assert.equal(identityAfterTamper.ino, identityBeforeTamper.ino,
 		'the adversary changes sealed bytes in place without changing inode identity');
+	const linked = prepared[4]!;
+	const foreign = prepared[5]!;
+	const authenticStagePath = join(privateRoot, `${linked.recoveryToken}.stage`);
+	const authenticFinalPath = join(outputRoot, linked.finalName);
+	const foreignFinalPath = join(outputRoot, foreign.finalName);
+	await link(authenticStagePath, authenticFinalPath);
+	await writeFile(foreignFinalPath, audio);
+	const foreignFinalIdentity = await stat(foreignFinalPath, { bigint: true });
+	const foreignStageIdentity = await stat(join(privateRoot, `${foreign.recoveryToken}.stage`), { bigint: true });
+	assert.notEqual(foreignFinalIdentity.ino, foreignStageIdentity.ino);
+	const parse = JSON.parse;
+	const observed = { journalParses: 0, journalBytes: 0, planParses: 0, planBytes: 0 };
+	const probe = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (journalTexts.has(value)) { observed.journalParses++; observed.journalBytes += Buffer.byteLength(value); }
+		if (planTexts.has(value)) { observed.planParses++; observed.planBytes += Buffer.byteLength(value); }
+		return parse(value, reviver) as unknown;
+	});
 
-	const recovered = await start();
+	const recovered = await start().finally(() => { probe.mock.restore(); });
+	session.service = recovered;
 	assert.ok(finalInspections >= prepared.length,
 		'crash recovery inspects every final through the authenticated filesystem authority');
 	const entries = new Map(recovered.list().entries.map((entry) => [entry.jobId, entry]));
@@ -149,10 +191,29 @@ test('startup blocks ambiguous finals and foreign recovery stages without stoppi
 	assert.equal(entries.get(prepared[2]!.jobId)?.lastFailureCode, 'staging-ownership-lost');
 	assert.equal(entries.get(prepared[3]!.jobId)?.state, 'waiting-for-project');
 	assert.equal(entries.get(prepared[3]!.jobId)?.lastFailureCode, null);
+	assert.equal(entries.get(linked.jobId)?.state, 'completed');
+	assert.deepEqual(entries.get(linked.jobId)?.result, results.get(linked.finalName));
+	assert.deepEqual(entries.get(linked.jobId)?.report, results.get(linked.finalName)?.report);
+	assert.deepEqual(entries.get(linked.jobId)?.reportHistory, [{
+		attempt: 1, outcome: 'completed', failureCode: null, report: results.get(linked.finalName)?.report,
+	}]);
+	assert.equal(entries.get(foreign.jobId)?.lastFailureCode, 'publication-conflict');
+	assert.equal(entries.get(foreign.jobId)?.result, null);
+	assert.deepEqual(entries.get(foreign.jobId)?.report, results.get(foreign.finalName)?.report);
+	assert.deepEqual(entries.get(foreign.jobId)?.reportHistory, [{
+		attempt: 1, outcome: 'failed', failureCode: 'publication-conflict', report: results.get(foreign.finalName)?.report,
+	}]);
+	assert.deepEqual(new Uint8Array(await readFile(authenticFinalPath)), audio);
+	assert.deepEqual(new Uint8Array(await readFile(foreignFinalPath)), audio);
+	await assert.rejects(stat(authenticStagePath), { code: 'ENOENT' });
 	assert.equal((await lstat(join(outputRoot, prepared[0]!.finalName))).isSymbolicLink(), true);
 	assert.equal((await lstat(join(outputRoot, prepared[1]!.finalName))).isDirectory(), true);
 	assert.deepEqual([...await readFile(foreignStagePath)], [9, 9, 9, 9]);
 	await recovered.close();
+	assert.deepEqual(observed, {
+		journalParses: journalTexts.size, journalBytes: [...journalTexts].reduce((sum, text) => sum + Buffer.byteLength(text), 0),
+		planParses: planTexts.size * 2, planBytes: [...planTexts].reduce((sum, text) => sum + 2 * Buffer.byteLength(text), 0),
+	});
 });
 
 async function interruptedJobFixture(context: test.TestContext) {
@@ -182,11 +243,11 @@ async function interruptedJobFixture(context: test.TestContext) {
 	};
 }
 
-function deliveryDescription(destinationGrantId: string, label: string) {
+function deliveryDescription(destinationGrantId: string, label: string, programmeNotes?: string) {
 	return createSoundscaperDeliveryDescriptionV1({
 		label, projectIdentity: description().projectIdentity, destinationGrantId,
 		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
-			settings: { format: 'wav', sampleRate: 48_000 },
+			settings: { format: 'wav', sampleRate: 48_000, ...(programmeNotes ? { programmeNotes } : {}) },
 			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
 		}),
 	});
