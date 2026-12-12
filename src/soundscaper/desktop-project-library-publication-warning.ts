@@ -3,9 +3,11 @@
 import { confirmFileSizeWarning, type FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
 import { MAXIMUM_PROJECT_PUBLICATION_DOCUMENT_BYTES } from '../common/editor/project-publication-admission.ts';
 import type { EditorProjectRuntimeProfile } from '../common/editor/project-runtime-profile.ts';
+import type { ProjectPublicationStore } from '../common/editor/storage/project-publication-options.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import { snapshotSoundscaperDesktopProject } from './desktop-project-library-renderer-contract.ts';
 import { allowedRecord, abortSignal } from './desktop-project-library-renderer-validation.ts';
+import { snapshotSoundscaperDesktopStorePublication } from './desktop-project-library-store-publication.ts';
 
 export interface SoundscaperDesktopRendererPublication extends FileSizeWarningOptions {
 	readonly project: SoundscaperProject;
@@ -21,6 +23,28 @@ const WARNING_FIELDS = ['signal', 'confirmFileSizeWarning', 'assertCurrent'] as 
 const DOCUMENT_APPROVALS = new WeakMap<NonNullable<FileSizeWarningOptions['confirmFileSizeWarning']>, Readonly<{
 	profile: EditorProjectRuntimeProfile; sha256: string; byteLength: number; options: FileSizeWarningOptions;
 }>>();
+const PREPARED_PUBLICATIONS = new WeakMap<object, Readonly<{
+	profile: EditorProjectRuntimeProfile; store: object; request: Readonly<SoundscaperDesktopRendererPublication>;
+}>>();
+
+export async function admitSoundscaperDesktopStorePublication(
+	store: ProjectPublicationStore, profile: EditorProjectRuntimeProfile, project: unknown, optionsValue: unknown = {},
+): Promise<Readonly<FileSizeWarningOptions>> {
+	const { snapshot, options } = await snapshotSoundscaperDesktopStorePublication(store, profile, project, optionsValue);
+	return createSoundscaperDesktopDocumentApproval(profile, snapshot, options);
+}
+
+/** Holds the admitted snapshot privately until its renderer queues it. */
+export async function prepareSoundscaperDesktopStorePublication(
+	store: ProjectPublicationStore, profile: EditorProjectRuntimeProfile, project: unknown, optionsValue: unknown = {},
+): Promise<object> {
+	const { snapshot, options } = await snapshotSoundscaperDesktopStorePublication(store, profile, project, optionsValue);
+	const token = Object.freeze({});
+	const approved = createSoundscaperDesktopDocumentApproval(profile, snapshot, options);
+	const request = publicationFromSnapshot(snapshot, validatedOptions({ ...approved }));
+	PREPARED_PUBLICATIONS.set(token, { profile, store, request });
+	return token;
+}
 
 export function soundscaperDesktopPublicationWarningOptions(value: unknown = {}): FileSizeWarningOptions {
 	const raw = allowedRecord(value, [], WARNING_FIELDS, 'Soundscaper desktop publication options');
@@ -31,15 +55,34 @@ export function soundscaperDesktopPublicationWarningOptions(value: unknown = {})
 export function rendererPublicationRequest(
 	profile: EditorProjectRuntimeProfile,
 	value: unknown,
+	store?: object,
 ): Readonly<SoundscaperDesktopRendererPublication> {
 	const raw = allowedRecord(value, ['project'], WARNING_FIELDS, 'Soundscaper desktop publication');
 	const options = validatedOptions(raw);
-	const snapshot = snapshotSoundscaperDesktopProject(profile, raw.project);
+	const project = raw.project;
+	if (project && typeof project === 'object') {
+		const prepared = PREPARED_PUBLICATIONS.get(project);
+		if (prepared) {
+			if (prepared.profile !== profile || prepared.store !== store || Object.keys(options).length > 0) {
+				throw new Error('The prepared desktop publication changed its store or admission options.');
+			}
+			PREPARED_PUBLICATIONS.delete(project);
+			return prepared.request;
+		}
+	}
+	const snapshot = snapshotSoundscaperDesktopProject(profile, project);
 	const approval = options.confirmFileSizeWarning && DOCUMENT_APPROVALS.get(options.confirmFileSizeWarning);
 	if (approval && (approval.profile !== profile || approval.sha256 !== snapshot.sha256
 		|| approval.byteLength !== snapshot.byteLength)) {
 		throw new Error('The desktop document changed its exact store publication approval.');
 	}
+	return publicationFromSnapshot(snapshot, options);
+}
+
+function publicationFromSnapshot(
+	snapshot: ReturnType<typeof snapshotSoundscaperDesktopProject>,
+	options: ReturnType<typeof validatedOptions>,
+): Readonly<SoundscaperDesktopRendererPublication> {
 	return Object.freeze({ project: snapshot.project, document: snapshot.document,
 		documentByteLength: snapshot.byteLength, documentSha256: snapshot.sha256, ...options });
 }

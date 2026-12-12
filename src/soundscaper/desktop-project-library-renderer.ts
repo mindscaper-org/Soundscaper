@@ -222,7 +222,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 	}
 
 	createScapeProjectIfAbsent(projectValue: unknown, options: FileSizeWarningOptions = {}): Promise<SoundscaperProject | null> {
-		const request = rendererPublicationRequest(this.#profile, { project: projectValue, ...soundscaperDesktopPublicationWarningOptions(options) })
+		const request = rendererPublicationRequest(this.#profile, { project: projectValue, ...soundscaperDesktopPublicationWarningOptions(options) }, this.#store)
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
 		return this.#exclusive(async () => {
 			if (await this.#readProject(projectId, { signal: request.signal, assertCurrent: request.assertCurrent }) !== null) return null
@@ -231,18 +231,18 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 	}
 
 	publishFreshProjectIfAbsent(requestValue: unknown): Promise<SoundscaperProject | null> {
-		const request = rendererPublicationRequest(this.#profile, requestValue)
+		const request = rendererPublicationRequest(this.#profile, requestValue, this.#store)
 		return this.#exclusive(() => this.#publishFromWitness(request, 'fresh'))
 	}
 
 	publishProject(requestValue: unknown) {
-		const request = rendererPublicationRequest(this.#profile, requestValue)
+		const request = rendererPublicationRequest(this.#profile, requestValue, this.#store)
 		return this.#exclusive(() => this.#publishFromWitness(request))
 	}
 
 	publishProjectIfCurrent(expectedValue: unknown, projectValue: unknown, options: FileSizeWarningOptions = {}): Promise<SoundscaperProject | null> {
 		const expected = soundscaperProjectClone(this.#profile, expectedValue)
-		const request = rendererPublicationRequest(this.#profile, { project: projectValue, ...soundscaperDesktopPublicationWarningOptions(options) })
+		const request = rendererPublicationRequest(this.#profile, { project: projectValue, ...soundscaperDesktopPublicationWarningOptions(options) }, this.#store)
 		const projectId = validateSoundscaperDesktopProjectId(String(expected.id))
 		if (String(request.project.id) !== projectId) {
 			throw new Error('Soundscaper desktop conditional publication requires one project identity.')
@@ -257,7 +257,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		expectedValue: unknown, projectValue: unknown, token: string, options: FileSizeWarningOptions = {},
 	): Promise<SoundscaperProject | null> {
 		const expected = soundscaperProjectClone(this.#profile, expectedValue)
-		const request = rendererPublicationRequest(this.#profile, { project: projectValue, ...soundscaperDesktopPublicationWarningOptions(options) })
+		const request = rendererPublicationRequest(this.#profile, { project: projectValue, ...soundscaperDesktopPublicationWarningOptions(options) }, this.#store)
 		const projectId = validateSoundscaperDesktopProjectId(String(expected.id))
 		if (String(request.project.id) !== projectId || typeof token !== 'string'
 			|| !/^[a-f0-9]{48}$/u.test(token)) throw new TypeError('Invalid fenced desktop publication')

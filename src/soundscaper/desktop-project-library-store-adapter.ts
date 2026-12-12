@@ -3,7 +3,7 @@
 import { resolveSoundscaperDesktopProjectRecoveryBridge } from './desktop-project-recovery-bridge.ts';
 import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 import type { FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
-import { admitSoundscaperDesktopStorePublication } from './desktop-project-library-store-publication.ts';
+import { admitSoundscaperDesktopStorePublication, prepareSoundscaperDesktopStorePublication } from './desktop-project-library-publication-warning.ts';
 import { assertSoundscaperDesktopMediaPublicationCurrent } from './desktop-project-library-freeze-size-warning.ts';
 import { soundscaperProjectTitleWithSuffix } from './editor-project-copy-title.ts';
 import {
@@ -209,9 +209,8 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 		},
 		saveProject: async (projectValue: unknown, optionsValue: unknown = {}) => {
 			const options = saveOptions(optionsValue);
-			const project = soundscaperProjectClone(profile, projectValue);
-			const warningOptions = await admitSoundscaperDesktopStorePublication(localStore, profile, project, options);
-			return renderer.publishProject({ project, ...warningOptions });
+			const project = await prepareSoundscaperDesktopStorePublication(localStore, profile, projectValue, options);
+			return renderer.publishProject({ project });
 		},
 		saveProjectIfCurrent: async (
 			expectedValue: unknown,
@@ -220,9 +219,8 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 		) => {
 			const options = saveOptions(optionsValue);
 			const expected = soundscaperProjectClone(profile, expectedValue);
-			const project = soundscaperProjectClone(profile, projectValue);
-			const warningOptions = await admitSoundscaperDesktopStorePublication(localStore, profile, project, options);
-			return renderer.publishProjectIfCurrent(expected, project, warningOptions);
+			const project = await prepareSoundscaperDesktopStorePublication(localStore, profile, projectValue, options);
+			return renderer.publishProjectIfCurrent(expected, project);
 		},
 		claimProjectWriteFence: (projectId: string) => renderer.claimProjectWriteFence(projectId),
 		saveProjectIfCurrentWithWriteFence: async (
@@ -230,9 +228,8 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 		) => {
 			const options = saveOptions(optionsValue);
 			const expected = soundscaperProjectClone(profile, expectedValue);
-			const project = soundscaperProjectClone(profile, projectValue);
-			const warningOptions = await admitSoundscaperDesktopStorePublication(localStore, profile, project, options);
-			return renderer.publishProjectIfCurrentWithWriteFence(expected, project, token, warningOptions);
+			const project = await prepareSoundscaperDesktopStorePublication(localStore, profile, projectValue, options);
+			return renderer.publishProjectIfCurrentWithWriteFence(expected, project, token);
 		},
 		// Desktop main cannot be rewound through its shadow-only repository,
 		// so rollback is conservatively refused.
@@ -254,13 +251,12 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 			signal?.throwIfAborted();
 			assertCurrent?.();
 			if (existing !== null) return null;
-			const warningOptions = await admitSoundscaperDesktopStorePublication(localStore, profile, project, options);
-			return renderer.publishFreshProjectIfAbsent({ project, ...warningOptions });
+			const prepared = await prepareSoundscaperDesktopStorePublication(localStore, profile, project, options);
+			return renderer.publishFreshProjectIfAbsent({ project: prepared });
 		},
 		createScapeProjectIfAbsent: async (projectValue: unknown, publicationOptions: unknown = {}) => {
-			const project = soundscaperProjectClone(profile, projectValue);
-			const warningOptions = await admitSoundscaperDesktopStorePublication(localStore, profile, project, publicationOptions);
-			return renderer.createScapeProjectIfAbsent(project, warningOptions);
+			const project = await prepareSoundscaperDesktopStorePublication(localStore, profile, projectValue, publicationOptions);
+			return renderer.createScapeProjectIfAbsent(project);
 		},
 		getNativePluginStateBodyMetadata: async (bodyId: string) => {
 			const body = await renderer.readNativePluginState(bodyId);

@@ -1,15 +1,27 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
+import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import {
 	admitSoundscaperDesktopPublication,
+	admitSoundscaperDesktopStorePublication,
+	prepareSoundscaperDesktopStorePublication,
 	rendererPublicationRequest,
 } from '../src/soundscaper/desktop-project-library-publication-warning.ts';
-import { admitSoundscaperDesktopStorePublication } from '../src/soundscaper/desktop-project-library-store-publication.ts';
 import { validateSoundscaperDesktopBundle } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
+import { connectSoundscaperDesktopProjectLibraryRenderer, type SoundscaperDesktopProjectLibraryShadowStore } from '../src/soundscaper/desktop-project-library-renderer.ts';
+import { createSoundscaperDesktopProjectStoreAdapter } from '../src/soundscaper/desktop-project-library-store-adapter.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
+import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { deferred } from './helpers/async-test-control.ts';
+import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 
 const project = createSoundscaperProject({ id: 'document-warning', title: 'Project' });
 const threshold = 256 * 1024 ** 2;
@@ -48,6 +60,74 @@ test('desktop publication requests keep warning options closed and snapshot call
 	assert.throws(() => rendererPublicationRequest(PROFILE, { project, approved: true }), /unsupported/);
 	assert.throws(() => rendererPublicationRequest(PROFILE, { project, confirmFileSizeWarning: true }), /function/);
 	assert.throws(() => rendererPublicationRequest(PROFILE, { project, assertCurrent: true }), /function/);
+});
+
+test('ordinary desktop saves carry one detached snapshot across asynchronous admission', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-library-save-snapshot-'));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'snapshot-admission' },
+		onLeaseLost: () => undefined, testControl: null,
+	}).catch(async (error: unknown) => { await rm(appDataPath, { recursive: true, force: true }); throw error; });
+	const session = main.openSession(handshake);
+	const prior = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
+		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }) } as unknown as StorageManager,
+	});
+	context.after(async () => {
+		if (prior) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', prior);
+		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+		try { await store.close(); }
+		finally { try { await main.close(); } finally { await rm(appDataPath, { recursive: true, force: true }); } }
+	});
+	let begins = 0;
+	let reads = 0;
+	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
+		configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze({
+			...soundscaperBridge(main, session, handshake, {}),
+			beginPublication(request: unknown) { begins += 1; return session.beginPublication(request); },
+			readProjectBundle(request: unknown) { reads += 1; return session.readProjectBundle(request); },
+		}) }),
+	});
+	await store.ready();
+	const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
+		{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+	assert.ok(renderer);
+	const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
+	const saved = createSoundscaperProject({ id: 'plain-save-snapshot', title: 'Saved', metadata: { comments: 'αβγδ'.repeat(262_144) } });
+	assert.deepEqual(await adapter.createScapeProjectIfAbsent(saved), saved);
+	const catalog = await session.listProjects();
+	const documentBytes = Buffer.byteLength(JSON.stringify(saved));
+	const clone = context.mock.method(globalThis, 'structuredClone');
+	const encode = context.mock.method(TextEncoder.prototype, 'encode');
+	begins = 0;
+	reads = 0;
+	for (let index = 0; index < 6; index += 1) assert.deepEqual(await adapter.saveProject(saved), saved);
+	assert.equal(clone.mock.calls.filter(({ arguments: [value] }) => value !== null && typeof value === 'object'
+		&& 'id' in value && value.id === saved.id).length, 6);
+	assert.equal(encode.mock.calls.filter(({ result }) => result instanceof Uint8Array && result.byteLength >= documentBytes).length, 6);
+	assert.deepEqual({ begins, reads }, { begins: 0, reads: 0 });
+
+	const caller = { ...saved };
+	const entered = deferred<void>(), release = deferred<void>();
+	const saving = adapter.saveProject(caller, { admitProjectPublication() { entered.resolve(); return release.promise; } });
+	try {
+		assert.equal(await Promise.race([entered.promise.then(() => true), saving.then(() => false)]), true);
+		caller.title = 'Changed by caller while storage confirmation is pending';
+	} finally { release.resolve(); }
+	assert.deepEqual(await saving, saved);
+	assert.deepEqual(await session.listProjects(), catalog);
+});
+
+test('a prepared desktop publication can be queued once by its exact store and authority', async () => {
+	const store = { backend: 'memory', ready: async () => undefined, estimateStorage: async () => ({}) };
+	const token = await prepareSoundscaperDesktopStorePublication(store, PROFILE, project);
+	assert.throws(() => rendererPublicationRequest(PROFILE, { project: token }, { ...store }), /changed its store/u);
+	assert.throws(() => rendererPublicationRequest(PROFILE, { project: token, assertCurrent() {} }, store), /admission options/u);
+	const request = rendererPublicationRequest(PROFILE, { project: token }, store);
+	assert.deepEqual(request.project, project);
+	assert.notEqual(request.project, project);
+	assert.throws(() => rendererPublicationRequest(PROFILE, { project: token }, store));
 });
 
 test('store publication approval is scoped to the exact measured project and retains cancellation', async () => {
