@@ -23,7 +23,11 @@ void test('Freeze projection checks clips and automation once per operation', co
 			id: `freeze-${String(index)}-clip-${String(clipIndex)}`, sourceId: source.id, timelineStartFrame, durationFrames: 128,
 		}));
 		const track = createAudioTrack({ id: `freeze-track-${String(index)}`, clipIds: clips.map(clip => clip.id),
-			effects: index === 0 ? [{ id: 'freeze-filter', type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 } }] : [] });
+			effects: [
+				{ id: index === 0 ? 'freeze-filter' : `freeze-filter-${String(index)}`, type: 'highpass', enabled: true,
+					params: { frequency: 1_000, q: 1 } },
+				...(index === 0 ? [createEffect('gate', { id: 'freeze-gate' })] : []),
+			] });
 		const derivedSource = createAudioSource({ id: `selection-render-${String(index)}`, sampleRate: 48_000, frameCount: 256,
 			channelCount: 1, contentSha256: 'b'.repeat(64) });
 		const digests = computeAudioTrackFreezeDigestsV1({ sampleRate: 48_000, renderStartFrame: 0, renderFrameCount: 256,
@@ -41,10 +45,19 @@ void test('Freeze projection checks clips and automation once per operation', co
 	const store = createSoundscaperEphemeralProjectStore();
 	const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
 	context.after(async () => { playback.dispose(); await store.close(); });
+	const watchedEdge = project.mixer.edges.find(edge => edge.source.kind === 'track' && edge.source.id === 'unrelated-track');
+	assert.ok(watchedEdge);
+	let assignmentReads = 0;
 	let unrelatedClipReads = 0;
 	let unrelatedEffectsReads = 0;
 	let unrelatedLaneReads = 0;
 	const observed = { ...project,
+		mixer: { ...project.mixer, edges: project.mixer.edges.map(edge => edge === watchedEdge ? new Proxy(edge, {
+			get(target, key, receiver) {
+				if (key === 'destination') assignmentReads += 1;
+				return Reflect.get(target, key, receiver);
+			},
+		}) : edge) },
 		clips: project.clips.map(clip => clip.id === 'unrelated-31' ? watchId(new Proxy(clip, {
 			get(target, key, receiver) {
 				if (key === 'effects') unrelatedEffectsReads += 1;
@@ -56,18 +69,23 @@ void test('Freeze projection checks clips and automation once per operation', co
 	assert.deepEqual(playback.projectForPlayback(observed).requiredAudioSourceIds, []);
 	const controlClipReads = unrelatedClipReads, controlLaneReads = unrelatedLaneReads;
 	const controlEffectsReads = unrelatedEffectsReads;
+	const controlAssignmentReads = assignmentReads;
 	for (const { track, freeze, derivedSource } of entries) {
 		playback.admitVerifiedFreeze({ project, trackId: track.id, freeze, derivedSource, sourceContentIdentities });
 	}
 	unrelatedClipReads = 0;
 	unrelatedLaneReads = 0;
 	unrelatedEffectsReads = 0;
+	assignmentReads = 0;
 	assert.deepEqual(playback.projectForPlayback(observed).requiredAudioSourceIds, entries.map(entry => entry.derivedSource.id));
 	assert.ok(unrelatedClipReads - controlClipReads <= 4, `rechecked the unrelated clip ID ${String(unrelatedClipReads - controlClipReads)} times`);
 	assert.ok(unrelatedLaneReads - controlLaneReads <= 6, `rechecked the unrelated automation lane ID ${String(unrelatedLaneReads - controlLaneReads)} times`);
 
 	assert.ok(unrelatedEffectsReads - controlEffectsReads <= 2,
 		`rechecked the unrelated clip rack ${String(unrelatedEffectsReads - controlEffectsReads)} times`);
+
+	assert.ok(assignmentReads - controlAssignmentReads <= 2,
+		`rechecked an unrelated assignment ${String(assignmentReads - controlAssignmentReads)} times`);
 
 	const first = entries[0]!.track;
 	const projectWithDetector = (enabled: boolean) => createSoundscaperProject({
@@ -81,6 +99,19 @@ void test('Freeze projection checks clips and automation once per operation', co
 	assert.deepEqual(playback.projectForPlayback(projectWithDetector(true)).requiredAudioSourceIds,
 		entries.slice(1).map(entry => entry.derivedSource.id));
 	assert.deepEqual(playback.projectForPlayback(projectWithDetector(false)).requiredAudioSourceIds,
+		entries.map(entry => entry.derivedSource.id));
+
+	const projectWithMixerSidechain = (enabled: boolean) => createSoundscaperProject({
+		...project,
+		mixer: { ...project.mixer, edges: [...project.mixer.edges, {
+			id: 'external-rack-input', kind: 'sidechain', source: { kind: 'track', id: 'unrelated-track' },
+			destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: first.id }, effectId: 'freeze-gate' },
+			level: 1, position: 'post-fader', enabled, channelMap: [],
+		}] },
+	});
+	assert.deepEqual(playback.projectForPlayback(projectWithMixerSidechain(true)).requiredAudioSourceIds,
+		entries.slice(1).map(entry => entry.derivedSource.id));
+	assert.deepEqual(playback.projectForPlayback(projectWithMixerSidechain(false)).requiredAudioSourceIds,
 		entries.map(entry => entry.derivedSource.id));
 
 	const reordered = { ...project, tracks: project.tracks.map(track => track.id === first.id

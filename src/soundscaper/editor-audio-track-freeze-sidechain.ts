@@ -4,19 +4,46 @@ import { activeRackEffects } from '../common/editor/engine/project-effects.ts';
 import type { EngineProject, EngineTrack } from '../common/editor/engine/types.ts';
 import { dataArray, dataRecord, type DataRecord } from './editor-audio-track-freeze-values.ts';
 
-function hasTrackSidechain(project: DataRecord, track: DataRecord): boolean {
+function hasTrackSidechain(
+	project: DataRecord, track: DataRecord, loadRoutes?: () => ReadonlyMap<unknown, readonly DataRecord[]>,
+): boolean {
 	if (track.effectsActive === false) return false;
 	const active = new Set(dataArray(track.effects, 'audio freeze track.effects')
 		.filter(effect => effect.enabled !== false && effect.bypassed !== true).map(effect => effect.id));
 	if (active.size === 0) return false;
-	const mixer = dataRecord(project.mixer, 'project.mixer');
-	return dataArray(mixer.edges, 'project.mixer.edges').some(edge => {
-		if (edge.enabled === false) return false;
-		const destination = dataRecord(edge.destination, 'mixer edge destination');
-		if (destination.kind !== 'effect-sidechain' || !active.has(destination.effectId)) return false;
+	const belongsToTrack = (destination: DataRecord): boolean => {
 		const strip = dataRecord(destination.strip, 'sidechain destination strip');
 		return strip.kind === 'track' && strip.id === track.id;
-	});
+	};
+	if (loadRoutes) {
+		const routes = loadRoutes();
+		for (const effectId of active) if (routes.get(effectId)?.some(belongsToTrack)) return true;
+	} else {
+		for (const destination of enabledMixerSidechains(project)) {
+			if (active.has(destination.effectId) && belongsToTrack(destination)) return true;
+		}
+	}
+	return false;
+}
+
+function* enabledMixerSidechains(project: DataRecord): Generator<DataRecord> {
+	const mixer = dataRecord(project.mixer, 'project.mixer');
+	for (const edge of dataArray(mixer.edges, 'project.mixer.edges')) {
+		if (edge.enabled === false) continue;
+		const destination = dataRecord(edge.destination, 'mixer edge destination');
+		if (destination.kind === 'effect-sidechain') yield destination;
+	}
+}
+
+function indexMixerSidechains(project: DataRecord): ReadonlyMap<unknown, readonly DataRecord[]> {
+	const byEffect = new Map<unknown, DataRecord[]>();
+	for (const destination of enabledMixerSidechains(project)) {
+		const key = destination.effectId;
+		const group = byEffect.get(key);
+		if (group) group.push(destination);
+		else byEffect.set(key, [destination]);
+	}
+	return byEffect;
 }
 
 /** A post-insert freeze can neither render nor replace another clip's pre-insert detector signal. */
@@ -36,8 +63,10 @@ export function soundscaperFreezeSidechainProblem(project: DataRecord, track: Da
 
 export function createFreezeSidechainCheck(project: DataRecord): (track: DataRecord) => boolean {
 	let routes: Readonly<{ clips: ReadonlySet<unknown>; controlTracks: ReadonlySet<unknown> }> | undefined;
+	let mixerSidechains: ReturnType<typeof indexMixerSidechains> | undefined;
+	const loadRoutes = () => mixerSidechains ??= indexMixerSidechains(project);
 	return track => {
-		if (hasTrackSidechain(project, track)) return true;
+		if (hasTrackSidechain(project, track, loadRoutes)) return true;
 		routes ??= indexClipAutoDuckRoutes(project);
 		const { clips, controlTracks } = routes;
 		const engineTrack = track as EngineTrack;
