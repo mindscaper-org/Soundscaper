@@ -4,17 +4,45 @@ import { readSessionSnapshots, sessionSnapshotSourceIdMap } from '../common/edit
 import { remapProjectSourceReferences } from '../common/editor/project-source-reference-remap.ts';
 import { remapProjectFeatureRequirementSourceIds, type ProjectFeatureRequirementsManifest } from '../common/editor/project-feature-requirements.ts';
 
+type SourceRecord = Record<string, unknown>;
+
 /** Rebind each alternative against the archive's shared source inventory, preserving scoped identities. */
 export function rebindSessionSnapshotSourceIdentities(
 	project: Record<string, unknown>, sourceIdMap: ReadonlyMap<string, string>,
 	rebindProduct: (project: Record<string, unknown>, sourceIdMap: ReadonlyMap<string, string>) => void,
 ): void {
-	for (const snapshot of readSessionSnapshots(project)) {
+	const snapshots = readSessionSnapshots(project);
+	if (snapshots.length === 0) return;
+	const sources = project.sources as SourceRecord[];
+	const plans = snapshots.map(snapshot => ({
+		snapshot,
+		inventory: new Set(snapshot.sourceIds.map(id => sourceIdMap.get(id) ?? id)),
+		sources: [] as SourceRecord[],
+	}));
+	if (plans.length === 1) {
+		const plan = plans[0]!;
+		plan.sources = sources.filter(source => plan.inventory.has(String(source.id)));
+	} else {
+		const inventories = new Map<string, SourceRecord[][]>();
+		for (const plan of plans) {
+			for (const id of plan.inventory) {
+				const destinations = inventories.get(id);
+				if (destinations) destinations.push(plan.sources);
+				else inventories.set(id, [plan.sources]);
+			}
+		}
+		// Append in archive order so each snapshot keeps the original descriptor order.
+		for (const source of sources) {
+			const destinations = inventories.get(String(source.id));
+			if (!destinations) continue;
+			for (const destination of destinations) destination.push(source);
+		}
+	}
+	for (const { snapshot, inventory, sources: snapshotSources } of plans) {
 		const mapping = sessionSnapshotSourceIdMap(snapshot, sourceIdMap);
-		const inventory = new Set(snapshot.sourceIds.map(id => sourceIdMap.get(id) ?? id));
 		const view: Record<string, unknown> = { ...snapshot.state, id: project.id, title: project.title,
 			revision: project.revision, createdAt: project.createdAt, updatedAt: project.updatedAt,
-			sources: (project.sources as Record<string, unknown>[]).filter(source => inventory.has(String(source.id))) };
+			sources: snapshotSources };
 		remapProjectSourceReferences(view, mapping);
 		rebindProduct(view, mapping);
 		view.featureRequirements = remapProjectFeatureRequirementSourceIds(view.featureRequirements as ProjectFeatureRequirementsManifest, mapping, view as never);
