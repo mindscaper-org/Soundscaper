@@ -13,7 +13,7 @@ import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } fro
 import { restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
 import { createSoundscaperRecoveryAutomationRepair } from './editor-project-recovery-automation.ts';
 import {
-	restoreRecoveryCollection, restoreRecoveryRecord, restoreRecoveryTiming,
+	restoreRecoveryCollection, restoreRecoveryLoop, restoreRecoveryRecord, restoreRecoveryTiming,
 	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoveryAnnotations, restoreSoundscaperRecoveryMastering,
 	restoreSoundscaperRecoverySequences,
 } from './editor-project-recovery-sections.ts';
@@ -126,12 +126,11 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			return false;
 		}
 	};
-	for (const fields of [
-		['revision'], ['createdAt'], ['updatedAt'],
-		['snap'], ['timeDisplay'], ['loop'], ['opaqueExtensions'],
-	] as const) {
-		attempt(fields.join(', '), (draft) => { for (const field of fields) draft[field] = raw[field]; });
+	for (const field of ['revision', 'createdAt', 'updatedAt', 'snap', 'timeDisplay'] as const) {
+		attempt(field, draft => { draft[field] = raw[field]; });
 	}
+	restoreRecoveryLoop(raw.loop, attempt, note);
+	attempt('opaqueExtensions', draft => { draft.opaqueExtensions = raw.opaqueExtensions; });
 	restoreRecoveryTiming(raw, attempt, note);
 	restoreRecoveryRecord('metadata', raw.metadata, attempt);
 	restoreRecoveryRecord('master', raw.master, attempt);

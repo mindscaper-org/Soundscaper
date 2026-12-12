@@ -31,6 +31,18 @@ export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', v
 	}
 }
 
+/** Use the disabled default only when the saved loop bounds admit unchanged. */
+export function restoreRecoveryLoop(value: unknown, attempt: Admission, note: (path: string, reason: string) => void): void {
+	const loop = record(value);
+	if (loop && typeof loop.enabled !== 'boolean' && attempt('loop', draft => {
+		draft.loop = { ...loop, enabled: false };
+	}, false, false)) {
+		note('loop.enabled', 'Disabled an invalid loop flag while preserving the saved range.');
+		return;
+	}
+	attempt('loop', draft => { draft.loop = value; });
+}
+
 /** Restore each authoritative clock with a matching legacy projection. */
 export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note: (path: string, reason: string) => void): void {
 	const fields = ['tempoMap', 'signatureMap'] as const;
