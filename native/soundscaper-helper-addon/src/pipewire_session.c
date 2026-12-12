@@ -110,8 +110,12 @@ static void on_process(void *data)
 	const int playback = session->direction == SOUNDSCAPER_DEVICE_OUTPUT;
 	const int exact = atomic_load_explicit(&session->negotiated, memory_order_acquire) == PIPEWIRE_FORMAT_EXACT;
 	if (!exact || datas[0].chunk == NULL || (playback && samples == NULL)) {
-		if (playback && datas[0].chunk != NULL) {
-			datas[0].chunk->size = 0u;
+		if (playback) {
+			buffer->size = 0u;
+			if (datas[0].chunk != NULL) {
+				datas[0].chunk->size = 0u;
+				datas[0].chunk->flags = SPA_CHUNK_FLAG_EMPTY;
+			}
 		}
 		session->api.stream_queue_buffer(session->stream, buffer);
 		return;
@@ -136,6 +140,8 @@ static void on_process(void *data)
 		datas[0].chunk->offset = 0;
 		datas[0].chunk->stride = (int32_t)stride;
 		datas[0].chunk->size = wanted * sizeof(float);
+		datas[0].chunk->flags = SPA_CHUNK_FLAG_NONE;
+		buffer->size = frames;
 	} else if (!atomic_load_explicit(&session->lost_device, memory_order_acquire)) {
 		capture_graph_buffer(session, &datas[0]);
 	}

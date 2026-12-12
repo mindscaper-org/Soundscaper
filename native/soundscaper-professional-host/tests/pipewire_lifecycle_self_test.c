@@ -91,6 +91,50 @@ static int checkTerminalPlayback(float *graph, struct spa_chunk *chunk)
 	return 0;
 }
 
+static int checkPlaybackChunkFlags(float *graph, struct spa_chunk *chunk, int32_t previousFlags)
+{
+	soundscaper_pipewire_session session = {0};
+	REQUIRE(setup(&session, SOUNDSCAPER_DEVICE_OUTPUT));
+	negotiate(&session, SPA_AUDIO_FORMAT_F32, 48000u, 2u);
+	REQUIRE(soundscaper_pipewire_write(&session, planes, 4u, NULL) == SOUNDSCAPER_AUDIO_IO_OK);
+	chunk->flags = previousFlags;
+	on_process(&session);
+	REQUIRE(chunk->size == 8u * sizeof(float));
+	for (uint32_t sample = 0u; sample < 8u; ++sample) REQUIRE(graph[sample] == waveform[sample / 2u]);
+	REQUIRE(chunk->flags == SPA_CHUNK_FLAG_NONE);
+	soundscaper_ring_release(&session.ring);
+	return 0;
+}
+
+static int checkPlaybackQueuedFrames(struct spa_chunk *chunk)
+{
+	soundscaper_pipewire_session session = {0};
+	REQUIRE(setup(&session, SOUNDSCAPER_DEVICE_OUTPUT));
+	negotiate(&session, SPA_AUDIO_FORMAT_F32, 48000u, 2u);
+	REQUIRE(soundscaper_pipewire_write(&session, planes, 4u, NULL) == SOUNDSCAPER_AUDIO_IO_OK);
+	callback_buffer.size = 0u;
+	callback_buffer.requested = 2u;
+	on_process(&session);
+	REQUIRE(chunk->size == 4u * sizeof(float));
+	REQUIRE(soundscaper_ring_available(&session.ring) == 4u);
+	REQUIRE(callback_buffer.size == 2u);
+
+	callback_buffer.requested = 0u;
+	on_process(&session);
+	REQUIRE(chunk->size == 8u * sizeof(float));
+	REQUIRE(callback_buffer.size == 4u);
+	REQUIRE(soundscaper_pipewire_frames(&session) == 6u);
+	REQUIRE(soundscaper_pipewire_lost_frames(&session) == 2u);
+
+	negotiate(&session, SPA_AUDIO_FORMAT_S16, 48000u, 2u);
+	on_process(&session);
+	REQUIRE(chunk->size == 0u);
+	REQUIRE(chunk->flags == SPA_CHUNK_FLAG_EMPTY);
+	REQUIRE(callback_buffer.size == 0u);
+	soundscaper_ring_release(&session.ring);
+	return 0;
+}
+
 static int checkTerminalCapture(void)
 {
 	soundscaper_pipewire_session session = {0};
@@ -209,11 +253,16 @@ int main(void)
 		|| checkReconfiguration(&chunk, SPA_AUDIO_FORMAT_F32, 44100u, 2u)
 		|| checkReconfiguration(&chunk, SPA_AUDIO_FORMAT_F32, 48000u, 1u)
 		|| checkTerminalPlayback(graph, &chunk) || checkTerminalCapture();
+	const int cleanPlayback = checkPlaybackChunkFlags(graph, &chunk, SPA_CHUNK_FLAG_NONE);
+	const int emptyPlayback = checkPlaybackChunkFlags(graph, &chunk, SPA_CHUNK_FLAG_EMPTY);
+	const int corruptPlayback = checkPlaybackChunkFlags(graph, &chunk, SPA_CHUNK_FLAG_CORRUPTED);
+	const int queuedFrames = checkPlaybackQueuedFrames(&chunk);
 	const int empty = checkEmptyCapture();
 	const int corrupt = checkCorruptedCapture();
 	const int padded = checkPaddedCapture(32u, 0u);
 	const int truncatedPadding = checkPaddedCapture(24u, 0u);
 	const int wrappedOffset = checkPaddedCapture(24u, 2u);
 	const int unmapped = checkUnmappedCapture();
-	return lifecycle || empty || corrupt || padded || truncatedPadding || wrappedOffset || unmapped;
+	return lifecycle || cleanPlayback || emptyPlayback || corruptPlayback || queuedFrames
+		|| empty || corrupt || padded || truncatedPadding || wrappedOffset || unmapped;
 }
