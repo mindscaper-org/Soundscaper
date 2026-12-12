@@ -4,7 +4,7 @@ import { createAssistanceAssetReferenceV1 } from '../common/editor/assistance/as
 import { createDigest, hex } from '../common/media/bytes.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
-type LegacyModelWaveBitDepth = 16 | 32;
+export type LegacyModelWaveBitDepth = 16 | 32;
 const SHA256 = /^[a-f0-9]{64}$/u;
 const CLAIM_ID = /^[a-f0-9]{40}$/u;
 const HEADER_BYTES = 44;

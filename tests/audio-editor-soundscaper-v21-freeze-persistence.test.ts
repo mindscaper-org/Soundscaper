@@ -188,6 +188,36 @@ test('legacy model PCM verification rejects replacement and cancellation during 
 	playback.dispose();
 });
 
+test('playback retires a Freeze that relied on a legacy receipt removed from the current project', async context => {
+	const { project, playback } = legacyModelFreezeFixture();
+	context.after(playback.dispose);
+	await playback.prepareProjectForActivation!(project);
+	assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, ['voice-freeze']);
+	const withoutReceipt = structuredClone(project) as unknown as Record<string, unknown>;
+	sourceRecord(withoutReceipt, 'voice-source').opaqueExtensions = {};
+
+	const staleStatus = playback.getFreezeStatus(withoutReceipt, 'voice');
+	const projectedSources = playback.projectForPlayback(withoutReceipt).requiredAudioSourceIds;
+	const changed = await playback.prepareProjectForPlayback!(withoutReceipt);
+	assert.deepEqual({ staleStatus, projectedSources, changed }, { staleStatus: 'stale', projectedSources: [], changed: true });
+	assert.equal(playback.getFreezeStatus(withoutReceipt, 'voice'), 'unknown');
+
+	assert.equal(await playback.prepareProjectForPlayback!(project), true);
+	assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, ['voice-freeze']);
+});
+
+test('playback keeps a canonically verified Freeze after an unused legacy receipt is removed', async context => {
+	const { project, playback, store } = legacyModelFreezeFixture({ canonical: true });
+	context.after(playback.dispose);
+	await playback.prepareProjectForActivation!(project);
+	const withoutReceipt = structuredClone(project) as unknown as Record<string, unknown>;
+	sourceRecord(withoutReceipt, 'voice-source').opaqueExtensions = {};
+	assert.equal(await playback.prepareProjectForPlayback!(withoutReceipt), false);
+	assert.equal(playback.getFreezeStatus(withoutReceipt, 'voice'), 'fresh');
+	assert.deepEqual(playback.projectForPlayback(withoutReceipt).requiredAudioSourceIds, ['voice-freeze']);
+	assert.equal(store.sourceReads, 1);
+});
+
 test('playback reuses verified freeze PCM while both source generations remain current', async () => {
 	const { project, playback, store } = legacyModelFreezeFixture();
 	await playback.prepareProjectForActivation!(project);
@@ -281,11 +311,16 @@ test('opening frozen tracks drops every shared proof invalidated during a later 
 	playback.dispose();
 });
 
-function legacyModelFreezeFixture({ frameCount = 512, trackCount = 1 } = {}) {
+function legacyModelFreezeFixture({ frameCount = 512, trackCount = 1, canonical = false } = {}) {
 	const liveChannels = [new Float32Array(frameCount).fill(0.125), new Float32Array(frameCount).fill(-0.125)];
 	const derivedChannels = [new Float32Array(1_024), new Float32Array(1_024)];
 	const wave = encodeWav(liveChannels, { sampleRate: 48_000, bitDepth: 32, float: true, dither: false });
-	const liveDigest = createHash('sha256').update(wave).digest('hex');
+	const packet = Buffer.alloc(4 + frameCount * liveChannels.length * 4);
+	packet.writeUInt32LE(frameCount);
+	for (const [channel, samples] of liveChannels.entries()) {
+		for (const [frame, sample] of samples.entries()) packet.writeFloatLE(sample, 4 + (channel * frameCount + frame) * 4);
+	}
+	const liveDigest = createHash('sha256').update(canonical ? packet : wave).digest('hex');
 	const header = Buffer.alloc(4);
 	header.writeUInt32LE(1_024);
 	const derivedDigest = createHash('sha256').update(header).update(Buffer.alloc(1_024 * 2 * 4)).digest('hex');

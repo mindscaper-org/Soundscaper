@@ -8,6 +8,7 @@ import {
 import { sameStoredSourceIdentity, type StorageRecord } from '../common/editor/storage/media-records.ts';
 import {
 	createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier, legacyRecoveryModelWaveBitDepth,
+	type LegacyModelWaveBitDepth,
 } from './editor-project-recovery-model-wave.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
@@ -17,8 +18,12 @@ export interface FreezePcmAuthority extends StorageRecord {
 	readonly id: string;
 }
 
-export interface VerifiedFreezePcm {
+interface FreezePcmDigest {
 	readonly contentSha256: string;
+	readonly legacyWaveBitDepth: LegacyModelWaveBitDepth | null;
+}
+
+export interface VerifiedFreezePcm extends FreezePcmDigest {
 	readonly authority: FreezePcmAuthority;
 }
 
@@ -27,13 +32,14 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 	const pcm = createTransientAnalysisPcmAccess({ store });
 	return Object.freeze({ hashSourceContent, verifySource, createInputVerifier, sourcesAreCurrent, dispose: pcm.dispose });
 
-	function hashSourceContent(
+	async function hashSourceContent(
 		projectId: string,
 		source: DataRecord,
 		signal?: AbortSignal,
 		inputProject?: DataRecord,
 	): Promise<string> {
-		return hashPcmContent(projectId, source, signal, inputProject ? value => legacyRecoveryModelWaveBitDepth(inputProject, value) : undefined);
+		const result = await hashPcmContent(projectId, source, signal, inputProject ? value => legacyRecoveryModelWaveBitDepth(inputProject, value) : undefined);
+		return result.contentSha256;
 	}
 
 	async function hashPcmContent(
@@ -41,7 +47,7 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		source: DataRecord,
 		signal?: AbortSignal,
 		bitDepthFor?: WaveDepthLookup,
-	): Promise<string> {
+	): Promise<FreezePcmDigest> {
 		if (!source || typeof source !== 'object' || Array.isArray(source)) {
 			throw new TypeError('audio freeze PCM source must be a record.');
 		}
@@ -56,10 +62,12 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		if (Object.hasOwn(source, 'contentSha256') && source.contentSha256 !== undefined
 			&& source.contentSha256 !== actual) {
 			// Legacy model audio retains the authenticated WAV identity used by the freeze record.
-			if (typeof source.contentSha256 === 'string' && legacyWave?.matches()) return source.contentSha256;
+			if (typeof source.contentSha256 === 'string' && legacyWave?.matches()) {
+				return { contentSha256: source.contentSha256, legacyWaveBitDepth: bitDepth };
+			}
 			throw new Error(`Stored PCM for ${String(source.id)} does not match its project digest.`);
 		}
-		return actual;
+		return { contentSha256: actual, legacyWaveBitDepth: null };
 	}
 
 	function verifySource(
@@ -83,8 +91,8 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		}
 		const authority = await readAuthority(storageId, signal);
 		if (!authority) throw new Error(`Stored PCM for ${String(source.id)} is unavailable.`);
-		const contentSha256 = await hashPcmContent(projectId, source, signal, bitDepthFor);
-		return Object.freeze({ contentSha256, authority });
+		const proof = await hashPcmContent(projectId, source, signal, bitDepthFor);
+		return Object.freeze({ ...proof, authority });
 	}
 
 	/** Share exact legacy receipts only among tracks in the same verification pass. */

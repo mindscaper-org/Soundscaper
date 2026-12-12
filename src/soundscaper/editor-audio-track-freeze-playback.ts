@@ -22,6 +22,7 @@ import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-featu
 import { soundscaperFreezeNativeStateMatches } from './editor-audio-track-freeze-native-state.ts';
 import { soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
 import { createSoundscaperFreezePcmAccess, type FreezePcmAuthority, type VerifiedFreezePcm } from './editor-audio-track-freeze-pcm.ts';
+import { createLegacyRecoveryModelWaveLookup, type LegacyModelWaveBitDepth } from './editor-project-recovery-model-wave.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 
@@ -66,16 +67,19 @@ interface FreezeAdmission {
 	}>[];
 }
 
+type VerifiedFreezeRequest = VerifiedSoundscaperAudioTrackFreeze & { readonly legacyWaveDepths?: ReadonlyMap<string, LegacyModelWaveBitDepth> };
+
 interface PreparedFreeze {
 	readonly key: string;
 	readonly previous: FreezeAdmission | undefined;
-	readonly request: VerifiedSoundscaperAudioTrackFreeze | null;
+	readonly request: VerifiedFreezeRequest | null;
 	readonly authorities: readonly FreezePcmAuthority[];
 }
 
 type SourceBinding = readonly [storageKey: unknown, sampleRate: unknown, frames: unknown,
-	channels: unknown, chunkFrames: unknown];
+	channels: unknown, chunkFrames: unknown, legacyWaveBitDepth: LegacyModelWaveBitDepth | null];
 type SourceIndex = ReadonlyMap<unknown, DataRecord | null>;
+type WaveDepthLookup = ReturnType<typeof createLegacyRecoveryModelWaveLookup>;
 
 /** Add verified, fresh native freeze substitution around the common compatibility projector. */
 export function createSoundscaperAudioTrackFreezePlaybackService(
@@ -139,6 +143,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		const clipsById = exactRecordIdIndex(clips);
 		const lanes = dataArray(candidate.automationLanes, 'project.automationLanes');
 		const verifyInput = pcm.createInputVerifier(projectId, candidate, signal);
+		const bitDepthFor = createLegacyRecoveryModelWaveLookup(candidate);
 		const observed = new Map<string, FreezePcmAuthority | null>();
 		const prepared: PreparedFreeze[] = [];
 		const failed = new Map<string, FreezeAdmission>();
@@ -151,14 +156,14 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 				key = admissionKey(projectId, trackId, freeze.derivedSourceId);
 				previous = admissions.get(key);
 				if (keepVerified && previous?.sourceAuthorities && sameAudioTrackFreezeV1(freeze, previous.freeze)
-					&& identitiesMatchDescriptors(sources, previous)
+					&& identitiesMatchDescriptors(sources, previous, bitDepthFor)
 					&& await pcm.sourcesAreCurrent(previous.sourceAuthorities, signal, observed)) {
 					prepared.push({ key, previous, authorities: previous.sourceAuthorities, request: null });
 					continue;
 				}
 				const derivedSource = exactRecordById(sources, freeze.derivedSourceId, 'derived source');
 				checkedNewBodies = true;
-				const { identities, authorities } = await sourceIdentities(track, clipsById, sources, verifyInput);
+				const { identities, authorities, legacyWaveDepths } = await sourceIdentities(track, clipsById, sources, verifyInput);
 				computeAudioTrackFreezeDigestsV1({
 					sampleRate: candidate.sampleRate as number,
 					renderStartFrame: freeze.renderStartFrame,
@@ -172,7 +177,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 				const render = await pcm.verifySource(projectId, derivedSource, signal);
 				const allAuthorities = Object.freeze([...authorities, render.authority]);
 				prepared.push({ key, previous, authorities: allAuthorities,
-					request: { project, trackId, freeze, derivedSource, sourceContentIdentities: identities } });
+					request: { project, trackId, freeze, derivedSource, sourceContentIdentities: identities, legacyWaveDepths } });
 			} catch (error) {
 				if (signal?.aborted) throw signal.reason ?? error;
 				if (key && previous) failed.set(key, previous);
@@ -240,7 +245,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		return publishVerifiedFreeze(request, exactRecordIdIndex(dataArray(project.sources, 'project.sources')));
 	}
 
-	function publishVerifiedFreeze(request: VerifiedSoundscaperAudioTrackFreeze, sources: SourceIndex,
+	function publishVerifiedFreeze(request: VerifiedFreezeRequest, sources: SourceIndex,
 		sourceAuthorities: readonly FreezePcmAuthority[] | null = null): () => void {
 		const project = dataRecord(request.project, 'verified freeze project');
 		const projectId = stableId(project.id, 'verified freeze project');
@@ -254,9 +259,12 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 			derivedSource.contentSha256, 'verified freeze derived source',
 		);
 		const identities = snapshotIdentities(request.sourceContentIdentities);
-		const sourceBindings = new Map(identities.map(({ sourceId }) => [
-			sourceId, sourceBinding(exactRecordById(sources, sourceId, 'verified freeze input source')),
-		]));
+		const bitDepthFor = createLegacyRecoveryModelWaveLookup(project);
+		const sourceBindings = new Map(identities.map(({ sourceId }) => {
+			const source = exactRecordById(sources, sourceId, 'verified freeze input source');
+			const bitDepth = request.legacyWaveDepths ? request.legacyWaveDepths.get(sourceId) ?? null : bitDepthFor(source);
+			return [sourceId, sourceBinding(source, bitDepth)];
+		}));
 		sourceBindings.set(freeze.derivedSourceId, sourceBinding(derivedSource));
 		const key = admissionKey(projectId, trackId, freeze.derivedSourceId);
 		const admission = Object.freeze({
@@ -276,13 +284,14 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		const clips = dataArray(project.clips, 'project.clips');
 		const sources = exactRecordIdIndex(dataArray(project.sources, 'project.sources'));
 		const lanes = dataArray(project.automationLanes, 'project.automationLanes');
+		const bitDepthFor = createLegacyRecoveryModelWaveLookup(project);
 		const selected: FreezeAdmission[] = [];
 		for (const track of tracks) {
 			const trackId = stableId(track.id, 'freeze playback track');
 			const freeze = normalizeAudioTrackFreezeV1(track.audioFreeze);
 			const admission = admissions.get(admissionKey(projectId, trackId, freeze.derivedSourceId));
 			if (!admission || !sameAudioTrackFreezeV1(freeze, admission.freeze)) continue;
-			if (verifiedAdmissionStatus(project, track, clips, sources, lanes, freeze, admission) === 'fresh') {
+			if (verifiedAdmissionStatus(project, track, clips, sources, lanes, freeze, admission, bitDepthFor) === 'fresh') {
 				selected.push(admission);
 			}
 		}
@@ -312,7 +321,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 				exactRecordIdIndex(dataArray(project.sources, 'project.sources')),
 				dataArray(project.automationLanes, 'project.automationLanes'),
 				freeze,
-				admission,
+				admission, createLegacyRecoveryModelWaveLookup(project),
 			);
 		} catch {
 			return 'unknown';
@@ -325,10 +334,11 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		sources: SourceIndex,
 		verifyInput: (source: DataRecord) => Promise<VerifiedFreezePcm>,
 	): Promise<Readonly<{ identities: VerifiedSoundscaperAudioTrackFreeze['sourceContentIdentities'];
-		authorities: readonly FreezePcmAuthority[] }>> {
+		authorities: readonly FreezePcmAuthority[]; legacyWaveDepths: ReadonlyMap<string, LegacyModelWaveBitDepth> }>> {
 		const seen = new Set<string>();
 		const identities: Array<Readonly<{ sourceId: string; contentSha256: string }>> = [];
 		const authorities: FreezePcmAuthority[] = [];
+		const legacyWaveDepths = new Map<string, LegacyModelWaveBitDepth>();
 		for (const clipIdValue of arrayValue(track.clipIds, 'frozen track.clipIds')) {
 			const clipId = stableId(clipIdValue, 'frozen track clip');
 			const clip = exactRecordById(clips, clipId, 'frozen track clip');
@@ -336,11 +346,12 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 			if (seen.has(sourceId)) continue;
 			seen.add(sourceId);
 			const source = exactRecordById(sources, sourceId, 'frozen track source');
-			const { contentSha256, authority } = await verifyInput(source);
+			const { contentSha256, authority, legacyWaveBitDepth } = await verifyInput(source);
 			identities.push(Object.freeze({ sourceId, contentSha256 }));
 			authorities.push(authority);
+			if (legacyWaveBitDepth !== null) legacyWaveDepths.set(sourceId, legacyWaveBitDepth);
 		}
-		return { identities, authorities };
+		return { identities, authorities, legacyWaveDepths };
 	}
 
 	function dispose(): void {
@@ -431,10 +442,13 @@ function renderedFreezeClip(id: string, freeze: AudioTrackFreezeV1): DataRecord 
 function identitiesMatchDescriptors(
 	sources: SourceIndex,
 	admission: FreezeAdmission,
+	bitDepthFor: WaveDepthLookup,
 ): boolean {
 	for (const [sourceId, binding] of admission.sourceBindings) {
 		const source = sources.get(sourceId);
-		if (!source || !sourceBinding(source).every((value, index) => value === binding[index])) return false;
+		if (!source) return false;
+		const bitDepth = binding[5] === null ? null : bitDepthFor(source);
+		if (!sourceBinding(source, bitDepth).every((value, index) => value === binding[index])) return false;
 	}
 	if (sources.get(admission.freeze.derivedSourceId)?.contentSha256 !== admission.derivedSourceContentSha256) return false;
 	return admission.sourceContentIdentities.every((identity) => {
@@ -443,8 +457,8 @@ function identitiesMatchDescriptors(
 	});
 }
 
-function sourceBinding(source: DataRecord): SourceBinding {
-	return [source.storageKey ?? source.id, source.sampleRate, source.frameCount, source.channelCount, source.chunkFrames];
+function sourceBinding(source: DataRecord, legacyWaveBitDepth: LegacyModelWaveBitDepth | null = null): SourceBinding {
+	return [source.storageKey ?? source.id, source.sampleRate, source.frameCount, source.channelCount, source.chunkFrames, legacyWaveBitDepth];
 }
 
 function verifiedAdmissionStatus(
@@ -455,11 +469,12 @@ function verifiedAdmissionStatus(
 	lanes: readonly DataRecord[],
 	freeze: AudioTrackFreezeV1,
 	admission: FreezeAdmission,
+	bitDepthFor: WaveDepthLookup,
 ): 'fresh' | 'stale' {
 	try {
 		if (soundscaperFreezeSidechainProblem(project, track)
 			|| !soundscaperFreezeNativeStateMatches(project, track)) return 'stale';
-		if (!identitiesMatchDescriptors(sources, admission)) return 'stale';
+		if (!identitiesMatchDescriptors(sources, admission, bitDepthFor)) return 'stale';
 		const digests = computeAudioTrackFreezeDigestsV1({
 			sampleRate: project.sampleRate as number,
 			renderStartFrame: freeze.renderStartFrame,
