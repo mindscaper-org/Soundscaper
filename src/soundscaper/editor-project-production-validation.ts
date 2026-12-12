@@ -128,7 +128,8 @@ export function validateSoundscaperProductionProject(
 			}),
 		},
 	)
-	validateFolderMixerGraphV21(candidate as unknown as SoundscaperProductionProject, graph)
+	const hierarchy = candidate as unknown as SoundscaperProductionProject
+	if (hierarchy.trackFolders.length > 0) validateFolderMixerGraphV21(hierarchy, graph)
 	validateVideoSourceCharacteristicsV14(candidate)
 	validateProjectTrackLocks(candidate)
 	validateProjectAudioWarpRuntimeAuthority(candidate)
