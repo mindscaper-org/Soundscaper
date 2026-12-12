@@ -93,3 +93,33 @@ test('flat import context preserves bus widths, assignments and separate send ta
 		[['pre-fader', 0.3]]);
 	assert.deepEqual(decoded, original);
 });
+
+for (const includeAutomation of [false, true]) test(`mixed flat import sends preserve legacy taps${includeAutomation ? ' and their authored edge addresses' : ''}`, () => {
+	const decoded = createAudioEditorProjectV17({
+		tracks: [createAudioTrack({ id: 'voice' }), createAudioTrack({ id: 'music' })],
+		mixer: { groups: [], sends: [{ id: 'reverb' }, { id: 'delay' }], routes: {
+			voice: { groupId: null, sends: { reverb: 0.3, delay: 0.6 } },
+			music: { groupId: null, sends: { reverb: 0.2 } },
+		} },
+	});
+	const imported = importSoundscaperAudacityProject(decoded, {
+		sendTaps: [
+			{ trackId: 'voice', sendId: 'reverb', position: 'pre-fader' },
+			{ trackId: 'voice', sendId: 'delay', position: 'pre-fader', level: 0.4 },
+			{ trackId: 'music', sendId: 'reverb', position: 'pre-fader' },
+		],
+		...(includeAutomation ? { automationLanes: [{
+			id: 'delay-gain', address: { kind: 'edge', edgeId: 'imported-track-send:1', parameterId: 'level' },
+			timebase: 'absolute-samples', points: [{ id: 'delay-gain-start', position: 0, value: 0.1 }], segments: [],
+		}] } : {}),
+	});
+	assert.deepEqual(imported.mixer.edges.flatMap(edge => edge.kind === 'send' && edge.source.kind === 'track'
+		&& edge.destination.kind === 'mixer-node' ? [[edge.source.id, edge.destination.id, edge.position, edge.level]] : []), [
+		['voice', 'reverb', 'pre-fader', 0.3], ['music', 'reverb', 'pre-fader', 0.2], ['voice', 'delay', 'pre-fader', 0.4],
+	]);
+	if (includeAutomation) {
+		const edge = imported.mixer.edges.find(({ id }) => id === 'imported-track-send:1');
+		assert.deepEqual(edge?.destination, { kind: 'mixer-node', id: 'delay' });
+		assert.equal(imported.automationLanes[0]?.points[0]?.value, 0.1);
+	}
+});

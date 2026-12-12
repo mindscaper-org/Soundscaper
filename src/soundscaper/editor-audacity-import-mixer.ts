@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { defaultMixerChannelMapV21, normalizeMixerGraphV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
+import { defaultMixerChannelMapV21, normalizeMixerGraphV21, type MixerEdgeV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import type { DawprojectImportRoutingContext } from '../common/editor/dawproject-import-structure.ts';
 import type { AudioEditorProjectV17 } from '../common/editor/project-v17.ts';
 import { applySoundscaperMixerSurfaceCommand } from './editor-project-mixer-surface.ts';
@@ -67,28 +67,34 @@ export function importSoundscaperAudacityMixer(decoded: AudioEditorProjectV17, p
 			})),
 		] });
 	}
-	// The legacy staging route is destination-indexed. The import context owns
-	// every individual send, including parallel connections with different taps.
-	const authoredSends = context?.sendTaps.filter(tap => tap.level !== undefined) ?? [];
-	if (authoredSends.length) {
-		const owners = new Set(authoredSends.map(tap => tap.trackId));
-		const sends = authoredSends.flatMap((tap, index) => {
-			const edge = mixer.edges.find(edge => edge.kind === 'send' && edge.source.kind === 'track'
-				&& edge.source.id === tap.trackId && edge.destination.kind === 'mixer-node' && edge.destination.id === tap.sendId);
-			return edge ? [{ ...edge, id: `imported-track-send:${String(index)}`, level: tap.level!, position: tap.position }] : [];
-		});
-		return normalizeMixerGraphV21({ ...mixer, edges: [
-			...mixer.edges.filter(edge => edge.kind !== 'send' || edge.source.kind !== 'track' || !owners.has(edge.source.id)),
-			...sends,
-		] });
+	return context?.sendTaps.length ? applyImportedTrackSendTaps(mixer, context.sendTaps) : mixer;
+}
+
+type TrackSendTap = DawprojectImportRoutingContext['sendTaps'][number];
+type IndexedTrackSendTap = TrackSendTap & Readonly<{ index: number }>;
+
+function applyImportedTrackSendTaps(mixer: MixerGraphV21, taps: readonly TrackSendTap[]): MixerGraphV21 {
+	const byTrack = new Map<string, Map<string, IndexedTrackSendTap[]>>();
+	for (const [index, tap] of taps.entries()) {
+		const byDestination = byTrack.get(tap.trackId) ?? new Map<string, IndexedTrackSendTap[]>();
+		const matching = byDestination.get(tap.sendId) ?? [];
+		matching.push({ ...tap, index });
+		byDestination.set(tap.sendId, matching);
+		byTrack.set(tap.trackId, byDestination);
 	}
-	if (!context?.sendTaps.length) return mixer;
-	return normalizeMixerGraphV21({ ...mixer, edges: mixer.edges.map(edge => {
-		if (edge.kind !== 'send' || edge.source.kind !== 'track' || edge.destination.kind !== 'mixer-node') return edge;
-		const tap = context.sendTaps.find(({ trackId, sendId }) => (
-			edge.source.kind === 'track' && edge.source.id === trackId
-			&& edge.destination.kind === 'mixer-node' && edge.destination.id === sendId
-		));
-		return tap ? { ...edge, position: tap.position } : edge;
-	}) });
+	const authored: (MixerEdgeV21 | undefined)[] = [];
+	const retained = mixer.edges.flatMap(edge => {
+		if (edge.kind !== 'send' || edge.source.kind !== 'track' || edge.destination.kind !== 'mixer-node') return [edge];
+		const matching = byTrack.get(edge.source.id)?.get(edge.destination.id);
+		if (!matching?.length) return [edge];
+		let replaced = false;
+		for (const { index, level, position } of matching) {
+			if (level === undefined) continue;
+			// Automation addresses the original tap ordinal, including positional taps.
+			authored[index] = { ...edge, id: `imported-track-send:${String(index)}`, level, position };
+			replaced = true;
+		}
+		return replaced ? [] : [{ ...edge, position: matching[0]!.position }];
+	});
+	return normalizeMixerGraphV21({ ...mixer, edges: [...retained, ...authored.filter(edge => edge !== undefined)] });
 }
