@@ -52,6 +52,19 @@ export interface SoundscaperDesktopLibraryMetadata {
 	readonly media: readonly Readonly<SoundscaperDesktopLibraryMedia>[];
 }
 
+type MediaLookup = (id: string) => Readonly<SoundscaperDesktopLibraryMedia> | undefined;
+const mediaLookups = new WeakMap<Readonly<SoundscaperDesktopLibraryMetadata>, MediaLookup | null>();
+
+export function soundscaperDesktopLibraryMediaLookup(metadata: Readonly<SoundscaperDesktopLibraryMetadata>): MediaLookup {
+	const cached = mediaLookups.get(metadata);
+	if (cached) return cached;
+	const rowsById = new Map(metadata.media.map(row => [row.id, row]));
+	const lookup: MediaLookup = id => rowsById.get(id);
+	// Only snapshots detached, checked, and frozen by this module can retain an index.
+	if (cached === null) mediaLookups.set(metadata, lookup);
+	return lookup;
+}
+
 export function emptySoundscaperDesktopLibraryMetadata():
 	Readonly<SoundscaperDesktopLibraryMetadata> {
 	return deepFreeze({
@@ -88,6 +101,7 @@ export function validateSoundscaperDesktopLibraryMetadata(
 	if (new TextEncoder().encode(JSON.stringify(metadata)).byteLength > MAXIMUM_METADATA_BYTES) {
 		throw new RangeError('Soundscaper desktop baseline metadata exceeds its byte limit');
 	}
+	mediaLookups.set(metadata, null);
 	return metadata;
 }
 

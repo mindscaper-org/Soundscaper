@@ -18,6 +18,7 @@ import {
 	SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_MIME_TYPE,
 } from './soundscaper-project-library-media-binding.ts';
 import {
+	soundscaperDesktopLibraryMediaLookup,
 	validateSoundscaperDesktopLibraryMetadata,
 	type SoundscaperDesktopLibraryMetadata,
 	type SoundscaperDesktopLibraryProject,
@@ -307,10 +308,10 @@ function validatedBundle(
 		const legacyBody = (legacy ??= createTransferBodies(current, project.sha256, true))[index];
 		return !legacyBody || !sameSoundscaperDesktopProjectLibraryTransferBody(body, legacyBody);
 	})) throw new Error('Soundscaper desktop baseline freeze body set is incomplete or conflicts with the document');
-	if (metadata) {
-		const mediaById = new Map(metadata.media.map((row) => [row.id, row]));
+	if (metadata && bodies.length > 0) {
+		const findMedia = soundscaperDesktopLibraryMediaLookup(metadata);
 		for (const body of bodies) {
-			const media = mediaById.get(body.bindingId);
+			const media = findMedia(body.bindingId);
 			if (media?.byteLength !== body.byteLength || media.sha256 !== body.sha256) {
 				throw new Error('Soundscaper desktop baseline freeze body is absent from exact metadata inventory');
 			}
