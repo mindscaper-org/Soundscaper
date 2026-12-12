@@ -233,6 +233,7 @@ function deletionFixture(
 	const witness = Object.freeze({
 		kind: 'current' as const,
 		expectedMetadataRevision: intent.metadataRevision,
+		verifiedMetadataRevision: intent.metadataRevision,
 		expectedProject: Object.freeze({
 			projectRevision: intent.projectRevision,
 			projectSha256: intent.projectSha256,
