@@ -10,12 +10,13 @@ import type { ScapeArchiveEntry, ScapeManifest } from '../src/common/scape/archi
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperScapeProjectAssetExtension } from '../src/soundscaper/editor-scape-assets.ts';
 import { recoverSoundscaperScape } from '../src/soundscaper/editor-scape-recovery.ts';
+import { deferred } from './helpers/async-test-control.ts';
 
 void test('cancelling archive recovery during asset planning releases the reader before the planner settles', async () => {
 	const controller = new AbortController();
 	const reason = new DOMException('Recovery cancelled', 'AbortError');
-	const plannerStarted = Promise.withResolvers<void>();
-	const plan = Promise.withResolvers<readonly PlannedScapeExportAsset[]>();
+	const plannerStarted = deferred<void>();
+	const plan = deferred<readonly PlannedScapeExportAsset[]>();
 	let closeCalls = 0;
 	let consumeCalls = 0;
 	const recovery = recoverSoundscaperScape(new Blob(), {

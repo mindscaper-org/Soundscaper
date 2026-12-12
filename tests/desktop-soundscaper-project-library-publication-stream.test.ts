@@ -16,6 +16,7 @@ import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-pro
 import { validateSoundscaperDesktopProjectLibraryPublicationChunkRequest } from '../desktop/soundscaper-project-library-publication-transport.ts';
 import { MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { deferred } from './helpers/async-test-control.ts';
 
 test('publication chunk admission refuses oversized buffers before copying them', (context) => {
 	const bytes = new ArrayBuffer(MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES + 2);
@@ -70,8 +71,8 @@ test('Finish returns the already-authenticated publication document', async (con
 
 test('aborting a publication joins its unfinished storage admission', { timeout: 5_000 }, async (context) => {
 	const { main, session, libraryRoot } = await openPublicationFixture(context);
-	const checking = Promise.withResolvers<void>();
-	const continueChecking = Promise.withResolvers<void>();
+	const checking = deferred<void>();
+	const continueChecking = deferred<void>();
 	const originalLstat = filesystem.lstat;
 	let paused = false;
 	const stat = context.mock.method(filesystem, 'lstat', async (name: Parameters<typeof originalLstat>[0]) => {

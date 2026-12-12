@@ -50,7 +50,10 @@ void test('archive recovery publishes a copy when a missing title is the only da
 	await writer.add('manifest.json', new Uint8ArrayReader(encoder.encode(JSON.stringify(manifest))));
 	const archive = await writer.close();
 	const result = await runtime.importScapeProject(archive, store, { recover: true });
-	assert.ok(result.recoveryChanges?.some(change => change.path === 'title'));
+	const changes: unknown = result.recoveryChanges;
+	assert.ok(Array.isArray(changes) && changes.some((change: unknown) => (
+		change !== null && typeof change === 'object' && 'path' in change && change.path === 'title'
+	)));
 	const recovered = result.project;
 	assert.ok(validateSoundscaperProject(recovered));
 	assert.notEqual(recovered.id, original.id);

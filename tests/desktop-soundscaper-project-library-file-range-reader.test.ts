@@ -13,6 +13,7 @@ import {
 	SoundscaperDesktopProjectLibraryFileRangeReader,
 	verifySoundscaperDesktopProjectLibraryFile,
 } from '../desktop/soundscaper-project-library-publication-files.ts';
+import { deferred } from './helpers/async-test-control.ts';
 
 test('Soundscaper library range reads authenticate each immutable file identity once', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-library-ranges-'));
@@ -52,9 +53,9 @@ test('parallel ranges from one session share an in-flight digest', { timeout: 5_
 	const sha256 = createHash('sha256').update(bytes).digest('hex');
 	await writeFile(path, bytes);
 
-	const firstAuthentication = Promise.withResolvers<void>();
-	const secondInspection = Promise.withResolvers<void>();
-	const digestPermission = Promise.withResolvers<void>();
+	const firstAuthentication = deferred<void>();
+	const secondInspection = deferred<void>();
+	const digestPermission = deferred<void>();
 	const originalLstat = filesystem.lstat;
 	let inspected = 0;
 	const stat = context.mock.method(filesystem, 'lstat', async (name: Parameters<typeof originalLstat>[0]) => {
