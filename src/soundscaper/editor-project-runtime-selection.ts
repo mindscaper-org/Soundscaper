@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { CurrentAudioEditorClipboardDescriptor } from '../common/editor/commands/clipboard-command-v2.ts';
+import { collectAudioEditorClipboardSourceIds, normalizeAudioEditorClipboardDescriptor } from '../common/editor/commands/clipboard-codec.ts';
 import type {
 	ControllerProjectRuntime,
 	ControllerRuntimeHistory,
@@ -15,7 +16,6 @@ import {
 } from '../common/editor/project-schema-identity.ts';
 import { resolveRuntimeProjectProjection } from '../common/editor/runtime-clip-projection.ts';
 import { createAudioEditorSessionController } from '../common/editor/session.js';
-import { createAudioEditorSessionClipboard } from '../common/editor/session-clipboard-codec.ts';
 import type { AudioEditorProjectStoreOptions } from '../common/editor/storage/project-store-options.ts';
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import {
@@ -124,12 +124,17 @@ export function createSoundscaperProjectRuntimeSelection(): Readonly<Soundscaper
 		loadProject: (project: unknown) => Object.freeze(loadSoundscaperProject(project)),
 		projectForCommandConsumers: (project: unknown) => projectForConsumers(project, 'command'),
 		projectForRuntimeConsumers: (project: unknown) => projectForConsumers(project, 'runtime'),
-		prepareEditClipboardDescriptor: (project: unknown, descriptor: CurrentAudioEditorClipboardDescriptor) => (
-			createAudioEditorSessionClipboard(
-				soundscaperProjectForCommandConsumers(project),
-				{ descriptor },
-			).descriptor
-		),
+		prepareEditClipboardDescriptor(project: unknown, descriptor: CurrentAudioEditorClipboardDescriptor) {
+			if (!validateSoundscaperProject(project)) throw new TypeError('Invalid Soundscaper project.');
+			const prepared = normalizeAudioEditorClipboardDescriptor(descriptor);
+			const missing = new Set(collectAudioEditorClipboardSourceIds(prepared));
+			if (missing.size === 0) return prepared;
+			for (const { id } of project.sources) {
+				missing.delete(id);
+				if (missing.size === 0) return prepared;
+			}
+			throw new ReferenceError(`Clipboard source ${missing.values().next().value!} is missing from project ${project.id}.`);
+		},
 		prepareTrackDuplicateCarrier: (project: unknown, request: ControllerTrackDuplicateRequest) => (
 			prepareCurrentSoundscaperTrackDuplicateCarrierV8(project, request)
 		),
