@@ -4,11 +4,39 @@ import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { TRACK_FOLDER_V12_DEFAULTS, TRACK_FOLDER_V12_LIMITS } from '../common/editor/track-folder-v12.ts';
 import { deriveTrackIdsV12 } from '../common/editor/track-hierarchy-v12.ts';
-import { createSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
+import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
 type LabelAnchor = 'sample' | 'musical';
+
+/** Recover an absent audio discriminator only when the exact saved graph and playable clips agree. */
+export function repairSoundscaperRecoveryAudioTrackTypes(
+	saved: DataRecord, available: ReadonlySet<string>, hasVerifiedAudio: (id: string) => boolean,
+): Readonly<{ project: SoundscaperProject; slots: readonly number[] }> | null {
+	const slots: number[] = [];
+	const tracks = values(saved.tracks).map((value, index) => {
+		const track = record(value);
+		if (!track || !Array.isArray(track.clipIds) || !track.clipIds.length || Object.hasOwn(track, 'type')) return value;
+		slots.push(index);
+		return { ...track, type: 'audio' };
+	});
+	if (!slots.length || !values(saved.sources).every(value => {
+		const source = record(value);
+		return typeof source?.id === 'string' && available.has(source.id);
+	})) return null;
+	const clipsById = exactRecordIdIndex(values(saved.clips).map(record).filter(clip => clip !== null));
+	for (const index of slots) {
+		const track = record(tracks[index])!;
+		if (!values(track.clipIds).every(clipId => {
+			const clip = clipsById.get(clipId);
+			return clip?.kind === 'audio' && typeof clip.sourceId === 'string' && hasVerifiedAudio(clip.sourceId);
+		})) return null;
+	}
+	const candidate = { ...saved, tracks };
+	try { return validateSoundscaperProject(candidate) ? { project: candidate, slots } : null; }
+	catch { return null; }
+}
 
 /** Restore track controls before clips, folders, lane groups, and freeze state are reattached. */
 export function restoreSoundscaperRecoveryTracks(

@@ -151,12 +151,16 @@ export async function recoverSoundscaperScape<Result>(
 				if (asset.kind === 'video' && asset.encoding !== EXTERNAL_MEDIA_ENCODING) verifiedVideoOriginals.add(id);
 			}
 		}
+		const hasVerifiedAudioOriginal = (id: string): boolean => {
+			const descriptor = verifiedAssets.get(id);
+			return descriptor?.kind === 'audio' && descriptor.encoding === AUDIO_ENCODING;
+		};
 		const repaired = repairSoundscaperProject(original, available, {
 			verifiedVideoOriginals,
+			hasVerifiedAudioOriginal,
 			hasVerifiedAudioTranscript({ sourceId, body }) {
-				const source = verifiedAssets.get(sourceId);
 				const descriptor = verifiedAssets.get(body.storageKey);
-				return source?.kind === 'audio' && source.encoding === AUDIO_ENCODING
+				return hasVerifiedAudioOriginal(sourceId)
 					&& descriptor?.kind === ASSISTANCE_TRANSCRIPT_SCAPE_KIND_V1
 					&& descriptor.encoding === ASSISTANCE_TRANSCRIPT_SCAPE_ENCODING_V1
 					&& descriptor.entry === `assistance-transcript/${body.sha256}.json`

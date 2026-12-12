@@ -1,0 +1,111 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { projectForRuntimeConsumers } from '../src/common/editor/project-current-runtime.ts';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import type { ProjectRecoveryChange } from '../src/common/editor/project-recovery-reason.ts';
+import { audioBufferChannels } from '../src/common/editor/rendered-audio-channels.ts';
+import { digestBytes } from '../src/common/media/bytes.ts';
+import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
+import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
+import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+
+for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-invalid-type', 'contradictory-audio-fields',
+	'conflicting-clip-owner', 'unverified-pcm'] as const) {
+	void test(`A real recovered archive renders exact tracks after ${damage}`, async context => {
+		const sender = createSoundscaperEphemeralProjectStore();
+		const recipient = createSoundscaperEphemeralProjectStore();
+		context.after(async () => { await sender.close(); await recipient.close(); });
+		const sampleRate = 48_000;
+		const entries = await Promise.all(['dialogue', 'music'].map(async (id, index) => {
+			const pcm = new Float32Array(96).fill(index === 0 ? 0.5 : -0.25);
+			const packet = new DataView(new ArrayBuffer(4 + pcm.byteLength));
+			packet.setUint32(0, pcm.length, true);
+			for (const [frame, sample] of pcm.entries()) packet.setFloat32(4 + frame * 4, sample, true);
+			const source = createAudioSource({ id: `${id}-source`, sampleRate, channelCount: 1, frameCount: pcm.length,
+				contentSha256: digestBytes(new Uint8Array(packet.buffer)) });
+			const clip = createAudioClip({ id: `${id}-clip`, sourceId: source.id, durationFrames: pcm.length,
+				timelineStartFrame: 128 * index });
+			const track = createAudioTrack({ id, name: id, gain: index === 0 ? 0.625 : 1, clipIds: [clip.id], locked: index === 0 });
+			const writer = await sender.beginSourceWrite(source.storageKey, source);
+			await writer.write([pcm]);
+			await writer.commit();
+			return { pcm, source, clip, track };
+		}));
+		const project = createSoundscaperProject({ id: 'recover-missing-audio-type', sampleRate, masterChannels: 1,
+			sources: entries.map(({ source }) => source), clips: entries.map(({ clip }) => clip), tracks: entries.map(({ track }) => track),
+			selection: { startFrame: 16, endFrame: 64, trackIds: ['dialogue'], clipIds: ['dialogue-clip'] },
+		});
+		const engine = createNodeWebAudioEngineFactory(context).createEngine();
+		const render = async (value: SoundscaperProject, store: typeof sender) => {
+			const buffers = new Map<string, AudioBuffer>();
+			for (const source of value.sources) {
+				assert.equal(source.kind, 'audio');
+				const pcm: number[] = [];
+				for await (const chunk of store.readSourceChunks(source.storageKey)) pcm.push(...chunk.channels[0]!);
+				assert.deepEqual(pcm, [...entries.find(entry => entry.source.id === source.id)!.pcm]);
+				const buffer = new AudioBuffer({ numberOfChannels: 1, length: pcm.length, sampleRate: source.sampleRate });
+				buffer.copyToChannel(Float32Array.from(pcm), 0);
+				buffers.set(source.id, buffer);
+			}
+			engine.loadProject(projectForRuntimeConsumers(value), buffers);
+			return audioBufferChannels(await engine.renderMix({ startFrame: 0, endFrame: 224, includeTail: false }))[0]!.slice();
+		};
+		const expected = await render(project, sender);
+		assert.equal(expected[30], 0.15625);
+		assert.ok(expected[150]! < -0.1);
+		const runtime = createSoundscaperScapeNativeRuntime();
+		const archive = await runtime.exportScapeProject(project, sender);
+		assert.ok(archive.blob);
+		const damagedDocument = await rewriteScapeProjectDocument(archive.blob, (document: unknown) => {
+			const raw = document as { tracks: Record<string, unknown>[]; metadata: Record<string, unknown> };
+			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
+			else if (damage === 'explicit-invalid-type') raw.tracks[0]!.type = 'opaque-future';
+			else {
+				delete raw.tracks[0]!.type;
+				if (damage === 'contradictory-audio-fields') raw.tracks[0]!.labels = [];
+				if (damage === 'conflicting-clip-owner') raw.tracks[1]!.clipIds = ['music-clip', 'dialogue-clip'];
+			}
+		});
+		const damaged = damage === 'unverified-pcm' ? await rewriteScapeManifest(damagedDocument, (manifest: unknown) => {
+			const { assets } = manifest as { assets: { sourceId: string; sha256: string }[] };
+			const target = assets.find(({ sourceId }) => sourceId === 'dialogue-source');
+			assert.ok(target);
+			target.sha256 = 'f'.repeat(64);
+		}) : damagedDocument;
+		const result = await runtime.importScapeProject(damaged, recipient, { recover: true });
+		const reopened: unknown = await recipient.loadProject(result.project.id);
+		assert.ok(validateSoundscaperProject(reopened));
+		assert.notEqual(reopened.id, project.id);
+		const actual = await render(reopened, recipient);
+		assert.deepEqual(actual.slice(128, 224), expected.slice(128, 224));
+		const typeRepairs = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
+			?.filter(({ path }) => path.endsWith('.type')) ?? [];
+		if (damage === 'conflicting-clip-owner') {
+			assert.deepEqual(reopened.tracks.map(({ id }) => id), ['music']);
+			assert.deepEqual(typeRepairs, []);
+			return;
+		}
+		if (damage === 'explicit-invalid-type' || damage === 'contradictory-audio-fields' || damage === 'unverified-pcm') {
+			assert.deepEqual(reopened.sources, project.sources.slice(1));
+			assert.deepEqual(reopened.tracks, project.tracks.slice(1));
+			assert.deepEqual(reopened.clips, project.clips.slice(1));
+			assert.equal(actual[30], 0);
+			assert.deepEqual(typeRepairs, []);
+			return;
+		}
+		assert.equal(actual[30], expected[30], `dialogue after ${damage}`);
+		assert.deepEqual(actual, expected);
+		assert.deepEqual(reopened.sources, project.sources);
+		assert.deepEqual(reopened.tracks, project.tracks);
+		assert.deepEqual(reopened.clips, project.clips);
+		assert.deepEqual(reopened.sequences, project.sequences);
+		assert.deepEqual(reopened.selection, project.selection);
+		assert.deepEqual(reopened.mixer, project.mixer);
+		assert.deepEqual(typeRepairs.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'absent-audio-type'
+			? [['tracks[0].type', 'data-reset']] : []);
+	});
+}

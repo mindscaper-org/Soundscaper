@@ -21,13 +21,16 @@ import {
 	restoreSoundscaperRecoveryProjectBin, restoreSoundscaperRecoverySequences,
 } from './editor-project-recovery-sections.ts';
 import { repairSoundscaperRecoveryTakeMedia, restoreSoundscaperRecoveryTakeGroups } from './editor-project-recovery-takes.ts';
-import { repairSoundscaperRecoveryFolderHeights, restoreSoundscaperRecoveryTracks } from './editor-project-recovery-tracks.ts';
+import {
+	repairSoundscaperRecoveryAudioTrackTypes, repairSoundscaperRecoveryFolderHeights, restoreSoundscaperRecoveryTracks,
+} from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 import { repairSoundscaperRecoveryVideoTimecode } from './editor-project-recovery-video.ts';
 
 type RecordValue = Record<string, unknown>;
 interface RecoveryArchiveEvidence {
 	readonly verifiedVideoOriginals: ReadonlySet<string>;
+	hasVerifiedAudioOriginal(id: string): boolean;
 	hasVerifiedAudioTranscript(reference: Readonly<AssistanceTranscriptAssetReferenceV1>): boolean;
 }
 
@@ -115,6 +118,12 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		validateSoundscaperProject(raw);
 		return report(original, raw as unknown as SoundscaperProject, changes);
 	} catch { /* Rebuild damaged sections independently from a valid empty authority. */ }
+	const repairedTrackTypes = repairSoundscaperRecoveryAudioTrackTypes(original, available,
+		id => archiveEvidence?.hasVerifiedAudioOriginal(id) ?? available.has(id));
+	if (repairedTrackTypes) {
+		for (const index of repairedTrackTypes.slots) note(`tracks[${String(index)}].type`, 'Restored the missing audio track type from its saved clips.');
+		return report(original, repairedTrackTypes.project, changes);
+	}
 	const repairedAdm = repairAuthoredAdmWidth(raw);
 	if (repairedAdm) {
 		note('masterChannels', 'Restored the missing master channel count from the admitted authored ADM programme.');
