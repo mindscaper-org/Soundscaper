@@ -88,6 +88,17 @@ static int checkNegotiation(struct spa_chunk *chunk)
 	negotiate(&session, SPA_AUDIO_FORMAT_S16, 48000u, 2u);
 	REQUIRE(atomic_load(&session.negotiated) == PIPEWIRE_FORMAT_REFUSED);
 	REQUIRE(!atomic_load(&session.lost_device));
+	char detail[SOUNDSCAPER_AUDIO_MAX_TEXT];
+	negotiate(&session, SPA_AUDIO_FORMAT_F32, 44100u, 1u);
+	soundscaper_pipewire_format_refusal_detail(detail, atomic_load(&session.refused_geometry), 48000u, 2u);
+	REQUIRE(strstr(detail, "offered 44100 Hz with a 1-channel layout") != NULL);
+	REQUIRE(strstr(detail, "requires interleaved Float32 at 48000 Hz with a 2-channel layout") != NULL);
+	const struct spa_pod malformed = { .size = 0u, .type = SPA_TYPE_Int };
+	on_param_changed(&session, SPA_PARAM_Format, &malformed);
+	REQUIRE(atomic_load(&session.negotiated) == PIPEWIRE_FORMAT_REFUSED);
+	soundscaper_pipewire_format_refusal_detail(detail, atomic_load(&session.refused_geometry), 48000u, 2u);
+	REQUIRE(strstr(detail, "refused interleaved Float32 at the requested rate and channel count") != NULL);
+	REQUIRE(strstr(detail, "44100") == NULL);
 	chunk->size = 8u * sizeof(float);
 	on_process(&session);
 	REQUIRE(chunk->size == 0u);

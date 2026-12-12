@@ -128,9 +128,14 @@
 			"sha256": "076dab6aa2e63c6c3bc3e17bf009694176ff346cb008ffce68c1f0d7c3762cd2"
 		},
 		{
+			"path": "pipewire_format.h",
+			"byteLength": 1941,
+			"sha256": "72936dec033a471aec7986edbdc63b305f59aa5e781d5decdf501decffac12c9"
+		},
+		{
 			"path": "pipewire_session.c",
-			"byteLength": 23827,
-			"sha256": "2efa5ddb52c094ea58cffefea5883fa568f4af4d5029724d84b0bd08e6abb01b"
+			"byteLength": 23844,
+			"sha256": "bf8ee412d7b62ffa5c6a9fb689ff522e28f6b5726332a5230365a06789baa6a8"
 		},
 		{
 			"path": "pipewire_session.h",

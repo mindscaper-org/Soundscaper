@@ -11,6 +11,10 @@
 #include <string.h>
 #include <time.h>
 
+#if SOUNDSCAPER_HAS_PIPEWIRE
+#include "pipewire_format.h"
+#endif
+
 #define SOUNDSCAPER_PIPEWIRE_MAX_QUANTUM 8192u
 /* How long an open waits for the graph to answer the connect it queued. Past
  * this the answer is that there was none, which is a refusal and not a session. */
@@ -19,8 +23,6 @@
 #define SOUNDSCAPER_PIPEWIRE_CAPTURE_GRACE_MS 100u
 #define SOUNDSCAPER_PIPEWIRE_DEFAULT_SINK "@DEFAULT_SINK@"
 #define SOUNDSCAPER_PIPEWIRE_DEFAULT_SOURCE "@DEFAULT_SOURCE@"
-
-enum { PIPEWIRE_FORMAT_PENDING, PIPEWIRE_FORMAT_EXACT, PIPEWIRE_FORMAT_REFUSED };
 
 struct soundscaper_pipewire_session {
 #if SOUNDSCAPER_HAS_PIPEWIRE
@@ -39,6 +41,7 @@ struct soundscaper_pipewire_session {
 	atomic_int lost_device;
 	/* Only the loop thread can confirm the requested PCM format. */
 	atomic_int negotiated;
+	atomic_uint_least64_t refused_geometry;
 	atomic_int connected;
 	int closed;
 };
@@ -185,16 +188,15 @@ static void on_param_changed(void *data, uint32_t id, const struct spa_pod *para
 {
 	soundscaper_pipewire_session *session = data;
 	if (id != SPA_PARAM_Format) return;
-	struct spa_audio_info_raw info = {0};
-	const int exact = param != NULL && spa_format_audio_raw_parse(param, &info) >= 0
-		&& info.format == SPA_AUDIO_FORMAT_F32 && info.rate == session->sample_rate
-		&& info.channels == session->channel_count;
-	if (!exact && atomic_load_explicit(&session->negotiated, memory_order_relaxed) == PIPEWIRE_FORMAT_EXACT) {
+	const soundscaper_pipewire_format format = soundscaper_pipewire_read_format(param, session->sample_rate, session->channel_count);
+	if (format.status != PIPEWIRE_FORMAT_EXACT
+		&& atomic_load_explicit(&session->negotiated, memory_order_relaxed) == PIPEWIRE_FORMAT_EXACT) {
 		atomic_store_explicit(&session->lost_device, 1, memory_order_release);
 	}
-	/* A null format withdraws the grant. Initial negotiation may still provide it. */
-	const int negotiated = param == NULL ? PIPEWIRE_FORMAT_PENDING : exact ? PIPEWIRE_FORMAT_EXACT : PIPEWIRE_FORMAT_REFUSED;
-	atomic_store_explicit(&session->negotiated, negotiated, memory_order_release);
+	if (format.status == PIPEWIRE_FORMAT_REFUSED) {
+		atomic_store_explicit(&session->refused_geometry, format.refused_geometry, memory_order_relaxed);
+	}
+	atomic_store_explicit(&session->negotiated, format.status, memory_order_release);
 }
 
 static struct pw_properties *stream_properties(const soundscaper_pipewire_session *session,
@@ -330,6 +332,7 @@ soundscaper_audio_open_status soundscaper_pipewire_open(
 	atomic_init(&session->lost_frames, 0u);
 	atomic_init(&session->lost_device, 0);
 	atomic_init(&session->negotiated, PIPEWIRE_FORMAT_PENDING);
+	atomic_init(&session->refused_geometry, 0u);
 	atomic_init(&session->connected, 0);
 	if (!init_session_ring(session, period_frames)) {
 		dlclose(session->api.library);
@@ -407,8 +410,9 @@ soundscaper_audio_open_status soundscaper_pipewire_open(
 		return SOUNDSCAPER_AUDIO_OPEN_DEVICE_UNAVAILABLE;
 	}
 	if (negotiated != PIPEWIRE_FORMAT_EXACT) {
+		const uint64_t offered = atomic_load_explicit(&session->refused_geometry, memory_order_relaxed);
+		soundscaper_pipewire_format_refusal_detail(granted->detail, offered, sample_rate, channel_count);
 		soundscaper_pipewire_close(session);
-		set_text(granted->detail, "The PipeWire graph refused interleaved Float32 at the requested rate and channel count.");
 		return SOUNDSCAPER_AUDIO_OPEN_FORMAT_REFUSED;
 	}
 	/* The graph can run with a larger quantum than the transport packet. */
