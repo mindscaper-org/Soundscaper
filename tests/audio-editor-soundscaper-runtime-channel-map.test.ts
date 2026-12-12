@@ -8,6 +8,7 @@ import { createExportPlan } from '../src/common/editor/export.js';
 import { buildProjectGraphV21 } from '../src/common/editor/engine/project-graph-v21.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { projectSoundscaperMixerChannelMaps } from '../src/soundscaper/editor-mixer-channel-maps.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -17,6 +18,40 @@ const SAMPLE_RATE = 48_000;
 const FRAMES = 256;
 const EDGE_ID = 'authored-voice-order';
 const AUTHORED_MAP = [1, 0, 3, 2, 5, 4];
+
+void test('track and master projection reads mixer widths only once through terminal resolution', async () => {
+	const wide = wideProject();
+	const sends = Array.from({ length: 64 }, (_, index) => ({
+		id: `aux-${index}`, name: `Aux ${index}`, color: '#667788', gain: 1, pan: 0, mute: false, solo: false,
+		collapsed: false, effectsActive: true, effects: [], channelCount: 2,
+	}));
+	const project = createSoundscaperProject({ ...wide, mixer: { ...wide.mixer, sends } });
+	let sendWidths = 0;
+	let outputWidths = 0;
+	const observed = { ...project, mixer: { ...project.mixer,
+		sends: project.mixer.sends.map(strip => new Proxy(strip, { get(target, key, receiver) {
+			if (key === 'channelCount') sendWidths += 1;
+			return Reflect.get(target, key, receiver);
+		} })),
+		outputs: project.mixer.outputs.map(output => new Proxy(output, { get(target, key, receiver) {
+			if (key === 'channelCount') outputWidths += 1;
+			return Reflect.get(target, key, receiver);
+		} })),
+	} };
+	assert.strictEqual(projectSoundscaperMixerChannelMaps(observed), observed);
+	assert.deepEqual([sendWidths, outputWidths], [64, 0]);
+	assert.deepEqual(await renderVoice(project, [0.125, 0.25, 0.375, 0.5, 0.625, 0.75]),
+		[0.25, 0.125, 0.5, 0.375, 0.75, 0.625]);
+	const withSend = { ...observed, mixer: { ...observed.mixer, edges: [...observed.mixer.edges, {
+		id: 'aux-return', kind: 'send' as const, source: { kind: 'mixer-node' as const, id: 'aux-0' },
+		destination: { kind: 'master' as const }, position: 'post-fader' as const, level: 1,
+		enabled: true, channelMap: AUTHORED_MAP,
+	}] } };
+	sendWidths = 0;
+	assert.deepEqual(projectSoundscaperMixerChannelMaps(withSend).mixer.edges.at(-1)?.channelMap, [1, 0, -1, -1, -1, -1]);
+	assert.equal(sendWidths, 128);
+	assert.equal(outputWidths, 0);
+});
 
 void test('Soundscaper playback and delivery silence unavailable custom route channels without changing the saved map', async () => {
 	const wide = wideProject();

@@ -7,15 +7,20 @@ import { resolveTerminalChannelWidths, type TerminalWidthProject } from '../comm
 
 interface MixerWidths {
 	readonly tracks: Pick<ReadonlyMap<string, number>, 'get'>;
-	readonly nodes: ReadonlyMap<string, number>;
-	readonly outputs: ReadonlyMap<string, number>;
+	readonly nodes: Pick<ReadonlyMap<string, number>, 'get'>;
+	readonly outputs: Pick<ReadonlyMap<string, number>, 'get'>;
 	readonly master: number;
 }
 
 export function soundscaperMixerWidths(master: number, tracks: MixerWidths['tracks'],
 	{ groups, sends, cues, outputs }: Pick<MixerGraphV21, 'groups' | 'sends' | 'cues' | 'outputs'>): MixerWidths {
-	return { master, tracks, nodes: new Map([...groups, ...sends, ...cues].map(strip => [strip.id, strip.channelCount])),
-		outputs: new Map(outputs.map(output => [output.id, output.channelCount])) };
+	let nodeWidths: Map<string, number> | undefined;
+	let outputWidths: Map<string, number> | undefined;
+	return {
+		master, tracks,
+		nodes: { get: id => (nodeWidths ??= new Map([...groups, ...sends, ...cues].map(strip => [strip.id, strip.channelCount]))).get(id) },
+		outputs: { get: id => (outputWidths ??= new Map(outputs.map(output => [output.id, output.channelCount]))).get(id) },
+	};
 }
 
 /** Silence unavailable source channels on an admitted playback or delivery graph. */
