@@ -32,6 +32,7 @@ import {
 	readSoundscaperDesktopProjectLibraryFile,
 	SoundscaperDesktopProjectLibraryFileRangeReader,
 } from './soundscaper-project-library-immutable-files.ts';
+import { SoundscaperDesktopProjectLibraryManagedBodies } from './soundscaper-project-library-managed-bodies.ts';
 import {
 	cleanupSoundscaperDesktopProjectLibraryStages,
 	materializeSoundscaperDesktopProjectLibraryPublication,
@@ -59,7 +60,6 @@ import type {
 	SoundscaperDesktopLibraryMetadata,
 } from './soundscaper-project-library-metadata.ts';
 import {
-	sameSoundscaperDesktopProjectLibraryTransferBody,
 	validateSoundscaperDesktopProjectLibraryProjectId,
 	validateSoundscaperDesktopProjectLibraryTransferBody,
 	type SoundscaperDesktopProjectLibraryTransferBody,
@@ -99,6 +99,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 	readonly #database: DatabaseSync;
 	readonly #documentSizeAdmission: SoundscaperDesktopDocumentSizeAdmission;
 	readonly #gate = createSoundscaperDesktopProjectLibraryHandshakeGate();
+	readonly #managedBodies: SoundscaperDesktopProjectLibraryManagedBodies;
 	readonly #now: () => number;
 	readonly #randomId: () => string;
 	readonly #rangeReader = new SoundscaperDesktopProjectLibraryFileRangeReader();
@@ -106,6 +107,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 
 	private constructor(options: CreateOptions) {
 		this.#database = options.database;
+		this.#managedBodies = new SoundscaperDesktopProjectLibraryManagedBodies(options.database);
 		this.#documentSizeAdmission = new SoundscaperDesktopDocumentSizeAdmission(options.confirmFileSizeWarning);
 		this.paths = createSoundscaperDesktopProjectLibraryPaths(options.appDataPath);
 		this.#checkpoint = options.checkpoint ?? (() => {});
@@ -377,29 +379,14 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		assertSoundscaperDesktopProjectLibraryDatabaseIdentity(this.#database);
 		const body = validateSoundscaperDesktopProjectLibraryTransferBody(bodyValue);
 		const options = snapshotAllowed(optionsValue, READ_FIELDS, ['offset', 'length'], 'Soundscaper desktop baseline body read');
-		const bodyId = body.bindingId;
-		const row = this.#database.prepare(`
-			SELECT descriptor_json AS descriptor, relative_file AS relativeFile,
-				byte_length AS byteLength, sha256
-			FROM managed_bodies WHERE body_id = ? AND state = 'published'
-		`).get(bodyId) as Record<string, unknown> | undefined;
-		if (!row || typeof row.descriptor !== 'string' || typeof row.relativeFile !== 'string') {
-			throw new Error('Soundscaper desktop baseline managed body is unavailable');
-		}
-		const persisted = validateSoundscaperDesktopProjectLibraryTransferBody(
-			JSON.parse(row.descriptor) as unknown,
-		);
-		if (!sameSoundscaperDesktopProjectLibraryTransferBody(body, persisted)
-			|| row.byteLength !== body.byteLength || row.sha256 !== body.sha256) {
-			throw new Error('Soundscaper desktop baseline managed body identity changed');
-		}
+		const relativeFile = this.#managedBodies.requireRelativeFile(body);
 		const signal = options.signal;
 		if (signal !== undefined && !(signal instanceof AbortSignal)) {
 			throw new TypeError('Soundscaper desktop baseline body read signal is invalid');
 		}
 		return this.#rangeReader.read(
 			this.paths.libraryRoot,
-			`media/${row.relativeFile}`,
+			`media/${relativeFile}`,
 			body.byteLength,
 			body.sha256,
 			nonNegativeInteger(options.offset, 'body read offset'),

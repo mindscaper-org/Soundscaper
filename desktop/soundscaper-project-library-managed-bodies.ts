@@ -1,0 +1,59 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
+
+import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from './soundscaper-project-library-media-binding.ts';
+import {
+	sameSoundscaperDesktopProjectLibraryTransferBody,
+	validateSoundscaperDesktopProjectLibraryTransferBody,
+	type SoundscaperDesktopProjectLibraryTransferBody,
+} from './soundscaper-project-library-transfer-contract.ts';
+
+const MAXIMUM_CACHED_DESCRIPTORS = 64;
+
+interface CachedDescriptor {
+	readonly json: string;
+	readonly body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>;
+}
+
+/** Reuse local query and descriptor work while confirming each range's current catalog entry. */
+export class SoundscaperDesktopProjectLibraryManagedBodies {
+	readonly #database: DatabaseSync;
+	readonly #descriptors = new Map<string, CachedDescriptor>();
+	#selectPublished: StatementSync | undefined;
+
+	constructor(database: DatabaseSync) {
+		this.#database = database;
+	}
+
+	requireRelativeFile(body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>): string {
+		const bodyId = body.bindingId;
+		const select = this.#selectPublished ??= this.#database.prepare(`
+			SELECT descriptor_json AS descriptor, relative_file AS relativeFile,
+				byte_length AS byteLength, sha256
+			FROM managed_bodies WHERE body_id = ? AND state = 'published'
+		`);
+		const row = select.get(bodyId);
+		if (!row || typeof row.descriptor !== 'string' || typeof row.relativeFile !== 'string') {
+			this.#descriptors.delete(bodyId);
+			throw new Error('Soundscaper desktop baseline managed body is unavailable');
+		}
+		const relativeFile = freezeRelativeFileForSoundscaperDesktopLibraryBinding(bodyId);
+		if (row.relativeFile !== relativeFile || row.byteLength !== body.byteLength || row.sha256 !== body.sha256) {
+			throw new Error('Soundscaper desktop baseline managed body identity changed');
+		}
+		const previous = this.#descriptors.get(bodyId);
+		const descriptor = previous?.json === row.descriptor ? previous : {
+			json: row.descriptor,
+			body: validateSoundscaperDesktopProjectLibraryTransferBody(JSON.parse(row.descriptor) as unknown),
+		};
+		if (!sameSoundscaperDesktopProjectLibraryTransferBody(body, descriptor.body)) {
+			throw new Error('Soundscaper desktop baseline managed body identity changed');
+		}
+		this.#descriptors.delete(bodyId);
+		this.#descriptors.set(bodyId, descriptor);
+		const oldest = this.#descriptors.keys().next().value;
+		if (this.#descriptors.size > MAXIMUM_CACHED_DESCRIPTORS && oldest !== undefined) this.#descriptors.delete(oldest);
+		return relativeFile;
+	}
+}
