@@ -325,7 +325,8 @@ public:
 	soundscaper_pro_status araBind() override
 	{
 		if (ara == nullptr || normalPrepared || normalModeEntered) return SOUNDSCAPER_PRO_UNSUPPORTED;
-		const auto status = ara->bind(); araBound = status == SOUNDSCAPER_PRO_OK;
+		const auto status = ara->bind();
+		if (status == SOUNDSCAPER_PRO_OK) araBound = true;
 		return status;
 	}
 	soundscaper_pro_status araRender(uint32_t start, float **planes, uint32_t channels, uint32_t frames) override { return ara == nullptr ? SOUNDSCAPER_PRO_UNSUPPORTED : ara->render(start, planes, channels, frames); }

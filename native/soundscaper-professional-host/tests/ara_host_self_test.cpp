@@ -33,6 +33,9 @@ int run(const char *path)
 		REQUIRE(soundscaper_pro_plugin_latency(instance) == 4u);
 		REQUIRE(soundscaper_pro_plugin_ara_write(instance, 0u, inputs, 2u, 8u) == SOUNDSCAPER_PRO_MODE_REFUSED);
 		REQUIRE(soundscaper_pro_plugin_ara_bind(instance) == SOUNDSCAPER_PRO_MODE_REFUSED);
+		const auto previousFirst = first, previousSecond = second;
+		REQUIRE(soundscaper_pro_plugin_process(instance, inputs, 2u, outputs, 2u, 4u) == SOUNDSCAPER_PRO_FORMAT_REFUSED);
+		REQUIRE(first == previousFirst && second == previousSecond);
 		const float gain = round == 0 ? 0.5F : 0.25F;
 		if (round == 1) REQUIRE(soundscaper_pro_plugin_ara_load(instance, archive.data(), archive.size()) == SOUNDSCAPER_PRO_OK);
 		REQUIRE(soundscaper_pro_plugin_ara_render(instance, 2u, outputs, 2u, 4u) == SOUNDSCAPER_PRO_OK);
