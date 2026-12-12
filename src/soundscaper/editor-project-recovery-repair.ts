@@ -179,6 +179,13 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 				draft.sources = [...values(draft.sources), value];
 			}, false, reportFailure);
 			const candidate = record(source);
+			// Library reads use the source ID for an absent key. Archive import stores verified PCM by source ID.
+			if (candidate?.kind === 'audio' && typeof candidate.id === 'string' && !Object.hasOwn(candidate, 'storageKey')
+				&& typeof candidate.contentSha256 === 'string' && hasVerifiedAudio(candidate.id)
+				&& append({ ...candidate, storageKey: candidate.id }, false)) {
+				note(`${path}.storageKey`, 'Restored the missing storage key for verified audio.');
+				continue;
+			}
 			const verified = typeof candidate?.id === 'string'
 				&& (archiveEvidence?.verifiedVideoOriginals.has(candidate.id) ?? typeof candidate.contentSha256 === 'string');
 			const repaired = verified ? repairSoundscaperRecoveryVideoTimecode(candidate) : null;
