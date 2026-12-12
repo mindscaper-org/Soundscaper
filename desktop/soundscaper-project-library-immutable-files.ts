@@ -86,7 +86,7 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 		try {
 			const opened = await handle.stat();
 			if (!sameFileSnapshot(snapshot, opened)) {
-				this.#snapshots.delete(path);
+				this.#forget(path, snapshot);
 				throw new Error('Soundscaper desktop baseline immutable file identity changed before bounded read');
 			}
 			const bytes = new Uint8Array(length);
@@ -98,7 +98,7 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 				written += result.bytesRead;
 			}
 			if (!sameFileSnapshot(snapshot, await handle.stat())) {
-				this.#snapshots.delete(path);
+				this.#forget(path, snapshot);
 				throw new Error('Soundscaper desktop baseline immutable file identity changed during bounded read');
 			}
 			signal?.throwIfAborted();
@@ -114,6 +114,7 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 			&& active.requested.byteLength === byteLength && sameFileSnapshot(active.requested, entry)) {
 			return active.result;
 		}
+		const previous = this.#snapshots.get(path);
 		const pending = {
 			requested: fileSnapshot(entry, byteLength, sha256),
 			signal,
@@ -122,11 +123,21 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 		this.#authentications.set(path, pending);
 		try {
 			const snapshot = await pending.result;
-			if (this.#authentications.get(path) === pending) this.#remember(path, snapshot);
+			const latest = this.#authentications.get(path);
+			// An equivalent concurrent verification may stop without leaving any evidence of its own.
+			const matchesLatest = !latest || (latest.requested.sha256 === snapshot.sha256
+				&& latest.requested.byteLength === snapshot.byteLength && sameFileSnapshot(latest.requested, snapshot));
+			if (latest === pending || (matchesLatest && this.#snapshots.get(path) === previous)) {
+				this.#remember(path, snapshot);
+			}
 			return snapshot;
 		} finally {
 			if (this.#authentications.get(path) === pending) this.#authentications.delete(path);
 		}
+	}
+
+	#forget(path: string, snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>): void {
+		if (this.#snapshots.get(path) === snapshot) this.#snapshots.delete(path);
 	}
 
 	#remember(path: string, snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>): void {
@@ -289,7 +300,7 @@ function fileSnapshot(
 
 function sameFileSnapshot(
 	snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>,
-	stat: Stats,
+	stat: Pick<Stats, 'dev' | 'ino' | 'size' | 'mtimeMs' | 'ctimeMs'>,
 ): boolean {
 	return snapshot.dev === stat.dev && snapshot.ino === stat.ino && snapshot.size === stat.size
 		&& snapshot.mtimeMs === stat.mtimeMs && snapshot.ctimeMs === stat.ctimeMs;

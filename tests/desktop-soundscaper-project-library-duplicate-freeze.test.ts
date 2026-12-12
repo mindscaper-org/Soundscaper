@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, statSync } from 'node:fs';
-import { link, mkdir, mkdtemp, readFile, rename, rm, unlink } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, open, readFile, rename, rm, unlink, writeFile, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -26,6 +26,7 @@ import { createSoundscaperDesktopProjectLibraryTransferBodies } from '../desktop
 import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { deferred } from './helpers/async-test-control.ts';
 
 void test('native Duplicate reuses the authenticated file for an exact Freeze binding', async context => {
 	const fixture = await publishedFixture(context);
@@ -202,6 +203,76 @@ void test('native Open and PCM ranges reject same-length changes to cached Freez
 		assert.deepEqual(Buffer.from(await session.readBodyChunk(request)), bytes.subarray(0, 4));
 	}
 });
+
+for (const cancelFirst of [true, false]) {
+	void test(`native PCM authentication survives another session closing ${cancelFirst ? 'before' : 'after'} the read completes`,
+		{ timeout: 10_000 }, async context => {
+			const fixture = await publishedFixture(context);
+			const { main, session, source, bytes } = fixture;
+			const other = main.openSession(createSoundscaperDesktopProjectLibraryHandshake());
+			const body = source.bodies[0]!;
+			const request = {
+				projectId: source.project.projectId, metadataRevision: source.metadataRevision,
+				projectRevision: source.project.projectRevision, projectSha256: source.project.sha256, body, length: 4,
+			};
+			assert.deepEqual(await session.readProjectBundle(request.projectId), source);
+			assert.deepEqual(await other.readProjectBundle(request.projectId), source);
+			const path = fixture.bodyPath(body.bindingId);
+			const probe = await open(path, 'r');
+			const prototype = Object.getPrototypeOf(probe) as {
+				read(buffer: Uint8Array, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
+			};
+			const read = prototype.read;
+			await probe.close();
+			const gates = Array.from({ length: 2 }, () => ({ reached: deferred<void>(), release: deferred<void>() }));
+			const releaseGates = () => { for (const gate of gates) gate.release.resolve(); };
+			context.signal.addEventListener('abort', releaseGates, { once: true });
+			let verifications = 0;
+			const reader = context.mock.method(prototype, 'read', async function (this: FileHandle,
+				buffer: Uint8Array, offset: number, length: number, position: number,
+			) {
+				if (position === 0 && buffer.byteLength === 1024 ** 2
+					&& new Error().stack?.includes('inspectSoundscaperDesktopProjectLibraryFile')) {
+					const gate = gates[verifications++];
+					if (gate) { gate.reached.resolve(); await gate.release.promise; }
+				}
+				return read.call(this, buffer, offset, length, position);
+			});
+			const survivor = session.readBodyChunk({ ...request, offset: 0 });
+			try {
+				await gates[0]!.reached.promise;
+				const refused = assert.rejects(other.readBodyChunk({ ...request, offset: 4 }), /session is closed/u);
+				await gates[1]!.reached.promise;
+				if (!cancelFirst) {
+					gates[0]!.release.resolve();
+					assert.deepEqual(Buffer.from(await survivor), bytes.subarray(0, 4));
+				}
+				const closing = other.close();
+				gates[1]!.release.resolve();
+				await refused;
+				await closing;
+				if (cancelFirst) {
+					gates[0]!.release.resolve();
+					assert.deepEqual(Buffer.from(await survivor), bytes.subarray(0, 4));
+				}
+				assert.deepEqual(Buffer.from(await session.readBodyChunk({ ...request, offset: 8 })), bytes.subarray(8, 12));
+				assert.equal(verifications, 2);
+
+				const changed = Buffer.from(bytes);
+				changed[0] = 0xff;
+				await rename(path, `${path}.saved`);
+				await writeFile(path, changed, { flag: 'wx' });
+				await assert.rejects(session.readBodyChunk({ ...request, offset: 0 }), /failed SHA-256 snapshot verification/u);
+				assert.equal(verifications, 3);
+			} finally {
+				context.signal.removeEventListener('abort', releaseGates);
+				releaseGates();
+				await survivor.catch(() => undefined);
+				await other.close();
+				reader.mock.restore();
+			}
+		});
+}
 
 void test('native PCM ranges reuse prepared database identity checks while reading live values', async context => {
 	const { main, root, paths, session, source, bytes } = await publishedFixture(context);

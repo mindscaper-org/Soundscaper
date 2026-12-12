@@ -125,3 +125,36 @@ test('parallel ranges from one session share an in-flight digest', { timeout: 5_
 	assert.deepEqual(await ranges, [bytes.slice(0, 3), bytes.slice(3)]);
 	assert.equal(authentications, 1);
 });
+
+test('a late read of the replaced file cannot evict newer authenticated evidence', { timeout: 5_000 }, async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-replaced-ranges-'));
+	const relativeFile = 'body.scaf';
+	const path = join(root, relativeFile);
+	const original = Uint8Array.of(1, 2, 3, 4, 5, 6);
+	const replacement = Uint8Array.of(6, 5, 4, 3, 2, 1);
+	const originalSha256 = createHash('sha256').update(original).digest('hex');
+	const replacementSha256 = createHash('sha256').update(replacement).digest('hex');
+	const checked = deferred<void>();
+	const release = deferred<void>();
+	context.after(async () => { release.resolve(); await rm(root, { recursive: true, force: true }); });
+	await writeFile(path, original);
+	let verifications = 0;
+	const reader = new SoundscaperDesktopProjectLibraryFileRangeReader(async (...args) => {
+		verifications += 1;
+		const snapshot = await verifySoundscaperDesktopProjectLibraryFile(...args);
+		if (snapshot.sha256 === originalSha256) { checked.resolve(); await release.promise; }
+		return snapshot;
+	});
+	const displaced = assert.rejects(reader.read(root, relativeFile, original.byteLength, originalSha256, 0, 3),
+		/identity changed before bounded read/u);
+	try {
+		await checked.promise;
+		await rename(path, join(root, 'displaced.scaf'));
+		await writeFile(path, replacement, { flag: 'wx' });
+		assert.deepEqual(await reader.read(root, relativeFile, replacement.byteLength, replacementSha256, 0, 3), replacement.slice(0, 3));
+		release.resolve();
+		await displaced;
+		assert.deepEqual(await reader.read(root, relativeFile, replacement.byteLength, replacementSha256, 3, 3), replacement.slice(3));
+		assert.equal(verifications, 2);
+	} finally { release.resolve(); }
+});
