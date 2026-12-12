@@ -372,16 +372,13 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			signal,
 		);
 		const bodyRows = this.#database.prepare(`
-			SELECT body.descriptor_json AS descriptor
+			SELECT body.body_id AS bodyId, body.descriptor_json AS descriptor
 			FROM project_revision_bodies AS ownership
 			JOIN managed_bodies AS body ON body.body_id = ownership.body_id
 			WHERE ownership.project_id = ? AND ownership.project_revision = ?
 			ORDER BY ownership.ordinal
 		`).all(projectId, project.projectRevision) as Record<string, unknown>[];
-		const bodies = Object.freeze(bodyRows.map(({ descriptor }) => {
-			if (typeof descriptor !== 'string') throw new TypeError('Soundscaper desktop baseline body descriptor is invalid');
-			return validateSoundscaperDesktopProjectLibraryTransferBody(JSON.parse(descriptor) as unknown);
-		}));
+		const bodies = Object.freeze(bodyRows.map(({ bodyId, descriptor }) => this.#managedBodies.readPersistedDescriptor(bodyId, descriptor)));
 		return Object.freeze({ metadata: current.metadata, document, bodies });
 	}
 

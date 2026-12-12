@@ -16,7 +16,7 @@ interface CachedDescriptor {
 	readonly body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>;
 }
 
-/** Reuse local query and descriptor work while confirming each range's current catalog entry. */
+/** Reuse validated persisted descriptors after reading each live catalog row. */
 export class SoundscaperDesktopProjectLibraryManagedBodies {
 	readonly #database: DatabaseSync;
 	readonly #descriptors = new Map<string, CachedDescriptor>();
@@ -42,18 +42,31 @@ export class SoundscaperDesktopProjectLibraryManagedBodies {
 		if (row.relativeFile !== relativeFile || row.byteLength !== body.byteLength || row.sha256 !== body.sha256) {
 			throw new Error('Soundscaper desktop baseline managed body identity changed');
 		}
+		this.readPersistedDescriptor(bodyId, row.descriptor, body);
+		return relativeFile;
+	}
+
+	readPersistedDescriptor(
+		bodyId: unknown,
+		json: unknown,
+		expected?: Readonly<SoundscaperDesktopProjectLibraryTransferBody>,
+	): Readonly<SoundscaperDesktopProjectLibraryTransferBody> {
+		if (typeof bodyId !== 'string' || typeof json !== 'string') {
+			throw new TypeError('Soundscaper desktop baseline body descriptor is invalid');
+		}
 		const previous = this.#descriptors.get(bodyId);
-		const descriptor = previous?.json === row.descriptor ? previous : {
-			json: row.descriptor,
-			body: validateSoundscaperDesktopProjectLibraryTransferBody(JSON.parse(row.descriptor) as unknown),
+		const descriptor = previous?.json === json ? previous : {
+			json,
+			body: validateSoundscaperDesktopProjectLibraryTransferBody(JSON.parse(json) as unknown),
 		};
-		if (!sameSoundscaperDesktopProjectLibraryTransferBody(body, descriptor.body)) {
+		if (descriptor.body.bindingId !== bodyId
+			|| (expected && !sameSoundscaperDesktopProjectLibraryTransferBody(expected, descriptor.body))) {
 			throw new Error('Soundscaper desktop baseline managed body identity changed');
 		}
 		this.#descriptors.delete(bodyId);
 		this.#descriptors.set(bodyId, descriptor);
 		const oldest = this.#descriptors.keys().next().value;
 		if (this.#descriptors.size > MAXIMUM_CACHED_DESCRIPTORS && oldest !== undefined) this.#descriptors.delete(oldest);
-		return relativeFile;
+		return descriptor.body;
 	}
 }

@@ -87,6 +87,60 @@ void test('native Duplicate matches many Freeze bodies without rescanning the so
 	assert.equal(comparisons, 0);
 });
 
+void test('native Open and PCM ranges reuse exact persisted Freeze descriptors', async context => {
+	const bodyCount = 48;
+	const { session, source, paths, bytes } = await publishedFixture(context, bodyCount);
+	using database = new DatabaseSync(paths.databasePath);
+	const descriptors = new Set(database.prepare('SELECT descriptor_json AS document FROM managed_bodies')
+		.all().map(({ document }) => document));
+	assert.equal(descriptors.size, bodyCount);
+	const parse = JSON.parse;
+	let parses = 0;
+	context.mock.method(JSON, 'parse', (document: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (descriptors.has(document)) parses += 1;
+		return parse(document, reviver) as unknown;
+	});
+	for (let index = 0; index < 6; index += 1) {
+		assert.deepEqual(await session.readProjectBundle(source.project.projectId), source);
+	}
+	const range = await session.readBodyChunk({
+		projectId: source.project.projectId, metadataRevision: source.metadataRevision, projectRevision: source.project.projectRevision,
+		projectSha256: source.project.sha256, body: source.bodies[0], offset: 0, length: 4,
+	});
+	assert.deepEqual(Buffer.from(range), bytes.subarray(0, 4));
+	assert.equal(parses, bodyCount);
+});
+
+void test('native Open and PCM ranges reject same-length changes to cached Freeze descriptor rows', async context => {
+	const { session, source, paths, bytes } = await publishedFixture(context, 2);
+	const [body, other] = source.bodies;
+	assert.ok(body && other);
+	const request = {
+		projectId: source.project.projectId, metadataRevision: source.metadataRevision, projectRevision: source.project.projectRevision,
+		projectSha256: source.project.sha256, body, offset: 0, length: 4,
+	};
+	assert.deepEqual(await session.readProjectBundle(request.projectId), source);
+	assert.deepEqual(Buffer.from(await session.readBodyChunk(request)), bytes.subarray(0, 4));
+	using database = new DatabaseSync(paths.databasePath);
+	const original = database.prepare('SELECT descriptor_json FROM managed_bodies WHERE body_id = ?').get(body.bindingId)?.descriptor_json;
+	assert.ok(typeof original === 'string');
+	const update = database.prepare('UPDATE managed_bodies SET descriptor_json = ? WHERE body_id = ?');
+	for (const replacement of [{ sourceId: other.sourceId }, { bindingId: other.bindingId }]) {
+		const changed = JSON.stringify({ ...body, ...replacement });
+		assert.notEqual(changed, original);
+		assert.equal(Buffer.byteLength(changed), Buffer.byteLength(original));
+		assert.equal(update.run(changed, body.bindingId).changes, 1);
+		try {
+			await assert.rejects(session.readProjectBundle(request.projectId), /freeze body set is incomplete|managed body identity changed/u);
+			await assert.rejects(session.readBodyChunk(request), /managed body identity changed/u);
+		} finally {
+			update.run(original, body.bindingId);
+		}
+		assert.deepEqual(await session.readProjectBundle(request.projectId), source);
+		assert.deepEqual(Buffer.from(await session.readBodyChunk(request)), bytes.subarray(0, 4));
+	}
+});
+
 void test('native Save prepares each Freeze ownership statement once per transaction', async context => {
 	const bodyCount = 48;
 	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
