@@ -221,12 +221,14 @@ soundscaper_audio_open_status soundscaper_audio_session_open(
 		set_text(granted->detail, detail);
 		return SOUNDSCAPER_AUDIO_OPEN_FORMAT_REFUSED;
 	}
-	session->interleaved = calloc((size_t)period * channel_count, sizeof(float));
-	if (session->interleaved == NULL) {
-		session->alsa.close(session->pcm);
-		dlclose(session->alsa.library);
-		free(session);
-		return SOUNDSCAPER_AUDIO_OPEN_FORMAT_REFUSED;
+	if (direction != SOUNDSCAPER_DEVICE_OUTPUT || channel_count != 1u) {
+		session->interleaved = calloc((size_t)period * channel_count, sizeof(float));
+		if (session->interleaved == NULL) {
+			session->alsa.close(session->pcm);
+			dlclose(session->alsa.library);
+			free(session);
+			return SOUNDSCAPER_AUDIO_OPEN_FORMAT_REFUSED;
+		}
 	}
 	session->direction = direction;
 	session->channel_count = channel_count;
@@ -306,14 +308,19 @@ soundscaper_audio_io_status soundscaper_audio_session_write(
 	}
 	if (session->lost_device) return SOUNDSCAPER_AUDIO_IO_DEVICE_LOST;
 #if SOUNDSCAPER_AUDIO_SESSION_ALSA
-	for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
-		if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
-		for (uint32_t frame = 0u; frame < frame_count; frame += 1u) {
-			session->interleaved[(size_t)frame * session->channel_count + channel] = channels[channel][frame];
+	const float *samples = channels[0];
+	if (session->channel_count > 1u) {
+		for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
+			if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
+			for (uint32_t frame = 0u; frame < frame_count; frame += 1u) {
+				session->interleaved[(size_t)frame * session->channel_count + channel] = channels[channel][frame];
+			}
 		}
+		samples = session->interleaved;
+	} else if (samples == NULL) {
+		return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
 	}
-	return settle(session, session->alsa.writei(session->pcm, session->interleaved, frame_count),
-		frame_count, out_lost_frames);
+	return settle(session, session->alsa.writei(session->pcm, samples, frame_count), frame_count, out_lost_frames);
 #else
 	return SOUNDSCAPER_AUDIO_IO_CLOSED;
 #endif
