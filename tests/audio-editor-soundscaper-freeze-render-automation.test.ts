@@ -3,9 +3,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { createSoundscaperAudioFreezeActions } from '../src/soundscaper/editor-audio-track-freeze-actions.ts';
+import { createFreezeRackAutomationSelector } from '../src/soundscaper/editor-audio-track-freeze-automation.ts';
+import { createSoundscaperAudioTrackFreezePlaybackService } from '../src/soundscaper/editor-audio-track-freeze-playback.ts';
 import { renderFreezeBody } from '../src/soundscaper/editor-audio-track-freeze-render.ts';
-import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
-import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
+import { createSoundscaperEphemeralProjectStore, createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { cloneSoundscaperProject, createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 void test('the offline Freeze projection reuses admitted automation without recompiling other racks', async context => {
 	const samples = Float32Array.of(0.125, -0, -0.5, 0.75);
@@ -56,4 +61,59 @@ void test('the offline Freeze projection reuses admitted automation without reco
 	}, { project, trackId: 'voice', renderStartFrame: 0, renderFrameCount: samples.length, sampleRate: 48_000 });
 	assert.deepEqual(rendered.body.channels, [samples]);
 	assert.equal(guidePointReads, 0);
+});
+
+void test('reopened Freeze playback skips recompiling admitted automation on another rack', async context => {
+	const sampleRate = 48_000;
+	const samples = Float32Array.of(0.125, -0, -0.5, 0.75);
+	const source = createAudioSource({ id: 'samples', sampleRate, frameCount: samples.length, channelCount: 1 });
+	const clip = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: samples.length });
+	const trackIds = ['voice', ...Array.from({ length: 12 }, (_, index) => `guide-${index}`)];
+	const filter = { id: 'rack-filter', type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 } };
+	let current = createSoundscaperProject({ id: 'freeze-playback-automation', sources: [source], clips: [clip],
+		tracks: trackIds.map(id => createAudioTrack({ id, clipIds: id === 'voice' ? [clip.id] : [], effects: [filter] })),
+		automationLanes: trackIds.map(trackId => ({ id: `${trackId}-lane`, timebase: 'absolute-samples',
+			address: { kind: 'effect', strip: { kind: 'track', id: trackId }, effectId: filter.id, parameterId: 'frequency' },
+			points: Array.from({ length: 128 }, (_, position) => ({ id: `step-${position}`, position, value: 1_000 + position })),
+			segments: Array.from({ length: 127 }, () => ({ kind: 'hold' })),
+		})),
+	});
+	const store = createSoundscaperEphemeralProjectStore();
+	const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
+	context.after(async () => { playback.dispose(); await store.close(); });
+	await store.writeAudioBuffer(source.storageKey, { sampleRate, numberOfChannels: 1,
+		length: samples.length, getChannelData: () => samples }, source);
+	const binding = createSoundscaperAudioFreezeActions({ store, playback }, {
+		get project() { return current; },
+		actions: { edit: { commit(command) { current = applySoundscaperProjectCommand(current, command); return current; } } },
+	}, { createId: kind => `retained-${kind}`, createRenderEngine: () => ({
+		loadProject() {},
+		async renderTrack(_trackId, options) {
+			const output = new Float32Array(Number(options?.outputFrames));
+			output.set(samples);
+			return { channels: [output] };
+		},
+		async dispose() {},
+	}) });
+	try { await binding.actions.freeze('voice'); }
+	finally { await binding.dispose(); }
+	const reopened = cloneSoundscaperProject(current);
+	await playback.prepareProjectForActivation?.(reopened);
+	const [voiceLane, ...guideLanes] = reopened.automationLanes;
+	assert.ok(voiceLane);
+	const guides = new Set<object>(guideLanes);
+	const descriptor = Object.getOwnPropertyDescriptor;
+	let guidePointReads = 0;
+	const observed = context.mock.method(Object, 'getOwnPropertyDescriptor', (target: object, key: PropertyKey) => {
+		if (key === 'points' && guides.has(target) && new Error().stack?.includes('at indexRackAutomation')) guidePointReads += 1;
+		return descriptor(target, key);
+	});
+	try {
+		const projected = playback.projectForPlayback(reopened);
+		assert.deepEqual(projected.requiredAudioSourceIds, ['retained-source']);
+		assert.deepEqual(projected.project.automationLanes, guideLanes);
+	} finally { observed.mock.restore(); }
+	assert.equal(guidePointReads, 0);
+	const damaged = { ...structuredClone(guideLanes[0]), segments: [] };
+	assert.throws(() => createFreezeRackAutomationSelector([voiceLane, damaged])('voice'), /segment/iu);
 });

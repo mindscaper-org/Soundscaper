@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { normalizeAutomationLaneV21 } from '../common/editor/automation-lane-v21.ts';
+import { prepareAutomationLaneForSchedulingV21 } from '../common/editor/automation-lane-v21.ts';
 import { readClosedDomainArray } from '../common/foundation/closed-domain-value.ts';
 
 // Match the V1 freeze digest's automation collection bound.
@@ -19,7 +19,7 @@ function indexRackAutomation(automation: readonly unknown[]): ReadonlyMap<string
 	const lanes = readClosedDomainArray(automation, 'audio track freeze automation lanes', 0, MAXIMUM_FREEZE_LANES);
 	const byTrack = new Map<string, unknown[]>();
 	for (const lane of lanes) {
-		const { address } = normalizeAutomationLaneV21(lane);
+		const { address } = prepareAutomationLaneForSchedulingV21(lane);
 		if (address.kind !== 'effect' || address.strip.kind !== 'track') continue;
 		const trackId = address.strip.id;
 		const rack = byTrack.get(trackId);
