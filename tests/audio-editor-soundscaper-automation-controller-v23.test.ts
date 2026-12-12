@@ -75,6 +75,29 @@ test('a cancelled V23 automation gesture restores its readback too', () => {
 	assert.deepEqual(host.livePreviews.at(-1), [ADDRESS, 0.5]);
 });
 
+test('Touch capture ends at its last playing sample even before the Stop notification arrives', () => {
+	for (const stopPath of ['notification', 'release', 'preview'] as const) {
+		const host = createHost();
+		const binding = createSoundscaperAutomationControllerBinding(host.host);
+		binding.actions.setMode('touch', 'voice-gain');
+		host.startTransport();
+		host.seek(10);
+		const token = binding.actions.beginGesture('voice-gain', 0.5);
+		host.seek(20);
+		binding.actions.previewGesture(token, 0.25);
+		host.seek(40);
+		host.stopTransport(stopPath === 'notification');
+		if (stopPath === 'release') binding.actions.releaseGesture(token, 0.75);
+		if (stopPath === 'preview') assert.throws(() => binding.actions.previewGesture(token, 0.75), /active transport/iu);
+
+		const points = host.host.project.automationLanes[0]?.points.map(({ position, value }) => [position, value]);
+		assert.deepEqual(points, [[0, 0.5], [9, 0.5], [10, 0.5], [20, 0.25], [21, 0.5], [48_000, 0.5]], stopPath);
+		assert.equal(host.commitCount, 1, stopPath);
+		assert.equal(binding.actions.getSnapshot().active, false, stopPath);
+		binding.dispose();
+	}
+});
+
 test('a refused engine continuation restores the authored lane value through the scalar path', () => {
 	for (const accepted of [false, true]) {
 		const host = createHost();
@@ -322,6 +345,10 @@ function createHost(initialProject = projectFixture()) {
 		startTransport() {
 			transportState = 'playing';
 			for (const listener of stateListeners) listener();
+		},
+		stopTransport(notify = true) {
+			transportState = 'stopped';
+			if (notify) for (const listener of stateListeners) listener();
 		},
 		seek(frame: number) {
 			positionFrame = frame;

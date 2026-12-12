@@ -144,6 +144,10 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		const activeSession = assertGesture(gestureToken);
 		const currentAuthority = frameAuthority(frame);
 		assertSessionAuthority(activeSession, currentAuthority);
+		if (activeSession.mode !== 'read' && !transportActive(currentAuthority.transportState)) {
+			synchronize();
+			throw new Error('Automation capture requires an active transport.');
+		}
 		const value = normalizeControlValue(controlValue, activeSession.descriptor);
 		return appendSample(activeSession, currentAuthority, value);
 	}
@@ -157,6 +161,10 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		const activeSession = assertGesture(gestureToken);
 		const currentAuthority = frameAuthority(frame);
 		assertSessionAuthority(activeSession, currentAuthority);
+		if (activeSession.mode !== 'read' && !transportActive(currentAuthority.transportState)) {
+			const result = synchronize();
+			return Object.freeze({ owner: 'lane', committed: result !== null, result });
+		}
 		const value = normalizeControlValue(
 			controlValue ?? activeSession.lastControlValue,
 			activeSession.descriptor,
