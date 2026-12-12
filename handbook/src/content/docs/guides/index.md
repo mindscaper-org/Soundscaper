@@ -10,6 +10,10 @@ sidebar:
 
 Each guide takes one task — the kind Audacity users search for — and shows how to do it in Soundscaper on your own recording, with the exact menu entries and dialog fields to use. A guide assumes you have material to work on and know roughly what you want; if you would rather be walked through an example first, start with the [tutorials](/tutorials/).
 
+## [How to convert and edit files](/guides/convert-and-edit-files/)
+
+Find the steps for opening, editing, and converting your audio file in Soundscaper.
+
 ## [Cleaning up a recording](/guides/cleaning-up/)
 
 Take noise, clicks, rumble and dead air out of a take before you work on it.
@@ -166,6 +170,6 @@ Measure loudness, inspect frequencies, and find problems in a recording.
 <details>
 <summary>How the guides stay correct</summary>
 
-The steps are data that two tools share: the generator that writes these pages and the browser suite (`tests/browser/soundscaper-guides.spec.js`) that clicks through every guide against each build. A guide that no longer matches the editor fails the build rather than going stale.
+The editing and production recipes share their steps with the browser suite (`tests/browser/soundscaper-guides.spec.js`), which replays them against the built editor. The file conversion guides use the editor's format and export dialog registries.
 
 </details>

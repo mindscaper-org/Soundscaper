@@ -24,7 +24,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { SOUNDSCAPER_GUIDE_GROUPS } from '../../handbook/guides/soundscaper.mjs';
+import { AUDIO_FILE_GUIDE_SECTION, SOUNDSCAPER_GUIDE_GROUPS } from '../../handbook/guides/soundscaper.mjs';
 import { HANDBOOK_SOURCE_LOCALE, handbookLocaleForSegment, handbookLocaleSegment } from './handbook-locales.mjs';
 
 export const HANDBOOK_CHROME_DIRECTORY = fileURLToPath(new URL('../../handbook/i18n/', import.meta.url));
@@ -58,6 +58,7 @@ export const HANDBOOK_CHROME_COPY = Object.freeze({
 	'sidebar.tutorials': 'Tutorials',
 	'sidebar.guides': 'How-to guides',
 	'sidebar.guides.all': 'All guides',
+	[`sidebar.guides.${AUDIO_FILE_GUIDE_SECTION.slug}`]: AUDIO_FILE_GUIDE_SECTION.title,
 	'sidebar.framescaper': 'Framescaper',
 	'sidebar.motionscaper': 'Motionscaper',
 	'sidebar.projects-and-data': 'Projects and data',

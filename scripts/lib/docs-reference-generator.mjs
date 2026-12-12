@@ -16,6 +16,8 @@ import { pathToFileURL } from 'node:url';
 
 import { renderAssistanceReference } from './docs-reference/assistance.mjs';
 import { renderAudioEffectReference } from './docs-reference/audio-effects.mjs';
+import { createAudioFileExportPaths } from './docs-reference/audio-file-export-paths.mjs';
+import { renderAudioFileGuidePages } from './docs-reference/audio-file-howtos.mjs';
 import { renderCapabilityReference } from './docs-reference/capabilities.mjs';
 import { renderCommandReference } from './docs-reference/commands.mjs';
 import { renderFormatReference } from './docs-reference/formats.mjs';
@@ -50,6 +52,7 @@ export {
 };
 
 const GUIDE_MODULES = Object.freeze({
+	audioFileImports: 'handbook/guides/audio-file-imports.mjs',
 	guides: 'handbook/guides/soundscaper.mjs',
 	tutorials: 'handbook/guides/tutorials.mjs',
 	guideFixtures: 'handbook/guides/fixtures.mjs',
@@ -63,10 +66,14 @@ const RUNTIME_MODULES = Object.freeze({
 	assistance: 'src/common/editor/assistance/workflow-recipes.ts',
 	assistanceOperations: 'src/common/editor/assistance/operation.ts',
 	audacityEffects: 'src/common/editor/audacity-effects/manifest.js',
+	browserAudioFormats: 'src/common/editor/browser-audio-export-capabilities.ts',
 	copy: 'src/common/i18n/catalogs.js',
 	copyKeys: 'src/common/i18n/canonical-extras.js',
+	editorCopy: 'src/common/i18n/editor-copy-inventory.ts',
 	effectHelpers: 'src/common/editor/ui/inspector/effect-helpers.ts',
 	effects: 'src/common/editor/effects.js',
+	exportCodecCopy: 'src/common/i18n/export-codec-option-copy.ts',
+	exportDialogOptions: 'src/common/editor/ui/export-dialog-format-options.ts',
 	exportSettings: 'src/common/editor/controller/export/export-settings.ts',
 	factoryPresets: 'src/common/editor/audacity-effects/factory-presets.js',
 	freesoundAttributionCopy: 'src/common/i18n/freesound-attribution-copy.js',
@@ -81,6 +88,7 @@ const RUNTIME_MODULES = Object.freeze({
 	preferences: 'src/common/editor/preferences.js',
 	projectFiles: 'src/common/project-file-extensions.ts',
 	scapeFormat: 'src/common/editor/scape-project-format.ts',
+	sd2: 'src/common/editor/sd2-export-profile.ts',
 	staffPad: 'src/common/editor/audacity-effects/contracts.js',
 	video: 'src/common/editor/video-export.js',
 	videoEffects: 'src/common/editor/video-effects.js',
@@ -282,6 +290,7 @@ export async function loadGuideSources(repositoryRoot) {
 function guideRenderInputs({ guides, tutorials, guideFixtures, guideExamples, guideSteps }) {
 	return {
 		groups: guides.SOUNDSCAPER_GUIDE_GROUPS,
+		fileGuideSection: guides.AUDIO_FILE_GUIDE_SECTION,
 		tutorials: tutorials.SOUNDSCAPER_TUTORIALS,
 		describeStep: guideSteps.describeStep,
 		fixture: (id) => guideFixtures.GUIDE_FIXTURES[id],
@@ -293,20 +302,45 @@ export function renderGuideDocuments(sources) {
 	return renderGuidePages(guideRenderInputs(sources));
 }
 
+export function renderAudioFileGuideDocuments({ guides, audioFileImports }, sources) {
+	const audioFormats = sources.media.MEDIA_EXPORT_FORMATS;
+	const sd2 = sources.sd2.SD2_EXPORT_PROFILE;
+	const options = sources.exportDialogOptions;
+	const exportPaths = createAudioFileExportPaths({
+		audioFormats, sd2,
+		copy: { ...sources.editorCopy.EDITOR_ENGLISH_COPY, ...sources.exportCodecCopy.EXPORT_CODEC_OPTION_COPY },
+		formatOptions: options.exportDialogAudioFormatOptions,
+		headerOptions: options.exportDialogAudioHeaderOptions,
+		formatValue: options.exportDialogFormatValue,
+		headerValue: options.exportDialogAudioHeader,
+		codecMode: options.exportDialogCodecMode,
+		sampleFormatOptions: options.exportDialogSampleFormatOptions,
+		browserCapabilities: sources.browserAudioFormats.browserAudioCapabilities,
+	});
+	return renderAudioFileGuidePages({
+		section: guides.AUDIO_FILE_GUIDE_SECTION,
+		imports: audioFileImports.AUDIO_FILE_IMPORTS,
+		audioFormats: {
+			...audioFormats, [sd2.id]: sd2,
+			vox: { id: 'vox', label: 'Dialogic VOX ADPCM', extension: audioFormats.raw.extension, lossless: false, maximumChannels: 1 },
+		},
+		exportPaths,
+	});
+}
+
 export function renderTutorialDocuments(sources) {
 	return renderTutorialPages(guideRenderInputs(sources));
 }
 
 export async function generateReferenceDocuments(repositoryRoot, { write = true } = {}) {
-	const sources = await loadReferenceSources(repositoryRoot);
+	const [sources, guideSources] = await Promise.all([loadReferenceSources(repositoryRoot), loadGuideSources(repositoryRoot)]);
 	const documents = renderReferenceDocuments(sources);
+	const guideDocuments = new Map([...renderGuideDocuments(guideSources), ...renderAudioFileGuideDocuments(guideSources, sources)]);
+	const tutorialDocuments = renderTutorialDocuments(guideSources);
 	const result = await syncReferenceDocuments(repositoryRoot, documents, { write });
-	const guideSources = await loadGuideSources(repositoryRoot);
-	const guideDocuments = renderGuideDocuments(guideSources);
 	const guideResult = await syncReferenceDocuments(repositoryRoot, guideDocuments, {
 		write, directory: GENERATED_GUIDE_DIRECTORY,
 	});
-	const tutorialDocuments = renderTutorialDocuments(guideSources);
 	const tutorialResult = await syncReferenceDocuments(repositoryRoot, tutorialDocuments, {
 		write, directory: GENERATED_TUTORIAL_DIRECTORY,
 	});

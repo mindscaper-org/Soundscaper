@@ -15,7 +15,7 @@ import rehypeComparisonLayout from './src/plugins/rehype-comparison-layout.mjs';
 import { chromeLabel, chromeRecord } from '../scripts/lib/handbook-chrome.mjs';
 import { starlightLocaleConfig } from '../scripts/lib/handbook-locales.mjs';
 import { webBuildRouting } from '../scripts/lib/product-web-routing.mjs';
-import { SOUNDSCAPER_GUIDE_GROUPS } from './guides/soundscaper.mjs';
+import { AUDIO_FILE_GUIDE_SECTION, SOUNDSCAPER_GUIDE_GROUPS } from './guides/soundscaper.mjs';
 import rehypeComparisonSummary from './src/plugins/rehype-comparison-summary.mjs';
 import { watchHandbookMarkdownSources } from './src/markdown-cache.ts';
 
@@ -67,7 +67,7 @@ const soundscaperSidebar = [
 		...chromeLabel('sidebar.guides'),
 		items: [
 			{ ...chromeLabel('sidebar.guides.all'), link: '/guides/' },
-			...SOUNDSCAPER_GUIDE_GROUPS.map((group) => ({
+			...[AUDIO_FILE_GUIDE_SECTION, ...SOUNDSCAPER_GUIDE_GROUPS].map((group) => ({
 				...chromeLabel(`sidebar.guides.${group.slug}`),
 				collapsed: true,
 				items: [{ autogenerate: { directory: `guides/${group.slug}` } }],

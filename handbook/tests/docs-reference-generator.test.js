@@ -1,17 +1,18 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { renderVideoEffectReference } from '../../scripts/lib/docs-reference/video-effects.mjs';
 import { VIDEO_EFFECT_DEFINITIONS } from '../../src/common/editor/video-effects.js';
 
-import { SOUNDSCAPER_GUIDE_GROUPS, SOUNDSCAPER_GUIDES } from '../guides/soundscaper.mjs';
+import { AUDIO_FILE_GUIDE_SECTION, SOUNDSCAPER_GUIDE_GROUPS, SOUNDSCAPER_GUIDES } from '../guides/soundscaper.mjs';
 import { SOUNDSCAPER_TUTORIALS } from '../guides/tutorials.mjs';
 import {
 	GENERATED_REFERENCE_DIRECTORY,
+	GENERATED_GUIDE_DIRECTORY,
 	escapeMarkdownTableCell,
 	generateReferenceDocuments,
 	renderCapabilityReference,
@@ -367,8 +368,9 @@ test('reference sync check reports drift without creating or changing files', as
 test('checked-in documentation references match the current runtime registries', async () => {
 	const repositoryRoot = join(import.meta.dirname, '../..');
 	const result = await generateReferenceDocuments(repositoryRoot, { write: false });
+	const formatPages = await readdir(join(repositoryRoot, GENERATED_GUIDE_DIRECTORY, AUDIO_FILE_GUIDE_SECTION.slug));
 	// Eleven reference pages; one page per guide, one per guide category and the
-	// guide index; one page per tutorial and the tutorial index.
-	assert.equal(result.documentCount, 11 + SOUNDSCAPER_GUIDES.length + SOUNDSCAPER_GUIDE_GROUPS.length + 1 + SOUNDSCAPER_TUTORIALS.length + 1);
+	// guide index; the file conversion section; and the tutorials plus their index.
+	assert.equal(result.documentCount, 11 + SOUNDSCAPER_GUIDES.length + SOUNDSCAPER_GUIDE_GROUPS.length + 1 + formatPages.length + SOUNDSCAPER_TUTORIALS.length + 1);
 	assert.deepEqual(result.stale, []);
 });

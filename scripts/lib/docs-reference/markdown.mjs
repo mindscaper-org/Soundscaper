@@ -58,11 +58,12 @@ function headLines(head) {
 	return lines;
 }
 
-export function page({ title, description, order, body, label = null, head = [] }) {
+export function page({ title, description, order, body, label = null, head = [], diataxis = null }) {
 	return [
 		'---',
 		`title: ${JSON.stringify(title)}`,
 		`description: ${JSON.stringify(description)}`,
+		...(diataxis ? [`diataxis: ${diataxis}`] : []),
 		'editUrl: false',
 		'sidebar:',
 		`  order: ${String(order)}`,

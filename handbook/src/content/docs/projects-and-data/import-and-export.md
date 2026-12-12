@@ -9,6 +9,8 @@ Soundscaper uses different file types for different jobs.
 
 ## Source media
 
+For steps tailored to a specific audio format, see [How to convert and edit files](/guides/convert-and-edit-files/).
+
 Use **File → Import** for audio, video, and labels. The current editor hint lists
 AUP/AUP3/AUP4, WAV, MP3, FLAC, Opus, OGG, M4A, AIFF, and WebM; additional video
 containers are supported by the video import path. Availability can depend on

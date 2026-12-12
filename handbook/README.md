@@ -43,6 +43,10 @@ and throws when it finds nothing, so a new capability, effect category, model
 task, or package format fails `npm run docs:check` until somebody writes its
 public name.
 
+The **How to convert and edit files** section follows the same generation
+command. Edit `guides/audio-file-imports.mjs` for source suffixes and import
+requirements. Output choices come from the editor's export dialog model.
+
 Local AI authoring and translation commands are optional maintainer tools. They
 write draft files by default, record provenance, and never run in CI or a
 Cloudflare build. Review their Git diff and revert output that is not suitable

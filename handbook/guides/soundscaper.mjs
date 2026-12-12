@@ -90,3 +90,9 @@ for (const group of GROUPS) {
 export const SOUNDSCAPER_GUIDE_GROUPS = GROUPS;
 
 export const SOUNDSCAPER_GUIDES = Object.freeze(GROUPS.flatMap((group) => group.guides));
+
+export const AUDIO_FILE_GUIDE_SECTION = Object.freeze({
+	slug: 'convert-and-edit-files',
+	title: 'How to convert and edit files',
+	description: 'Find the steps for opening, editing, and converting your audio file in Soundscaper.',
+});

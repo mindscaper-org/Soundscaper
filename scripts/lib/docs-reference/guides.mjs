@@ -282,7 +282,7 @@ function renderCategory(group, groups) {
 	return page({ title: group.title, description: group.description, order: 0, label: 'Overview', body });
 }
 
-function renderGuideIndex(groups, tutorials) {
+function renderGuideIndex(groups, tutorials, fileGuideSection) {
 	const sections = groups.map((group) => [
 		`## [${group.title}](${categoryRoute(group)})`,
 		'',
@@ -293,9 +293,10 @@ function renderGuideIndex(groups, tutorials) {
 	const body = [
 		'Each guide takes one task — the kind Audacity users search for — and shows how to do it in Soundscaper on your own recording, with the exact menu entries and dialog fields to use. A guide assumes you have material to work on and know roughly what you want; if you would rather be walked through an example first, start with the [tutorials](/tutorials/).',
 		'',
+		...(fileGuideSection ? [`## [${fileGuideSection.title}](${categoryRoute(fileGuideSection)})`, '', fileGuideSection.description, ''] : []),
 		...sections.flatMap((section) => [section, '']),
 		...disclosure('How the guides stay correct',
-			`The steps are data that two tools share: the generator that writes these pages and the browser suite (\`${GUIDE_SPEC}\`) that clicks through every guide against each build. A guide that no longer matches the editor fails the build rather than going stale.`),
+			`The editing and production recipes share their steps with the browser suite (\`${GUIDE_SPEC}\`), which replays them against the built editor. The file conversion guides use the editor's format and export dialog registries.`),
 	].join('\n');
 	return page({
 		title: 'How-to guides',
@@ -324,10 +325,10 @@ function renderTutorialIndex(tutorials, groups) {
 }
 
 /** Render the guide index, one page per category, and one page per guide, keyed by file name. */
-export function renderGuidePages({ groups, tutorials = [], describeStep, fixture }) {
+export function renderGuidePages({ groups, tutorials = [], describeStep, fixture, fileGuideSection = null }) {
 	assertCatalog({ groups, tutorials, describeStep, fixture });
 	const describe = (entry) => describeStep(entry, { fixture, facet: 'howto' });
-	const documents = new Map([['index.md', renderGuideIndex(groups, tutorials)]]);
+	const documents = new Map([['index.md', renderGuideIndex(groups, tutorials, fileGuideSection)]]);
 	for (const group of groups) {
 		// The category page sorts above its guides, which are numbered from one
 		// in the order the catalog lists them.
