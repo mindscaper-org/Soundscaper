@@ -1,20 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { repairSoundscaperProject } from '../src/soundscaper/editor-project-recovery-repair.ts';
 
 void test('recovery admits intact timeline markers together when another section is damaged', context => {
 	const original = markerProject(32);
 	const damaged = { ...original, metadata: { damaged: true } };
-	const sizes: number[] = [];
-	const clone = globalThis.structuredClone;
-	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
-		if (value && typeof value === 'object' && 'id' in value && value.id === original.id
-			&& 'timelineAnnotations' in value && Array.isArray(value.timelineAnnotations)) sizes.push(value.timelineAnnotations.length);
-		return clone(value, options);
-	});
+	const { sizes, restore } = observeAnnotationDrafts(context, original.id);
 	try {
 		const result = repairSoundscaperProject(damaged, new Set());
 		assert.deepEqual(result.project.timelineAnnotations, original.timelineAnnotations);
@@ -23,23 +17,39 @@ void test('recovery admits intact timeline markers together when another section
 		assert.ok(sizes.includes(0));
 		assert.ok(sizes.includes(32));
 		assert.deepEqual(sizes.filter(size => size > 0 && size < 32), []);
-	} finally { monitor.mock.restore(); }
+	} finally { restore(); }
 });
 
-void test('recovery reports damaged timeline markers at their original indices and preserves selection of survivors', () => {
-	const original = markerProject(6);
+void test('recovery batches valid markers around damage and reports the original positions', context => {
+	const original = markerProject(96);
 	const damaged = { ...original, timelineAnnotations: original.timelineAnnotations.map((marker, index) => {
 		if (index === 2) return { ...marker, positionFrame: -1 };
-		if (index === 4) return { ...marker, id: 'marker-0' };
+		if (index === 72) return { ...marker, id: 'marker-0' };
 		return marker;
 	}) };
-	const result = repairSoundscaperProject(damaged, new Set());
-	assert.deepEqual(result.project.timelineAnnotations, original.timelineAnnotations.filter((_, index) => index !== 2 && index !== 4));
-	assert.deepEqual(result.project.selection.annotationIds, ['marker-0', 'marker-5']);
-	assert.deepEqual(result.changes.map(change => change.path).filter(path => path.startsWith('timelineAnnotations')), [
-		'timelineAnnotations[2]', 'timelineAnnotations[4]',
-	]);
+	const { sizes, restore } = observeAnnotationDrafts(context, original.id);
+	try {
+		const result = repairSoundscaperProject(damaged, new Set());
+		assert.deepEqual(result.project.timelineAnnotations, original.timelineAnnotations.filter((_, index) => index !== 2 && index !== 72));
+		assert.deepEqual(result.project.selection.annotationIds, ['marker-0', 'marker-95']);
+		assert.deepEqual(result.changes.map(change => change.path).filter(path => path.startsWith('timelineAnnotations')), [
+			'timelineAnnotations[2]', 'timelineAnnotations[72]',
+		]);
+		const intermediate = sizes.filter(size => size > 0 && size < 94);
+		assert.ok(intermediate.length <= 40, `cloned ${String(intermediate.length)} partial marker drafts`);
+	} finally { restore(); }
 });
+
+function observeAnnotationDrafts(context: TestContext, projectId: string) {
+	const sizes: number[] = [];
+	const clone = globalThis.structuredClone;
+	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+		if (value && typeof value === 'object' && 'id' in value && value.id === projectId
+			&& 'timelineAnnotations' in value && Array.isArray(value.timelineAnnotations)) sizes.push(value.timelineAnnotations.length);
+		return clone(value, options);
+	});
+	return { sizes, restore: () => { monitor.mock.restore(); } };
+}
 
 function markerProject(count: number) {
 	const base = createSoundscaperProject({ id: 'annotation-repair-batch' });

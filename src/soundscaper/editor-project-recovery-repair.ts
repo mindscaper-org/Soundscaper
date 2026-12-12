@@ -11,7 +11,8 @@ import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperP
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
 import { restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
 import {
-	restoreRecoveryRecord, restoreRecoveryTiming, restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoverySequences,
+	restoreRecoveryCollection, restoreRecoveryRecord, restoreRecoveryTiming,
+	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoverySequences,
 } from './editor-project-recovery-sections.ts';
 import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
 import { restoreSoundscaperRecoveryTracks } from './editor-project-recovery-tracks.ts';
@@ -151,7 +152,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			});
 		}
 	}
-	for (const field of ['timelineAnnotations', 'takeGroups', 'nativePluginStates', 'assistanceAssets', 'masteringSequences'] as const) {
+	restoreRecoveryCollection('timelineAnnotations', raw.timelineAnnotations, attempt);
+	for (const field of ['takeGroups', 'nativePluginStates', 'assistanceAssets', 'masteringSequences'] as const) {
 		const items = values(raw[field]);
 		if (items.length > 1 && attempt(field, draft => { draft[field] = items; }, false, false)) continue;
 		for (const [index, item] of items.entries()) {
@@ -191,14 +193,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		});
 		attempt('mixer', (draft) => { draft.mixer = raw.mixer; });
 	}
-	const lanes = values(raw.automationLanes);
-	const admittedLanes = lanes.length > 1
-		&& attempt('automationLanes', draft => { draft.automationLanes = lanes; }, false, false);
-	if (!admittedLanes) {
-		for (const [index, lane] of lanes.entries()) {
-			attempt(`automationLanes[${String(index)}]`, draft => { draft.automationLanes = [...values(draft.automationLanes), lane]; });
-		}
-	}
+	restoreRecoveryCollection('automationLanes', raw.automationLanes, attempt);
 	for (const [index, value] of values(raw.tracks).entries()) {
 		const track = record(value);
 		if (!track || !Object.hasOwn(track, 'audioFreeze') || !acceptedTracks.has(String(track.id))) continue;

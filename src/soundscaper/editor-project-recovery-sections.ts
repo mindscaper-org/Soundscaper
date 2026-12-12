@@ -54,6 +54,29 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note:
 	}
 }
 
+/** Restore valid runs in order. These collections reference already admitted owners. */
+export function restoreRecoveryCollection(field: 'timelineAnnotations' | 'automationLanes', value: unknown, attempt: Admission): void {
+	if (!Array.isArray(value) || !value.length) return;
+	const items: readonly unknown[] = value;
+	const admit = (start: number, end: number, reportFailure: boolean): boolean => attempt(`${field}[${String(start)}]`, draft => {
+		const current = draft[field] as readonly unknown[];
+		draft[field] = [...current, ...items.slice(start, end)];
+	}, false, reportFailure);
+	if (admit(0, items.length, items.length === 1) || items.length === 1) return;
+	restoreRange(0, items.length);
+
+	function restoreRange(start: number, end: number): void {
+		// Small runs use individual admission to bound extra attempts on heavily damaged lists.
+		if (end - start <= 8) {
+			for (let index = start; index < end; index += 1) admit(index, index + 1, true);
+			return;
+		}
+		const middle = start + Math.floor((end - start) / 2);
+		if (!admit(start, middle, false)) restoreRange(start, middle);
+		if (!admit(middle, end, false)) restoreRange(middle, end);
+	}
+}
+
 /** Alternatives can only be validated after their source inventory and timeline owners exist. */
 export function restoreSoundscaperRecoveryAlternatives(
 	value: unknown, availableSources: ReadonlySet<string>, attempt: Admission,
