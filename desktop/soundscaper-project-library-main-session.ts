@@ -430,6 +430,7 @@ class PublicationUpload {
 	}
 
 	async write(bodyIndex: number, offset: number, bytes: Uint8Array) {
+		if (!this.#admitted) throw new Error('Soundscaper desktop baseline publication has not been admitted');
 		if (this.#writePending) throw new Error('Soundscaper desktop baseline publication chunk write is already pending');
 		const nextIndex = this.#requiredBodyIndexes[this.#requiredPosition];
 		const descriptor = nextIndex === undefined ? undefined : this.#request.bodies[nextIndex];

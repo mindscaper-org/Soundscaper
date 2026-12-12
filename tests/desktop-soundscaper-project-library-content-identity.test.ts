@@ -6,12 +6,15 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { lstatSync, readdirSync } from 'node:fs';
+import filesystem from 'node:fs/promises';
 import { lstat, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { deferred } from './helpers/async-test-control.ts';
 
 import {
 	createSoundscaperDesktopProjectLibraryTransferBodies,
@@ -245,6 +248,50 @@ test('a repeated offset cannot enter while its prior publication chunk awaits ac
 	assert.equal(published.project.projectId, project.id);
 	const finalFile = join(paths.managedMediaRoot, freezeRelativeFileForSoundscaperDesktopLibraryBinding(descriptor.bindingId));
 	assert.deepEqual(new Uint8Array(await readFile(finalFile)), bytes);
+});
+
+test('a chunk arriving before Begin acknowledges cannot enter the staged audio', { timeout: 5_000 }, async (context) => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-early-chunk-'));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const releaseStage = deferred<void>();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath: root, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'early-chunk' },
+		onLeaseLost: () => undefined, testControl: null,
+	}).catch(async (error: unknown) => { await rm(root, { recursive: true, force: true }); throw error; });
+	context.after(async () => {
+		releaseStage.resolve();
+		try { await main.close(); } finally { await rm(root, { recursive: true, force: true }); }
+	});
+	const bytes = Uint8Array.from({ length: 36 }, (_value, index) => index);
+	const project = frozenProject(createHash('sha256').update(bytes).digest('hex'));
+	const publicationId = 'c'.repeat(48);
+	const stageReached = deferred<void>();
+	const open = filesystem.open;
+	const paused = context.mock.method(filesystem, 'open', async (...args: Parameters<typeof open>) => {
+		if (String(args[0]).endsWith('-0000.stage')) {
+			stageReached.resolve();
+			await releaseStage.promise;
+		}
+		return open(...args);
+	});
+	syncBuiltinESMExports();
+	context.after(() => { paused.mock.restore(); syncBuiltinESMExports(); });
+	const session = main.openSession(handshake);
+	const beginning = session.beginPublication({
+		publicationId, expectedMetadataRevision: 0, expectedProject: null, project,
+		bodies: createSoundscaperDesktopProjectLibraryTransferBodies(project, documentDigest(project)),
+	});
+	await stageReached.promise;
+	const chunk = { publicationId, bodyIndex: 0, offset: 0, bytes };
+	const early = session.writePublicationChunk({ ...chunk, bytes: new Uint8Array(bytes.length) })
+		.then(() => 'accepted', (error: unknown) => String(error));
+	const observed = await Promise.race([early, new Promise<string>(resolve => setImmediate(() => resolve('pending')))]);
+	releaseStage.resolve();
+	assert.deepEqual((await beginning).requiredBodyIndexes, [0]);
+	assert.match(await early, /publication has not been admitted/u);
+	assert.match(observed, /publication has not been admitted/u);
+	assert.equal((await session.writePublicationChunk(chunk)).complete, true);
+	assert.equal((await session.finishPublication({ publicationId })).project.projectId, project.id);
 });
 
 test('a metadata save negotiates existing frozen PCM without upload or a temporary copy', async (context) => {
