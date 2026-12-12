@@ -33,6 +33,7 @@ interface PendingPublication {
 	readonly changes: SoundscaperProjectRepair['changes'];
 }
 const INSPECTIONS = new WeakMap<SoundscaperProjectRecoveryInspection, InspectionAuthority>();
+const NO_RECOVERY_CHANGES: SoundscaperProjectRepair['changes'] = Object.freeze([]);
 
 /** Inspect every retained revision independently, even when ordinary project loading rejects the current row. */
 export async function inspectSoundscaperProjectRecovery(
@@ -42,17 +43,21 @@ export async function inspectSoundscaperProjectRecovery(
 	if (rows.length === 0) throw new Error('No saved project or retained revision is available for recovery.');
 	const candidates = [];
 	const availability = new Map<string, boolean>();
+	const usableSnapshots = new Map<number, unknown>();
 	for (const row of rows) {
 		try {
 			if (record(row.project)?.id !== projectId) throw new Error('Saved project identity does not match its storage key.');
-			const repair = await prepare(store, row, availability);
+			const previous = row.revision === null ? undefined : usableSnapshots.get(row.revision);
+			// Current and retained rows can contain the same saved document. Keep their diagnostics independent.
+			const changes = sameProjectSnapshot(previous, row.project) ? NO_RECOVERY_CHANGES : (await prepare(store, row, availability)).changes;
+			if (!changes.length && row.revision !== null && previous === undefined) usableSnapshots.set(row.revision, row.project);
 			candidates.push(Object.freeze({ key: row.key, kind: row.kind, revision: row.revision,
-				status: repair.changes.length === 0 ? 'usable' as const : 'repairable' as const,
-				changes: repair.changes, error: row.diagnostic ?? null }));
+				status: changes.length === 0 ? 'usable' as const : 'repairable' as const,
+				changes, error: row.diagnostic ?? null }));
 		} catch (error) {
 			if (isSoundscaperRecoveryBlockedFailure(error) || (error instanceof Error && error.name === 'TimeoutError')) throw error;
 			candidates.push(Object.freeze({ key: row.key, kind: row.kind, revision: row.revision,
-				status: 'unrecoverable' as const, changes: Object.freeze([]), error: message(error) }));
+				status: 'unrecoverable' as const, changes: NO_RECOVERY_CHANGES, error: message(error) }));
 		}
 	}
 	const title = rows.map(({ project }) => record(project)?.title).find((title) => typeof title === 'string' && title.trim());
