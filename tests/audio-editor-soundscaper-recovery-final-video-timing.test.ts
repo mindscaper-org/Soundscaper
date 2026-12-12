@@ -26,13 +26,16 @@ const siblingFixture = videoTimingProbeMedia.find(({ id }) => id === 'vfr-irregu
 
 for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-wrong-final-duration', 'conflicting-timescale',
 	'conflicting-source-digest', 'wrong-timing-length', 'conflicting-source-geometry', 'bad-timing-bytes', 'bad-picture-bytes',
-	'duplicate-source', 'external-descriptor-only'] as const) {
+	'duplicate-source', 'external-descriptor-only', 'missing-original-digest', 'explicit-wrong-original-digest',
+	'missing-original-digest-conflicting-receipt', 'missing-original-digest-bad-timing', 'missing-original-digest-bad-picture',
+	'missing-original-digest-external', 'missing-original-digest-duplicate'] as const) {
 	void test(`A real recovered archive keeps exact final picture timing after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); await recipient.close(); });
 		const sequence = { id: 'programme', rate: { num: 80, den: 3 } };
 		const sampleRate = 48_000;
+		const external = damage === 'external-descriptor-only' || damage === 'missing-original-digest-external';
 		const entries = await Promise.all([endEditedMp4TimingProbeMedia, siblingFixture].map(async (fixture, index) => {
 			const bytes = Uint8Array.from(fixture.file.buffer);
 			const body = new Blob([bytes], { type: fixture.file.mimeType });
@@ -50,7 +53,7 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 				contentSha256: digest, timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: probe.nominalRate },
 				characteristics: probe.characteristics,
 			});
-			const source = index === 0 && damage === 'external-descriptor-only'
+			const source = index === 0 && external
 				? attachExternalMedia(original, { reference: 'trimmed-camera', byteLength: bytes.byteLength, sha256: digest }, 'video') : original;
 			const clip = createVideoClip({ id: `${source.id}-clip`, sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: index * 24,
 				sequenceFrameCount: 8, sourceInFrame: 0, sourceFrameCount: 8 }, { source, sequence, projectSampleRate: sampleRate });
@@ -64,19 +67,25 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 			primarySequenceId: sequence.id, sources: entries.map(({ source }) => source), clips: entries.map(({ clip }) => clip),
 			tracks: [track], sequences: [{ ...sequence, trackIds: [track.id] }] });
 		const runtime = createSoundscaperScapeNativeRuntime();
-		const exported = await runtime.exportScapeProject(project, sender, { externalMedia: damage === 'external-descriptor-only' });
+		const exported = await runtime.exportScapeProject(project, sender, { externalMedia: external });
 		assert.ok(exported.blob);
 		const targetVideo = exported.manifest.assets.find(({ sourceId }) => sourceId === target.source.id);
 		const targetTiming = exported.manifest.assets.find(({ sourceId }) => sourceId === target.timing.reference.storageKey);
 		assert.ok(targetVideo && targetTiming);
-		assert.equal(targetVideo.encoding === 'external-file-v1', damage === 'external-descriptor-only');
+		assert.equal(targetVideo.encoding === 'external-file-v1', external);
 		let archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
-			const raw = document as { sources: { name: string; sourceFrameCount: number; timingAsset: Record<string, unknown> }[];
+			const raw = document as { sources: { name: string; sourceFrameCount: number; contentSha256?: string;
+				timingAsset: Record<string, unknown> }[];
 				metadata: Record<string, unknown> };
 			const source = raw.sources[0]!;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-wrong-final-duration') source.timingAsset.finalFrameDurationTicks = '993';
-			else {
+			else if (damage === 'explicit-wrong-original-digest') source.contentSha256 = sibling.timing.reference.sourceSha256;
+			else if (damage.startsWith('missing-original-digest')) {
+				delete source.contentSha256;
+				if (damage === 'missing-original-digest-conflicting-receipt') source.timingAsset.sourceSha256 = sibling.source.contentSha256;
+				if (damage === 'missing-original-digest-duplicate') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
+			} else {
 				delete source.timingAsset.finalFrameDurationTicks;
 				if (damage === 'conflicting-timescale') source.timingAsset.timescale = 29_999;
 				if (damage === 'conflicting-source-digest') source.timingAsset.sourceSha256 = sibling.source.contentSha256;
@@ -85,16 +94,17 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 				if (damage === 'duplicate-source') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
 			}
 		});
-		if (damage === 'bad-timing-bytes' || damage === 'bad-picture-bytes') {
+		const badTiming = damage === 'bad-timing-bytes' || damage === 'missing-original-digest-bad-timing';
+		if (badTiming || damage === 'bad-picture-bytes' || damage === 'missing-original-digest-bad-picture') {
 			const entries = unzipSync(new Uint8Array(await archive.arrayBuffer()));
-			const corrupt = entries[damage === 'bad-timing-bytes' ? targetTiming.entry : targetVideo.entry];
+			const corrupt = entries[badTiming ? targetTiming.entry : targetVideo.entry];
 			assert.ok(corrupt);
-			const offset = damage === 'bad-timing-bytes' ? 16 : 0;
+			const offset = badTiming ? 16 : 0;
 			corrupt[offset] = corrupt[offset]! ^ 1;
 			archive = new Blob([Uint8Array.from(zipSync(entries, { level: 0 }))]);
 		}
 		const recovered = await runtime.importScapeProject(archive, recipient, { recover: true,
-			resolveExternalMedia: () => assert.fail('A descriptor-only camera with incomplete timing must stay excluded.') });
+			resolveExternalMedia: () => assert.fail('A descriptor-only camera with incomplete source evidence must stay excluded.') });
 		const reopened: unknown = await recipient.loadProject(recovered.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
@@ -116,22 +126,24 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 		assert.ok(visuals.getClipVisualData(sibling.clip.id)?.available);
 		const inputs: ReadonlyArray<{ kind: string; sourceId: string | null }> = createVideoExportPlan(reopened, { format: 'webm' }).inputs;
 		const videoInputs = inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId);
-		const durationRepairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(({ path }) => path.endsWith('.timingAsset.finalFrameDurationTicks')) ?? [];
-		if (damage !== 'unrelated-metadata' && damage !== 'missing-final-duration') {
+		const repairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
+			?.filter(({ path }) => path.endsWith('.timingAsset.finalFrameDurationTicks') || path.endsWith('.contentSha256')) ?? [];
+		const repairField = damage === 'missing-final-duration' ? 'timingAsset.finalFrameDurationTicks'
+			: damage === 'missing-original-digest' ? 'contentSha256' : null;
+		if (damage !== 'unrelated-metadata' && repairField === null) {
 			assert.deepEqual(reopened.sources, [project.sources[1]]);
 			assert.deepEqual(reopened.clips, [project.clips[1]]);
 			assert.deepEqual(videoInputs, [sibling.source.id]);
 			assert.equal(await recipient.getMediaAssetMetadata(target.timing.reference.storageKey), null);
-			assert.deepEqual(durationRepairs, []);
+			assert.deepEqual(repairs, []);
 			return;
 		}
 		assert.ok(visuals.getClipVisualData(target.clip.id)?.available, 'The trimmed MP4 must remain available as a picture');
 		assert.deepEqual(reopened.sources, project.sources);
 		assert.deepEqual(reopened.clips, project.clips);
 		assert.deepEqual(videoInputs, [target.source.id, sibling.source.id]);
-		assert.deepEqual(durationRepairs.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'missing-final-duration'
-			? [['sources[0].timingAsset.finalFrameDurationTicks', 'data-reset']] : []);
+		assert.deepEqual(repairs.map(({ path, reasonCode }) => [path, reasonCode]),
+			repairField === null ? [] : [[`sources[0].${repairField}`, 'data-reset']]);
 		const reopenedTarget = reopened.sources[0]!;
 		assert.equal(registeredVideoTimingIndex(reopenedTarget)?.finalFrameDurationTicks, 992n);
 		assert.equal(indexedVideoSourceSeekSeconds(reopenedTarget, 0.29), 0.2752);

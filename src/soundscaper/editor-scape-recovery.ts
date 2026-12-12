@@ -48,6 +48,11 @@ const AUDIO_ENCODING = 'audio-f32le-chunks-v1';
 const MAXIMUM_EXTERNAL_DESCRIPTOR_BYTES = 64 * 1024;
 const mediaKinds = new Set(['audio', 'video', 'video-timing']);
 type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
+type VideoSourceRepair = Readonly<{
+	source: Readonly<Record<string, unknown>>;
+	field: 'contentSha256' | 'timingAsset.finalFrameDurationTicks';
+	reason: string;
+}>;
 type InvalidExtensionBody = Readonly<{ asset: ScapeAssetDescriptor; digest: string; size: number }>;
 interface RecoveredArchiveOptions {
 	readonly archiveReaderFactory: ScapeArchiveReaderFactory;
@@ -151,7 +156,7 @@ export async function recoverSoundscaperScape<Result>(
 		assertCurrent();
 		const available = new Set<string>();
 		const verifiedVideoOriginals = new Set<string>();
-		const repairedVideoTiming = new Map<string, Readonly<Record<string, unknown>>>();
+		const repairedVideoSources = new Map<string, VideoSourceRepair>();
 		for (const [id, source] of sourcesById) {
 			const asset = verifiedAssets.get(id);
 			if (!asset || asset.kind !== source.kind) continue;
@@ -160,8 +165,8 @@ export async function recoverSoundscaperScape<Result>(
 				available.add(id);
 				if (asset.kind === 'video' && asset.encoding !== EXTERNAL_MEDIA_ENCODING) verifiedVideoOriginals.add(id);
 			} else if (source.kind === 'video') {
-				const repaired = repairMissingVideoFinalDuration(source, asset, verifiedAssets, verifiedTiming);
-				if (repaired) repairedVideoTiming.set(id, repaired);
+				const repaired = repairVerifiedVideoSource(source, asset, verifiedAssets, verifiedTiming);
+				if (repaired) repairedVideoSources.set(id, repaired);
 			}
 		}
 		const verifiedAudioDigest = (id: string): string | null => {
@@ -169,7 +174,7 @@ export async function recoverSoundscaperScape<Result>(
 			return descriptor?.kind === 'audio' && descriptor.encoding === AUDIO_ENCODING ? descriptor.sha256 : null;
 		};
 		const hasVerifiedAudioOriginal = (id: string): boolean => verifiedAudioDigest(id) !== null;
-		const repaired = admitRepairedVideoTiming(original, sources, available, repairedVideoTiming)
+		const repaired = admitRepairedVideoSources(original, sources, available, repairedVideoSources)
 			?? ttsSourceDigests?.repair(available, verifiedAudioDigest) ?? repairSoundscaperProject(original, available, {
 			verifiedVideoOriginals,
 			hasVerifiedAudioOriginal,
@@ -260,22 +265,28 @@ function matchesRecoveredVideo(source: Readonly<Record<string, unknown>>, origin
 	} catch { return false; }
 }
 
-function repairMissingVideoFinalDuration(source: Readonly<Record<string, unknown>>, original: ScapeAssetDescriptor,
+function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, original: ScapeAssetDescriptor,
 	verifiedAssets: ReadonlyMap<string, ScapeAssetDescriptor>, verifiedTiming: ReadonlyMap<string, TimingSummary>,
-): Readonly<Record<string, unknown>> | null {
+): VideoSourceRepair | null {
 	const reference = record(source.timingAsset);
-	if (original.encoding !== 'original' || original.sha256 !== source.contentSha256
-		|| record(source.timingDecision)?.mode !== 'exact' || typeof reference?.storageKey !== 'string'
-		|| Object.hasOwn(reference, 'finalFrameDurationTicks')) return null;
+	if (original.encoding !== 'original' || record(source.timingDecision)?.mode !== 'exact'
+		|| typeof reference?.storageKey !== 'string') return null;
 	const summary = verifiedTiming.get(reference.storageKey);
 	if (!summary) return null;
-	const repaired = { ...source, timingAsset: { ...reference, finalFrameDurationTicks: String(summary.finalFrameDurationTicks) } };
-	return matchesRecoveredVideo(repaired, original, verifiedAssets, verifiedTiming) ? repaired : null;
+	let repair: VideoSourceRepair;
+	if (!Object.hasOwn(source, 'contentSha256') && reference.sourceSha256 === original.sha256) {
+		repair = { source: { ...source, contentSha256: original.sha256 }, field: 'contentSha256',
+			reason: 'Restored the original picture digest from the verified media and its timing asset.' };
+	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(reference, 'finalFrameDurationTicks')) {
+		repair = { source: { ...source, timingAsset: { ...reference, finalFrameDurationTicks: String(summary.finalFrameDurationTicks) } },
+			field: 'timingAsset.finalFrameDurationTicks', reason: 'Restored the missing final picture duration from the verified timing asset.' };
+	} else return null;
+	return matchesRecoveredVideo(repair.source, original, verifiedAssets, verifiedTiming) ? repair : null;
 }
 
 /** Preserve the original source and clip graph only when every body and the complete repaired project admit. */
-function admitRepairedVideoTiming(original: Readonly<Record<string, unknown>>, sources: readonly unknown[], available: ReadonlySet<string>,
-	repairs: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
+function admitRepairedVideoSources(original: Readonly<Record<string, unknown>>, sources: readonly unknown[], available: ReadonlySet<string>,
+	repairs: ReadonlyMap<string, VideoSourceRepair>,
 ): SoundscaperProjectRepair | null {
 	if (!repairs.size) return null;
 	const admitted: Readonly<Record<string, unknown>>[] = [];
@@ -285,9 +296,8 @@ function admitRepairedVideoTiming(original: Readonly<Record<string, unknown>>, s
 		if (typeof source?.id !== 'string') return null;
 		const repair = repairs.get(source.id);
 		if (!repair && !available.has(source.id)) return null;
-		admitted.push(repair ?? source);
-		if (repair) changes.push({ path: `sources[${String(index)}].timingAsset.finalFrameDurationTicks`, reasonCode: 'data-reset',
-			reason: 'Restored the missing final picture duration from the verified timing asset.' });
+		admitted.push(repair?.source ?? source);
+		if (repair) changes.push({ path: `sources[${String(index)}].${repair.field}`, reasonCode: 'data-reset', reason: repair.reason });
 	}
 	const project = { ...original, sources: admitted };
 	try { return validateSoundscaperProject(project) ? { project, changes: Object.freeze(changes.map(change => Object.freeze(change))) } : null; }
