@@ -11,6 +11,7 @@ import { createSoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
+type RepairCollectionItem = (item: unknown, path: string, admit: (candidate: unknown) => boolean) => boolean;
 type PlaylistOmission = Required<SoundscaperProjectRecoveryChange>;
 const ALTERNATIVES = ['subprojects', 'trackPlaylists', 'sessionSnapshots'] as const;
 
@@ -58,20 +59,34 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note:
 }
 
 /** Restore valid runs in order. These collections reference already admitted owners. */
-export function restoreRecoveryCollection(field: 'timelineAnnotations' | 'automationLanes', value: unknown, attempt: Admission): void {
+export function restoreRecoveryCollection(field: 'timelineAnnotations' | 'automationLanes', value: unknown, attempt: Admission,
+	repairItem?: RepairCollectionItem,
+): void {
 	if (!Array.isArray(value) || !value.length) return;
 	const items: readonly unknown[] = value;
 	const admit = (start: number, end: number, reportFailure: boolean): boolean => attempt(`${field}[${String(start)}]`, draft => {
 		const current = draft[field] as readonly unknown[];
 		draft[field] = [...current, ...items.slice(start, end)];
 	}, false, reportFailure);
-	if (admit(0, items.length, items.length === 1) || items.length === 1) return;
+	if (items.length === 1) { restoreItem(0); return; }
+	if (admit(0, items.length, false)) return;
 	restoreRange(0, items.length);
+
+	function restoreItem(index: number): void {
+		if (repairItem) {
+			if (admit(index, index + 1, false)) return;
+			const path = `${field}[${String(index)}]`;
+			if (repairItem(items[index], path, candidate => attempt(path, draft => {
+				draft[field] = [...draft[field] as readonly unknown[], candidate];
+			}, false, false))) return;
+		}
+		admit(index, index + 1, true);
+	}
 
 	function restoreRange(start: number, end: number): void {
 		// Small runs use individual admission to bound extra attempts on heavily damaged lists.
 		if (end - start <= 8) {
-			for (let index = start; index < end; index += 1) admit(index, index + 1, true);
+			for (let index = start; index < end; index += 1) restoreItem(index);
 			return;
 		}
 		const middle = start + Math.floor((end - start) / 2);

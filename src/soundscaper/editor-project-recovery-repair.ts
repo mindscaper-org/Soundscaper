@@ -11,6 +11,7 @@ import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
 import { restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
+import { createSoundscaperRecoveryAutomationRepair } from './editor-project-recovery-automation.ts';
 import {
 	restoreRecoveryCollection, restoreRecoveryRecord, restoreRecoveryTiming,
 	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoverySequences,
@@ -202,7 +203,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			attempt('mixer', (draft) => { draft.mixer = raw.mixer; });
 		}
 	}
-	restoreRecoveryCollection('automationLanes', raw.automationLanes, attempt);
+	restoreRecoveryCollection('automationLanes', raw.automationLanes, attempt,
+		createSoundscaperRecoveryAutomationRepair(raw.automationLanes, project, note));
 	for (const [index, value] of values(raw.tracks).entries()) {
 		const track = record(value);
 		if (!track || !Object.hasOwn(track, 'audioFreeze') || !acceptedTracks.has(String(track.id))) continue;

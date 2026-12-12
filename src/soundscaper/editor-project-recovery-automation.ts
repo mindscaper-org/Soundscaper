@@ -1,0 +1,78 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import {
+	AUTOMATION_LANE_MAXIMUM_LANES_V21,
+	AUTOMATION_LANE_MAXIMUM_POINTS_V21,
+	normalizeAutomationLaneV21,
+} from '../common/editor/automation-lane-v21.ts';
+import { effectParameterInventory, stripParameterDescriptor } from '../common/editor/effect-parameter-descriptors.ts';
+import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+import type { InterpolationShape } from '../common/editor/interpolation-curve.ts';
+import { canonicalParameterAddressKey, normalizeParameterAddress, type ParameterAddress } from '../common/editor/parameter-address.ts';
+import type { SoundscaperProject } from './editor-project.ts';
+
+type DataRecord = Readonly<Record<string, unknown>>;
+
+/** Reset only damaged curve shapes between intact, unambiguously owned automation points. */
+export function createSoundscaperRecoveryAutomationRepair(value: unknown, project: SoundscaperProject,
+	note: (path: string, reason: string) => void,
+): ((value: unknown, path: string, admit: (candidate: unknown) => boolean) => boolean) | undefined {
+	if (!Array.isArray(value) || !value.length || value.length > AUTOMATION_LANE_MAXIMUM_LANES_V21) return undefined;
+	const lanes: readonly unknown[] = value;
+	let byId: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	let byAddress: ReadonlyMap<unknown, Readonly<{ id: string }> | null> | undefined;
+	return (value, path, admit) => {
+		const lane = record(value);
+		if (!lane || typeof lane.id !== 'string' || !Array.isArray(lane.points) || !Array.isArray(lane.segments)) return false;
+		const points: readonly unknown[] = lane.points;
+		const segments: readonly unknown[] = lane.segments;
+		if (points.length < 2 || points.length > AUTOMATION_LANE_MAXIMUM_POINTS_V21 || segments.length !== points.length - 1) return false;
+		const repaired = [...segments];
+		const reset: number[] = [];
+		let addressKey: string;
+		try {
+			const address = normalizeParameterAddress(lane.address);
+			addressKey = canonicalParameterAddressKey(address);
+			const descriptor = recoveryParameterDescriptor(project, address, addressKey);
+			if (!descriptor) return false;
+			const fallback: InterpolationShape = { kind: descriptor.taper === 'discrete' ? 'hold' : 'linear' };
+			// Prove the complete point list and lane fields before testing shapes between neighboring points.
+			normalizeAutomationLaneV21({ ...lane, segments: segments.map(() => fallback) }, { descriptor });
+			for (const [index, segment] of segments.entries()) {
+				try {
+					normalizeAutomationLaneV21({ ...lane, points: points.slice(index, index + 2), segments: [segment] }, { descriptor });
+				} catch {
+					repaired[index] = fallback;
+					reset.push(index);
+				}
+			}
+		} catch { return false; }
+		if (!reset.length) return false;
+		if (!byId || !byAddress) {
+			const records = lanes.map(record).filter(candidate => candidate !== null);
+			byId = exactRecordIdIndex(records);
+			byAddress = exactRecordIdIndex(records.flatMap(candidate => {
+				try { return [{ id: canonicalParameterAddressKey(candidate.address) }]; }
+				catch { return []; }
+			}));
+		}
+		if (byId.get(lane.id) !== lane || !byAddress.get(addressKey) || !admit({ ...lane, segments: repaired })) return false;
+		for (const index of reset) note(`${path}.segments[${String(index)}]`, 'Reset an invalid automation segment to its parameter default.');
+		return true;
+	};
+}
+
+function recoveryParameterDescriptor(project: SoundscaperProject, address: ParameterAddress, key: string) {
+	if (address.kind !== 'effect') return stripParameterDescriptor(address);
+	const strip = address.strip;
+	const owner = strip.kind === 'master' ? project.master : strip.kind === 'track'
+		? project.tracks.find(({ id }) => id === strip.id)
+		: [...project.mixer.groups, ...project.mixer.sends, ...project.mixer.cues].find(({ id }) => id === strip.id);
+	const effects: readonly unknown[] = Array.isArray(owner?.effects) ? owner.effects : [];
+	const effect = record(effects.find(candidate => record(candidate)?.id === address.effectId));
+	return effect ? effectParameterInventory(strip, effect, { sampleRate: project.sampleRate }).descriptors.find(candidate => candidate.id === key) : undefined;
+}
+
+function record(value: unknown): DataRecord | null {
+	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
+}
