@@ -29,7 +29,7 @@ import {
 	repairSoundscaperRecoveryAudioTrackTypes, repairSoundscaperRecoveryFolderHeights, restoreSoundscaperRecoveryTracks,
 } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
-import { repairSoundscaperRecoveryVideoClipSequences, repairSoundscaperRecoveryVideoTimecode } from './editor-project-recovery-video.ts';
+import { repairSoundscaperRecoveryVideoClipOwnership, repairSoundscaperRecoveryVideoTimecode } from './editor-project-recovery-video.ts';
 
 type RecordValue = Record<string, unknown>;
 interface RecoveryArchiveEvidence {
@@ -136,11 +136,13 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		for (const index of repairedTrackTypes.slots) note(`tracks[${String(index)}].type`, 'Restored the missing audio track type from its saved clips.');
 		return report(original, repairedTrackTypes.project, changes);
 	}
-	const repairedVideoClipSequences = archiveEvidence?.verifiedVideoOriginals.size
-		? repairSoundscaperRecoveryVideoClipSequences(original, available, archiveEvidence.verifiedVideoOriginals) : null;
-	if (repairedVideoClipSequences) {
-		for (const index of repairedVideoClipSequences.slots) note(`clips[${String(index)}].sequenceId`, 'Restored the missing picture sequence from its saved track ownership.');
-		return report(original, repairedVideoClipSequences.project, changes);
+	const repairedVideoClips = archiveEvidence?.verifiedVideoOriginals.size
+		? repairSoundscaperRecoveryVideoClipOwnership(original, available, archiveEvidence.verifiedVideoOriginals) : null;
+	if (repairedVideoClips) {
+		for (const { index, field } of repairedVideoClips.edits) note(`clips[${String(index)}].${field}`, field === 'kind'
+			? 'Restored the missing picture kind from its verified original and saved video track.'
+			: 'Restored the missing picture sequence from its saved track ownership.');
+		return report(original, repairedVideoClips.project, changes);
 	}
 	const repairedAdm = repairAuthoredAdmWidth(raw);
 	if (repairedAdm) {

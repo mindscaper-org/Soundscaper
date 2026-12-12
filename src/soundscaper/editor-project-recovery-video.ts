@@ -15,33 +15,38 @@ export interface SoundscaperRecoveryVideoStore {
 	resolveLinkedVideoOriginal?(projectId: string, source: unknown): PromiseLike<Readonly<{ blob?: unknown }> | null>;
 }
 
-/** Restore a clip sequence from its original owning track and the exact saved hierarchy. */
-export function repairSoundscaperRecoveryVideoClipSequences(
+/** Restore one absent picture field from the verified original and exact saved hierarchy. */
+export function repairSoundscaperRecoveryVideoClipOwnership(
 	saved: DataRecord, available: ReadonlySet<string>, verifiedOriginals: ReadonlySet<string>,
-): Readonly<{ project: SoundscaperProject; slots: readonly number[] }> | null {
+): Readonly<{ project: SoundscaperProject; edits: readonly Readonly<{ index: number; field: 'kind' | 'sequenceId' }>[] }> | null {
 	const clips = values(saved.clips);
-	const slots: number[] = [];
+	const edits: { index: number; field: 'kind' | 'sequenceId' }[] = [];
 	for (const [index, value] of clips.entries()) {
 		const clip = record(value);
-		if (clip?.kind === 'video' && !Object.hasOwn(clip, 'sequenceId') && typeof clip.sourceId === 'string'
-			&& verifiedOriginals.has(clip.sourceId)) slots.push(index);
+		if (!clip || typeof clip.sourceId !== 'string' || !verifiedOriginals.has(clip.sourceId)) continue;
+		if (clip.kind === 'video' && !Object.hasOwn(clip, 'sequenceId')) edits.push({ index, field: 'sequenceId' });
+		else if (!Object.hasOwn(clip, 'kind') && typeof clip.sequenceId === 'string') edits.push({ index, field: 'kind' });
 	}
-	if (!slots.length || !values(saved.sources).every(value => {
+	if (!edits.length || !values(saved.sources).every(value => {
 		const source = record(value);
 		return typeof source?.id === 'string' && available.has(source.id);
 	})) return null;
-	const tracksByClip = savedOwnersByMember(saved.tracks, 'clipIds');
+	const tracks = values(saved.tracks);
+	const tracksByClip = savedOwnersByMember(tracks, 'clipIds');
 	const sequencesByTrack = savedOwnersByMember(saved.sequences, 'trackIds');
+	const tracksById = edits.some(({ field }) => field === 'kind')
+		? exactRecordIdIndex(tracks.map(record).filter(track => track !== null)) : null;
 	const repairedClips = clips.slice();
-	for (const index of slots) {
+	for (const { index, field } of edits) {
 		const clip = record(clips[index])!;
 		const trackId = tracksByClip.get(clip.id)?.ownerId;
 		const sequenceId = sequencesByTrack.get(trackId)?.ownerId;
 		if (typeof sequenceId !== 'string') return null;
-		repairedClips[index] = { ...clip, sequenceId };
+		if (field === 'kind' && (tracksById?.get(trackId)?.type !== 'video' || clip.sequenceId !== sequenceId)) return null;
+		repairedClips[index] = { ...clip, [field]: field === 'kind' ? 'video' : sequenceId };
 	}
 	const project = { ...saved, clips: repairedClips };
-	try { return validateSoundscaperProject(project) ? { project, slots } : null; }
+	try { return validateSoundscaperProject(project) ? { project, edits } : null; }
 	catch { return null; }
 }
 

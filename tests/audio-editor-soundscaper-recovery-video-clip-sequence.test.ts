@@ -24,12 +24,13 @@ const SAMPLE_RATE = 48_000;
 const PCM = Float32Array.from({ length: 12_000 }, (_, index) => index === 0 ? -0 : (index % 23 - 11) / 32);
 
 for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-sequence', 'competing-track', 'competing-sequence',
-	'damaged-clock', 'invalid-picture-extent', 'bad-original-digest', 'external-descriptor-only'] as const) {
+	'damaged-clock', 'invalid-picture-extent', 'bad-original-digest', 'external-descriptor-only', 'missing-kind', 'explicit-other-kind',
+	'missing-kind-competing-track', 'missing-kind-wrong-source', 'missing-kind-no-sequence', 'missing-kind-external-body'] as const) {
 	void test(`A real Recover Copy retains an exact secondary-picture group after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); await recipient.close(); });
-		const external = damage === 'external-descriptor-only';
+		const external = damage === 'external-descriptor-only' || damage === 'missing-kind-external-body';
 		const sequences = [{ id: 'programme', rate: { num: 25, den: 1 } }, { id: 'alternate', rate: { num: 4, den: 1 } }];
 		const pictures = await Promise.all(videoTimingProbeMedia.map(async (fixture, index) => {
 			const bytes = Uint8Array.from(fixture.file.buffer);
@@ -78,9 +79,13 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 				sequences: { trackIds: string[]; rate: unknown }[]; tracks: { clipIds: string[] }[]; sources: Record<string, unknown>[] };
 			const picture = raw.clips[1]!;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
+			else if (damage === 'explicit-other-kind') picture.kind = 'audio';
+			else if (damage.startsWith('missing-kind')) delete picture.kind;
 			else if (damage === 'explicit-other-sequence') picture.sequenceId = sequences[0]!.id;
 			else delete picture.sequenceId;
-			if (damage === 'competing-track') raw.tracks[0]!.clipIds.push(alternate.clip.id);
+			if (damage === 'competing-track' || damage === 'missing-kind-competing-track') raw.tracks[0]!.clipIds.push(alternate.clip.id);
+			if (damage === 'missing-kind-wrong-source') picture.sourceId = speech.id;
+			if (damage === 'missing-kind-no-sequence') delete picture.sequenceId;
 			if (damage === 'competing-sequence') raw.sequences[0]!.trackIds.push(alternate.track.id);
 			if (damage === 'damaged-clock') raw.sequences[1]!.rate = { num: 4, den: 0 };
 			if (damage === 'invalid-picture-extent') picture.sourceInFrame = alternate.timing.reference.frameCount;
@@ -98,7 +103,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		const reopened: unknown = await recipient.loadProject(recovered.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
-		const retainsPicture = damage === 'unrelated-metadata' || damage === 'missing-sequence';
+		const retainsPicture = damage === 'unrelated-metadata' || damage === 'missing-sequence' || damage === 'missing-kind';
 		assert.deepEqual(reopened.clips.find(({ id }) => id === primary.clip.id), project.clips[0]);
 		assertPcmChannelsEqual(await readCustodyPcm(recipient, speech), [PCM], 'reopened synchronized dialogue');
 		const visuals = createProjectVisualService({ getProject: () => reopened, captureProject: () => reopened,
@@ -119,9 +124,10 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		assert.deepEqual(inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId),
 			(retainsPicture ? pictures : [primary]).map(({ source }) => source.id));
 		const reports = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(({ path }) => path.endsWith('.sequenceId')) ?? [];
-		assert.deepEqual(reports.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'missing-sequence'
-			? [['clips[1].sequenceId', 'data-reset']] : []);
+			?.filter(({ path }) => path === 'clips[1].sequenceId' || path === 'clips[1].kind') ?? [];
+		const repairedField = damage === 'missing-sequence' ? 'sequenceId' : damage === 'missing-kind' ? 'kind' : null;
+		assert.deepEqual(reports.map(({ path, reasonCode }) => [path, reasonCode]), repairedField
+			? [[`clips[1].${repairedField}`, 'data-reset']] : []);
 		if (retainsPicture) {
 			assert.deepEqual(reopened.clips, project.clips);
 			assert.deepEqual(reopened.tracks, project.tracks);
