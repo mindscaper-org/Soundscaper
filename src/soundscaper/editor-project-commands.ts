@@ -80,7 +80,8 @@ export function applySoundscaperProjectCommand(
 			// Pending children see the edits with the enclosing transaction's base identity.
 			if (next !== current) current = { ...next, revision: project.revision, updatedAt: project.updatedAt };
 		}
-		return current === project ? project : finalize(structuredClone(current) as Record<string, unknown>, project, options);
+		// A later child can restore the opening document. Only publish a net edit.
+		return sameProjectSnapshot(current, project) ? project : finalize(current, project, options);
 	}
 	if (command.type !== 'batch' && hasTrackPlaylistCommand(command)) {
 		const draft = applyTrackPlaylistCommandDraft(project, command);

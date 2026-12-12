@@ -40,12 +40,39 @@ test('a batch restoring the already active snapshot stays out of undo history', 
 	assert.strictEqual(executeSoundscaperProjectCommand(history, command), history);
 });
 
+test('a batch that undoes its own timeline edits preserves the project and undo stack', () => {
+	const initial = apply(fixture(), snapshot, { now: NOW });
+	const history = createSoundscaperProjectHistory(initial);
+	const command = { type: 'batch', commands: [gain(0.25), restore] } as const;
+	const result = executeSoundscaperProjectCommand(history, command, { now: NOW });
+	assert.equal(result.present.tracks[0]?.gain, initial.tracks[0]?.gain);
+	assert.equal(result.undoStack.length, 0);
+	assert.strictEqual(result, history);
+});
+
 test('an ordered product batch consumes only one safe revision even after multiple child edits', () => {
 	const initial = fixture(Number.MAX_SAFE_INTEGER - 1);
 	const result = apply(initial, { type: 'batch', commands: [gain(0.25), snapshot, gain(0.5)] }, { now: NOW });
 	assert.equal(result.revision, Number.MAX_SAFE_INTEGER);
 	assert.equal(result.tracks[0]?.gain, 0.5);
 	assert.equal(snapshotProjectState(result, readSessionSnapshots(result)[0]!).tracks[0]?.gain, 0.25);
+});
+
+test('ordered batches publish the final detached draft without copying it again', context => {
+	const initial = fixture();
+	const clone = globalThis.structuredClone;
+	let finalDraftCopies = 0;
+	context.mock.method(globalThis, 'structuredClone', (value: unknown) => {
+		const project = value as Partial<ReturnType<typeof fixture>> | null | undefined;
+		if (project?.id === initial.id && project.revision === initial.revision && project.tracks?.[0]?.gain === 0.25) {
+			finalDraftCopies += 1;
+		}
+		return clone(value);
+	});
+	const result = apply(initial, { type: 'batch', commands: [snapshot, gain(0.25)] }, { now: NOW });
+	assert.equal(result.tracks[0]?.gain, 0.25);
+	assert.equal(initial.tracks[0]?.gain, 1);
+	assert.equal(finalDraftCopies, 1);
 });
 
 test('renaming a snapshot to its existing name preserves its revision and history', () => {
