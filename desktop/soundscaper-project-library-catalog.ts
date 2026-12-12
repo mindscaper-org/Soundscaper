@@ -338,7 +338,7 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 	#settlePublication(transactionId: string, lease: SoundscaperDesktopProjectLibraryLease): void {
 		this.#assertLeaseOwned(lease);
 		const result = this.#database.prepare(`
-			UPDATE metadata_journal SET state = 'complete', completed_at_ms = ?
+			UPDATE metadata_journal SET state = 'complete', completed_at_ms = MAX(created_at_ms, ?)
 			WHERE transaction_id = ? AND state = 'committed' AND lease_id = ? AND fencing_token = ?
 		`).run(this.#timestamp(), transactionId, lease.leaseId, lease.fencingToken);
 		if (result.changes !== 1) throw new Error('Soundscaper desktop baseline publication journal could not complete');
@@ -348,7 +348,7 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 
 	#completeRecoveryJournal(transactionId: string, state: 'complete' | 'recovered'): void {
 		const result = this.#database.prepare(`
-			UPDATE metadata_journal SET state = ?, completed_at_ms = ?
+			UPDATE metadata_journal SET state = ?, completed_at_ms = MAX(created_at_ms, ?)
 			WHERE transaction_id = ? AND state IN ('prepared', 'committed')
 		`).run(state, this.#timestamp(), transactionId);
 		if (result.changes !== 1) throw new Error('Soundscaper desktop baseline recovery journal could not settle');
