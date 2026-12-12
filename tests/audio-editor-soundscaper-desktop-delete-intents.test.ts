@@ -163,18 +163,21 @@ test('desktop delete reconciliation accepts undefined as an absent shadow after 
 test('desktop startup defers a damaged pending delete without changing its intent, shadow or aliases', async (context) => {
 	const fixture = deletionFixture();
 	await fixture.intents.create(fixture.witness);
-	const error = new Error('ENOENT: immutable project body is missing');
+	const error = new Error('Soundscaper desktop baseline immutable file is missing');
 	let cleanupCalls = 0;
 	installRecoveryBridge(context, {
 		listProjectRecoverySummaries: async () => [],
 		readProjectRecoveryCandidates: async () => [{ key: 'native-current', kind: 'current', revision: fixture.project.revision, project: fixture.project }],
 	});
-	await reconcileSoundscaperDesktopDeleteIntents({
+	const reconcile = (failure: Error) => reconcileSoundscaperDesktopDeleteIntents({
 		profile: SOUNDSCAPER_PROJECT_RUNTIME_PROFILE,
-		bridge: { ...bridge({}), readProjectBundle: async () => { throw error; } },
+		bridge: { ...bridge({}), readProjectBundle: async () => { throw failure; } },
 		shadow: shadowStore(() => fixture.project, () => { cleanupCalls += 1; return true; }),
 		intents: fixture.intents,
 	});
+	await reconcile(error);
+	const unrelated = Object.assign(new Error('ENOENT: unrelated runtime file unavailable'), { code: 'ENOENT' });
+	await assert.rejects(reconcile(unrelated), (failure: unknown) => failure === unrelated);
 	assert.equal(cleanupCalls, 0);
 	assert.deepEqual(await fixture.intents.list(), [fixture.intent]);
 });
@@ -194,7 +197,7 @@ test('native damaged-delete deferral requires readable recovery evidence and kee
 	});
 	await assert.rejects(reconcile(new DOMException('Closing', 'AbortError')), /Closing/iu);
 	assert.equal(reads, 0);
-	await assert.rejects(reconcile(new Error('ENOENT: immutable body missing')), /catalog unavailable/iu);
+	await assert.rejects(reconcile(new Error('Soundscaper desktop baseline immutable file is missing')), /catalog unavailable/iu);
 	assert.equal(reads, 1);
 	assert.deepEqual(await fixture.intents.list(), [fixture.intent]);
 });

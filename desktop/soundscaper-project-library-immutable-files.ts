@@ -71,18 +71,24 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 			throw new RangeError('Soundscaper desktop baseline body read leaves its immutable file range');
 		}
 		signal?.throwIfAborted();
-		const entry = await lstat(path);
-		let snapshot = this.#snapshots.get(path);
-		let inspected: Stats | undefined;
-		if (!snapshot || snapshot.byteLength !== byteLength || snapshot.sha256 !== sha256
-			|| !sameFileSnapshot(snapshot, entry)) {
-			snapshot = await this.#authenticate(path, entry, byteLength, sha256, signal);
-		} else {
-			inspected = entry;
-			this.#snapshots.delete(path);
-			this.#snapshots.set(path, snapshot);
+		let snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>;
+		let handle: FileHandle;
+		try {
+			const entry = await lstat(path);
+			const cached = this.#snapshots.get(path);
+			let inspected: Stats | undefined;
+			if (!cached || cached.byteLength !== byteLength || cached.sha256 !== sha256 || !sameFileSnapshot(cached, entry)) {
+				snapshot = await this.#authenticate(path, entry, byteLength, sha256, signal);
+			} else {
+				snapshot = cached;
+				inspected = entry;
+				this.#snapshots.delete(path);
+				this.#snapshots.set(path, snapshot);
+			}
+			handle = await openRegular(path, signal, inspected);
+		} catch (error) {
+			rethrowImmutableReadFailure(error, path, signal);
 		}
-		const handle = await openRegular(path, signal, inspected);
 		try {
 			const opened = await handle.stat();
 			if (!sameFileSnapshot(snapshot, opened)) {
@@ -180,13 +186,17 @@ export async function readSoundscaperDesktopProjectLibraryDocument(
 		matches &&= text.startsWith(decoded, offset);
 		offset += decoded.length;
 	};
-	await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, {
-		onChunk(chunk) {
-			if (decodeError !== undefined) return;
-			try { compare(decoder.decode(chunk, { stream: true })); }
-			catch (error) { decodeError = error; }
-		},
-	});
+	try {
+		await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, {
+			onChunk(chunk) {
+				if (decodeError !== undefined) return;
+				try { compare(decoder.decode(chunk, { stream: true })); }
+				catch (error) { decodeError = error; }
+			},
+		});
+	} catch (error) {
+		rethrowImmutableReadFailure(error, path, signal);
+	}
 	// Give file integrity failures priority over diagnostics from decoding its bytes.
 	if (decodeError !== undefined) throw decodeError;
 	compare(decoder.decode());
@@ -304,6 +314,14 @@ function sameFileSnapshot(
 ): boolean {
 	return snapshot.dev === stat.dev && snapshot.ino === stat.ino && snapshot.size === stat.size
 		&& snapshot.mtimeMs === stat.mtimeMs && snapshot.ctimeMs === stat.ctimeMs;
+}
+
+function rethrowImmutableReadFailure(error: unknown, path: string, signal: AbortSignal | undefined): never {
+	signal?.throwIfAborted();
+	if (error instanceof Error && 'code' in error && error.code === 'ENOENT' && 'path' in error && error.path === path) {
+		throw new Error('Soundscaper desktop baseline immutable file is missing', { cause: error });
+	}
+	throw error;
 }
 
 async function openRegular(
