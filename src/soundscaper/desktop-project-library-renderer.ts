@@ -5,7 +5,6 @@ import { admitSoundscaperDesktopPublication, rendererPublicationRequest, soundsc
 import { SoundscaperDesktopFreezeSizeAdmission, assertSoundscaperDesktopMediaPublicationCurrent } from './desktop-project-library-freeze-size-warning.ts'
 import { SCAPE_ARCHIVE_LIMITS } from '../common/scape/archive-limits.ts';
 import { throwIfScapeAborted } from '../common/scape/abort.ts'
-import { isStrictlyHigherProjectRevision } from '../common/editor/project-revision-cas.ts'
 import type { EditorProjectRuntimeProfile } from '../common/editor/project-runtime-profile.ts'
 import {
 	assertSoundscaperProjectProfile,
@@ -37,6 +36,7 @@ import {
 	SoundscaperDesktopProjectLibraryCommittedError,
 	SoundscaperDesktopProjectLibraryIndeterminateError,
 	SoundscaperDesktopRendererCatalog,
+	type SoundscaperDesktopDuplicateAdmission,
 	type SoundscaperDesktopRawShadowProjectStore,
 } from './desktop-project-library-renderer-catalog.ts'
 import {
@@ -45,6 +45,7 @@ import {
 	createSoundscaperDesktopPublicationId,
 	SoundscaperDesktopWitnessLedger,
 	sameSoundscaperDesktopProject,
+	soundscaperDesktopShadowMode,
 	type SoundscaperDesktopDuplicateOptions,
 } from './desktop-project-library-renderer-lifecycle.ts'
 import {
@@ -102,6 +103,7 @@ export interface SoundscaperDesktopProjectLibraryRenderer {
 	duplicateProject(
 		sourceProjectId: string,
 		options: Readonly<SoundscaperDesktopDuplicateOptions>,
+		admission: SoundscaperDesktopDuplicateAdmission,
 	): Promise<SoundscaperProject>
 	persistNativePluginState(bytes: Uint8Array): Promise<Readonly<SoundscaperDesktopNativePluginStateBodyDescriptorV1>>
 	readNativePluginState(bodyId: string): Promise<Readonly<SoundscaperDesktopNativePluginStateBodyRecordV1> | null>
@@ -286,8 +288,8 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		return this.#exclusive(() => this.#catalog.settleDeletedProject(projectIdValue))
 	}
 
-	duplicateProject(sourceProjectId: string, options: Readonly<SoundscaperDesktopDuplicateOptions>) {
-		return this.#exclusive(() => this.#catalog.duplicateProject(sourceProjectId, options))
+	duplicateProject(sourceProjectId: string, options: SoundscaperDesktopDuplicateOptions, admission: SoundscaperDesktopDuplicateAdmission) {
+		return this.#exclusive(() => this.#catalog.duplicateProject(sourceProjectId, options, admission))
 	}
 	persistNativePluginState(bytesValue: Uint8Array) {
 		const bytes = validateSoundscaperNativePluginStateBytesV1(bytesValue)
@@ -465,7 +467,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			snapshot.bundle.project.projectId, signal ? { signal } : {},
 		)
 		const current = currentValue == null ? null : soundscaperProjectClone(this.#profile, currentValue)
-		const mode = shadowMode(current, snapshot.project)
+		const mode = soundscaperDesktopShadowMode(current, snapshot.project)
 		const acquisition = await acquireSoundscaperDesktopFreezeBodies(
 			snapshot, this.#bridge, this.#store, signal, mediaOptions,
 		)
@@ -522,22 +524,6 @@ function assertPublicationResult(
 		|| result.bundle.project.sha256 !== request.documentSha256) {
 		throw new Error('The committed desktop  publication changed its requested project.')
 	}
-}
-
-function shadowMode(
-	current: SoundscaperProject | null,
-	project: SoundscaperProject,
-): 'create' | 'same' | 'update' {
-	if (current === null) {
-		return 'create'
-	}
-	if (sameSoundscaperDesktopProject(current, project)) return 'same'
-	const revision = Number(current.revision)
-	if (String(current.id) !== String(project.id) || !Number.isSafeInteger(revision)
-		|| !isStrictlyHigherProjectRevision(project.revision, revision)) {
-		throw new Error('Desktop reconciliation requires a strictly higher V21 shadow revision.')
-	}
-	return 'update'
 }
 
 function assertShadowStore(value: unknown): asserts value is SoundscaperDesktopProjectLibraryShadowStore {

@@ -288,19 +288,25 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 			const options = duplicateOptions(optionsValue);
 			const copyProjectId = options.id ?? createProjectStoreId('project');
 			const timestamp = new Date().toISOString();
+			let source: SoundscaperProject | null = null;
 			await assertLocalDuplicateDestinationAbsent(localStore, copyProjectId);
 			return lifecycle.duplicateProject({
-				loadProject: (projectId) => renderer.readProject(projectId),
+				loadProject: async (projectId) => {
+					source = await renderer.readProject(projectId);
+					return source;
+				},
 				listProjects: () => renderer.listProjects(),
 				createProjectIfAbsent: async (copy: ProjectDocument) => {
 					try {
+						if (!source) throw new Error('An inspected desktop duplication source is required.');
 						await assertLocalDuplicateDestinationAbsent(localStore, copyProjectId);
-						await admitSoundscaperDesktopStorePublication(localStore, profile, copy, { confirmFileSizeWarning: options.confirmFileSizeWarning, signal: options.signal, assertCurrent: options.assertCurrent });
+						const { signal, assertCurrent } = await admitSoundscaperDesktopStorePublication(localStore, profile, copy,
+							{ confirmFileSizeWarning: options.confirmFileSizeWarning, signal: options.signal, assertCurrent: options.assertCurrent });
 						return await renderer.duplicateProject(sourceProjectId, {
 							id: String(copy.id),
 							title: String(copy.title),
 							timestamp: String(copy.createdAt),
-						});
+						}, { source, signal, assertCurrent });
 					} catch (error) {
 						if ((error instanceof SoundscaperDesktopProjectLibraryCommittedError
 							|| error instanceof SoundscaperDesktopProjectLibraryIndeterminateError)

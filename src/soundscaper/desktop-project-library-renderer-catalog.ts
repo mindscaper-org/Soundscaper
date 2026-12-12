@@ -31,6 +31,12 @@ export interface SoundscaperDesktopRawShadowProjectStore {
 	}>;
 }
 
+export interface SoundscaperDesktopDuplicateAdmission {
+	readonly source: SoundscaperProject;
+	readonly signal?: AbortSignal | null;
+	readonly assertCurrent?: () => void;
+}
+
 export class SoundscaperDesktopProjectLibraryCommittedError extends Error {
 	readonly committed = true;
 	readonly operation: 'delete' | 'duplicate' | 'publication';
@@ -221,11 +227,19 @@ export class SoundscaperDesktopRendererCatalog {
 	async duplicateProject(
 		sourceProjectIdValue: string,
 		optionsValue: Readonly<SoundscaperDesktopDuplicateOptions>,
+		admission: SoundscaperDesktopDuplicateAdmission,
 	): Promise<SoundscaperProject> {
 		const sourceProjectId = validateSoundscaperDesktopProjectId(sourceProjectIdValue);
 		const options = validateSoundscaperDesktopDuplicateOptions(optionsValue);
+		const assertCurrent = () => { admission.signal?.throwIfAborted(); admission.assertCurrent?.(); };
+		assertCurrent();
 		await this.observeCatalog();
+		assertCurrent();
 		const witness = this.#ledger.takeCurrent(sourceProjectId);
+		if (!sameSoundscaperDesktopProject(witness.project, admission.source)) {
+			this.#ledger.restoreCurrent(witness, witness.expectedMetadataRevision);
+			throw new Error('The desktop duplication source changed after it was inspected.');
+		}
 		const intended = createSoundscaperDesktopDuplicateProject(this.#profile, witness.project, options);
 		let snapshot: Readonly<SoundscaperDesktopBundleSnapshot>;
 		try {

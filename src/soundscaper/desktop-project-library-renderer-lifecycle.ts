@@ -178,6 +178,20 @@ export function assertSoundscaperDesktopWitnessRevision(
 	}
 }
 
+export function soundscaperDesktopShadowMode(
+	current: SoundscaperProject | null,
+	project: SoundscaperProject,
+): 'create' | 'same' | 'update' {
+	if (current === null) return 'create';
+	if (sameSoundscaperDesktopProject(current, project)) return 'same';
+	const revision = Number(current.revision);
+	if (String(current.id) !== String(project.id) || !Number.isSafeInteger(revision)
+		|| !isStrictlyHigherProjectRevision(project.revision, revision)) {
+		throw new Error('Desktop reconciliation requires a strictly higher V21 shadow revision.');
+	}
+	return 'update';
+}
+
 export function assertSoundscaperDesktopLocalPublicationCas(
 	profile: EditorProjectRuntimeProfile,
 	current: SoundscaperProject | null,
