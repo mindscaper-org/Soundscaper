@@ -10,6 +10,9 @@ import { serializeScapeProjectDocument } from '../common/editor/scape-project-do
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { normalizeProjectFeatureRequirements } from '../common/editor/project-feature-requirements.ts';
 import { reconcileProjectOwnedFeatureRequirements } from '../common/editor/project-owned-feature-requirements.ts';
+import {
+	createSoundscaperNativePluginState, SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS, type SoundscaperNativePluginStateBody,
+} from './editor-native-plugin-state.ts';
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
@@ -32,6 +35,7 @@ interface RecoveryArchiveEvidence {
 	readonly verifiedVideoOriginals: ReadonlySet<string>;
 	hasVerifiedAudioOriginal(id: string): boolean;
 	hasVerifiedAudioTranscript(reference: Readonly<AssistanceTranscriptAssetReferenceV1>): boolean;
+	hasVerifiedNativePluginStateBody(body: Readonly<SoundscaperNativePluginStateBody>): boolean;
 }
 
 export interface SoundscaperProjectRepair {
@@ -189,12 +193,19 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	for (const field of ['nativePluginStates', 'assistanceAssets'] as const) {
 		const items = values(raw[field]);
 		if (items.length > 1 && attempt(field, draft => { draft[field] = items; }, false, false)) continue;
+		const repairNativeBodyKind = field === 'nativePluginStates' && archiveEvidence && items.length <= SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumEntries
+			? createNativeBodyKindRepair(items, archiveEvidence) : null;
 		let byId: ReadonlyMap<unknown, RecordValue | null> | undefined;
 		for (const [index, item] of items.entries()) {
 			const path = `${field}[${String(index)}]`;
 			const append = (value: unknown, reportFailure = true): boolean => attempt(path, draft => {
 				draft[field] = [...values(draft[field]), value];
 			}, false, reportFailure);
+			const repairedState = repairNativeBodyKind?.(item);
+			if (repairedState && append(repairedState, false)) {
+				note(`${path}.stateBody.kind`, 'Restored the missing kind of the verified native plug-in state body.');
+				continue;
+			}
 			const reference = field === 'assistanceAssets' ? record(item) : null;
 			if (archiveEvidence && reference?.kind === 'transcript-v1' && typeof reference.id === 'string'
 				&& !Object.hasOwn(reference, 'sourceVideoTimingSha256')) {
@@ -286,6 +297,22 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreSoundscaperRecoveryAlternatives(raw.metadata, project.sources, attempt, note);
 	validateSoundscaperProject(project);
 	return report(original, project, changes);
+}
+
+function createNativeBodyKindRepair(items: readonly unknown[], evidence: RecoveryArchiveEvidence) {
+	let byInstanceId: ReadonlyMap<unknown, { readonly state: RecordValue } | null> | undefined;
+	return (item: unknown): RecordValue | null => {
+		const state = record(item);
+		const body = record(state?.stateBody);
+		if (typeof state?.instanceId !== 'string' || !body || Object.hasOwn(body, 'kind')) return null;
+		byInstanceId ??= exactRecordIdIndex(items.map(record).flatMap(row => row ? [{ id: row.instanceId, state: row }] : []));
+		if (byInstanceId.get(state.instanceId)?.state !== state) return null;
+		const candidate = { ...state, stateBody: { ...body, kind: 'native-plugin-state' } };
+		try {
+			const admitted = createSoundscaperNativePluginState(candidate);
+			return evidence.hasVerifiedNativePluginStateBody(admitted.stateBody) ? candidate : null;
+		} catch { return null; }
+	};
 }
 
 function repairAudioTranscriptTiming(reference: RecordValue, evidence: RecoveryArchiveEvidence): RecordValue | null {

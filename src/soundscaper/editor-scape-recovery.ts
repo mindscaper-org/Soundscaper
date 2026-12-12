@@ -25,6 +25,9 @@ import { ScapeAudioChunkBudget } from '../common/editor/scape-expanded-byte-budg
 import { EXTERNAL_MEDIA_ENCODING, externalMediaForSource, normalizeExternalMedia } from '../common/editor/desktop-external-media.ts';
 import { decodeVideoTimingAsset, type VideoTimingIndex } from '../common/editor/video-timing-asset.ts';
 import { normalizeVideoTimingAssetReference, VIDEO_TIMING_ASSET_MAXIMUM_BYTES } from '../common/editor/video-timing-asset-reference.ts';
+import {
+	SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_ENCODING, SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND, SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_MIME,
+} from './editor-native-plugin-state-scape.ts';
 import { createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier } from './editor-project-recovery-model-wave.ts';
 import { repairSoundscaperProject } from './editor-project-recovery-repair.ts';
 import { soundscaperRecoveryTitle } from './editor-project-copy-title.ts';
@@ -166,6 +169,14 @@ export async function recoverSoundscaperScape<Result>(
 					&& descriptor.entry === `assistance-transcript/${body.sha256}.json`
 					&& descriptor.mimeType === body.mimeType && descriptor.size === body.byteLength
 					&& descriptor.sha256 === body.sha256;
+			},
+			hasVerifiedNativePluginStateBody(body) {
+				const descriptor = verifiedAssets.get(body.bodyId);
+				return descriptor?.kind === SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND
+					&& descriptor.entry === `native-plugin-state/${body.sha256}.bin`
+					&& descriptor.encoding === SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_ENCODING
+					&& descriptor.mimeType === SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_MIME
+					&& descriptor.size === body.byteLength && descriptor.sha256 === body.sha256;
 			},
 		});
 		if (!repaired.changes.length) {
