@@ -3,6 +3,7 @@
 import {
 	defaultMixerChannelMapV21, mixerEndpointKeyV21, type MixerEdgeV21, type MixerGraphV21,
 } from '../common/editor/mixer-graph-v21.ts';
+import { resolveTerminalChannelWidths, type TerminalWidthProject } from '../common/editor/terminal-channel-widths.ts';
 
 interface MixerWidths {
 	readonly tracks: ReadonlyMap<string, number>;
@@ -15,6 +16,24 @@ export function soundscaperMixerWidths(master: number, tracks: ReadonlyMap<strin
 	{ groups, sends, cues, outputs }: Pick<MixerGraphV21, 'groups' | 'sends' | 'cues' | 'outputs'>): MixerWidths {
 	return { master, tracks, nodes: new Map([...groups, ...sends, ...cues].map(strip => [strip.id, strip.channelCount])),
 		outputs: new Map(outputs.map(output => [output.id, output.channelCount])) };
+}
+
+/** Silence unavailable source channels on an admitted playback or delivery graph. */
+export function projectSoundscaperMixerChannelMaps<Project extends object>(project: Project): Project {
+	const input = project as Project & TerminalWidthProject & { readonly masterChannels: number; readonly mixer: MixerGraphV21 };
+	const { mixer, masterChannels } = input;
+	const { tracks } = resolveTerminalChannelWidths(input, masterChannels);
+	const widths = soundscaperMixerWidths(Math.min(masterChannels, 32), tracks, mixer);
+	let edges: MixerEdgeV21[] | undefined;
+	for (const [index, edge] of mixer.edges.entries()) {
+		if (!edge.enabled) continue;
+		const sourceWidth = endpointWidth(edge.source, widths);
+		if (!edge.channelMap.some(channel => channel >= sourceWidth)) continue;
+		edges ??= [...mixer.edges];
+		const channelMap = Object.freeze(edge.channelMap.map(channel => channel < sourceWidth ? channel : -1));
+		edges[index] = Object.freeze({ ...edge, channelMap });
+	}
+	return edges ? Object.freeze({ ...project, mixer: Object.freeze({ ...mixer, edges: Object.freeze(edges) }) }) : project;
 }
 
 /** Restate defaults and keep usable channel choices on edited routes. */

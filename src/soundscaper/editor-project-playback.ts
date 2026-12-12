@@ -21,6 +21,7 @@ import {
 	createSoundscaperOpaqueCustodyConsumerProject,
 } from './editor-project-opaque-custody.ts'
 import { projectNativePluginPlayback } from './editor-native-plugin-playback.ts'
+import { projectSoundscaperMixerChannelMaps } from './editor-mixer-channel-maps.ts'
 
 const EMPTY = Object.freeze([]) as readonly string[]
 
@@ -41,7 +42,7 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 			productProjection: nativePluginPlaybackProjection(mediaProject, featureRequirementsReport),
 		})
 		return Object.freeze({
-			project: inheritTrackFolderMediaStateProjectionV12(mediaProject, features.project),
+			project: inheritTrackFolderMediaStateProjectionV12(mediaProject, projectSoundscaperMixerChannelMaps(features.project)),
 			featureRequirementsReport,
 			audioEffectPlaybackBypass: features.audioEffectPlaybackBypass,
 			audioRenderedFallback: features.audioRenderedFallback,
@@ -67,7 +68,7 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 			productProjection: nativePluginPlaybackProjection(mediaProject, featureRequirementsReport),
 		})
 		return Object.freeze({
-			project: inheritTrackFolderMediaStateProjectionV12(mediaProject, features.project),
+			project: inheritTrackFolderMediaStateProjectionV12(mediaProject, projectSoundscaperMixerChannelMaps(features.project)),
 			featureRequirementsReport,
 			audioRenderedFallback: features.audioRenderedFallback,
 			requiredAudioSourceIds: Object.freeze(
@@ -84,7 +85,7 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 			productProjection: nativePluginPlaybackProjection(mediaProject, featureRequirementsReport),
 		})
 		return Object.freeze({
-			project: inheritTrackFolderMediaStateProjectionV12(mediaProject, features.project),
+			project: inheritTrackFolderMediaStateProjectionV12(mediaProject, projectSoundscaperMixerChannelMaps(features.project)),
 			featureRequirementsReport,
 			audioRenderedFallback: features.audioRenderedFallback,
 			videoRenderedFallback: features.videoRenderedFallback,
