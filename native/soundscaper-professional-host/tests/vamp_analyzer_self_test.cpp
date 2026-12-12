@@ -2,10 +2,84 @@
 
 #include "vamp_analyzer_adapter.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
+
+namespace {
+
+bool preservesDenseFeatureBudgets(const std::filesystem::path &path)
+{
+	using namespace soundscaper::vamp;
+	constexpr std::size_t bins = 4096u;
+	constexpr std::size_t windowsPerBatch = 1048576u / bins;
+	constexpr std::size_t framesPerWindow = 8u;
+	constexpr std::size_t framesPerBatch = windowsPerBatch * framesPerWindow;
+	Configuration configuration;
+	configuration.sampleRate = 8000.0;
+	configuration.channelCount = 1u;
+	configuration.stepSize = framesPerWindow;
+	configuration.program = "Dense";
+	std::string detail;
+	std::unique_ptr<ExactVampAnalyzer> analyzer;
+	std::vector<OutputDescriptor> outputs;
+	std::vector<Feature> features;
+	std::vector<float> pcm(2u * framesPerBatch);
+	for (std::size_t frame = 0u; frame < pcm.size(); ++frame) {
+		pcm[frame] = (static_cast<float>(frame) + 1.0F) / 8192.0F;
+	}
+	const auto configure = [&](std::size_t frames, std::size_t block) {
+		configuration.frameCount = frames;
+		configuration.blockSize = block;
+		return ExactVampAnalyzer::openExactLibrary(path, "org.soundscaper.fixture.amplitude",
+			configuration.sampleRate, analyzer, detail) == Status::ok
+			&& analyzer->configure(configuration, outputs, detail) == Status::ok
+			&& outputs.size() == 1u && outputs[0].binCount == bins;
+	};
+	const auto process = [&](std::size_t start, std::size_t frames) {
+		const float *const planes[] = { pcm.data() + start };
+		return analyzer->processPcm(start, planes, 1u, frames, features, detail);
+	};
+	const auto matchesFeature = [](const Feature &feature, float sample, std::size_t milliseconds) {
+		return feature.outputId == "amplitude" && feature.timestamp.has_value()
+			&& feature.timestamp->seconds == static_cast<std::int64_t>(milliseconds / 1000u)
+			&& feature.timestamp->nanoseconds == static_cast<std::int32_t>((milliseconds % 1000u) * 1000000u)
+			&& feature.values.size() == bins
+			&& std::all_of(feature.values.begin(), feature.values.end(), [sample](float value) { return value == sample; });
+	};
+	const auto matchesWindows = [&](std::size_t startFrame, std::size_t windows) {
+		if (features.size() < windows) return false;
+		for (std::size_t window = 0u; window < windows; ++window) {
+			const std::size_t frame = startFrame + window * framesPerWindow;
+			if (!matchesFeature(features[window], pcm[frame], frame / framesPerWindow)) return false;
+		}
+		return true;
+	};
+	if (!configure(pcm.size(), framesPerWindow)) return false;
+	for (std::size_t start = 0u; start < pcm.size(); start += framesPerBatch) {
+		if (process(start, framesPerBatch) != Status::ok
+			|| features.size() != windowsPerBatch || !matchesWindows(start, windowsPerBatch)) return false;
+	}
+	if (analyzer->finish(features, detail) != Status::ok
+		|| features.size() != 1u || !matchesFeature(features.front(), 0.0F, 0u)) return false;
+	if (!configure(framesPerBatch + framesPerWindow, framesPerWindow)
+		|| process(0u, framesPerBatch + framesPerWindow) != Status::limitExceeded
+		|| features.size() != windowsPerBatch || !matchesWindows(0u, windowsPerBatch)) return false;
+	constexpr std::size_t oneWindowShort = framesPerBatch - framesPerWindow;
+	if (!configure(oneWindowShort, framesPerBatch)
+		|| process(0u, oneWindowShort) != Status::ok || !features.empty()
+		|| analyzer->finish(features, detail) != Status::ok
+		|| features.size() != windowsPerBatch || !matchesWindows(0u, windowsPerBatch - 1u)
+		|| !matchesFeature(features.back(), 0.0F, 0u)) return false;
+	return configure(framesPerBatch, framesPerBatch + framesPerWindow)
+		&& process(0u, framesPerBatch) == Status::ok && features.empty()
+		&& analyzer->finish(features, detail) == Status::limitExceeded
+		&& features.size() == windowsPerBatch && matchesWindows(0u, windowsPerBatch);
+}
+
+} // namespace
 
 int main(int argc, char **argv)
 {
@@ -79,5 +153,6 @@ int main(int argc, char **argv)
 	}
 	if (window != 255u || analyzer->finish(features, detail) != Status::ok
 		|| features.empty() || features[0].values[0] != streamed[window * 512u]) return 14;
+	if (!preservesDenseFeatureBudgets(path)) return 15;
 	return 0;
 }

@@ -227,13 +227,8 @@ Vamp::RealTime frameTime(std::uint64_t frame, double sampleRate)
 
 bool appendFeatures(
 	const Vamp::Plugin::FeatureSet &source, const std::vector<OutputDescriptor> &outputs,
-	std::vector<Feature> &target, std::string &detail)
+	std::vector<Feature> &target, std::size_t &valueCount, std::string &detail)
 {
-	std::size_t valueCount = 0u;
-	for (const auto &feature : target) {
-		if (valueCount > maximumBatchValues - feature.values.size()) return false;
-		valueCount += feature.values.size();
-	}
 	for (const auto &[outputIndex, featureList] : source) {
 		if (outputIndex < 0 || static_cast<std::size_t>(outputIndex) >= outputs.size()) {
 			detail = "The Vamp analyzer returned an unknown output index.";
@@ -475,13 +470,14 @@ Status ExactVampAnalyzer::processPcm(
 		}
 		impl_->receivedFrames += frameCount;
 		std::size_t consumed = 0u;
+		std::size_t featureValueCount = 0u;
 		while (!impl_->buffers.empty() && impl_->buffers[0].size() - consumed >= impl_->blockSize) {
 			std::vector<const float *> pointers;
 			pointers.reserve(impl_->channelCount);
 			for (const auto &buffer : impl_->buffers) pointers.push_back(buffer.data() + consumed);
 			const auto native = impl_->plugin->process(pointers.data(),
 				frameTime(impl_->windowStart, impl_->sampleRate));
-			if (!appendFeatures(native, impl_->outputs, features, detail)) {
+			if (!appendFeatures(native, impl_->outputs, features, featureValueCount, detail)) {
 				for (auto &buffer : impl_->buffers) buffer.erase(buffer.begin(), buffer.begin() + consumed);
 				return Status::limitExceeded;
 			}
@@ -508,6 +504,7 @@ Status ExactVampAnalyzer::finish(std::vector<Feature> &features, std::string &de
 	}
 	try {
 		std::size_t consumed = 0u;
+		std::size_t featureValueCount = 0u;
 		while (impl_->windowStart < impl_->frameCount) {
 			std::vector<std::vector<float>> block(impl_->channelCount,
 				std::vector<float>(impl_->blockSize, 0.0F));
@@ -519,7 +516,7 @@ Status ExactVampAnalyzer::finish(std::vector<Feature> &features, std::string &de
 			}
 			const auto native = impl_->plugin->process(pointers.data(),
 				frameTime(impl_->windowStart, impl_->sampleRate));
-			if (!appendFeatures(native, impl_->outputs, features, detail)) {
+			if (!appendFeatures(native, impl_->outputs, features, featureValueCount, detail)) {
 				for (auto &buffer : impl_->buffers) buffer.erase(buffer.begin(), buffer.begin() + consumed);
 				return Status::limitExceeded;
 			}
@@ -527,7 +524,7 @@ Status ExactVampAnalyzer::finish(std::vector<Feature> &features, std::string &de
 			impl_->windowStart += impl_->stepSize;
 		}
 		for (auto &buffer : impl_->buffers) buffer.erase(buffer.begin(), buffer.begin() + consumed);
-		if (!appendFeatures(impl_->plugin->getRemainingFeatures(), impl_->outputs, features, detail)) {
+		if (!appendFeatures(impl_->plugin->getRemainingFeatures(), impl_->outputs, features, featureValueCount, detail)) {
 			return Status::limitExceeded;
 		}
 		impl_->finished = true;

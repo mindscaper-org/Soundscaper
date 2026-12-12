@@ -13,11 +13,16 @@
 
 namespace {
 
+constexpr unsigned int denseProgram = 2u;
+constexpr unsigned int denseBins = 4096u;
+
 struct Instance {
 	float gain = 1.0F;
 	unsigned int program = 0u;
 	unsigned int channels = 0u;
 };
+
+unsigned int featureBins(const Instance &instance) { return instance.program == denseProgram ? denseBins : 1u; }
 
 VampPluginHandle instantiate(const VampPluginDescriptor *, float)
 {
@@ -59,9 +64,10 @@ unsigned int minimumChannels(VampPluginHandle) { return 1u; }
 unsigned int maximumChannels(VampPluginHandle) { return 1u; }
 unsigned int outputCount(VampPluginHandle) { return 1u; }
 
-VampOutputDescriptor *outputDescriptor(VampPluginHandle, unsigned int index)
+VampOutputDescriptor *outputDescriptor(VampPluginHandle handle, unsigned int index)
 {
-	if (index != 0u) return nullptr;
+	const auto *instance = static_cast<Instance *>(handle);
+	if (instance == nullptr || index != 0u) return nullptr;
 	auto *value = new (std::nothrow) VampOutputDescriptor{};
 	if (value == nullptr) return nullptr;
 	value->identifier = "amplitude";
@@ -69,7 +75,7 @@ VampOutputDescriptor *outputDescriptor(VampPluginHandle, unsigned int index)
 	value->description = "First sample amplitude";
 	value->unit = "";
 	value->hasFixedBinCount = 1;
-	value->binCount = 1u;
+	value->binCount = featureBins(*instance);
 	value->hasKnownExtents = 1;
 	value->minValue = -2.0F;
 	value->maxValue = 2.0F;
@@ -82,17 +88,19 @@ void releaseOutputDescriptor(VampOutputDescriptor *value) { delete value; }
 VampFeatureList *oneFeature(VampPluginHandle handle, const float *const *inputs, int sec, int nsec)
 {
 	auto *instance = static_cast<Instance *>(handle);
+	if (instance == nullptr) return nullptr;
+	const auto bins = featureBins(*instance);
 	auto *set = new (std::nothrow) VampFeatureList[1]{};
 	auto *unions = new (std::nothrow) VampFeatureUnion[2]{};
-	auto *values = new (std::nothrow) float[1]{};
-	if (instance == nullptr || set == nullptr || unions == nullptr || values == nullptr) {
+	auto *values = new (std::nothrow) float[bins];
+	if (set == nullptr || unions == nullptr || values == nullptr) {
 		delete[] set; delete[] unions; delete[] values; return nullptr;
 	}
-	values[0] = inputs == nullptr ? 0.0F : inputs[0][0] * instance->gain;
+	std::fill_n(values, bins, inputs == nullptr ? 0.0F : inputs[0][0] * instance->gain);
 	unions[0].v1.hasTimestamp = 1;
 	unions[0].v1.sec = sec;
 	unions[0].v1.nsec = nsec;
-	unions[0].v1.valueCount = 1u;
+	unions[0].v1.valueCount = bins;
 	unions[0].v1.values = values;
 	unions[0].v1.label = nullptr;
 	set[0].featureCount = 1u;
@@ -106,8 +114,10 @@ VampFeatureList *process(
 	return oneFeature(handle, inputs, sec, nsec);
 }
 
-VampFeatureList *remaining(VampPluginHandle)
+VampFeatureList *remaining(VampPluginHandle handle)
 {
+	const auto *instance = static_cast<Instance *>(handle);
+	if (instance != nullptr && instance->program == denseProgram) return oneFeature(handle, nullptr, 0, 0);
 	return new (std::nothrow) VampFeatureList[1]{};
 }
 
@@ -128,12 +138,12 @@ const VampParameterDescriptor gain{
 	"gain", "Gain", "Analysis gain", "", 0.0F, 2.0F, 1.0F, 1, 1.0F, valueNames,
 };
 const VampParameterDescriptor *parameters[] = { &gain };
-const char *programs[] = { "Default", "Sensitive" };
+const char *programs[] = { "Default", "Sensitive", "Dense" };
 const VampPluginDescriptor descriptor{
 	VAMP_API_VERSION,
 	"org.soundscaper.fixture.amplitude", "Soundscaper amplitude fixture",
 	"Exact-library Vamp host fixture", "Soundscaper", 1, "AGPL-3.0-only",
-	1u, parameters, 2u, programs, vampTimeDomain,
+	1u, parameters, 3u, programs, vampTimeDomain,
 	instantiate, cleanup, initialise, reset, getParameter, setParameter,
 	currentProgram, selectProgram, preferredStep, preferredBlock,
 	minimumChannels, maximumChannels, outputCount, outputDescriptor,
