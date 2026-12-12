@@ -273,6 +273,7 @@ soundscaper_pro_status soundscaper_pro_audio_read(
 	if (session == nullptr) return SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
 #if defined(__linux__)
 	if (session->linuxStream != nullptr) {
+		if (channels != soundscaper_audio_stream_channel_count(session->linuxStream)) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
 		uint64_t lost = 0u;
 		return soundscaper_audio_stream_read(session->linuxStream, planes, frames, &lost)
 			== SOUNDSCAPER_AUDIO_IO_OK ? SOUNDSCAPER_PRO_OK : SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
@@ -288,6 +289,7 @@ soundscaper_pro_status soundscaper_pro_audio_write(
 	if (session == nullptr) return SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
 #if defined(__linux__)
 	if (session->linuxStream != nullptr) {
+		if (channels != soundscaper_audio_stream_channel_count(session->linuxStream)) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
 		uint64_t lost = 0u;
 		return soundscaper_audio_stream_write(session->linuxStream, planes, frames, &lost)
 			== SOUNDSCAPER_AUDIO_IO_OK ? SOUNDSCAPER_PRO_OK : SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
