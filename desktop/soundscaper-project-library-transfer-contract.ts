@@ -175,11 +175,18 @@ export function validateSoundscaperDesktopProjectLibraryBodyChunk(
 	value: unknown,
 	expectedLength: number,
 ): Uint8Array {
+	assertSoundscaperDesktopProjectLibraryBodyChunk(value, expectedLength);
+	return Uint8Array.from(value);
+}
+
+export function assertSoundscaperDesktopProjectLibraryBodyChunk(
+	value: unknown,
+	expectedLength: number,
+): asserts value is Uint8Array {
 	if (!(value instanceof Uint8Array)) throw new TypeError('Soundscaper desktop baseline body chunk must be binary data');
 	if (value.byteLength !== expectedLength) {
 		throw new RangeError('Soundscaper desktop baseline body chunk length is invalid');
 	}
-	return Uint8Array.from(value);
 }
 
 export function sameSoundscaperDesktopProjectLibraryTransferBody(

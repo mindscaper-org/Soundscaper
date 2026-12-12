@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
+import { SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS } from '../desktop/soundscaper-project-library-main-channels.ts';
+import { createSoundscaperDesktopProjectLibraryMainPreloadBridge } from '../desktop/soundscaper-project-library-main-preload.ts';
 import {
 	freezeRelativeFileForSoundscaperDesktopLibraryBinding,
 	SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_ENCODING,
@@ -158,6 +160,37 @@ test('a range cannot join an older bundle lookup after an explicit read finds no
 	await refused;
 	assert.deepEqual(await first, pcm);
 	assert.equal(lookups, 3);
+});
+
+test('preload keeps an exact owned IPC chunk and bounds a wider backing buffer', async () => {
+	const request = firstBodyRequest(transferHostBundle(frozenTransferProject(1)));
+	const sender = Uint8Array.of(1, 2, 3, 4);
+	let reply: unknown = structuredClone(sender);
+	const bridge = createSoundscaperDesktopProjectLibraryMainPreloadBridge({
+		invoke(channel: string, value: unknown) {
+			if (channel === SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.handshake) return Promise.resolve(value);
+			assert.equal(channel, SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.readBodyChunk);
+			return Promise.resolve(reply);
+		},
+	});
+	await bridge.connect();
+
+	const result = await bridge.readBodyChunk(request);
+	assert.equal(result, reply);
+	result[0] = 9;
+	assert.equal(sender[0], 1);
+
+	reply = Uint8Array.of(9, 1, 2, 3, 4, 9).subarray(1, 5);
+	const bounded = await bridge.readBodyChunk(request);
+	assert.deepEqual(bounded, sender);
+	assert.equal(bounded.buffer.byteLength, sender.byteLength);
+	reply = new Uint8Array(new SharedArrayBuffer(request.length));
+	const detached = await bridge.readBodyChunk(request);
+	assert.ok(detached.buffer instanceof ArrayBuffer);
+	reply = Uint8Array.of(1, 2, 3);
+	await assert.rejects(bridge.readBodyChunk(request), /chunk length is invalid/u);
+	reply = [1, 2, 3, 4];
+	await assert.rejects(bridge.readBodyChunk(request), /chunk must be binary data/u);
 });
 
 test('main rejects an oversized transfer document before encoding it', (context) => {

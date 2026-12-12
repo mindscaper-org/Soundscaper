@@ -29,7 +29,7 @@ import {
 	type SoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement,
 } from './soundscaper-project-library-publication-transport.ts';
 import {
-	validateSoundscaperDesktopProjectLibraryBodyChunk,
+	assertSoundscaperDesktopProjectLibraryBodyChunk,
 	validateSoundscaperDesktopProjectLibraryBodyReadRequest,
 	validateSoundscaperDesktopProjectLibraryProjectId,
 	validateSoundscaperDesktopProjectLibraryTransferBundle,
@@ -154,7 +154,10 @@ export function createSoundscaperDesktopProjectLibraryMainPreloadBridge(
 				SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.readBodyChunk,
 				request,
 			);
-			return validateSoundscaperDesktopProjectLibraryBodyChunk(result, request.length);
+			assertSoundscaperDesktopProjectLibraryBodyChunk(result, request.length);
+			// IPC delivers a recipient-owned copy. Keep the exposed buffer scoped to the requested bytes.
+			return result.buffer instanceof ArrayBuffer && result.byteOffset === 0 && result.buffer.byteLength === request.length
+				? result : Uint8Array.from(result);
 		},
 		async beginPublication(value: unknown) {
 			assertOperational();
