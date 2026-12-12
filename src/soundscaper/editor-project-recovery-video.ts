@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { canonicalMediaContentBlob, digestMediaContent } from '../common/media/content-digest.ts';
+import { validateVideoSourceCharacteristicsV14 } from '../common/editor/source-characteristics-v14.ts';
 import { isMissingMediaAssetError } from '../common/editor/storage/media-asset-load-repository.ts';
 import { loadVideoTimingAsset } from '../common/editor/video-timing-storage.ts';
 
@@ -8,6 +9,18 @@ export interface SoundscaperRecoveryVideoStore {
 	loadMediaAsset?(storageKey: string): PromiseLike<unknown>;
 	getLinkedOriginalBinding?(projectId: string, sourceId: string): PromiseLike<unknown>;
 	resolveLinkedVideoOriginal?(projectId: string, source: unknown): PromiseLike<Readonly<{ blob?: unknown }> | null>;
+}
+
+/** Use the existing unreported timecode value when the other source characteristics admit unchanged. */
+export function repairSoundscaperRecoveryVideoTimecode(source: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> | null {
+	const characteristics = source.characteristics;
+	if (source.kind !== 'video' || !characteristics || typeof characteristics !== 'object' || Array.isArray(characteristics)
+		|| !('startTimecode' in characteristics) || characteristics.startTimecode == null) return null;
+	try { validateVideoSourceCharacteristicsV14({ sources: [source] }); return null; }
+	catch { /* Check whether the timecode is the only damage to the reported characteristics. */ }
+	const repaired = { ...source, characteristics: { ...characteristics, startTimecode: null } };
+	try { validateVideoSourceCharacteristicsV14({ sources: [repaired] }); return repaired; }
+	catch { return null; }
 }
 
 /** Preserve only readable original bytes and the timing authority those bytes require. */

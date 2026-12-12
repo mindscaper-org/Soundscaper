@@ -19,6 +19,7 @@ import {
 import { repairSoundscaperRecoveryTakeMedia, restoreSoundscaperRecoveryTakeGroups } from './editor-project-recovery-takes.ts';
 import { restoreSoundscaperRecoveryTracks } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
+import { repairSoundscaperRecoveryVideoTimecode } from './editor-project-recovery-video.ts';
 
 type RecordValue = Record<string, unknown>;
 export interface SoundscaperProjectRepair {
@@ -27,7 +28,9 @@ export interface SoundscaperProjectRepair {
 }
 
 /** Salvage only current owning-family data. Every admitted result passes the production validator. */
-export function repairSoundscaperProject(value: unknown, availableSourceIds: ReadonlySet<string>): SoundscaperProjectRepair {
+export function repairSoundscaperProject(value: unknown, availableSourceIds: ReadonlySet<string>,
+	verifiedVideoOriginals?: ReadonlySet<string>,
+): SoundscaperProjectRepair {
 	const original = record(value);
 	if (!original || !isCurrentProjectSchemaIdentity(original, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) {
 		throw new Error('Recovery supports only the current Soundscaper project schema.');
@@ -136,7 +139,19 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		&& attempt('sources', (draft) => { draft.sources = recoveredSources; }, false, false);
 	if (!acceptedSources) {
 		for (const [index, source] of recoveredSources.entries()) {
-			attempt(`sources[${String(sourceSlots[index])}]`, (draft) => { draft.sources = [...values(draft.sources), source]; });
+			const path = `sources[${String(sourceSlots[index])}]`;
+			const append = (value: unknown, reportFailure = true): boolean => attempt(path, draft => {
+				draft.sources = [...values(draft.sources), value];
+			}, false, reportFailure);
+			const candidate = record(source);
+			const verified = typeof candidate?.id === 'string'
+				&& (verifiedVideoOriginals?.has(candidate.id) ?? typeof candidate.contentSha256 === 'string');
+			const repaired = verified ? repairSoundscaperRecoveryVideoTimecode(candidate) : null;
+			if (repaired && append(repaired, false)) {
+				note(`${path}.characteristics.startTimecode`, 'Cleared an invalid source start timecode.');
+				continue;
+			}
+			append(source);
 		}
 	}
 	// Recover sequence clocks first; hierarchy and ownership are rebuilt as tracks are admitted.

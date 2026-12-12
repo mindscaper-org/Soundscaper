@@ -138,15 +138,17 @@ export async function recoverSoundscaperScape<Result>(
 		}
 		assertCurrent();
 		const available = new Set<string>();
+		const verifiedVideoOriginals = new Set<string>();
 		for (const [id, source] of sourcesById) {
 			const asset = verifiedAssets.get(id);
 			if (!asset || asset.kind !== source.kind) continue;
 			if ((source.kind === 'audio' && (asset.encoding === AUDIO_ENCODING || asset.encoding === EXTERNAL_MEDIA_ENCODING))
 				|| (source.kind === 'video' && matchesRecoveredVideo(source, asset, verifiedAssets, verifiedTiming))) {
 				available.add(id);
+				if (asset.kind === 'video' && asset.encoding !== EXTERNAL_MEDIA_ENCODING) verifiedVideoOriginals.add(id);
 			}
 		}
-		const repaired = repairSoundscaperProject(original, available);
+		const repaired = repairSoundscaperProject(original, available, verifiedVideoOriginals);
 		if (!repaired.changes.length) {
 			verifyExtensionBody(invalidExtensionBodies[0]);
 			return null;
