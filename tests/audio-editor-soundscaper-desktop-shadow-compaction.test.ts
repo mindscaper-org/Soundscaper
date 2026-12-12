@@ -69,8 +69,8 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 	const runtime = createSoundscaperScapeNativeRuntime();
 	const pcm = Float32Array.of(0.25, -0.5);
 
-	async function portableProject(id: string, binClip: boolean) {
-		const project = createSourceProject(id, binClip);
+	async function portableProject(id: string, binClip: boolean, comments?: string) {
+		const project = createSourceProject(id, binClip, comments);
 		for (const source of project.sources) {
 			const writer = await sourceStore.beginSourceWrite(String(source.id), source);
 			await writer.write([pcm]);
@@ -103,8 +103,8 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 		assert.deepEqual(pcmChunks, [[pcm]]);
 	});
 
-	await context.test('removing the only bin use of a source permits a normal fenced Save', async () => {
-		const opened = await portableProject('remove-bin-source', true);
+	await context.test('removing the only bin use of a source permits a normal fenced Save', async child => {
+		const opened = await portableProject('remove-bin-source', true, '音é'.repeat(262_144));
 		assert.equal((await loadShadow(opened.id)).sources.length, 2);
 		const binClip = opened.projectBin.clips[0];
 		assert.ok(binClip);
@@ -112,12 +112,25 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 		assert.equal(edited.projectBin.clips.length, 0);
 		assert.equal(edited.sources.length, 2);
 		const token = await adapter.claimProjectWriteFence(opened.id);
-		assert.deepEqual(await adapter.saveProjectIfCurrentWithWriteFence(opened, edited, token), edited);
+		const stringified = child.mock.method(JSON, 'stringify');
+		try { assert.deepEqual(await adapter.saveProjectIfCurrentWithWriteFence(opened, edited, token), edited); }
+		finally { stringified.mock.restore(); }
 		const native = await session.readProjectBundle(opened.id);
 		assert.ok(native);
-		assert.deepEqual(JSON.parse(native.document) as unknown, edited);
+		assert.equal(native.document, JSON.stringify(edited));
 		assert.equal((await loadShadow(opened.id)).sources.length, 1);
 		assert.deepEqual(await adapter.loadProject(opened.id), edited);
+		const live = opened.sources[0];
+		assert.ok(live);
+		const retainedPcm: Float32Array[] = [];
+		for await (const chunk of adapter.readSourceChunks(live.storageKey)) retainedPcm.push(...chunk.channels);
+		assert.deepEqual(retainedPcm, [pcm]);
+		const sameRevisionChange = { ...edited, metadata: { ...edited.metadata, comments: '音ê'.repeat(262_144) } };
+		assert.equal(Buffer.byteLength(JSON.stringify(sameRevisionChange)), native.project.byteLength);
+		assert.equal(await adapter.saveProjectIfCurrentWithWriteFence(sameRevisionChange, sameRevisionChange, token), null);
+		assert.deepEqual(await session.readProjectBundle(opened.id), native);
+		assert.equal(stringified.mock.calls.filter(({ arguments: [value] }) => value !== null && typeof value === 'object'
+			&& Object.getPrototypeOf(value) === null && 'id' in value && value.id === opened.id).length, 7);
 	});
 
 	await context.test('older exact native rows can reopen, save, and settle their compact delete after interruption', async child => {
@@ -178,13 +191,14 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 	});
 });
 
-function createSourceProject(id: string, binClip: boolean) {
+function createSourceProject(id: string, binClip: boolean, comments?: string) {
 	const source = (suffix: string) => createAudioSource({ id: `${id}-${suffix}`, frameCount: 2, sampleRate: 48_000, channelCount: 1 });
 	const live = source('live');
 	const unused = source('draft');
 	const clip = createAudioClip({ id: 'authored-clip', sourceId: live.id, durationFrames: 2 });
 	return createSoundscaperProject({
 		id, title: 'Draft recording', sources: [live, unused], clips: [clip],
+		...(comments === undefined ? {} : { metadata: { comments } }),
 		tracks: [createAudioTrack({ id: 'dialogue', clipIds: [clip.id] })],
 		projectBin: { clips: binClip ? [createAudioClip({ id: 'bin-clip', sourceId: unused.id, durationFrames: 2 })] : [] },
 	});

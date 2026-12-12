@@ -178,7 +178,8 @@ export function sameSoundscaperDesktopProject(
 	left: SoundscaperProject,
 	right: SoundscaperProject,
 ): boolean {
-	return serializeScapeProjectDocument(left) === serializeScapeProjectDocument(right);
+	return left.id === right.id && left.revision === right.revision
+		&& serializeScapeProjectDocument(left) === serializeScapeProjectDocument(right);
 }
 
 export function assertSoundscaperDesktopWitnessRevision(
