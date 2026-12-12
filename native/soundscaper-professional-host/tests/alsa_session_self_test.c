@@ -12,12 +12,20 @@ static unsigned int capture_calls;
 static unsigned int playback_calls;
 static int next_io_error;
 static int mono_capture;
+static uint32_t surround_capture;
+enum { surround_frames = 128u, surround_request = surround_frames + 1u };
 static long (*alsa_write)(void *, const void *, unsigned long);
 static const void *last_playback_buffer;
 static unsigned long next_playback_limit;
 static const float *expected_playback_pcm;
 static uint32_t expected_playback_channels;
 static int playback_pcm_matches;
+
+static float surround_sample(uint32_t channel, uint32_t frame)
+{
+	if (frame == 0u) return channel % 2u == 0u ? -0.0f : 0.0f;
+	return ((float)(channel * 2u + frame) - 64.0f) / 256.0f;
+}
 
 static int prepare_again(void *pcm)
 {
@@ -34,6 +42,16 @@ static long capture_prefix(void *pcm, void *buffer, unsigned long frames)
 		const int error = next_io_error;
 		next_io_error = 0;
 		return error;
+	}
+	if (surround_capture != 0u) {
+		if (frames != surround_request) return -EINVAL;
+		float *output = buffer;
+		for (uint32_t frame = 0u; frame < surround_frames; ++frame) {
+			for (uint32_t channel = 0u; channel < surround_capture; ++channel) {
+				output[frame * surround_capture + channel] = surround_sample(channel, frame);
+			}
+		}
+		return surround_frames;
 	}
 	if (frames != 4u) return -EINVAL;
 	if (mono_capture) {
@@ -186,6 +204,59 @@ static int test_mono_capture(void)
 	return 1;
 }
 
+static int test_surround_capture(uint32_t count)
+{
+	soundscaper_audio_session *session = NULL;
+	soundscaper_audio_granted granted;
+	const soundscaper_audio_open_status opened = soundscaper_audio_session_open(SOUNDSCAPER_BACKEND_ALSA,
+		"null", SOUNDSCAPER_DEVICE_INPUT, 0u, 48000u, 256u, count, &session, &granted);
+	if (opened != SOUNDSCAPER_AUDIO_OPEN_OK || session == NULL) {
+		fprintf(stderr, "Could not open ALSA null surround capture: %s\n", granted.detail);
+		return 1;
+	}
+	float output[8][surround_request];
+	float expected[8][surround_request];
+	float *planes[8] = { NULL };
+	for (uint32_t channel = 0u; channel < count; ++channel) {
+		planes[channel] = output[channel];
+		for (uint32_t frame = 0u; frame < surround_request; ++frame) {
+			output[channel][frame] = -9.0f;
+			expected[channel][frame] = frame < surround_frames ? surround_sample(channel, frame) : -9.0f;
+		}
+	}
+	surround_capture = count;
+	const unsigned int calls = capture_calls;
+	planes[count - 1u] = NULL;
+	uint64_t lost = 11u;
+	const int denied = soundscaper_audio_session_read(session, planes, surround_request, &lost)
+		== SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK && capture_calls == calls && lost == 0u;
+	planes[count - 1u] = output[count - 1u];
+	const int prefix = soundscaper_audio_session_read(session, planes, surround_request, &lost)
+		== SOUNDSCAPER_AUDIO_IO_RECOVERED && lost == 1u
+		&& memcmp(output, expected, count * sizeof(output[0])) == 0;
+
+	float shared[surround_request + 7u], expected_shared[surround_request + 7u];
+	for (size_t index = 0u; index < sizeof(shared) / sizeof(shared[0]); ++index) {
+		shared[index] = expected_shared[index] = -9.0f;
+	}
+	for (uint32_t channel = 0u; channel < count; ++channel) {
+		planes[channel] = shared + channel;
+		for (uint32_t frame = 0u; frame < surround_frames; ++frame) {
+			expected_shared[channel + frame] = surround_sample(channel, frame);
+		}
+	}
+	const int overlap = soundscaper_audio_session_read(session, planes, surround_request, &lost)
+		== SOUNDSCAPER_AUDIO_IO_RECOVERED && lost == 1u
+		&& memcmp(shared, expected_shared, sizeof(shared)) == 0;
+	const int counts = capture_calls == calls + 2u && soundscaper_audio_session_frames(session) == 2u * surround_frames
+		&& soundscaper_audio_session_lost_frames(session) == 2u;
+	surround_capture = 0u;
+	soundscaper_audio_session_close(session);
+	if (denied && prefix && overlap && counts) return 0;
+	fprintf(stderr, "ALSA %u-channel capture changed the PCM prefix, overlap order, or transfer counts\n", count);
+	return 1;
+}
+
 static int test_mono_playback(void)
 {
 	soundscaper_audio_session *session = NULL;
@@ -324,6 +395,7 @@ int main(void)
 	const int playback = test_playback_prepare();
 	const int capture = test_capture_plane_admission();
 	const int mono_input = test_mono_capture();
+	const int surround_input = test_surround_capture(6u) || test_surround_capture(8u);
 	const int mono_output = test_mono_playback();
 	const int stereo = test_interleaved_playback(2u);
 	const int multichannel = test_interleaved_playback(3u) || test_interleaved_playback(4u)
@@ -331,6 +403,6 @@ int main(void)
 	const int surround = test_interleaved_playback(6u) || test_interleaved_playback(8u);
 	const int playback_loss = test_terminal_device_loss(SOUNDSCAPER_DEVICE_OUTPUT);
 	const int capture_loss = test_terminal_device_loss(SOUNDSCAPER_DEVICE_INPUT);
-	return playback || capture || mono_input || mono_output || stereo || multichannel || surround
+	return playback || capture || mono_input || surround_input || mono_output || stereo || multichannel || surround
 		|| playback_loss || capture_loss;
 }

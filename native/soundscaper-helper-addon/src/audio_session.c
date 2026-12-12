@@ -305,6 +305,60 @@ static void interleave_surround(float *restrict output, const float *const *plan
 	}
 }
 
+static int planes_disjoint(float *const *planes, uint32_t channels, uint32_t frames)
+{
+	const size_t bytes = (size_t)frames * sizeof(float);
+	for (uint32_t first = 0u; first < channels; ++first) {
+		const uintptr_t address = (uintptr_t)planes[first];
+		for (uint32_t second = first + 1u; second < channels; ++second) {
+			const uintptr_t other = (uintptr_t)planes[second];
+			const uintptr_t distance = address < other ? other - address : address - other;
+			if (distance < bytes) return 0;
+		}
+	}
+	return 1;
+}
+
+static void deinterleave_6(float *const *planes, const float *restrict input, uint32_t frames)
+{
+	float *restrict plane0 = planes[0];
+	float *restrict plane1 = planes[1];
+	float *restrict plane2 = planes[2];
+	float *restrict plane3 = planes[3];
+	float *restrict plane4 = planes[4];
+	float *restrict plane5 = planes[5];
+	for (uint32_t frame = 0u; frame < frames; ++frame) {
+		plane0[frame] = input[6u * frame];
+		plane1[frame] = input[6u * frame + 1u];
+		plane2[frame] = input[6u * frame + 2u];
+		plane3[frame] = input[6u * frame + 3u];
+		plane4[frame] = input[6u * frame + 4u];
+		plane5[frame] = input[6u * frame + 5u];
+	}
+}
+
+static void deinterleave_8(float *const *planes, const float *restrict input, uint32_t frames)
+{
+	float *restrict plane0 = planes[0];
+	float *restrict plane1 = planes[1];
+	float *restrict plane2 = planes[2];
+	float *restrict plane3 = planes[3];
+	float *restrict plane4 = planes[4];
+	float *restrict plane5 = planes[5];
+	float *restrict plane6 = planes[6];
+	float *restrict plane7 = planes[7];
+	for (uint32_t frame = 0u; frame < frames; ++frame) {
+		plane0[frame] = input[8u * frame];
+		plane1[frame] = input[8u * frame + 1u];
+		plane2[frame] = input[8u * frame + 2u];
+		plane3[frame] = input[8u * frame + 3u];
+		plane4[frame] = input[8u * frame + 4u];
+		plane5[frame] = input[8u * frame + 5u];
+		plane6[frame] = input[8u * frame + 6u];
+		plane7[frame] = input[8u * frame + 7u];
+	}
+}
+
 static int interleave_multichannel(float *restrict output, const float *const *planes, uint32_t frames, uint32_t channels)
 {
 	for (uint32_t channel = 0u; channel < channels; ++channel) {
@@ -402,6 +456,13 @@ soundscaper_audio_io_status soundscaper_audio_session_read(
 			}
 			return settle(session, result, frame_count, out_lost_frames);
 		}
+	}
+	/* Short packets cost less in the existing channel-major loop. */
+	if (captured >= 128u && (session->channel_count == 6u || session->channel_count == 8u)
+		&& planes_disjoint(channels, session->channel_count, captured)) {
+		if (session->channel_count == 6u) deinterleave_6(channels, session->interleaved, captured);
+		else deinterleave_8(channels, session->interleaved, captured);
+		return settle(session, result, frame_count, out_lost_frames);
 	}
 	for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
 		for (uint32_t frame = 0u; frame < captured; frame += 1u) {
