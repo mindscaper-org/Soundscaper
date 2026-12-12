@@ -41,6 +41,7 @@ import {
 } from './desktop-project-library-renderer-catalog.ts'
 import {
 	assertSoundscaperDesktopLocalPublicationCas,
+	assertSoundscaperDesktopWitnessRevision,
 	createSoundscaperDesktopPublicationId,
 	SoundscaperDesktopWitnessLedger,
 	sameSoundscaperDesktopProject,
@@ -247,9 +248,11 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			|| !/^[a-f0-9]{48}$/u.test(token)) throw new TypeError('Invalid fenced desktop publication')
 		return this.#exclusive(async () => {
 			const current = await this.#readProject(projectId, request.signal)
+			assertSoundscaperDesktopMediaPublicationCurrent(request)
 			if (current === null || !sameSoundscaperDesktopProject(current, expected)) return null
 			if (sameSoundscaperDesktopProject(current, request.project)) {
 				const valid = await this.#bridge.checkProjectWriteFence({ projectId, writeFence: token, expectedDocument: expected })
+				assertSoundscaperDesktopMediaPublicationCurrent(request)
 				if (typeof valid !== 'boolean') throw new TypeError('Desktop write fence check changed type')
 				return valid ? current : null
 			}
@@ -307,23 +310,16 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		allowImportedRevision = false,
 	): Promise<SoundscaperProject> {
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
+		assertSoundscaperDesktopMediaPublicationCurrent(request)
 		await this.#catalog.observeCatalog()
+		assertSoundscaperDesktopMediaPublicationCurrent(request)
 		const witness = this.#ledger.take(projectId)
 		if (witness.kind === 'current'
 			&& sameSoundscaperDesktopProject(request.project, witness.project)) {
 			this.#ledger.restoreCurrent(witness, witness.expectedMetadataRevision)
-			return witness.project
+			return request.project
 		}
-		if (witness.kind === 'absent') {
-			if (!allowImportedRevision && Number(request.project.revision) !== 0) {
-				throw new Error('The desktop  absence witness can publish only fresh revision zero.')
-			}
-		} else if (!isStrictlyHigherProjectRevision(
-			request.project.revision,
-			witness.expectedProject.projectRevision,
-		)) {
-			throw new Error('The desktop  publication is stale against its private revision witness.')
-		}
+		assertSoundscaperDesktopWitnessRevision(witness, request.project.revision, allowImportedRevision)
 		try {
 			return await this.#publish(Object.freeze({
 				...request,

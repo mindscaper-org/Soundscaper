@@ -172,6 +172,17 @@ export function sameSoundscaperDesktopProject(
 	return serializeScapeProjectDocument(left) === serializeScapeProjectDocument(right);
 }
 
+export function assertSoundscaperDesktopWitnessRevision(
+	witness: SoundscaperDesktopWitness, revision: number, allowImportedRevision: boolean,
+): void {
+	if (witness.kind === 'absent' && !allowImportedRevision && revision !== 0) {
+		throw new Error('The desktop  absence witness can publish only fresh revision zero.');
+	}
+	if (witness.kind === 'current' && !isStrictlyHigherProjectRevision(revision, witness.expectedProject.projectRevision)) {
+		throw new Error('The desktop  publication is stale against its private revision witness.');
+	}
+}
+
 export function assertSoundscaperDesktopLocalPublicationCas(
 	profile: EditorProjectRuntimeProfile,
 	current: SoundscaperProject | null,

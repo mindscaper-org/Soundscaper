@@ -38,7 +38,7 @@ import {
 	type SoundscaperProject,
 } from '../src/soundscaper/editor-project-validation.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
-import { LOST_REPLY, soundscaperBridge, type ReplyFaults } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { LOST_REPLY, soundscaperBridge, type ReplyFaults, type DesktopLibraryBridgeHooks } from './helpers/soundscaper-desktop-library-bridge.ts';
 
 const PROJECT_ID = 'desktop-conditional-publication';
 
@@ -61,12 +61,13 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 	});
 	await store.ready();
 	const replyFaults: ReplyFaults = {};
+	const bridgeHooks: DesktopLibraryBridgeHooks = {};
 	const priorDesktop = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
 	const priorRecovery = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectRecoveryDesktop');
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 		configurable: true,
 		enumerable: true,
-		value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, replyFaults) }),
+		value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, replyFaults, bridgeHooks) }),
 	});
 	Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', {
 		configurable: true,
@@ -100,6 +101,34 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 			'an idempotent save does not advance the durable catalog revision');
 		assert.deepEqual(await adapter.saveProjectIfCurrent(base, first), first);
 		assert.deepEqual(await authoritativeProject(session, PROJECT_ID), first);
+
+		await context.test('an unchanged save returns a document detached from the private load witness', async () => {
+			const unchanged = await adapter.saveProject(first);
+			(unchanged.metadata as { title: string }).title = 'Caller-only title';
+			assert.deepEqual(await adapter.saveProject(first), first);
+			assert.deepEqual(await authoritativeProject(session, PROJECT_ID), first);
+		});
+
+		await context.test('an unchanged save honors cancellation before its renderer queue entry runs', async () => {
+			assert.deepEqual(await renderer.readProject(PROJECT_ID), first);
+			const aborter = new AbortController();
+			const reason = new DOMException('Queued save cancelled.', 'AbortError');
+			const save = renderer.publishProject({ project: first, signal: aborter.signal });
+			aborter.abort(reason);
+			await assert.rejects(save, error => error === reason);
+			assert.deepEqual(await renderer.publishProject({ project: first }), first);
+		});
+
+		await context.test('an unchanged fenced save honors cancellation upon native verification', async () => {
+			const token = await renderer.claimProjectWriteFence(PROJECT_ID);
+			const aborter = new AbortController();
+			const reason = new DOMException('Fenced save cancelled.', 'AbortError');
+			bridgeHooks.onFenceReply = () => aborter.abort(reason);
+			try {
+				await assert.rejects(renderer.publishProjectIfCurrentWithWriteFence(first, first, token, { signal: aborter.signal }), error => error === reason);
+			} finally { delete bridgeHooks.onFenceReply; }
+			assert.deepEqual(await renderer.publishProjectIfCurrentWithWriteFence(first, first, token), first);
+		});
 
 		await publishDirectly(session, concurrent, '11'.repeat(24));
 		assert.equal(await adapter.saveProjectIfCurrent(first, stale), null);

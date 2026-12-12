@@ -10,11 +10,16 @@ export type ReplyFaults = Partial<Record<
 	'readBodyChunk' | 'beginPublication' | 'finishPublication' | 'duplicateProject' | 'deleteProject', ReplyFault
 >>;
 
+export interface DesktopLibraryBridgeHooks {
+	onFenceReply?: () => void;
+}
+
 export function soundscaperBridge(
 	main: SoundscaperDesktopProjectLibraryMain,
 	session: SoundscaperSession,
 	handshake: Readonly<Record<string, unknown>>,
 	faults: ReplyFaults,
+	hooks: DesktopLibraryBridgeHooks = {},
 ): Readonly<Record<string, unknown>> {
 	async function withReplyFault<T>(operation: keyof ReplyFaults, perform: () => Promise<T>): Promise<T> {
 		const fault = faults[operation];
@@ -35,7 +40,11 @@ export function soundscaperBridge(
 		handshakeState: () => 'admitted',
 		listProjects: () => session.listProjects(),
 		claimProjectWriteFence: (projectId: string) => session.claimProjectWriteFence(projectId),
-		checkProjectWriteFence: (request: unknown) => session.checkProjectWriteFence(request),
+		async checkProjectWriteFence(request: unknown) {
+			const result = await session.checkProjectWriteFence(request);
+			hooks.onFenceReply?.();
+			return result;
+		},
 		readProjectBundle: (projectId: string) => session.readProjectBundle(projectId),
 		readBodyChunk: (request: unknown) => withReplyFault('readBodyChunk', () => session.readBodyChunk(request)),
 		beginPublication: (request: unknown) => withReplyFault('beginPublication', () => session.beginPublication(request)),
