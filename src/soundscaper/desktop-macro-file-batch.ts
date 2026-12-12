@@ -17,6 +17,7 @@ export function createDesktopMacroFileBatchBinding(parent: Parent, options: Pick
 	const active = new Map<AbortController, Promise<unknown>>();
 	const applyToFiles: DesktopMacroFileBatchAction = async request => {
 		const macro = structuredClone(request.macro);
+		const savedMacros = structuredClone(parent.actions.macros.library.list());
 		const cancellation = new AbortController();
 		const signal = AbortSignal.any([request.signal, cancellation.signal]);
 		const operation = (async () => {
@@ -33,7 +34,7 @@ export function createDesktopMacroFileBatchBinding(parent: Parent, options: Pick
 				catch (error) { if (error instanceof Error && error.name === 'AbortError') cancellation.abort(error); throw error; }
 			};
 			return runMacroFileBatch({ createSession: (input, sessionSignal) => createSoundscaperMacroFileSession(input, {
-				...options, fileService, savedMacros: parent.actions.macros.library.list(), signal: sessionSignal,
+				...options, fileService, savedMacros, signal: sessionSignal,
 			}) }, { ...request, macro, signal, resolveAudioInput });
 		})();
 		active.set(cancellation, operation);
