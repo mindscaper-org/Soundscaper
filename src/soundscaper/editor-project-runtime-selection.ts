@@ -105,6 +105,13 @@ export interface SoundscaperProjectRuntimeSelection {
 	readonly canRedo: ControllerProjectRuntime['canRedo'];
 }
 
+const ownedRuntimeSelections = new WeakSet<object>();
+
+/** Identify the immutable product runtime whose detached projections stay in caller custody. */
+export function isSoundscaperProjectRuntimeSelection(value: object): boolean {
+	return ownedRuntimeSelections.has(value);
+}
+
 /** Select baseline document, command, history, session, and storage authority. */
 export function createSoundscaperProjectRuntimeSelection(): Readonly<SoundscaperProjectRuntimeSelection> {
 	const selection: SoundscaperProjectRuntimeSelection = {
@@ -175,6 +182,7 @@ export function createSoundscaperProjectRuntimeSelection(): Readonly<Soundscaper
 			profiledLockOptions(options),
 		),
 	};
+	ownedRuntimeSelections.add(selection);
 	return Object.freeze(selection);
 }
 

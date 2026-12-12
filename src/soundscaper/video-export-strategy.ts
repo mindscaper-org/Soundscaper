@@ -31,6 +31,7 @@ import {
 import type {
 	VideoKeyframeVideoSinkEncoderResult,
 } from '../common/editor/video-keyframe-video-encoder.ts';
+import { isSoundscaperProjectRuntimeSelection } from './editor-project-runtime-selection.ts';
 import { planSoundscaperVideoRuntimeProjection } from './video-export-plan.ts';
 
 type OfflineSinkEncoder = (
@@ -77,6 +78,7 @@ export function createSoundscaperVideoExportStrategy(
 		throw new TypeError('Soundscaper baseline video export requires selected runtime projection authority.');
 	}
 	const dependencies = snapshotDependencies(dependenciesValue);
+	const ownsDetachedProjection = isSoundscaperProjectRuntimeSelection(runtime);
 	const exportAuthorities = new WeakMap<object, ExportAuthority>();
 	const planAuthorities = new WeakMap<object, PlanAuthority>();
 	return Object.freeze({
@@ -84,10 +86,11 @@ export function createSoundscaperVideoExportStrategy(
 		createExportProject(request: ProductVideoExportProjectRequest) {
 			const deliveryProject = assertFallbackFreeDelivery(request.delivery);
 			const { canonicalProjection } = createDetachedExportProject(runtime, request.canonicalProject);
+			const canonicalSnapshot = freezeExportProject(canonicalProjection);
 			const exportProject = freezeExportProject(createExportRenderProject(deliveryProject));
 			exportAuthorities.set(exportProject, Object.freeze({
 				canonicalProject: request.canonicalProject,
-				canonicalProjection,
+				canonicalProjection: canonicalSnapshot,
 			}));
 			return exportProject;
 		},
@@ -102,7 +105,8 @@ export function createSoundscaperVideoExportStrategy(
 			const { canonicalProjection, runtimeProject } = createDetachedExportProject(runtime, request.canonicalProject);
 			assertMatchingExportDataGraph(
 				authority.canonicalProjection,
-				canonicalProjection,
+				// An injected runtime can retain a reference during synchronous planning.
+				ownsDetachedProjection ? canonicalProjection : freezeExportProject(canonicalProjection),
 				'Soundscaper baseline canonical snapshot',
 				'canonical project',
 			);
@@ -197,7 +201,7 @@ function createDetachedExportProject(
 ) {
 	const detached = runtime.cloneProject(project);
 	const runtimeProject = runtime.projectForRuntimeConsumers(detached);
-	const canonicalProjection = freezeExportProject(projectTrackFolderMediaStateV12(runtimeProject));
+	const canonicalProjection = projectTrackFolderMediaStateV12(runtimeProject);
 	return { runtimeProject, canonicalProjection };
 }
 

@@ -59,12 +59,18 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 			const clip = createVideoClip({ id: 'other-picture', sourceId: source.id, sequenceId: sequence.id,
 				sequenceStartFrame: 0, sequenceFrameCount: 8, sourceInFrame: 0, sourceFrameCount: source.sourceFrameCount,
 			}, { source, sequence, projectSampleRate: SAMPLE_RATE });
+			const alternateClips = [clip];
+			if (variant === 'overlapping-secondary') for (let index = 1; index <= 128; index += 1) {
+				alternateClips.push(createVideoClip({ id: `other-picture-${String(index)}`, sourceId: source.id, sequenceId: sequence.id,
+					sequenceStartFrame: index * 8, sequenceFrameCount: 8, sourceInFrame: 0, sourceFrameCount: source.sourceFrameCount,
+				}, { source, sequence, projectSampleRate: SAMPLE_RATE }));
+			}
 			await sender.writeMediaAsset(source.storageKey, alternate);
 			await sender.writeMediaAsset(timing.reference.storageKey, new Blob([Uint8Array.from(timing.bytes)]));
 			sources.push(source);
 			sequences.push(sequence);
-			clips.push(clip);
-			tracks.push(createVideoTrack({ id: 'alternate-track', clipIds: [clip.id], solo: variant === 'soloed-secondary' }));
+			clips.push(...alternateClips);
+			tracks.push(createVideoTrack({ id: 'alternate-track', clipIds: alternateClips.map(({ id }) => id), solo: variant === 'soloed-secondary' }));
 		}
 		const hierarchy = sequences.map(sequence => sequence.id === main.id ? { ...sequence, trackNodes: [
 			{ kind: 'folder' as const, id: 'programme-folder', parentFolderId: null },
@@ -85,7 +91,8 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		const reopened: unknown = await receiver.loadProject(project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.deepEqual(reopened.clips, project.clips);
-		const strategy = createSoundscaperVideoExportStrategy(createSoundscaperProjectRuntimeSelection(), {
+		const runtime = createSoundscaperProjectRuntimeSelection();
+		const dependencies = {
 			async encodeOffline(request) {
 				assert.equal(request.startFrame, 0);
 				assert.equal(request.endFrame, SAMPLE_RATE);
@@ -96,12 +103,29 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 					videoEncoder: 'webcodecs', frameCount: 4, rgbaChunkCount: 0, outputChunkCount: 1 };
 			},
 			async encodeOfflineToSink() { assert.fail('This project uses buffered delivery.'); },
-		} satisfies SoundscaperVideoExportStrategyDependencies);
+		} satisfies SoundscaperVideoExportStrategyDependencies;
+		const strategy = createSoundscaperVideoExportStrategy(runtime, dependencies);
 		const delivery = createSoundscaperPlaybackProjectService().projectForVideoRenderedFallbackDelivery(reopened);
 		const exportProject = strategy.createExportProject({ canonicalProject: reopened, delivery });
 		assert.deepEqual((exportProject.clips as ReadonlyArray<{ id: string }>).map(({ id }) => id), [picture.id]);
+		assert.ok(Object.isFrozen(exportProject));
+		assert.ok(Object.isFrozen((exportProject.clips as readonly unknown[])[0]));
 		const planRequest = { canonicalProject: reopened, exportProject, format: 'webm', range: 'project', includeAudio: false, canvas: undefined } as const;
-		const plan = strategy.createPlan(planRequest);
+		let planClipFreezes = 0;
+		const clipIds = new Set(clips.map(({ id }) => id));
+		const observedClips = new WeakSet<object>();
+		const freeze = Object.freeze;
+		const observedFreeze = context.mock.method(Object, 'freeze', function observePlanClipFreeze<T>(value: T) {
+			if (typeof value === 'object' && value !== null && 'coordinateDomain' in value && value.coordinateDomain === 'resolved-samples'
+				&& 'id' in value && typeof value.id === 'string' && clipIds.has(value.id)) {
+				if (observedClips.has(value)) planClipFreezes += 1;
+				observedClips.add(value);
+			}
+			return freeze(value);
+		});
+		let plan: ReturnType<typeof strategy.createPlan>;
+		try { plan = strategy.createPlan(planRequest); }
+		finally { observedFreeze.mock.restore(); }
 		assert.ok(plan);
 		assertVideoKeyframeExportPlanV7(plan);
 		const reads: string[] = [];
@@ -137,11 +161,31 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		assert.equal(plan.outputFrameCount, 4);
 		assert.deepEqual([plan.canvas.width, plan.canvas.height, plan.canvas.frameRate], [1280, 720, RATE]);
 		assert.throws(() => strategy.createPlan({ ...planRequest, range: { startFrame: SAMPLE_RATE, endFrame: 2 * SAMPLE_RATE } }), /no visible video clip/u);
-		if (variant !== 'single-sequence') {
+		if (variant === 'single-sequence') {
+			let projectedSource: object | undefined;
+			const adapter = createSoundscaperVideoExportStrategy({ ...runtime, projectForRuntimeConsumers(value) {
+				const projected = runtime.projectForRuntimeConsumers(value);
+				assert.ok(Array.isArray(projected.sources));
+				const source: unknown = projected.sources[0];
+				assert.ok(source && typeof source === 'object');
+				projectedSource = source;
+				return projected;
+			} }, dependencies);
+			const adapterExport = adapter.createExportProject({ canonicalProject: reopened, delivery });
+			const adapterPlan = adapter.createPlan({ ...planRequest, exportProject: adapterExport, get canvas() {
+				assert.ok(projectedSource);
+				assert.equal(Reflect.set(projectedSource, 'width', 64), false, 'the adapted projection stays sealed during request inspection');
+				return undefined;
+			} });
+			assert.deepEqual(adapterPlan, plan);
+		} else {
 			const alternate = reopened.tracks.find(track => track.id === 'alternate-track');
 			assert.ok(alternate);
-			Object.assign(alternate, { name: 'Changed alternate' });
+			const replacementName = `Z${alternate.name.slice(1)}`;
+			assert.notEqual(replacementName, alternate.name);
+			Object.assign(alternate, { name: replacementName });
 			assert.throws(() => strategy.createPlan(planRequest), /diverge|stale|snapshot/u);
 		}
+		assert.equal(planClipFreezes, 0, `${String(clips.length)} fresh plan clips need no second freeze pass`);
 	});
 }
