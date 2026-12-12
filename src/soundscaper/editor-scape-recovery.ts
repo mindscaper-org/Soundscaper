@@ -31,6 +31,7 @@ import {
 import { createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier } from './editor-project-recovery-model-wave.ts';
 import { repairSoundscaperProject } from './editor-project-recovery-repair.ts';
 import { soundscaperRecoveryTitle } from './editor-project-copy-title.ts';
+import { createTtsSourceDigestRecovery } from './editor-scape-recovery-tts.ts';
 
 export interface SoundscaperScapeRecoveryOptions extends FileSizeWarningOptions {
 	readonly signal?: AbortSignal;
@@ -72,6 +73,7 @@ export async function recoverSoundscaperScape<Result>(
 		verifyScapeAssetBytes(encoder.encode(envelope.projectText), envelope.manifest.project, 'project document');
 		const original = record(decodeParsedScapeProjectDocument(envelope.projectDocument, 'soundscaper'));
 		if (!original || classifyProjectSchemaIdentity(original, 'soundscaper').disposition !== 'current') return null;
+		const ttsSourceDigests = createTtsSourceDigestRecovery(original);
 		const sources: readonly unknown[] = Array.isArray(original.sources) ? original.sources : [];
 		const sourcesById = new Map<string, Readonly<Record<string, unknown>>>();
 		for (const value of sources) {
@@ -115,7 +117,9 @@ export async function recoverSoundscaperScape<Result>(
 				} else {
 					const timing = asset.kind === 'video-timing';
 					const external = (asset.kind === 'audio' || asset.kind === 'video') && asset.encoding === EXTERNAL_MEDIA_ENCODING;
-					const maximumCapture = timing ? VIDEO_TIMING_ASSET_MAXIMUM_BYTES : external ? MAXIMUM_EXTERNAL_DESCRIPTOR_BYTES : 0;
+					const captureScript = ttsSourceDigests?.requiresBody(asset);
+					const maximumCapture = timing ? VIDEO_TIMING_ASSET_MAXIMUM_BYTES : external ? MAXIMUM_EXTERNAL_DESCRIPTOR_BYTES
+						: captureScript ? asset.size : 0;
 					const body = maximumCapture && asset.size <= maximumCapture ? new Uint8Array(asset.size) : null;
 					await awaitScapeOperation(entry.getData(new WritableStream<Uint8Array>({ write(bytes) {
 						signal?.throwIfAborted();
@@ -135,6 +139,7 @@ export async function recoverSoundscaperScape<Result>(
 						const { frameCount, timescale, finalFrameDurationTicks } = decodeVideoTimingAsset(body);
 						verifiedTiming.set(asset.sourceId, { frameCount, timescale, finalFrameDurationTicks });
 					}
+					if (captureScript && body) await ttsSourceDigests?.authenticateBody(asset, body, signal);
 				}
 				verifiedAssets.set(asset.sourceId, asset);
 			} catch (error) {
@@ -154,11 +159,12 @@ export async function recoverSoundscaperScape<Result>(
 				if (asset.kind === 'video' && asset.encoding !== EXTERNAL_MEDIA_ENCODING) verifiedVideoOriginals.add(id);
 			}
 		}
-		const hasVerifiedAudioOriginal = (id: string): boolean => {
+		const verifiedAudioDigest = (id: string): string | null => {
 			const descriptor = verifiedAssets.get(id);
-			return descriptor?.kind === 'audio' && descriptor.encoding === AUDIO_ENCODING;
+			return descriptor?.kind === 'audio' && descriptor.encoding === AUDIO_ENCODING ? descriptor.sha256 : null;
 		};
-		const repaired = repairSoundscaperProject(original, available, {
+		const hasVerifiedAudioOriginal = (id: string): boolean => verifiedAudioDigest(id) !== null;
+		const repaired = ttsSourceDigests?.repair(available, verifiedAudioDigest) ?? repairSoundscaperProject(original, available, {
 			verifiedVideoOriginals,
 			hasVerifiedAudioOriginal,
 			hasVerifiedAudioTranscript({ sourceId, body }) {
