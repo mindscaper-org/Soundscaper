@@ -22,6 +22,7 @@ import { ScapeAudioChunkBudget } from '../common/editor/scape-expanded-byte-budg
 import { EXTERNAL_MEDIA_ENCODING, externalMediaForSource, normalizeExternalMedia } from '../common/editor/desktop-external-media.ts';
 import { decodeVideoTimingAsset, type VideoTimingIndex } from '../common/editor/video-timing-asset.ts';
 import { normalizeVideoTimingAssetReference, VIDEO_TIMING_ASSET_MAXIMUM_BYTES } from '../common/editor/video-timing-asset-reference.ts';
+import { createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier } from './editor-project-recovery-model-wave.ts';
 import { repairSoundscaperProject } from './editor-project-recovery-repair.ts';
 import { soundscaperRecoveryTitle } from './editor-project-copy-title.ts';
 
@@ -63,15 +64,15 @@ export async function recoverSoundscaperScape<Result>(
 			options.projectAssetExtension?.assetKinds, isDesktopScapeArchiveByteSource(input), options, undefined, { missingAssetKinds: [...mediaKinds] });
 		assertCurrent();
 		verifyScapeAssetBytes(encoder.encode(envelope.projectText), envelope.manifest.project, 'project document');
-		const original = decodeParsedScapeProjectDocument(envelope.projectDocument, 'soundscaper');
-		if (classifyProjectSchemaIdentity(original, 'soundscaper').disposition !== 'current') return null;
-		const sources: readonly unknown[] = original && typeof original === 'object'
-			&& 'sources' in original && Array.isArray(original.sources) ? original.sources : [];
+		const original = record(decodeParsedScapeProjectDocument(envelope.projectDocument, 'soundscaper'));
+		if (!original || classifyProjectSchemaIdentity(original, 'soundscaper').disposition !== 'current') return null;
+		const sources: readonly unknown[] = Array.isArray(original.sources) ? original.sources : [];
 		const sourcesById = new Map<string, Readonly<Record<string, unknown>>>();
 		for (const value of sources) {
 			const source = record(value);
 			if (typeof source?.id === 'string') sourcesById.set(source.id, source);
 		}
+		const legacyBitDepthFor = createLegacyRecoveryModelWaveLookup(original);
 		const audioChunkBudget = new ScapeAudioChunkBudget();
 		const verifiedAssets = new Map<string, ScapeAssetDescriptor>();
 		const verifiedTiming = new Map<string, TimingSummary>();
@@ -93,9 +94,18 @@ export async function recoverSoundscaperScape<Result>(
 			try {
 				const source = sourcesById.get(asset.sourceId);
 				if (source?.kind === 'audio' && asset.kind === 'audio' && asset.encoding === AUDIO_ENCODING) {
-					const extracted = await extractScapeAudio(entry, { write: () => Promise.resolve() }, source as unknown as ScapeAudioSource, signal,
+					// The manifest digest becomes canonical PCM evidence only after the framed body verifies.
+					const needsWaveProof = typeof source.contentSha256 === 'string' && source.contentSha256 !== asset.sha256;
+					const bitDepth = needsWaveProof ? legacyBitDepthFor(source) : null;
+					const legacyWave = bitDepth === null ? null
+						: await awaitScapeReadOperation(() => createRecoveryModelWaveVerifier(source, bitDepth), signal);
+					const extracted = await extractScapeAudio(entry, { write(channels) {
+						legacyWave?.write(channels);
+						return Promise.resolve();
+					} }, source as unknown as ScapeAudioSource, signal,
 						{ consume: consumeBytes }, { consume: bounded((id: string) => { audioChunkBudget.consume(id); }) });
 					verifyScapeExtractedAsset(asset, extracted.digest, extracted.size, asset.entry);
+					if (needsWaveProof && !legacyWave?.matches()) continue;
 				} else {
 					const timing = asset.kind === 'video-timing';
 					const external = (asset.kind === 'audio' || asset.kind === 'video') && asset.encoding === EXTERNAL_MEDIA_ENCODING;
