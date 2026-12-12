@@ -56,8 +56,19 @@ export async function encodeBundledVideoDelivery(
 						if (converted[0]?.length) await write(converted);
 					},
 				});
-				const tail = resampler.finish(frameCount);
+				// With an unchanged sample clock, everything after the WAV is exact silence.
+				const finishFrames = descriptor.sampleRate === rate ? descriptor.frameCount : frameCount;
+				const tail = resampler.finish(finishFrames);
 				if (tail[0]?.length) await write(tail);
+				if (finishFrames < frameCount) {
+					const blockFrames = Math.min(SAMPLE_RATE_CONVERTER_BLOCK_FRAMES, frameCount - finishFrames);
+					const silence = Array.from({ length: channelCount }, () => new Float32Array(blockFrames));
+					for (let offset = finishFrames; offset < frameCount; offset += blockFrames) {
+						assertCurrent();
+						const frames = Math.min(blockFrames, frameCount - offset);
+						await write(frames === blockFrames ? silence : silence.map(plane => plane.subarray(0, frames)));
+					}
+				}
 			} finally { resampler.close(); }
 		});
 		assertCurrent();

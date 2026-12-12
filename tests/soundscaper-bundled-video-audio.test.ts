@@ -9,6 +9,7 @@ import type { DesktopAudioStreamFileResult } from '../src/common/editor/desktop-
 import { DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER } from '../src/common/editor/desktop-main-audio-codec-runtime-marker.ts';
 import type { FfmpegOutputSink } from '../src/common/editor/ffmpeg-output-stream.ts';
 import { createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
+import { SAMPLE_RATE_CONVERTER_BLOCK_FRAMES } from '../src/common/editor/sample-rate/converter.ts';
 import { createVideoKeyframeExportPlanV7 } from '../src/common/editor/video-keyframe-export-plan-v7.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
 import { muxSoundscaperVideoAudio } from '../src/soundscaper/bundled-video-audio-mux.ts';
@@ -144,6 +145,60 @@ test('bundled audio muxing preserves the planned fractional picture endpoint and
 	assert.ok(Math.abs(muxedPacket.timestamp + muxedPacket.duration - expectedEnd) < 0.0001);
 	await assert.rejects(muxSoundscaperVideoAudio({ ...request, picture: new Blob([wrong.bytes]) }),
 		/picture presentation duration does not match the delivery plan/u);
+});
+
+void test('bundled 48 kHz video delivery pads a short mix in bounded PCM blocks', async () => {
+	const sampleRate = 48_000;
+	const rate = { num: 1, den: 1 };
+	const plan = createVideoKeyframeExportPlanV7({
+		format: 'mp4', sampleRate, range: { startFrame: 0, endFrame: sampleRate, durationFrames: sampleRate },
+		canvas: { width: 64, height: 32, frameRate: rate, fit: 'contain', pixelFormat: 'yuv420p',
+			backgroundColor: '#000000', referenceClipId: 'clip', referenceSourceId: 'source' },
+		activeClipIds: ['clip'], activeSourceIds: ['source'],
+		sources: [{ kind: 'video', id: 'source', storageKey: 'video', mimeType: 'video/mp4', contentSha256: '12'.repeat(32) }],
+		includeAudio: true, bundledAudioCodec: 'ac3',
+	});
+	assert.equal(plan.outputFrameCount, 1);
+	const picture = await encodeFixturePicture({ duration: 1, frameRate: 1 });
+	const original = new Uint8Array(await nativeDolbyFixture('ac3').arrayBuffer());
+	const packet = readAc3Syncframe(original);
+	assert.ok(packet);
+	const encodedFrames = Math.ceil((sampleRate + AC3_ENCODER_DELAY) / AC3_FRAME_SAMPLES);
+	const ac3Frame = original.slice(0, packet.byteLength);
+	const audio = new Blob(Array.from({ length: encodedFrames }, () => ac3Frame));
+	const mix = [Float32Array.of(0.25, 0, -0.5, 0.125), Float32Array.of(-0.25, 0.5, 0, -0.125)];
+	const writes: number[] = [];
+	const delivered = mix.map(() => new Float32Array(sampleRate));
+	let currentFrame = 0;
+	let cleanups = 0;
+	const result = await encodeBundledVideoDelivery({
+		canonicalProject: {}, exportProject: {}, plan, timingBySourceId: new Map(), videoBlobs: new Map(),
+		audioMix: new Blob([Uint8Array.from(encodeWav(mix, { sampleRate, float: true }))]),
+		editorFfmpeg: {
+			[DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER]: true,
+			async preparePcmStream(geometry: Parameters<DesktopAudioCodecRuntime['preparePcmStream']>[0]) {
+				assert.deepEqual(geometry, { sampleRate, frameCount: sampleRate, channelCount: 2 });
+				return { async encode(produce: DesktopPcmStreamProducer): Promise<DesktopAudioStreamFileResult> {
+					await produce(async channels => {
+						const size = channels[0]!.length;
+						assert.equal(channels[1]!.length, size);
+						writes.push(size);
+						delivered.forEach((plane, index) => plane.set(channels[index]!, currentFrame));
+						currentFrame += size;
+					});
+					return { blob: audio, bytes: null, extension: '.ac3', mimeType: 'audio/ac3', async cleanup() { cleanups++; } };
+				} };
+			},
+		},
+		webCodecs: null, signal: new AbortController().signal, assertCurrent() {}, maximumOutputBytes: 64_000,
+	}, plan, () => Promise.resolve(picture));
+	assert.equal(currentFrame, sampleRate);
+	assert.equal(cleanups, 1);
+	assert.deepEqual(delivered.map(plane => plane.slice(0, 4)), mix);
+	assert.ok(delivered.every(plane => plane.subarray(4).every(value => Object.is(value, 0))));
+	assert.deepEqual(await audioPacketBytes(result.bytes, 'ac-3'), Array.from({ length: encodedFrames }, () => ac3Frame));
+	assert.equal((await firstPicturePacket(result.bytes)).duration, 1);
+	assert.ok(Math.max(...writes) <= SAMPLE_RATE_CONVERTER_BLOCK_FRAMES, `largest PCM block was ${String(Math.max(...writes))} frames`);
 });
 
 test('bundled video reads exact consecutive AC-3 blocks and keeps all coded packets', async context => {
