@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { AudioEditorCommand } from '../common/editor/commands/protocol.ts';
+import { isImmutableDataTree } from '../common/editor/immutable-data-tree.ts';
 import {
 	createSoundscaperProductionHistory,
 	cloneSoundscaperProductionHistory,
@@ -44,10 +45,20 @@ const asBaseline = (state: SoundscaperProductionHistoryState): SoundscaperProjec
 	state as unknown as SoundscaperProjectHistory
 );
 
+const validatedProjectSnapshots = new WeakSet<object>();
+
+function validateHistoryProject(project: unknown): void {
+	if (project && typeof project === 'object' && validatedProjectSnapshots.has(project)) return;
+	if (validateSoundscaperProject(project) && Object.isFrozen(project) && isImmutableDataTree(project)) {
+		// The session can share frozen snapshots across successive histories.
+		validatedProjectSnapshots.add(project);
+	}
+}
+
 /** Soundscaper history bound to the baseline document authority. */
 const BASELINE: SoundscaperProductionHistoryRevision = {
 	label: 'Soundscaper',
-	validateProject: (project) => { validateSoundscaperProject(project); },
+	validateProject: validateHistoryProject,
 	cloneProject: (project) => cloneSoundscaperProject(project) as unknown as Record<string, unknown>,
 	snapshotCommand: (command) => snapshotSoundscaperProjectCommand(command) as AudioEditorCommand,
 	applyCommand: (project, command, options) => (

@@ -140,6 +140,42 @@ test('runtime macro rollback preserves the opening undo and redo stacks after lo
 	assert.equal(rolled.dropped, opened.dropped);
 });
 
+test('editor commands reuse validation of deeply frozen undo documents', () => {
+	const opened = historyWith(['user-a', 'user-b']);
+	const [entry, ...remaining] = opened.undoStack;
+	let historicalReads = 0;
+	const project = new Proxy(freezeTree(structuredClone(entry!.project)), {
+		ownKeys(target) {
+			historicalReads += 1;
+			return Reflect.ownKeys(target);
+		},
+	});
+	const runtime = createSoundscaperProjectRuntimeSelection();
+	const history = { ...opened, undoStack: [{ ...entry!, project }, ...remaining] };
+	const changed = runtime.executeCommand(history, { type: 'project/rename', title: 'First edit' });
+	const firstReads = historicalReads;
+	assert.ok(firstReads > 0);
+	const next = runtime.executeCommand(changed, { type: 'project/rename', title: 'Second edit' });
+	assert.equal(next.present.title, 'Second edit');
+	assert.equal(historicalReads, firstReads);
+});
+
+test('an undo document with a mutable descendant is revalidated even when its root is frozen', () => {
+	const opened = historyWith(['user-a']);
+	const entry = opened.undoStack[0]!;
+	const project = Object.freeze(structuredClone(entry.project));
+	const history = { ...opened, undoStack: [{ ...entry, project }] };
+	const runtime = createSoundscaperProjectRuntimeSelection();
+	runtime.executeCommand(history, { type: 'project/rename', title: 'First edit' });
+	Object.assign(project.tracks[0]!, { type: 'unsupported-track' });
+	assert.throws(() => runtime.executeCommand(history, { type: 'project/rename', title: 'Second edit' }), /track/iu);
+});
+
+function freezeTree<Document extends object>(document: Document): Readonly<Document> {
+	for (const child of Object.values(document) as unknown[]) if (child && typeof child === 'object') freezeTree(child);
+	return Object.freeze(document);
+}
+
 function addMacroSteps(opened: SoundscaperProjectHistory): SoundscaperProjectHistory {
 	let current = opened;
 	for (let index = 0; index < LIMIT + 2; index += 1) current = commit(current, `macro-${String(index)}`);
