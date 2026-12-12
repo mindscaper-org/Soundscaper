@@ -3,8 +3,29 @@
 #include "audio_ring.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #define REQUIRE(condition) do { if (!(condition)) { fprintf(stderr, "PipeWire planar check failed at %d\n", __LINE__); return 1; } } while (0)
+
+static int checkInterleavedPlayback(void)
+{
+	soundscaper_sample_ring ring;
+	REQUIRE(soundscaper_ring_init(&ring, 1u, 3u));
+	/* Two samples before the physical and uint32 wraps put both inside a frame. */
+	const uint32_t start = UINT32_MAX - 1u;
+	atomic_store(&ring.read, start);
+	atomic_store(&ring.write, start);
+	const float source[] = { -0.0f, 0.125f, -0.5f, 0.25f, -0.0f, 0.75f };
+	float destination[] = { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
+	REQUIRE(soundscaper_ring_push_interleaved(&ring, source, 2u, 3u * sizeof(float)) == 2u);
+	REQUIRE(soundscaper_ring_pop(&ring, destination, 2u) == 0u);
+	REQUIRE(atomic_load(&ring.read) == start && destination[0] == -1.0f);
+	REQUIRE(soundscaper_ring_pop(&ring, destination, 7u) == 6u);
+	REQUIRE(memcmp(source, destination, sizeof(source)) == 0 && destination[6] == -1.0f);
+	REQUIRE(atomic_load(&ring.read) == 4u && soundscaper_ring_available(&ring) == 0u);
+	soundscaper_ring_release(&ring);
+	return 0;
+}
 
 int main(void)
 {
@@ -64,5 +85,5 @@ int main(void)
 		REQUIRE(output[channel][2] == 0.0f);
 	}
 	soundscaper_ring_release(&ring);
-	return 0;
+	return checkInterleavedPlayback();
 }

@@ -132,13 +132,17 @@ uint32_t soundscaper_ring_pop_planar(soundscaper_sample_ring *ring,
 
 uint32_t soundscaper_ring_pop(soundscaper_sample_ring *ring, float *destination, uint32_t count)
 {
-	const uint32_t available = soundscaper_ring_available(ring);
+	const uint32_t write = atomic_load_explicit(&ring->write, memory_order_acquire);
+	const uint32_t read = atomic_load_explicit(&ring->read, memory_order_relaxed);
+	const uint32_t available = write - read;
 	uint32_t moved = count < available ? count : available;
 	moved -= moved % ring->frame_samples;
-	uint32_t read = atomic_load_explicit(&ring->read, memory_order_relaxed);
-	for (uint32_t index = 0u; index < moved; index += 1u) {
-		destination[index] = ring->samples[(read + index) & ring->mask];
-	}
+	if (moved == 0u) return 0u;
+	const uint32_t offset = read & ring->mask;
+	const uint32_t contiguous = ring->capacity - offset;
+	const uint32_t first = moved < contiguous ? moved : contiguous;
+	memcpy(destination, ring->samples + offset, (size_t)first * sizeof(float));
+	if (moved > first) memcpy(destination + first, ring->samples, (size_t)(moved - first) * sizeof(float));
 	atomic_store_explicit(&ring->read, read + moved, memory_order_release);
 	return moved;
 }
