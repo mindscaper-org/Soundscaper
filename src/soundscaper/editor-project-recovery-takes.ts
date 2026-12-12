@@ -6,9 +6,11 @@ import { TAKE_COMP_MAXIMUM_ENTITIES } from '../common/editor/take-comp-domain.ts
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
-type CompRegionRepair = Readonly<{ retained: DataRecord; witness: DataRecord; omitted: readonly number[] }>;
+type GroupOmission = Readonly<{
+	retained: DataRecord; witness: DataRecord; omitted: readonly number[]; collection: 'takes' | 'compRegions'; reason: string;
+}>;
 type DeferredGroup = Readonly<{ slot: number; group: DataRecord }> &
-	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ regions: CompRegionRepair }>);
+	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ omission: GroupOmission }>);
 
 /** Omit unreadable takes and remove only the lane and comp references they leave dangling. */
 export function repairSoundscaperRecoveryTakeMedia(
@@ -31,10 +33,7 @@ export function repairSoundscaperRecoveryTakeMedia(
 		});
 		if (takes.length === originalTakes.length) return [value];
 		if (takes.length === 0) return [];
-		for (const take of takes) removedLanes.delete(String(record(take)?.laneId));
-		return [{ ...group, takes,
-			lanes: values(group.lanes).filter(lane => !removedLanes.has(String(record(lane)?.id))),
-			laneOrder: values(group.laneOrder).filter(laneId => !removedLanes.has(String(laneId))),
+		return [{ ...keepTakeLanes(group, takes, removedLanes),
 			compRegions: values(group.compRegions).filter(region => !removedIds.has(String(record(region)?.takeId))),
 		}];
 	});
@@ -66,9 +65,9 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 				continue;
 			}
 		}
-		const regions = group && repairCompRegionEnds(group);
-		if (regions) {
-			pending.push({ slot, group, regions });
+		const omission = group && (repairCompRegionEnds(group) ?? repairUnusedTakeOffsets(group));
+		if (omission) {
+			pending.push({ slot, group, omission });
 			continue;
 		}
 		if (insert(slot, admitted.length, value, true)) admitted.push(slot);
@@ -77,7 +76,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 	const byId = exactRecordIdIndex(groups.map(record).filter(group => group !== null));
 	const savedGroups = values(saved);
 	const savedSlots = new Map(savedGroups.map((group, slot) => [group, slot]));
-	const originalById = pending.some(candidate => 'regions' in candidate)
+	const originalById = pending.some(candidate => 'omission' in candidate)
 		? exactRecordIdIndex(savedGroups.map(record).filter(group => group !== null)) : null;
 	let position = 0;
 	for (const candidate of pending) {
@@ -93,10 +92,11 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 					continue;
 				}
 			} else if (originalById?.get(group.id) === group
-				&& insert(slot, position, candidate.regions.retained, false, candidate.regions.witness)) {
+				&& insert(slot, position, candidate.omission.retained, false, candidate.omission.witness)) {
 				admitted.splice(position, 0, slot);
-				for (const index of candidate.regions.omitted) {
-					note(`${path}.compRegions[${String(index)}]`, 'Omitted a comp region with an invalid end.');
+				const { collection, omitted, reason } = candidate.omission;
+				for (const index of omitted) {
+					note(`${path}.${collection}[${String(index)}]`, reason);
 				}
 				continue;
 			}
@@ -105,7 +105,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 	}
 }
 
-function repairCompRegionEnds(group: DataRecord): CompRegionRepair | null {
+function repairCompRegionEnds(group: DataRecord): GroupOmission | null {
 	const regions: readonly unknown[] = values(group.compRegions);
 	if (regions.length < 2 || regions.length > TAKE_COMP_MAXIMUM_ENTITIES || !sampleFrame(group.endSample)) return null;
 	const takeEnds = new Map<unknown, number>();
@@ -134,7 +134,41 @@ function repairCompRegionEnds(group: DataRecord): CompRegionRepair | null {
 		omitted.push(slot);
 	}
 	return omitted.length && retained.length ? { retained: { ...group, compRegions: retained },
-		witness: { ...group, compRegions: checked }, omitted } : null;
+		witness: { ...group, compRegions: checked }, omitted, collection: 'compRegions', reason: 'Omitted a comp region with an invalid end.' } : null;
+}
+
+/** An unused take with an invalid offset cannot change the comp once removed. */
+function repairUnusedTakeOffsets(group: DataRecord): GroupOmission | null {
+	const takes = values(group.takes);
+	const regions = values(group.compRegions);
+	if (takes.length < 2 || takes.length > TAKE_COMP_MAXIMUM_ENTITIES || !regions.length
+		|| regions.length > TAKE_COMP_MAXIMUM_ENTITIES || !takes.some(value => negativeOffset(record(value)?.sourceStartSample))) return null;
+	const used = new Set(regions.map(region => record(region)?.takeId));
+	const remaining: unknown[] = [];
+	const witness = takes.slice();
+	const omitted: number[] = [];
+	const removedLanes = new Set<string>();
+	for (const [index, value] of takes.entries()) {
+		const take = record(value);
+		if (!take || !negativeOffset(take.sourceStartSample)) { remaining.push(value); continue; }
+		if (typeof take.id !== 'string' || typeof take.laneId !== 'string' || used.has(take.id)) return null;
+		// Use zero only to validate the original owner's geometry and identities before omitting the take.
+		witness[index] = { ...take, sourceStartSample: 0 };
+		omitted.push(index);
+		removedLanes.add(take.laneId);
+	}
+	return { retained: keepTakeLanes(group, remaining, removedLanes), witness: { ...group, takes: witness },
+		omitted, collection: 'takes', reason: 'Omitted an unused take with an invalid source start.' };
+}
+
+function keepTakeLanes(group: DataRecord, takes: readonly unknown[], removedLanes: Set<string>): DataRecord {
+	for (const take of takes) removedLanes.delete(String(record(take)?.laneId));
+	return { ...group, takes, lanes: values(group.lanes).filter(lane => !removedLanes.has(String(record(lane)?.id))),
+		laneOrder: values(group.laneOrder).filter(laneId => !removedLanes.has(String(laneId))) };
+}
+
+function negativeOffset(value: unknown): boolean {
+	return typeof value === 'number' && Number.isSafeInteger(value) && value < 0;
 }
 
 function sampleFrame(value: unknown): value is number {
