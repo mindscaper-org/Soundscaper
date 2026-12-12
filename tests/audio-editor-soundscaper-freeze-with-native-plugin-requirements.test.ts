@@ -6,6 +6,7 @@ import {
 	computeAudioTrackFreezeDigestsV1,
 	type AudioTrackFreezeV1,
 } from '../src/common/editor/audio-track-freeze-v21.ts';
+import { compileClipEffectLatencyPlan } from '../src/common/editor/engine/clip-effect-latency-plan.ts';
 import type {
 	ProjectFeatureRequirementsManifest,
 } from '../src/common/editor/project-feature-requirements.ts';
@@ -288,6 +289,40 @@ test('the Soundscaper route composes its native plug-in hook in the shared proje
 		[{ bypassed: true, continuity: 'bypass' }],
 		'the explicit Soundscaper product hook must remain active',
 	);
+});
+
+void test('unavailable native clip inserts are bypassed for Playback and both delivery projections', () => {
+	const base = fixture().project;
+	const original = binding();
+	const liveClip = base.clips[0]!;
+	const nativeInsert = applySoundscaperProjectCommand(base, {
+		type: 'effect/add', scope: 'clip', trackId: liveClip.id, effect: original.effect,
+	}, { now: NOW });
+	const inserted = applySoundscaperProjectCommand(nativeInsert, {
+		type: 'effect/add', scope: 'clip', trackId: liveClip.id,
+		effect: { id: 'keep-filter', type: 'highpass', enabled: true, params: { frequency: 700, q: 1 } },
+	}, { now: NOW });
+	const project = applySoundscaperProjectCommand(inserted, {
+		type: 'native-plugin-state/upsert', state: original.state,
+	}, { now: NOW });
+	const saved = structuredClone(project);
+	assert.equal(validateSoundscaperProject(project), true);
+	const { clips, tracks, sampleRate } = project;
+	assert.equal(compileClipEffectLatencyPlan({ clips, tracks }, sampleRate).maximumLatencyFrames, 128);
+	const savedEffects = clips[0]?.effects;
+	assert.ok(Array.isArray(savedEffects));
+	const playback = createSoundscaperPlaybackProjectService();
+	for (const projection of [playback.projectForPlayback(project), playback.projectForAudioRenderedFallbackDelivery(project),
+		playback.projectForVideoRenderedFallbackDelivery(project)]) {
+		assert.ok(projection.featureRequirementsReport?.items.some(item => item.requirementId.startsWith(SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX)
+			&& item.disposition === 'bypassed'));
+		assert.deepEqual(projection.project.clips[0], {
+			...project.clips[0], effects: [{ ...original.effect, bypassed: true }, savedEffects[1]],
+		});
+		assert.equal(compileClipEffectLatencyPlan({ clips: projection.project.clips, tracks }, sampleRate).maximumLatencyFrames, 0);
+		assert.deepEqual(projection.project.nativePluginStates, [{ ...original.state, bypassed: true, continuity: 'bypass' }]);
+	}
+	assert.deepEqual(project, saved);
 });
 
 test('playback and both rendered delivery projections validate the project once per request', () => {

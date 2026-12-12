@@ -122,6 +122,7 @@ export function projectNativePluginPlayback<Project extends object>(
 		const projected = projectRack(track, affected)
 		return projected
 	})
+	const clips = projectAudioClipRacks(record.clips, affected)
 	const mixer = dataRecord(record.mixer)
 	const projectedMixer = mixer ? Object.freeze({
 		...mixer,
@@ -142,6 +143,7 @@ export function projectNativePluginPlayback<Project extends object>(
 	}
 	return Object.freeze({
 		...record,
+		...(clips ? { clips } : {}),
 		tracks: Object.freeze(tracks),
 		mixer: projectedMixer,
 		master: projectRack(dataRecord(record.master) ?? {}, affected),
@@ -164,6 +166,19 @@ function nativeStates(project: DataRecord): readonly SoundscaperNativePluginStat
 	return Array.isArray(project.nativePluginStates)
 		? project.nativePluginStates as readonly SoundscaperNativePluginState[]
 		: Object.freeze([])
+}
+
+function projectAudioClipRacks(value: unknown, affected: ReadonlySet<string>): readonly unknown[] | undefined {
+	if (!Array.isArray(value)) return undefined
+	const clips: readonly unknown[] = value
+	let projected: unknown[] | undefined
+	for (const [index, candidate] of clips.entries()) {
+		const clip = dataRecord(candidate)
+		if (clip?.kind !== 'audio') continue
+		const result = projectRack(clip, affected)
+		if (result !== clip) (projected ??= [...clips])[index] = result
+	}
+	return projected && Object.freeze(projected)
 }
 
 function projectRack(owner: DataRecord, affected: ReadonlySet<string>): DataRecord {
