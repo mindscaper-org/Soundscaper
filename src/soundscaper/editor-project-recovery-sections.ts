@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
+import { projectSafeInteger } from '../common/editor/project-validation-primitives.ts';
 import { TRACK_PLAYLIST_LIMIT, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
 import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
@@ -8,7 +10,7 @@ import { createSoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
-type MediaOmission = Required<SoundscaperProjectRecoveryChange>;
+type PlaylistOmission = Required<SoundscaperProjectRecoveryChange>;
 const ALTERNATIVES = ['subprojects', 'trackPlaylists', 'sessionSnapshots'] as const;
 
 /** Restore independent fields when one damaged field keeps a complete section from being admitted. */
@@ -120,7 +122,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 			for (const [playlistIndex, playlist] of playlists.entries()) {
 				if (playlistIndex === active) continue;
 				const playlistPath = `${entryPath}.playlists[${String(playlistIndex)}]`;
-				const repaired = repairDormantPlaylistMedia(playlist, availableSources, playlistPath);
+				const repaired = repairDormantPlaylist(playlist, availableSources, playlistPath);
 				accepted.set(playlistIndex, repaired?.playlist ?? playlist);
 				const surviving = playlists.flatMap((_, index) => accepted.has(index) ? [accepted.get(index)] : []);
 				if (!attempt(playlistPath, draft => {
@@ -159,18 +161,33 @@ function repairActivePlaylistName(playlist: DataRecord): DataRecord {
 	catch { return { ...playlist, name: 'Recovered playlist' }; }
 }
 
-function repairDormantPlaylistMedia(value: unknown, availableSources: ReadonlySet<string>, path: string):
-	Readonly<{ playlist: DataRecord; omissions: readonly MediaOmission[] }> | null {
+function repairDormantPlaylist(value: unknown, availableSources: ReadonlySet<string>, path: string):
+	Readonly<{ playlist: DataRecord; omissions: readonly PlaylistOmission[] }> | null {
 	const playlist = record(value);
 	const state = record(playlist?.state);
 	if (!state || !Array.isArray(state.clips) || !Array.isArray(state.takeGroups)) return null;
-	const omissions: MediaOmission[] = [];
-	const clips = (state.clips as unknown[]).filter((clip, index) => {
-		const sourceId = record(clip)?.sourceId;
-		if (typeof sourceId !== 'string' || availableSources.has(sourceId)) return true;
-		omissions.push({ path: `${path}.state.clips[${String(index)}]`, reason: 'Removed a playlist clip whose media is unavailable.',
-			reasonCode: 'clip-media-unavailable' });
-		return false;
+	const omissions: PlaylistOmission[] = [];
+	const savedClips: readonly unknown[] = state.clips;
+	const records = savedClips.map(record);
+	const clipById = exactRecordIdIndex(records.filter(clip => clip !== null));
+	const clips = savedClips.filter((_, index) => {
+		const clip = records[index];
+		const sourceId = clip?.sourceId;
+		const clipPath = `${path}.state.clips[${String(index)}]`;
+		if (typeof sourceId === 'string' && !availableSources.has(sourceId)) {
+			omissions.push({ path: clipPath, reason: 'Removed a playlist clip whose media is unavailable.', reasonCode: 'clip-media-unavailable' });
+			return false;
+		}
+		// A beat extent has no saved frame duration, and a duplicate ID cannot identify a clip to omit.
+		if (clip?.kind !== 'audio' || typeof clip.id !== 'string' || !clip.id || clipById.get(clip.id) !== clip
+			|| (clip.anchor !== 'sample' && (clip.anchor !== 'musical' || clip.musicalExtent !== 'fixedSamples'))) return true;
+		try { projectSafeInteger(clip.durationFrames, 1, `${clipPath}.durationFrames`); }
+		catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			omissions.push({ path: clipPath, reason: `Removed an invalid playlist clip: ${message}`, reasonCode: 'data-reset' });
+			return false;
+		}
+		return true;
 	});
 	const takeGroups = repairSoundscaperRecoveryTakeMedia(state.takeGroups, availableSources, `${path}.state.takeGroups`,
 		(path, reason, reasonCode) => { omissions.push({ path, reason, reasonCode }); });
