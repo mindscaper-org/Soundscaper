@@ -136,6 +136,28 @@ uint32_t soundscaper_ring_push_interleaved_wrapped(soundscaper_sample_ring *ring
 	return moved;
 }
 
+static uint32_t first_stereo_span(const soundscaper_sample_ring *ring, uint32_t offset, uint32_t frames)
+{
+	const uint32_t contiguous = (ring->capacity - offset) / 2u;
+	return frames < contiguous ? frames : contiguous;
+}
+
+static void interleave_stereo(float *samples, const float *left, const float *right, uint32_t frames)
+{
+	for (uint32_t frame = 0u; frame < frames; ++frame) {
+		samples[2u * frame] = left[frame];
+		samples[2u * frame + 1u] = right[frame];
+	}
+}
+
+static void deinterleave_stereo(const float *samples, float *left, float *right, uint32_t frames)
+{
+	for (uint32_t frame = 0u; frame < frames; ++frame) {
+		left[frame] = samples[2u * frame];
+		right[frame] = samples[2u * frame + 1u];
+	}
+}
+
 uint32_t soundscaper_ring_push_planar(soundscaper_sample_ring *ring,
 	const float *const *source, uint32_t frames)
 {
@@ -146,6 +168,14 @@ uint32_t soundscaper_ring_push_planar(soundscaper_sample_ring *ring,
 	if (channels == 1u && moved != 0u) {
 		write_interleaved_bytes(ring, write, 0u, (const uint8_t *)source[0], moved * sizeof(float));
 		write += moved;
+	} else if (channels == 2u && moved != 0u && (write & 1u) == 0u) {
+		const uint32_t offset = write & ring->mask;
+		const uint32_t first = first_stereo_span(ring, offset, moved);
+		interleave_stereo(ring->samples + offset, source[0], source[1], first);
+		if (first < moved) {
+			interleave_stereo(ring->samples, source[0] + first, source[1] + first, moved - first);
+		}
+		write += 2u * moved;
 	} else {
 		for (uint32_t frame = 0u; frame < moved; ++frame) {
 			for (uint32_t channel = 0u; channel < channels; ++channel) {
@@ -177,6 +207,14 @@ uint32_t soundscaper_ring_pop_planar(soundscaper_sample_ring *ring,
 	if (channels == 1u && frames != 0u) {
 		read_ring_samples(ring, read, destination[0], frames);
 		read += frames;
+	} else if (channels == 2u && frames != 0u && (read & 1u) == 0u) {
+		const uint32_t offset = read & ring->mask;
+		const uint32_t first = first_stereo_span(ring, offset, frames);
+		deinterleave_stereo(ring->samples + offset, destination[0], destination[1], first);
+		if (first < frames) {
+			deinterleave_stereo(ring->samples, destination[0] + first, destination[1] + first, frames - first);
+		}
+		read += 2u * frames;
 	} else {
 		for (uint32_t frame = 0u; frame < frames; ++frame) {
 			for (uint32_t channel = 0u; channel < channels; ++channel) {

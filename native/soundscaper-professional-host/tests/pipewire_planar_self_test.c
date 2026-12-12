@@ -53,6 +53,49 @@ static int checkMonoPlanarTransfers(void)
 	return 0;
 }
 
+static int checkStereoPlanarTransfers(uint32_t start)
+{
+	enum { capacityFrames = 32, requestedFrames = capacityFrames + 1 };
+	soundscaper_sample_ring ring;
+	REQUIRE(soundscaper_ring_init(&ring, 1u, 2u));
+	atomic_store(&ring.read, start);
+	atomic_store(&ring.write, start);
+	float input[requestedFrames + 1], playback[2u * requestedFrames];
+	float capture[2u * capacityFrames], output[requestedFrames + 1];
+	for (uint32_t frame = 0u; frame < requestedFrames + 1u; ++frame) {
+		input[frame] = (float)frame * 0.125f;
+		output[frame] = -9.0f;
+	}
+	input[0] = -0.0f;
+	const float *sourcePlanes[] = {input, input + 1u};
+	float *destination[] = {output, output + 1u};
+	REQUIRE(soundscaper_ring_push_planar(&ring, NULL, 0u) == 0u);
+	REQUIRE(soundscaper_ring_pop_planar(&ring, NULL, 0u) == 0u);
+	REQUIRE(atomic_load(&ring.write) == start && atomic_load(&ring.read) == start);
+	REQUIRE(soundscaper_ring_push_planar(&ring, sourcePlanes, requestedFrames) == capacityFrames);
+	REQUIRE(soundscaper_ring_push_planar(&ring, NULL, 1u) == 0u);
+	REQUIRE(atomic_load(&ring.write) == start + 2u * capacityFrames);
+	playback[2u * capacityFrames] = -9.0f;
+	REQUIRE(soundscaper_ring_pop(&ring, playback, 2u * requestedFrames) == 2u * capacityFrames);
+	REQUIRE(playback[2u * capacityFrames] == -9.0f);
+	for (uint32_t frame = 0u; frame < capacityFrames; ++frame) {
+		REQUIRE(memcmp(playback + 2u * frame, input + frame, 2u * sizeof(float)) == 0);
+		capture[2u * frame] = input[frame];
+		capture[2u * frame + 1u] = -input[frame + 1u];
+	}
+	REQUIRE(soundscaper_ring_push_interleaved(&ring, capture, capacityFrames, 2u * sizeof(float)) == capacityFrames);
+	REQUIRE(soundscaper_ring_pop_planar(&ring, destination, requestedFrames) == 0u);
+	REQUIRE(atomic_load(&ring.read) == start + 2u * capacityFrames);
+	for (uint32_t frame = 0u; frame < requestedFrames + 1u; ++frame) REQUIRE(output[frame] == -9.0f);
+	REQUIRE(soundscaper_ring_pop_planar(&ring, destination, capacityFrames) == capacityFrames);
+	/* Per-frame writes leave the later left sample on shared plane addresses. */
+	REQUIRE(memcmp(output, input, capacityFrames * sizeof(float)) == 0);
+	REQUIRE(output[capacityFrames] == capture[2u * capacityFrames - 1u] && output[requestedFrames] == -9.0f);
+	REQUIRE(atomic_load(&ring.read) == start + 4u * capacityFrames && soundscaper_ring_available(&ring) == 0u);
+	soundscaper_ring_release(&ring);
+	return 0;
+}
+
 int main(void)
 {
 	enum { channels = 3, frames = 44, preludeFrames = 41, capacityFrames = 42 };
@@ -111,5 +154,6 @@ int main(void)
 		REQUIRE(output[channel][2] == 0.0f);
 	}
 	soundscaper_ring_release(&ring);
-	return checkInterleavedPlayback() || checkMonoPlanarTransfers();
+	return checkInterleavedPlayback() || checkMonoPlanarTransfers()
+		|| checkStereoPlanarTransfers(UINT32_MAX - 1u) || checkStereoPlanarTransfers(UINT32_MAX);
 }
