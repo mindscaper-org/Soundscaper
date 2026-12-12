@@ -33,22 +33,27 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 		// Linked video resolution also authenticates the binding's source geometry and format.
 		const videoIdentity = source.kind === 'video' ? [document.id, source.id, source.storageKey, source.mimeType,
 			source.sampleFrameCount, source.width, source.height, source.frameRate, source.videoCodec, source.audioCodec, source.hasAudio] : null;
-		const cacheKey = JSON.stringify([source.kind, storageKey, source.frameCount, source.channelCount,
-			source.sampleRate, source.contentSha256, source.timingAsset, legacyWaveBitDepth, videoIdentity]);
-		if (availability.has(cacheKey)) { if (availability.get(cacheKey)) available.add(source.id); continue; }
+		let cacheKey: string | null = null;
 		try {
+			const metadata = source.kind === 'audio' ? record(await store.getSourceMetadata(storageKey)) : null;
+			// The existing PCM reader interprets legacy metadata without a rate as 48 kHz.
+			if (source.kind === 'audio' && (!metadata || (metadata.sampleRate ?? 48_000) !== source.sampleRate
+				|| (metadata.frameCount ?? metadata.frameLength) !== source.frameCount
+				|| metadata.channelCount !== source.channelCount)) {
+				throw new PcmStorageCorruptionError('Source PCM metadata differs from its saved geometry.', 'PCM_RECORD_GEOMETRY');
+			}
+			const audioGeneration = recoveryAudioGeneration(metadata, storageKey);
+			if (videoIdentity !== null || audioGeneration !== null) {
+				cacheKey = JSON.stringify([source.kind, storageKey, source.frameCount, source.channelCount,
+					source.sampleRate, source.contentSha256, source.timingAsset, legacyWaveBitDepth, videoIdentity, audioGeneration]);
+				const previous = availability.get(cacheKey);
+				if (previous !== undefined) { if (previous) available.add(source.id); continue; }
+			}
 			if (source.kind === 'video') {
 				const readable = await soundscaperRecoveryVideoAvailable(store, document, source);
-				availability.set(cacheKey, readable);
+				if (cacheKey !== null) availability.set(cacheKey, readable);
 				if (readable) available.add(source.id);
 				continue;
-			}
-			const metadata = record(await store.getSourceMetadata(storageKey));
-			// The existing PCM reader interprets legacy metadata without a rate as 48 kHz.
-			if (!metadata || (metadata.sampleRate ?? 48_000) !== source.sampleRate
-				|| (metadata.frameCount ?? metadata.frameLength) !== source.frameCount
-				|| metadata.channelCount !== source.channelCount) {
-				throw new PcmStorageCorruptionError('Source PCM metadata differs from its saved geometry.', 'PCM_RECORD_GEOMETRY');
 			}
 			let frames = 0;
 			let nextIndex = 0;
@@ -71,15 +76,23 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 				throw new PcmStorageCorruptionError('Source PCM does not match its saved digest.', 'PCM_RECORD_DIGEST');
 			}
 			available.add(source.id);
-			availability.set(cacheKey, true);
+			if (cacheKey !== null) availability.set(cacheKey, true);
 		} catch (error) {
 			const unavailable = unavailableReadFailure(error);
 			if (unavailable) throw unavailable;
 			if (!isConfirmedMediaDamage(error)) throw error;
-			availability.set(cacheKey, false);
+			if (cacheKey !== null) availability.set(cacheKey, false);
 		}
 	}
 	return available;
+}
+
+function recoveryAudioGeneration(metadata: Record<string, unknown> | null, storageKey: string): readonly unknown[] | null {
+	// An unversioned record or a source with a separate base has no complete generation witness here.
+	if (metadata?.id !== storageKey || metadata.baseSourceId != null
+		|| typeof metadata.sourceToken !== 'string' || !metadata.sourceToken) return null;
+	return [metadata.sourceToken, metadata.mediaChunkToken, metadata.mediaContentToken, metadata.mediaContentDigestVersion,
+		metadata.storage, metadata.path, metadata.pcmEncodingVersion, metadata.chunkFrames];
 }
 
 /** The canonical source identity hashes each little-endian packet header and planar sample bits. */

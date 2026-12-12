@@ -14,6 +14,7 @@ import { SoundscaperDesktopProjectLibraryCommittedError } from '../src/soundscap
 import { createAssistanceTtsScriptBodyPublicationV1 } from '../src/common/editor/assistance/tts-script-body-publication-v1.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
 import { readSoundscaperRecoveryAvailableMediaSources } from '../src/soundscaper/editor-project-recovery-media.ts';
+import { digestBytes } from '../src/common/media/bytes.ts';
 
 const NOW = '2026-10-08T12:00:00.000Z';
 
@@ -75,6 +76,50 @@ test('recovery keeps legacy model WAV identities only when stored PCM reconstruc
 		}
 	};
 	assert.deepEqual(await readSoundscaperRecoveryAvailableMediaSources(store, document), new Set());
+});
+
+void test('recovery reuses media checks only for the same stored audio generation', async context => {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const samples = Float32Array.of(0, 0.5, -0.5, 0.25);
+	const packet = new DataView(new ArrayBuffer(4 + samples.byteLength));
+	packet.setUint32(0, samples.length, true);
+	for (const [index, sample] of samples.entries()) packet.setFloat32(4 + index * 4, sample, true);
+	const source = createAudioSource({ id: 'stored-recovery-audio', frameCount: samples.length, channelCount: 1,
+		sampleRate: 48_000, contentSha256: digestBytes(new Uint8Array(packet.buffer)) });
+	const document = { id: 'stored-recovery-generations', sources: [source] };
+	const absentMemo = new Map<string, boolean>();
+	const verifiedMemo = new Map<string, boolean>();
+	const inspect = (revision: number, memo: Map<string, boolean>) => readSoundscaperRecoveryAvailableMediaSources(store, { ...document, revision }, memo);
+	const stream = store.readSourceChunks.bind(store);
+	let reads = 0;
+	store.readSourceChunks = (id, options) => { reads += 1; return stream(id, options); };
+	const publish = async (pcm: Float32Array) => {
+		const writer = await store.beginSourceWrite(source.storageKey, source);
+		await writer.write([pcm]);
+		return await writer.commit();
+	};
+
+	const absent = await inspect(0, absentMemo);
+	const first = await publish(samples);
+	const appeared = await inspect(1, absentMemo);
+	const verified = await inspect(1, verifiedMemo);
+	const unchanged = await inspect(2, verifiedMemo);
+	assert.equal(await store.discardSourceIfCurrent(first), true);
+	const changed = await publish(Float32Array.of(0, 0.5, 0.5, 0.25));
+	assert.notEqual(changed.sourceToken, first.sourceToken);
+	const replaced = await inspect(3, verifiedMemo);
+	assert.equal(await store.discardSourceIfCurrent(changed), true);
+	const deleted = await inspect(4, verifiedMemo);
+	await publish(samples);
+	const restored = await inspect(5, verifiedMemo);
+
+	const available = new Set([source.id]);
+	assert.deepEqual({ absent, appeared, verified, unchanged, replaced, deleted, restored }, {
+		absent: new Set(), appeared: available, verified: available, unchanged: available,
+		replaced: new Set(), deleted: new Set(), restored: available,
+	});
+	assert.equal(reads, 4);
 });
 
 test('repair retains valid audio and drops missing clips, broken effects and dangling state', () => {
