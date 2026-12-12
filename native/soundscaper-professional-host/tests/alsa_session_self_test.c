@@ -11,6 +11,7 @@ static unsigned int extra_prepares;
 static unsigned int capture_calls;
 static unsigned int playback_calls;
 static int next_io_error;
+static int mono_capture;
 static long (*alsa_write)(void *, const void *, unsigned long);
 static const void *last_playback_buffer;
 static unsigned long next_playback_limit;
@@ -35,6 +36,11 @@ static long capture_prefix(void *pcm, void *buffer, unsigned long frames)
 		return error;
 	}
 	if (frames != 4u) return -EINVAL;
+	if (mono_capture) {
+		const float samples[] = { -0.0f, 0.75f, -0.5f };
+		memcpy(buffer, samples, sizeof(samples));
+		return 3;
+	}
 	const float interleaved[] = { 0.125f, -0.5f, 0.75f, -0.25f, 0.5f, -0.125f };
 	memcpy(buffer, interleaved, sizeof(interleaved));
 	return 3;
@@ -146,6 +152,37 @@ static int test_capture_plane_admission(void)
 	if (refused_without_consuming && exact_prefix && exact_overlap) return 0;
 	fprintf(stderr, "ALSA capture changed request admission or the captured PCM prefix: %u device calls\n",
 		capture_calls);
+	return 1;
+}
+
+static int test_mono_capture(void)
+{
+	soundscaper_audio_session *session = NULL;
+	soundscaper_audio_granted granted;
+	const soundscaper_audio_open_status opened = soundscaper_audio_session_open(SOUNDSCAPER_BACKEND_ALSA,
+		"null", SOUNDSCAPER_DEVICE_INPUT, 0u, 48000u, 256u, 1u, &session, &granted);
+	if (opened != SOUNDSCAPER_AUDIO_OPEN_OK || session == NULL) {
+		fprintf(stderr, "Could not open ALSA null mono capture: %s\n", granted.detail);
+		return 1;
+	}
+	float output[] = { -9.0f, -9.0f, -9.0f, -9.0f };
+	float *channels[] = { output };
+	const float expected[] = { -0.0f, 0.75f, -0.5f, -9.0f };
+	const unsigned int calls = capture_calls;
+	uint64_t lost = 0u;
+	mono_capture = 1;
+	const soundscaper_audio_io_status short_read = soundscaper_audio_session_read(session, channels, 4u, &lost);
+	const int prefix = short_read == SOUNDSCAPER_AUDIO_IO_RECOVERED && lost == 1u
+		&& memcmp(output, expected, sizeof(output)) == 0;
+	next_io_error = -EPIPE;
+	const soundscaper_audio_io_status interrupted = soundscaper_audio_session_read(session, channels, 4u, &lost);
+	const int recovered = interrupted == SOUNDSCAPER_AUDIO_IO_RECOVERED && lost == 4u
+		&& memcmp(output, expected, sizeof(output)) == 0 && capture_calls == calls + 2u
+		&& soundscaper_audio_session_frames(session) == 3u && soundscaper_audio_session_lost_frames(session) == 5u;
+	mono_capture = 0;
+	soundscaper_audio_session_close(session);
+	if (prefix && recovered) return 0;
+	fprintf(stderr, "ALSA mono capture changed PCM or transfer accounting\n");
 	return 1;
 }
 
@@ -279,10 +316,11 @@ int main(void)
 	dlclose(library);
 	const int playback = test_playback_prepare();
 	const int capture = test_capture_plane_admission();
-	const int mono = test_mono_playback();
+	const int mono_input = test_mono_capture();
+	const int mono_output = test_mono_playback();
 	const int stereo = test_interleaved_playback(2u);
 	const int surround = test_interleaved_playback(4u);
 	const int playback_loss = test_terminal_device_loss(SOUNDSCAPER_DEVICE_OUTPUT);
 	const int capture_loss = test_terminal_device_loss(SOUNDSCAPER_DEVICE_INPUT);
-	return playback || capture || mono || stereo || surround || playback_loss || capture_loss;
+	return playback || capture || mono_input || mono_output || stereo || surround || playback_loss || capture_loss;
 }

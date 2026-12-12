@@ -355,6 +355,10 @@ soundscaper_audio_io_status soundscaper_audio_session_read(
 	const long result = session->alsa.readi(session->pcm, session->interleaved, frame_count);
 	const uint32_t captured = result > 0 ? (uint32_t)result : 0u;
 	/* Only captured frames are written. Overlapping planes keep channel order. */
+	if (session->channel_count == 1u) {
+		memcpy(channels[0], session->interleaved, captured * sizeof(float));
+		return settle(session, result, frame_count, out_lost_frames);
+	}
 	if (session->channel_count == 2u) {
 		const uintptr_t left_address = (uintptr_t)channels[0];
 		const uintptr_t right_address = (uintptr_t)channels[1];

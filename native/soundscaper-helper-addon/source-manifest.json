@@ -109,8 +109,8 @@
 		},
 		{
 			"path": "audio_session.c",
-			"byteLength": 15667,
-			"sha256": "e356419bd428335cce3939502a4a2e6cf9d85bc285c24fba0024c43157a3eae1"
+			"byteLength": 15842,
+			"sha256": "10ba5991608cb2cd199806cfc911da4c0835e7f6f3c1dfccea188871aa9c0810"
 		},
 		{
 			"path": "audio_session.h",
