@@ -121,7 +121,7 @@
   },
   "desktop/soundscaper-project-library-publication-host.ts": {
     "no-useless-assignment": {
-      "count": 2
+      "count": 1
     }
   },
   "desktop/validation.js": {
@@ -322,14 +322,6 @@
     }
   },
   "src/common/editor/controller/clip-video/internal/sample-edit-service.ts": {
-    "preserve-caught-error": {
-      "count": 1
-    }
-  },
-  "src/common/editor/controller/composition/internal/product-native-render-audio-stream.ts": {
-    "no-unsafe-finally": {
-      "count": 2
-    },
     "preserve-caught-error": {
       "count": 1
     }
@@ -994,7 +986,7 @@
   },
   "src/soundscaper/desktop-project-library-freeze-media.ts": {
     "preserve-caught-error": {
-      "count": 2
+      "count": 1
     }
   },
   "src/soundscaper/desktop-project-library-renderer-catalog.ts": {
