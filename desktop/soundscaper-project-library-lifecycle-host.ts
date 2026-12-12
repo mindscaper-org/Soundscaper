@@ -13,6 +13,7 @@ import {
 	validateSoundscaperDesktopProjectLibraryCatalogSnapshot,
 	validateSoundscaperDesktopProjectLibraryDeleteRequest,
 	validateSoundscaperDesktopProjectLibraryDeleteResult,
+	validateSoundscaperDesktopProjectLibraryDuplicateReadRequest,
 	validateSoundscaperDesktopProjectLibraryDuplicateRequest,
 	type SoundscaperDesktopProjectLibraryCatalogSnapshot,
 	type SoundscaperDesktopProjectLibraryDeleteResult,
@@ -37,8 +38,36 @@ import {
 	type SoundscaperDesktopProjectLibraryTransferBody,
 	type SoundscaperDesktopProjectLibraryTransferBundle,
 } from './soundscaper-project-library-transfer-contract.ts';
+import type { SoundscaperDesktopProjectLibraryTransferSession } from './soundscaper-project-library-transfer-service.ts';
 
 const CREATE_FIELDS = ['catalog', 'host', 'lease'] as const;
+
+interface DuplicateReceipt {
+	readonly operationId: string;
+	readonly copyProjectId: string;
+	readonly entryId: string;
+}
+
+// The main session owns its abort signal. Each live session retains only its latest admitted duplicate plan.
+const duplicateReceipts = new WeakMap<AbortSignal, DuplicateReceipt>();
+
+export function readSoundscaperDesktopSessionBundle(
+	value: unknown,
+	signal: AbortSignal,
+	transfer: SoundscaperDesktopProjectLibraryTransferSession,
+): Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle> | null> {
+	if (typeof value === 'string') return transfer.readProjectBundle(value, signal);
+	const request = validateSoundscaperDesktopProjectLibraryDuplicateReadRequest(value);
+	return transfer.readProjectBundle(request.projectId, signal).then(bundle => {
+		if (bundle === null) return null;
+		const receipt = duplicateReceipts.get(signal);
+		if (receipt?.operationId !== request.duplicateOperationId || receipt.copyProjectId !== request.projectId
+			|| receipt.entryId !== bundle.project.id) {
+			throw new Error('The duplicate recovery destination contains another V21 project or has no receipt for this operation.');
+		}
+		return bundle;
+	});
+}
 
 interface CreateOptions {
 	readonly catalog: SoundscaperDesktopProjectLibraryCatalog;
@@ -139,7 +168,7 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 
 	async duplicateProject(
 		value: unknown,
-		signal?: AbortSignal,
+		signal: AbortSignal,
 	): Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle>> {
 		const request = validateSoundscaperDesktopProjectLibraryDuplicateRequest(value);
 		throwIfAborted(signal);
@@ -176,7 +205,11 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 				descriptor,
 				chunks: this.#bodyChunks(sourceBodies[index]!, signal),
 			})),
-		}, signal);
+		}, signal, undefined, undefined, {
+			onProjectEntryId: entryId => {
+				duplicateReceipts.set(signal, { operationId: request.duplicateOperationId, copyProjectId: request.copyProjectId, entryId });
+			},
+		});
 	}
 
 	async *#bodyChunks(

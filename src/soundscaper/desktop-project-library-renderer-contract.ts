@@ -94,7 +94,7 @@ export interface SoundscaperDesktopRendererBridge {
 	listProjects(): Promise<unknown>;
 	claimProjectWriteFence(projectId: string): Promise<unknown>;
 	checkProjectWriteFence(request: unknown): Promise<unknown>;
-	readProjectBundle(projectId: string): Promise<unknown>;
+	readProjectBundle(request: string | Readonly<{ projectId: string; duplicateOperationId: string }>): Promise<unknown>;
 	readBodyChunk(request: unknown): Promise<unknown>;
 	beginPublication(request: unknown): Promise<unknown>;
 	writePublicationChunk(request: unknown): Promise<unknown>;

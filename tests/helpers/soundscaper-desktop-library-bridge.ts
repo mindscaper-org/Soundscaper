@@ -45,7 +45,7 @@ export function soundscaperBridge(
 			hooks.onFenceReply?.();
 			return result;
 		},
-		readProjectBundle: (projectId: string) => session.readProjectBundle(projectId),
+		readProjectBundle: (request: unknown) => session.readProjectBundle(request),
 		readBodyChunk: (request: unknown) => withReplyFault('readBodyChunk', () => session.readBodyChunk(request)),
 		beginPublication: (request: unknown) => withReplyFault('beginPublication', () => session.beginPublication(request)),
 		writePublicationChunk: (request: unknown) => session.writePublicationChunk(request),

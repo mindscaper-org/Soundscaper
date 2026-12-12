@@ -12,6 +12,7 @@ import {
 	validateSoundscaperDesktopProjectLibraryCatalogSnapshot,
 	validateSoundscaperDesktopProjectLibraryDeleteRequest,
 	validateSoundscaperDesktopProjectLibraryDeleteResult,
+	validateSoundscaperDesktopProjectLibraryDuplicateReadRequest,
 	validateSoundscaperDesktopProjectLibraryDuplicateRequest,
 	type SoundscaperDesktopProjectLibraryCatalogSnapshot,
 	type SoundscaperDesktopProjectLibraryDeleteResult,
@@ -58,7 +59,7 @@ export interface SoundscaperDesktopProjectLibraryMainPreloadBridge {
 	claimProjectWriteFence(projectId: string): Promise<string>;
 	checkProjectWriteFence(value: unknown): Promise<boolean>;
 	readProjectBundle(
-		projectId: string,
+		value: unknown,
 	): Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle> | null>;
 	readBodyChunk(value: unknown): Promise<Uint8Array>;
 	beginPublication(value: unknown): Promise<Readonly<SoundscaperDesktopProjectLibraryPublicationAdmission>>;
@@ -136,16 +137,18 @@ export function createSoundscaperDesktopProjectLibraryMainPreloadBridge(
 			if (typeof result !== 'boolean') throw new TypeError('Soundscaper desktop write fence check changed type');
 			return result;
 		},
-		async readProjectBundle(projectIdValue: string) {
+		async readProjectBundle(value: unknown) {
 			assertOperational();
-			const projectId = validateSoundscaperDesktopProjectLibraryProjectId(projectIdValue);
+			const request = typeof value === 'string'
+				? validateSoundscaperDesktopProjectLibraryProjectId(value)
+				: validateSoundscaperDesktopProjectLibraryDuplicateReadRequest(value);
 			const result = await invoke(
 				SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.readProjectBundle,
-				projectId,
+				request,
 			);
 			return result === null
 				? null
-				: validateSoundscaperDesktopProjectLibraryTransferBundle(result, projectId);
+				: validateSoundscaperDesktopProjectLibraryTransferBundle(result, typeof request === 'string' ? request : request.projectId);
 		},
 		async readBodyChunk(value: unknown): Promise<Uint8Array> {
 			assertOperational();

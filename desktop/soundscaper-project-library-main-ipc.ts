@@ -98,7 +98,7 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 			}
 		});
 		register(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.readProjectBundle,
-			(event, projectId) => connection(event).readProjectBundle(projectId as string));
+			(event, request) => connection(event).readProjectBundle(request));
 		register(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.readBodyChunk,
 			(event, request) => connection(event).readBodyChunk(request));
 		register(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.listProjects,

@@ -22,6 +22,7 @@ import {
 } from './desktop-project-library-renderer-contract.ts';
 import {
 	createSoundscaperDesktopDuplicateProject,
+	createSoundscaperDesktopPublicationId,
 	sameSoundscaperDesktopProject,
 	validateSoundscaperDesktopDuplicateOptions,
 	type SoundscaperDesktopCurrentWitness,
@@ -310,11 +311,13 @@ export class SoundscaperDesktopRendererCatalog {
 			throw new Error('The desktop duplication source changed after it was inspected.');
 		}
 		const intended = createSoundscaperDesktopDuplicateProject(this.#profile, witness.project, options);
+		const duplicateOperationId = createSoundscaperDesktopPublicationId();
 		let snapshot: Readonly<SoundscaperDesktopBundleSnapshot>;
 		try {
 			snapshot = validateSoundscaperDesktopBundle(this.#profile, await this.#bridge.duplicateProject({
 				sourceProjectId,
 				copyProjectId: options.id,
+				duplicateOperationId,
 				title: options.title,
 				timestamp: options.timestamp,
 				expectedMetadataRevision: witness.expectedMetadataRevision,
@@ -326,7 +329,7 @@ export class SoundscaperDesktopRendererCatalog {
 			}
 		} catch (primary) {
 			const recovered = await this.#recoverDuplicate(
-				options.id, intended, witness.expectedMetadataRevision, primary,
+				options.id, duplicateOperationId, intended, witness.expectedMetadataRevision, primary,
 			);
 			if (recovered === null) {
 				this.#ledger.clear();
@@ -374,12 +377,13 @@ export class SoundscaperDesktopRendererCatalog {
 
 	async #recoverDuplicate(
 		projectId: string,
+		duplicateOperationId: string,
 		intended: SoundscaperProject,
 		expectedMetadataRevision: number,
 		primary: unknown,
 	): Promise<Readonly<SoundscaperDesktopBundleSnapshot> | null> {
 		try {
-			const raw = await this.#bridge.readProjectBundle(projectId);
+			const raw = await this.#bridge.readProjectBundle({ projectId, duplicateOperationId });
 			if (raw !== null) {
 				const snapshot = validateSoundscaperDesktopBundle(this.#profile, raw, projectId);
 				if (snapshot.bundle.metadataRevision !== expectedMetadataRevision + 1

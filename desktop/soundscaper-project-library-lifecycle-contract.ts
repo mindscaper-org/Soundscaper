@@ -13,9 +13,10 @@ const SUMMARY_FIELDS = ['schemaFamily', 'schemaVersion', 'id', 'title', 'revisio
 const DELETE_FIELDS = ['projectId', 'expectedMetadataRevision', 'expectedProject'] as const;
 const DELETE_RESULT_FIELDS = ['projectId', 'metadataRevision', 'deleted'] as const;
 const DUPLICATE_FIELDS = [
-	'sourceProjectId', 'copyProjectId', 'title', 'timestamp',
+	'sourceProjectId', 'copyProjectId', 'title', 'timestamp', 'duplicateOperationId',
 	'expectedMetadataRevision', 'expectedSource',
 ] as const;
+const DUPLICATE_READ_FIELDS = ['projectId', 'duplicateOperationId'] as const;
 const EXPECTED_FIELDS = ['projectRevision', 'projectSha256'] as const;
 const MAXIMUM_PROJECTS = 10_000;
 const MAXIMUM_TITLE_BYTES = 1_024;
@@ -54,6 +55,7 @@ export interface SoundscaperDesktopProjectLibraryDeleteResult {
 export interface SoundscaperDesktopProjectLibraryDuplicateRequest {
 	readonly sourceProjectId: string;
 	readonly copyProjectId: string;
+	readonly duplicateOperationId: string;
 	readonly title: string;
 	readonly timestamp: string;
 	readonly expectedMetadataRevision: number;
@@ -111,11 +113,27 @@ export function validateSoundscaperDesktopProjectLibraryDuplicateRequest(
 	return Object.freeze({
 		sourceProjectId: validateSoundscaperDesktopProjectLibraryProjectId(raw.sourceProjectId),
 		copyProjectId: validateSoundscaperDesktopProjectLibraryProjectId(raw.copyProjectId),
+		duplicateOperationId: duplicateOperationId(raw.duplicateOperationId),
 		title: boundedTitle(raw.title),
 		timestamp: canonicalTimestamp(raw.timestamp),
 		expectedMetadataRevision: nonNegativeInteger(raw.expectedMetadataRevision, 'expected metadata revision'),
 		expectedSource: expectedProject(raw.expectedSource),
 	});
+}
+
+export function validateSoundscaperDesktopProjectLibraryDuplicateReadRequest(value: unknown) {
+	const raw = closedRecord(value, DUPLICATE_READ_FIELDS, 'Soundscaper desktop baseline duplicate recovery read');
+	return Object.freeze({
+		projectId: validateSoundscaperDesktopProjectLibraryProjectId(raw.projectId),
+		duplicateOperationId: duplicateOperationId(raw.duplicateOperationId),
+	});
+}
+
+function duplicateOperationId(value: unknown): string {
+	if (typeof value !== 'string' || !/^[a-f0-9]{48}$/u.test(value)) {
+		throw new TypeError('Soundscaper desktop baseline duplicate operation id is invalid');
+	}
+	return value;
 }
 
 function projectSummary(value: unknown): Readonly<SoundscaperDesktopProjectLibraryProjectSummary> {

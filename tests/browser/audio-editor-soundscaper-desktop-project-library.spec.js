@@ -238,6 +238,7 @@ function installDesktopProjectLibrary() {
 			calls.push('duplicateProject');
 			const entry = projects.get(request.sourceProjectId);
 			if (request.expectedMetadataRevision !== metadataRevision
+				|| !/^[a-f0-9]{48}$/u.test(request.duplicateOperationId)
 				|| !await sameWitness(entry, request.expectedSource)
 				|| projects.has(request.copyProjectId)) {
 				throw new Error('Desktop duplicate lost its exact catalog witness.');

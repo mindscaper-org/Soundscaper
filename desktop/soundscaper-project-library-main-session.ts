@@ -6,8 +6,8 @@ import type {
 	SoundscaperDesktopProjectLibraryDeleteResult,
 } from './soundscaper-project-library-lifecycle-contract.ts';
 import { validateSoundscaperDesktopProjectLibraryDeleteRequest } from './soundscaper-project-library-lifecycle-contract.ts';
-import type {
-	SoundscaperDesktopProjectLibraryLifecycleHost,
+import {
+	readSoundscaperDesktopSessionBundle, type SoundscaperDesktopProjectLibraryLifecycleHost,
 } from './soundscaper-project-library-lifecycle-host.ts';
 import type { SoundscaperDesktopProjectLibraryPublicationHost } from './soundscaper-project-library-publication-host.ts';
 import { admitSoundscaperDesktopProjectLibraryPublicationBodies } from './soundscaper-project-library-publication-files.ts';
@@ -41,7 +41,7 @@ const REUSED_BODY_CHUNKS: AsyncIterable<Uint8Array> = {
 
 export interface SoundscaperDesktopProjectLibraryMainSession {
 	listProjects(): Promise<Readonly<SoundscaperDesktopProjectLibraryCatalogSnapshot>>;
-	readProjectBundle(projectId: string): Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle> | null>;
+	readProjectBundle(value: unknown): Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle> | null>;
 	readBodyChunk(value: unknown): Promise<Uint8Array>;
 	claimProjectWriteFence(projectId: string): Promise<string>;
 	checkProjectWriteFence(value: unknown): Promise<boolean>;
@@ -269,8 +269,8 @@ class MainSession implements SoundscaperDesktopProjectLibraryMainSession {
 		this.#transfer = transfer;
 	}
 
-	readProjectBundle(projectId: string) {
-		return this.#admit(() => this.#transfer.readProjectBundle(projectId, this.#controller.signal));
+	readProjectBundle(value: unknown) {
+		return this.#admit(() => readSoundscaperDesktopSessionBundle(value, this.#controller.signal, this.#transfer));
 	}
 
 	listProjects() {
