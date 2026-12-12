@@ -239,6 +239,47 @@ bool rejectsNonFiniteScalarFeature(const std::filesystem::path &path)
 		&& std::bit_cast<std::uint32_t>(features[1].values[0]) == std::bit_cast<std::uint32_t>(pcm[2] * 2.0F);
 }
 
+bool normalizesPreRollTimestamps(const std::filesystem::path &path)
+{
+	using namespace soundscaper::vamp;
+	constexpr std::array<Time, 5u> centeredTimes{{
+		{ -2, 500000000 }, { -1, 0 }, { -1, 500000000 }, { 0, 0 }, { 0, 500000000 },
+	}};
+	Configuration configuration;
+	configuration.sampleRate = 8000.0;
+	configuration.channelCount = 1u;
+	configuration.stepSize = 4000u;
+	configuration.blockSize = 4000u;
+	configuration.frameCount = configuration.stepSize * centeredTimes.size();
+	configuration.program = "Pre-roll";
+	std::vector<float> pcm(configuration.frameCount, 0.25F);
+	const float *const planes[] = { pcm.data() };
+	std::string detail;
+	std::unique_ptr<ExactVampAnalyzer> analyzer;
+	std::vector<OutputDescriptor> outputs;
+	std::vector<Feature> features;
+	if (ExactVampAnalyzer::openExactLibrary(path, "org.soundscaper.fixture.amplitude",
+		configuration.sampleRate, analyzer, detail) != Status::ok
+		|| analyzer->configure(configuration, outputs, detail) != Status::ok
+		|| outputs.size() != 2u || outputs[0].identifier != "amplitude" || outputs[1].identifier != "centered"
+		|| analyzer->processPcm(0u, planes, 1u, pcm.size(), features, detail) != Status::ok
+		|| features.size() != 2u * centeredTimes.size()) return false;
+	for (std::size_t index = 0u; index < centeredTimes.size(); ++index) {
+		const auto &amplitude = features[2u * index];
+		const auto &centered = features[2u * index + 1u];
+		if (amplitude.outputId != "amplitude" || !amplitude.timestamp || amplitude.duration
+			|| amplitude.timestamp->seconds != static_cast<std::int64_t>(index / 2u)
+			|| amplitude.timestamp->nanoseconds != (index % 2u == 0u ? 0 : 500000000)
+			|| centered.outputId != "centered" || !centered.timestamp || !centered.duration
+			|| centered.timestamp->seconds != centeredTimes[index].seconds
+			|| centered.timestamp->nanoseconds != centeredTimes[index].nanoseconds
+			|| centered.duration->seconds != 0 || centered.duration->nanoseconds != 125000000
+			|| amplitude.values.size() != 1u || amplitude.values[0] != 0.25F
+			|| centered.values != amplitude.values) return false;
+	}
+	return analyzer->finish(features, detail) == Status::ok && features.empty();
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -318,5 +359,6 @@ int main(int argc, char **argv)
 	if (!preservesPcmAfterRejectedChunk(path)) return 17;
 	if (!preservesPcmWindows<64u>(path)) return 18;
 	if (!rejectsNonFiniteScalarFeature(path)) return 19;
+	if (!normalizesPreRollTimestamps(path)) return 20;
 	return 0;
 }

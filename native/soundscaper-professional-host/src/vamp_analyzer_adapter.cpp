@@ -212,9 +212,10 @@ bool describe(Vamp::Plugin &plugin, AnalyzerDescriptor &target, std::string &det
 	return true;
 }
 
-Time copyTime(const Vamp::RealTime &source)
+Time featureTime(const Vamp::RealTime &source)
 {
-	return Time{static_cast<std::int64_t>(source.sec), static_cast<std::int32_t>(source.nsec)};
+	return source.nsec < 0 ? Time{static_cast<std::int64_t>(source.sec) - 1, source.nsec + 1000000000}
+		: Time{source.sec, source.nsec};
 }
 
 Vamp::RealTime frameTime(std::uint64_t frame, double sampleRate)
@@ -248,8 +249,8 @@ bool appendFeatures(
 			}
 			Feature feature;
 			feature.outputId = output.identifier;
-			if (sourceFeature.hasTimestamp) feature.timestamp = copyTime(sourceFeature.timestamp);
-			if (sourceFeature.hasDuration) feature.duration = copyTime(sourceFeature.duration);
+			if (sourceFeature.hasTimestamp) feature.timestamp = featureTime(sourceFeature.timestamp);
+			if (sourceFeature.hasDuration) feature.duration = featureTime(sourceFeature.duration);
 			if (sourceFeature.values.size() == 1u && finite(sourceFeature.values.front())) {
 				feature.values = std::move(sourceFeature.values);
 			} else {
