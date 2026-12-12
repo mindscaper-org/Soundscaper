@@ -189,18 +189,12 @@ public:
 			return SOUNDSCAPER_PRO_FORMAT_REFUSED;
 		}
 		prepareNormalProcessing();
-		if (!prepareJucePluginBlock(buffer, inputs, inputChannels, static_cast<int>(frames))) {
-			return SOUNDSCAPER_PRO_FORMAT_REFUSED;
-		}
-		juce::ScopedNoDenormals noDenormals;
-		plugin->processBlock(buffer, midi);
-		midi.clear();
-		for (uint32_t channel = 0; channel < outputChannels; ++channel) {
-			if (outputs == nullptr || outputs[channel] == nullptr) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
-			std::memcpy(outputs[channel], buffer.getReadPointer(static_cast<int>(channel)),
-				static_cast<size_t>(frames) * sizeof(float));
-		}
-		return SOUNDSCAPER_PRO_OK;
+		return processJucePluginPcm(buffer, inputs, inputChannels, outputs, outputChannels, static_cast<int>(frames),
+			[&](juce::AudioBuffer<float> &block) {
+				juce::ScopedNoDenormals noDenormals;
+				plugin->processBlock(block, midi);
+				midi.clear();
+			});
 	}
 
 	soundscaper_pro_status midiEvents(const soundscaper_pro_midi_event *events, uint32_t count, uint32_t frames) override

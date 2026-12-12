@@ -39,11 +39,47 @@ bool checkPluginPcm(std::uint32_t inputChannels, int channels)
 	return true;
 }
 
+bool checkPluginOutput(int frames, bool packed, bool overlapping, bool direct)
+{
+	constexpr int capacity = 256;
+	juce::AudioBuffer<float> scratch(2, capacity);
+	std::array<float, capacity> left{}, right{}, otherOutput{};
+	std::array<float, 2 * capacity> output{};
+	std::array<float, capacity> expectedLeft{}, expectedRight{};
+	for (int frame = 0; frame < frames; ++frame) {
+		left[frame] = -static_cast<float>(frame) / capacity;
+		right[frame] = static_cast<float>(frame + 1) / capacity;
+		expectedLeft[frame] = left[frame] * 0.5f;
+		expectedRight[frame] = right[frame] * 0.5f;
+	}
+	const float *inputs[] = { left.data(), right.data() };
+	float *outputs[] = { output.data(), packed ? output.data() + frames : otherOutput.data() };
+	if (overlapping) {
+		outputs[0] = right.data();
+		outputs[1] = left.data();
+	}
+	unsigned int calls = 0u;
+	bool routed = false;
+	const auto status = soundscaper::processJucePluginPcm(scratch, inputs, 2u, outputs, 2u, frames,
+		[&](juce::AudioBuffer<float> &block) {
+			++calls;
+			routed = block.getNumSamples() == frames && block.getNumChannels() == 2
+				&& block.getReadPointer(0) == (direct ? outputs[0] : scratch.getReadPointer(0));
+			block.applyGain(0.5f);
+		});
+	const auto bytes = static_cast<std::size_t>(frames) * sizeof(float);
+	return status == SOUNDSCAPER_PRO_OK && calls == 1u && routed
+		&& std::memcmp(outputs[0], expectedLeft.data(), bytes) == 0
+		&& std::memcmp(outputs[1], expectedRight.data(), bytes) == 0;
+}
+
 } // namespace
 
 int main()
 {
-	if (checkPluginPcm(2u, 2) && checkPluginPcm(2u, 4) && checkPluginPcm(0u, 2)) return 0;
+	if (checkPluginPcm(2u, 2) && checkPluginPcm(2u, 4) && checkPluginPcm(0u, 2)
+		&& checkPluginOutput(128, true, false, true) && checkPluginOutput(16, true, false, false)
+		&& checkPluginOutput(128, true, true, false) && checkPluginOutput(128, false, false, false)) return 0;
 	std::fputs("JUCE plug-in PCM preparation changed frame length, samples or silence.\n", stderr);
 	return 1;
 }
