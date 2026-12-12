@@ -54,38 +54,21 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 		|| typeof options.dialog?.showOpenDialog !== 'function' || typeof options.windowFor !== 'function') {
 		throw new TypeError('Persistent delivery main IPC requires closed Electron composition seams.');
 	}
+	const handlers: [string, Handler][] = [];
 	const installed: string[] = [];
 	const openProjects = new WeakMap<Owner, SoundscaperDeliveryProjectIdentityV1>();
 	const bindingRequests = new WeakMap<Owner, object>();
 	let disposed = false;
 	let disposal: Promise<void> | null = null;
-	const worker = registerSoundscaperDeliveryWorkerPort({
-		on: options.on,
-		removeListener: options.removeListener,
-		ownerFor: options.ownerFor,
-		service: options.service,
-		admitCurrentAuthority: (owner, value) => admittedCurrentAuthority(
-			options, worker, openProjects, owner, value,
-		),
-		completionAuthority: async (owner, description, plan) => {
-			const projectIdentity = await admittedOwnerProject(
-				options, worker, openProjects, owner, description.projectIdentity,
-			);
-			return Object.freeze({
-				projectIdentity,
-				planFingerprint: fingerprintSoundscaperDeliveryPlanV1(plan).sha256,
-			});
-		},
-	});
+	let worker: ReturnType<typeof registerSoundscaperDeliveryWorkerPort>;
 	const register = (channel: string, operation: (owner: Owner, value: unknown, event: unknown) => unknown) => {
-		options.handle(channel, async (event, value) => {
+		handlers.push([channel, async (event, value) => {
 			if (disposed) throw new Error('Persistent delivery IPC is disposed.');
 			assertPathless(value, 'request');
 			const result = await operation(options.ownerFor(event), value, event);
 			assertPathless(result, 'response');
 			return result;
-		});
-		installed.push(channel);
+		}]);
 	};
 	const destinationOwnerFence = (owner: Owner, event: unknown) => {
 		const assertCurrent = () => {
@@ -182,6 +165,40 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 		options.service.retry(id(request.jobId, 'job'));
 		return true;
 	});
+	try {
+		for (const [channel, handler] of handlers) {
+			options.handle(channel, handler);
+			installed.push(channel);
+		}
+		worker = registerSoundscaperDeliveryWorkerPort({
+			on: options.on,
+			removeListener: options.removeListener,
+			ownerFor: options.ownerFor,
+			service: options.service,
+			admitCurrentAuthority: (owner, value) => admittedCurrentAuthority(
+				options, worker, openProjects, owner, value,
+			),
+			completionAuthority: async (owner, description, plan) => {
+				const projectIdentity = await admittedOwnerProject(
+					options, worker, openProjects, owner, description.projectIdentity,
+				);
+				return Object.freeze({
+					projectIdentity,
+					planFingerprint: fingerprintSoundscaperDeliveryPlanV1(plan).sha256,
+				});
+			},
+		});
+	} catch (primary) {
+		disposed = true;
+		const failures: unknown[] = [];
+		for (const channel of installed.reverse()) {
+			try { options.removeHandler(channel); } catch (error) { failures.push(error); }
+		}
+		if (failures.length > 0) {
+			throw new AggregateError([primary, ...failures], 'Persistent delivery IPC registration rollback failed.', { cause: primary });
+		}
+		throw primary;
+	}
 
 	return Object.freeze({
 		revokeOwner: (owner: Owner) => {
