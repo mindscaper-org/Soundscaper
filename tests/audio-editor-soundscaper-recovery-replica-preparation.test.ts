@@ -38,3 +38,36 @@ void test('recovery prepares equal saved replicas once and still reviews a diver
 		assert.deepEqual(prepared, ['Field recording', 'Alternate project']);
 	} finally { observation.mock.restore(); }
 });
+
+void test('recovery shares exact damage reports for replicas and still distinguishes different damage', async context => {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const project = createSoundscaperProject({ id: 'repairable-replica', title: 'Field recording' });
+	await store.saveProject(project);
+	const [current, retained] = await store.readProjectRecoveryCandidates(project.id);
+	assert.ok(current && retained);
+	const damaged = { ...project, view: { ...project.view, zoom: 0 } };
+	const different = { ...project, view: { ...project.view, scrollFrame: -1 } };
+	const replica = structuredClone(damaged);
+	store.readProjectRecoveryCandidates = async () => [
+		{ ...current, project: damaged }, { ...retained, project: replica, diagnostic: 'Review retained checksum.' },
+		{ ...retained, key: 'other-repairable-replica', project: different },
+	];
+	const clone = globalThis.structuredClone;
+	const prepared: string[] = [];
+	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+		if (value === damaged) prepared.push('current');
+		if (value === replica) prepared.push('replica');
+		if (value === different) prepared.push('different');
+		return clone(value, options);
+	});
+	try {
+		const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
+		assert.deepEqual(inspection.candidates.map(candidate => candidate.status), ['repairable', 'repairable', 'repairable']);
+		assert.deepEqual(inspection.candidates[0]?.changes, inspection.candidates[1]?.changes);
+		assert.ok(inspection.candidates[0]?.changes.some(change => change.path === 'view.zoom'));
+		assert.ok(inspection.candidates[2]?.changes.some(change => change.path === 'view.scrollFrame'));
+		assert.equal(inspection.candidates[1]?.error, 'Review retained checksum.');
+		assert.deepEqual(prepared, ['current', 'different']);
+	} finally { monitor.mock.restore(); }
+});

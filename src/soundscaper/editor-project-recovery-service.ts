@@ -44,7 +44,7 @@ export async function inspectSoundscaperProjectRecovery(
 	if (rows.length === 0) throw new Error('No saved project or retained revision is available for recovery.');
 	const candidates = [];
 	const availability = new Map<string, boolean>();
-	const usableSnapshots = new Map<number, unknown>();
+	const preparedSnapshots = new Map<number, { project: unknown; changes: SoundscaperProjectRepair['changes'] }>();
 	let title: string | undefined;
 	for (const row of rows) {
 		try {
@@ -54,10 +54,11 @@ export async function inspectSoundscaperProjectRecovery(
 				const savedTitle: unknown = Object.getOwnPropertyDescriptor(project, 'title')?.value;
 				if (typeof savedTitle === 'string' && savedTitle.trim()) title = savedTitle;
 			}
-			const previous = row.revision === null ? undefined : usableSnapshots.get(row.revision);
+			const previous = row.revision === null ? undefined : preparedSnapshots.get(row.revision);
 			// Current and retained rows can contain the same saved document. Keep their diagnostics independent.
-			const changes = sameProjectSnapshot(previous, row.project) ? NO_RECOVERY_CHANGES : (await prepare(store, row, availability)).changes;
-			if (!changes.length && row.revision !== null && previous === undefined) usableSnapshots.set(row.revision, row.project);
+			const changes = previous && sameProjectSnapshot(previous.project, row.project)
+				? previous.changes : (await prepare(store, row, availability)).changes;
+			if (row.revision !== null && !previous) preparedSnapshots.set(row.revision, { project: row.project, changes });
 			candidates.push(Object.freeze({ key: row.key, kind: row.kind, revision: row.revision,
 				status: changes.length === 0 ? 'usable' as const : 'repairable' as const,
 				changes, error: row.diagnostic ?? null }));
