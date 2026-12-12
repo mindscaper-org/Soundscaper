@@ -72,6 +72,8 @@ void test('Freeze projection checks clips and automation once per operation', co
 	assert.deepEqual(reconcileSoundscaperProjectFeatureRequirements(observed, observed.featureRequirements),
 		project.featureRequirements);
 	assert.ok(unrelatedClipReads <= 4, `feature reconciliation reread the unrelated clip ID ${String(unrelatedClipReads)} times`);
+	assert.ok(unrelatedLaneReads <= 4,
+		`feature reconciliation reread the unrelated automation lane ID ${String(unrelatedLaneReads)} times`);
 	const readsPerReconciliation = unrelatedClipReads;
 	unrelatedClipReads = 0;
 	assert.equal(validateSoundscaperProjectFeatureRequirements(observed), true);
@@ -148,6 +150,8 @@ void test('Freeze projection checks clips and automation once per operation', co
 	const malformedLane = { ...project, automationLanes: project.automationLanes.map(lane => lane.id === unrelatedLane.id
 		? { ...lane, timebase: 'invalid' } : lane) };
 	assert.equal(playback.getFreezeStatus(malformedLane, first.id), 'stale');
+	const malformedLaneManifest = reconcileSoundscaperProjectFeatureRequirements(malformedLane, emptyManifest);
+	assert.equal(malformedLaneManifest.requirements.filter(entry => entry.disposition === 'bypass').length, entries.length);
 });
 
 function watchId<Value extends object>(record: Value, onRead: () => void): Value {

@@ -18,6 +18,7 @@ import {
 	type ProjectFeatureRequirementsManifest,
 } from '../common/editor/project-feature-requirements.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+import { createFreezeRackAutomationSelector, type FreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
 import { createFreezeTrackClipSelector, type FreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
 import { reconcileSoundscaperNativePluginRequirements } from './editor-native-plugin-playback.ts';
 
@@ -272,7 +273,7 @@ function documentFreezeDigests(
 		track,
 		clips,
 		sourceContentIdentities,
-		automationLanes: dataArray(project.automationLanes, 'project.automationLanes'),
+		automationLanes: sources.rackAutomationForTrack(stableId(track.id, 'frozen audio track')),
 		tempoMap: project.tempoMap ?? null,
 	});
 }
@@ -292,14 +293,19 @@ function projectContext(project: DataRecord): Parameters<typeof normalizeProject
 interface FreezeDocumentContext {
 	readonly sources: ReadonlyMap<unknown, DataRecord | null>;
 	readonly clipsForTrack: FreezeTrackClipSelector;
+	readonly rackAutomationForTrack: FreezeRackAutomationSelector;
 }
 
 function freezeDocumentContext(project: DataRecord): FreezeDocumentContext {
 	const sources = exactRecordIdIndex(dataArray(project.sources, 'project.sources'));
 	let selectClips: FreezeTrackClipSelector | undefined;
+	let selectAutomation: FreezeRackAutomationSelector | undefined;
 	return {
 		sources,
 		clipsForTrack: track => (selectClips ??= createFreezeTrackClipSelector(dataArray(project.clips, 'project.clips')))(track),
+		rackAutomationForTrack: trackId => (selectAutomation ??= createFreezeRackAutomationSelector(
+			dataArray(project.automationLanes, 'project.automationLanes'),
+		))(trackId),
 	};
 }
 
