@@ -145,7 +145,8 @@ export async function recoverSoundscaperNativePluginStatesFromAup4(
 			throw new Error('AUP4 native plug-in state changed identity during persistence.')
 		}
 	}
-	const draft = structuredClone(project) as unknown as Record<string, unknown>
+	// Carrier normalization already detached the project, including its binary XML payloads.
+	const draft = project as unknown as Record<string, unknown>
 	draft.opaqueExtensions = replaceNativeStateExtension(extensions)
 	draft.nativePluginStates = parsed.states
 	draft.featureRequirements = reconcileSoundscaperProjectFeatureRequirements(

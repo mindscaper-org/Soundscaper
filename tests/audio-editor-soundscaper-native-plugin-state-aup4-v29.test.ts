@@ -6,11 +6,16 @@ import test from 'node:test'
 
 import {
 	audacityXmlChildren,
+	createAudacityXmlNode,
 	decodeAudacityBinaryXml,
 	encodeAudacityBinaryXml,
 } from '../src/common/editor/audacity-binary-xml.js'
 import { decodeAup4ProjectTree } from '../src/common/editor/aup4-conversion.js'
-import { createAup4ProjectTree } from '../src/common/editor/aup4-profile.js'
+import {
+	initializeAup4Database, insertAup4SampleBlock, readAup4Document, readAup4SampleBlock, writeAup4Document,
+} from '../src/common/editor/aup4-database.js'
+import { createAup4ProjectTree, createAup4SampleBlock } from '../src/common/editor/aup4-profile.js'
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts'
 import {
 	embedSoundscaperNativePluginStatesInAup4,
 	recoverSoundscaperNativePluginStatesFromAup4,
@@ -22,6 +27,7 @@ import {
 	createSoundscaperProject,
 	validateSoundscaperProject,
 } from '../src/soundscaper/editor-project.ts'
+import { SQL } from './helpers/aup4-database-harness.js'
 
 const xmlChildren = audacityXmlChildren as unknown as (node: unknown, name: string) => readonly unknown[]
 
@@ -201,3 +207,109 @@ test('AUP4 V29 refuses missing, drifted, duplicate and ambiguous native-state cu
 		/ambiguous/iu,
 	)
 })
+
+void test('native AUP4 Open copies its owned carrier once and keeps exact original audio and state', async (context) => {
+	const first = new Uint8Array(512 * 1024).fill(0xa3)
+	const second = new Uint8Array(384 * 1024).fill(0xd7)
+	const originals = new Map<string, Uint8Array<ArrayBuffer>>([[body(first).bodyId, first], [body(second).bodyId, second]])
+	const pcm = Float32Array.of(0.125, -0, -0.5, 0.75)
+	const source = createAudioSource({ id: 'preserved-pcm', sampleRate: 48_000, channelCount: 1, frameCount: pcm.length })
+	const clip = createAudioClip({ id: 'preserved-clip', sourceId: source.id, durationFrames: pcm.length })
+	const track = createAudioTrack({ id: 'preserved-track', clipIds: [clip.id] })
+	const project = createSoundscaperProject({
+		id: 'native-aup4-open-carrier', sampleRate: 48_000, sources: [source], clips: [clip], tracks: [track],
+		nativePluginStates: [state('one', body(first)), state('shared', body(first)), state('two', body(second))],
+	})
+	const portable = await embedSoundscaperNativePluginStatesInAup4(project, {
+		loadNativePluginStateBody: id => originals.get(id) ?? null,
+	})
+	const database = new SQL.Database()
+	context.after(() => { database.close() })
+	initializeAup4Database(database)
+	const blockId = insertAup4SampleBlock(database, createAup4SampleBlock(pcm))
+	const tree = createAup4ProjectTree(portable, new Map([[`${source.id}:0`, [{ blockId, start: 0, sampleCount: pcm.length }]]]))
+	const independentNode = createAudacityXmlNode('independent-retained-data', [], [{
+		kind: 'blob', name: 'data', value: Uint8Array.of(0, 0xeb, 0xff),
+	}])
+	tree.content.push({ kind: 'node', node: independentNode })
+	writeAup4Document(database, encodeAudacityBinaryXml(tree), { autosave: false, journal: false })
+	const reopenedDatabase = new SQL.Database(database.export())
+	context.after(() => { reopenedDatabase.close() })
+	const read = async () => {
+		const saved = readAup4Document(reopenedDatabase)
+		assert.ok(saved)
+		const root = decodeAudacityBinaryXml(saved.dictionary, saved.document).root
+		const decoded = await decodeAup4ProjectTree(root, (id: number) => readAup4SampleBlock(reopenedDatabase, id))
+		return { root, decoded }
+	}
+	const { root, decoded } = await read()
+	const [decodedSource] = decoded.sources
+	assert.ok(decodedSource && 'channels' in decodedSource)
+	assert.deepEqual(decodedSource.channels, [pcm])
+	const imported = importSoundscaperAudacityProject(decoded.project)
+	const originalCarrier = createAup4ProjectTree(imported)
+	const persisted = new Map<string, Uint8Array>()
+	const nativePayloadCopies: number[] = []
+	const copy = globalThis.structuredClone
+	const clone = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+		const payloadBytes = nativeAup4CarrierBytes(value, imported.id)
+		if (payloadBytes) nativePayloadCopies.push(payloadBytes)
+		return copy(value, options)
+	})
+	let restored: Awaited<ReturnType<typeof recoverSoundscaperNativePluginStatesFromAup4>>
+	try {
+		restored = await recoverSoundscaperNativePluginStatesFromAup4(imported, {
+			persistNativePluginStateBody: (bytes, expected) => {
+				assert.equal(persisted.has(expected.bodyId), false)
+				persisted.set(expected.bodyId, Uint8Array.from(bytes))
+				bytes.fill(0)
+				return expected
+			},
+		})
+	} finally {
+		clone.mock.restore()
+	}
+	assert.deepEqual(restored.nativePluginStates, project.nativePluginStates)
+	assert.deepEqual(persisted, originals)
+	assert.deepEqual(restored.clips, imported.clips)
+	assert.deepEqual(createAup4ProjectTree(imported), originalCarrier)
+	const restoredTree = createAup4ProjectTree(restored)
+	assert.equal(xmlChildren(restoredTree, SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE).length, 0)
+	assert.deepEqual(xmlChildren(restoredTree, 'independent-retained-data'), xmlChildren(root, 'independent-retained-data'))
+	// The unknown-node inventory and the positional root template retain separate copies.
+	assert.deepEqual(nativePayloadCopies, [2 * (first.byteLength + second.byteLength)])
+
+	const [ownedNode] = xmlChildren(root, SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE)
+	const [bodyNode] = xmlChildren(ownedNode, 'body')
+	const { content } = bodyNode as Readonly<{ content: readonly Readonly<{ kind: string; value: unknown }>[] }>
+	const payload = content.find(entry => entry.kind === 'blob')?.value
+	assert.ok(payload instanceof Uint8Array)
+	payload[0] = 0xff
+	writeAup4Document(reopenedDatabase, encodeAudacityBinaryXml(root), { autosave: false, journal: false })
+	const damaged = await read()
+	let writes = 0
+	await assert.rejects(recoverSoundscaperNativePluginStatesFromAup4(importSoundscaperAudacityProject(damaged.decoded.project), {
+		persistNativePluginStateBody: (_bytes, expected) => { writes += 1; return expected },
+	}), /failed SHA-256 or length verification/u)
+	assert.equal(writes, 0)
+})
+
+function nativeAup4CarrierBytes(value: unknown, projectId: string): number {
+	if (!value || typeof value !== 'object' || !('id' in value) || value.id !== projectId || !('opaqueExtensions' in value)) return 0
+	const extensions = value.opaqueExtensions as Readonly<{
+		aup4UnknownNodes: readonly unknown[]
+		aup4RootTemplate: Readonly<{ node: Readonly<{ content: readonly unknown[] }> }>
+	}>
+	const buffers = new Set<ArrayBuffer>()
+	for (const entry of [...extensions.aup4UnknownNodes, ...extensions.aup4RootTemplate.node.content]) {
+		const { node } = entry as Readonly<{ node?: Readonly<{ name: string }> }>
+		if (node?.name !== SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE) continue
+		for (const child of xmlChildren(node, 'body')) {
+			const { content } = child as Readonly<{ content: readonly Readonly<{ value?: unknown }>[] }>
+			for (const { value: bytes } of content) {
+				if (bytes instanceof Uint8Array && bytes.buffer instanceof ArrayBuffer) buffers.add(bytes.buffer)
+			}
+		}
+	}
+	return [...buffers].reduce((sum, buffer) => sum + buffer.byteLength, 0)
+}
