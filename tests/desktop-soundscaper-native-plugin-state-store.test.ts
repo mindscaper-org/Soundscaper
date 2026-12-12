@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
@@ -10,12 +11,15 @@ import test from 'node:test'
 import {
 	createSoundscaperDesktopProjectLibraryHandshake,
 	createSoundscaperDesktopProjectLibraryPaths,
+	DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION,
 } from '../desktop/soundscaper-project-library-contract.ts'
 import {
 	initializeSoundscaperDesktopProjectLibraryDatabase,
 } from '../desktop/soundscaper-project-library-database.ts'
 import { SoundscaperDesktopProjectLibraryMain } from
 	'../desktop/soundscaper-project-library-main.ts'
+import { SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS } from '../desktop/soundscaper-project-library-main-channels.ts'
+import { registerSoundscaperDesktopProjectLibraryMainIpc } from '../desktop/soundscaper-project-library-main-ipc.ts'
 import {
 	SoundscaperNativePluginStateStore,
 	type SoundscaperNativePluginStateBodyDescriptor,
@@ -88,6 +92,105 @@ test('saving an existing native plug-in state rejects changed persisted bytes', 
 	assert.throws(() => store.read(body.bodyId), /failed its content digest/iu,
 		'saving must not silently replace the damaged body')
 })
+
+test('admitted native plug-in state writes refuse a replaced writer before its heartbeat', async context => {
+	const { paths, handshake, open, elapse } = await nativeStateWriters(context)
+	const first = await open('initial-state-owner')
+	const handlers = new Map<string, (event: unknown, value?: unknown) => unknown>()
+	const registration = registerSoundscaperDesktopProjectLibraryMainIpc({
+		main: first, ownerFor: (event: unknown) => event,
+		handle: (channel: string, handler: (event: unknown, value?: unknown) => unknown) => { handlers.set(channel, handler) },
+		removeHandler: (channel: string) => { handlers.delete(channel) },
+	})
+	try {
+		const owner = {}
+		const channels = SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS
+		await handlers.get(channels.handshake)!(owner, handshake)
+		const persist = handlers.get(channels.persistNativePluginState)!
+		const read = handlers.get(channels.readNativePluginState)!
+		const activeBytes = Uint8Array.of(1, 2, 3, 4)
+		const active = persist(owner, activeBytes) as SoundscaperNativePluginStateBodyDescriptor
+		assert.deepEqual(persist(owner, activeBytes), active)
+		assert.deepEqual(read(owner, active.bodyId), { ...active, bytes: activeBytes })
+		assert.throws(() => persist({}, activeBytes), /handshake/u)
+
+		elapse()
+		const second = await open('replacement-state-owner')
+		assert.equal(second.snapshot().writer.tookOverStaleLease, true)
+		assert.equal(second.snapshot().writer.fencingToken, first.snapshot().writer.fencingToken + 1)
+		assert.equal(first.snapshot().fenced, false)
+		const losingBytes = Uint8Array.of(9, 8, 7, 6)
+		assert.throws(() => persist(owner, losingBytes), /writer lease no longer owns its fence/u)
+		using database = new DatabaseSync(paths.databasePath)
+		const losingSha256 = createHash('sha256').update(losingBytes).digest('hex')
+		assert.equal(database.prepare('SELECT bytes FROM native_plugin_state_bodies WHERE sha256 = ?').get(losingSha256), undefined)
+		const current = second.persistNativePluginState(losingBytes)
+		assert.equal(current.sha256, losingSha256)
+		assert.deepEqual(second.persistNativePluginState(losingBytes), current)
+		assert.deepEqual(second.readNativePluginState(current.bodyId), { ...current, bytes: losingBytes })
+	} finally {
+		await registration.dispose()
+	}
+})
+
+test('native plug-in state persistence rolls back an interrupted insert and refuses an expired writer', async context => {
+	const { paths, open, elapse } = await nativeStateWriters(context)
+	const main = await open('native-state-rollback')
+	using database = new DatabaseSync(paths.databasePath)
+	const stored = database.prepare('SELECT bytes FROM native_plugin_state_bodies WHERE sha256 = ?')
+	const bytes = Uint8Array.of(5, 6, 7)
+	const digest = createHash('sha256').update(bytes).digest('hex')
+	database.exec(`CREATE TRIGGER refuse_native_state AFTER INSERT ON native_plugin_state_bodies
+		BEGIN SELECT RAISE(FAIL, 'native state insert interrupted'); END;`)
+	try {
+		assert.throws(() => main.persistNativePluginState(bytes), /native state insert interrupted/u)
+		assert.equal(stored.get(digest), undefined)
+	} finally {
+		database.exec('DROP TRIGGER refuse_native_state')
+	}
+	const persisted = main.persistNativePluginState(bytes)
+	assert.deepEqual(stored.get(digest)?.bytes, bytes)
+	assert.deepEqual(main.readNativePluginState(persisted.bodyId), { ...persisted, bytes })
+
+	const refused = Uint8Array.of(10, 11)
+	const refusedSha256 = createHash('sha256').update(refused).digest('hex')
+	database.exec(`PRAGMA user_version = ${String(DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION + 1)}`)
+	try { assert.throws(() => main.persistNativePluginState(refused), /database identity is invalid/u) }
+	finally { database.exec(`PRAGMA user_version = ${String(DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION)}`) }
+	assert.equal(stored.get(refusedSha256), undefined)
+
+	elapse()
+	assert.equal(main.snapshot().fenced, false)
+	assert.throws(() => main.persistNativePluginState(refused), /writer lease no longer owns its fence/u)
+	assert.equal(stored.get(refusedSha256), undefined)
+	assert.deepEqual(main.readNativePluginState(persisted.bodyId), { ...persisted, bytes })
+})
+
+async function nativeStateWriters(context: test.TestContext) {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-native-state-lease-'))
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake()
+	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath)
+	const instances: SoundscaperDesktopProjectLibraryMain[] = []
+	const leaseTtlMs = 30_000
+	let now = Date.now()
+	context.mock.method(Date, 'now', () => now)
+	context.after(async () => {
+		try { for (const main of instances.reverse()) await main.close() }
+		finally { await rm(appDataPath, { recursive: true, force: true }) }
+	})
+	return {
+		paths, handshake,
+		elapse: () => { now += leaseTtlMs + 1 },
+		async open(instanceId: string) {
+			const main = await SoundscaperDesktopProjectLibraryMain.start({
+				appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId },
+				onLeaseLost: () => undefined, testControl: { leaseTtlMs, renewIntervalMs: 10_000, checkpoint: null },
+			})
+			instances.push(main)
+			return main
+		},
+	}
+}
 
 test('reading plug-in state refuses bytes bound to a different content address', (context) => {
 	const database = new DatabaseSync(':memory:')

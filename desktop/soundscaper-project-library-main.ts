@@ -4,6 +4,7 @@ import { chmod, mkdir } from 'node:fs/promises';
 import type { DatabaseSync } from 'node:sqlite';
 import { openLocalDesktopDatabase } from './desktop-database.ts';
 import { openProjectLibraryDirectoryLock } from './project-library-directory-lock.ts';
+import { withProjectLibraryImmediateTransaction } from './project-library-immediate-transaction.ts';
 import { assertLocalDesktopStorage } from './local-storage-safety.ts';
 import { readSoundscaperDesktopProjectRecoveryCandidates, listSoundscaperDesktopProjectRecoverySummaries } from './soundscaper-project-recovery-reader.ts';
 
@@ -23,6 +24,7 @@ import {
 	type SoundscaperDesktopProjectLibraryPaths,
 } from './soundscaper-project-library-contract.ts';
 import {
+	assertSoundscaperDesktopProjectLibraryDatabaseIdentity,
 	initializeSoundscaperDesktopProjectLibraryDatabase,
 } from './soundscaper-project-library-database.ts';
 import {
@@ -39,6 +41,7 @@ import {
 import {
 	type SoundscaperDesktopProjectLibraryPublicationCheckpoint,
 } from './soundscaper-project-library-publication-contract.ts';
+import { assertSoundscaperDesktopProjectLibraryPublicationLease } from './soundscaper-project-library-publication-persistence.ts';
 import {
 	SoundscaperDesktopProjectLibraryTransferService,
 } from './soundscaper-project-library-transfer-service.ts';
@@ -272,7 +275,12 @@ export class SoundscaperDesktopProjectLibraryMain {
 
 	persistNativePluginState(bytes: unknown): Readonly<SoundscaperNativePluginStateBodyDescriptor> {
 		this.#assertWritable();
-		return this.#pluginStates.put(bytes);
+		return withProjectLibraryImmediateTransaction(this.#database, () => {
+			assertSoundscaperDesktopProjectLibraryDatabaseIdentity(this.#database);
+			const now = Date.now();
+			assertSoundscaperDesktopProjectLibraryPublicationLease(this.#database, this.#lease, now);
+			return this.#pluginStates.put(bytes, now);
+		});
 	}
 
 	readNativePluginState(bodyId: unknown): Readonly<SoundscaperNativePluginStateBodyRecord> | null {
