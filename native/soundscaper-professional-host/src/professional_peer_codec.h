@@ -1,14 +1,18 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 #ifndef SOUNDSCAPER_PROFESSIONAL_PEER_CODEC_H
 #define SOUNDSCAPER_PROFESSIONAL_PEER_CODEC_H
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
-#include <algorithm>
 namespace soundscaper::professional::codec {
 constexpr size_t maximumFrameBytes = 16u * 1024u * 1024u;
+constexpr std::array<uint8_t, 4> peerFrameMagic{ 'M', '5', 'F', '2' };
 inline uint32_t decode32(const uint8_t *bytes)
 {
 	return static_cast<uint32_t>(bytes[0]) | static_cast<uint32_t>(bytes[1]) << 8u
@@ -18,6 +22,17 @@ inline void encode32(uint8_t *bytes, uint32_t value)
 {
 	for (uint32_t index = 0u; index < 4u; ++index) bytes[index] = static_cast<uint8_t>(value >> (index * 8u));
 }
+inline bool writeFrame(std::FILE *output, const std::vector<uint8_t> &body)
+{
+	if (body.empty() || body.size() > maximumFrameBytes) return false;
+	uint8_t header[8];
+	std::copy(peerFrameMagic.begin(), peerFrameMagic.end(), header);
+	encode32(header + peerFrameMagic.size(), static_cast<uint32_t>(body.size()));
+	return std::fwrite(header, 1u, sizeof(header), output) == sizeof(header)
+		&& std::fwrite(body.data(), 1u, body.size(), output) == body.size()
+		&& std::fflush(output) == 0;
+}
+
 class Reader {
 public:
 	explicit Reader(const std::vector<uint8_t> &bytes) : bytes_(bytes) {}
@@ -106,6 +121,7 @@ public:
 	}
 	bool floats(const std::vector<float> &value) { return append(value.data(), value.size() * sizeof(float)); }
 	const std::vector<uint8_t> &bytes() const { return bytes_; }
+	std::vector<uint8_t> takeBytes() && noexcept { return std::move(bytes_); }
 private:
 	bool append(const void *value, size_t length)
 	{

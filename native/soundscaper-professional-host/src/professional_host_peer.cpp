@@ -17,12 +17,12 @@
 #endif
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #if defined(_WIN32)
@@ -36,10 +36,12 @@
 
 namespace {
 
+using soundscaper::professional::codec::decode32;
 using soundscaper::professional::codec::maximumFrameBytes;
+using soundscaper::professional::codec::peerFrameMagic;
+using soundscaper::professional::codec::writeFrame;
 using soundscaper::professional::maximumPeerPluginStateBytes;
 constexpr uint8_t protocolVersion = 2u;
-constexpr std::array<uint8_t, 4> magic{ 'M', '5', 'F', '2' };
 
 enum class Operation : uint8_t {
 	midi = 20u, scan = 1u, open = 2u, process = 3u, latency = 4u,
@@ -56,23 +58,6 @@ bool exactRead(FILE *stream, void *bytes, size_t length)
 	return length == 0u || std::fread(bytes, 1u, length, stream) == length;
 }
 
-bool exactWrite(FILE *stream, const void *bytes, size_t length)
-{
-	return (length == 0u || std::fwrite(bytes, 1u, length, stream) == length)
-		&& std::fflush(stream) == 0;
-}
-
-uint32_t decode32(const uint8_t *bytes)
-{
-	return static_cast<uint32_t>(bytes[0]) | static_cast<uint32_t>(bytes[1]) << 8u
-		| static_cast<uint32_t>(bytes[2]) << 16u | static_cast<uint32_t>(bytes[3]) << 24u;
-}
-
-void encode32(uint8_t *bytes, uint32_t value)
-{
-	for (uint32_t index = 0u; index < 4u; ++index) bytes[index] = static_cast<uint8_t>(value >> (index * 8u));
-}
-
 using soundscaper::professional::codec::Reader;
 using soundscaper::professional::codec::Writer;
 
@@ -82,20 +67,11 @@ FrameReadStatus readFrame(std::vector<uint8_t> &body)
 	const size_t first = std::fread(header, 1u, 1u, stdin);
 	if (first == 0u) return std::feof(stdin) ? FrameReadStatus::cleanEof : FrameReadStatus::malformed;
 	if (first != 1u || !exactRead(stdin, header + 1u, sizeof(header) - 1u)
-		|| !std::equal(magic.begin(), magic.end(), header)) return FrameReadStatus::malformed;
-	const uint32_t length = decode32(header + magic.size());
+		|| !std::equal(peerFrameMagic.begin(), peerFrameMagic.end(), header)) return FrameReadStatus::malformed;
+	const uint32_t length = decode32(header + peerFrameMagic.size());
 	if (length < 2u || length > maximumFrameBytes) return FrameReadStatus::malformed;
 	body.resize(length);
 	return exactRead(stdin, body.data(), body.size()) ? FrameReadStatus::ready : FrameReadStatus::malformed;
-}
-
-bool writeFrame(FILE *output, const std::vector<uint8_t> &body)
-{
-	if (body.empty() || body.size() > maximumFrameBytes) return false;
-	uint8_t header[8];
-	std::copy(magic.begin(), magic.end(), header);
-	encode32(header + magic.size(), static_cast<uint32_t>(body.size()));
-	return exactWrite(output, header, sizeof(header)) && exactWrite(output, body.data(), body.size());
 }
 
 FILE *protectReplyStream()
@@ -159,7 +135,7 @@ public:
 		if (status == SOUNDSCAPER_PRO_OK) {
 			if (!response.blob(payload.bytes().data(), payload.bytes().size())) return false;
 		} else if (!response.text("The isolated professional host refused the exact request.")) return false;
-		answer = response.bytes();
+		answer = std::move(response).takeBytes();
 		return true;
 	}
 private:
