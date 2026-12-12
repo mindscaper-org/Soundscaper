@@ -110,6 +110,21 @@ test('the host resolver rejects a packaged Linux runtime before loader inspectio
 	assert.equal(invokedPort, false);
 });
 
+test('ELF closure resolution rejects an interpreter that changed after its first inspection', {
+	skip: process.platform !== 'linux' || process.arch !== 'x64',
+}, async () => {
+	const peer = await descriptor('/bin/true');
+	const path = await realpath('/lib64/ld-linux-x86-64.so.2');
+	const loader = await descriptor(path);
+	let reads = 0;
+	await assert.rejects(resolveSoundscaperProfessionalLinuxSystemRuntime({ target: 'linux-x64', peer }, {
+		readArtifact: () => Promise.resolve({
+			...loader, identity: { dev: '1', ino: ++reads === 1 ? '1' : '2' },
+		}),
+		run: () => ({ status: 0, signal: null, stdout: `${path} (0x1234)`, stderr: '' }),
+	}), /interpreter changed/u);
+});
+
 test('an authenticated host loader resolves only its exact runtime closure and denies a sibling file', {
 	skip: process.platform !== 'linux' || process.arch !== 'x64',
 }, async (context) => {
