@@ -9,7 +9,7 @@ permissions: {}
 
 jobs:
   analyze:
-    uses: mindscaper-org/common/.github/workflows/codeql-scan.yml@f6faaa3b71b1f17767a8e6b6ecdb10022ea4a558
+    uses: mindscaper-org/common/.github/workflows/codeql-scan.yml@e25b1ac0b1f67da9bb3e7e385656903a4d5b3861
     permissions:
       contents: read
       actions: read
