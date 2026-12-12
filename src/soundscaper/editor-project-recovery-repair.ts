@@ -170,8 +170,13 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		});
 		attempt('mixer', (draft) => { draft.mixer = raw.mixer; });
 	}
-	for (const [index, lane] of values(raw.automationLanes).entries()) {
-		attempt(`automationLanes[${String(index)}]`, (draft) => { draft.automationLanes = [...values(draft.automationLanes), lane]; });
+	const lanes = values(raw.automationLanes);
+	const admittedLanes = lanes.length > 1
+		&& attempt('automationLanes', draft => { draft.automationLanes = lanes; }, false, false);
+	if (!admittedLanes) {
+		for (const [index, lane] of lanes.entries()) {
+			attempt(`automationLanes[${String(index)}]`, draft => { draft.automationLanes = [...values(draft.automationLanes), lane]; });
+		}
 	}
 	for (const [index, value] of values(raw.tracks).entries()) {
 		const track = record(value);
