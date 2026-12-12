@@ -8,13 +8,40 @@ import {
 	type SoundscaperDeliveryProjectIdentityV1,
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import {
+	soundscaperDeliveryCursor,
 	soundscaperDeliveryFailureCode,
 	soundscaperDeliveryNonNegativeInteger,
+	soundscaperDeliveryPageLimit,
 	waitingSoundscaperDeliveryState,
 	type SoundscaperDeliveryAttemptReportRow,
 	type SoundscaperDeliveryQueueRow,
 	type SoundscaperDeliverySummary,
 } from './soundscaper-delivery-service-contract.ts';
+import type { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
+
+export interface SoundscaperDeliveryPageRequest {
+	readonly currentProjectIdentity?: SoundscaperDeliveryProjectIdentityV1 | null;
+	readonly limit?: number;
+	readonly cursor?: string;
+}
+
+export function listSoundscaperDeliverySummaries(
+	repository: Pick<SoundscaperDeliveryQueueRepository, 'page' | 'paused' | 'attemptReportsForJobs'>,
+	request: SoundscaperDeliveryPageRequest,
+): Readonly<{ entries: readonly SoundscaperDeliverySummary[]; paused: boolean; nextCursor: string | null }> {
+	const limit = soundscaperDeliveryPageLimit(request.limit ?? 1_000);
+	const after = request.cursor === undefined ? -1 : soundscaperDeliveryCursor(request.cursor);
+	const rows = repository.page(after, limit);
+	const page = rows.slice(0, limit);
+	const reports = repository.attemptReportsForJobs(page.map(({ job_id }) => job_id));
+	return Object.freeze({
+		entries: Object.freeze(page.map((row) => soundscaperDeliverySummary(
+			row, request.currentProjectIdentity ?? null, reports.get(row.job_id),
+		))),
+		paused: repository.paused(),
+		nextCursor: rows.length > limit ? String(page.at(-1)!.position) : null,
+	});
+}
 
 export function soundscaperDeliveryDescription(
 	row: SoundscaperDeliveryQueueRow,

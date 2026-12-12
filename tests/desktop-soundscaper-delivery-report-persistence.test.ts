@@ -15,6 +15,33 @@ import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/ed
 import { description, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
+test('batch enqueue reuses destination and insert results for its fresh summaries', async (context) => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-enqueue-summary-'));
+	const service = await SoundscaperDeliveryService.start({
+		databasePath: join(root, 'delivery.sqlite'),
+		filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private')),
+		readProjectIdentity: () => description().projectIdentity,
+	});
+	context.after(async () => {
+		try { await service.close(); } finally { await rm(root, { recursive: true, force: true }); }
+	});
+	const grant = await service.authorizeRoot(root);
+	const descriptions = ['One', 'Two', 'Three'].map((name) => queuedDescription(grant.grantId, name));
+	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
+	const summaries = await service.enqueueBatch({
+		items: descriptions.map((description) => ({ description, batch: null })),
+		admission: { ...admission(descriptions[0]!), planFingerprints: descriptions.map(({ planFingerprint }) => planFingerprint) },
+	});
+	const queries = prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
+	prepare.mock.restore();
+	assert.deepEqual(summaries.map(({ label, reportHistory }) => [label, reportHistory]), [
+		['One', []], ['Two', []], ['Three', []],
+	]);
+	assert.equal(queries.filter((sql) => sql.includes('SELECT * FROM delivery_roots')).length, 1);
+	assert.equal(queries.filter((sql) => sql.includes('SELECT * FROM delivery_queue WHERE job_id')).length, 0);
+	assert.equal(queries.filter((sql) => sql.includes('FROM delivery_attempt_reports')).length, 0);
+});
+
 test('validated success and failure reports survive service restart independently of results', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-reports-'));
 	const outputRoot = join(root, 'output');
@@ -82,7 +109,17 @@ test('validated success and failure reports survive service restart independentl
 	await service.close();
 
 	service = await start();
+	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
 	const rows = new Map(service.list().entries.map((entry) => [entry.jobId, entry]));
+	const reportQueries = prepare.mock.calls.filter(({ arguments: [sql] }) =>
+		String(sql).includes('FROM delivery_attempt_reports'));
+	prepare.mock.restore();
+	assert.equal(reportQueries.length, 1, 'one report query covers the whole visible page');
+	const firstPage = service.list({ limit: 1 });
+	assert.ok(firstPage.nextCursor);
+	assert.equal(firstPage.entries[0]?.reportHistory.length, 2);
+	const secondPage = service.list({ limit: 1, cursor: firstPage.nextCursor });
+	assert.equal(secondPage.entries[0]?.reportHistory.length, 1);
 	assert.deepEqual(rows.get(failed.jobId)?.report, secondFailedReport);
 	assert.deepEqual(rows.get(failed.jobId)?.reportHistory.map(({ attempt, failureCode }) => ({ attempt, failureCode })), [
 		{ attempt: 1, failureCode: 'encode-failed' },

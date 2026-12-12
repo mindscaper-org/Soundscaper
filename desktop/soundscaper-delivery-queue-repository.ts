@@ -64,9 +64,9 @@ export class SoundscaperDeliveryQueueRepository {
 		}
 	}
 
-	insert(items: readonly SoundscaperDeliveryInsertItem[]): void {
+	insert(items: readonly SoundscaperDeliveryInsertItem[]): SoundscaperDeliveryQueueRow[] {
 		const now = this.#now();
-		this.mutation('batch-enqueued', null, 'queued', () => {
+		return this.mutation('batch-enqueued', null, 'queued', () => {
 			const firstPosition = Number((this.#database.prepare(
 				'SELECT COALESCE(MAX(position), -1) + 1 AS position FROM delivery_queue',
 			).get() as Record<string, unknown>).position);
@@ -78,14 +78,15 @@ export class SoundscaperDeliveryQueueRepository {
 					staging_file_identity, staging_recovery_token, final_name, staged_byte_length,
 					staged_sha256, last_failure_code, result_json, created_at_ms, updated_at_ms
 				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?)
+				RETURNING *
 			`);
-			items.forEach(({ description, batch, jobId }, index) => insert.run(
+			return items.map(({ description, batch, jobId }, index) => insert.get(
 				jobId, JSON.stringify(description), description.label,
 				description.projectIdentity.projectId, description.projectIdentity.projectRevision,
 				description.projectIdentity.projectSha256, description.destinationGrantId,
 				batch?.batchId ?? null, batch ? JSON.stringify(batch.member) : null,
 				firstPosition + index, now, now,
-			));
+			) as SoundscaperDeliveryQueueRow);
 		});
 	}
 
@@ -137,6 +138,21 @@ export class SoundscaperDeliveryQueueRepository {
 			SELECT attempt, outcome, failure_code, report_json
 			FROM delivery_attempt_reports WHERE job_id = ? ORDER BY attempt
 		`).all(jobId) as SoundscaperDeliveryAttemptReportRow[];
+	}
+
+	attemptReportsForJobs(jobIds: readonly string[]): ReadonlyMap<string, readonly SoundscaperDeliveryAttemptReportRow[]> {
+		const byJob = new Map<string, SoundscaperDeliveryAttemptReportRow[]>();
+		if (jobIds.length === 0) return byJob;
+		const rows = this.#database.prepare(`
+			SELECT job_id, attempt, outcome, failure_code, report_json FROM delivery_attempt_reports
+			WHERE job_id IN (SELECT value FROM json_each(?)) ORDER BY job_id, attempt
+		`).all(JSON.stringify(jobIds)) as Array<SoundscaperDeliveryAttemptReportRow & { job_id: string }>;
+		for (const row of rows) {
+			const reports = byJob.get(row.job_id);
+			if (reports) reports.push(row);
+			else byJob.set(row.job_id, [row]);
+		}
+		return byJob;
 	}
 
 	claim(jobId: string, claimId: string): boolean {

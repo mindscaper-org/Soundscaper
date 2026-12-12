@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { observeSoundscaperDeliveryRoot } from '../desktop/soundscaper-delivery-root.ts';
@@ -42,6 +43,53 @@ test('pausing delivery while its destination is being checked prevents a new ren
 	fixture.releaseRevalidation();
 	assert.equal(await claim, null);
 	assert.equal(fixture.service.list().entries[0]?.attempt, 0);
+});
+
+test('an untargeted claim skips independent plans without making them stale', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const alternative = deliveryDescription(fixture.grantId, 44_100);
+	const alternateJob = await fixture.service.enqueue(alternative, null, admission(alternative));
+	const claim = await fixture.service.claimNext(authority(alternative));
+	assert.equal(claim?.jobId, alternateJob.jobId);
+	const states = fixture.service.list({ currentProjectIdentity: alternative.projectIdentity }).entries;
+	assert.deepEqual(states.map(({ state }) => state), ['queued', 'queued', 'running']);
+});
+
+test('a targeted claim still records a changed plan as stale', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const alternative = deliveryDescription(fixture.grantId, 44_100);
+	assert.equal(await fixture.service.claimNext(authority(alternative), fixture.jobs[0]), null);
+	assert.equal(fixture.service.list().entries[0]?.lastFailureCode, 'stale-plan');
+});
+
+test('concurrent service closure joins one recovery of the running claim', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 1);
+	assert.ok(await fixture.claim());
+	fixture.gateRevalidation();
+	const firstClose = fixture.service.close();
+	await fixture.revalidating;
+	const secondClose = fixture.service.close();
+	fixture.releaseRevalidation();
+	await Promise.all([firstClose, secondClose]);
+	assert.equal(fixture.revalidationCount(), 1);
+});
+
+test('a failed delivery lease release still closes the database connection', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const prepare = DatabaseSync.prototype.prepare;
+	const close = DatabaseSync.prototype.close;
+	const releaseFailure = new Error('test delivery lease release failed');
+	let connectionsClosed = 0;
+	context.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+		if (sql.includes('UPDATE delivery_writer_lease SET active = 0')) throw releaseFailure;
+		return prepare.call(this, sql);
+	});
+	context.mock.method(DatabaseSync.prototype, 'close', function (this: DatabaseSync) {
+		connectionsClosed += 1;
+		close.call(this);
+	});
+	await assert.rejects(fixture.service.close(), (error) => error === releaseFailure);
+	assert.equal(connectionsClosed, 1);
 });
 
 test('a removed destination cannot return a cancelled job to the authorization queue', async (context) => {
@@ -148,6 +196,7 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 		claim: (jobId?: string) => service.claimNext(authority(queued), jobId),
 		enqueue: () => service.enqueue(queued, null, admission(queued)),
 		gateRevalidation: () => { raceClaims = true; },
+		revalidationCount: () => revalidations,
 		revalidating: revalidating.promise,
 		releaseRevalidation: releaseRevalidation.resolve,
 		gateProjectRead: () => { raceProjectRead = true; },
@@ -157,12 +206,12 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 	};
 }
 
-function deliveryDescription(destinationGrantId: string) {
+function deliveryDescription(destinationGrantId: string, sampleRate = 48_000) {
 	return createSoundscaperDeliveryDescriptionV1({
 		label: 'Album master', projectIdentity: description().projectIdentity, destinationGrantId,
 		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
-			settings: { format: 'wav', sampleRate: 48_000 },
-			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+			settings: { format: 'wav', sampleRate },
+			exportPlan: { format: 'wav', sampleRate, range: 'project' },
 		}),
 	});
 }
