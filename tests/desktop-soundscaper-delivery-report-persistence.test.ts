@@ -172,7 +172,7 @@ test('validated success and failure reports survive service restart independentl
 	evidence.close();
 });
 
-test('Main queue refresh seals a byte-identical current and attempt report once', async context => {
+test('Main queue refresh reuses sealed reports while persisted text stays identical', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-report-refresh-'));
 	context.after(async () => { await rm(root, { force: true, recursive: true }); });
 	const databasePath = join(root, 'delivery.sqlite');
@@ -238,6 +238,7 @@ test('Main queue refresh seals a byte-identical current and attempt report once'
 					assert.deepEqual(entries.map(row => row.jobId), [...expected.keys()]);
 					for (const row of entries) {
 						assert.deepEqual(row.report, expected.get(row.jobId));
+						assert.equal(Reflect.set(row.report!.items[0]!.data, 'details', 'changed by caller'), false);
 						assert.deepEqual(row.reportHistory, [{ attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report: expected.get(row.jobId) }]);
 						assert.equal(row.result, null);
 					}
@@ -259,8 +260,8 @@ test('Main queue refresh seals a byte-identical current and attempt report once'
 			update.run(exact, jobId);
 			assert.deepEqual((await list()).entries[0]?.report, report);
 			assert.deepEqual({ reportParses, parsedReportBytes }, {
-				reportParses: refreshes * expected.size,
-				parsedReportBytes: refreshes * stored.reduce((total, row) => total + Buffer.byteLength(row.current), 0),
+				reportParses: expected.size,
+				parsedReportBytes: stored.reduce((total, row) => total + Buffer.byteLength(row.current), 0),
 			});
 		} finally { await registration.dispose(); }
 	} finally { await reader.close(); }

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
 import {
 	sealSoundscaperDeliveryReportV1,
 	validateSoundscaperDeliveryDescriptionV1,
@@ -31,11 +32,18 @@ interface DeliveryDescriptionCache {
 	readonly byText: Map<string, SoundscaperDeliveryDescriptionV1>;
 	characters: number;
 }
+interface DeliveryReportCache {
+	readonly byText: Map<string, DeliveryReport>;
+	characters: number;
+}
 
 const MAXIMUM_CACHED_DESCRIPTIONS = 128;
 // Account for both the SQLite text and the validated description's copy of its plan.
 const MAXIMUM_CACHED_DESCRIPTION_CHARACTERS = 4 * 1024 * 1024;
+const MAXIMUM_CACHED_REPORTS = 128;
+const MAXIMUM_CACHED_REPORT_CHARACTERS = 1024 * 1024;
 const verifiedQueueDescriptions = new WeakMap<DeliveryViewRepository, DeliveryDescriptionCache>();
+const verifiedQueueReports = new WeakMap<DeliveryViewRepository, DeliveryReportCache>();
 
 export function listSoundscaperDeliverySummaries(
 	repository: DeliveryViewRepository,
@@ -47,11 +55,13 @@ export function listSoundscaperDeliverySummaries(
 	const page = rows.slice(0, limit);
 	const reports = repository.attemptReportsForJobs(page.map(({ job_id }) => job_id));
 	const descriptions: DeliveryDescriptionCache = verifiedQueueDescriptions.get(repository) ?? { byText: new Map(), characters: 0 };
+	const reportCache: DeliveryReportCache = verifiedQueueReports.get(repository) ?? { byText: new Map(), characters: 0 };
 	verifiedQueueDescriptions.set(repository, descriptions);
+	verifiedQueueReports.set(repository, reportCache);
 	return Object.freeze({
 		entries: Object.freeze(page.map((row) => summaryFromDescription(
 			row, request.currentProjectIdentity ?? null, reports.get(row.job_id) ?? [],
-			readCachedDescription(descriptions, row),
+			readCachedDescription(descriptions, row), reportCache,
 		))),
 		paused: repository.paused(),
 		nextCursor: rows.length > limit ? String(page.at(-1)!.position) : null,
@@ -99,8 +109,9 @@ function summaryFromDescription(
 	current: SoundscaperDeliveryProjectIdentityV1 | null,
 	reportRows: readonly SoundscaperDeliveryAttemptReportRow[],
 	description: SoundscaperDeliveryDescriptionV1,
+	reportCache?: DeliveryReportCache,
 ): SoundscaperDeliverySummary {
-	const report = row.report_json === null ? null : readPersistedReport(row.report_json);
+	const report = row.report_json === null ? null : readPersistedReport(row.report_json, reportCache);
 	return Object.freeze({
 		jobId: row.job_id,
 		label: String(row.label),
@@ -125,15 +136,27 @@ function summaryFromDescription(
 				failureCode: entry.failure_code === null ? null
 					: soundscaperDeliveryFailureCode(entry.failure_code),
 				report: report !== null && entry.report_json === row.report_json
-					? report : readPersistedReport(entry.report_json),
+					? report : readPersistedReport(entry.report_json, reportCache),
 			});
 		})),
 		result: readPersistedResult(row.result_json, description),
 	});
 }
 
-function readPersistedReport(text: string) {
-	return sealSoundscaperDeliveryReportV1(JSON.parse(String(text)));
+function readPersistedReport(text: string, cache?: DeliveryReportCache): DeliveryReport {
+	const json = String(text);
+	const cached = cache?.byText.get(json);
+	if (cached) return cached;
+	const report = sealSoundscaperDeliveryReportV1(JSON.parse(json));
+	if (!cache || json.length > MAXIMUM_CACHED_REPORT_CHARACTERS) return report;
+	while (cache.byText.size >= MAXIMUM_CACHED_REPORTS || cache.characters + json.length > MAXIMUM_CACHED_REPORT_CHARACTERS) {
+		const oldest = cache.byText.keys().next().value!;
+		cache.byText.delete(oldest);
+		cache.characters -= oldest.length;
+	}
+	cache.byText.set(json, report);
+	cache.characters += json.length;
+	return report;
 }
 
 function readPersistedResult(text: string | null, description: SoundscaperDeliveryDescriptionV1) {
