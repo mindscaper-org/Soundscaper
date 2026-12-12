@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+import { validateProjectEnvelope } from '../common/editor/project-validation-primitives.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
-type OwnedClip = Readonly<{ clip: DataRecord; index: number; restoredLinearFadeIn?: true }>;
+type OmittedEnvelopeTail = Readonly<{ firstSlot: number; lastSlot: number }>;
+type OwnedClip = Readonly<{ clip: DataRecord; index: number; restoredLinearFadeIn?: true; omittedEnvelopeTail?: OmittedEnvelopeTail }>;
 
 /** Rebuild relationships that cannot pass document validation one member at a time. */
 export function restoreSoundscaperRecoveryClipGroups(
@@ -41,13 +43,17 @@ export function restoreSoundscaperRecoveryClipGroups(
 		if (!clip || !ownerByClipId.has(clip.id) || ambiguousOwners.has(clip.id)) return null;
 		const index = clipSlots?.[position] ?? position;
 		const shape = clip.fadeInShape;
-		if (clip.kind === 'audio' && shape !== undefined && (typeof shape !== 'number' || !(shape >= 0.15 && shape <= 6))) {
+		const restoreLinearFadeIn = clip.kind === 'audio' && shape !== undefined && (typeof shape !== 'number' || !(shape >= 0.15 && shape <= 6));
+		const envelope = clip.kind === 'audio' ? repairClipEnvelopeExtent(clip) : null;
+		if (restoreLinearFadeIn || envelope) {
 			clipsById ??= exactRecordIdIndex(records(savedClips));
 			if (clipsById.get(clip.id) === clip) {
-				// An omitted shape uses the existing Linear fade.
 				const repaired = { ...clip };
-				delete repaired.fadeInShape;
-				return { clip: repaired, index, restoredLinearFadeIn: true };
+				// An omitted shape uses the existing Linear fade.
+				if (restoreLinearFadeIn) delete repaired.fadeInShape;
+				if (envelope) repaired.envelope = envelope.points;
+				return { clip: repaired, index, ...(restoreLinearFadeIn ? { restoredLinearFadeIn: true } : {}),
+					...(envelope ? { omittedEnvelopeTail: envelope.omittedTail } : {}) };
 			}
 		}
 		return { clip, index };
@@ -124,11 +130,32 @@ export function restoreSoundscaperRecoveryClipGroups(
 				return { ...track, clipIds: orderedByTrack.get(track.id)?.filter(id => admitted.has(id)) ?? [] };
 			});
 		}, true, reportFailure);
-		if (accepted) for (const { index, restoredLinearFadeIn } of block) {
+		if (accepted) for (const { index, restoredLinearFadeIn, omittedEnvelopeTail } of block) {
 			if (restoredLinearFadeIn) note(`clips[${String(index)}].fadeInShape`, 'Restored the linear incoming fade after finding an invalid shape.');
+			if (omittedEnvelopeTail) {
+				const { firstSlot, lastSlot } = omittedEnvelopeTail;
+				const slots = firstSlot === lastSlot ? String(firstSlot) : `${String(firstSlot)}..${String(lastSlot)}`;
+				note(`clips[${String(index)}].envelope[${slots}]`, 'Removed envelope data outside the saved clip extent.');
+			}
 		}
 		return accepted;
 	}
+}
+
+/** Retain the verified prefix of an ordered envelope on a clip with a saved sample extent. */
+function repairClipEnvelopeExtent(clip: DataRecord): Readonly<{ points: readonly unknown[]; omittedTail: OmittedEnvelopeTail }> | null {
+	const duration = clip.durationFrames;
+	if (typeof duration !== 'number' || !Number.isSafeInteger(duration) || duration <= 0 || !Array.isArray(clip.envelope)
+		|| (clip.anchor !== 'sample' && (clip.anchor !== 'musical' || clip.musicalExtent !== 'fixedSamples'))) return null;
+	const points: readonly unknown[] = clip.envelope;
+	const lastFrame = record(points.at(-1))?.frame;
+	if (typeof lastFrame !== 'number' || lastFrame <= duration) return null;
+	try { validateProjectEnvelope(points, 'clip.envelope'); }
+	catch { return null; }
+	const end = points.findIndex(point => Number(record(point)?.frame) > duration);
+	// An existing endpoint fixes interpolation inside the clip independently of the trailing points.
+	if (end <= 0 || record(points[end - 1])?.frame !== duration) return null;
+	return { points: points.slice(0, end), omittedTail: { firstSlot: end, lastSlot: points.length - 1 } };
 }
 
 function values(value: unknown): unknown[] { return Array.isArray(value) ? value : []; }
