@@ -334,7 +334,7 @@ function repairTakeMedia(value: unknown, available: ReadonlySet<string>, note: (
 	});
 }
 function report(original: RecordValue, project: SoundscaperProject, changes: SoundscaperProjectRecoveryChange[]): SoundscaperProjectRepair {
-	for (const key of Object.keys(original)) {
+	for (const key of new Set([...Object.keys(original), ...Object.keys(project)])) {
 		if (!sameProjectSnapshot(original[key], project[key]) && !changes.some(({ path }) => path === key || path.startsWith(`${key}[`))) {
 			changes.push({ path: key, reason: 'Rebuilt or reset damaged data and references.', reasonCode: 'references-reset' });
 		}
