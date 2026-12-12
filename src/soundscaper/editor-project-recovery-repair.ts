@@ -226,7 +226,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	})) note('selection.frequencyRange', 'Cleared an invalid spectral range while preserving the time selection.');
 	restoreRecoveryRecord('view', repairView(raw.view, acceptedTracks), attempt);
 	attempt('featureRequirements', draft => { draft.featureRequirements = raw.featureRequirements; });
-	restoreSoundscaperRecoveryAlternatives(raw.metadata, ids(project.sources), attempt, note);
+	restoreSoundscaperRecoveryAlternatives(raw.metadata, project.sources, attempt, note);
 	validateSoundscaperProject(project);
 	return report(original, project, changes);
 }

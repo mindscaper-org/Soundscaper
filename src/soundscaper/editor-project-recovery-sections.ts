@@ -6,11 +6,12 @@ import { AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS } from '../common/editor/project
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { projectSafeInteger } from '../common/editor/project-validation-primitives.ts';
 import { SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT, sessionSnapshotName } from '../common/editor/session-snapshots.ts';
+import { SUBPROJECT_LIMIT } from '../common/editor/subprojects.ts';
 import { compareRationals, normalizeRational, type Rational } from '../common/editor/timeline-time.ts';
 import { TRACK_PLAYLIST_LIMIT, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
 import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
-import { createSoundscaperProject, validateSoundscaperProject } from './editor-project.ts';
+import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
@@ -183,11 +184,12 @@ export function restoreSoundscaperRecoveryMastering(value: unknown, attempt: Adm
 
 /** Alternatives can only be validated after their source inventory and timeline owners exist. */
 export function restoreSoundscaperRecoveryAlternatives(
-	value: unknown, availableSources: ReadonlySet<string>, attempt: Admission,
+	value: unknown, sources: SoundscaperProject['sources'], attempt: Admission,
 	note: (path: string, reason: string, reasonCode: ProjectRecoveryReasonCode) => void,
 ): void {
 	const saved = record(value);
 	if (!saved) return;
+	const availableSources = new Set(sources.map(({ id }) => id));
 	for (const key of ALTERNATIVES) {
 		if (!Object.hasOwn(saved, key)) continue;
 		const entries = saved[key];
@@ -196,12 +198,19 @@ export function restoreSoundscaperRecoveryAlternatives(
 		if (attempt(path, draft => { install(draft, entries); }, false, !Array.isArray(entries)) || !Array.isArray(entries)) continue;
 		const snapshotsById = key === 'sessionSnapshots' && entries.length <= SESSION_SNAPSHOT_LIMIT
 			? exactRecordIdIndex(entries.map(record).filter(snapshot => snapshot !== null)) : null;
+		const recoverSubprojectTitle = key === 'subprojects' && entries.length <= SUBPROJECT_LIMIT
+			? createSubprojectTitleRecovery(entries, sources) : null;
 		for (const [index, entry] of entries.entries()) {
 			const entryPath = `${path}[${String(index)}]`;
 			const append = (draft: DataRecord, entry: unknown): void => {
 				const current = record(draft.metadata)?.[key];
 				install(draft, [...(Array.isArray(current) ? current : []), entry]);
 			};
+			const retitled = recoverSubprojectTitle?.(entry);
+			if (retitled && attempt(entryPath, draft => { append(draft, retitled); }, false, false)) {
+				note(`${entryPath}.title`, 'Restored the missing subproject title from the verified audio source.', 'data-reset');
+				continue;
+			}
 			const snapshot = snapshotsById ? record(entry) : null;
 			if (snapshot && snapshotsById?.get(snapshot.id) === snapshot) {
 				const renamed = repairSessionSnapshotName(snapshot);
@@ -248,6 +257,22 @@ export function restoreSoundscaperRecoveryAlternatives(
 			}
 		}
 	}
+}
+
+function createSubprojectTitleRecovery(entries: readonly unknown[], sources: SoundscaperProject['sources']) {
+	const links = entries.map(record).filter(link => link !== null);
+	const linksById = exactRecordIdIndex(links);
+	const linksBySource = exactRecordIdIndex(links.map(link => ({ id: link.sourceId, link })));
+	const sourcesById = exactRecordIdIndex(sources);
+	return (value: unknown): DataRecord | null => {
+		const link = record(value);
+		if (typeof link?.id !== 'string' || typeof link.sourceId !== 'string' || Object.hasOwn(link, 'title')
+			|| linksById.get(link.id) !== link || linksBySource.get(link.sourceId)?.link !== link) return null;
+		const source = sourcesById.get(link.sourceId);
+		// Use the publication limit for a title derived from the admitted proxy.
+		const title = source?.kind === 'audio' ? source.name.slice(0, 256) : '';
+		return title ? { ...link, title } : null;
+	};
 }
 
 function repairSessionSnapshotName(snapshot: DataRecord): DataRecord | null {
