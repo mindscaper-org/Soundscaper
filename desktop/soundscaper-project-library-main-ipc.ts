@@ -38,12 +38,13 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 	const ownerFor = options.ownerFor as (event: unknown) => unknown;
 	const main = options.main;
 	const connections = new Map<object, SoundscaperDesktopProjectLibraryMainSession>();
+	const retiring = new Map<object, Promise<void>>();
 	const refused = new WeakSet<object>();
 	const registered: string[] = [];
-	let disposed = false;
+	let disposal: Promise<void> | null = null;
 
 	const owner = (event: unknown): object => {
-		if (disposed) throw new Error('Soundscaper desktop baseline main IPC is disposed');
+		if (disposal) throw new Error('Soundscaper desktop baseline main IPC is disposed');
 		return objectReference(ownerFor(event));
 	};
 	const connection = (event: unknown): SoundscaperDesktopProjectLibraryMainSession => {
@@ -58,6 +59,27 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 		handle(channel, handler);
 		registered.push(channel);
 	};
+	function removeHandlers(): unknown[] {
+		const failures: unknown[] = [];
+		for (const channel of registered.splice(0).reverse()) {
+			try { removeHandler(channel); } catch (error) { failures.push(error); }
+		}
+		return failures;
+	}
+	function revokeOwner(renderer: object): Promise<void> {
+		const target = objectReference(renderer);
+		refused.add(target);
+		const closing = retiring.get(target);
+		if (closing) return closing;
+		const session = connections.get(target);
+		if (!session) return Promise.resolve();
+		connections.delete(target);
+		const retired = Promise.resolve().then(() => session.close());
+		retiring.set(target, retired);
+		const forget = () => { retiring.delete(target); };
+		void retired.then(forget, forget);
+		return retired;
+	}
 
 	try {
 		register(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.read, (event, projectId) => { connection(event); return main.readProjectRecoveryCandidates(projectId as string); });
@@ -108,39 +130,29 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 				return main.readNativePluginState(bodyId);
 			});
 	} catch (error) {
-		for (const channel of registered.reverse()) removeHandler(channel);
+		const cleanup = removeHandlers();
+		if (cleanup.length > 0) {
+			throw new AggregateError([error, ...cleanup], 'Soundscaper desktop baseline IPC registration and rollback failed', { cause: error });
+		}
 		throw error;
 	}
 
 	return Object.freeze({
-		async dispose(): Promise<void> {
-			if (disposed) return;
-			disposed = true;
-			for (const channel of registered.splice(0).reverse()) removeHandler(channel);
-			const sessions = [...connections.values()];
-			connections.clear();
-			await closeSessions(sessions);
+		dispose(): Promise<void> {
+			if (disposal) return disposal;
+			const closures = [...retiring.values(), ...Array.from(connections.keys(), revokeOwner)];
+			disposal = Promise.resolve().then(async () => {
+				const failures = removeHandlers();
+				for (const result of await Promise.allSettled(closures)) {
+					if (result.status === 'rejected') failures.push(result.reason);
+				}
+				if (failures.length === 1) throw failures[0];
+				if (failures.length > 1) throw new AggregateError(failures, 'Soundscaper desktop baseline IPC cleanup failed');
+			});
+			return disposal;
 		},
-		async revokeOwner(renderer: object): Promise<void> {
-			const target = objectReference(renderer);
-			const session = connections.get(target);
-			if (!session) return;
-			connections.delete(target);
-			refused.add(target);
-			await session.close();
-		},
+		revokeOwner,
 	});
-}
-
-async function closeSessions(
-	sessions: readonly SoundscaperDesktopProjectLibraryMainSession[],
-): Promise<void> {
-	const results = await Promise.allSettled(sessions.map((session) => session.close()));
-	const failures = results
-		.filter((result): result is PromiseRejectedResult => result.status === 'rejected')
-		.map(({ reason }) => reason as unknown);
-	if (failures.length === 1) throw failures[0];
-	if (failures.length > 1) throw new AggregateError(failures, 'Soundscaper desktop baseline IPC cleanup failed');
 }
 
 function objectReference(value: unknown): object {
