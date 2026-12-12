@@ -7,6 +7,7 @@ import {
 	createSoundscaperAutomationSession,
 	type SoundscaperAutomationAuthority,
 	type SoundscaperAutomationGestureToken,
+	type SoundscaperAutomationPreview,
 	type SoundscaperAutomationSession,
 } from '../../src/soundscaper/editor-automation-session.ts';
 import { createSoundscaperProject, type SoundscaperProject } from '../../src/soundscaper/editor-project.ts';
@@ -47,6 +48,7 @@ export function createFixture(
 	options: Readonly<{
 		commitFailure?: unknown;
 		afterCommit?: (authority: MutableAuthority) => void;
+		preview?: (preview: SoundscaperAutomationPreview) => void;
 		restoreFailure?: unknown;
 		project?: SoundscaperProject;
 	}> = {},
@@ -81,6 +83,7 @@ export function createFixture(
 			if (options.commitFailure !== undefined) throw options.commitFailure;
 			return command;
 		},
+		...(options.preview ? { preview: options.preview } : {}),
 		restoreReadback: () => {
 			restores += 1;
 			if (options.restoreFailure !== undefined) throw options.restoreFailure;

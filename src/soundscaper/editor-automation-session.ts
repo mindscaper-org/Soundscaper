@@ -271,9 +271,12 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		)) {
 			const last = session.samples.at(-1);
 			const position = session.frames.position(current.positionFrame);
-			if (last && compareRationals(last.position, position) > 0) {
+			const order = last ? compareRationals(last.position, position) : -1;
+			if (order > 0) {
 				discardSession(true);
-			} else appendSample(session, current, session.lastControlValue, position);
+			} else if (order !== 0 || last?.phase !== session.phase || last.controlValue !== session.lastControlValue) {
+				appendSample(session, current, session.lastControlValue, position);
+			}
 		}
 		return null;
 	}

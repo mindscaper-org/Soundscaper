@@ -146,6 +146,29 @@ for (const mode of ['touch', 'write'] as const) {
 	});
 }
 
+for (const mode of ['latch', 'write'] as const) {
+	test(`${mode} publishes one preview for repeated transport notifications at the same frame and phase`, () => {
+		const previews: number[] = [];
+		const fixture = createFixture({ preview: ({ frame }) => { previews.push(frame); } });
+		const gesture = armWritingGesture(fixture, mode);
+		fixture.authority.positionFrame = 20;
+		fixture.coordinator.previewGesture(gesture, 0.65);
+		fixture.coordinator.releaseGesture(gesture);
+		previews.length = 0;
+
+		for (let notification = 0; notification < 32; notification += 1) fixture.coordinator.synchronize();
+		assert.deepEqual(previews, [20], 'the new phase previews once');
+		fixture.authority.positionFrame = 21;
+		fixture.coordinator.synchronize();
+		assert.deepEqual(previews, [20, 21]);
+		assert.equal(fixture.coordinator.getSnapshot().capturePointCount, 3);
+
+		fixture.authority.transportState = 'stopped';
+		fixture.coordinator.synchronize();
+		assert.equal(fixture.commits.length, 1);
+	});
+}
+
 test('release after an unobserved transport failure discards automation capture', () => {
 	const fixture = createFixture();
 	const token = armWritingGesture(fixture, 'touch');
