@@ -95,6 +95,21 @@ test('desktop duplication keeps its inspected source and publication owner', asy
 				assert.equal(await session.readProjectBundle(id), null);
 			});
 		}
+
+		await context.test('fits a generated duplicate title without changing an authored title', async () => {
+			const title = '🎵'.repeat(256);
+			const source = createSoundscaperProject({ id: 'full-title-duplicate-origin', title });
+			assert.deepEqual(await adapter.createScapeProjectIfAbsent(source), source);
+			const copy = await adapter.duplicateProject(source.id, { id: 'generated-duplicate-copy' });
+			assert.equal(copy.title, `${'🎵'.repeat(254)} copy`);
+			assert.equal((await session.readProjectBundle(String(copy.id)))?.project.name, copy.title);
+			const authored = await adapter.duplicateProject(source.id, { id: 'authored-duplicate-copy', title: 'New mix' });
+			assert.equal(authored.title, 'New mix');
+			await assert.rejects(adapter.duplicateProject(source.id, { id: 'overflow-duplicate-copy', title: `${title} authored` }),
+				/duplicate title is invalid/u);
+			assert.equal(await session.readProjectBundle('overflow-duplicate-copy'), null);
+			assert.deepEqual(await adapter.loadProject(source.id), source);
+		});
 	} finally {
 		if (prior) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', prior);
 		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
