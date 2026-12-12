@@ -106,22 +106,28 @@ async function* aacPackets(track: NonNullable<Awaited<ReturnType<Input['getPrima
 
 async function* ac3Packets(request: BundledVideoMuxRequest, assertCurrent: () => void) {
 	const { audio, channelCount } = request;
+	if (audio.size === 0) return;
+	const bitrate = ac3EncodeBitrate(channelCount);
+	if (bitrate === undefined) throw new RangeError('Video AC-3 packets do not match the admitted track.');
+	// This delivery admits only constant-bitrate 48 kHz AC-3, whose frames have an integral byte length.
+	const frameBytes = bitrate * 1_000 * AC3_FRAME_SAMPLES / (8 * VIDEO_BUNDLED_AUDIO_SAMPLE_RATE);
+	const blockBytes = AC3_READ_BYTES - AC3_READ_BYTES % frameBytes;
 	let block = new Uint8Array(new ArrayBuffer(0));
 	let start = 0;
 	for (let offset = 0; offset < audio.size;) {
 		assertCurrent();
-		if (offset + Math.min(audio.size - offset, 3_840) > start + block.byteLength) {
+		if (offset === start + block.byteLength) {
 			start = offset;
-			block = new Uint8Array(await audio.slice(offset, offset + AC3_READ_BYTES).arrayBuffer());
+			block = new Uint8Array(await audio.slice(offset, offset + blockBytes).arrayBuffer());
 		}
 		const local = offset - start;
 		const frame = readAc3Syncframe(block, local);
-		if (!frame || frame.channelCount !== channelCount || frame.bitrateKbps !== ac3EncodeBitrate(channelCount)
-			|| frame.sampleRate !== VIDEO_BUNDLED_AUDIO_SAMPLE_RATE || frame.byteLength > block.byteLength - local) {
+		if (!frame || frame.channelCount !== channelCount || frame.bitrateKbps !== bitrate
+			|| frame.sampleRate !== VIDEO_BUNDLED_AUDIO_SAMPLE_RATE || frameBytes > block.byteLength - local) {
 			throw new RangeError('Video AC-3 packets do not match the admitted track.');
 		}
-		yield block.subarray(local, local + frame.byteLength);
-		offset += frame.byteLength;
+		yield block.subarray(local, local + frameBytes);
+		offset += frameBytes;
 	}
 }
 

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from 'mediabunny';
+import { AC3_ENCODER_DELAY, AC3_FRAME_SAMPLES, readAc3Syncframe } from '../src/common/editor/ac3/ac3-syncframes.ts';
 import type { DesktopAudioCodecRuntime } from '../src/common/editor/desktop-audio-codec-runtime.ts';
 import type { DesktopPcmStreamProducer } from '../src/common/editor/desktop-audio-pcm-stream-write.ts';
 import type { DesktopAudioStreamFileResult } from '../src/common/editor/desktop-audio-stream-encoder.ts';
@@ -121,6 +122,43 @@ test('the mux rejects picture geometry and packets that disagree with the delive
 	}
 });
 
+test('bundled video reads exact consecutive AC-3 blocks and keeps all coded packets', async context => {
+	const fixture = await encodeFixturePicture();
+	const original = new Uint8Array(await nativeDolbyFixture('ac3').arrayBuffer());
+	const frame = readAc3Syncframe(original);
+	assert.ok(frame);
+	const repeat = 256;
+	const frameCount = repeat * original.length / frame.byteLength;
+	const audio = new Blob(Array.from({ length: repeat }, () => original));
+	const slices: [number, number][] = [];
+	const readSlice = audio.slice.bind(audio);
+	const observation = context.mock.method(audio, 'slice', (start = 0, end = audio.size) => {
+		const result = readSlice(start, end);
+		slices.push([start, start + result.size]);
+		return result;
+	});
+	const request = {
+		format: 'mp4', codec: 'ac3', picture: new Blob([fixture.bytes]), audio, width: 64, height: 32,
+		frameRate: { num: 30, den: 1 }, videoFrameCount: 1, channelCount: frame.channelCount,
+		frameCount: frameCount * AC3_FRAME_SAMPLES - AC3_ENCODER_DELAY, maximumOutputBytes: 2 * 1024 * 1024,
+	} as const;
+	const bytes = await muxSoundscaperVideoAudio(request);
+	observation.mock.restore();
+	const packets = await audioPacketBytes(bytes, 'ac-3');
+	assert.equal(packets.length, frameCount);
+	assert.deepEqual(Buffer.concat(packets), Buffer.from(await audio.arrayBuffer()));
+	let next = 0;
+	for (const [start, end] of slices) {
+		assert.equal(start, next, 'block reads must neither overlap nor skip stored bytes');
+		assert.equal((end - start) % frame.byteLength, 0);
+		assert.ok(end - start <= 64 * 1024);
+		next = end;
+	}
+	assert.equal(next, audio.size);
+	assert.ok(slices.length > 2);
+	await assert.rejects(muxSoundscaperVideoAudio({ ...request, audio: audio.slice(0, -1) }), /AC-3 packets do not match/u);
+});
+
 test('bundled video opens the direct sink only after its complete AVC and AAC mux', async () => {
 	const rate = { num: 30, den: 1 };
 	const project = createSoundscaperProject({
@@ -191,12 +229,16 @@ test('bundled video opens the direct sink only after its complete AVC and AAC mu
 	assert.deepEqual(mutations, [result.byteLength, cause]);
 });
 
-async function aacPacketBytes(bytes: Uint8Array): Promise<Uint8Array[]> {
+function aacPacketBytes(bytes: Uint8Array): Promise<Uint8Array[]> {
+	return audioPacketBytes(bytes, 'mp4a.40.2');
+}
+
+async function audioPacketBytes(bytes: Uint8Array, codec: string): Promise<Uint8Array[]> {
 	const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(new Blob([Uint8Array.from(bytes)])) });
 	try {
 		const track = await input.getPrimaryAudioTrack();
 		assert.ok(track);
-		assert.equal((await track.getDecoderConfig())?.codec, 'mp4a.40.2');
+		assert.equal((await track.getDecoderConfig())?.codec, codec);
 		const packets: Uint8Array[] = [];
 		for await (const packet of new EncodedPacketSink(track).packets()) packets.push(packet.data);
 		return packets;
