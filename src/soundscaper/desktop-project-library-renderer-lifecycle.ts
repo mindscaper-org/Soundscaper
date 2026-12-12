@@ -45,6 +45,8 @@ export type SoundscaperDesktopWitness = Readonly<{
 export type SoundscaperDesktopCurrentWitness = Readonly<{
 	readonly kind: 'current';
 	readonly expectedMetadataRevision: number;
+	/** The catalog revision for which the project digest is known. */
+	readonly verifiedMetadataRevision: number;
 	readonly expectedProject: Readonly<{ readonly projectRevision: number; readonly projectSha256: string }>;
 	readonly project: SoundscaperProject;
 }>;
@@ -127,7 +129,9 @@ export class SoundscaperDesktopWitnessLedger {
 				this.#witnesses.delete(projectId);
 				continue;
 			}
-			this.#witnesses.set(projectId, Object.freeze({ ...witness, expectedMetadataRevision: to }));
+			this.#witnesses.set(projectId, Object.freeze(witness.kind === 'current' && witness.verifiedMetadataRevision === from
+				? { ...witness, expectedMetadataRevision: to, verifiedMetadataRevision: to }
+				: { ...witness, expectedMetadataRevision: to }));
 		}
 	}
 }
@@ -236,6 +240,7 @@ function currentWitness(
 	return Object.freeze({
 		kind: 'current',
 		expectedMetadataRevision: snapshot.bundle.metadataRevision,
+		verifiedMetadataRevision: snapshot.bundle.metadataRevision,
 		expectedProject: Object.freeze({
 			projectRevision: snapshot.bundle.project.projectRevision,
 			projectSha256: snapshot.bundle.project.sha256,

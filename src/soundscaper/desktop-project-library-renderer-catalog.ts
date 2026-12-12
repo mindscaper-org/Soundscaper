@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
 import type { EditorProjectRuntimeProfile } from '../common/editor/project-runtime-profile.ts';
 import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
@@ -21,6 +22,7 @@ import {
 	createSoundscaperDesktopDuplicateProject,
 	sameSoundscaperDesktopProject,
 	validateSoundscaperDesktopDuplicateOptions,
+	type SoundscaperDesktopCurrentWitness,
 	type SoundscaperDesktopDuplicateOptions,
 	type SoundscaperDesktopWitnessLedger,
 } from './desktop-project-library-renderer-lifecycle.ts';
@@ -113,6 +115,30 @@ export class SoundscaperDesktopRendererCatalog {
 		const snapshot = validateSoundscaperDesktopCatalogSnapshot(raw);
 		this.#ledger.observeCatalog(snapshot);
 		return snapshot;
+	}
+
+	async confirmUnchangedSave(
+		witness: SoundscaperDesktopCurrentWitness,
+		request: Pick<FileSizeWarningOptions, 'signal' | 'assertCurrent'> & Readonly<{ project: SoundscaperProject }>,
+	): Promise<SoundscaperProject> {
+		if (witness.verifiedMetadataRevision === witness.expectedMetadataRevision) {
+			this.#ledger.restoreCurrent(witness, witness.expectedMetadataRevision);
+			return request.project;
+		}
+		// A catalog summary can have the same project ID and revision after recreation.
+		const projectId = String(witness.project.id);
+		const signal = request.signal ?? undefined;
+		const raw = await raceAbortableRead(() => this.#bridge.readProjectBundle(projectId), signal, 'immediate');
+		signal?.throwIfAborted();
+		request.assertCurrent?.();
+		const snapshot = raw === null ? null : validateSoundscaperDesktopBundle(this.#profile, raw, projectId);
+		if (!snapshot || snapshot.bundle.project.sha256 !== witness.expectedProject.projectSha256
+			|| snapshot.bundle.metadataRevision < witness.expectedMetadataRevision) {
+			throw new Error('The desktop project changed before confirming an unchanged save.');
+		}
+		const metadataRevision = snapshot.bundle.metadataRevision;
+		this.#ledger.restoreCurrent({ ...witness, verifiedMetadataRevision: metadataRevision }, metadataRevision);
+		return request.project;
 	}
 
 	async recoverPublication(

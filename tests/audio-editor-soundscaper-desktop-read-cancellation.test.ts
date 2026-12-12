@@ -31,6 +31,7 @@ void test('desktop project reads release cancelled callers without minting a wri
 	let main: SoundscaperDesktopProjectLibraryMain | undefined;
 	let session: ReturnType<SoundscaperDesktopProjectLibraryMain['openSession']> | undefined;
 	let heldReply: Readonly<{ kind: HeldReplyKind; hold(): Promise<void> }> | null = null;
+	let bundleReads = 0;
 	const before = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
 	try {
 		const native = await SoundscaperDesktopProjectLibraryMain.start({ appDataPath, handshake,
@@ -48,6 +49,7 @@ void test('desktop project reads release cancelled callers without minting a wri
 			configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze({
 				...soundscaperBridge(native, connection, handshake, {}),
 				async readProjectBundle(id: string) {
+					bundleReads += 1;
 					const bundle = await connection.readProjectBundle(id);
 					await holdReply('bundle');
 					return bundle;
@@ -235,6 +237,60 @@ void test('desktop project reads release cancelled callers without minting a wri
 			}
 			assert.deepEqual(await connection.readProjectBundle(source.id), original);
 			assert.deepEqual(await renderer.publishProjectIfCurrentWithWriteFence(source, source, token), source);
+		});
+
+		await context.test('an unchanged save rejects a recreated project with the same ID and revision', async () => {
+			const source = await renderer.readProject(project.id);
+			const original = await connection.readProjectBundle(project.id);
+			assert.ok(source && original);
+			const deleted = await connection.deleteProject({ projectId: source.id,
+				expectedMetadataRevision: original.metadataRevision,
+				expectedProject: { projectRevision: original.project.projectRevision, projectSha256: original.project.sha256 } });
+			// Publication history retains 32 completed writes before reclaiming old revisions.
+			const retainedHistory = createSoundscaperProject({ id: 'later-publication-history' });
+			let metadataRevision = deleted.metadataRevision;
+			let expectedProject: { projectRevision: number; projectSha256: string } | null = null;
+			for (let revision = 0; revision < 32; revision += 1) {
+				const publicationId = revision.toString(16).padStart(48, 'a');
+				await connection.beginPublication({ publicationId, expectedMetadataRevision: metadataRevision, expectedProject,
+					project: { ...retainedHistory, revision }, bodies: [] });
+				const result = await connection.finishPublication({ publicationId });
+				metadataRevision = result.metadataRevision;
+				expectedProject = { projectRevision: result.project.projectRevision, projectSha256: result.project.sha256 };
+			}
+			const recreated = { ...source, metadata: { ...source.metadata, comments: 'Another editing generation' } };
+			const replacementId = '20'.repeat(24);
+			await connection.beginPublication({ publicationId: replacementId, expectedMetadataRevision: metadataRevision,
+				expectedProject: null, project: recreated, bodies: [] });
+			const published = await connection.finishPublication({ publicationId: replacementId });
+			assert.notEqual(published.project.sha256, original.project.sha256);
+			assert.equal((await renderer.listProjects()).find(row => row.id === source.id)?.revision, source.revision);
+			await assert.rejects(renderer.publishProject({ project: source }), /changed before confirming an unchanged save/u);
+			assert.deepEqual(await connection.readProjectBundle(source.id), published);
+		});
+
+		await context.test('an unchanged save revalidates once after an unrelated native catalog change', async () => {
+			const project = createSoundscaperProject({ id: 'existing-unchanged-save' });
+			const unrelated = createSoundscaperProject({ id: 'unrelated-catalog-change' });
+			for (const [source, id] of [[project, '21'.repeat(24)], [unrelated, '22'.repeat(24)]] as const) {
+				const { metadataRevision } = await connection.listProjects();
+				await connection.beginPublication({ publicationId: id, expectedMetadataRevision: metadataRevision,
+					expectedProject: null, project: source, bodies: [] });
+				await connection.finishPublication({ publicationId: id });
+				if (source === project) assert.deepEqual(await renderer.readProject(source.id), project);
+			}
+			const readsBefore = bundleReads;
+			assert.deepEqual(await renderer.publishProject({ project }), project);
+			assert.equal(bundleReads, readsBefore + 1);
+			assert.deepEqual(await renderer.publishProject({ project }), project);
+			assert.equal(bundleReads, readsBefore + 1);
+
+			assert.deepEqual(await renderer.readProject(unrelated.id), unrelated);
+			const edited = { ...unrelated, revision: 1, title: 'Confirmed unrelated publication' };
+			assert.deepEqual(await renderer.publishProject({ project: edited }), edited);
+			const readsAfterConfirmedWrite = bundleReads;
+			assert.deepEqual(await renderer.publishProject({ project }), project);
+			assert.equal(bundleReads, readsAfterConfirmedWrite);
 		});
 	} finally {
 		if (before) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', before);

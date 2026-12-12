@@ -330,8 +330,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		if (creation && witness.kind !== 'absent') throw new Error('Desktop create requires an absence witness.')
 		if (witness.kind === 'current'
 			&& sameSoundscaperDesktopProject(request.project, witness.project)) {
-			this.#ledger.restoreCurrent(witness, witness.expectedMetadataRevision)
-			return request.project
+			return this.#catalog.confirmUnchangedSave(witness, request)
 		}
 		assertSoundscaperDesktopWitnessRevision(witness, request.project.revision, creation === 'scape')
 		try {
