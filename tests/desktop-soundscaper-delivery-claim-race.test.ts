@@ -304,6 +304,33 @@ test('enqueue rechecks a destination revoked while reading the saved project', a
 	assert.equal(fixture.service.list().entries.length, 2);
 });
 
+test('moving an adjacent delivery only writes the two changed rows', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	for (let index = 0; index < 128; index += 1) await fixture.enqueue();
+	const original = fixture.service.list().entries.map(entry => entry.jobId);
+	const prepare = DatabaseSync.prototype.prepare;
+	let changedRows = 0;
+	context.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+		const statement = prepare.call(this, sql);
+		if (sql.includes('UPDATE delivery_queue SET position')) {
+			const run = statement.run.bind(statement);
+			context.mock.method(statement, 'run', (...parameters: Parameters<typeof run>) => {
+				const result = run(...parameters);
+				changedRows += Number(result.changes);
+				return result;
+			});
+		}
+		return statement;
+	});
+	fixture.service.reorder(original[0]!, 1);
+	assert.deepEqual(fixture.service.list().entries.map(entry => entry.jobId), [original[1], original[0], ...original.slice(2)]);
+	assert.equal(changedRows, 2);
+	fixture.service.reorder(original[0]!, 1);
+	assert.equal(changedRows, 2);
+	assert.deepEqual(fixture.service.events({ limit: 500 }).events
+		.filter(event => event.type === 'reordered').map(event => event.jobId), [original[0], original[0]]);
+});
+
 async function sealDelivery(service: SoundscaperDeliveryService, claimId: string): Promise<void> {
 	const { writeId } = await service.beginWrite({ claimId, fileName: 'preflight.wav', size: 4 });
 	await service.writeChunk({ writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });

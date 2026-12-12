@@ -347,7 +347,9 @@ export class SoundscaperDeliveryQueueRepository {
 			const update = this.#database.prepare(
 				'UPDATE delivery_queue SET position = ?, updated_at_ms = MAX(updated_at_ms, ?) WHERE job_id = ?',
 			);
-			ordered.forEach((row, index) => update.run(index, this.#now(), row.job_id));
+			ordered.forEach((row, index) => {
+				if (row.position !== index) update.run(index, this.#now(), row.job_id);
+			});
 		});
 	}
 
