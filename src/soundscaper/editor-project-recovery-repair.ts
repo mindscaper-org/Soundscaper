@@ -149,7 +149,9 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		}
 	}
 	for (const field of ['timelineAnnotations', 'takeGroups', 'nativePluginStates', 'assistanceAssets', 'masteringSequences'] as const) {
-		for (const [index, item] of values(raw[field]).entries()) {
+		const items = values(raw[field]);
+		if (items.length > 1 && attempt(field, draft => { draft[field] = items; }, false, false)) continue;
+		for (const [index, item] of items.entries()) {
 			attempt(`${field}[${String(index)}]`, (draft) => { draft[field] = [...values(draft[field]), item]; });
 		}
 	}
