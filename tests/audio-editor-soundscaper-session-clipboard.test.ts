@@ -88,6 +88,32 @@ test('preparing a live track duplicate validates the project once', () => {
 	assert.equal(projectInventories, inventoriesPerValidation);
 });
 
+void test('duplicating an audio rack checks its allocated effect IDs without collecting all guide rack IDs', context => {
+	const guides = Array.from({ length: 24 }, (_, trackIndex) => createAudioTrack({ id: `guide-${trackIndex}`,
+		effects: Array.from({ length: 12 }, (_, effectIndex) => createEffect('highpass', { id: `guide-effect-${trackIndex}-${effectIndex}` })),
+	}));
+	const voice = createAudioTrack({ id: 'voice', effects: [createEffect('highpass', { id: 'voice-filter' })] });
+	const project = createSoundscaperProject({ tracks: [...guides, voice] });
+	const request = { sourceTrackId: voice.id, targetTrackId: 'voice-copy',
+		effectIds: [{ sourceId: 'voice-filter', targetId: 'copied-voice-filter' }] };
+	const add = Set.prototype.add;
+	let guideEffectInsertions = 0;
+	context.mock.method(Set.prototype, 'add', function (this: Set<unknown>, value: unknown) {
+		if (typeof value === 'string' && value.startsWith('guide-effect-')) guideEffectInsertions += 1;
+		return add.call(this, value);
+	});
+	createSoundscaperTrackDuplicateClipboardV8(project, voice.id);
+	const validationInsertions = guideEffectInsertions;
+	guideEffectInsertions = 0;
+	assert.deepEqual(prepareCurrentSoundscaperTrackDuplicateCarrierV8(project, request), {
+		sourceTrackId: voice.id, effectIds: request.effectIds,
+	});
+	assert.equal(guideEffectInsertions, validationInsertions);
+	assert.throws(() => prepareCurrentSoundscaperTrackDuplicateCarrierV8(project, {
+		...request, effectIds: [{ sourceId: 'voice-filter', targetId: 'guide-effect-23-11' }],
+	}), /target effect identity is already in use/iu);
+});
+
 test('track duplicate clipboard requires one-to-one effect remapping', () => {
 	const project = clipboardProject();
 	for (const effectIds of [

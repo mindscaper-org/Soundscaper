@@ -119,10 +119,12 @@ function prepareValidatedTrackDuplicateCarrier(
 		throw new RangeError('Soundscaper clipboard V8 source effects changed; recopy the track.')
 	}
 	if (request.effectIds.length) {
-		const occupiedEffectIds = new Set(project.tracks.filter(({ type }) => type === 'audio').flatMap((track) => (
-			trackEffectIds(track, `project track ${track.id}`)
-		)))
-		if (request.effectIds.some(({ targetId }) => occupiedEffectIds.has(targetId))) {
+		const targetEffectIds = new Set(request.effectIds.map(({ targetId }) => targetId))
+		if (project.tracks.some((track) => {
+			if (track.type !== 'audio') return false
+			const effectIds = track === sourceTrack ? currentEffectIds : trackEffectIds(track, `project track ${track.id}`)
+			return effectIds.some((id) => targetEffectIds.has(id))
+		})) {
 			throw new RangeError('Soundscaper clipboard V8 target effect identity is already in use.')
 		}
 	}
