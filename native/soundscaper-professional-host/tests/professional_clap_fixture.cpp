@@ -108,7 +108,18 @@ bool save(const clap_plugin_t *plugin, const clap_ostream_t *stream)
 {
 	if (stream == nullptr || stream->write == nullptr) return false;
 #if defined(SOUNDSCAPER_CLAP_TEST_EMPTY_STATE)
-	(void)plugin;
+	const float gain = instance(plugin).gain;
+	if (gain == 3.0F) {
+		stream->write(stream, &gain, sizeof(gain));
+		return false;
+	}
+	if (gain == 3.5F) return false;
+	if (gain == 4.0F) {
+		constexpr std::array<uint8_t, 4u * 1024u> chunk{};
+		for (size_t offset = 0u; offset <= 16u * 1024u * 1024u; offset += chunk.size()) {
+			if (stream->write(stream, chunk.data(), chunk.size()) != static_cast<int64_t>(chunk.size())) return false;
+		}
+	}
 	return true;
 #else
 	const float gain = instance(plugin).gain;

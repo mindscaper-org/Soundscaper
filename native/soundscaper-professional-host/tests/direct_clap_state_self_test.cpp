@@ -34,6 +34,38 @@ bool checkState(const char *path, bool empty)
 		&& written == sizeof(gain);
 }
 
+bool checkSaveRefusals(const char *path)
+{
+	std::unique_ptr<soundscaper::DirectClapInstance> plugin;
+	if (soundscaper::openDirectClap(path, "org.soundscaper.fixture.deterministic-gain",
+		48000.0, 256u, plugin) != SOUNDSCAPER_PRO_OK || plugin == nullptr) return false;
+	const struct {
+		float gain;
+		soundscaper_pro_status expected;
+	} cases[] {
+		{3.0F, SOUNDSCAPER_PRO_STATE_REJECTED}, // Refusal after a valid prefix.
+		{3.5F, SOUNDSCAPER_PRO_STATE_REJECTED}, // Refusal before writing anything.
+		{4.0F, SOUNDSCAPER_PRO_STATE_TOO_LARGE},
+	};
+	for (const auto &[gain, expected] : cases) {
+		std::array<uint8_t, sizeof(gain)> state;
+		std::memcpy(state.data(), &gain, sizeof(gain));
+		if (plugin->loadState(state.data(), state.size()) != SOUNDSCAPER_PRO_OK) return false;
+		std::array<uint8_t, sizeof(gain)> bytes;
+		bytes.fill(0x5au);
+		const auto untouched = bytes;
+		const size_t sentinel = bytes.size() + 1u;
+		size_t written = sentinel;
+		const auto status = plugin->saveState(bytes.data(), bytes.size(), written);
+		if (status != expected || written != sentinel || bytes != untouched) {
+			std::fprintf(stderr, "CLAP state refusal %.1f returned %u, expected %u.\n",
+				gain, static_cast<unsigned int>(status), static_cast<unsigned int>(expected));
+			return false;
+		}
+	}
+	return true;
+}
+
 bool checkParameters(const char *path)
 {
 	std::unique_ptr<soundscaper::DirectClapInstance> plugin;
@@ -86,5 +118,6 @@ int main(int argc, char **argv)
 		std::fputs("Direct CLAP parameter round trip changed its value or PCM.\n", stderr);
 		return 2;
 	}
+	if (!checkSaveRefusals(argv[2])) return 3;
 	return 0;
 }

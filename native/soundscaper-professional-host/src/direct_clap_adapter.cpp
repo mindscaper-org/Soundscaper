@@ -264,7 +264,9 @@ public:
 	{
 		if (stateExtension == nullptr) return SOUNDSCAPER_PRO_UNSUPPORTED;
 		StateWriter writer;
-		if (!stateExtension->save(plugin, &writer.stream) || writer.overflow) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
+		const bool saved = stateExtension->save(plugin, &writer.stream);
+		if (writer.overflow) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
+		if (!saved) return SOUNDSCAPER_PRO_STATE_REJECTED;
 		written = writer.bytes.size();
 		if (written > capacity) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
 		if (written == 0u) return SOUNDSCAPER_PRO_OK;
