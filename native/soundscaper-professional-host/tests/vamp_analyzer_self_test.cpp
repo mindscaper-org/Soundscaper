@@ -215,31 +215,34 @@ bool preservesDenseFeatureBudgets(const std::filesystem::path &path)
 		&& features.size() == windowsPerBatch && matchesWindows(0u, windowsPerBatch);
 }
 
-bool rejectsNonFiniteScalarFeature(const std::filesystem::path &path)
+bool rejectsNonFiniteFeature(const std::filesystem::path &path, bool dense)
 {
 	using namespace soundscaper::vamp;
-	const std::array<float, 8u> pcm{
+	std::array<float, 8u> pcm{
 		-0.0F, 0.0F, std::numeric_limits<float>::denorm_min(), 0.0F,
 		std::numeric_limits<float>::max(), 0.0F, 0.125F, 0.0F,
 	};
+	if (dense) std::swap(pcm[4], pcm[5]);
 	Configuration configuration;
 	configuration.sampleRate = 8000.0;
 	configuration.channelCount = 1u;
 	configuration.stepSize = 2u;
 	configuration.blockSize = 2u;
 	configuration.frameCount = pcm.size();
+	configuration.program = dense ? "Dense Last Bin" : "Default";
 	configuration.parameters.emplace_back("gain", 2.0F);
 	std::string detail;
 	std::unique_ptr<ExactVampAnalyzer> analyzer;
 	std::vector<OutputDescriptor> outputs;
 	std::vector<Feature> features;
 	const float *const planes[] = { pcm.data() };
+	const std::size_t bins = dense ? 4096u : 1u;
 	return ExactVampAnalyzer::openExactLibrary(path, "org.soundscaper.fixture.amplitude",
 		configuration.sampleRate, analyzer, detail) == Status::ok
 		&& analyzer->configure(configuration, outputs, detail) == Status::ok
 		&& analyzer->processPcm(0u, planes, 1u, pcm.size(), features, detail) == Status::limitExceeded
 		&& detail == "The Vamp analyzer returned a non-finite feature value."
-		&& features.size() == 2u && features[0].values.size() == 1u && features[1].values.size() == 1u
+		&& features.size() == 2u && features[0].values.size() == bins && features[1].values.size() == bins
 		&& std::bit_cast<std::uint32_t>(features[0].values[0]) == std::bit_cast<std::uint32_t>(pcm[0])
 		&& std::bit_cast<std::uint32_t>(features[1].values[0]) == std::bit_cast<std::uint32_t>(pcm[2] * 2.0F);
 }
@@ -363,7 +366,8 @@ int main(int argc, char **argv)
 	if (!preservesPcmWindows<2u>(path)) return 16;
 	if (!preservesPcmAfterRejectedChunk(path)) return 17;
 	if (!preservesPcmWindows<64u>(path)) return 18;
-	if (!rejectsNonFiniteScalarFeature(path)) return 19;
+	if (!rejectsNonFiniteFeature(path, false)) return 19;
 	if (!normalizesPreRollTimestamps(path)) return 20;
+	if (!rejectsNonFiniteFeature(path, true)) return 21;
 	return 0;
 }

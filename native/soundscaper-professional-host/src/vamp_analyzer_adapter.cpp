@@ -252,17 +252,12 @@ bool appendFeatures(
 			feature.outputId = output.identifier;
 			if (sourceFeature.hasTimestamp) feature.timestamp = featureTime(sourceFeature.timestamp);
 			if (sourceFeature.hasDuration) feature.duration = featureTime(sourceFeature.duration);
-			if (sourceFeature.values.size() == 1u && finite(sourceFeature.values.front())) {
-				feature.values = std::move(sourceFeature.values);
-			} else {
-				for (const float value : sourceFeature.values) {
-					if (!finite(value)) {
-						detail = "The Vamp analyzer returned a non-finite feature value.";
-						return false;
-					}
-					feature.values.push_back(value);
-				}
+			for (const float value : sourceFeature.values) {
+				if (finite(value)) continue;
+				detail = "The Vamp analyzer returned a non-finite feature value.";
+				return false;
 			}
+			feature.values = std::move(sourceFeature.values);
 			feature.label = sourceFeature.label;
 			valueCount += feature.values.size();
 			target.push_back(std::move(feature));

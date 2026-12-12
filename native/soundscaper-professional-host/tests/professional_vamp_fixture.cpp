@@ -18,6 +18,7 @@ constexpr unsigned int denseProgram = 2u;
 constexpr unsigned int denseBins = 4096u;
 constexpr unsigned int tailProgram = 3u;
 constexpr unsigned int preRollProgram = 4u;
+constexpr unsigned int denseLastBinProgram = 5u;
 constexpr unsigned int maximumFixtureChannels = 64u;
 constexpr unsigned int tailBlockFrames = 16u;
 
@@ -29,7 +30,7 @@ struct Instance {
 
 unsigned int featureBins(const Instance &instance)
 {
-	if (instance.program == denseProgram) return denseBins;
+	if (instance.program == denseProgram || instance.program == denseLastBinProgram) return denseBins;
 	return instance.program == tailProgram ? instance.channels * tailBlockFrames : 1u;
 }
 
@@ -44,6 +45,7 @@ int initialise(VampPluginHandle handle, unsigned int channels, unsigned int, uns
 {
 	auto *instance = static_cast<Instance *>(handle);
 	if (instance == nullptr) return 0;
+	if (instance->program == denseLastBinProgram && blockSize < 2u) return 0;
 	if (instance->program == tailProgram) {
 		if (channels == 0u || channels > maximumFixtureChannels || blockSize != tailBlockFrames) return 0;
 	} else if (channels != 1u) {
@@ -118,6 +120,9 @@ bool setFeature(VampFeatureList &list, const Instance &instance, const float *co
 		}
 	} else {
 		std::fill_n(values, bins, inputs == nullptr ? 0.0F : inputs[0][0] * instance.gain);
+		if (instance.program == denseLastBinProgram && inputs != nullptr) {
+			values[bins - 1u] = inputs[0][1] * instance.gain;
+		}
 	}
 	unions[0].v1.hasTimestamp = 1;
 	unions[0].v1.sec = sec;
@@ -172,12 +177,12 @@ const VampParameterDescriptor gain{
 	"gain", "Gain", "Analysis gain", "", 0.0F, 2.0F, 1.0F, 1, 1.0F, valueNames,
 };
 const VampParameterDescriptor *parameters[] = { &gain };
-const char *programs[] = { "Default", "Sensitive", "Dense", "Tail", "Pre-roll" };
+const char *programs[] = { "Default", "Sensitive", "Dense", "Tail", "Pre-roll", "Dense Last Bin" };
 const VampPluginDescriptor descriptor{
 	VAMP_API_VERSION,
 	"org.soundscaper.fixture.amplitude", "Soundscaper amplitude fixture",
 	"Exact-library Vamp host fixture", "Soundscaper", 1, "AGPL-3.0-only",
-	1u, parameters, 5u, programs, vampTimeDomain,
+	1u, parameters, 6u, programs, vampTimeDomain,
 	instantiate, cleanup, initialise, reset, getParameter, setParameter,
 	currentProgram, selectProgram, preferredStep, preferredBlock,
 	minimumChannels, maximumChannels, outputCount, outputDescriptor,
