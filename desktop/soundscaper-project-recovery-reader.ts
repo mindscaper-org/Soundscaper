@@ -8,6 +8,7 @@ import { validateSoundscaperDesktopProjectLibraryProjectId } from './soundscaper
 
 const MAXIMUM_DOCUMENT_BYTES = 256 * 1024 * 1024;
 const MAXIMUM_RECOVERY_REVISIONS = 32;
+const MAXIMUM_RECOVERY_PROJECTS = 4_096;
 
 /** Recover from the independent SQLite document snapshot when ordinary file/bundle verification fails. */
 export function readSoundscaperDesktopProjectRecoveryCandidates(
@@ -35,10 +36,17 @@ export function readSoundscaperDesktopProjectRecoveryCandidates(
 
 export function listSoundscaperDesktopProjectRecoverySummaries(database: DatabaseSync): readonly ProjectRecoverySummary[] {
 	const rows = database.prepare(`SELECT project_id, MAX(project_revision) AS revision
-		FROM project_revisions GROUP BY project_id LIMIT 4096`).all();
+		FROM project_revisions GROUP BY project_id ORDER BY project_id`).iterate();
 	const latest = database.prepare('SELECT document_json FROM project_revisions WHERE project_id = ? AND project_revision = ?');
-	return rows.map((row) => {
-		const id = validateSoundscaperDesktopProjectLibraryProjectId(String(row.project_id));
+	const summaries: ProjectRecoverySummary[] = [];
+	for (const row of rows) {
+		let id: string;
+		try { id = validateSoundscaperDesktopProjectLibraryProjectId(row.project_id); }
+		catch (error) {
+			if (!(error instanceof TypeError)) throw error;
+			// An unaddressable key cannot be selected for inspection in Recovery.
+			continue;
+		}
 		const revision = Number(row.revision);
 		const saved = latest.get(id, revision);
 		let title = 'Damaged project';
@@ -46,8 +54,10 @@ export function listSoundscaperDesktopProjectRecoverySummaries(database: Databas
 			const project = readRecoveryDocument(saved?.document_json).project as Record<string, unknown> | null;
 			if (typeof project?.title === 'string' && project.title.trim()) title = project.title;
 		} catch { /* An unreadable latest document still has an inspectable recovery entry. */ }
-		return { id, title, revision };
-	});
+		summaries.push({ id, title, revision });
+		if (summaries.length === MAXIMUM_RECOVERY_PROJECTS) break;
+	}
+	return summaries;
 }
 
 function readRecoveryDocument(json: unknown) {

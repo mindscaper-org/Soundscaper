@@ -195,6 +195,73 @@ test('desktop Recovery inspects exact retained revisions when the catalog is dam
 	finally { database.exec('ALTER TABLE unavailable_catalog RENAME TO library_metadata'); }
 });
 
+test('desktop Recovery lists healthy and addressable damaged projects beside unaddressable keys', async context => {
+	const { main, appDataPath, handshake, handlers, owner } = await recoveryIpcFixture(context);
+	await handlers.get(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.handshake)!(owner, handshake);
+	const session = main.openSession(handshake);
+	const healthy = createSoundscaperProject({ id: 'healthy-native-recovery', title: 'Untouched valid project' });
+	const publicationId = 'c'.repeat(48);
+	await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project: healthy, bodies: [] });
+	const saved = await session.finishPublication({ publicationId });
+	const list = handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.list)!;
+	const read = handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.read)!;
+	const healthySummary = { id: healthy.id, title: healthy.title, revision: healthy.revision };
+	assert.deepEqual(list(owner), [healthySummary]);
+	const healthyRevision = read(owner, healthy.id);
+	assert.deepEqual(healthyRevision, [{ key: `desktop:${healthy.id}:${String(healthy.revision)}`,
+		kind: 'current', revision: healthy.revision, project: healthy }]);
+
+	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
+	const insert = database.prepare(`INSERT INTO project_revisions
+		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
+		VALUES (?, 0, ?, ?, ?, ?, ?, 0)`);
+	const damaged = 'addressable-damaged-recovery';
+	const broken = '{broken';
+	insert.run(damaged, '0'.repeat(64), 'addressable-1', 'addressable.json', broken.length, broken);
+	const expected = [{ id: damaged, title: 'Damaged project', revision: 0 }, healthySummary];
+	assert.deepEqual(list(owner), expected);
+	const damagedRevision = main.readProjectRecoveryCandidates(damaged);
+	assert.equal(damagedRevision[0]?.project, null);
+	assert.ok(damagedRevision[0]?.diagnostic);
+
+	const unreadableKeys = ['\u2003', 'é'.repeat(2_049)];
+	for (const [index, key] of unreadableKeys.entries()) {
+		insert.run(key, saved.project.sha256, `bad-entry-${String(index)}`, `unaddressable-${String(index)}.json`,
+			saved.project.byteLength, saved.document);
+		assert.throws(() => read(owner, key), /project identity is invalid/u);
+	}
+	const retained = database.prepare('SELECT * FROM project_revisions ORDER BY project_id, project_revision');
+	const before = retained.all();
+	assert.throws(() => list({}), /handshake/u);
+	assert.deepEqual(list(owner), expected);
+	assert.deepEqual(read(owner, damaged), damagedRevision);
+	assert.deepEqual(read(owner, healthy.id), healthyRevision);
+	assert.deepEqual(await session.readProjectBundle(healthy.id), saved);
+	assert.deepEqual(retained.all(), before);
+});
+
+test('desktop Recovery bounds the list by addressable summaries and stops before another document', context => {
+	using database = new DatabaseSync(':memory:');
+	initializeSoundscaperDesktopProjectLibraryDatabase(database);
+	const limit = 4_096;
+	const document = JSON.stringify({ title: 'Retained project' });
+	const insert = database.prepare(`INSERT INTO project_revisions
+		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
+		VALUES (?, 0, ?, ?, ?, ?, ?, 0)`);
+	const sha256 = createHash('sha256').update(document).digest('hex');
+	const ids = Array.from({ length: limit + 1 }, (_, index) => `retained-${String(index).padStart(4, '0')}`);
+	const inaccessible = ['', ' ', '\u2003'];
+	for (const [index, id] of [...inaccessible, ...ids].entries()) {
+		insert.run(id, sha256, `entry-${String(index)}`, `file-${String(index)}.json`, Buffer.byteLength(document), document);
+	}
+	const parse = context.mock.method(JSON, 'parse');
+	const summaries = listSoundscaperDesktopProjectRecoverySummaries(database);
+	assert.deepEqual(summaries.map(({ id }) => id), ids.slice(0, limit));
+	assert.ok(summaries.every(({ title, revision }) => title === 'Retained project' && revision === 0));
+	assert.equal(parse.mock.calls.filter(({ arguments: [text] }) => text === document).length, limit);
+	assert.equal(database.prepare('SELECT COUNT(*) AS count FROM project_revisions').get()?.count, limit + inaccessible.length + 1);
+});
+
 async function recoveryIpcFixture(context: TestContext) {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-ipc-'));
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
