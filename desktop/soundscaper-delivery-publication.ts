@@ -67,31 +67,33 @@ export class SoundscaperDeliveryPublication {
 		sealedRow(row);
 		const description = soundscaperDeliveryDescription(row);
 		const root = this.#roots.require(description.destinationGrantId);
-		let inspected;
-		try { inspected = await write.inspectSealed(); }
-		catch (error) {
+		try {
+			const inspected = await write.inspectSealed();
+			if (inspected.byteLength !== row.staged_byte_length
+				|| inspected.sha256 !== row.staged_sha256 || !sameDeliveryFileIdentity(inspected, rowIdentity(row))) {
+				throw new Error('The sealed Soundscaper delivery staging file changed before publication.');
+			}
+		} catch (error) {
+			this.#assertPreflightClaim(row);
 			await this.removeRecordedPartial(row, root, write).catch(() => undefined);
+			this.#assertPreflightClaim(row);
 			this.#repository.setState(row.job_id, 'failed', 'staging-tampered', true);
 			throw error;
-		}
-		if (inspected.byteLength !== row.staged_byte_length
-			|| inspected.sha256 !== row.staged_sha256 || !sameDeliveryFileIdentity(inspected, rowIdentity(row))) {
-			await this.removeRecordedPartial(row, root, write).catch(() => undefined);
-			this.#repository.setState(row.job_id, 'failed', 'staging-tampered', true);
-			throw new Error('The sealed Soundscaper delivery staging file changed before publication.');
 		}
 		try { await this.#assertCurrent(description, authority); }
 		catch (error) {
 			const code = staleAuthorityFailureCode(error);
 			if (!code) throw error;
+			this.#assertPreflightClaim(row);
 			await this.removeRecordedPartial(row, root, write);
+			this.#assertPreflightClaim(row);
 			this.#repository.setState(row.job_id, 'stale', code, true);
 			throw error;
 		}
 		const result = resultFor(row, description, report);
 		const rootCurrent = await this.#roots.revalidate(root);
-		this.#assertWriter();
-		if (!rootCurrent) {
+		this.#assertPreflightClaim(row);
+		if (!rootCurrent || this.#roots.require(root.grantId).revokedAtMs !== null) {
 			this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
 			throw new Error('The delivery destination needs authorization before publication.');
 		}
@@ -125,6 +127,15 @@ export class SoundscaperDeliveryPublication {
 		return soundscaperDeliverySummary(
 			this.#repository.row(row.job_id), null, this.#repository.attemptReports(row.job_id),
 		);
+	}
+
+	#assertPreflightClaim(expected: SoundscaperDeliveryQueueRow): void {
+		this.#assertWriter();
+		const current = this.#repository.row(expected.job_id);
+		if (current.state !== 'running' || current.claim_id !== expected.claim_id
+			|| current.staging_name !== expected.staging_name || current.staging_recovery_token !== expected.staging_recovery_token) {
+			throw new Error('The Soundscaper delivery claim changed before publication.');
+		}
 	}
 
 	async recover(): Promise<void> {

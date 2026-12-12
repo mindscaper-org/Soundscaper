@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -14,7 +14,7 @@ import { createSoundscaperDeliveryDescriptionV1 } from
 	'../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from
 	'../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
-import { description } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { description, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from
 	'./helpers/soundscaper-delivery-filesystem-fixture.ts';
 
@@ -169,6 +169,49 @@ for (const retirement of ['cancel', 'release', 'revoke', 'close'] as const) {
 	});
 }
 
+for (const release of [false, true]) {
+	test(release ? 'a retired completion cannot fail the replacement claim' : 'a cancelled preflight cannot start publication', async (context) => {
+		const fixture = await deliveryClaimFixture(context, 0);
+		const job = fixture.jobs[0]!;
+		const claim = await fixture.claim(job);
+		assert.ok(claim);
+		await sealDelivery(fixture.service, claim.claimId);
+		fixture.gateProjectRead();
+		const completion = completeDelivery(fixture.service, claim);
+		const refused = assert.rejects(completion, /claim changed before publication/u);
+		await fixture.readingProject;
+		let replacementId: string | null = null;
+		if (release) {
+			await fixture.service.releaseClaim(claim.claimId);
+			const replacement = await fixture.claim(job);
+			assert.ok(replacement);
+			assert.notEqual(replacement.claimId, claim.claimId);
+			replacementId = replacement.claimId;
+		} else await fixture.service.cancel(job);
+		fixture.releaseProjectRead();
+		await refused;
+		assert.equal(fixture.service.list().entries[0]?.state, release ? 'running' : 'cancelled');
+		assert.equal(fixture.service.events().events.some(({ type }) => type === 'publication-prepared'), false);
+		assert.deepEqual(await readdir(fixture.outputRoot), []);
+		if (replacementId) fixture.service.updateProgress(replacementId, 0.5);
+	});
+}
+
+test('a current delivery still reports a genuine publication conflict', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const claim = await fixture.claim(fixture.jobs[0]);
+	assert.ok(claim);
+	await sealDelivery(fixture.service, claim.claimId);
+	const destination = join(fixture.outputRoot, 'preflight.wav');
+	const foreign = Uint8Array.of(9, 8, 7, 6);
+	await writeFile(destination, foreign);
+	await assert.rejects(completeDelivery(fixture.service, claim), /already exists|replace/u);
+	const settled = fixture.service.list().entries[0];
+	assert.equal(settled?.state, 'failed');
+	assert.equal(settled.lastFailureCode, 'publication-conflict');
+	assert.deepEqual([...await readFile(destination)], [...foreign]);
+});
+
 test('enqueue rechecks a destination revoked while reading the saved project', async (context) => {
 	const fixture = await deliveryClaimFixture(context, 0);
 	fixture.gateProjectRead();
@@ -179,6 +222,20 @@ test('enqueue rechecks a destination revoked while reading the saved project', a
 	await assert.rejects(enqueued, /needs authorization/u);
 	assert.equal(fixture.service.list().entries.length, 2);
 });
+
+async function sealDelivery(service: SoundscaperDeliveryService, claimId: string): Promise<void> {
+	const { writeId } = await service.beginWrite({ claimId, fileName: 'preflight.wav', size: 4 });
+	await service.writeChunk({ writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
+	await service.finishWrite(writeId);
+}
+
+function completeDelivery(service: SoundscaperDeliveryService, claim: NonNullable<Awaited<ReturnType<SoundscaperDeliveryService['claimNext']>>>) {
+	const current = authority(claim.description);
+	return service.complete({
+		claimId: claim.claimId, report: result(claim.description, 4, undefined, 'preflight.wav').report,
+		currentAuthority: current, revalidateAuthority: () => current,
+	});
+}
 
 async function deliveryClaimFixture(context: import('node:test').TestContext, expectedRevalidations: number) {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-claim-race-'));
@@ -211,6 +268,7 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 		},
 		readProjectIdentity: async (projectId: string) => {
 			if (raceProjectRead) {
+				raceProjectRead = false;
 				readingProject.resolve();
 				await releaseProjectRead.promise;
 			}
@@ -234,7 +292,7 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 	const first = await service.enqueue(queued, null, admission(queued));
 	const second = await service.enqueue(queued, null, admission(queued));
 	return {
-		service, privateStagingRoot,
+		service, privateStagingRoot, outputRoot,
 		grantId: grant.grantId,
 		jobs: [first.jobId, second.jobId] as const,
 		claim: (jobId?: string) => service.claimNext(authority(queued), jobId),
