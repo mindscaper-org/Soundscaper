@@ -14,8 +14,11 @@ export function withSoundscaperDefaultMicrofades(
 		&& ((clip.fadeInFrames ?? 0) === 0 || (clip.fadeOutFrames ?? 0) === 0));
 	if (candidates.length === 0) return after;
 	const candidateIds = new Set(candidates.map(({ id }) => id));
+	const reversedIds = new Set(candidates.filter(({ reversed }) => reversed).map(({ id }) => id));
 	const previous = before.clips.filter(clip => clip.kind === 'audio' && candidateIds.has(clip.id));
-	const changes = defaultClipMicrofadeChanges(audioClipProjection(before, previous), audioClipProjection(after, candidates));
+	const changes = defaultClipMicrofadeChanges(
+		audioClipProjection(before, previous, reversedIds), audioClipProjection(after, candidates, reversedIds),
+	);
 	if (changes.size === 0) return after;
 	const clips = after.clips.map((clip) => {
 		const update = changes.get(clip.id);
@@ -26,10 +29,17 @@ export function withSoundscaperDefaultMicrofades(
 	return draft;
 }
 
-function audioClipProjection(project: SoundscaperProject, clips: SoundscaperProject['clips']) {
-	return resolveRuntimeProjectProjection({
+function audioClipProjection(project: SoundscaperProject, clips: SoundscaperProject['clips'], reversedIds: ReadonlySet<string>) {
+	const projection = resolveRuntimeProjectProjection({
 		sampleRate: project.sampleRate,
 		tempoMap: project.tempoMap,
 		clips,
 	});
+	if (reversedIds.size === 0) return projection;
+	return {
+		sampleRate: projection.sampleRate,
+		// Compare both windows in the edited clip's playback direction. Reflecting
+		// the interval makes its high source boundary the first audible edge.
+		clips: projection.clips.map(clip => reversedIds.has(clip.id) ? { ...clip, sourceStartFrame: -clip.sourceEndFrame } : clip),
+	};
 }
