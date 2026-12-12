@@ -38,6 +38,7 @@ import {
 } from './soundscaper-project-library-transfer-contract.ts';
 import {
 	validateSoundscaperNativePluginStateBodyIdV1,
+	validateSoundscaperNativePluginStateBodyDescriptorV1,
 	validateSoundscaperNativePluginStateBodyRecordV1,
 	validateSoundscaperNativePluginStateBytesV1,
 	validateSoundscaperPersistedNativePluginStateBodyV1,
@@ -72,6 +73,7 @@ export interface SoundscaperDesktopProjectLibraryMainPreloadBridge {
 	duplicateProject(value: unknown): Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle>>;
 	persistNativePluginState(value: unknown): Promise<Readonly<SoundscaperDesktopNativePluginStateBodyDescriptorV1>>;
 	readNativePluginState(bodyId: unknown): Promise<Readonly<SoundscaperDesktopNativePluginStateBodyRecordV1> | null>;
+	readNativePluginStateMetadata(bodyId: unknown): Promise<Readonly<SoundscaperDesktopNativePluginStateBodyDescriptorV1> | null>;
 }
 
 /** Frozen pathless API for the Soundscaper-only sandbox preload composition. */
@@ -270,6 +272,12 @@ export function createSoundscaperDesktopProjectLibraryMainPreloadBridge(
 				bodyId,
 			);
 			return result === null ? null : validateSoundscaperNativePluginStateBodyRecordV1(result);
+		},
+		async readNativePluginStateMetadata(bodyIdValue: unknown) {
+			assertOperational();
+			const bodyId = validateSoundscaperNativePluginStateBodyIdV1(bodyIdValue);
+			const result = await invoke(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.readNativePluginStateMetadata, bodyId);
+			return result === null ? null : validateSoundscaperNativePluginStateBodyDescriptorV1(result, bodyId);
 		},
 	});
 }

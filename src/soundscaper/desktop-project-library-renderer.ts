@@ -61,7 +61,6 @@ import {
 } from './desktop-project-library-renderer-validation.ts'
 import {
 	validateSoundscaperNativePluginStateBodyIdV1,
-	validateSoundscaperNativePluginStateBodyRecordV1,
 	validateSoundscaperNativePluginStateBytesV1,
 	validateSoundscaperPersistedNativePluginStateBodyV1,
 	type SoundscaperDesktopNativePluginStateBodyDescriptorV1,
@@ -113,6 +112,7 @@ export interface SoundscaperDesktopProjectLibraryRenderer {
 	): Promise<SoundscaperProject>
 	persistNativePluginState(bytes: Uint8Array): Promise<Readonly<SoundscaperDesktopNativePluginStateBodyDescriptorV1>>
 	readNativePluginState(bodyId: string): Promise<Readonly<SoundscaperDesktopNativePluginStateBodyRecordV1> | null>
+	readNativePluginStateMetadata(bodyId: string): Promise<Readonly<SoundscaperDesktopNativePluginStateBodyDescriptorV1> | null>
 }
 
 const RENDERER_COMPOSITIONS = new WeakMap<object, Readonly<{
@@ -314,10 +314,10 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 
 	readNativePluginState(bodyIdValue: string) {
 		const bodyId = validateSoundscaperNativePluginStateBodyIdV1(bodyIdValue)
-		return this.#exclusive(async () => {
-			const result = await this.#bridge.readNativePluginState(bodyId)
-			return result === null ? null : validateSoundscaperNativePluginStateBodyRecordV1(result)
-		})
+		return this.#exclusive(() => this.#bridge.readNativePluginState(bodyId))
+	}
+	readNativePluginStateMetadata(bodyId: string) {
+		return this.#exclusive(() => this.#bridge.readNativePluginStateMetadata(bodyId))
 	}
 
 	#publishFromWitness(request: RendererPublication): Promise<SoundscaperProject>

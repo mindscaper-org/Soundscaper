@@ -129,6 +129,14 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 				connection(event);
 				return main.readNativePluginState(bodyId);
 			});
+		register(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.readNativePluginStateMetadata,
+			(event, bodyId) => {
+				connection(event);
+				const body = main.readNativePluginState(bodyId);
+				if (body === null) return null;
+				const { kind, bodyId: id, byteLength, sha256 } = body;
+				return Object.freeze({ kind, bodyId: id, byteLength, sha256 });
+			});
 	} catch (error) {
 		const cleanup = removeHandlers();
 		if (cleanup.length > 0) {

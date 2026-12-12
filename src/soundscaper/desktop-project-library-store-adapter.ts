@@ -259,7 +259,7 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 			return renderer.createScapeProjectIfAbsent(project);
 		},
 		getNativePluginStateBodyMetadata: async (bodyId: string) => {
-			const body = await renderer.readNativePluginState(bodyId);
+			const body = await renderer.readNativePluginStateMetadata(bodyId);
 			return body === null ? null : Object.freeze({
 				byteLength: body.byteLength,
 				sha256: body.sha256,

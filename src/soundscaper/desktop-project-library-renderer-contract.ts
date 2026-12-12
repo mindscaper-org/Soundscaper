@@ -18,6 +18,7 @@ import { scapeAudioSourceLayout, type ScapeAudioSource } from '../common/editor/
 import { parseScapeProjectDocument } from '../common/editor/scape-project-document.ts';
 import { normalizeAudioTrackFreezeV1 } from '../common/editor/audio-track-freeze-v21.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+import { createSoundscaperNativePluginStateReadBridgeV1 } from './desktop-native-plugin-state-transport-v1.ts';
 import {
 	PROJECT_SCHEMA_VERSION,
 	SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
@@ -88,7 +89,7 @@ export interface SoundscaperDesktopCatalogSnapshot {
 	readonly projects: readonly Readonly<SoundscaperDesktopProjectSummary>[];
 }
 
-export interface SoundscaperDesktopRendererBridge {
+export interface SoundscaperDesktopRendererBridge extends ReturnType<typeof createSoundscaperNativePluginStateReadBridgeV1> {
 	connect(): Promise<unknown>;
 	handshakeState(): unknown;
 	listProjects(): Promise<unknown>;
@@ -103,7 +104,6 @@ export interface SoundscaperDesktopRendererBridge {
 	deleteProject(request: unknown): Promise<unknown>;
 	duplicateProject(request: unknown): Promise<unknown>;
 	persistNativePluginState(bytes: Uint8Array): Promise<unknown>;
-	readNativePluginState(bodyId: string): Promise<unknown>;
 }
 
 const GLOBAL_NAME = 'soundscaperProjectLibraryDesktop';
@@ -144,11 +144,15 @@ export function resolveSoundscaperDesktopRendererBridge(): SoundscaperDesktopRen
 	const container = exactRecord(descriptor.value, ['v1'], 'Soundscaper desktop project library');
 	if (!Object.isFrozen(descriptor.value)) throw new TypeError('The Soundscaper desktop project library must be frozen.');
 	const apiValue = container.v1;
-	const api = exactRecord(apiValue, API_FIELDS, 'Soundscaper desktop  bridge');
+	const metadataKey = 'readNativePluginStateMetadata';
+	const hasMetadata = apiValue !== null && typeof apiValue === 'object' && Object.hasOwn(apiValue, metadataKey);
+	const api = exactRecord(apiValue, hasMetadata ? [...API_FIELDS, metadataKey] : API_FIELDS, 'Soundscaper desktop  bridge');
 	if (!Object.isFrozen(apiValue)) throw new TypeError('The Soundscaper desktop  bridge must be frozen.');
 	for (const field of API_FIELDS) {
 		if (typeof api[field] !== 'function') throw new TypeError(`The Soundscaper desktop  bridge requires ${field}.`);
 	}
+	const readMetadata = api[metadataKey];
+	if (hasMetadata && typeof readMetadata !== 'function') throw new TypeError(`The Soundscaper desktop bridge requires ${metadataKey}.`);
 	return Object.freeze({
 		connect: () => (api.connect as () => Promise<unknown>).call(apiValue),
 		handshakeState: () => (api.handshakeState as () => unknown).call(apiValue),
@@ -186,9 +190,10 @@ export function resolveSoundscaperDesktopRendererBridge(): SoundscaperDesktopRen
 		persistNativePluginState: (value: Uint8Array) => (
 			api.persistNativePluginState as (bytes: Uint8Array) => Promise<unknown>
 		).call(apiValue, value),
-		readNativePluginState: (value: string) => (
-			api.readNativePluginState as (bodyId: string) => Promise<unknown>
-		).call(apiValue, value),
+		...createSoundscaperNativePluginStateReadBridgeV1(
+			(api.readNativePluginState as (bodyId: string) => Promise<unknown>).bind(apiValue),
+			(readMetadata as ((bodyId: string) => Promise<unknown>) | undefined)?.bind(apiValue),
+		),
 	});
 }
 

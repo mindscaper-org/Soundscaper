@@ -42,11 +42,13 @@ export function validateSoundscaperNativePluginStateBodyIdV1(value: unknown): st
 
 export function validateSoundscaperNativePluginStateBodyDescriptorV1(
 	value: unknown,
+	expectedBodyId?: string,
 ): Readonly<SoundscaperDesktopNativePluginStateBodyDescriptorV1> {
 	const raw = exactRecord(value, DESCRIPTOR_FIELDS, 'native plug-in state descriptor')
 	const sha256Value = validateDigest(raw.sha256)
 	const bodyId = validateSoundscaperNativePluginStateBodyIdV1(raw.bodyId)
-	if (raw.kind !== 'native-plugin-state' || bodyId !== `native-plugin-state:${sha256Value}`) {
+	if (raw.kind !== 'native-plugin-state' || bodyId !== `native-plugin-state:${sha256Value}`
+		|| (expectedBodyId !== undefined && bodyId !== expectedBodyId)) {
 		throw new TypeError('The native plug-in state descriptor identity changed.')
 	}
 	return Object.freeze({
@@ -85,6 +87,31 @@ export function validateSoundscaperNativePluginStateBodyRecordV1(
 		throw new Error('The native plug-in state body failed its length or digest.')
 	}
 	return Object.freeze({ ...descriptor, bytes })
+}
+
+/** Give the renderer the same verified read methods for both current and older preloads. */
+export function createSoundscaperNativePluginStateReadBridgeV1(
+	readBody: (bodyId: string) => Promise<unknown>,
+	readMetadata?: (bodyId: string) => Promise<unknown>,
+) {
+	async function readNativePluginState(bodyId: string) {
+		const result = await readBody(bodyId)
+		return result === null ? null : validateSoundscaperNativePluginStateBodyRecordV1(result)
+	}
+	return {
+		readNativePluginState,
+		async readNativePluginStateMetadata(value: string) {
+			const expectedBodyId = validateSoundscaperNativePluginStateBodyIdV1(value)
+			if (readMetadata) {
+				const result = await readMetadata(expectedBodyId)
+				return result === null ? null : validateSoundscaperNativePluginStateBodyDescriptorV1(result, expectedBodyId)
+			}
+			const body = await readNativePluginState(expectedBodyId)
+			if (body === null) return null
+			const { kind, bodyId, byteLength, sha256 } = body
+			return validateSoundscaperNativePluginStateBodyDescriptorV1({ kind, bodyId, byteLength, sha256 }, expectedBodyId)
+		},
+	}
 }
 
 function validateByteLength(value: unknown): number {

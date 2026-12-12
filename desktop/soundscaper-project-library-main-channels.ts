@@ -18,4 +18,5 @@ export const SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS = Object.freeze({
 	abortPublication: 'soundscaper:v1:project-library:publication:abort',
 	persistNativePluginState: 'soundscaper:v1:project-library:native-plugin-state:persist',
 	readNativePluginState: 'soundscaper:v1:project-library:native-plugin-state:read',
+	readNativePluginStateMetadata: 'soundscaper:v1:project-library:native-plugin-state:metadata',
 } as const);
