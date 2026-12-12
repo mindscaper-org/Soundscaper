@@ -149,11 +149,11 @@ export function createSoundscaperProjectRuntimeSelection(): Readonly<Soundscaper
 		) => executeSoundscaperProjectCommand(
 			writableHistory(history), snapshotSoundscaperProjectCommand(command), options,
 		) as SoundscaperProjectHistory & ControllerRuntimeHistory,
-		collapseHistory: (history, depth, command) => collapseSoundscaperProjectHistory(
-			writableHistory(history), depth, command,
+		collapseHistory: (history, depth, command, checkpoint) => collapseSoundscaperProjectHistory(
+			writableHistory(history), depth, command, checkpoint === undefined ? undefined : writableHistory(checkpoint),
 		),
-		rollbackHistory: (history, depth, options = {}) => rollbackSoundscaperProjectHistory(
-			writableHistory(history), depth, options,
+		rollbackHistory: (history, depth, options = {}, checkpoint) => rollbackSoundscaperProjectHistory(
+			writableHistory(history), depth, options, checkpoint === undefined ? undefined : writableHistory(checkpoint),
 		),
 		undo: (history: unknown, options = {}) => (
 			undoSoundscaperProjectCommand(
