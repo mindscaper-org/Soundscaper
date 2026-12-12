@@ -48,15 +48,10 @@ public:
 	{
 		time.setTargetValue(values[0] * rate / 1000);
 		feedback.setTargetValue(values[1] / 100); mix.setTargetValue(values[2] / 100);
-		for (int frame = 0; frame < audio.getNumSamples(); ++frame) {
-			const float samples = time.getNextValue(), gain = feedback.getNextValue(), wet = mix.getNextValue();
-			line.setDelay(samples);
-			for (int channel = 0; channel < audio.getNumChannels(); ++channel) {
-				const float input = audio.getSample(channel, frame);
-				const float delayed = line.popSample(channel);
-				line.pushSample(channel, input + delayed * gain);
-				audio.setSample(channel, frame, input * (1 - wet) + delayed * wet);
-			}
+		if (time.isSmoothing()) processBlock<true>(audio);
+		else {
+			line.setDelay(time.getTargetValue());
+			processBlock<false>(audio);
 		}
 	}
 	void reset() override
@@ -65,6 +60,22 @@ public:
 		feedback.setCurrentAndTargetValue(feedback.getTargetValue()); mix.setCurrentAndTargetValue(mix.getTargetValue());
 	}
 private:
+	template <bool movingTap>
+	void processBlock(juce::AudioBuffer<float> &audio)
+	{
+		for (int frame = 0; frame < audio.getNumSamples(); ++frame) {
+			[[maybe_unused]] const float samples = movingTap ? time.getNextValue() : 0.0f;
+			const float gain = feedback.getNextValue(), wet = mix.getNextValue();
+			if constexpr (movingTap) line.setDelay(samples);
+			for (int channel = 0; channel < audio.getNumChannels(); ++channel) {
+				const float input = audio.getSample(channel, frame);
+				const float delayed = line.popSample(channel);
+				line.pushSample(channel, input + delayed * gain);
+				audio.setSample(channel, frame, input * (1 - wet) + delayed * wet);
+			}
+		}
+	}
+
 	float rate;
 	juce::dsp::DelayLine<float> line;
 	juce::SmoothedValue<float> time, feedback, mix;
