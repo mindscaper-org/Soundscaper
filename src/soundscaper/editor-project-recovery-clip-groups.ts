@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
-type OwnedClip = Readonly<{ clip: DataRecord; index: number }>;
+type OwnedClip = Readonly<{ clip: DataRecord; index: number; restoredLinearFadeIn?: true }>;
 
 /** Rebuild relationships that cannot pass document validation one member at a time. */
 export function restoreSoundscaperRecoveryClipGroups(
@@ -33,9 +35,22 @@ export function restoreSoundscaperRecoveryClipGroups(
 	}
 	const orderedByTrack = new Map(tracks.map(track => [track.id, values(track.clipIds)]));
 	const savedClips = values(raw.clips);
-	const clips = savedClips.map((value, index): OwnedClip | null => {
+	let clipsById: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	const clips = savedClips.map((value, position): OwnedClip | null => {
 		const clip = record(value);
-		return clip && ownerByClipId.has(clip.id) && !ambiguousOwners.has(clip.id) ? { clip, index: clipSlots?.[index] ?? index } : null;
+		if (!clip || !ownerByClipId.has(clip.id) || ambiguousOwners.has(clip.id)) return null;
+		const index = clipSlots?.[position] ?? position;
+		const shape = clip.fadeInShape;
+		if (clip.kind === 'audio' && shape !== undefined && (typeof shape !== 'number' || !(shape >= 0.15 && shape <= 6))) {
+			clipsById ??= exactRecordIdIndex(records(savedClips));
+			if (clipsById.get(clip.id) === clip) {
+				// An omitted shape uses the existing Linear fade.
+				const repaired = { ...clip };
+				delete repaired.fadeInShape;
+				return { clip: repaired, index, restoredLinearFadeIn: true };
+			}
+		}
+		return { clip, index };
 	});
 	const owned = clips.filter(clip => clip !== null);
 	if (owned.length && owned.length === clips.length && admit(owned, false, false)) return;
@@ -91,7 +106,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 	}
 
 	function admit(block: readonly OwnedClip[], detach: boolean, reportFailure = true): boolean {
-		return attempt(`clips[${String(block[0]!.index)}]`, draft => {
+		const accepted = attempt(`clips[${String(block[0]!.index)}]`, draft => {
 			const additions = block.map(({ clip }) => detach ? { ...clip, avLinkId: null } : clip);
 			draft.clips = [...values(draft.clips), ...additions];
 			const additionsByTrack = new Map<unknown, unknown[]>();
@@ -109,6 +124,10 @@ export function restoreSoundscaperRecoveryClipGroups(
 				return { ...track, clipIds: orderedByTrack.get(track.id)?.filter(id => admitted.has(id)) ?? [] };
 			});
 		}, true, reportFailure);
+		if (accepted) for (const { index, restoredLinearFadeIn } of block) {
+			if (restoredLinearFadeIn) note(`clips[${String(index)}].fadeInShape`, 'Restored the linear incoming fade after finding an invalid shape.');
+		}
+		return accepted;
 	}
 }
 
