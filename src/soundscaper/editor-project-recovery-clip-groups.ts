@@ -16,6 +16,7 @@ type OwnedClip = Readonly<{
 	restoredSourceStart?: true;
 	restoredTimelineBinMarker?: true;
 	restoredAnchor?: true;
+	restoredTitle?: true;
 	omittedEnvelopeTail?: OmittedEnvelopeTail;
 }>;
 interface SavedClipRecoveryEvidence {
@@ -77,17 +78,21 @@ export function restoreSoundscaperRecoveryClipGroups(
 		const missingSourceStart = clip.kind === 'audio' && !Object.hasOwn(clip, 'sourceStartFrame');
 		const missingAudioAnchor = clip.kind === 'audio' && !Object.hasOwn(clip, 'anchor');
 		const missingBinMarker = !Object.hasOwn(clip, 'binItemId');
-		const original = evidence && (missingSourceStart || missingAudioAnchor || missingBinMarker)
+		const missingAudioTitle = clip.kind === 'audio' && !Object.hasOwn(clip, 'title');
+		const original = evidence && (missingSourceStart || missingAudioAnchor || missingBinMarker || missingAudioTitle)
 			? (savedClipEvidence ??= createSavedTimelineClipEvidence(evidence.saved))(clip, index, ownerByClipId.get(clip.id)) : null;
-		const verifiedAudio = original && (missingSourceStart || original.missingAnchor) && evidence?.hasVerifiedAudio(original.sourceId);
+		const verifiedAudio = original && (missingSourceStart || original.missingAnchor || original.missingTitle)
+			&& evidence?.hasVerifiedAudio(original.sourceId);
 		const sourceStart = original && missingSourceStart && verifiedAudio
 			? recoverSourceStart(original.clip, original.source) : null;
+		const title = original?.missingTitle && missingAudioTitle && verifiedAudio && typeof original.source.name === 'string'
+			? original.source.name : null;
 		const restoreTimelineBinMarker = original?.missingBinMarker === true;
 		const proposedAnchor = original?.missingAnchor && missingAudioAnchor && verifiedAudio
 			&& evidence?.sampleRate === evidence?.saved.sampleRate ? savedAudioClipAnchor(original.clip) : null;
 		const anchor = proposedAnchor === 'musical' && !(exactTempo ??= sameProjectSnapshot(evidence?.saved.tempoMap, evidence?.tempoMap))
 			? null : proposedAnchor;
-		if (restoreLinearFadeIn || envelope || sourceStart !== null || restoreTimelineBinMarker || anchor) {
+		if (restoreLinearFadeIn || envelope || sourceStart !== null || restoreTimelineBinMarker || anchor || title !== null) {
 			clipsById ??= exactRecordIdIndex(records(savedClips));
 			if (clipsById.get(clip.id) === clip) {
 				const repaired = { ...clip };
@@ -96,11 +101,13 @@ export function restoreSoundscaperRecoveryClipGroups(
 				if (envelope) repaired.envelope = envelope.points;
 				if (sourceStart !== null) repaired.sourceStartFrame = sourceStart;
 				if (restoreTimelineBinMarker) repaired.binItemId = null;
-			if (anchor) repaired.anchor = anchor;
+				if (anchor) repaired.anchor = anchor;
+				if (title !== null) repaired.title = title;
 				return { clip: repaired, index, ...(restoreLinearFadeIn ? { restoredLinearFadeIn: true } : {}),
 					...(envelope ? { omittedEnvelopeTail: envelope.omittedTail } : {}),
 					...(sourceStart !== null ? { restoredSourceStart: true } : {}),
-					...(restoreTimelineBinMarker ? { restoredTimelineBinMarker: true } : {}), ...(anchor ? { restoredAnchor: true } : {}) };
+					...(restoreTimelineBinMarker ? { restoredTimelineBinMarker: true } : {}), ...(anchor ? { restoredAnchor: true } : {}),
+					...(title !== null ? { restoredTitle: true } : {}) };
 			}
 		}
 		return { clip, index };
@@ -180,11 +187,12 @@ export function restoreSoundscaperRecoveryClipGroups(
 			});
 		}, true, reportFailure);
 		if (accepted && restoredLane) note(`tracks[${String(restoredLane.index)}].laneGroupId`, 'Restored the missing media lane group from its verified linked clips.');
-		if (accepted) for (const { index, restoredLinearFadeIn, restoredSourceStart, restoredTimelineBinMarker, restoredAnchor, omittedEnvelopeTail } of block) {
+		if (accepted) for (const { index, restoredLinearFadeIn, restoredSourceStart, restoredTimelineBinMarker, restoredAnchor, restoredTitle, omittedEnvelopeTail } of block) {
 			if (restoredLinearFadeIn) note(`clips[${String(index)}].fadeInShape`, 'Restored the linear incoming fade after finding an invalid shape.');
 			if (restoredSourceStart) note(`clips[${String(index)}].sourceStartFrame`, 'Restored the missing source start from exact audio trim bounds.');
 			if (restoredTimelineBinMarker) note(`clips[${String(index)}].binItemId`, 'Restored the missing Project Bin field to its timeline value.');
 			if (restoredAnchor) note(`clips[${String(index)}].anchor`, 'Restored the missing audio clip anchor from its saved timing coordinates.');
+			if (restoredTitle) note(`clips[${String(index)}].title`, 'Restored the missing audio clip title from its verified source name.');
 			if (omittedEnvelopeTail) {
 				const { firstSlot, lastSlot } = omittedEnvelopeTail;
 				const slots = firstSlot === lastSlot ? String(firstSlot) : `${String(firstSlot)}..${String(lastSlot)}`;
@@ -260,10 +268,12 @@ function createSavedTimelineClipEvidence(saved: DataRecord) {
 			|| source?.kind !== clip.kind) return null;
 		const missingBinMarker = !Object.hasOwn(savedClip, 'binItemId');
 		const missingAnchor = clip.kind === 'audio' && !Object.hasOwn(savedClip, 'anchor');
-		const uniqueTimelineId = (missingBinMarker || missingAnchor)
+		const missingTitle = clip.kind === 'audio' && !Object.hasOwn(savedClip, 'title');
+		const uniqueTimelineId = (missingBinMarker || missingAnchor || missingTitle)
 			&& !(binIds ??= new Set(records(record(saved.projectBin)?.clips).map(item => item.id))).has(clip.id);
 		return { clip: savedClip, source, sourceId: clip.sourceId,
-			missingBinMarker: missingBinMarker && uniqueTimelineId, missingAnchor: missingAnchor && uniqueTimelineId };
+			missingBinMarker: missingBinMarker && uniqueTimelineId, missingAnchor: missingAnchor && uniqueTimelineId,
+			missingTitle: missingTitle && uniqueTimelineId };
 	};
 }
 
