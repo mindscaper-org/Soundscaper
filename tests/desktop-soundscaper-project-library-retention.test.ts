@@ -69,6 +69,29 @@ test('Soundscaper reclamation retains journal snapshots then removes unreference
 		projectFiles: 0,
 		mediaFiles: 0,
 	});
+
+	// With the complete journal no longer retaining its own project, only its pending
+	// previous snapshot can keep the older revision and media reachable.
+	database.exec("UPDATE publication_journal SET state = 'materialized', completed_at_ms = NULL");
+	const currentJson = JSON.stringify(current);
+	const parse = JSON.parse;
+	let currentParses = 0;
+	const observer = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (value === currentJson) currentParses++;
+		return parse(value, reviver);
+	});
+	try {
+		assert.deepEqual(await reclaimSoundscaperDesktopProjectLibraryStorage(database, paths), { projectFiles: 0, mediaFiles: 0 });
+		assert.equal(currentParses, 1, 'the pending next snapshot still validates independently of the exact current row');
+	} finally { observer.mock.restore(); }
+	const digest = database.prepare('UPDATE publication_journal SET next_metadata_digest = ?');
+	digest.run('0'.repeat(64));
+	await assert.rejects(reclaimSoundscaperDesktopProjectLibraryStorage(database, paths, () => undefined), /retained metadata journal integrity/u);
+	digest.run(createHash('sha256').update(currentJson).digest('hex'));
+	database.exec('UPDATE library_metadata SET revision = 3');
+	await assert.rejects(reclaimSoundscaperDesktopProjectLibraryStorage(database, paths, () => undefined), /digest and revision integrity/u);
+	database.exec('UPDATE library_metadata SET revision = 2');
+
 	await access(join(paths.projectsRoot, staleProject.metadataFile));
 	await access(join(paths.managedMediaRoot, staleMedia.relativeFile));
 

@@ -20,6 +20,7 @@ import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from '../deskto
 import type { SoundscaperDesktopLibraryMetadata } from '../desktop/soundscaper-project-library-metadata.ts';
 import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
 import { readSoundscaperDesktopProjectLibraryMetadataSnapshot } from '../desktop/soundscaper-project-library-publication-persistence.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 test('twenty native project listings parse the same SQLite metadata row once', async (context) => {
 	const { appDataPath, catalog, database, metadata, json } = await openCatalog(context);
@@ -210,6 +211,72 @@ test('main sessions reuse unchanged project summaries and refresh from externall
 	assert.equal(first.projects[0]?.title, metadata.projects.at(-1)?.name);
 });
 
+test('native Save and the first subsequent List share one validation of the exact committed catalog', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-reclamation-'));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	let committedJson: unknown;
+	const committedCatalog: { readJson?: () => unknown } = {};
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'catalog-reclamation-test' },
+		onLeaseLost: () => undefined,
+		testControl: { leaseTtlMs: 30_000, renewIntervalMs: 10_000, checkpoint(point: string) {
+			if (point === 'complete') committedJson = committedCatalog.readJson?.();
+		} },
+	}).catch(async (error: unknown) => {
+		await rm(appDataPath, { recursive: true, force: true });
+		throw error;
+	});
+	context.after(async () => {
+		try { await main.close(); }
+		finally { await rm(appDataPath, { recursive: true, force: true }); }
+	});
+	const { databasePath } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
+	using database = new DatabaseSync(databasePath);
+	const catalog = { ...catalogMetadata(4_096), media: [] };
+	const write = database.prepare('UPDATE library_metadata SET revision = ?, json = ?, digest = ? WHERE singleton = 1');
+	const initialJson = JSON.stringify(catalog);
+	write.run(catalog.revision, initialJson, sha256(initialJson));
+	const insert = database.prepare(`INSERT INTO project_revisions
+		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
+		VALUES (?, ?, ?, ?, ?, ?, '{}', ?)`);
+	database.exec('BEGIN IMMEDIATE');
+	for (const row of catalog.projects) {
+		insert.run(row.projectId, row.projectRevision, row.sha256, row.id, row.metadataFile, row.byteLength, row.updatedAtMs);
+	}
+	database.exec('COMMIT');
+	const select = database.prepare('SELECT json FROM library_metadata WHERE singleton = 1');
+	committedCatalog.readJson = () => select.get()?.json;
+	const session = main.openSession(handshake);
+	const project = createSoundscaperProject({ id: 'real-reclaim-catalog-project', title: 'Reclamation copy control' });
+	const publicationId = 'c'.repeat(48);
+	const parse = JSON.parse;
+	let exactParses = 0;
+	const observer = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (value === committedJson) exactParses++;
+		return parse(value, reviver);
+	});
+	try {
+		await session.beginPublication({ publicationId, expectedMetadataRevision: catalog.revision, expectedProject: null, project, bodies: [] });
+		const result = await session.finishPublication({ publicationId });
+		const json = committedJson;
+		assert.ok(typeof json === 'string');
+		assert.equal(exactParses, 1, 'reclamation validates the committed SQLite row');
+		const list = await session.listProjects();
+		assert.equal(list.metadataRevision, result.metadataRevision);
+		assert.equal(list.projects.length, catalog.projects.length + 1);
+		assert.deepEqual(await session.readProjectBundle(project.id), result);
+		assert.equal(exactParses, 1, 'the first List and Open reuse that exact detached row');
+
+		const changedJson = json.replace('atmosphere and field recording session', 'atmosphere and voice recording session');
+		assert.notEqual(changedJson, json);
+		assert.equal(Buffer.byteLength(changedJson), Buffer.byteLength(json));
+		write.run(result.metadataRevision, changedJson, sha256(json));
+		try { await assert.rejects(session.listProjects(), /digest and revision integrity/u); }
+		finally { write.run(result.metadataRevision, json, sha256(json)); }
+		assert.deepEqual(await session.readProjectBundle(project.id), result);
+	} finally { observer.mock.restore(); }
+});
+
 async function openCatalog(context: test.TestContext) {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-cache-'));
 	const connections: DatabaseSync[] = [];
@@ -238,13 +305,13 @@ async function openCatalog(context: test.TestContext) {
 	return { appDataPath, catalog, database, writer, metadata, json, digest };
 }
 
-function catalogMetadata(): SoundscaperDesktopLibraryMetadata {
+function catalogMetadata(projectCount = 32): SoundscaperDesktopLibraryMetadata {
 	const id = `f${'1'.repeat(64)}`;
 	const sha = '2'.repeat(64);
 	return {
 		schemaVersion: 1,
 		revision: 1,
-		projects: Array.from({ length: 32 }, (_, index) => {
+		projects: Array.from({ length: projectCount }, (_, index) => {
 			const entryId = `project-library-catalog-entry-${index}`;
 			return {
 				id: entryId,

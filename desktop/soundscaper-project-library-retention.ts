@@ -19,6 +19,7 @@ import {
 	type SoundscaperDesktopLibraryMedia,
 	type SoundscaperDesktopLibraryMetadata,
 } from './soundscaper-project-library-metadata.ts';
+import { readSoundscaperDesktopProjectLibraryMetadataSnapshotFromRow } from './soundscaper-project-library-metadata-reader.ts';
 import type { SoundscaperDesktopProjectLibraryLease } from './soundscaper-project-library-persistence-codecs.ts';
 import {
 	assertSoundscaperDesktopProjectLibraryPublicationLease,
@@ -219,17 +220,21 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 
 function* retainedMetadata(database: DatabaseSync): Generator<Readonly<SoundscaperDesktopLibraryMetadata>> {
 	const rows = database.prepare(`
-		SELECT json, digest FROM library_metadata
-		UNION ALL SELECT previous_json, previous_digest FROM metadata_journal
+		SELECT json, digest, revision, published_at_ms AS publishedAtMs, 1 AS currentRow FROM library_metadata
+		UNION ALL SELECT previous_json, previous_digest, NULL, NULL, 0 FROM metadata_journal
 			WHERE state IN ('prepared', 'committed')
-		UNION ALL SELECT next_json, next_digest FROM metadata_journal
+		UNION ALL SELECT next_json, next_digest, NULL, NULL, 0 FROM metadata_journal
 			WHERE state IN ('prepared', 'committed')
-		UNION ALL SELECT previous_metadata_json, previous_metadata_digest FROM publication_journal
+		UNION ALL SELECT previous_metadata_json, previous_metadata_digest, NULL, NULL, 0 FROM publication_journal
 			WHERE state IN ('prepared', 'materialized', 'committed')
-		UNION ALL SELECT next_metadata_json, next_metadata_digest FROM publication_journal
+		UNION ALL SELECT next_metadata_json, next_metadata_digest, NULL, NULL, 0 FROM publication_journal
 			WHERE state IN ('prepared', 'materialized', 'committed')
 	`).iterate();
 	for (const row of rows) {
+		if (row.currentRow === 1) {
+			yield readSoundscaperDesktopProjectLibraryMetadataSnapshotFromRow(database, row).metadata;
+			continue;
+		}
 		if (typeof row.json !== 'string' || typeof row.digest !== 'string'
 			|| createHash('sha256').update(row.json, 'utf8').digest('hex') !== row.digest) {
 			throw new Error('Soundscaper desktop baseline retained metadata journal integrity is invalid');

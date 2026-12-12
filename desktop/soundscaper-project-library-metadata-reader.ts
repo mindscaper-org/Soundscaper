@@ -15,6 +15,7 @@ interface ValidatedMetadataSnapshot {
 }
 
 const readers = new WeakMap<DatabaseSync, () => ValidatedMetadataSnapshot>();
+const snapshots = new WeakMap<DatabaseSync, ValidatedMetadataSnapshot>();
 const verifiedMetadata = new WeakMap<object, Readonly<SoundscaperDesktopLibraryMetadata>>();
 // Let recovery recognize row validation failures without changing the catalog's original errors.
 const damagedMetadataErrors = new WeakSet<Error>();
@@ -35,31 +36,39 @@ export function createSoundscaperDesktopProjectLibraryMetadataReader(
 	const existing = readers.get(database);
 	if (existing) return existing;
 	let selectMetadata: StatementSync | undefined;
-	let snapshot: ValidatedMetadataSnapshot | undefined;
 	const read = (): ValidatedMetadataSnapshot => {
 		selectMetadata ??= database.prepare(`
 			SELECT revision, json, digest, published_at_ms AS publishedAtMs
 			FROM library_metadata WHERE singleton = 1
 		`);
-		const raw = selectMetadata.get();
-		if (raw && snapshot) {
-			const { revision, json, digest, publishedAtMs } = snapshot.row;
-			if (raw.revision === revision && raw.json === json && raw.digest === digest
-				&& raw.publishedAtMs === publishedAtMs) return snapshot;
-		}
-		try {
-			if (!raw) throw new Error('Soundscaper desktop baseline metadata row is missing');
-			const row = validateMetadataRow(raw, 'persisted baseline metadata');
-			const metadata = validateMetadataIntegrity(row, 'Soundscaper desktop baseline metadata');
-			// Only the detached, frozen result of exact row validation can be reused by native bundle reads.
-			verifiedMetadata.set(metadata, metadata);
-			snapshot = Object.freeze({ metadata, row });
-			return snapshot;
-		} catch (error) {
-			if (error instanceof Error) damagedMetadataErrors.add(error);
-			throw error;
-		}
+		return readSoundscaperDesktopProjectLibraryMetadataSnapshotFromRow(database, selectMetadata.get());
 	};
 	readers.set(database, read);
 	return read;
+}
+
+/** Reuse current catalog validation only when every field matches a freshly observed SQLite row. */
+export function readSoundscaperDesktopProjectLibraryMetadataSnapshotFromRow(
+	database: DatabaseSync,
+	raw: Record<string, unknown> | undefined,
+): ValidatedMetadataSnapshot {
+	const cached = snapshots.get(database);
+	if (raw && cached) {
+		const { revision, json, digest, publishedAtMs } = cached.row;
+		if (raw.revision === revision && raw.json === json && raw.digest === digest
+			&& raw.publishedAtMs === publishedAtMs) return cached;
+	}
+	try {
+		if (!raw) throw new Error('Soundscaper desktop baseline metadata row is missing');
+		const row = validateMetadataRow(raw, 'persisted baseline metadata');
+		const metadata = validateMetadataIntegrity(row, 'Soundscaper desktop baseline metadata');
+		// Only the detached, frozen result of exact row validation can be reused by native bundle reads.
+		verifiedMetadata.set(metadata, metadata);
+		const snapshot = Object.freeze({ metadata, row });
+		snapshots.set(database, snapshot);
+		return snapshot;
+	} catch (error) {
+		if (error instanceof Error) damagedMetadataErrors.add(error);
+		throw error;
+	}
 }
