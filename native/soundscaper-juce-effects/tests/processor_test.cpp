@@ -67,6 +67,10 @@ void checkFilterModeRouting()
 		Processor other(kind);
 		require(other.setParameter(0, 0.5) && other.prepare(48000, 256), "prepare neighboring high-pass filter");
 		require(filterGain(other, 125) < 0.15 && filterGain(other, 8000) > 0.97, "neighboring high-pass response");
+		if (kind == Kind::iirFilter) {
+			require(other.setParameter(0, 1.0), "retune the live IIR filter to band-pass");
+			require(filterGain(other, 1000) > 0.95 && filterGain(other, 8000) < 0.20, "retuned IIR band-pass response");
+		}
 	}
 	require(filter.setParameter(0, 0.5), "select state variable high-pass");
 	require(filterGain(filter, 125) < 0.025 && filterGain(filter, 8000) > 0.99, "state variable high-pass filters low frequencies");

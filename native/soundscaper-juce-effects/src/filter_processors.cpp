@@ -46,28 +46,36 @@ private:
 
 class IirFilter final : public StandardProcessor {
 public:
-	IirFilter(const juce::dsp::ProcessSpec &spec, const ParameterValues &values) : rate(spec.sampleRate)
+	IirFilter(const juce::dsp::ProcessSpec &spec, const ParameterValues &values)
+		: rate(spec.sampleRate), maximumCutoff(static_cast<float>(rate * 0.45))
 	{
-		configure(values); dsp.prepare(spec);
+		configure(filterSettings(values)); dsp.prepare(spec);
 	}
 	void process(juce::AudioBuffer<float> &audio, const ParameterValues &values) override
 	{
-		if (values != previous) configure(values);
+		const auto settings = filterSettings(values);
+		if (settings != previous) configure(settings);
 		juce::dsp::AudioBlock<float> block(audio); dsp.process(juce::dsp::ProcessContextReplacing<float>(block));
 	}
 	void reset() override { dsp.reset(); }
 private:
-	void configure(const ParameterValues &v)
+	using Settings = std::array<float, 3>;
+	Settings filterSettings(const ParameterValues &values) const
 	{
-		const float cutoff = std::min(v[1], static_cast<float>(rate * 0.45));
+		return {values[0], std::min(values[1], maximumCutoff), values[2]};
+	}
+	void configure(const Settings &settings)
+	{
+		const auto [modeValue, cutoff, q] = settings;
 		using Coefficients = juce::dsp::IIR::ArrayCoefficients<float>;
-		const auto mode = static_cast<int>(std::round(v[0]));
-		const auto coefficients = mode == 0 ? Coefficients::makeLowPass(rate, cutoff, v[2])
-			: mode == 1 ? Coefficients::makeHighPass(rate, cutoff, v[2]) : Coefficients::makeBandPass(rate, cutoff, v[2]);
-		*dsp.state = coefficients; previous = v;
+		const auto mode = static_cast<int>(std::round(modeValue));
+		const auto coefficients = mode == 0 ? Coefficients::makeLowPass(rate, cutoff, q)
+			: mode == 1 ? Coefficients::makeHighPass(rate, cutoff, q) : Coefficients::makeBandPass(rate, cutoff, q);
+		*dsp.state = coefficients; previous = settings;
 	}
 	double rate;
-	ParameterValues previous{};
+	float maximumCutoff;
+	Settings previous{};
 	juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>, juce::dsp::IIR::Coefficients<float>> dsp;
 };
 
