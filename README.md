@@ -2,7 +2,7 @@
 
 [Soundscaper](https://soundscaper.org) is a re-implementation of Audacity 4 on the web. It aims to be fully compatible to Audacity 4, keeping layout, design and features closely aligned, while also introducing a range of new features, such as basic video editing capabilities. 
 
-The repository builds four products over shared local-first media, storage and Scape infrastructure. Soundscaper edits audio, Framescaper edits video, Lightscaper manages and develops photos, and Motionscaper creates motion graphics. Each builds independently for `/<locale>/` on its own origin, with separate browser storage and locks. The origins are `soundscaper.org`, `framescaper.org`, `lightscaper.org`, and `motionscaper.org`. [Product architecture](docs/architecture/overview.md) · [Lightscaper roadmap](roadmap-lightscaper.md)
+The four Mindscaper editors share local-first media, storage, and Scape infrastructure. Soundscaper edits audio, Framescaper edits video, Lightscaper manages and develops photos, and Motionscaper creates motion graphics. Each builds independently for `/<locale>/` on its own origin, with separate browser storage and locks. The origins are `soundscaper.org`, `framescaper.org`, `lightscaper.org`, and `motionscaper.org`. [Product architecture](https://github.com/mindscaper-org/common/blob/main/docs/architecture/overview.md) · [Lightscaper roadmap](https://github.com/mindscaper-org/common/blob/main/roadmap-lightscaper.md)
 
 Scape is the shared lossless archive container. Soundscaper saves `.sscape`, Framescaper saves `.fscape`, Motionscaper saves `.mscape`, and Lightscaper backs up catalogs as `.liscape`. The suffix is a routing hint. The archive's family and version determine editable authority. Cross-origin handoff transports authenticated media into the destination store. Audacity `.aup3` and `.aup4` exports remain explicitly audio-only interchange formats.
 
@@ -45,7 +45,7 @@ desktop updates, or support features you deliberately open. See the
 * @DilsonsPickles for the [audacity-design-system](https://github.com/DilsonsPickles/audacity-design-system)
 * The Audacity team & contributors for various features, including translations and effects, I was able to directly port over
 
-See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for detailed credits
+See [THIRD_PARTY_LICENSES.md](https://github.com/mindscaper-org/common/blob/main/THIRD_PARTY_LICENSES.md) for detailed credits
 
 ## Build from source
 
