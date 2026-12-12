@@ -14,7 +14,8 @@ import { restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-
 import { createSoundscaperRecoveryAutomationRepair } from './editor-project-recovery-automation.ts';
 import {
 	restoreRecoveryCollection, restoreRecoveryRecord, restoreRecoveryTiming,
-	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoveryMastering, restoreSoundscaperRecoverySequences,
+	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoveryAnnotations, restoreSoundscaperRecoveryMastering,
+	restoreSoundscaperRecoverySequences,
 } from './editor-project-recovery-sections.ts';
 import { repairSoundscaperRecoveryTakeMedia, restoreSoundscaperRecoveryTakeGroups } from './editor-project-recovery-takes.ts';
 import { restoreSoundscaperRecoveryTracks } from './editor-project-recovery-tracks.ts';
@@ -170,7 +171,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			});
 		}
 	}
-	restoreRecoveryCollection('timelineAnnotations', raw.timelineAnnotations, attempt);
+	restoreSoundscaperRecoveryAnnotations(raw.timelineAnnotations, attempt, note);
 	restoreSoundscaperRecoveryTakeGroups(raw.takeGroups, savedTakeGroups, attempt, note);
 	for (const field of ['nativePluginStates', 'assistanceAssets'] as const) {
 		const items = values(raw[field]);

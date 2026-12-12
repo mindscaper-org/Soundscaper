@@ -7,6 +7,7 @@ import type { ProjectRecoveryReasonCode } from '../common/editor/project-recover
 import { projectSafeInteger } from '../common/editor/project-validation-primitives.ts';
 import { SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT, sessionSnapshotName } from '../common/editor/session-snapshots.ts';
 import { SUBPROJECT_LIMIT } from '../common/editor/subprojects.ts';
+import { AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS, AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS } from '../common/editor/timeline-annotation.ts';
 import { compareRationals, normalizeRational, type Rational } from '../common/editor/timeline-time.ts';
 import { TRACK_PLAYLIST_LIMIT, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
 import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
@@ -146,6 +147,35 @@ export function restoreRecoveryCollection(field: 'timelineAnnotations' | 'automa
 		if (!admit(start, middle, false)) restoreRange(start, middle);
 		if (!admit(middle, end, false)) restoreRange(middle, end);
 	}
+}
+
+/** Restore an annotation with the ordinary automatic color if its saved identity and batch owner agree. */
+export function restoreSoundscaperRecoveryAnnotations(value: unknown, attempt: Admission, note: (path: string, reason: string) => void): void {
+	if (!Array.isArray(value)) return;
+	const annotations: readonly unknown[] = value;
+	let authority: ReturnType<typeof recoveryAnnotationAuthority> | undefined;
+	restoreRecoveryCollection('timelineAnnotations', annotations, attempt, (item, path, admit) => {
+		const annotation = record(item);
+		if (typeof annotation?.id !== 'string' || annotations.length > AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS.maximumAnnotations
+			|| AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS.some(color => color === annotation.color)) return false;
+		authority ??= recoveryAnnotationAuthority(annotations);
+		if (authority.byId.get(annotation.id) !== annotation || (typeof annotation.batchId === 'string'
+			&& authority.batchOwners.get(annotation.batchId) !== annotation.sequenceId)) return false;
+		if (!admit({ ...annotation, color: 'auto' })) return false;
+		note(`${path}.color`, 'Reset an invalid annotation color to automatic.');
+		return true;
+	});
+}
+
+function recoveryAnnotationAuthority(items: readonly unknown[]) {
+	const rows = items.map(record).filter(row => row !== null);
+	const batchOwners = new Map<string, string | null>();
+	for (const { batchId, sequenceId } of rows) {
+		if (typeof batchId !== 'string') continue;
+		const owner = batchOwners.get(batchId);
+		batchOwners.set(batchId, typeof sequenceId === 'string' && (owner === undefined || owner === sequenceId) ? sequenceId : null);
+	}
+	return { byId: exactRecordIdIndex(rows), batchOwners };
 }
 
 /** Recover malformed gaps while retaining the authored mastering order and region references. */
