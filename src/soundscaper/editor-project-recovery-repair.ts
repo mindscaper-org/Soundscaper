@@ -232,9 +232,12 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			});
 		});
 	}
-	attempt('selection', draft => {
-		draft.selection = repairSelection(raw.selection, acceptedTracks, ids(draft.clips), ids(draft.timelineAnnotations));
-	});
+	const selection = repairSelection(raw.selection, acceptedTracks, ids(project.clips), ids(project.timelineAnnotations));
+	const spectral = record(selection)?.frequencyRange != null;
+	const restoredSelection = attempt('selection', draft => { draft.selection = selection; }, false, !spectral);
+	if (!restoredSelection && spectral && attempt('selection', draft => {
+		draft.selection = { ...record(selection), frequencyRange: null };
+	})) note('selection.frequencyRange', 'Cleared an invalid spectral range while preserving the time selection.');
 	attempt('view', draft => { draft.view = repairView(raw.view, acceptedTracks); });
 	attempt('featureRequirements', draft => { draft.featureRequirements = raw.featureRequirements; });
 	restoreSoundscaperRecoveryAlternatives(raw.metadata, ids(project.sources), attempt, note);
