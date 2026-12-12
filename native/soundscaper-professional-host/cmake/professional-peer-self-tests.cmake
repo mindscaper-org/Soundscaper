@@ -32,6 +32,15 @@ target_include_directories(soundscaper_professional_peer_reply_self_test PRIVATE
 add_test(NAME soundscaper_professional_peer_reply_self_test COMMAND soundscaper_professional_peer_reply_self_test)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	add_executable(soundscaper_alsa_session_self_test
+		tests/alsa_session_self_test.c ../soundscaper-helper-addon/src/audio_session.c)
+	target_compile_features(soundscaper_alsa_session_self_test PRIVATE c_std_11)
+	target_include_directories(soundscaper_alsa_session_self_test PRIVATE
+		"${CMAKE_CURRENT_SOURCE_DIR}/../soundscaper-helper-addon/src")
+	target_link_libraries(soundscaper_alsa_session_self_test PRIVATE ${CMAKE_DL_LIBS})
+	target_link_options(soundscaper_alsa_session_self_test PRIVATE "LINKER:--wrap=dlsym")
+	add_test(NAME soundscaper_alsa_session_self_test COMMAND soundscaper_alsa_session_self_test)
+	set_tests_properties(soundscaper_alsa_session_self_test PROPERTIES SKIP_RETURN_CODE 77)
 	add_executable(soundscaper_pipewire_planar_self_test
 		tests/pipewire_planar_self_test.c ../soundscaper-helper-addon/src/audio_ring.c)
 	target_compile_features(soundscaper_pipewire_planar_self_test PRIVATE c_std_11)

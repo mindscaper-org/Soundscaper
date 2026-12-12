@@ -32,7 +32,6 @@ typedef struct {
 	void *library;
 	int (*open)(void **, const char *, int, int);
 	int (*close)(void *);
-	int (*prepare)(void *);
 	int (*recover)(void *, int, int);
 	long (*writei)(void *, const void *, unsigned long);
 	long (*readi)(void *, void *, unsigned long);
@@ -63,7 +62,6 @@ static int load_alsa(alsa_api *api)
 		} while (0)
 	BIND(open, "snd_pcm_open");
 	BIND(close, "snd_pcm_close");
-	BIND(prepare, "snd_pcm_prepare");
 	BIND(recover, "snd_pcm_recover");
 	BIND(writei, "snd_pcm_writei");
 	BIND(readi, "snd_pcm_readi");
@@ -185,6 +183,7 @@ soundscaper_audio_open_status soundscaper_audio_session_open(
 	unsigned int rate = sample_rate;
 	unsigned long period = period_frames;
 	int direction_hint = 0;
+	/* snd_pcm_hw_params() also prepares the configured PCM stream. */
 	int failed = session->alsa.hw_params_any(session->pcm, params) < 0
 		|| session->alsa.hw_params_set_access(session->pcm, params, ALSA_ACCESS_RW_INTERLEAVED) < 0
 		|| session->alsa.hw_params_set_format(session->pcm, params, ALSA_FORMAT_FLOAT_LE) < 0
@@ -228,7 +227,6 @@ soundscaper_audio_open_status soundscaper_audio_session_open(
 		free(session);
 		return SOUNDSCAPER_AUDIO_OPEN_FORMAT_REFUSED;
 	}
-	session->alsa.prepare(session->pcm);
 	session->direction = direction;
 	session->channel_count = channel_count;
 	session->period_frames = (uint32_t)period;
