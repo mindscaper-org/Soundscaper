@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
-import { link, mkdir, mkdtemp, open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises';
+import filesystem from 'node:fs/promises';
+import { link, mkdir, mkdtemp, open, readFile, rename, rm, writeFile, type FileHandle } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -18,6 +20,9 @@ import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soun
 import {
 	readSoundscaperDesktopProjectLibraryFile,
 	retrySoundscaperProjectReadOpen,
+} from '../desktop/soundscaper-project-library-immutable-files.ts';
+import {
+	materializeSoundscaperDesktopProjectLibraryPublication,
 	stageSoundscaperDesktopProjectLibraryPublication,
 } from '../desktop/soundscaper-project-library-publication-files.ts';
 import { createSoundscaperDesktopProjectLibraryTransferBodies } from '../desktop/soundscaper-project-library-transfer-contract.ts';
@@ -155,6 +160,119 @@ test('reused-body staging does not swallow collisions, missing files, I/O errors
 	await assert.rejects(stageSoundscaperDesktopProjectLibraryPublication(
 		fixture.paths, fixture.transactionId, fixture.plan, undefined, new Set([0]),
 		async () => { throw new Error('A corrupted body reached the link step'); }), /SHA-256/iu);
+});
+
+test('unsupported staging links reuse authenticated bytes only while the original file is unchanged', async (context) => {
+	const unchanged = await publicationFixture(context);
+	const replaced = await publicationFixture(context);
+	const probe = await open(unchanged.mediaPath, 'r');
+	const prototype = Object.getPrototypeOf(probe) as {
+		read(buffer: Uint8Array, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
+	};
+	const read = prototype.read;
+	await probe.close();
+	let bodyReads = 0;
+	context.mock.method(prototype, 'read', function (this: FileHandle,
+		buffer: Uint8Array, offset: number, length: number, position: number,
+	) {
+		if (length === unchanged.bodyBytes.byteLength) bodyReads++;
+		return read.call(this, buffer, offset, length, position);
+	});
+	const unavailable = Object.assign(new Error('hard links unavailable'), { code: 'EOPNOTSUPP' });
+
+	await stageSoundscaperDesktopProjectLibraryPublication(
+		unchanged.paths, unchanged.transactionId, unchanged.plan, undefined, new Set([0]),
+		() => Promise.reject(unavailable),
+	);
+	assert.equal(bodyReads, 1);
+	await assert.rejects(stageSoundscaperDesktopProjectLibraryPublication(
+		replaced.paths, replaced.transactionId, replaced.plan, undefined, new Set([0]),
+		async () => {
+			await rename(replaced.mediaPath, `${replaced.mediaPath}.previous`);
+			await writeFile(replaced.mediaPath, new Uint8Array(replaced.bodyBytes.byteLength));
+			throw unavailable;
+		},
+	), /SHA-256 snapshot verification/u);
+});
+
+test('a refused publication preserves every stage it did not create', async (context) => {
+	for (const { index, reused } of [
+		{ index: 0, reused: new Set<number>() },
+		{ index: 1, reused: new Set<number>() },
+		{ index: 1, reused: new Set([0]) },
+	]) {
+		const fixture = await publicationFixture(context);
+		const existingName = `${fixture.transactionId}-${String(index).padStart(4, '0')}.stage`;
+		const directory = join(fixture.paths.libraryRoot, 'stage');
+		const path = join(directory, existingName);
+		const existing = new Uint8Array([5, 6, 7]);
+		await mkdir(directory, { recursive: true });
+		await writeFile(path, existing);
+
+		await assert.rejects(stageSoundscaperDesktopProjectLibraryPublication(
+			fixture.paths, fixture.transactionId, fixture.plan, undefined, reused,
+		), { code: 'EEXIST' });
+		assert.deepEqual(new Uint8Array(await readFile(path)), existing);
+		assert.deepEqual(readdirSync(directory), [existingName]);
+	}
+});
+
+test('publication staging reports its original failure when retiring an owned stage also fails', async (context) => {
+	const fixture = await publicationFixture(context);
+	const original = Object.assign(new Error('Cannot link the reused PCM'), { code: 'EIO' });
+	const cleanup = Object.assign(new Error('Cannot retire the owned project stage'), { code: 'EACCES' });
+	const projectStage = join(fixture.paths.libraryRoot, 'stage', `${fixture.transactionId}-0000.stage`);
+	const unlink = filesystem.unlink;
+	const refusingUnlink = context.mock.method(filesystem, 'unlink', (path: Parameters<typeof unlink>[0]) => (
+		path === projectStage ? Promise.reject(cleanup) : unlink(path)
+	));
+	syncBuiltinESMExports();
+	try {
+		await assert.rejects(stageSoundscaperDesktopProjectLibraryPublication(
+			fixture.paths, fixture.transactionId, fixture.plan, undefined, new Set([0]),
+			() => Promise.reject(original),
+		), (error: unknown) => {
+			assert.ok(error instanceof AggregateError);
+			assert.deepEqual(error.errors, [original, cleanup]);
+			assert.equal(error.cause, cleanup);
+			return true;
+		});
+	} finally {
+		refusingUnlink.mock.restore();
+		syncBuiltinESMExports();
+	}
+});
+
+test('materialization and crash recovery synchronize a copy before removing its stage', async (context) => {
+	const fixture = await publicationFixture(context);
+	const unavailable = Object.assign(new Error('hard links unavailable'), { code: 'EOPNOTSUPP' });
+	const refuseLink = () => Promise.reject(unavailable);
+	const [stage] = await stageSoundscaperDesktopProjectLibraryPublication(
+		fixture.paths, fixture.transactionId, fixture.plan, undefined, new Set([0]), refuseLink,
+	);
+	assert.ok(stage);
+	const root = fixture.paths.libraryRoot;
+	const staged = join(root, stage.stageRelativeFile);
+	const published = join(root, stage.finalRelativeFile);
+	const probe = await open(staged, 'r');
+	const prototype = Object.getPrototypeOf(probe) as { sync(): Promise<void> };
+	const sync = prototype.sync;
+	await probe.close();
+	const storageFailure = Object.assign(new Error('copy flush failed'), { code: 'EIO' });
+	let attempts = 0;
+	context.mock.method(prototype, 'sync', async function (this: FileHandle) {
+		assert.equal((await this.stat()).ino, (await filesystem.stat(published)).ino);
+		assert.equal(await readFile(staged, 'utf8'), fixture.document);
+		if (++attempts === 1) throw storageFailure;
+		await sync.call(this);
+	});
+
+	await assert.rejects(materializeSoundscaperDesktopProjectLibraryPublication(root, [stage], undefined, refuseLink), storageFailure);
+	assert.equal(await readFile(staged, 'utf8'), fixture.document);
+	await materializeSoundscaperDesktopProjectLibraryPublication(root, [stage], undefined, refuseLink);
+	assert.equal(attempts, 2);
+	assert.equal(await readFile(published, 'utf8'), fixture.document);
+	await assert.rejects(readFile(staged), { code: 'ENOENT' });
 });
 
 async function publicationFixture(context: { after(callback: () => Promise<void>): void }) {

@@ -29,10 +29,12 @@ import {
 	type SoundscaperDesktopProjectLibraryPublicationCheckpoint,
 } from './soundscaper-project-library-publication-contract.ts';
 import {
-	cleanupSoundscaperDesktopProjectLibraryStages,
-	materializeSoundscaperDesktopProjectLibraryPublication,
 	readSoundscaperDesktopProjectLibraryFile,
 	SoundscaperDesktopProjectLibraryFileRangeReader,
+} from './soundscaper-project-library-immutable-files.ts';
+import {
+	cleanupSoundscaperDesktopProjectLibraryStages,
+	materializeSoundscaperDesktopProjectLibraryPublication,
 	stageSoundscaperDesktopProjectLibraryPublication,
 	type SoundscaperDesktopProjectLibraryPublicationStage,
 } from './soundscaper-project-library-publication-files.ts';

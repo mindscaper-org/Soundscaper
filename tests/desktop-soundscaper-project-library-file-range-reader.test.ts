@@ -12,7 +12,7 @@ import test from 'node:test';
 import {
 	SoundscaperDesktopProjectLibraryFileRangeReader,
 	verifySoundscaperDesktopProjectLibraryFile,
-} from '../desktop/soundscaper-project-library-publication-files.ts';
+} from '../desktop/soundscaper-project-library-immutable-files.ts';
 import { deferred } from './helpers/async-test-control.ts';
 
 test('Soundscaper library range reads authenticate each immutable file identity once', async (context) => {
@@ -41,6 +41,44 @@ test('Soundscaper library range reads authenticate each immutable file identity 
 		/SHA-256 snapshot verification/iu,
 	);
 	assert.equal(authentications, 2);
+});
+
+test('warm immutable reads inspect the path once and reject replacements before reading', async (context) => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-warm-ranges-'));
+	context.after(() => rm(root, { recursive: true, force: true }));
+	const relativeFile = 'body.scaf';
+	const path = join(root, relativeFile);
+	const bytes = Uint8Array.of(1, 2, 3, 4);
+	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	await writeFile(path, bytes);
+	const reader = new SoundscaperDesktopProjectLibraryFileRangeReader();
+	await reader.read(root, relativeFile, bytes.length, sha256, 0, 2);
+
+	const originalLstat = filesystem.lstat;
+	let inspected = 0;
+	let replace = false;
+	const stat = context.mock.method(filesystem, 'lstat', async (name: Parameters<typeof originalLstat>[0]) => {
+		const result = await originalLstat(name);
+		if (name === path) {
+			inspected++;
+			if (replace) {
+				replace = false;
+				await rename(path, join(root, 'displaced.scaf'));
+				await writeFile(path, Uint8Array.of(4, 3, 2, 1));
+			}
+		}
+		return result;
+	});
+	syncBuiltinESMExports();
+	context.after(() => {
+		stat.mock.restore();
+		syncBuiltinESMExports();
+	});
+
+	assert.deepEqual(await reader.read(root, relativeFile, bytes.length, sha256, 2, 2), bytes.slice(2));
+	assert.equal(inspected, 1);
+	replace = true;
+	await assert.rejects(reader.read(root, relativeFile, bytes.length, sha256, 0, 2), /identity changed before bounded read/u);
 });
 
 test('parallel ranges from one session share an in-flight digest', { timeout: 5_000 }, async (context) => {
