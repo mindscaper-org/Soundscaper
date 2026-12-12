@@ -149,11 +149,12 @@ export function projectNativePluginPlayback<Project extends object>(
 	}) as Project
 }
 
-function nativeRequirement(state: SoundscaperNativePluginState): ProjectFeatureRequirement {
+function nativeRequirement({ instanceId, format }: SoundscaperNativePluginState): ProjectFeatureRequirement {
+	const digest = instanceDigest(instanceId)
 	return Object.freeze({
-		id: soundscaperNativePluginRequirementId(state.instanceId),
-		featureId: soundscaperNativePluginFeatureId(state.instanceId, state.format),
-		displayName: `Native ${state.format.toUpperCase()} plug-in`,
+		id: `${SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX}${digest}`,
+		featureId: `${SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX}${format}.${digest}`,
+		displayName: `Native ${format.toUpperCase()} plug-in`,
 		disposition: 'bypass' as const,
 		fallback: null,
 	})
