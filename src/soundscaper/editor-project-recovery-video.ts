@@ -5,8 +5,6 @@ import { canonicalMediaContentBlob, digestMediaContent } from '../common/media/c
 import { validateVideoSourceCharacteristicsV14 } from '../common/editor/source-characteristics-v14.ts';
 import { isMissingMediaAssetError } from '../common/editor/storage/media-asset-load-repository.ts';
 import { loadVideoTimingAsset } from '../common/editor/video-timing-storage.ts';
-import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
-
 type DataRecord = Readonly<Record<string, unknown>>;
 
 export interface SoundscaperRecoveryVideoStore {
@@ -17,9 +15,9 @@ export interface SoundscaperRecoveryVideoStore {
 
 /** Restore one absent picture field from the verified original and exact saved hierarchy. */
 export function repairSoundscaperRecoveryVideoClipOwnership(
-	saved: DataRecord, available: ReadonlySet<string>, verifiedOriginals: ReadonlySet<string>,
-): Readonly<{ project: SoundscaperProject; edits: readonly Readonly<{ index: number; field: 'kind' | 'sequenceId' }>[] }> | null {
-	const clips = values(saved.clips);
+	saved: DataRecord, retained: DataRecord, clipSlots: readonly number[], verifiedOriginals: ReadonlySet<string>,
+): Readonly<{ project: Record<string, unknown>; edits: readonly Readonly<{ index: number; field: 'kind' | 'sequenceId' }>[] }> | null {
+	const clips = values(retained.clips);
 	const edits: { index: number; field: 'kind' | 'sequenceId' }[] = [];
 	for (const [index, value] of clips.entries()) {
 		const clip = record(value);
@@ -27,10 +25,9 @@ export function repairSoundscaperRecoveryVideoClipOwnership(
 		if (clip.kind === 'video' && !Object.hasOwn(clip, 'sequenceId')) edits.push({ index, field: 'sequenceId' });
 		else if (!Object.hasOwn(clip, 'kind') && typeof clip.sequenceId === 'string') edits.push({ index, field: 'kind' });
 	}
-	if (!edits.length || !values(saved.sources).every(value => {
-		const source = record(value);
-		return typeof source?.id === 'string' && available.has(source.id);
-	})) return null;
+	if (!edits.length) return null;
+	const savedClips = values(saved.clips);
+	const clipsById = exactRecordIdIndex(savedClips.map(record).filter(clip => clip !== null));
 	const tracks = values(saved.tracks);
 	const tracksByClip = savedOwnersByMember(tracks, 'clipIds');
 	const sequencesByTrack = savedOwnersByMember(saved.sequences, 'trackIds');
@@ -39,15 +36,15 @@ export function repairSoundscaperRecoveryVideoClipOwnership(
 	const repairedClips = clips.slice();
 	for (const { index, field } of edits) {
 		const clip = record(clips[index])!;
+		// A lost body may remove a competing clip from the retained project.
+		if (clipsById.get(clip.id) !== savedClips[clipSlots[index]!]) return null;
 		const trackId = tracksByClip.get(clip.id)?.ownerId;
 		const sequenceId = sequencesByTrack.get(trackId)?.ownerId;
 		if (typeof sequenceId !== 'string') return null;
 		if (field === 'kind' && (tracksById?.get(trackId)?.type !== 'video' || clip.sequenceId !== sequenceId)) return null;
 		repairedClips[index] = { ...clip, [field]: field === 'kind' ? 'video' : sequenceId };
 	}
-	const project = { ...saved, clips: repairedClips };
-	try { return validateSoundscaperProject(project) ? { project, edits } : null; }
-	catch { return null; }
+	return { project: { ...retained, clips: repairedClips }, edits: edits.map(({ index, field }) => ({ index: clipSlots[index]!, field })) };
 }
 
 /** Use the existing unreported timecode value when the other source characteristics admit unchanged. */

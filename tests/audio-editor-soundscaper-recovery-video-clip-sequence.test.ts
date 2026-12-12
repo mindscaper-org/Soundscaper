@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { unzipSync, zipSync } from 'fflate';
 import { createProjectVisualService } from '../src/common/editor/controller/document/project-visual-service.ts';
 import { attachExternalMedia } from '../src/common/editor/desktop-external-media.ts';
 import { createAudioClip, createAudioSource, createAudioTrack, createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
@@ -25,12 +26,14 @@ const PCM = Float32Array.from({ length: 12_000 }, (_, index) => index === 0 ? -0
 
 for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-sequence', 'competing-track', 'competing-sequence',
 	'damaged-clock', 'invalid-picture-extent', 'bad-original-digest', 'external-descriptor-only', 'missing-kind', 'explicit-other-kind',
-	'missing-kind-competing-track', 'missing-kind-wrong-source', 'missing-kind-no-sequence', 'missing-kind-external-body'] as const) {
+	'missing-kind-competing-track', 'missing-kind-wrong-source', 'missing-kind-no-sequence', 'missing-kind-external-body',
+	'mixed-missing-sequence', 'mixed-missing-kind', 'mixed-competing-track', 'mixed-duplicate-clip'] as const) {
 	void test(`A real Recover Copy retains an exact secondary-picture group after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); await recipient.close(); });
 		const external = damage === 'external-descriptor-only' || damage === 'missing-kind-external-body';
+		const mixed = damage.startsWith('mixed-');
 		const sequences = [{ id: 'programme', rate: { num: 25, den: 1 } }, { id: 'alternate', rate: { num: 4, den: 1 } }];
 		const pictures = await Promise.all(videoTimingProbeMedia.map(async (fixture, index) => {
 			const bytes = Uint8Array.from(fixture.file.buffer);
@@ -66,24 +69,36 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		const dialogue = createAudioClip({ id: 'dialogue-clip', sourceId: speech.id, timelineStartFrame: 12_000,
 			durationFrames: 12_000, avLinkId: 'alternate-sync' });
 		const audio = createAudioTrack({ id: 'dialogue-track', clipIds: [dialogue.id], laneGroupId: 'alternate-av' });
+		const guide = createAudioSource({ id: 'unrelated-guide', sampleRate: SAMPLE_RATE, frameCount: PCM.length, channelCount: 1 });
+		const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, durationFrames: PCM.length });
+		const guideTrack = createAudioTrack({ id: 'guide-track', clipIds: [guideClip.id] });
+		if (mixed) {
+			const guideWriter = await sender.beginSourceWrite(guide.storageKey, guide);
+			await guideWriter.write([PCM.map(sample => sample * -0.5)]);
+			await guideWriter.commit();
+		}
 		const project = createSoundscaperProject({ id: 'missing-secondary-picture-sequence', sampleRate: SAMPLE_RATE,
-			primarySequenceId: sequences[0]!.id, sources: [primary.source, alternate.source, speech],
-			clips: [primary.clip, alternate.clip, dialogue], tracks: [primary.track, alternate.track, audio],
-			sequences: [{ ...sequences[0], trackIds: [primary.track.id] }, { ...sequences[1], trackIds: [alternate.track.id, audio.id] }],
+			primarySequenceId: sequences[0]!.id, sources: [...(mixed ? [guide] : []), primary.source, alternate.source, speech],
+			clips: [...(mixed ? [guideClip] : []), primary.clip, alternate.clip, dialogue],
+			tracks: [...(mixed ? [guideTrack] : []), primary.track, alternate.track, audio],
+			sequences: [{ ...sequences[0], trackIds: [...(mixed ? [guideTrack.id] : []), primary.track.id] },
+				{ ...sequences[1], trackIds: [alternate.track.id, audio.id] }],
 		});
 		const runtime = createSoundscaperScapeNativeRuntime();
 		const exported = await runtime.exportScapeProject(project, sender, { externalMedia: external });
 		assert.ok(exported.blob);
-		const archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
+		const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { clips: Record<string, unknown>[]; metadata: Record<string, unknown>;
 				sequences: { trackIds: string[]; rate: unknown }[]; tracks: { clipIds: string[] }[]; sources: Record<string, unknown>[] };
-			const picture = raw.clips[1]!;
+			const picture = raw.clips[mixed ? 2 : 1]!;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-other-kind') picture.kind = 'audio';
-			else if (damage.startsWith('missing-kind')) delete picture.kind;
+			else if (damage.startsWith('missing-kind') || damage === 'mixed-missing-kind') delete picture.kind;
 			else if (damage === 'explicit-other-sequence') picture.sequenceId = sequences[0]!.id;
 			else delete picture.sequenceId;
 			if (damage === 'competing-track' || damage === 'missing-kind-competing-track') raw.tracks[0]!.clipIds.push(alternate.clip.id);
+			if (damage === 'mixed-competing-track') raw.tracks[1]!.clipIds.push(alternate.clip.id);
+			if (damage === 'mixed-duplicate-clip') raw.clips[0]!.id = alternate.clip.id;
 			if (damage === 'missing-kind-wrong-source') picture.sourceId = speech.id;
 			if (damage === 'missing-kind-no-sequence') delete picture.sequenceId;
 			if (damage === 'competing-sequence') raw.sequences[0]!.trackIds.push(alternate.track.id);
@@ -91,6 +106,16 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			if (damage === 'invalid-picture-extent') picture.sourceInFrame = alternate.timing.reference.frameCount;
 			if (damage === 'bad-original-digest') raw.sources[1]!.contentSha256 = 'f'.repeat(64);
 		});
+		let archive = edited;
+		if (mixed) {
+			const asset = exported.manifest.assets.find(candidate => candidate.sourceId === guide.id);
+			assert.ok(asset && 'entry' in asset && typeof asset.entry === 'string');
+			const entries = unzipSync(new Uint8Array(await edited.arrayBuffer()));
+			const body = entries[asset.entry];
+			assert.ok(body && body.byteLength > 4);
+			body[4] = body[4]! ^ 0xff;
+			archive = new Blob([Uint8Array.from(zipSync(entries, { level: 0 }))], { type: edited.type });
+		}
 		let resolutions = 0;
 		const recovered = await runtime.importScapeProject(archive, recipient, { recover: true,
 			resolveExternalMedia: () => {
@@ -103,8 +128,9 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		const reopened: unknown = await recipient.loadProject(recovered.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
-		const retainsPicture = damage === 'unrelated-metadata' || damage === 'missing-sequence' || damage === 'missing-kind';
-		assert.deepEqual(reopened.clips.find(({ id }) => id === primary.clip.id), project.clips[0]);
+		const retainsPicture = damage === 'unrelated-metadata' || damage === 'missing-sequence' || damage === 'missing-kind'
+			|| damage === 'mixed-missing-sequence' || damage === 'mixed-missing-kind';
+		assert.deepEqual(reopened.clips.find(({ id }) => id === primary.clip.id), primary.clip);
 		assertPcmChannelsEqual(await readCustodyPcm(recipient, speech), [PCM], 'reopened synchronized dialogue');
 		const visuals = createProjectVisualService({ getProject: () => reopened, captureProject: () => reopened,
 			assertProject: value => assert.equal(value, reopened), missingSourceIds: new Set(),
@@ -123,14 +149,21 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		const inputs: ReadonlyArray<{ kind: string; sourceId: string | null }> = createVideoExportPlan(reopened, { format: 'webm' }).inputs;
 		assert.deepEqual(inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId),
 			(retainsPicture ? pictures : [primary]).map(({ source }) => source.id));
-		const reports = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(({ path }) => path === 'clips[1].sequenceId' || path === 'clips[1].kind') ?? [];
-		const repairedField = damage === 'missing-sequence' ? 'sequenceId' : damage === 'missing-kind' ? 'kind' : null;
+		const picturePath = `clips[${mixed ? 2 : 1}]`;
+		const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
+		const reports = changes.filter(({ path }) => path === `${picturePath}.sequenceId` || path === `${picturePath}.kind`);
+		const repairedField = damage === 'missing-sequence' || damage === 'mixed-missing-sequence' ? 'sequenceId'
+			: damage === 'missing-kind' || damage === 'mixed-missing-kind' ? 'kind' : null;
 		assert.deepEqual(reports.map(({ path, reasonCode }) => [path, reasonCode]), repairedField
-			? [[`clips[1].${repairedField}`, 'data-reset']] : []);
+			? [[`${picturePath}.${repairedField}`, 'data-reset']] : []);
+		if (mixed) {
+			assert.equal(reopened.sources.some(({ id }) => id === guide.id), false);
+			assert.ok(changes.some(({ path, reasonCode }) => path === 'sources[0]' && reasonCode === 'media-unavailable'));
+			assert.ok(changes.some(({ path, reasonCode }) => path === 'clips[0]' && reasonCode === 'clip-media-unavailable'));
+		}
 		if (retainsPicture) {
-			assert.deepEqual(reopened.clips, project.clips);
-			assert.deepEqual(reopened.tracks, project.tracks);
+			assert.deepEqual(reopened.clips, project.clips.filter(({ id }) => !mixed || id !== guideClip.id));
+			assert.deepEqual(reopened.tracks, project.tracks.map(track => mixed && track.id === guideTrack.id ? { ...track, clipIds: [] } : track));
 			assert.deepEqual(reopened.sequences, project.sequences);
 			assert.deepEqual(reopened.clips.filter(clip => clip.avLinkId === 'alternate-sync').map(clip => {
 				const { timelineStartFrame, timelineEndFrame } = resolveRuntimeClipProjection(reopened, clip);

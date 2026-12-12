@@ -137,12 +137,18 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		return report(original, repairedTrackTypes.project, changes);
 	}
 	const repairedVideoClips = archiveEvidence?.verifiedVideoOriginals.size
-		? repairSoundscaperRecoveryVideoClipOwnership(original, available, archiveEvidence.verifiedVideoOriginals) : null;
+		? repairSoundscaperRecoveryVideoClipOwnership(original, raw, clipSlots, archiveEvidence.verifiedVideoOriginals) : null;
 	if (repairedVideoClips) {
-		for (const { index, field } of repairedVideoClips.edits) note(`clips[${String(index)}].${field}`, field === 'kind'
-			? 'Restored the missing picture kind from its verified original and saved video track.'
-			: 'Restored the missing picture sequence from its saved track ownership.');
-		return report(original, repairedVideoClips.project, changes);
+		const candidate = repairedVideoClips.project;
+		try {
+			reconcileRequirements(candidate);
+			if (validateSoundscaperProject(candidate)) {
+				for (const { index, field } of repairedVideoClips.edits) note(`clips[${String(index)}].${field}`, field === 'kind'
+					? 'Restored the missing picture kind from its verified original and saved video track.'
+					: 'Restored the missing picture sequence from its saved track ownership.');
+				return report(original, candidate, changes);
+			}
+		} catch { /* Continue individual repair when the retained project still fails validation. */ }
 	}
 	const repairedAdm = repairAuthoredAdmWidth(raw);
 	if (repairedAdm) {
