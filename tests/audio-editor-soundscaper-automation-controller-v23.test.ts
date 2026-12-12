@@ -103,6 +103,43 @@ test('position ticks reuse a validated target until the document changes', () =>
 	binding.dispose();
 });
 
+test('a revision change on the same host object invalidates the automation lock cache', () => {
+	const project = structuredClone(projectFixture());
+	const host = createHost(project);
+	const binding = createSoundscaperAutomationControllerBinding(host.host);
+	binding.actions.setMode('touch', 'voice-gain');
+
+	Object.assign(project.tracks[0]!, { locked: true });
+	Object.assign(project, { revision: project.revision + 1 });
+	host.replaceProject(project);
+
+	assert.equal(binding.actions.getSnapshot().mode, 'read');
+	assert.throws(() => binding.actions.setMode('touch', 'voice-gain'), /locked target/u);
+	binding.dispose();
+});
+
+test('switching automation lanes reuses the validation of their shared document revision', () => {
+	const project = projectFixture();
+	const host = createHost(createSoundscaperProject({ ...project, automationLanes: [
+		...project.automationLanes,
+		{ id: 'voice-pan', address: { ...ADDRESS, parameterId: 'pan' }, timebase: 'absolute-samples',
+			points: [{ id: 'pan-point', position: 0, value: 0 }], segments: [] },
+	] }));
+	let validations = 0;
+	const binding = createSoundscaperAutomationControllerBinding(host.host, {
+		validateProject(document) {
+			validations += 1;
+			return validateSoundscaperProject(document);
+		},
+	});
+	for (let index = 0; index < 10; index += 1) {
+		assert.equal(binding.actions.setMode('touch', 'voice-gain').laneId, 'voice-gain');
+		assert.equal(binding.actions.setMode('touch', 'voice-pan').laneId, 'voice-pan');
+	}
+	assert.equal(validations, 1);
+	binding.dispose();
+});
+
 test('a bus compressor gesture reads its own parameter and restores the authored beat value', () => {
 	const address = {
 		kind: 'effect', strip: { kind: 'mixer-node', id: 'dialogue' },

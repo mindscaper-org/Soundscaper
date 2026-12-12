@@ -84,17 +84,27 @@ export function createSoundscaperAutomationControllerBinding(
 	const validateProject = options.validateProject ?? validateSoundscaperProject;
 	let disposed = false;
 	let resolvedProject: unknown;
-	let resolvedLaneId: string | null = null;
-	let resolvedTarget: SoundscaperAutomationTarget | null = null;
+	let resolvedProjectId: string | null = null;
+	let resolvedRevision: number | null = null;
+	const resolvedTargets = new Map<string, SoundscaperAutomationTarget>();
 	const resolveTarget = (laneId: string): SoundscaperAutomationTarget | null => {
 		const project = host.project;
-		if (project !== resolvedProject || laneId !== resolvedLaneId) {
-			const target = resolveSoundscaperAutomationTarget(project, laneId, validateProject);
+		const document = record(project);
+		const projectId = text(own(document, 'id'));
+		const revision = integerOrNull(own(document, 'revision'));
+		if (project !== resolvedProject || projectId !== resolvedProjectId || revision !== resolvedRevision) {
+			if (project) validateProject(project);
+			resolvedTargets.clear();
 			resolvedProject = project;
-			resolvedLaneId = laneId;
-			resolvedTarget = target;
+			resolvedProjectId = projectId;
+			resolvedRevision = revision;
 		}
-		return resolvedTarget;
+		if (!project) return null;
+		const cached = resolvedTargets.get(laneId);
+		if (cached) return cached;
+		const target = resolveValidatedAutomationTarget(project as SoundscaperProject, laneId);
+		if (target) resolvedTargets.set(laneId, target);
+		return target;
 	};
 	const coordinator = createSoundscaperAutomationSession({
 		captureAuthority: () => controllerAuthority(host),
@@ -181,8 +191,9 @@ export function createSoundscaperAutomationControllerBinding(
 			disposed = true;
 			const failures = releaseOwnership();
 			resolvedProject = null;
-			resolvedLaneId = null;
-			resolvedTarget = null;
+			resolvedProjectId = null;
+			resolvedRevision = null;
+			resolvedTargets.clear();
 			if (failures.length === 1) throw failures[0];
 			if (failures.length > 1) {
 				throw new AggregateError(failures, 'Soundscaper automation controller disposal failed.', {
@@ -235,7 +246,10 @@ export function resolveSoundscaperAutomationTarget(
 ): SoundscaperAutomationTarget | null {
 	if (!projectValue) return null;
 	validateProject(projectValue);
-	const project = projectValue as SoundscaperProject;
+	return resolveValidatedAutomationTarget(projectValue as SoundscaperProject, laneId);
+}
+
+function resolveValidatedAutomationTarget(project: SoundscaperProject, laneId: string): SoundscaperAutomationTarget | null {
 	const laneValue = project.automationLanes.find(({ id }) => id === laneId);
 	if (!laneValue) return null;
 	const descriptor = parameterDescriptor(project, laneValue.address);
