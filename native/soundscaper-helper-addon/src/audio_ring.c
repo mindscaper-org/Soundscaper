@@ -36,22 +36,60 @@ uint32_t soundscaper_ring_available(const soundscaper_sample_ring *ring)
 	return write - read;
 }
 
+static uint32_t space_at(const soundscaper_sample_ring *ring, uint32_t write)
+{
+	const uint32_t read = atomic_load_explicit(&ring->read, memory_order_acquire);
+	return ring->capacity - (write - read);
+}
+
 uint32_t soundscaper_ring_space(const soundscaper_sample_ring *ring)
 {
-	return ring->capacity - soundscaper_ring_available(ring);
+	return space_at(ring, atomic_load_explicit(&ring->write, memory_order_relaxed));
 }
 
 uint32_t soundscaper_ring_push(soundscaper_sample_ring *ring, const float *source, uint32_t count)
 {
-	const uint32_t space = soundscaper_ring_space(ring);
+	const uint32_t write = atomic_load_explicit(&ring->write, memory_order_relaxed);
+	const uint32_t space = space_at(ring, write);
 	uint32_t moved = count < space ? count : space;
 	moved -= moved % ring->frame_samples;
-	uint32_t write = atomic_load_explicit(&ring->write, memory_order_relaxed);
 	for (uint32_t index = 0u; index < moved; index += 1u) {
 		ring->samples[(write + index) & ring->mask] = source[index];
 	}
 	atomic_store_explicit(&ring->write, write + moved, memory_order_release);
 	return moved;
+}
+
+uint32_t soundscaper_ring_push_planar(soundscaper_sample_ring *ring,
+	const float *const *source, uint32_t frames)
+{
+	const uint32_t channels = ring->frame_samples;
+	uint32_t write = atomic_load_explicit(&ring->write, memory_order_relaxed);
+	const uint32_t space = space_at(ring, write) / channels;
+	const uint32_t moved = frames < space ? frames : space;
+	for (uint32_t frame = 0u; frame < moved; ++frame) {
+		for (uint32_t channel = 0u; channel < channels; ++channel) {
+			ring->samples[write++ & ring->mask] = source[channel][frame];
+		}
+	}
+	atomic_store_explicit(&ring->write, write, memory_order_release);
+	return moved;
+}
+
+uint32_t soundscaper_ring_pop_planar(soundscaper_sample_ring *ring,
+	float *const *destination, uint32_t frames)
+{
+	const uint32_t channels = ring->frame_samples;
+	const uint32_t write = atomic_load_explicit(&ring->write, memory_order_acquire);
+	uint32_t read = atomic_load_explicit(&ring->read, memory_order_relaxed);
+	if (frames > (write - read) / channels) return 0u;
+	for (uint32_t frame = 0u; frame < frames; ++frame) {
+		for (uint32_t channel = 0u; channel < channels; ++channel) {
+			destination[channel][frame] = ring->samples[read++ & ring->mask];
+		}
+	}
+	atomic_store_explicit(&ring->read, read, memory_order_release);
+	return frames;
 }
 
 uint32_t soundscaper_ring_pop(soundscaper_sample_ring *ring, float *destination, uint32_t count)

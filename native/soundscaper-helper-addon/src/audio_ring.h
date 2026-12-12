@@ -46,6 +46,13 @@ uint32_t soundscaper_ring_push(soundscaper_sample_ring *ring, const float *sourc
 
 uint32_t soundscaper_ring_pop(soundscaper_sample_ring *ring, float *destination, uint32_t count);
 
+/* Planar transfers return a frame count. A read consumes only complete blocks,
+ * while a write may publish the prefix that fits. */
+uint32_t soundscaper_ring_push_planar(soundscaper_sample_ring *ring,
+	const float *const *source, uint32_t frames);
+uint32_t soundscaper_ring_pop_planar(soundscaper_sample_ring *ring,
+	float *const *destination, uint32_t frames);
+
 /*
  * The readable region of one mapped graph buffer, in frames, with the byte
  * offset the samples actually start at. The server owns those three numbers

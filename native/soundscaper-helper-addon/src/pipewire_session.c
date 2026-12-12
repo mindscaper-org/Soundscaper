@@ -415,8 +415,7 @@ static soundscaper_audio_io_status transfer_status(
 		return SOUNDSCAPER_AUDIO_IO_DEVICE_LOST;
 	}
 	if (moved < wanted) {
-		const uint64_t lost = (wanted - moved) / session->channel_count;
-		if (out_lost_frames != NULL) *out_lost_frames = lost;
+		if (out_lost_frames != NULL) *out_lost_frames = wanted - moved;
 		return SOUNDSCAPER_AUDIO_IO_RECOVERED;
 	}
 	return SOUNDSCAPER_AUDIO_IO_OK;
@@ -434,19 +433,11 @@ soundscaper_audio_io_status soundscaper_pipewire_write(
 	if (channels == NULL || frame_count == 0u || frame_count > SOUNDSCAPER_PIPEWIRE_MAX_QUANTUM) {
 		return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
 	}
-	const uint32_t wanted = frame_count * session->channel_count;
-	uint32_t moved = 0u;
-	for (uint32_t frame = 0u; frame < frame_count; frame += 1u) {
-		float interleaved[SOUNDSCAPER_AUDIO_MAX_CHANNELS];
-		for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
-			if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
-			interleaved[channel] = channels[channel][frame];
-		}
-		const uint32_t pushed = soundscaper_ring_push(&session->ring, interleaved, session->channel_count);
-		moved += pushed;
-		if (pushed < session->channel_count) break;
+	for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
+		if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
 	}
-	return transfer_status(session, wanted, moved, out_lost_frames);
+	const uint32_t moved = soundscaper_ring_push_planar(&session->ring, channels, frame_count);
+	return transfer_status(session, frame_count, moved, out_lost_frames);
 }
 
 soundscaper_audio_io_status soundscaper_pipewire_read(
@@ -464,8 +455,8 @@ soundscaper_audio_io_status soundscaper_pipewire_read(
 	for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
 		if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
 	}
-	const uint32_t wanted = frame_count * session->channel_count;
 #if SOUNDSCAPER_HAS_PIPEWIRE
+	const uint32_t wanted = frame_count * session->channel_count;
 	/* A burst of capture credits can arrive between graph callbacks. Wait on
 	 * the job thread for a full block before consuming any of its samples. */
 	if (soundscaper_ring_available(&session->ring) < wanted && wanted <= session->ring.capacity) {
@@ -479,15 +470,8 @@ soundscaper_audio_io_status soundscaper_pipewire_read(
 	}
 #endif
 	if (atomic_load_explicit(&session->lost_device, memory_order_acquire)) return SOUNDSCAPER_AUDIO_IO_DEVICE_LOST;
-	if (soundscaper_ring_available(&session->ring) < wanted) return transfer_status(session, wanted, 0u, out_lost_frames);
-	for (uint32_t frame = 0u; frame < frame_count; frame += 1u) {
-		float interleaved[SOUNDSCAPER_AUDIO_MAX_CHANNELS];
-		soundscaper_ring_pop(&session->ring, interleaved, session->channel_count);
-		for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
-			channels[channel][frame] = interleaved[channel];
-		}
-	}
-	return transfer_status(session, wanted, wanted, out_lost_frames);
+	const uint32_t moved = soundscaper_ring_pop_planar(&session->ring, channels, frame_count);
+	return transfer_status(session, frame_count, moved, out_lost_frames);
 }
 
 uint64_t soundscaper_pipewire_frames(const soundscaper_pipewire_session *session)

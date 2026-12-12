@@ -25,3 +25,12 @@ add_executable(soundscaper_professional_peer_reply_self_test tests/professional_
 target_compile_features(soundscaper_professional_peer_reply_self_test PRIVATE cxx_std_20)
 target_include_directories(soundscaper_professional_peer_reply_self_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 add_test(NAME soundscaper_professional_peer_reply_self_test COMMAND soundscaper_professional_peer_reply_self_test)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	add_executable(soundscaper_pipewire_planar_self_test
+		tests/pipewire_planar_self_test.c ../soundscaper-helper-addon/src/audio_ring.c)
+	target_compile_features(soundscaper_pipewire_planar_self_test PRIVATE c_std_11)
+	target_include_directories(soundscaper_pipewire_planar_self_test PRIVATE
+		"${CMAKE_CURRENT_SOURCE_DIR}/../soundscaper-helper-addon/src")
+	add_test(NAME soundscaper_pipewire_planar_self_test COMMAND soundscaper_pipewire_planar_self_test)
+endif()
