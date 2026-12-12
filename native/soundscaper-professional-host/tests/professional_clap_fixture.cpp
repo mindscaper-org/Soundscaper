@@ -5,6 +5,8 @@
 #include <clap/clap.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <new>
@@ -28,9 +30,25 @@ const clap_plugin_descriptor_t descriptor{
 	fixtureFeatures,
 };
 
+struct Parameter {
+	const char *name;
+	double minimum;
+	double maximum;
+	bool stepped = false;
+};
+
+constexpr std::array parameters{
+	Parameter{"Bipolar modulation", -0.5, 0.3},
+	Parameter{"Bipolar steps", -3.0, 7.0, true},
+	Parameter{"Unipolar control", 0.0, 1.0},
+	Parameter{"Signed zero", -0.0, 1.0},
+	Parameter{"Small positive maximum", -1.0, 0x1p-60},
+};
+
 struct Instance {
 	clap_plugin_t plugin{};
 	float gain = 2.0F;
+	std::array<double, parameters.size()> values{};
 };
 
 Instance &instance(const clap_plugin_t *plugin)
@@ -112,12 +130,56 @@ const clap_plugin_audio_ports_t audioPorts{portCount, port};
 const clap_plugin_latency_t latencyExtension{latency};
 const clap_plugin_state_t stateExtension{save, load};
 
+uint32_t parameterCount(const clap_plugin_t *) { return static_cast<uint32_t>(parameters.size()); }
+
+bool parameterInfo(const clap_plugin_t *, uint32_t index, clap_param_info_t *info)
+{
+	if (index >= parameters.size() || info == nullptr) return false;
+	const auto &parameter = parameters[index];
+	*info = {};
+	info->id = index;
+	info->flags = CLAP_PARAM_IS_AUTOMATABLE;
+	if (parameter.stepped) info->flags |= CLAP_PARAM_IS_STEPPED;
+	std::strncpy(info->name, parameter.name, sizeof(info->name) - 1u);
+	info->min_value = parameter.minimum;
+	info->max_value = parameter.maximum;
+	return true;
+}
+
+bool parameterValue(const clap_plugin_t *plugin, clap_id id, double *value)
+{
+	if (id >= parameters.size() || value == nullptr) return false;
+	*value = instance(plugin).values[id];
+	return true;
+}
+
+void flushParameters(const clap_plugin_t *plugin, const clap_input_events_t *input, const clap_output_events_t *)
+{
+	for (uint32_t index = 0u, count = input->size(input); index < count; ++index) {
+		const auto *header = input->get(input, index);
+		if (header == nullptr || header->type != CLAP_EVENT_PARAM_VALUE || header->space_id != CLAP_CORE_EVENT_SPACE_ID
+			|| header->size < sizeof(clap_event_param_value_t)) continue;
+		const auto &event = *reinterpret_cast<const clap_event_param_value_t *>(header);
+		if (event.param_id >= parameters.size() || !std::isfinite(event.value)) continue;
+		const auto &parameter = parameters[event.param_id];
+		if (event.value < parameter.minimum || event.value > parameter.maximum
+			|| (parameter.stepped && std::trunc(event.value) != event.value)) continue;
+		auto &value = instance(plugin);
+		value.values[event.param_id] = event.value;
+		if (event.param_id == 0u) value.gain = static_cast<float>(2.0 + event.value);
+		if (event.param_id == 3u || event.param_id == 4u) value.gain = static_cast<float>(event.value);
+	}
+}
+
+const clap_plugin_params_t paramsExtension{parameterCount, parameterInfo, parameterValue, nullptr, nullptr, flushParameters};
+
 const void *extension(const clap_plugin_t *, const char *id)
 {
 	if (id == nullptr) return nullptr;
 	if (std::strcmp(id, CLAP_EXT_AUDIO_PORTS) == 0) return &audioPorts;
 	if (std::strcmp(id, CLAP_EXT_LATENCY) == 0) return &latencyExtension;
 	if (std::strcmp(id, CLAP_EXT_STATE) == 0) return &stateExtension;
+	if (std::strcmp(id, CLAP_EXT_PARAMS) == 0) return &paramsExtension;
 	return nullptr;
 }
 

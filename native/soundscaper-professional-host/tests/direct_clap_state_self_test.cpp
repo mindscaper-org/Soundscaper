@@ -3,8 +3,10 @@
 #include "direct_clap_adapter.h"
 
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 namespace {
 
@@ -32,11 +34,57 @@ bool checkState(const char *path, bool empty)
 		&& written == sizeof(gain);
 }
 
+bool checkParameters(const char *path)
+{
+	std::unique_ptr<soundscaper::DirectClapInstance> plugin;
+	if (soundscaper::openDirectClap(path, "org.soundscaper.fixture.deterministic-gain",
+		48000.0, 256u, plugin) != SOUNDSCAPER_PRO_OK || plugin == nullptr) return false;
+	double reported = -1.0;
+	const auto write = [&](uint32_t index, double value) {
+		return plugin->writeParameter(index, value) == SOUNDSCAPER_PRO_OK
+			&& plugin->readParameter(index, reported) == SOUNDSCAPER_PRO_OK;
+	};
+	const auto renders = [&](float gain) {
+		const std::array<float, 4> left{-0.0F, 1.0F, 0.5F, -1.0F};
+		const std::array<float, 4> right{1.0F, -1.0F, 0.5F, -0.0F};
+		std::array<float, 4> outputLeft{}, outputRight{}, expectedLeft{}, expectedRight{};
+		for (size_t frame = 0u; frame < left.size(); ++frame) {
+			expectedLeft[frame] = left[frame] * gain;
+			expectedRight[frame] = right[frame] * gain;
+		}
+		const float *inputs[]{left.data(), right.data()};
+		float *outputs[]{outputLeft.data(), outputRight.data()};
+		return plugin->process(inputs, 2u, outputs, 2u, static_cast<uint32_t>(left.size())) == SOUNDSCAPER_PRO_OK
+			&& std::memcmp(outputLeft.data(), expectedLeft.data(), expectedLeft.size() * sizeof(float)) == 0
+			&& std::memcmp(outputRight.data(), expectedRight.data(), expectedRight.size() * sizeof(float)) == 0;
+	};
+	if (!write(0u, 0.0) || reported != 0.0 || !renders(1.5F)
+		|| !write(0u, 0.75) || std::abs(reported - 0.75) > 1e-14 || !renders(2.1F)
+		|| !write(0u, 1.0) || reported != 1.0 || !renders(2.3F)) {
+		std::fprintf(stderr, "Bipolar continuous control stopped at normalized %.17g.\n", reported);
+		return false;
+	}
+	return write(1u, 0.0) && reported == 0.0 && write(1u, 0.45) && reported == 0.5
+		&& write(1u, 1.0) && reported == 1.0 && write(2u, 0.75) && reported == 0.75
+		&& write(2u, 1.0) && reported == 1.0 && write(3u, 0.0) && reported == 0.0 && renders(-0.0F)
+		&& write(4u, 1.0) && reported == 1.0 && renders(0x1p-60F)
+		&& plugin->writeParameter(4u, -0.01) == SOUNDSCAPER_PRO_FORMAT_REFUSED
+		&& plugin->writeParameter(4u, 1.01) == SOUNDSCAPER_PRO_FORMAT_REFUSED
+		&& plugin->writeParameter(4u, std::numeric_limits<double>::quiet_NaN()) == SOUNDSCAPER_PRO_FORMAT_REFUSED
+		&& plugin->writeParameter(5u, 1.0) == SOUNDSCAPER_PRO_FORMAT_REFUSED && renders(0x1p-60F);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
-	if (argc == 3 && checkState(argv[1], false) && checkState(argv[2], true)) return 0;
-	std::fputs("Direct CLAP save changed state bytes or result status.\n", stderr);
-	return 1;
+	if (argc != 3 || !checkState(argv[1], false) || !checkState(argv[2], true)) {
+		std::fputs("Direct CLAP save changed state bytes or result status.\n", stderr);
+		return 1;
+	}
+	if (!checkParameters(argv[1])) {
+		std::fputs("Direct CLAP parameter round trip changed its value or PCM.\n", stderr);
+		return 2;
+	}
+	return 0;
 }

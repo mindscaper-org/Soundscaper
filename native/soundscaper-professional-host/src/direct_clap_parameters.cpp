@@ -55,7 +55,10 @@ soundscaper_pro_status DirectClapParameters::write(uint32_t index, double value)
 	event.header = {sizeof(event), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0};
 	event.param_id = info.id; event.cookie = info.cookie;
 	event.note_id = -1; event.port_index = -1; event.channel = -1; event.key = -1;
-	event.value = info.min_value + value * (info.max_value - info.min_value);
+	// Arithmetic with the range can round past the declared endpoint.
+	if (value == 0.0) event.value = info.min_value;
+	else if (value == 1.0) event.value = info.max_value;
+	else event.value = info.min_value + value * (info.max_value - info.min_value);
 	if (info.flags & CLAP_PARAM_IS_STEPPED) event.value = std::round(event.value);
 	clap_input_events_t input{&event,
 		[](const clap_input_events_t *) -> uint32_t { return 1; },
