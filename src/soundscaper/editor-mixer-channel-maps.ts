@@ -6,13 +6,13 @@ import {
 import { resolveTerminalChannelWidths, type TerminalWidthProject } from '../common/editor/terminal-channel-widths.ts';
 
 interface MixerWidths {
-	readonly tracks: ReadonlyMap<string, number>;
+	readonly tracks: Pick<ReadonlyMap<string, number>, 'get'>;
 	readonly nodes: ReadonlyMap<string, number>;
 	readonly outputs: ReadonlyMap<string, number>;
 	readonly master: number;
 }
 
-export function soundscaperMixerWidths(master: number, tracks: ReadonlyMap<string, number>,
+export function soundscaperMixerWidths(master: number, tracks: MixerWidths['tracks'],
 	{ groups, sends, cues, outputs }: Pick<MixerGraphV21, 'groups' | 'sends' | 'cues' | 'outputs'>): MixerWidths {
 	return { master, tracks, nodes: new Map([...groups, ...sends, ...cues].map(strip => [strip.id, strip.channelCount])),
 		outputs: new Map(outputs.map(output => [output.id, output.channelCount])) };
@@ -22,11 +22,13 @@ export function soundscaperMixerWidths(master: number, tracks: ReadonlyMap<strin
 export function projectSoundscaperMixerChannelMaps<Project extends object>(project: Project): Project {
 	const input = project as Project & TerminalWidthProject & { readonly masterChannels: number; readonly mixer: MixerGraphV21 };
 	const { mixer, masterChannels } = input;
-	const { tracks } = resolveTerminalChannelWidths(input, masterChannels);
-	const widths = soundscaperMixerWidths(Math.min(masterChannels, 32), tracks, mixer);
+	let tracks: ReadonlyMap<string, number> | undefined;
+	const widths = soundscaperMixerWidths(Math.min(masterChannels, 32), {
+		get: id => (tracks ??= resolveTerminalChannelWidths(input, masterChannels).tracks).get(id),
+	}, mixer);
 	let edges: MixerEdgeV21[] | undefined;
 	for (const [index, edge] of mixer.edges.entries()) {
-		if (!edge.enabled) continue;
+		if (!edge.enabled || !edge.channelMap.some(channel => channel > 0)) continue;
 		const sourceWidth = endpointWidth(edge.source, widths);
 		if (!edge.channelMap.some(channel => channel >= sourceWidth)) continue;
 		edges ??= [...mixer.edges];
