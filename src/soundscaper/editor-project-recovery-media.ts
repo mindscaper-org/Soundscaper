@@ -7,6 +7,8 @@ import type { SoundscaperProjectRecoveryStore } from './editor-project-recovery-
 import { createDigest as createScapeDigest, hex as scapeHex } from '../common/media/bytes.ts';
 import type { SourcePcmChunk } from '../common/editor/storage/source-read-repository.ts';
 import { LinkedOriginalContentUnavailableError } from '../common/editor/storage/linked-original-content-unavailable-error.ts';
+import { OWNED_SOURCE_PCM_MAXIMUM_DEPENDENCY_COUNT } from '../common/editor/storage/owned-source-pcm-read-session.ts';
+import { SAMPLE_BLOCK_SOURCE_STORAGE } from '../common/editor/storage/sample-block-source.ts';
 import { createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier } from './editor-project-recovery-model-wave.ts';
 
 import { soundscaperRecoveryVideoAvailable } from './editor-project-recovery-video.ts';
@@ -75,11 +77,31 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 		} catch (error) {
 			const unavailable = unavailableReadFailure(error);
 			if (unavailable) throw unavailable;
-			if (!isConfirmedMediaDamage(error)) throw error;
+			if (!isConfirmedMediaDamage(error)
+				&& (source.kind !== 'audio' || !await isConfirmedMissingPcmDependency(store, storageKey, error))) throw error;
 			if (cacheKey !== null) availability.set(cacheKey, false);
 		}
 	}
 	return available;
+}
+
+async function isConfirmedMissingPcmDependency(store: Pick<MediaReadStore, 'getSourceMetadata'>,
+	storageKey: string, error: unknown,
+): Promise<boolean> {
+	const diagnostic = 'Copy-on-write source dependency ';
+	if (!(error instanceof Error) || !error.message.startsWith(diagnostic) || !error.message.endsWith(' is missing.')) return false;
+	const visited = new Set<string>();
+	let id = storageKey;
+	while (!visited.has(id) && visited.size < OWNED_SOURCE_PCM_MAXIMUM_DEPENDENCY_COUNT) {
+		visited.add(id);
+		const metadata = await store.getSourceMetadata(id);
+		if (metadata === null) return id !== storageKey && error.message === `${diagnostic}${id} is missing.`;
+		const source = record(metadata);
+		if (source?.id !== id || (source.storage !== 'copy-on-write' && source.storage !== SAMPLE_BLOCK_SOURCE_STORAGE)
+			|| typeof source.baseSourceId !== 'string' || !source.baseSourceId) return false;
+		id = source.baseSourceId;
+	}
+	return false;
 }
 
 function recoveryAudioGeneration(metadata: Record<string, unknown> | null, storageKey: string): readonly unknown[] | null {
