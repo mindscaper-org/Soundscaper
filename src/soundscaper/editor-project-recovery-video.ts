@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { canonicalMediaContentBlob, digestMediaContent } from '../common/media/content-digest.ts';
+import { isMissingMediaAssetError } from '../common/editor/storage/media-asset-load-repository.ts';
 import { loadVideoTimingAsset } from '../common/editor/video-timing-storage.ts';
 
 export interface SoundscaperRecoveryVideoStore {
@@ -17,8 +18,15 @@ export async function soundscaperRecoveryVideoAvailable(
 ): Promise<boolean> {
 	const load = store.loadMediaAsset;
 	if (!load) throw new Error('Video recovery media reads are unavailable.');
+	const loadMediaAsset = async (key: string): Promise<unknown> => {
+		try { return await load.call(store, key); }
+		catch (error) {
+			if (isMissingMediaAssetError(error)) return null;
+			throw error;
+		}
+	};
 	const storageKey = typeof source.storageKey === 'string' && source.storageKey ? source.storageKey : String(source.id);
-	const stored = await load.call(store, storageKey);
+	const stored = await loadMediaAsset(storageKey);
 	const bound = !stored && typeof project.id === 'string'
 		&& (!store.getLinkedOriginalBinding || await store.getLinkedOriginalBinding(project.id, String(source.id)));
 	const linked = bound && typeof project.id === 'string'
@@ -30,7 +38,7 @@ export async function soundscaperRecoveryVideoAvailable(
 	if (!blob.size || (typeof source.contentSha256 === 'string'
 		&& await digestMediaContent(blob) !== source.contentSha256)) return false;
 	if (source.timingAsset == null) return true;
-	const timing = await loadVideoTimingAsset({ loadMediaAsset: key => load.call(store, key) }, source.timingAsset,
+	const timing = await loadVideoTimingAsset({ loadMediaAsset }, source.timingAsset,
 		{ ...(typeof source.contentSha256 === 'string' ? { sourceSha256: source.contentSha256 } : {}) });
 	return timing.status === 'available';
 }

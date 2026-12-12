@@ -6,7 +6,9 @@ import test from 'node:test';
 
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperEphemeralProjectStore, createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
-import { createAudioClip, createAudioSource, createAudioTrack, createVideoSource } from '../src/common/editor/project-media-factory.ts';
+import {
+	createAudioClip, createAudioSource, createAudioTrack, createVideoClip, createVideoSource, createVideoTrack,
+} from '../src/common/editor/project-media-factory.ts';
 import { inspectSoundscaperProjectRecovery, createSoundscaperProjectRecoveryCopy } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { repairSoundscaperProject } from '../src/soundscaper/editor-project-recovery-repair.ts';
 import { ProjectCommittedMaintenanceError } from '../src/common/editor/storage/project-committed-maintenance-error.ts';
@@ -418,6 +420,58 @@ void test('recovery validates linked video geometry independently for each retai
 	assert.deepEqual(inspection.candidates.map(candidate => candidate.status), ['usable', 'usable', 'unrecoverable']);
 	assert.match(inspection.candidates[2]?.error ?? '', /binding does not match/u);
 	assert.equal(reads, 2, 'identical linked geometry reuses the established result');
+});
+
+void test('recovery omits a missing stored video body and retains a readable linked original', async context => {
+	const bytes = new TextEncoder().encode('original camera media');
+	const blob = new Blob([bytes], { type: 'video/mp4' });
+	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false,
+		linkedVideoOriginalPort: { load: () => ({ blob, locatorRevision: 'camera_revision_000001' }) },
+	});
+	context.after(async () => { await store.close(); });
+	const initial = fixture('missing-stored-video');
+	const rate = { num: 30, den: 1 };
+	const [linked, missing] = ['recovery-linked-camera', 'recovery-missing-camera'].map(id => createVideoSource({
+		id, mimeType: 'video/mp4', width: 16, height: 16, sampleFrameCount: 1_600, sourceFrameCount: 1,
+		frameRate: rate, contentSha256: digestBytes(bytes),
+	}));
+	assert.ok(linked && missing);
+	const clips = [linked, missing].map((source, index) => createVideoClip({
+		id: `${source.id}-clip`, sourceId: source.id, sequenceId: initial.primarySequenceId,
+		sequenceStartFrame: index, sequenceFrameCount: 1, sourceInFrame: 0, sourceFrameCount: 1,
+	}, { projectSampleRate: 48_000, sequence: { id: initial.primarySequenceId, rate }, source }));
+	const videoTrack = createVideoTrack({ id: 'camera-track', clipIds: clips.map(clip => clip.id) });
+	const project = createSoundscaperProject({ ...initial, mixer: undefined, sequences: undefined,
+		sources: [...initial.sources, linked, missing], clips: [...initial.clips, ...clips], tracks: [...initial.tracks, videoTrack] });
+	const audio = initial.sources[0]!;
+	const writer = await store.beginSourceWrite(String(audio.storageKey), audio);
+	await writer.write([Float32Array.of(0, 0.5, 0, -0.5)]);
+	await writer.commit();
+	await store.bindLinkedVideoOriginal(project.id, linked, 'retained_camera_locator_01', { expectedSnapshot: blob });
+	for (const source of [linked, missing]) await store.writeMediaAsset(source.storageKey, blob);
+	await store.saveProject(project);
+	for (const source of [linked, missing]) {
+		const record = store.memory.mediaAssets.get(source.storageKey);
+		assert.ok(record && typeof record === 'object');
+		store.memory.mediaAssets.set(source.storageKey, { ...record, blob: null });
+		await assert.rejects(store.loadMediaAsset(source.storageKey), /local media asset is missing/u);
+	}
+
+	const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
+	assert.equal(inspection.candidates[0]?.status, 'repairable');
+	const recovered = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+	assert.deepEqual(recovered.project.sources.map(source => source.id), [audio.id, linked.id]);
+	assert.deepEqual(recovered.project.clips, project.clips.filter(clip => clip.sourceId !== missing.id));
+	assert.ok(recovered.changes.some(change => change.path === 'sources[2]' && change.reasonCode === 'media-unavailable'));
+	assert.deepEqual(await store.loadProject(project.id), project);
+
+	const load = store.loadMediaAsset.bind(store);
+	const failure = new Error('OPFS file temporarily unavailable');
+	context.mock.method(store, 'loadMediaAsset', async (key: string) => {
+		if (key === linked.storageKey) throw failure;
+		return await load(key);
+	});
+	await assert.rejects(readSoundscaperRecoveryAvailableMediaSources(store, project), error => error === failure);
 });
 
 test('history-only projects remain discoverable and stale recovery inspections cannot publish', async (context) => {
