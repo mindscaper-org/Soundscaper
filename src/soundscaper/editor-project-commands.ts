@@ -26,6 +26,7 @@ import {
 	SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX,
 } from './editor-native-plugin-playback.ts';
 import {
+	applyPreparedSoundscaperProjectFoundationCommand,
 	applySoundscaperProjectFoundationCommand,
 	type SoundscaperProjectCommandOptions as SoundscaperProjectFoundationCommandOptions,
 } from './editor-project-command-foundation.ts';
@@ -329,7 +330,7 @@ function applyInheritedCommand(
 	command: AudioEditorCommand,
 	options: SoundscaperProjectCommandOptions,
 ): SoundscaperProject {
-	const inherited = applySoundscaperProjectFoundationCommand(project, command, options);
+	const inherited = applyPreparedSoundscaperProjectFoundationCommand(project, command, options);
 	const applied = options.microfadeNewClips === true
 		? withSoundscaperDefaultMicrofades(project, inherited) : inherited;
 	if (applied === project) return project;

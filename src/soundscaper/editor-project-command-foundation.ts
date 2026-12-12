@@ -68,8 +68,16 @@ export function applySoundscaperProjectFoundationCommand(
 	options: SoundscaperProjectCommandOptions = {},
 ): SoundscaperProject {
 	validateSoundscaperProject(projectValue);
-	const project = projectValue as SoundscaperProject;
 	const command = snapshotSoundscaperProjectFoundationCommand(commandValue);
+	return applyPreparedSoundscaperProjectFoundationCommand(projectValue as SoundscaperProject, command, options);
+}
+
+/** Execute an admitted document and an inert command from the product dispatcher. */
+export function applyPreparedSoundscaperProjectFoundationCommand(
+	project: SoundscaperProject,
+	command: AudioEditorCommand,
+	options: SoundscaperProjectCommandOptions,
+): SoundscaperProject {
 	const transaction = createEditorCommandMutationTransaction(
 		project,
 		projectForCommandConsumers(project as unknown as Record<string, unknown>),

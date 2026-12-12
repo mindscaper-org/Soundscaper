@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { applySoundscaperProjectFoundationCommand } from '../src/soundscaper/editor-project-command-foundation.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import { validateSoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
 
 test('inherited commands clone their mutation draft without cloning the untouched input authority', () => {
@@ -36,6 +38,26 @@ test('failed inherited commands leave the original nested authority unchanged', 
 	assert.throws(() => applySoundscaperProjectFoundationCommand(project,
 		{ type: 'selection/set', startFrame: 0, endFrame: 10, trackIds: ['missing'] }));
 	assert.deepEqual(project, prior);
+});
+
+test('ordinary Soundscaper edits admit the opening document once', context => {
+	const project = createSoundscaperProject();
+	const descriptor = Object.getOwnPropertyDescriptor;
+	let openingReads = 0;
+	const inspect = context.mock.method(Object, 'getOwnPropertyDescriptor', (owner: object, key: PropertyKey) => {
+		// A full project traversal reads this collection, while an inherited rename does not.
+		if (owner === project && key === 'masteringSequences') openingReads += 1;
+		return descriptor(owner, key);
+	});
+	assert.ok(validateSoundscaperProject(project));
+	const readsPerValidation = openingReads;
+	assert.ok(readsPerValidation > 0);
+	openingReads = 0;
+	const next = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'Edited title' });
+	inspect.mock.restore();
+	assert.equal(next.title, 'Edited title');
+	assert.equal(next.revision, project.revision + 1);
+	assert.equal(openingReads, readsPerValidation);
 });
 
 test('inherited metadata edits publish detached immutable capability declarations', () => {
