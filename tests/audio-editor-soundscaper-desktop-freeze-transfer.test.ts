@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
+import { deferred } from './helpers/async-test-control.ts';
 
 import type { StorageRecord } from '../src/common/editor/storage/media-records.ts';
 import type { AudioSourceWriter } from '../src/common/editor/storage/source-write-repository.ts';
@@ -64,6 +65,21 @@ test('desktop freeze publication rejects changed local PCM after the exact body 
 	}, () => undefined), /noncanonical PCM chunk geometry/u);
 });
 
+test('a failed desktop freeze upload retires its PCM cursor and reports both failures', async () => {
+	const { project, body } = freezeFixture();
+	const uploadFailure = new Error('Desktop body upload failed');
+	const cleanupFailure = new Error('PCM cursor cleanup failed');
+	let released = false;
+	await assert.rejects(streamSoundscaperDesktopFreezeBody(project, body, {
+		async *readSourceChunks() {
+			try { yield [SAMPLES]; }
+			finally { released = true; throw cleanupFailure; }
+		},
+	}, () => { throw uploadFailure; }), error => error instanceof AggregateError
+		&& error.errors[0] === uploadFailure && error.errors[1] === cleanupFailure);
+	assert.equal(released, true);
+});
+
 test('desktop freeze receipt acquires an absent source create-only and rolls back its exact record', async () => {
 	const fixture = freezeFixture();
 	const writes: readonly Float32Array[][] = [];
@@ -99,6 +115,60 @@ test('desktop freeze receipt acquires an absent source create-only and rolls bac
 	await acquired.rollback();
 	await acquired.rollback();
 	assert.deepEqual(discarded, [record]);
+});
+
+test('concurrent desktop freeze rollbacks join the same exact cleanup', async () => {
+	const fixture = freezeFixture();
+	const started = deferred<void>(), release = deferred<void>();
+	let removals = 0;
+	const acquired = await acquireSoundscaperDesktopFreezeBodies(fixture.snapshot, {
+		readBodyChunk: async () => PCM,
+	}, freezeStore({ discardSourceIfCurrent: async () => {
+		removals += 1;
+		started.resolve();
+		await release.promise;
+		return true;
+	} }));
+	const first = acquired.rollback();
+	await started.promise;
+	let joined = false;
+	const second = acquired.rollback().then(() => { joined = true; });
+	await Promise.resolve();
+	const settledEarly = joined;
+	release.resolve();
+	await Promise.all([first, second]);
+	assert.equal(settledEarly, false);
+	assert.equal(removals, 1);
+});
+
+test('a late abort of the final desktop freeze commit cleans up its owned PCM receipt', async () => {
+	const fixture = freezeFixture();
+	const controller = new AbortController();
+	const reason = new DOMException('The project load was cancelled.', 'AbortError');
+	const record = { id: STORAGE_KEY, sourceToken: 'late-freeze' };
+	const discarded: StorageRecord[] = [];
+	await assert.rejects(acquireSoundscaperDesktopFreezeBodies(fixture.snapshot, {
+		readBodyChunk: async () => PCM,
+	}, freezeStore({
+		beginSourceWrite: async () => writer({ commit: async () => {
+			controller.abort(reason);
+			return record;
+		} }),
+		discardSourceIfCurrent: source => { discarded.push(source); return true; },
+	}), controller.signal), error => error === reason);
+	assert.deepEqual(discarded, [record]);
+});
+
+test('desktop freeze receipt stops before opening a writer when the media admission went stale', async () => {
+	const fixture = freezeFixture();
+	const staleProject = new Error('Project changed during local media inspection');
+	let current = true;
+	await assert.rejects(acquireSoundscaperDesktopFreezeBodies(fixture.snapshot, {
+		readBodyChunk: () => assert.fail('No remote read should be admitted.'),
+	}, freezeStore({
+		getSourceMetadata: async () => { current = false; return null; },
+		beginSourceWrite: () => assert.fail('No staging writer should be admitted.'),
+	}), undefined, { assertCurrent: () => { if (!current) throw staleProject; } }), error => error === staleProject);
 });
 
 test('desktop freeze receipt verifies an existing local body before trusting it', async () => {

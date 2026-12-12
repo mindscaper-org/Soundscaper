@@ -3,7 +3,7 @@
 import type { ScapeArchiveEntry } from '../common/scape/archive-envelope.ts';
 import { SCAPE_ARCHIVE_LIMITS } from '../common/scape/archive-limits.ts';
 import { confirmFileSizeWarning, type FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts'
-import { throwIfScapeAborted } from '../common/scape/abort.ts'
+import { aggregateScapeErrors, throwIfScapeAborted } from '../common/scape/abort.ts'
 import { createDigest as createScapeDigest, hex as scapeHex } from '../common/media/bytes.ts';
 import { extractScapeAudio, scapeAudioSourceLayout, scapeAudioSourceStream, type ScapeAudioSource } from '../common/editor/scape-archive-media.ts';
 import { verifyScapeExtractedAsset } from '../common/scape/asset-bytes.ts';
@@ -52,13 +52,16 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 	options: FileSizeWarningOptions = {},
 ): Promise<SoundscaperDesktopFreezeAcquisition> {
 	signal ??= options.signal ?? undefined
+	const assertCurrent = (): void => {
+		throwIfScapeAborted(signal)
+		options.assertCurrent?.()
+	}
 	await confirmFileSizeWarning(soundscaperDesktopFreezeBodyBytes(snapshot.project, snapshot.bundle.bodies),
 		SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes, 'Desktop project media', { ...options, signal })
 	const acquired: StorageRecord[] = []
-	let settled = false
-	const rollback = async (): Promise<void> => {
-		if (settled) return
-		settled = true
+	let committed = false
+	let cleanup: Promise<void> | null = null
+	const discard = async (): Promise<void> => {
 		const failures: unknown[] = []
 		for (const record of acquired.reverse()) {
 			try { await store.discardSourceIfCurrent(record) }
@@ -69,28 +72,35 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 			throw new AggregateError(failures, 'Soundscaper desktop freeze-body rollback failed.')
 		}
 	}
+	const rollback = (): Promise<void> => {
+		if (cleanup) return cleanup
+		if (committed) return Promise.resolve()
+		cleanup = Promise.resolve().then(discard)
+		return cleanup
+	}
 	try {
 		for (const body of snapshot.bundle.bodies) {
-			throwIfScapeAborted(signal)
+			assertCurrent()
 			const source = freezeSource(snapshot.project, body)
 			const metadata = await store.getSourceMetadata(body.storageKey)
-			throwIfScapeAborted(signal)
+			assertCurrent()
 			if (metadata !== null && metadata !== undefined) {
 				await assertStoredBody(source, body, metadata, store, signal)
 				continue
 			}
 			acquired.push(await acquireBody(snapshot, source, body, bridge, store, signal))
 		}
+		assertCurrent()
 		return Object.freeze({
 			acquiredBodyCount: acquired.length,
-			commit() { settled = true },
+			commit() { committed = true },
 			rollback,
 		})
 	} catch (error) {
 		try { await rollback() }
 		catch (cleanupError) {
-			throw new AggregateError(
-				[error, cleanupError],
+			throw aggregateScapeErrors(
+				error, [cleanupError],
 				'Soundscaper desktop freeze-body acquisition and rollback failed.',
 			)
 		}
@@ -132,10 +142,13 @@ export async function streamSoundscaperDesktopFreezeBody(
 					throw new Error('The local freeze body exceeded its exact desktop descriptor.')
 				}
 				await onChunk(delivered, bytes, delivered + bytes.byteLength === body.byteLength)
+				throwIfScapeAborted(signal)
 				delivered += bytes.byteLength
 				offset += bytes.byteLength
 			}
 		}
+	} catch (primary) {
+		await cancelFreezeRead(reader, primary)
 	} finally {
 		reader.releaseLock()
 	}
@@ -182,12 +195,22 @@ async function assertStoredBody(
 	).getReader()
 	try {
 		while (!(await reader.read()).done) throwIfScapeAborted(signal)
+	} catch (primary) {
+		await cancelFreezeRead(reader, primary)
 	} finally {
 		reader.releaseLock()
 	}
 	if (bytes !== body.byteLength || scapeHex(digest.digest()) !== body.sha256) {
 		throw new Error(`Recipient-local freeze source ${body.sourceId} changed canonical PCM bytes.`)
 	}
+}
+
+async function cancelFreezeRead(reader: ReadableStreamDefaultReader<Uint8Array>, primary: unknown): Promise<never> {
+	try { await reader.cancel(primary) }
+	catch (cleanup) {
+		if (cleanup !== primary) throw aggregateScapeErrors(primary, [cleanup], 'Desktop freeze PCM streaming and cleanup failed.')
+	}
+	throw primary
 }
 
 async function acquireBody(
