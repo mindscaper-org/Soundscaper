@@ -114,6 +114,21 @@ test('dissolving a folder retains its auxiliary output for the promoted audio', 
 	assert.ok(result.mixer.edges.some(({ id }) => id === 'assignment:track:voice:master'));
 });
 
+test('dissolving a folder retains its own contribution to a shared auxiliary output', () => {
+	const foldered = routeStemsToAuxiliary();
+	const guitar: MixerEdgeV21 = { id: 'guitar-to-aux', kind: 'assignment', source: { kind: 'track', id: 'guitar' },
+		destination: { kind: 'output', id: 'stems-aux' }, position: 'pre-fader', level: 0.4, enabled: true, channelMap: [1, 0] };
+	for (const directVoicePath of [false, true]) {
+		const voice: MixerEdgeV21 = { ...guitar, id: 'voice-to-aux', source: { kind: 'track', id: 'voice' }, level: 0.7 };
+		const directRoutes = directVoicePath ? [guitar, voice] : [guitar];
+		const result = dissolveStems(replaceEdges(foldered, [...foldered.mixer.edges, ...directRoutes]));
+		const routes = result.mixer.edges.filter(edge => edge.enabled && edge.destination.kind === 'output'
+			&& edge.destination.id === 'stems-aux');
+		assert.deepEqual(routes.map(({ source }) => source), [{ kind: 'track', id: 'guitar' }, { kind: 'track', id: 'voice' }]);
+		assert.deepEqual(routes.slice(0, directRoutes.length), directRoutes);
+	}
+});
+
 test('deleting a folder and its last auxiliary feeder leaves that output silent', () => {
 	const result = applySoundscaperProjectCommand(routeStemsToAuxiliary(), {
 		type: 'track-folder/remove', folderId: 'stems', disposition: 'delete-contents',

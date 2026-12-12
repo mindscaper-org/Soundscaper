@@ -57,8 +57,8 @@ export function restoreRemovedMixerGroupRoutes(previous: MixerGraphV21, graph: M
 		if (edge.kind !== 'sidechain') addConnection(predecessors, destination, source);
 	}
 	const reachesOutput = visitRoutes(graph.outputs.map(output => `output:${output.id}`), predecessors);
-	const orphanedOutputs = graph.outputs.filter(({ id }) => cutOutputIds.has(id) && !predecessors.has(`output:${id}`));
-	if (!orphanedOutputs.length && [...cutSources.keys()].every(key => reachesOutput.has(key))) return graph;
+	const affectedOutputs = graph.outputs.filter(({ id }) => cutOutputIds.has(id));
+	if (!affectedOutputs.length && [...cutSources.keys()].every(key => reachesOutput.has(key))) return graph;
 	const masterDescendants = visitRoutes(['master'], successors);
 	const main = graph.outputs.find(output => output.role === 'main')!;
 	const edges = [...graph.edges];
@@ -75,20 +75,21 @@ export function restoreRemovedMixerGroupRoutes(previous: MixerGraphV21, graph: M
 		addConnection(predecessors, mixerEndpointKeyV21(destination), key);
 		visitRoutes([key], predecessors, reachesOutput);
 	}
-	for (const output of orphanedOutputs) {
+	const outputSourceOrder = affectedOutputs.length ? downstreamFirst(cutSources.keys(), predecessors) : [];
+	for (const output of affectedOutputs) {
 		const destination = { kind: 'output', id: output.id } as const;
 		const key = mixerEndpointKeyV21(destination);
-		if (predecessors.has(key)) continue;
 		const formerSources = visitRoutes([key], formerInputs);
-		let assigned = false;
-		for (const key of formerSources) {
-			const source = cutSources.get(key);
-			if (!source) continue;
-			addAssignment(edges, indexes, source, destination, widths.get(key)!, output.channelCount);
-			assigned = true;
+		const currentSources = visitRoutes([key], predecessors);
+		for (const sourceKey of outputSourceOrder) {
+			const source = cutSources.get(sourceKey);
+			if (!source || !formerSources.has(sourceKey) || currentSources.has(sourceKey)) continue;
+			addAssignment(edges, indexes, source, destination, widths.get(sourceKey)!, output.channelCount);
+			addConnection(predecessors, key, sourceKey);
+			visitRoutes([sourceKey], predecessors, currentSources);
 		}
 		// Keep the declared terminal when Delete Contents removed every feeder.
-		if (!assigned) addAssignment(edges, indexes, MASTER, destination, masterChannels, output.channelCount, true);
+		if (!predecessors.has(key)) addAssignment(edges, indexes, MASTER, destination, masterChannels, output.channelCount, true);
 	}
 	return normalizeMixerGraphV21({ ...graph, edges });
 }
