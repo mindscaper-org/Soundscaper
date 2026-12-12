@@ -4,6 +4,7 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 
+import { isSoundscaperDeliveryFilesystemSnapshot } from './soundscaper-delivery-filesystem-authority.ts';
 import {
 	awaitDeliveryFilesystemRequest,
 	deliveryFilesystemRequestTimeout,
@@ -130,19 +131,29 @@ export function startPeer(
 async function writeFrame(
 	child: ChildProcessWithoutNullStreams, opcode: number, requestId: number, payload: Uint8Array,
 ): Promise<void> {
-	const value = Buffer.allocUnsafe(HEADER_BYTES + payload.byteLength);
+	const snapshot = isSoundscaperDeliveryFilesystemSnapshot(payload);
+	const value = Buffer.allocUnsafe(HEADER_BYTES + (snapshot ? 0 : payload.byteLength));
 	MAGIC.copy(value, 0);
 	value[4] = VERSION;
 	value[5] = opcode;
 	value.writeUInt16BE(0, 6);
 	value.writeUInt32BE(requestId, 8);
 	value.writeUInt32BE(payload.byteLength, 12);
-	value.set(payload, HEADER_BYTES);
+	if (!snapshot) value.set(payload, HEADER_BYTES);
 	await new Promise<void>((resolve, reject) => {
-		child.stdin.write(value, (error) => {
+		const complete = (error?: Error | null) => {
 			if (error) reject(error);
 			else resolve();
-		});
+		};
+		if (!snapshot) {
+			child.stdin.write(value, complete);
+			return;
+		}
+		child.stdin.cork();
+		try {
+			child.stdin.write(value, (error) => { if (error) reject(error); });
+			child.stdin.write(payload, complete);
+		} finally { child.stdin.uncork(); }
 	});
 }
 

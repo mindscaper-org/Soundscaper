@@ -9,9 +9,10 @@ import {
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
-import type {
-	SoundscaperDeliveryFilesystemAuthority,
-	SoundscaperDeliveryFilesystemSession,
+import {
+	snapshotSoundscaperDeliveryFilesystemBytes,
+	type SoundscaperDeliveryFilesystemAuthority,
+	type SoundscaperDeliveryFilesystemSession,
 } from './soundscaper-delivery-filesystem-authority.ts';
 import { confirmDesktopFileSizeWarning, type DesktopSaveSizeWarning } from './save-size-warning-dialog.ts';
 
@@ -250,7 +251,7 @@ export class SoundscaperDeliveryWrite {
 
 	async write(offset: unknown, value: unknown): Promise<number> {
 		this.#assertOpen();
-		const bytes = binary(value);
+		const bytes = snapshotSoundscaperDeliveryFilesystemBytes(value);
 		if (bytes.byteLength === 0 || bytes.byteLength > 4 * 1024 * 1024) {
 			throw new RangeError('A Soundscaper delivery chunk must be between 1 byte and 4 MiB.');
 		}
@@ -265,7 +266,7 @@ export class SoundscaperDeliveryWrite {
 
 	async patchFinalPrefix(value: unknown): Promise<number> {
 		this.#assertOpen();
-		const bytes = binary(value);
+		const bytes = snapshotSoundscaperDeliveryFilesystemBytes(value);
 		if (!this.#finalPrefixByteLength || bytes.byteLength !== this.#finalPrefixByteLength
 			|| this.#bytesWritten !== this.#declaredBytes || this.#prefixPatched) {
 			throw new Error('The Soundscaper delivery final prefix is not admissible.');
@@ -529,12 +530,6 @@ function validateWriteDeclaration(declaration: SoundscaperDeliveryWriteDeclarati
 		throw new RangeError('A Soundscaper delivery final prefix must contain exactly 32 bytes.');
 	}
 	if (prefix && !exact) throw new Error('A Soundscaper delivery final prefix requires an exact-size write.');
-}
-
-function binary(value: unknown): Uint8Array {
-	if (value instanceof Uint8Array) return Uint8Array.from(value);
-	if (value instanceof ArrayBuffer) return new Uint8Array(value.slice(0));
-	throw new TypeError('Soundscaper delivery bytes must be binary data.');
 }
 
 function hasCode(error: unknown, code: string): boolean {

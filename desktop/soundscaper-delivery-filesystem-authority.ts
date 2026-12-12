@@ -8,6 +8,22 @@ import type {
 
 export type SoundscaperDeliveryFilesystemFence = (operation: string) => void;
 
+const stageSnapshots = new WeakSet<Uint8Array>();
+
+/** Detach Main stage input before lending it to asynchronous filesystem writes. */
+export function snapshotSoundscaperDeliveryFilesystemBytes(value: unknown): Uint8Array {
+	const source = value instanceof Uint8Array ? value
+		: value instanceof ArrayBuffer ? new Uint8Array(value) : null;
+	if (!source) throw new TypeError('Soundscaper delivery bytes must be binary data.');
+	const bytes = Uint8Array.from(source);
+	stageSnapshots.add(bytes);
+	return bytes;
+}
+
+export function isSoundscaperDeliveryFilesystemSnapshot(bytes: Uint8Array): boolean {
+	return stageSnapshots.has(bytes);
+}
+
 export interface SoundscaperDeliveryFilesystemSession {
 	readonly reference: string;
 	readonly recoveryToken: string;

@@ -12,12 +12,14 @@ import { compileNativeTestFixture } from '../scripts/lib/node-native-test-fixtur
 import {
 	createSoundscaperDeliveryFilesystemProcessAuthority,
 } from '../desktop/soundscaper-delivery-filesystem-process.ts';
+import { DELIVERY_FILESYSTEM_HEADER_BYTES } from '../desktop/soundscaper-delivery-filesystem-frame-reader.ts';
+import { SoundscaperDeliveryWrite } from '../desktop/soundscaper-delivery-root.ts';
 
 const REPOSITORY = resolve(import.meta.dirname, '..');
 
 test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 	skip: process.platform !== 'linux', timeout: 30_000,
-}, async () => {
+}, async context => {
 	const temporary = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-fs-adapter-'));
 	try {
 		const executable = join(temporary, 'soundscaper_delivery_fs');
@@ -25,6 +27,11 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		const outputRoot = await mkdtemp(join(temporary, 'output-'));
 		const details = await stat(outputRoot, { bigint: true });
 		const volumeIdentity = `device:${details.dev.toString(16)}`;
+		const root = Object.freeze({
+			grantId: '10'.repeat(24), rootPath: outputRoot, volumeIdentity,
+			directoryIdentity: `${volumeIdentity}:inode:${details.ino.toString(16)}`,
+			authorizedAtMs: 1, revokedAtMs: null,
+		});
 		let writeHelperPid: number | undefined;
 		const authority = createSoundscaperDeliveryFilesystemProcessAuthority({
 			executablePath: executable,
@@ -35,11 +42,7 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 			}) as never,
 		});
 		const session = await authority.open({
-			root: Object.freeze({
-				grantId: '10'.repeat(24), rootPath: outputRoot, volumeIdentity,
-				directoryIdentity: `${volumeIdentity}:inode:${details.ino.toString(16)}`,
-				authorizedAtMs: 1, revokedAtMs: null,
-			}),
+			root,
 			reference: '20'.repeat(24), finalName: 'adapter.wav', maximumBytes: 64,
 			finalPrefixByteLength: 32, fence: () => undefined,
 		});
@@ -53,21 +56,62 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		const published = await session.publish('adapter.wav', '30'.repeat(24));
 		assert.deepEqual(published, sealed);
 		assert.deepEqual(await readFile(join(outputRoot, 'adapter.wav')), finalBytes);
-		assert.deepEqual(await authority.inspectFinal(
-			{
-				grantId: '10'.repeat(24), rootPath: outputRoot, volumeIdentity,
-				directoryIdentity: `${volumeIdentity}:inode:${details.ino.toString(16)}`,
-				authorizedAtMs: 1, revokedAtMs: null,
-			},
-			'adapter.wav', () => undefined,
-		), sealed);
+		assert.deepEqual(await authority.inspectFinal(root, 'adapter.wav', () => undefined), sealed);
+
+		const chunkBytes = 2 * 1024 * 1024;
+		const chunkCount = 4;
+		const payload = Uint8Array.from({ length: chunkBytes }, (_, index) => index % 251);
+		const expected = Buffer.concat(Array.from({ length: chunkCount }, () => payload));
+		const streamedPrefix = Buffer.alloc(32, 201);
+		expected.set(streamedPrefix);
+		const streamed = await SoundscaperDeliveryWrite.open(authority, root, {
+			claimId: '31'.repeat(24), jobId: '32'.repeat(24), fileName: 'streamed.wav', size: expected.byteLength,
+			finalPrefixByteLength: 32,
+		});
+		context.after(async () => { await streamed.abandon(); });
+		const raw = await authority.open({
+			root, reference: '33'.repeat(24), finalName: 'raw.wav', maximumBytes: chunkBytes,
+			finalPrefixByteLength: 0, fence: () => undefined,
+		});
+		context.after(async () => { await raw.abandon(); });
+		const frameCounts = { staged: 0, raw: 0 };
+		let source: keyof typeof frameCounts = 'staged';
+		const allocate = Buffer.allocUnsafe;
+		const allocations = context.mock.method(Buffer, 'allocUnsafe', (size: number) => {
+			if (size === chunkBytes + DELIVERY_FILESYSTEM_HEADER_BYTES) frameCounts[source]++;
+			return allocate(size);
+		});
+		try {
+			for (let index = 0; index < chunkCount; index++) {
+				const backing = new Uint8Array(chunkBytes + 8);
+				const bytes = backing.subarray(4, 4 + chunkBytes);
+				bytes.set(payload);
+				const write = streamed.write(index * chunkBytes, bytes);
+				backing.fill(255);
+				assert.equal(await write, (index + 1) * chunkBytes);
+			}
+			const patch = streamed.patchFinalPrefix(streamedPrefix);
+			streamedPrefix.fill(253);
+			assert.equal(await patch, expected.byteLength);
+			source = 'raw';
+			const callerBytes = Uint8Array.from(payload);
+			const rawWrite = raw.write(0, callerBytes);
+			callerBytes.fill(254);
+			assert.equal(await rawWrite, chunkBytes);
+		} finally { allocations.mock.restore(); }
+		const streamedSeal = await streamed.finish();
+		assert.equal(streamedSeal.sha256, createHash('sha256').update(expected).digest('hex'));
+		await streamed.publish('34'.repeat(24), () => Promise.resolve(), () => undefined);
+		assert.deepEqual(await readFile(join(outputRoot, 'streamed.wav')), expected);
+		const rawSeal = await raw.seal(chunkBytes);
+		assert.equal(rawSeal.sha256, createHash('sha256').update(payload).digest('hex'));
+		await raw.publish('raw.wav', '35'.repeat(24));
+		assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, 'raw.wav'))), payload);
+		assert.equal(frameCounts.raw, 1, 'direct caller bytes still need a native frame snapshot');
+		assert.equal(frameCounts.staged, 0, 'detached Main stage bytes need no second full frame allocation');
 
 		const tampered = await authority.open({
-			root: Object.freeze({
-				grantId: '10'.repeat(24), rootPath: outputRoot, volumeIdentity,
-				directoryIdentity: `${volumeIdentity}:inode:${details.ino.toString(16)}`,
-				authorizedAtMs: 1, revokedAtMs: null,
-			}),
+			root,
 			reference: '40'.repeat(24), finalName: 'tampered.wav', maximumBytes: 4,
 			finalPrefixByteLength: 0, fence: () => undefined,
 		});
