@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+import { promisify } from 'node:util';
+
+const execute = promisify(execFile);
+const nodeHeaders = '/usr/include/node';
+const nativeRoot = resolve(import.meta.dirname, '../native/soundscaper-professional-host');
+
+interface AudioAddon {
+	openAudioDevice(request: unknown): { status: string; session: object };
+	readAudioDevice(session: object, frames: number, channels: readonly Float32Array[]): { status: string; framesTransferred: number };
+	writeAudioDevice(session: object, frames: number, channels: readonly Float32Array[]): { status: string; framesTransferred: number };
+	closeAudioDevice(session: object): boolean;
+}
+
+test('the professional Node audio bridge preserves exact inputs and multichannel transfer', {
+	skip: process.platform !== 'linux' || !existsSync(join(nodeHeaders, 'node_api.h')),
+}, async context => {
+	const scratch = await mkdtemp(join(tmpdir(), 'soundscaper-audio-native-contract-'));
+	context.after(() => rm(scratch, { recursive: true, force: true }));
+	const binary = join(scratch, 'professional-audio-fixture.node');
+	await execute('c++', ['-std=c++20', '-shared', '-fPIC', '-DNAPI_VERSION=8', '-I', nodeHeaders,
+		'-I', join(nativeRoot, 'src'), join(nativeRoot, 'src/node_api_bridge.cpp'),
+		join(nativeRoot, 'src/os_audio_codec_unavailable.cpp'), join(nativeRoot, 'tests/professional_audio_node_fixture.cpp'), '-o', binary]);
+	const addon = createRequire(import.meta.url)(binary) as AudioAddon;
+	const request = {
+		candidates: [{ backend: 'alsa', deviceHandle: 'test-device' }],
+		direction: 2, exclusive: 0, sampleRate: 48_000, periodFrames: 8, channelCount: 6,
+	};
+	await context.test('refuses truncated numeric audio geometry', () => {
+		for (const changes of [{ sampleRate: 48_000.5 }, { direction: 2.5 }, { exclusive: 2 ** 32 }, { channelCount: -1 }]) {
+			assert.throws(() => addon.openAudioDevice({ ...request, ...changes }), /audio request is malformed/u);
+		}
+	});
+	await context.test('refuses a device handle that C would truncate', () => {
+		assert.throws(() => addon.openAudioDevice({
+			...request, candidates: [{ backend: 'alsa', deviceHandle: 'test-device\u0000elsewhere' }],
+		}), /audio candidate is malformed/u);
+	});
+	await context.test('routes six independent PCM input and output planes in a sustained session', () => {
+		const opened = addon.openAudioDevice(request);
+		assert.equal(opened.status, 'ok');
+		const channels = Array.from({ length: request.channelCount }, () => new Float32Array(request.periodFrames));
+		try {
+			for (let block = 0; block < 16; block += 1) {
+				assert.equal(addon.readAudioDevice(opened.session, request.periodFrames, channels).framesTransferred, request.periodFrames);
+				for (const [channel, plane] of channels.entries()) assert.equal(plane[7], (channel + 7) / 32);
+				assert.equal(addon.writeAudioDevice(opened.session, request.periodFrames, channels).status, 'ok');
+			}
+		} finally { assert.equal(addon.closeAudioDevice(opened.session), true); }
+	});
+});
