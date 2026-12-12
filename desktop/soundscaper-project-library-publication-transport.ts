@@ -58,6 +58,11 @@ export interface SoundscaperDesktopProjectWriteFenceCheckRequest {
 	readonly expectedDocument: unknown;
 }
 
+export interface SoundscaperDesktopExpectedProjectDocument {
+	readonly document: ReturnType<typeof validateSoundscaperDesktopCurrentProject>;
+	readonly serialized: string;
+}
+
 const BEGIN_FIELDS = ['publicationId', 'expectedMetadataRevision', 'expectedProject', 'project', 'bodies'] as const;
 const FENCE_CHECK_FIELDS = ['projectId', 'writeFence', 'expectedDocument'] as const;
 const FENCED_BEGIN_FIELDS = [...BEGIN_FIELDS, 'writeFence', 'expectedDocument'] as const;
@@ -73,6 +78,13 @@ const MAXIMUM_BODY_DESCRIPTORS = 4_094;
 export function validateSoundscaperDesktopProjectLibraryPublicationBeginRequest(
 	value: unknown,
 ): Readonly<SoundscaperDesktopProjectLibraryPublicationBeginRequest> {
+	return prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest(value).request;
+}
+
+export function prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest(value: unknown): Readonly<{
+	readonly request: Readonly<SoundscaperDesktopProjectLibraryPublicationBeginRequest>;
+	readonly fence: Readonly<{ token: string; expectedDocument: SoundscaperDesktopExpectedProjectDocument }> | undefined;
+}> {
 	const fenced = typeof value === 'object' && value !== null && Object.hasOwn(value, 'writeFence');
 	const record = snapshotClosedRecord(value, fenced ? FENCED_BEGIN_FIELDS : BEGIN_FIELDS,
 		'Soundscaper desktop baseline publication begin');
@@ -80,29 +92,26 @@ export function validateSoundscaperDesktopProjectLibraryPublicationBeginRequest(
 	if (typeof document !== 'string' || document.length === 0) {
 		throw new TypeError('Soundscaper desktop baseline publication project is not JSON serializable');
 	}
-	const project = JSON.parse(document) as unknown;
-	validateSoundscaperDesktopCurrentProject(project);
+	const project = validateSoundscaperDesktopCurrentProject(JSON.parse(document) as unknown);
 	const expectedProject = validateExpectedProject(record.expectedProject);
-	let expectedDocument: unknown;
+	let fence: { token: string; expectedDocument: SoundscaperDesktopExpectedProjectDocument } | undefined;
 	if (fenced) {
 		if (!expectedProject || typeof record.writeFence !== 'string'
 			|| !PUBLICATION_ID.test(record.writeFence)) {
 			throw new TypeError('Soundscaper desktop fenced publication requires a token and expected revision');
 		}
-		const serialized = JSON.stringify(record.expectedDocument);
-		if (typeof serialized !== 'string') throw new TypeError('Soundscaper desktop expected document is invalid');
-		expectedDocument = JSON.parse(serialized) as unknown;
-		validateSoundscaperDesktopCurrentProject(expectedDocument);
-		if (String((expectedDocument as { id: unknown }).id) !== String((project as { id: unknown }).id)) {
+		const expectedDocument = snapshotExpectedDocument(record.expectedDocument);
+		if (String(expectedDocument.document.id) !== String(project.id)) {
 			throw new TypeError('Soundscaper desktop fenced publication changed project identity');
 		}
+		fence = Object.freeze({ token: record.writeFence, expectedDocument });
 	}
 	const bodies = denseArray(
 		record.bodies,
 		'Soundscaper desktop baseline publication body descriptors',
 		MAXIMUM_BODY_DESCRIPTORS,
 	).map(validateSoundscaperDesktopProjectLibraryTransferBody);
-	return Object.freeze({
+	const request = Object.freeze({
 		publicationId: publicationId(record.publicationId),
 		expectedMetadataRevision: nonNegativeInteger(
 			record.expectedMetadataRevision,
@@ -111,26 +120,39 @@ export function validateSoundscaperDesktopProjectLibraryPublicationBeginRequest(
 		expectedProject,
 		project,
 		bodies: Object.freeze(bodies),
-		...(fenced ? { writeFence: record.writeFence as string, expectedDocument } : {}),
+		...(fence ? { writeFence: fence.token, expectedDocument: fence.expectedDocument.document } : {}),
 	});
+	return Object.freeze({ request, fence });
 }
 
 export function validateSoundscaperDesktopProjectWriteFenceCheckRequest(
 	value: unknown,
 ): Readonly<SoundscaperDesktopProjectWriteFenceCheckRequest> {
+	return prepareSoundscaperDesktopProjectWriteFenceCheckRequest(value).request;
+}
+
+export function prepareSoundscaperDesktopProjectWriteFenceCheckRequest(value: unknown): Readonly<{
+	readonly request: Readonly<SoundscaperDesktopProjectWriteFenceCheckRequest>;
+	readonly expectedDocument: SoundscaperDesktopExpectedProjectDocument;
+}> {
 	const record = snapshotClosedRecord(value, FENCE_CHECK_FIELDS, 'Soundscaper desktop write fence check');
 	const projectId = validateSoundscaperDesktopProjectLibraryProjectId(record.projectId);
 	if (typeof record.writeFence !== 'string' || !PUBLICATION_ID.test(record.writeFence)) {
 		throw new TypeError('Soundscaper desktop write fence token is invalid');
 	}
-	const serialized = JSON.stringify(record.expectedDocument);
-	if (typeof serialized !== 'string') throw new TypeError('Soundscaper desktop expected document is invalid');
-	const expectedDocument = JSON.parse(serialized) as unknown;
-	validateSoundscaperDesktopCurrentProject(expectedDocument);
-	if (String((expectedDocument as { id: unknown }).id) !== projectId) {
+	const expectedDocument = snapshotExpectedDocument(record.expectedDocument);
+	if (String(expectedDocument.document.id) !== projectId) {
 		throw new TypeError('Soundscaper desktop write fence check changed project identity');
 	}
-	return Object.freeze({ projectId, writeFence: record.writeFence, expectedDocument });
+	const request = Object.freeze({ projectId, writeFence: record.writeFence, expectedDocument: expectedDocument.document });
+	return Object.freeze({ request, expectedDocument });
+}
+
+function snapshotExpectedDocument(value: unknown): SoundscaperDesktopExpectedProjectDocument {
+	const serialized = JSON.stringify(value);
+	if (typeof serialized !== 'string') throw new TypeError('Soundscaper desktop expected document is invalid');
+	const document = validateSoundscaperDesktopCurrentProject(JSON.parse(serialized) as unknown);
+	return Object.freeze({ document, serialized });
 }
 
 export function validateSoundscaperDesktopProjectLibraryPublicationAdmission(

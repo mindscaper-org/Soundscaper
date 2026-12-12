@@ -3,9 +3,8 @@
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
-import type { DesktopProjectWriteFences } from './project-library-write-fence.ts';
 import { soundscaperDesktopProjectLibraryPublicationRefusalCode } from './soundscaper-project-library-publication-contract.ts';
-import { assertSoundscaperDesktopFencedPublication, matchesSoundscaperDesktopFencedCurrent } from './soundscaper-project-library-write-fence.ts';
+import { assertSoundscaperDesktopFencedPublication, matchesSoundscaperDesktopFencedCurrent, type SoundscaperDesktopConditionalPublication } from './soundscaper-project-library-write-fence.ts';
 import { SoundscaperDesktopDocumentSizeAdmission, soundscaperDocumentPublicationGuard, type SoundscaperDesktopDocumentSizeConfirmation } from './soundscaper-project-library-document-size-warning.ts';
 
 import {
@@ -144,9 +143,9 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 	handshakeState(): SoundscaperDesktopProjectLibraryHandshakeState {
 		return this.#gate.state();
 	}
-	fencedCurrent(fences: DesktopProjectWriteFences, projectId: string, token: string, expected: unknown): boolean {
+	fencedCurrent(projectId: string, conditional: SoundscaperDesktopConditionalPublication): boolean {
 		this.#assertOperational();
-		return matchesSoundscaperDesktopFencedCurrent(this.#database, fences, projectId, token, expected);
+		return matchesSoundscaperDesktopFencedCurrent(this.#database, projectId, conditional);
 	}
 
 	acceptHandshake(value: unknown): Readonly<SoundscaperDesktopProjectLibraryHandshake> {
@@ -171,7 +170,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 	async publish(
 		value: unknown,
 		signal?: AbortSignal,
-		conditional?: Readonly<{ fences: DesktopProjectWriteFences; token: string; expectedDocument: unknown }>,
+		conditional?: SoundscaperDesktopConditionalPublication,
 		reusedBodies: SoundscaperDesktopProjectLibraryPublicationReusedBodies = new Set(),
 		{ linkFile, beforePrepare, onProjectEntryId }: Readonly<{
 			linkFile?: typeof import('node:fs/promises').link | undefined;
@@ -251,8 +250,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 					plan.lease,
 					this.#timestamp(),
 					conditional ? () => assertSoundscaperDesktopFencedPublication(
-						this.#database, conditional.fences, projectId, conditional.token,
-						conditional.expectedDocument, plan.expectedProject!.projectRevision,
+						this.#database, projectId, conditional, plan.expectedProject!.projectRevision,
 					) : null,
 				);
 				committed = true;

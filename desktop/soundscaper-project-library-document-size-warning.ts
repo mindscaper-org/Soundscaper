@@ -4,13 +4,11 @@ import type { DatabaseSync } from 'node:sqlite';
 import { confirmDesktopFileSizeWarning, type DesktopSaveSizeWarning } from './save-size-warning-dialog.ts';
 import { assertSoundscaperDesktopProjectLibraryPublicationLease, readSoundscaperDesktopProjectLibraryMetadataSnapshot } from './soundscaper-project-library-publication-persistence.ts';
 import { SoundscaperDesktopProjectLibraryPublicationRefusal, type SoundscaperDesktopProjectLibraryPublicationPlan } from './soundscaper-project-library-publication-contract.ts';
-import { assertSoundscaperDesktopFencedPublication, assertSoundscaperDesktopPublicationPreflight } from './soundscaper-project-library-write-fence.ts';
-import type { DesktopProjectWriteFences } from './project-library-write-fence.ts';
+import { assertSoundscaperDesktopFencedPublication, assertSoundscaperDesktopPublicationPreflight, type SoundscaperDesktopConditionalPublication } from './soundscaper-project-library-write-fence.ts';
 
 const DOCUMENT_SIZE_WARNING_BYTES = 256 * 1024 * 1024;
 export type SoundscaperDesktopDocumentSizeConfirmation = (warning: Readonly<DesktopSaveSizeWarning>) => Promise<boolean>;
 interface ProjectDocument { readonly projectId: string; readonly name: string; readonly byteLength: number }
-type ConditionalPublication = Readonly<{ fences: DesktopProjectWriteFences; token: string; expectedDocument: unknown }>;
 
 /** Main remembers accepted byte bounds only for the lifetime of this library owner. */
 export class SoundscaperDesktopDocumentSizeAdmission {
@@ -31,7 +29,7 @@ export class SoundscaperDesktopDocumentSizeAdmission {
 
 /** Revalidate lease, exact predecessor, cancellation and fence around the native dialog. */
 export function soundscaperDocumentPublicationGuard(database: DatabaseSync, plan: Readonly<SoundscaperDesktopProjectLibraryPublicationPlan>,
-	now: () => number, signal?: AbortSignal, conditional?: ConditionalPublication): () => void {
+	now: () => number, signal?: AbortSignal, conditional?: SoundscaperDesktopConditionalPublication): () => void {
 	return () => {
 		signal?.throwIfAborted();
 		assertSoundscaperDesktopProjectLibraryPublicationLease(database, plan.lease, now());
@@ -42,8 +40,7 @@ export function soundscaperDocumentPublicationGuard(database: DatabaseSync, plan
 		}
 		if (conditional) {
 			if (!plan.expectedProject) throw new TypeError('Fenced publication requires an exact predecessor.');
-			assertSoundscaperDesktopFencedPublication(database, conditional.fences, project.projectId,
-				conditional.token, conditional.expectedDocument, plan.expectedProject.projectRevision);
+			assertSoundscaperDesktopFencedPublication(database, project.projectId, conditional, plan.expectedProject.projectRevision);
 		}
 	};
 }

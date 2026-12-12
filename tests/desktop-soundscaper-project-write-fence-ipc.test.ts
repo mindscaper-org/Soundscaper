@@ -16,7 +16,7 @@ import { createSoundscaperDesktopProjectLibraryMainPreloadBridge } from
 	'../desktop/soundscaper-project-library-main-preload.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
-test('Soundscaper preload and main reject stale and changed-document fenced publications', async () => {
+test('Soundscaper preload and main enforce exact and semantic fenced document checks', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-fence-ipc-'));
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	let replaceAtCommit = false;
@@ -60,12 +60,19 @@ test('Soundscaper preload and main reject stale and changed-document fenced publ
 	});
 	try {
 		await bridge.connect();
-		const base = createSoundscaperProject({ id: projectId, title: 'Base' });
+		const base = createSoundscaperProject({ id: projectId, title: 'Base', metadata: { comments: '音形.wav · '.repeat(16_384) } });
 		await bridge.beginPublication({
 			publicationId: '31'.repeat(24), expectedMetadataRevision: 0,
 			expectedProject: null, project: base, bodies: [],
 		});
 		await bridge.finishPublication({ publicationId: '31'.repeat(24) });
+		const document = JSON.stringify(base);
+		const parse = JSON.parse;
+		let persistedParses = 0;
+		context.mock.method(JSON, 'parse', function(text: string, reviver?: Parameters<typeof JSON.parse>[1]) {
+			if (text === document && new Error().stack?.includes('assertDesktopExpectedProjectDocument')) persistedParses += 1;
+			return parse(text, reviver) as unknown;
+		});
 		const oldFence = await bridge.claimProjectWriteFence(projectId);
 		const currentFence = await bridge.claimProjectWriteFence(projectId);
 		const next = { ...base, revision: 1, title: 'Next', updatedAt: new Date().toISOString() };
@@ -76,10 +83,20 @@ test('Soundscaper preload and main reject stale and changed-document fenced publ
 		assert.equal(await bridge.checkProjectWriteFence({
 			projectId, writeFence: currentFence, expectedDocument: base,
 		}), true);
+		assert.equal(persistedParses, 0, 'exact unchanged checks skip parsing the stored document');
+		const reordered = Object.fromEntries(Object.entries(base).reverse());
+		assert.notEqual(JSON.stringify(reordered), document);
+		assert.equal(await bridge.checkProjectWriteFence({
+			projectId, writeFence: currentFence, expectedDocument: reordered,
+		}), true);
+		assert.equal(persistedParses, 1, 'reordered keys use semantic comparison');
 		await assert.rejects(() => beginFenced(bridge, '32'.repeat(24), base, next, oldFence), /write-fence/u);
+		const stale = { ...base, title: 'Text' };
+		assert.equal(Buffer.byteLength(JSON.stringify(stale)), Buffer.byteLength(document));
 		await assert.rejects(() => beginFenced(bridge, '33'.repeat(24),
-			{ ...base, title: 'Same revision, different data' }, next, currentFence), /write-fence/u);
-		assert.equal((await bridge.readProjectBundle(projectId))?.document, JSON.stringify(base));
+			stale, next, currentFence), /write-fence/u);
+		assert.equal(persistedParses, 2);
+		assert.equal((await bridge.readProjectBundle(projectId))?.document, document);
 		replaceAtCommit = true;
 		const revokedPublication = '34'.repeat(24);
 		await beginFenced(bridge, revokedPublication, base, next, currentFence);
@@ -87,10 +104,11 @@ test('Soundscaper preload and main reject stale and changed-document fenced publ
 		assert.ok(replacement);
 		const replacementFence = await replacement;
 		assert.notEqual(replacementFence, currentFence);
-		assert.equal((await bridge.readProjectBundle(projectId))?.document, JSON.stringify(base));
+		assert.equal((await bridge.readProjectBundle(projectId))?.document, document);
 		await beginFenced(bridge, '35'.repeat(24), base, next, replacementFence);
 		const committed = await bridge.finishPublication({ publicationId: '35'.repeat(24) });
 		assert.equal(committed.document, JSON.stringify(next));
+		assert.equal(persistedParses, 2, 'exact changed saves skip parsing in preflight and commit');
 		const deleted = await bridge.deleteProject({
 			projectId,
 			expectedMetadataRevision: committed.metadataRevision,

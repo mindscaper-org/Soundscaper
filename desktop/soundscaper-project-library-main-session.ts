@@ -13,14 +13,16 @@ import type { SoundscaperDesktopProjectLibraryPublicationHost } from './soundsca
 import { admitSoundscaperDesktopProjectLibraryPublicationBodies } from './soundscaper-project-library-publication-files.ts';
 import { DesktopProjectWriteFences } from './project-library-write-fence.ts';
 import type { SoundscaperDesktopProjectLibraryLease } from './soundscaper-project-library-persistence-codecs.ts';
+import type { SoundscaperDesktopConditionalPublication } from './soundscaper-project-library-write-fence.ts';
 import {
+	prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest,
+	prepareSoundscaperDesktopProjectWriteFenceCheckRequest,
 	validateSoundscaperDesktopProjectLibraryPublicationAdmission,
-	validateSoundscaperDesktopProjectLibraryPublicationBeginRequest,
 	validateSoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement,
 	validateSoundscaperDesktopProjectLibraryPublicationChunkRequest,
 	validateSoundscaperDesktopProjectLibraryPublicationCompletionRequest,
-	validateSoundscaperDesktopProjectWriteFenceCheckRequest,
 	type SoundscaperDesktopProjectLibraryPublicationAdmission,
+	type SoundscaperDesktopProjectLibraryPublicationBeginRequest,
 	type SoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement,
 } from './soundscaper-project-library-publication-transport.ts';
 import {
@@ -121,7 +123,7 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 
 	async begin(session: MainSession, value: unknown) {
 		this.#assertSession(session);
-		const request = validateSoundscaperDesktopProjectLibraryPublicationBeginRequest(value);
+		const { request, fence } = prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest(value);
 		if (this.#active || this.#lifecycleActive) {
 			throw new RangeError('Soundscaper desktop baseline publication capacity is exhausted');
 		}
@@ -131,7 +133,7 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 			this.#host,
 			this.#lease,
 			request,
-			this.#writeFences,
+			fence ? { ...fence, fences: this.#writeFences } : undefined,
 		);
 		this.#active = upload;
 		try {
@@ -156,10 +158,8 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 	}
 	checkProjectWriteFence(session: MainSession, value: unknown): boolean {
 		this.#assertSession(session);
-		const request = validateSoundscaperDesktopProjectWriteFenceCheckRequest(value);
-		return this.#host.fencedCurrent(
-			this.#writeFences, request.projectId, request.writeFence, request.expectedDocument,
-		);
+		const { request, expectedDocument } = prepareSoundscaperDesktopProjectWriteFenceCheckRequest(value);
+		return this.#host.fencedCurrent(request.projectId, { fences: this.#writeFences, token: request.writeFence, expectedDocument });
 	}
 
 	async write(session: MainSession, value: unknown) {
@@ -352,8 +352,8 @@ class PublicationUpload {
 	readonly #host: SoundscaperDesktopProjectLibraryPublicationHost;
 	readonly #lease: SoundscaperDesktopProjectLibraryLease;
 	readonly #owner: MainSession;
-	readonly #request: ReturnType<typeof validateSoundscaperDesktopProjectLibraryPublicationBeginRequest>;
-	readonly #writeFences: DesktopProjectWriteFences;
+	readonly #request: Readonly<SoundscaperDesktopProjectLibraryPublicationBeginRequest>;
+	readonly #conditional: SoundscaperDesktopConditionalPublication | undefined;
 	readonly #streams = new Map<number, PublicationByteStream>();
 	#admitted = false;
 	#projectEntryId = '';
@@ -369,15 +369,15 @@ class PublicationUpload {
 		owner: MainSession,
 		host: SoundscaperDesktopProjectLibraryPublicationHost,
 		lease: SoundscaperDesktopProjectLibraryLease,
-		request: ReturnType<typeof validateSoundscaperDesktopProjectLibraryPublicationBeginRequest>,
-		writeFences: DesktopProjectWriteFences,
+		request: Readonly<SoundscaperDesktopProjectLibraryPublicationBeginRequest>,
+		conditional: SoundscaperDesktopConditionalPublication | undefined,
 	) {
 		this.id = id;
 		this.#owner = owner;
 		this.#host = host;
 		this.#lease = lease;
 		this.#request = request;
-		this.#writeFences = writeFences;
+		this.#conditional = conditional;
 	}
 
 	belongsTo(session: MainSession): boolean {
@@ -410,11 +410,7 @@ class PublicationUpload {
 			expectedProject: this.#request.expectedProject,
 			project: this.#request.project,
 			bodies,
-		}, this.#controller.signal, this.#request.writeFence === undefined ? undefined : {
-			fences: this.#writeFences,
-			token: this.#request.writeFence,
-			expectedDocument: this.#request.expectedDocument,
-		}, reusedBodies, {
+		}, this.#controller.signal, this.#conditional, reusedBodies, {
 			onProjectEntryId: entryId => { this.#projectEntryId = entryId; },
 			beforePrepare: () => {
 				this.#staged.resolve();
