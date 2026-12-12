@@ -82,13 +82,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	});
 	const master = record(raw.master);
 	if (master) raw.master = { ...master, effects: repairEffects(master.effects, 'master.effects', note) };
-	const selection = record(raw.selection);
-	if (selection) raw.selection = { ...selection,
-		trackIds: references(selection.trackIds, trackIds), clipIds: references(selection.clipIds, clipIds),
-		annotationIds: references(selection.annotationIds, ids(raw.timelineAnnotations)),
-	};
-	const view = record(raw.view);
-	if (view) raw.view = { ...view, selectedTrackIds: references(view.selectedTrackIds, trackIds) };
+	raw.selection = repairSelection(raw.selection, trackIds, clipIds, ids(raw.timelineAnnotations));
+	raw.view = repairView(raw.view, trackIds);
 	try {
 		reconcileRequirements(raw);
 		validateSoundscaperProject(raw);
@@ -231,12 +226,26 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			});
 		});
 	}
-	for (const field of ['selection', 'view', 'featureRequirements'] as const) {
-		attempt(field, (draft) => { draft[field] = raw[field]; });
-	}
+	attempt('selection', draft => {
+		draft.selection = repairSelection(raw.selection, acceptedTracks, ids(draft.clips), ids(draft.timelineAnnotations));
+	});
+	attempt('view', draft => { draft.view = repairView(raw.view, acceptedTracks); });
+	attempt('featureRequirements', draft => { draft.featureRequirements = raw.featureRequirements; });
 	restoreSoundscaperRecoveryAlternatives(raw.metadata, attempt);
 	validateSoundscaperProject(project);
 	return report(original, project, changes);
+}
+
+function repairSelection(value: unknown, tracks: ReadonlySet<string>, clips: ReadonlySet<string>, annotations: ReadonlySet<string>): unknown {
+	const selection = record(value);
+	return selection ? { ...selection, trackIds: references(selection.trackIds, tracks),
+		clipIds: references(selection.clipIds, clips), annotationIds: references(selection.annotationIds, annotations),
+	} : value;
+}
+
+function repairView(value: unknown, tracks: ReadonlySet<string>): unknown {
+	const view = record(value);
+	return view ? { ...view, selectedTrackIds: references(view.selectedTrackIds, tracks) } : value;
 }
 
 function rebuildRelations(draft: RecordValue): void {

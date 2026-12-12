@@ -152,6 +152,26 @@ test('repair resets a malformed track control while retaining its identity and v
 	assert.ok(repaired.changes.some(({ path }) => path.includes('gain')));
 });
 
+for (const state of ['selection', 'view'] as const) test(`repair preserves ${state} for surviving tracks after another track is discarded`, () => {
+	const base = fixture(`recover-${state}`);
+	const kept = base.tracks[0]!;
+	const discarded = createAudioTrack({ id: 'discarded-track' });
+	const original = createSoundscaperProject({ ...base, mixer: undefined, sequences: undefined,
+		tracks: [kept, discarded],
+		selection: { startFrame: 1, endFrame: 3, trackIds: [kept.id, discarded.id], clipIds: [base.clips[0]!.id] },
+		view: { ...base.view, scrollFrame: 17, zoom: 2, selectedTrackIds: [kept.id, discarded.id] },
+	});
+	const damaged = structuredClone(original) as unknown as Record<string, unknown>;
+	(damaged.tracks as Record<string, unknown>[])[1]!.type = 'invalid-track-type';
+	const repair = repairSoundscaperProject(damaged, new Set([base.sources[0]!.id]));
+	assert.deepEqual(repair.project.tracks.map(({ id }) => id), [kept.id]);
+	if (state === 'selection') {
+		assert.deepEqual(repair.project.selection, { ...original.selection, trackIds: [kept.id] });
+	} else {
+		assert.deepEqual(repair.project.view, { ...original.view, selectedTrackIds: [kept.id] });
+	}
+});
+
 test('repair preserves valid bin media, folder routing and mixer automation through damaged metadata', () => {
 	const base = fixture('repair-graph');
 	const original = createSoundscaperProject({
