@@ -217,7 +217,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			this.#checkpoint('prepared');
 			let committed = false;
 			try {
-				const authenticated = await materializeSoundscaperDesktopProjectLibraryPublication(
+				const initiallyAuthenticated = await materializeSoundscaperDesktopProjectLibraryPublication(
 					this.paths.libraryRoot, stages, { signal, linkFile, preserveStages: true },
 				);
 				throwIfAborted(signal);
@@ -228,6 +228,11 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 					this.#timestamp(),
 				);
 				this.#checkpoint('materialized');
+				const authenticated = await materializeSoundscaperDesktopProjectLibraryPublication(
+					this.paths.libraryRoot,
+					stages,
+					{ signal, linkFile, previous: initiallyAuthenticated, preserveStages: true },
+				);
 				const publication = readSoundscaperDesktopProjectLibraryPublicationById(
 					this.#database,
 					transactionId,

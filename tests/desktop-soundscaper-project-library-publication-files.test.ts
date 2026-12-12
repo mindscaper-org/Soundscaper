@@ -358,6 +358,26 @@ test('publication settlement still authenticates PCM replaced after commit', asy
 	assert.equal(database.prepare("SELECT state FROM publication_journal").get()?.state, 'committed');
 });
 
+test('publication does not commit metadata for PCM that changed after materialization', async (context) => {
+	let replace: (() => void) | undefined;
+	const { database, host, request, bodyPath, pcm } = await pcmPublication(context, (phase) => {
+		if (phase === 'materialized') replace?.();
+	});
+	replace = () => {
+		renameSync(bodyPath, `${bodyPath}.previous`);
+		writeFileSync(bodyPath, new Uint8Array(pcm.length));
+	};
+
+	await assert.rejects(host.publish(request), /SHA-256 snapshot verification/u);
+	assert.equal(database.prepare("SELECT state FROM publication_journal").get()?.state, 'materialized');
+	assert.equal(database.prepare("SELECT revision FROM library_metadata").get()?.revision, 0);
+	assert.equal(database.prepare("SELECT COUNT(*) AS count FROM project_revisions").get()?.count, 0);
+	await rm(bodyPath);
+	const recovered = await host.recover({ lease: request.lease });
+	assert.equal(recovered.outcome, 'committed');
+	assert.deepEqual(new Uint8Array(await readFile(bodyPath)), pcm);
+});
+
 async function pcmPublication(
 	context: test.TestContext,
 	checkpoint: (phase: SoundscaperDesktopProjectLibraryPublicationCheckpoint) => void,
