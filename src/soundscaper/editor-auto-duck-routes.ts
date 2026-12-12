@@ -42,10 +42,15 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 			if (ids.has(effect.id)) previousControls.set(effectKey(rack.strip, effect.id), effect.context?.controlTrackId);
 		}
 	}
-	const edges = new Map<string, MixerEdgeV21>();
+	let edits: Map<string, MixerEdgeV21> | undefined;
+	const editableEdges = () => {
+		if (edits) return edits;
+		edits = new Map();
+		for (const edge of graph.edges) edits.set(edge.id, edge);
+		return edits;
+	};
 	const assignedByEffect = new Map<string, MixerEdgeV21[]>();
 	for (const edge of graph.edges) {
-		edges.set(edge.id, edge);
 		const destination = edge.destination;
 		if (destination.kind !== 'effect-sidechain') continue;
 		const key = effectKey(destination.strip, destination.effectId);
@@ -58,8 +63,9 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		const assigned = assignedByEffect.get(key) ?? [];
 		const previousControl = previousControls.get(key);
 		if (control === null || control === undefined || control === '') {
-			if (typeof previousControl === 'string' && previousControl) {
-				for (const edge of assigned) edges.delete(edge.id);
+			if (typeof previousControl === 'string' && previousControl && assigned.length) {
+				const edited = editableEdges();
+				for (const edge of assigned) edited.delete(edge.id);
 			}
 			continue;
 		}
@@ -72,6 +78,7 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		const sourceWidth = widths.get(control) ?? project.masterChannels;
 		const retainedMap = existing && (existing.channelMap.length === 0 || existing.channelMap.length === width
 			&& existing.channelMap.every(channel => channel >= -1 && channel < sourceWidth));
+		const edges = editableEdges();
 		let id = existing?.id ?? `sidechain:auto-duck:${effect.id}`;
 		while (!existing && edges.has(id)) id += ':';
 		const route: MixerEdgeV21 = { id, kind: 'sidechain', source: { kind: 'track', id: control },
@@ -81,7 +88,7 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		for (const edge of assigned) edges.delete(edge.id);
 		edges.set(id, route);
 	}
-	return { ...graph, edges: [...edges.values()] };
+	return edits ? { ...graph, edges: [...edits.values()] } : graph;
 }
 
 function effectKey(strip: StripRef, effectId: string): string {

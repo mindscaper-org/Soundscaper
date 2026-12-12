@@ -29,8 +29,15 @@ void test('Auto Duck reconciliation skips controls that cannot own its detector 
 			if (property === 'id') unrelatedIdReads += 1;
 			return Reflect.get(target, property, receiver);
 		} })) } : track) };
-	const unchanged = reconcileAutoDuckControlRoutes(observed, previous, previous.mixer, widths, tracks);
-	assert.deepEqual(unchanged, previous.mixer);
+	let assignmentIds = 0;
+	const observedGraph = { ...previous.mixer, edges: previous.mixer.edges.map(edge => edge.kind === 'assignment'
+		? new Proxy(edge, { get(target, property, receiver) {
+			if (property === 'id') assignmentIds += 1;
+			return Reflect.get(target, property, receiver);
+		} }) : edge) };
+	const unchanged = reconcileAutoDuckControlRoutes(observed, previous, observedGraph, widths, tracks);
+	assert.equal(assignmentIds, 0, 'an unchanged detector must not index ordinary assignment IDs');
+	assert.equal(unchanged, observedGraph);
 	const current = createSoundscaperProject({ ...previous, tracks: previous.tracks.map(track => track.id === 'voice'
 		? { ...track, effects: [duck('alternate')] } : track) });
 	const rewired = reconcileAutoDuckControlRoutes(observed, current, previous.mixer, widths, tracks);
