@@ -195,9 +195,9 @@ function validateImportAssets(project: unknown, manifest: ScapeManifest): Native
 	if (descriptors.length !== expected.size) {
 		throw new Error('The `.scape` archive native plug-in state inventory is incomplete or unreferenced.')
 	}
-	const bodyIdFor = soundscaperScapeNativeBodyIds(project)
+	let bodyIdFor: ReturnType<typeof soundscaperScapeNativeBodyIds> | undefined
 	for (const descriptor of descriptors) {
-		const bodyId = bodyIdFor(descriptor)
+		const bodyId = (bodyIdFor ??= soundscaperScapeNativeBodyIds(project))(descriptor)
 		const body = bodyId ? expected.get(bodyId) : undefined
 		if (!bodyId || !body || descriptor.size !== body.byteLength) {
 			throw new Error('A `.scape` native plug-in state descriptor does not match its project reference.')

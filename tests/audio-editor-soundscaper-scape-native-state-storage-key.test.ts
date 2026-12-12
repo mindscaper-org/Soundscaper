@@ -6,7 +6,7 @@ import test, { type TestContext } from 'node:test';
 import { unzipSync, zipSync } from 'fflate';
 import { SoundscaperNativePluginStateStore } from '../desktop/soundscaper-native-plugin-state-store.ts';
 import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
-import { createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
+import { createAudioClip, createAudioSource, createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
 import type { ScapeManifest } from '../src/common/editor/scape-archive-envelope.ts';
 import { createContainerVideoTimingProbe } from '../src/common/editor/video-timing-demux.ts';
 import { probeVideoTiming } from '../src/common/editor/video-timing-probe.ts';
@@ -16,6 +16,7 @@ import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperP
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperScapeNativeRuntime, type SoundscaperScapeNativeStore } from '../src/soundscaper/editor-scape-native.ts';
 import { videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-media.js';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
 for (const variant of ['ordinary-keys', 'video-only-shared-key', 'both-owners-shared-key', 'changed-native-body',
@@ -175,6 +176,79 @@ for (const variant of ['ordinary-keys', 'video-only-shared-key', 'both-owners-sh
 		assert.deepEqual(lossTarget.bodies.read(stateBody.bodyId)?.bytes, bytes);
 	});
 }
+
+void test('Scape Inspect and Open omit native alias indexing for an archive with only managed audio', async context => {
+	const sender = openStore(context);
+	const recipient = openStore(context);
+	const runtime = createSoundscaperScapeNativeRuntime();
+	const pcm = Float32Array.of(0.125, -0, -0.5, 0.75);
+	const sources = Array.from({ length: 128 }, (_, index) => createAudioSource({ id: `plain-audio-${String(index)}`,
+		sampleRate: 48_000, frameCount: pcm.length, channelCount: 1 }));
+	for (const source of sources) {
+		const writer = await sender.local.beginSourceWrite(source.storageKey, source);
+		await writer.write([pcm]);
+		await writer.commit();
+	}
+	const clips = sources.map(source => createAudioClip({ id: `${source.id}-bin-clip`, sourceId: source.id, durationFrames: pcm.length }));
+	const saved = createSoundscaperProject({ id: 'plain-audio-inventory', sources, projectBin: { clips } });
+	const exported = await runtime.exportScapeProject(saved, sender.project);
+	assert.ok(exported.blob);
+	assert.equal(exported.manifest.assets.length, sources.length);
+	const marker = sources.at(-1)!;
+	const add = Set.prototype.add;
+	let nativeIndexes = 0;
+	const observed = context.mock.method(Set.prototype, 'add', function (this: Set<unknown>, value: unknown) {
+		if (value === marker.id && new Error().stack?.includes('mediaSourceIds')) nativeIndexes += 1;
+		return add.call(this, value);
+	});
+	try {
+		const inspected = await runtime.inspectScapeProject(exported.blob, null, { signal: new AbortController().signal }, { retain() {} });
+		assert.equal(inspected.readOnly, false);
+		const opened = await runtime.importScapeProject(exported.blob, recipient.project, { recover: false });
+		assert.deepEqual(opened.project, saved);
+	} finally { observed.mock.restore(); }
+	const reopened: unknown = await recipient.local.loadProject(saved.id);
+	assert.ok(validateSoundscaperProject(reopened));
+	assert.deepEqual(reopened.sources, sources);
+	assert.deepEqual(reopened.projectBin.clips, saved.projectBin.clips);
+	assert.deepEqual(await readCustodyPcm(recipient.local, marker), [pcm]);
+	assert.equal(nativeIndexes, 0);
+});
+
+void test('Scape admission still refuses incomplete or unreferenced native state inventories', async context => {
+	const sender = openStore(context);
+	const recipient = openStore(context);
+	const runtime = createSoundscaperScapeNativeRuntime();
+	const stateBody = sender.bodies.put(Uint8Array.of(0, 9, 255, 17));
+	const plain = createSoundscaperProject({ id: 'plain-native-inventory' });
+	const native = createSoundscaperProject({ id: plain.id, nativePluginStates: [{
+		instanceId: 'native-inventory-insert', format: 'clap', stablePluginId: 'test.inventory', binarySha256: 'a'.repeat(64),
+		stateBody, enabled: true, bypassed: false, continuity: 'live', latencySamples: 0,
+	}] });
+	const saved = await runtime.exportScapeProject(native, sender.project);
+	assert.ok(saved.blob);
+	const nativeAsset = saved.manifest.assets.find(asset => asset.kind === 'native-plugin-state');
+	assert.ok(nativeAsset && 'entry' in nativeAsset && typeof nativeAsset.entry === 'string');
+	const stray = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
+		const project = document as Record<string, unknown>;
+		project.nativePluginStates = [];
+		project.featureRequirements = plain.featureRequirements;
+	});
+	const files = unzipSync(new Uint8Array(await saved.blob.arrayBuffer()));
+	const metadata = files['manifest.json'];
+	assert.ok(metadata);
+	const manifest = JSON.parse(new TextDecoder().decode(metadata)) as { assets: { kind: string }[] };
+	manifest.assets = manifest.assets.filter(asset => asset.kind !== 'native-plugin-state');
+	files['manifest.json'] = new TextEncoder().encode(JSON.stringify(manifest));
+	delete files[nativeAsset.entry];
+	const missing = new Blob([Uint8Array.from(zipSync(files, { level: 0 }))], { type: saved.blob.type });
+	for (const input of [stray, missing]) {
+		await assert.rejects(runtime.importScapeProject(input, recipient.project, { recover: false }),
+			/native plug-in state inventory is incomplete or unreferenced/u);
+		assert.equal(await recipient.local.loadProject(plain.id), null);
+		assert.equal(recipient.bodies.read(stateBody.bodyId), null);
+	}
+});
 
 function openStore(context: TestContext) {
 	const local = createSoundscaperEphemeralProjectStore();
