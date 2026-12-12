@@ -89,6 +89,8 @@ export interface SoundscaperAutomationSession<Result> {
 		frame?: number,
 	): SoundscaperAutomationGestureRelease<Result>;
 	cancelGesture(token?: SoundscaperAutomationGestureToken): boolean;
+	isInterruptedGesture(token: SoundscaperAutomationGestureToken): boolean;
+	interruptCapture(): void;
 	synchronize(): Result | null;
 	resetProject(): void;
 	dispose(): void;

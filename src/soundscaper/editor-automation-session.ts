@@ -63,6 +63,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 	let mode: AutomationWriteModeV21 = 'read';
 	let laneId: string | null = null;
 	let session: CaptureSession | null = null;
+	let interruptedGesture: SoundscaperAutomationGestureToken | undefined;
 	let generation = 0;
 	let disposed = false;
 	let committing = false;
@@ -74,7 +75,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			mode,
 			laneId,
 			active: session !== null,
-			gestureActive: session?.gestureActive ?? false,
+			gestureActive: session?.gestureActive ?? (interruptedGesture !== undefined),
 			generation: session?.generation ?? generation,
 			owner: resolveAutomationWriteModeV21(session?.mode ?? mode, phase).owner,
 			capturePointCount: session?.samples.length ?? 0,
@@ -117,6 +118,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			start = readGestureStart(selectedLaneId, controlValue);
 		}
 		const { current, target, value } = start;
+		interruptedGesture = undefined;
 		laneId = selectedLaneId;
 		if (!session) session = createSession(target, current, mode, 'gesture');
 		else session.generation = generation = safeIncrement(generation, 'automation gesture generation');
@@ -161,6 +163,10 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		frame?: number,
 	): SoundscaperAutomationGestureRelease<Result> {
 		assertActive();
+		if (isInterruptedGesture(gestureToken)) {
+			interruptedGesture = undefined;
+			return Object.freeze({ owner: 'lane', committed: false, result: null });
+		}
 		const activeSession = assertGesture(gestureToken);
 		const currentAuthority = frameAuthority(frame);
 		assertSessionAuthority(activeSession, currentAuthority);
@@ -185,10 +191,25 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 
 	function cancelGesture(gestureToken?: SoundscaperAutomationGestureToken): boolean {
 		assertActive();
+		if (gestureToken ? isInterruptedGesture(gestureToken) : !session) {
+			interruptedGesture = undefined;
+			return false;
+		}
 		if (!session) return false;
 		if (gestureToken) assertGesture(gestureToken);
 		discardSession(true);
 		return true;
+	}
+
+	function interruptCapture(): void {
+		if (!session || session.mode === 'read') return;
+		if (session.gestureActive) interruptedGesture = token(session);
+		// Seek and scrub replace the graph and its readback after this notification.
+		discardSession(false);
+	}
+
+	function isInterruptedGesture(value: SoundscaperAutomationGestureToken): boolean {
+		return interruptedGesture !== undefined && matchesGestureToken(value, interruptedGesture);
 	}
 
 	function synchronize(): Result | null {
@@ -250,6 +271,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 
 	function resetProject(): void {
 		assertActive();
+		interruptedGesture = undefined;
 		mode = 'read';
 		laneId = null;
 		discardSession(true);
@@ -259,6 +281,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 	function dispose(): void {
 		if (disposed) return;
 		disposed = true;
+		interruptedGesture = undefined;
 		mode = 'read';
 		laneId = null;
 		discardSession(true);
@@ -388,6 +411,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 	}
 
 	function resetForAuthority(current: SoundscaperAutomationAuthority, restore: boolean): void {
+		interruptedGesture = undefined;
 		mode = 'read';
 		laneId = null;
 		known = current;
@@ -434,7 +458,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 
 	function assertGesture(gestureToken: SoundscaperAutomationGestureToken): CaptureSession {
 		if (!session) throw new Error('An active automation gesture is required.');
-		assertToken(session, gestureToken);
+		if (!matchesGestureToken(gestureToken, session)) throw new Error('The automation gesture generation is stale.');
 		if (!session.gestureActive) throw new Error('The automation gesture is no longer active.');
 		return session;
 	}
@@ -450,6 +474,8 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		previewGesture,
 		releaseGesture,
 		cancelGesture,
+		isInterruptedGesture,
+		interruptCapture,
 		synchronize,
 		resetProject,
 		dispose,
@@ -512,11 +538,9 @@ function token(session: CaptureSession): SoundscaperAutomationGestureToken {
 	});
 }
 
-function assertToken(session: CaptureSession, value: SoundscaperAutomationGestureToken): void {
-	if (!value || value.type !== 'soundscaper-automation-gesture-v21'
-		|| value.laneId !== session.laneId || value.generation !== session.generation) {
-		throw new Error('The automation gesture generation is stale.');
-	}
+function matchesGestureToken(value: SoundscaperAutomationGestureToken, identity: Pick<CaptureSession, 'laneId' | 'generation'>): boolean {
+	return value?.type === 'soundscaper-automation-gesture-v21'
+		&& value.laneId === identity.laneId && value.generation === identity.generation;
 }
 
 function transportActive(value: string): boolean {

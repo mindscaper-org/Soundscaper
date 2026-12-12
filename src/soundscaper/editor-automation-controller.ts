@@ -9,6 +9,7 @@ import {
 	effectParameterInventory,
 	stripParameterDescriptor,
 } from '../common/editor/effect-parameter-descriptors.ts';
+import { subscribeEnginePlayheadDiscontinuity } from '../common/editor/engine/playhead-discontinuity.ts';
 import {
 	canonicalParameterAddressKey,
 	type ParameterAddress,
@@ -121,15 +122,17 @@ export function createSoundscaperAutomationControllerBinding(
 		if (disposed) return;
 		coordinator.synchronize();
 	};
-	const subscriptionReleases: Record<'document' | 'position' | 'state', SubscriptionRelease | null> = {
+	const subscriptions = ['document', 'position', 'state', 'playhead'] as const;
+	const subscriptionReleases: Record<typeof subscriptions[number], SubscriptionRelease | null> = {
 		document: null,
 		position: null,
 		state: null,
+		playhead: null,
 	};
 	let coordinatorOwned = true;
 	const releaseOwnership = (): unknown[] => {
 		const failures: unknown[] = [];
-		for (const name of ['document', 'position', 'state'] as const) {
+		for (const name of subscriptions) {
 			const release = subscriptionReleases[name];
 			if (!release) continue;
 			subscriptionReleases[name] = null;
@@ -151,6 +154,9 @@ export function createSoundscaperAutomationControllerBinding(
 			'position',
 		);
 		subscriptionReleases.state = subscriptionRelease(host.engine.subscribeState(synchronize), 'state');
+		subscriptionReleases.playhead = subscribeEnginePlayheadDiscontinuity(host.engine, () => {
+			if (!disposed) coordinator.interruptCapture();
+		});
 	} catch (error) {
 		disposed = true;
 		const cleanupFailures = releaseOwnership();
@@ -176,7 +182,7 @@ export function createSoundscaperAutomationControllerBinding(
 			token: SoundscaperAutomationGestureToken,
 			controlValue: number,
 			frame?: number,
-		) => coordinator.previewGesture(token, controlValue, frame),
+		) => coordinator.isInterruptedGesture(token) ? undefined : coordinator.previewGesture(token, controlValue, frame),
 		releaseGesture: (
 			token: SoundscaperAutomationGestureToken,
 			controlValue?: number,
