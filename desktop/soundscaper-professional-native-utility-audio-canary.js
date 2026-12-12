@@ -38,11 +38,12 @@ export function runSoundscaperProfessionalNativeAudioCanary(addon, target) {
 		channelCount: 2,
 	});
 	const opened = addon.openAudioDevice(request);
+	const session = opened?.status === 'ok' ? opened.session : undefined;
+	const closed = session != null && addon.closeAudioDevice(session) === true;
 	validateOpenResult(opened, requestedBackend);
 	let status = 'typed-refusal';
 	if (opened.status === 'ok') {
-		assert(opened.session !== null && opened.session !== undefined
-			&& addon.closeAudioDevice(opened.session) === true,
+		assert(closed,
 		'The packaged professional audio canary did not close its native session.');
 		status = 'opened-and-closed';
 	} else {
@@ -86,8 +87,14 @@ function validateBackendRow(row) {
 	assert(row.backend !== 'coreaudio' || row.status === 'ok',
 		'The Core Audio inventory must complete on macOS, including when no devices are present.');
 	for (const device of row.devices) {
-		assert((exactKeys(device, ['handle', 'label', 'direction'])
-			|| (exactKeys(device, ['handle', 'label', 'direction', 'isDefault']) && typeof device.isDefault === 'boolean'))
+		const fields = ['handle', 'label', 'direction'];
+		const hasDefault = device != null && Object.hasOwn(device, 'isDefault');
+		const hasWidth = device != null && Object.hasOwn(device, 'channelCount');
+		if (hasDefault) fields.push('isDefault');
+		if (hasWidth) fields.push('channelCount');
+		assert(exactKeys(device, fields)
+			&& (!hasDefault || typeof device.isDefault === 'boolean')
+			&& (!hasWidth || (Number.isSafeInteger(device.channelCount) && device.channelCount >= 1 && device.channelCount <= 32))
 			&& typeof device.handle === 'string' && device.handle.length > 0
 			&& typeof device.label === 'string'
 			&& ['input', 'output', 'duplex'].includes(device.direction),

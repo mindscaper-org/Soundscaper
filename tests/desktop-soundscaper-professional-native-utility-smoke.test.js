@@ -7,6 +7,7 @@ import test from 'node:test';
 
 import {
 	runSoundscaperProfessionalNativeAudioCanary,
+	validateSoundscaperProfessionalNativeAudioCanaryEvidence,
 } from '../desktop/soundscaper-professional-native-utility-audio-canary.js';
 import {
 	PROFESSIONAL_NATIVE_UTILITY_SMOKE_PREFIX,
@@ -67,6 +68,41 @@ test('professional utility audio canary refuses unknown backend and open statuse
 	};
 	assert.throws(() => runSoundscaperProfessionalNativeAudioCanary(addon, 'mac-arm64'),
 		/backend status/iu);
+});
+
+test('Windows native audio smoke retains WASAPI device widths with or without a default flag', () => {
+	const devices = [
+		{ handle: 'speakers', label: 'Speakers', direction: 'output', channelCount: 6, isDefault: true },
+		{ handle: 'line-in', label: 'Line in', direction: 'input', channelCount: 2 },
+	];
+	const result = runSoundscaperProfessionalNativeAudioCanary({
+		enumerateAudioBackends: () => [
+			{ backend: 'wasapi', status: 'ok', detail: '', devices },
+			{ backend: 'asio', status: 'backend-unavailable', detail: 'No driver', devices: [] },
+		],
+		openAudioDevice({ candidates }) {
+			const [{ backend, deviceHandle }] = candidates;
+			const status = 'device-unavailable';
+			return { status, requestedBackend: backend, detail: '', attempts: [{ backend, deviceHandle, status, detail: '' }] };
+		},
+		closeAudioDevice: () => { throw new Error('No session was opened.'); },
+	}, 'win-x64');
+	assert.deepEqual(validateSoundscaperProfessionalNativeAudioCanaryEvidence(result, 'win-x64').backends[0].devices, devices);
+	const invalid = structuredClone(result);
+	invalid.backends[0].devices[0].channelCount = 0;
+	assert.throws(() => validateSoundscaperProfessionalNativeAudioCanaryEvidence(invalid, 'win-x64'), /device inventory/u);
+});
+
+test('native audio smoke closes a session even when the open evidence is incomplete', () => {
+	const session = {};
+	const closed = [];
+	const addon = {
+		enumerateAudioBackends: () => [{ backend: 'coreaudio', status: 'ok', detail: '', devices: [] }],
+		openAudioDevice: () => ({ status: 'ok', requestedBackend: 'coreaudio', detail: '', attempts: [], session }),
+		closeAudioDevice: (value) => { closed.push(value); return true; },
+	};
+	assert.throws(() => runSoundscaperProfessionalNativeAudioCanary(addon, 'mac-arm64'), /open result/u);
+	assert.deepEqual(closed, [session]);
 });
 
 test('the macOS audio canary requires the compiled-in Core Audio backend', () => {
