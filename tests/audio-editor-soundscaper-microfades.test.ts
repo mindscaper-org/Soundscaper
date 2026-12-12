@@ -77,6 +77,24 @@ test('ordinary edits skip microfade projection when every audio edge already has
 	assert.equal(beforeClipReads, 0);
 });
 
+test('ordinary edits skip microfade projection for an unchanged unfaded source window', () => {
+	const initial = applySoundscaperProjectCommand(project(), CLIP, { now: NOW });
+	const renamed = applySoundscaperProjectCommand(initial, { type: 'project/rename', title: 'Mixed' }, { now: NOW });
+	let timelineReads = 0;
+	const observe = (value: typeof initial): typeof initial => ({
+		...value,
+		clips: value.clips.map(clip => new Proxy(clip, {
+			get(target, property, receiver) {
+				if (property === 'timelineStartFrame') timelineReads += 1;
+				return Reflect.get(target, property, receiver) as unknown;
+			},
+		})),
+	});
+	const after = observe(renamed);
+	assert.strictEqual(withSoundscaperDefaultMicrofades(observe(initial), after), after);
+	assert.equal(timelineReads, 0);
+});
+
 test('a new clip receives fades without projecting unrelated clips that have both fades', () => {
 	const initial = applySoundscaperProjectCommand(project(), CLIP, { now: NOW, microfadeNewClips: true });
 	const added = applySoundscaperProjectCommand(initial, createAddClipCommand('track', {

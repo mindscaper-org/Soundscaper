@@ -14,10 +14,23 @@ export function withSoundscaperDefaultMicrofades(
 		&& ((clip.fadeInFrames ?? 0) === 0 || (clip.fadeOutFrames ?? 0) === 0));
 	if (candidates.length === 0) return after;
 	const candidateIds = new Set(candidates.map(({ id }) => id));
-	const reversedIds = new Set(candidates.filter(({ reversed }) => reversed).map(({ id }) => id));
-	const previous = before.clips.filter(clip => clip.kind === 'audio' && candidateIds.has(clip.id));
+	const previousById = new Map<string, SoundscaperProject['clips'][number]>();
+	for (const clip of before.clips) {
+		if (clip.kind === 'audio' && candidateIds.has(clip.id)) previousById.set(clip.id, clip);
+	}
+	const previous: SoundscaperProject['clips'][number][] = [];
+	const exposed = candidates.filter(clip => {
+		const old = previousById.get(clip.id);
+		// Audio source windows use stored samples even when their timeline placement follows beats.
+		if (old && old.sourceStartFrame === clip.sourceStartFrame
+			&& (old.sourceDurationFrames ?? old.durationFrames) === (clip.sourceDurationFrames ?? clip.durationFrames)) return false;
+		if (old) previous.push(old);
+		return true;
+	});
+	if (exposed.length === 0) return after;
+	const reversedIds = new Set(exposed.filter(({ reversed }) => reversed).map(({ id }) => id));
 	const changes = defaultClipMicrofadeChanges(
-		audioClipProjection(before, previous, reversedIds), audioClipProjection(after, candidates, reversedIds),
+		audioClipProjection(before, previous, reversedIds), audioClipProjection(after, exposed, reversedIds),
 	);
 	if (changes.size === 0) return after;
 	const clips = after.clips.map((clip) => {
