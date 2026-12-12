@@ -57,9 +57,10 @@ import {
 	reclaimSoundscaperDesktopProjectLibraryStorage,
 	selectSoundscaperDesktopProjectLibraryCurrentMedia,
 } from './soundscaper-project-library-retention.ts';
-import type {
-	SoundscaperDesktopLibraryMedia,
-	SoundscaperDesktopLibraryMetadata,
+import {
+	findSoundscaperDesktopLibraryProject,
+	type SoundscaperDesktopLibraryMedia,
+	type SoundscaperDesktopLibraryMetadata,
 } from './soundscaper-project-library-metadata.ts';
 import {
 	validateSoundscaperDesktopProjectLibraryProjectId,
@@ -358,7 +359,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		assertSoundscaperDesktopProjectLibraryDatabaseIdentity(this.#database);
 		const projectId = validateSoundscaperDesktopProjectLibraryProjectId(projectIdValue);
 		const current = readSoundscaperDesktopProjectLibraryMetadataSnapshot(this.#database);
-		const project = current.metadata.projects.find((candidate) => candidate.projectId === projectId);
+		const project = findSoundscaperDesktopLibraryProject(current.metadata, projectId);
 		if (!project) return null;
 		const selectRevision = this.#selectRevision ??= this.#database.prepare(`
 			SELECT relative_file AS relativeFile, byte_length AS byteLength,

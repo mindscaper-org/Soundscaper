@@ -7,6 +7,7 @@ import {
 	DesktopProjectWriteFenceConflict,
 	type DesktopProjectWriteFences,
 } from './project-library-write-fence.ts';
+import { findSoundscaperDesktopLibraryProject } from './soundscaper-project-library-metadata.ts';
 import {
 	SoundscaperDesktopProjectLibraryPublicationRefusal,
 	soundscaperDesktopProjectLibraryPublicationRefusalCode,
@@ -70,8 +71,8 @@ export function assertSoundscaperDesktopPublicationPreflight(
 export function matchesSoundscaperDesktopFencedCurrent(
 	database: DatabaseSync, projectId: string, conditional: SoundscaperDesktopConditionalPublication,
 ): boolean {
-	const current = readSoundscaperDesktopProjectLibraryMetadataSnapshot(database)
-		.metadata.projects.find((project) => project.projectId === projectId);
+	const { metadata } = readSoundscaperDesktopProjectLibraryMetadataSnapshot(database);
+	const current = findSoundscaperDesktopLibraryProject(metadata, projectId);
 	if (!current) return false;
 	try {
 		assertSoundscaperDesktopFencedPublication(database, projectId, conditional, current.projectRevision);

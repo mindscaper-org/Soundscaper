@@ -14,7 +14,7 @@ import type { SoundscaperDesktopLibraryMetadata } from '../desktop/soundscaper-p
 import { validateSoundscaperDesktopProjectLibraryHostBundle } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
-test('ordinary native Open reuses the admitted project index from the live catalog', async () => {
+test('ordinary native Open and unchanged Save reuse the live catalog project index', async () => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-open-index-'));
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
@@ -45,32 +45,49 @@ test('ordinary native Open reuses the admitted project index from the live catal
 		const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 		const catalogDigest = sha256(catalogText);
 		writeCatalog.run(catalogText, catalogDigest);
-		const filter = Array.prototype.filter;
-		const original = Object.getOwnPropertyDescriptor(Array.prototype, 'filter')!;
+		const writeFence = await session.claimProjectWriteFence(project.id);
+		const unchangedSave = { projectId: project.id, writeFence, expectedDocument: project };
+		const originals = (['find', 'filter'] as const).map(method => ({
+			method, descriptor: Object.getOwnPropertyDescriptor(Array.prototype, method)!,
+		}));
 		let catalogVisits = 0;
-		Object.defineProperty(Array.prototype, 'filter', {
-			...original,
-			value: function (this: readonly unknown[], predicate: (value: unknown, index: number, rows: readonly unknown[]) => unknown, thisArg?: unknown) {
-				const head = this[0] as { projectId?: string } | undefined;
-				if (this.length !== metadata.projects.length || head?.projectId !== 'distractor-0') return filter.call(this, predicate, thisArg);
-				return filter.call(this, (value, index, rows: readonly unknown[]) => {
-					catalogVisits++;
-					return predicate.call(thisArg, value, index, rows);
-				});
-			},
-		});
+		for (const { method, descriptor } of originals) {
+			const search = Array.prototype[method];
+			Object.defineProperty(Array.prototype, method, {
+				...descriptor,
+				value: function (this: readonly unknown[], predicate: (value: unknown, index: number, rows: readonly unknown[]) => unknown, thisArg?: unknown) {
+					const head = this[0] as { projectId?: string } | undefined;
+					if (this.length !== metadata.projects.length || head?.projectId !== 'distractor-0') {
+						return Reflect.apply(search, this, [predicate, thisArg]) as unknown;
+					}
+					return Reflect.apply(search, this, [(value: unknown, index: number, rows: readonly unknown[]) => {
+						catalogVisits++;
+						return predicate.call(thisArg, value, index, rows);
+					}]) as unknown;
+				},
+			});
+		}
 		try {
 			for (let open = 0; open < 8; open++) {
 				assert.deepEqual(await session.readProjectBundle(project.id), saved);
+				assert.equal(await session.checkProjectWriteFence(unchangedSave), true);
 			}
-		} finally { Object.defineProperty(Array.prototype, 'filter', original); }
+		} finally {
+			for (const { method, descriptor } of originals) Object.defineProperty(Array.prototype, method, descriptor);
+		}
 		const renamed = JSON.stringify({ ...metadata, projects: [...filler, { ...saved.project, name: 'Different title in live metadata' }] });
 		writeCatalog.run(renamed, catalogDigest);
 		await assert.rejects(session.readProjectBundle(project.id), /digest and revision integrity/u);
+		await assert.rejects(session.checkProjectWriteFence(unchangedSave), /digest and revision integrity/u);
 		writeCatalog.run(renamed, sha256(renamed));
 		await assert.rejects(session.readProjectBundle(project.id), /document disagrees with its metadata/u);
+		const removed = JSON.stringify({ ...metadata, projects: filler });
+		writeCatalog.run(removed, sha256(removed));
+		assert.equal(await session.readProjectBundle(project.id), null);
+		assert.equal(await session.checkProjectWriteFence(unchangedSave), false);
 		writeCatalog.run(catalogText, catalogDigest);
 		assert.deepEqual(await session.readProjectBundle(project.id), saved);
+		assert.equal(await session.checkProjectWriteFence(unchangedSave), true);
 		assert.equal(await session.readProjectBundle('missing-project'), null);
 
 		const raw = { metadata: { ...metadata, projects: [saved.project] }, document: saved.document, bodies: [] };
@@ -82,7 +99,7 @@ test('ordinary native Open reuses the admitted project index from the live catal
 		assert.throws(() => validateSoundscaperDesktopProjectLibraryHostBundle({ ...raw, metadata: ambiguous }, project.id), /duplicate project identity/u);
 		assert.throws(() => validateSoundscaperDesktopProjectLibraryHostBundle(raw, project.id, undefined, () => ambiguous), /no unique requested project/u);
 		assert.throws(() => validateSoundscaperDesktopProjectLibraryHostBundle(raw, 'missing-project'), /no unique requested project/u);
-		assert.equal(catalogVisits, 0, 'Main Open must reuse the catalog identity lookup');
+		assert.equal(catalogVisits, 0, 'Main Open and unchanged Save must reuse the catalog identity lookup');
 	} finally {
 		try { await main.close(); } finally { await rm(appDataPath, { recursive: true, force: true }); }
 	}
