@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { resolveSoundscaperDesktopProjectRecoveryBridge } from './desktop-project-recovery-bridge.ts';
+import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 import type { FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
 import { admitSoundscaperDesktopStorePublication } from './desktop-project-library-store-publication.ts';
 import {
@@ -130,16 +131,44 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 	renderer: SoundscaperDesktopProjectLibraryRenderer,
 	lifecycle: SoundscaperDesktopProjectStoreLocal['linkedOriginalStoreService'],
 ): ProxyHandler<Store> {
-	const pendingDeleteCleanup = new Set<string>();
+	const pendingDeleteCleanup = new Map<string, Promise<void> | null>();
+	function resumeDeleteCleanup(projectId: string): Promise<void> | undefined {
+		const pending = pendingDeleteCleanup.get(projectId);
+		if (pending !== null) return pending;
+		const cleanup = lifecycle.deleteProject(projectId, async () => {
+			if (!await renderer.cleanupDeletedProject(projectId)) {
+				throw new Error('The definite desktop delete cleanup tombstone is unavailable.');
+			}
+		}).then(async () => {
+			if (!await renderer.settleDeletedProject(projectId)) {
+				throw new Error('The definite desktop delete cleanup could not be settled.');
+			}
+			pendingDeleteCleanup.delete(projectId);
+		}).catch((error: unknown) => {
+			pendingDeleteCleanup.set(projectId, null);
+			throw error;
+		});
+		pendingDeleteCleanup.set(projectId, cleanup);
+		return cleanup;
+	}
+	function rememberCommittedDelete(projectId: string, error: unknown): boolean {
+		if (!(error instanceof SoundscaperDesktopProjectLibraryCommittedError)
+			|| error.operation !== 'delete' || error.projectId !== projectId) return false;
+		if (!pendingDeleteCleanup.has(projectId)) pendingDeleteCleanup.set(projectId, null);
+		reportDesktopProjectLocalCleanupError();
+		return true;
+	}
 	async function deleteProjectSnapshot(projectValue: unknown): Promise<boolean> {
 		const project = soundscaperProjectClone(profile, projectValue);
+		const projectId = String(project.id);
 		try {
-			return await lifecycle.deleteProject(String(project.id), async () => {
+			return await lifecycle.deleteProject(projectId, async () => {
 				if (!await renderer.deleteProjectIfCurrent(project)) throw SCAPE_CREATION_FENCE_LOST;
 				return true;
 			});
 		} catch (error) {
 			if (error === SCAPE_CREATION_FENCE_LOST) return false;
+			rememberCommittedDelete(projectId, error);
 			throw error;
 		}
 	}
@@ -160,16 +189,9 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 			if (options.revision !== undefined) return localStore.loadProject(projectId, options);
 			const project = await renderer.readProject(projectId, options.signal ? { signal: options.signal } : {});
 			if (project !== null) return project;
-			if (!pendingDeleteCleanup.has(projectId)) return null;
-			await lifecycle.deleteProject(projectId, async () => {
-				if (!await renderer.cleanupDeletedProject(projectId)) {
-					throw new Error('The definite desktop  delete cleanup tombstone is unavailable.');
-				}
-			});
-			if (!await renderer.settleDeletedProject(projectId)) {
-				throw new Error('The definite desktop  delete cleanup could not be settled.');
+			if (pendingDeleteCleanup.has(projectId)) {
+				await raceAbortableRead(() => resumeDeleteCleanup(projectId), options.signal, 'immediate');
 			}
-			pendingDeleteCleanup.delete(projectId);
 			return null;
 		},
 		saveProject: async (projectValue: unknown, optionsValue: unknown = {}) => {
@@ -259,13 +281,7 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 					throw new SoundscaperDesktopProjectLibraryCommittedError('delete', projectId, error);
 				}
 			} catch (error) {
-				if (error instanceof SoundscaperDesktopProjectLibraryCommittedError
-					&& error.operation === 'delete') {
-					pendingDeleteCleanup.add(projectId);
-					reportDesktopProjectLocalCleanupError();
-					return;
-				}
-				throw error;
+				if (!rememberCommittedDelete(projectId, error)) throw error;
 			}
 		},
 		duplicateProject: async (sourceProjectId: string, optionsValue: unknown = {}) => {

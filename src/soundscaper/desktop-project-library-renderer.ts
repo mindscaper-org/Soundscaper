@@ -271,11 +271,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		return this.#exclusive(async () => {
 			const current = await this.#readProject(projectId)
 			if (current === null || !sameSoundscaperDesktopProject(current, expected)) return false
-			await this.#catalog.deleteProject(projectId)
-			if (!await this.#catalog.settleDeletedProject(projectId)) {
-				throw new Error('The exact Scape rollback delete could not be settled.')
-			}
-			return true
+			return this.#catalog.deleteProjectForRollback(projectId)
 		})
 	}
 
