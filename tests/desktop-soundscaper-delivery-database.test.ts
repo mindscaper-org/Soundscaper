@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { DatabaseSync, StatementSync } from 'node:sqlite';
 import test from 'node:test';
 
 import {
@@ -17,6 +19,10 @@ import {
 	renewSoundscaperDeliveryWriterLease,
 } from '../desktop/soundscaper-delivery-database.ts';
 import { SoundscaperDeliveryQueueRepository } from '../desktop/soundscaper-delivery-queue-repository.ts';
+import { result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { authority, deliveryClaimFixture } from './helpers/soundscaper-delivery-claim-fixture.ts';
+
+const LEASE_ASSERTION = /SELECT active, lease_id, fencing_token, expires_at_ms/u;
 
 test('Soundscaper delivery owns a separate durable v1 database', () => {
 	assert.equal(SOUNDSCAPER_DELIVERY_DATABASE_FILE_NAME, 'soundscaper-delivery-services-v1.sqlite');
@@ -59,6 +65,93 @@ test('the delivery writer lease renews, fences stale owners, and permits expiry 
 	assert.equal(releaseSoundscaperDeliveryWriterLease(database, renewed), false);
 	assert.equal(releaseSoundscaperDeliveryWriterLease(database, second), true);
 	database.close();
+});
+
+test('ordinary delivery PCM writes and progress reuse the live writer lease statement', async context => {
+	const prepare = DatabaseSync.prototype.prepare;
+	let preparations = 0;
+	const prepared = context.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+		if (LEASE_ASSERTION.test(sql)) preparations++;
+		return prepare.call(this, sql);
+	});
+	const fixture = await deliveryClaimFixture(context, 0);
+	const [jobId, nextJobId] = fixture.jobs;
+	const claim = await fixture.claim(jobId);
+	assert.ok(claim);
+	const fileName = 'master.wav';
+	const packets = 32;
+	const packetBytes = 32 * 1_024;
+	const audio = Uint8Array.from({ length: packets * packetBytes }, (_, index) => index % 251);
+	const patched = new Uint8Array(32).fill(42);
+	const { writeId } = await fixture.service.beginWrite({ claimId: claim.claimId, fileName, size: audio.byteLength, finalPrefixByteLength: 32 });
+	let liveChecks = 0;
+	const get = StatementSync.prototype.get;
+	const checked = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...parameters: Parameters<typeof get>) {
+		if (LEASE_ASSERTION.test(this.sourceSQL)) liveChecks++;
+		return get.call(this, ...parameters);
+	});
+	const initialPreparations = preparations;
+	try {
+		for (let index = 0; index < packets; index++) {
+			fixture.service.updateProgress(claim.claimId, index / packets);
+			const offset = index * packetBytes;
+			assert.deepEqual(await fixture.service.writeChunk({ writeId, offset, bytes: audio.subarray(offset, offset + packetBytes) }), {
+				nextOffset: offset + packetBytes,
+			});
+		}
+	} finally { checked.mock.restore(); prepared.mock.restore(); }
+	const packetPreparations = preparations - initialPreparations;
+	using contender = new DatabaseSync(join(fixture.outputRoot, '..', 'delivery.sqlite'));
+	const leaseRow = contender.prepare('SELECT expires_at_ms AS expiresAt FROM delivery_writer_lease WHERE singleton = 1');
+	const changeExpiry = contender.prepare('UPDATE delivery_writer_lease SET expires_at_ms = ? WHERE singleton = 1');
+	const lease = leaseRow.get();
+	assert.ok(typeof lease?.expiresAt === 'number');
+	changeExpiry.run(0);
+	try {
+		assert.throws(() => fixture.service.updateProgress(claim.claimId, 0.99), /lease expired/u);
+		await assert.rejects(fixture.service.patchFinalPrefix({ writeId, bytes: new Uint8Array(32) }), /lease expired/u);
+	} finally { changeExpiry.run(lease.expiresAt); }
+	assert.equal(fixture.service.list({ currentProjectIdentity: claim.description.projectIdentity }).entries[0]?.progress, 31 / packets);
+	await fixture.service.patchFinalPrefix({ writeId, bytes: patched });
+	await fixture.service.finishWrite(writeId);
+	const current = authority(claim.description);
+	const completed = await fixture.service.complete({
+		claimId: claim.claimId, report: result(claim.description, audio.byteLength).report,
+		currentAuthority: current, revalidateAuthority: () => current,
+	});
+	assert.equal(completed.state, 'completed');
+	audio.set(patched);
+	assert.deepEqual(new Uint8Array(await readFile(join(fixture.outputRoot, fileName))), audio);
+	const next = await fixture.claim(nextJobId);
+	assert.ok(next);
+	const latestLease = leaseRow.get();
+	assert.ok(typeof latestLease?.expiresAt === 'number');
+	const takeoverAt = latestLease.expiresAt + 1;
+	const replacement = acquireSoundscaperDeliveryWriterLease(contender, {
+		leaseId: 'replacement-lease', instanceId: 'replacement-instance', processId: 99, nowMs: takeoverAt,
+	});
+	assert.throws(() => fixture.service.updateProgress(next.claimId, 0.5), /lease was taken over/u);
+	assert.equal(fixture.service.list({ currentProjectIdentity: next.description.projectIdentity }).entries[1]?.progress, 0);
+	await fixture.service.close();
+	assert.doesNotThrow(() => assertSoundscaperDeliveryWriterLease(contender, replacement, takeoverAt));
+	assert.deepEqual({ liveChecks, packetPreparations, preparations }, { liveChecks: 5 * packets, packetPreparations: 0, preparations: 1 });
+});
+
+test('writer lease assertions reprepare after reopening the same SQLite owner', () => {
+	using database = open();
+	const first = acquireSoundscaperDeliveryWriterLease(database, {
+		leaseId: 'first-epoch', instanceId: 'first-instance', processId: 101, nowMs: 1_000,
+	});
+	assert.doesNotThrow(() => assertSoundscaperDeliveryWriterLease(database, first, 1_000));
+	database.close();
+	assert.throws(() => assertSoundscaperDeliveryWriterLease(database, first, 1_001), /not open|finalized/u);
+	database.open();
+	initializeSoundscaperDeliveryDatabase(database);
+	const second = acquireSoundscaperDeliveryWriterLease(database, {
+		leaseId: 'second-epoch', instanceId: 'second-instance', processId: 202, nowMs: 2_000,
+	});
+	assert.throws(() => assertSoundscaperDeliveryWriterLease(database, first, 2_000), /taken over/u);
+	assert.doesNotThrow(() => assertSoundscaperDeliveryWriterLease(database, second, 2_000));
 });
 
 test('delivery database initialization is idempotent and refuses other or newer files', () => {

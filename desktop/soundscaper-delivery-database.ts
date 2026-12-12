@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { configureDesktopDatabaseJournal } from './desktop-database.ts';
 
 /** `SSDL` — deliberately distinct from both project-library databases. */
@@ -8,6 +8,7 @@ export const SOUNDSCAPER_DELIVERY_APPLICATION_ID = 0x5353444c;
 export const SOUNDSCAPER_DELIVERY_DATABASE_VERSION = 4;
 export const SOUNDSCAPER_DELIVERY_DATABASE_FILE_NAME = 'soundscaper-delivery-services-v1.sqlite';
 export const SOUNDSCAPER_DELIVERY_LEASE_MS = 30_000;
+const writerLeaseStatements = new WeakMap<DatabaseSync, StatementSync>();
 
 export interface SoundscaperDeliveryWriterLease {
 	readonly leaseId: string;
@@ -91,10 +92,7 @@ export function assertSoundscaperDeliveryWriterLease(
 	lease: SoundscaperDeliveryWriterLease,
 	nowMs: number,
 ): void {
-	const row = database.prepare(`
-		SELECT active, lease_id, fencing_token, expires_at_ms
-		FROM delivery_writer_lease WHERE singleton = 1
-	`).get() as Record<string, unknown>;
+	const row = readWriterLease(database);
 	if (Number(row.active) !== 1 || row.lease_id !== lease.leaseId
 		|| Number(row.fencing_token) !== lease.fencingToken) {
 		throw new SoundscaperDeliveryDatabaseError(
@@ -104,6 +102,27 @@ export function assertSoundscaperDeliveryWriterLease(
 	if (Number(row.expires_at_ms) <= timestamp(nowMs, 'lease assertion time')) {
 		throw new SoundscaperDeliveryDatabaseError('The Soundscaper delivery writer lease expired.');
 	}
+}
+
+function readWriterLease(database: DatabaseSync): Record<string, unknown> {
+	let statement = writerLeaseStatements.get(database);
+	let row: ReturnType<StatementSync['get']>;
+	try { row = statement?.get(); }
+	catch (error) {
+		// A reopened DatabaseSync needs a new statement handle for its new connection.
+		if (!database.isOpen || !(error instanceof Error && 'code' in error
+			&& error.code === 'ERR_INVALID_STATE' && error.message === 'statement has been finalized')) throw error;
+		statement = undefined;
+	}
+	if (!statement) {
+		statement = database.prepare(`
+			SELECT active, lease_id, fencing_token, expires_at_ms
+			FROM delivery_writer_lease WHERE singleton = 1
+		`);
+		row = statement.get();
+		writerLeaseStatements.set(database, statement);
+	}
+	return row as Record<string, unknown>;
 }
 
 export function renewSoundscaperDeliveryWriterLease(
