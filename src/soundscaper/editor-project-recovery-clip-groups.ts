@@ -24,11 +24,17 @@ export function restoreSoundscaperRecoveryClipGroups(
 			draft.tracks = records(draft.tracks).map(track => ids.has(track.id) ? { ...track, laneGroupId: id } : track);
 		}, true);
 	}
-	const ownerByClipId = new Map(tracks.flatMap(track => values(track.clipIds).map(id => [id, track.id] as const)));
+	const ownerByClipId = new Map<unknown, unknown>();
+	const ambiguousOwners = new Set<unknown>();
+	for (const track of tracks) for (const id of values(track.clipIds)) {
+		if (ownerByClipId.has(id) && ownerByClipId.get(id) !== track.id) ambiguousOwners.add(id);
+		else ownerByClipId.set(id, track.id);
+	}
 	const orderedByTrack = new Map(tracks.map(track => [track.id, values(track.clipIds)]));
-	const clips = values(raw.clips).map((value, index): OwnedClip | null => {
+	const savedClips = values(raw.clips);
+	const clips = savedClips.map((value, index): OwnedClip | null => {
 		const clip = record(value);
-		return clip && ownerByClipId.has(clip.id) ? { clip, index } : null;
+		return clip && ownerByClipId.has(clip.id) && !ambiguousOwners.has(clip.id) ? { clip, index } : null;
 	});
 	const owned = clips.filter(clip => clip !== null);
 	if (owned.length && owned.length === clips.length && admit(owned, false, false)) return;
@@ -44,7 +50,8 @@ export function restoreSoundscaperRecoveryClipGroups(
 	for (const [index, entry] of clips.entries()) {
 		if (consumed.has(index)) continue;
 		if (!entry) {
-			note(`clips[${String(index)}]`, 'Removed a clip without a valid owning track.');
+			note(`clips[${String(index)}]`, ambiguousOwners.has(record(savedClips[index])?.id)
+				? 'Removed a clip whose owning track is ambiguous.' : 'Removed a clip without a valid owning track.');
 			continue;
 		}
 		const link = typeof entry.clip.avLinkId === 'string' ? byLink.get(entry.clip.avLinkId) : undefined;
