@@ -223,7 +223,7 @@ test('persistent delivery ordinary IPC is closed, pathless and contains only sca
 	assert.equal(listeners.size, 0);
 });
 
-test('changing the owner open project during completion revokes final publication authority', async () => {
+for (const change of ['renderer-switch', 'saved-revision'] as const) test(`a ${change} during completion revokes final publication authority`, async () => {
 	const handlers = new Map<string, (event: unknown, value?: unknown) => unknown>();
 	const listeners = new Map<string, (event: unknown, value?: unknown) => unknown>();
 	let enterComplete!: () => void;
@@ -232,6 +232,8 @@ test('changing the owner open project during completion revokes final publicatio
 	const completeUnblocked = new Promise<void>((resolve) => { unblockComplete = resolve; });
 	let finalAuthorityChecks = 0;
 	let published = false;
+	let savedRevision: number = PROJECT.projectRevision;
+	let releases = 0;
 	const service = {
 		claimNext: async () => ({
 			jobId: '2'.repeat(48), claimId: '3'.repeat(48),
@@ -256,7 +258,7 @@ test('changing the owner open project during completion revokes final publicatio
 			published = true;
 			return { state: 'completed' };
 		},
-		releaseClaim: async () => undefined,
+		releaseClaim: async () => { releases += 1; },
 	};
 	const registration = registerSoundscaperDeliveryMainIpc({
 		handle: (channel, listener) => handlers.set(channel, listener),
@@ -266,7 +268,8 @@ test('changing the owner open project during completion revokes final publicatio
 		ownerFor: () => OWNER,
 		service: service as never,
 		readProjectAuthority: (projectId) => {
-			const projectIdentity = projectId === PROJECT.projectId ? PROJECT : OTHER_PROJECT;
+			const projectIdentity = projectId === PROJECT.projectId
+				? { ...PROJECT, projectRevision: savedRevision } : OTHER_PROJECT;
 			return { projectIdentity, projectName: 'Open project' };
 		},
 		dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
@@ -288,15 +291,52 @@ test('changing the owner open project during completion revokes final publicatio
 		payload: { report: deliveryReport() },
 	});
 	await completeEntered;
-	const switched = handlers.get(CHANNELS.projectIdentity)!(
+	const switched = change === 'renderer-switch' ? handlers.get(CHANNELS.projectIdentity)!(
 		{ owner: OWNER }, { projectId: OTHER_PROJECT.projectId },
-	) as Promise<unknown>;
+	) as Promise<unknown> : null;
+	if (change === 'saved-revision') {
+		savedRevision += 1;
+		unblockComplete();
+	}
 	assert.equal((await receive(channel.port2)).type, 'closed');
-	unblockComplete();
-	await switched;
+	if (switched) {
+		unblockComplete();
+		await switched;
+	}
+	await until(() => releases === 1);
 	assert.equal(finalAuthorityChecks, 1);
 	assert.equal(published, false);
 	await registration.dispose();
+});
+
+for (const update of ['bind', 'clear', 'revoke'] as const) test(`a late delivery identity read cannot overwrite a more recent ${update}`, async () => {
+	const handlers = new Map<string, (event: unknown, value?: unknown) => unknown>();
+	let unblock!: () => void;
+	const pending = new Promise<void>((resolve) => { unblock = resolve; });
+	let firstRead = true;
+	const registration = registerSoundscaperDeliveryMainIpc({
+		handle: (channel, handler) => { handlers.set(channel, handler); },
+		removeHandler: (channel) => { handlers.delete(channel); },
+		on: () => undefined, removeListener: () => undefined, ownerFor: () => OWNER,
+		service: { list: (request: unknown) => request } as never,
+		readProjectAuthority: async (projectId) => {
+			if (firstRead) { firstRead = false; await pending; }
+			return { projectIdentity: projectId === PROJECT.projectId ? PROJECT : OTHER_PROJECT, projectName: 'Open project' };
+		},
+		dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
+		windowFor: () => ({}),
+	});
+	const bind = (projectId: string | null) => handlers.get(CHANNELS.projectIdentity)!(null, { projectId });
+	const obsolete = bind(PROJECT.projectId);
+	try {
+		if (update === 'revoke') await registration.revokeOwner(OWNER);
+		else await bind(update === 'bind' ? OTHER_PROJECT.projectId : null);
+		unblock();
+		assert.equal(await obsolete, null);
+		assert.deepEqual(await handlers.get(CHANNELS.list)!(null, {}), {
+			currentProjectIdentity: update === 'bind' ? OTHER_PROJECT : null,
+		});
+	} finally { await registration.dispose(); }
 });
 
 function receive(port: MessagePort): Promise<Record<string, unknown>> {

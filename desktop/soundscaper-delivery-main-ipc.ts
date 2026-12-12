@@ -56,7 +56,9 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 	}
 	const installed: string[] = [];
 	const openProjects = new WeakMap<Owner, SoundscaperDeliveryProjectIdentityV1>();
+	const bindingRequests = new WeakMap<Owner, object>();
 	let disposed = false;
+	let disposal: Promise<void> | null = null;
 	const worker = registerSoundscaperDeliveryWorkerPort({
 		on: options.on,
 		removeListener: options.removeListener,
@@ -98,21 +100,17 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 	});
 	register(CHANNELS.projectIdentity, async (owner, value) => {
 		const request = record(value, ['projectId'], 'current project identity');
-		if (request.projectId === null) {
-			openProjects.delete(owner);
-			await worker.bindOwnerProject(owner, null);
-			return null;
-		}
-		const authority = await availableProjectAuthority(options, projectId(request.projectId));
-		if (authority === null) {
-			openProjects.delete(owner);
-			await worker.bindOwnerProject(owner, null);
-			return null;
-		}
-		const project = authority.projectIdentity;
-		openProjects.set(owner, project);
+		const requested = request.projectId === null ? null : projectId(request.projectId);
+		const binding = {};
+		bindingRequests.set(owner, binding);
+		const current = () => !disposed && bindingRequests.get(owner) === binding;
+		const authority = requested === null ? null : await availableProjectAuthority(options, requested);
+		if (!current()) return null;
+		const project = authority?.projectIdentity ?? null;
+		if (project) openProjects.set(owner, project);
+		else openProjects.delete(owner);
 		await worker.bindOwnerProject(owner, project);
-		return project;
+		return current() ? project : null;
 	});
 	register(CHANNELS.enqueueBatch, async (owner, value) => {
 		const request = record(value, ['items', 'admission'], 'queue admission');
@@ -176,14 +174,18 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 
 	return Object.freeze({
 		revokeOwner: (owner: Owner) => {
+			bindingRequests.delete(owner);
 			openProjects.delete(owner);
 			return worker.revokeOwner(owner);
 		},
-		async dispose(): Promise<void> {
-			if (disposed) return;
+		dispose(): Promise<void> {
+			if (disposal) return disposal;
 			disposed = true;
-			for (const channel of installed) options.removeHandler(channel);
-			await worker.dispose();
+			disposal = Promise.resolve().then(async () => {
+				for (const channel of installed) options.removeHandler(channel);
+				await worker.dispose();
+			});
+			return disposal;
 		},
 	});
 }
@@ -251,7 +253,8 @@ async function admittedOwnerProject(
 	}
 	if (!sameSoundscaperDeliveryProject(project, persisted.projectIdentity)) {
 		openProjects.delete(owner);
-		await worker.bindOwnerProject(owner, null);
+		// Worker closure waits for its active operation, which may be this authority check.
+		void worker.bindOwnerProject(owner, null).catch(() => undefined);
 		throw new SoundscaperDeliveryContractError('stale-project',
 			'The renderer project is not the exact committed project revision.');
 	}
