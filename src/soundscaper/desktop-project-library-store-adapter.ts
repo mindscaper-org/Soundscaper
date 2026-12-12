@@ -8,6 +8,7 @@ import { soundscaperProjectTitleWithSuffix } from './editor-project-copy-title.t
 import {
 	ProjectDuplicationIndeterminateError,
 } from '../common/editor/storage/project-duplication.ts';
+import { projectPublicationWarningOptions } from '../common/editor/storage/project-publication-options.ts';
 import type { ProjectDocument } from '../common/editor/storage/project-repository.ts';
 import {
 	createProjectStoreId,
@@ -245,9 +246,14 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 			if (Number(project.revision) !== 0) {
 				throw new Error('Soundscaper desktop  create requires fresh revision zero.');
 			}
-			const existing = await renderer.readProject(String(project.id));
+			const options = saveOptions(publicationOptions);
+			const { signal, assertCurrent } = projectPublicationWarningOptions(options);
+			assertCurrent?.();
+			const existing = await renderer.readProject(String(project.id), signal ? { signal } : {});
+			signal?.throwIfAborted();
+			assertCurrent?.();
 			if (existing !== null) return null;
-			const warningOptions = await admitSoundscaperDesktopStorePublication(localStore, profile, project, publicationOptions);
+			const warningOptions = await admitSoundscaperDesktopStorePublication(localStore, profile, project, options);
 			return renderer.publishProject({ project, ...warningOptions });
 		},
 		createScapeProjectIfAbsent: async (projectValue: unknown, publicationOptions: unknown = {}) => {

@@ -10,6 +10,7 @@ import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-pro
 import {
 	connectSoundscaperDesktopProjectLibraryRenderer, type SoundscaperDesktopProjectLibraryShadowStore,
 } from '../src/soundscaper/desktop-project-library-renderer.ts';
+import { createSoundscaperDesktopProjectStoreAdapter } from '../src/soundscaper/desktop-project-library-store-adapter.ts';
 import { SoundscaperProjectRepository } from '../src/soundscaper/editor-project-repository.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
@@ -60,6 +61,8 @@ void test('desktop project reads release cancelled callers without minting a wri
 		const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
 			{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
 		assert.ok(renderer);
+		const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE,
+			{ localStore: store, desktopProjectLibrary: renderer });
 
 		for (const kind of ['bundle', 'catalog'] as const) {
 			await context.test(`cancelling while a native ${kind} reply is held releases a later listing`, async () => {
@@ -88,6 +91,31 @@ void test('desktop project reads release cancelled callers without minting a wri
 			});
 		}
 
+		await context.test('cancelling a fresh create releases its native absence read and an unrelated listing', async () => {
+			const entered = deferred<void>(), release = deferred<void>(), replied = deferred<void>();
+			heldReply = { kind: 'bundle', async hold() { entered.resolve(); await release.promise; replied.resolve(); } };
+			const controller = new AbortController();
+			const reason = new DOMException('Create superseded', 'AbortError');
+			const proposed = createSoundscaperProject({ id: 'cancelled-fresh-create' });
+			const create = adapter.createProjectIfAbsent(proposed, { signal: controller.signal }).then(() => null, (error: unknown) => error);
+			await entered.promise;
+			const laterListing = adapter.listProjects();
+			try {
+				controller.abort(reason);
+				assert.equal(await remainsPending(create), false);
+				assert.equal(await create, reason);
+				assert.equal(await remainsPending(laterListing), false);
+				assert.deepEqual((await laterListing).map(row => row.id), [project.id]);
+			} finally {
+				release.resolve();
+				await replied.promise;
+				await Promise.allSettled([create, laterListing]);
+			}
+			assert.equal(await connection.readProjectBundle(proposed.id), null);
+			assert.equal(await store.loadProject(proposed.id), null);
+			await assert.rejects(renderer.publishProject({ project: proposed }), /load witness is required/u);
+		});
+
 		await context.test('cancelling while a committed shadow write returns cannot supply a read witness', async child => {
 			const entered = deferred<void>(), release = deferred<void>();
 			const repository = store.projectRepository;
@@ -115,6 +143,19 @@ void test('desktop project reads release cancelled callers without minting a wri
 			assert.deepEqual(await store.loadProject(project.id), project);
 			await assert.rejects(renderer.publishProject({ project: { ...project, revision: 1 } }), /load witness is required/u);
 			assert.deepEqual(await renderer.readProject(project.id), project);
+		});
+
+		await context.test('a superseded create cannot use an existing project reply', async () => {
+			const entered = deferred<void>(), release = deferred<void>();
+			heldReply = { kind: 'bundle', async hold() { entered.resolve(); await release.promise; } };
+			const reason = new DOMException('Create owner changed', 'AbortError');
+			let current = true;
+			const create = adapter.createProjectIfAbsent(project, { assertCurrent() { if (!current) throw reason; } })
+				.then(() => null, (error: unknown) => error);
+			await entered.promise;
+			current = false;
+			release.resolve();
+			assert.equal(await create, reason);
 		});
 	} finally {
 		if (before) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', before);
