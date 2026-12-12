@@ -19,6 +19,8 @@
 #define SOUNDSCAPER_PIPEWIRE_CAPTURE_GRACE_MS 100u
 #define SOUNDSCAPER_PIPEWIRE_DEFAULT_SOURCE "@DEFAULT_SOURCE@"
 
+enum { PIPEWIRE_FORMAT_PENDING, PIPEWIRE_FORMAT_EXACT, PIPEWIRE_FORMAT_REFUSED };
+
 struct soundscaper_pipewire_session {
 #if SOUNDSCAPER_HAS_PIPEWIRE
 	pipewire_api api;
@@ -29,14 +31,12 @@ struct soundscaper_pipewire_session {
 	soundscaper_sample_ring ring;
 	soundscaper_device_direction direction;
 	uint32_t channel_count;
+	uint32_t sample_rate;
 	uint32_t capture_wait_ms;
 	atomic_uint_least64_t frames;
 	atomic_uint_least64_t lost_frames;
 	atomic_int lost_device;
-	/* What the graph actually accepted, published by the loop thread. Until
-	 * these are set the connect is a request and nothing more. */
-	atomic_uint_least32_t negotiated_rate;
-	atomic_uint_least32_t negotiated_channels;
+	/* Only the loop thread can confirm the requested PCM format. */
 	atomic_int negotiated;
 	atomic_int connected;
 	int closed;
@@ -74,7 +74,11 @@ static void on_process(void *data)
 	if (buffer == NULL) return;
 	struct spa_data *datas = buffer->buffer->datas;
 	float *samples = datas[0].data;
-	if (samples == NULL) {
+	const int exact = atomic_load_explicit(&session->negotiated, memory_order_acquire) == PIPEWIRE_FORMAT_EXACT;
+	if (!exact || samples == NULL || datas[0].chunk == NULL) {
+		if (session->direction == SOUNDSCAPER_DEVICE_OUTPUT && datas[0].chunk != NULL) {
+			datas[0].chunk->size = 0u;
+		}
 		session->api.stream_queue_buffer(session->stream, buffer);
 		return;
 	}
@@ -83,17 +87,22 @@ static void on_process(void *data)
 		uint32_t frames = datas[0].maxsize / stride;
 		if (buffer->requested != 0u && buffer->requested < frames) frames = (uint32_t)buffer->requested;
 		const uint32_t wanted = frames * session->channel_count;
-		const uint32_t moved = soundscaper_ring_pop(&session->ring, samples, wanted);
-		if (moved < wanted) {
-			memset(samples + moved, 0, (wanted - moved) * sizeof(float));
-			atomic_fetch_add_explicit(&session->lost_frames,
-				(wanted - moved) / session->channel_count, memory_order_relaxed);
+		const int lost = atomic_load_explicit(&session->lost_device, memory_order_acquire);
+		const uint32_t moved = lost ? 0u : soundscaper_ring_pop(&session->ring, samples, wanted);
+		if (lost || atomic_load_explicit(&session->lost_device, memory_order_acquire)) {
+			memset(samples, 0, wanted * sizeof(float));
+		} else {
+			if (moved < wanted) {
+				memset(samples + moved, 0, (wanted - moved) * sizeof(float));
+				atomic_fetch_add_explicit(&session->lost_frames,
+					(wanted - moved) / session->channel_count, memory_order_relaxed);
+			}
+			atomic_fetch_add_explicit(&session->frames, frames, memory_order_relaxed);
 		}
 		datas[0].chunk->offset = 0;
 		datas[0].chunk->stride = (int32_t)stride;
 		datas[0].chunk->size = wanted * sizeof(float);
-		atomic_fetch_add_explicit(&session->frames, frames, memory_order_relaxed);
-	} else {
+	} else if (!atomic_load_explicit(&session->lost_device, memory_order_acquire)) {
 		/* The chunk's offset and size are the server's claims about memory this
 		 * process merely mapped, so the readable region is computed from the
 		 * mapping rather than taken on trust. */
@@ -144,9 +153,12 @@ static void on_param_changed(void *data, uint32_t id, const struct spa_pod *para
 	struct spa_audio_info_raw info;
 	memset(&info, 0, sizeof(info));
 	if (spa_format_audio_raw_parse(param, &info) < 0) return;
-	atomic_store_explicit(&session->negotiated_rate, info.rate, memory_order_relaxed);
-	atomic_store_explicit(&session->negotiated_channels, info.channels, memory_order_relaxed);
-	atomic_store_explicit(&session->negotiated, 1, memory_order_release);
+	const int exact = info.format == SPA_AUDIO_FORMAT_F32 && info.rate == session->sample_rate
+		&& info.channels == session->channel_count;
+	if (!exact && atomic_load_explicit(&session->negotiated, memory_order_relaxed) == PIPEWIRE_FORMAT_EXACT) {
+		atomic_store_explicit(&session->lost_device, 1, memory_order_release);
+	}
+	atomic_store_explicit(&session->negotiated, exact ? PIPEWIRE_FORMAT_EXACT : PIPEWIRE_FORMAT_REFUSED, memory_order_release);
 }
 
 static const struct pw_stream_events STREAM_EVENTS = {
@@ -251,12 +263,11 @@ soundscaper_audio_open_status soundscaper_pipewire_open(
 	}
 	session->direction = direction;
 	session->channel_count = channel_count;
+	session->sample_rate = sample_rate;
 	atomic_init(&session->frames, 0u);
 	atomic_init(&session->lost_frames, 0u);
 	atomic_init(&session->lost_device, 0);
-	atomic_init(&session->negotiated_rate, 0u);
-	atomic_init(&session->negotiated_channels, 0u);
-	atomic_init(&session->negotiated, 0);
+	atomic_init(&session->negotiated, PIPEWIRE_FORMAT_PENDING);
 	atomic_init(&session->connected, 0);
 	if (!soundscaper_ring_init(&session->ring, period_frames, channel_count)) {
 		dlclose(session->api.library);
@@ -334,7 +345,7 @@ soundscaper_audio_open_status soundscaper_pipewire_open(
 	for (uint32_t waited = 0u; waited < SOUNDSCAPER_PIPEWIRE_NEGOTIATION_MS;
 		waited += SOUNDSCAPER_PIPEWIRE_POLL_MS) {
 		if (atomic_load_explicit(&session->lost_device, memory_order_acquire)) break;
-		if (atomic_load_explicit(&session->negotiated, memory_order_acquire)
+		if (atomic_load_explicit(&session->negotiated, memory_order_acquire) != PIPEWIRE_FORMAT_PENDING
 			&& atomic_load_explicit(&session->connected, memory_order_acquire)) {
 			break;
 		}
@@ -346,30 +357,24 @@ soundscaper_audio_open_status soundscaper_pipewire_open(
 		set_text(granted->detail, "The PipeWire node failed while the stream was being negotiated.");
 		return SOUNDSCAPER_AUDIO_OPEN_DEVICE_UNAVAILABLE;
 	}
-	if (!atomic_load_explicit(&session->negotiated, memory_order_acquire)
+	const int negotiated = atomic_load_explicit(&session->negotiated, memory_order_acquire);
+	if (negotiated == PIPEWIRE_FORMAT_PENDING
 		|| !atomic_load_explicit(&session->connected, memory_order_acquire)) {
 		soundscaper_pipewire_close(session);
 		set_text(granted->detail, "The PipeWire graph did not finish negotiating this stream.");
 		return SOUNDSCAPER_AUDIO_OPEN_DEVICE_UNAVAILABLE;
 	}
-	const uint32_t negotiated_rate = (uint32_t)atomic_load_explicit(&session->negotiated_rate, memory_order_relaxed);
-	const uint32_t negotiated_channels =
-		(uint32_t)atomic_load_explicit(&session->negotiated_channels, memory_order_relaxed);
-	if (negotiated_rate != sample_rate || negotiated_channels != channel_count) {
-		char detail[SOUNDSCAPER_AUDIO_MAX_TEXT];
-		snprintf(detail, sizeof(detail),
-			"The graph negotiated %u Hz across %u channel(s), not the requested %u Hz across %u.",
-			negotiated_rate, negotiated_channels, sample_rate, channel_count);
+	if (negotiated != PIPEWIRE_FORMAT_EXACT) {
 		soundscaper_pipewire_close(session);
-		set_text(granted->detail, detail);
+		set_text(granted->detail, "The PipeWire graph refused interleaved Float32 at the requested rate and channel count.");
 		return SOUNDSCAPER_AUDIO_OPEN_FORMAT_REFUSED;
 	}
 	/* The graph can run with a larger quantum than the transport packet. */
 	session->capture_wait_ms = SOUNDSCAPER_PIPEWIRE_CAPTURE_GRACE_MS
-		+ (SOUNDSCAPER_PIPEWIRE_MAX_QUANTUM * 1000u + negotiated_rate - 1u) / negotiated_rate;
-	granted->sample_rate = negotiated_rate;
+		+ (SOUNDSCAPER_PIPEWIRE_MAX_QUANTUM * 1000u + sample_rate - 1u) / sample_rate;
+	granted->sample_rate = sample_rate;
 	granted->period_frames = period_frames;
-	granted->channel_count = negotiated_channels;
+	granted->channel_count = channel_count;
 	/* NO_CONVERT accompanies an exclusive request, so a format that came back
 	 * unchanged is the graph saying it put nothing in the path. */
 	granted->exclusive = exclusive_requested ? 1u : 0u;
@@ -436,6 +441,7 @@ soundscaper_audio_io_status soundscaper_pipewire_write(
 	for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
 		if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
 	}
+	if (atomic_load_explicit(&session->lost_device, memory_order_acquire)) return SOUNDSCAPER_AUDIO_IO_DEVICE_LOST;
 	const uint32_t moved = soundscaper_ring_push_planar(&session->ring, channels, frame_count);
 	return transfer_status(session, frame_count, moved, out_lost_frames);
 }

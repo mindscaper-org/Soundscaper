@@ -33,4 +33,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	target_include_directories(soundscaper_pipewire_planar_self_test PRIVATE
 		"${CMAKE_CURRENT_SOURCE_DIR}/../soundscaper-helper-addon/src")
 	add_test(NAME soundscaper_pipewire_planar_self_test COMMAND soundscaper_pipewire_planar_self_test)
+	add_executable(soundscaper_pipewire_lifecycle_self_test
+		tests/pipewire_lifecycle_self_test.c ../soundscaper-helper-addon/src/audio_ring.c)
+	target_compile_features(soundscaper_pipewire_lifecycle_self_test PRIVATE c_std_11)
+	target_compile_definitions(soundscaper_pipewire_lifecycle_self_test PRIVATE _GNU_SOURCE _POSIX_C_SOURCE=200809L)
+	target_include_directories(soundscaper_pipewire_lifecycle_self_test PRIVATE
+		"${CMAKE_CURRENT_SOURCE_DIR}/../soundscaper-helper-addon/src")
+	target_include_directories(soundscaper_pipewire_lifecycle_self_test SYSTEM PRIVATE
+		"${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/pipewire-headers/pipewire-0.3"
+		"${CMAKE_CURRENT_SOURCE_DIR}/../../vendor/pipewire-headers/spa-0.2")
+	target_link_libraries(soundscaper_pipewire_lifecycle_self_test PRIVATE ${CMAKE_DL_LIBS})
+	add_test(NAME soundscaper_pipewire_lifecycle_self_test COMMAND soundscaper_pipewire_lifecycle_self_test)
 endif()
