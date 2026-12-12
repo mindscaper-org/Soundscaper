@@ -198,7 +198,11 @@ function applyNativePluginBindingCommand(
 	const effect = normalizeNativePluginEffect(command.effect);
 	const state = nativePluginState(command.state);
 	assertNativePluginBinding(effect, state);
-	if (command.operation === 'restore') assertRestoredEffectIdentity(project, command.trackId, effect);
+	if (command.operation === 'restore') {
+		assertRestoredEffectIdentity(project, command.trackId, effect);
+	} else if (indexNativePluginRack(project).instances.has(effect.params.instanceId)) {
+		throw new RangeError('This native plug-in instance is already bound to a rack slot.');
+	}
 	const rackCommand = command.operation === 'author'
 		? {
 			type: 'effect/add', scope: 'track', trackId: command.trackId,
@@ -268,12 +272,16 @@ function assertRestoredEffectIdentity(
 	const currentValue = track.effects.find((candidate) => candidate.id === effect.id);
 	if (!currentValue) throw new ReferenceError(`Unknown effect: ${effect.id}.`);
 	const current = normalizeNativePluginEffect(currentValue);
-	if (current.params.instanceId !== effect.params.instanceId
-		|| current.context.format !== effect.context.format
-		|| current.context.stablePluginId !== effect.context.stablePluginId
-		|| current.context.binarySha256 !== effect.context.binarySha256) {
+	if (!sameNativePluginRackIdentity(current, effect)) {
 		throw new TypeError('A restored native plug-in rack binding changed identity.');
 	}
+}
+
+function sameNativePluginRackIdentity(first: NativePluginRackEffect, second: NativePluginRackEffect): boolean {
+	return first.params.instanceId === second.params.instanceId
+		&& first.context.format === second.context.format
+		&& first.context.stablePluginId === second.context.stablePluginId
+		&& first.context.binarySha256 === second.context.binarySha256;
 }
 
 /** The shared command projection consumers read, gated on exact baseline authority. */
@@ -323,14 +331,15 @@ function applyInheritedCommand(
 	const inherited = applySoundscaperProjectFoundationCommand(project, command, options);
 	const applied = options.microfadeNewClips === true
 		? withSoundscaperDefaultMicrofades(project, inherited) : inherited;
-	assertNoNewNativePluginRackBindings(project, applied);
+	if (applied === project) return project;
+	const before = indexNativePluginRack(project);
+	const after = indexNativePluginRack(applied);
+	assertNativePluginRackBindingsPreserved(before.slots, after.slots);
 	assertNoNewSidechainsIntoFrozenRacks(project, applied);
 	if (applied.nativePluginStates.length === 0) return applied;
-	const before = nativePluginRackProjections(project);
-	const after = nativePluginRackProjections(applied);
 	const retainedStates = applied.nativePluginStates.flatMap((state) => {
-		const prior = before.get(state.instanceId);
-		const current = after.get(state.instanceId);
+		const prior = before.instances.get(state.instanceId);
+		const current = after.instances.get(state.instanceId);
 		if (!prior) return [state];
 		if (!current) return [];
 		if (prior.bypassed === current.bypassed || (!current.bypassed && !state.enabled)) return [state];
@@ -372,20 +381,21 @@ function assertNoNewSidechainsIntoFrozenRacks(
 	}
 }
 
-function assertNoNewNativePluginRackBindings(
-	previous: SoundscaperProject,
-	next: SoundscaperProject,
+function assertNativePluginRackBindingsPreserved(
+	previous: ReadonlyMap<string, NativePluginRackEffect>,
+	next: ReadonlyMap<string, NativePluginRackEffect>,
 ): void {
-	const previousSlots = nativePluginRackSlots(previous);
-	for (const slot of nativePluginRackSlots(next)) {
-		if (!previousSlots.has(slot)) {
+	for (const [slot, effect] of next) {
+		const prior = previous.get(slot);
+		if (!prior || !sameNativePluginRackIdentity(prior, effect)) {
 			throw new RangeError('A native plug-in rack slot requires the atomic native plug-in binding command.');
 		}
 	}
 }
 
-function nativePluginRackSlots(project: SoundscaperProject): ReadonlySet<string> {
-	const slots = new Set<string>();
+function indexNativePluginRack(project: SoundscaperProject) {
+	const slots = new Map<string, NativePluginRackEffect>();
+	const instances = new Map<string, NativePluginRackEffect>();
 	const collect = (scope: string, ownerValue: unknown): void => {
 		if (!ownerValue || typeof ownerValue !== 'object' || Array.isArray(ownerValue)) return;
 		const owner = ownerValue as Readonly<Record<string, unknown>>;
@@ -394,7 +404,9 @@ function nativePluginRackSlots(project: SoundscaperProject): ReadonlySet<string>
 			if (!effectValue || typeof effectValue !== 'object' || Array.isArray(effectValue)) continue;
 			const effect = effectValue as Readonly<Record<string, unknown>>;
 			if (effect.type !== 'native-plugin') continue;
-			slots.add(JSON.stringify([scope, owner.id ?? null, effect.id]));
+			const projection = normalizeNativePluginEffect(effect);
+			slots.set(JSON.stringify([scope, owner.id ?? null, projection.id]), projection);
+			instances.set(projection.params.instanceId, projection);
 		}
 	};
 	for (const track of project.tracks) collect('track', track);
@@ -404,28 +416,7 @@ function nativePluginRackSlots(project: SoundscaperProject): ReadonlySet<string>
 		['send', project.mixer.sends],
 		['cue', project.mixer.cues],
 	] as const) for (const owner of owners) collect(kind, owner);
-	return slots;
-}
-
-function nativePluginRackProjections(project: SoundscaperProject): ReadonlyMap<string, NativePluginRackEffect> {
-	const effects = new Map<string, NativePluginRackEffect>();
-	const collect = (ownerValue: unknown): void => {
-		if (!ownerValue || typeof ownerValue !== 'object' || Array.isArray(ownerValue)) return;
-		const owner = ownerValue as Readonly<Record<string, unknown>>;
-		if (!Array.isArray(owner.effects)) return;
-		for (const effect of owner.effects) {
-			if (!effect || typeof effect !== 'object' || Array.isArray(effect)
-				|| (effect as Readonly<Record<string, unknown>>).type !== 'native-plugin') continue;
-			const projection = normalizeNativePluginEffect(effect);
-			effects.set(projection.params.instanceId, projection);
-		}
-	};
-	for (const track of project.tracks) collect(track);
-	collect(project.master);
-	for (const owners of [project.mixer.groups, project.mixer.sends, project.mixer.cues]) {
-		for (const owner of owners) collect(owner);
-	}
-	return effects;
+	return { slots, instances };
 }
 
 function applyAssistanceCommand(

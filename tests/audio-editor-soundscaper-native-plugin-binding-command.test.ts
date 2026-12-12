@@ -152,6 +152,76 @@ test('a generic rack command cannot bypass the atomic native plug-in binding', (
 	assert.equal(history.undoStack.length, 0)
 })
 
+test('a generic rack update cannot change the instance or binary identity of the same native slot', () => {
+	const authored = executeSoundscaperProjectCommand(
+		createSoundscaperProjectHistory(project()), binding('author'), { now: NOW },
+	)
+	for (const changes of [
+		{ params: { instanceId: 'native-instance-2' } },
+		{ context: { binarySha256: 'd'.repeat(64) } },
+		{ context: { stablePluginId: 'org.example.different' } },
+		{ context: { format: 'vst3' } },
+	]) {
+		assert.throws(() => executeSoundscaperProjectCommand(authored, {
+			type: 'effect/update', scope: 'track', trackId: 'track-1', effectId: 'native-effect-1', changes,
+		}), /atomic native plug-in binding/iu)
+	}
+	const latencyChange = executeSoundscaperProjectCommand(authored, {
+		type: 'effect/update', scope: 'track', trackId: 'track-1', effectId: 'native-effect-1',
+		changes: { params: { latencyFrames: 256 } },
+	}, { now: NOW })
+	assert.deepEqual(nativeEffects(latencyChange.present), [
+		effect({ params: { instanceId: 'native-instance-1', latencyFrames: 256 } }),
+	])
+})
+
+test('authoring cannot share an already-bound native instance with a second rack slot', () => {
+	const initial = createSoundscaperProjectHistory(project())
+	const twoTracks = executeSoundscaperProjectCommand(initial, {
+		type: 'track/add', track: { type: 'audio', id: 'track-2', name: 'Other track' },
+	}, { now: NOW })
+	const authored = executeSoundscaperProjectCommand(twoTracks, binding('author'), { now: NOW })
+	assert.throws(() => executeSoundscaperProjectCommand(authored, binding('author', {
+		trackId: 'track-2', effect: effect({ id: 'native-effect-2' }),
+		state: state({ stateBody: body('d') }),
+	}), { now: NOW }), /native plug-in instance.*already bound/iu)
+	assert.deepEqual(authored.present.nativePluginStates, [state()])
+	const removed = executeSoundscaperProjectCommand(authored, {
+		type: 'effect/remove', scope: 'track', trackId: 'track-1', effectId: 'native-effect-1',
+	}, { now: NOW })
+	const replacementEffect = effect({ id: 'native-effect-2' })
+	const replacementState = state({ stateBody: body('d') })
+	const replaced = executeSoundscaperProjectCommand(removed, binding('author', {
+		trackId: 'track-2', effect: replacementEffect, state: replacementState,
+	}), { now: NOW })
+	assert.deepEqual(nativeEffects(replaced.present), [])
+	const replacementTrack = replaced.present.tracks.find(track => track.id === 'track-2')
+	assert.ok(replacementTrack?.type === 'audio')
+	assert.deepEqual(replacementTrack.effects, [replacementEffect])
+	assert.deepEqual(replaced.present.nativePluginStates, [replacementState])
+})
+
+test('a saved duplicate native binding still reopens and allows unrelated track edits', () => {
+	const twoTracks = executeSoundscaperProjectCommand(createSoundscaperProjectHistory(project()), {
+		type: 'track/add', track: { type: 'audio', id: 'track-2', name: 'Other track' },
+	}, { now: NOW })
+	const { present } = executeSoundscaperProjectCommand(twoTracks, binding('author'), { now: NOW })
+	const duplicate = effect({ id: 'native-effect-2' })
+	const legacy = {
+		...present, tracks: present.tracks.map(track => track.id === 'track-2' ? { ...track, effects: [duplicate] } : track),
+	}
+	const reopened = createSoundscaperProjectHistory(JSON.parse(JSON.stringify(legacy)))
+	const edited = executeSoundscaperProjectCommand(reopened, {
+		type: 'track/update', trackId: 'track-2', changes: { gain: 0.5 },
+	}, { now: NOW })
+	assert.deepEqual(edited.present.nativePluginStates, [state()])
+	assert.deepEqual(nativeEffects(edited.present), [effect()])
+	const secondTrack = edited.present.tracks.find(track => track.id === 'track-2')
+	assert.ok(secondTrack?.type === 'audio')
+	assert.equal(secondTrack.gain, 0.5)
+	assert.deepEqual(secondTrack.effects, [duplicate])
+})
+
 test('native plug-in restore updates the exact rack slot and state in one reversible revision', () => {
 	const authored = executeSoundscaperProjectCommand(
 		createSoundscaperProjectHistory(project()), binding('author'), { now: NOW },
