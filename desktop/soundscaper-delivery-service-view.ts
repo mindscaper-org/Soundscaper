@@ -100,6 +100,7 @@ function summaryFromDescription(
 	reportRows: readonly SoundscaperDeliveryAttemptReportRow[],
 	description: SoundscaperDeliveryDescriptionV1,
 ): SoundscaperDeliverySummary {
+	const report = row.report_json === null ? null : readPersistedReport(row.report_json);
 	return Object.freeze({
 		jobId: row.job_id,
 		label: String(row.label),
@@ -113,8 +114,7 @@ function summaryFromDescription(
 		batchId: row.batch_id === null ? null : String(row.batch_id),
 		batchMember: row.batch_member_json === null ? null
 			: Object.freeze(JSON.parse(String(row.batch_member_json)) as Record<string, unknown>),
-		report: row.report_json === null ? null
-			: sealSoundscaperDeliveryReportV1(JSON.parse(String(row.report_json))),
+		report,
 		reportHistory: Object.freeze(reportRows.map((entry) => {
 			const attempt = soundscaperDeliveryNonNegativeInteger(entry.attempt, 'report attempt');
 			if (attempt < 1 || (entry.outcome !== 'completed' && entry.outcome !== 'failed')) {
@@ -124,11 +124,16 @@ function summaryFromDescription(
 				attempt, outcome: entry.outcome,
 				failureCode: entry.failure_code === null ? null
 					: soundscaperDeliveryFailureCode(entry.failure_code),
-				report: sealSoundscaperDeliveryReportV1(JSON.parse(String(entry.report_json))),
+				report: report !== null && entry.report_json === row.report_json
+					? report : readPersistedReport(entry.report_json),
 			});
 		})),
 		result: readPersistedResult(row.result_json, description),
 	});
+}
+
+function readPersistedReport(text: string) {
+	return sealSoundscaperDeliveryReportV1(JSON.parse(String(text)));
 }
 
 function readPersistedResult(text: string | null, description: SoundscaperDeliveryDescriptionV1) {

@@ -7,7 +7,11 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { SOUNDSCAPER_DELIVERY_MAIN_CHANNELS as CHANNELS } from '../desktop/soundscaper-delivery-main-channels.ts';
+import { registerSoundscaperDeliveryMainIpc } from '../desktop/soundscaper-delivery-main-ipc.ts';
+import type { SoundscaperDeliverySummary } from '../desktop/soundscaper-delivery-service-contract.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
+import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
 import {
 	createSoundscaperDeliveryDescriptionV1,
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
@@ -166,6 +170,100 @@ test('validated success and failure reports survive service restart independentl
 		'SELECT COUNT(*) AS count FROM delivery_attempt_reports WHERE job_id = ?',
 	).get(failed.jobId) as Record<string, unknown>).count), 2);
 	evidence.close();
+});
+
+test('Main queue refresh seals a byte-identical current and attempt report once', async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-report-refresh-'));
+	context.after(async () => { await rm(root, { force: true, recursive: true }); });
+	const databasePath = join(root, 'delivery.sqlite');
+	const start = () => SoundscaperDeliveryService.start({
+		databasePath, filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private')),
+		readProjectIdentity: () => description().projectIdentity,
+	});
+	const publisher = await start();
+	const expected = new Map<string, DeliveryReport>();
+	try {
+		const grant = await publisher.authorizeRoot(root);
+		for (let index = 0; index < 8; index++) {
+			const request = queuedDescription(grant.grantId, `Master ${String(index + 1)}`);
+			const job = await publisher.enqueue(request, null, admission(request));
+			const claim = await publisher.claimNext(authority(request), job.jobId);
+			assert.ok(claim);
+			const report: DeliveryReport = {
+				...result(request).report,
+				items: Array.from({ length: 320 }, (_, clip) => ({
+					code: 'missing-source', severity: 'error', disposition: 'missing',
+					scope: { track: request.label, clip }, data: { details: 'The exact source media could not be decoded.' },
+				})),
+				counts: { preserved: 0, converted: 0, missing: 320, omitted: 0 },
+			};
+			await publisher.fail(claim.claimId, 'encode-failed', report);
+			expected.set(job.jobId, report);
+		}
+	} finally { await publisher.close(); }
+	const reader = await start();
+	try {
+		const handlers = new Map<string, (event: unknown, value?: unknown) => unknown>();
+		const owner = {};
+		const registration = registerSoundscaperDeliveryMainIpc({
+			handle: (channel, handler) => { handlers.set(channel, handler); },
+			removeHandler: channel => { handlers.delete(channel); },
+			on: () => undefined, removeListener: () => undefined,
+			ownerFor: () => owner, service: reader,
+			readProjectAuthority: () => ({ projectIdentity: description().projectIdentity, projectName: 'Album' }),
+			dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
+			windowFor: () => ({}),
+		});
+		try {
+			const list = async () => await handlers.get(CHANNELS.list)!(owner) as { entries: readonly SoundscaperDeliverySummary[] };
+			using database = new DatabaseSync(databasePath);
+			const stored = database.prepare(`
+				SELECT delivery_queue.report_json AS current, delivery_attempt_reports.report_json AS history
+				FROM delivery_queue JOIN delivery_attempt_reports USING (job_id)
+			`).all() as { current: string; history: string }[];
+			assert.equal(stored.length, expected.size);
+			assert.deepEqual(stored.map(row => row.current), stored.map(row => row.history));
+			const exactTexts = new Set(stored.map(row => row.current));
+			let parsedReportBytes = 0;
+			let reportParses = 0;
+			const parse = JSON.parse;
+			const probe = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+				if (exactTexts.has(value)) { reportParses++; parsedReportBytes += Buffer.byteLength(value); }
+				return parse(value, reviver) as unknown;
+			});
+			const refreshes = 4;
+			try {
+				for (let current = 0; current < refreshes; current++) {
+					const { entries } = await list();
+					assert.deepEqual(entries.map(row => row.jobId), [...expected.keys()]);
+					for (const row of entries) {
+						assert.deepEqual(row.report, expected.get(row.jobId));
+						assert.deepEqual(row.reportHistory, [{ attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report: expected.get(row.jobId) }]);
+						assert.equal(row.result, null);
+					}
+				}
+			} finally { probe.mock.restore(); }
+			const [jobId, report] = expected.entries().next().value!;
+			const selectCurrent = database.prepare('SELECT report_json FROM delivery_queue WHERE job_id = ?');
+			const exact = String(selectCurrent.get(jobId)?.report_json);
+			const changed = { ...report, items: report.items.map(item => ({ ...item, code: 'offline-source' })) };
+			const changedText = JSON.stringify(changed);
+			assert.equal(Buffer.byteLength(changedText), Buffer.byteLength(exact));
+			const update = database.prepare('UPDATE delivery_queue SET report_json = ? WHERE job_id = ?');
+			update.run(changedText, jobId);
+			const updated = (await list()).entries[0];
+			assert.deepEqual(updated?.report, changed);
+			assert.deepEqual(updated?.reportHistory[0]?.report, report);
+			update.run(JSON.stringify({ ...changed, counts: { ...changed.counts, missing: 321 } }), jobId);
+			await assert.rejects(list, /report counts/u);
+			update.run(exact, jobId);
+			assert.deepEqual((await list()).entries[0]?.report, report);
+			assert.deepEqual({ reportParses, parsedReportBytes }, {
+				reportParses: refreshes * expected.size,
+				parsedReportBytes: refreshes * stored.reduce((total, row) => total + Buffer.byteLength(row.current), 0),
+			});
+		} finally { await registration.dispose(); }
+	} finally { await reader.close(); }
 });
 
 function queuedDescription(destinationGrantId: string, label: string) {
