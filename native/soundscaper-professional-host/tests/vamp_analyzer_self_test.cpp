@@ -198,6 +198,11 @@ bool preservesDenseFeatureBudgets(const std::filesystem::path &path)
 	if (!configure(framesPerBatch + framesPerWindow, framesPerWindow)
 		|| process(0u, framesPerBatch + framesPerWindow) != Status::limitExceeded
 		|| features.size() != windowsPerBatch || !matchesWindows(0u, windowsPerBatch)) return false;
+	const float retainedSample = pcm[framesPerBatch];
+	pcm[framesPerBatch] = -0.75F;
+	if (analyzer->finish(features, detail) != Status::ok || features.size() != 2u
+		|| !matchesFeature(features.front(), retainedSample, framesPerBatch / framesPerWindow)
+		|| !matchesFeature(features.back(), 0.0F, 0u)) return false;
 	constexpr std::size_t oneWindowShort = framesPerBatch - framesPerWindow;
 	if (!configure(oneWindowShort, framesPerBatch)
 		|| process(0u, oneWindowShort) != Status::ok || !features.empty()

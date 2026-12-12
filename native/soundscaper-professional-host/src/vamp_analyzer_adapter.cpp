@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 #include "vamp_analyzer_adapter.h"
 #include "vamp_exact_library.h"
+#include "vamp_pcm_batch.h"
 #include "vamp_tail_window.h"
 #include <vamp-hostsdk/PluginHostAdapter.h>
 #include <vamp-hostsdk/PluginInputDomainAdapter.h>
@@ -473,28 +474,25 @@ Status ExactVampAnalyzer::processPcm(
 				if (!finite(channels[channel][frame])) return Status::invalidArgument;
 			}
 		}
-		for (std::size_t channel = 0u; channel < channelCount; ++channel) {
-			impl_->buffers[channel].insert(impl_->buffers[channel].end(),
-				channels[channel], channels[channel] + frameCount);
-		}
+		detail::VampPcmBatch batch(impl_->buffers, channels, frameCount, impl_->blockSize);
 		impl_->receivedFrames += frameCount;
 		std::size_t consumed = 0u;
 		std::size_t featureValueCount = 0u;
 		std::array<const float *, maximumChannels> pointers;
-		while (!impl_->buffers.empty() && impl_->buffers[0].size() - consumed >= impl_->blockSize) {
-			for (std::size_t channel = 0u; channel < channelCount; ++channel) {
-				pointers[channel] = impl_->buffers[channel].data() + consumed;
-			}
+		batch.firstWindow(pointers.data());
+		const auto available = batch.availableFrames();
+		while (available - consumed >= impl_->blockSize) {
 			auto native = impl_->plugin->process(pointers.data(),
 				frameTime(impl_->windowStart, impl_->sampleRate));
 			if (!appendFeatures(std::move(native), impl_->outputs, features, featureValueCount, detail)) {
-				for (auto &buffer : impl_->buffers) buffer.erase(buffer.begin(), buffer.begin() + consumed);
+				batch.retainAfter(consumed);
 				return Status::limitExceeded;
 			}
 			consumed += impl_->stepSize;
 			impl_->windowStart += impl_->stepSize;
+			for (std::size_t channel = 0u; channel < channelCount; ++channel) pointers[channel] += impl_->stepSize;
 		}
-		for (auto &buffer : impl_->buffers) buffer.erase(buffer.begin(), buffer.begin() + consumed);
+		batch.retainAfter(consumed);
 		return Status::ok;
 	} catch (...) {
 		cancel();
