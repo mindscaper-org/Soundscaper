@@ -2,6 +2,7 @@
 
 import { normalizeLoudness } from '../common/editor/broadcast-wave-normalization.ts';
 import type { BextLoudnessField } from '../common/editor/broadcast-wave.ts';
+import { normalizeCartMetadata } from '../common/editor/cart-metadata.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { normalizeIxmlMetadata, parseIxmlPayload } from '../common/editor/ixml.ts';
 import { createMasteringSequenceV23, MASTERING_SEQUENCE_LIMITS, type MasteringSequenceV23 } from '../common/editor/mastering-sequence.ts';
@@ -47,6 +48,11 @@ export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', v
 			for (const index of ixml.slots) note(`${path}.syncPoints[${String(index)}].sampleCount`, 'Restored an invalid iXML sync point count from the saved recorder XML.');
 			continue;
 		}
+		const cart = section === 'metadata' && key === 'cart' ? repairCartPostTimers(field) : null;
+		if (cart && attempt(path, draft => { restore(draft, cart.value); }, false, false)) {
+			for (const index of cart.omitted) note(`${path}.postTimers[${String(index)}]`, 'Omitted an invalid CART post timer.');
+			continue;
+		}
 		attempt(path, draft => { restore(draft, field); });
 	}
 }
@@ -87,6 +93,24 @@ function repairIxmlSyncPointCounts(value: unknown): Readonly<{ value: DataRecord
 		const repaired = { ...saved, syncPoints };
 		return sameProjectSnapshot(repaired, parsed) ? { value: repaired, slots } : null;
 	} catch { return null; }
+}
+
+/** Isolate malformed post timers within the original eight-slot CART inventory. */
+function repairCartPostTimers(value: unknown): Readonly<{ value: DataRecord; omitted: readonly number[] }> | null {
+	const cart = record(value);
+	if (!Array.isArray(cart?.postTimers) || cart.postTimers.length > 8) return null;
+	const timers: readonly unknown[] = cart.postTimers;
+	const retained: DataRecord[] = [];
+	const omitted: number[] = [];
+	for (const [index, value] of timers.entries()) {
+		const timer = record(value);
+		if (!timer) return null;
+		try {
+			normalizeCartMetadata({ postTimers: [{ usage: timer.usage as string, value: timer.value as number }] });
+			retained.push(timer);
+		} catch { omitted.push(index); }
+	}
+	return omitted.length ? { value: { ...cart, postTimers: retained }, omitted } : null;
 }
 
 /** Use the disabled default only when the saved loop bounds admit unchanged. */
