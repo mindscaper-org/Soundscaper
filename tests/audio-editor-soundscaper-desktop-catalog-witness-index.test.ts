@@ -11,7 +11,8 @@ import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-pro
 import { serializeScapeProjectDocument } from '../src/common/editor/scape-project-document.ts';
 import { connectSoundscaperDesktopProjectLibraryRenderer, type SoundscaperDesktopProjectLibraryShadowStore } from
 	'../src/soundscaper/desktop-project-library-renderer.ts';
-import type { SoundscaperDesktopCatalogSnapshot } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
+import { validateSoundscaperDesktopCatalogSnapshot, type SoundscaperDesktopCatalogSnapshot } from
+	'../src/soundscaper/desktop-project-library-renderer-contract.ts';
 import { SoundscaperDesktopWitnessLedger } from '../src/soundscaper/desktop-project-library-renderer-lifecycle.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import type { SoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
@@ -55,8 +56,10 @@ void test('desktop Project List uses only the catalog rows needed for renderer s
 		{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
 	assert.ok(renderer);
 
+	const limitTitles = ['a'.repeat(1_024), `${'€'.repeat(341)}x`, '🎵'.repeat(256)];
 	const projects = Array.from({ length: 96 }, (_, index) => createSoundscaperProject({
-		id: `witness-project-${index}`, title: `Catalog project ${index}`, now: new Date(1_800_000_000_000 + 1_000 * index).toISOString(),
+		id: `witness-project-${index}`, title: limitTitles[index] ?? (index === limitTitles.length ? '€'.repeat(341) : `Catalog 音 🎵 ${index}`),
+		now: new Date(1_800_000_000_000 + 1_000 * index).toISOString(),
 	}));
 	let metadataRevision = 0;
 	for (const project of projects) metadataRevision = (await publishNative(project, metadataRevision)).metadataRevision;
@@ -83,8 +86,11 @@ void test('desktop Project List uses only the catalog rows needed for renderer s
 		observe.call(this, { ...snapshot, projects: tracedRows });
 		observedRows.push(reads);
 	});
-	assert.deepEqual(await renderer.listProjects(), originalNativeList.projects);
-	assert.deepEqual(await renderer.listProjects(), originalNativeList.projects);
+	const encoding = context.mock.method(TextEncoder.prototype, 'encode');
+	try {
+		assert.deepEqual(await renderer.listProjects(), originalNativeList.projects);
+		assert.deepEqual(await renderer.listProjects(), originalNativeList.projects);
+	} finally { encoding.mock.restore(); }
 	assert.deepEqual(await renderer.readProject(newest.id), newest);
 	assert.deepEqual(await renderer.listProjects(), originalNativeList.projects);
 
@@ -108,6 +114,18 @@ void test('desktop Project List uses only the catalog rows needed for renderer s
 	assert.equal(final.document, serializeScapeProjectDocument(saved));
 	assert.equal(independent.document, oldestBefore.document);
 	assert.deepEqual(observedRows.slice(0, 3), [0, 0, 1]);
+	const shortTitles = new Set(projects.slice(limitTitles.length).map(({ title }) => title));
+	assert.equal(encoding.mock.calls.filter(({ arguments: [title] }) => typeof title === 'string' && shortTitles.has(title)).length, 0);
+	assert.equal(encoding.mock.calls.filter(({ arguments: [title] }) => typeof title === 'string' && limitTitles.includes(title)).length,
+		2 * limitTitles.length);
+	const catalogTitle = (title: string) => validateSoundscaperDesktopCatalogSnapshot({
+		...originalNativeList, projects: [{ ...originalNativeList.projects[0], title }],
+	}).projects[0]?.title;
+	const unpaired = '\ud800'.repeat(341);
+	assert.equal(catalogTitle(unpaired), unpaired);
+	for (const title of ['a'.repeat(1_025), '€'.repeat(342), '🎵'.repeat(257), `${unpaired}\ud800`, '  ']) {
+		assert.throws(() => catalogTitle(title), /project title is invalid/u);
+	}
 
 	async function publishNative(
 		project: SoundscaperProject, expectedMetadataRevision: number,

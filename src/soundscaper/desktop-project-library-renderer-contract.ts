@@ -428,8 +428,9 @@ function projectSummary(value: unknown): Readonly<SoundscaperDesktopProjectSumma
 		|| raw.schemaVersion !== PROJECT_SCHEMA_VERSION) {
 		throw new TypeError('The Soundscaper desktop project summary identity is unsupported.');
 	}
-	if (typeof raw.title !== 'string' || !raw.title.trim()
-		|| new TextEncoder().encode(raw.title).byteLength > MAXIMUM_TITLE_BYTES) {
+	// Each UTF-16 code unit contributes between one and three UTF-8 bytes.
+	if (typeof raw.title !== 'string' || raw.title.length > MAXIMUM_TITLE_BYTES || !raw.title.trim()
+		|| (raw.title.length * 3 > MAXIMUM_TITLE_BYTES && new TextEncoder().encode(raw.title).byteLength > MAXIMUM_TITLE_BYTES)) {
 		throw new TypeError('The Soundscaper desktop  project title is invalid.');
 	}
 	return Object.freeze({
