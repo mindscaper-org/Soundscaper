@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createSoundscaperEphemeralProjectStore, createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createAudioClip, createAudioSource, createAudioTrack, createVideoSource } from '../src/common/editor/project-media-factory.ts';
 import { inspectSoundscaperProjectRecovery, createSoundscaperProjectRecoveryCopy } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { repairSoundscaperProject } from '../src/soundscaper/editor-project-recovery-repair.ts';
@@ -231,6 +231,25 @@ test('healthy project listing survives a damaged sibling while raw summaries sti
 	store.memory.projects.set('recovery-broken', { id: 'recovery-broken', title: null, schemaFamily: 'soundscaper', schemaVersion: 1 });
 	assert.ok((await store.listProjects()).some(({ id }) => id === good.id));
 	assert.ok((await store.listProjectRecoverySummaries()).some(({ id }) => id === 'recovery-broken'));
+});
+
+void test('concurrent recovery of one inspection publishes one copy', async context => {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const original = createSoundscaperProject({ id: 'concurrent-recovery', now: NOW });
+	await store.saveProject(original);
+	const inspection = await inspectSoundscaperProjectRecovery(store, original.id);
+	assert.deepEqual(inspection.candidates.map(candidate => candidate.status), ['usable', 'usable']);
+	const first = createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+	const joined = createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+	const other = createSoundscaperProjectRecoveryCopy(store, inspection, 1).then(result => result, (error: unknown) => error);
+	const [created, shared, refused] = await Promise.all([first, joined, other]);
+	assert.deepEqual(shared, created);
+	assert.ok(refused instanceof Error);
+	assert.match(refused.message, /different recovery candidate/u);
+	assert.deepEqual((await store.listProjects()).map(({ id }) => id).sort(), [original.id, created.project.id].sort());
+	assert.deepEqual(await store.loadProject(original.id), original);
+	await assert.rejects(createSoundscaperProjectRecoveryCopy(store, inspection, 0), /current recovery inspection/u);
 });
 
 test('recovery retains one committed copy when browser or native maintenance fails after publication', async (context) => {

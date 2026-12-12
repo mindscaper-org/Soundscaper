@@ -24,6 +24,7 @@ export type { SoundscaperProjectRecoveryInspection, SoundscaperProjectRecoveryRe
 interface InspectionAuthority {
 	readonly store: SoundscaperProjectRecoveryStore;
 	readonly rows: readonly ProjectRecoveryCandidate[];
+	operation: Readonly<{ candidateIndex: number; result: Promise<SoundscaperProjectRecoveryResult> }> | null;
 	publication: PendingPublication | null;
 }
 interface PendingPublication {
@@ -69,7 +70,7 @@ export async function inspectSoundscaperProjectRecovery(
 	const inspection: SoundscaperProjectRecoveryInspection = Object.freeze({
 		projectId, title: title ?? 'Damaged project', candidates: Object.freeze(candidates),
 	});
-	INSPECTIONS.set(inspection, { store, rows, publication: null });
+	INSPECTIONS.set(inspection, { store, rows, operation: null, publication: null });
 	return inspection;
 }
 
@@ -83,6 +84,20 @@ export async function createSoundscaperProjectRecoveryCopy(
 	const row = authority.rows[candidateIndex];
 	const candidate = inspection.candidates[candidateIndex];
 	if (!row || !candidate || candidate.status === 'unrecoverable') throw new Error('This recovery candidate cannot be restored.');
+	if (authority.operation) {
+		if (authority.operation.candidateIndex !== candidateIndex) throw new Error('A different recovery candidate is already being restored.');
+		return authority.operation.result;
+	}
+	const result = Promise.resolve().then(() => publishRecoveryCopy(authority, inspection, candidateIndex, row, candidate.changes))
+		.finally(() => { authority.operation = null; });
+	authority.operation = { candidateIndex, result };
+	return result;
+}
+
+async function publishRecoveryCopy(authority: InspectionAuthority, inspection: SoundscaperProjectRecoveryInspection,
+	candidateIndex: number, row: ProjectRecoveryCandidate, proposedChanges: SoundscaperProjectRepair['changes'],
+): Promise<SoundscaperProjectRecoveryResult> {
+	const { store } = authority;
 	const pending = authority.publication;
 	if (pending) {
 		if (pending.candidateIndex !== candidateIndex) throw new Error('A recovered copy publication is unresolved; retry the same recovery.');
@@ -91,7 +106,7 @@ export async function createSoundscaperProjectRecoveryCopy(
 	const current = (await store.readProjectRecoveryCandidates(inspection.projectId)).find(({ key }) => key === row.key);
 	if (!current || !sameProjectSnapshot(row, current)) throw new Error('The saved recovery candidate changed; inspect the project again.');
 	const repaired = await prepare(store, current);
-	if (!sameProjectSnapshot(repaired.changes, candidate.changes)) throw new Error('The saved recovery candidate changed; inspect the project again.');
+	if (!sameProjectSnapshot(repaired.changes, proposedChanges)) throw new Error('The saved recovery candidate changed; inspect the project again.');
 	const timestamp = new Date().toISOString();
 	const source = cloneSoundscaperProject(repaired.project) as unknown as Record<string, unknown>;
 	const copyProjectId = createProjectStoreId('project');
