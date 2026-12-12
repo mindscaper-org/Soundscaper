@@ -135,11 +135,15 @@ export class SoundscaperDeliveryRootStore {
 		return root;
 	}
 
-	reauthorize(root: SoundscaperDeliveryRoot): SoundscaperDeliveryRoot {
-		this.#database.prepare(
-			'UPDATE delivery_roots SET revoked_at_ms = NULL WHERE grant_id = ?',
-		).run(root.grantId);
-		return Object.freeze({ ...root, revokedAtMs: null });
+	reauthorize(root: SoundscaperDeliveryRoot, nowMs: number): SoundscaperDeliveryRoot {
+		const authorizedAtMs = Math.max(nowMs, root.authorizedAtMs + 1, root.revokedAtMs ?? 0);
+		if (!Number.isSafeInteger(authorizedAtMs)) throw new RangeError('The delivery root authorization time is out of range.');
+		const updated = this.#database.prepare(`UPDATE delivery_roots SET authorized_at_ms = ?, revoked_at_ms = NULL
+			WHERE grant_id = ? AND authorized_at_ms = ? AND revoked_at_ms IS ?
+			AND root_path = ? AND volume_identity = ? AND directory_identity = ?`).run(authorizedAtMs,
+			root.grantId, root.authorizedAtMs, root.revokedAtMs, root.rootPath, root.volumeIdentity, root.directoryIdentity);
+		if (updated.changes !== 1) throw new Error('The delivery root authorization changed during reauthorization.');
+		return Object.freeze({ ...root, authorizedAtMs, revokedAtMs: null });
 	}
 
 	async revalidate(root: SoundscaperDeliveryRoot): Promise<boolean> {

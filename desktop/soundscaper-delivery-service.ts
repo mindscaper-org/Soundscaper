@@ -169,7 +169,7 @@ export class SoundscaperDeliveryService {
 		const prepared = await this.#roots.prepareReauthorization(grantId, path);
 		const root = this.#repository.mutation('root-reauthorized', null, null, () => {
 			assertOwnerCurrent?.();
-			return this.#roots.reauthorize(prepared);
+			return this.#roots.reauthorize(prepared, this.#now());
 		});
 		for (const row of this.#repository.rows("destination_grant_id = ? AND state = 'needs-authorization'", grantId)) {
 			if (await this.#removePartial(row, root)) this.#publication.requeueAuthorized(row);
