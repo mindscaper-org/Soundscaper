@@ -192,9 +192,12 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			restoreHierarchy(draft);
 			draft.mixer = createSoundscaperProject({ ...draft, mixer: undefined, tracks: values(draft.tracks) as RecordValue[] }).mixer;
 		});
-		const repairedMixer = repairMixerRouteLevels(raw.mixer, project.mixer);
-		if (repairedMixer && attempt('mixer', draft => { draft.mixer = repairedMixer.mixer; }, false, false)) {
-			for (const index of repairedMixer.resetLevels) note(`mixer.edges[${String(index)}].level`, 'Reset an invalid route level to its default.');
+		const repairedRacks = repairMixerRacks(raw.mixer, project.mixer.schemaVersion);
+		const repairedLevels = repairMixerRouteLevels(repairedRacks?.mixer ?? raw.mixer, project.mixer);
+		const repairedMixer = repairedLevels?.mixer ?? repairedRacks?.mixer;
+		if (repairedMixer && attempt('mixer', draft => { draft.mixer = repairedMixer; }, false, false)) {
+			for (const { path, reason } of repairedRacks?.omissions ?? []) note(path, reason, 'effect-removed');
+			for (const index of repairedLevels?.resetLevels ?? []) note(`mixer.edges[${String(index)}].level`, 'Reset an invalid route level to its default.');
 		} else {
 			attempt('mixer', (draft) => { draft.mixer = raw.mixer; });
 		}
@@ -223,11 +226,53 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	return report(original, project, changes);
 }
 
+function mixerValidationEnvelope(schemaVersion: MixerGraphV21['schemaVersion']): MixerGraphV21 {
+	return { schemaVersion, groups: [], sends: [], cues: [], vcas: [], outputs: [], edges: [] };
+}
+
+function repairMixerRacks(value: unknown, schemaVersion: MixerGraphV21['schemaVersion']): Readonly<{
+	mixer: RecordValue;
+	omissions: readonly Pick<SoundscaperProjectRecoveryChange, 'path' | 'reason'>[];
+}> | null {
+	const mixer = record(value);
+	if (!mixer) return null;
+	const envelope = mixerValidationEnvelope(schemaVersion);
+	const omissions: Pick<SoundscaperProjectRecoveryChange, 'path' | 'reason'>[] = [];
+	const repaired = { ...mixer };
+	for (const field of ['groups', 'sends', 'cues'] as const) {
+		if (!Array.isArray(mixer[field])) continue;
+		repaired[field] = values(mixer[field]).map((value, index) => {
+			const strip = record(value);
+			if (!strip || !Array.isArray(strip.effects) || strip.effects.length === 0) return value;
+			try {
+				normalizeMixerGraphV21({ ...envelope, [field]: [strip] });
+				return value;
+			} catch { /* Isolate malformed effects only on a structurally valid strip. */ }
+			const emptyStrip = { ...strip, effects: [] };
+			try { normalizeMixerGraphV21({ ...envelope, [field]: [emptyStrip] }); }
+			catch { return value; }
+			const effects = values(strip.effects).filter((effect, effectIndex) => {
+				try {
+					normalizeMixerGraphV21({ ...envelope, [field]: [{ ...emptyStrip, effects: [effect] }] });
+					return true;
+				} catch (error) {
+					const path = `mixer.${field}[${String(index)}].effects[${String(effectIndex)}]`;
+					const message = error instanceof Error ? error.message.replace(`mixerGraphV21.${field}[0].effects[0]`, path) : String(error);
+					omissions.push({ path, reason: `Removed an invalid effect: ${message}` });
+					return false;
+				}
+			});
+			return effects.length === strip.effects.length ? value : { ...emptyStrip, effects };
+		});
+	}
+	return omissions.length ? { mixer: repaired, omissions } : null;
+}
+
 function repairMixerRouteLevels(value: unknown, defaults: MixerGraphV21): Readonly<{ mixer: RecordValue; resetLevels: readonly number[] }> | null {
 	const mixer = record(value);
 	if (!mixer || !Array.isArray(mixer.edges)) return null;
 	const defaultById = new Map(defaults.edges.map(edge => [edge.id, edge]));
-	const envelope = { schemaVersion: defaults.schemaVersion, groups: [], sends: [], cues: [], vcas: [], outputs: [] };
+	const envelope = mixerValidationEnvelope(defaults.schemaVersion);
 	const resetLevels: number[] = [];
 	const edges = values(mixer.edges).map((value, index) => {
 		const edge = record(value);
