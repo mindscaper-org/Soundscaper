@@ -221,6 +221,50 @@ test('the Soundscaper route composes its native plug-in hook in the shared proje
 	);
 });
 
+test('playback and both rendered delivery projections validate the project once per request', () => {
+	const canonical = applySoundscaperProjectCommand(fixture().project, binding(), { now: NOW });
+	let traversalCount = 0;
+	const project = {
+		...canonical,
+		masteringSequences: new Proxy(canonical.masteringSequences, {
+			get(target, property, receiver): unknown {
+				if (property === 'map') traversalCount += 1;
+				return Reflect.get(target, property, receiver);
+			},
+		}),
+	};
+	const playback = createSoundscaperPlaybackProjectService();
+	const calls = [
+		playback.projectForPlayback,
+		playback.projectForAudioRenderedFallbackDelivery,
+		playback.projectForVideoRenderedFallbackDelivery,
+	];
+	const traversals = calls.map((projectFor) => {
+		traversalCount = 0;
+		const projection = projectFor(project);
+		assert.ok(projection.featureRequirementsReport);
+		assert.equal(projection.project.nativePluginStates[0]?.continuity, 'bypass');
+		return traversalCount;
+	});
+	assert.deepEqual(traversals, [1, 1, 1]);
+});
+
+test('render projections reject malformed current projects and keep future documents opaque', () => {
+	const canonical = fixture().project;
+	const playback = createSoundscaperPlaybackProjectService();
+	for (const projectFor of [
+		playback.projectForPlayback,
+		playback.projectForAudioRenderedFallbackDelivery,
+		playback.projectForVideoRenderedFallbackDelivery,
+	]) {
+		assert.throws(() => projectFor({ ...canonical, masteringSequences: null }), /masteringSequences must be an array/u);
+		const future = projectFor({ ...canonical, schemaVersion: 2, masteringSequences: null });
+		assert.equal(future.project.id, canonical.id);
+		assert.deepEqual(future.project.tracks, []);
+		assert.equal(future.featureRequirementsReport, null);
+	}
+});
+
 function prefixes(manifestValue: unknown): readonly string[] {
 	const manifest = manifestValue as ProjectFeatureRequirementsManifest;
 	return manifest.requirements.flatMap(({ id }) => {

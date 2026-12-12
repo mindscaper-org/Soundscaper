@@ -20,11 +20,6 @@ import {
 import {
 	createSoundscaperOpaqueCustodyConsumerProject,
 } from './editor-project-opaque-custody.ts'
-import {
-	SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
-	isCurrentProjectSchemaIdentity,
-} from '../common/editor/project-schema-identity.ts'
-import { validateSoundscaperProject } from './editor-project-validation.ts'
 import { projectNativePluginPlayback } from './editor-native-plugin-playback.ts'
 
 const EMPTY = Object.freeze([]) as readonly string[]
@@ -39,9 +34,8 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 	})
 
 	function projectForPlayback<Project extends object>(project: Project): PlaybackProjectProjection<Project> {
-		if (!isExactSoundscaperProject(project)) return opaque(project)
-		validateSoundscaperProject(project)
 		const featureRequirementsReport = compatibility.evaluate(project)
+		if (featureRequirementsReport === null) return opaque(project)
 		const mediaProject = projectTrackFolderMediaStateV12(project)
 		const features = composeProjectFeaturePlaybackProjection(mediaProject, featureRequirementsReport, {
 			productProjection: nativePluginPlaybackProjection(mediaProject, featureRequirementsReport),
@@ -66,9 +60,8 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 	// native-plug-in and effect bypasses playback applied, so a bypassed effect
 	// never reappears in the delivered file.
 	function projectForAudioRenderedFallbackDelivery<Project extends object>(project: Project) {
-		if (!isExactSoundscaperProject(project)) return opaque(project)
-		validateSoundscaperProject(project)
 		const featureRequirementsReport = compatibility.evaluate(project)
+		if (featureRequirementsReport === null) return opaque(project)
 		const mediaProject = projectTrackFolderMediaStateV12(project)
 		const features = composeProjectFeatureAudioPlaybackProjection(mediaProject, featureRequirementsReport, {
 			productProjection: nativePluginPlaybackProjection(mediaProject, featureRequirementsReport),
@@ -84,9 +77,8 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 	}
 
 	function projectForVideoRenderedFallbackDelivery<Project extends object>(project: Project) {
-		if (!isExactSoundscaperProject(project)) return opaque(project)
-		validateSoundscaperProject(project)
 		const featureRequirementsReport = compatibility.evaluate(project)
+		if (featureRequirementsReport === null) return opaque(project)
 		const mediaProject = projectTrackFolderMediaStateV12(project)
 		const features = composeProjectFeaturePlaybackProjection(mediaProject, featureRequirementsReport, {
 			productProjection: nativePluginPlaybackProjection(mediaProject, featureRequirementsReport),
@@ -108,7 +100,7 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 
 function nativePluginPlaybackProjection<Project extends object>(
 	canonicalProject: Project,
-	report: ProjectFeatureRequirementsReport | null,
+	report: ProjectFeatureRequirementsReport,
 ): (
 	project: Project,
 	context: Readonly<{
@@ -122,10 +114,6 @@ function nativePluginPlaybackProjection<Project extends object>(
 			? audioRenderedFallback.targetTrackId : null,
 		canonicalProject,
 	)
-}
-
-function isExactSoundscaperProject(project: unknown): boolean {
-	return isCurrentProjectSchemaIdentity(project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)
 }
 
 function opaque<Project extends object>(project: Project): PlaybackProjectProjection<Project> {
