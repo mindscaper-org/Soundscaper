@@ -1,0 +1,105 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { computeAudioTrackFreezeDigestsV1, type AudioTrackFreezeV1 } from '../src/common/editor/audio-track-freeze-v21.ts';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { preserveLegacySoundscaperFreezeNativeState, soundscaperFreezeNativeStateDigest } from
+	'../src/soundscaper/editor-audio-track-freeze-native-state.ts';
+import { createSoundscaperAudioTrackFreezePlaybackService } from '../src/soundscaper/editor-audio-track-freeze-playback.ts';
+import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
+
+const STATE_DIGEST_KEY = 'soundscaper.audio-freeze.native-state-sha256-v1';
+const INSERT_COUNT = 12;
+const LIVE_CONTENT = 'a'.repeat(64);
+const RENDERED_CONTENT = 'b'.repeat(64);
+const VENDOR_STATE = 'c'.repeat(64);
+const VENDOR_BINARY = 'd'.repeat(64);
+
+void test('verified playback indexes native state once across frozen tracks', context => {
+	const source = createAudioSource({ id: 'native-freeze-original', sampleRate: 48_000, frameCount: 128,
+		channelCount: 1, contentSha256: LIVE_CONTENT });
+	const sourceContentIdentities = [{ sourceId: source.id, contentSha256: LIVE_CONTENT }];
+	const nativePluginStates = Array.from({ length: INSERT_COUNT }, (_, index) => ({
+		instanceId: `native-voice-${String(index)}`, format: 'clap', stablePluginId: 'org.example.clap',
+		binarySha256: VENDOR_BINARY, enabled: true, bypassed: false, continuity: 'live', latencySamples: 0,
+		stateBody: { kind: 'native-plugin-state', bodyId: `native-plugin-state:${VENDOR_STATE}`,
+			sha256: VENDOR_STATE, byteLength: 1 },
+	}));
+	const entries = nativePluginStates.map(({ instanceId }, index) => {
+		const clip = createAudioClip({ id: `native-clip-${String(index)}`, sourceId: source.id, durationFrames: 128 });
+		const derivedSource = createAudioSource({ id: `native-render-${String(index)}`, sampleRate: 48_000, frameCount: 128,
+			channelCount: 1, contentSha256: RENDERED_CONTENT });
+		const track = createAudioTrack({ id: `frozen-voice-${String(index)}`, clipIds: [clip.id], effects: [{
+			id: `effect-${String(index)}`, type: 'native-plugin', enabled: true, bypassed: false,
+			params: { instanceId, latencyFrames: 0 },
+			context: { format: 'clap', stablePluginId: 'org.example.clap', binarySha256: VENDOR_BINARY },
+		}] });
+		const digests = computeAudioTrackFreezeDigestsV1({ sampleRate: 48_000, renderStartFrame: 0, renderFrameCount: 128,
+			track, clips: [clip], sourceContentIdentities, automationLanes: [], tempoMap: null });
+		const freeze: AudioTrackFreezeV1 = { ...digests, schemaVersion: 1, derivedSourceId: derivedSource.id,
+			renderStartFrame: 0, renderFrameCount: 128, capturePosition: 'post-insert-pre-strip' };
+		const digest = soundscaperFreezeNativeStateDigest({ nativePluginStates }, track);
+		assert.ok(digest);
+		return {
+			clip, freeze, derivedSource,
+			track: createAudioTrack({ ...track, audioFreeze: freeze, opaqueExtensions: { [STATE_DIGEST_KEY]: digest } }),
+		};
+	});
+	const project = createSoundscaperProject({ id: 'frozen-native-voices',
+		sources: [source, ...entries.map(entry => entry.derivedSource)],
+		tracks: entries.map(entry => entry.track), clips: entries.map(entry => entry.clip), nativePluginStates,
+	});
+	const store = createSoundscaperEphemeralProjectStore();
+	const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
+	context.after(async () => { playback.dispose(); await store.close(); });
+	let stateMapReads = 0;
+	let stateIdReads = 0;
+	const observedStates = project.nativePluginStates.map((state, index) => index === INSERT_COUNT - 1
+		? new Proxy(state, {
+			get(target, key, receiver) {
+				if (key === 'instanceId') stateIdReads += 1;
+				return Reflect.get(target, key, receiver);
+			},
+		}) : state);
+	const observed = { ...project, nativePluginStates: new Proxy(observedStates, {
+		get(target, key, receiver) {
+			if (key === 'map') stateMapReads += 1;
+			return Reflect.get(target, key, receiver);
+		},
+	}) };
+	assert.deepEqual(playback.projectForPlayback(observed).requiredAudioSourceIds, []);
+	const controlMapReads = stateMapReads;
+	const controlIdReads = stateIdReads;
+	for (const { track, freeze, derivedSource } of entries) {
+		playback.admitVerifiedFreeze({ project, trackId: track.id, freeze, derivedSource, sourceContentIdentities });
+	}
+	stateMapReads = 0;
+	stateIdReads = 0;
+	const expectedRenders = entries.map(entry => entry.derivedSource.id);
+	assert.deepEqual(playback.projectForPlayback(observed).requiredAudioSourceIds, expectedRenders);
+	assert.ok(stateMapReads - controlMapReads <= 1,
+		`native state rows were mapped ${String(stateMapReads - controlMapReads)} times`);
+	assert.ok(stateIdReads - controlIdReads <= 1,
+		`the last native state ID was reread ${String(stateIdReads - controlIdReads)} times`);
+
+	const firstTrack = entries[0]!.track;
+	const firstState = project.nativePluginStates[0]!;
+	const updatedDigest = 'e'.repeat(64);
+	const replacement = { ...firstState,
+		stateBody: { ...firstState.stateBody, sha256: updatedDigest, bodyId: `native-plugin-state:${updatedDigest}` } };
+	const changedStates = [replacement, ...project.nativePluginStates.slice(1)];
+	const modernEdit = createSoundscaperProject({ ...project, nativePluginStates: changedStates });
+	assert.deepEqual(playback.projectForPlayback(modernEdit).requiredAudioSourceIds, expectedRenders.slice(1));
+
+	const legacy = { ...project, tracks: project.tracks.map(track => track.id === firstTrack.id
+		? { ...track, opaqueExtensions: {} } : track) };
+	const legacyEdit = { ...legacy, nativePluginStates: changedStates };
+	preserveLegacySoundscaperFreezeNativeState(legacyEdit, legacy, firstState.instanceId);
+	assert.deepEqual(playback.projectForPlayback(createSoundscaperProject(legacyEdit)).requiredAudioSourceIds,
+		expectedRenders.slice(1));
+	const legacyUndo = createSoundscaperProject({ ...legacyEdit, nativePluginStates: project.nativePluginStates });
+	assert.deepEqual(playback.projectForPlayback(legacyUndo).requiredAudioSourceIds, expectedRenders);
+});

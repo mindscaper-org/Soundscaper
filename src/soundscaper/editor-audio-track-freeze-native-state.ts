@@ -11,24 +11,50 @@ const encoder = new TextEncoder();
 
 /** Product-owned custody for vendor state outside the shared V1 insert digest. */
 export function soundscaperFreezeNativeStateDigest(project: DataRecord, track: DataRecord): string | null {
+	return nativeStateDigest(project, track);
+}
+
+function nativeStateDigest(project: DataRecord, track: DataRecord, loadIndex?: () => NativeStateIndex): string | null {
 	const instanceIds = activeNativeInstanceIds(track);
 	if (!instanceIds.length) return null;
-	return digestNativeStates(instanceIds, nativeStates(project));
+	const byId = loadIndex?.().byId ?? new Map(nativeStates(project).map(state => [state.instanceId, state]));
+	return digestIndexedNativeStates(instanceIds, byId);
 }
 
 export function soundscaperFreezeNativeStateMatches(project: DataRecord, track: DataRecord): boolean {
+	return nativeStateMatches(project, track);
+}
+
+type NativeStateIndex = ReturnType<typeof indexNativeStates>;
+
+export function createFreezeNativeStateMatcher(project: DataRecord): (track: DataRecord) => boolean {
+	let indexed: NativeStateIndex | undefined;
+	const index = () => indexed ??= indexNativeStates(project);
+	return track => nativeStateMatches(project, track, index);
+}
+
+function nativeStateMatches(
+	project: DataRecord,
+	track: DataRecord,
+	loadIndex?: () => NativeStateIndex,
+): boolean {
 	const extensions = track.opaqueExtensions as DataRecord | undefined;
 	if (!extensions) return true;
 	if (Object.hasOwn(extensions, STATE_DIGEST_KEY)) {
 		const digest = extensions[STATE_DIGEST_KEY];
-		return typeof digest === 'string' && digest === soundscaperFreezeNativeStateDigest(project, track);
+		return typeof digest === 'string' && digest === nativeStateDigest(project, track, loadIndex);
 	}
 	if (!Object.hasOwn(extensions, LEGACY_STATE_DIGESTS_KEY)) return true;
 	const beforeEdits = legacyStateDigests(extensions);
 	if (!beforeEdits) return false;
-	const states = nativeStates(project);
-	return activeNativeInstanceIds(track).every(id => !Object.hasOwn(beforeEdits, id)
-		|| beforeEdits[id] === hashIdentity(nativeStateIdentity(states.find(state => state.instanceId === id))));
+	const states = loadIndex ? undefined : nativeStates(project);
+	return activeNativeInstanceIds(track).every(id => {
+		if (!Object.hasOwn(beforeEdits, id)) return true;
+		const indexed = loadIndex?.();
+		const current = indexed ? indexed.firstDuplicates?.get(id) ?? indexed.byId.get(id)
+			: states?.find(state => state.instanceId === id);
+		return beforeEdits[id] === hashIdentity(nativeStateIdentity(current));
+	});
 }
 
 export function assertSoundscaperFreezeNativeStateCurrent(project: DataRecord, trackId: string): void {
@@ -98,8 +124,22 @@ function legacyStateDigests(extensions: DataRecord): DataRecord | null {
 	return value && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
 }
 
-function digestNativeStates(ids: readonly string[], states: readonly SoundscaperNativePluginState[]): string {
-	const byId = new Map(states.map(state => [state.instanceId, state]));
+function indexNativeStates(project: DataRecord) {
+	const byId = new Map<string, SoundscaperNativePluginState>();
+	let firstDuplicates: Map<string, SoundscaperNativePluginState> | undefined;
+	for (const state of nativeStates(project)) {
+		const id = state.instanceId;
+		const previous = byId.get(id);
+		if (previous && !firstDuplicates?.has(id)) {
+			// Legacy observations used find, while current digests used the last map entry.
+			(firstDuplicates ??= new Map()).set(id, previous);
+		}
+		byId.set(id, state);
+	}
+	return { byId, firstDuplicates };
+}
+
+function digestIndexedNativeStates(ids: readonly string[], byId: ReadonlyMap<string, SoundscaperNativePluginState>): string {
 	const payload = ids.map(instanceId => [instanceId, nativeStateIdentity(byId.get(instanceId))]);
 	return hashIdentity(payload);
 }

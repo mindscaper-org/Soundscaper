@@ -11,15 +11,13 @@ import type { PlaybackProjectService } from '../common/editor/controller/source/
 import type { TransientAnalysisPcmStore } from '../common/editor/controller/analysis/transient-analysis-pcm-access.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { normalizeMixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
-import {
-	inheritTrackFolderMediaStateProjectionV12,
-} from '../common/editor/track-folder-media-runtime.ts';
+import { inheritTrackFolderMediaStateProjectionV12 } from '../common/editor/track-folder-media-runtime.ts';
 import {
 	SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 	isCurrentProjectSchemaIdentity,
 } from '../common/editor/project-schema-identity.ts';
 import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-feature-requirements.ts';
-import { soundscaperFreezeNativeStateMatches } from './editor-audio-track-freeze-native-state.ts';
+import { createFreezeNativeStateMatcher, soundscaperFreezeNativeStateMatches } from './editor-audio-track-freeze-native-state.ts';
 import { createFreezeSidechainCheck, soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
 import { createFreezeRackAutomationSelector, type FreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
 import { createFreezeTrackClipSelector, type FreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
@@ -288,6 +286,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		const automationForTrack = createFreezeRackAutomationSelector(dataArray(project.automationLanes, 'project.automationLanes'));
 		const bitDepthFor = createLegacyRecoveryModelWaveLookup(project);
 		const sidechainBlocked = tracks.length > 1 ? createFreezeSidechainCheck(project) : undefined;
+		const nativeStateMatches = tracks.length > 1 ? createFreezeNativeStateMatcher(project) : undefined;
 		const selected: FreezeAdmission[] = [];
 		for (const track of tracks) {
 			const trackId = stableId(track.id, 'freeze playback track');
@@ -295,7 +294,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 			const admission = admissions.get(admissionKey(projectId, trackId, freeze.derivedSourceId));
 			if (!admission || !sameAudioTrackFreezeV1(freeze, admission.freeze)) continue;
 			if (verifiedAdmissionStatus(project, track, clipsForTrack, sources, automationForTrack,
-				freeze, admission, bitDepthFor, sidechainBlocked) === 'fresh') selected.push(admission);
+				freeze, admission, bitDepthFor, sidechainBlocked, nativeStateMatches) === 'fresh') selected.push(admission);
 		}
 		return Object.freeze(selected);
 	}
@@ -470,10 +469,11 @@ function verifiedAdmissionStatus(
 	admission: FreezeAdmission,
 	bitDepthFor: WaveDepthLookup,
 	sidechainBlocked?: ReturnType<typeof createFreezeSidechainCheck>,
+	nativeStateMatches?: ReturnType<typeof createFreezeNativeStateMatcher>,
 ): 'fresh' | 'stale' {
 	try {
 		if ((sidechainBlocked?.(track) ?? soundscaperFreezeSidechainProblem(project, track))
-			|| !soundscaperFreezeNativeStateMatches(project, track)) return 'stale';
+			|| !(nativeStateMatches?.(track) ?? soundscaperFreezeNativeStateMatches(project, track))) return 'stale';
 		if (!identitiesMatchDescriptors(sources, admission, bitDepthFor)) return 'stale';
 		const digests = computeAudioTrackFreezeDigestsV1({
 			sampleRate: project.sampleRate as number,
