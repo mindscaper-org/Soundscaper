@@ -51,6 +51,10 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 	readonly #catalog: SoundscaperDesktopProjectLibraryCatalog;
 	readonly #host: SoundscaperDesktopProjectLibraryPublicationHost;
 	#lease: SoundscaperDesktopProjectLibraryLease;
+	#catalogSnapshot: {
+		readonly metadata: Readonly<SoundscaperDesktopLibraryMetadata>;
+		readonly snapshot: Readonly<SoundscaperDesktopProjectLibraryCatalogSnapshot>;
+	} | undefined;
 
 	private constructor(options: CreateOptions) {
 		this.#catalog = options.catalog;
@@ -88,6 +92,7 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 
 	listProjects(): Readonly<SoundscaperDesktopProjectLibraryCatalogSnapshot> {
 		const metadata = this.#catalog.readMetadata();
+		if (this.#catalogSnapshot?.metadata === metadata) return this.#catalogSnapshot.snapshot;
 		const projects = metadata.projects.map((project) => Object.freeze({
 			schemaFamily: project.schemaFamily,
 			schemaVersion: project.schemaVersion,
@@ -98,10 +103,12 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 		})).sort((left, right) => (
 			right.updatedAt.localeCompare(left.updatedAt) || left.id.localeCompare(right.id)
 		));
-		return validateSoundscaperDesktopProjectLibraryCatalogSnapshot({
+		const snapshot = validateSoundscaperDesktopProjectLibraryCatalogSnapshot({
 			metadataRevision: metadata.revision,
 			projects,
 		});
+		this.#catalogSnapshot = { metadata, snapshot };
+		return snapshot;
 	}
 
 	async deleteProject(value: unknown): Promise<Readonly<SoundscaperDesktopProjectLibraryDeleteResult>> {

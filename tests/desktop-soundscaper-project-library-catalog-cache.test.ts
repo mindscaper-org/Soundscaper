@@ -9,9 +9,13 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { SoundscaperDesktopProjectLibraryCatalog } from '../desktop/soundscaper-project-library-catalog.ts';
-import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
+import {
+	createSoundscaperDesktopProjectLibraryHandshake,
+	createSoundscaperDesktopProjectLibraryPaths,
+} from '../desktop/soundscaper-project-library-contract.ts';
 import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
 import { SoundscaperDesktopProjectLibraryLifecycleHost } from '../desktop/soundscaper-project-library-lifecycle-host.ts';
+import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from '../desktop/soundscaper-project-library-media-binding.ts';
 import type { SoundscaperDesktopLibraryMetadata } from '../desktop/soundscaper-project-library-metadata.ts';
 import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
@@ -103,6 +107,70 @@ test('native catalog reads reuse the prepared metadata query and execute it for 
 	assert.equal(preparations, 1);
 });
 
+test('main sessions reuse unchanged project summaries and refresh from externally replaced metadata', async (context) => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-projection-'));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath,
+		handshake,
+		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'catalog-projection-test' },
+		onLeaseLost: () => undefined,
+		testControl: null,
+	}).catch(async (error: unknown) => {
+		await rm(appDataPath, { recursive: true, force: true });
+		throw error;
+	});
+	const { databasePath } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
+	const database = new DatabaseSync(databasePath);
+	context.after(async () => {
+		try { database.close(); await main.close(); }
+		finally { await rm(appDataPath, { recursive: true, force: true }); }
+	});
+	const session = main.openSession(handshake);
+	const metadata = catalogMetadata();
+	const writeRow = database.prepare(`
+		UPDATE library_metadata SET revision = 1, json = ?, digest = ?, published_at_ms = 1
+		WHERE singleton = 1
+	`);
+	const json = JSON.stringify(metadata);
+	writeRow.run(json, sha256(json));
+	const format = Date.prototype.toISOString;
+	let formattedDates = 0;
+	context.mock.method(Date.prototype, 'toISOString', function formatCatalogDate(this: Date): string {
+		const time = this.getTime();
+		if (time >= 0 && time < metadata.projects.length) formattedDates += 1;
+		return format.call(this);
+	});
+
+	const first = await session.listProjects();
+	assert.equal(first.projects.length, 32);
+	const formattedFirstList = formattedDates;
+	assert.ok(formattedFirstList >= first.projects.length);
+	for (let index = 1; index < 20; index += 1) assert.deepEqual(await session.listProjects(), first);
+	assert.equal(formattedDates, formattedFirstList);
+
+	const [firstProject] = first.projects;
+	const [transportedProject] = structuredClone(first).projects;
+	assert.ok(firstProject && transportedProject);
+	assert.equal(Reflect.set(firstProject, 'title', 'Mutation'), false);
+	assert.equal(Reflect.set(transportedProject, 'title', 'Mutation'), true);
+	assert.equal((await session.listProjects()).projects[0]?.title, metadata.projects.at(-1)?.name);
+
+	const renamed = JSON.stringify({
+		...metadata,
+		projects: metadata.projects.map((project, index) => index === 0
+			? { ...project, name: 'Most recently updated project', updatedAtMs: 100 }
+			: project),
+	});
+	writeRow.run(renamed, sha256(json));
+	await assert.rejects(() => session.listProjects(), /digest and revision integrity/u);
+	writeRow.run(renamed, sha256(renamed));
+	const replacement = await session.listProjects();
+	assert.equal(replacement.metadataRevision, first.metadataRevision);
+	assert.equal(replacement.projects[0]?.title, 'Most recently updated project');
+	assert.equal(first.projects[0]?.title, metadata.projects.at(-1)?.name);
+});
+
 async function openCatalog(context: test.TestContext) {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-cache-'));
 	const connections: DatabaseSync[] = [];
@@ -114,9 +182,27 @@ async function openCatalog(context: test.TestContext) {
 	const database = new DatabaseSync(databasePath);
 	connections.push(database);
 	initializeSoundscaperDesktopProjectLibraryDatabase(database);
+	const metadata = catalogMetadata();
+	const json = JSON.stringify(metadata);
+	const digest = sha256(json);
+	database.prepare(`
+		UPDATE library_metadata SET revision = 1, json = ?, digest = ?, published_at_ms = 1
+		WHERE singleton = 1
+	`).run(json, digest);
+	const writer = new DatabaseSync(databasePath);
+	connections.push(writer);
+	const catalog = SoundscaperDesktopProjectLibraryCatalog.create({
+		database,
+		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'catalog-cache-test' },
+	});
+	catalog.acceptHandshake(createSoundscaperDesktopProjectLibraryHandshake());
+	return { appDataPath, catalog, database, writer, metadata, json, digest };
+}
+
+function catalogMetadata(): SoundscaperDesktopLibraryMetadata {
 	const id = `f${'1'.repeat(64)}`;
 	const sha = '2'.repeat(64);
-	const metadata: SoundscaperDesktopLibraryMetadata = {
+	return {
 		schemaVersion: 1,
 		revision: 1,
 		projects: Array.from({ length: 32 }, (_, index) => {
@@ -143,20 +229,6 @@ async function openCatalog(context: test.TestContext) {
 			sha256: sha,
 		}],
 	};
-	const json = JSON.stringify(metadata);
-	const digest = sha256(json);
-	database.prepare(`
-		UPDATE library_metadata SET revision = 1, json = ?, digest = ?, published_at_ms = 1
-		WHERE singleton = 1
-	`).run(json, digest);
-	const writer = new DatabaseSync(databasePath);
-	connections.push(writer);
-	const catalog = SoundscaperDesktopProjectLibraryCatalog.create({
-		database,
-		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'catalog-cache-test' },
-	});
-	catalog.acceptHandshake(createSoundscaperDesktopProjectLibraryHandshake());
-	return { appDataPath, catalog, database, writer, metadata, json, digest };
 }
 
 function sha256(json: string): string {
