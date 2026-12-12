@@ -121,9 +121,6 @@ export function validateSoundscaperProductionProject(
 					dataRecord(candidate.master, 'project.master').effects,
 					'project.master.effects',
 				),
-				mixerNodeEffects: new Map(
-					[...graph.groups, ...graph.sends, ...graph.cues].map((node) => [node.id, node.effects]),
-				),
 				masterChannels: Number(candidate.masterChannels),
 			}),
 		},
