@@ -27,6 +27,16 @@ void test('Freeze tail honors a filter lane only on the filter owner', () => {
 	assert.deepEqual(automatedVoice, { renderStartFrame: 0, renderFrameCount: 46_015 });
 	assert.ok(planFreezeRange(automate('guide'), 'guide').renderFrameCount > planFreezeRange(project, 'guide').renderFrameCount);
 	assert.deepEqual(planFreezeRange(automate('guide'), 'voice'), staticVoice);
+	const automatedGuide = automate('guide');
+	let unrelatedPointReads = 0;
+	const observedGuide = { ...automatedGuide, automationLanes: [new Proxy(automatedGuide.automationLanes[0]!, {
+		getOwnPropertyDescriptor(target, property) {
+			if (property === 'points') unrelatedPointReads += 1;
+			return Reflect.getOwnPropertyDescriptor(target, property);
+		},
+	})] };
+	assert.deepEqual(planFreezeRange(observedGuide, 'voice'), staticVoice);
+	assert.equal(unrelatedPointReads, 0);
 
 	const clipRack = createAudioClip({ ...voice, effects: [effect] });
 	const clipAndTrack = createSoundscaperProject({ ...automate('voice'), clips: [clipRack, guide] });

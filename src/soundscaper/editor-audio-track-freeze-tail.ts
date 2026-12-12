@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { rackTailFrames } from '../common/editor/effects.js';
-import { createFreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
+import { normalizeParameterAddress } from '../common/editor/parameter-address.ts';
 import { dataArray, nonNegativeInteger, positiveInteger, safeAdd, stableId } from './editor-audio-track-freeze-values.ts';
 
 /** Capture clip and track inserts in series, within the existing ten-second freeze tail budget. */
@@ -20,6 +20,10 @@ export function soundscaperFreezeTailFrames(track: Readonly<Record<string, unkno
 		if (gap >= maximumTailFrames) continue;
 		clipTail = Math.max(clipTail, tail(clip, clipAutomation) - gap);
 	}
-	const trackAutomation = createFreezeRackAutomationSelector(lanes)(stableId(track.id, 'freeze tail track'));
+	const trackId = stableId(track.id, 'freeze tail track');
+	const trackAutomation = lanes.filter(lane => {
+		const address = normalizeParameterAddress(lane.address);
+		return address.kind === 'effect' && address.strip.kind === 'track' && address.strip.id === trackId;
+	});
 	return Math.min(maximumTailFrames, clipTail + tail(track, trackAutomation));
 }
