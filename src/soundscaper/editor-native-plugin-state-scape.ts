@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { ScapeAssetDescriptor } from '../common/scape/archive-envelope.ts';
-import { sessionSnapshotProjects } from '../common/editor/session-snapshots.ts';
+import { readSessionSnapshots } from '../common/editor/session-snapshots.ts';
 import { normalizeSoundscaperNativePluginStates, type SoundscaperNativePluginStateBody } from './editor-native-plugin-state.ts';
 import type { ScapeManifest } from '../common/editor/scape-archive-envelope.ts';
 import { canonicalMediaContentBlob, digestMediaContent } from '../common/media/content-digest.ts';
@@ -204,8 +204,9 @@ function uniqueProjectBodies(project: SoundscaperProject | unknown):
 	validateSoundscaperProject(project)
 	const exactProject = project as SoundscaperProject
 	const unique = new Map<string, Readonly<SoundscaperNativePluginStateBody>>()
-	for (const view of [exactProject, ...sessionSnapshotProjects(project)]) {
-		for (const { stateBody } of normalizeSoundscaperNativePluginStates(view.nativePluginStates)) {
+	const statesBySnapshot = readSessionSnapshots(project).map(({ state }) => state.nativePluginStates)
+	for (const states of [exactProject.nativePluginStates, ...statesBySnapshot]) {
+		for (const { stateBody } of normalizeSoundscaperNativePluginStates(states)) {
 			const previous = unique.get(stateBody.bodyId)
 			if (previous && previous.byteLength !== stateBody.byteLength) {
 				throw new Error(`Native plug-in state instances disagree on byte length for ${stateBody.bodyId}.`)
