@@ -14,7 +14,7 @@ public:
 	FixtureDevice() : juce::AudioIODevice("Offline fixture", "test") {}
 
 	juce::StringArray getOutputChannelNames() override { return { "Fixture output" }; }
-	juce::StringArray getInputChannelNames() override { return {}; }
+	juce::StringArray getInputChannelNames() override { return { "Fixture input" }; }
 	juce::Array<double> getAvailableSampleRates() override { return { 48'000.0, 44'100.0 }; }
 	juce::Array<int> getAvailableBufferSizes() override { return { 4, 8 }; }
 	int getDefaultBufferSize() override { return 4; }
@@ -25,6 +25,7 @@ public:
 	{
 		callback = listener;
 		callback->audioDeviceAboutToStart(this);
+		if (captureOnStart != nullptr) capture(*captureOnStart);
 	}
 	void stop() override { if (callback != nullptr) callback->audioDeviceStopped(); }
 	bool isPlaying() override { return callback != nullptr; }
@@ -45,6 +46,13 @@ public:
 		return result;
 	}
 
+	void capture(const std::array<float, 4> &samples)
+	{
+		const float *inputs[] = { samples.data() };
+		callback->audioDeviceIOCallbackWithContext(inputs, 1, nullptr, 0, 4, {});
+	}
+
+	const std::array<float, 4> *captureOnStart = nullptr;
 	juce::AudioIODeviceCallback *callback = nullptr;
 	double sampleRate = 48'000.0;
 	int periodFrames = 4;
@@ -84,6 +92,31 @@ bool exercise(Event event)
 	return write() == SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE && rendered == silence;
 }
 
+bool captureTimeoutRetiresSession()
+{
+	constexpr std::array<float, 4> input = { 0.125f, -0.5f, 0.75f, -0.25f };
+	constexpr std::array<float, 4> sentinel = { -1, -1, -1, -1 };
+	soundscaper_pro_audio_request request{};
+	request.channel_count = 1u;
+	request.period_frames = 4u;
+	request.sample_rate = 48'000u;
+	request.direction = 0u;
+	auto device = std::make_unique<FixtureDevice>();
+	auto &fixture = *device;
+	const auto session = soundscaper::createJuceAudioSession(std::move(device), request, 4u, false);
+	auto captured = sentinel;
+	float *planes[] = { captured.data() };
+	if (session->read(planes, 1u, 4u) != SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE || captured != sentinel) return false;
+	fixture.capture(input);
+	const bool retired = session->read(planes, 1u, 4u) == SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE && captured == sentinel;
+
+	auto replacement = std::make_unique<FixtureDevice>();
+	replacement->captureOnStart = &input;
+	const auto fresh = soundscaper::createJuceAudioSession(std::move(replacement), request, 4u, false);
+	const bool recovered = fresh->read(planes, 1u, 4u) == SOUNDSCAPER_PRO_OK && captured == input;
+	return retired && recovered;
+}
+
 } // namespace
 
 int main()
@@ -92,8 +125,9 @@ int main()
 	const bool stop = exercise(Event::stop);
 	const bool rateChange = exercise(Event::rateChange);
 	const bool periodChange = exercise(Event::periodChange);
-	if (error && stop && rateChange && periodChange) return 0;
-	std::fprintf(stderr, "JUCE session checks passed: error=%d stop=%d rate change=%d period change=%d\n",
-		error, stop, rateChange, periodChange);
+	const bool captureTimeout = captureTimeoutRetiresSession();
+	if (error && stop && rateChange && periodChange && captureTimeout) return 0;
+	std::fprintf(stderr, "JUCE session checks passed: error=%d stop=%d rate change=%d period change=%d capture timeout=%d\n",
+		error, stop, rateChange, periodChange, captureTimeout);
 	return 1;
 }

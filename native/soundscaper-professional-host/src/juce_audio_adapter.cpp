@@ -50,7 +50,7 @@ public:
 		const bool ready = captureReady.wait_for(lock, timeout(), [this] {
 			return input.availableFrames() >= frameCount || unavailable();
 		});
-		if (!ready || unavailable() || !input.pop(planes, channels, frames)) return SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
+		if (!ready || unavailable() || !input.pop(planes, channels, frames)) return fail();
 		captureStarted = true;
 		return SOUNDSCAPER_PRO_OK;
 	}

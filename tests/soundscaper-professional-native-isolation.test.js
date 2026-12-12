@@ -70,8 +70,9 @@ test('trusted audio stays in Node while real plug-ins execute only through the i
 		'ASIO checks the advertised rate before opening the device');
 	assert.match(audio, /audioDeviceIOCallbackWithContext/u);
 	assert.match(audio, /AudioFrameRing input;\s*AudioFrameRing output;/u);
-	assert.match(audio, /audioDeviceStopped\(\).*stopped\.store/u);
-	assert.match(audio, /audioDeviceError\(.*failed\.store/u);
+	assert.match(audio, /audioDeviceStopped\(\).*\{\s*fail\(\);\s*\}/u);
+	assert.match(audio, /audioDeviceError\(.*\{\s*fail\(\);\s*\}/u);
+	assert.match(audio, /soundscaper_pro_status fail\(\)\s*\{\s*failed\.store\(true, std::memory_order_release\);/u);
 	assert.match(jucePlugin, /findAllTypesForFile/u);
 	assert.match(jucePlugin, /stableId/u);
 	assert.match(jucePlugin, /stableId\.size\(\) >= SOUNDSCAPER_PRO_MAX_TEXT/u);
