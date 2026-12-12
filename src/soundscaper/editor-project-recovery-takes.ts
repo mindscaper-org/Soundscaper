@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+import { externalMediaForSource } from '../common/editor/desktop-external-media.ts';
 import { validateTakeCompDocumentGroupsV17 } from '../common/editor/take-comp-document-v17.ts';
 import { TAKE_COMP_MAXIMUM_ENTITIES } from '../common/editor/take-comp-domain.ts';
 
@@ -10,7 +11,7 @@ type GroupOmission = Readonly<{
 	retained: DataRecord; witness: DataRecord; omitted: readonly number[]; collection: 'takes' | 'compRegions'; reason: string;
 }>;
 type DeferredGroup = Readonly<{ slot: number; group: DataRecord }> &
-	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ omission: GroupOmission }>);
+	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ omission: GroupOmission }> | Readonly<{ sourceStartSlot: number }>);
 
 /** Omit unreadable takes and remove only the lane and comp references they leave dangling. */
 export function repairSoundscaperRecoveryTakeMedia(
@@ -70,13 +71,22 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 			pending.push({ slot, group, omission });
 			continue;
 		}
+		const takes = values(group?.takes);
+		const sourceStartSlot = takes.length <= TAKE_COMP_MAXIMUM_ENTITIES ? takes.findIndex(value => {
+			const take = record(value);
+			return take !== null && !Object.hasOwn(take, 'sourceStartSample');
+		}) : -1;
+		if (group && sourceStartSlot >= 0) {
+			pending.push({ slot, group, sourceStartSlot });
+			continue;
+		}
 		if (insert(slot, admitted.length, value, true)) admitted.push(slot);
 	}
 	if (!pending.length) return;
 	const byId = exactRecordIdIndex(groups.map(record).filter(group => group !== null));
 	const savedGroups = values(saved);
 	const savedSlots = new Map(savedGroups.map((group, slot) => [group, slot]));
-	const originalById = pending.some(candidate => 'omission' in candidate)
+	const originalById = pending.some(candidate => !('laneOrder' in candidate))
 		? exactRecordIdIndex(savedGroups.map(record).filter(group => group !== null)) : null;
 	let position = 0;
 	for (const candidate of pending) {
@@ -91,6 +101,17 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 					note(`${path}.laneOrder`, 'Rebuilt the missing take lane order from the saved lanes.');
 					continue;
 				}
+			} else if ('sourceStartSlot' in candidate) {
+				const { sourceStartSlot } = candidate;
+				if (originalById?.get(group.id) === group && attempt(path, draft => {
+					const current = values(draft.takeGroups);
+					current.splice(position, 0, restoreWholeSourceTakeStart(group, sourceStartSlot, draft.sources));
+					draft.takeGroups = current;
+				}, false, false)) {
+					admitted.splice(position, 0, slot);
+					note(`${path}.takes[${String(sourceStartSlot)}].sourceStartSample`, 'Restored the missing start of a take that spans its verified audio source.');
+					continue;
+				}
 			} else if (originalById?.get(group.id) === group
 				&& insert(slot, position, candidate.omission.retained, false, candidate.omission.witness)) {
 				admitted.splice(position, 0, slot);
@@ -103,6 +124,19 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 		}
 		insert(slot, position, group, true);
 	}
+}
+
+function restoreWholeSourceTakeStart(group: DataRecord, slot: number, sources: unknown): DataRecord {
+	const takes = values(group.takes).slice();
+	const take = record(takes[slot])!;
+	const source = record(values(sources).find(value => record(value)?.id === take.sourceId));
+	if (source?.kind !== 'audio' || typeof source.contentSha256 !== 'string' || externalMediaForSource(source)
+		|| !sampleFrame(take.startSample) || !sampleFrame(take.endSample) || take.endSample <= take.startSample
+		|| source.frameCount !== take.endSample - take.startSample) {
+		throw new RangeError('The retained audio source does not establish a unique start for this take.');
+	}
+	takes[slot] = { ...take, sourceStartSample: 0 };
+	return { ...group, takes };
 }
 
 function repairCompRegionEnds(group: DataRecord): GroupOmission | null {
