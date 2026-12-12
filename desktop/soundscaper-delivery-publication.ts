@@ -281,11 +281,11 @@ export class SoundscaperDeliveryPublication {
 		}
 		if (published && exactJournalArtifact(published, journal)
 			&& sameDeliveryFileIdentity(published, rowIdentity(row))) {
+			const result = journalResult(journal, row);
 			if (journal.phase === 'prepared') {
 				await syncSoundscaperRecoveredDelivery(root, String(journal.final_name), published, this.#fileFence);
 				this.#repository.markPublished(row.job_id);
 			}
-			const result = journalResult(journal, row);
 			if (!await this.#retireRecoveryStage(row, root, result.report)) return;
 			this.#repository.settleCompleted(row.job_id, result);
 			return;
@@ -332,6 +332,7 @@ export class SoundscaperDeliveryPublication {
 		if (!journal) return;
 		const published = await this.#filesystem.inspectFinal(root, String(journal.final_name), this.#fileFence);
 		const row = this.#repository.row(jobId);
+		const result = journalResult(journal, row);
 		if (published && exactJournalArtifact(published, journal)
 			&& sameDeliveryFileIdentity(published, rowIdentity(row))) {
 			if (journal.phase === 'prepared') {
@@ -339,13 +340,13 @@ export class SoundscaperDeliveryPublication {
 				this.#repository.markPublished(jobId);
 			}
 			await this.removeRecordedPartial(row, root, write);
-			this.#repository.settleCompleted(jobId, journalResult(journal, row));
+			this.#repository.settleCompleted(jobId, result);
 			return;
 		}
 		await this.removeRecordedPartial(row, root, write).catch(() => undefined);
 		this.#assertWriter();
 		this.#repository.discardJournalAndSetState(
-			jobId, 'failed', 'publication-conflict', journalResult(journal, row).report,
+			jobId, 'failed', 'publication-conflict', result.report,
 		);
 	}
 }
@@ -426,7 +427,12 @@ function journalResult(
 	journal: Record<string, unknown>,
 	row: SoundscaperDeliveryQueueRow,
 ): SoundscaperDeliveryResultV1 {
-	return validateSoundscaperDeliveryResultV1(
+	const result = validateSoundscaperDeliveryResultV1(
 		JSON.parse(String(journal.result_json)), soundscaperDeliveryDescription(row),
 	);
+	const { fileName, byteLength, sha256 } = result.publication;
+	if (fileName !== journal.final_name || byteLength !== journal.byte_length || sha256 !== journal.sha256) {
+		throw new Error('The saved Soundscaper delivery publication receipt disagrees with its journal.');
+	}
+	return result;
 }

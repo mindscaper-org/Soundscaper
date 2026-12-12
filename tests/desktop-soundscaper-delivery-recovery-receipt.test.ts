@@ -1,0 +1,105 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+
+import { acquireSoundscaperDeliveryWriterLease, releaseSoundscaperDeliveryWriterLease, type SoundscaperDeliveryWriterLease } from '../desktop/soundscaper-delivery-database.ts';
+import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
+import { validateSoundscaperDeliveryResultV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
+import { result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { admission, authority, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+
+test('desktop startup preserves an authenticated final when the saved delivery receipt disagrees', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-recovery-receipt-'));
+	const output = join(root, 'outputs');
+	const staging = join(root, 'private');
+	const databasePath = join(root, 'delivery.sqlite');
+	const session: { active?: SoundscaperDeliveryService; recovered?: SoundscaperDeliveryService } = {};
+	try {
+		await mkdir(output);
+		let now = 1_000;
+		const start = (beforeFileFence?: (operation: string) => void) => SoundscaperDeliveryService.start({
+			databasePath, now: () => now, filesystem: createSoundscaperDeliveryFilesystemFixture(staging),
+			readProjectIdentity: () => request.projectIdentity,
+			...(beforeFileFence === undefined ? {} : { beforeFileFence }),
+		});
+		let replacement: SoundscaperDeliveryWriterLease | undefined;
+		const first = await start(operation => {
+			if (operation !== 'publication-link' || replacement !== undefined) return;
+			now = 31_001;
+			replacement = acquireSoundscaperDeliveryWriterLease(database, {
+				leaseId: 'replacement-lease', instanceId: 'replacement-instance', processId: 99, nowMs: now,
+			});
+		});
+		session.active = first;
+		using database = new DatabaseSync(databasePath);
+		const grant = await first.authorizeRoot(output);
+		const request = deliveryDescription(grant.grantId);
+		const queued = await first.enqueue(request, null, admission(request));
+		const current = authority(request);
+		const claim = await first.claimNext(current, queued.jobId);
+		assert.ok(claim);
+		const audio = Uint8Array.of(1, 2, 3, 4);
+		const fileName = 'linked.wav';
+		const file = join(output, fileName);
+		const sha256 = createHash('sha256').update(audio).digest('hex');
+		const expected = result(request, audio.byteLength, sha256, fileName);
+		const { writeId } = await first.beginWrite({ claimId: claim.claimId, fileName, size: audio.byteLength });
+		await first.writeChunk({ writeId, offset: 0, bytes: audio });
+		await first.finishWrite(writeId);
+		await assert.rejects(first.complete({ claimId: claim.claimId, report: expected.report,
+			currentAuthority: current, revalidateAuthority: () => current }), /fenced|taken over/u);
+		assert.ok(replacement);
+		await first.close();
+		assert.equal(releaseSoundscaperDeliveryWriterLease(database, replacement), true);
+		const selectJournal = database.prepare('SELECT * FROM delivery_publication_journal WHERE job_id = ?');
+		const selectQueue = database.prepare('SELECT state, claim_id, result_json FROM delivery_queue WHERE job_id = ?');
+		const exactJournal = selectJournal.get(queued.jobId);
+		const exactQueue = selectQueue.get(queued.jobId);
+		assert.equal(exactJournal?.phase, 'prepared');
+		assert.deepEqual({ ...exactQueue }, { state: 'running', claim_id: claim.claimId, result_json: null });
+		const exactText = String(exactJournal?.result_json);
+		assert.deepEqual(JSON.parse(exactText), expected);
+		const staged = await readdir(staging);
+		assert.equal(staged.length, 1);
+		const identity = await stat(file, { bigint: true });
+		assert.equal((await stat(join(staging, staged[0]!), { bigint: true })).ino, identity.ino);
+		const update = database.prepare('UPDATE delivery_publication_journal SET result_json = ? WHERE job_id = ?');
+		for (const changed of [{ fileName: 'otherx.wav' }, { byteLength: 5 }, { sha256: 'f'.repeat(64) }]) {
+			const divergent = { ...expected, publication: { ...expected.publication, ...changed } };
+			assert.deepEqual(validateSoundscaperDeliveryResultV1(divergent, request), divergent);
+			const text = JSON.stringify(divergent);
+			assert.equal(Buffer.byteLength(text), Buffer.byteLength(exactText));
+			update.run(text, queued.jobId);
+			const retainedJournal = selectJournal.get(queued.jobId);
+			await assert.rejects(async () => { session.recovered = await start(); }, /publication receipt.*journal/u);
+			assert.deepEqual(selectJournal.get(queued.jobId), retainedJournal);
+			assert.deepEqual(selectQueue.get(queued.jobId), exactQueue);
+			assert.deepEqual(await readdir(staging), staged);
+			assert.deepEqual(await readdir(output), [fileName]);
+			assert.equal((await stat(file, { bigint: true })).ino, identity.ino);
+			assert.deepEqual(new Uint8Array(await readFile(file)), audio);
+		}
+		update.run(exactText, queued.jobId);
+		const recovered = await start();
+		session.recovered = recovered;
+		const completed = recovered.list().entries[0];
+		assert.equal(completed?.state, 'completed');
+		assert.deepEqual(completed?.result, expected);
+		assert.deepEqual(completed?.reportHistory, [{ attempt: 1, outcome: 'completed', failureCode: null, report: expected.report }]);
+		assert.equal(selectJournal.get(queued.jobId), undefined);
+		assert.deepEqual(await readdir(staging), []);
+		assert.deepEqual(new Uint8Array(await readFile(file)), audio);
+	} finally {
+		try { await session.recovered?.close(); }
+		finally {
+			try { await session.active?.close(); } finally { await rm(root, { force: true, recursive: true }); }
+		}
+	}
+});
