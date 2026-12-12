@@ -29,7 +29,9 @@ import {
 	repairSoundscaperRecoveryAudioTrackTypes, repairSoundscaperRecoveryFolderHeights, restoreSoundscaperRecoveryTracks,
 } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
-import { repairSoundscaperRecoveryVideoClipOwnership, repairSoundscaperRecoveryVideoTimecode } from './editor-project-recovery-video.ts';
+import {
+	repairSoundscaperRecoveryVideoClipOwnership, repairSoundscaperRecoveryVideoPreviewKeys, repairSoundscaperRecoveryVideoTimecode,
+} from './editor-project-recovery-video.ts';
 
 type RecordValue = Record<string, unknown>;
 interface RecoveryArchiveEvidence {
@@ -205,6 +207,11 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			const repaired = verified ? repairSoundscaperRecoveryVideoTimecode(candidate) : null;
 			if (repaired && append(repaired, false)) {
 				note(`${path}.characteristics.startTimecode`, 'Cleared an invalid source start timecode.');
+				continue;
+			}
+			const preview = verified ? repairSoundscaperRecoveryVideoPreviewKeys(candidate) : null;
+			if (preview && append(preview.source, false)) {
+				for (const key of preview.cleared) note(`${path}.${key}`, 'Cleared a missing or invalid video preview storage key.');
 				continue;
 			}
 			append(source);

@@ -6,6 +6,7 @@ import { validateVideoSourceCharacteristicsV14 } from '../common/editor/source-c
 import { isMissingMediaAssetError } from '../common/editor/storage/media-asset-load-repository.ts';
 import { loadVideoTimingAsset } from '../common/editor/video-timing-storage.ts';
 type DataRecord = Readonly<Record<string, unknown>>;
+const VIDEO_PREVIEW_STORAGE_KEYS = ['posterStorageKey', 'thumbnailStorageKey'] as const;
 
 export interface SoundscaperRecoveryVideoStore {
 	loadMediaAsset?(storageKey: string): PromiseLike<unknown>;
@@ -57,6 +58,19 @@ export function repairSoundscaperRecoveryVideoTimecode(source: Readonly<Record<s
 	const repaired = { ...source, characteristics: { ...characteristics, startTimecode: null } };
 	try { validateVideoSourceCharacteristicsV14({ sources: [repaired] }); return repaired; }
 	catch { return null; }
+}
+
+/** Clear damaged local preview references without changing the authenticated picture. */
+export function repairSoundscaperRecoveryVideoPreviewKeys(source: DataRecord): Readonly<{
+	source: DataRecord; cleared: readonly (typeof VIDEO_PREVIEW_STORAGE_KEYS)[number][];
+}> | null {
+	if (source.kind !== 'video' || typeof source.contentSha256 !== 'string') return null;
+	const cleared = VIDEO_PREVIEW_STORAGE_KEYS.filter(key => {
+		const value = source[key];
+		return value !== null && (typeof value !== 'string' || !value.trim());
+	});
+	if (!cleared.length) return null;
+	return { source: { ...source, ...Object.fromEntries(cleared.map(key => [key, null])) }, cleared };
 }
 
 /** Preserve only readable original bytes and the timing authority those bytes require. */
