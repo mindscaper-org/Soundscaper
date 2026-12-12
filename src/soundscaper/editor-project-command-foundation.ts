@@ -303,7 +303,7 @@ function reconcileGraphAfterInheritedCommand(
 	const folderGraph = reconcileFolderMixerGraphV21(project as never, normalizeMixerGraphV21({
 		...previous, groups, sends, cues, vcas, outputs, edges,
 	}));
-	const repaired = restoreRetiredFolderRoutes(previous, folderGraph, retiredFolderGroupIds, trackWidths, masterChannels);
+	const repaired = restoreRetiredFolderRoutes(previous, folderGraph, trackWidths, masterChannels);
 	return reconcileAutoDuckControlRoutes(previousProject, project, repaired, trackWidths, audioTrackIds);
 }
 

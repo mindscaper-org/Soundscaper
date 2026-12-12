@@ -89,21 +89,39 @@ test('removing one folder leaves another folder its bus', () => {
 });
 
 test('dissolving a folder restores the output of an upstream user group', () => {
-	const foldered = makeStemsFolder();
-	const grouped = applySoundscaperProjectCommand(foldered, {
-		type: 'batch', commands: [
-			{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'guitar-bus', name: 'Guitar bus' } },
-			{ type: 'mixer/route-update', trackId: 'guitar', changes: { groupId: 'guitar-bus' } },
-		],
-	}, { now: NOW });
-	const routed = replaceEdges(grouped, grouped.mixer.edges.map(edge => edge.id === 'assignment:mixer-node:guitar-bus:master'
-		? { ...edge, id: 'guitar-bus-to-stems', destination: { kind: 'mixer-node', id: 'stems' } }
-		: edge));
-	const removed = dissolveStems(routed);
+	const removed = dissolveStems(routeGuitarThroughStems());
 	assert.deepEqual(removed.mixer.groups.map(({ id }) => id), ['guitar-bus']);
 	assert.ok(removed.mixer.edges.some(({ id }) => id === 'assignment:track:guitar:mixer-node:guitar-bus'));
 	assert.ok(removed.mixer.edges.some(edge => edge.source.kind === 'mixer-node' && edge.source.id === 'guitar-bus'
 		&& edge.enabled && edge.destination.kind === 'master'));
+});
+
+test('moving out the last audio track restores routes without removing the empty folder', () => {
+	const moved = applySoundscaperProjectCommand(routeGuitarThroughStems(), {
+		type: 'track-node/move', sequenceId: 'main-sequence', nodeId: 'voice', parentFolderId: null, index: 0,
+	}, { now: NOW });
+	assert.deepEqual(moved.trackFolders.map(({ id }) => id), ['stems']);
+	assert.deepEqual(moved.mixer.groups.map(({ id }) => id), ['guitar-bus']);
+	assert.ok(moved.mixer.edges.some(({ id }) => id === 'assignment:track:guitar:mixer-node:guitar-bus'));
+	assert.ok(moved.mixer.edges.some(({ id }) => id === 'assignment:mixer-node:guitar-bus:master'));
+});
+
+test('dissolving a folder retains its auxiliary output for the promoted audio', () => {
+	const result = dissolveStems(routeStemsToAuxiliary());
+	assert.deepEqual(result.mixer.outputs.map(({ id }) => id), ['main', 'stems-aux']);
+	assert.deepEqual(result.mixer.edges.filter(edge => edge.enabled && edge.destination.kind === 'output'
+		&& edge.destination.id === 'stems-aux').map(({ source }) => source), [{ kind: 'track', id: 'voice' }]);
+	assert.ok(result.mixer.edges.some(({ id }) => id === 'assignment:track:voice:master'));
+});
+
+test('deleting a folder and its last auxiliary feeder leaves that output silent', () => {
+	const result = applySoundscaperProjectCommand(routeStemsToAuxiliary(), {
+		type: 'track-folder/remove', folderId: 'stems', disposition: 'delete-contents',
+	}, { now: NOW });
+	assert.deepEqual(result.mixer.outputs.map(({ id }) => id), ['main', 'stems-aux']);
+	const routes = result.mixer.edges.filter(edge => edge.enabled && edge.destination.kind === 'output' && edge.destination.id === 'stems-aux');
+	assert.equal(routes.length, 1);
+	assert.deepEqual(routes[0]?.channelMap, [-1, -1]);
 });
 
 test('dissolving a folder repairs a downstream group without adding a parallel bypass', () => {
@@ -146,6 +164,30 @@ function makeStemsFolder() {
 			{ type: 'track-folder/add', folder: { id: 'stems', name: 'Stems' }, sequenceId: 'main-sequence' },
 			{ type: 'track-node/move', sequenceId: 'main-sequence', nodeId: 'voice', parentFolderId: 'stems', index: 0 },
 		],
+	}, { now: NOW });
+}
+
+function routeGuitarThroughStems() {
+	const grouped = applySoundscaperProjectCommand(makeStemsFolder(), {
+		type: 'batch', commands: [
+			{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'guitar-bus', name: 'Guitar bus' } },
+			{ type: 'mixer/route-update', trackId: 'guitar', changes: { groupId: 'guitar-bus' } },
+		],
+	}, { now: NOW });
+	return replaceEdges(grouped, grouped.mixer.edges.map(edge => edge.id === 'assignment:mixer-node:guitar-bus:master'
+		? { ...edge, id: 'guitar-bus-to-stems', destination: { kind: 'mixer-node', id: 'stems' } }
+		: edge));
+}
+
+function routeStemsToAuxiliary() {
+	const foldered = makeStemsFolder();
+	return applySoundscaperProjectCommand(foldered, {
+		type: 'mixer-graph/set', expected: { ...foldered.mixer }, mixer: {
+			...foldered.mixer,
+			outputs: [...foldered.mixer.outputs, { id: 'stems-aux', name: 'Stems aux', role: 'auxiliary', channelCount: 2 }],
+			edges: [...foldered.mixer.edges, { id: 'stems-to-aux', kind: 'assignment', source: { kind: 'mixer-node', id: 'stems' },
+				destination: { kind: 'output', id: 'stems-aux' }, position: 'post-fader', level: 1, enabled: true, channelMap: [0, 1] }],
+		},
 	}, { now: NOW });
 }
 

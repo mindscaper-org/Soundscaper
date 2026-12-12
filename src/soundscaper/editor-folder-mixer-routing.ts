@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import {
-	defaultMixerChannelMapV21, mixerEndpointKeyV21, normalizeMixerGraphV21,
+	defaultMixerChannelMapV21, mixerEndpointKeyV21, MIXER_GRAPH_V21_MAX_ITEMS, normalizeMixerGraphV21,
 	type MixerEdgeV21, type MixerGraphV21,
 } from '../common/editor/mixer-graph-v21.ts';
 
@@ -23,18 +23,29 @@ export function restoreMissingTrackAssignments(edges: MixerEdgeV21[], trackIds: 
 
 /** Restore programme paths cut by retiring a folder group, keeping usable paths intact. */
 export function restoreRetiredFolderRoutes(previous: MixerGraphV21, graph: MixerGraphV21,
-	retired: ReadonlySet<string>, trackWidths: ReadonlyMap<string, number>, masterChannels: number): MixerGraphV21 {
+	trackWidths: ReadonlyMap<string, number>, masterChannels: number): MixerGraphV21 {
+	if (previous.groups.length === graph.groups.length && previous.groups.every(({ id }, index) => id === graph.groups[index]?.id)) return graph;
+	const retained = new Set(graph.groups.map(({ id }) => id));
+	const retired = new Set(previous.groups.map(({ id }) => id).filter(id => !retained.has(id)));
 	if (retired.size === 0) return graph;
 	const widths = new Map<string, number>([['master', masterChannels]]);
 	for (const [id, width] of trackWidths) widths.set(`track:${id}`, width);
 	for (const { id, channelCount } of [...graph.groups, ...graph.sends, ...graph.cues]) widths.set(`mixer-node:${id}`, channelCount);
 	const cutSources = new Map<string, Source>();
+	const cutOutputIds = new Set<string>();
+	const formerInputs = new Map<string, string[]>();
 	for (const edge of previous.edges) {
-		if (!edge.enabled || edge.kind === 'sidechain' || edge.destination.kind !== 'mixer-node' || !retired.has(edge.destination.id)) continue;
+		if (!edge.enabled || edge.kind === 'sidechain' || edge.destination.kind === 'effect-sidechain') continue;
 		const source = mixerEndpointKeyV21(edge.source);
-		if (widths.has(source)) cutSources.set(source, edge.source);
+		if (edge.destination.kind === 'mixer-node' && retired.has(edge.destination.id)) {
+			addConnection(formerInputs, mixerEndpointKeyV21(edge.destination), source);
+			if (widths.has(source)) cutSources.set(source, edge.source);
+		} else if (edge.destination.kind === 'output' && edge.source.kind === 'mixer-node' && retired.has(edge.source.id)) {
+			addConnection(formerInputs, mixerEndpointKeyV21(edge.destination), source);
+			cutOutputIds.add(edge.destination.id);
+		}
 	}
-	if (!cutSources.size) return graph;
+	if (!cutSources.size && !cutOutputIds.size) return graph;
 
 	const predecessors = new Map<string, string[]>();
 	const successors = new Map<string, string[]>();
@@ -46,7 +57,8 @@ export function restoreRetiredFolderRoutes(previous: MixerGraphV21, graph: Mixer
 		if (edge.kind !== 'sidechain') addConnection(predecessors, destination, source);
 	}
 	const reachesOutput = visitRoutes(graph.outputs.map(output => `output:${output.id}`), predecessors);
-	if ([...cutSources.keys()].every(key => reachesOutput.has(key))) return graph;
+	const orphanedOutputs = graph.outputs.filter(({ id }) => cutOutputIds.has(id) && !predecessors.has(`output:${id}`));
+	if (!orphanedOutputs.length && [...cutSources.keys()].every(key => reachesOutput.has(key))) return graph;
 	const masterDescendants = visitRoutes(['master'], successors);
 	const main = graph.outputs.find(output => output.role === 'main')!;
 	const edges = [...graph.edges];
@@ -57,9 +69,26 @@ export function restoreRetiredFolderRoutes(previous: MixerGraphV21, graph: Mixer
 		// A custom graph may put this source downstream of Master. In that case
 		// a fallback to Master would make a cycle, so feed the main output directly.
 		const viaMaster = reachesOutput.has('master') && !masterDescendants.has(key);
-		addAssignment(edges, indexes, source, viaMaster ? MASTER : { kind: 'output', id: main.id },
+		const destination: Destination = viaMaster ? MASTER : { kind: 'output', id: main.id };
+		addAssignment(edges, indexes, source, destination,
 			widths.get(key)!, viaMaster ? masterChannels : main.channelCount);
+		addConnection(predecessors, mixerEndpointKeyV21(destination), key);
 		visitRoutes([key], predecessors, reachesOutput);
+	}
+	for (const output of orphanedOutputs) {
+		const destination = { kind: 'output', id: output.id } as const;
+		const key = mixerEndpointKeyV21(destination);
+		if (predecessors.has(key)) continue;
+		const formerSources = visitRoutes([key], formerInputs);
+		let assigned = false;
+		for (const key of formerSources) {
+			const source = cutSources.get(key);
+			if (!source) continue;
+			addAssignment(edges, indexes, source, destination, widths.get(key)!, output.channelCount);
+			assigned = true;
+		}
+		// Keep the declared terminal when Delete Contents removed every feeder.
+		if (!assigned) addAssignment(edges, indexes, MASTER, destination, masterChannels, output.channelCount, true);
 	}
 	return normalizeMixerGraphV21({ ...graph, edges });
 }
@@ -69,17 +98,17 @@ function indexRoutes(edges: readonly MixerEdgeV21[]): Map<string, number> {
 }
 
 function addAssignment(edges: MixerEdgeV21[], indexes: Map<string, number>, source: Source, destination: Destination,
-	sourceChannels: number, destinationChannels: number): void {
+	sourceChannels: number, destinationChannels: number, silent = false): void {
 	const sourceKey = mixerEndpointKeyV21(source);
 	const destinationKey = mixerEndpointKeyV21(destination);
-	const prefix = `assignment:${sourceKey}:${destinationKey}`;
+	const prefix = `assignment:${sourceKey}:${destinationKey}${silent ? ':silent' : ''}`;
 	let id = prefix.slice(0, 256);
 	let suffix = 0;
 	const defaultMap = defaultMixerChannelMapV21(sourceChannels, destinationChannels);
 	while (indexes.has(id)) {
 		const index = indexes.get(id)!;
 		const edge = edges[index]!;
-		if (edge.kind === 'assignment' && edge.destination.kind !== 'effect-sidechain'
+		if (!silent && edge.kind === 'assignment' && edge.destination.kind !== 'effect-sidechain'
 			&& mixerEndpointKeyV21(edge.source) === sourceKey && mixerEndpointKeyV21(edge.destination) === destinationKey) {
 			const channelMap = edge.channelMap.some(channel => channel >= sourceChannels) ? defaultMap : edge.channelMap;
 			edges[index] = { ...edge, enabled: true, channelMap };
@@ -88,8 +117,10 @@ function addAssignment(edges: MixerEdgeV21[], indexes: Map<string, number>, sour
 		const ending = `:${++suffix}`;
 		id = `${prefix.slice(0, 256 - ending.length)}${ending}`;
 	}
+	if (edges.length >= MIXER_GRAPH_V21_MAX_ITEMS) throw new RangeError('Mixer assignments exceed the graph edge limit.');
 	indexes.set(id, edges.length);
-	edges.push({ id, kind: 'assignment', source, destination, position: 'post-fader', level: 1, enabled: true, channelMap: defaultMap });
+	edges.push({ id, kind: 'assignment', source, destination, position: 'post-fader', level: 1, enabled: true,
+		channelMap: silent ? defaultMap.map(() => -1) : defaultMap });
 }
 
 /** Restore downstream nodes first so an upstream node can reuse its surviving path. */
