@@ -35,6 +35,11 @@ interface PendingPublication {
 }
 const INSPECTIONS = new WeakMap<SoundscaperProjectRecoveryInspection, InspectionAuthority>();
 const NO_RECOVERY_CHANGES: SoundscaperProjectRepair['changes'] = Object.freeze([]);
+interface PreparedSnapshot {
+	readonly project: unknown;
+	readonly available: ReadonlySet<string>;
+	readonly changes: SoundscaperProjectRepair['changes'];
+}
 
 /** Inspect every retained revision independently, even when ordinary project loading rejects the current row. */
 export async function inspectSoundscaperProjectRecovery(
@@ -44,7 +49,8 @@ export async function inspectSoundscaperProjectRecovery(
 	if (rows.length === 0) throw new Error('No saved project or retained revision is available for recovery.');
 	const candidates = [];
 	const availability = new Map<string, boolean>();
-	const preparedSnapshots = new Map<number, { project: unknown; changes: SoundscaperProjectRepair['changes'] }>();
+	const videoDigests = new WeakMap<Blob, string>();
+	const preparedSnapshots = new Map<number, PreparedSnapshot>();
 	let title: string | undefined;
 	for (const row of rows) {
 		try {
@@ -54,11 +60,15 @@ export async function inspectSoundscaperProjectRecovery(
 				const savedTitle: unknown = Object.getOwnPropertyDescriptor(project, 'title')?.value;
 				if (typeof savedTitle === 'string' && savedTitle.trim()) title = savedTitle;
 			}
+			const available = await readCandidateMedia(store, row, availability, videoDigests);
 			const previous = row.revision === null ? undefined : preparedSnapshots.get(row.revision);
-			// Current and retained rows can contain the same saved document. Keep their diagnostics independent.
-			const changes = previous && sameProjectSnapshot(previous.project, row.project)
-				? previous.changes : (await prepare(store, row, availability)).changes;
-			if (row.revision !== null && !previous) preparedSnapshots.set(row.revision, { project: row.project, changes });
+			// Equal documents share a repair only when their independently observed media agree.
+			const sameDocument = previous && sameProjectSnapshot(previous.project, row.project);
+			const changes = sameDocument && sameAvailableMedia(previous.available, available)
+				? previous.changes : repairSoundscaperProject(row.project, available).changes;
+			if (row.revision !== null && (!previous || sameDocument && changes !== previous.changes)) {
+				preparedSnapshots.set(row.revision, { project: row.project, available, changes });
+			}
 			candidates.push(Object.freeze({ key: row.key, kind: row.kind, revision: row.revision,
 				status: changes.length === 0 ? 'usable' as const : 'repairable' as const,
 				changes, error: row.diagnostic ?? null }));
@@ -106,7 +116,7 @@ async function publishRecoveryCopy(authority: InspectionAuthority, inspection: S
 	}
 	const current = (await store.readProjectRecoveryCandidates(inspection.projectId)).find(({ key }) => key === row.key);
 	if (!current || !sameProjectSnapshot(row, current)) throw new Error('The saved recovery candidate changed; inspect the project again.');
-	const repaired = await prepare(store, current);
+	const repaired = repairSoundscaperProject(current.project, await readCandidateMedia(store, current));
 	if (!sameProjectSnapshot(repaired.changes, proposedChanges)) throw new Error('The saved recovery candidate changed; inspect the project again.');
 	const timestamp = new Date().toISOString();
 	const source = cloneSoundscaperProject(repaired.project) as unknown as Record<string, unknown>;
@@ -174,12 +184,17 @@ export function createSoundscaperProjectRecoveryActions(store: SoundscaperProjec
 	});
 }
 
-async function prepare(store: SoundscaperProjectRecoveryStore, row: ProjectRecoveryCandidate, availability = new Map<string, boolean>()): Promise<SoundscaperProjectRepair> {
+function readCandidateMedia(store: SoundscaperProjectRecoveryStore, row: ProjectRecoveryCandidate,
+	availability?: Map<string, boolean>, videoDigests?: WeakMap<Blob, string>): Promise<ReadonlySet<string>> {
 	if (!isCurrentProjectSchemaIdentity(row.project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) {
 		throw new Error('Recovery supports only the current Soundscaper project schema.');
 	}
-	const available = await readSoundscaperRecoveryAvailableMediaSources(store, row.project, availability);
-	return repairSoundscaperProject(row.project, available);
+	return readSoundscaperRecoveryAvailableMediaSources(store, row.project, availability, videoDigests);
+}
+function sameAvailableMedia(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+	if (left.size !== right.size) return false;
+	for (const id of left) if (!right.has(id)) return false;
+	return true;
 }
 function record(value: unknown): Record<string, unknown> | null {
 	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;

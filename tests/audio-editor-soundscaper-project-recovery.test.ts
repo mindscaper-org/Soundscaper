@@ -419,7 +419,7 @@ void test('recovery validates linked video geometry independently for each retai
 	const inspection = await inspectSoundscaperProjectRecovery(store, current.id);
 	assert.deepEqual(inspection.candidates.map(candidate => candidate.status), ['usable', 'usable', 'unrecoverable']);
 	assert.match(inspection.candidates[2]?.error ?? '', /binding does not match/u);
-	assert.equal(reads, 2, 'identical linked geometry reuses the established result');
+	assert.equal(reads, 3, 'each candidate checks current linked custody, including identical documents');
 });
 
 void test('recovery omits a missing stored video body and retains a readable linked original', async context => {

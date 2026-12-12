@@ -15,6 +15,7 @@ export async function soundscaperRecoveryVideoAvailable(
 	store: SoundscaperRecoveryVideoStore,
 	project: Readonly<Record<string, unknown>>,
 	source: Readonly<Record<string, unknown>>,
+	videoDigests?: WeakMap<Blob, string>,
 ): Promise<boolean> {
 	const load = store.loadMediaAsset;
 	if (!load) throw new Error('Video recovery media reads are unavailable.');
@@ -36,9 +37,19 @@ export async function soundscaperRecoveryVideoAvailable(
 	let blob: Blob;
 	try { blob = canonicalMediaContentBlob(value); } catch { return false; }
 	if (!blob.size || (typeof source.contentSha256 === 'string'
-		&& await digestMediaContent(blob) !== source.contentSha256)) return false;
+		&& await verifiedVideoDigest(stored, blob, videoDigests) !== source.contentSha256)) return false;
 	if (source.timingAsset == null) return true;
 	const timing = await loadVideoTimingAsset({ loadMediaAsset }, source.timingAsset,
 		{ ...(typeof source.contentSha256 === 'string' ? { sourceSha256: source.contentSha256 } : {}) });
 	return timing.status === 'available';
+}
+
+async function verifiedVideoDigest(stored: unknown, blob: Blob, videoDigests?: WeakMap<Blob, string>): Promise<string> {
+	// An exact immutable stored Blob can share its digest. File snapshots and linked originals require fresh reads.
+	const immutable = stored instanceof Blob && Object.getPrototypeOf(stored) === Blob.prototype ? stored : undefined;
+	const remembered = immutable && videoDigests?.get(immutable);
+	if (remembered !== undefined) return remembered;
+	const digest = await digestMediaContent(blob);
+	if (immutable) videoDigests?.set(immutable, digest);
+	return digest;
 }

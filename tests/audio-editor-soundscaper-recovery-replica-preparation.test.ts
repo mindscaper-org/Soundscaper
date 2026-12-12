@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createAudioSource } from '../src/common/editor/project-media-factory.ts';
 import { sameProjectSnapshot } from '../src/common/editor/storage/project-snapshot-equality.ts';
 import { inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
@@ -70,4 +71,26 @@ void test('recovery shares exact damage reports for replicas and still distingui
 		assert.equal(inspection.candidates[1]?.error, 'Review retained checksum.');
 		assert.deepEqual(prepared, ['current', 'different']);
 	} finally { monitor.mock.restore(); }
+});
+
+void test('an identical retained audio document reflects a lost generation after the first inspection', async context => {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const source = createAudioSource({ id: 'audio-replica', frameCount: 4, sampleRate: 48_000, channelCount: 1 });
+	const writer = await store.beginSourceWrite(source.storageKey, source);
+	await writer.write([Float32Array.of(0, 0.5, 0, -0.5)]);
+	const authority = await writer.commit();
+	const project = createSoundscaperProject({ id: 'replica-audio-custody', sources: [source], revision: 1 });
+	const read = store.readSourceChunks.bind(store);
+	store.readSourceChunks = async function* (...args) {
+		yield* read(...args);
+		assert.equal(await store.discardSourceIfCurrent(authority), true);
+	};
+	store.readProjectRecoveryCandidates = async () => [
+		{ key: 'current', kind: 'current', revision: 1, project },
+		{ key: 'retained-copy', kind: 'revision', revision: 1, project: structuredClone(project) },
+	];
+	const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
+	assert.deepEqual(inspection.candidates.map(candidate => candidate.status), ['usable', 'repairable']);
+	assert.ok(inspection.candidates[1]?.changes.some(change => change.path === 'sources[0]' && change.reasonCode === 'media-unavailable'));
 });
