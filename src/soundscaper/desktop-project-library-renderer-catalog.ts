@@ -2,7 +2,9 @@
 
 import type { FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
 import type { EditorProjectRuntimeProfile } from '../common/editor/project-runtime-profile.ts';
-import { raceAbortableRead } from '../common/foundation/abort-race.ts';
+import { raceAbortablePromise, raceAbortableRead } from '../common/foundation/abort-race.ts';
+import { scapeAbortReason, throwIfScapeAborted } from '../common/scape/abort.ts';
+import { assertSoundscaperDesktopMediaPublicationCurrent } from './desktop-project-library-freeze-size-warning.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import {
 	SoundscaperDesktopDeleteIntents,
@@ -26,6 +28,9 @@ import {
 	type SoundscaperDesktopDuplicateOptions,
 	type SoundscaperDesktopWitnessLedger,
 } from './desktop-project-library-renderer-lifecycle.ts';
+
+type ProjectReadAuthority = Pick<FileSizeWarningOptions, 'signal' | 'assertCurrent'>;
+type ReconcileProject = (snapshot: Readonly<SoundscaperDesktopBundleSnapshot>, options?: ProjectReadAuthority) => Promise<SoundscaperProject>;
 
 export interface SoundscaperDesktopRawShadowProjectStore {
 	loadProject(projectId: string): PromiseLike<unknown> | unknown;
@@ -85,9 +90,7 @@ export class SoundscaperDesktopRendererCatalog {
 	readonly #ledger: SoundscaperDesktopWitnessLedger;
 	readonly #intents: SoundscaperDesktopDeleteIntents;
 	readonly #tombstones = new Map<string, SoundscaperDesktopDeleteIntent>();
-	readonly #reconcile: (
-		snapshot: Readonly<SoundscaperDesktopBundleSnapshot>,
-	) => Promise<SoundscaperProject>;
+	readonly #reconcile: ReconcileProject;
 
 	constructor(options: Readonly<{
 		profile: EditorProjectRuntimeProfile;
@@ -95,7 +98,7 @@ export class SoundscaperDesktopRendererCatalog {
 		bridge: SoundscaperDesktopRendererBridge;
 		ledger: SoundscaperDesktopWitnessLedger;
 		intents: SoundscaperDesktopDeleteIntents;
-		reconcile(snapshot: Readonly<SoundscaperDesktopBundleSnapshot>): Promise<SoundscaperProject>;
+		reconcile: ReconcileProject;
 	}>) {
 		this.#profile = options.profile;
 		this.#store = options.store;
@@ -105,16 +108,41 @@ export class SoundscaperDesktopRendererCatalog {
 		this.#reconcile = options.reconcile;
 	}
 
-	async listProjects(): Promise<readonly Readonly<SoundscaperDesktopProjectSummary>[]> {
-		return (await this.observeCatalog()).projects;
+	async listProjects(options?: ProjectReadAuthority): Promise<readonly Readonly<SoundscaperDesktopProjectSummary>[]> {
+		return (await this.observeCatalog(options)).projects;
 	}
 
-	async observeCatalog(signal?: AbortSignal | null) {
-		const raw = await raceAbortableRead(() => this.#bridge.listProjects(), signal ?? undefined, 'immediate');
-		signal?.throwIfAborted();
+	async observeCatalog(options: ProjectReadAuthority = {}) {
+		assertSoundscaperDesktopMediaPublicationCurrent(options);
+		const raw = await raceAbortableRead(() => this.#bridge.listProjects(), options.signal ?? undefined, 'immediate');
+		assertSoundscaperDesktopMediaPublicationCurrent(options);
 		const snapshot = validateSoundscaperDesktopCatalogSnapshot(raw);
 		this.#ledger.observeCatalog(snapshot);
 		return snapshot;
+	}
+
+	async readProject(projectId: string, options: ProjectReadAuthority = {}): Promise<SoundscaperProject | null> {
+		const signal = options.signal ?? undefined;
+		const assertCurrent = () => { throwIfScapeAborted(signal); options.assertCurrent?.(); };
+		assertCurrent();
+		const raw = await raceAbortablePromise(this.#bridge.readProjectBundle(projectId), signal, scapeAbortReason);
+		assertCurrent();
+		if (raw === null) {
+			const catalog = validateSoundscaperDesktopCatalogSnapshot(
+				await raceAbortablePromise(this.#bridge.listProjects(), signal, scapeAbortReason),
+			);
+			assertCurrent();
+			if (catalog.projects.some(({ id }) => id === projectId)) {
+				throw new Error('The desktop project bundle is absent from a catalog that still owns it.');
+			}
+			this.#ledger.rememberAbsent(projectId, catalog.metadataRevision);
+			return null;
+		}
+		const snapshot = validateSoundscaperDesktopBundle(this.#profile, raw, projectId);
+		const project = await this.#reconcile(snapshot, options);
+		assertCurrent();
+		this.#ledger.rememberCurrent(snapshot);
+		return project;
 	}
 
 	async confirmUnchangedSave(
@@ -262,7 +290,7 @@ export class SoundscaperDesktopRendererCatalog {
 		const options = validateSoundscaperDesktopDuplicateOptions(optionsValue);
 		const assertCurrent = () => { admission.signal?.throwIfAborted(); admission.assertCurrent?.(); };
 		assertCurrent();
-		await this.observeCatalog(admission.signal);
+		await this.observeCatalog(admission);
 		assertCurrent();
 		const witness = this.#ledger.takeCurrent(sourceProjectId);
 		if (!sameSoundscaperDesktopProject(witness.project, admission.source)) {

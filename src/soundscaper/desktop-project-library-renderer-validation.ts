@@ -2,7 +2,12 @@
 
 import { SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES } from './desktop-project-library-renderer-contract.ts';
 
-const SIGNAL_FIELDS = ['signal'] as const;
+const READ_FIELDS = ['signal', 'assertCurrent'] as const;
+
+export interface SoundscaperDesktopReadOptions {
+	readonly signal?: AbortSignal;
+	readonly assertCurrent?: () => void;
+}
 
 export function validateSoundscaperDesktopAdmission(value: unknown, bodyCount: number) {
 	const result = allowedRecord(value,
@@ -44,9 +49,15 @@ function hasPublicationRefusalCode(error: unknown, code: 'write-fence' | 'compar
 	return error instanceof Error && error.message.includes(`[soundscaper-v1-project-library-publication-refusal:${code}]`);
 }
 
-export function signalOptions(value: unknown): AbortSignal | undefined {
-	const raw = allowedRecord(value, [], SIGNAL_FIELDS, 'Soundscaper desktop read options');
-	return raw.signal === undefined ? undefined : abortSignal(raw.signal);
+export function readOptions(value: unknown): SoundscaperDesktopReadOptions {
+	const raw = allowedRecord(value, [], READ_FIELDS, 'Soundscaper desktop read options');
+	if (raw.assertCurrent !== undefined && typeof raw.assertCurrent !== 'function') {
+		throw new TypeError('The Soundscaper desktop read owner check must be a function.');
+	}
+	return {
+		signal: raw.signal === undefined ? undefined : abortSignal(raw.signal),
+		assertCurrent: raw.assertCurrent as SoundscaperDesktopReadOptions['assertCurrent'],
+	};
 }
 
 export function abortSignal(value: unknown): AbortSignal {

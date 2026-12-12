@@ -4,6 +4,7 @@ import { resolveSoundscaperDesktopProjectRecoveryBridge } from './desktop-projec
 import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 import type { FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
 import { admitSoundscaperDesktopStorePublication } from './desktop-project-library-store-publication.ts';
+import { assertSoundscaperDesktopMediaPublicationCurrent } from './desktop-project-library-freeze-size-warning.ts';
 import { soundscaperProjectTitleWithSuffix } from './editor-project-copy-title.ts';
 import {
 	ProjectDuplicationIndeterminateError,
@@ -303,22 +304,23 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 		},
 		duplicateProject: async (sourceProjectId: string, optionsValue: unknown = {}) => {
 			const options = duplicateOptions(optionsValue);
+			const readOptions = { signal: options.signal ?? undefined, assertCurrent: options.assertCurrent };
 			const copyProjectId = options.id ?? createProjectStoreId('project');
 			const timestamp = new Date().toISOString();
 			let source: SoundscaperProject | null = null;
-			await assertLocalDuplicateDestinationAbsent(localStore, copyProjectId);
+			await assertLocalDuplicateDestinationAbsent(localStore, copyProjectId, readOptions);
 			return lifecycle.duplicateProject({
 				loadProject: async (projectId) => {
-					source = await renderer.readProject(projectId);
+					source = await renderer.readProject(projectId, readOptions);
 					return source;
 				},
-				listProjects: () => renderer.listProjects(),
+				listProjects: () => renderer.listProjects(readOptions),
 				createProjectIfAbsent: async (copy: ProjectDocument) => {
 					try {
 						if (!source) throw new Error('An inspected desktop duplication source is required.');
 						const title = options.title ? copy.title : soundscaperProjectTitleWithSuffix(String(source.title), ' copy');
 						const admittedCopy = copy.title === title ? copy : { ...copy, title };
-						await assertLocalDuplicateDestinationAbsent(localStore, copyProjectId);
+						await assertLocalDuplicateDestinationAbsent(localStore, copyProjectId, readOptions);
 						const { signal, assertCurrent } = await admitSoundscaperDesktopStorePublication(localStore, profile, admittedCopy,
 							{ confirmFileSizeWarning: options.confirmFileSizeWarning, signal: options.signal, assertCurrent: options.assertCurrent });
 						return await renderer.duplicateProject(sourceProjectId, {
@@ -360,8 +362,12 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 async function assertLocalDuplicateDestinationAbsent(
 	store: SoundscaperDesktopProjectStoreLocal,
 	projectId: string,
+	options: Pick<FileSizeWarningOptions, 'signal' | 'assertCurrent'>,
 ): Promise<void> {
-	if (await store.loadProject(projectId) !== null) {
+	assertSoundscaperDesktopMediaPublicationCurrent(options);
+	const existing = await store.loadProject(projectId, { signal: options.signal ?? undefined });
+	assertSoundscaperDesktopMediaPublicationCurrent(options);
+	if (existing !== null) {
 		throw new Error('Soundscaper desktop  duplicate destination has an occupied local shadow.');
 	}
 }

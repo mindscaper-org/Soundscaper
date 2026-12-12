@@ -292,6 +292,67 @@ void test('desktop project reads release cancelled callers without minting a wri
 			assert.deepEqual(await renderer.publishProject({ project }), project);
 			assert.equal(bundleReads, readsAfterConfirmedWrite);
 		});
+
+		const duplicateSource = createSoundscaperProject({ id: 'duplicate-preflight-source' });
+		const { metadataRevision } = await connection.listProjects();
+		const duplicateSourcePublicationId = '24'.repeat(24);
+		await connection.beginPublication({ publicationId: duplicateSourcePublicationId, expectedMetadataRevision: metadataRevision,
+			expectedProject: null, project: duplicateSource, bodies: [] });
+		await connection.finishPublication({ publicationId: duplicateSourcePublicationId });
+		for (const kind of ['bundle', 'catalog'] as const) {
+			await context.test(`cancelling Duplicate during the initial ${kind} read releases an unrelated listing`, async () => {
+				const original = await connection.readProjectBundle(duplicateSource.id);
+				const expectedIds = (await connection.listProjects()).projects.map(row => row.id);
+				const entered = deferred<void>(), release = deferred<void>(), replied = deferred<void>();
+				heldReply = { kind, async hold() { entered.resolve(); await release.promise; replied.resolve(); } };
+				const controller = new AbortController();
+				const reason = new DOMException('Duplicate superseded', 'AbortError');
+				const id = `cancelled-duplicate-preflight-${kind}`;
+				const duplicate = adapter.duplicateProject(duplicateSource.id, { id, signal: controller.signal })
+					.then(() => null, (error: unknown) => error);
+				await entered.promise;
+				const laterListing = adapter.listProjects();
+				try {
+					controller.abort(reason);
+					assert.equal(await remainsPending(duplicate), false);
+					assert.equal(await duplicate, reason);
+					assert.equal(await remainsPending(laterListing), false);
+					assert.deepEqual((await laterListing).map(row => row.id), expectedIds);
+				} finally {
+					release.resolve();
+					await replied.promise;
+					await Promise.allSettled([duplicate, laterListing]);
+				}
+				assert.equal(await connection.readProjectBundle(id), null);
+				assert.equal(await store.loadProject(id), null);
+				assert.deepEqual(await connection.readProjectBundle(duplicateSource.id), original);
+			});
+		}
+		await context.test('a superseded Duplicate source reply cannot reconcile the shadow or mint a write witness', async () => {
+			const source = createSoundscaperProject({ id: 'superseded-duplicate-source' });
+			const { metadataRevision } = await connection.listProjects();
+			const publicationId = '23'.repeat(24);
+			await connection.beginPublication({ publicationId, expectedMetadataRevision: metadataRevision,
+				expectedProject: null, project: source, bodies: [] });
+			await connection.finishPublication({ publicationId });
+			const entered = deferred<void>(), release = deferred<void>();
+			heldReply = { kind: 'bundle', async hold() { entered.resolve(); await release.promise; } };
+			const reason = new DOMException('Duplicate owner changed', 'AbortError');
+			let current = true;
+			const id = 'superseded-duplicate-copy';
+			const duplicate = adapter.duplicateProject(source.id, { id, assertCurrent() { if (!current) throw reason; } })
+				.then(() => null, (error: unknown) => error);
+			await entered.promise;
+			current = false;
+			release.resolve();
+			assert.equal(await duplicate, reason);
+			assert.equal(await store.loadProject(source.id), null);
+			assert.equal(await connection.readProjectBundle(id), null);
+			await assert.rejects(renderer.publishProject({ project: { ...source, revision: 1 } }), /load witness is required/u);
+			const copy = await adapter.duplicateProject(source.id, { id });
+			assert.equal(copy.id, id);
+			assert.deepEqual(await store.loadProject(id), copy);
+		});
 	} finally {
 		if (before) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', before);
 		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');

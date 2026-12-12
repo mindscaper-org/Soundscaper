@@ -57,7 +57,7 @@ import {
 } from './desktop-project-library-delete-intents.ts'
 import {
 	allowedRecord, assertSoundscaperDesktopShadowStore, isSoundscaperDesktopCreateRefusal,
-	isSoundscaperDesktopWriteFenceRefusal, signalOptions, validateSoundscaperDesktopAdmission,
+	isSoundscaperDesktopWriteFenceRefusal, readOptions, validateSoundscaperDesktopAdmission, type SoundscaperDesktopReadOptions,
 } from './desktop-project-library-renderer-validation.ts'
 import {
 	validateSoundscaperNativePluginStateBodyIdV1,
@@ -91,9 +91,9 @@ export interface SoundscaperDesktopProjectLibraryShadowStore extends
 
 export interface SoundscaperDesktopProjectLibraryRenderer {
 	setFileSizeWarningConfirmation(confirmation?: FileSizeWarningConfirmation): void
-	listProjects(): Promise<readonly Readonly<SoundscaperDesktopProjectSummary>[]>
+	listProjects(options?: SoundscaperDesktopReadOptions): Promise<readonly Readonly<SoundscaperDesktopProjectSummary>[]>
 	claimProjectWriteFence(projectId: string): Promise<string>
-	readProject(projectId: string, options?: Readonly<{ signal?: AbortSignal }>): Promise<SoundscaperProject | null>
+	readProject(projectId: string, options?: SoundscaperDesktopReadOptions): Promise<SoundscaperProject | null>
 	createScapeProjectIfAbsent(project: unknown, options?: FileSizeWarningOptions): Promise<SoundscaperProject | null>
 	publishFreshProjectIfAbsent(request: unknown): Promise<SoundscaperProject | null>
 	publishProject(request: Readonly<{ readonly project: unknown; readonly signal?: AbortSignal }> & FileSizeWarningOptions | unknown):
@@ -195,12 +195,14 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			bridge,
 			ledger: this.#ledger,
 			intents,
-			reconcile: (snapshot) => this.#reconcile(snapshot),
+			reconcile: (snapshot, options) => this.#reconcile(snapshot, options?.signal ?? undefined,
+				this.#mediaAdmission.options(snapshot.bundle.project.projectId, options, true)),
 		})
 	}
 
-	listProjects(): Promise<readonly Readonly<SoundscaperDesktopProjectSummary>[]> {
-		return this.#exclusive(() => this.#catalog.listProjects())
+	listProjects(optionsValue: SoundscaperDesktopReadOptions = {}): Promise<readonly Readonly<SoundscaperDesktopProjectSummary>[]> {
+		const options = readOptions(optionsValue)
+		return this.#exclusive(() => this.#catalog.listProjects(options))
 	}
 	setFileSizeWarningConfirmation(confirmation?: FileSizeWarningConfirmation): void {
 		this.#mediaAdmission.setConfirmation(confirmation)
@@ -213,17 +215,17 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		})
 	}
 
-	readProject(projectIdValue: string, optionsValue: Readonly<{ signal?: AbortSignal }> = {}) {
+	readProject(projectIdValue: string, optionsValue: SoundscaperDesktopReadOptions = {}) {
 		const projectId = validateSoundscaperDesktopProjectId(projectIdValue)
-		const signal = signalOptions(optionsValue)
-		return this.#exclusive(() => this.#readProject(projectId, signal))
+		const options = readOptions(optionsValue)
+		return this.#exclusive(() => this.#readProject(projectId, options))
 	}
 
 	createScapeProjectIfAbsent(projectValue: unknown, options: FileSizeWarningOptions = {}): Promise<SoundscaperProject | null> {
 		const request = rendererPublicationRequest(this.#profile, { project: projectValue, ...soundscaperDesktopPublicationWarningOptions(options) })
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
 		return this.#exclusive(async () => {
-			if (await this.#readProject(projectId, request.signal) !== null) return null
+			if (await this.#readProject(projectId, { signal: request.signal }) !== null) return null
 			return this.#publishFromWitness(request, 'scape')
 		})
 	}
@@ -246,7 +248,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			throw new Error('Soundscaper desktop conditional publication requires one project identity.')
 		}
 		return this.#exclusive(async () => {
-			const current = await this.#readProject(projectId, request.signal)
+			const current = await this.#readProject(projectId, { signal: request.signal })
 			if (current === null || !sameSoundscaperDesktopProject(current, expected)) return null
 			return this.#publishFromWitness(request)
 		})
@@ -260,7 +262,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		if (String(request.project.id) !== projectId || typeof token !== 'string'
 			|| !/^[a-f0-9]{48}$/u.test(token)) throw new TypeError('Invalid fenced desktop publication')
 		return this.#exclusive(async () => {
-			const current = await this.#readProject(projectId, request.signal)
+			const current = await this.#readProject(projectId, { signal: request.signal })
 			assertSoundscaperDesktopMediaPublicationCurrent(request)
 			if (current === null || !sameSoundscaperDesktopProject(current, expected)) return null
 			if (sameSoundscaperDesktopProject(current, request.project)) {
@@ -323,7 +325,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 	async #publishFromWitness(request: RendererPublication, creation?: 'fresh' | 'scape'): Promise<SoundscaperProject | null> {
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
 		assertSoundscaperDesktopMediaPublicationCurrent(request)
-		const catalog = await this.#catalog.observeCatalog(request.signal)
+		const catalog = await this.#catalog.observeCatalog({ signal: request.signal })
 		assertSoundscaperDesktopMediaPublicationCurrent(request)
 		if (creation && catalog.projects.some(({ id }) => id === projectId)) return null
 		const witness = this.#ledger.take(projectId)
@@ -355,29 +357,9 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		}
 	}
 
-	async #readProject(
-		projectId: string,
-		signal?: AbortSignal,
-	): Promise<SoundscaperProject | null> {
-		throwIfScapeAborted(signal)
-		const raw = await raceAbortablePromise(this.#bridge.readProjectBundle(projectId), signal, scapeAbortReason)
-		throwIfScapeAborted(signal)
-		if (raw === null) {
-			this.#mediaAdmission.forget(projectId)
-			const catalog = validateSoundscaperDesktopCatalogSnapshot(
-				await raceAbortablePromise(this.#bridge.listProjects(), signal, scapeAbortReason),
-			)
-			throwIfScapeAborted(signal)
-			if (catalog.projects.some(({ id }) => id === projectId)) {
-				throw new Error('The desktop  project bundle is absent from a catalog that still owns it.')
-			}
-			this.#ledger.rememberAbsent(projectId, catalog.metadataRevision)
-			return null
-		}
-		const snapshot = validateSoundscaperDesktopBundle(this.#profile, raw, projectId)
-		const project = await this.#reconcile(snapshot, signal)
-		throwIfScapeAborted(signal)
-		this.#ledger.rememberCurrent(snapshot)
+	async #readProject(projectId: string, options?: SoundscaperDesktopReadOptions): Promise<SoundscaperProject | null> {
+		const project = await this.#catalog.readProject(projectId, options)
+		if (project === null) this.#mediaAdmission.forget(projectId)
 		return project
 	}
 
@@ -486,8 +468,8 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 
 	async #reconcile(
 		snapshot: Readonly<SoundscaperDesktopBundleSnapshot>,
-		signal?: AbortSignal,
-		mediaOptions = this.#mediaAdmission.options(snapshot.bundle.project.projectId, { signal }, true),
+		signal: AbortSignal | undefined,
+		mediaOptions: FileSizeWarningOptions,
 	): Promise<SoundscaperProject> {
 		throwIfScapeAborted(signal)
 		const currentValue = await this.#store.loadProject(
