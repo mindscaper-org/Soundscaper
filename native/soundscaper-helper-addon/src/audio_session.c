@@ -309,7 +309,16 @@ soundscaper_audio_io_status soundscaper_audio_session_write(
 	if (session->lost_device) return SOUNDSCAPER_AUDIO_IO_DEVICE_LOST;
 #if SOUNDSCAPER_AUDIO_SESSION_ALSA
 	const float *samples = channels[0];
-	if (session->channel_count > 1u) {
+	if (session->channel_count == 2u) {
+		const float *right = channels[1];
+		if (samples == NULL || right == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
+		float *output = session->interleaved;
+		for (uint32_t frame = 0u; frame < frame_count; ++frame) {
+			output[2u * frame] = samples[frame];
+			output[2u * frame + 1u] = right[frame];
+		}
+		samples = output;
+	} else if (session->channel_count > 2u) {
 		for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
 			if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
 			for (uint32_t frame = 0u; frame < frame_count; frame += 1u) {

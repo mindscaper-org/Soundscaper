@@ -14,6 +14,9 @@ static int next_io_error;
 static long (*alsa_write)(void *, const void *, unsigned long);
 static const void *last_playback_buffer;
 static unsigned long next_playback_limit;
+static const float *expected_playback_pcm;
+static uint32_t expected_playback_channels;
+static int playback_pcm_matches;
 
 static int prepare_again(void *pcm)
 {
@@ -49,6 +52,10 @@ static long observe_playback(void *pcm, const void *buffer, unsigned long frames
 	if (next_playback_limit != 0u) {
 		if (frames > next_playback_limit) frames = next_playback_limit;
 		next_playback_limit = 0u;
+	}
+	if (expected_playback_pcm != NULL) {
+		playback_pcm_matches = memcmp(buffer, expected_playback_pcm,
+			frames * expected_playback_channels * sizeof(float)) == 0;
 	}
 	return alsa_write(pcm, buffer, frames);
 }
@@ -165,6 +172,54 @@ static int test_mono_playback(void)
 	return 1;
 }
 
+static int test_interleaved_playback(uint32_t channel_count)
+{
+	soundscaper_audio_session *session = NULL;
+	soundscaper_audio_granted granted;
+	const soundscaper_audio_open_status opened = soundscaper_audio_session_open(SOUNDSCAPER_BACKEND_ALSA,
+		"null", SOUNDSCAPER_DEVICE_OUTPUT, 0u, 48000u, 256u, channel_count, &session, &granted);
+	if (opened != SOUNDSCAPER_AUDIO_OPEN_OK || session == NULL) {
+		fprintf(stderr, "Could not open ALSA null playback with %u channels: %s\n", channel_count, granted.detail);
+		return 1;
+	}
+	const float pcm[][4] = {
+		{ -0.0f, 0.125f, -0.25f, 0.5f },
+		{ 0.0f, -0.5f, 0.75f, -0.125f },
+		{ 0.25f, -0.75f, 0.5f, -0.25f },
+		{ -0.75f, 0.25f, -0.5f, 0.125f },
+	};
+	const float *channels[] = { pcm[0], pcm[1], pcm[2], pcm[3] };
+	const unsigned int calls = playback_calls;
+	channels[channel_count - 1u] = NULL;
+	uint64_t lost = 1u;
+	const soundscaper_audio_io_status invalid = soundscaper_audio_session_write(session, channels, 3u, &lost);
+	const int untouched = invalid == SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK && playback_calls == calls && lost == 0u;
+	channels[channel_count - 1u] = pcm[channel_count - 1u];
+
+	float expected[16];
+	for (uint32_t channel = 0u; channel < channel_count; ++channel) {
+		for (uint32_t frame = 0u; frame < 4u; ++frame) {
+			expected[frame * channel_count + channel] = pcm[channel][frame];
+		}
+	}
+	expected_playback_pcm = expected;
+	expected_playback_channels = channel_count;
+	playback_pcm_matches = 0;
+	const soundscaper_audio_io_status full = soundscaper_audio_session_write(session, channels, 3u, &lost);
+	const int full_pcm = full == SOUNDSCAPER_AUDIO_IO_OK && playback_pcm_matches && lost == 0u;
+	playback_pcm_matches = 0;
+	next_playback_limit = 2u;
+	const soundscaper_audio_io_status partial = soundscaper_audio_session_write(session, channels, 4u, &lost);
+	const int partial_pcm = partial == SOUNDSCAPER_AUDIO_IO_RECOVERED && playback_pcm_matches && lost == 2u
+		&& playback_calls == calls + 2u && soundscaper_audio_session_frames(session) == 5u
+		&& soundscaper_audio_session_lost_frames(session) == 2u;
+	expected_playback_pcm = NULL;
+	soundscaper_audio_session_close(session);
+	if (untouched && full_pcm && partial_pcm) return 0;
+	fprintf(stderr, "ALSA %u-channel playback changed PCM or transfer accounting\n", channel_count);
+	return 1;
+}
+
 static soundscaper_audio_io_status transfer(
 	soundscaper_audio_session *session, soundscaper_device_direction direction,
 	float *left, float *right, uint64_t *lost)
@@ -218,7 +273,9 @@ int main(void)
 	const int playback = test_playback_prepare();
 	const int capture = test_capture_plane_admission();
 	const int mono = test_mono_playback();
+	const int stereo = test_interleaved_playback(2u);
+	const int surround = test_interleaved_playback(4u);
 	const int playback_loss = test_terminal_device_loss(SOUNDSCAPER_DEVICE_OUTPUT);
 	const int capture_loss = test_terminal_device_loss(SOUNDSCAPER_DEVICE_INPUT);
-	return playback || capture || mono || playback_loss || capture_loss;
+	return playback || capture || mono || stereo || surround || playback_loss || capture_loss;
 }
