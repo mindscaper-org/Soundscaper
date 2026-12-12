@@ -468,12 +468,13 @@ function failureCode(value: unknown): string {
 }
 
 function chunk(value: unknown): Uint8Array {
-	const bytes = value instanceof Uint8Array ? Uint8Array.from(value)
-		: value instanceof ArrayBuffer ? new Uint8Array(value.slice(0)) : null;
+	const bytes = value instanceof Uint8Array ? value
+		: value instanceof ArrayBuffer ? new Uint8Array(value) : null;
 	if (!bytes || bytes.byteLength < 1 || bytes.byteLength > MAXIMUM_CHUNK_BYTES) {
 		throw new RangeError('Persistent delivery chunk is outside the bounded transport.');
 	}
-	return bytes;
+	// Private-port messages clone ordinary buffers, and native staging snapshots before asynchronous writes.
+	return bytes.buffer instanceof SharedArrayBuffer ? Uint8Array.from(bytes) : bytes;
 }
 
 function boundedControl(value: unknown, label: string): void {
