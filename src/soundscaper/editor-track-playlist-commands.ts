@@ -17,13 +17,13 @@ export function hasTrackPlaylistCommand(command: Readonly<{ type: string }>): co
 }
 
 export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, command: TrackPlaylistCommand): Record<string, unknown> | null {
-	const admissions = [createRackWidthTopologyAdmission(project), createClipControlTopologyAdmission(project)];
-	for (const admission of admissions) admission.beforeCommand(project, command);
 	const renaming = command.type === 'track/playlist-rename';
 	const reselecting = command.type === 'track/playlist-activate' && records(project.metadata.trackPlaylists)
 		.some(({ trackId, activeId }) => trackId === command.trackId && activeId === command.id);
 	// These commands write only playlist metadata. Capture the detached project after the update.
 	const metadataOnly = renaming || reselecting || command.type === 'track/playlist-remove';
+	const admissions = metadataOnly ? [] : [createRackWidthTopologyAdmission(project), createClipControlTopologyAdmission(project)];
+	for (const admission of admissions) admission.beforeCommand(project, command);
 	const next = metadataOnly ? { ...project, metadata: { ...project.metadata } } : structuredClone(project);
 	const draft = next as Record<string, unknown>;
 	const playlists = next.metadata.trackPlaylists;
