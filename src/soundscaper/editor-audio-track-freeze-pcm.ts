@@ -95,19 +95,19 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		return Object.freeze({ ...proof, authority });
 	}
 
-	/** Share exact legacy receipts only among tracks in the same verification pass. */
+	/** Share exact input receipts only among tracks in the same verification pass. */
 	function createInputVerifier(projectId: string, project: DataRecord, signal?: AbortSignal) {
 		const bitDepthFor = createLegacyRecoveryModelWaveLookup(project);
-		const legacyReceipts = new Map<string, VerifiedFreezePcm>();
+		const receipts = new Map<string, VerifiedFreezePcm>();
 		return async (source: DataRecord): Promise<VerifiedFreezePcm> => {
 			const bitDepth = bitDepthFor(source);
-			if (bitDepth === null) return await verifyPcmSource(projectId, source, signal);
+			const declaredDigest = source.contentSha256;
 			const key = JSON.stringify([source.id, source.storageKey, source.frameCount, source.channelCount,
-				source.chunkFrames, source.sampleRate, source.byteLength, source.contentSha256, bitDepth]);
-			const cached = legacyReceipts.get(key);
+				source.chunkFrames, source.sampleRate, source.byteLength, typeof declaredDigest, declaredDigest, bitDepth]);
+			const cached = receipts.get(key);
 			if (cached && await sourcesAreCurrent([cached.authority], signal)) return cached;
 			const verified = await verifyPcmSource(projectId, source, signal, () => bitDepth);
-			legacyReceipts.set(key, verified);
+			receipts.set(key, verified);
 			return verified;
 		};
 	}

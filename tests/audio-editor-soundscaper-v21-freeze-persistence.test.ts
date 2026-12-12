@@ -299,19 +299,33 @@ test('opening eight frozen tracks verifies their shared legacy PCM once', async 
 	playback.dispose();
 });
 
-test('opening frozen tracks drops every shared proof invalidated during a later render read', async () => {
-	const { project, playback, store } = legacyModelFreezeFixture({ trackCount: 3 });
-	store.afterDerivedRead = () => {
-		if (store.derivedReads !== 2) return;
-		store.liveChannels[0]![0] = 0.25;
-		store.generation += 1;
-	};
-	await playback.prepareProjectForActivation!(project);
-	assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, []);
+void test('opening eight frozen tracks avoids duplicate metadata reads for shared canonical PCM', async () => {
+	const { project, playback, store } = legacyModelFreezeFixture({ frameCount: 32_768, trackCount: 8, canonical: true, legacyReceipt: false });
+	const reopened = loadSoundscaperProject(structuredClone(project)).project;
+	const derivedIds = project.sources.slice(1).map(({ id }) => id);
+	await playback.prepareProjectForActivation!(reopened);
+	assert.deepEqual(playback.projectForPlayback(reopened).requiredAudioSourceIds, derivedIds);
+	assert.deepEqual([store.sourceReads, store.derivedReads], [1, 8]);
+	assert.equal(store.metadataReads, 43);
 	playback.dispose();
 });
 
-function legacyModelFreezeFixture({ frameCount = 512, trackCount = 1, canonical = false } = {}) {
+for (const canonical of [false, true]) {
+	void test(`opening frozen tracks drops shared ${canonical ? 'canonical' : 'legacy'} PCM proofs invalidated during a later render read`, async () => {
+		const { project, playback, store } = legacyModelFreezeFixture({ trackCount: 3, canonical, legacyReceipt: !canonical });
+		store.afterDerivedRead = () => {
+			if (store.derivedReads !== 2) return;
+			store.liveChannels[0]![0] = 0.25;
+			store.generation += 1;
+		};
+		await playback.prepareProjectForActivation!(project);
+		assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, []);
+		assert.equal(store.sourceReads, 2);
+		playback.dispose();
+	});
+}
+
+function legacyModelFreezeFixture({ frameCount = 512, trackCount = 1, canonical = false, legacyReceipt = true } = {}) {
 	const liveChannels = [new Float32Array(frameCount).fill(0.125), new Float32Array(frameCount).fill(-0.125)];
 	const derivedChannels = [new Float32Array(1_024), new Float32Array(1_024)];
 	const wave = encodeWav(liveChannels, { sampleRate: 48_000, bitDepth: 32, float: true, dither: false });
@@ -326,7 +340,7 @@ function legacyModelFreezeFixture({ frameCount = 512, trackCount = 1, canonical 
 	const derivedDigest = createHash('sha256').update(header).update(Buffer.alloc(1_024 * 2 * 4)).digest('hex');
 	const initial = frozenProject({
 		frameCount, contentSha256: liveDigest, mimeType: 'audio/wav', byteLength: wave.byteLength,
-		opaqueExtensions: { 'org.soundscaper.local-assistance-audio-v1': {
+		opaqueExtensions: !legacyReceipt ? {} : { 'org.soundscaper.local-assistance-audio-v1': {
 			version: 1, operation: 'speech-enhancement', slotId: 'enhanced-audio',
 			outputClaim: {
 				claimVersion: 1, claimId: '1'.repeat(40), jobId: '2'.repeat(40),
