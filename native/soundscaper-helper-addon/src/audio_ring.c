@@ -200,3 +200,18 @@ uint32_t soundscaper_ring_pop(soundscaper_sample_ring *ring, float *destination,
 	atomic_store_explicit(&ring->read, read + moved, memory_order_release);
 	return moved;
 }
+
+uint32_t soundscaper_graph_buffer_frames(
+	uint32_t maxsize,
+	uint32_t offset,
+	uint32_t size,
+	uint32_t stride,
+	uint32_t *out_byte_offset)
+{
+	if (out_byte_offset != NULL) *out_byte_offset = 0u;
+	if (stride == 0u || offset >= maxsize) return 0u;
+	const uint32_t remaining = maxsize - offset;
+	const uint32_t readable = size < remaining ? size : remaining;
+	if (out_byte_offset != NULL) *out_byte_offset = offset;
+	return readable / stride;
+}

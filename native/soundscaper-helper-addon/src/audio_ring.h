@@ -62,4 +62,13 @@ uint32_t soundscaper_ring_push_planar(soundscaper_sample_ring *ring,
 uint32_t soundscaper_ring_pop_planar(soundscaper_sample_ring *ring,
 	float *const *destination, uint32_t frames);
 
+/* Count complete strides in the contiguous bytes between offset and the
+ * end of a mapped graph buffer. */
+uint32_t soundscaper_graph_buffer_frames(
+	uint32_t maxsize,
+	uint32_t offset,
+	uint32_t size,
+	uint32_t stride,
+	uint32_t *out_byte_offset);
+
 #endif /* SOUNDSCAPER_AUDIO_RING_H */

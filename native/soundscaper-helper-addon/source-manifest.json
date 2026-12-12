@@ -99,13 +99,13 @@
 		},
 		{
 			"path": "audio_ring.c",
-			"byteLength": 7888,
-			"sha256": "11e3b6b19256feb1e05ebbc67c340546d53e8fe5652e16138f9c675050cdd049"
+			"byteLength": 8332,
+			"sha256": "b9c7eac99a9aa06618b7fab5a1c0fe70e45824c9f62d1f38f99550e256427e7a"
 		},
 		{
 			"path": "audio_ring.h",
-			"byteLength": 2699,
-			"sha256": "03d38aa343a5607951e6f17169443812a0dbbb0cc83621a858a58feda4460ffb"
+			"byteLength": 2951,
+			"sha256": "a14b1db6434b657966363a4a5f8456ab0d981b320c3a15f41bd90f991877f64e"
 		},
 		{
 			"path": "audio_session.c",
