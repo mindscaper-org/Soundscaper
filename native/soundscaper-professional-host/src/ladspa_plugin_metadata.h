@@ -6,6 +6,7 @@
 #include "professional_host_api.h"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -21,9 +22,18 @@ struct LadspaAudioTopology {
 	uint32_t outputs = 0u;
 };
 
-soundscaper_pro_status readLadspaNativeId(const std::string &path, uint32_t descriptorIndex, int32_t &nativeId);
-soundscaper_pro_status readLadspaNativeDescriptor(
-	const std::string &path, uint32_t descriptorIndex, int32_t &nativeId, LadspaAudioTopology *topology);
+// Keep the exact library open while one scan or instance selection reads its descriptors.
+class LadspaDescriptorReader {
+public:
+	soundscaper_pro_status read(const char *path, uint32_t descriptorIndex, int32_t &nativeId,
+		LadspaAudioTopology *topology = nullptr);
+
+private:
+	using Library = std::unique_ptr<void, int (*)(void *)>;
+	Library library{nullptr, nullptr};
+	std::string openedPath;
+	void *descriptorFunction = nullptr;
+};
 
 soundscaper_pro_status inspectLadspaParameters(
 	const std::string &path, uint32_t descriptorIndex, std::vector<LadspaParameterHint> &hints);

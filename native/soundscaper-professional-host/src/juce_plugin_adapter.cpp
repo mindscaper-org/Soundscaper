@@ -85,12 +85,11 @@ void text(char *destination, const juce::String &value)
 }
 
 std::string stableIdFor(const std::string &format, const juce::PluginDescription &source,
-	[[maybe_unused]] LadspaAudioTopology *ladspaTopology = nullptr)
+	[[maybe_unused]] LadspaDescriptorReader &ladspa, [[maybe_unused]] LadspaAudioTopology *ladspaTopology = nullptr)
 {
 	int32_t nativeId = source.uniqueId;
 #if JUCE_PLUGINHOST_LADSPA
-	// JUCE scan descriptions use the descriptor index, not LADSPA's UniqueID.
-	if (format == "ladspa" && (nativeId < 0 || readLadspaNativeDescriptor(source.fileOrIdentifier.toStdString(),
+	if (format == "ladspa" && (nativeId < 0 || ladspa.read(source.fileOrIdentifier.toRawUTF8(),
 		static_cast<uint32_t>(source.uniqueId), nativeId, ladspaTopology) != SOUNDSCAPER_PRO_OK)) return {};
 #endif
 	return stableJucePluginId(format, nativeId, source.name.toStdString(), source.fileOrIdentifier.toStdString());
@@ -124,8 +123,9 @@ std::unique_ptr<juce::AudioPluginInstance> instantiate(
 	juce::OwnedArray<juce::PluginDescription> descriptions;
 	adapter->findAllTypesForFile(descriptions, juce::String(path));
 	juce::PluginDescription *selected = nullptr;
+	LadspaDescriptorReader ladspa;
 	for (auto *description : descriptions) {
-		if (stableIdFor(format, *description) != stableId) continue;
+		if (stableIdFor(format, *description, ladspa) != stableId) continue;
 		if (selected != nullptr) { error = "The stable descriptor ID is ambiguous."; return nullptr; }
 		selected = description;
 	}
@@ -423,14 +423,14 @@ soundscaper_pro_status scanJucePlugin(
 		return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 	}
 	std::set<std::string> stableIds;
+	LadspaDescriptorReader ladspa;
 	for (const auto *source : descriptions) {
 		LadspaAudioTopology ladspaTopology;
-		const std::string stableId = stableIdFor(format, *source, &ladspaTopology);
+		const std::string stableId = stableIdFor(format, *source, ladspa, &ladspaTopology);
 		if (stableId.empty() || stableId.size() >= SOUNDSCAPER_PRO_MAX_TEXT
 			|| !stableIds.insert(stableId).second) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 		soundscaper_pro_plugin_description destination{};
 		describe(format, stableId, *source, destination);
-		// JUCE reuses the first LADSPA descriptor's channel counts for the library.
 		if (format == "ladspa") {
 			destination.input_channels = ladspaTopology.inputs;
 			destination.output_channels = ladspaTopology.outputs;

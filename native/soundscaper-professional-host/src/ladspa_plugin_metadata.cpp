@@ -10,19 +10,17 @@
 
 namespace soundscaper {
 
-soundscaper_pro_status readLadspaNativeId(const std::string &path, uint32_t descriptorIndex, int32_t &nativeId)
+soundscaper_pro_status LadspaDescriptorReader::read(
+	const char *path, uint32_t descriptorIndex, int32_t &nativeId, LadspaAudioTopology *topology)
 {
-	return readLadspaNativeDescriptor(path, descriptorIndex, nativeId, nullptr);
-}
-
-soundscaper_pro_status readLadspaNativeDescriptor(
-	const std::string &path, uint32_t descriptorIndex, int32_t &nativeId, LadspaAudioTopology *topology)
-{
-	using Library = std::unique_ptr<void, int (*)(void *)>;
-	Library library(dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL), dlclose);
+	if (library == nullptr || openedPath != path) {
+		openedPath = path;
+		library = Library(dlopen(path, RTLD_NOW | RTLD_LOCAL), dlclose);
+		descriptorFunction = library == nullptr ? nullptr : dlsym(library.get(), "ladspa_descriptor");
+	}
 	if (library == nullptr) return SOUNDSCAPER_PRO_PLUGIN_UNREADABLE;
 	using DescriptorFunction = const LADSPA_Descriptor *(*)(unsigned long);
-	auto function = reinterpret_cast<DescriptorFunction>(dlsym(library.get(), "ladspa_descriptor"));
+	auto function = reinterpret_cast<DescriptorFunction>(descriptorFunction);
 	if (function == nullptr) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 	const auto *descriptor = function(descriptorIndex);
 	if (descriptor == nullptr || descriptor->UniqueID == 0 || descriptor->UniqueID > UINT32_MAX) {
