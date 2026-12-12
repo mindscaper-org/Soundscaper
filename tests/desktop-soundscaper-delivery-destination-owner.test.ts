@@ -1,0 +1,163 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test, { type TestContext } from 'node:test';
+import { RendererSaveOwnership } from '../desktop/renderer-save-owner.js';
+import { SOUNDSCAPER_DELIVERY_MAIN_CHANNELS as CHANNELS } from '../desktop/soundscaper-delivery-main-channels.ts';
+import { registerSoundscaperDeliveryMainIpc } from '../desktop/soundscaper-delivery-main-ipc.ts';
+import { observeSoundscaperDeliveryRoot } from '../desktop/soundscaper-delivery-root.ts';
+import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
+import { deferred } from './helpers/async-test-control.ts';
+import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { admission, authority, completeDelivery, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+
+test('a replaced renderer cannot add a delivery destination from its open picker', { timeout: 5000 }, async (context) => {
+	const fixture = await destinationFixture(context);
+	const originalEvents = fixture.service.events();
+	const picker = fixture.holdPicker();
+	const retired = fixture.invoke(CHANNELS.selectRoot).catch((error: unknown) => error);
+	await picker.entered;
+	await fixture.replaceOwner();
+	picker.release();
+	const result = await retired;
+	assert.deepEqual(fixture.roots(), [], 'the replaced renderer must leave no persisted directory grant');
+	assert.deepEqual(fixture.service.events(), originalEvents);
+	assert.equal(fixture.observations(), 0, 'a retired picker result requires no filesystem observation');
+	assert.ok(result instanceof Error);
+	assert.match(result.message, /owner/iu);
+
+	fixture.cancelNextPicker();
+	assert.equal(await fixture.invoke(CHANNELS.selectRoot), null);
+	assert.deepEqual(fixture.roots(), []);
+	const current = await fixture.chooseRoot();
+	assert.deepEqual(fixture.roots(), [{ grantId: current.grantId, revokedAt: null }]);
+	assert.equal(fixture.observations(), 1);
+});
+
+test('a replaced renderer cannot reauthorize a persisted job during directory observation', { timeout: 5000 }, async (context) => {
+	const fixture = await destinationFixture(context);
+	const { grantId } = await fixture.chooseRoot();
+	const description = deliveryDescription(grantId);
+	const queued = await fixture.service.enqueue(description, null, admission(description));
+	assert.equal(await fixture.service.revokeRoot(grantId), true);
+	assert.equal(fixture.service.list({ currentProjectIdentity: PROJECT }).entries[0]?.state, 'needs-authorization');
+	const originalRoots = fixture.roots();
+	const originalEvents = fixture.service.events();
+
+	const observation = fixture.holdObservation();
+	const retired = fixture.invoke(CHANNELS.reauthorizeRoot, { grantId }).catch((error: unknown) => error);
+	await observation.entered;
+	await fixture.replaceOwner(2);
+	observation.release();
+	const result = await retired;
+	assert.deepEqual(fixture.roots(), originalRoots, 'the persisted root grant must stay revoked');
+	assert.deepEqual(fixture.service.events(), originalEvents);
+	assert.equal(fixture.service.list({ currentProjectIdentity: PROJECT }).entries[0]?.state, 'needs-authorization');
+	assert.ok(result instanceof Error);
+	assert.match(result.message, /owner|active renderer document/iu);
+
+	assert.deepEqual(await fixture.invoke(CHANNELS.reauthorizeRoot, { grantId }), { grantId });
+	assert.deepEqual(fixture.roots(), [{ grantId, revokedAt: null }]);
+	const claim = await fixture.service.claimNext(authority(description), queued.jobId);
+	assert.ok(claim);
+	await sealDelivery(fixture.service, claim.claimId);
+	assert.equal((await completeDelivery(fixture.service, claim)).state, 'completed');
+	assert.deepEqual(await readFile(join(fixture.output, 'preflight.wav')), Buffer.from([1, 2, 3, 4]));
+});
+
+async function destinationFixture(context: TestContext) {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-destination-owner-'));
+	const databasePath = join(root, 'delivery.sqlite');
+	const output = join(root, 'outputs');
+	const filesystem = createSoundscaperDeliveryFilesystemFixture(join(root, 'staging'));
+	const picker = pauseOnce();
+	const observation = pauseOnce();
+	let observations = 0;
+	let canceled = false;
+	const cleanup: { service?: SoundscaperDeliveryService; registration?: ReturnType<typeof registerSoundscaperDeliveryMainIpc> } = {};
+	context.after(async () => {
+		try { await cleanup.registration?.dispose(); } finally {
+			try { await cleanup.service?.close(); } finally { await rm(root, { recursive: true, force: true }); }
+		}
+	});
+	await mkdir(output);
+	const activeService = await SoundscaperDeliveryService.start({
+		databasePath, filesystem,
+		readProjectIdentity: async (projectId) => projectId === PROJECT.projectId ? PROJECT : null,
+		observeRoot: async (path) => {
+			observations += 1;
+			const observed = await observeSoundscaperDeliveryRoot(path);
+			await observation.wait();
+			return observed;
+		},
+	});
+	cleanup.service = activeService;
+
+	const handlers = new Map<string, (event: unknown, value: unknown) => unknown>();
+	const ownership = new RendererSaveOwnership();
+	const sender = {};
+	let event = { sender, processId: 1, frameId: 1 };
+	ownership.activate({ webContents: sender, processId: event.processId, frameId: event.frameId });
+	const activeRegistration = registerSoundscaperDeliveryMainIpc({
+		handle: (channel, handler) => { handlers.set(channel, handler); },
+		removeHandler: (channel) => { handlers.delete(channel); },
+		on: () => undefined, removeListener: () => undefined,
+		ownerFor: (request) => ownership.ownerFor(request), service: activeService,
+		readProjectAuthority: async () => ({ projectIdentity: PROJECT, projectName: 'Album' }),
+		dialog: { showOpenDialog: async () => {
+			await picker.wait();
+			const result = { canceled, filePaths: canceled ? [] : [output] };
+			canceled = false;
+			return result;
+		} },
+		windowFor: () => ({}),
+	});
+	cleanup.registration = activeRegistration;
+	const invoke = async (channel: string, value?: unknown) => handlers.get(channel)!(event, value);
+	return {
+		service: activeService, output, invoke,
+		holdPicker: picker.hold, holdObservation: observation.hold,
+		observations: () => observations,
+		cancelNextPicker: () => { canceled = true; },
+		async replaceOwner(frameId = event.frameId) {
+			const { revokedOwner } = ownership.activate({ webContents: sender, processId: event.processId, frameId });
+			assert.ok(revokedOwner);
+			event = { ...event, frameId };
+			await activeRegistration.revokeOwner(revokedOwner);
+		},
+		async chooseRoot() {
+			const result = await invoke(CHANNELS.selectRoot) as { grantId: string };
+			assert.match(result.grantId, /^[0-9a-f]{48}$/u);
+			return result;
+		},
+		roots() {
+			const database = new DatabaseSync(databasePath, { readOnly: true });
+			try {
+				return database.prepare('SELECT grant_id, revoked_at_ms FROM delivery_roots ORDER BY grant_id').all()
+					.map((row) => ({ grantId: row.grant_id, revokedAt: row.revoked_at_ms }));
+			} finally { database.close(); }
+		},
+	};
+}
+
+function pauseOnce() {
+	let gate: { entered: ReturnType<typeof deferred<void>>; released: ReturnType<typeof deferred<void>> } | undefined;
+	return {
+		hold() {
+			const waiting = { entered: deferred<void>(), released: deferred<void>() };
+			gate = waiting;
+			return { entered: waiting.entered.promise, release: waiting.released.resolve };
+		},
+		async wait() {
+			const waiting = gate;
+			gate = undefined;
+			waiting?.entered.resolve();
+			await waiting?.released.promise;
+		},
+	};
+}

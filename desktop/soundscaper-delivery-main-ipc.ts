@@ -77,26 +77,37 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 			});
 		},
 	});
-	const register = (channel: string, operation: (owner: Owner, value: unknown) => unknown) => {
+	const register = (channel: string, operation: (owner: Owner, value: unknown, event: unknown) => unknown) => {
 		options.handle(channel, async (event, value) => {
 			if (disposed) throw new Error('Persistent delivery IPC is disposed.');
 			assertPathless(value, 'request');
-			const result = await operation(options.ownerFor(event), value);
+			const result = await operation(options.ownerFor(event), value, event);
 			assertPathless(result, 'response');
 			return result;
 		});
 		installed.push(channel);
 	};
+	const destinationOwnerFence = (owner: Owner, event: unknown) => {
+		const assertCurrent = () => {
+			if (disposed || options.ownerFor(event) !== owner) {
+				throw new Error('Persistent delivery destination owner is no longer current.');
+			}
+		};
+		assertCurrent();
+		return assertCurrent;
+	};
 
-	register(CHANNELS.selectRoot, async (_owner, value) => {
+	register(CHANNELS.selectRoot, async (owner, value, event) => {
 		empty(value, 'destination selection');
 		const path = await selectDirectory(options);
-		return path === null ? null : options.service.authorizeRoot(path);
+		return path === null ? null : options.service.authorizeRoot(path, destinationOwnerFence(owner, event));
 	});
-	register(CHANNELS.reauthorizeRoot, async (_owner, value) => {
+	register(CHANNELS.reauthorizeRoot, async (owner, value, event) => {
 		const request = record(value, ['grantId'], 'destination reauthorization');
 		const path = await selectDirectory(options);
-		return path === null ? null : options.service.reauthorizeRoot(opaque(request.grantId, 'grant'), path);
+		return path === null ? null : options.service.reauthorizeRoot(
+			opaque(request.grantId, 'grant'), path, destinationOwnerFence(owner, event),
+		);
 	});
 	register(CHANNELS.projectIdentity, async (owner, value) => {
 		const request = record(value, ['projectId'], 'current project identity');

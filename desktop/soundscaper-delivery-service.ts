@@ -140,12 +140,12 @@ export class SoundscaperDeliveryService {
 		}
 	}
 
-	async authorizeRoot(path: unknown): Promise<Readonly<{ grantId: string }>> {
+	async authorizeRoot(path: unknown, assertOwnerCurrent?: () => void): Promise<Readonly<{ grantId: string }>> {
 		this.#assertWriter();
 		const observation = await this.#roots.prepareAuthorization(path);
-		let root!: SoundscaperDeliveryRoot;
-		this.#repository.mutation('root-authorized', null, null, () => {
-			root = this.#roots.authorize(observation, this.#now());
+		const root = this.#repository.mutation('root-authorized', null, null, () => {
+			assertOwnerCurrent?.();
+			return this.#roots.authorize(observation, this.#now());
 		});
 		return Object.freeze({ grantId: root.grantId });
 	}
@@ -164,12 +164,12 @@ export class SoundscaperDeliveryService {
 		return true;
 	}
 
-	async reauthorizeRoot(grantId: string, path: unknown): Promise<Readonly<{ grantId: string }>> {
+	async reauthorizeRoot(grantId: string, path: unknown, assertOwnerCurrent?: () => void): Promise<Readonly<{ grantId: string }>> {
 		this.#assertWriter();
 		const prepared = await this.#roots.prepareReauthorization(grantId, path);
-		let root!: SoundscaperDeliveryRoot;
-		this.#repository.mutation('root-reauthorized', null, null, () => {
-			root = this.#roots.reauthorize(prepared);
+		const root = this.#repository.mutation('root-reauthorized', null, null, () => {
+			assertOwnerCurrent?.();
+			return this.#roots.reauthorize(prepared);
 		});
 		for (const row of this.#repository.rows("destination_grant_id = ? AND state = 'needs-authorization'", grantId)) {
 			if (await this.#removePartial(row, root)) this.#publication.requeueAuthorized(row);
