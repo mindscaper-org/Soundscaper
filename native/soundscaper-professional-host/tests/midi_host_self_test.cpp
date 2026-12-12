@@ -2,6 +2,7 @@
 #include "professional_host_api.h"
 #include "bundled_factory_data.hpp"
 #include "juce_message_dispatcher.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -29,6 +30,32 @@ int run(const char *path, const char *format)
 	REQUIRE(left[0] == 0 && left[1] == 0 && left[2] == 0 && left[3] == 0);
 	const soundscaper_pro_midi_event invalid{4, 3, {0x90, 60, 100}};
 	REQUIRE(soundscaper_pro_plugin_midi(instance, &invalid, 1, 4) == SOUNDSCAPER_PRO_FORMAT_REFUSED);
+
+	std::array<soundscaper_pro_midi_event, 72> dense{};
+	for (size_t index = 0; index < dense.size(); ++index) {
+		dense[index] = {index < 32 ? 0u : 1u, 3, {0x92, static_cast<uint8_t>(index), 40}};
+	}
+	dense[63] = {1, 3, {0x94, 60, 100}};
+	dense[64] = {1, 3, {0x94, 61, 25}};
+	dense[65] = {1, 3, {0x94, 62, 70}};
+	dense.back() = {3, 3, {0x84, 62, 0}};
+	const auto denseCount = static_cast<uint32_t>(dense.size());
+	const auto denseRenders = [&]() {
+		return soundscaper_pro_plugin_midi(instance, dense.data(), denseCount, 4) == SOUNDSCAPER_PRO_OK
+			&& soundscaper_pro_plugin_process(instance, nullptr, 0, planes, 2, 4) == SOUNDSCAPER_PRO_OK
+			&& left[0] == 0 && std::abs(left[1] - 70.0f / 127.0f) < 0.001f
+			&& left[2] == left[1] && left[3] == 0 && right == left;
+	};
+	REQUIRE(denseRenders());
+	std::swap(dense[0], dense[67]);
+	REQUIRE(denseRenders());
+	std::swap(dense[0], dense[67]);
+
+	REQUIRE(soundscaper_pro_plugin_midi(instance, dense.data(), denseCount, 4) == SOUNDSCAPER_PRO_OK);
+	dense[31].data[1] = 128;
+	REQUIRE(soundscaper_pro_plugin_midi(instance, dense.data(), denseCount, 4) == SOUNDSCAPER_PRO_FORMAT_REFUSED);
+	REQUIRE(soundscaper_pro_plugin_process(instance, nullptr, 0, planes, 2, 4) == SOUNDSCAPER_PRO_OK);
+	REQUIRE((left == std::array<float, 4>{}) && right == left);
 	soundscaper_pro_plugin_close(instance);
 	return 0;
 }
