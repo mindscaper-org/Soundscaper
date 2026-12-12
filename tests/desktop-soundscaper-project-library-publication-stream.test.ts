@@ -152,6 +152,56 @@ test('native publication proof binds the immutable detached snapshot without cha
 		/changed its admitted project snapshot/u);
 });
 
+test('native Duplicate only serializes and hashes the copy for publication', async context => {
+	const { session, databasePath, projectsRoot } = await openPublicationFixture(context);
+	const project = createSoundscaperProject({ id: 'large-duplicate-source', title: 'Source project',
+		metadata: { comments: '音形.wav · '.repeat(65_536) } });
+	const publicationId = 'c'.repeat(48);
+	await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [] });
+	const original = await session.finishPublication({ publicationId });
+	const request = {
+		sourceProjectId: project.id, copyProjectId: 'large-duplicate-copy', title: 'Independent copy',
+		timestamp: '2025-02-01T12:00:00.000Z', duplicateOperationId: 'd'.repeat(48), expectedMetadataRevision: original.metadataRevision,
+		expectedSource: { projectRevision: original.project.projectRevision, projectSha256: original.project.sha256 },
+	};
+	const expectedText = JSON.stringify({ ...project, id: request.copyProjectId, title: request.title,
+		createdAt: request.timestamp, updatedAt: request.timestamp, revision: 0 });
+	const expectedSha = createHash('sha256').update(expectedText).digest('hex');
+	let serializations = 0;
+	let bytesHashedBeforePlanning = 0;
+	const stringify = JSON.stringify;
+	const observeText = context.mock.method(JSON, 'stringify', (...args: unknown[]) => {
+		const result: unknown = Reflect.apply(stringify, JSON, args);
+		if (result === expectedText) serializations++;
+		return result;
+	});
+	const hashPrototype = Object.getPrototypeOf(createHash('sha256')) as Hash;
+	const update = hashPrototype.update;
+	const observeHash = context.mock.method(hashPrototype, 'update', function(this: Hash, ...args: unknown[]) {
+		if (args[0] === expectedText) bytesHashedBeforePlanning += Buffer.byteLength(expectedText);
+		return Reflect.apply(update, this, args) as Hash;
+	});
+	const copy = await session.duplicateProject(request).finally(() => { observeText.mock.restore(); observeHash.mock.restore(); });
+	assert.equal(copy.document, expectedText);
+	assert.equal(copy.project.sha256, expectedSha);
+	assert.equal(copy.project.byteLength, Buffer.byteLength(expectedText));
+	assert.notEqual(copy.project.id, original.project.id);
+	assert.deepEqual(copy.bodies, []);
+	assert.deepEqual(await session.readProjectBundle(project.id), { ...original, metadataRevision: copy.metadataRevision });
+	assert.deepEqual(await session.readProjectBundle(request.copyProjectId), copy);
+	assert.deepEqual(await filesystem.readFile(join(projectsRoot, copy.project.metadataFile)), Buffer.from(expectedText));
+	using database = new DatabaseSync(databasePath);
+	const stored = database.prepare('SELECT document_json, project_sha256 FROM project_revisions WHERE project_id = ?').get(request.copyProjectId);
+	assert.equal(stored?.document_json, expectedText);
+	assert.equal(stored?.project_sha256, expectedSha);
+	await assert.rejects(session.duplicateProject({
+		...request, copyProjectId: 'refused-duplicate-copy', expectedMetadataRevision: copy.metadataRevision,
+		expectedSource: { ...request.expectedSource, projectSha256: '0'.repeat(64) },
+	}), /duplication source failed its exact project compare-and-swap/u);
+	assert.equal(await session.readProjectBundle('refused-duplicate-copy'), null);
+	assert.deepEqual({ serializations, bytesHashedBeforePlanning }, { serializations: 1, bytesHashedBeforePlanning: 0 });
+});
+
 test('Finish authenticates the persisted publication document once', async context => {
 	const { session } = await openPublicationFixture(context);
 	const project = createSoundscaperProject({ id: 'journal-document', metadata: { comments: '音形.wav · '.repeat(65_536) } });

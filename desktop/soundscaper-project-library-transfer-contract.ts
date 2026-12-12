@@ -216,13 +216,20 @@ export function createSoundscaperDesktopProjectLibraryTransferBodies(
 	projectSha256Value: unknown,
 ): readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[] {
 	const project = validateSoundscaperDesktopCurrentProject(projectValue);
-	return createTransferBodies(project, digest(projectSha256Value, 'project'), false);
+	digest(projectSha256Value, 'project');
+	return createTransferBodies(project);
+}
+
+/** Content-addressed Freeze bodies depend on source bytes and identity. */
+export function createSoundscaperDesktopProjectLibraryContentAddressedBodies(
+	projectValue: unknown,
+): readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[] {
+	return createTransferBodies(validateSoundscaperDesktopCurrentProject(projectValue));
 }
 
 function createTransferBodies(
 	project: ReturnType<typeof validateSoundscaperDesktopCurrentProject>,
-	projectSha256: string,
-	legacy: boolean,
+	legacyProjectSha256?: string,
 ): readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[] {
 	const bodies = [project, ...sessionSnapshotProjects(project)].flatMap(view => {
 		const sources = view.sources as readonly Readonly<Record<string, unknown>>[];
@@ -237,12 +244,12 @@ function createTransferBodies(
 			const storageKey = bodyIdentity(source.storageKey, 'storage key');
 			const byteLength = scapeAudioSourceLayout(source as unknown as ScapeAudioSource).archiveBytes;
 			const sha256 = digest(source.contentSha256, 'freeze source');
-			const binding = legacy
+			const binding = legacyProjectSha256 !== undefined
 				? createLegacySoundscaperDesktopLibraryFreezeMediaBinding(
 					String(project.id),
 					JSON.stringify([source.id, source.storageKey]),
 					Number(project.revision),
-					projectSha256,
+					legacyProjectSha256,
 				)
 				: createSoundscaperDesktopLibraryFreezeMediaBinding(
 					sourceId,
@@ -299,13 +306,13 @@ function validatedBundle(
 		|| current.schemaVersion !== SOUNDSCAPER_DESKTOP_LIBRARY_PROJECT_SCHEMA_VERSION) {
 		throw new Error('Soundscaper desktop baseline project document disagrees with its metadata');
 	}
-	const expected = createTransferBodies(current, project.sha256, false);
+	const expected = createTransferBodies(current);
 	let legacy: ReturnType<typeof createTransferBodies> | undefined;
 	const bodies = denseArray(bodiesValue, 'Soundscaper desktop baseline freeze bodies', MAXIMUM_BODY_DESCRIPTORS)
 		.map(validateSoundscaperDesktopProjectLibraryTransferBody);
 	if (bodies.length !== expected.length || bodies.some((body, index) => {
 		if (sameSoundscaperDesktopProjectLibraryTransferBody(body, expected[index]!)) return false;
-		const legacyBody = (legacy ??= createTransferBodies(current, project.sha256, true))[index];
+		const legacyBody = (legacy ??= createTransferBodies(current, project.sha256))[index];
 		return !legacyBody || !sameSoundscaperDesktopProjectLibraryTransferBody(body, legacyBody);
 	})) throw new Error('Soundscaper desktop baseline freeze body set is incomplete or conflicts with the document');
 	if (metadata && bodies.length > 0) {

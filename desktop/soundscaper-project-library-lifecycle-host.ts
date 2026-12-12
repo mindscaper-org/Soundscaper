@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { createHash } from 'node:crypto';
 import { createProjectCopyDocument } from '../src/common/editor/storage/project-copy-document.ts';
 
 import {
@@ -34,7 +33,7 @@ import {
 	type SoundscaperDesktopProjectLibraryLease,
 } from './soundscaper-project-library-persistence-codecs.ts';
 import {
-	createSoundscaperDesktopProjectLibraryTransferBodies,
+	createSoundscaperDesktopProjectLibraryContentAddressedBodies,
 	MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES,
 	sameSoundscaperDesktopProjectLibraryTransferBody,
 	validateSoundscaperDesktopProjectLibraryHostBundle,
@@ -196,9 +195,7 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 			throw new Error('Soundscaper desktop baseline project duplication source changed before publication');
 		}
 		const project = duplicateProjectDocument(source.document, request);
-		const document = JSON.stringify(project);
-		const projectSha256 = createHash('sha256').update(document, 'utf8').digest('hex');
-		const bodies = createSoundscaperDesktopProjectLibraryTransferBodies(project, projectSha256);
+		const bodies = createSoundscaperDesktopProjectLibraryContentAddressedBodies(project);
 		const sourceBodies = matchSourceBodies(source.bodies, bodies);
 		throwIfAborted(signal);
 		const reused = new Set<number>();
