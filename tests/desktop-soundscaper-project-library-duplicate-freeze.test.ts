@@ -8,7 +8,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
-import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
+import {
+	createSoundscaperDesktopProjectLibraryHandshake,
+	createSoundscaperDesktopProjectLibraryPaths,
+	DESKTOP_PROJECT_LIBRARY_APPLICATION_ID,
+	DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION,
+} from '../desktop/soundscaper-project-library-contract.ts';
+import {
+	assertSoundscaperDesktopProjectLibraryDatabaseIdentity,
+	initializeSoundscaperDesktopProjectLibraryDatabase,
+} from '../desktop/soundscaper-project-library-database.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { createLegacySoundscaperDesktopLibraryFreezeMediaBinding, freezeRelativeFileForSoundscaperDesktopLibraryBinding } from '../desktop/soundscaper-project-library-media-binding.ts';
 import { encodeSoundscaperDesktopProjectLibraryMetadataRow } from '../desktop/soundscaper-project-library-persistence-codecs.ts';
@@ -141,6 +150,68 @@ void test('native Open and PCM ranges reject same-length changes to cached Freez
 	}
 });
 
+void test('native PCM ranges reuse prepared database identity checks while reading live values', async context => {
+	const { main, root, paths, session, source, bytes } = await publishedFixture(context);
+	assert.deepEqual(await session.readProjectBundle(source.project.projectId), source);
+	const body = source.bodies[0];
+	assert.ok(body);
+	const length = 65_540;
+	assert.equal(bytes.length, 16 * length);
+	const request = {
+		projectId: source.project.projectId, metadataRevision: source.metadataRevision, projectRevision: source.project.projectRevision,
+		projectSha256: source.project.sha256, body, offset: 0, length,
+	};
+	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
+	const checks = () => prepare.mock.calls.map(({ arguments: [sql] }) => sql.trim())
+		.filter(sql => sql === 'PRAGMA application_id' || sql === 'PRAGMA user_version');
+	for (let offset = 0; offset < bytes.length; offset += length) {
+		const range = await session.readBodyChunk({ ...request, offset });
+		assert.deepEqual(Buffer.from(range), bytes.subarray(offset, offset + length));
+	}
+	assert.deepEqual(checks(), []);
+	{
+		using database = new DatabaseSync(paths.databasePath);
+		for (const [name, installed] of [
+			['application_id', DESKTOP_PROJECT_LIBRARY_APPLICATION_ID], ['user_version', DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION],
+		] as const) {
+			database.exec(`PRAGMA ${name} = ${String(installed + 1)}`);
+			try {
+				await assert.rejects(session.readBodyChunk(request), /database identity is invalid/u);
+			} finally {
+				database.exec(`PRAGMA ${name} = ${String(installed)}`);
+			}
+			assert.deepEqual(Buffer.from(await session.readBodyChunk(request)), bytes.subarray(0, length));
+		}
+	}
+	assert.deepEqual(checks(), []);
+	await main.close();
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const reopened = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath: root, handshake, onLeaseLost: () => undefined, testControl: null,
+		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-reopened-freeze' },
+	});
+	try {
+		const replacement = reopened.openSession(handshake);
+		assert.deepEqual(Buffer.from(await replacement.readBodyChunk(request)), bytes.subarray(0, length));
+		assert.deepEqual(checks(), ['PRAGMA application_id', 'PRAGMA user_version']);
+	} finally {
+		await reopened.close();
+	}
+});
+
+void test('Soundscaper database identity follows a reopened SQLite connection', () => {
+	using database = new DatabaseSync(':memory:');
+	initializeSoundscaperDesktopProjectLibraryDatabase(database);
+	assertSoundscaperDesktopProjectLibraryDatabaseIdentity(database);
+	database.close();
+	assert.throws(() => assertSoundscaperDesktopProjectLibraryDatabaseIdentity(database), /database is not open/u);
+	database.open();
+
+	assert.throws(() => assertSoundscaperDesktopProjectLibraryDatabaseIdentity(database), /database identity is invalid/u);
+	initializeSoundscaperDesktopProjectLibraryDatabase(database);
+	assertSoundscaperDesktopProjectLibraryDatabaseIdentity(database);
+});
+
 void test('native Save prepares each Freeze ownership statement once per transaction', async context => {
 	const bodyCount = 48;
 	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
@@ -260,7 +331,7 @@ async function publishedFixture(context: TestContext, bodyCount = 1) {
 		await session.writePublicationChunk({ publicationId, bodyIndex, offset: 0, bytes });
 	}
 	const source = await session.finishPublication({ publicationId });
-	return { paths, session, source, bytes, bindingId: descriptor.bindingId,
+	return { main, root, paths, session, source, bytes, bindingId: descriptor.bindingId,
 		bodyPath: (bindingId: string) => join(paths.managedMediaRoot, freezeRelativeFileForSoundscaperDesktopLibraryBinding(bindingId)),
 		async duplicate() {
 			duplicating = true;

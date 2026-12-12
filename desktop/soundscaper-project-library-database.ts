@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createHash } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { configureDesktopDatabaseJournal } from './desktop-database.ts';
 
 import {
@@ -9,6 +9,11 @@ import {
 	DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION,
 } from './soundscaper-project-library-contract.ts';
 import { emptySoundscaperDesktopLibraryMetadata } from './soundscaper-project-library-metadata.ts';
+
+const identityStatements = {
+	application_id: new WeakMap<DatabaseSync, StatementSync>(),
+	user_version: new WeakMap<DatabaseSync, StatementSync>(),
+};
 
 export function initializeSoundscaperDesktopProjectLibraryDatabase(
 	database: DatabaseSync,
@@ -173,8 +178,24 @@ export function assertSoundscaperDesktopProjectLibraryDatabaseIdentity(
 	}
 }
 
-function pragmaNumber(database: DatabaseSync, name: 'application_id' | 'user_version'): number {
-	const row = database.prepare(`PRAGMA ${name}`).get();
+function pragmaNumber(database: DatabaseSync, name: keyof typeof identityStatements): number {
+	const statements = identityStatements[name];
+	let statement = statements.get(database);
+	let row: ReturnType<StatementSync['get']>;
+	// Each execution reads the current header value, including after another connection changes it.
+	try {
+		row = statement?.get();
+	} catch (error) {
+		// Reopening the same DatabaseSync object finalizes its previous statements.
+		if (!(error instanceof Error && 'code' in error
+			&& error.code === 'ERR_INVALID_STATE' && error.message === 'statement has been finalized')) throw error;
+		statement = undefined;
+	}
+	if (!statement) {
+		statement = database.prepare(`PRAGMA ${name}`);
+		row = statement.get();
+		statements.set(database, statement);
+	}
 	const value = row?.[name];
 	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
 		throw new RangeError(`Soundscaper desktop baseline PRAGMA ${name} is invalid`);
