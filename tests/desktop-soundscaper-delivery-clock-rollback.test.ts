@@ -108,6 +108,28 @@ test('timestamp protection preserves expired and replaced delivery writer refusa
 	assert.equal(releaseSoundscaperDeliveryWriterLease(database, successor), true);
 });
 
+test('delivery progress reuses journal statements and retains the exact sequence window', context => {
+	const { repository, description, database } = createFixture(context);
+	const prepare = database.prepare.bind(database);
+	let journalPreparations = 0;
+	context.mock.method(database, 'prepare', (sql: string) => {
+		if (/SET event_sequence = event_sequence \+ 1|INSERT INTO delivery_events|DELETE FROM delivery_events/u.test(sql)) {
+			journalPreparations += 1;
+		}
+		return prepare(sql);
+	});
+	repository.insert([{ jobId: JOB, description, batch: null }]);
+	assert.equal(repository.claim(JOB, CLAIM), true);
+	database.exec('UPDATE delivery_queue_state SET event_sequence = 9998');
+
+	for (let step = 1; step <= 32; step += 1) repository.progress(JOB, step / 32);
+
+	assert.equal(repository.row(JOB).progress, 1);
+	assert.deepEqual(repository.events(0, 100).map(({ sequence, type, jobId }) => ({ sequence, type, jobId })),
+		Array.from({ length: 32 }, (_, index) => ({ sequence: 9999 + index, type: 'progress', jobId: JOB })));
+	assert.equal(journalPreparations, 3);
+});
+
 test('delivery root authorization can be revoked after a backwards wall clock step', async context => {
 	const fixture = createFixture(context);
 	const grant = fixture.roots.require(fixture.description.destinationGrantId);

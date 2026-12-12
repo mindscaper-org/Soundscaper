@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
 import type {
 	SoundscaperDeliveryDescriptionV1,
@@ -34,6 +34,7 @@ export class SoundscaperDeliveryQueueRepository {
 	readonly #database: DatabaseSync;
 	readonly #lease: () => SoundscaperDeliveryWriterLease;
 	readonly #now: () => number;
+	#eventWrites: Readonly<{ advance: StatementSync; insert: StatementSync; prune: StatementSync }> | undefined;
 
 	constructor(
 		database: DatabaseSync,
@@ -371,16 +372,20 @@ export class SoundscaperDeliveryQueueRepository {
 		jobId: string | null,
 		state: SoundscaperDeliveryPersistedState | null,
 	): void {
-		const row = this.#database.prepare(`
-			UPDATE delivery_queue_state SET event_sequence = event_sequence + 1 WHERE singleton = 1
-			RETURNING event_sequence
-		`).get() as Record<string, unknown>;
+		const writes = this.#eventWrites ??= {
+			advance: this.#database.prepare(`
+				UPDATE delivery_queue_state SET event_sequence = event_sequence + 1 WHERE singleton = 1
+				RETURNING event_sequence
+			`),
+			insert: this.#database.prepare(
+				'INSERT INTO delivery_events (sequence, event_json, created_at_ms) VALUES (?, ?, ?)',
+			),
+			prune: this.#database.prepare('DELETE FROM delivery_events WHERE sequence <= ?'),
+		};
+		const row = writes.advance.get() as Record<string, unknown>;
 		const sequence = Number(row.event_sequence);
-		this.#database.prepare(
-			'INSERT INTO delivery_events (sequence, event_json, created_at_ms) VALUES (?, ?, ?)',
-		).run(sequence, JSON.stringify({ type, jobId, state }), this.#now());
-		this.#database.prepare('DELETE FROM delivery_events WHERE sequence <= ?')
-			.run(sequence - RETAINED_EVENTS);
+		writes.insert.run(sequence, JSON.stringify({ type, jobId, state }), this.#now());
+		writes.prune.run(sequence - RETAINED_EVENTS);
 	}
 
 	#appendAttemptReport(
