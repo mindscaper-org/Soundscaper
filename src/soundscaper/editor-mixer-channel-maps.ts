@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import {
-	defaultMixerChannelMapV21, type MixerEdgeV21, type MixerGraphV21,
+	defaultMixerChannelMapV21, mixerEndpointKeyV21, type MixerEdgeV21, type MixerGraphV21,
 } from '../common/editor/mixer-graph-v21.ts';
 
 interface MixerWidths {
@@ -17,7 +17,7 @@ export function soundscaperMixerWidths(master: number, tracks: ReadonlyMap<strin
 		outputs: new Map(outputs.map(output => [output.id, output.channelCount])) };
 }
 
-/** Restate maps that still match the old default. Editing a route keeps its ID. */
+/** Restate defaults and keep usable channel choices on edited routes. */
 export function restateSoundscaperMixerChannelMap(edge: MixerEdgeV21, previous: MixerWidths, next: MixerWidths): MixerEdgeV21 {
 	if (edge.channelMap.length === 0) return edge;
 	const priorSource = endpointWidth(edge.source, previous);
@@ -25,7 +25,12 @@ export function restateSoundscaperMixerChannelMap(edge: MixerEdgeV21, previous: 
 	const sourceChannels = endpointWidth(edge.source, next);
 	const destinationChannels = endpointWidth(edge.destination, next);
 	if (sourceChannels === priorSource && destinationChannels === priorDestination) return edge;
-	if (!sameChannelMap(edge.channelMap, defaultMixerChannelMapV21(priorSource, priorDestination))) return edge;
+	if (!sameChannelMap(edge.channelMap, defaultMixerChannelMapV21(priorSource, priorDestination))) {
+		if (edge.destination.kind === 'effect-sidechain' || edge.channelMap.every(channel => channel < sourceChannels)) return edge;
+		// Keep the existing fallback for compact mixer routes that lose a source channel.
+		const routeId = `${edge.kind}:${mixerEndpointKeyV21(edge.source)}:${mixerEndpointKeyV21(edge.destination)}`;
+		if (edge.id !== routeId) return edge;
+	}
 	const channelMap = defaultMixerChannelMapV21(sourceChannels, destinationChannels);
 	return sameChannelMap(edge.channelMap, channelMap) ? edge : { ...edge, channelMap };
 }

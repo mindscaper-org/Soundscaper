@@ -441,8 +441,14 @@ test('widening a clip preserves the channel map a user authored on an existing r
 		{ type: 'source/add', source: createAudioSource({ id: 'surround', frameCount: 512, channelCount: 6 }) },
 		{ type: 'clip/replace-source', clipId: 'clip', sourceId: 'surround' },
 	] };
-	assert.deepEqual(map(applySoundscaperProjectCommand(routed, replace)), authoredMap);
+	const widened = applySoundscaperProjectCommand(routed, replace);
+	assert.deepEqual(map(widened), authoredMap);
 	assert.deepEqual(map(applySoundscaperProjectCommand(base, replace)), [0, 1, 2, 3, 4, 5]);
+	const narrowed = applySoundscaperProjectCommand(widened, { type: 'batch', commands: [
+		{ type: 'source/add', source: createAudioSource({ id: 'mono', frameCount: 512, channelCount: 1 }) },
+		{ type: 'clip/replace-source', clipId: 'clip', sourceId: 'mono' },
+	] });
+	assert.deepEqual(map(narrowed), [0, 0, -1, -1, -1, -1]);
 });
 
 test('compact mixer commands refuse canonical-ID edges with advanced routing semantics', () => {
