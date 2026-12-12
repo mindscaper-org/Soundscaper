@@ -188,6 +188,66 @@ test('legacy model PCM verification rejects replacement and cancellation during 
 	playback.dispose();
 });
 
+test('playback reuses verified freeze PCM while both source generations remain current', async () => {
+	const { project, playback, store } = legacyModelFreezeFixture();
+	await playback.prepareProjectForActivation!(project);
+	assert.equal(playback.getFreezeStatus(project, 'voice'), 'fresh');
+	const metadataReads = store.metadataReads;
+	assert.equal(await playback.prepareProjectForPlayback!(project), false);
+	assert.equal(store.metadataReads - metadataReads, 2, 'reusing a freeze checks both storage rows once');
+	assert.deepEqual([store.sourceReads, store.derivedReads], [1, 1]);
+	assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, ['voice-freeze']);
+	playback.dispose();
+});
+
+test('playback stops using a verified freeze after its rendered PCM disappears', async () => {
+	const { project, playback, store } = legacyModelFreezeFixture();
+	await playback.prepareProjectForActivation!(project);
+	assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, ['voice-freeze']);
+	store.hasDerivedSource = false;
+	assert.equal(await playback.prepareProjectForPlayback!(project), true);
+	assert.equal(playback.getFreezeStatus(project, 'voice'), 'unknown');
+	assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, []);
+	playback.dispose();
+});
+
+test('playback stops using a verified freeze when its editable PCM changes beneath the same geometry', async () => {
+	const { project, playback, store } = legacyModelFreezeFixture();
+	await playback.prepareProjectForActivation!(project);
+	assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, ['voice-freeze']);
+	store.liveChannels[0]![0] = 0.25;
+	store.generation += 1;
+	assert.equal(await playback.prepareProjectForPlayback!(project), true);
+	assert.equal(playback.getFreezeStatus(project, 'voice'), 'unknown');
+	assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, []);
+	playback.dispose();
+});
+
+test('cancelling a cached freeze refresh leaves its existing admission unchanged', async () => {
+	const { project, playback, store } = legacyModelFreezeFixture();
+	await playback.prepareProjectForActivation!(project);
+	const abort = new AbortController();
+	store.onMetadata = () => { abort.abort(new Error('cancel freeze refresh')); };
+	await assert.rejects(async () => {
+		await playback.prepareProjectForPlayback!(project, { signal: abort.signal });
+	}, /cancel freeze refresh/u);
+	assert.equal(playback.getFreezeStatus(project, 'voice'), 'fresh');
+	assert.deepEqual([store.sourceReads, store.derivedReads], [1, 1]);
+	playback.dispose();
+});
+
+test('freeze activation discards a proof when the editable PCM changes during render verification', async () => {
+	const { project, playback, store } = legacyModelFreezeFixture();
+	store.afterDerivedRead = () => {
+		store.liveChannels[0]![0] = 0.25;
+		store.generation += 1;
+	};
+	await playback.prepareProjectForActivation!(project);
+	assert.equal(playback.getFreezeStatus(project, 'voice'), 'unknown');
+	assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, []);
+	playback.dispose();
+});
+
 function legacyModelFreezeFixture() {
 	const liveChannels = [new Float32Array(512).fill(0.125), new Float32Array(512).fill(-0.125)];
 	const derivedChannels = [new Float32Array(1_024), new Float32Array(1_024)];
@@ -209,9 +269,17 @@ function legacyModelFreezeFixture() {
 	const store = {
 		liveChannels,
 		sourceReads: 0,
+		derivedReads: 0,
+		metadataReads: 0,
+		hasDerivedSource: true,
 		generation: 1,
 		afterLiveRead(): void { /* Most reads finish without intervention. */ },
+		afterDerivedRead(): void { /* Most reads finish without intervention. */ },
+		onMetadata(): void { /* Most reads finish without intervention. */ },
 		getSourceMetadata(id: string) {
+			store.metadataReads += 1;
+			store.onMetadata();
+			if (id === 'derived:voice-freeze' && !store.hasDerivedSource) return null;
 			return {
 				id, sourceToken: id === 'pcm:voice-source' ? String(store.generation) : 'rendered',
 				frameCount: id === 'pcm:voice-source' ? 512 : 1_024, channelCount: 2,
@@ -223,7 +291,11 @@ function legacyModelFreezeFixture() {
 				store.sourceReads += 1;
 				yield liveChannels;
 				store.afterLiveRead();
-			} else yield derivedChannels;
+			} else {
+				store.derivedReads += 1;
+				yield derivedChannels;
+				store.afterDerivedRead();
+			}
 		},
 		openSourceReadSession: () => null,
 	};

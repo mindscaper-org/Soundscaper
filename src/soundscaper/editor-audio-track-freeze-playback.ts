@@ -8,11 +8,7 @@ import {
 	type AudioTrackFreezeV1,
 } from '../common/editor/audio-track-freeze-v21.ts';
 import type { PlaybackProjectService } from '../common/editor/controller/source/playback-project-service.ts';
-import {
-	createTransientAnalysisPcmAccess,
-	type TransientAnalysisPcmSource,
-	type TransientAnalysisPcmStore,
-} from '../common/editor/controller/analysis/transient-analysis-pcm-access.ts';
+import type { TransientAnalysisPcmStore } from '../common/editor/controller/analysis/transient-analysis-pcm-access.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { normalizeMixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import {
@@ -25,7 +21,7 @@ import {
 import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-feature-requirements.ts';
 import { soundscaperFreezeNativeStateMatches } from './editor-audio-track-freeze-native-state.ts';
 import { soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
-import { createRecoveryModelWaveVerifier, legacyRecoveryModelWaveBitDepth } from './editor-project-recovery-model-wave.ts';
+import { createSoundscaperFreezePcmAccess, type FreezePcmAuthority } from './editor-audio-track-freeze-pcm.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 
@@ -63,10 +59,18 @@ interface FreezeAdmission {
 	readonly freeze: AudioTrackFreezeV1;
 	readonly derivedSourceContentSha256: string;
 	readonly sourceBindings: ReadonlyMap<string, SourceBinding>;
+	readonly sourceAuthorities: readonly FreezePcmAuthority[] | null;
 	readonly sourceContentIdentities: readonly Readonly<{
 		readonly sourceId: string;
 		readonly contentSha256: string;
 	}>[];
+}
+
+interface PreparedFreeze {
+	readonly key: string;
+	readonly previous: FreezeAdmission | undefined;
+	readonly request: VerifiedSoundscaperAudioTrackFreeze;
+	readonly authorities: readonly FreezePcmAuthority[];
 }
 
 type SourceBinding = readonly [storageKey: unknown, sampleRate: unknown, frames: unknown,
@@ -83,8 +87,9 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		|| typeof base.projectForVideoRenderedFallbackDelivery !== 'function') {
 		throw new TypeError('A complete Soundscaper playback service is required for freeze projection.');
 	}
-	const pcm = createTransientAnalysisPcmAccess({ store });
+	const pcm = createSoundscaperFreezePcmAccess(store);
 	const admissions = new Map<string, FreezeAdmission>();
+	const preparations = new Map<string, symbol>();
 	return Object.freeze({
 		prepareProjectForActivation,
 		prepareProjectForPlayback,
@@ -92,7 +97,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		projectForPlayback,
 		projectForAudioRenderedFallbackDelivery,
 		projectForVideoRenderedFallbackDelivery,
-		hashSourceContent,
+		hashSourceContent: pcm.hashSourceContent,
 		admitVerifiedFreeze,
 		getFreezeStatus,
 		dispose,
@@ -118,13 +123,22 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		const candidate = dataRecord(project, 'Soundscaper freeze activation project');
 		if (!isCurrentProjectSchemaIdentity(candidate, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return false;
 		const projectId = stableId(candidate.id, 'Soundscaper freeze activation project');
+		signal?.throwIfAborted();
+		const preparation = Symbol();
+		preparations.set(projectId, preparation);
+		try { return await checkFreezes(project, candidate, projectId, preparation, signal, keepVerified); }
+		finally { if (preparations.get(projectId) === preparation) preparations.delete(projectId); }
+	}
+
+	async function checkFreezes(project: object, candidate: DataRecord, projectId: string, preparation: symbol,
+		signal: AbortSignal | undefined, keepVerified: boolean): Promise<boolean> {
 		const tracks = dataArray(candidate.tracks, 'project.tracks').filter(track => Object.hasOwn(track, 'audioFreeze'));
 		if (!tracks.length) return false;
 		const clips = dataArray(candidate.clips, 'project.clips');
 		const sources = exactRecordIdIndex(dataArray(candidate.sources, 'project.sources'));
 		const clipsById = exactRecordIdIndex(clips);
 		const lanes = dataArray(candidate.automationLanes, 'project.automationLanes');
-		const prepared: VerifiedSoundscaperAudioTrackFreeze[] = [];
+		const prepared: PreparedFreeze[] = [];
 		const failed = new Map<string, FreezeAdmission>();
 		for (const track of tracks) {
 			let key: string | undefined, previous: FreezeAdmission | undefined;
@@ -133,9 +147,11 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 				const freeze = normalizeAudioTrackFreezeV1(track.audioFreeze);
 				key = admissionKey(projectId, trackId, freeze.derivedSourceId);
 				previous = admissions.get(key);
-				if (keepVerified && previous && sameAudioTrackFreezeV1(freeze, previous.freeze)
-					&& identitiesMatchDescriptors(sources, previous)) continue;
-				const identities = await sourceIdentities(projectId, candidate, track, clipsById, sources, signal);
+				if (keepVerified && previous?.sourceAuthorities && sameAudioTrackFreezeV1(freeze, previous.freeze)
+					&& identitiesMatchDescriptors(sources, previous)
+					&& await pcm.sourcesAreCurrent(previous.sourceAuthorities, signal)) continue;
+				const derivedSource = exactRecordById(sources, freeze.derivedSourceId, 'derived source');
+				const { identities, authorities } = await sourceIdentities(projectId, candidate, track, clipsById, sources, signal);
 				computeAudioTrackFreezeDigestsV1({
 					sampleRate: candidate.sampleRate as number,
 					renderStartFrame: freeze.renderStartFrame,
@@ -146,21 +162,29 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 					automationLanes: lanes,
 					tempoMap: candidate.tempoMap ?? null,
 				});
-				const derivedSource = exactRecordById(sources, freeze.derivedSourceId, 'derived source');
-				await hashSourceContent(projectId, derivedSource, signal);
-				prepared.push({ project, trackId, freeze, derivedSource, sourceContentIdentities: identities });
+				const render = await pcm.verifySource(projectId, derivedSource, signal);
+				const allAuthorities = Object.freeze([...authorities, render.authority]);
+				if (!await pcm.sourcesAreCurrent(allAuthorities, signal)) {
+					throw new Error('Stored PCM changed before freeze verification finished.');
+				}
+				prepared.push({ key, previous, authorities: allAuthorities,
+					request: { project, trackId, freeze, derivedSource, sourceContentIdentities: identities } });
 			} catch (error) {
 				if (signal?.aborted) throw signal.reason ?? error;
 				if (key && previous) failed.set(key, previous);
 			}
 		}
 		signal?.throwIfAborted();
-		let changed = prepared.length > 0;
+		if (preparations.get(projectId) !== preparation) return false;
+		let changed = false;
 		for (const [key, previous] of failed) if (admissions.get(key) === previous) {
 			admissions.delete(key);
 			changed = true;
 		}
-		for (const admission of prepared) publishVerifiedFreeze(admission, sources);
+		for (const { key, previous, request, authorities } of prepared) if (admissions.get(key) === previous) {
+			publishVerifiedFreeze(request, sources, authorities);
+			changed = true;
+		}
 		return changed;
 	}
 
@@ -192,38 +216,13 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		}) as Result;
 	}
 
-	async function hashSourceContent(
-		projectId: string,
-		sourceValue: DataRecord,
-		signal?: AbortSignal,
-		inputProject?: DataRecord,
-	): Promise<string> {
-		const source = dataRecord(sourceValue, 'audio freeze PCM source');
-		const readSignal = signal ?? new AbortController().signal;
-		readSignal.throwIfAborted();
-		const bitDepth = inputProject ? legacyRecoveryModelWaveBitDepth(inputProject, source) : null;
-		const legacyWave = bitDepth === null ? null : await createRecoveryModelWaveVerifier(source, bitDepth);
-		const actual = await pcm.resolveSourceSha256(
-			stableId(projectId, 'audio freeze project'),
-			{ ...source, contentSha256: undefined } as TransientAnalysisPcmSource,
-			readSignal,
-			legacyWave?.write,
-		);
-		if (Object.hasOwn(source, 'contentSha256') && source.contentSha256 !== undefined
-			&& source.contentSha256 !== actual) {
-			// Retain the authenticated input identity used by the saved document and its freeze record.
-			if (typeof source.contentSha256 === 'string' && legacyWave?.matches()) return source.contentSha256;
-			throw new Error(`Stored PCM for ${String(source.id)} does not match its project digest.`);
-		}
-		return actual;
-	}
-
 	function admitVerifiedFreeze(request: VerifiedSoundscaperAudioTrackFreeze): () => void {
 		const project = dataRecord(request.project, 'verified freeze project');
 		return publishVerifiedFreeze(request, exactRecordIdIndex(dataArray(project.sources, 'project.sources')));
 	}
 
-	function publishVerifiedFreeze(request: VerifiedSoundscaperAudioTrackFreeze, sources: SourceIndex): () => void {
+	function publishVerifiedFreeze(request: VerifiedSoundscaperAudioTrackFreeze, sources: SourceIndex,
+		sourceAuthorities: readonly FreezePcmAuthority[] | null = null): () => void {
 		const project = dataRecord(request.project, 'verified freeze project');
 		const projectId = stableId(project.id, 'verified freeze project');
 		const trackId = stableId(request.trackId, 'verified frozen audio track');
@@ -242,7 +241,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		sourceBindings.set(freeze.derivedSourceId, sourceBinding(derivedSource));
 		const key = admissionKey(projectId, trackId, freeze.derivedSourceId);
 		const admission = Object.freeze({
-			projectId, trackId, freeze, derivedSourceContentSha256, sourceBindings,
+			projectId, trackId, freeze, derivedSourceContentSha256, sourceBindings, sourceAuthorities,
 			sourceContentIdentities: identities,
 		});
 		admissions.set(key, admission);
@@ -308,9 +307,11 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		clips: ReadonlyMap<unknown, DataRecord | null>,
 		sources: SourceIndex,
 		signal?: AbortSignal,
-	): Promise<readonly Readonly<{ sourceId: string; contentSha256: string }>[]> {
+	): Promise<Readonly<{ identities: VerifiedSoundscaperAudioTrackFreeze['sourceContentIdentities'];
+		authorities: readonly FreezePcmAuthority[] }>> {
 		const seen = new Set<string>();
 		const identities: Array<Readonly<{ sourceId: string; contentSha256: string }>> = [];
+		const authorities: FreezePcmAuthority[] = [];
 		for (const clipIdValue of arrayValue(track.clipIds, 'frozen track.clipIds')) {
 			const clipId = stableId(clipIdValue, 'frozen track clip');
 			const clip = exactRecordById(clips, clipId, 'frozen track clip');
@@ -318,16 +319,16 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 			if (seen.has(sourceId)) continue;
 			seen.add(sourceId);
 			const source = exactRecordById(sources, sourceId, 'frozen track source');
-			identities.push(Object.freeze({
-				sourceId,
-				contentSha256: await hashSourceContent(projectId, source, signal, project),
-			}));
+			const { contentSha256, authority } = await pcm.verifySource(projectId, source, signal, project);
+			identities.push(Object.freeze({ sourceId, contentSha256 }));
+			authorities.push(authority);
 		}
-		return Object.freeze(identities);
+		return { identities, authorities };
 	}
 
 	function dispose(): void {
 		pcm.dispose();
+		preparations.clear();
 		admissions.clear();
 	}
 }
