@@ -6,7 +6,7 @@ import {
 	assertCurrentSoundscaperFreezeProject, captureSoundscaperFreezeProject,
 	type SoundscaperFreezeCurrencyController,
 } from './editor-audio-track-freeze-currency.ts';
-import { normalizeAutomationLaneV21 } from '../common/editor/automation-lane-v21.ts';
+import { prepareAutomationLaneForSchedulingV21 } from '../common/editor/automation-lane-v21.ts';
 import { clipNeedsTimePitchRender } from '../common/editor/clip-time-pitch-cache.js';
 import { createStoredChunkProvider, SOURCE_CHUNK_FRAMES } from '../common/editor/controller/source/source-audio.ts';
 import { soundscaperFreezeTailFrames } from './editor-audio-track-freeze-tail.ts';
@@ -208,7 +208,7 @@ function freezeRenderProject(
 	const trackId = stableId(track.id, 'freeze render track');
 	const effectIds = new Set(dataArray(track.effects, 'freeze render track.effects').map(({ id }) => String(id)));
 	const automationLanes = dataArray(project.automationLanes, 'project.automationLanes').filter((value) => {
-		const lane = normalizeAutomationLaneV21(value);
+		const lane = prepareAutomationLaneForSchedulingV21(value);
 		return lane.address.kind === 'effect' && lane.address.strip.kind === 'track'
 			&& lane.address.strip.id === trackId && effectIds.has(lane.address.effectId);
 	});
