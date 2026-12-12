@@ -97,8 +97,9 @@ export function applySoundscaperProjectCommand(
 		return finalize(structuredClone(result) as Record<string, unknown>, project, options);
 	}
 	if (hasTrackPlaylistCommand(command)) {
-		return finalize(applyTrackPlaylistCommandTree(project, command,
-			(current, child) => applySoundscaperProjectCommand(current, child, options)), project, options);
+		const draft = applyTrackPlaylistCommandTree(project, command,
+			(current, child) => applySoundscaperProjectCommand(current, child, options));
+		return draft ? finalize(draft, project, options) : project;
 	}
 	if (SESSION_SNAPSHOT_COMMAND_TYPES.some(type => type === command.type)) {
 		const draft = structuredClone(project) as Record<string, unknown>;

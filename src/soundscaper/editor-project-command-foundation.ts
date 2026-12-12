@@ -27,7 +27,6 @@ import type {
 } from '../common/editor/mixer-graph-v21.ts';
 import {
 	defaultMixerChannelMapV21,
-	mixerEndpointKeyV21,
 	normalizeMixerGraphV21,
 } from '../common/editor/mixer-graph-v21.ts';
 import {
@@ -38,6 +37,7 @@ import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-
 import type { SoundscaperProject } from './editor-project.ts';
 import { preserveAutomationLanesAfterInheritedCommand, preserveGlobalAutomationAfterReplacementBatch } from './editor-automation-edit-preservation.ts';
 import { applySoundscaperMixerSurfaceCommand } from './editor-project-mixer-surface.ts';
+import { restateSoundscaperMixerChannelMap, soundscaperMixerWidths } from './editor-mixer-channel-maps.ts';
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
 import { validateSoundscaperProject } from './editor-project-validation.ts';
 
@@ -249,8 +249,6 @@ function reconcileGraphAfterInheritedCommand(
 	const outputs = previous.outputs.map((output) => output.role === 'main'
 		? { ...output, channelCount: masterChannels }
 		: output);
-	const outputWidths = new Map(outputs.map((output) => [output.id, output.channelCount]));
-	const previousOutputWidths = new Map(previous.outputs.map((output) => [output.id, output.channelCount]));
 	const trackWidths = resolveTerminalChannelWidths(project as never, masterChannels).tracks;
 	const previousMasterChannels = Number(previousProject.masterChannels);
 	const previousTrackWidths = resolveTerminalChannelWidths(
@@ -278,12 +276,6 @@ function reconcileGraphAfterInheritedCommand(
 	const nodeEffects = new Map([...groups, ...sends, ...cues].map((strip) => [
 		strip.id, new Set(strip.effects.map((effect) => String(effect.id))),
 	]));
-	const nodeWidths = new Map([...groups, ...sends, ...cues].map((strip) => [
-		strip.id, strip.channelCount,
-	]));
-	const previousNodeWidths = new Map([
-		...previous.groups, ...previous.sends, ...previous.cues,
-	].map((strip) => [strip.id, strip.channelCount]));
 	const edgeIsLive = (edge: MixerEdgeV21): boolean => {
 		if (edge.source.kind === 'track' && !audioTrackIds.has(edge.source.id)) return false;
 		if (edge.source.kind === 'mixer-node' && retiredFolderGroupIds.has(edge.source.id)) return false;
@@ -294,57 +286,9 @@ function reconcileGraphAfterInheritedCommand(
 		if (strip.kind === 'mixer-node') return nodeEffects.get(strip.id)?.has(effectId) ?? false;
 		return masterEffects.has(effectId);
 	};
-	// Every product-authored route, not just track and master-output assignments: a bus
-	// feeding master, or a track feeding a send, kept its own map, so moving either
-	// width left it mapping channels that no longer exist and playback could not start.
-	const resolvedWidth = (
-		endpoint: CanonicalAssignmentEndpointV21,
-		widths: ResolvedGraphWidthsV21,
-	): number => {
-		if (endpoint.kind === 'track') return widths.tracks.get(endpoint.id) ?? widths.master;
-		if (endpoint.kind === 'mixer-node') return widths.nodes.get(endpoint.id) ?? widths.master;
-		if (endpoint.kind === 'output') return widths.outputs.get(endpoint.id) ?? widths.master;
-		return widths.master;
-	};
-	// A sidechain feeds an effect hosted on a strip, so its destination width is that
-	// strip's - exactly what the engine resolves before it applies the map.
-	const endpointWidth = (
-		endpoint: MixerEdgeV21['destination'],
-		widths: ResolvedGraphWidthsV21,
-	): number => resolvedWidth(
-		endpoint.kind === 'effect-sidechain' ? endpoint.strip : endpoint,
-		widths,
-	);
-	const nextWidths: ResolvedGraphWidthsV21 = {
-		tracks: trackWidths, nodes: nodeWidths, outputs: outputWidths, master: masterChannels,
-	};
-	const priorWidths: ResolvedGraphWidthsV21 = {
-		tracks: previousTrackWidths, nodes: previousNodeWidths,
-		outputs: previousOutputWidths, master: previousMasterChannels,
-	};
-	const edges = previous.edges.filter(edgeIsLive).map((edge) => {
-		const clone = structuredClone(edge);
-		// An empty map means the edge never declared one, so there is nothing to restate.
-		if (clone.channelMap.length === 0) return clone;
-		const priorSource = resolvedWidth(clone.source, priorWidths);
-		const priorDestination = endpointWidth(clone.destination, priorWidths);
-		const sourceChannels = resolvedWidth(clone.source, nextWidths);
-		const destinationChannels = endpointWidth(clone.destination, nextWidths);
-		if (sourceChannels === priorSource && destinationChannels === priorDestination) return clone;
-		// A route the product authored is ours to restate by its ID. A sidechain has no such
-		// convention - the routing editor lets its author type the ID - so fall back to the
-		// map's shape: one still matching the default for the widths it was built against
-		// was never hand-shaped, and leaving it behind a width change points it at channels
-		// the source no longer has. A genuinely hand-shaped map is still preserved.
-		if (!canonicalRoute(clone)
-			&& !sameChannelMap(clone.channelMap, defaultMixerChannelMapV21(priorSource, priorDestination))) {
-			return clone;
-		}
-		return {
-			...clone,
-			channelMap: defaultMixerChannelMapV21(sourceChannels, destinationChannels),
-		};
-	});
+	const priorWidths = soundscaperMixerWidths(previousMasterChannels, previousTrackWidths, previous);
+	const nextWidths = soundscaperMixerWidths(masterChannels, trackWidths, { groups, sends, cues, outputs });
+	const edges = previous.edges.filter(edgeIsLive).map(edge => restateSoundscaperMixerChannelMap(edge, priorWidths, nextWidths));
 	const assignedTrackIds = new Set(edges.flatMap(edge => edge.source.kind === 'track' && edge.enabled && edge.kind !== 'sidechain'
 		? [edge.source.id] : []));
 	for (const trackId of audioTrackIds) {
@@ -362,33 +306,6 @@ function reconcileGraphAfterInheritedCommand(
 	return reconcileAutoDuckControlRoutes(previousProject, project, reconcileFolderMixerGraphV21(project as never, normalizeMixerGraphV21({
 		...previous, groups, sends, cues, vcas, outputs, edges,
 	})), trackWidths, audioTrackIds);
-}
-
-type CanonicalAssignmentEndpointV21 =
-	| MixerEdgeV21['source']
-	| Exclude<MixerEdgeV21['destination'], { readonly kind: 'effect-sidechain' }>;
-
-interface ResolvedGraphWidthsV21 {
-	readonly tracks: ReadonlyMap<string, number>;
-	readonly nodes: ReadonlyMap<string, number>;
-	readonly outputs: ReadonlyMap<string, number>;
-	readonly master: number;
-}
-
-/**
- * A route the product authored, identified by the ID convention every generator
- * shares across assignment and send edges alike. A hand-authored edge keeps whatever
- * map its author gave it.
- */
-function canonicalRoute(edge: MixerEdgeV21): edge is MixerEdgeV21 & {
-	readonly destination: Exclude<MixerEdgeV21['destination'], { readonly kind: 'effect-sidechain' }>;
-} {
-	if (edge.destination.kind === 'effect-sidechain') return false;
-	return edge.id === `${edge.kind}:${mixerEndpointKeyV21(edge.source)}:${mixerEndpointKeyV21(edge.destination)}`;
-}
-
-function sameChannelMap(left: readonly number[], right: readonly number[]): boolean {
-	return left.length === right.length && left.every((channel, index) => channel === right[index]);
 }
 
 function defaultTrackAssignment(

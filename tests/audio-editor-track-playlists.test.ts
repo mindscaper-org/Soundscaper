@@ -58,6 +58,16 @@ test('empty playlists retain the original material; activation is one undoable e
 	assert.equal(readTrackPlaylists(history.present)[0]!.activeId, 'original');
 });
 
+test('activating the current playlist does not add a revision or an undo entry', () => {
+	const history = createSoundscaperProjectHistory(applySoundscaperProjectCommand(fixture(), create));
+	const retry = { ...activate, id: 'edit' } as const;
+	assert.strictEqual(applySoundscaperProjectCommand(history.present, retry), history.present);
+	assert.strictEqual(applySoundscaperProjectCommand(history.present, { type: 'batch', commands: [retry] }), history.present);
+	const after = executeSoundscaperProjectCommand(history, retry);
+	assert.equal(after.present.revision, history.present.revision);
+	assert.equal(after.undoStack.length, 0);
+});
+
 test('stored playlists preserve persisted musical timing without runtime sample caches', () => {
 	const original = fixture();
 	const musical = structuredClone(original) as unknown as Record<string, unknown>;
