@@ -288,14 +288,15 @@ napi_value transferAudio(napi_env env, napi_callback_info info, bool writing)
 	const uint32_t frames = static_cast<uint32_t>(frameValue);
 	std::array<float *, maximumChannels> pointers;
 	if (!planes(env, argv[2], handle->channels, frames, pointers.data())) return typeError(env, "The audio planes are malformed.");
-	const auto status = writing
-		? soundscaper_pro_audio_write(handle->session, const_cast<const float *const *>(pointers.data()), handle->channels, frames)
-		: soundscaper_pro_audio_read(handle->session, pointers.data(), handle->channels, frames);
+	const auto transfer = writing
+		? soundscaper_pro_audio_write_transfer(handle->session, pointers.data(), handle->channels, frames)
+		: soundscaper_pro_audio_read_transfer(handle->session, pointers.data(), handle->channels, frames);
 	napi_value result;
 	CHECK(napi_create_object(env, &result));
-	if (!setText(env, result, "status", statusName(status))
-		|| !setNumber(env, result, "framesTransferred", status == SOUNDSCAPER_PRO_OK ? frames : 0u)
-		|| !setNumber(env, result, "lostFrames", 0u) || !setNumber(env, result, "totalLostFrames", 0u)) return nullptr;
+	if (!setText(env, result, "status", statusName(transfer.status))
+		|| !setNumber(env, result, "framesTransferred", transfer.frames_transferred)
+		|| !setNumber(env, result, "lostFrames", static_cast<double>(transfer.lost_frames))
+		|| !setNumber(env, result, "totalLostFrames", static_cast<double>(transfer.total_lost_frames))) return nullptr;
 	return result;
 }
 

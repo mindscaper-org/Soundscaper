@@ -55,10 +55,7 @@ private:
 #endif
 
 #if defined(__linux__) && defined(SOUNDSCAPER_PRO_AUDIO_ONLY)
-extern "C" {
-#include "../../soundscaper-helper-addon/src/audio_backends.h"
-#include "../../soundscaper-helper-addon/src/audio_device.h"
-}
+#include "linux_audio_transfer.h"
 #endif
 
 #if defined(SOUNDSCAPER_PRO_AUDIO_ONLY)
@@ -70,6 +67,7 @@ struct soundscaper_pro_audio_session {
 	std::unique_ptr<soundscaper::JuceAudioSession> juce;
 #if defined(__linux__)
 	soundscaper_audio_stream *linuxStream = nullptr;
+	uint64_t linuxLostFrames = 0u;
 #endif
 	~soundscaper_pro_audio_session()
 	{
@@ -130,18 +128,6 @@ bool opaqueWindowId(const char *value)
 #endif
 
 #if defined(__linux__) && defined(SOUNDSCAPER_PRO_AUDIO_ONLY)
-soundscaper_pro_status linuxStatus(soundscaper_audio_open_status status)
-{
-	switch (status) {
-	case SOUNDSCAPER_AUDIO_OPEN_OK: return SOUNDSCAPER_PRO_OK;
-	case SOUNDSCAPER_AUDIO_OPEN_BACKEND_UNAVAILABLE: return SOUNDSCAPER_PRO_BACKEND_ABSENT;
-	case SOUNDSCAPER_AUDIO_OPEN_DEVICE_UNAVAILABLE: return SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
-	case SOUNDSCAPER_AUDIO_OPEN_FORMAT_REFUSED: return SOUNDSCAPER_PRO_FORMAT_REFUSED;
-	case SOUNDSCAPER_AUDIO_OPEN_MODE_REFUSED: return SOUNDSCAPER_PRO_MODE_REFUSED;
-	default: return SOUNDSCAPER_PRO_UNSUPPORTED;
-	}
-}
-
 bool linuxBackend(const std::string &name, soundscaper_audio_backend &backend)
 {
 	if (name == "pipewire") backend = SOUNDSCAPER_BACKEND_PIPEWIRE;
@@ -190,7 +176,7 @@ soundscaper_pro_audio_result openLinuxAudio(
 	const auto status = soundscaper_audio_stream_open(
 		&candidate, 1u, static_cast<soundscaper_device_direction>(request.direction), request.exclusive,
 		request.sample_rate, request.period_frames, request.channel_count, stream, &report);
-	result.status = linuxStatus(status);
+	result.status = soundscaper::linuxAudioOpenStatus(status);
 	std::strncpy(result.backend, request.backend, sizeof(result.backend) - 1u);
 	if (report.attempt_count > 0u) {
 		std::strncpy(result.detail, report.attempts[report.attempt_count - 1u].detail,
@@ -270,33 +256,47 @@ soundscaper_pro_audio_result soundscaper_pro_audio_open(
 soundscaper_pro_status soundscaper_pro_audio_read(
 	soundscaper_pro_audio_session *session, float **planes, uint32_t channels, uint32_t frames)
 {
-	if (session == nullptr) return SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
-#if defined(__linux__)
-	if (session->linuxStream != nullptr) {
-		if (channels != soundscaper_audio_stream_channel_count(session->linuxStream)) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
-		uint64_t lost = 0u;
-		return soundscaper_audio_stream_read(session->linuxStream, planes, frames, &lost)
-			== SOUNDSCAPER_AUDIO_IO_OK ? SOUNDSCAPER_PRO_OK : SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
-	}
-#endif
-	return session->juce == nullptr ? SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE
-		: soundscaper::readJuceAudio(*session->juce, planes, channels, frames);
+	const auto result = soundscaper_pro_audio_read_transfer(session, planes, channels, frames);
+	return result.status == SOUNDSCAPER_PRO_OK && result.frames_transferred != frames
+		? SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE : result.status;
 }
 
 soundscaper_pro_status soundscaper_pro_audio_write(
 	soundscaper_pro_audio_session *session, const float *const *planes, uint32_t channels, uint32_t frames)
 {
-	if (session == nullptr) return SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
+	const auto result = soundscaper_pro_audio_write_transfer(session, planes, channels, frames);
+	return result.status == SOUNDSCAPER_PRO_OK && result.frames_transferred != frames
+		? SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE : result.status;
+}
+
+soundscaper_pro_audio_transfer_result soundscaper_pro_audio_read_transfer(
+	soundscaper_pro_audio_session *session, float **planes, uint32_t channels, uint32_t frames)
+{
+	if (session == nullptr) return { SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE, 0u, 0u, 0u };
 #if defined(__linux__)
 	if (session->linuxStream != nullptr) {
-		if (channels != soundscaper_audio_stream_channel_count(session->linuxStream)) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
-		uint64_t lost = 0u;
-		return soundscaper_audio_stream_write(session->linuxStream, planes, frames, &lost)
-			== SOUNDSCAPER_AUDIO_IO_OK ? SOUNDSCAPER_PRO_OK : SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
+		return soundscaper::transferLinuxAudio(session->linuxStream, planes, channels, frames,
+			session->linuxLostFrames, soundscaper_audio_stream_read);
 	}
 #endif
-	return session->juce == nullptr ? SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE
+	const auto status = session->juce == nullptr ? SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE
+		: soundscaper::readJuceAudio(*session->juce, planes, channels, frames);
+	return { status, status == SOUNDSCAPER_PRO_OK ? frames : 0u, 0u, 0u };
+}
+
+soundscaper_pro_audio_transfer_result soundscaper_pro_audio_write_transfer(
+	soundscaper_pro_audio_session *session, const float *const *planes, uint32_t channels, uint32_t frames)
+{
+	if (session == nullptr) return { SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE, 0u, 0u, 0u };
+#if defined(__linux__)
+	if (session->linuxStream != nullptr) {
+		return soundscaper::transferLinuxAudio(session->linuxStream, planes, channels, frames,
+			session->linuxLostFrames, soundscaper_audio_stream_write);
+	}
+#endif
+	const auto status = session->juce == nullptr ? SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE
 		: soundscaper::writeJuceAudio(*session->juce, planes, channels, frames);
+	return { status, status == SOUNDSCAPER_PRO_OK ? frames : 0u, 0u, 0u };
 }
 
 void soundscaper_pro_audio_close(soundscaper_pro_audio_session *session) { delete session; }

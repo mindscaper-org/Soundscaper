@@ -45,6 +45,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	target_compile_features(soundscaper_professional_audio_transfer_self_test PRIVATE c_std_11)
 	target_link_libraries(soundscaper_professional_audio_transfer_self_test PRIVATE
 		soundscaper_professional_audio ${CMAKE_DL_LIBS})
+	target_link_options(soundscaper_professional_audio_transfer_self_test PRIVATE "LINKER:--wrap=dlsym")
 	add_test(NAME soundscaper_professional_audio_transfer_self_test COMMAND soundscaper_professional_audio_transfer_self_test)
 	set_tests_properties(soundscaper_professional_audio_transfer_self_test PROPERTIES SKIP_RETURN_CODE 77)
 	add_executable(soundscaper_pipewire_planar_self_test

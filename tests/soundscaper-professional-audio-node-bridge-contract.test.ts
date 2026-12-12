@@ -14,10 +14,17 @@ const execute = promisify(execFile);
 const nodeHeaders = '/usr/include/node';
 const nativeRoot = resolve(import.meta.dirname, '../native/soundscaper-professional-host');
 
+interface AudioTransferResult {
+	status: string;
+	framesTransferred: number;
+	lostFrames: number;
+	totalLostFrames: number;
+}
+
 interface AudioAddon {
 	openAudioDevice(request: unknown): { status: string; session: object };
-	readAudioDevice(session: object, frames: number, channels: readonly Float32Array[]): { status: string; framesTransferred: number };
-	writeAudioDevice(session: object, frames: number, channels: readonly Float32Array[]): { status: string; framesTransferred: number };
+	readAudioDevice(session: object, frames: number, channels: readonly Float32Array[]): AudioTransferResult;
+	writeAudioDevice(session: object, frames: number, channels: readonly Float32Array[]): AudioTransferResult;
 	closeAudioDevice(session: object): boolean;
 }
 
@@ -55,6 +62,37 @@ test('the professional Node audio bridge preserves exact inputs and multichannel
 				for (const [channel, plane] of channels.entries()) assert.equal(plane[7], (channel + 7) / 32);
 				assert.equal(addon.writeAudioDevice(opened.session, request.periodFrames, channels).status, 'ok');
 			}
+		} finally { assert.equal(addon.closeAudioDevice(opened.session), true); }
+	});
+	await context.test('returns the exact short capture and reserves device-unavailable for terminal loss', () => {
+		const opened = addon.openAudioDevice({ ...request, direction: 0,
+			candidates: [{ backend: 'alsa', deviceHandle: 'short-transfer' }] });
+		assert.equal(opened.status, 'ok');
+		const channels = Array.from({ length: request.channelCount }, () => new Float32Array(request.periodFrames).fill(0.75));
+		try {
+			assert.deepEqual(addon.readAudioDevice(opened.session, request.periodFrames, channels), {
+				status: 'ok', framesTransferred: 7, lostFrames: 1, totalLostFrames: 1,
+			});
+			for (const [channel, plane] of channels.entries()) {
+				assert.deepEqual([...plane], [...Array.from({ length: 7 }, (_, frame) => (channel + frame) / 32), 0.75]);
+				plane.fill(0.75);
+			}
+			assert.deepEqual(addon.readAudioDevice(opened.session, request.periodFrames, channels), {
+				status: 'device-unavailable', framesTransferred: 0, lostFrames: 0, totalLostFrames: 1,
+			});
+			assert.ok(channels.every(plane => plane.every(sample => sample === 0.75)));
+		} finally { assert.equal(addon.closeAudioDevice(opened.session), true); }
+	});
+	await context.test('returns the exact short playback count', () => {
+		const opened = addon.openAudioDevice({ ...request, direction: 1,
+			candidates: [{ backend: 'alsa', deviceHandle: 'short-transfer' }] });
+		assert.equal(opened.status, 'ok');
+		const channels = Array.from({ length: request.channelCount }, (_, channel) =>
+			Float32Array.from({ length: request.periodFrames }, (_, frame) => (channel + frame) / 32));
+		try {
+			assert.deepEqual(addon.writeAudioDevice(opened.session, request.periodFrames, channels), {
+				status: 'ok', framesTransferred: 7, lostFrames: 1, totalLostFrames: 1,
+			});
 		} finally { assert.equal(addon.closeAudioDevice(opened.session), true); }
 	});
 });

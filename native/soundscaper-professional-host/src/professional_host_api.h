@@ -64,6 +64,14 @@ typedef struct soundscaper_pro_audio_result {
 	uint32_t exclusive;
 } soundscaper_pro_audio_result;
 
+/** An OK transfer can be short. Its planes contain only the reported valid prefix. */
+typedef struct soundscaper_pro_audio_transfer_result {
+	soundscaper_pro_status status;
+	uint32_t frames_transferred;
+	uint64_t lost_frames;
+	uint64_t total_lost_frames;
+} soundscaper_pro_audio_transfer_result;
+
 typedef struct soundscaper_pro_plugin_description {
 	soundscaper_pro_status status;
 	char format[16];
@@ -121,6 +129,10 @@ SOUNDSCAPER_PRO_API soundscaper_pro_audio_result soundscaper_pro_audio_open(
 SOUNDSCAPER_PRO_API soundscaper_pro_status soundscaper_pro_audio_read(
 	soundscaper_pro_audio_session *session, float **planes, uint32_t channels, uint32_t frames);
 SOUNDSCAPER_PRO_API soundscaper_pro_status soundscaper_pro_audio_write(
+	soundscaper_pro_audio_session *session, const float *const *planes, uint32_t channels, uint32_t frames);
+SOUNDSCAPER_PRO_API soundscaper_pro_audio_transfer_result soundscaper_pro_audio_read_transfer(
+	soundscaper_pro_audio_session *session, float **planes, uint32_t channels, uint32_t frames);
+SOUNDSCAPER_PRO_API soundscaper_pro_audio_transfer_result soundscaper_pro_audio_write_transfer(
 	soundscaper_pro_audio_session *session, const float *const *planes, uint32_t channels, uint32_t frames);
 SOUNDSCAPER_PRO_API void soundscaper_pro_audio_close(soundscaper_pro_audio_session *session);
 
