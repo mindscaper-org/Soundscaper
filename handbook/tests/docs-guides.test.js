@@ -14,6 +14,7 @@ import {
 	describeStep,
 	dragClip,
 	effect,
+	exportAudio,
 	importAudio,
 	macro,
 	menu,
@@ -263,6 +264,11 @@ test('file workflow prose names the application menu commands the browser suite 
 	assert.ok(chapters, 'the chapter export guide is missing');
 	assert.match(howto(chapters.steps[2]), /\*\*Window → Project bin\*\*/u);
 	assert.match(chapters.steps[2].why, /leaves room for the Markers panel/u);
+});
+
+test('the plain WAV export recipe leaves the default format selected', () => {
+	const step = howto(exportAudio({ format: 'WAV', extension: 'wav' }));
+	assert.match(step, /^Choose \*\*File → Export audio\*\*, then press \*\*Export\*\*\. WAV is selected by default\./u);
 });
 
 test('the Freesound guide opens the panel, searches, and inserts a result into the project', () => {

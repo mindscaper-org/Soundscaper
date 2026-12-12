@@ -11,7 +11,7 @@ const nativeDecoderNote = 'Import depends on whether the available native audio 
 
 export const AUDIO_FILE_IMPORTS = Object.freeze({
 	wav: { name: 'WAV', extensions: wav,
-		note: 'For an uncompressed WAV, choose the plain WAV header and a PCM encoding that suits the receiving application.' },
+		note: 'The default WAV export uses 24-bit PCM. If your destination requires a different bit depth, adjust **Encoding**.' },
 	bwf: { name: 'Broadcast WAV (BWF)', extensions: ['bwf', ...wav],
 		note: 'Broadcast Wave is stored in WAV. If your delivery needs a time reference or other broadcast fields, verify them in the exported file.' },
 	bw64: { name: 'BW64', extensions: ['bw64', ...wav],

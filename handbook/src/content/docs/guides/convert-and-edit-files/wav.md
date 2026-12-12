@@ -11,20 +11,20 @@ sidebar:
 
 [Open Soundscaper](https://soundscaper.org/en/) or launch Soundscaper Desktop.
 
-For an uncompressed WAV, choose the plain WAV header and a PCM encoding that suits the receiving application.
+The default WAV export uses 24-bit PCM. If your destination requires a different bit depth, adjust **Encoding**.
 
 ## Import, edit, and convert the file
 
 1. Choose **File → Import** and select your file (`.wav`, `.wave`). The audio appears as a clip on the timeline.
-2. To keep just part of the recording, select that time range and choose **Edit → Remove special → Trim audio outside selection**. Play the remaining audio to check the edit.
-3. Choose **File → Export audio**. To convert to MP3, set **Format** to **MP3**. For a different destination, select its format in the same dialog.
-4. Choose **Export** and save the rendered file. Open it in your player and check the edit, duration, and sound.
+2. **Optional** — Edit the audio like any other clip. For example, to keep just part of the recording, select that time range and press **Ctrl+T** (**Cmd+T** on macOS), or choose **Edit → Remove special → Trim audio outside selection**.
+3. Choose **File → Export audio**. To convert to MP3, set **Format** to **MP3** and choose **Export**.
+4. Save the rendered file. Open it in your player and check the edit, duration, and sound.
 
 ## Convert another file to WAV or save an edited copy
 
 Import your source audio and make any edits. In **File → Export audio**, use the settings below, then choose **Export**.
 
-- **WAV** (`.wav`) — set **Format** to **Uncompressed audio**, then **Header** to **WAV**. Lossless. Up to 32 channels.
+- **WAV** (`.wav`) — selected by default. Lossless. Up to 32 channels.
 - **WAV (WAVEFORMATEXTENSIBLE)** (`.wav`) — set **Format** to **Other audio formats**, then **File type** to **WAV (WAVEFORMATEXTENSIBLE)**. Fidelity depends on the encoding. Up to 32 channels.
 - **WAV (ADPCM and GSM)** (`.wav`) — set **Format** to **Other audio formats**, then **File type** to **WAV (ADPCM and GSM)**. Fidelity depends on the encoding. Up to 2 channels.
 

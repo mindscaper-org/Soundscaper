@@ -517,8 +517,12 @@ export function describeStep(entry, { fixture, facet = 'howto' }) {
 		case 'spectrum-graph':
 			return SPECTRUM_GRAPH_INSTRUCTIONS[entry.action];
 		case 'export': {
+			const wav = entry.format === 'WAV';
+			const format = wav ? '' : ` set ${bold('Format')} to ${bold(entry.format)},`;
 			const mode = entry.mode ? ` set ${bold('Output')} to ${bold(entry.mode)},` : '';
-			return `Choose ${menuPath(['File', 'Export audio'])}, set ${bold('Format')} to ${bold(entry.format)},${mode} and press ${bold('Export')}. The file downloads as soon as the render finishes, and its link stays in the dialog.`;
+			const confirm = format || mode ? 'and press' : 'then press';
+			const defaults = wav ? ' WAV is selected by default.' : '';
+			return `Choose ${menuPath(['File', 'Export audio'])},${format}${mode} ${confirm} ${bold('Export')}.${defaults} The file downloads as soon as the render finishes, and its link stays in the dialog.`;
 		}
 		case 'save':
 			return `Choose ${menuPath(['File', 'Save project'])}. The save indicator in the status bar shows the project is saved.`;

@@ -20,7 +20,10 @@ test('readers find the file section in the how-to overview and open the WAV guid
 	await expect(page).toHaveURL(url => url.pathname === `${SECTION_ROUTE}wav/`);
 	await expect(article.getByRole('heading', { name: title, level: 1 })).toBeVisible();
 	await expect(article.getByRole('listitem').filter({ hasText: /File\s*[→>]\s*Import/u }).first()).toBeVisible();
-	await expect(article.getByRole('listitem').filter({ hasText: /\btrim\b/iu }).first()).toBeVisible();
+	const editingStep = article.getByRole('listitem').filter({ hasText: 'Trim audio outside selection' });
+	await expect(editingStep).toBeVisible();
+	await expect(editingStep).toContainText('Optional');
+	await expect(editingStep).toContainText('Ctrl+T');
 	await expect(article.getByRole('listitem').filter({ hasText: /File\s*[→>]\s*Export audio/u }).first()).toBeVisible();
 });
 

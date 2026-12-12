@@ -52,10 +52,11 @@ function setExportChoices({ choices }) {
 
 function destinationOption(output) {
 	const { descriptor, availability } = output;
-	const { label, extension, lossless, maximumChannels } = descriptor;
+	const { id, label, extension, lossless, maximumChannels } = descriptor;
+	const settings = id === 'wav' ? 'selected by default' : setExportChoices(output);
 	const fidelity = lossless === true ? 'Lossless.' : lossless === false ? 'Lossy.' : 'Fidelity depends on the encoding.';
 	const channels = maximumChannels ? ` Up to ${maximumChannels} ${maximumChannels === 1 ? 'channel' : 'channels'}.` : '';
-	return `- **${label}** (\`.${extension}\`) — ${setExportChoices(output)}. ${fidelity}${channels}${availability ? ` ${availability}` : ''}`;
+	return `- **${label}** (\`.${extension}\`) — ${settings}. ${fidelity}${channels}${availability ? ` ${availability}` : ''}`;
 }
 
 function inputStep(format) {
@@ -68,6 +69,9 @@ function inputStep(format) {
 function renderFormat(format, order, section, alternateOutput) {
 	const canExport = format.outputs.length > 0;
 	const { name } = format;
+	const exportStep = alternateOutput.descriptor.id === 'wav'
+		? 'Choose **File → Export audio**, then **Export**. WAV is selected by default.'
+		: `Choose **File → Export audio**. To convert to ${alternateOutput.descriptor.label}, ${setExportChoices(alternateOutput)} and choose **Export**.`;
 	const description = canExport
 		? `Edit ${name} files in Soundscaper and convert audio to or from this format.`
 		: `Open and edit ${name} files in Soundscaper and export the result in a supported format.`;
@@ -79,9 +83,9 @@ function renderFormat(format, order, section, alternateOutput) {
 		'## Import, edit, and convert the file',
 		'',
 		`1. ${inputStep(format)}`,
-		'2. To keep just part of the recording, select that time range and choose **Edit → Remove special → Trim audio outside selection**. Play the remaining audio to check the edit.',
-		`3. Choose **File → Export audio**. To convert to ${alternateOutput.descriptor.label}, ${setExportChoices(alternateOutput)}. For a different destination, select its format in the same dialog.`,
-		'4. Choose **Export** and save the rendered file. Open it in your player and check the edit, duration, and sound.',
+		'2. **Optional** — Edit the audio like any other clip. For example, to keep just part of the recording, select that time range and press **Ctrl+T** (**Cmd+T** on macOS), or choose **Edit → Remove special → Trim audio outside selection**.',
+		`3. ${exportStep}`,
+		'4. Save the rendered file. Open it in your player and check the edit, duration, and sound.',
 		'',
 		...(canExport ? [
 			`## Convert another file to ${name} or save an edited copy`,

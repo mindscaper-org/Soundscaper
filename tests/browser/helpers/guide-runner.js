@@ -227,7 +227,11 @@ async function runNoiseProfile(page, state) {
 
 async function runExport(page, state, entry) {
 	const dialog = await openExportDialog(page, state.editor);
-	await chooseExportFormat(page, dialog, entry.format);
+	if (entry.format === 'WAV') {
+		await expect(dialog.getByRole('button', { name: 'Header: WAV', exact: true })).toBeVisible();
+	} else {
+		await chooseExportFormat(page, dialog, entry.format);
+	}
 	if (entry.mode) await chooseDropdown(page, dialog.locator('[data-export-field="output"]'), entry.mode);
 	await dialog.getByRole('button', { name: 'Export', exact: true }).click();
 	const download = dialog.locator('[data-export-download]');

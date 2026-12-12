@@ -14,9 +14,9 @@ sidebar:
 ## Import, edit, and convert the file
 
 1. Choose **File → Import** and select your file (`.pvf`). The audio appears as a clip on the timeline.
-2. To keep just part of the recording, select that time range and choose **Edit → Remove special → Trim audio outside selection**. Play the remaining audio to check the edit.
-3. Choose **File → Export audio**. To convert to WAV, set **Format** to **Uncompressed audio**, then **Header** to **WAV**. For a different destination, select its format in the same dialog.
-4. Choose **Export** and save the rendered file. Open it in your player and check the edit, duration, and sound.
+2. **Optional** — Edit the audio like any other clip. For example, to keep just part of the recording, select that time range and press **Ctrl+T** (**Cmd+T** on macOS), or choose **Edit → Remove special → Trim audio outside selection**.
+3. Choose **File → Export audio**, then **Export**. WAV is selected by default.
+4. Save the rendered file. Open it in your player and check the edit, duration, and sound.
 
 ## Convert another file to Portable Voice Format (PVF) or save an edited copy
 
