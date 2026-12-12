@@ -1,0 +1,3 @@
+[submodule "common"]
+	path = .scape/common
+	url = https://github.com/mindscaper-org/common.git
