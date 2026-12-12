@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { deriveTrackIdsV12 } from '../common/editor/track-hierarchy-v12.ts';
 import { createSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Record<string, unknown>;
@@ -13,7 +14,7 @@ export function restoreSoundscaperRecoveryTracks(
 	const tracks = values(raw.tracks).map(record);
 	const candidates = tracks.map(track => track && trackWithoutRelationships(track));
 	const sequences = new Set(project.sequences.map(sequence => sequence.id));
-	const owners = trackSequenceOwners(raw.sequences, sequences);
+	const owners = trackSequenceOwners(raw.sequences, sequences, tracks);
 	const appendTracks = (draft: DataRecord, additions: readonly unknown[]): void => {
 		const bySequence = new Map<unknown, unknown[]>();
 		for (const value of additions) {
@@ -81,12 +82,28 @@ function trackWithoutRelationships(track: DataRecord): DataRecord {
 	return candidate;
 }
 
-function trackSequenceOwners(raw: unknown, admitted: ReadonlySet<string>): Map<unknown, string> {
+function trackSequenceOwners(raw: unknown, admitted: ReadonlySet<string>, tracks: readonly (DataRecord | null)[]): Map<unknown, string> {
 	const owners = new Map<unknown, string>();
+	const hierarchies: { id: string; nodes: unknown }[] = [];
 	for (const value of values(raw)) {
 		const sequence = record(value);
 		if (!sequence || typeof sequence.id !== 'string' || !admitted.has(sequence.id)) continue;
 		for (const id of values(sequence.trackIds)) if (!owners.has(id)) owners.set(id, sequence.id);
+		hierarchies.push({ id: sequence.id, nodes: sequence.trackNodes });
+	}
+	if (tracks.every(track => typeof track?.id !== 'string' || owners.has(track.id))) return owners;
+
+	// Restore missing projections before video clips are checked against their owning sequence.
+	const hierarchyOwners = new Map<string, string | null>();
+	for (const { id, nodes } of hierarchies) {
+		try {
+			for (const trackId of deriveTrackIdsV12(nodes)) {
+				if (!owners.has(trackId)) hierarchyOwners.set(trackId, hierarchyOwners.has(trackId) ? null : id);
+			}
+		} catch { /* An invalid hierarchy cannot supply a missing track owner. */ }
+	}
+	for (const [id, owner] of hierarchyOwners) {
+		if (owner !== null) owners.set(id, owner);
 	}
 	return owners;
 }
