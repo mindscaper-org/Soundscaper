@@ -160,7 +160,9 @@ export class SoundscaperDeliveryService {
 		if (!changed) return false;
 		await Promise.all(this.#repository.rows('destination_grant_id = ?', grantId).map(async row => {
 			if (row.state === 'running' && !await this.#abortRowWrite(row)) return;
-			if (!TERMINAL.has(this.#repository.row(row.job_id).state)) this.#state(row.job_id, 'needs-authorization', 'authorization-required');
+			if (!TERMINAL.has(this.#repository.row(row.job_id).state)) {
+				this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
+			}
 		}));
 		return true;
 	}
@@ -174,7 +176,7 @@ export class SoundscaperDeliveryService {
 		});
 		for (const row of this.#repository.rows("destination_grant_id = ? AND state = 'needs-authorization'", grantId)) {
 			if (!await this.#removePartial(row, root)) continue;
-			this.#state(row.job_id, 'queued', null, { clearAttempt: true });
+			this.#repository.setState(row.job_id, 'queued', null, true);
 		}
 		return Object.freeze({ grantId: root.grantId });
 	}
@@ -274,7 +276,7 @@ export class SoundscaperDeliveryService {
 				if (!(error instanceof SoundscaperDeliveryContractError)
 					|| (error.code !== 'stale-plan' && error.code !== 'stale-project')) throw error;
 				if (error.code === 'stale-plan' && expectedJobId === undefined) continue;
-				this.#state(row.job_id, 'stale', error.code);
+				this.#repository.setState(row.job_id, 'stale', error.code);
 				continue;
 			}
 			const plan = parseSoundscaperDeliveryPlanV1(description);
@@ -284,7 +286,9 @@ export class SoundscaperDeliveryService {
 			this.#assertWriter();
 			if (!this.#repository.canClaim()) return null;
 			if (!validRoot) {
-				if (this.#repository.row(row.job_id).state === 'queued') this.#state(row.job_id, 'needs-authorization', 'authorization-required');
+				if (this.#repository.row(row.job_id).state === 'queued') {
+					this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
+				}
 				continue;
 			}
 			const claimId = randomId();
@@ -377,7 +381,7 @@ export class SoundscaperDeliveryService {
 	async releaseClaim(claimId: string): Promise<void> {
 		const row = this.#claim(claimId);
 		if (!await this.#abortRowWrite(row) || !await this.#removePartial(this.#repository.row(row.job_id))) return;
-		this.#state(row.job_id, 'queued', null, { clearAttempt: true });
+		this.#repository.setState(row.job_id, 'queued', null, true);
 	}
 
 	pause(): void { this.#repository.setPaused(true); }
@@ -387,7 +391,7 @@ export class SoundscaperDeliveryService {
 		const row = this.#repository.row(jobId);
 		if (TERMINAL.has(row.state)) throw new Error('The delivery job is already settled.');
 		if (!await this.#abortRowWrite(row) || !await this.#removePartial(this.#repository.row(jobId))) return;
-		this.#state(jobId, 'cancelled', null);
+		this.#repository.setState(jobId, 'cancelled', null);
 	}
 
 	retry(jobId: string): void {
@@ -395,7 +399,7 @@ export class SoundscaperDeliveryService {
 		if (row.state !== 'failed' && row.state !== 'cancelled') {
 			throw new Error('Only a failed or cancelled delivery can be retried.');
 		}
-		this.#state(jobId, 'queued', null, { clearAttempt: true });
+		this.#repository.setState(jobId, 'queued', null, true);
 	}
 
 	reorder(jobId: string, position: number): void {
@@ -448,15 +452,6 @@ export class SoundscaperDeliveryService {
 		}
 	}
 
-	#state(
-		jobId: string,
-		state: SoundscaperDeliveryPersistedState,
-		failureCode: string | null,
-		options: Readonly<{ clearAttempt?: boolean }> = {},
-	): void {
-		this.#repository.setState(jobId, state, failureCode, options.clearAttempt === true);
-	}
-
 	async #abortRowWrite(row: QueueRow): Promise<boolean> {
 		const publication = this.#publication.retire(row);
 		if (publication) { await publication; return false; }
@@ -464,11 +459,10 @@ export class SoundscaperDeliveryService {
 		if (opening) await opening;
 		const write = [...this.#writes.values()].find((candidate) => candidate.jobId === row.job_id)
 			?? this.#sealedWrites.get(row.job_id);
-		if (write) {
-			this.#writes.delete(write.writeId);
-			this.#sealedWrites.delete(row.job_id);
-			await write.abort();
-		}
+		if (!write) return true;
+		this.#writes.delete(write.writeId);
+		this.#sealedWrites.delete(row.job_id);
+		await write.abort();
 		return true;
 	}
 
@@ -485,7 +479,7 @@ export class SoundscaperDeliveryService {
 			return true;
 		}
 		catch {
-			this.#state(row.job_id, 'failed', 'staging-ownership-lost');
+			this.#repository.setState(row.job_id, 'failed', 'staging-ownership-lost');
 			return false;
 		}
 	}
