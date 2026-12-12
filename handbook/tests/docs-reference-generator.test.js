@@ -5,8 +5,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { renderVideoEffectReference } from '../scripts/lib/docs-reference/video-effects.mjs';
-import { VIDEO_EFFECT_DEFINITIONS } from '../src/common/editor/video-effects.js';
+import { renderVideoEffectReference } from '../../scripts/lib/docs-reference/video-effects.mjs';
+import { VIDEO_EFFECT_DEFINITIONS } from '../../src/common/editor/video-effects.js';
 
 import { SOUNDSCAPER_GUIDE_GROUPS, SOUNDSCAPER_GUIDES } from '../guides/soundscaper.mjs';
 import { SOUNDSCAPER_TUTORIALS } from '../guides/tutorials.mjs';
