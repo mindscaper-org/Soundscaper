@@ -62,6 +62,14 @@ static uint64_t monotonic_ms(void)
 	return (uint64_t)now.tv_sec * 1000u + (uint64_t)now.tv_nsec / 1000000u;
 }
 
+static int init_session_ring(soundscaper_pipewire_session *session, uint32_t period_frames)
+{
+	/* A capture quantum can arrive while a partial transport block is still buffered. */
+	const uint32_t minimum_frames = session->direction == SOUNDSCAPER_DEVICE_INPUT
+		? SOUNDSCAPER_PIPEWIRE_MAX_QUANTUM + period_frames - 1u : 0u;
+	return soundscaper_ring_init_with_minimum(&session->ring, period_frames, session->channel_count, minimum_frames);
+}
+
 static void capture_graph_buffer(soundscaper_pipewire_session *session, const struct spa_data *data)
 {
 	const struct spa_chunk *chunk = data->chunk;
@@ -323,7 +331,7 @@ soundscaper_audio_open_status soundscaper_pipewire_open(
 	atomic_init(&session->lost_device, 0);
 	atomic_init(&session->negotiated, PIPEWIRE_FORMAT_PENDING);
 	atomic_init(&session->connected, 0);
-	if (!soundscaper_ring_init(&session->ring, period_frames, channel_count)) {
+	if (!init_session_ring(session, period_frames)) {
 		dlclose(session->api.library);
 		free(session);
 		return SOUNDSCAPER_AUDIO_OPEN_INVALID_REQUEST;

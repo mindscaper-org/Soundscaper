@@ -54,7 +54,7 @@ static int checkStreamRoute(soundscaper_device_direction direction, const char *
 	return 0;
 }
 
-static int setup(soundscaper_pipewire_session *session, soundscaper_device_direction direction)
+static void setupCallbacks(soundscaper_pipewire_session *session, soundscaper_device_direction direction)
 {
 	session->sample_rate = 48000u;
 	session->channel_count = 2u;
@@ -62,6 +62,11 @@ static int setup(soundscaper_pipewire_session *session, soundscaper_device_direc
 	session->api.stream_dequeue_buffer = dequeue;
 	session->api.stream_queue_buffer = queue;
 	on_state_changed(session, PW_STREAM_STATE_CONNECTING, PW_STREAM_STATE_STREAMING, NULL);
+}
+
+static int setup(soundscaper_pipewire_session *session, soundscaper_device_direction direction)
+{
+	setupCallbacks(session, direction);
 	return soundscaper_ring_init(&session->ring, 4u, 2u);
 }
 
@@ -234,6 +239,55 @@ static void captureChunk(soundscaper_pipewire_session *session, void *samples,
 	callback_buffer.buffer = NULL;
 }
 
+static int checkMaximumCaptureQuantum(void)
+{
+	enum { period = 255u, quantum = SOUNDSCAPER_PIPEWIRE_MAX_QUANTUM };
+	soundscaper_pipewire_session session = {0};
+	setupCallbacks(&session, SOUNDSCAPER_DEVICE_INPUT);
+	REQUIRE(init_session_ring(&session, period));
+	negotiate(&session, SPA_AUDIO_FORMAT_F32, 48000u, 2u);
+
+	float graph[2u * quantum];
+	float left[period], right[period];
+	float *destination[] = {left, right};
+	struct spa_chunk chunk = { .size = sizeof(graph), .stride = 2u * sizeof(float) };
+	uint32_t consumed = 0u;
+	for (uint32_t callback = 0u; callback < 2u; ++callback) {
+		for (uint32_t frame = 0u; frame < quantum; ++frame) {
+			const float sample = (float)(callback * quantum + frame + 1u) / 32768.0f;
+			graph[2u * frame] = sample;
+			graph[2u * frame + 1u] = -sample;
+		}
+		captureChunk(&session, graph, sizeof(graph), &chunk);
+		REQUIRE(soundscaper_pipewire_lost_frames(&session) == 0u);
+		const uint32_t produced = (callback + 1u) * quantum;
+		while (produced - consumed >= period) {
+			uint64_t lost = 1u;
+			REQUIRE(soundscaper_pipewire_read(&session, destination, period, &lost) == SOUNDSCAPER_AUDIO_IO_OK);
+			REQUIRE(lost == 0u);
+			for (uint32_t frame = 0u; frame < period; ++frame) {
+				const float sample = (float)(consumed + frame + 1u) / 32768.0f;
+				REQUIRE(left[frame] == sample && right[frame] == -sample);
+			}
+			consumed += period;
+		}
+		REQUIRE(soundscaper_ring_available(&session.ring) == 2u * (produced - consumed));
+	}
+	REQUIRE(soundscaper_pipewire_frames(&session) == 2u * quantum);
+	soundscaper_ring_release(&session.ring);
+	return 0;
+}
+
+static int checkPlaybackReserve(void)
+{
+	soundscaper_pipewire_session session = {0};
+	setupCallbacks(&session, SOUNDSCAPER_DEVICE_OUTPUT);
+	REQUIRE(init_session_ring(&session, 32u));
+	REQUIRE(session.ring.capacity == 2048u);
+	soundscaper_ring_release(&session.ring);
+	return 0;
+}
+
 static int checkEmptyCapture(void)
 {
 	soundscaper_pipewire_session session = {0};
@@ -371,6 +425,8 @@ int main(void)
 	const int emptyPlayback = checkPlaybackChunkFlags(graph, &chunk, SPA_CHUNK_FLAG_EMPTY);
 	const int corruptPlayback = checkPlaybackChunkFlags(graph, &chunk, SPA_CHUNK_FLAG_CORRUPTED);
 	const int queuedFrames = checkPlaybackQueuedFrames(&chunk);
+	const int captureQuantum = checkMaximumCaptureQuantum();
+	const int playbackReserve = checkPlaybackReserve();
 	const int empty = checkEmptyCapture();
 	const int corrupt = checkCorruptedCapture(2u) || checkCorruptedCapture(4u);
 	const int padded = checkPaddedCapture(32u, 0u);
@@ -386,6 +442,6 @@ int main(void)
 		|| checkStreamRoute(SOUNDSCAPER_DEVICE_OUTPUT, "fixture.sink", 1, 0u)
 		|| checkStreamRoute(SOUNDSCAPER_DEVICE_OUTPUT, "1234", 1, 1u);
 	return lifecycle || withdrawnFormat || malformedFormat || cleanPlayback || emptyPlayback || corruptPlayback || queuedFrames
-		|| empty || corrupt || padded || truncatedPadding || wrappedOffset || unmapped
+		|| captureQuantum || playbackReserve || empty || corrupt || padded || truncatedPadding || wrappedOffset || unmapped
 		|| wrappedFrames || splitFrame || wrappedPadding || routes;
 }

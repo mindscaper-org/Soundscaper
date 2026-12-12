@@ -9,9 +9,16 @@
 
 int soundscaper_ring_init(soundscaper_sample_ring *ring, uint32_t frames, uint32_t channels)
 {
+	return soundscaper_ring_init_with_minimum(ring, frames, channels, 0u);
+}
+
+int soundscaper_ring_init_with_minimum(soundscaper_sample_ring *ring, uint32_t frames,
+	uint32_t channels, uint32_t minimum_frames)
+{
 	if (ring == NULL || frames == 0u || channels == 0u) return 0;
 	uint32_t capacity = 1u;
-	const uint32_t wanted = frames * channels * SOUNDSCAPER_RING_BLOCKS;
+	const uint32_t buffered_frames = frames * SOUNDSCAPER_RING_BLOCKS;
+	const uint32_t wanted = (buffered_frames < minimum_frames ? minimum_frames : buffered_frames) * channels;
 	while (capacity < wanted) capacity <<= 1u;
 	ring->samples = calloc(capacity, sizeof(float));
 	if (ring->samples == NULL) return 0;

@@ -34,6 +34,9 @@ typedef struct {
 
 int soundscaper_ring_init(soundscaper_sample_ring *ring, uint32_t frames, uint32_t channels);
 
+int soundscaper_ring_init_with_minimum(soundscaper_sample_ring *ring, uint32_t frames,
+	uint32_t channels, uint32_t minimum_frames);
+
 void soundscaper_ring_release(soundscaper_sample_ring *ring);
 
 uint32_t soundscaper_ring_available(const soundscaper_sample_ring *ring);
