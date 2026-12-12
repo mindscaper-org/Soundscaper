@@ -89,8 +89,13 @@ uint32_t latency(const clap_plugin_t *) { return fixtureLatency; }
 bool save(const clap_plugin_t *plugin, const clap_ostream_t *stream)
 {
 	if (stream == nullptr || stream->write == nullptr) return false;
+#if defined(SOUNDSCAPER_CLAP_TEST_EMPTY_STATE)
+	(void)plugin;
+	return true;
+#else
 	const float gain = instance(plugin).gain;
 	return stream->write(stream, &gain, sizeof(gain)) == static_cast<int64_t>(sizeof(gain));
+#endif
 }
 
 bool load(const clap_plugin_t *plugin, const clap_istream_t *stream)

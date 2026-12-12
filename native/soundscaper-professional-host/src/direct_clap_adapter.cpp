@@ -267,7 +267,8 @@ public:
 		if (!stateExtension->save(plugin, &writer.stream) || writer.overflow) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
 		written = writer.bytes.size();
 		if (written > capacity) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
-		if (written > 0u && bytes == nullptr) return SOUNDSCAPER_PRO_STATE_REJECTED;
+		if (written == 0u) return SOUNDSCAPER_PRO_OK;
+		if (bytes == nullptr) return SOUNDSCAPER_PRO_STATE_REJECTED;
 		std::memcpy(bytes, writer.bytes.data(), written);
 		return SOUNDSCAPER_PRO_OK;
 	}
