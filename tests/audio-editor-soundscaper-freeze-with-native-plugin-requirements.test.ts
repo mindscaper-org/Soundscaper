@@ -130,11 +130,7 @@ test('committing a freeze rejects stale native state without rejecting an unchan
 
 test('legacy V1 freeze reopens and undo and redo restore the appropriate PCM', async (context) => {
 	const { frozen, reopen } = await nativeFreezeFixture(context);
-	const original = {
-		...frozen,
-		tracks: frozen.tracks.map(track => track.id === 'voice' ? { ...track, opaqueExtensions: {} } : track),
-	};
-	const { project, playback } = await reopen(original);
+	const { project, playback } = await reopen(legacyNativeFreeze(frozen));
 	assert.equal(playback.getFreezeStatus(project, 'voice'), 'fresh');
 	const history = createSoundscaperProjectHistory(project);
 	const sameState = executeSoundscaperProjectCommand(history, {
@@ -148,6 +144,43 @@ test('legacy V1 freeze reopens and undo and redo restore the appropriate PCM', a
 	assert.equal(playback.getFreezeStatus(undone.present, 'voice'), 'fresh');
 	assert.equal(playback.getFreezeStatus(redoSoundscaperProjectCommand(undone).present, 'voice'), 'stale');
 });
+
+test('legacy V1 freeze stays stale after saving new state in a temporarily bypassed insert', async (context) => {
+	const { frozen, reopen } = await nativeFreezeFixture(context);
+	const { project, playback } = await reopen(legacyNativeFreeze(frozen));
+	const bypassed = toggleVoiceNativeInsert(project, true);
+	assert.equal(playback.getFreezeStatus(bypassed, 'voice'), 'stale');
+	assert.equal(playback.getFreezeStatus(toggleVoiceNativeInsert(bypassed, false), 'voice'), 'fresh');
+
+	const changed = applySoundscaperProjectCommand(bypassed, changedState(true), { now: NOW });
+	const restored = toggleVoiceNativeInsert(changed, false);
+	const reopened = await reopen(restored);
+	assert.equal(reopened.playback.getFreezeStatus(reopened.project, 'voice'), 'stale');
+	assert.equal(reopened.playback.projectForPlayback(reopened.project).project.clips[0]?.sourceId, 'voice-live');
+});
+
+test('editing state for an insert bypassed in the legacy render leaves the freeze fresh', async (context) => {
+	const { frozen, reopen } = await nativeFreezeFixture(context, true);
+	const { project, playback } = await reopen(legacyNativeFreeze(frozen));
+	assert.equal(playback.getFreezeStatus(project, 'voice'), 'fresh');
+	const changed = applySoundscaperProjectCommand(project, changedState(true), { now: NOW });
+	assert.equal(playback.getFreezeStatus(changed, 'voice'), 'fresh');
+	const roundTrip = toggleVoiceNativeInsert(toggleVoiceNativeInsert(changed, false), true);
+	assert.equal(playback.getFreezeStatus(roundTrip, 'voice'), 'fresh');
+});
+
+function legacyNativeFreeze(project: ReturnType<typeof createSoundscaperProject>) {
+	return {
+		...project,
+		tracks: project.tracks.map(track => track.id === 'voice' ? { ...track, opaqueExtensions: {} } : track),
+	};
+}
+
+function toggleVoiceNativeInsert(project: ReturnType<typeof createSoundscaperProject>, bypassed: boolean) {
+	return applySoundscaperProjectCommand(project, {
+		type: 'effect/update', scope: 'track', trackId: 'voice', effectId: 'native-effect-1', changes: { bypassed },
+	}, { now: NOW });
+}
 
 test('the Soundscaper route composes its native plug-in hook in the shared projection slot', () => {
 	const canonical = applySoundscaperProjectCommand(fixture().project, binding(), { now: NOW });
@@ -210,21 +243,21 @@ function installFreeze(project: ReturnType<typeof createSoundscaperProject>) {
 	} as never, { now: NOW });
 }
 
-function binding(trackId = 'track-1') {
+function binding(trackId = 'track-1', bypassed = false) {
 	return {
 		type: 'native-plugin/bind', operation: 'author', trackId,
 		effect: {
-			id: 'native-effect-1', type: 'native-plugin', enabled: true, bypassed: false,
+			id: 'native-effect-1', type: 'native-plugin', enabled: true, bypassed,
 			params: { instanceId: 'native-instance-1', latencyFrames: 128 },
 			context: {
 				format: 'clap', stablePluginId: 'org.example.effect', binarySha256: 'b'.repeat(64),
 			},
 		},
-		state: state(),
+		state: state(bypassed),
 	} as const;
 }
 
-function state() {
+function state(bypassed = false) {
 	const sha256 = 'c'.repeat(64);
 	return {
 		instanceId: 'native-instance-1', format: 'clap', stablePluginId: 'org.example.effect',
@@ -235,12 +268,12 @@ function state() {
 			byteLength: 1,
 			sha256,
 		},
-		enabled: true, bypassed: false, continuity: 'live' as const, latencySamples: 128,
+		enabled: true, bypassed, continuity: bypassed ? 'bypass' as const : 'live' as const, latencySamples: 128,
 	};
 }
 
-function changedState() {
-	const original = state();
+function changedState(bypassed = false) {
+	const original = state(bypassed);
 	const sha256 = 'd'.repeat(64);
 	return {
 		type: 'native-plugin-state/upsert',
@@ -248,7 +281,7 @@ function changedState() {
 	} as const;
 }
 
-async function nativeFreezeFixture(context: TestContext) {
+async function nativeFreezeFixture(context: TestContext, bypassed = false) {
 	const store = createSoundscaperEphemeralProjectStore();
 	context.after(async () => { await store.close(); });
 	const makePlayback = () => createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
@@ -263,7 +296,7 @@ async function nativeFreezeFixture(context: TestContext) {
 		return playback.hashSourceContent(seeds.project.id, { ...source, contentSha256: undefined });
 	};
 	const persisted = fixture(await writeAndHash(seeds.liveSource, 0.125), await writeAndHash(seeds.derivedSource, 0.5));
-	const bound = applySoundscaperProjectCommand(persisted.project, binding('voice'), { now: NOW });
+	const bound = applySoundscaperProjectCommand(persisted.project, binding('voice', bypassed), { now: NOW });
 	const { freeze: range, derivedSource, sourceContentIdentities } = persisted;
 	const digests = computeAudioTrackFreezeDigestsV1({
 		sampleRate: bound.sampleRate, renderStartFrame: range.renderStartFrame, renderFrameCount: range.renderFrameCount,
