@@ -132,10 +132,16 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreSoundscaperRecoveryTracks(raw, project, attempt, note);
 	const acceptedTracks = ids(project.tracks);
 	restoreSoundscaperRecoveryClipGroups(raw, acceptedTracks, attempt, note);
-	for (const [index, clip] of values(record(raw.projectBin)?.clips).entries()) {
-		attempt(`projectBin.clips[${String(index)}]`, (draft) => {
-			draft.projectBin = { ...record(draft.projectBin), clips: [...values(record(draft.projectBin)?.clips), clip] };
-		});
+	const binClips = values(record(raw.projectBin)?.clips);
+	const admittedBin = binClips.length > 1 && attempt('projectBin.clips', draft => {
+		draft.projectBin = { ...record(draft.projectBin), clips: binClips };
+	}, false, false);
+	if (!admittedBin) {
+		for (const [index, clip] of binClips.entries()) {
+			attempt(`projectBin.clips[${String(index)}]`, draft => {
+				draft.projectBin = { ...record(draft.projectBin), clips: [...values(record(draft.projectBin)?.clips), clip] };
+			});
+		}
 	}
 	for (const field of ['timelineAnnotations', 'takeGroups', 'nativePluginStates', 'assistanceAssets', 'masteringSequences'] as const) {
 		for (const [index, item] of values(raw[field]).entries()) {
