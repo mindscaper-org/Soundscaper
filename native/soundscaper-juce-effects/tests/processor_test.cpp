@@ -78,6 +78,66 @@ void checkFilterModeRouting()
 	require(filterGain(filter, 8000) > 0.99, "restored state variable high-pass response");
 }
 
+void checkTptAutomation()
+{
+	using Filter = juce::dsp::StateVariableTPTFilter<float>;
+	constexpr std::array modes{ Filter::Type::lowpass, Filter::Type::highpass, Filter::Type::bandpass };
+	struct Settings { size_t mode; double cutoff, resonance, gain; };
+	constexpr std::array settings{
+		Settings{0, 0.25, 0.25, 0.75}, Settings{0, 0.25, 0.25, 0.50},
+		Settings{1, 0.25, 0.25, 0.50}, Settings{1, 0.75, 0.25, 0.50},
+		Settings{1, 0.75, 0.65, 0.50}, Settings{1, 0.75, 0.65, 0.50},
+		Settings{2, 0.75, 0.65, 0.50}, Settings{2, 0.75, 0.65, 0.50},
+	};
+	Processor filter(Kind::stateVariableFilter);
+	const juce::dsp::ProcessSpec spec{48000, 64, 2};
+	require(filter.prepare(spec.sampleRate, spec.maximumBlockSize), "prepare TPT automation fixture");
+	const auto &parameters = effectSpec(filter.kind).parameters;
+	Filter reference;
+	reference.prepare(spec);
+	juce::dsp::Gain<float> gain;
+	gain.setGainDecibels(parameters[3].physical(static_cast<float>(filter.parameter(3))));
+	gain.prepare(spec);
+	gain.setRampDurationSeconds(0.01);
+	for (size_t block = 0; block < settings.size(); ++block) {
+		const auto &step = settings[block];
+		require(filter.setParameter(0, static_cast<double>(step.mode) / 2.0) && filter.setParameter(1, step.cutoff)
+			&& filter.setParameter(2, step.resonance) && filter.setParameter(3, step.gain), "automate TPT settings");
+		if (block == 6) {
+			const auto state = filter.saveState();
+			require(filter.loadState(state.getData(), state.getSize()), "reopen automated TPT state");
+		}
+		if (block == 5 || block == 6) {
+			require(filter.reset(), "reset automated TPT filter");
+			reference.reset();
+			gain.reset();
+		}
+		const int frames = 7 + static_cast<int>(block) * 5;
+		juce::AudioBuffer<float> actual(2, frames), expected(2, frames);
+		for (int channel = 0; channel < 2; ++channel) {
+			for (int frame = 0; frame < frames; ++frame) {
+				const float sample = static_cast<float>((7 * frame + 5 * channel) % 31 - 15) / 32.0F;
+				actual.setSample(channel, frame, sample);
+				expected.setSample(channel, frame, sample);
+			}
+		}
+		reference.setType(modes[step.mode]);
+		reference.setCutoffFrequency(parameters[1].physical(static_cast<float>(step.cutoff)));
+		reference.setResonance(parameters[2].physical(static_cast<float>(step.resonance)));
+		gain.setGainDecibels(parameters[3].physical(static_cast<float>(step.gain)));
+		juce::dsp::AudioBlock<float> expectedBlock(expected);
+		juce::dsp::ProcessContextReplacing<float> context(expectedBlock);
+		const juce::ScopedNoDenormals noDenormals;
+		reference.process(context);
+		gain.process(context);
+		require(filter.process(actual), "process automated TPT filter");
+		for (int channel = 0; channel < 2; ++channel) {
+			require(std::memcmp(actual.getReadPointer(channel), expected.getReadPointer(channel), static_cast<size_t>(frames) * sizeof(float)) == 0,
+				"TPT automation, reset and reopen match a fresh coefficient update on every block");
+		}
+	}
+}
+
 void checkReverbWetMix()
 {
 	constexpr int blockSize = 256;
@@ -195,6 +255,7 @@ int main()
 		require(std::abs(audio.getSample(0, 0) - std::pow(10.0f, -24.0f / 20.0f)) < 1e-6f, "gain amplitude");
 		require(!gain.setParameter(0, NAN) && !gain.setParameter(0, 1.01), "invalid parameter");
 		checkFilterModeRouting();
+		checkTptAutomation();
 		checkReverbWetMix();
 		checkImpulseStateEncoding();
 

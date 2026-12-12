@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 #include "standard_processors.h"
+#include <optional>
 #include <type_traits>
 
 namespace soundscaper::effects {
@@ -13,10 +14,15 @@ public:
 	}
 	void process(juce::AudioBuffer<float> &audio, const ParameterValues &values) override
 	{
-		configure(values);
+		if (!previous || values[0] != (*previous)[0] || values[1] != (*previous)[1]
+			|| (hasResonance && values[2] != (*previous)[2])) configure(values);
 		juce::dsp::AudioBlock<float> block(audio); dsp.process(juce::dsp::ProcessContextReplacing<float>(block));
 	}
-	void reset() override { dsp.reset(); }
+	void reset() override
+	{
+		dsp.reset();
+		previous.reset();
+	}
 private:
 	void configure(const ParameterValues &v)
 	{
@@ -29,9 +35,12 @@ private:
 			dsp.setType(static_cast<typename Dsp::Type>(mode));
 		}
 		dsp.setCutoffFrequency(std::min(v[1], maximumCutoff));
-		if constexpr (requires { dsp.setResonance(v[2]); }) dsp.setResonance(v[2]);
+		if constexpr (hasResonance) dsp.setResonance(v[2]);
+		previous = v;
 	}
+	static constexpr bool hasResonance = requires(Dsp &filter, float value) { filter.setResonance(value); };
 	float maximumCutoff;
+	std::optional<ParameterValues> previous;
 	Dsp dsp;
 };
 
