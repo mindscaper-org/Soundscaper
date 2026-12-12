@@ -74,25 +74,28 @@ export function selectSoundscaperDesktopProjectLibraryCurrentMedia(
 ): readonly Readonly<SoundscaperDesktopLibraryMedia>[] {
 	assertSoundscaperDesktopProjectLibraryDatabaseIdentity(database);
 	const metadata = validateSoundscaperDesktopLibraryMetadata(metadataValue);
+	const expected = metadata.projects.filter(({ projectId }) => projectId !== excludedProjectId)
+		.map(({ projectId, projectRevision }) => [projectId, projectRevision] as const);
+	if (expected.length === 0) return Object.freeze([]);
+	const rows = database.prepare(`
+		SELECT revision.project_id IS NOT NULL AS present, ownership.body_id AS bodyId
+		FROM json_each(?) AS expected
+		LEFT JOIN project_revisions AS revision
+			ON revision.project_id = json_extract(expected.value, '$[0]')
+			AND revision.project_revision = json_extract(expected.value, '$[1]')
+		LEFT JOIN project_revision_bodies AS ownership
+			ON ownership.project_id = revision.project_id AND ownership.project_revision = revision.project_revision
+	`).iterate(JSON.stringify(expected));
 	const bodyIds = new Set<string>();
-	for (const project of metadata.projects) {
-		if (project.projectId === excludedProjectId) continue;
-		if (!database.prepare(`
-			SELECT 1 AS present FROM project_revisions
-			WHERE project_id = ? AND project_revision = ?
-		`).get(project.projectId, project.projectRevision)) {
+	for (const { present, bodyId } of rows) {
+		if (present !== 1) {
 			throw new Error('Soundscaper desktop baseline current project revision is absent during retention planning');
 		}
-		const rows = database.prepare(`
-			SELECT body_id AS bodyId FROM project_revision_bodies
-			WHERE project_id = ? AND project_revision = ? ORDER BY ordinal
-		`).all(project.projectId, project.projectRevision) as { bodyId: unknown }[];
-		for (const { bodyId } of rows) {
-			if (typeof bodyId !== 'string') {
-				throw new TypeError('Soundscaper desktop baseline retained body identity is invalid');
-			}
-			bodyIds.add(bodyId);
+		if (bodyId === null) continue;
+		if (typeof bodyId !== 'string') {
+			throw new TypeError('Soundscaper desktop baseline retained body identity is invalid');
 		}
+		bodyIds.add(bodyId);
 	}
 	const selected = metadata.media.filter(({ id }) => bodyIds.has(id));
 	if (selected.length !== bodyIds.size) {
@@ -194,7 +197,7 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 	const retainedPublications = database.prepare(`
 		SELECT project_id AS projectId, project_revision AS projectRevision, bodies_json AS bodiesJson
 		FROM publication_journal WHERE state = 'complete'
-	`).all() as { projectId: unknown; projectRevision: unknown; bodiesJson: unknown }[];
+	`).iterate();
 	for (const publication of retainedPublications) {
 		if (typeof publication.projectId !== 'string' || typeof publication.projectRevision !== 'number') {
 			throw new TypeError('Soundscaper desktop baseline retained publication identity is invalid');
@@ -205,7 +208,7 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 	const ownership = database.prepare(`
 		SELECT project_id AS projectId, project_revision AS projectRevision, body_id AS bodyId
 		FROM project_revision_bodies
-	`).all() as { projectId: unknown; projectRevision: unknown; bodyId: unknown }[];
+	`).iterate();
 	for (const row of ownership) {
 		if (typeof row.projectId === 'string' && typeof row.projectRevision === 'number'
 			&& typeof row.bodyId === 'string'
@@ -214,7 +217,7 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 	return Object.freeze({ revisions, bodies });
 }
 
-function retainedMetadata(database: DatabaseSync): readonly Readonly<SoundscaperDesktopLibraryMetadata>[] {
+function* retainedMetadata(database: DatabaseSync): Generator<Readonly<SoundscaperDesktopLibraryMetadata>> {
 	const rows = database.prepare(`
 		SELECT json, digest FROM library_metadata
 		UNION ALL SELECT previous_json, previous_digest FROM metadata_journal
@@ -225,14 +228,14 @@ function retainedMetadata(database: DatabaseSync): readonly Readonly<Soundscaper
 			WHERE state IN ('prepared', 'materialized', 'committed')
 		UNION ALL SELECT next_metadata_json, next_metadata_digest FROM publication_journal
 			WHERE state IN ('prepared', 'materialized', 'committed')
-	`).all() as { json: unknown; digest: unknown }[];
-	return rows.map((row) => {
+	`).iterate();
+	for (const row of rows) {
 		if (typeof row.json !== 'string' || typeof row.digest !== 'string'
 			|| createHash('sha256').update(row.json, 'utf8').digest('hex') !== row.digest) {
 			throw new Error('Soundscaper desktop baseline retained metadata journal integrity is invalid');
 		}
-		return parseSoundscaperDesktopLibraryMetadataJson(row.json);
-	});
+		yield parseSoundscaperDesktopLibraryMetadataJson(row.json);
+	}
 }
 
 function retainedPublicationBodyIds(value: unknown): readonly string[] {
