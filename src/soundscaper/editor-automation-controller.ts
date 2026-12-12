@@ -258,12 +258,14 @@ export function resolveSoundscaperAutomationTarget(
 function resolveValidatedAutomationTarget(project: SoundscaperProject, laneId: string): SoundscaperAutomationTarget | null {
 	const laneValue = project.automationLanes.find(({ id }) => id === laneId);
 	if (!laneValue) return null;
-	const descriptor = parameterDescriptor(project, laneValue.address);
+	const address = laneValue.address;
+	const effect = address.kind === 'effect' ? effectForStrip(project, address.strip, address.effectId) : null;
+	const descriptor = parameterDescriptor(project, address, effect);
 	const lane = normalizeAutomationLaneV21(laneValue, { descriptor });
 	return Object.freeze({
 		lane,
 		descriptor,
-		controlValue: parameterControlValue(project, descriptor),
+		controlValue: parameterControlValue(project, descriptor, effect),
 		locked: addressLocked(project, descriptor.address),
 	});
 }
@@ -293,9 +295,9 @@ function controllerAuthority(
 function parameterDescriptor(
 	project: SoundscaperProject,
 	address: ParameterAddress,
+	effect: DataRecord | null,
 ): ParameterDescriptor {
 	if (address.kind !== 'effect') return stripParameterDescriptor(address);
-	const effect = effectForStrip(project, address.strip, address.effectId);
 	if (!effect) throw new ReferenceError('Automation effect target is unavailable.');
 	const key = canonicalParameterAddressKey(address);
 	const descriptor = effectParameterInventory(address.strip, effect, {
@@ -308,6 +310,7 @@ function parameterDescriptor(
 function parameterControlValue(
 	project: SoundscaperProject,
 	descriptor: ParameterDescriptor,
+	effect: DataRecord | null,
 ): number {
 	const { address } = descriptor;
 	if (address.kind === 'edge') {
@@ -315,10 +318,11 @@ function parameterControlValue(
 		if (!edge) throw new ReferenceError('Automation mixer edge is unavailable.');
 		return edge.level;
 	}
-	const strip = stripRecord(project, address.strip);
-	if (!strip) throw new ReferenceError('Automation strip is unavailable.');
-	if (address.kind === 'strip') return numericParameter(own(strip, address.parameterId), descriptor);
-	const effect = effectForStrip(project, address.strip, address.effectId);
+	if (address.kind === 'strip') {
+		const strip = stripRecord(project, address.strip);
+		if (!strip) throw new ReferenceError('Automation strip is unavailable.');
+		return numericParameter(own(strip, address.parameterId), descriptor);
+	}
 	if (!effect) throw new ReferenceError('Automation effect is unavailable.');
 	const params = record(own(effect, 'params'));
 	if (!address.elementId) return numericParameter(own(params, address.parameterId), descriptor);
