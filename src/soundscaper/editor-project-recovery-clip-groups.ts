@@ -10,6 +10,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 	acceptedTracks: ReadonlySet<string>,
 	attempt: Admission,
 	note: (path: string, reason: string) => void,
+	clipSlots?: readonly number[],
 ): void {
 	const tracks = records(raw.tracks).filter(track => acceptedTracks.has(String(track.id)));
 	const groups = new Map<string, DataRecord[]>();
@@ -34,7 +35,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 	const savedClips = values(raw.clips);
 	const clips = savedClips.map((value, index): OwnedClip | null => {
 		const clip = record(value);
-		return clip && ownerByClipId.has(clip.id) && !ambiguousOwners.has(clip.id) ? { clip, index } : null;
+		return clip && ownerByClipId.has(clip.id) && !ambiguousOwners.has(clip.id) ? { clip, index: clipSlots?.[index] ?? index } : null;
 	});
 	const owned = clips.filter(clip => clip !== null);
 	if (owned.length && owned.length === clips.length && admit(owned, false, false)) return;
@@ -47,10 +48,11 @@ export function restoreSoundscaperRecoveryClipGroups(
 		else byLink.set(link, [entry]);
 	}
 	const consumed = new Set<number>();
-	for (const [index, entry] of clips.entries()) {
+	for (const [position, entry] of clips.entries()) {
+		const index = clipSlots?.[position] ?? position;
 		if (consumed.has(index)) continue;
 		if (!entry) {
-			note(`clips[${String(index)}]`, ambiguousOwners.has(record(savedClips[index])?.id)
+			note(`clips[${String(index)}]`, ambiguousOwners.has(record(savedClips[position])?.id)
 				? 'Removed a clip whose owning track is ambiguous.' : 'Removed a clip without a valid owning track.');
 			continue;
 		}

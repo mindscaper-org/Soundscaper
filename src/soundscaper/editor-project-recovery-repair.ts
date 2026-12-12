@@ -35,6 +35,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const note = (path: string, reason: string, reasonCode: ProjectRecoveryReasonCode = 'data-reset'): void => { changes.push({ path, reason, reasonCode }); };
 	const available = new Set<string>();
 	const sources = values(raw.sources);
+	const sourceSlots: number[] = [];
 	const firstSourceById = new Map<string, RecordValue>();
 	const ambiguousIds = new Set<string>();
 	for (const value of sources) {
@@ -63,14 +64,18 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 				if (candidate.kind === 'audio') note(`${path}.name`, 'Reset an invalid media name; verified audio remains available.', 'media-name-reset');
 				else note(`${path}.name`, 'Reset an invalid media name; verified video remains available.');
 			}
-			available.add(sourceId); return true;
+			available.add(sourceId);
+			sourceSlots.push(index);
+			return true;
 		}
 		note(path, 'Removed media that is missing or unreadable.', 'media-unavailable');
 		return false;
 	});
-	raw.clips = repairClips(raw.clips, 'clips', available, note);
+	const clipSlots: number[] = [];
+	const binSlots: number[] = [];
+	raw.clips = repairClips(raw.clips, 'clips', available, clipSlots, note);
 	const bin = record(raw.projectBin);
-	if (bin) raw.projectBin = { ...bin, clips: repairClips(bin.clips, 'projectBin.clips', available, note) };
+	if (bin) raw.projectBin = { ...bin, clips: repairClips(bin.clips, 'projectBin.clips', available, binSlots, note) };
 	raw.takeGroups = repairSoundscaperRecoveryTakeMedia(raw.takeGroups, available, 'takeGroups', note);
 	const clipIds = ids(raw.clips);
 	const trackIds = ids(raw.tracks);
@@ -124,21 +129,21 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		&& attempt('sources', (draft) => { draft.sources = recoveredSources; }, false, false);
 	if (!acceptedSources) {
 		for (const [index, source] of recoveredSources.entries()) {
-			attempt(`sources[${String(index)}]`, (draft) => { draft.sources = [...values(draft.sources), source]; });
+			attempt(`sources[${String(sourceSlots[index])}]`, (draft) => { draft.sources = [...values(draft.sources), source]; });
 		}
 	}
 	// Recover sequence clocks first; hierarchy and ownership are rebuilt as tracks are admitted.
 	restoreSoundscaperRecoverySequences(raw, attempt);
 	restoreSoundscaperRecoveryTracks(raw, project, attempt, note);
 	const acceptedTracks = ids(project.tracks);
-	restoreSoundscaperRecoveryClipGroups(raw, acceptedTracks, attempt, note);
+	restoreSoundscaperRecoveryClipGroups(raw, acceptedTracks, attempt, note, clipSlots);
 	const binClips = values(record(raw.projectBin)?.clips);
 	const admittedBin = binClips.length > 1 && attempt('projectBin.clips', draft => {
 		draft.projectBin = { ...record(draft.projectBin), clips: binClips };
 	}, false, false);
 	if (!admittedBin) {
 		for (const [index, clip] of binClips.entries()) {
-			attempt(`projectBin.clips[${String(index)}]`, draft => {
+			attempt(`projectBin.clips[${String(binSlots[index])}]`, draft => {
 				draft.projectBin = { ...record(draft.projectBin), clips: [...values(record(draft.projectBin)?.clips), clip] };
 			});
 		}
@@ -266,7 +271,7 @@ function repairEffects(value: unknown, path: string, note: (path: string, reason
 	}
 	return result;
 }
-function repairClips(value: unknown, path: 'clips' | 'projectBin.clips', available: ReadonlySet<string>,
+function repairClips(value: unknown, path: 'clips' | 'projectBin.clips', available: ReadonlySet<string>, slots: number[],
 	note: (path: string, reason: string, reasonCode?: ProjectRecoveryReasonCode) => void): unknown[] {
 	return values(value).filter((value, index) => {
 		const clip = record(value);
@@ -276,6 +281,7 @@ function repairClips(value: unknown, path: 'clips' | 'projectBin.clips', availab
 			return false;
 		}
 		if (clip.kind === 'audio' && Object.hasOwn(clip, 'effects')) clip.effects = repairEffects(clip.effects, `${item}.effects`, note);
+		slots.push(index);
 		return true;
 	});
 }
