@@ -197,6 +197,65 @@ for (const release of [false, true]) {
 	});
 }
 
+for (const release of [false, true]) {
+	test(release ? 'retiring a prepared publication cannot fail or detach a replacement stage' :
+		'cancelling while prepared publication awaits authority preserves cancellation', async context => {
+		const fixture = await deliveryClaimFixture(context, 0);
+		const job = fixture.jobs[0]!;
+		const claim = await fixture.claim(job);
+		assert.ok(claim);
+		await sealDelivery(fixture.service, claim.claimId);
+		const authorizing = deferred<void>();
+		const authorize = deferred<void>();
+		const completion = completeDelivery(fixture.service, claim, async () => {
+			authorizing.resolve();
+			await authorize.promise;
+			return authority(claim.description);
+		});
+		const refused = assert.rejects(completion);
+		await authorizing.promise;
+		let replacement: Awaited<ReturnType<typeof fixture.claim>> = null;
+		try {
+			assert.equal(fixture.service.events().events.some(({ type }) => type === 'publication-prepared'), true);
+			if (release) {
+				await fixture.service.releaseClaim(claim.claimId);
+				replacement = await fixture.claim(job);
+				assert.ok(replacement);
+				await sealDelivery(fixture.service, replacement.claimId);
+			} else await fixture.service.cancel(job);
+		} finally { authorize.resolve(); }
+		await refused;
+		assert.equal(fixture.service.list().entries[0]?.state, release ? 'running' : 'cancelled');
+		assert.deepEqual(await readdir(fixture.outputRoot), []);
+		if (replacement) assert.equal((await completeDelivery(fixture.service, replacement)).state, 'completed');
+		else assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
+	});
+}
+
+test('cancellation joins an authenticated native publication already dispatched', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const job = fixture.jobs[0]!;
+	const claim = await fixture.claim(job);
+	assert.ok(claim);
+	fixture.gatePublishedReceipt();
+	await sealDelivery(fixture.service, claim.claimId);
+	const completion = completeDelivery(fixture.service, claim);
+	await fixture.published;
+	const cancellation = fixture.service.cancel(job);
+	let cancelledEarly = false;
+	void cancellation.then(() => { cancelledEarly = true; }, () => { cancelledEarly = true; });
+	let settledBeforeReceipt: boolean;
+	try {
+		await new Promise<void>(resolve => { setImmediate(resolve); });
+		assert.deepEqual(await readdir(fixture.outputRoot), ['preflight.wav']);
+		settledBeforeReceipt = cancelledEarly;
+	} finally { fixture.releasePublishedReceipt(); }
+	const [completed] = await Promise.all([completion, cancellation]);
+	assert.equal(settledBeforeReceipt, false);
+	assert.equal(completed.state, 'completed');
+	assert.equal(fixture.service.events().events.some(({ state }) => state === 'cancelled'), false);
+});
+
 test('a current delivery still reports a genuine publication conflict', async context => {
 	const fixture = await deliveryClaimFixture(context, 0);
 	const claim = await fixture.claim(fixture.jobs[0]);
@@ -229,11 +288,15 @@ async function sealDelivery(service: SoundscaperDeliveryService, claimId: string
 	await service.finishWrite(writeId);
 }
 
-function completeDelivery(service: SoundscaperDeliveryService, claim: NonNullable<Awaited<ReturnType<SoundscaperDeliveryService['claimNext']>>>) {
+function completeDelivery(
+	service: SoundscaperDeliveryService,
+	claim: NonNullable<Awaited<ReturnType<SoundscaperDeliveryService['claimNext']>>>,
+	revalidateAuthority = (): ReturnType<typeof authority> | Promise<ReturnType<typeof authority>> => authority(claim.description),
+) {
 	const current = authority(claim.description);
 	return service.complete({
 		claimId: claim.claimId, report: result(claim.description, 4, undefined, 'preflight.wav').report,
-		currentAuthority: current, revalidateAuthority: () => current,
+		currentAuthority: current, revalidateAuthority,
 	});
 }
 
@@ -247,11 +310,14 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 	const releaseProjectRead = deferred<void>();
 	const stageReady = deferred<void>();
 	const stageReceipt = deferred<void>();
+	const published = deferred<void>();
+	const publishedReceipt = deferred<void>();
 	const privateStagingRoot = join(root, 'private-staging');
 	const filesystem = createSoundscaperDeliveryFilesystemFixture(privateStagingRoot);
 	let raceClaims = false;
 	let raceProjectRead = false;
 	let raceStageReceipt = false;
+	let racePublishedReceipt = false;
 	let revalidations = 0;
 	const service = await SoundscaperDeliveryService.start({
 		databasePath: join(root, 'delivery.sqlite'),
@@ -262,6 +328,15 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 				if (raceStageReceipt) {
 					stageReady.resolve();
 					await stageReceipt.promise;
+				}
+				if (racePublishedReceipt) {
+					const publish = stage.publish.bind(stage);
+					context.mock.method(stage, 'publish', async (...args: Parameters<typeof stage.publish>) => {
+						const receipt = await publish(...args);
+						published.resolve();
+						await publishedReceipt.promise;
+						return receipt;
+					});
 				}
 				return stage;
 			},
@@ -307,6 +382,9 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 		gateStageReceipt: () => { raceStageReceipt = true; },
 		stageReady: stageReady.promise,
 		releaseStageReceipt: stageReceipt.resolve,
+		gatePublishedReceipt: () => { racePublishedReceipt = true; },
+		published: published.promise,
+		releasePublishedReceipt: publishedReceipt.resolve,
 		removeDestination: () => rename(outputRoot, join(root, 'moved')),
 	};
 }

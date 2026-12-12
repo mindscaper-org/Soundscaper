@@ -306,17 +306,17 @@ export class SoundscaperDeliveryWrite {
 		return inspected;
 	}
 
-	async publish(journalId: string, assertReady: () => Promise<void>): Promise<SoundscaperDeliveryFileInspection> {
+	async publish(journalId: string, assertReady: () => Promise<void>, claimPublication: () => void): Promise<void> {
 		const sealed = await this.inspectSealed();
 		this.#assertFence('publication-authority');
 		await assertReady();
 		this.#assertFence('publication-ready');
+		claimPublication();
 		const published = await this.#session.publish(this.finalName, journalId);
 		if (published.byteLength !== sealed.byteLength || published.sha256 !== sealed.sha256
 			|| !sameDeliveryFileIdentity(published, sealed)) {
 			throw new Error('The Soundscaper delivery helper published a different sealed artifact.');
 		}
-		return published;
 	}
 
 	async abort(): Promise<void> {

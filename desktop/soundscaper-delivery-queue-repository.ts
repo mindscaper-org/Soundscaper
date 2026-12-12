@@ -242,6 +242,15 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
+	retirePreparedPublication(row: SoundscaperDeliveryQueueRow): void {
+		this.mutation('publication-retired', row.job_id, 'running', () => {
+			const removed = this.#database.prepare(`
+				DELETE FROM delivery_publication_journal WHERE job_id = ? AND staging_name = ? AND phase = 'prepared'
+			`).run(row.job_id, row.staging_name);
+			if (removed.changes !== 1) throw new Error('The prepared Soundscaper delivery publication changed before retirement.');
+		});
+	}
+
 	markPublished(jobId: string): void {
 		this.mutation('publication-linked', jobId, 'running', () => {
 			this.#database.prepare(

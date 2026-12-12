@@ -158,10 +158,10 @@ export class SoundscaperDeliveryService {
 			changed = this.#roots.revoke(grantId, this.#now());
 		});
 		if (!changed) return false;
-		for (const row of this.#repository.rows('destination_grant_id = ?', grantId)) {
-			if (row.state === 'running') await this.#abortRowWrite(row);
-			if (!TERMINAL.has(row.state)) this.#state(row.job_id, 'needs-authorization', 'authorization-required');
-		}
+		await Promise.all(this.#repository.rows('destination_grant_id = ?', grantId).map(async row => {
+			if (row.state === 'running' && !await this.#abortRowWrite(row)) return;
+			if (!TERMINAL.has(this.#repository.row(row.job_id).state)) this.#state(row.job_id, 'needs-authorization', 'authorization-required');
+		}));
 		return true;
 	}
 
@@ -365,20 +365,18 @@ export class SoundscaperDeliveryService {
 		const write = this.#sealedWrites.get(row.job_id);
 		if (!write) throw new Error('The delivery claim has no live sealed native session.');
 		try { return await this.#publication.complete(row, write, request.report, request.currentAuthority, request.revalidateAuthority); }
-		finally { if (write.settled) this.#sealedWrites.delete(row.job_id); }
+		finally { if (write.settled && this.#sealedWrites.get(row.job_id) === write) this.#sealedWrites.delete(row.job_id); }
 	}
 	async fail(claimId: string, failureCode = 'render-failed', reportValue: unknown = null): Promise<void> {
 		const row = this.#claim(claimId);
 		const report = reportValue === null ? null : sealSoundscaperDeliveryReportV1(reportValue);
-		await this.#abortRowWrite(row);
-		if (!await this.#removePartial(this.#repository.row(row.job_id))) return;
+		if (!await this.#abortRowWrite(row) || !await this.#removePartial(this.#repository.row(row.job_id))) return;
 		this.#repository.settleFailed(row.job_id, safeFailureCode(failureCode), report);
 	}
 	/** Renderer loss is atomic restart, never a rendered failure. */
 	async releaseClaim(claimId: string): Promise<void> {
 		const row = this.#claim(claimId);
-		await this.#abortRowWrite(row);
-		if (!await this.#removePartial(this.#repository.row(row.job_id))) return;
+		if (!await this.#abortRowWrite(row) || !await this.#removePartial(this.#repository.row(row.job_id))) return;
 		this.#state(row.job_id, 'queued', null, { clearAttempt: true });
 	}
 
@@ -388,8 +386,7 @@ export class SoundscaperDeliveryService {
 	async cancel(jobId: string): Promise<void> {
 		const row = this.#repository.row(jobId);
 		if (TERMINAL.has(row.state)) throw new Error('The delivery job is already settled.');
-		await this.#abortRowWrite(row);
-		if (!await this.#removePartial(this.#repository.row(jobId))) return;
+		if (!await this.#abortRowWrite(row) || !await this.#removePartial(this.#repository.row(jobId))) return;
 		this.#state(jobId, 'cancelled', null);
 	}
 
@@ -426,6 +423,7 @@ export class SoundscaperDeliveryService {
 			catch { ownsLease = false; }
 		}
 		try {
+			await this.#publication.close(ownsLease);
 			for (const write of [...this.#writes.values()]) {
 				if (ownsLease) await write.abort().catch(() => undefined);
 				else await write.abandon().catch(() => undefined);
@@ -459,15 +457,19 @@ export class SoundscaperDeliveryService {
 		this.#repository.setState(jobId, state, failureCode, options.clearAttempt === true);
 	}
 
-	async #abortRowWrite(row: QueueRow): Promise<void> {
+	async #abortRowWrite(row: QueueRow): Promise<boolean> {
+		const publication = this.#publication.retire(row);
+		if (publication) { await publication; return false; }
 		const opening = this.#writeAdmission.retire(row.job_id);
 		if (opening) await opening;
 		const write = [...this.#writes.values()].find((candidate) => candidate.jobId === row.job_id)
 			?? this.#sealedWrites.get(row.job_id);
-		if (!write) return;
-		this.#writes.delete(write.writeId);
-		this.#sealedWrites.delete(row.job_id);
-		await write.abort();
+		if (write) {
+			this.#writes.delete(write.writeId);
+			this.#sealedWrites.delete(row.job_id);
+			await write.abort();
+		}
+		return true;
 	}
 
 	async #abandonWrite(write: SoundscaperDeliveryWrite): Promise<void> {

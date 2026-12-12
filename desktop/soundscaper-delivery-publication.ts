@@ -40,6 +40,12 @@ interface PublicationRuntime {
 	readonly filesystem: SoundscaperDeliveryFilesystemAuthority;
 }
 
+interface PublicationOperation {
+	readonly row: SoundscaperDeliveryQueueRow;
+	readonly settled: Promise<void>;
+	phase: 'preparing' | 'prepared' | 'retired' | 'settling';
+}
+
 export class SoundscaperDeliveryPublication {
 	readonly #repository: SoundscaperDeliveryQueueRepository;
 	readonly #roots: SoundscaperDeliveryRootStore;
@@ -47,6 +53,8 @@ export class SoundscaperDeliveryPublication {
 	readonly #fileFence: (operation: string) => void;
 	readonly #assertCurrent: PublicationRuntime['assertCurrent'];
 	readonly #filesystem: SoundscaperDeliveryFilesystemAuthority;
+	readonly #operations = new Map<string, PublicationOperation>();
+	#closing = false;
 
 	constructor(runtime: PublicationRuntime) {
 		this.#repository = runtime.repository;
@@ -64,6 +72,45 @@ export class SoundscaperDeliveryPublication {
 		authority: SoundscaperDeliveryCurrentAuthorityV1,
 		revalidateAuthority: () => PromiseLike<SoundscaperDeliveryCurrentAuthorityV1> | SoundscaperDeliveryCurrentAuthorityV1,
 	): Promise<SoundscaperDeliverySummary> {
+		if (this.#closing || this.#operations.has(row.job_id)) {
+			throw new Error('The Soundscaper delivery publication is already running or closing.');
+		}
+		let settle!: () => void;
+		const settled = new Promise<void>(resolve => { settle = resolve; });
+		const operation: PublicationOperation = { row, settled, phase: 'preparing' };
+		this.#operations.set(row.job_id, operation);
+		try { return await this.#complete(operation, write, report, authority, revalidateAuthority); }
+		finally {
+			if (this.#operations.get(row.job_id) === operation) this.#operations.delete(row.job_id);
+			settle();
+		}
+	}
+
+	retire(row: SoundscaperDeliveryQueueRow, ownsWriter = true): Promise<void> | undefined {
+		const operation = this.#operations.get(row.job_id);
+		if (!operation || operation.row.claim_id !== row.claim_id) return;
+		if (operation.phase === 'settling') return operation.settled;
+		if (operation.phase === 'prepared' && ownsWriter) {
+			this.#assertActiveClaim(operation);
+			this.#repository.retirePreparedPublication(operation.row);
+		}
+		operation.phase = 'retired';
+		this.#operations.delete(row.job_id);
+	}
+
+	async close(ownsWriter: boolean): Promise<void> {
+		this.#closing = true;
+		await Promise.all([...this.#operations.values()].map(({ row }) => this.retire(row, ownsWriter)));
+	}
+
+	async #complete(
+		operation: PublicationOperation,
+		write: SoundscaperDeliveryWrite,
+		report: DeliveryReport,
+		authority: SoundscaperDeliveryCurrentAuthorityV1,
+		revalidateAuthority: () => PromiseLike<SoundscaperDeliveryCurrentAuthorityV1> | SoundscaperDeliveryCurrentAuthorityV1,
+	): Promise<SoundscaperDeliverySummary> {
+		const row = operation.row;
 		sealedRow(row);
 		const description = soundscaperDeliveryDescription(row);
 		const root = this.#roots.require(description.destinationGrantId);
@@ -74,9 +121,9 @@ export class SoundscaperDeliveryPublication {
 				throw new Error('The sealed Soundscaper delivery staging file changed before publication.');
 			}
 		} catch (error) {
-			this.#assertPreflightClaim(row);
+			this.#assertActiveClaim(operation);
 			await this.removeRecordedPartial(row, root, write).catch(() => undefined);
-			this.#assertPreflightClaim(row);
+			this.#assertActiveClaim(operation);
 			this.#repository.setState(row.job_id, 'failed', 'staging-tampered', true);
 			throw error;
 		}
@@ -84,52 +131,60 @@ export class SoundscaperDeliveryPublication {
 		catch (error) {
 			const code = staleAuthorityFailureCode(error);
 			if (!code) throw error;
-			this.#assertPreflightClaim(row);
+			this.#assertActiveClaim(operation);
 			await this.removeRecordedPartial(row, root, write);
-			this.#assertPreflightClaim(row);
+			this.#assertActiveClaim(operation);
 			this.#repository.setState(row.job_id, 'stale', code, true);
 			throw error;
 		}
 		const result = resultFor(row, description, report);
 		const rootCurrent = await this.#roots.revalidate(root);
-		this.#assertPreflightClaim(row);
+		this.#assertActiveClaim(operation);
 		if (!rootCurrent || this.#roots.require(root.grantId).revokedAtMs !== null) {
 			this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
 			throw new Error('The delivery destination needs authorization before publication.');
 		}
 		this.#repository.preparePublication(row, result);
+		operation.phase = 'prepared';
 		let authorityFailure: 'stale-plan' | 'stale-project' | null = null;
 		try {
 			await write.publish(row.job_id, async () => {
 				try {
+					this.#assertActiveClaim(operation);
 					await this.#assertCurrent(description, authority);
+					this.#assertActiveClaim(operation);
 					assertSoundscaperDeliveryCurrentV1(description, await revalidateAuthority());
 				} catch (error) {
 					authorityFailure = staleAuthorityFailureCode(error);
 					throw error;
 				}
+			}, () => {
+				this.#assertActiveClaim(operation);
+				// Retirement must join the native result once the link request is in flight.
+				operation.phase = 'settling';
 			});
 			this.#assertWriter();
 			this.#repository.markPublished(row.job_id);
 			this.#assertWriter();
 			this.#repository.settleCompleted(row.job_id, result);
 		} catch (error) {
-			this.#assertWriter();
+			this.#assertActiveClaim(operation);
+			operation.phase = 'settling';
 			if (authorityFailure) {
 				await this.removeRecordedPartial(row, root, write).catch(() => undefined);
 				this.#repository.discardJournalAndSetState(row.job_id, 'stale', authorityFailure);
 				throw error;
 			}
 			await this.#publicationFailure(row.job_id, root, write);
-			row = this.#repository.row(row.job_id);
-			if (row.state !== 'completed') throw error;
+			if (this.#repository.row(row.job_id).state !== 'completed') throw error;
 		}
 		return soundscaperDeliverySummary(
 			this.#repository.row(row.job_id), null, this.#repository.attemptReports(row.job_id),
 		);
 	}
 
-	#assertPreflightClaim(expected: SoundscaperDeliveryQueueRow): void {
+	#assertActiveClaim({ row: expected, phase }: PublicationOperation): void {
+		if (phase === 'retired') throw new Error('The Soundscaper delivery claim changed before publication.');
 		this.#assertWriter();
 		const current = this.#repository.row(expected.job_id);
 		if (current.state !== 'running' || current.claim_id !== expected.claim_id
