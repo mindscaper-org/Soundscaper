@@ -19,6 +19,8 @@ import { deferred, remainsPending, settle } from './helpers/async-test-control.t
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 
+type HeldReplyKind = 'bundle' | 'catalog' | 'write-fence';
+
 void test('desktop project reads release cancelled callers without minting a write witness', { timeout: 10_000 }, async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-read-cancellation-'));
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
@@ -28,7 +30,7 @@ void test('desktop project reads release cancelled callers without minting a wri
 	});
 	let main: SoundscaperDesktopProjectLibraryMain | undefined;
 	let session: ReturnType<SoundscaperDesktopProjectLibraryMain['openSession']> | undefined;
-	let heldReply: Readonly<{ kind: 'bundle' | 'catalog'; hold(): Promise<void> }> | null = null;
+	let heldReply: Readonly<{ kind: HeldReplyKind; hold(): Promise<void> }> | null = null;
 	const before = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
 	try {
 		const native = await SoundscaperDesktopProjectLibraryMain.start({ appDataPath, handshake,
@@ -54,6 +56,11 @@ void test('desktop project reads release cancelled callers without minting a wri
 					const catalog = await connection.listProjects();
 					await holdReply('catalog');
 					return catalog;
+				},
+				async checkProjectWriteFence(request: unknown) {
+					const current = await connection.checkProjectWriteFence(request);
+					await holdReply('write-fence');
+					return current;
 				},
 			}) }),
 		});
@@ -201,6 +208,34 @@ void test('desktop project reads release cancelled callers without minting a wri
 				assert.deepEqual(await renderer.publishProject({ project: edited }), edited);
 			});
 		}
+
+		await context.test('an unchanged fenced save releases the renderer queue when its verification is cancelled', async () => {
+			const source = await renderer.readProject(project.id);
+			assert.ok(source);
+			const token = await renderer.claimProjectWriteFence(source.id);
+			const original = await connection.readProjectBundle(source.id);
+			const entered = deferred<void>(), release = deferred<void>(), replied = deferred<void>();
+			heldReply = { kind: 'write-fence', async hold() { entered.resolve(); await release.promise; replied.resolve(); } };
+			const controller = new AbortController();
+			const reason = new DOMException('Write superseded during fence verification', 'AbortError');
+			const cancelled = renderer.publishProjectIfCurrentWithWriteFence(source, source, token, { signal: controller.signal })
+				.then(() => null, (error: unknown) => error);
+			await entered.promise;
+			const laterListing = renderer.listProjects();
+			try {
+				controller.abort(reason);
+				assert.equal(await remainsPending(cancelled), false);
+				assert.equal(await cancelled, reason);
+				assert.equal(await remainsPending(laterListing), false);
+				assert.deepEqual((await laterListing).map(row => row.revision), [source.revision]);
+			} finally {
+				release.resolve();
+				await replied.promise;
+				await Promise.allSettled([cancelled, laterListing]);
+			}
+			assert.deepEqual(await connection.readProjectBundle(source.id), original);
+			assert.deepEqual(await renderer.publishProjectIfCurrentWithWriteFence(source, source, token), source);
+		});
 	} finally {
 		if (before) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', before);
 		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
@@ -214,7 +249,7 @@ void test('desktop project reads release cancelled callers without minting a wri
 		}
 	}
 
-	async function holdReply(kind: 'bundle' | 'catalog'): Promise<void> {
+	async function holdReply(kind: HeldReplyKind): Promise<void> {
 		if (heldReply?.kind !== kind) return;
 		const held = heldReply;
 		heldReply = null;

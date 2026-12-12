@@ -264,7 +264,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			assertSoundscaperDesktopMediaPublicationCurrent(request)
 			if (current === null || !sameSoundscaperDesktopProject(current, expected)) return null
 			if (sameSoundscaperDesktopProject(current, request.project)) {
-				const valid = await this.#bridge.checkProjectWriteFence({ projectId, writeFence: token, expectedDocument: expected })
+				const valid = await raceAbortablePromise(this.#bridge.checkProjectWriteFence({ projectId, writeFence: token, expectedDocument: expected }), request.signal)
 				assertSoundscaperDesktopMediaPublicationCurrent(request)
 				if (typeof valid !== 'boolean') throw new TypeError('Desktop write fence check changed type')
 				return valid ? current : null
