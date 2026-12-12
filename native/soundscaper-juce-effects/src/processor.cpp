@@ -67,7 +67,9 @@ public:
 			}
 		}
 		gain.setGainDecibels(outputDecibels(kind, values));
-		gain.process(juce::dsp::ProcessContextReplacing<float>(block));
+		// A settled stereo gain does not need a gain value for every sample.
+		if (gain.isSmoothing()) gain.process(juce::dsp::ProcessContextReplacing<float>(block));
+		else block.multiplyBy(gain.getGainLinear());
 	}
 	PreparedEngine *nextRetired = nullptr;
 	void reset()
