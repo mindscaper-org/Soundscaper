@@ -5,6 +5,7 @@
 #include "professional_host_api.h"
 #include "professional_ara_peer.h"
 #include "professional_peer_codec.h"
+#include "professional_peer_state.h"
 #include "professional_host_containment_probe.h"
 #include "juce_message_dispatcher.h"
 #include "vamp_analyzer_peer.h"
@@ -33,8 +34,8 @@
 
 namespace {
 
-constexpr size_t maximumFrameBytes = 16u * 1024u * 1024u;
-constexpr size_t maximumStateBytes = maximumFrameBytes - 64u;
+using soundscaper::professional::codec::maximumFrameBytes;
+using soundscaper::professional::maximumPeerPluginStateBytes;
 constexpr uint8_t protocolVersion = 2u;
 constexpr std::array<uint8_t, 4> magic{ 'M', '5', 'F', '2' };
 
@@ -198,7 +199,7 @@ private:
 		case Operation::open: return open(reader, writer);
 		case Operation::process: return process(reader, writer);
 		case Operation::latency: return latency(reader, writer);
-		case Operation::save: return save(reader, writer);
+		case Operation::save: return soundscaper::professional::writePeerPluginState(plugin_, writer);
 		case Operation::load: return load(reader);
 		case Operation::close: close(); finished_ = true; return SOUNDSCAPER_PRO_OK;
 		case Operation::vendor: return vendor(reader, writer);
@@ -282,22 +283,10 @@ private:
 		return plugin_ != nullptr && writer.unsigned32(soundscaper_pro_plugin_latency(plugin_))
 			? SOUNDSCAPER_PRO_OK : SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 	}
-	soundscaper_pro_status save(Reader &, Writer &writer)
-	{
-		if (plugin_ == nullptr) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
-		size_t required = 0u;
-		auto status = soundscaper_pro_plugin_save_state(plugin_, nullptr, 0u, &required);
-		if ((status != SOUNDSCAPER_PRO_OK && status != SOUNDSCAPER_PRO_STATE_TOO_LARGE)
-			|| required > maximumStateBytes) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
-		std::vector<uint8_t> bytes(required);
-		status = soundscaper_pro_plugin_save_state(plugin_, bytes.data(), bytes.size(), &required);
-		return status == SOUNDSCAPER_PRO_OK && writer.blob(bytes.data(), required)
-			? status : SOUNDSCAPER_PRO_STATE_TOO_LARGE;
-	}
 	soundscaper_pro_status load(Reader &reader)
 	{
 		std::vector<uint8_t> bytes;
-		return plugin_ != nullptr && reader.blob(bytes, maximumStateBytes)
+		return plugin_ != nullptr && reader.blob(bytes, maximumPeerPluginStateBytes)
 			? soundscaper_pro_plugin_load_state(plugin_, bytes.data(), bytes.size())
 			: SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 	}
