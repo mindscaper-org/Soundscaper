@@ -11,7 +11,16 @@ import { validateSoundscaperDesktopProjectLibraryProjectId } from './soundscaper
 const MAXIMUM_DOCUMENT_BYTES = 256 * 1024 * 1024;
 const MAXIMUM_RECOVERY_REVISIONS = 32;
 const MAXIMUM_RECOVERY_PROJECTS = 4_096;
+const MAXIMUM_CACHED_TITLES = 128;
+const MAXIMUM_CACHED_TITLE_DOCUMENT_CHARACTERS = 4 * 1024 * 1024;
 const SELECTION_FIELDS = ['projectId', 'revision'] as const;
+
+interface RecoveryTitle {
+	readonly document: string;
+	readonly title: string;
+}
+
+const recoveryTitles = new WeakMap<DatabaseSync, ReadonlyMap<string, RecoveryTitle>>();
 
 export function validateSoundscaperDesktopRecoveryCandidateSelection(value: unknown): Readonly<{ projectId: string; revision: number }> {
 	const name = 'The desktop recovery candidate selection';
@@ -69,6 +78,9 @@ export function listSoundscaperDesktopProjectRecoverySummaries(database: Databas
 	const rows = database.prepare(`SELECT project_id, MAX(project_revision) AS revision
 		FROM project_revisions GROUP BY project_id ORDER BY project_id`).iterate();
 	const latest = database.prepare('SELECT document_json FROM project_revisions WHERE project_id = ? AND project_revision = ?');
+	const previous = recoveryTitles.get(database);
+	const titles = new Map<string, RecoveryTitle>();
+	let retainedCharacters = 0;
 	const summaries: ProjectRecoverySummary[] = [];
 	for (const row of rows) {
 		let id: string;
@@ -79,16 +91,26 @@ export function listSoundscaperDesktopProjectRecoverySummaries(database: Databas
 			continue;
 		}
 		const revision = Number(row.revision);
-		const saved = latest.get(id, revision);
-		let title = 'Damaged project';
-		try {
-			const project = readRecoveryDocument(saved?.document_json).project as Record<string, unknown> | null;
-			if (typeof project?.title === 'string' && project.title.trim()) title = project.title;
-		} catch { /* An unreadable latest document still has an inspectable recovery entry. */ }
-		summaries.push({ id, title, revision });
+		const document = latest.get(id, revision)?.document_json;
+		const cached = previous?.get(id);
+		const title = cached && cached.document === document ? cached.title : readRecoveryTitle(document);
+		if (title !== null && typeof document === 'string' && titles.size < MAXIMUM_CACHED_TITLES
+			&& retainedCharacters + document.length <= MAXIMUM_CACHED_TITLE_DOCUMENT_CHARACTERS) {
+			titles.set(id, { document, title });
+			retainedCharacters += document.length;
+		}
+		summaries.push({ id, title: title ?? 'Damaged project', revision });
 		if (summaries.length === MAXIMUM_RECOVERY_PROJECTS) break;
 	}
+	recoveryTitles.set(database, titles);
 	return summaries;
+}
+
+function readRecoveryTitle(document: unknown): string | null {
+	try {
+		const project = readRecoveryDocument(document).project as Record<string, unknown> | null;
+		return typeof project?.title === 'string' && project.title.trim() ? project.title : null;
+	} catch { return null; }
 }
 
 function readRecoveryDocument(json: unknown) {

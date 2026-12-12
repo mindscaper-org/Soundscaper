@@ -316,6 +316,56 @@ test('desktop Recovery bounds the list by addressable summaries and stops before
 	assert.equal(database.prepare('SELECT COUNT(*) AS count FROM project_revisions').get()?.count, limit + inaccessible.length + 1);
 });
 
+test('desktop Recovery reuses titles only for exact latest saved documents', async context => {
+	const { main, appDataPath, handshake, handlers, owner } = await recoveryIpcFixture(context);
+	await handlers.get(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.handshake)!(owner, handshake);
+	const session = main.openSession(handshake);
+	const saved = [];
+	let metadataRevision = 0;
+	for (let index = 0; index < 8; index++) {
+		const project = createSoundscaperProject({
+			id: `retained-studio-${String(index)}`, title: `Saved title ${String(index)}`,
+			metadata: { comments: '音形.wav · '.repeat(8_192) },
+		});
+		const publicationId = index.toString(16).padStart(48, 'a');
+		await session.beginPublication({ publicationId, expectedMetadataRevision: metadataRevision, expectedProject: null, project, bodies: [] });
+		const bundle = await session.finishPublication({ publicationId });
+		metadataRevision = bundle.metadataRevision;
+		saved.push(bundle);
+	}
+	const list = () => handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.list)!(owner);
+	const expected = saved.map(({ project }) => ({ id: project.projectId, title: project.name, revision: project.projectRevision }));
+	assert.deepEqual(list(), expected);
+	const documents = new Set(saved.map(({ document }) => document));
+	let warmParsedBytes = 0;
+	const parse = JSON.parse;
+	const observe = context.mock.method(JSON, 'parse', (text: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (documents.has(text)) warmParsedBytes += Buffer.byteLength(text);
+		return parse(text, reviver) as unknown;
+	});
+	try {
+		for (let refresh = 0; refresh < 6; refresh++) assert.deepEqual(list(), expected);
+	} finally { observe.mock.restore(); }
+
+	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
+	const write = database.prepare('UPDATE project_revisions SET document_json = ? WHERE project_id = ? AND project_revision = ?');
+	const first = saved[0]!;
+	const changed = first.document.replace('Saved title 0', 'Fixed title 0');
+	assert.notEqual(changed, first.document);
+	assert.equal(Buffer.byteLength(changed), Buffer.byteLength(first.document));
+	const firstSummary = expected[0]!;
+	write.run(changed, firstSummary.id, firstSummary.revision);
+	assert.deepEqual(list(), [{ ...firstSummary, title: 'Fixed title 0' }, ...expected.slice(1)]);
+	const broken = `[${changed.slice(1)}`;
+	assert.equal(Buffer.byteLength(broken), Buffer.byteLength(first.document));
+	write.run(broken, firstSummary.id, firstSummary.revision);
+	assert.deepEqual(list(), [{ ...firstSummary, title: 'Damaged project' }, ...expected.slice(1)]);
+	assert.equal(main.readProjectRecoveryCandidate({ projectId: firstSummary.id, revision: firstSummary.revision })?.project, null);
+	write.run(first.document, firstSummary.id, firstSummary.revision);
+	assert.deepEqual(list(), expected);
+	assert.equal(warmParsedBytes, 0, 'unchanged retained documents must not be parsed again just to display a title');
+});
+
 async function recoveryIpcFixture(context: TestContext) {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-ipc-'));
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
