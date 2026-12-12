@@ -52,9 +52,15 @@ export async function recoverSoundscaperScape<Result>(
 	consume: (input: ScapeProjectInput, overrides: Readonly<RecoveredArchiveOptions>) => Promise<Result>,
 ): Promise<(Result & { readonly recoveryChanges: readonly ProjectRecoveryChange[] }) | null> {
 	const signal = options.signal;
+	const assertCurrent = (): void => {
+		throwIfScapeAborted(signal);
+		options.assertCurrent?.();
+	};
+	assertCurrent();
 	return withScapeProjectInput(input, signal, async (entries) => {
 		const envelope = await readScapeArchiveEnvelope(entries, options.archiveLimits, signal,
 			options.projectAssetExtension?.assetKinds, isDesktopScapeArchiveByteSource(input), options, undefined, { missingAssetKinds: [...mediaKinds] });
+		assertCurrent();
 		verifyScapeAssetBytes(encoder.encode(envelope.projectText), envelope.manifest.project, 'project document');
 		const original = decodeParsedScapeProjectDocument(envelope.projectDocument, 'soundscaper');
 		if (classifyProjectSchemaIdentity(original, 'soundscaper').disposition !== 'current') return null;
@@ -69,7 +75,7 @@ export async function recoverSoundscaperScape<Result>(
 		const verifiedAssets = new Map<string, ScapeAssetDescriptor>();
 		const verifiedTiming = new Map<string, TimingSummary>();
 		for (const asset of envelope.manifest.assets) {
-			signal?.throwIfAborted();
+			assertCurrent();
 			const entry = envelope.entryByName.get(asset.entry);
 			if (!entry?.getData) throw new Error('The recovery archive contains an unreadable entry.');
 			const digest = createDigest();
@@ -112,6 +118,7 @@ export async function recoverSoundscaperScape<Result>(
 				if (budgetFailure || isProjectOpenRecoveryBlocked(error) || !mediaKinds.has(asset.kind)) throw error;
 			}
 		}
+		assertCurrent();
 		const available = new Set<string>();
 		for (const [id, source] of sourcesById) {
 			const asset = verifiedAssets.get(id);
@@ -152,7 +159,7 @@ export async function recoverSoundscaperScape<Result>(
 			async *getEntriesGenerator() { yield* recoveredEntries; return true; },
 			async close() {},
 		});
-		throwIfScapeAborted(signal);
+		assertCurrent();
 		const result = await consume(input, { archiveReaderFactory: openRecoveredArchive,
 			archiveByteSourceReaderFactory: openRecoveredArchive, collision: 'copy' });
 		return Object.freeze({ ...result, recoveryChanges: repaired.changes });
