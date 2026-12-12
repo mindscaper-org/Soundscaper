@@ -17,7 +17,8 @@ inline ParameterValues physicalValues(Kind kind, const ParameterValues &normaliz
 {
 	ParameterValues values{};
 	const auto &spec = effectSpec(kind);
-	for (uint32_t i = 0; i < spec.parameterCount; ++i) values[i] = spec.parameters[i].physical(normalized[i]);
+	// PreparedEngine owns the trailing output gain parameter.
+	for (uint32_t i = 0; i + 1u < spec.parameterCount; ++i) values[i] = spec.parameters[i].physical(normalized[i]);
 	return values;
 }
 }

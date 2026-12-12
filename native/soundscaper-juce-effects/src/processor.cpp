@@ -25,7 +25,9 @@ public:
 		gain.setRampDurationSeconds(0.01);
 		if (kind == Kind::gain) return;
 		if (kind != Kind::convolution) {
-			standard = makeStandardProcessor(kind, spec, physicalValues(kind, values));
+			previousControls = values;
+			physicalControls = physicalValues(kind, values);
+			standard = makeStandardProcessor(kind, spec, physicalControls);
 			return;
 		}
 		if (hasImpulse) {
@@ -48,7 +50,16 @@ public:
 	void process(juce::AudioBuffer<float> &audio, const ParameterValues &values)
 	{
 		juce::dsp::AudioBlock<float> block(audio);
-		if (standard) standard->process(audio, physicalValues(kind, values));
+		if (standard) {
+			const auto &spec = effectSpec(kind);
+			for (uint32_t index = 0u; index + 1u < spec.parameterCount; ++index) {
+				if (values[index] != previousControls[index]) {
+					previousControls[index] = values[index];
+					physicalControls[index] = spec.parameters[index].physical(values[index]);
+				}
+			}
+			standard->process(audio, physicalControls);
+		}
 		if (kind == Kind::convolution && hasImpulse) {
 			const int frames = audio.getNumSamples();
 			for (int channel = 0; channel < 2; ++channel) dry.copyFrom(channel, 0, audio, channel, 0, frames);
@@ -87,6 +98,8 @@ private:
 	float sampleRate = 48000;
 	juce::dsp::Gain<float> gain;
 	std::unique_ptr<StandardProcessor> standard;
+	ParameterValues previousControls{};
+	ParameterValues physicalControls{};
 	std::unique_ptr<juce::dsp::Convolution> convolution;
 	juce::dsp::DelayLine<float> delay;
 	juce::SmoothedValue<float> wet, predelay;
