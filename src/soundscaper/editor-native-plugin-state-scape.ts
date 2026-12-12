@@ -41,6 +41,8 @@ interface NativeStateValidation {
 	readonly descriptors: readonly ScapeAssetDescriptor[]
 }
 
+const nativeExportBodyReads = new WeakMap<object, Map<string, string>>()
+
 /** Portable opaque-state ownership for exact baseline `.scape` archives. */
 export function createSoundscaperNativePluginStateScapeExtension():
 	Readonly<ScapeProjectAssetExtension> {
@@ -56,13 +58,24 @@ export function createSoundscaperNativePluginStateScapeExtension():
 			if (bodies.length && typeof stateStore.getNativePluginStateBodyMetadata !== 'function') {
 				throw new TypeError('Native plug-in state export requires body metadata authority.')
 			}
+			const reads = nativeExportBodyReads.get(store)
+			const mediaKeys = reads && bodies.length
+				? new Set((project as SoundscaperProject).sources.map(({ storageKey }) => storageKey)) : null
 			const assets: PlannedScapeExportAsset[] = []
+			let nextAlias = 0
 			for (const body of bodies) {
 				const metadata = await awaitScapeReadOperation(() => stateStore.getNativePluginStateBodyMetadata!(body.bodyId), signal)
 				if (!metadata || metadata.byteLength !== body.byteLength || metadata.sha256 !== body.sha256) {
 					throw new Error(`Native plug-in state ${body.bodyId} is unavailable or changed.`)
 				}
-				assets.push(exportAsset(body))
+				// The shared export loop reads by key. Give native bodies their own read keys when a media alias also claims one.
+				let storageKey = body.bodyId
+				while (mediaKeys?.has(storageKey)) {
+					storageKey = `native-plugin-state:archive:${String(nextAlias)}`
+					nextAlias += 1
+				}
+				reads?.set(storageKey, body.bodyId)
+				assets.push(exportAsset(body, storageKey))
 			}
 			return Object.freeze(assets)
 		},
@@ -90,15 +103,17 @@ export function adaptSoundscaperScapeNativePluginStateStore<Store extends object
 	store: Store & SoundscaperScapeNativePluginStateStore,
 ): Store {
 	if (!store || typeof store !== 'object') throw new TypeError('A `.scape` project store is required.')
-	return new Proxy(store, {
+	const reads = new Map<string, string>()
+	const adapted = new Proxy(store, {
 		get(target, property, receiver) {
 			if (property === 'loadMediaAsset') {
 				return async (storageKey: string, options?: Readonly<{ signal?: AbortSignal }>) => {
-					if (isNativeBodyId(storageKey)) {
+					const bodyId = reads.get(storageKey)
+					if (bodyId !== undefined) {
 						if (typeof target.loadNativePluginStateBody !== 'function') {
 							throw new TypeError('Native plug-in state export requires body read authority.')
 						}
-						const body = await target.loadNativePluginStateBody(storageKey, options)
+						const body = await target.loadNativePluginStateBody(bodyId, options)
 						if (body === null) return null
 						return body instanceof Blob ? body : blobFromBytes(body)
 					}
@@ -111,9 +126,11 @@ export function adaptSoundscaperScapeNativePluginStateStore<Store extends object
 			return typeof value === 'function' ? value.bind(target) : value
 		},
 	})
+	nativeExportBodyReads.set(adapted, reads)
+	return adapted
 }
 
-function exportAsset(body: Readonly<SoundscaperNativePluginStateBody>): PlannedScapeExportAsset {
+function exportAsset(body: Readonly<SoundscaperNativePluginStateBody>, storageKey: string): PlannedScapeExportAsset {
 	const source = Object.freeze({
 		kind: SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND,
 		id: body.bodyId,
@@ -124,7 +141,7 @@ function exportAsset(body: Readonly<SoundscaperNativePluginStateBody>): PlannedS
 	return Object.freeze({
 		source,
 		sourceId: body.bodyId,
-		storageKey: body.bodyId,
+		storageKey,
 		kind: SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND,
 		entry: `native-plugin-state/${body.sha256}.bin`,
 		encoding: SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_ENCODING,
@@ -222,8 +239,4 @@ function blobFromBytes(value: unknown): Blob {
 		throw new TypeError('Native plug-in state storage returned non-ordinary bytes.')
 	}
 	return new Blob([new Uint8Array(value.buffer, value.byteOffset, value.byteLength)])
-}
-
-function isNativeBodyId(value: unknown): value is string {
-	return typeof value === 'string' && /^native-plugin-state:[a-f0-9]{64}$/u.test(value)
 }
