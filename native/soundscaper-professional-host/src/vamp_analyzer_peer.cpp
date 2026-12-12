@@ -44,6 +44,13 @@ void encode32(std::uint8_t *bytes, std::uint32_t value)
 	}
 }
 
+void encode64(std::uint8_t *bytes, std::uint64_t value)
+{
+	for (std::uint32_t index = 0u; index < 8u; ++index) {
+		bytes[index] = static_cast<std::uint8_t>(value >> (index * 8u));
+	}
+}
+
 bool exactRead(FILE *stream, void *bytes, std::size_t length)
 {
 	return length == 0u || std::fread(bytes, 1u, length, stream) == length;
@@ -125,9 +132,7 @@ public:
 	bool unsigned64(std::uint64_t value)
 	{
 		std::uint8_t bytes[8];
-		for (std::uint32_t index = 0u; index < 8u; ++index) {
-			bytes[index] = static_cast<std::uint8_t>(value >> (index * 8u));
-		}
+		encode64(bytes, value);
 		return append(bytes, sizeof(bytes));
 	}
 	bool signed64(std::int64_t value) { return unsigned64(static_cast<std::uint64_t>(value)); }
@@ -137,6 +142,26 @@ public:
 		std::uint64_t encoded = 0u;
 		std::memcpy(&encoded, &value, sizeof(encoded));
 		return unsigned64(encoded);
+	}
+	bool numbers(const std::vector<float> &values)
+	{
+		if (values.empty()) return true;
+		constexpr std::size_t numberBytes = sizeof(std::uint64_t);
+		const auto offset = bytes_.size();
+		if (values.size() > (maximumFrameBytes - offset) / numberBytes) return false;
+		bytes_.resize(offset + values.size() * numberBytes);
+		auto *destination = bytes_.data() + offset;
+		for (const double value : values) {
+			if (!std::isfinite(value)) {
+				bytes_.resize(offset);
+				return false;
+			}
+			std::uint64_t encoded = 0u;
+			std::memcpy(&encoded, &value, sizeof(encoded));
+			encode64(destination, encoded);
+			destination += numberBytes;
+		}
+		return true;
 	}
 	bool text(const std::string &value)
 	{
@@ -222,7 +247,7 @@ bool features(Writer &writer, const std::vector<Feature> &values)
 			|| (value.duration.has_value() && (!writer.signed64(value.duration->seconds)
 				|| !writer.signed32(value.duration->nanoseconds)))
 			|| !writer.unsigned32(static_cast<std::uint32_t>(value.values.size()))) return false;
-		for (const float number : value.values) if (!writer.number(number)) return false;
+		if (!writer.numbers(value.values)) return false;
 		if (!writer.text(value.label)) return false;
 	}
 	return true;
