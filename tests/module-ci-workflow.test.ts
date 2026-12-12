@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 
@@ -19,7 +20,7 @@ const workflow = (filename: string) => load(readFileSync(new URL(filename, direc
 test('Soundscaper plans, qualifies, and deploys within one workflow', () => {
 	const { plan, qualify, publish } = workflow('quality.yml').jobs;
 	assert.ok(plan?.steps?.some(step => step.run === 'node scripts/plan-repository-quality.ts soundscaper'));
-	assert.equal(qualify?.uses, './.github/workflows/quality-suites.yml');
+	assert.match(qualify?.uses ?? '', /^mindscaper-org\/common\/\.github\/workflows\/quality-suites\.yml@[a-f0-9]{40}$/u);
 	assert.equal(qualify?.needs, 'plan');
 	assert.deepEqual(qualify?.with, {
 		scope: 'soundscaper',
@@ -38,7 +39,9 @@ test("Soundscaper's stable release uses the same qualification before it can ass
 });
 
 test('Soundscaper workflows have local references and prerequisites', () => {
-	const files = readdirSync(directory).filter(name => name.endsWith('.yml'));
+	const files = execFileSync('git', ['--no-replace-objects', 'ls-tree', '--name-only', 'HEAD:.github/workflows'], {
+		encoding: 'utf8', cwd: new URL('../', import.meta.url),
+	}).trim().split('\n');
 	assert.deepEqual(files.filter(name => /^(?:framescaper|lightscaper|motionscaper|quality-\w+scaper)-/u.test(name)), []);
 	for (const filename of files) {
 		const { jobs } = workflow(filename);

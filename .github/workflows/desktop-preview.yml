@@ -352,7 +352,7 @@ jobs:
             platform: linux
             arch: arm64
             node_arch: arm64
-    uses: ./.github/workflows/desktop-assistance-runtimes.yml
+    uses: mindscaper-org/common/.github/workflows/desktop-assistance-runtimes.yml@f6faaa3b71b1f17767a8e6b6ecdb10022ea4a558
     with:
       target: ${{ toJSON(matrix.target) }}
 

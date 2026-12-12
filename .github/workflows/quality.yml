@@ -60,7 +60,7 @@ jobs:
   qualify:
     name: Test Soundscaper and verify coverage
     needs: plan
-    uses: mindscaper-org/common/.github/workflows/quality-suites.yml@76dd94757a944b61b7aa4ea5779363b3a4e4ff78
+    uses: mindscaper-org/common/.github/workflows/quality-suites.yml@f6faaa3b71b1f17767a8e6b6ecdb10022ea4a558
     with:
       scope: soundscaper
       plan_artifact: ${{ needs.plan.outputs.artifact }}
