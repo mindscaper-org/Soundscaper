@@ -5,6 +5,7 @@ import {
 	validateSoundscaperDesktopProjectLibraryHandshake,
 	type SoundscaperDesktopProjectLibraryHandshake,
 } from './soundscaper-project-library-contract.ts';
+import { resolveSoundscaperDesktopProjectLibraryDocument } from './soundscaper-project-library-immutable-files.ts';
 import {
 	sameSoundscaperDesktopProjectLibraryTransferBody,
 	validateSoundscaperDesktopProjectLibraryBodyChunk,
@@ -88,7 +89,7 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 					if (latestReads.get(projectId) === read) snapshots.delete(projectId);
 					return null;
 				}
-				const bundle = validateSoundscaperDesktopProjectLibraryHostBundle(value, projectId);
+				const bundle = validateSoundscaperDesktopProjectLibraryHostBundle(value, projectId, resolveSoundscaperDesktopProjectLibraryDocument);
 				const snapshot: TransferSnapshot = {
 					metadataRevision: bundle.metadataRevision,
 					projectRevision: bundle.project.projectRevision,

@@ -78,13 +78,17 @@ export interface SoundscaperDesktopProjectLibraryBodyReadRequest {
 export function validateSoundscaperDesktopProjectLibraryHostBundle(
 	value: unknown,
 	expectedProjectId: string,
+	readVerifiedDocument?: (value: unknown, byteLength: number, sha256: string) => string | undefined,
 ): Readonly<SoundscaperDesktopProjectLibraryTransferBundle> {
 	const projectId = validateSoundscaperDesktopProjectLibraryProjectId(expectedProjectId);
 	const record = snapshotClosedRecord(value, HOST_BUNDLE_FIELDS, 'Soundscaper desktop baseline host bundle');
 	const metadata = validateSoundscaperDesktopLibraryMetadata(record.metadata);
 	const matches = metadata.projects.filter((project) => project.projectId === projectId);
 	if (matches.length !== 1) throw new Error('Soundscaper desktop baseline metadata has no unique requested project');
-	return validatedBundle(metadata.revision, matches[0]!, record.document, record.bodies, metadata);
+	const project = matches[0]!;
+	const document = readVerifiedDocument?.(record.document, project.byteLength, project.sha256)
+		?? authenticateDocument(project, record.document);
+	return validatedBundle(metadata.revision, project, document, record.bodies, metadata);
 }
 
 export function validateSoundscaperDesktopProjectLibraryTransferBundle(
@@ -100,7 +104,7 @@ export function validateSoundscaperDesktopProjectLibraryTransferBundle(
 	return validatedBundle(
 		nonNegativeInteger(record.metadataRevision, 'metadata revision'),
 		project,
-		record.document,
+		authenticateDocument(project, record.document),
 		record.bodies,
 		null,
 	);
@@ -258,13 +262,10 @@ function createTransferBodies(
 	return Object.freeze([...new Map(bodies.map(body => [body.bindingId, body])).values()]);
 }
 
-function validatedBundle(
-	metadataRevision: number,
+function authenticateDocument(
 	project: Readonly<SoundscaperDesktopLibraryProject>,
 	documentValue: unknown,
-	bodiesValue: unknown,
-	metadata: Readonly<SoundscaperDesktopLibraryMetadata> | null,
-): Readonly<SoundscaperDesktopProjectLibraryTransferBundle> {
+): string {
 	if (typeof documentValue !== 'string' || documentValue.length === 0) {
 		throw new TypeError('Soundscaper desktop baseline project document must be JSON text');
 	}
@@ -276,6 +277,16 @@ function validatedBundle(
 		|| createHash('sha256').update(documentBytes).digest('hex') !== project.sha256) {
 		throw new Error('Soundscaper desktop baseline project document byte length or digest changed');
 	}
+	return documentValue;
+}
+
+function validatedBundle(
+	metadataRevision: number,
+	project: Readonly<SoundscaperDesktopLibraryProject>,
+	documentValue: string,
+	bodiesValue: unknown,
+	metadata: Readonly<SoundscaperDesktopLibraryMetadata> | null,
+): Readonly<SoundscaperDesktopProjectLibraryTransferBundle> {
 	const current = validateSoundscaperDesktopCurrentProject(parseScapeProjectDocument(documentValue));
 	if (current.id !== project.projectId || current.title !== project.name
 		|| current.revision !== project.projectRevision

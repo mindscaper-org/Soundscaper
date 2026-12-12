@@ -29,7 +29,7 @@ import {
 	type SoundscaperDesktopProjectLibraryPublicationCheckpoint,
 } from './soundscaper-project-library-publication-contract.ts';
 import {
-	readSoundscaperDesktopProjectLibraryFile,
+	readSoundscaperDesktopProjectLibraryDocument,
 	SoundscaperDesktopProjectLibraryFileRangeReader,
 } from './soundscaper-project-library-immutable-files.ts';
 import { SoundscaperDesktopProjectLibraryManagedBodies } from './soundscaper-project-library-managed-bodies.ts';
@@ -363,17 +363,12 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			|| typeof revision.document !== 'string') {
 			throw new Error('Soundscaper desktop baseline current project revision is missing or inconsistent');
 		}
-		const bytes = await readSoundscaperDesktopProjectLibraryFile(
+		const document = await readSoundscaperDesktopProjectLibraryDocument(
 			this.paths.libraryRoot,
 			`projects/${project.metadataFile}`,
-			project.byteLength,
-			project.sha256,
+			{ text: revision.document, byteLength: project.byteLength, sha256: project.sha256 },
 			signal,
 		);
-		const document = new TextDecoder().decode(bytes);
-		if (document !== revision.document) {
-			throw new Error('Soundscaper desktop baseline project file disagrees with its immutable revision');
-		}
 		const bodyRows = this.#database.prepare(`
 			SELECT body.descriptor_json AS descriptor
 			FROM project_revision_bodies AS ownership

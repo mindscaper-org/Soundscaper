@@ -8,6 +8,15 @@ import { setTimeout } from 'node:timers/promises';
 
 const READ_CHUNK_BYTES = 1024 * 1024;
 const MAXIMUM_VERIFIED_RANGE_FILES = 256;
+const projectDocumentDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+interface VerifiedProjectDocument {
+	readonly text: string;
+	readonly byteLength: number;
+	readonly sha256: string;
+}
+
+const projectDocuments = new WeakMap<object, VerifiedProjectDocument>();
 
 export interface SoundscaperDesktopProjectLibraryFileSnapshot {
 	readonly dev: number;
@@ -136,6 +145,32 @@ export async function readSoundscaperDesktopProjectLibraryFile(
 	const path = scopedSoundscaperProjectLibraryPath(libraryRoot, relativeFile);
 	const { collected } = await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, true);
 	return collected!;
+}
+
+/** Preserves proof of the exact file bytes for a native bundle without exposing mutable bytes. */
+export async function readSoundscaperDesktopProjectLibraryDocument(
+	libraryRoot: string,
+	relativeFile: string,
+	expected: Readonly<VerifiedProjectDocument>,
+	signal?: AbortSignal,
+): Promise<object> {
+	const { text, byteLength, sha256 } = expected;
+	const bytes = await readSoundscaperDesktopProjectLibraryFile(libraryRoot, relativeFile, byteLength, sha256, signal);
+	if (projectDocumentDecoder.decode(bytes) !== text) {
+		throw new Error('Soundscaper desktop baseline project file disagrees with its immutable revision');
+	}
+	const evidence = Object.freeze({});
+	projectDocuments.set(evidence, { text, byteLength, sha256 });
+	return evidence;
+}
+
+export function resolveSoundscaperDesktopProjectLibraryDocument(
+	value: unknown, byteLength: number, sha256: string,
+): string | undefined {
+	if (!value || typeof value !== 'object') return undefined;
+	const document = projectDocuments.get(value);
+	if (document?.byteLength === byteLength && document.sha256 === sha256) return document.text;
+	return undefined;
 }
 
 export async function verifySoundscaperDesktopProjectLibraryFile(

@@ -6,6 +6,7 @@ import { createProjectCopyDocument } from '../src/common/editor/storage/project-
 import {
 	SoundscaperDesktopProjectLibraryCatalog,
 } from './soundscaper-project-library-catalog.ts';
+import { resolveSoundscaperDesktopProjectLibraryDocument } from './soundscaper-project-library-immutable-files.ts';
 import {
 	validateSoundscaperDesktopCurrentProject,
 } from './soundscaper-project-library-current-project.ts';
@@ -185,6 +186,7 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 		const source = validateSoundscaperDesktopProjectLibraryHostBundle(
 			sourceValue,
 			request.sourceProjectId,
+			resolveSoundscaperDesktopProjectLibraryDocument,
 		);
 		if (source.metadataRevision !== request.expectedMetadataRevision
 			|| source.project.projectRevision !== request.expectedSource.projectRevision

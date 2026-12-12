@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { createHash, type Hash } from 'node:crypto';
 import filesystem from 'node:fs/promises';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
@@ -16,9 +17,12 @@ import {
 import { SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS, registerSoundscaperDesktopProjectLibraryMainIpc } from '../desktop/soundscaper-project-library-main-ipc.ts';
 import { createSoundscaperDesktopProjectLibraryMainPreloadBridge } from '../desktop/soundscaper-project-library-main-preload.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import { encodeSoundscaperDesktopProjectLibraryMetadataRow } from '../desktop/soundscaper-project-library-persistence-codecs.ts';
 import type { SoundscaperDesktopProjectLibraryPublicationCheckpoint } from '../desktop/soundscaper-project-library-publication-contract.ts';
+import { readSoundscaperDesktopProjectLibraryMetadataSnapshot } from '../desktop/soundscaper-project-library-publication-persistence.ts';
 import { validateSoundscaperDesktopProjectLibraryPublicationChunkRequest } from '../desktop/soundscaper-project-library-publication-transport.ts';
-import { MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES } from '../desktop/soundscaper-project-library-transfer-contract.ts';
+import { MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES, validateSoundscaperDesktopProjectLibraryTransferBundle } from '../desktop/soundscaper-project-library-transfer-contract.ts';
+import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { deferred } from './helpers/async-test-control.ts';
 
@@ -78,6 +82,72 @@ test('Finish returns the already-authenticated publication document', async (con
 	assert.ok(encodedAtCommit >= 0);
 	assert.equal(encodingCount(), encodedAtCommit, 'main should not re-encode the document after committing it');
 });
+
+test('native bundle reads hash Unicode project documents once and refuse same-length file changes', async context => {
+	const { session, projectsRoot, databasePath } = await openPublicationFixture(context);
+	const project = createSoundscaperProject({ id: 'native-bundle-hash', metadata: { comments: 'αβγδ'.repeat(262_144) } });
+	const publicationId = '5'.repeat(48);
+	await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [] });
+	const committed = await session.finishPublication({ publicationId });
+	const hashPrototype = Object.getPrototypeOf(createHash('sha256')) as Hash;
+	const digest = context.mock.method(hashPrototype, 'digest');
+	const encode = context.mock.method(TextEncoder.prototype, 'encode');
+	for (let index = 0; index < 6; index += 1) assert.deepEqual(await session.readProjectBundle(project.id), committed);
+	assert.equal(digest.mock.calls.filter(({ result }) => result === committed.project.sha256).length, 6);
+	assert.equal(encode.mock.calls.filter(({ arguments: [value] }) => value === committed.document).length, 0);
+
+	assert.deepEqual(validateSoundscaperDesktopProjectLibraryTransferBundle(committed, project.id), committed);
+	assert.equal(digest.mock.calls.filter(({ result }) => result === committed.project.sha256).length, 7);
+	const changed = committed.document.replace('αβγδ', 'χβγδ');
+	assert.equal(Buffer.byteLength(changed), committed.project.byteLength);
+	assert.throws(() => validateSoundscaperDesktopProjectLibraryTransferBundle({ ...committed, document: changed }, project.id),
+		/document byte length or digest changed/u);
+	using database = new DatabaseSync(databasePath);
+	const { metadata } = readSoundscaperDesktopProjectLibraryMetadataSnapshot(database);
+	let document: unknown = { text: changed, byteLength: committed.project.byteLength, sha256: committed.project.sha256 };
+	const transfer = SoundscaperDesktopProjectLibraryTransferService.create({
+		host: {
+			readProjectBundle: () => Promise.resolve({ metadata, document, bodies: [] }),
+			readBodyChunk: () => assert.fail('No bodies are available.'),
+		},
+	}).openSession(createSoundscaperDesktopProjectLibraryHandshake());
+	await assert.rejects(transfer.readProjectBundle(project.id), /must be JSON text/u);
+	document = changed;
+	await assert.rejects(transfer.readProjectBundle(project.id), /document byte length or digest changed/u);
+
+	await filesystem.writeFile(join(projectsRoot, committed.project.metadataFile), changed);
+	await assert.rejects(session.readProjectBundle(project.id), /immutable file failed SHA-256 snapshot verification/u);
+});
+
+for (const damage of ['invalid UTF-8', 'leading BOM'] as const) {
+	test(`native bundle reads reject a persisted document with ${damage}`, async context => {
+		const { session, projectsRoot, databasePath } = await openPublicationFixture(context);
+		const marker = 'all project text must be valid UTF-8';
+		const project = createSoundscaperProject({ id: 'native-bundle-encoding', metadata: { comments: marker } });
+		const publicationId = '6'.repeat(48);
+		await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [] });
+		const committed = await session.finishPublication({ publicationId });
+		const bytes = damage === 'leading BOM' ? Buffer.from(`\ufeff${committed.document}`) : Buffer.from(committed.document);
+		if (damage === 'invalid UTF-8') {
+			const offset = bytes.indexOf(marker);
+			assert.ok(offset >= 0);
+			bytes[offset] = 0xff;
+		}
+		const sha256 = createHash('sha256').update(bytes).digest('hex');
+		const metadataFile = `${committed.project.id}/${committed.project.projectRevision}-${sha256}.json`;
+		await filesystem.writeFile(join(projectsRoot, metadataFile), bytes);
+		using database = new DatabaseSync(databasePath);
+		const { row, metadata } = readSoundscaperDesktopProjectLibraryMetadataSnapshot(database);
+		const next = encodeSoundscaperDesktopProjectLibraryMetadataRow({ ...metadata,
+			projects: [{ ...committed.project, byteLength: bytes.byteLength, sha256, metadataFile }],
+		}, row.publishedAtMs);
+		database.prepare('UPDATE library_metadata SET json = ?, digest = ? WHERE singleton = 1').run(next.json, next.digest);
+		database.prepare('UPDATE project_revisions SET relative_file = ?, byte_length = ?, project_sha256 = ? WHERE project_id = ?')
+			.run(metadataFile, bytes.byteLength, sha256, project.id);
+		await assert.rejects(session.readProjectBundle(project.id), damage === 'invalid UTF-8'
+			? { code: 'ERR_ENCODING_INVALID_ENCODED_DATA' } : /project file disagrees with its immutable revision/u);
+	});
+}
 
 test('a publication with no uploaded bodies remains invisible and abortable until Finish', async (context) => {
 	const { main, session, libraryRoot, databasePath } = await openPublicationFixture(context);
@@ -204,6 +274,6 @@ async function openPublicationFixture(
 	context.after(async () => {
 		try { await main.close(); } finally { await rm(root, { recursive: true, force: true }); }
 	});
-	const { libraryRoot, databasePath } = createSoundscaperDesktopProjectLibraryPaths(root);
-	return { main, session: main.openSession(handshake), libraryRoot, databasePath };
+	const { libraryRoot, projectsRoot, databasePath } = createSoundscaperDesktopProjectLibraryPaths(root);
+	return { main, session: main.openSession(handshake), libraryRoot, projectsRoot, databasePath };
 }
