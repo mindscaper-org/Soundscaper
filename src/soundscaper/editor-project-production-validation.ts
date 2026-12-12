@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import {
-	AUTOMATION_LANE_MAXIMUM_POINTS_V21,
+	AUTOMATION_LANE_MAXIMUM_LANES_V21,
 	assertAutomationLaneIdentitiesUniqueV21,
-	normalizeAutomationLaneV21,
 	prepareAutomationLaneForSchedulingV21,
 	type AutomationLaneV21,
 } from '../common/editor/automation-lane-v21.ts'
@@ -22,6 +21,7 @@ import {
 } from '../common/foundation/closed-domain-value.ts'
 import { validateFolderMixerGraphV21 } from '../common/editor/folder-mixer-graph-v21.ts'
 import {
+	mixerEndpointKeyV21,
 	normalizeMixerGraphV21,
 	validateMixerGraphV21,
 	type MixerGraphV21,
@@ -231,13 +231,14 @@ function validateAutomationLanes(project: Record<string, unknown>, graph: MixerG
 		readClosedDomainField(project, 'automationLanes', label),
 		'project.automationLanes',
 		0,
-		AUTOMATION_LANE_MAXIMUM_POINTS_V21,
+		AUTOMATION_LANE_MAXIMUM_LANES_V21,
 	)
-	const lanes = laneValues.map((lane) => normalizeAutomationLaneV21(lane))
+	const lanes = laneValues.map((lane) => prepareAutomationLaneForSchedulingV21(lane))
 	assertAutomationLaneIdentitiesUniqueV21(lanes)
 	const tracks = new Map(recordArray(project.tracks, 'project.tracks').map((track) => [String(track.id), track]))
 	const nodes = new Map([...graph.groups, ...graph.sends, ...graph.cues].map((node) => [node.id, node]))
 	const edges = new Set(graph.edges.map((edge) => edge.id))
+	const descriptorInventories = new Map<string, ReadonlyMap<string, ParameterDescriptor>>()
 	for (const lane of lanes) {
 		if (lane.address.kind === 'edge') {
 			if (!edges.has(lane.address.edgeId)) {
@@ -258,15 +259,17 @@ function validateAutomationLanes(project: Record<string, unknown>, graph: MixerG
 			continue
 		}
 		const addressedEffectId = lane.address.effectId
-		const effects = effectArray(owner.effects, `automation owner ${lane.id}.effects`)
-		const effect = effects.find((candidate) => candidate.id === addressedEffectId)
-		if (!effect) {
-			throw new ReferenceError(`Automation lane ${lane.id} references missing effect ${addressedEffectId}`)
+		const inventoryKey = JSON.stringify([mixerEndpointKeyV21(strip), addressedEffectId])
+		let descriptors = descriptorInventories.get(inventoryKey)
+		if (!descriptors) {
+			const effects = effectArray(owner.effects, `automation owner ${lane.id}.effects`)
+			const effect = effects.find((candidate) => candidate.id === addressedEffectId)
+			if (!effect) throw new ReferenceError(`Automation lane ${lane.id} references missing effect ${addressedEffectId}`)
+			const inventory = effectParameterInventory(strip, effect, { sampleRate: Number(project.sampleRate) })
+			descriptors = new Map(inventory.descriptors.map(descriptor => [descriptor.id, descriptor]))
+			descriptorInventories.set(inventoryKey, descriptors)
 		}
-		const descriptorKey = canonicalParameterAddressKey(lane.address)
-		const descriptor = effectParameterInventory(strip, effect, {
-			sampleRate: Number(project.sampleRate),
-		}).descriptors.find(({ id }) => id === descriptorKey)
+		const descriptor = descriptors.get(canonicalParameterAddressKey(lane.address))
 		if (!descriptor) {
 			throw new ReferenceError(`Automation lane ${lane.id} references an unavailable effect parameter`)
 		}
