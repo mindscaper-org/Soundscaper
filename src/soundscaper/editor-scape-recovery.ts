@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createDigest, digestBytes, hex } from '../common/media/bytes.ts';
-import { awaitScapeOperation } from '../common/scape/abort.ts';
+import { awaitScapeOperation, awaitScapeReadOperation, throwIfScapeAborted } from '../common/scape/abort.ts';
 import { verifyScapeAssetBytes, verifyScapeExtractedAsset } from '../common/scape/asset-bytes.ts';
 import type { ScapeArchiveEntry, ScapeAssetDescriptor } from '../common/scape/archive-envelope.ts';
 import { readScapeArchiveEnvelope } from '../common/editor/scape-archive-envelope.ts';
@@ -139,7 +139,8 @@ export async function recoverSoundscaperScape<Result>(
 				return asset ? { byteLength: asset.size, sha256: asset.sha256 } : null;
 			},
 		};
-		const extensionEntries = new Set((await extension?.planExportAssets({ project, store, signal }))?.map(asset => asset.entry));
+		const extensionAssets = await awaitScapeReadOperation(() => extension?.planExportAssets({ project, store, signal }), signal);
+		const extensionEntries = new Set(extensionAssets?.map(asset => asset.entry));
 		const assets = envelope.manifest.assets.filter((asset) => asset.kind === 'video-timing'
 			? timingKeys.has(asset.sourceId) : mediaKinds.has(asset.kind) ? retained.has(asset.sourceId) : extensionEntries.has(asset.entry));
 		const manifest = { ...envelope.manifest, assets,
@@ -151,6 +152,7 @@ export async function recoverSoundscaperScape<Result>(
 			async *getEntriesGenerator() { yield* recoveredEntries; return true; },
 			async close() {},
 		});
+		throwIfScapeAborted(signal);
 		const result = await consume(input, { archiveReaderFactory: openRecoveredArchive,
 			archiveByteSourceReaderFactory: openRecoveredArchive, collision: 'copy' });
 		return Object.freeze({ ...result, recoveryChanges: repaired.changes });
