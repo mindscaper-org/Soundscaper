@@ -29,6 +29,7 @@ export interface SoundscaperProjectRecoveryResult {
 }
 export interface SoundscaperProjectRecoveryStore extends SoundscaperRecoveryVideoStore {
 	readProjectRecoveryCandidates(projectId: string): PromiseLike<readonly ProjectRecoveryCandidate[]>;
+	readCurrentRecoveryProject?(projectId: string): PromiseLike<unknown>;
 	listProjectRecoverySummaries(): PromiseLike<readonly ProjectRecoverySummary[]>;
 	readSourceChunks(sourceId: string): AsyncIterable<SourcePcmChunk>;
 	getSourceMetadata(sourceId: string): PromiseLike<unknown>;

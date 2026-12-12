@@ -58,6 +58,7 @@ export interface SoundscaperDesktopProjectStoreLocal {
 
 export type SoundscaperDesktopProjectStoreAdapter<Store> = Store & Readonly<{
 	createProjectIfAbsent(project: unknown, options?: unknown): Promise<SoundscaperProject | null>;
+	readCurrentRecoveryProject(projectId: string): Promise<unknown>;
 	claimProjectWriteFence(projectId: string): Promise<string>;
 	saveProjectIfCurrent(expected: unknown, project: unknown, options?: unknown): Promise<SoundscaperProject | null>;
 	saveProjectIfCurrentWithWriteFence(
@@ -178,6 +179,12 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 			const local = await localStore.readProjectRecoveryCandidates?.(projectId) ?? [];
 			const native = await resolveSoundscaperDesktopProjectRecoveryBridge()?.readProjectRecoveryCandidates(projectId) ?? [];
 			return [...native, ...local].sort((left, right) => (right.revision ?? -1) - (left.revision ?? -1));
+		},
+		readCurrentRecoveryProject: async (projectId: string) => {
+			const native = resolveSoundscaperDesktopProjectRecoveryBridge();
+			if (!native) return renderer.readProject(projectId);
+			const current = (await native.readProjectRecoveryCandidates(projectId)).find(({ kind }) => kind === 'current');
+			return current?.diagnostic ? null : current?.project ?? null;
 		},
 		listProjectRecoverySummaries: async () => {
 			const local = await localStore.listProjectRecoverySummaries?.() ?? [];

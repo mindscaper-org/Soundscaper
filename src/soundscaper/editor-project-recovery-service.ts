@@ -121,12 +121,17 @@ export async function createSoundscaperProjectRecoveryCopy(
 }
 
 async function verifyPublication(store: SoundscaperProjectRecoveryStore, expected: ProjectDocument): Promise<ProjectDocument> {
-	const latest = (await store.readProjectRecoveryCandidates(expected.id)).find(({ kind }) => kind === 'current');
-	if (!latest || latest.diagnostic || !sameProjectSnapshot(latest.project, expected)) {
+	let project: unknown;
+	if (store.readCurrentRecoveryProject) project = await store.readCurrentRecoveryProject(expected.id);
+	else {
+		const latest = (await store.readProjectRecoveryCandidates(expected.id)).find(({ kind }) => kind === 'current');
+		project = latest?.diagnostic ? null : latest?.project;
+	}
+	if (!sameProjectSnapshot(project, expected)) {
 		throw new Error('The recovered copy publication cannot yet be verified; retry the same recovery.');
 	}
-	validateSoundscaperProject(latest.project);
-	return latest.project as ProjectDocument;
+	validateSoundscaperProject(project);
+	return project as ProjectDocument;
 }
 function complete(inspection: SoundscaperProjectRecoveryInspection, created: ProjectDocument, sourceRevision: number | null,
 	changes: SoundscaperProjectRepair['changes']): SoundscaperProjectRecoveryResult {
