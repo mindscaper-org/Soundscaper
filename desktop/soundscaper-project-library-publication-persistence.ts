@@ -281,7 +281,7 @@ export function settleSoundscaperDesktopProjectLibraryPublication(
 		database.prepare(`
 			DELETE FROM publication_journal WHERE transaction_id IN (
 				SELECT transaction_id FROM publication_journal WHERE state = 'complete'
-				ORDER BY completed_at_ms DESC, transaction_id DESC LIMIT -1 OFFSET ?
+				ORDER BY expected_metadata_revision DESC, transaction_id DESC LIMIT -1 OFFSET ?
 			)
 		`).run(MAXIMUM_RETAINED_PUBLICATIONS);
 	});

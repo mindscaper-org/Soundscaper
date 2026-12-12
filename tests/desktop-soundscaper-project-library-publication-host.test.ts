@@ -123,6 +123,49 @@ test('a clock rollback cannot make completed recovery predate journal preparatio
 	assert.deepEqual({ ...journal }, { created_at_ms: 300, completed_at_ms: 300 });
 });
 
+test('native recovery retains the previous save when the wall clock rolls back across restart', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-publication-history-clock-'));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const options = { appDataPath, handshake, onLeaseLost: () => undefined,
+		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'history-clock' },
+		testControl: { checkpoint: null, leaseTtlMs: 30_000, renewIntervalMs: 10_000 },
+	};
+	let now = 100;
+	context.mock.method(Date, 'now', () => now);
+	let main = await SoundscaperDesktopProjectLibraryMain.start(options).catch(async (error: unknown) => {
+		await rm(appDataPath, { recursive: true, force: true });
+		throw error;
+	});
+	context.after(async () => { try { await main.close(); } finally { await rm(appDataPath, { recursive: true, force: true }); } });
+	let session = main.openSession(handshake);
+	let committed: Awaited<ReturnType<typeof session.finishPublication>> | null = null;
+	let previousFile: string | undefined;
+	const project = createSoundscaperProject({ id: 'history-clock-project', title: 'Saved mix' });
+	for (let revision = 0; revision < 34; revision += 1) {
+		if (revision === 32) {
+			await main.close();
+			now = 90;
+			main = await SoundscaperDesktopProjectLibraryMain.start(options);
+			session = main.openSession(handshake);
+		}
+		now = revision < 32 ? 100 + revision : 90 + (revision - 32);
+		const publicationId = revision.toString(16).padStart(48, '0');
+		await session.beginPublication({ publicationId, expectedMetadataRevision: committed?.metadataRevision ?? 0,
+			expectedProject: committed ? { projectRevision: committed.project.projectRevision, projectSha256: committed.project.sha256 } : null,
+			project: { ...project, revision, title: `Saved mix ${revision}` }, bodies: [] });
+		committed = await session.finishPublication({ publicationId });
+		if (revision === 32) previousFile = committed.project.metadataFile;
+	}
+	const retained = Array.from({ length: 32 }, (_, index) => 33 - index);
+	assert.deepEqual(main.readProjectRecoveryCandidates(project.id).map(candidate => candidate.revision), retained);
+	assert.ok(previousFile);
+	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
+	await access(join(paths.projectsRoot, previousFile));
+	using database = new DatabaseSync(paths.databasePath, { readOnly: true });
+	assert.deepEqual(database.prepare("SELECT project_revision FROM publication_journal WHERE state = 'complete' ORDER BY project_revision DESC")
+		.all().map(row => row.project_revision), retained);
+});
+
 test('desktop startup renews the writer lease while recovering an interrupted publication', async (context) => {
 	const fixture = await clockedPublication(context, true);
 	const interrupted = new Error('test interruption after journal prepare');
