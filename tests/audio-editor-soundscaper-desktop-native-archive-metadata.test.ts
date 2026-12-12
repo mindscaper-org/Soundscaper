@@ -67,6 +67,7 @@ void test('desktop Scape export verifies its native state at preflight and trans
 	const stateReads: string[] = [];
 	let beforeRead: (() => void) | undefined;
 	let replaceMetadata = false;
+	let substituteReadBodyId: string | undefined;
 	let replacementReceipt: typeof stateBody | undefined;
 	let copyPhase: 'request' | 'main' | 'receipt' | undefined;
 	await store.ready();
@@ -77,8 +78,10 @@ void test('desktop Scape export verifies its native state at preflight and trans
 				if (channel === CHANNELS.readNativePluginState) beforeRead?.();
 				const measure = channel === CHANNELS.persistNativePluginState && copyPhase !== undefined;
 				if (measure) copyPhase = 'main';
+				const request = channel === CHANNELS.readNativePluginState && value === stateBody.bodyId
+					? substituteReadBodyId ?? value : value;
 				let result: unknown;
-				try { result = await handlers.get(channel)!(owner, structuredClone(value)); }
+				try { result = await handlers.get(channel)!(owner, structuredClone(request)); }
 				finally { if (measure) copyPhase = 'receipt'; }
 				if (channel === CHANNELS.readNativePluginState && result !== null) {
 					wireBodies.push((result as { bytes: Uint8Array }).bytes.byteLength);
@@ -159,6 +162,22 @@ void test('desktop Scape export verifies its native state at preflight and trans
 	assert.deepEqual(await legacy.getNativePluginStateBodyMetadata(stateBody.bodyId), { byteLength: bytes.byteLength, sha256: stateBody.sha256 });
 	assert.deepEqual(wireBodies, [bytes.byteLength]);
 	assert.deepEqual(stateReads, [CHANNELS.readNativePluginState]);
+	const alternateBytes = Uint8Array.from(bytes);
+	alternateBytes[0] = alternateBytes[0]! ^ 0x80;
+	const alternate = main.persistNativePluginState(alternateBytes);
+	assert.notEqual(alternate.bodyId, stateBody.bodyId);
+	assert.equal(alternate.byteLength, stateBody.byteLength);
+	for (const [label, bodyStore] of [['current', adapter], ['legacy', legacy]] as const) {
+		await context.test(`the ${label} renderer refuses a valid native body for a different requested ID`, async () => {
+			assert.deepEqual(await bodyStore.loadNativePluginStateBody(stateBody.bodyId), Uint8Array.from(bytes));
+			assert.deepEqual(await bodyStore.loadNativePluginStateBody(alternate.bodyId), alternateBytes);
+			assert.equal(await bodyStore.loadNativePluginStateBody(`native-plugin-state:${'b'.repeat(64)}`), null);
+			substituteReadBodyId = alternate.bodyId;
+			try { await assert.rejects(bodyStore.loadNativePluginStateBody(stateBody.bodyId), /descriptor identity changed/u); }
+			finally { substituteReadBodyId = undefined; }
+			assert.deepEqual(await bodyStore.loadNativePluginStateBody(stateBody.bodyId), Uint8Array.from(bytes));
+		});
+	}
 
 	await context.test('native persistence acknowledgement reuses its detached hashing buffers', async () => {
 		const bodyLength = 8 * 1024 * 1024;

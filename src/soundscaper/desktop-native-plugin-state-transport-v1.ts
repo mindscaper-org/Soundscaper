@@ -78,6 +78,7 @@ export function validateSoundscaperPersistedNativePluginStateBodyV1(
 
 export function validateSoundscaperNativePluginStateBodyRecordV1(
 	value: unknown,
+	expectedBodyId?: string,
 ): Readonly<SoundscaperDesktopNativePluginStateBodyRecordV1> {
 	const raw = exactRecord(value, RECORD_FIELDS, 'native plug-in state body record')
 	const descriptor = validateSoundscaperNativePluginStateBodyDescriptorV1({
@@ -85,7 +86,7 @@ export function validateSoundscaperNativePluginStateBodyRecordV1(
 		bodyId: raw.bodyId,
 		byteLength: raw.byteLength,
 		sha256: raw.sha256,
-	})
+	}, expectedBodyId)
 	const bytes = validateSoundscaperNativePluginStateBytesV1(raw.bytes)
 	if (bytes.byteLength !== descriptor.byteLength
 		|| bytesToHex(sha256(bytes)) !== descriptor.sha256) {
@@ -99,9 +100,10 @@ export function createSoundscaperNativePluginStateReadBridgeV1(
 	readBody: (bodyId: string) => Promise<unknown>,
 	readMetadata?: (bodyId: string) => Promise<unknown>,
 ) {
-	async function readNativePluginState(bodyId: string) {
-		const result = await readBody(bodyId)
-		return result === null ? null : validateSoundscaperNativePluginStateBodyRecordV1(result)
+	async function readNativePluginState(value: string) {
+		const expectedBodyId = validateSoundscaperNativePluginStateBodyIdV1(value)
+		const result = await readBody(expectedBodyId)
+		return result === null ? null : validateSoundscaperNativePluginStateBodyRecordV1(result, expectedBodyId)
 	}
 	return {
 		readNativePluginState,
