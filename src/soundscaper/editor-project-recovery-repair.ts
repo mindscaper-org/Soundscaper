@@ -160,11 +160,16 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	}
 	// Folders and their buses are one graph invariant. Restore them together before
 	// admitting automation, whose addresses may point at those mixer nodes.
+	const savedSequences = new Map<unknown, RecordValue>();
+	for (const value of values(raw.sequences)) {
+		const sequence = record(value);
+		if (sequence && !savedSequences.has(sequence.id)) savedSequences.set(sequence.id, sequence);
+	}
 	const restoreHierarchy = (draft: RecordValue): void => {
 		draft.trackFolders = raw.trackFolders;
 		draft.sequences = values(draft.sequences).map((value) => {
 			const sequence = record(value)!;
-			const saved = values(raw.sequences).map(record).find((saved) => saved?.id === sequence.id);
+			const saved = savedSequences.get(sequence.id);
 			if (!saved) return sequence;
 			const trackNodes = values(saved.trackNodes).filter((value) => {
 				const node = record(value);
