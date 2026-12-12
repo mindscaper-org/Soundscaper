@@ -20,7 +20,7 @@ const ROOT = resolve(import.meta.dirname, '..');
  */
 
 test('trusted audio stays in Node while real plug-ins execute only through the isolated peer', async () => {
-	const [cmake, api, audio, jucePlugin, clap, nodeBridge, peer, professional, dispatcher] = await Promise.all([
+	const [cmake, api, audio, jucePlugin, clap, nodeBridge, peer, peerScan, professional, dispatcher] = await Promise.all([
 		readFile(join(ROOT, 'native/soundscaper-professional-host/CMakeLists.txt'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/professional_host_api.h'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/juce_audio_adapter.cpp'), 'utf8'),
@@ -28,6 +28,7 @@ test('trusted audio stays in Node while real plug-ins execute only through the i
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/direct_clap_adapter.cpp'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/node_api_bridge.cpp'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/professional_host_peer.cpp'), 'utf8'),
+		readFile(join(ROOT, 'native/soundscaper-professional-host/src/professional_peer_scan.h'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/professional_host.cpp'), 'utf8'),
 		readFile(join(ROOT, 'native/soundscaper-professional-host/src/juce_message_dispatcher.cpp'), 'utf8'),
 	]);
@@ -112,7 +113,8 @@ test('trusted audio stays in Node while real plug-ins execute only through the i
 		'openPluginVendorWindow', 'closePluginVendorWindow',
 	]) assert.doesNotMatch(nodeBridge, new RegExp(`"${method}"`, 'u'));
 	assert.doesNotMatch(nodeBridge, /soundscaper_pro_plugin_/u);
-	assert.match(peer, /soundscaper_pro_plugin_scan/u);
+	assert.match(peer, /#include "professional_peer_scan\.h"[\s\S]*scanPeerPlugin\(format, path, values\)/u);
+	assert.match(peerScan, /soundscaper_pro_plugin_scan\(format\.c_str\(\), path\.c_str\(\)/u);
 	assert.match(peer, /soundscaper_pro_plugin_open/u);
 	assert.match(peer, /std::count_if[\s\S]*stable_id/u);
 	assert.match(peer, /Operation::vendor: return vendor\(reader, writer\)/u);
