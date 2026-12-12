@@ -1,4 +1,0 @@
-/* SPDX-License-Identifier: AGPL-3.0-only */
-
-export const LEGACY_AUDIO_PAYLOAD_BYTES = 1888608;
-export const LEGACY_AUDIO_PAYLOAD_SHA256 = '081d64303ce9f6502e1b752f58fd64c0f18e2121f4f4e8464aabe1963b2d8c65';

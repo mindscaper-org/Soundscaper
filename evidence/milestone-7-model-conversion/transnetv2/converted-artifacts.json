@@ -1,1 +1,0 @@
-{"artifacts":[{"byteLength":31255509,"fileName":"transnetv2.onnx","required":true,"role":"network","sha256":"dd3b4314ac16bb23e7432d934a8695cf8d0f8a2720b5b639ed1a915480736fe2"}],"candidateId":"transnetv2","planSha256":"a1feddc58cd831f58065f67b83b4d97032193a9edcb99793f5d4a7b9a77bfef0","schemaVersion":1}

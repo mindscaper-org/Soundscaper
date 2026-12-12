@@ -50,6 +50,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: mindscaper-org/common/.github/actions/assemble-workspace@0e4177ab02eeabfc654e8a314a896a6cb5e88af2
       - name: Install authenticated CMake for the Ubuntu 22.04 baseline
         if: matrix.target == 'linux-x64'
         run: bash scripts/ci-install-professional-cmake.sh
@@ -159,6 +160,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: mindscaper-org/common/.github/actions/assemble-workspace@0e4177ab02eeabfc654e8a314a896a6cb5e88af2
       - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
         with:
           node-version-file: .nvmrc
@@ -225,6 +227,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: mindscaper-org/common/.github/actions/assemble-workspace@0e4177ab02eeabfc654e8a314a896a6cb5e88af2
       - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
         with:
           node-version-file: .nvmrc

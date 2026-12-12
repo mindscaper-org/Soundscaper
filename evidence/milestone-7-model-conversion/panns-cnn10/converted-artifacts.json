@@ -1,1 +1,0 @@
-{"artifacts":[{"byteLength":25217285,"fileName":"panns-cnn10.onnx","required":true,"role":"network","sha256":"b6aec410d3be2764228e910fabd7f853dd7309d2454f595a6c3f7422b4c56e24"}],"candidateId":"panns-cnn10","planSha256":"eb40455fac2044f2fa3cdc4146f7199167dd1aaeb593687960e59443d7ecc29b","schemaVersion":1}

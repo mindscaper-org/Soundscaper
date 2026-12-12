@@ -6,9 +6,6 @@ The repository builds four products over shared local-first media, storage and S
 
 Scape is the shared lossless archive container. Soundscaper saves `.sscape`, Framescaper saves `.fscape`, Motionscaper saves `.mscape`, and Lightscaper backs up catalogs as `.liscape`. The suffix is a routing hint. The archive's family and version determine editable authority. Cross-origin handoff transports authenticated media into the destination store. Audacity `.aup3` and `.aup4` exports remain explicitly audio-only interchange formats.
 
-See [repository ownership](docs/architecture/repository-ownership.md) for the other
-product repositories and shared development.
-
 ## Why Soundscaper
 
 Soundscaper was created by [Leo Wattenberg](https://leo.wattenberg.dk) from [Mindscaper](https://mindscaper.org). He previously worked as a designer on Audacity. Previously to this project, Leo attempted to add various features found here to Audacity itself, however, due Audacity's ancient codebase, of which only the UI and UX are getting majorly updated for Audacity 4, he found himself (and the robot) to be increasingly frustrated trying to produce inclusion-worthy features.
@@ -49,3 +46,17 @@ desktop updates, or support features you deliberately open. See the
 * The Audacity team & contributors for various features, including translations and effects, I was able to directly port over
 
 See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for detailed credits
+
+## Build from source
+
+Use the Node.js version in the assembled workspace’s `.nvmrc`.
+
+```sh
+git submodule update --init --depth 1 .scape/common
+node .scape/common/.github/actions/assemble-workspace/main.mjs
+cd .scape/workspace
+npm ci
+npm run build
+```
+
+See the [repository ownership guide](https://github.com/mindscaper-org/common/blob/main/docs/architecture/repository-ownership.md) for cross-repository development and verification.
