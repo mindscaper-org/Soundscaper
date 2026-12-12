@@ -18,14 +18,13 @@ import {
 	parseSoundscaperDesktopLibraryMetadataJson,
 	type SoundscaperDesktopLibraryMetadata,
 } from './soundscaper-project-library-metadata.ts';
+import { createSoundscaperDesktopProjectLibraryMetadataReader } from './soundscaper-project-library-metadata-reader.ts';
 import {
 	encodeSoundscaperDesktopProjectLibraryMetadataRow,
 	sameSoundscaperDesktopProjectLibraryLease,
 	type SoundscaperDesktopProjectLibraryLease,
 	type SoundscaperDesktopProjectLibraryMetadataRow,
 	validateSoundscaperDesktopProjectLibraryLeaseToken,
-	validateSoundscaperDesktopProjectLibraryMetadataIntegrity,
-	validateSoundscaperDesktopProjectLibraryMetadataRow,
 } from './soundscaper-project-library-persistence-codecs.ts';
 import {
 	validateSoundscaperDesktopProjectLibraryTransferBody,
@@ -75,22 +74,7 @@ export function readSoundscaperDesktopProjectLibraryMetadataSnapshot(
 	readonly row: SoundscaperDesktopProjectLibraryMetadataRow;
 	readonly metadata: Readonly<SoundscaperDesktopLibraryMetadata>;
 }> {
-	const value = database.prepare(`
-		SELECT revision, json, digest, published_at_ms AS publishedAtMs
-		FROM library_metadata WHERE singleton = 1
-	`).get();
-	if (!value) throw new Error('Soundscaper desktop baseline metadata row is missing');
-	const row = validateSoundscaperDesktopProjectLibraryMetadataRow(
-		value as Record<string, unknown>,
-		'Soundscaper desktop baseline publication metadata',
-	);
-	return Object.freeze({
-		row,
-		metadata: validateSoundscaperDesktopProjectLibraryMetadataIntegrity(
-			row,
-			'Soundscaper desktop baseline publication metadata',
-		),
-	});
+	return createSoundscaperDesktopProjectLibraryMetadataReader(database)();
 }
 
 export function assertSoundscaperDesktopProjectLibraryPublicationLease(

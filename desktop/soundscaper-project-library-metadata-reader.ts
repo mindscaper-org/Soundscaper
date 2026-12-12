@@ -14,12 +14,16 @@ interface ValidatedMetadataSnapshot {
 	readonly row: MetadataRow;
 }
 
+const readers = new WeakMap<DatabaseSync, () => ValidatedMetadataSnapshot>();
+
 export function createSoundscaperDesktopProjectLibraryMetadataReader(
 	database: DatabaseSync,
 ): () => ValidatedMetadataSnapshot {
+	const existing = readers.get(database);
+	if (existing) return existing;
 	let selectMetadata: StatementSync | undefined;
 	let snapshot: ValidatedMetadataSnapshot | undefined;
-	return () => {
+	const read = (): ValidatedMetadataSnapshot => {
 		selectMetadata ??= database.prepare(`
 			SELECT revision, json, digest, published_at_ms AS publishedAtMs
 			FROM library_metadata WHERE singleton = 1
@@ -36,4 +40,6 @@ export function createSoundscaperDesktopProjectLibraryMetadataReader(
 		snapshot = Object.freeze({ metadata, row });
 		return snapshot;
 	};
+	readers.set(database, read);
+	return read;
 }

@@ -19,6 +19,7 @@ import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-pro
 import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from '../desktop/soundscaper-project-library-media-binding.ts';
 import type { SoundscaperDesktopLibraryMetadata } from '../desktop/soundscaper-project-library-metadata.ts';
 import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
+import { readSoundscaperDesktopProjectLibraryMetadataSnapshot } from '../desktop/soundscaper-project-library-publication-persistence.ts';
 
 test('twenty native project listings parse the same SQLite metadata row once', async (context) => {
 	const { appDataPath, catalog, database, metadata, json } = await openCatalog(context);
@@ -105,6 +106,44 @@ test('native catalog reads reuse the prepared metadata query and execute it for 
 	writer.exec('DELETE FROM library_metadata WHERE singleton = 1');
 	assert.throws(() => catalog.readMetadata(), /metadata row is missing/u);
 	assert.equal(preparations, 1);
+});
+
+test('publication and catalog reads share exact metadata work on one SQLite connection', async (context) => {
+	const { catalog, database, writer, metadata, json } = await openCatalog(context);
+	const prepare = database.prepare.bind(database);
+	const parse = JSON.parse;
+	let preparations = 0;
+	let reads = 0;
+	let parses = 0;
+	context.mock.method(database, 'prepare', (query: string) => {
+		const statement = prepare(query);
+		if (query.includes('FROM library_metadata WHERE singleton = 1')) {
+			preparations += 1;
+			const get = statement.get.bind(statement);
+			context.mock.method(statement, 'get', () => { reads += 1; return get(); });
+		}
+		return statement;
+	});
+	context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (value === json) parses += 1;
+		return parse(value, reviver) as unknown;
+	});
+	const listed = catalog.readMetadata();
+	const published = Array.from({ length: 20 }, () => readSoundscaperDesktopProjectLibraryMetadataSnapshot(database));
+	assert.deepEqual({ preparations, reads, parses }, { preparations: 1, reads: 21, parses: 1 });
+	assert.ok(published.every(({ metadata }) => metadata === listed));
+
+	const writeRow = writer.prepare('UPDATE library_metadata SET json = ?, digest = ? WHERE singleton = 1');
+	const renamed = JSON.stringify({ ...metadata, projects: metadata.projects.map((project, index) =>
+		index === 0 ? { ...project, name: 'Updated by a second connection' } : project) });
+	writeRow.run(renamed, sha256(json));
+	assert.throws(() => readSoundscaperDesktopProjectLibraryMetadataSnapshot(database), /digest and revision integrity/u);
+	writeRow.run(renamed, sha256(renamed));
+	const replacement = readSoundscaperDesktopProjectLibraryMetadataSnapshot(database);
+	assert.equal(replacement.metadata.revision, listed.revision);
+	assert.equal(replacement.metadata.projects[0]?.name, 'Updated by a second connection');
+	assert.equal(catalog.readMetadata(), replacement.metadata);
+	assert.deepEqual({ preparations, reads }, { preparations: 1, reads: 24 });
 });
 
 test('main sessions reuse unchanged project summaries and refresh from externally replaced metadata', async (context) => {
