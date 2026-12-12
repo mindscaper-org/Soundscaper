@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <string_view>
+#include <vector>
 
 namespace {
 
@@ -71,6 +73,13 @@ bool checkParameters(const char *path)
 	std::unique_ptr<soundscaper::DirectClapInstance> plugin;
 	if (soundscaper::openDirectClap(path, "org.soundscaper.fixture.deterministic-gain",
 		48000.0, 256u, plugin) != SOUNDSCAPER_PRO_OK || plugin == nullptr) return false;
+	std::vector<soundscaper_pro_plugin_parameter> parameters;
+	if (plugin->describeParameters(parameters) != SOUNDSCAPER_PRO_OK || parameters.size() != 5u
+		|| std::string_view(parameters[0].name) != "Bipolar modulation"
+		|| std::string_view(parameters[2].id) != "2" || std::string_view(parameters[2].name) != "2") {
+		std::fputs("Direct CLAP inventory did not give its unnamed parameter a stable display name.\n", stderr);
+		return false;
+	}
 	double reported = -1.0;
 	const auto write = [&](uint32_t index, double value) {
 		return plugin->writeParameter(index, value) == SOUNDSCAPER_PRO_OK

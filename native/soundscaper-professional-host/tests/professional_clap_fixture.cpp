@@ -40,7 +40,7 @@ struct Parameter {
 constexpr std::array parameters{
 	Parameter{"Bipolar modulation", -0.5, 0.3},
 	Parameter{"Bipolar steps", -3.0, 7.0, true},
-	Parameter{"Unipolar control", 0.0, 1.0},
+	Parameter{"", 0.0, 1.0}, // An unnamed control still has a stable parameter ID.
 	Parameter{"Signed zero", -0.0, 1.0},
 	Parameter{"Small positive maximum", -1.0, 0x1p-60},
 };

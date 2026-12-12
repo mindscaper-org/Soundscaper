@@ -25,7 +25,8 @@ DirectClapParameters::DirectClapParameters(const clap_plugin_t *value) : plugin(
 		soundscaper_pro_plugin_parameter description{};
 		const auto id = std::to_string(info.id);
 		std::strncpy(description.id, id.c_str(), sizeof(description.id) - 1);
-		std::strncpy(description.name, info.name, sizeof(description.name) - 1);
+		std::strncpy(description.name, info.name[0] == '\0' ? id.c_str() : info.name,
+			sizeof(description.name) - 1);
 		description.default_value = (info.default_value - info.min_value) / (info.max_value - info.min_value);
 		description.minimum_value = 0; description.maximum_value = 1;
 		description.flags = SOUNDSCAPER_PRO_PARAMETER_AUTOMATABLE;
