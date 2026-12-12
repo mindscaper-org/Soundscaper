@@ -37,6 +37,7 @@ import {
 	cleanupSoundscaperDesktopProjectLibraryStages,
 	materializeSoundscaperDesktopProjectLibraryPublication,
 	stageSoundscaperDesktopProjectLibraryPublication,
+	type SoundscaperDesktopProjectLibraryPublicationReusedBodies,
 	type SoundscaperDesktopProjectLibraryPublicationSnapshots,
 	type SoundscaperDesktopProjectLibraryPublicationStage,
 } from './soundscaper-project-library-publication-files.ts';
@@ -171,7 +172,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		value: unknown,
 		signal?: AbortSignal,
 		conditional?: Readonly<{ fences: DesktopProjectWriteFences; token: string; expectedDocument: unknown }>,
-		reusedBodyIndexes: ReadonlySet<number> = new Set(),
+		reusedBodies: SoundscaperDesktopProjectLibraryPublicationReusedBodies = new Set(),
 		{ linkFile, beforePrepare, onProjectEntryId }: Readonly<{
 			linkFile?: typeof import('node:fs/promises').link | undefined;
 			beforePrepare?: () => Promise<void>;
@@ -203,7 +204,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 				transactionId,
 				plan,
 				signal,
-				reusedBodyIndexes,
+				reusedBodies,
 				linkFile,
 			);
 			try {

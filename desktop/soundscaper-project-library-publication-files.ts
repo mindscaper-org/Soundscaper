@@ -41,6 +41,14 @@ export interface SoundscaperDesktopProjectLibraryPublicationStage {
 export type SoundscaperDesktopProjectLibraryPublicationSnapshots =
 	ReadonlyMap<string, Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>>;
 
+interface AdmittedPublicationBody {
+	readonly relativeFile: string;
+	readonly snapshot: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>;
+}
+
+export type SoundscaperDesktopProjectLibraryPublicationReusedBodies =
+	ReadonlySet<number> | ReadonlyMap<number, AdmittedPublicationBody>;
+
 interface MaterializationOptions {
 	readonly linkFile?: typeof link | undefined;
 	readonly previous?: SoundscaperDesktopProjectLibraryPublicationSnapshots | undefined;
@@ -53,23 +61,29 @@ export async function admitSoundscaperDesktopProjectLibraryPublicationBodies(
 	paths: Readonly<SoundscaperDesktopProjectLibraryPaths>,
 	bodies: readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[],
 	signal?: AbortSignal,
-): Promise<readonly number[]> {
+): Promise<Readonly<{
+	requiredBodyIndexes: readonly number[];
+	reusedBodies: ReadonlyMap<number, AdmittedPublicationBody>;
+}>> {
 	throwIfAborted(signal);
 	await ensureScopedRoots(paths);
 	const required: number[] = [];
+	const reusedBodies = new Map<number, AdmittedPublicationBody>();
 	for (const [index, body] of bodies.entries()) {
 		throwIfAborted(signal);
-		const finalPath = scopedSoundscaperProjectLibraryPath(paths.libraryRoot,
-			`media/${freezeRelativeFileForSoundscaperDesktopLibraryBinding(body.bindingId)}`);
+		const relativeFile = `media/${freezeRelativeFileForSoundscaperDesktopLibraryBinding(body.bindingId)}`;
+		const finalPath = scopedSoundscaperProjectLibraryPath(paths.libraryRoot, relativeFile);
 		await ensureRealDirectory(resolve(paths.managedMediaRoot, 'freeze'));
 		await ensureRealDirectory(dirname(finalPath));
-		try { await verifySoundscaperDesktopProjectLibraryFile(finalPath, body.byteLength, body.sha256, signal); }
-		catch (error) {
+		try {
+			const snapshot = await verifySoundscaperDesktopProjectLibraryFile(finalPath, body.byteLength, body.sha256, signal);
+			reusedBodies.set(index, Object.freeze({ relativeFile, snapshot }));
+		} catch (error) {
 			if (errorCode(error) !== 'ENOENT') throw error;
 			required.push(index);
 		}
 	}
-	return Object.freeze(required);
+	return Object.freeze({ requiredBodyIndexes: Object.freeze(required), reusedBodies });
 }
 
 export async function stageSoundscaperDesktopProjectLibraryPublication(
@@ -77,7 +91,7 @@ export async function stageSoundscaperDesktopProjectLibraryPublication(
 	transactionId: string,
 	plan: Readonly<SoundscaperDesktopProjectLibraryPublicationPlan>,
 	signal?: AbortSignal,
-	reusedBodyIndexes: ReadonlySet<number> = new Set(),
+	reusedBodies: SoundscaperDesktopProjectLibraryPublicationReusedBodies = new Set(),
 	linkFile: typeof link = link,
 ): Promise<readonly Readonly<SoundscaperDesktopProjectLibraryPublicationStage>[]> {
 	throwIfAborted(signal);
@@ -114,13 +128,15 @@ export async function stageSoundscaperDesktopProjectLibraryPublication(
 				body.descriptor.sha256,
 			);
 			stages.push(stage);
-			if (reusedBodyIndexes.has(index)) {
+			if (reusedBodies.has(index)) {
 				const finalPath = scopedSoundscaperProjectLibraryPath(paths.libraryRoot, stage.finalRelativeFile);
 				const stagePath = scopedSoundscaperProjectLibraryPath(paths.libraryRoot, stage.stageRelativeFile);
 				await ensureRealDirectory(resolve(paths.managedMediaRoot, 'freeze'));
 				await ensureRealDirectory(dirname(finalPath));
+				const admitted = 'get' in reusedBodies ? reusedBodies.get(index) : undefined;
 				const authenticated = await verifySoundscaperDesktopProjectLibraryFile(
 					finalPath, stage.byteLength, stage.sha256, signal,
+					admitted?.relativeFile === stage.finalRelativeFile ? admitted.snapshot : undefined,
 				);
 				try {
 					await linkFile(finalPath, stagePath);

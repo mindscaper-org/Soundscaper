@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import { createHook } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, type Hash } from 'node:crypto';
 import { once } from 'node:events';
 import { lstatSync, readdirSync } from 'node:fs';
 import filesystem from 'node:fs/promises';
-import { lstat, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -364,6 +364,9 @@ test('a metadata save negotiates existing frozen PCM without upload or a tempora
 	inspectReusedStage = true;
 	const renamed = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'Renamed project' });
 	const secondId = '2'.repeat(48);
+	const hashPrototype = Object.getPrototypeOf(createHash('sha256')) as Hash;
+	const hashing = context.mock.method(hashPrototype, 'digest');
+	const bodyHashes = () => hashing.mock.calls.filter(({ result }) => result === digest).length;
 	const { result: secondAdmission, readinessPromises: reusedPromises } = await countReadinessPromises(() => session.beginPublication({
 		publicationId: secondId, expectedMetadataRevision: first.metadataRevision,
 		expectedProject: { projectRevision: first.project.projectRevision, projectSha256: first.project.sha256 },
@@ -371,12 +374,14 @@ test('a metadata save negotiates existing frozen PCM without upload or a tempora
 	}));
 	assert.deepEqual(secondAdmission.requiredBodyIndexes, []);
 	assert.equal(reusedPromises, 0, 'reused bodies require no upload stream');
+	assert.equal(bodyHashes(), 16, 'each unchanged body is hashed at admission and after linking');
 	await assert.rejects(session.writePublicationChunk({
 		publicationId: secondId, bodyIndex: 0, offset: 0, bytes,
 	}), /sequential/iu);
 	const second = await session.finishPublication({ publicationId: secondId });
 	assert.equal(second.project.name, 'Renamed project');
 	assert.equal(reusedStageSharesBody, true);
+	assert.equal(bodyHashes(), 24, 'materialization still authenticates every reused final');
 
 	inspectReusedStage = false;
 	await rm(mediaPath);
@@ -394,12 +399,49 @@ test('a metadata save negotiates existing frozen PCM without upload or a tempora
 	const restored = await session.finishPublication({ publicationId: thirdId });
 	assert.equal(restored.project.name, 'Restored body');
 
-	await writeFile(mediaPath, new Uint8Array(bytes.byteLength));
-	const fourth = applySoundscaperProjectCommand(third, { type: 'project/rename', title: 'Again' });
+	let current = third;
+	let committed = restored;
+	for (const identical of [true, false]) {
+		const replacement = `${mediaPath}.replacement`;
+		await writeFile(replacement, identical ? bytes : new Uint8Array(bytes.byteLength));
+		const edited = applySoundscaperProjectCommand(current, {
+			type: 'project/rename', title: identical ? 'After an identical replacement' : 'After a changed replacement',
+		});
+		const publicationId = (identical ? '4' : '5').repeat(48);
+		const beforeHashes = bodyHashes();
+		const open = filesystem.open;
+		let replaced = false;
+		const stageOpen = context.mock.method(filesystem, 'open', async (...args: Parameters<typeof open>) => {
+			if (!replaced && String(args[0]).endsWith('-0000.stage')) {
+				await rename(replacement, mediaPath);
+				replaced = true;
+			}
+			return open(...args);
+		});
+		syncBuiltinESMExports();
+		try {
+			const admission = session.beginPublication({
+				publicationId, expectedMetadataRevision: committed.metadataRevision,
+				expectedProject: { projectRevision: committed.project.projectRevision, projectSha256: committed.project.sha256 },
+				project: edited, bodies: createSoundscaperDesktopProjectLibraryTransferBodies(edited, documentDigest(edited)),
+			});
+			if (identical) {
+				assert.deepEqual((await admission).requiredBodyIndexes, []);
+				assert.equal(bodyHashes() - beforeHashes, 17, 'the replacement inode requires a fresh pre-link hash');
+				committed = await session.finishPublication({ publicationId });
+				current = edited;
+			} else await assert.rejects(admission, /SHA-256 snapshot verification/u);
+		} finally { stageOpen.mock.restore(); syncBuiltinESMExports(); }
+		assert.equal(replaced, true);
+		assert.equal((await session.listProjects()).metadataRevision, committed.metadataRevision);
+		assert.deepEqual(await readdir(join(paths.libraryRoot, 'stage')), []);
+	}
+	hashing.mock.restore();
+	const afterCorruption = applySoundscaperProjectCommand(current, { type: 'project/rename', title: 'Again' });
 	await assert.rejects(session.beginPublication({
-		publicationId: '4'.repeat(48), expectedMetadataRevision: restored.metadataRevision,
-		expectedProject: { projectRevision: restored.project.projectRevision, projectSha256: restored.project.sha256 },
-		project: fourth, bodies: createSoundscaperDesktopProjectLibraryTransferBodies(fourth, documentDigest(fourth)),
+		publicationId: '6'.repeat(48), expectedMetadataRevision: committed.metadataRevision,
+		expectedProject: { projectRevision: committed.project.projectRevision, projectSha256: committed.project.sha256 },
+		project: afterCorruption, bodies: createSoundscaperDesktopProjectLibraryTransferBodies(afterCorruption, documentDigest(afterCorruption)),
 	}), /SHA-256/iu);
 });
 

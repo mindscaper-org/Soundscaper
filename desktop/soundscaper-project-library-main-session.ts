@@ -396,16 +396,14 @@ class PublicationUpload {
 	}
 
 	async #admit(): Promise<void> {
-		this.#requiredBodyIndexes = await admitSoundscaperDesktopProjectLibraryPublicationBodies(
+		const { requiredBodyIndexes, reusedBodies } = await admitSoundscaperDesktopProjectLibraryPublicationBodies(
 			this.#host.paths, this.#request.bodies, this.#controller.signal);
 		this.#controller.signal.throwIfAborted();
+		this.#requiredBodyIndexes = requiredBodyIndexes;
 		for (const index of this.#requiredBodyIndexes) this.#streams.set(index, new PublicationByteStream());
-		const reused = new Set<number>();
-		const bodies = this.#request.bodies.map((descriptor, index) => {
-			const stream = this.#streams.get(index);
-			if (!stream) reused.add(index);
-			return { descriptor, chunks: stream ?? REUSED_BODY_CHUNKS };
-		});
+		const bodies = this.#request.bodies.map((descriptor, index) => ({
+			descriptor, chunks: this.#streams.get(index) ?? REUSED_BODY_CHUNKS,
+		}));
 		this.#result = this.#host.publish({
 			lease: this.#lease,
 			expectedMetadataRevision: this.#request.expectedMetadataRevision,
@@ -416,7 +414,7 @@ class PublicationUpload {
 			fences: this.#writeFences,
 			token: this.#request.writeFence,
 			expectedDocument: this.#request.expectedDocument,
-		}, reused, {
+		}, reusedBodies, {
 			onProjectEntryId: entryId => { this.#projectEntryId = entryId; },
 			beforePrepare: () => {
 				this.#staged.resolve();
