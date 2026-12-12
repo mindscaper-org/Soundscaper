@@ -156,7 +156,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		}
 	}
 	// Recover sequence clocks first; hierarchy and ownership are rebuilt as tracks are admitted.
-	restoreSoundscaperRecoverySequences(raw, attempt);
+	restoreSoundscaperRecoverySequences(raw, attempt, note);
 	restoreSoundscaperRecoveryTracks(raw, project, attempt, note);
 	const acceptedTracks = ids(project.tracks);
 	restoreSoundscaperRecoveryClipGroups(raw, acceptedTracks, attempt, note, clipSlots);

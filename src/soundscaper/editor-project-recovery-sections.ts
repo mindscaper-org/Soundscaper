@@ -7,6 +7,7 @@ import { createMasteringSequenceV23, MASTERING_SEQUENCE_LIMITS, type MasteringSe
 import { AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS } from '../common/editor/project-foundation-validation.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { projectSafeInteger } from '../common/editor/project-validation-primitives.ts';
+import { isSequenceDropFrameRate } from '../common/editor/sequence-timecode.ts';
 import { SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT, sessionSnapshotName } from '../common/editor/session-snapshots.ts';
 import { SUBPROJECT_LIMIT } from '../common/editor/subprojects.ts';
 import { AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS, AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS } from '../common/editor/timeline-annotation.ts';
@@ -475,7 +476,7 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlySet<str
 }
 
 /** Restore surviving sequence clocks before any track is admitted. */
-export function restoreSoundscaperRecoverySequences(raw: DataRecord, attempt: Admission): void {
+export function restoreSoundscaperRecoverySequences(raw: DataRecord, attempt: Admission, note: (path: string, reason: string) => void): void {
 	const rows: readonly unknown[] = Array.isArray(raw.sequences) ? raw.sequences : [];
 	const empty = rows.map(value => {
 		const sequence = record(value);
@@ -483,11 +484,26 @@ export function restoreSoundscaperRecoverySequences(raw: DataRecord, attempt: Ad
 	});
 	if (attempt('sequences', draft => { draft.sequences = empty; draft.primarySequenceId = raw.primarySequenceId; }, false, empty.length === 0)) return;
 	let restored = false;
-	for (const [index, sequence] of empty.entries()) {
-		if (attempt(`sequences[${String(index)}]`, draft => {
-			draft.sequences = restored ? [...(draft.sequences as unknown[]), sequence] : [sequence];
-			if (!restored || record(sequence)?.id === raw.primarySequenceId) draft.primarySequenceId = record(sequence)?.id;
-		})) restored = true;
+	let byId: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	const append = (draft: DataRecord, sequence: unknown): void => {
+		draft.sequences = restored ? [...(draft.sequences as unknown[]), sequence] : [sequence];
+		const id = record(sequence)?.id;
+		if (!restored || id === raw.primarySequenceId) draft.primarySequenceId = id;
+	};
+	for (const [index, item] of empty.entries()) {
+		const path = `sequences[${String(index)}]`;
+		const sequence = record(item);
+		const rate = record(sequence?.rate);
+		if (typeof sequence?.id === 'string' && !Object.hasOwn(sequence, 'dropFrame') && typeof rate?.num === 'number'
+			&& typeof rate.den === 'number' && !isSequenceDropFrameRate({ num: rate.num, den: rate.den })) {
+			byId ??= exactRecordIdIndex(empty.map(record).filter(candidate => candidate !== null));
+			if (byId.get(sequence.id) === sequence && attempt(path, draft => { append(draft, { ...sequence, dropFrame: false }); }, false, false)) {
+				note(`${path}.dropFrame`, 'Restored the missing non-drop flag for the saved sequence rate.');
+				restored = true;
+				continue;
+			}
+		}
+		if (attempt(path, draft => { append(draft, item); })) restored = true;
 	}
 }
 
