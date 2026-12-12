@@ -210,6 +210,24 @@ void checkFirAutomation()
 	}
 }
 
+void checkDryWaveshaper()
+{
+	Processor shape(Kind::waveshaper);
+	constexpr float infinity = std::numeric_limits<float>::infinity();
+	constexpr std::array samples{-0.0F, 0.0F, -0.5F, 0.375F, -infinity, infinity,
+		std::numeric_limits<float>::quiet_NaN()};
+	const int frames = static_cast<int>(samples.size());
+	require(shape.setParameter(1, 0.0) && shape.prepare(48000, 32), "prepare dry Waveshaper");
+	juce::AudioBuffer<float> audio(2, frames);
+	for (int channel = 0; channel < 2; ++channel) audio.copyFrom(channel, 0, samples.data(), frames);
+	require(shape.process(audio), "process dry Waveshaper");
+	for (int channel = 0; channel < 2; ++channel) {
+		require(std::memcmp(audio.getReadPointer(channel), samples.data(), (samples.size() - 1) * sizeof(float)) == 0,
+			"dry Waveshaper preserves exact PCM, signed zero and infinities");
+		require(std::isnan(audio.getSample(channel, frames - 1)), "dry Waveshaper preserves NaN");
+	}
+}
+
 void checkReverbWetMix()
 {
 	constexpr int blockSize = 256;
@@ -440,6 +458,7 @@ int main()
 		checkFilterModeRouting();
 		checkTptAutomation();
 		checkFirAutomation();
+		checkDryWaveshaper();
 		checkReverbWetMix();
 		checkImpulseStateEncoding();
 		checkStereoDelay();

@@ -80,6 +80,11 @@ public:
 	void process(juce::AudioBuffer<float> &audio, const ParameterValues &values) override
 	{
 		drive.setTargetValue(juce::Decibels::decibelsToGain(values[0])); mix.setTargetValue(values[1] / 100);
+		const float currentMix = mix.getCurrentValue();
+		if (currentMix == 0.0F && !mix.isSmoothing()) [[unlikely]] {
+			processDry(audio, currentMix);
+			return;
+		}
 		for (int frame = 0; frame < audio.getNumSamples(); ++frame) {
 			const float gain = drive.getNextValue(), wet = mix.getNextValue();
 			for (int channel = 0; channel < audio.getNumChannels(); ++channel) {
@@ -93,6 +98,19 @@ public:
 		drive.setCurrentAndTargetValue(drive.getTargetValue()); mix.setCurrentAndTargetValue(mix.getTargetValue());
 	}
 private:
+	void processDry(juce::AudioBuffer<float> &audio, float wet)
+	{
+		for (int frame = 0; frame < audio.getNumSamples(); ++frame) {
+			// Keep the drive ramp in sync with subsequent wet processing.
+			const float gain = drive.getNextValue();
+			for (int channel = 0; channel < audio.getNumChannels(); ++channel) {
+				const float input = audio.getSample(channel, frame);
+				// With zero mix, only the sign of a non-NaN shaped sample matters.
+				const float shaped = std::isnan(input) ? shape.processSample(input * gain) : std::copysign(1.0F, input);
+				audio.setSample(channel, frame, input * (1 - wet) + shaped * wet);
+			}
+		}
+	}
 	juce::dsp::WaveShaper<float> shape{[](float value) { return std::tanh(value); }};
 	juce::SmoothedValue<float> drive, mix;
 };
