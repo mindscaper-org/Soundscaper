@@ -200,7 +200,9 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreSoundscaperRecoverySequences(raw, attempt, note);
 	restoreSoundscaperRecoveryTracks(raw, project, attempt, note);
 	const acceptedTracks = ids(project.tracks);
-	restoreSoundscaperRecoveryClipGroups(raw, acceptedTracks, attempt, note, clipSlots, { saved: original, hasVerifiedAudio });
+	restoreSoundscaperRecoveryClipGroups(raw, acceptedTracks, attempt, note, clipSlots, {
+		saved: original, sampleRate: project.sampleRate, tempoMap: project.tempoMap, hasVerifiedAudio,
+	});
 	const binClips = values(record(raw.projectBin)?.clips);
 	restoreSoundscaperRecoveryProjectBin(savedBinClips, binClips, binSlots, attempt, note);
 	restoreSoundscaperRecoveryAnnotations(raw.timelineAnnotations, attempt, note);
