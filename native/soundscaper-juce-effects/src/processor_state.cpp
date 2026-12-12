@@ -7,6 +7,8 @@
 namespace soundscaper::effects {
 namespace {
 constexpr int magic = 0x534a4531; // SJE1, little endian, version 1
+constexpr bool nativeFloatMatchesStateFormat = std::endian::native == std::endian::little
+	&& sizeof(float) == sizeof(uint32_t);
 bool validImpulse(const juce::AudioBuffer<float> &samples, double rate)
 {
 	if ((samples.getNumChannels() != 1 && samples.getNumChannels() != 2)
@@ -67,7 +69,7 @@ juce::MemoryBlock Processor::saveState() const
 	out.write(name.getAddress(), impulse.name.getNumBytesAsUTF8());
 	for (int channel = 0; channel < impulse.samples.getNumChannels(); ++channel) {
 		// SJE1 stores little-endian 32-bit samples in channel order.
-		if constexpr (std::endian::native == std::endian::little && sizeof(float) == sizeof(uint32_t)) {
+		if constexpr (nativeFloatMatchesStateFormat) {
 			out.write(impulse.samples.getReadPointer(channel),
 				static_cast<size_t>(impulse.samples.getNumSamples()) * sizeof(float));
 		} else {
@@ -106,8 +108,14 @@ bool Processor::loadState(const void *bytes, size_t length)
 	if (nameLength > 0) next.name = juce::String::fromUTF8(static_cast<const char *>(name.getData()), nameLength);
 	if (frames > 0) {
 		next.samples.setSize(channels, frames);
-		for (int channel = 0; channel < channels; ++channel)
-			for (int frame = 0; frame < frames; ++frame) next.samples.setSample(channel, frame, in.readFloat());
+		for (int channel = 0; channel < channels; ++channel) {
+			if constexpr (nativeFloatMatchesStateFormat) {
+				const int planeBytes = frames * static_cast<int>(sizeof(float));
+				if (in.read(next.samples.getWritePointer(channel), planeBytes) != planeBytes) return false;
+			} else {
+				for (int frame = 0; frame < frames; ++frame) next.samples.setSample(channel, frame, in.readFloat());
+			}
+		}
 		if (!validImpulse(next.samples, next.sampleRate)) return false;
 	}
 	ParameterValues previous{};

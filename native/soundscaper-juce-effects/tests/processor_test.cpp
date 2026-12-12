@@ -236,10 +236,42 @@ void checkImpulseStateEncoding()
 	require(state.getSize() == golden.size() && std::memcmp(state.getData(), golden.data(), golden.size()) == 0,
 		"exact little-endian stereo impulse state bytes");
 	Processor restored(Kind::convolution);
-	require(restored.loadState(golden.data(), golden.size()) && restored.saveState() == state,
-		"golden impulse state reopens and saves unchanged");
+	constexpr int blockSize = 128;
+	require(restored.prepare(48000, blockSize) && restored.loadState(golden.data(), golden.size()) && restored.saveState() == state,
+		"golden impulse state reopens in a prepared processor and saves unchanged");
 	require(!restored.loadState(golden.data(), golden.size() - 1) && restored.saveState() == state,
 		"truncated impulse state preserves the previously loaded state");
+	auto invalid = golden;
+	constexpr size_t channelCountOffset = 28;
+	invalid[channelCountOffset] = 0;
+	require(!restored.loadState(invalid.data(), invalid.size()) && restored.saveState() == state,
+		"zero-channel geometry preserves the previously loaded state");
+	invalid = golden;
+	constexpr std::array<uint8_t, 4> nonfinite{ 0x00, 0x00, 0x80, 0x7f };
+	std::copy(nonfinite.begin(), nonfinite.end(), invalid.end() - nonfinite.size());
+	require(!restored.loadState(invalid.data(), invalid.size()) && restored.saveState() == state,
+		"a nonfinite sample in the last plane preserves the previously loaded state");
+	constexpr int preDelayFrames = 24000;
+	const float gain = juce::Decibels::decibelsToGain(-6.0F);
+	juce::AudioBuffer<float> audio(2, blockSize);
+	for (int offset = 0; offset <= preDelayFrames; offset += blockSize) {
+		audio.clear();
+		if (offset == 0) {
+			audio.setSample(0, 0, 1.0F);
+			audio.setSample(1, 0, 1.0F);
+		}
+		require(restored.process(audio), "render previously restored state after rejected replacements");
+		for (int channel = 0; channel < 2; ++channel) {
+			const auto &impulse = channel == 0 ? left : right;
+			for (int frame = 0; frame < blockSize; ++frame) {
+				const int tap = offset + frame - preDelayFrames;
+				float expected = offset + frame == 0 ? 0.75F : 0.0F;
+				if (tap >= 0 && tap < 3) expected += impulse[tap] * 0.25F;
+				require(std::abs(audio.getSample(channel, frame) - expected * gain) < 1e-6F,
+					"active convolution uses the exact restored stereo impulse and pre-delay");
+			}
+		}
+	}
 }
 
 int main()
