@@ -40,3 +40,11 @@ test('CMake builds and links the exact Vamp HostExt closure into the existing pe
 	assert.match(cmake, /add_test\(NAME soundscaper_vamp_analyzer_self_test/u);
 	assert.doesNotMatch(cmake, /PluginLoader\.cpp|Files\.cpp|PluginChannelAdapter\.cpp/u);
 });
+
+test('the Vamp peer flushes after writing the complete reply frame', async () => {
+	const peer = await readFile(join(HOST, 'src/vamp_analyzer_peer.cpp'), 'utf8');
+	const [writer] = peer.match(/bool writeFrame\([^]*?\n\}/u) ?? [];
+	assert.ok(writer);
+	assert.match(writer, /std::fwrite\(header[^]*std::fwrite\(body\.data\(\)[^]*std::fflush\(output\)/u);
+	assert.equal([...writer.matchAll(/\bfflush\(/gu)].length, 1);
+});

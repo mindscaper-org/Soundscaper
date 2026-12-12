@@ -57,12 +57,6 @@ bool exactRead(FILE *stream, void *bytes, std::size_t length)
 	return length == 0u || std::fread(bytes, 1u, length, stream) == length;
 }
 
-bool exactWrite(FILE *stream, const void *bytes, std::size_t length)
-{
-	return (length == 0u || std::fwrite(bytes, 1u, length, stream) == length)
-		&& std::fflush(stream) == 0;
-}
-
 class Reader final {
 public:
 	explicit Reader(const std::vector<std::uint8_t> &bytes) : bytes_(bytes) {}
@@ -273,7 +267,9 @@ bool writeFrame(std::FILE *output, const std::vector<std::uint8_t> &body)
 	std::uint8_t header[8];
 	std::copy(magic.begin(), magic.end(), header);
 	encode32(header + magic.size(), static_cast<std::uint32_t>(body.size()));
-	return exactWrite(output, header, sizeof(header)) && exactWrite(output, body.data(), body.size());
+	return std::fwrite(header, 1u, sizeof(header), output) == sizeof(header)
+		&& std::fwrite(body.data(), 1u, body.size(), output) == body.size()
+		&& std::fflush(output) == 0;
 }
 
 std::filesystem::path utf8Path(const std::string &value)
