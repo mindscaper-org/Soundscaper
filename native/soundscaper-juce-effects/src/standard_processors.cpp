@@ -50,9 +50,10 @@ public:
 		feedback.setTargetValue(values[1] / 100); mix.setTargetValue(values[2] / 100);
 		for (int frame = 0; frame < audio.getNumSamples(); ++frame) {
 			const float samples = time.getNextValue(), gain = feedback.getNextValue(), wet = mix.getNextValue();
+			line.setDelay(samples);
 			for (int channel = 0; channel < audio.getNumChannels(); ++channel) {
 				const float input = audio.getSample(channel, frame);
-				const float delayed = line.popSample(channel, samples);
+				const float delayed = line.popSample(channel);
 				line.pushSample(channel, input + delayed * gain);
 				audio.setSample(channel, frame, input * (1 - wet) + delayed * wet);
 			}

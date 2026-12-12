@@ -274,6 +274,51 @@ void checkImpulseStateEncoding()
 	}
 }
 
+void checkStereoDelay()
+{
+	constexpr int blockSize = 256;
+	constexpr float feedback = 0.475F;
+	constexpr std::array input{ -0.5F, 0.25F };
+	Processor delay(Kind::delay);
+	require(delay.setParameter(0, 0) && delay.setParameter(1, 0.5) && delay.setParameter(2, 1)
+		&& delay.prepare(48000, blockSize), "prepare wet stereo Delay");
+	juce::AudioBuffer<float> mono(1, blockSize);
+	mono.clear();
+	require(!delay.process(mono), "bundled stereo Delay refuses mono audio");
+	juce::AudioBuffer<float> audio(2, blockSize);
+	const auto checkTaps = [&](Processor &effect, int delayFrames) {
+		audio.clear();
+		audio.setSample(0, 0, input[0]);
+		audio.setSample(1, 1, input[1]);
+		require(effect.process(audio), "process wet stereo Delay impulse");
+		for (int channel = 0; channel < 2; ++channel) {
+			float tap = input[channel];
+			for (int frame = 0; frame < blockSize; ++frame) {
+				float expected = 0.0F;
+				if (frame > channel && (frame - channel) % delayFrames == 0) {
+					expected = tap;
+					tap *= feedback;
+				}
+				require(audio.getSample(channel, frame) == expected, "Delay preserves independent stereo arrivals and feedback");
+			}
+		}
+	};
+	checkTaps(delay, 48);
+	const auto &time = effectSpec(Kind::delay).parameters[0];
+	require(delay.setParameter(0, time.normalized(2.0F)), "automate Delay to two milliseconds");
+	for (int block = 0; block < 2; ++block) {
+		audio.clear();
+		require(delay.process(audio), "let Delay automation settle");
+	}
+	require(delay.reset(), "reset Delay after automation");
+	checkTaps(delay, 96);
+	const auto preset = delay.saveState();
+	Processor reopened(Kind::delay);
+	require(reopened.prepare(48000, blockSize) && reopened.loadState(preset.getData(), preset.getSize())
+		&& reopened.saveState() == preset, "reopen the exact Delay preset");
+	checkTaps(reopened, 96);
+}
+
 int main()
 {
 	try {
@@ -290,6 +335,7 @@ int main()
 		checkTptAutomation();
 		checkReverbWetMix();
 		checkImpulseStateEncoding();
+		checkStereoDelay();
 
 		Processor reverb(Kind::convolution);
 		require(reverb.setParameter(0, 1.0), "wet mix");
