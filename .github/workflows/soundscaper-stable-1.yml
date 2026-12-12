@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with: { persist-credentials: false, fetch-depth: 0 }
-      - uses: mindscaper-org/common/.github/actions/assemble-workspace@0e4177ab02eeabfc654e8a314a896a6cb5e88af2
+      - uses: mindscaper-org/common/.github/actions/assemble-workspace@31c91829fa7ff7d29e132ac5a50688b0b10ec545
       - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm install --global npm@12.0.1
@@ -78,7 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with: { persist-credentials: false }
-      - uses: mindscaper-org/common/.github/actions/assemble-workspace@0e4177ab02eeabfc654e8a314a896a6cb5e88af2
+      - uses: mindscaper-org/common/.github/actions/assemble-workspace@31c91829fa7ff7d29e132ac5a50688b0b10ec545
       - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm install --global npm@12.0.1
@@ -168,7 +168,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with: { persist-credentials: false, fetch-depth: 0 }
-      - uses: mindscaper-org/common/.github/actions/assemble-workspace@0e4177ab02eeabfc654e8a314a896a6cb5e88af2
+      - uses: mindscaper-org/common/.github/actions/assemble-workspace@31c91829fa7ff7d29e132ac5a50688b0b10ec545
       - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
         with:
           node-version-file: .nvmrc
@@ -295,7 +295,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with: { persist-credentials: false, fetch-depth: 0 }
-      - uses: mindscaper-org/common/.github/actions/assemble-workspace@0e4177ab02eeabfc654e8a314a896a6cb5e88af2
+      - uses: mindscaper-org/common/.github/actions/assemble-workspace@31c91829fa7ff7d29e132ac5a50688b0b10ec545
       - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm install --global npm@12.0.1
@@ -367,7 +367,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with: { persist-credentials: false }
-      - uses: mindscaper-org/common/.github/actions/assemble-workspace@0e4177ab02eeabfc654e8a314a896a6cb5e88af2
+      - uses: mindscaper-org/common/.github/actions/assemble-workspace@31c91829fa7ff7d29e132ac5a50688b0b10ec545
       - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm install --global npm@12.0.1
