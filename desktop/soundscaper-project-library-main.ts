@@ -53,6 +53,7 @@ import {
 import { reclaimUnjournaledSoundscaperDesktopPublicationStages } from './soundscaper-project-library-retention.ts';
 import {
 	acquireSoundscaperDesktopProjectLibraryLeaseWithWait,
+	canDeferSoundscaperDesktopProjectLibraryLeaseRenewal,
 } from './soundscaper-project-library-lease-wait.ts';
 import {
 	SoundscaperNativePluginStateStore,
@@ -216,7 +217,9 @@ export class SoundscaperDesktopProjectLibraryMain {
 			startupHeartbeat = setInterval(() => {
 				if (startup.failure) return;
 				try { startup.lease = readyCatalog.renewLease(startup.lease, { ttlMs: leaseTtlMs }); }
-				catch (reason) { startup.failure = { reason }; }
+				catch (reason) {
+					if (!canDeferSoundscaperDesktopProjectLibraryLeaseRenewal(reason, startup.lease.expiresAtMs)) startup.failure = { reason };
+				}
 			}, renewIntervalMs);
 			startupHeartbeat.unref?.();
 			const recovery = await recoverPending(database, catalog, host, startup.lease);
@@ -360,6 +363,7 @@ export class SoundscaperDesktopProjectLibraryMain {
 			this.#lifecycle.updateLease(this.#lease);
 			this.#sessions.updateLease(this.#lease);
 		} catch (error) {
+			if (canDeferSoundscaperDesktopProjectLibraryLeaseRenewal(error, this.#lease.expiresAtMs)) return;
 			this.#fenced = error;
 			if (this.#renewTimer) clearInterval(this.#renewTimer);
 			this.#renewTimer = null;
