@@ -29,8 +29,9 @@ import {
 	SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_ENCODING, SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND, SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_MIME,
 } from './editor-native-plugin-state-scape.ts';
 import { createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier } from './editor-project-recovery-model-wave.ts';
-import { repairSoundscaperProject } from './editor-project-recovery-repair.ts';
+import { repairSoundscaperProject, type SoundscaperProjectRepair } from './editor-project-recovery-repair.ts';
 import { soundscaperRecoveryTitle } from './editor-project-copy-title.ts';
+import { validateSoundscaperProject } from './editor-project-validation.ts';
 import { createTtsSourceDigestRecovery } from './editor-scape-recovery-tts.ts';
 
 export interface SoundscaperScapeRecoveryOptions extends FileSizeWarningOptions {
@@ -150,6 +151,7 @@ export async function recoverSoundscaperScape<Result>(
 		assertCurrent();
 		const available = new Set<string>();
 		const verifiedVideoOriginals = new Set<string>();
+		const repairedVideoTiming = new Map<string, Readonly<Record<string, unknown>>>();
 		for (const [id, source] of sourcesById) {
 			const asset = verifiedAssets.get(id);
 			if (!asset || asset.kind !== source.kind) continue;
@@ -157,6 +159,9 @@ export async function recoverSoundscaperScape<Result>(
 				|| (source.kind === 'video' && matchesRecoveredVideo(source, asset, verifiedAssets, verifiedTiming))) {
 				available.add(id);
 				if (asset.kind === 'video' && asset.encoding !== EXTERNAL_MEDIA_ENCODING) verifiedVideoOriginals.add(id);
+			} else if (source.kind === 'video') {
+				const repaired = repairMissingVideoFinalDuration(source, asset, verifiedAssets, verifiedTiming);
+				if (repaired) repairedVideoTiming.set(id, repaired);
 			}
 		}
 		const verifiedAudioDigest = (id: string): string | null => {
@@ -164,7 +169,8 @@ export async function recoverSoundscaperScape<Result>(
 			return descriptor?.kind === 'audio' && descriptor.encoding === AUDIO_ENCODING ? descriptor.sha256 : null;
 		};
 		const hasVerifiedAudioOriginal = (id: string): boolean => verifiedAudioDigest(id) !== null;
-		const repaired = ttsSourceDigests?.repair(available, verifiedAudioDigest) ?? repairSoundscaperProject(original, available, {
+		const repaired = admitRepairedVideoTiming(original, sources, available, repairedVideoTiming)
+			?? ttsSourceDigests?.repair(available, verifiedAudioDigest) ?? repairSoundscaperProject(original, available, {
 			verifiedVideoOriginals,
 			hasVerifiedAudioOriginal,
 			hasVerifiedAudioTranscript({ sourceId, body }) {
@@ -252,6 +258,40 @@ function matchesRecoveredVideo(source: Readonly<Record<string, unknown>>, origin
 			&& summary?.frameCount === reference.frameCount && summary.timescale === reference.timescale
 			&& String(summary.finalFrameDurationTicks) === reference.finalFrameDurationTicks;
 	} catch { return false; }
+}
+
+function repairMissingVideoFinalDuration(source: Readonly<Record<string, unknown>>, original: ScapeAssetDescriptor,
+	verifiedAssets: ReadonlyMap<string, ScapeAssetDescriptor>, verifiedTiming: ReadonlyMap<string, TimingSummary>,
+): Readonly<Record<string, unknown>> | null {
+	const reference = record(source.timingAsset);
+	if (original.encoding !== 'original' || original.sha256 !== source.contentSha256
+		|| record(source.timingDecision)?.mode !== 'exact' || typeof reference?.storageKey !== 'string'
+		|| Object.hasOwn(reference, 'finalFrameDurationTicks')) return null;
+	const summary = verifiedTiming.get(reference.storageKey);
+	if (!summary) return null;
+	const repaired = { ...source, timingAsset: { ...reference, finalFrameDurationTicks: String(summary.finalFrameDurationTicks) } };
+	return matchesRecoveredVideo(repaired, original, verifiedAssets, verifiedTiming) ? repaired : null;
+}
+
+/** Preserve the original source and clip graph only when every body and the complete repaired project admit. */
+function admitRepairedVideoTiming(original: Readonly<Record<string, unknown>>, sources: readonly unknown[], available: ReadonlySet<string>,
+	repairs: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
+): SoundscaperProjectRepair | null {
+	if (!repairs.size) return null;
+	const admitted: Readonly<Record<string, unknown>>[] = [];
+	const changes: ProjectRecoveryChange[] = [];
+	for (const [index, value] of sources.entries()) {
+		const source = record(value);
+		if (typeof source?.id !== 'string') return null;
+		const repair = repairs.get(source.id);
+		if (!repair && !available.has(source.id)) return null;
+		admitted.push(repair ?? source);
+		if (repair) changes.push({ path: `sources[${String(index)}].timingAsset.finalFrameDurationTicks`, reasonCode: 'data-reset',
+			reason: 'Restored the missing final picture duration from the verified timing asset.' });
+	}
+	const project = { ...original, sources: admitted };
+	try { return validateSoundscaperProject(project) ? { project, changes: Object.freeze(changes.map(change => Object.freeze(change))) } : null; }
+	catch { return null; }
 }
 
 function record(value: unknown): Readonly<Record<string, unknown>> | null {

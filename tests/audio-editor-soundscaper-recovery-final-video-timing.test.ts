@@ -1,0 +1,152 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { unzipSync, zipSync } from 'fflate';
+import { createProjectVisualService } from '../src/common/editor/controller/document/project-visual-service.ts';
+import { acquireVideoExportTimingIndexes } from '../src/common/editor/controller/export/video-export-timing.ts';
+import { attachExternalMedia } from '../src/common/editor/desktop-external-media.ts';
+import { createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
+import type { ProjectRecoveryChange } from '../src/common/editor/project-recovery-reason.ts';
+import { createVideoExportPlan } from '../src/common/editor/video-export.js';
+import { indexedVideoSourceSeekSeconds, registeredVideoTimingIndex } from '../src/common/editor/video-source-time.ts';
+import { videoSourceFrameTime } from '../src/common/editor/video-source-timing-view.ts';
+import { createVideoTimingAssetPublication } from '../src/common/editor/video-timing-asset.ts';
+import { createContainerVideoTimingProbe } from '../src/common/editor/video-timing-demux.ts';
+import { probeVideoTiming } from '../src/common/editor/video-timing-probe.ts';
+import { digestBytes } from '../src/common/media/bytes.ts';
+import { canonicalMediaContentBlob } from '../src/common/media/content-digest.ts';
+import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
+import { endEditedMp4TimingProbeMedia, videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-media.js';
+import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+
+const siblingFixture = videoTimingProbeMedia.find(({ id }) => id === 'vfr-irregular-webm-v1')!;
+
+for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-wrong-final-duration', 'conflicting-timescale',
+	'conflicting-source-digest', 'wrong-timing-length', 'conflicting-source-geometry', 'bad-timing-bytes', 'bad-picture-bytes',
+	'duplicate-source', 'external-descriptor-only'] as const) {
+	void test(`A real recovered archive keeps exact final picture timing after ${damage}`, async context => {
+		const sender = createSoundscaperEphemeralProjectStore();
+		const recipient = createSoundscaperEphemeralProjectStore();
+		context.after(async () => { await sender.close(); await recipient.close(); });
+		const sequence = { id: 'programme', rate: { num: 80, den: 3 } };
+		const sampleRate = 48_000;
+		const entries = await Promise.all([endEditedMp4TimingProbeMedia, siblingFixture].map(async (fixture, index) => {
+			const bytes = Uint8Array.from(fixture.file.buffer);
+			const body = new Blob([bytes], { type: fixture.file.mimeType });
+			const digest = digestBytes(bytes);
+			const probe = await probeVideoTiming(body, { probes: [createContainerVideoTimingProbe()] });
+			assert.ok(probe.decision === 'timing-asset');
+			assert.equal(digest, fixture.sourceSha256);
+			assert.equal(probe.timing.finalFrameDurationTicks, fixture.finalFrameDurationTicks);
+			const timing = createVideoTimingAssetPublication(digest, probe.timing);
+			assert.equal(timing.reference.sha256, fixture.timingSha256);
+			const original = createVideoSource({ id: index === 0 ? 'camera-edit' : 'camera-independent', name: fixture.file.name,
+				mimeType: fixture.file.mimeType, width: fixture.coded.width, height: fixture.coded.height, sampleRate,
+				sampleFrameCount: Number(probe.timing.endTicks) * sampleRate / probe.timing.timescale,
+				sourceFrameCount: probe.timing.frameCount, frameRate: probe.nominalRate, videoCodec: probe.characteristics.videoCodec,
+				contentSha256: digest, timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: probe.nominalRate },
+				characteristics: probe.characteristics,
+			});
+			const source = index === 0 && damage === 'external-descriptor-only'
+				? attachExternalMedia(original, { reference: 'trimmed-camera', byteLength: bytes.byteLength, sha256: digest }, 'video') : original;
+			const clip = createVideoClip({ id: `${source.id}-clip`, sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: index * 24,
+				sequenceFrameCount: 8, sourceInFrame: 0, sourceFrameCount: 8 }, { source, sequence, projectSampleRate: sampleRate });
+			await sender.writeMediaAsset(source.storageKey, body);
+			await sender.writeMediaAsset(timing.reference.storageKey, new Blob([Uint8Array.from(timing.bytes)]));
+			return { bytes, source, timing, clip };
+		}));
+		const target = entries[0]!, sibling = entries[1]!;
+		const track = createVideoTrack({ id: 'picture', clipIds: entries.map(({ clip }) => clip.id) });
+		const project = createSoundscaperProject({ id: 'archive-short-terminal-picture', sampleRate,
+			primarySequenceId: sequence.id, sources: entries.map(({ source }) => source), clips: entries.map(({ clip }) => clip),
+			tracks: [track], sequences: [{ ...sequence, trackIds: [track.id] }] });
+		const runtime = createSoundscaperScapeNativeRuntime();
+		const exported = await runtime.exportScapeProject(project, sender, { externalMedia: damage === 'external-descriptor-only' });
+		assert.ok(exported.blob);
+		const targetVideo = exported.manifest.assets.find(({ sourceId }) => sourceId === target.source.id);
+		const targetTiming = exported.manifest.assets.find(({ sourceId }) => sourceId === target.timing.reference.storageKey);
+		assert.ok(targetVideo && targetTiming);
+		assert.equal(targetVideo.encoding === 'external-file-v1', damage === 'external-descriptor-only');
+		let archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
+			const raw = document as { sources: { name: string; sourceFrameCount: number; timingAsset: Record<string, unknown> }[];
+				metadata: Record<string, unknown> };
+			const source = raw.sources[0]!;
+			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
+			else if (damage === 'explicit-wrong-final-duration') source.timingAsset.finalFrameDurationTicks = '993';
+			else {
+				delete source.timingAsset.finalFrameDurationTicks;
+				if (damage === 'conflicting-timescale') source.timingAsset.timescale = 29_999;
+				if (damage === 'conflicting-source-digest') source.timingAsset.sourceSha256 = sibling.source.contentSha256;
+				if (damage === 'wrong-timing-length') source.timingAsset.byteLength = target.timing.reference.byteLength - 8;
+				if (damage === 'conflicting-source-geometry') source.sourceFrameCount = target.timing.reference.frameCount - 1;
+				if (damage === 'duplicate-source') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
+			}
+		});
+		if (damage === 'bad-timing-bytes' || damage === 'bad-picture-bytes') {
+			const entries = unzipSync(new Uint8Array(await archive.arrayBuffer()));
+			const corrupt = entries[damage === 'bad-timing-bytes' ? targetTiming.entry : targetVideo.entry];
+			assert.ok(corrupt);
+			const offset = damage === 'bad-timing-bytes' ? 16 : 0;
+			corrupt[offset] = corrupt[offset]! ^ 1;
+			archive = new Blob([Uint8Array.from(zipSync(entries, { level: 0 }))]);
+		}
+		const recovered = await runtime.importScapeProject(archive, recipient, { recover: true,
+			resolveExternalMedia: () => assert.fail('A descriptor-only camera with incomplete timing must stay excluded.') });
+		const reopened: unknown = await recipient.loadProject(recovered.project.id);
+		assert.ok(validateSoundscaperProject(reopened));
+		assert.notEqual(reopened.id, project.id);
+		const visuals = createProjectVisualService({ getProject: () => reopened, captureProject: () => reopened,
+			assertProject: value => assert.equal(value, reopened), missingSourceIds: new Set(),
+			sourceBuffers: new Map(), sourcePeaks: new Map(), waveformPcmWindows: new Map(), store: recipient,
+			projectDurationFrames: () => 96_000, url: URL,
+		});
+		context.after(async () => { await visuals.dispose(); });
+		for (const source of reopened.sources) {
+			assert.ok(source.kind === 'video' && source.timingAsset);
+			const original = entries.find(entry => entry.source.id === source.id)!;
+			const visual = await visuals.activateVideoSource(source);
+			assert.ok(visual?.mediaUrl);
+			assert.deepEqual(new Uint8Array(await (await fetch(visual.mediaUrl)).arrayBuffer()), original.bytes);
+			const timingBody = canonicalMediaContentBlob(await recipient.loadMediaAsset(source.timingAsset.storageKey));
+			assert.deepEqual(new Uint8Array(await timingBody.arrayBuffer()), original.timing.bytes);
+		}
+		assert.ok(visuals.getClipVisualData(sibling.clip.id)?.available);
+		const inputs: ReadonlyArray<{ kind: string; sourceId: string | null }> = createVideoExportPlan(reopened, { format: 'webm' }).inputs;
+		const videoInputs = inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId);
+		const durationRepairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
+			?.filter(({ path }) => path.endsWith('.timingAsset.finalFrameDurationTicks')) ?? [];
+		if (damage !== 'unrelated-metadata' && damage !== 'missing-final-duration') {
+			assert.deepEqual(reopened.sources, [project.sources[1]]);
+			assert.deepEqual(reopened.clips, [project.clips[1]]);
+			assert.deepEqual(videoInputs, [sibling.source.id]);
+			assert.equal(await recipient.getMediaAssetMetadata(target.timing.reference.storageKey), null);
+			assert.deepEqual(durationRepairs, []);
+			return;
+		}
+		assert.ok(visuals.getClipVisualData(target.clip.id)?.available, 'The trimmed MP4 must remain available as a picture');
+		assert.deepEqual(reopened.sources, project.sources);
+		assert.deepEqual(reopened.clips, project.clips);
+		assert.deepEqual(videoInputs, [target.source.id, sibling.source.id]);
+		assert.deepEqual(durationRepairs.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'missing-final-duration'
+			? [['sources[0].timingAsset.finalFrameDurationTicks', 'data-reset']] : []);
+		const reopenedTarget = reopened.sources[0]!;
+		assert.equal(registeredVideoTimingIndex(reopenedTarget)?.finalFrameDurationTicks, 992n);
+		assert.equal(indexedVideoSourceSeekSeconds(reopenedTarget, 0.29), 0.2752);
+		const lease = await acquireVideoExportTimingIndexes(reopened, { async loadMediaAsset(key) {
+			const stored = await recipient.loadMediaAsset(key);
+			return stored ? canonicalMediaContentBlob(stored) : null;
+		} }, {
+			findSource: (_project, id) => reopened.sources.find(source => source.id === id),
+			findClip: (_project, id) => reopened.clips.find(clip => clip.id === id),
+		}, { assertCurrent() {} });
+		try {
+			const mapped = lease.timingBySourceId.get(target.source.id);
+			assert.ok(mapped);
+			assert.deepEqual(videoSourceFrameTime(mapped, { numerator: 8n, denominator: 1n }), { numerator: 3n, denominator: 10n });
+			assert.deepEqual(videoSourceFrameTime(mapped, { numerator: 15n, denominator: 2n }), { numerator: 1063n, denominator: 3750n });
+		} finally { lease.release(); }
+	});
+}
