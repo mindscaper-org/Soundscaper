@@ -20,13 +20,15 @@ enum fixture_port {
 
 typedef struct fixture_instance {
 	LADSPA_Data *ports[FIXTURE_PORT_COUNT];
+	unsigned long sample_rate;
 } fixture_instance;
 
 static LADSPA_Handle instantiate(const LADSPA_Descriptor *descriptor, unsigned long sample_rate)
 {
-	(void)descriptor;
-	(void)sample_rate;
-	return calloc(1u, sizeof(fixture_instance));
+	if (descriptor->UniqueID == 424243u && sample_rate == 32000u) return NULL;
+	fixture_instance *instance = (fixture_instance *)calloc(1u, sizeof(fixture_instance));
+	if (instance != NULL) instance->sample_rate = sample_rate;
+	return instance;
 }
 
 static void connect_port(LADSPA_Handle handle, unsigned long port, LADSPA_Data *data)
@@ -113,8 +115,9 @@ static const LADSPA_Descriptor descriptor = {
 static void run_mono(LADSPA_Handle handle, unsigned long frames)
 {
 	fixture_instance *instance = (fixture_instance *)handle;
+	const LADSPA_Data gain = (LADSPA_Data)instance->sample_rate / 24000.0f;
 	for (unsigned long frame = 0u; frame < frames; ++frame) {
-		instance->ports[1][frame] = 2.0f * instance->ports[0][frame];
+		instance->ports[1][frame] = gain * instance->ports[0][frame];
 	}
 }
 

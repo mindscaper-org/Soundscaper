@@ -64,16 +64,32 @@ int main(int argc, char **argv)
 		|| mono.input_channels != 1u || mono.output_channels != 1u) {
 		return fail("LADSPA scan did not preserve the second descriptor's mono topology.");
 	}
-	{
+	for (const double rate : {44100.0, 48000.0, 96000.0}) {
 		InstanceGuard monoInstance{};
-		status = soundscaper_pro_plugin_open("ladspa", argv[1], mono.stable_id, 48000.0, 16u, &monoInstance.value);
+		status = soundscaper_pro_plugin_open("ladspa", argv[1], mono.stable_id, rate, 16u, &monoInstance.value);
 		uint32_t inputs = 0u, outputs = 0u;
 		if (status != SOUNDSCAPER_PRO_OK
 			|| soundscaper_pro_plugin_audio_topology(monoInstance.value, &inputs, &outputs) != SOUNDSCAPER_PRO_OK
 			|| inputs != mono.input_channels || outputs != mono.output_channels) {
 			return fail("LADSPA open did not select the scanned mono descriptor.");
 		}
+		const std::array<float, 4u> input{ -0.0f, 0.125f, -0.5f, 0.25f };
+		std::array<float, 4u> output{};
+		const float *inputPlanes[] = { input.data() };
+		float *outputPlanes[] = { output.data() };
+		if (soundscaper_pro_plugin_process(monoInstance.value, inputPlanes, 1u, outputPlanes, 1u, input.size())
+			!= SOUNDSCAPER_PRO_OK) return fail("LADSPA mono processing failed.");
+		const float gain = static_cast<float>(rate) / 24000.0f;
+		for (std::size_t frame = 0u; frame < input.size(); ++frame) {
+			const float expected = input[frame] * gain;
+			if (std::memcmp(&output[frame], &expected, sizeof(expected)) != 0) {
+				return fail("The LADSPA vendor received the wrong native sample rate.");
+			}
+		}
 	}
+	InstanceGuard refusedRate{};
+	if (soundscaper_pro_plugin_open("ladspa", argv[1], mono.stable_id, 32000.0, 16u, &refusedRate.value)
+		== SOUNDSCAPER_PRO_OK || refusedRate.value != nullptr) return fail("LADSPA ignored the vendor's sample-rate refusal.");
 
 	soundscaper_pro_plugin_instance *instance = nullptr;
 	status = soundscaper_pro_plugin_open("ladspa", argv[1], descriptions[0].stable_id,

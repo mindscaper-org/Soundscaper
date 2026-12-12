@@ -80,6 +80,11 @@ if(WIN32)
 	soundscaper_use_juce_wasapi_clock("${SOUNDSCAPER_JUCE_ROOT}/modules/juce_audio_devices"
 		"${CMAKE_CURRENT_BINARY_DIR}/juce-wasapi")
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	include(cmake/ladspa-juce-compatibility.cmake)
+	soundscaper_use_juce_ladspa_rate("${SOUNDSCAPER_JUCE_ROOT}/modules/juce_audio_processors_headless"
+		"${CMAKE_CURRENT_BINARY_DIR}/juce-ladspa")
+endif()
 juce_set_ara_sdk_path("${SOUNDSCAPER_ARA_SDK_ROOT}")
 # FST supplies independently reverse-engineered GPL compatibility headers. Copy
 # the authenticated headers into JUCE's expected layout without mutating the
