@@ -70,10 +70,14 @@ static void capture_graph_buffer(soundscaper_pipewire_session *session, const st
 		atomic_store_explicit(&session->lost_device, 1, memory_order_release);
 		return;
 	}
-	uint32_t frames = soundscaper_graph_buffer_frames(data->maxsize, chunk->offset, chunk->size, stride, NULL);
+	const uint32_t maxsize = data->maxsize;
+	if (maxsize == 0u) return;
+	/* SPA offsets are relative to the mapping modulo its size. */
+	const uint32_t offset = chunk->offset < maxsize ? chunk->offset : chunk->offset % maxsize;
+	uint32_t frames = soundscaper_graph_buffer_frames(maxsize, offset, chunk->size, stride, NULL);
 	/* A final audio frame can end before its trailing padding. */
-	if (stride > frame_bytes && chunk->offset < data->maxsize) {
-		const uint32_t remaining = data->maxsize - chunk->offset;
+	if (stride > frame_bytes) {
+		const uint32_t remaining = maxsize - offset;
 		const uint32_t readable = chunk->size < remaining ? chunk->size : remaining;
 		if (readable - frames * stride >= frame_bytes) ++frames;
 	}
@@ -83,7 +87,7 @@ static void capture_graph_buffer(soundscaper_pipewire_session *session, const st
 	/* Drain the buffered prefix after a gap without appending later samples. */
 	if (!(chunk->flags & SPA_CHUNK_FLAG_CORRUPTED) && (empty || data->data != NULL)
 		&& atomic_load_explicit(&session->lost_frames, memory_order_relaxed) == 0u) {
-		const uint8_t *source = empty ? NULL : (const uint8_t *)data->data + chunk->offset;
+		const uint8_t *source = empty ? NULL : (const uint8_t *)data->data + offset;
 		moved = soundscaper_ring_push_interleaved(&session->ring, source, frames, stride);
 	}
 	if (moved < frames) atomic_fetch_add_explicit(&session->lost_frames, frames - moved, memory_order_release);

@@ -163,7 +163,7 @@ static int checkCorruptedCapture(void)
 	return 0;
 }
 
-static int checkPaddedCapture(uint32_t readableBytes)
+static int checkPaddedCapture(uint32_t readableBytes, uint32_t bufferCycles)
 {
 	soundscaper_pipewire_session session = {0};
 	REQUIRE(setupCapture(&session));
@@ -171,13 +171,27 @@ static int checkPaddedCapture(uint32_t readableBytes)
 	float samples[] = {0.125f, -0.125f, 7.0f, -7.0f, 0.25f, -0.25f, 8.0f, -8.0f};
 	uint8_t storage[sizeof(samples) + 1u];
 	memcpy(storage + 1u, samples, readableBytes);
-	struct spa_chunk chunk = { .offset = 1u, .size = sizeof(storage), .stride = 16 };
-	captureChunk(&session, storage, readableBytes + 1u, &chunk);
+	const uint32_t mappedBytes = readableBytes + 1u;
+	struct spa_chunk chunk = { .offset = bufferCycles * mappedBytes + 1u, .size = sizeof(storage), .stride = 16 };
+	captureChunk(&session, storage, mappedBytes, &chunk);
 	REQUIRE(soundscaper_pipewire_frames(&session) == 2u);
 	float left[2] = {0}, right[2] = {0};
 	float *destination[] = {left, right};
 	REQUIRE(soundscaper_pipewire_read(&session, destination, 2u, NULL) == SOUNDSCAPER_AUDIO_IO_OK);
 	REQUIRE(left[0] == samples[0] && right[0] == samples[1] && left[1] == samples[4] && right[1] == samples[5]);
+	soundscaper_ring_release(&session.ring);
+	return 0;
+}
+
+static int checkUnmappedCapture(void)
+{
+	soundscaper_pipewire_session session = {0};
+	REQUIRE(setupCapture(&session));
+	struct spa_chunk chunk = { .offset = UINT32_MAX, .size = 32u, .stride = 8, .flags = SPA_CHUNK_FLAG_EMPTY };
+	captureChunk(&session, NULL, 0u, &chunk);
+	REQUIRE(soundscaper_pipewire_frames(&session) == 0u);
+	REQUIRE(soundscaper_pipewire_lost_frames(&session) == 0u);
+	REQUIRE(soundscaper_ring_available(&session.ring) == 0u);
 	soundscaper_ring_release(&session.ring);
 	return 0;
 }
@@ -197,7 +211,9 @@ int main(void)
 		|| checkTerminalPlayback(graph, &chunk) || checkTerminalCapture();
 	const int empty = checkEmptyCapture();
 	const int corrupt = checkCorruptedCapture();
-	const int padded = checkPaddedCapture(32u);
-	const int truncatedPadding = checkPaddedCapture(24u);
-	return lifecycle || empty || corrupt || padded || truncatedPadding;
+	const int padded = checkPaddedCapture(32u, 0u);
+	const int truncatedPadding = checkPaddedCapture(24u, 0u);
+	const int wrappedOffset = checkPaddedCapture(24u, 2u);
+	const int unmapped = checkUnmappedCapture();
+	return lifecycle || empty || corrupt || padded || truncatedPadding || wrappedOffset || unmapped;
 }
