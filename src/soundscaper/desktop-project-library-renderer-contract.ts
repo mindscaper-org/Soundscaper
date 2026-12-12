@@ -17,6 +17,7 @@ import {
 import { scapeAudioSourceLayout, type ScapeAudioSource } from '../common/editor/scape-archive-media.ts';
 import { parseScapeProjectDocument } from '../common/editor/scape-project-document.ts';
 import { normalizeAudioTrackFreezeV1 } from '../common/editor/audio-track-freeze-v21.ts';
+import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import {
 	PROJECT_SCHEMA_VERSION,
 	SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
@@ -324,13 +325,13 @@ function bodiesForProject(
 ): readonly Readonly<SoundscaperDesktopBody>[] {
 	const bodies = [project, ...sessionSnapshotProjects(project)].flatMap(view => {
 		const sources = view.sources as readonly Readonly<Record<string, unknown>>[];
+		let sourcesById: ReadonlyMap<unknown, (typeof sources)[number] | null> | undefined;
 		return view.tracks.flatMap((trackValue) => {
 			const track = trackValue as Readonly<Record<string, unknown>>;
 			if (!Object.hasOwn(track, 'audioFreeze')) return [];
 			const freeze = normalizeAudioTrackFreezeV1(track.audioFreeze);
-			const matches = sources.filter(({ id }) => id === freeze.derivedSourceId);
-			if (matches.length !== 1) throw new Error('A freeze source is missing or ambiguous.');
-			const source = matches[0]!;
+			const source = (sourcesById ??= exactRecordIdIndex(sources)).get(freeze.derivedSourceId);
+			if (!source) throw new Error('A freeze source is missing or ambiguous.');
 			const sourceId = identity(source.id, 'source id');
 			const storageKey = identity(source.storageKey, 'storage key');
 			const byteLength = scapeAudioSourceLayout(source as unknown as ScapeAudioSource).archiveBytes;

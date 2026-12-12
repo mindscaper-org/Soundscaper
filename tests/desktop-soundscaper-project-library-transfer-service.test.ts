@@ -16,6 +16,8 @@ import {
 } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { soundscaperDesktopBodiesForProject } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
+import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 for (const delayedMissing of [false, true]) test(delayedMissing
@@ -111,7 +113,25 @@ test('body chunks compare the addressed freeze descriptor without serializing it
 		sequences: [{ id: 'main-sequence', trackIds: freezes.map(({ track }) => track.id) }],
 		primarySequenceId: 'main-sequence',
 	});
-	const hostBundle = transferHostBundle(project);
+	const inventoryScans = context.mock.fn(Array.prototype.filter);
+	const originalFilter = Object.getOwnPropertyDescriptor(Array.prototype, 'filter')!;
+	let hostBundle: ReturnType<typeof transferHostBundle>;
+	let rendererBodies: ReturnType<typeof soundscaperDesktopBodiesForProject>;
+	Object.defineProperty(Array.prototype, 'filter', { ...originalFilter, value: inventoryScans });
+	try {
+		hostBundle = transferHostBundle(project);
+		rendererBodies = soundscaperDesktopBodiesForProject(
+			SOUNDSCAPER_PROJECT_RUNTIME_PROFILE, project, hostBundle.metadata.projects[0]!.sha256,
+		);
+	} finally {
+		Object.defineProperty(Array.prototype, 'filter', originalFilter);
+	}
+	assert.deepEqual(rendererBodies.bodies, hostBundle.bodies);
+	assert.equal(inventoryScans.mock.calls.filter(({ this: records }) => {
+		const first: unknown = Array.isArray(records) ? records[0] : null;
+		return first !== null && typeof first === 'object' && 'id' in first && first.id === 'live-0';
+	}).length, 0, 'derive and validate every freeze without rescanning the source inventory');
+
 	const bytes = Uint8Array.of(1, 2, 3, 4);
 	const service = SoundscaperDesktopProjectLibraryTransferService.create({
 		host: {

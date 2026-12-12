@@ -14,6 +14,7 @@ import {
 	effectParameterInventory,
 	stripParameterDescriptor,
 } from '../common/editor/effect-parameter-descriptors.ts'
+import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts'
 import {
 	readClosedDomainArray,
 	readClosedDomainField,
@@ -164,6 +165,7 @@ function validateAudioFreezeRelationships(project: Record<string, unknown>): voi
 	const projectBin = dataRecord(project.projectBin, 'project.projectBin')
 	const binClips = recordArray(projectBin.clips, 'project.projectBin.clips')
 	const derivedSourceIds = new Set<string>()
+	let sourcesById: ReadonlyMap<unknown, (typeof sources)[number] | null> | undefined
 	for (const [index, track] of tracks.entries()) {
 		if (!Object.hasOwn(track, 'audioFreeze')) continue
 		if (track.type !== 'audio') throw new RangeError('Only an audio track may own audioFreeze')
@@ -179,11 +181,10 @@ function validateAudioFreezeRelationships(project: Record<string, unknown>): voi
 		if (!Array.isArray(track.clipIds) || track.clipIds.length === 0) {
 			throw new RangeError(`Frozen audio track ${String(track.id)} must retain editable clips`)
 		}
-		const matches = sources.filter((source) => source.id === freeze.derivedSourceId)
-		if (matches.length !== 1) {
+		const source = (sourcesById ??= exactRecordIdIndex(sources)).get(freeze.derivedSourceId)
+		if (!source) {
 			throw new ReferenceError(`Frozen audio track ${String(track.id)} requires exactly one derived source`)
 		}
-		const source = matches[0]!
 		if (source.kind !== 'audio') throw new RangeError('An audio freeze derived source must be audio')
 		if (typeof source.contentSha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(source.contentSha256)) {
 			throw new TypeError('An audio freeze derived source requires a lowercase contentSha256')
