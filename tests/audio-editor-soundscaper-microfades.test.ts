@@ -62,3 +62,34 @@ test('default microfades copy only the changed clip and its containing document 
 	assert.equal(updated.sources, added.sources);
 	assert.equal(updated.tracks, added.tracks);
 });
+
+test('ordinary edits skip microfade projection when every audio edge already has a fade', () => {
+	const initial = applySoundscaperProjectCommand(project(), CLIP, { now: NOW, microfadeNewClips: true });
+	const renamed = applySoundscaperProjectCommand(initial, { type: 'project/rename', title: 'Mixed' }, { now: NOW });
+	let beforeClipReads = 0;
+	const observed = new Proxy(initial, {
+		get(target, property, receiver) {
+			if (property === 'clips') beforeClipReads += 1;
+			return Reflect.get(target, property, receiver);
+		},
+	});
+	assert.strictEqual(withSoundscaperDefaultMicrofades(observed, renamed), renamed);
+	assert.equal(beforeClipReads, 0);
+});
+
+test('a new clip receives fades without projecting unrelated clips that have both fades', () => {
+	const initial = applySoundscaperProjectCommand(project(), CLIP, { now: NOW, microfadeNewClips: true });
+	const added = applySoundscaperProjectCommand(initial, createAddClipCommand('track', {
+		id: 'second', sourceId: 'source', timelineStartFrame: 24_000, durationFrames: 24_000, sourceDurationFrames: 24_000,
+	}), { now: NOW });
+	let previousSourceReads = 0;
+	const observed = { ...initial, clips: initial.clips.map(clip => new Proxy(clip, {
+		get(target, property, receiver) {
+			if (property === 'sourceStartFrame') previousSourceReads += 1;
+			return Reflect.get(target, property, receiver);
+		},
+	})) };
+	const updated = withSoundscaperDefaultMicrofades(observed, added);
+	assert.equal(updated.clips[1]?.fadeInFrames, 96);
+	assert.equal(previousSourceReads, 0);
+});

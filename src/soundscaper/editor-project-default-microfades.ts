@@ -10,7 +10,12 @@ export function withSoundscaperDefaultMicrofades(
 	after: SoundscaperProject,
 ): SoundscaperProject {
 	if (before === after) return after;
-	const changes = defaultClipMicrofadeChanges(audioClipProjection(before), audioClipProjection(after));
+	const candidates = after.clips.filter(clip => clip.kind === 'audio'
+		&& ((clip.fadeInFrames ?? 0) === 0 || (clip.fadeOutFrames ?? 0) === 0));
+	if (candidates.length === 0) return after;
+	const candidateIds = new Set(candidates.map(({ id }) => id));
+	const previous = before.clips.filter(clip => clip.kind === 'audio' && candidateIds.has(clip.id));
+	const changes = defaultClipMicrofadeChanges(audioClipProjection(before, previous), audioClipProjection(after, candidates));
 	if (changes.size === 0) return after;
 	const clips = after.clips.map((clip) => {
 		const update = changes.get(clip.id);
@@ -21,10 +26,10 @@ export function withSoundscaperDefaultMicrofades(
 	return draft;
 }
 
-function audioClipProjection(project: SoundscaperProject) {
+function audioClipProjection(project: SoundscaperProject, clips: SoundscaperProject['clips']) {
 	return resolveRuntimeProjectProjection({
 		sampleRate: project.sampleRate,
 		tempoMap: project.tempoMap,
-		clips: project.clips.filter(clip => clip.kind === 'audio'),
+		clips,
 	});
 }
