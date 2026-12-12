@@ -219,12 +219,15 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 		});
 	}
 
-	async detach(session: MainSession, reason: unknown): Promise<void> {
-		this.#sessions.delete(session);
-		const upload = this.#active;
-		if (!upload || !upload.belongsTo(session)) return;
-		try { await upload.abort(reason); }
-		finally { if (this.#active === upload) this.#active = null; }
+	async detach(session: MainSession, reason: unknown, pending: ReadonlySet<Promise<unknown>>): Promise<void> {
+		const active = this.#active;
+		const upload = active?.belongsTo(session) ? active : null;
+		try { await upload?.abort(reason); }
+		finally {
+			if (upload && this.#active === upload) this.#active = null;
+			await Promise.allSettled(pending);
+			this.#sessions.delete(session);
+		}
 	}
 
 	#ownedUpload(session: MainSession, publicationId: string): PublicationUpload {
@@ -324,11 +327,8 @@ class MainSession implements SoundscaperDesktopProjectLibraryMainSession {
 	closeFromService(reason: unknown): Promise<void> {
 		if (this.#closePromise) return this.#closePromise;
 		this.#closed = true;
+		this.#closePromise = Promise.resolve().then(() => this.#service.detach(this, reason, this.#operations));
 		this.#controller.abort(reason);
-		this.#closePromise = (async () => {
-			await this.#service.detach(this, reason);
-			await Promise.allSettled([...this.#operations]);
-		})();
 		return this.#closePromise;
 	}
 

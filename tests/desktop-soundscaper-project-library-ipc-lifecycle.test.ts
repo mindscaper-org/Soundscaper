@@ -1,17 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
+import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import {
 	registerSoundscaperDesktopProjectLibraryMainIpc,
 	SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS as CHANNELS,
 } from '../desktop/soundscaper-project-library-main-ipc.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import type { SoundscaperDesktopProjectLibraryTransferBundle } from '../desktop/soundscaper-project-library-transfer-contract.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { deferred, remainsPending } from './helpers/async-test-control.ts';
 
 test('revoking a renderer before it connects prevents a later library handshake', async (context) => {
 	const fixture = await ipcFixture(context);
@@ -53,6 +56,64 @@ test('repeated renderer revocation and IPC disposal wait for the in-flight sessi
 	unblock();
 	assert.deepEqual(await Promise.all([first, second, dispose, repeated]), [1, 1, 1, 1]);
 	assert.equal(fixture.main.snapshot().activeSessions, 0);
+});
+
+test('native library close joins the real file read of an already retiring renderer', { timeout: 10_000 }, async context => {
+	const { appDataPath, main, registration, handlers, connect } = await ipcFixture(context);
+	const renderer = {};
+	connect(renderer);
+	const project = createSoundscaperProject({ id: 'retiring-native-reader', title: 'Saved before window reload' });
+	const publicationId = 'c'.repeat(48);
+	await handlers.get(CHANNELS.beginPublication)!(renderer, {
+		publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [],
+	});
+	const saved = await handlers.get(CHANNELS.finishPublication)!(renderer, { publicationId }) as SoundscaperDesktopProjectLibraryTransferBundle;
+	const { libraryRoot } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
+	const probe = await open(join(libraryRoot, 'projects', saved.project.metadataFile), 'r');
+	const prototype = Object.getPrototypeOf(probe) as {
+		read(buffer: Uint8Array, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
+	};
+	const read = prototype.read;
+	await probe.close();
+	const entered = deferred<FileHandle>();
+	const release = deferred<void>();
+	const observation = context.mock.method(prototype, 'read', async function (this: FileHandle,
+		bytes: Uint8Array, offset: number, length: number, position: number,
+	) {
+		if (position === 0 && new Error().stack?.includes('inspectSoundscaperDesktopProjectLibraryFile')) {
+			entered.resolve(this);
+			await release.promise;
+		}
+		return read.call(this, bytes, offset, length, position);
+	});
+	const requested = Promise.resolve(handlers.get(CHANNELS.readProjectBundle)!(renderer, project.id));
+	const refused = assert.rejects(requested, /main session is closed/u);
+	const descriptor = await entered.promise;
+	for (let index = 0; index < 15; index++) main.openSession(main.localHandshake);
+	const retired = registration.revokeOwner(renderer);
+	let closing: Promise<void> | undefined;
+	try {
+		assert.equal(await remainsPending(retired), true);
+		assert.throws(() => handlers.get(CHANNELS.readProjectBundle)!(renderer, project.id), /handshake/u);
+		assert.throws(() => main.openSession(main.localHandshake), /main session capacity is exhausted/u);
+		closing = main.close();
+		assert.equal(await remainsPending(closing), true, 'Main close must wait for the retiring file handle');
+		assert.ok(descriptor.fd >= 0);
+		assert.equal(main.snapshot().activeSessions, 1);
+	} finally {
+		release.resolve();
+		await Promise.all([refused, retired, closing]);
+		observation.mock.restore();
+	}
+	assert.equal(descriptor.fd, -1);
+	assert.equal(main.snapshot().activeSessions, 0);
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const reopened = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'ipc-restart' },
+		onLeaseLost: () => undefined, testControl: null,
+	});
+	try { assert.deepEqual(await reopened.openSession(handshake).readProjectBundle(project.id), saved); }
+	finally { await reopened.close(); }
 });
 
 test('an IPC handler removal failure still retires all sessions and the remaining handlers', async (context) => {
@@ -111,5 +172,5 @@ async function ipcFixture(context: test.TestContext, remove?: (channel: string) 
 			try { await main.close(); } finally { await rm(appDataPath, { recursive: true, force: true }); }
 		}
 	});
-	return { main, registration, handlers, connect: (renderer: object) => handlers.get(CHANNELS.handshake)!(renderer, handshake) };
+	return { appDataPath, main, registration, handlers, connect: (renderer: object) => handlers.get(CHANNELS.handshake)!(renderer, handshake) };
 }
