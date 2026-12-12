@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 #include "standard_processors.h"
 #include <functional>
+#include <type_traits>
 
 namespace soundscaper::effects {
 namespace {
@@ -10,7 +11,15 @@ public:
 	JuceProcessor(const juce::dsp::ProcessSpec &spec, const ParameterValues &values, Configure configure)
 		: apply(std::move(configure)), previous(values)
 	{
-		dsp.prepare(spec); apply(dsp, values); dsp.reset();
+		if constexpr (std::is_same_v<Dsp, juce::dsp::Reverb>) {
+			// Preparation resets the reverb's gain ramps to their target values.
+			apply(dsp, values);
+			dsp.prepare(spec);
+		} else {
+			dsp.prepare(spec);
+			apply(dsp, values);
+		}
+		dsp.reset();
 	}
 	void process(juce::AudioBuffer<float> &audio, const ParameterValues &values) override
 	{
@@ -95,7 +104,9 @@ std::unique_ptr<StandardProcessor> makeStandardProcessor(Kind kind, const juce::
 		return std::make_unique<JuceProcessor<juce::dsp::Reverb>>(spec, values, [](auto &dsp, const auto &v) {
 			juce::Reverb::Parameters p;
 			p.roomSize = v[0] / 100; p.damping = v[1] / 100; p.wetLevel = v[2] / 100;
-			p.dryLevel = 1 - p.wetLevel; p.width = v[3] / 100; p.freezeMode = v[4]; dsp.setParameters(p);
+			// JUCE doubles the dry gain internally.
+			p.dryLevel = (1 - p.wetLevel) * 0.5f;
+			p.width = v[3] / 100; p.freezeMode = v[4]; dsp.setParameters(p);
 		});
 	case Kind::chorus:
 		return std::make_unique<JuceProcessor<juce::dsp::Chorus<float>>>(spec, values, [](auto &dsp, const auto &v) {

@@ -2,6 +2,8 @@
 
 #include "processor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <algorithm>
+#include <bit>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -74,6 +76,80 @@ void checkFilterModeRouting()
 	require(filterGain(filter, 8000) > 0.99, "restored state variable high-pass response");
 }
 
+void checkReverbWetMix()
+{
+	constexpr int blockSize = 256;
+	constexpr std::array drySamples{0.375F, -0.5F};
+	Processor reverb(Kind::reverb);
+	Processor convolution(Kind::convolution);
+	juce::AudioBuffer<float> ir(1, 1);
+	ir.setSample(0, 0, 0.5F);
+	require(reverb.setParameter(2, 0) && reverb.prepare(48000, blockSize), "prepare dry reverb");
+	require(convolution.setImpulse(ir, 48000, "Dry mix control") && convolution.setParameter(0, 0)
+		&& convolution.prepare(48000, blockSize), "prepare dry convolution control");
+	juce::AudioBuffer<float> dry(2, blockSize);
+	const auto fillDryInput = [&]() {
+		for (int channel = 0; channel < 2; ++channel)
+			std::fill_n(dry.getWritePointer(channel), blockSize, drySamples[channel]);
+	};
+	for (auto *effect : { &convolution, &reverb }) {
+		fillDryInput();
+		require(effect->process(dry), "process dry stereo mix");
+		for (int channel = 0; channel < 2; ++channel) {
+			for (int frame = 0; frame < blockSize; ++frame) {
+				require(std::bit_cast<uint32_t>(dry.getSample(channel, frame)) == std::bit_cast<uint32_t>(drySamples[channel]),
+					"zero percent wet is byte-exact dry PCM from the first frame");
+			}
+		}
+	}
+	require(reverb.setParameter(2, 1), "automate reverb wet mix");
+	juce::SmoothedValue<float> dryGain(1.0F);
+	dryGain.reset(48000, 0.01);
+	dryGain.setTargetValue(0.0F);
+	for (int block = 0; block < 2; ++block) {
+		fillDryInput();
+		require(reverb.process(dry), "process the live wet mix ramp");
+		for (int frame = 0; frame < blockSize; ++frame) {
+			const float gain = dryGain.getNextValue();
+			for (int channel = 0; channel < 2; ++channel) {
+				const float expected = gain == 0.0F ? 0.0F : drySamples[channel] * gain;
+				require(std::bit_cast<uint32_t>(dry.getSample(channel, frame)) == std::bit_cast<uint32_t>(expected),
+					"live wet mix follows the dry gain ramp before the first reflection");
+			}
+		}
+	}
+
+	Processor fullyWet(Kind::reverb), halfWet(Kind::reverb);
+	require(fullyWet.setParameter(2, 1) && fullyWet.prepare(48000, blockSize), "prepare fully wet reverb");
+	require(halfWet.setParameter(2, 0.5), "set reverb midpoint");
+	const auto midpoint = halfWet.saveState();
+	require(halfWet.setParameter(2, 0) && halfWet.prepare(48000, blockSize)
+		&& halfWet.loadState(midpoint.getData(), midpoint.getSize()) && halfWet.parameter(2) == 0.5,
+		"restore the saved reverb midpoint");
+	juce::AudioBuffer<float> full(2, blockSize), half(2, blockSize);
+	float tailPeak = 0.0F;
+	for (int block = 0; block < 24; ++block) {
+		full.clear(); half.clear();
+		if (block == 0) {
+			for (int channel = 0; channel < 2; ++channel) {
+				full.setSample(channel, 0, drySamples[channel]);
+				half.setSample(channel, 0, drySamples[channel]);
+			}
+		}
+		require(fullyWet.process(full) && halfWet.process(half), "process wet reverb mixes");
+		for (int channel = 0; channel < 2; ++channel) {
+			for (int frame = 0; frame < blockSize; ++frame) {
+				const float wet = full.getSample(channel, frame);
+				if (block == 0 && frame == 0) require(wet == 0.0F, "fully wet reverb has no direct impulse");
+				const float direct = block == 0 && frame == 0 ? drySamples[channel] : 0.0F;
+				require(half.getSample(channel, frame) == (wet + direct) * 0.5F, "reverb midpoint combines half dry and half wet");
+				tailPeak = std::max(tailPeak, std::abs(wet));
+			}
+		}
+	}
+	require(tailPeak > 0.001F, "reverb produces a wet tail");
+}
+
 int main()
 {
 	try {
@@ -87,6 +163,7 @@ int main()
 		require(std::abs(audio.getSample(0, 0) - std::pow(10.0f, -24.0f / 20.0f)) < 1e-6f, "gain amplitude");
 		require(!gain.setParameter(0, NAN) && !gain.setParameter(0, 1.01), "invalid parameter");
 		checkFilterModeRouting();
+		checkReverbWetMix();
 
 		Processor reverb(Kind::convolution);
 		require(reverb.setParameter(0, 1.0), "wet mix");
