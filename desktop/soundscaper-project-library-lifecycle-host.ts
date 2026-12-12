@@ -34,6 +34,7 @@ import {
 import {
 	createSoundscaperDesktopProjectLibraryTransferBodies,
 	MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES,
+	sameSoundscaperDesktopProjectLibraryTransferBody,
 	validateSoundscaperDesktopProjectLibraryHostBundle,
 	type SoundscaperDesktopProjectLibraryTransferBody,
 	type SoundscaperDesktopProjectLibraryTransferBundle,
@@ -196,16 +197,22 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 		const bodies = createSoundscaperDesktopProjectLibraryTransferBodies(project, projectSha256);
 		const sourceBodies = matchSourceBodies(source.bodies, bodies);
 		throwIfAborted(signal);
+		const reused = new Set<number>();
+		const publicationBodies = bodies.map((descriptor, index) => {
+			const original = sourceBodies[index]!;
+			if (sameSoundscaperDesktopProjectLibraryTransferBody(original, descriptor)) {
+				this.#host.assertPublishedBody(original);
+				reused.add(index);
+			}
+			return { descriptor, chunks: this.#bodyChunks(original, signal) };
+		});
 		return this.#host.publish({
 			lease: this.#lease,
 			expectedMetadataRevision: request.expectedMetadataRevision,
 			expectedProject: null,
 			project,
-			bodies: bodies.map((descriptor, index) => ({
-				descriptor,
-				chunks: this.#bodyChunks(sourceBodies[index]!, signal),
-			})),
-		}, signal, undefined, undefined, {
+			bodies: publicationBodies,
+		}, signal, undefined, reused, {
 			onProjectEntryId: entryId => {
 				duplicateReceipts.set(signal, { operationId: request.duplicateOperationId, copyProjectId: request.copyProjectId, entryId });
 			},

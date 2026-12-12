@@ -412,6 +412,11 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		);
 	}
 
+	assertPublishedBody(body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>): void {
+		this.#assertOperational();
+		this.#managedBodies.requireRelativeFile(body);
+	}
+
 	/**
 	 * Recovery rolls a journalled publication forward, so an abandoned one has to
 	 * leave no journal row behind rather than a pending one the next recovery
