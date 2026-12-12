@@ -47,6 +47,7 @@ const STATE_FIELDS = Object.freeze([
 const BODY_FIELDS = Object.freeze(['kind', 'bodyId', 'byteLength', 'sha256'] as const)
 const OPAQUE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u
 const SHA256 = /^[a-f0-9]{64}$/u
+const admittedStateLists = new WeakSet<object>()
 
 /** Normalize the document-side descriptor; opaque bytes never enter this model. */
 export function createSoundscaperNativePluginState(
@@ -93,6 +94,7 @@ export function normalizeSoundscaperNativePluginStates(
 		|| value.length > SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumEntries) {
 		throw new TypeError('project.nativePluginStates must be a bounded plain array.')
 	}
+	if (admittedStateLists.has(value)) return value as readonly Readonly<SoundscaperNativePluginState>[]
 	const result: Readonly<SoundscaperNativePluginState>[] = []
 	const instanceIds = new Set<string>()
 	for (let index = 0; index < value.length; index += 1) {
@@ -104,7 +106,9 @@ export function normalizeSoundscaperNativePluginStates(
 		instanceIds.add(state.instanceId)
 		result.push(state)
 	}
-	return Object.freeze(result)
+	const admitted = Object.freeze(result)
+	admittedStateLists.add(admitted)
+	return admitted
 }
 
 function normalizeStateBody(value: unknown): Readonly<SoundscaperNativePluginStateBody> {
