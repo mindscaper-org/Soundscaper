@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import {
 	computeAudioTrackFreezeDigestsV1,
 	type AudioTrackFreezeV1,
@@ -28,7 +28,19 @@ import {
 import { createSoundscaperProjectFeatureCompatibilityService } from
 	'../src/soundscaper/editor-project-feature-compatibility.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import {
+	assertCurrentSoundscaperFreezeProject,
+	captureSoundscaperFreezeProject,
+} from '../src/soundscaper/editor-audio-track-freeze-currency.ts';
+import { createSoundscaperAudioTrackFreezePlaybackService } from '../src/soundscaper/editor-audio-track-freeze-playback.ts';
+import {
+	createSoundscaperProjectHistory,
+	executeSoundscaperProjectCommand,
+	redoSoundscaperProjectCommand,
+	undoSoundscaperProjectCommand,
+} from '../src/soundscaper/editor-project-history.ts';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
+import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { validateSoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import {
@@ -78,6 +90,63 @@ test('a track can be frozen in a project that already hosts a native plug-in', (
 		SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX,
 		SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX,
 	]);
+});
+
+test('only changed state used by the target inserts invalidates an in-flight freeze', () => {
+	const bound = applySoundscaperProjectCommand(fixture().project, binding('voice'), { now: NOW });
+	const ticket = captureSoundscaperFreezeProject({ project: bound }, bound, 'voice');
+	const unrelated = applySoundscaperProjectCommand(bound, {
+		type: 'native-plugin-state/upsert', state: { ...state(), instanceId: 'other-instance' },
+	}, { now: NOW });
+	assert.doesNotThrow(() => assertCurrentSoundscaperFreezeProject({ project: unrelated }, ticket));
+	const changed = applySoundscaperProjectCommand(unrelated, changedState(), { now: NOW });
+	assert.throws(() => assertCurrentSoundscaperFreezeProject({ project: changed }, ticket), { name: 'AbortError' });
+});
+
+test('changed native state uses live PCM and stays stale when reopened', async (context) => {
+	const { frozen, playback, reopen } = await nativeFreezeFixture(context);
+	assert.equal(playback.getFreezeStatus(frozen, 'voice'), 'fresh');
+	assert.deepEqual(playback.projectForPlayback(frozen).requiredAudioSourceIds, ['voice-freeze']);
+	const changed = applySoundscaperProjectCommand(frozen, changedState(), { now: NOW });
+	assert.equal(playback.getFreezeStatus(changed, 'voice'), 'stale');
+	assert.equal(playback.projectForPlayback(changed).project.clips[0]?.sourceId, 'voice-live');
+
+	const reopened = await reopen(changed);
+	assert.equal(reopened.playback.getFreezeStatus(reopened.project, 'voice'), 'stale');
+	assert.equal(reopened.playback.projectForPlayback(reopened.project).project.clips[0]?.sourceId, 'voice-live');
+});
+
+test('committing a freeze rejects stale native state without rejecting an unchanged V1 commit', async (context) => {
+	const { frozen, freeze, digests, derivedSource } = await nativeFreezeFixture(context);
+	const command = {
+		type: 'audio-freeze/commit', trackId: 'voice', expectedFreeze: freeze,
+		operationDigests: digests, derivedSourceContentSha256: derivedSource.contentSha256,
+		derivedClip: createAudioClip({ id: 'voice-committed', sourceId: 'voice-freeze', durationFrames: 1_024 }),
+	} as const;
+	assert.doesNotThrow(() => applySoundscaperProjectCommand(frozen, command));
+	const changed = applySoundscaperProjectCommand(frozen, changedState(), { now: NOW });
+	assert.throws(() => applySoundscaperProjectCommand(changed, command), /native plug-in state/i);
+});
+
+test('legacy V1 freeze reopens and undo and redo restore the appropriate PCM', async (context) => {
+	const { frozen, reopen } = await nativeFreezeFixture(context);
+	const original = {
+		...frozen,
+		tracks: frozen.tracks.map(track => track.id === 'voice' ? { ...track, opaqueExtensions: {} } : track),
+	};
+	const { project, playback } = await reopen(original);
+	assert.equal(playback.getFreezeStatus(project, 'voice'), 'fresh');
+	const history = createSoundscaperProjectHistory(project);
+	const sameState = executeSoundscaperProjectCommand(history, {
+		type: 'native-plugin-state/upsert', state: state(),
+	}, { now: NOW });
+	assert.equal(sameState, history);
+	const changed = executeSoundscaperProjectCommand(history, changedState(), { now: NOW });
+	const reopened = await reopen(changed.present);
+	assert.equal(reopened.playback.getFreezeStatus(reopened.project, 'voice'), 'stale');
+	const undone = undoSoundscaperProjectCommand(changed);
+	assert.equal(playback.getFreezeStatus(undone.present, 'voice'), 'fresh');
+	assert.equal(playback.getFreezeStatus(redoSoundscaperProjectCommand(undone).present, 'voice'), 'stale');
 });
 
 test('the Soundscaper route composes its native plug-in hook in the shared projection slot', () => {
@@ -141,9 +210,9 @@ function installFreeze(project: ReturnType<typeof createSoundscaperProject>) {
 	} as never, { now: NOW });
 }
 
-function binding() {
+function binding(trackId = 'track-1') {
 	return {
-		type: 'native-plugin/bind', operation: 'author', trackId: 'track-1',
+		type: 'native-plugin/bind', operation: 'author', trackId,
 		effect: {
 			id: 'native-effect-1', type: 'native-plugin', enabled: true, bypassed: false,
 			params: { instanceId: 'native-instance-1', latencyFrames: 128 },
@@ -152,7 +221,7 @@ function binding() {
 			},
 		},
 		state: state(),
-	} as never;
+	} as const;
 }
 
 function state() {
@@ -170,11 +239,59 @@ function state() {
 	};
 }
 
-function fixture() {
+function changedState() {
+	const original = state();
+	const sha256 = 'd'.repeat(64);
+	return {
+		type: 'native-plugin-state/upsert',
+		state: { ...original, stateBody: { ...original.stateBody, bodyId: `native-plugin-state:${sha256}`, sha256 } },
+	} as const;
+}
+
+async function nativeFreezeFixture(context: TestContext) {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const makePlayback = () => createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
+	const playback = makePlayback();
+	const seeds = fixture();
+	const writeAndHash = async (source: typeof seeds.derivedSource, value: number) => {
+		const writer = await store.beginSourceWrite(source.storageKey, source);
+		await writer.write([
+			new Float32Array(source.frameCount).fill(value), new Float32Array(source.frameCount).fill(-value),
+		]);
+		await writer.commit();
+		return playback.hashSourceContent(seeds.project.id, { ...source, contentSha256: undefined });
+	};
+	const persisted = fixture(await writeAndHash(seeds.liveSource, 0.125), await writeAndHash(seeds.derivedSource, 0.5));
+	const bound = applySoundscaperProjectCommand(persisted.project, binding('voice'), { now: NOW });
+	const { freeze: range, derivedSource, sourceContentIdentities } = persisted;
+	const digests = computeAudioTrackFreezeDigestsV1({
+		sampleRate: bound.sampleRate, renderStartFrame: range.renderStartFrame, renderFrameCount: range.renderFrameCount,
+		track: bound.tracks[0], clips: bound.clips, sourceContentIdentities,
+		automationLanes: bound.automationLanes, tempoMap: bound.tempoMap ?? null,
+	});
+	const freeze = { ...range, ...digests };
+	const frozen = applySoundscaperProjectCommand(bound, {
+		type: 'audio-freeze/install', trackId: 'voice', expectedFreeze: null,
+		replacementFreeze: freeze, derivedSource, sourceContentIdentities,
+	}, { now: NOW });
+	await playback.prepareProjectForActivation?.(frozen);
+	return {
+		frozen, freeze, digests, derivedSource, playback,
+		async reopen(value: typeof frozen) {
+			const project = JSON.parse(JSON.stringify(value)) as typeof frozen;
+			const reopened = makePlayback();
+			await reopened.prepareProjectForActivation?.(project);
+			return { project, playback: reopened };
+		},
+	};
+}
+
+function fixture(liveDigest = LIVE_DIGEST, derivedDigest = DERIVED_DIGEST) {
 	const liveSource = createAudioSource({
 		id: 'voice-live', storageKey: 'pcm:voice-live', frameCount: 512,
 		channelCount: 2, sampleRate: 48_000, originalSampleRate: 48_000,
-		sampleFormat: 'float32', chunkFrames: 65_536, contentSha256: LIVE_DIGEST,
+		sampleFormat: 'float32', chunkFrames: 65_536, contentSha256: liveDigest,
 	});
 	const liveClip = createAudioClip({
 		id: 'voice-clip', sourceId: 'voice-live', title: 'Voice', timelineStartFrame: 0,
@@ -191,7 +308,7 @@ function fixture() {
 		primarySequenceId: 'main-sequence',
 	} as never);
 	const sourceContentIdentities = Object.freeze([
-		Object.freeze({ sourceId: 'voice-live', contentSha256: LIVE_DIGEST }),
+		Object.freeze({ sourceId: 'voice-live', contentSha256: liveDigest }),
 	]);
 	const digests = computeAudioTrackFreezeDigestsV1({
 		sampleRate: project.sampleRate,
@@ -209,9 +326,9 @@ function fixture() {
 		capturePosition: 'post-insert-pre-strip',
 	};
 	const derivedSource = createAudioSource({
-		id: 'voice-freeze', storageKey: 'derived:voice-freeze', contentSha256: DERIVED_DIGEST,
+		id: 'voice-freeze', storageKey: 'derived:voice-freeze', contentSha256: derivedDigest,
 		frameCount: 1_024, channelCount: 2, sampleRate: 48_000, originalSampleRate: 48_000,
 		sampleFormat: 'float32', chunkFrames: 65_536,
 	});
-	return { project, freeze, derivedSource, sourceContentIdentities };
+	return { project, freeze, liveSource, derivedSource, sourceContentIdentities };
 }

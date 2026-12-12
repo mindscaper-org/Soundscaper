@@ -23,6 +23,7 @@ import {
 	isCurrentProjectSchemaIdentity,
 } from '../common/editor/project-schema-identity.ts';
 import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-feature-requirements.ts';
+import { soundscaperFreezeNativeStateMatches } from './editor-audio-track-freeze-native-state.ts';
 import { soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
 import { createRecoveryModelWaveVerifier, legacyRecoveryModelWaveBitDepth } from './editor-project-recovery-model-wave.ts';
 
@@ -438,7 +439,8 @@ function verifiedAdmissionStatus(
 	admission: FreezeAdmission,
 ): 'fresh' | 'stale' {
 	try {
-		if (soundscaperFreezeSidechainProblem(project, track)) return 'stale';
+		if (soundscaperFreezeSidechainProblem(project, track)
+			|| !soundscaperFreezeNativeStateMatches(project, track)) return 'stale';
 		if (!identitiesMatchDescriptors(sources, admission)) return 'stale';
 		const digests = computeAudioTrackFreezeDigestsV1({
 			sampleRate: project.sampleRate as number,

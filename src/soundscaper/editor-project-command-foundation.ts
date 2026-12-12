@@ -34,6 +34,7 @@ import {
 import { reconcileProjectOwnedFeatureRequirements } from '../common/editor/project-owned-feature-requirements.ts';
 import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
 import type { SoundscaperProject } from './editor-project.ts';
+import { assertSoundscaperFreezeNativeStateCurrent, updateSoundscaperFreezeNativeState } from './editor-audio-track-freeze-native-state.ts';
 import { preserveAutomationLanesAfterInheritedCommand, preserveGlobalAutomationAfterReplacementBatch } from './editor-automation-edit-preservation.ts';
 import { applySoundscaperMixerSurfaceCommand } from './editor-project-mixer-surface.ts';
 import { restoreMissingTrackAssignments, restoreRetiredFolderRoutes } from './editor-folder-mixer-routing.ts';
@@ -116,10 +117,14 @@ function applyCommandTree(
 			draft.automationLanes = reconcileLanesAfterInheritedCommand(project.automationLanes, draft, true);
 		} else if (command.type === 'audio-freeze/install') {
 			PRODUCTION_HANDLERS['audio-freeze/install'](draft, command);
+			updateSoundscaperFreezeNativeState(draft, command.trackId, 'install');
 		} else if (command.type === 'audio-freeze/remove') {
 			PRODUCTION_HANDLERS['audio-freeze/remove'](draft, command);
+			updateSoundscaperFreezeNativeState(draft, command.trackId, 'clear');
 		} else {
+			assertSoundscaperFreezeNativeStateCurrent(draft, command.trackId);
 			PRODUCTION_HANDLERS['audio-freeze/commit'](draft, command);
+			updateSoundscaperFreezeNativeState(draft, command.trackId, 'clear');
 			pruneMissingProjectSelections(draft);
 			// Committing swaps the track's clips for the derived render, which is the one
 			// inherited command that can move a track's resolved width. Restating the graph

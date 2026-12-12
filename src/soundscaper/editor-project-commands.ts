@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createMasteringSequenceRuntimeHandlers } from '../common/editor/commands/mastering-sequence-runtime.ts';
+import { preserveLegacySoundscaperFreezeNativeState } from './editor-audio-track-freeze-native-state.ts';
 import { hasTrackPlaylistCommand, applyTrackPlaylistCommandDraft } from './editor-track-playlist-commands.ts';
 import { applySessionSnapshotCommand } from '../common/editor/commands/session-snapshot-runtime.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
@@ -130,32 +131,26 @@ function applyNativePluginStateCommand(
 	options: SoundscaperProjectCommandOptions,
 ): SoundscaperProject {
 	const draft = structuredClone(project) as unknown as Record<string, unknown>;
-	applyNativePluginStateTree(draft, command);
+	applyNativePluginStateTree(draft, project, command);
 	if (JSON.stringify(draft) === JSON.stringify(project)) return project;
 	return finalize(draft, project, options);
 }
 
 function applyNativePluginStateTree(
 	draft: Record<string, unknown>,
+	previous: SoundscaperProject,
 	command: SoundscaperNativePluginStateMutationCommand,
 ): void {
 	const values = normalizeSoundscaperNativePluginStates(draft.nativePluginStates);
 	if (command.type === 'native-plugin-state/upsert') {
-		const state = normalizeSoundscaperNativePluginStates([
-			(command as unknown as { readonly state: unknown }).state,
-		])[0];
+		const state = nativePluginState(command.state);
 		const exists = values.some(entry => entry.instanceId === state.instanceId);
 		draft.nativePluginStates = normalizeSoundscaperNativePluginStates(exists
 			? values.map(entry => entry.instanceId === state.instanceId ? state : entry) : [...values, state]);
-		return;
-	}
-	if (command.type === 'native-plugin-state/remove') {
-		const instanceId = (command as unknown as { readonly instanceId: unknown }).instanceId;
-		if (typeof instanceId !== 'string' || !instanceId) throw new TypeError('A native plug-in instance ID is required.');
-		draft.nativePluginStates = normalizeSoundscaperNativePluginStates(
-			values.filter((entry) => entry.instanceId !== instanceId),
-		);
-		return;
+		preserveLegacySoundscaperFreezeNativeState(draft, previous, state.instanceId);
+	} else {
+		draft.nativePluginStates = normalizeSoundscaperNativePluginStates(values.filter(entry => entry.instanceId !== command.instanceId));
+		preserveLegacySoundscaperFreezeNativeState(draft, previous, command.instanceId);
 	}
 }
 
@@ -225,7 +220,7 @@ function applyNativePluginBindingCommand(
 		options,
 	);
 	const draft = structuredClone(applied) as unknown as Record<string, unknown>;
-	applyNativePluginStateTree(draft, { type: 'native-plugin-state/upsert', state });
+	applyNativePluginStateTree(draft, project, { type: 'native-plugin-state/upsert', state });
 	if (JSON.stringify(draft) === JSON.stringify(project)) return project;
 	if (applied === project) return finalize(draft, project, options);
 	draft.featureRequirements = reconcileProjectOwnedFeatureRequirements(
