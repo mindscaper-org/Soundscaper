@@ -76,21 +76,34 @@ export function restoreSoundscaperRecoveryTracks(
 			return added ? { ...sequence, trackIds: [...values(sequence.trackIds), ...added] } : sequence;
 		});
 	};
-	if (candidates.length > 1 && candidates.every(candidate => candidate !== null)
-		&& attempt('tracks', draft => { appendTracks(draft, candidates); }, true, false)) return;
+	restoreTrackRange(candidates, 0, true);
 
-	for (const [index, track] of tracks.entries()) {
+	function restoreTrackRange(range: readonly (DataRecord | null)[], start: number, tryBatch = range.length > 8): void {
+		if (tryBatch && range.length > 1 && range.every(candidate => candidate !== null)
+			&& attempt('tracks', draft => { appendTracks(draft, range); }, true, false)) return;
+		if (range.length <= 8) {
+			for (let offset = 0; offset < range.length; offset += 1) restoreTrack(start + offset);
+			return;
+		}
+		// Admit the earlier prefix first so any competing rows keep the same winning owner.
+		const middle = Math.floor(range.length / 2);
+		restoreTrackRange(range.slice(0, middle), start);
+		restoreTrackRange(range.slice(middle), start + middle);
+	}
+
+	function restoreTrack(index: number): void {
+		const track = tracks[index];
 		const candidate = candidates[index];
 		const path = `tracks[${String(index)}]`;
-		if (!track || !candidate) { note(path, 'Removed an invalid track.', 'track-removed'); continue; }
+		if (!track || !candidate) { note(path, 'Removed an invalid track.', 'track-removed'); return; }
 		const addTrack = (value: unknown): boolean => attempt(path, draft => { appendTracks(draft, [value]); }, true);
-		if (addTrack(candidate)) continue;
-		if (typeof track.id !== 'string' || !track.id.trim() || !['audio', 'label', 'video'].includes(String(track.type))) continue;
+		if (addTrack(candidate)) return;
+		if (typeof track.id !== 'string' || !track.id.trim() || !['audio', 'label', 'video'].includes(String(track.type))) return;
 		const defaultTrack = createSoundscaperProject({
 			id: project.id, sampleRate: project.sampleRate, masterChannels: project.masterChannels,
 			tracks: [{ id: track.id, type: track.type }],
 		}).tracks[0];
-		if (!addTrack(defaultTrack)) continue;
+		if (!addTrack(defaultTrack)) return;
 		for (const field of Object.keys(candidate)) {
 			if (['id', 'type', 'clipIds', 'laneGroupId', 'audioFreeze'].includes(field)) continue;
 			if (field === 'labels' && Array.isArray(candidate.labels)) {
