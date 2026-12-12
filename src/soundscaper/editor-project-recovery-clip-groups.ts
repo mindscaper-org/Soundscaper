@@ -48,21 +48,46 @@ export function restoreSoundscaperRecoveryClipGroups(
 		else byLink.set(link, [entry]);
 	}
 	const consumed = new Set<number>();
+	const independent: OwnedClip[] = [];
 	for (const [position, entry] of clips.entries()) {
 		const index = clipSlots?.[position] ?? position;
 		if (consumed.has(index)) continue;
 		if (!entry) {
+			flushIndependentClips();
 			note(`clips[${String(index)}]`, ambiguousOwners.has(record(savedClips[position])?.id)
 				? 'Removed a clip whose owning track is ambiguous.' : 'Removed a clip without a valid owning track.');
 			continue;
 		}
 		const link = typeof entry.clip.avLinkId === 'string' ? byLink.get(entry.clip.avLinkId) : undefined;
-		const block = link ?? [entry];
-		for (const member of block) consumed.add(member.index);
-		if (admit(block, false) || !link) continue;
+		if (!link) {
+			independent.push(entry);
+			consumed.add(index);
+			continue;
+		}
+		flushIndependentClips();
+		for (const member of link) consumed.add(member.index);
+		if (admit(link, false)) continue;
 		// If its other member is genuinely damaged, retain a valid independent
 		// recording with an explicit reported link removal rather than losing both.
-		for (const member of block) admit([member], true);
+		for (const member of link) admit([member], true);
+	}
+	flushIndependentClips();
+
+	function flushIndependentClips(): void {
+		admitIndependentRange(0, independent.length);
+		independent.length = 0;
+	}
+
+	function admitIndependentRange(start: number, end: number): void {
+		if (end - start <= 8) {
+			for (let index = start; index < end; index += 1) admit([independent[index]!], false);
+			return;
+		}
+		if (admit(independent.slice(start, end), false, false)) return;
+		// Admit the earlier prefix first so later conflicting clip IDs still lose admission.
+		const middle = start + Math.floor((end - start) / 2);
+		admitIndependentRange(start, middle);
+		admitIndependentRange(middle, end);
 	}
 
 	function admit(block: readonly OwnedClip[], detach: boolean, reportFailure = true): boolean {
