@@ -6,6 +6,7 @@
 #include <vamp-hostsdk/PluginInputDomainAdapter.h>
 #include <vamp/vamp.h>
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <limits>
@@ -474,10 +475,11 @@ Status ExactVampAnalyzer::processPcm(
 		impl_->receivedFrames += frameCount;
 		std::size_t consumed = 0u;
 		std::size_t featureValueCount = 0u;
+		std::array<const float *, maximumChannels> pointers;
 		while (!impl_->buffers.empty() && impl_->buffers[0].size() - consumed >= impl_->blockSize) {
-			std::vector<const float *> pointers;
-			pointers.reserve(impl_->channelCount);
-			for (const auto &buffer : impl_->buffers) pointers.push_back(buffer.data() + consumed);
+			for (std::size_t channel = 0u; channel < channelCount; ++channel) {
+				pointers[channel] = impl_->buffers[channel].data() + consumed;
+			}
 			const auto native = impl_->plugin->process(pointers.data(),
 				frameTime(impl_->windowStart, impl_->sampleRate));
 			if (!appendFeatures(native, impl_->outputs, features, featureValueCount, detail)) {

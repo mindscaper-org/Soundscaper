@@ -73,21 +73,24 @@ bool preservesPcmAfterRejectedChunk(const std::filesystem::path &path)
 	return exercise(nullptr) && exercise(nonfinitePlane) && exercise(missingPlane);
 }
 
-bool preservesStereoTailPadding(const std::filesystem::path &path)
+template <std::size_t channelCount>
+bool preservesPcmWindows(const std::filesystem::path &path)
 {
 	using namespace soundscaper::vamp;
-	constexpr std::size_t channelCount = 2u;
 	constexpr std::size_t frames = 29u;
 	constexpr std::size_t blockSize = 16u;
 	constexpr std::size_t stepSize = 4u;
 	constexpr std::size_t firstChunk = 11u;
 	constexpr std::size_t firstPaddedFrame = 16u;
 	std::array<std::array<float, frames>, channelCount> pcm{};
-	for (std::size_t frame = 0u; frame < frames; ++frame) {
-		pcm[0][frame] = (static_cast<float>(frame) + 1.0F) / 64.0F;
-		pcm[1][frame] = -(static_cast<float>(frame) + 1.0F) / 64.0F;
+	for (std::size_t channel = 0u; channel < channelCount; ++channel) {
+		for (std::size_t frame = 0u; frame < frames; ++frame) {
+			const float sample = static_cast<float>(channel * frames + frame + 1u) / 2048.0F;
+			pcm[channel][frame] = channel % 2u == 0u ? sample : -sample;
+		}
 	}
 	pcm[0][firstPaddedFrame] = -0.0F;
+	pcm.back()[firstPaddedFrame] = -0.0F;
 	std::string detail;
 	std::unique_ptr<ExactVampAnalyzer> analyzer;
 	Configuration configuration;
@@ -103,29 +106,35 @@ bool preservesStereoTailPadding(const std::filesystem::path &path)
 		|| analyzer->configure(configuration, outputs, detail) != Status::ok
 		|| outputs.size() != 1u || outputs[0].binCount != channelCount * blockSize) return false;
 	std::vector<Feature> features;
-	const float *const first[] = { pcm[0].data(), pcm[1].data() };
-	const float *const next[] = { pcm[0].data() + firstChunk, pcm[1].data() + firstChunk };
-	if (analyzer->processPcm(0u, first, channelCount, firstChunk, features, detail) != Status::ok || !features.empty()
-		|| analyzer->processPcm(firstChunk, next, channelCount, frames - firstChunk, features, detail) != Status::ok
-		|| features.size() != firstPaddedFrame / stepSize
-		|| analyzer->finish(features, detail) != Status::ok
-		|| features.size() != (frames - firstPaddedFrame + stepSize - 1u) / stepSize) return false;
-	for (std::size_t window = 0u; window < features.size(); ++window) {
-		const auto &feature = features[window];
-		const std::size_t startFrame = firstPaddedFrame + window * stepSize;
-		if (!feature.timestamp.has_value() || feature.timestamp->seconds != 0
-			|| feature.timestamp->nanoseconds != static_cast<std::int32_t>(startFrame * 125000u)
-			|| feature.outputId != "amplitude" || feature.values.size() != channelCount * blockSize) return false;
-		for (std::size_t channel = 0u; channel < channelCount; ++channel) {
-			for (std::size_t offset = 0u; offset < blockSize; ++offset) {
-				const std::size_t frame = startFrame + offset;
-				const float expected = frame < frames ? pcm[channel][frame] : 0.0F;
-				if (std::bit_cast<std::uint32_t>(feature.values[channel * blockSize + offset])
-					!= std::bit_cast<std::uint32_t>(expected)) return false;
+	const auto process = [&](std::size_t start, std::size_t count) {
+		std::array<const float *, channelCount> planes;
+		for (std::size_t channel = 0u; channel < channelCount; ++channel) planes[channel] = pcm[channel].data() + start;
+		return analyzer->processPcm(start, planes.data(), channelCount, count, features, detail);
+	};
+	const auto matchesWindows = [&](std::size_t firstFrame) {
+		for (std::size_t window = 0u; window < features.size(); ++window) {
+			const auto &feature = features[window];
+			const std::size_t startFrame = firstFrame + window * stepSize;
+			if (!feature.timestamp.has_value() || feature.timestamp->seconds != 0
+				|| feature.timestamp->nanoseconds != static_cast<std::int32_t>(startFrame * 125000u)
+				|| feature.outputId != "amplitude" || feature.values.size() != channelCount * blockSize) return false;
+			for (std::size_t channel = 0u; channel < channelCount; ++channel) {
+				for (std::size_t offset = 0u; offset < blockSize; ++offset) {
+					const std::size_t frame = startFrame + offset;
+					const float expected = frame < frames ? pcm[channel][frame] : 0.0F;
+					if (std::bit_cast<std::uint32_t>(feature.values[channel * blockSize + offset])
+						!= std::bit_cast<std::uint32_t>(expected)) return false;
+				}
 			}
 		}
-	}
-	return analyzer->finish(features, detail) == Status::invalidArgument && features.empty();
+		return true;
+	};
+	return process(0u, firstChunk) == Status::ok && features.empty()
+		&& process(firstChunk, frames - firstChunk) == Status::ok
+		&& features.size() == firstPaddedFrame / stepSize && matchesWindows(0u)
+		&& analyzer->finish(features, detail) == Status::ok
+		&& features.size() == (frames - firstPaddedFrame + stepSize - 1u) / stepSize && matchesWindows(firstPaddedFrame)
+		&& analyzer->finish(features, detail) == Status::invalidArgument && features.empty();
 }
 
 bool preservesDenseFeatureBudgets(const std::filesystem::path &path)
@@ -272,7 +281,8 @@ int main(int argc, char **argv)
 	if (window != 255u || analyzer->finish(features, detail) != Status::ok
 		|| features.empty() || features[0].values[0] != streamed[window * 512u]) return 14;
 	if (!preservesDenseFeatureBudgets(path)) return 15;
-	if (!preservesStereoTailPadding(path)) return 16;
+	if (!preservesPcmWindows<2u>(path)) return 16;
 	if (!preservesPcmAfterRejectedChunk(path)) return 17;
+	if (!preservesPcmWindows<64u>(path)) return 18;
 	return 0;
 }

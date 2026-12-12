@@ -16,7 +16,7 @@ namespace {
 constexpr unsigned int denseProgram = 2u;
 constexpr unsigned int denseBins = 4096u;
 constexpr unsigned int tailProgram = 3u;
-constexpr unsigned int tailChannels = 2u;
+constexpr unsigned int maximumFixtureChannels = 64u;
 constexpr unsigned int tailBlockFrames = 16u;
 
 struct Instance {
@@ -28,7 +28,7 @@ struct Instance {
 unsigned int featureBins(const Instance &instance)
 {
 	if (instance.program == denseProgram) return denseBins;
-	return instance.program == tailProgram ? tailChannels * tailBlockFrames : 1u;
+	return instance.program == tailProgram ? instance.channels * tailBlockFrames : 1u;
 }
 
 VampPluginHandle instantiate(const VampPluginDescriptor *, float)
@@ -43,7 +43,7 @@ int initialise(VampPluginHandle handle, unsigned int channels, unsigned int, uns
 	auto *instance = static_cast<Instance *>(handle);
 	if (instance == nullptr) return 0;
 	if (instance->program == tailProgram) {
-		if (channels != tailChannels || blockSize != tailBlockFrames) return 0;
+		if (channels == 0u || channels > maximumFixtureChannels || blockSize != tailBlockFrames) return 0;
 	} else if (channels != 1u) {
 		return 0;
 	}
@@ -73,7 +73,7 @@ void selectProgram(VampPluginHandle handle, unsigned int program)
 unsigned int preferredStep(VampPluginHandle) { return 2u; }
 unsigned int preferredBlock(VampPluginHandle) { return 4u; }
 unsigned int minimumChannels(VampPluginHandle) { return 1u; }
-unsigned int maximumChannels(VampPluginHandle) { return tailChannels; }
+unsigned int maximumChannels(VampPluginHandle) { return maximumFixtureChannels; }
 unsigned int outputCount(VampPluginHandle) { return 1u; }
 
 VampOutputDescriptor *outputDescriptor(VampPluginHandle handle, unsigned int index)
