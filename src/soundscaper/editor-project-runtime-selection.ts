@@ -20,7 +20,6 @@ import type { AudioEditorProjectStoreOptions } from '../common/editor/storage/pr
 import type { AudioEditorProjectStore } from '../common/editor/storage.js';
 import {
 	applySoundscaperProjectCommand,
-	snapshotSoundscaperProjectCommand,
 	soundscaperProjectForCommandConsumers,
 	type SoundscaperProjectCommand,
 } from './editor-project-commands.ts';
@@ -147,7 +146,7 @@ export function createSoundscaperProjectRuntimeSelection(): Readonly<Soundscaper
 			command: unknown,
 			options = {},
 		) => executeSoundscaperProjectCommand(
-			writableHistory(history), snapshotSoundscaperProjectCommand(command), options,
+			writableHistory(history), command, options,
 		) as SoundscaperProjectHistory & ControllerRuntimeHistory,
 		collapseHistory: (history, depth, command, checkpoint) => collapseSoundscaperProjectHistory(
 			writableHistory(history), depth, command, checkpoint === undefined ? undefined : writableHistory(checkpoint),

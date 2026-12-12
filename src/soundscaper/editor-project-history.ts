@@ -88,10 +88,10 @@ export function cloneSoundscaperProjectHistory(
 
 export function executeSoundscaperProjectCommand(
 	history: SoundscaperProjectHistory | unknown,
-	command: SoundscaperProjectCommand,
+	command: unknown,
 	options: SoundscaperProjectCommandOptions = {},
 ): SoundscaperProjectHistory {
-	return asBaseline(executeSoundscaperProductionCommand(history, command as AudioEditorCommand, BASELINE, options));
+	return asBaseline(executeSoundscaperProductionCommand(history, command, BASELINE, options));
 }
 
 export function undoSoundscaperProjectCommand(

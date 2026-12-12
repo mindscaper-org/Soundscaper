@@ -117,7 +117,7 @@ export function cloneSoundscaperProductionHistory(
 
 export function executeSoundscaperProductionCommand(
 	history: SoundscaperProductionHistoryState | unknown,
-	command: AudioEditorCommand,
+	command: unknown,
 	revision: SoundscaperProductionHistoryRevision,
 	options: SoundscaperProductionCommandOptions = {},
 ): SoundscaperProductionHistoryState {
