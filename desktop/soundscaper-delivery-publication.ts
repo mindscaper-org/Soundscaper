@@ -214,6 +214,24 @@ export class SoundscaperDeliveryPublication {
 		this.#repository.setState(row.job_id, 'queued', null, true);
 	}
 
+	async settleRootRevocation(row: SoundscaperDeliveryQueueRow): Promise<void> {
+		const root = this.#roots.require(row.destination_grant_id);
+		if (root.revokedAtMs === null
+			&& (row.state !== 'running' || !await this.removeCurrentPartial(row, root, undefined))) return;
+		if (!this.#repository.currentAttempt(row)) return;
+		if (this.#roots.require(root.grantId).revokedAtMs !== null) {
+			this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
+		} else {
+			this.#repository.setState(row.job_id, 'queued', null, true);
+		}
+	}
+
+	requeueAuthorized(row: SoundscaperDeliveryQueueRow): void {
+		if (this.#roots.require(row.destination_grant_id).revokedAtMs === null && this.#repository.currentAttempt(row)) {
+			this.#repository.setState(row.job_id, 'queued', null, true);
+		}
+	}
+
 	async removeCurrentPartial(
 		row: SoundscaperDeliveryQueueRow,
 		root: SoundscaperDeliveryRoot | undefined,

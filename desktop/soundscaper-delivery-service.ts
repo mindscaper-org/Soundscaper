@@ -160,9 +160,7 @@ export class SoundscaperDeliveryService {
 		if (!changed) return false;
 		await Promise.all(this.#repository.rows('destination_grant_id = ?', grantId).map(async row => {
 			if (row.state === 'running' && !await this.#abortRowWrite(row)) return;
-			if (!TERMINAL.has(row.state) && this.#repository.currentAttempt(row)) {
-				this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
-			}
+			if (!TERMINAL.has(row.state)) await this.#publication.settleRootRevocation(row);
 		}));
 		return true;
 	}
@@ -175,8 +173,7 @@ export class SoundscaperDeliveryService {
 			root = this.#roots.reauthorize(prepared);
 		});
 		for (const row of this.#repository.rows("destination_grant_id = ? AND state = 'needs-authorization'", grantId)) {
-			if (!await this.#removePartial(row, root) || !this.#repository.currentAttempt(row)) continue;
-			this.#repository.setState(row.job_id, 'queued', null, true);
+			if (await this.#removePartial(row, root)) this.#publication.requeueAuthorized(row);
 		}
 		return Object.freeze({ grantId: root.grantId });
 	}
