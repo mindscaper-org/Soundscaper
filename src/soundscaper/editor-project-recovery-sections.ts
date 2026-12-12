@@ -4,6 +4,7 @@ import type { ProjectRecoveryReasonCode } from '../common/editor/project-recover
 import { TRACK_PLAYLIST_LIMIT, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
 import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
+import { createSoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
@@ -18,6 +19,38 @@ export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', v
 	if (attempt(section, draft => { draft[section] = base ?? value; }, false, !base) || !base) return;
 	for (const [key, field] of Object.entries(base)) {
 		attempt(`${section}.${key}`, draft => { draft[section] = { ...record(draft[section]), [key]: field }; });
+	}
+}
+
+/** Restore each authoritative clock with a matching legacy projection. */
+export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note: (path: string, reason: string) => void): void {
+	const fields = ['tempoMap', 'signatureMap'] as const;
+	const timingPath = 'tempo, tempoMap, signatureMap';
+	const restoreMaps = (draft: DataRecord): void => { for (const field of fields) draft[field] = raw[field]; };
+	if (attempt(timingPath, draft => {
+		restoreMaps(draft);
+		draft.tempo = raw.tempo;
+	}, false, false)) return;
+
+	const detected = record(raw.tempo)?.detected === true;
+	const projectLegacyTiming = (draft: DataRecord): void => {
+		// The factory derives the compatibility values. Admission still tests the exact saved maps.
+		draft.tempo = createSoundscaperProject({ id: String(draft.id), sampleRate: Number(draft.sampleRate),
+			tempo: { detected }, tempoMap: draft.tempoMap, signatureMap: draft.signatureMap,
+		}).tempo;
+	};
+	if (attempt(timingPath, draft => {
+		restoreMaps(draft);
+		projectLegacyTiming(draft);
+	}, false, false)) {
+		note('tempo', 'Rebuilt the legacy tempo and signature values from the authoritative timing maps.');
+		return;
+	}
+	for (const field of fields) {
+		attempt(field, draft => {
+			draft[field] = raw[field];
+			projectLegacyTiming(draft);
+		});
 	}
 }
 

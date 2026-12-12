@@ -10,7 +10,9 @@ import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
 import { restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
-import { restoreRecoveryRecord, restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoverySequences } from './editor-project-recovery-sections.ts';
+import {
+	restoreRecoveryRecord, restoreRecoveryTiming, restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoverySequences,
+} from './editor-project-recovery-sections.ts';
 import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
 import { restoreSoundscaperRecoveryTracks } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
@@ -122,18 +124,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	] as const) {
 		attempt(fields.join(', '), (draft) => { for (const field of fields) draft[field] = raw[field]; });
 	}
-	const timingPath = 'tempo, tempoMap, signatureMap';
-	if (!attempt(timingPath, draft => {
-		draft.tempo = raw.tempo;
-		draft.tempoMap = raw.tempoMap;
-		draft.signatureMap = raw.signatureMap;
-	}, false, false) && attempt(timingPath, draft => {
-		draft.tempoMap = raw.tempoMap;
-		draft.signatureMap = raw.signatureMap;
-		draft.tempo = createSoundscaperProject({ id: String(draft.id), sampleRate: Number(draft.sampleRate),
-			tempo: { detected: record(raw.tempo)?.detected === true }, tempoMap: raw.tempoMap, signatureMap: raw.signatureMap,
-		}).tempo;
-	})) note('tempo', 'Rebuilt the legacy tempo and signature values from the authoritative timing maps.');
+	restoreRecoveryTiming(raw, attempt, note);
 	restoreRecoveryRecord('metadata', raw.metadata, attempt);
 	restoreRecoveryRecord('master', raw.master, attempt);
 	const recoveredSources = values(raw.sources);
