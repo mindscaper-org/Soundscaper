@@ -6,6 +6,7 @@
 #include "professional_ara_peer.h"
 #include "professional_peer_audio.h"
 #include "professional_peer_codec.h"
+#include "professional_peer_scan.h"
 #include "professional_peer_state.h"
 #include "professional_host_containment_probe.h"
 #include "juce_message_dispatcher.h"
@@ -137,23 +138,6 @@ bool parameterDescription(Writer &writer, const soundscaper_pro_plugin_parameter
 		&& writer.number(value.maximum_value) && writer.unsigned32(value.flags);
 }
 
-soundscaper_pro_status scan(
-	const std::string &format,
-	const std::string &path,
-	std::vector<soundscaper_pro_plugin_description> &values)
-{
-	size_t count = 0u;
-	auto status = soundscaper_pro_plugin_scan(format.c_str(), path.c_str(), nullptr, 0u, &count);
-	if (status != SOUNDSCAPER_PRO_OK) return status;
-	if (count == 0u || count > SOUNDSCAPER_PRO_MAX_PLUGIN_DESCRIPTORS) {
-		return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
-	}
-	values.resize(count);
-	size_t written = 0u;
-	status = soundscaper_pro_plugin_scan(format.c_str(), path.c_str(), values.data(), values.size(), &written);
-	return status == SOUNDSCAPER_PRO_OK && written == count ? status : SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
-}
-
 class Peer {
 public:
 	~Peer() { close(); }
@@ -218,7 +202,7 @@ private:
 		std::string format, path;
 		if (!reader.text(format, 16u) || !reader.text(path)) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 		std::vector<soundscaper_pro_plugin_description> values;
-		const auto status = scan(format, path, values);
+		const auto status = soundscaper::professional::scanPeerPlugin(format, path, values);
 		if (status != SOUNDSCAPER_PRO_OK) return status;
 		if (!writer.unsigned32(static_cast<uint32_t>(values.size()))) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
 		for (const auto &value : values) if (!description(writer, value)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
@@ -233,7 +217,7 @@ private:
 		if (!reader.text(format, 16u) || !reader.text(path) || !reader.text(stableId, SOUNDSCAPER_PRO_MAX_TEXT - 1u)
 			|| !reader.number(sampleRate) || !reader.unsigned32(maximumFrames)) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 		std::vector<soundscaper_pro_plugin_description> values;
-		auto status = scan(format, path, values);
+		auto status = soundscaper::professional::scanPeerPlugin(format, path, values);
 		const auto matches = std::count_if(values.begin(), values.end(), [&](const auto &value) {
 			return stableId == value.stable_id;
 		});
