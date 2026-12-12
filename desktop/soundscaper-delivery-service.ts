@@ -398,15 +398,7 @@ export class SoundscaperDeliveryService {
 	}
 
 	reorder(jobId: string, position: number): void {
-		const row = this.#repository.row(jobId);
-		if (row.state !== 'queued' && row.state !== 'needs-authorization') {
-			throw new Error('Only an unstarted delivery can be reordered.');
-		}
-		const rows = this.#repository.rows('1 = 1 ORDER BY position');
-		if (!Number.isSafeInteger(position) || position < 0 || position >= rows.length) {
-			throw new RangeError('The delivery queue position is outside the queue.');
-		}
-		this.#repository.reorder(rows, jobId, position);
+		this.#repository.reorder(jobId, position);
 	}
 
 	close(): Promise<void> {

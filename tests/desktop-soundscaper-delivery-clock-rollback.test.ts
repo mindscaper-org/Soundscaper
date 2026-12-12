@@ -21,6 +21,7 @@ import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures
 const JOB = 'a'.repeat(48);
 const SECOND_JOB = 'b'.repeat(48);
 const CLAIM = 'c'.repeat(48);
+const THIRD_JOB = 'd'.repeat(48);
 
 test('a backward wall-clock adjustment cannot shorten a renewed delivery lease', context => {
 	const { database, lease } = createFixture(context, ':memory:', 20_000);
@@ -59,7 +60,7 @@ test('delivery mutations retain their last timestamp when the wall clock moves b
 	repository.prepareWrite(JOB, 'private-stage', 'master.wav');
 	repository.authenticateWrite(JOB, 'volume', 'file', 'recovery');
 	repository.sealWrite(JOB, 4, 'd'.repeat(64));
-	repository.reorder(repository.rows('1 = 1'), SECOND_JOB, 0);
+	repository.reorder(SECOND_JOB, 0);
 	assert.equal(repository.row(SECOND_JOB).position, 0);
 	assertTimestamp(fixture.database, SECOND_JOB, 1_000);
 	repository.discardJournalAndSetState(SECOND_JOB, 'cancelled', null);
@@ -80,7 +81,8 @@ test('delivery mutations retain their last timestamp when the wall clock moves b
 	assert.equal(events.at(-1)?.createdAtMs, 999, 'lease/event clocks retain actual wall time');
 
 	fixture.setNow(1_100);
-	repository.reorder(repository.rows('1 = 1'), JOB, 0);
+	repository.insert([{ jobId: THIRD_JOB, description, batch: null }]);
+	repository.reorder(THIRD_JOB, 0);
 	assertTimestamp(fixture.database, JOB, 1_100);
 	assertTimestamp(fixture.database, SECOND_JOB, 1_100);
 });

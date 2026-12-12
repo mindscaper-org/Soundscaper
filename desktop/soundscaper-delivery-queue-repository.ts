@@ -356,10 +356,22 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	reorder(rows: readonly SoundscaperDeliveryQueueRow[], jobId: string, position: number): void {
-		this.mutation('reordered', jobId, this.row(jobId).state, () => {
-			const ordered = rows.filter((row) => row.job_id !== jobId);
-			ordered.splice(position, 0, this.row(jobId));
+	reorder(jobId: string, position: number): void {
+		const id = soundscaperDeliveryId(jobId, 'job');
+		const ordered = this.#database.prepare('SELECT job_id, state, position FROM delivery_queue ORDER BY position')
+			.all() as Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'state' | 'position'>[];
+		const from = ordered.findIndex((row) => row.job_id === id);
+		const target = ordered[from];
+		if (!target) throw new Error('The Soundscaper delivery job does not exist.');
+		if (target.state !== 'queued' && target.state !== 'needs-authorization') {
+			throw new Error('Only an unstarted delivery can be reordered.');
+		}
+		if (!Number.isSafeInteger(position) || position < 0 || position >= ordered.length) {
+			throw new RangeError('The delivery queue position is outside the queue.');
+		}
+		this.mutation('reordered', id, target.state, () => {
+			ordered.splice(from, 1);
+			ordered.splice(position, 0, target);
 			const update = this.#database.prepare(
 				'UPDATE delivery_queue SET position = ?, updated_at_ms = MAX(updated_at_ms, ?) WHERE job_id = ?',
 			);
