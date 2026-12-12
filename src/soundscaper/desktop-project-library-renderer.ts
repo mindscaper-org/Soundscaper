@@ -481,18 +481,17 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		)
 		try {
 			assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
-			let result: unknown
+			const retainsShadow = mode === 'same' && acquisition.acquiredBodyCount === 0
+			let result: unknown = current
 			if (mode === 'same') {
-				result = acquisition.acquiredBodyCount === 0
-					? current
-					: await this.#store.projectRepository.saveIfCurrent(current!, current!)
+				if (!retainsShadow) result = await this.#store.projectRepository.saveIfCurrent(current!, current!)
 			} else if (mode === 'create') {
 				result = await this.#store.projectRepository.createForScapeImportIfAbsent(shadow)
 			} else {
 				result = await this.#store.projectRepository.saveIfCurrent(current!, shadow)
 			}
 			if (result == null) throw new Error('The renderer shadow changed before desktop reconciliation.')
-			if (!sameSoundscaperDesktopProject(soundscaperProjectClone(this.#profile, result), shadow)) {
+			if (!retainsShadow && !sameSoundscaperDesktopProject(soundscaperProjectClone(this.#profile, result), shadow)) {
 				throw new Error('The renderer shadow changed its desktop project document.')
 			}
 			acquisition.commit()

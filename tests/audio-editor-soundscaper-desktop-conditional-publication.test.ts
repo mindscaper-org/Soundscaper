@@ -39,6 +39,7 @@ import {
 } from '../src/soundscaper/editor-project-validation.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { LOST_REPLY, soundscaperBridge, type ReplyFaults, type DesktopLibraryBridgeHooks } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { assertColdFreezeShadowReceiptRefused } from './helpers/soundscaper-desktop-freeze-shadow-receipt.ts';
 
 const PROJECT_ID = 'desktop-conditional-publication';
 
@@ -462,9 +463,7 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 			assert.deepEqual(foreignChunks, [{ index: 0, frames: pcm.length, channels: [foreignPcm] }]);
 			assert.equal(await reopenedStore.discardSourceIfCurrent(retained), true);
 
-			const repository = reopenedStore.projectRepository;
-			assert.ok(repository.createForScapeImportIfAbsent);
-			await repository.createForScapeImportIfAbsent(project);
+			await assertColdFreezeShadowReceiptRefused(child, { reopened, reopenedStore, session, project, visible });
 			assert.deepEqual(await reopened.readProject(project.id), project);
 			const chunks = await readPcmChunks(reopenedStore, storageKey);
 			assert.deepEqual(chunks, [{ index: 0, frames: pcm.length, channels: [pcm] }]);

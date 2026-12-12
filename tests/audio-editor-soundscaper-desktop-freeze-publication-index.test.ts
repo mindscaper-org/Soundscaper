@@ -14,6 +14,7 @@ import {
 } from '../src/soundscaper/desktop-project-library-renderer.ts';
 import { createSoundscaperDesktopProjectStoreAdapter } from '../src/soundscaper/desktop-project-library-store-adapter.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { SoundscaperProjectRepository } from '../src/soundscaper/editor-project-repository.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
@@ -114,6 +115,60 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 		assert.ok(saved);
 		assert.deepEqual(JSON.parse(saved.document) as unknown, edited);
 		assert.equal(indexesDuringUpload, 0, 'every admitted Freeze reuses the already indexed source inventory');
+
+		await context.test('warm desktop Reopen uses the already compared shadow while retaining independent refusal', async child => {
+			const shadow = await store.loadProject(edited.id);
+			assert.deepEqual(shadow, edited);
+			assert.ok(shadow);
+			const repository = store.projectRepository;
+			assert.ok(repository instanceof SoundscaperProjectRepository);
+			const saves = child.mock.method(repository, 'saveIfCurrent');
+			const reads = child.mock.method(store, 'readSourceChunks');
+			const loadedShadows = new WeakSet<object>();
+			const detachedShadows = new WeakSet<object>();
+			const load = store.loadProject.bind(store);
+			const loads = child.mock.method(store, 'loadProject', async (...args: Parameters<typeof load>) => {
+				const value = await load(...args);
+				if (args[0] === edited.id && value !== null && typeof value === 'object') loadedShadows.add(value);
+				return value;
+			});
+			const clone = globalThis.structuredClone;
+			let shadowCopies = 0;
+			const copies = child.mock.method(globalThis, 'structuredClone', function countDetachedShadowCopies<Value>(
+				value: Value, options?: Parameters<typeof clone>[1],
+			) {
+				const result = clone(value, options);
+				if (value !== null && typeof value === 'object') {
+					if (detachedShadows.has(value)) shadowCopies += 1;
+					if (loadedShadows.has(value) && result !== null && typeof result === 'object') detachedShadows.add(result);
+				}
+				return result;
+			});
+			try {
+				for (let open = 0; open < 2; open++) assert.deepEqual(await renderer.readProject(edited.id), edited);
+			} finally {
+				copies.mock.restore();
+				loads.mock.restore();
+				reads.mock.restore();
+				saves.mock.restore();
+			}
+			assert.equal(shadowCopies, 0);
+			assert.equal(reads.mock.callCount(), 2 * saved.bodies.length);
+			assert.equal(saves.mock.callCount(), 0);
+			const revisions = await repository.listRevisions(edited.id);
+			const conflicting = { ...shadow, title: 'Conflicting local revision' };
+			await repository.restore(edited.id, { current: conflicting, revisions });
+			try {
+				for (let open = 0; open < 2; open++) await assert.rejects(renderer.readProject(edited.id), /strictly higher V21 shadow revision/u);
+				assert.deepEqual(await store.loadProject(edited.id), conflicting);
+				assert.deepEqual(await session.readProjectBundle(edited.id), saved);
+			} finally { await repository.restore(edited.id, { current: shadow, revisions }); }
+			assert.deepEqual(await renderer.readProject(edited.id), edited);
+			assert.deepEqual(await session.readBodyChunk({
+				projectId: edited.id, metadataRevision: saved.metadataRevision, projectRevision: saved.project.projectRevision,
+				projectSha256: saved.project.sha256, body: saved.bodies[0], offset: 0, length: bytes.byteLength,
+			}), bytes);
+		});
 	} finally { Object.defineProperty(Map.prototype, 'set', descriptor); }
 });
 
