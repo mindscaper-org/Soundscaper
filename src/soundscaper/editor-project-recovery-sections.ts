@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+import { createMasteringSequenceV23, MASTERING_SEQUENCE_LIMITS, type MasteringSequenceV23 } from '../common/editor/mastering-sequence.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { projectSafeInteger } from '../common/editor/project-validation-primitives.ts';
 import { SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT, sessionSnapshotName } from '../common/editor/session-snapshots.ts';
@@ -59,7 +60,7 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note:
 }
 
 /** Restore valid runs in order. These collections reference already admitted owners. */
-export function restoreRecoveryCollection(field: 'timelineAnnotations' | 'automationLanes', value: unknown, attempt: Admission,
+export function restoreRecoveryCollection(field: 'timelineAnnotations' | 'automationLanes' | 'masteringSequences', value: unknown, attempt: Admission,
 	repairItem?: RepairCollectionItem,
 ): void {
 	if (!Array.isArray(value) || !value.length) return;
@@ -93,6 +94,40 @@ export function restoreRecoveryCollection(field: 'timelineAnnotations' | 'automa
 		if (!admit(start, middle, false)) restoreRange(start, middle);
 		if (!admit(middle, end, false)) restoreRange(middle, end);
 	}
+}
+
+/** Recover malformed gaps while retaining the authored mastering order and region references. */
+export function restoreSoundscaperRecoveryMastering(value: unknown, attempt: Admission, note: (path: string, reason: string) => void): void {
+	if (!Array.isArray(value) || !value.length) return;
+	const sequences: readonly unknown[] = value;
+	let byId: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	restoreRecoveryCollection('masteringSequences', sequences, attempt, (item, path, admit) => {
+		const sequence = record(item);
+		if (typeof sequence?.id !== 'string' || !Array.isArray(sequence.entries)
+			|| sequence.entries.length > MASTERING_SEQUENCE_LIMITS.maximumEntries) return false;
+		const entries: readonly unknown[] = sequence.entries;
+		const reset: number[] = [];
+		const repaired = entries.map((value, index) => {
+			const entry = record(value);
+			const gap = entry?.gapBeforeFrames;
+			if (gap == null || (typeof gap === 'number' && Number.isSafeInteger(gap)
+				&& gap >= 0 && gap <= MASTERING_SEQUENCE_LIMITS.maximumGapFrames)) return value;
+			reset.push(index);
+			return { ...entry, gapBeforeFrames: undefined };
+		});
+		if (!reset.length) return false;
+		byId ??= exactRecordIdIndex(sequences.map(record).filter(candidate => candidate !== null));
+		if (byId.get(sequence.id) !== sequence) return false;
+		let canonical: MasteringSequenceV23;
+		try { canonical = createMasteringSequenceV23({ ...sequence, entries: repaired }); }
+		catch { return false; }
+		for (const index of reset) {
+			repaired[index] = { ...record(repaired[index]), gapBeforeFrames: canonical.entries[index]!.gapBeforeFrames };
+		}
+		if (!admit({ ...sequence, entries: repaired })) return false;
+		for (const index of reset) note(`${path}.entries[${String(index)}].gapBeforeFrames`, 'Reset an invalid mastering gap to its default.');
+		return true;
+	});
 }
 
 /** Alternatives can only be validated after their source inventory and timeline owners exist. */

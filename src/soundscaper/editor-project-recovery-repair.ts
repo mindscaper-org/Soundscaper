@@ -14,7 +14,7 @@ import { restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-
 import { createSoundscaperRecoveryAutomationRepair } from './editor-project-recovery-automation.ts';
 import {
 	restoreRecoveryCollection, restoreRecoveryRecord, restoreRecoveryTiming,
-	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoverySequences,
+	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoveryMastering, restoreSoundscaperRecoverySequences,
 } from './editor-project-recovery-sections.ts';
 import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
 import { restoreSoundscaperRecoveryTracks } from './editor-project-recovery-tracks.ts';
@@ -155,13 +155,14 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		}
 	}
 	restoreRecoveryCollection('timelineAnnotations', raw.timelineAnnotations, attempt);
-	for (const field of ['takeGroups', 'nativePluginStates', 'assistanceAssets', 'masteringSequences'] as const) {
+	for (const field of ['takeGroups', 'nativePluginStates', 'assistanceAssets'] as const) {
 		const items = values(raw[field]);
 		if (items.length > 1 && attempt(field, draft => { draft[field] = items; }, false, false)) continue;
 		for (const [index, item] of items.entries()) {
 			attempt(`${field}[${String(index)}]`, (draft) => { draft[field] = [...values(draft[field]), item]; });
 		}
 	}
+	restoreSoundscaperRecoveryMastering(raw.masteringSequences, attempt, note);
 	// Folders and their buses are one graph invariant. Restore them together before
 	// admitting automation, whose addresses may point at those mixer nodes.
 	const savedSequences = new Map<unknown, RecordValue>();
