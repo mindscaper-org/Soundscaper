@@ -46,6 +46,10 @@ uint32_t soundscaper_ring_push(soundscaper_sample_ring *ring, const float *sourc
 
 uint32_t soundscaper_ring_pop(soundscaper_sample_ring *ring, float *destination, uint32_t count);
 
+/* Publish interleaved frames from a byte-strided source. NULL represents silence. */
+uint32_t soundscaper_ring_push_interleaved(soundscaper_sample_ring *ring,
+	const void *source, uint32_t frames, uint32_t source_stride);
+
 /* Planar transfers return a frame count. A read consumes only complete blocks,
  * while a write may publish the prefix that fits. */
 uint32_t soundscaper_ring_push_planar(soundscaper_sample_ring *ring,

@@ -104,6 +104,84 @@ static int checkTerminalCapture(void)
 	return 0;
 }
 
+static int setupCapture(soundscaper_pipewire_session *session)
+{
+	if (!setup(session, SOUNDSCAPER_DEVICE_INPUT)) return 0;
+	negotiate(session, SPA_AUDIO_FORMAT_F32, 48000u, 2u);
+	return 1;
+}
+
+static void captureChunk(soundscaper_pipewire_session *session, void *samples,
+	uint32_t mappedBytes, struct spa_chunk *chunk)
+{
+	struct spa_data data = { .data = samples, .chunk = chunk, .maxsize = mappedBytes };
+	struct spa_buffer buffer = { .n_datas = 1u, .datas = &data };
+	callback_buffer.buffer = &buffer;
+	callback_buffer.requested = 0u;
+	on_process(session);
+	callback_buffer.buffer = NULL;
+}
+
+static int checkEmptyCapture(void)
+{
+	soundscaper_pipewire_session session = {0};
+	REQUIRE(setupCapture(&session));
+	float stale[] = {0.125f, -0.125f, 0.25f, -0.25f};
+	struct spa_chunk chunk = { .size = sizeof(stale), .stride = 8, .flags = SPA_CHUNK_FLAG_EMPTY };
+	captureChunk(&session, stale, sizeof(stale), &chunk);
+	captureChunk(&session, NULL, sizeof(stale), &chunk);
+	float left[4] = {1, 1, 1, 1}, right[4] = {1, 1, 1, 1};
+	float *destination[] = {left, right};
+	REQUIRE(soundscaper_pipewire_read(&session, destination, 4u, NULL) == SOUNDSCAPER_AUDIO_IO_OK);
+	for (uint32_t frame = 0u; frame < 4u; ++frame) REQUIRE(left[frame] == 0.0f && right[frame] == 0.0f);
+	REQUIRE(atomic_load(&session.lost_frames) == 0u);
+	soundscaper_ring_release(&session.ring);
+	return 0;
+}
+
+static int checkCorruptedCapture(void)
+{
+	soundscaper_pipewire_session session = {0};
+	REQUIRE(setupCapture(&session));
+	float supplied[] = {0.125f, -0.125f, 0.25f, -0.25f};
+	struct spa_chunk chunk = { .size = sizeof(supplied), .stride = 8 };
+	captureChunk(&session, supplied, sizeof(supplied), &chunk);
+	chunk.flags = SPA_CHUNK_FLAG_CORRUPTED;
+	captureChunk(&session, supplied, sizeof(supplied), &chunk);
+	REQUIRE(atomic_load(&session.lost_frames) == 2u);
+	chunk.flags = SPA_CHUNK_FLAG_NONE;
+	captureChunk(&session, supplied, sizeof(supplied), &chunk);
+	REQUIRE(atomic_load(&session.lost_frames) == 4u);
+	REQUIRE(soundscaper_pipewire_frames(&session) == 6u);
+	float left[2] = {0}, right[2] = {0};
+	float *destination[] = {left, right};
+	REQUIRE(soundscaper_pipewire_read(&session, destination, 2u, NULL) == SOUNDSCAPER_AUDIO_IO_OK);
+	REQUIRE(left[0] == supplied[0] && right[1] == supplied[3]);
+	uint64_t lost = 0u;
+	REQUIRE(soundscaper_pipewire_read(&session, destination, 2u, &lost) == SOUNDSCAPER_AUDIO_IO_RECOVERED && lost == 2u);
+	soundscaper_ring_release(&session.ring);
+	return 0;
+}
+
+static int checkPaddedCapture(uint32_t readableBytes)
+{
+	soundscaper_pipewire_session session = {0};
+	REQUIRE(setupCapture(&session));
+	/* A nonzero offset and an unaligned base also exercise byte-wise PCM copying. */
+	float samples[] = {0.125f, -0.125f, 7.0f, -7.0f, 0.25f, -0.25f, 8.0f, -8.0f};
+	uint8_t storage[sizeof(samples) + 1u];
+	memcpy(storage + 1u, samples, readableBytes);
+	struct spa_chunk chunk = { .offset = 1u, .size = sizeof(storage), .stride = 16 };
+	captureChunk(&session, storage, readableBytes + 1u, &chunk);
+	REQUIRE(soundscaper_pipewire_frames(&session) == 2u);
+	float left[2] = {0}, right[2] = {0};
+	float *destination[] = {left, right};
+	REQUIRE(soundscaper_pipewire_read(&session, destination, 2u, NULL) == SOUNDSCAPER_AUDIO_IO_OK);
+	REQUIRE(left[0] == samples[0] && right[0] == samples[1] && left[1] == samples[4] && right[1] == samples[5]);
+	soundscaper_ring_release(&session.ring);
+	return 0;
+}
+
 int main(void)
 {
 	float graph[8] = {0};
@@ -112,9 +190,14 @@ int main(void)
 	struct spa_buffer buffer = { .n_datas = 1u, .datas = &data };
 	callback_buffer.buffer = &buffer;
 	callback_buffer.requested = 4;
-	return checkNegotiation(&chunk)
+	const int lifecycle = checkNegotiation(&chunk)
 		|| checkReconfiguration(&chunk, SPA_AUDIO_FORMAT_S16, 48000u, 2u)
 		|| checkReconfiguration(&chunk, SPA_AUDIO_FORMAT_F32, 44100u, 2u)
 		|| checkReconfiguration(&chunk, SPA_AUDIO_FORMAT_F32, 48000u, 1u)
 		|| checkTerminalPlayback(graph, &chunk) || checkTerminalCapture();
+	const int empty = checkEmptyCapture();
+	const int corrupt = checkCorruptedCapture();
+	const int padded = checkPaddedCapture(32u);
+	const int truncatedPadding = checkPaddedCapture(24u);
+	return lifecycle || empty || corrupt || padded || truncatedPadding;
 }

@@ -51,5 +51,18 @@ int main(void)
 		}
 	}
 	soundscaper_ring_release(&ring);
+
+	REQUIRE(soundscaper_ring_init(&ring, 1u, channels));
+	REQUIRE(soundscaper_ring_push(&ring, interleaved, preludeFrames * channels) == preludeFrames * channels);
+	REQUIRE(soundscaper_ring_pop_planar(&ring, destination, preludeFrames) == preludeFrames);
+	const float padded[][4] = { {0.25f, 0.5f, 0.75f, 7.0f}, {-0.25f, -0.5f, -0.75f, -7.0f} };
+	REQUIRE(soundscaper_ring_push_interleaved(&ring, padded, 2u, sizeof(padded[0])) == 2u);
+	REQUIRE(soundscaper_ring_push_interleaved(&ring, NULL, 1u, 0u) == 1u);
+	REQUIRE(soundscaper_ring_pop_planar(&ring, destination, 3u) == 3u);
+	for (uint32_t channel = 0u; channel < channels; ++channel) {
+		REQUIRE(output[channel][0] == padded[0][channel] && output[channel][1] == padded[1][channel]);
+		REQUIRE(output[channel][2] == 0.0f);
+	}
+	soundscaper_ring_release(&ring);
 	return 0;
 }

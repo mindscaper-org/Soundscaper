@@ -61,6 +61,35 @@ static uint64_t monotonic_ms(void)
 	return (uint64_t)now.tv_sec * 1000u + (uint64_t)now.tv_nsec / 1000000u;
 }
 
+static void capture_graph_buffer(soundscaper_pipewire_session *session, const struct spa_data *data)
+{
+	const struct spa_chunk *chunk = data->chunk;
+	const uint32_t frame_bytes = sizeof(float) * session->channel_count;
+	const uint32_t stride = chunk->stride == 0 ? frame_bytes : (uint32_t)chunk->stride;
+	if (chunk->stride < 0 || stride < frame_bytes) {
+		atomic_store_explicit(&session->lost_device, 1, memory_order_release);
+		return;
+	}
+	uint32_t frames = soundscaper_graph_buffer_frames(data->maxsize, chunk->offset, chunk->size, stride, NULL);
+	/* A final audio frame can end before its trailing padding. */
+	if (stride > frame_bytes && chunk->offset < data->maxsize) {
+		const uint32_t remaining = data->maxsize - chunk->offset;
+		const uint32_t readable = chunk->size < remaining ? chunk->size : remaining;
+		if (readable - frames * stride >= frame_bytes) ++frames;
+	}
+	if (frames == 0u) return;
+	const int empty = (chunk->flags & SPA_CHUNK_FLAG_EMPTY) != 0;
+	uint32_t moved = 0u;
+	/* Drain the buffered prefix after a gap without appending later samples. */
+	if (!(chunk->flags & SPA_CHUNK_FLAG_CORRUPTED) && (empty || data->data != NULL)
+		&& atomic_load_explicit(&session->lost_frames, memory_order_relaxed) == 0u) {
+		const uint8_t *source = empty ? NULL : (const uint8_t *)data->data + chunk->offset;
+		moved = soundscaper_ring_push_interleaved(&session->ring, source, frames, stride);
+	}
+	if (moved < frames) atomic_fetch_add_explicit(&session->lost_frames, frames - moved, memory_order_release);
+	atomic_fetch_add_explicit(&session->frames, frames, memory_order_relaxed);
+}
+
 /*
  * PipeWire's realtime thread. No allocation, no locks, no syscalls: it moves
  * interleaved samples between the mapped graph buffer and the ring and returns.
@@ -74,16 +103,17 @@ static void on_process(void *data)
 	if (buffer == NULL) return;
 	struct spa_data *datas = buffer->buffer->datas;
 	float *samples = datas[0].data;
+	const int playback = session->direction == SOUNDSCAPER_DEVICE_OUTPUT;
 	const int exact = atomic_load_explicit(&session->negotiated, memory_order_acquire) == PIPEWIRE_FORMAT_EXACT;
-	if (!exact || samples == NULL || datas[0].chunk == NULL) {
-		if (session->direction == SOUNDSCAPER_DEVICE_OUTPUT && datas[0].chunk != NULL) {
+	if (!exact || datas[0].chunk == NULL || (playback && samples == NULL)) {
+		if (playback && datas[0].chunk != NULL) {
 			datas[0].chunk->size = 0u;
 		}
 		session->api.stream_queue_buffer(session->stream, buffer);
 		return;
 	}
-	const uint32_t stride = sizeof(float) * session->channel_count;
-	if (session->direction == SOUNDSCAPER_DEVICE_OUTPUT) {
+	if (playback) {
+		const uint32_t stride = sizeof(float) * session->channel_count;
 		uint32_t frames = datas[0].maxsize / stride;
 		if (buffer->requested != 0u && buffer->requested < frames) frames = (uint32_t)buffer->requested;
 		const uint32_t wanted = frames * session->channel_count;
@@ -103,23 +133,7 @@ static void on_process(void *data)
 		datas[0].chunk->stride = (int32_t)stride;
 		datas[0].chunk->size = wanted * sizeof(float);
 	} else if (!atomic_load_explicit(&session->lost_device, memory_order_acquire)) {
-		/* The chunk's offset and size are the server's claims about memory this
-		 * process merely mapped, so the readable region is computed from the
-		 * mapping rather than taken on trust. */
-		uint32_t byte_offset = 0u;
-		const uint32_t frames = soundscaper_graph_buffer_frames(datas[0].maxsize,
-			datas[0].chunk->offset, (uint32_t)datas[0].chunk->size, stride, &byte_offset);
-		const float *region = (const float *)(const void *)((const uint8_t *)datas[0].data + byte_offset);
-		const uint32_t produced = frames * session->channel_count;
-		/* Drain the buffered prefix after an overrun without appending samples
-		 * from the other side of the gap. */
-		const uint32_t moved = atomic_load_explicit(&session->lost_frames, memory_order_relaxed) == 0u
-			? soundscaper_ring_push(&session->ring, region, produced) : 0u;
-		if (moved < produced) {
-			atomic_fetch_add_explicit(&session->lost_frames,
-				(produced - moved) / session->channel_count, memory_order_release);
-		}
-		atomic_fetch_add_explicit(&session->frames, produced / session->channel_count, memory_order_relaxed);
+		capture_graph_buffer(session, &datas[0]);
 	}
 	session->api.stream_queue_buffer(session->stream, buffer);
 }

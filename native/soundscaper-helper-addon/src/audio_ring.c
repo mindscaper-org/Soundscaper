@@ -3,6 +3,7 @@
 #include "audio_ring.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #define SOUNDSCAPER_RING_BLOCKS 32u
 
@@ -57,6 +58,43 @@ uint32_t soundscaper_ring_push(soundscaper_sample_ring *ring, const float *sourc
 		ring->samples[(write + index) & ring->mask] = source[index];
 	}
 	atomic_store_explicit(&ring->write, write + moved, memory_order_release);
+	return moved;
+}
+
+static void write_interleaved_samples(soundscaper_sample_ring *ring, uint32_t write,
+	const uint8_t *source, uint32_t count)
+{
+	const uint32_t offset = write & ring->mask;
+	const uint32_t contiguous = ring->capacity - offset;
+	const uint32_t first = count < contiguous ? count : contiguous;
+	const size_t head_bytes = first * sizeof(float);
+	const size_t tail_bytes = (count - first) * sizeof(float);
+	if (source == NULL) {
+		memset(ring->samples + offset, 0, head_bytes);
+		memset(ring->samples, 0, tail_bytes);
+	} else {
+		memcpy(ring->samples + offset, source, head_bytes);
+		memcpy(ring->samples, source + head_bytes, tail_bytes);
+	}
+}
+
+uint32_t soundscaper_ring_push_interleaved(soundscaper_sample_ring *ring,
+	const void *source, uint32_t frames, uint32_t source_stride)
+{
+	const uint32_t channels = ring->frame_samples;
+	const uint32_t write = atomic_load_explicit(&ring->write, memory_order_relaxed);
+	const uint32_t space = space_at(ring, write) / channels;
+	const uint32_t moved = frames < space ? frames : space;
+	const uint8_t *bytes = source;
+	if (moved == 0u) return 0u;
+	if (bytes == NULL || source_stride == channels * sizeof(float)) {
+		write_interleaved_samples(ring, write, bytes, moved * channels);
+	} else {
+		for (uint32_t frame = 0u; frame < moved; ++frame) {
+			write_interleaved_samples(ring, write + frame * channels, bytes + (size_t)frame * source_stride, channels);
+		}
+	}
+	atomic_store_explicit(&ring->write, write + moved * channels, memory_order_release);
 	return moved;
 }
 
