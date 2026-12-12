@@ -138,6 +138,78 @@ void checkTptAutomation()
 	}
 }
 
+void checkFirAutomation()
+{
+	const juce::dsp::ProcessSpec spec{32000, 128, 2};
+	Processor filter(Kind::firFilter);
+	require(filter.prepare(spec.sampleRate, spec.maximumBlockSize) && filter.latencyFrames() == 32, "prepare FIR");
+	const auto &parameters = effectSpec(filter.kind).parameters;
+	juce::dsp::ProcessorDuplicator<juce::dsp::FIR::Filter<float>, juce::dsp::FIR::Coefficients<float>> reference;
+	std::array<float, 65> taps{};
+	reference.state = new juce::dsp::FIR::Coefficients<float>(taps.data(), taps.size());
+	reference.prepare(spec);
+	juce::dsp::Gain<float> gain;
+	gain.setGainDecibels(parameters[1].physical(static_cast<float>(filter.parameter(1))));
+	gain.prepare(spec);
+	gain.setRampDurationSeconds(0.01);
+	struct Block { int frames; double cutoff, gain; };
+	constexpr std::array blocks{
+		Block{17, 0.25, 0.75}, Block{32, 0.25, 0.50}, Block{128, 1.0, 0.50},
+		Block{31, 0.60, 0.60}, Block{64, 0.60, 0.60}, Block{89, 0.30, 0.40}, Block{42, 0.30, 0.40},
+	};
+	for (size_t block = 0u; block < blocks.size(); ++block) {
+		const auto &step = blocks[block];
+		require(filter.setParameter(0, step.cutoff) && filter.setParameter(1, step.gain), "automate FIR settings");
+		const float gainDb = parameters[1].physical(static_cast<float>(step.gain));
+		if (block == 5u) {
+			const auto state = filter.saveState();
+			require(filter.loadState(state.getData(), state.getSize()), "reopen automated FIR state");
+			gain.setGainDecibels(gainDb);
+		}
+		if (block == 3u || block == 5u) {
+			require(filter.reset(), "reset automated FIR filter");
+			reference.reset();
+			gain.reset();
+		}
+		const double hz = parameters[0].physical(static_cast<float>(step.cutoff));
+		const double cutoff = std::min(hz, spec.sampleRate * 0.45) / spec.sampleRate;
+		double sum = 0.0;
+		for (int index = 0; index < static_cast<int>(taps.size()); ++index) {
+			const int offset = index - 32;
+			const double angle = std::numbers::pi * offset;
+			const double sinc = offset == 0 ? 2 * cutoff : std::sin(2 * std::numbers::pi * cutoff * offset) / angle;
+			const double window = 0.54 - 0.46 * std::cos(2 * std::numbers::pi * index / 64);
+			taps[index] = static_cast<float>(sinc * window);
+			sum += taps[index];
+		}
+		for (auto &tap : taps) tap /= static_cast<float>(sum);
+		std::copy(taps.begin(), taps.end(), reference.state->getRawCoefficients());
+
+		juce::AudioBuffer<float> actual(2, step.frames);
+		for (int channel = 0; channel < 2; ++channel) {
+			for (int frame = 0; frame < step.frames; ++frame) {
+				const float sample = static_cast<float>((7 * frame + 5 * channel) % 31 - 15) / 32.0F;
+				actual.setSample(channel, frame, frame == channel ? -0.0F : sample);
+			}
+		}
+		juce::AudioBuffer<float> expected(actual);
+		gain.setGainDecibels(gainDb);
+		juce::dsp::AudioBlock<float> expectedBlock(expected);
+		juce::dsp::ProcessContextReplacing<float> context(expectedBlock);
+		const juce::ScopedNoDenormals noDenormals;
+		reference.process(context);
+		gain.process(context);
+		processing = true;
+		const bool rendered = filter.process(actual);
+		processing = false;
+		require(rendered, "process automated FIR");
+		for (int channel = 0; channel < 2; ++channel) {
+			require(std::memcmp(actual.getReadPointer(channel), expected.getReadPointer(channel),
+				static_cast<size_t>(step.frames) * sizeof(float)) == 0, "FIR automation matches newly calculated window");
+		}
+	}
+}
+
 void checkReverbWetMix()
 {
 	constexpr int blockSize = 256;
@@ -367,6 +439,7 @@ int main()
 		require(!gain.setParameter(0, NAN) && !gain.setParameter(0, 1.01), "invalid parameter");
 		checkFilterModeRouting();
 		checkTptAutomation();
+		checkFirAutomation();
 		checkReverbWetMix();
 		checkImpulseStateEncoding();
 		checkStereoDelay();

@@ -90,13 +90,20 @@ private:
 	{
 		const double cutoff = std::min(static_cast<double>(value), rate * 0.45) / rate;
 		auto *taps = dsp.state->getRawCoefficients();
+		// The constructor initializes the shared window before the first block.
+		static const auto window = []() {
+			std::array<double, 65> coefficients{};
+			for (std::size_t i = 0u; i < coefficients.size(); ++i) {
+				coefficients[i] = 0.54 - 0.46 * std::cos(2 * juce::MathConstants<double>::pi * static_cast<double>(i) / 64);
+			}
+			return coefficients;
+		}();
 		double sum = 0;
 		for (int i = 0; i < 65; ++i) {
 			const int offset = i - 32;
 			const double sinc = offset == 0 ? 2 * cutoff : std::sin(2 * juce::MathConstants<double>::pi * cutoff * offset)
 				/ (juce::MathConstants<double>::pi * offset);
-			const double window = 0.54 - 0.46 * std::cos(2 * juce::MathConstants<double>::pi * i / 64);
-			taps[i] = static_cast<float>(sinc * window); sum += taps[i];
+			taps[i] = static_cast<float>(sinc * window[static_cast<std::size_t>(i)]); sum += taps[i];
 		}
 		for (int i = 0; i < 65; ++i) taps[i] /= static_cast<float>(sum);
 		previousCutoff = value;
