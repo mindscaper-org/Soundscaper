@@ -118,7 +118,7 @@ function validateFreezeRequirements(
 	label: string,
 	loadExpected: typeof expectedFreezeRequirements,
 	reconcileNative = createSoundscaperNativePluginRequirementReconciler(projectValue),
-): ManifestContext {
+): Readonly<{ context: ManifestContext; reconciled: ProjectFeatureRequirementsManifest }> {
 	const project = dataRecord(projectValue, label);
 	const context = projectContext(project);
 	const manifest = normalizeProjectFeatureRequirements(project.featureRequirements, context);
@@ -127,7 +127,7 @@ function validateFreezeRequirements(
 	if (JSON.stringify(observed) !== JSON.stringify(reconciled)) {
 		throw new RangeError(`${label} audio-freeze requirements are not in exact reconciled form.`);
 	}
-	return context;
+	return { context, reconciled };
 }
 
 /** Rebind only pre-admitted fresh freezes after an administrative source-ID remap. */
@@ -170,10 +170,12 @@ export function validateSoundscaperProjectFeatureRequirements(project: DataRecor
 	let expected: ReturnType<typeof expectedFreezeRequirements> | undefined;
 	const loadExpected = () => expected ??= expectedFreezeRequirements(project);
 	const reconcileNative = createSoundscaperNativePluginRequirementReconciler(project);
-	const context = validateFreezeRequirements(project, label, loadExpected, reconcileNative);
+	const { context, reconciled } = validateFreezeRequirements(project, label, loadExpected, reconcileNative);
 	const manifest = project.featureRequirements as ProjectFeatureRequirementsManifest;
-	const reconciled = reconcileNative(reconcileFreezeRequirements(project, manifest, label, loadExpected, context));
-	if (JSON.stringify(project.featureRequirements) !== JSON.stringify(reconciled)) {
+	const empty = manifest.schemaVersion === 2 && Array.isArray(manifest.requirements)
+		&& manifest.requirements.length === 0 && reconciled.requirements.length === 0;
+	const canonical = empty ? reconciled : reconcileNative(reconcileFreezeRequirements(project, manifest, label, loadExpected, context));
+	if (JSON.stringify(manifest) !== JSON.stringify(canonical)) {
 		throw new RangeError('Soundscaper native plug-in requirements are not in exact reconciled form.');
 	}
 	return true;
