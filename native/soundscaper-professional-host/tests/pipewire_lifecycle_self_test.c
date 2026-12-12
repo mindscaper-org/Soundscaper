@@ -266,6 +266,41 @@ static int checkUnmappedCapture(void)
 	return 0;
 }
 
+static int checkWrappedCapture(uint32_t offset, uint32_t stride, uint32_t publishedBytes)
+{
+	soundscaper_pipewire_session session = {0};
+	REQUIRE(setupCapture(&session));
+	const float samples[] = {0.125f, -0.125f, 0.25f, -0.25f, 0.5f, -0.5f};
+	const uint32_t frameBytes = 2u * sizeof(float);
+	const uint32_t readableBytes = 2u * stride + frameBytes;
+	uint8_t storage[40];
+	const uint8_t *pcm = (const uint8_t *)samples;
+	memset(storage, 0xff, sizeof(storage));
+	for (uint32_t frame = 0u; frame < 3u; ++frame) {
+		for (uint32_t byte = 0u; byte < frameBytes; ++byte) {
+			storage[(offset + frame * stride + byte) % readableBytes] = pcm[frame * frameBytes + byte];
+		}
+	}
+	atomic_store(&session.ring.read, session.ring.capacity - 2u);
+	atomic_store(&session.ring.write, session.ring.capacity - 2u);
+	struct spa_chunk chunk = {
+		.offset = 2u * readableBytes + offset,
+		.size = publishedBytes,
+		.stride = (int32_t)stride,
+	};
+	captureChunk(&session, storage, readableBytes, &chunk);
+	REQUIRE(soundscaper_pipewire_frames(&session) == 3u);
+	REQUIRE(soundscaper_pipewire_lost_frames(&session) == 0u);
+	float left[3] = {0}, right[3] = {0};
+	float *destination[] = {left, right};
+	REQUIRE(soundscaper_pipewire_read(&session, destination, 3u, NULL) == SOUNDSCAPER_AUDIO_IO_OK);
+	for (uint32_t frame = 0u; frame < 3u; ++frame) {
+		REQUIRE(left[frame] == samples[2u * frame] && right[frame] == samples[2u * frame + 1u]);
+	}
+	soundscaper_ring_release(&session.ring);
+	return 0;
+}
+
 int main(void)
 {
 	float graph[8] = {0};
@@ -292,6 +327,9 @@ int main(void)
 	const int truncatedPadding = checkPaddedCapture(24u, 0u);
 	const int wrappedOffset = checkPaddedCapture(24u, 2u);
 	const int unmapped = checkUnmappedCapture();
+	const int wrappedFrames = checkWrappedCapture(16u, 8u, 24u);
+	const int splitFrame = checkWrappedCapture(15u, 8u, UINT32_MAX);
+	const int wrappedPadding = checkWrappedCapture(25u, 16u, 40u);
 	return lifecycle || withdrawnFormat || malformedFormat || cleanPlayback || emptyPlayback || corruptPlayback || queuedFrames
-		|| empty || corrupt || padded || truncatedPadding || wrappedOffset || unmapped;
+		|| empty || corrupt || padded || truncatedPadding || wrappedOffset || unmapped || wrappedFrames || splitFrame || wrappedPadding;
 }

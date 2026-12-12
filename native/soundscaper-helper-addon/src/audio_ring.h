@@ -2,7 +2,7 @@
 
 /*
  * The exchange between an audio graph's realtime thread and the helper's job
- * loop, and the bounds every mapped graph buffer is read through.
+ * loop.
  *
  * One producer, one consumer, no locks. `read` and `write` are only ever
  * touched by their own side; each side publishes its cursor with a release
@@ -50,25 +50,16 @@ uint32_t soundscaper_ring_pop(soundscaper_sample_ring *ring, float *destination,
 uint32_t soundscaper_ring_push_interleaved(soundscaper_sample_ring *ring,
 	const void *source, uint32_t frames, uint32_t source_stride);
 
+/* Publish a validated PCM span that circles within one mapped source. */
+uint32_t soundscaper_ring_push_interleaved_wrapped(soundscaper_sample_ring *ring,
+	const void *source, uint32_t source_capacity, uint32_t source_offset,
+	uint32_t frames, uint32_t source_stride);
+
 /* Planar transfers return a frame count. A read consumes only complete blocks,
  * while a write may publish the prefix that fits. */
 uint32_t soundscaper_ring_push_planar(soundscaper_sample_ring *ring,
 	const float *const *source, uint32_t frames);
 uint32_t soundscaper_ring_pop_planar(soundscaper_sample_ring *ring,
 	float *const *destination, uint32_t frames);
-
-/*
- * The readable region of one mapped graph buffer, in frames, with the byte
- * offset the samples actually start at. The server owns those three numbers
- * and this process maps the memory, so they are treated as claims: a size past
- * the mapping, or past the region the offset leaves, is a read into memory
- * that was never granted.
- */
-uint32_t soundscaper_graph_buffer_frames(
-	uint32_t maxsize,
-	uint32_t offset,
-	uint32_t size,
-	uint32_t stride,
-	uint32_t *out_byte_offset);
 
 #endif /* SOUNDSCAPER_AUDIO_RING_H */

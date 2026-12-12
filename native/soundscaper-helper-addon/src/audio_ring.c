@@ -61,20 +61,20 @@ uint32_t soundscaper_ring_push(soundscaper_sample_ring *ring, const float *sourc
 	return moved;
 }
 
-static void write_interleaved_samples(soundscaper_sample_ring *ring, uint32_t write,
-	const uint8_t *source, uint32_t count)
+static void write_interleaved_bytes(soundscaper_sample_ring *ring, uint32_t write,
+	size_t byte_in_sample, const uint8_t *source, size_t count)
 {
-	const uint32_t offset = write & ring->mask;
-	const uint32_t contiguous = ring->capacity - offset;
-	const uint32_t first = count < contiguous ? count : contiguous;
-	const size_t head_bytes = first * sizeof(float);
-	const size_t tail_bytes = (count - first) * sizeof(float);
+	const size_t offset = (write & ring->mask) * sizeof(float) + byte_in_sample;
+	const size_t contiguous = ring->capacity * sizeof(float) - offset;
+	const size_t head_bytes = count < contiguous ? count : contiguous;
+	const size_t tail_bytes = count - head_bytes;
+	uint8_t *destination = (uint8_t *)ring->samples;
 	if (source == NULL) {
-		memset(ring->samples + offset, 0, head_bytes);
-		memset(ring->samples, 0, tail_bytes);
+		memset(destination + offset, 0, head_bytes);
+		memset(destination, 0, tail_bytes);
 	} else {
-		memcpy(ring->samples + offset, source, head_bytes);
-		memcpy(ring->samples, source + head_bytes, tail_bytes);
+		memcpy(destination + offset, source, head_bytes);
+		memcpy(destination, source + head_bytes, tail_bytes);
 	}
 }
 
@@ -86,12 +86,50 @@ uint32_t soundscaper_ring_push_interleaved(soundscaper_sample_ring *ring,
 	const uint32_t space = space_at(ring, write) / channels;
 	const uint32_t moved = frames < space ? frames : space;
 	const uint8_t *bytes = source;
+	const size_t frame_bytes = channels * sizeof(float);
 	if (moved == 0u) return 0u;
-	if (bytes == NULL || source_stride == channels * sizeof(float)) {
-		write_interleaved_samples(ring, write, bytes, moved * channels);
+	if (bytes == NULL || source_stride == frame_bytes) {
+		write_interleaved_bytes(ring, write, 0u, bytes, moved * frame_bytes);
 	} else {
 		for (uint32_t frame = 0u; frame < moved; ++frame) {
-			write_interleaved_samples(ring, write + frame * channels, bytes + (size_t)frame * source_stride, channels);
+			write_interleaved_bytes(ring, write + frame * channels, 0u,
+				bytes + (size_t)frame * source_stride, frame_bytes);
+		}
+	}
+	atomic_store_explicit(&ring->write, write + moved * channels, memory_order_release);
+	return moved;
+}
+
+static void write_wrapped_interleaved_bytes(soundscaper_sample_ring *ring, uint32_t write,
+	const uint8_t *source, uint32_t source_capacity, uint32_t source_offset, size_t count)
+{
+	const size_t remaining = source_capacity - source_offset;
+	const size_t first = count < remaining ? count : remaining;
+	write_interleaved_bytes(ring, write, 0u, source + source_offset, first);
+	if (first < count) {
+		write_interleaved_bytes(ring, write + (uint32_t)(first / sizeof(float)),
+			first % sizeof(float), source, count - first);
+	}
+}
+
+uint32_t soundscaper_ring_push_interleaved_wrapped(soundscaper_sample_ring *ring,
+	const void *source, uint32_t source_capacity, uint32_t source_offset,
+	uint32_t frames, uint32_t source_stride)
+{
+	const uint32_t channels = ring->frame_samples;
+	const uint32_t write = atomic_load_explicit(&ring->write, memory_order_relaxed);
+	const uint32_t space = space_at(ring, write) / channels;
+	const uint32_t moved = frames < space ? frames : space;
+	const size_t frame_bytes = channels * sizeof(float);
+	if (moved == 0u) return 0u;
+	if (source_stride == frame_bytes) {
+		write_wrapped_interleaved_bytes(ring, write, source, source_capacity, source_offset, moved * frame_bytes);
+	} else {
+		for (uint32_t frame = 0u; frame < moved; ++frame) {
+			write_wrapped_interleaved_bytes(ring, write + frame * channels,
+				source, source_capacity, source_offset, frame_bytes);
+			const uint32_t remaining = source_capacity - source_offset;
+			source_offset = source_stride < remaining ? source_offset + source_stride : source_stride - remaining;
 		}
 	}
 	atomic_store_explicit(&ring->write, write + moved * channels, memory_order_release);
@@ -145,19 +183,4 @@ uint32_t soundscaper_ring_pop(soundscaper_sample_ring *ring, float *destination,
 	if (moved > first) memcpy(destination + first, ring->samples, (size_t)(moved - first) * sizeof(float));
 	atomic_store_explicit(&ring->read, read + moved, memory_order_release);
 	return moved;
-}
-
-uint32_t soundscaper_graph_buffer_frames(
-	uint32_t maxsize,
-	uint32_t offset,
-	uint32_t size,
-	uint32_t stride,
-	uint32_t *out_byte_offset)
-{
-	if (out_byte_offset != NULL) *out_byte_offset = 0u;
-	if (stride == 0u || offset >= maxsize) return 0u;
-	const uint32_t remaining = maxsize - offset;
-	const uint32_t readable = size < remaining ? size : remaining;
-	if (out_byte_offset != NULL) *out_byte_offset = offset;
-	return readable / stride;
 }

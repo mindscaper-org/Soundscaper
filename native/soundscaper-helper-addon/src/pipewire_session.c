@@ -72,23 +72,25 @@ static void capture_graph_buffer(soundscaper_pipewire_session *session, const st
 	}
 	const uint32_t maxsize = data->maxsize;
 	if (maxsize == 0u) return;
-	/* SPA offsets are relative to the mapping modulo its size. */
+	/* SPA chunks can wrap, with at most one mapped buffer's worth of bytes. */
 	const uint32_t offset = chunk->offset < maxsize ? chunk->offset : chunk->offset % maxsize;
-	uint32_t frames = soundscaper_graph_buffer_frames(maxsize, offset, chunk->size, stride, NULL);
+	const uint32_t readable = chunk->size < maxsize ? chunk->size : maxsize;
 	/* A final audio frame can end before its trailing padding. */
-	if (stride > frame_bytes) {
-		const uint32_t remaining = maxsize - offset;
-		const uint32_t readable = chunk->size < remaining ? chunk->size : remaining;
-		if (readable - frames * stride >= frame_bytes) ++frames;
-	}
+	const uint32_t frames = readable / stride + (readable % stride >= frame_bytes);
 	if (frames == 0u) return;
 	const int empty = (chunk->flags & SPA_CHUNK_FLAG_EMPTY) != 0;
 	uint32_t moved = 0u;
 	/* Drain the buffered prefix after a gap without appending later samples. */
 	if (!(chunk->flags & SPA_CHUNK_FLAG_CORRUPTED) && (empty || data->data != NULL)
 		&& atomic_load_explicit(&session->lost_frames, memory_order_relaxed) == 0u) {
-		const uint8_t *source = empty ? NULL : (const uint8_t *)data->data + offset;
-		moved = soundscaper_ring_push_interleaved(&session->ring, source, frames, stride);
+		const uint32_t pcm_end = (frames - 1u) * stride + frame_bytes;
+		if (!empty && pcm_end > maxsize - offset) {
+			moved = soundscaper_ring_push_interleaved_wrapped(&session->ring, data->data,
+				maxsize, offset, frames, stride);
+		} else {
+			const uint8_t *source = empty ? NULL : (const uint8_t *)data->data + offset;
+			moved = soundscaper_ring_push_interleaved(&session->ring, source, frames, stride);
+		}
 	}
 	if (moved < frames) atomic_fetch_add_explicit(&session->lost_frames, frames - moved, memory_order_release);
 	atomic_fetch_add_explicit(&session->frames, frames, memory_order_relaxed);
