@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
-import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { createAudioClip, createAudioSource, createAudioTrack, createVideoSource } from '../src/common/editor/project-media-factory.ts';
 import { inspectSoundscaperProjectRecovery, createSoundscaperProjectRecoveryCopy } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { repairSoundscaperProject } from '../src/soundscaper/editor-project-recovery-repair.ts';
 import { ProjectCommittedMaintenanceError } from '../src/common/editor/storage/project-committed-maintenance-error.ts';
@@ -330,6 +330,30 @@ test('recovery cannot bind clips to an unreadable source that repeats another so
 	assert.deepEqual(restored.project.clips.map(clip => clip.sourceId), [intact.id]);
 	assert.ok(restored.changes.filter(change => change.reason.includes('ambiguous source ID')).length === 2);
 	assert.deepEqual(store.memory.projects.get(project.id), damaged);
+});
+
+void test('recovery validates linked video geometry independently for each retained candidate', async context => {
+	const body = new Blob(['linked original'], { type: 'video/mp4' });
+	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false,
+		linkedVideoOriginalPort: { load: () => ({ blob: body, locatorRevision: 'linked_revision_000001' }) } });
+	context.after(async () => { await store.close(); });
+	const video = createVideoSource({ id: 'camera', mimeType: 'video/mp4', width: 16, height: 16,
+		sampleFrameCount: 1_600, sourceFrameCount: 1, frameRate: { num: 30, den: 1 } });
+	const current = createSoundscaperProject({ id: 'retained-video-shape', revision: 1, sources: [video], now: NOW });
+	const earlier = { ...current, revision: 0, sources: [{ ...video, width: 32 }] };
+	await store.bindLinkedVideoOriginal(current.id, video, 'camera_locator_0000001', { expectedSnapshot: body });
+	const read = store.resolveLinkedVideoOriginal.bind(store);
+	let reads = 0;
+	store.resolveLinkedVideoOriginal = async (...args) => { reads++; return read(...args); };
+	store.readProjectRecoveryCandidates = async () => [
+		{ key: 'current', kind: 'current', revision: 1, project: current },
+		{ key: 'same-shape', kind: 'revision', revision: 1, project: current },
+		{ key: 'different-shape', kind: 'revision', revision: 0, project: earlier },
+	];
+	const inspection = await inspectSoundscaperProjectRecovery(store, current.id);
+	assert.deepEqual(inspection.candidates.map(candidate => candidate.status), ['usable', 'usable', 'unrecoverable']);
+	assert.match(inspection.candidates[2]?.error ?? '', /binding does not match/u);
+	assert.equal(reads, 2, 'identical linked geometry reuses the established result');
 });
 
 test('history-only projects remain discoverable and stale recovery inspections cannot publish', async (context) => {

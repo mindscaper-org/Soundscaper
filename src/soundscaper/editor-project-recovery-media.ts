@@ -29,9 +29,11 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 		if (!source || typeof source.id !== 'string' || (source.kind !== 'audio' && source.kind !== 'video')) continue;
 		const storageKey = typeof source.storageKey === 'string' && source.storageKey ? source.storageKey : source.id;
 		const legacyWaveBitDepth = source.kind === 'audio' ? legacyRecoveryModelWaveBitDepth(document, source) : null;
+		// Linked video resolution also authenticates the binding's source geometry and format.
+		const videoIdentity = source.kind === 'video' ? [document.id, source.id, source.storageKey, source.mimeType,
+			source.sampleFrameCount, source.width, source.height, source.frameRate, source.videoCodec, source.audioCodec, source.hasAudio] : null;
 		const cacheKey = JSON.stringify([source.kind, storageKey, source.frameCount, source.channelCount,
-			source.sampleRate, source.contentSha256, source.timingAsset, legacyWaveBitDepth,
-			source.kind === 'video' ? [document.id, source.id] : null]);
+			source.sampleRate, source.contentSha256, source.timingAsset, legacyWaveBitDepth, videoIdentity]);
 		if (availability.has(cacheKey)) { if (availability.get(cacheKey)) available.add(source.id); continue; }
 		try {
 			if (source.kind === 'video') {
