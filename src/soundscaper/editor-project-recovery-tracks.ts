@@ -1,21 +1,36 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { TRACK_FOLDER_V12_DEFAULTS, TRACK_FOLDER_V12_LIMITS } from '../common/editor/track-folder-v12.ts';
 import { deriveTrackIdsV12 } from '../common/editor/track-hierarchy-v12.ts';
 import { createSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
+type LabelAnchor = 'sample' | 'musical';
 
 /** Restore track controls before clips, folders, lane groups, and freeze state are reattached. */
 export function restoreSoundscaperRecoveryTracks(
 	raw: DataRecord, project: SoundscaperProject, attempt: Admission,
-	note: (path: string, reason: string, reasonCode: 'track-removed') => void,
+	note: (path: string, reason: string, reasonCode?: 'track-removed') => void,
 ): void {
 	const tracks = values(raw.tracks).map(record);
 	const candidates = tracks.map(track => track && trackWithoutRelationships(track));
 	const sequences = new Set(project.sequences.map(sequence => sequence.id));
 	const owners = trackSequenceOwners(raw.sequences, sequences, tracks);
+	let tracksById: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	let savedClaims: ReadonlyMap<string, string | null> | undefined;
+	let exactTempo: boolean | undefined;
+	const admitsLabelClock = (track: DataRecord, trackId: string, anchor: LabelAnchor): boolean => {
+		if (track.type !== 'label' || raw.sampleRate !== project.sampleRate) return false;
+		if (anchor === 'musical' && !(exactTempo ??= sameProjectSnapshot(raw.tempoMap, project.tempoMap))) return false;
+		const owner = owners.get(trackId);
+		if (!owner) return false;
+		tracksById ??= exactRecordIdIndex(tracks.filter(track => track !== null));
+		savedClaims ??= savedTrackSequenceClaims(raw.sequences);
+		return tracksById.get(trackId) === track && savedClaims.get(trackId) === owner;
+	};
 	const appendTracks = (draft: DataRecord, additions: readonly unknown[]): void => {
 		const bySequence = new Map<unknown, unknown[]>();
 		for (const value of additions) {
@@ -50,19 +65,8 @@ export function restoreSoundscaperRecoveryTracks(
 		for (const field of Object.keys(candidate)) {
 			if (['id', 'type', 'clipIds', 'laneGroupId', 'audioFreeze'].includes(field)) continue;
 			if (field === 'labels' && Array.isArray(candidate.labels)) {
-				const restoreLabels = (labels: readonly unknown[], start: number): void => {
-					const admitted = attempt(`${path}.labels[${String(start)}]`, draft => {
-						draft.tracks = values(draft.tracks).map(value => {
-							const current = record(value)!;
-							return current.id === track.id ? { ...current, labels: [...values(current.labels), ...labels] } : current;
-						});
-					}, false, labels.length === 1);
-					if (admitted || labels.length <= 1) return;
-					const middle = Math.floor(labels.length / 2);
-					restoreLabels(labels.slice(0, middle), start);
-					restoreLabels(labels.slice(middle), start + middle);
-				};
-				restoreLabels(values(candidate.labels), 0);
+				const trackId = track.id;
+				restoreTrackLabels(values(candidate.labels), trackId, path, attempt, note, anchor => admitsLabelClock(track, trackId, anchor));
 				continue;
 			}
 			attempt(`${path}.${field}`, draft => {
@@ -73,6 +77,60 @@ export function restoreSoundscaperRecoveryTracks(
 			}, true);
 		}
 	}
+}
+
+function restoreTrackLabels(saved: readonly unknown[], trackId: string, trackPath: string, attempt: Admission,
+	note: (path: string, reason: string) => void, admitsClock: (anchor: LabelAnchor) => boolean,
+): void {
+	let byId: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	restore(saved, 0);
+
+	function restore(labels: readonly unknown[], start: number): void {
+		const path = `${trackPath}.labels[${String(start)}]`;
+		const append = (additions: readonly unknown[], reportFailure: boolean): boolean => attempt(path, draft => {
+			draft.tracks = values(draft.tracks).map(value => {
+				const current = record(value)!;
+				return current.id === trackId ? { ...current, labels: [...values(current.labels), ...additions] } : current;
+			});
+		}, false, reportFailure);
+		const label = labels.length === 1 ? record(labels[0]) : null;
+		const anchor = label && savedLabelAnchor(label);
+		if (label && anchor && typeof label.id === 'string' && admitsClock(anchor)) {
+			byId ??= exactRecordIdIndex(saved.map(record).filter(candidate => candidate !== null));
+			if (byId.get(label.id) === label && append([{ ...label, anchor }], false)) {
+				note(`${path}.anchor`, 'Restored a missing label anchor from its saved timing coordinates.');
+				return;
+			}
+		}
+		if (append(labels, labels.length === 1) || labels.length <= 1) return;
+		const middle = Math.floor(labels.length / 2);
+		restore(labels.slice(0, middle), start);
+		restore(labels.slice(middle), start + middle);
+	}
+}
+
+function savedLabelAnchor(label: DataRecord): LabelAnchor | null {
+	if (Object.hasOwn(label, 'anchor')) return null;
+	if (typeof label.startFrame === 'number' && typeof label.endFrame === 'number' && label.startBeat === null && label.endBeat === null) return 'sample';
+	if (!Object.hasOwn(label, 'startFrame') && !Object.hasOwn(label, 'endFrame')
+		&& record(label.startBeat) && record(label.endBeat)) return 'musical';
+	return null;
+}
+
+function savedTrackSequenceClaims(value: unknown): ReadonlyMap<string, string | null> {
+	const sequences = values(value).map(record).filter(sequence => sequence !== null);
+	const sequencesById = exactRecordIdIndex(sequences);
+	const claims = new Map<string, string | null>();
+	for (const sequence of sequences) {
+		const ids = new Set(values(sequence.trackIds));
+		for (const candidate of values(sequence.trackNodes)) {
+			const node = record(candidate);
+			if (node?.kind === 'track') ids.add(node.id);
+		}
+		const owner = typeof sequence.id === 'string' && sequencesById.get(sequence.id) === sequence ? sequence.id : null;
+		for (const id of ids) if (typeof id === 'string') claims.set(id, claims.has(id) ? null : owner);
+	}
+	return claims;
 }
 
 /** Prepare a display-only repair for joint admission with the saved hierarchy and mixer. */
