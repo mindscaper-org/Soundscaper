@@ -1,14 +1,48 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { canonicalMediaContentBlob, digestMediaContent } from '../common/media/content-digest.ts';
 import { validateVideoSourceCharacteristicsV14 } from '../common/editor/source-characteristics-v14.ts';
 import { isMissingMediaAssetError } from '../common/editor/storage/media-asset-load-repository.ts';
 import { loadVideoTimingAsset } from '../common/editor/video-timing-storage.ts';
+import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
+
+type DataRecord = Readonly<Record<string, unknown>>;
 
 export interface SoundscaperRecoveryVideoStore {
 	loadMediaAsset?(storageKey: string): PromiseLike<unknown>;
 	getLinkedOriginalBinding?(projectId: string, sourceId: string): PromiseLike<unknown>;
 	resolveLinkedVideoOriginal?(projectId: string, source: unknown): PromiseLike<Readonly<{ blob?: unknown }> | null>;
+}
+
+/** Restore a clip sequence from its original owning track and the exact saved hierarchy. */
+export function repairSoundscaperRecoveryVideoClipSequences(
+	saved: DataRecord, available: ReadonlySet<string>, verifiedOriginals: ReadonlySet<string>,
+): Readonly<{ project: SoundscaperProject; slots: readonly number[] }> | null {
+	const clips = values(saved.clips);
+	const slots: number[] = [];
+	for (const [index, value] of clips.entries()) {
+		const clip = record(value);
+		if (clip?.kind === 'video' && !Object.hasOwn(clip, 'sequenceId') && typeof clip.sourceId === 'string'
+			&& verifiedOriginals.has(clip.sourceId)) slots.push(index);
+	}
+	if (!slots.length || !values(saved.sources).every(value => {
+		const source = record(value);
+		return typeof source?.id === 'string' && available.has(source.id);
+	})) return null;
+	const tracksByClip = savedOwnersByMember(saved.tracks, 'clipIds');
+	const sequencesByTrack = savedOwnersByMember(saved.sequences, 'trackIds');
+	const repairedClips = clips.slice();
+	for (const index of slots) {
+		const clip = record(clips[index])!;
+		const trackId = tracksByClip.get(clip.id)?.ownerId;
+		const sequenceId = sequencesByTrack.get(trackId)?.ownerId;
+		if (typeof sequenceId !== 'string') return null;
+		repairedClips[index] = { ...clip, sequenceId };
+	}
+	const project = { ...saved, clips: repairedClips };
+	try { return validateSoundscaperProject(project) ? { project, slots } : null; }
+	catch { return null; }
 }
 
 /** Use the existing unreported timecode value when the other source characteristics admit unchanged. */
@@ -65,4 +99,16 @@ async function verifiedVideoDigest(stored: unknown, blob: Blob, videoDigests?: W
 	const digest = await digestMediaContent(blob);
 	if (immutable) videoDigests?.set(immutable, digest);
 	return digest;
+}
+
+function savedOwnersByMember(value: unknown, members: 'clipIds' | 'trackIds') {
+	return exactRecordIdIndex(values(value).flatMap(candidate => {
+		const owner = record(candidate);
+		return values(owner?.[members]).map(id => ({ id, ownerId: owner?.id }));
+	}));
+}
+
+function values(value: unknown): readonly unknown[] { return Array.isArray(value) ? value : []; }
+function record(value: unknown): DataRecord | null {
+	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
 }

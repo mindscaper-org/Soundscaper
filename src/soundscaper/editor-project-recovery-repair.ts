@@ -29,7 +29,7 @@ import {
 	repairSoundscaperRecoveryAudioTrackTypes, repairSoundscaperRecoveryFolderHeights, restoreSoundscaperRecoveryTracks,
 } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
-import { repairSoundscaperRecoveryVideoTimecode } from './editor-project-recovery-video.ts';
+import { repairSoundscaperRecoveryVideoClipSequences, repairSoundscaperRecoveryVideoTimecode } from './editor-project-recovery-video.ts';
 
 type RecordValue = Record<string, unknown>;
 interface RecoveryArchiveEvidence {
@@ -135,6 +135,12 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	if (repairedTrackTypes) {
 		for (const index of repairedTrackTypes.slots) note(`tracks[${String(index)}].type`, 'Restored the missing audio track type from its saved clips.');
 		return report(original, repairedTrackTypes.project, changes);
+	}
+	const repairedVideoClipSequences = archiveEvidence?.verifiedVideoOriginals.size
+		? repairSoundscaperRecoveryVideoClipSequences(original, available, archiveEvidence.verifiedVideoOriginals) : null;
+	if (repairedVideoClipSequences) {
+		for (const index of repairedVideoClipSequences.slots) note(`clips[${String(index)}].sequenceId`, 'Restored the missing picture sequence from its saved track ownership.');
+		return report(original, repairedVideoClipSequences.project, changes);
 	}
 	const repairedAdm = repairAuthoredAdmWidth(raw);
 	if (repairedAdm) {
