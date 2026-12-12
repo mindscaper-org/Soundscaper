@@ -81,7 +81,9 @@ test('Soundscaper preload and main reject stale and changed-document fenced publ
 			{ ...base, title: 'Same revision, different data' }, next, currentFence), /write-fence/u);
 		assert.equal((await bridge.readProjectBundle(projectId))?.document, JSON.stringify(base));
 		replaceAtCommit = true;
-		await assert.rejects(() => beginFenced(bridge, '34'.repeat(24), base, next, currentFence), /write-fence/u);
+		const revokedPublication = '34'.repeat(24);
+		await beginFenced(bridge, revokedPublication, base, next, currentFence);
+		await assert.rejects(() => bridge.finishPublication({ publicationId: revokedPublication }), /write-fence/u);
 		assert.ok(replacement);
 		const replacementFence = await replacement;
 		assert.notEqual(replacementFence, currentFence);

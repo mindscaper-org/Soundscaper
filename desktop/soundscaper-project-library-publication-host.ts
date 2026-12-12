@@ -172,7 +172,10 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		signal?: AbortSignal,
 		conditional?: Readonly<{ fences: DesktopProjectWriteFences; token: string; expectedDocument: unknown }>,
 		reusedBodyIndexes: ReadonlySet<number> = new Set(),
-		linkFile?: typeof import('node:fs/promises').link,
+		{ linkFile, beforePrepare }: Readonly<{
+			linkFile?: typeof import('node:fs/promises').link | undefined;
+			beforePrepare?: () => Promise<void>;
+		}> = {},
 	): Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle>> {
 		this.#assertOperational();
 		return this.#exclusive(async () => {
@@ -202,6 +205,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 				linkFile,
 			);
 			try {
+				if (beforePrepare) await beforePrepare();
 				throwIfAborted(signal);
 				prepareSoundscaperDesktopProjectLibraryPublication(
 					this.#database,

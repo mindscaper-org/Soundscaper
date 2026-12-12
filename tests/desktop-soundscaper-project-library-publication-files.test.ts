@@ -139,7 +139,7 @@ test('a rename publication reuses PCM and copies only its metadata when hard lin
 		project: renamed,
 		bodies: [{ descriptor: renamedBody,
 			chunks: { [Symbol.asyncIterator]() { throw new Error('Reused PCM was streamed'); } } }],
-	}, undefined, undefined, new Set([0]), unavailableLink);
+	}, undefined, undefined, new Set([0]), { linkFile: unavailableLink });
 	assert.equal(second.project.name, 'Renamed project');
 	assert.equal(noPcmStage, true);
 	assert.deepEqual([...await readFile(mediaPath)], [...bodyBytes]);
@@ -335,7 +335,7 @@ for (const mode of ['publish', 'recover', 'copy'] as const) {
 			const missingLinks = mode === 'copy' ? () => Promise.reject(
 				Object.assign(new Error('hard links unavailable'), { code: 'EOPNOTSUPP' }),
 			) : undefined;
-			await host.publish(request, undefined, undefined, undefined, missingLinks);
+			await host.publish(request, undefined, undefined, undefined, { linkFile: missingLinks });
 		}
 
 		assert.equal(bodyReads, 1);

@@ -151,10 +151,12 @@ test('desktop shutdown renews the writer lease while recovering an interrupted p
 	}));
 	context.after(() => main.close().catch(() => undefined));
 	const session = main.openSession(main.localHandshake);
-	await assert.rejects(session.beginPublication({
-		publicationId: '4'.repeat(48), expectedMetadataRevision: 0, expectedProject: null,
+	const publicationId = '4'.repeat(48);
+	await session.beginPublication({
+		publicationId, expectedMetadataRevision: 0, expectedProject: null,
 		project: createSoundscaperProject({ id: 'shutdown-recovery', title: 'Shutdown recovery' }), bodies: [],
-	}), (error) => error === interrupted);
+	});
+	await assert.rejects(session.finishPublication({ publicationId }), (error) => error === interrupted);
 	await main.close();
 	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
 	assert.equal(database.prepare('SELECT state FROM publication_journal').get()?.state, 'complete');

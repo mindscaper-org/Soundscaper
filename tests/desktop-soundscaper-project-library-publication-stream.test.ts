@@ -6,6 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import {
@@ -13,6 +14,7 @@ import {
 	createSoundscaperDesktopProjectLibraryPaths,
 } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import type { SoundscaperDesktopProjectLibraryPublicationCheckpoint } from '../desktop/soundscaper-project-library-publication-contract.ts';
 import { validateSoundscaperDesktopProjectLibraryPublicationChunkRequest } from '../desktop/soundscaper-project-library-publication-transport.ts';
 import { MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -54,19 +56,44 @@ test('an early Finish call does not retire a pending publication admission', asy
 });
 
 test('Finish returns the already-authenticated publication document', async (context) => {
-	const { session } = await openPublicationFixture(context);
 	const publicationId = '4'.repeat(48);
 	const project = createSoundscaperProject({ id: 'finish-document-project', title: 'Finish document' });
+	const document = JSON.stringify(project);
+	const encode = context.mock.method(TextEncoder.prototype, 'encode', TextEncoder.prototype.encode);
+	const encodingCount = () => encode.mock.calls.filter(({ arguments: [value] }) => value === document).length;
+	let encodedAtCommit = -1;
+	const { session } = await openPublicationFixture(context, (phase) => {
+		if (phase === 'complete') encodedAtCommit = encodingCount();
+	});
 	await session.beginPublication({
 		publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [],
 	});
 
-	const encode = context.mock.method(TextEncoder.prototype, 'encode', TextEncoder.prototype.encode);
 	const finished = await session.finishPublication({ publicationId });
 	assert.equal(finished.project.projectId, project.id);
-	assert.equal(finished.document, JSON.stringify(project));
-	assert.equal(encode.mock.calls.filter(({ arguments: [value] }) => value === finished.document).length, 0,
-		'main should not re-encode the document it already authenticated');
+	assert.equal(finished.document, document);
+	assert.ok(encodedAtCommit >= 0);
+	assert.equal(encodingCount(), encodedAtCommit, 'main should not re-encode the document after committing it');
+});
+
+test('a publication with no uploaded bodies remains invisible and abortable until Finish', async (context) => {
+	const { main, session, libraryRoot, databasePath } = await openPublicationFixture(context);
+	const publicationId = 'c'.repeat(48);
+	const project = createSoundscaperProject({ id: 'cancel-before-finish', title: 'Cancel before Finish' });
+	await session.beginPublication({
+		publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [],
+	});
+
+	assert.equal((await session.listProjects()).metadataRevision, 0);
+	assert.equal(await session.readProjectBundle(project.id), null);
+	{
+		using database = new DatabaseSync(databasePath, { readOnly: true });
+		assert.equal(database.prepare('SELECT COUNT(*) AS count FROM publication_journal').get()?.count, 0);
+	}
+	assert.equal(await session.abortPublication({ publicationId }), true);
+	assert.equal(main.snapshot().activePublication, false);
+	assert.equal(await session.readProjectBundle(project.id), null);
+	assert.deepEqual(await filesystem.readdir(join(libraryRoot, 'stage')), []);
 });
 
 test('aborting a publication joins its unfinished storage admission', { timeout: 5_000 }, async (context) => {
@@ -114,12 +141,16 @@ test('aborting a publication joins its unfinished storage admission', { timeout:
 	assert.equal(await session.readProjectBundle('aborted-admission-project'), null);
 });
 
-async function openPublicationFixture(context: test.TestContext) {
+async function openPublicationFixture(
+	context: test.TestContext,
+	checkpoint: ((phase: SoundscaperDesktopProjectLibraryPublicationCheckpoint) => void) | null = null,
+) {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-publication-admission-'));
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath: root, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'early-finish' },
-		handshake, onLeaseLost: () => undefined, testControl: null,
+		handshake, onLeaseLost: () => undefined,
+		testControl: { checkpoint, leaseTtlMs: 30_000, renewIntervalMs: 10_000 },
 	}).catch(async (error: unknown) => {
 		await rm(root, { recursive: true, force: true }).catch(() => undefined);
 		throw error;
@@ -127,5 +158,6 @@ async function openPublicationFixture(context: test.TestContext) {
 	context.after(async () => {
 		try { await main.close(); } finally { await rm(root, { recursive: true, force: true }); }
 	});
-	return { main, session: main.openSession(handshake), libraryRoot: createSoundscaperDesktopProjectLibraryPaths(root).libraryRoot };
+	const { libraryRoot, databasePath } = createSoundscaperDesktopProjectLibraryPaths(root);
+	return { main, session: main.openSession(handshake), libraryRoot, databasePath };
 }

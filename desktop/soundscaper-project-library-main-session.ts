@@ -343,6 +343,8 @@ class MainSession implements SoundscaperDesktopProjectLibraryMainSession {
 
 class PublicationUpload {
 	readonly #controller = new AbortController();
+	readonly #staged = deferred<void>();
+	readonly #finishRequested = deferred<void>();
 	readonly id: string;
 	readonly #host: SoundscaperDesktopProjectLibraryPublicationHost;
 	readonly #lease: SoundscaperDesktopProjectLibraryLease;
@@ -409,16 +411,17 @@ class PublicationUpload {
 			fences: this.#writeFences,
 			token: this.#request.writeFence,
 			expectedDocument: this.#request.expectedDocument,
-		}, reused);
+		}, reused, {
+			beforePrepare: () => {
+				this.#staged.resolve();
+				return this.#finishRequested.promise;
+			},
+		});
 		void this.#result.catch((error: unknown) => {
 			for (const stream of this.#streams) stream.fail(error);
 		});
 		const first = this.#streams[this.#requiredBodyIndexes[0]!];
-		if (first) {
-			await Promise.race([first.waitUntilRead(), this.#result.then(() => undefined)]);
-		} else {
-			await this.#result;
-		}
+		await Promise.race([first?.waitUntilRead() ?? this.#staged.promise, this.#result.then(() => undefined)]);
 		this.#admitted = true;
 	}
 
@@ -455,12 +458,14 @@ class PublicationUpload {
 			throw new Error('Soundscaper desktop baseline publication bodies are incomplete');
 		}
 		if (!this.#result) throw new Error('Soundscaper desktop baseline publication did not start');
+		this.#finishRequested.resolve();
 		// The publication host returns the same validated bundle it committed.
 		return this.#result;
 	}
 
 	async abort(reason: unknown): Promise<void> {
 		this.#controller.abort(reason);
+		this.#finishRequested.resolve();
 		for (const stream of this.#streams) stream.fail(reason);
 		await this.#starting?.catch(() => undefined);
 		await this.#result?.catch(() => undefined);
