@@ -98,6 +98,29 @@ test('Touch capture ends at its last playing sample even before the Stop notific
 	}
 });
 
+test('switching to Read after an unreported rewind preserves the authored Touch envelope', () => {
+	for (const [position, playing, expectedCommits] of [[15, true, 0], [30, true, 1], [0, false, 1]] as const) {
+		const host = createHost();
+		const binding = createSoundscaperAutomationControllerBinding(host.host);
+		binding.actions.setMode('touch', 'voice-gain');
+		host.startTransport();
+		host.seek(10);
+		const openingLane = host.host.project.automationLanes[0];
+		const token = binding.actions.beginGesture('voice-gain', 0.75);
+		host.seek(20, false);
+		binding.actions.previewGesture(token, 0.25);
+		host.seek(position, false);
+		if (!playing) host.stopTransport(false);
+		assert.equal(binding.actions.setMode('read').active, false);
+		assert.equal(host.commitCount, expectedCommits, `mode switch at frame ${position}`);
+		if (expectedCommits === 0) {
+			assert.strictEqual(host.host.project.automationLanes[0], openingLane);
+			assert.deepEqual(host.livePreviews.slice(2), [[ADDRESS, 0.5]]);
+		}
+		binding.dispose();
+	}
+});
+
 test('a refused engine continuation restores the authored lane value through the scalar path', () => {
 	for (const accepted of [false, true]) {
 		const host = createHost();
@@ -369,9 +392,9 @@ function createHost(initialProject = projectFixture()) {
 			transportState = 'stopped';
 			if (notify) for (const listener of stateListeners) listener();
 		},
-		seek(frame: number) {
+		seek(frame: number, notify = true) {
 			positionFrame = frame;
-			for (const listener of positionListeners) listener();
+			if (notify) for (const listener of positionListeners) listener();
 		},
 	};
 }

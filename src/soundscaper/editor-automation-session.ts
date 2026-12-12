@@ -45,6 +45,7 @@ interface CaptureSession {
 	generation: number;
 	readonly samples: AutomationWriteCaptureSampleV21[];
 	readonly frames: ReturnType<typeof createAutomationCaptureFrames>;
+	lastTransportFrame: number;
 	trimAnchor: number;
 	lastControlValue: number;
 	phase: AutomationWritePhaseV21;
@@ -149,7 +150,9 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			throw new Error('Automation capture requires an active transport.');
 		}
 		const value = normalizeControlValue(controlValue, activeSession.descriptor);
-		return appendSample(activeSession, currentAuthority, value);
+		const preview = appendSample(activeSession, currentAuthority, value);
+		if (frame === undefined) activeSession.lastTransportFrame = currentAuthority.positionFrame;
+		return preview;
 	}
 
 	function releaseGesture(
@@ -282,6 +285,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			generation,
 			samples: [],
 			frames: createAutomationCaptureFrames(target.lane, current),
+			lastTransportFrame: current.positionFrame,
 			trimAnchor: controlValue,
 			lastControlValue: controlValue,
 			phase,
@@ -341,7 +345,9 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		let refreshAuthority = false;
 		try {
 			const current = authority(ports.captureAuthority());
-			const capture = sessionAuthorityMatches(completed, current) ? commitAutomationWriteModeV21(
+			const rewound = transportActive(current.transportState)
+				&& current.positionFrame < Math.max(known.positionFrame, completed.lastTransportFrame);
+			const capture = !rewound && sessionAuthorityMatches(completed, current) ? commitAutomationWriteModeV21(
 				completed.lane,
 				completed.mode,
 				completed.samples,
