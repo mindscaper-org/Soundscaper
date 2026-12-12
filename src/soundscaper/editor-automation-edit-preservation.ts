@@ -45,12 +45,15 @@ export function preserveGlobalAutomationAfterReplacementBatch(
 		if (programmeLanes.some(lane => !sameProjectSnapshot(openingLanes.get(lane.id), lane))) return commanded;
 	}
 	const replacement = commands.find(child => child.type === 'range/replace');
-	const firstReplacementPlan = replacement ? planAutomationEdits(previous, commanded, replacement) : undefined;
+	const sharesReplacementClips = replacement && commands.some(child => child !== replacement && child.type === 'range/replace');
+	const replacementClips = sharesReplacementClips ? firstById(resolveRuntimeProjectProjection(commanded).clips) : undefined;
+	const firstReplacementPlan = replacement ? planAutomationEdits(previous, commanded, replacement, replacementClips) : undefined;
 	const replacementEdit = firstReplacementPlan && [...firstReplacementPlan.byTrackId.values()][0]?.[0];
 	const byTrackId = new Map<string, readonly AutomationLaneTimelineReplacementV21[]>();
 	for (const child of commands) {
 		if (child.type === 'selection/set') continue;
-		const plan = (child === replacement ? firstReplacementPlan : undefined) ?? planAutomationEdits(previous, commanded, child);
+		const plan = (child === replacement ? firstReplacementPlan : undefined)
+			?? planAutomationEdits(previous, commanded, child, replacementClips);
 		// A child that already edited the complete programme must not move it twice.
 		if (plan.global === null || plan.global.length) return commanded;
 		for (const [trackId, edits] of plan.byTrackId) {
@@ -122,6 +125,7 @@ function planAutomationEdits(
 	previous: SoundscaperProject,
 	commanded: Readonly<Record<string, unknown>>,
 	command: AudioEditorCommand,
+	replacementClips?: ReadonlyMap<string, DataRecord>,
 ): PlannedAutomationEditsV21 {
 	if (command.type === 'range/ripple-delete') {
 		return rangePlan(previous, command.trackIds ?? mediaTrackIds(previous), {
@@ -131,8 +135,8 @@ function planAutomationEdits(
 		}, true);
 	}
 	if (command.type === 'range/replace') {
-		const replacement = resolvedClipRecords(commanded)
-			.find((clip) => clip.id === command.clipId);
+		const replacement = replacementClips ? replacementClips.get(command.clipId)
+			: resolvedClipRecords(commanded).find((clip) => clip.id === command.clipId);
 		if (!replacement) throw new RangeError('A range replacement did not publish its replacement clip.');
 		return trackPlan(command.trackId, {
 			startFrame: command.startFrame,

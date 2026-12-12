@@ -121,8 +121,41 @@ test('nested range replacements move programme automation once and reuse the fir
 		return Reflect.get(target, property, receiver);
 	} });
 	const programme = preserveGlobalAutomationAfterReplacementBatch(project, observed, { type: 'batch', commands: replacements });
-	assert.equal(clipReads, 7);
+	assert.equal(clipReads, 4);
 	assert.deepEqual(positions(programme as typeof flat, 'master-gain'), positions(flat, 'master-gain'));
+});
+
+test('programme automation projects the edited clips once for a large replacement batch', () => {
+	const source = createAudioSource({ id: 'opening-audio', frameCount: 100, channelCount: 1 });
+	const trackIds = Array.from({ length: 24 }, (_, index) => `track-${index}`);
+	const project = createSoundscaperProject({
+		id: 'programme-batch', now: NOW, sources: [source],
+		tracks: trackIds.map(id => createAudioTrack({ id, clipIds: [`${id}-opening`] })),
+		clips: trackIds.map(id => createAudioClip({
+			id: `${id}-opening`, sourceId: source.id, timelineStartFrame: 0, durationFrames: 100,
+		})),
+		sequences: [{ id: 'programme', trackIds }], primarySequenceId: 'programme',
+		automationLanes: [stripLane('master-gain', { kind: 'master' })],
+	});
+	const document = soundscaperProjectForCommandConsumers(project);
+	const commands = trackIds.map(trackId => prepareRangeReplacementCommand(document, {
+		trackId, startFrame: 20, endFrame: 60,
+		source: { name: 'processed.wav', storageKey: `${trackId}-processed`, frameCount: 20, channelCount: 1 },
+	}, stableIds(`${trackId}-result`, `${trackId}-replacement`, `${trackId}-tail`)) as AudioEditorCommand);
+	const batch = { type: 'batch', commands } as const;
+	const fullEdit = applySoundscaperProjectCommand(project, batch);
+	const edited = commands.reduce((current, command) => applySoundscaperProjectCommand(current, command), project);
+	let clipReads = 0;
+	const observed = new Proxy(edited, { get(target, property, receiver) {
+		if (property === 'clips') clipReads += 1;
+		return Reflect.get(target, property, receiver);
+	} });
+	const programme = preserveGlobalAutomationAfterReplacementBatch(project, observed, batch);
+	assert.equal(clipReads, 4);
+	assert.deepEqual(programme.clips, fullEdit.clips);
+	assert.deepEqual(positions(fullEdit, 'master-gain'), [0, 20, 40, 80]);
+	assert.deepEqual(programme.automationLanes, fullEdit.automationLanes);
+	assert.equal(fullEdit.clips.filter(clip => clip.id.endsWith('-replacement') && clip.durationFrames === 20).length, 24);
 });
 
 test('replacement skips geometry planning when it has no applicable automation lanes', () => {
