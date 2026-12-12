@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 #include "juce_plugin_adapter.h"
+#include "juce_plugin_pcm.h"
 #include "juce_midi_events.h"
 #include "plugin_stable_identity.h"
 #include "juce_ara_adapter.h"
@@ -187,13 +188,8 @@ public:
 			return SOUNDSCAPER_PRO_FORMAT_REFUSED;
 		}
 		prepareNormalProcessing();
-		// Keep the reserved capacity but process only this block's frames: padding
-		// a short block advances a stateful plug-in past the project's timeline.
-		buffer.setSize(buffer.getNumChannels(), static_cast<int>(frames), false, false, true);
-		buffer.clear();
-		for (uint32_t channel = 0; channel < inputChannels; ++channel) {
-			if (inputs == nullptr || inputs[channel] == nullptr) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
-			buffer.copyFrom(static_cast<int>(channel), 0, inputs[channel], static_cast<int>(frames));
+		if (!prepareJucePluginBlock(buffer, inputs, inputChannels, static_cast<int>(frames))) {
+			return SOUNDSCAPER_PRO_FORMAT_REFUSED;
 		}
 		juce::ScopedNoDenormals noDenormals;
 		plugin->processBlock(buffer, midi);
