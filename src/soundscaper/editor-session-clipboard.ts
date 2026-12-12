@@ -107,11 +107,15 @@ function prepareValidatedTrackDuplicateCarrier(
 	request: Readonly<ControllerTrackDuplicateRequest>,
 	capturedEffectIds?: readonly string[],
 ): Readonly<ControllerTrackDuplicateCarrier> {
-	if (request.targetTrackId === request.sourceTrackId
-		|| project.tracks.some(({ id }) => id === request.targetTrackId)) {
-		throw new RangeError('Soundscaper clipboard V8 requires one fresh target track identity.')
+	const { sourceTrackId, targetTrackId } = request
+	const targetError = 'Soundscaper clipboard V8 requires one fresh target track identity.'
+	if (targetTrackId === sourceTrackId) throw new RangeError(targetError)
+	let sourceTrack: SoundscaperProject['tracks'][number] | undefined
+	for (const track of project.tracks) {
+		const { id } = track
+		if (id === targetTrackId) throw new RangeError(targetError)
+		if (id === sourceTrackId) sourceTrack = track
 	}
-	const sourceTrack = project.tracks.find(({ id }) => id === request.sourceTrackId)
 	if (!sourceTrack) throw new ReferenceError('Soundscaper clipboard V8 source track is unavailable.')
 	const currentEffectIds = trackEffectIds(sourceTrack, 'clipboard source track')
 	if ((capturedEffectIds && !sameStrings(currentEffectIds, capturedEffectIds))

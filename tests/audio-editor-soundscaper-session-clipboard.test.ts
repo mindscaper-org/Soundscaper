@@ -145,6 +145,28 @@ test('preparing a live track duplicate validates the project once', () => {
 	assert.equal(projectInventories, inventoriesPerValidation);
 });
 
+void test('track duplication checks the source owner and fresh target during one track traversal', () => {
+	const tracks = Array.from({ length: 96 }, (_, index) => createAudioTrack({ id: `ordered-${index}` }));
+	const project = createSoundscaperProject({ tracks });
+	const request = { sourceTrackId: tracks.at(-1)!.id, targetTrackId: 'new-track', effectIds: [] };
+	const clipboard = createSoundscaperTrackDuplicateClipboardV8(project, request.sourceTrackId);
+	let trackVisits = 0;
+	const counted = { ...project, tracks: project.tracks.map(track => new Proxy(track, {
+		get(target, property, receiver): unknown {
+			if (property === 'id' && new Error().stack?.includes('at prepareValidatedTrackDuplicateCarrier')) ++trackVisits;
+			return Reflect.get(target, property, receiver);
+		},
+	})) };
+	const expected = { sourceTrackId: request.sourceTrackId, effectIds: [] };
+	assert.deepEqual(prepareCurrentSoundscaperTrackDuplicateCarrierV8(counted, request), expected);
+	assert.deepEqual(prepareSoundscaperTrackDuplicateCarrierV8(counted, clipboard, request), expected);
+	assert.equal(trackVisits, 2 * tracks.length);
+	assert.throws(() => prepareCurrentSoundscaperTrackDuplicateCarrierV8(counted, { ...request, targetTrackId: tracks[0]!.id }),
+		/fresh target track identity/u);
+	assert.throws(() => prepareCurrentSoundscaperTrackDuplicateCarrierV8(counted, { ...request, sourceTrackId: 'unknown-track' }),
+		/source track is unavailable/u);
+});
+
 void test('duplicating an audio rack checks its allocated effect IDs without collecting all guide rack IDs', context => {
 	const guides = Array.from({ length: 24 }, (_, trackIndex) => createAudioTrack({ id: `guide-${trackIndex}`,
 		effects: Array.from({ length: 12 }, (_, effectIndex) => createEffect('highpass', { id: `guide-effect-${trackIndex}-${effectIndex}` })),
