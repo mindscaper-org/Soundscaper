@@ -113,7 +113,17 @@ function referencedProjectStateBodyIds(database: DatabaseSync): ReadonlySet<stri
 	const rows = database.prepare(`
 		SELECT document_json AS document FROM project_revisions
 		UNION ALL
-		SELECT project_json AS document FROM publication_journal
+		SELECT journal.project_json AS document FROM publication_journal AS journal
+		WHERE journal.state <> 'complete' OR NOT EXISTS (
+			SELECT 1 FROM project_revisions AS revision
+			WHERE revision.project_id = journal.project_id
+				AND revision.project_revision = journal.project_revision
+				AND revision.entry_id = journal.entry_id
+				AND revision.project_sha256 = journal.project_sha256
+				AND revision.relative_file = journal.project_relative_file
+				AND revision.byte_length = journal.project_byte_length
+				AND revision.document_json = journal.project_json COLLATE BINARY
+		)
 	`).iterate()
 	const referenced = new Set<string>()
 	for (const row of rows) {

@@ -135,6 +135,109 @@ test('Soundscaper desktop startup reclaims state left outside durable projects',
 	assert.equal((await main).readNativePluginState(body.bodyId), null)
 })
 
+test('desktop startup scans each retained project once when completed journals match', async context => {
+	const fixture = await publishedPluginHistory(context, 6, '音形.wav · '.repeat(65_536))
+	const reads = observeReclamationDocuments(context)
+	const { main, session } = await fixture.open()
+	assert.equal(reads.length, fixture.documents.length)
+	for (const document of fixture.documents) assert.equal(reads.filter(read => read === document).length, 1)
+	assert.ok(main.readNativePluginState(fixture.retained.bodyId))
+	assert.ok(main.readNativePluginState(fixture.historical.bodyId))
+	assert.equal(main.readNativePluginState(fixture.journalOnly.bodyId), null)
+	assert.equal(main.readNativePluginState(fixture.orphan.bodyId), null)
+	assert.equal((await session.readProjectBundle('plugin-history'))?.document, fixture.documents.at(-1))
+})
+
+test('desktop startup retains state from divergent and journal-only project revisions', async context => {
+	const fixture = await publishedPluginHistory(context, 3)
+	const original = fixture.documents[0]!
+	const changed = original.replaceAll(fixture.retained.sha256, fixture.journalOnly.sha256)
+	assert.notEqual(changed, original)
+	assert.equal(Buffer.byteLength(changed), Buffer.byteLength(original))
+	{
+		using database = new DatabaseSync(fixture.paths.databasePath)
+		assert.equal(database.prepare("UPDATE publication_journal SET project_json = ? WHERE project_revision = 0 AND state = 'complete'")
+			.run(changed).changes, 1)
+		assert.equal(database.prepare('DELETE FROM project_revisions WHERE project_revision = 1').run().changes, 1)
+	}
+	const { main, session } = await fixture.open()
+	assert.ok(main.readNativePluginState(fixture.retained.bodyId))
+	assert.ok(main.readNativePluginState(fixture.historical.bodyId))
+	assert.ok(main.readNativePluginState(fixture.journalOnly.bodyId))
+	assert.equal(main.readNativePluginState(fixture.orphan.bodyId), null)
+	assert.equal((await session.readProjectBundle('plugin-history'))?.document, fixture.documents.at(-1))
+})
+
+test('pending and differently identified journal documents still pass through reclamation validation', async context => {
+	const fixture = await publishedPluginHistory(context, 2)
+	using database = new DatabaseSync(fixture.paths.databasePath)
+	database.exec(`
+		UPDATE publication_journal SET state = 'materialized', completed_at_ms = NULL WHERE project_revision = 0;
+		UPDATE publication_journal SET project_relative_file = 'different-revision.json' WHERE project_revision = 1;
+	`)
+	const reads = observeReclamationDocuments(context)
+	const store = new SoundscaperNativePluginStateStore(database)
+	assert.equal(store.reclaimUnreferencedProjectStateBodies(), 2)
+	assert.equal(reads.length, fixture.documents.length * 2)
+	for (const document of fixture.documents) assert.equal(reads.filter(read => read === document).length, 2)
+	assert.equal(store.has(fixture.orphan.bodyId), false)
+
+	const failSafe = store.put(Uint8Array.of(5))
+	database.exec("UPDATE publication_journal SET project_json = '{' WHERE project_revision = 1")
+	assert.throws(() => store.reclaimUnreferencedProjectStateBodies(), /document is invalid/iu)
+	assert.equal(database.isTransaction, false)
+	assert.equal(store.has(failSafe.bodyId), true)
+	assert.equal(store.has(fixture.retained.bodyId), true)
+	assert.equal(store.has(fixture.historical.bodyId), true)
+})
+
+function observeReclamationDocuments(context: test.TestContext): string[] {
+	const reads: string[] = []
+	const parse = JSON.parse
+	context.mock.method(JSON, 'parse', (document: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (new Error().stack?.includes('referencedProjectStateBodyIds')) reads.push(document)
+		return parse(document, reviver) as unknown
+	})
+	return reads
+}
+
+async function publishedPluginHistory(context: test.TestContext, count: number, comments = '') {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-native-state-history-'))
+	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath)
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake()
+	const owners: SoundscaperDesktopProjectLibraryMain[] = []
+	context.after(async () => {
+		try { for (const owner of owners) await owner.close() }
+		finally { await rm(appDataPath, { recursive: true, force: true }) }
+	})
+	const open = async () => {
+		const main = await SoundscaperDesktopProjectLibraryMain.start({
+			appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: `native-state-history-${owners.length}` },
+			onLeaseLost: () => undefined, testControl: null,
+		})
+		owners.push(main)
+		return { main, session: main.openSession(handshake) }
+	}
+	const { main, session } = await open()
+	const retained = main.persistNativePluginState(Uint8Array.of(1))
+	const historical = main.persistNativePluginState(Uint8Array.of(2))
+	const journalOnly = main.persistNativePluginState(Uint8Array.of(3))
+	const orphan = main.persistNativePluginState(Uint8Array.of(4))
+	const documents: string[] = []
+	let expectedProject: { projectRevision: number; projectSha256: string } | null = null
+	for (let revision = 0; revision < count; revision += 1) {
+		const base = project('plugin-history', revision, revision === 1 ? historical : retained)
+		const publicationId = revision.toString(16).padStart(48, 'a')
+		await session.beginPublication({ publicationId, expectedMetadataRevision: revision, expectedProject,
+			project: { ...base, metadata: { ...base.metadata, comments } }, bodies: [] })
+		const saved = await session.finishPublication({ publicationId })
+		documents.push(saved.document)
+		expectedProject = { projectRevision: saved.project.projectRevision, projectSha256: saved.project.sha256 }
+	}
+	await main.close()
+	return { paths, retained, historical, journalOnly, orphan, open, documents }
+}
+
 function project(
 	id: string,
 	revision: number,
