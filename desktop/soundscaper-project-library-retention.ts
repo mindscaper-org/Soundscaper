@@ -29,6 +29,9 @@ import {
 	validateSoundscaperDesktopProjectLibraryTransferBody,
 } from './soundscaper-project-library-transfer-contract.ts';
 
+const MAXIMUM_CACHED_COMPLETED_INVENTORIES = 32;
+const MAXIMUM_CACHED_COMPLETED_INVENTORY_CHARACTERS = 4 * 1024 * 1024;
+
 export interface SoundscaperDesktopProjectLibraryReclamationResult {
 	readonly projectFiles: number;
 	readonly mediaFiles: number;
@@ -199,12 +202,22 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 		SELECT project_id AS projectId, project_revision AS projectRevision, bodies_json AS bodiesJson
 		FROM publication_journal WHERE state = 'complete'
 	`).iterate();
+	const inventories = new Set<string>();
+	let retainedInventoryCharacters = 0;
 	for (const publication of retainedPublications) {
 		if (typeof publication.projectId !== 'string' || typeof publication.projectRevision !== 'number') {
 			throw new TypeError('Soundscaper desktop baseline retained publication identity is invalid');
 		}
 		revisions.add(revisionKey(publication.projectId, publication.projectRevision));
-		for (const bodyId of retainedPublicationBodyIds(publication.bodiesJson)) bodies.add(bodyId);
+		const inventory = publication.bodiesJson;
+		if (typeof inventory !== 'string') throw new TypeError('Soundscaper desktop baseline retained publication body inventory is invalid');
+		if (inventories.has(inventory)) continue;
+		for (const bodyId of retainedPublicationBodyIds(inventory)) bodies.add(bodyId);
+		if (inventories.size < MAXIMUM_CACHED_COMPLETED_INVENTORIES
+			&& retainedInventoryCharacters + inventory.length <= MAXIMUM_CACHED_COMPLETED_INVENTORY_CHARACTERS) {
+			inventories.add(inventory);
+			retainedInventoryCharacters += inventory.length;
+		}
 	}
 	const ownership = database.prepare(`
 		SELECT project_id AS projectId, project_revision AS projectRevision, body_id AS bodyId
@@ -243,10 +256,7 @@ function* retainedMetadata(database: DatabaseSync): Generator<Readonly<Soundscap
 	}
 }
 
-function retainedPublicationBodyIds(value: unknown): readonly string[] {
-	if (typeof value !== 'string') {
-		throw new TypeError('Soundscaper desktop baseline retained publication body inventory is invalid');
-	}
+function retainedPublicationBodyIds(value: string): readonly string[] {
 	let parsed: unknown;
 	try { parsed = JSON.parse(value) as unknown; }
 	catch (error) {
