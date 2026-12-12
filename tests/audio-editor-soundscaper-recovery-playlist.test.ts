@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { readTrackPlaylists } from '../src/common/editor/track-playlist-records.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/editor-project-recovery-service.ts';
+import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+
+void test('recovery preserves a dormant playlist with both readable and missing clips', async context => {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const retained = createAudioSource({ id: 'retained', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
+	const missing = createAudioSource({ id: 'missing', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
+	const clips = [retained, missing].map((source, index) => createAudioClip({
+		id: `${source.id}-clip`, sourceId: source.id, durationFrames: 2, timelineStartFrame: index * 2,
+	}));
+	const track = createAudioTrack({ id: 'arrangement', clipIds: clips.map(clip => clip.id) });
+	const original = createSoundscaperProject({ id: 'partial-playlist', sources: [retained, missing], clips, tracks: [track] });
+	const project = applySoundscaperProjectCommand(original, { type: 'track/playlist-create', trackId: track.id,
+		mode: 'empty', id: 'current', name: 'Current edit', originalId: 'original', originalName: 'Original edit' });
+	const writer = await store.beginSourceWrite(retained.storageKey, retained);
+	await writer.write([Float32Array.of(0.25, -0.5)]);
+	await writer.commit();
+	await store.saveProject(project);
+	const recovery = createSoundscaperProjectRecoveryActions(store);
+	const inspected = await recovery.inspect(project.id);
+	assert.equal(inspected.candidates[0]?.status, 'repairable');
+	const result = await recovery.recover(inspected, 0);
+	const playlist = readTrackPlaylists(result.project)[0];
+	assert.equal(playlist?.activeId, 'current');
+	assert.deepEqual(playlist.playlists.map(entry => entry.id), ['original', 'current']);
+	assert.deepEqual(result.project.clips, []);
+	const recalled = applySoundscaperProjectCommand(result.project, { type: 'track/playlist-activate', trackId: track.id, id: 'original' });
+	assert.deepEqual(recalled.clips.map(clip => clip.id), ['retained-clip']);
+	assert.ok(result.changes.some(change => change.path === 'metadata.trackPlaylists[0].playlists[0].state.clips[1]'
+		&& change.reasonCode === 'clip-media-unavailable'));
+	assert.deepEqual(await store.loadProject(project.id), project);
+});

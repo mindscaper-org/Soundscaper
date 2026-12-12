@@ -236,7 +236,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	});
 	attempt('view', draft => { draft.view = repairView(raw.view, acceptedTracks); });
 	attempt('featureRequirements', draft => { draft.featureRequirements = raw.featureRequirements; });
-	restoreSoundscaperRecoveryAlternatives(raw.metadata, attempt);
+	restoreSoundscaperRecoveryAlternatives(raw.metadata, ids(project.sources), attempt, note);
 	validateSoundscaperProject(project);
 	return report(original, project, changes);
 }

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { TRACK_PLAYLIST_LIMIT } from '../common/editor/track-playlists.ts';
+import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
@@ -18,7 +19,10 @@ export function restoreRecoveryRecord(section: 'metadata' | 'master', value: unk
 }
 
 /** Alternatives can only be validated after their source inventory and timeline owners exist. */
-export function restoreSoundscaperRecoveryAlternatives(value: unknown, attempt: Admission): void {
+export function restoreSoundscaperRecoveryAlternatives(
+	value: unknown, availableSources: ReadonlySet<string>, attempt: Admission,
+	note: (path: string, reason: string, reasonCode: ProjectRecoveryReasonCode) => void,
+): void {
 	const saved = record(value);
 	if (!saved) return;
 	for (const key of ALTERNATIVES) {
@@ -38,18 +42,43 @@ export function restoreSoundscaperRecoveryAlternatives(value: unknown, attempt: 
 			const active = playlists?.findIndex(playlist => record(playlist)?.id === collection?.activeId) ?? -1;
 			const partial = collection !== null && playlists !== null && playlists.length <= TRACK_PLAYLIST_LIMIT && active >= 0;
 			if (attempt(entryPath, draft => { append(draft, entry); }, false, !partial) || !partial) continue;
-			const accepted = new Set([active]);
+			const accepted = new Map<number, unknown>([[active, playlists[active]]]);
 			if (!attempt(entryPath, draft => { append(draft, { ...collection, playlists: [playlists[active]] }); })) continue;
-			for (const [playlistIndex] of playlists.entries()) {
+			for (const [playlistIndex, playlist] of playlists.entries()) {
 				if (playlistIndex === active) continue;
-				const surviving = playlists.filter((_, index) => accepted.has(index) || index === playlistIndex);
-				if (attempt(`${entryPath}.playlists[${String(playlistIndex)}]`, draft => {
+				const playlistPath = `${entryPath}.playlists[${String(playlistIndex)}]`;
+				const repaired = repairDormantPlaylistMedia(playlist, availableSources);
+				accepted.set(playlistIndex, repaired?.playlist ?? playlist);
+				const surviving = playlists.flatMap((_, index) => accepted.has(index) ? [accepted.get(index)] : []);
+				if (!attempt(playlistPath, draft => {
 					const current = record(draft.metadata)?.[key] as unknown[];
 					install(draft, [...current.slice(0, -1), { ...collection, playlists: surviving }]);
-				})) accepted.add(playlistIndex);
+				})) {
+					accepted.delete(playlistIndex);
+					continue;
+				}
+				for (const index of repaired?.omittedClips ?? []) {
+					note(`${playlistPath}.state.clips[${String(index)}]`, 'Removed a playlist clip whose media is unavailable.', 'clip-media-unavailable');
+				}
 			}
 		}
 	}
+}
+
+function repairDormantPlaylistMedia(value: unknown, availableSources: ReadonlySet<string>):
+	Readonly<{ playlist: DataRecord; omittedClips: readonly number[] }> | null {
+	const playlist = record(value);
+	const state = record(playlist?.state);
+	if (!state || !Array.isArray(state.clips) || !Array.isArray(state.takeGroups)) return null;
+	const omittedClips: number[] = [];
+	const clips = (state.clips as unknown[]).filter((clip, index) => {
+		const sourceId = record(clip)?.sourceId;
+		if (typeof sourceId !== 'string' || availableSources.has(sourceId)) return true;
+		omittedClips.push(index);
+		return false;
+	});
+	if (!omittedClips.length || (!clips.length && !state.takeGroups.length)) return null;
+	return { playlist: { ...playlist, state: { ...state, clips } }, omittedClips };
 }
 
 /** Restore surviving sequence clocks before any track is admitted. */
