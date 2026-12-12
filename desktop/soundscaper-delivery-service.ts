@@ -345,7 +345,8 @@ export class SoundscaperDeliveryService {
 		const row = this.#claim(write.claimId);
 		try {
 			const staged = await write.finish();
-			this.#assertWriter();
+			this.#write(writeId);
+			this.#claim(write.claimId);
 			this.#repository.sealWrite(row.job_id, staged.byteLength, staged.sha256);
 			this.#writes.delete(writeId);
 			this.#sealedWrites.set(row.job_id, write);
@@ -357,7 +358,7 @@ export class SoundscaperDeliveryService {
 		const write = this.#write(writeId);
 		this.#writes.delete(writeId);
 		await write.abort();
-		this.#repository.clearStaging(write.jobId);
+		this.#repository.clearStaging(write.jobId, write.stagingName);
 	}
 
 	async complete(request: Readonly<{
@@ -473,8 +474,7 @@ export class SoundscaperDeliveryService {
 	}
 
 	async #abandonWrite(write: SoundscaperDeliveryWrite): Promise<void> {
-		this.#writes.delete(write.writeId);
-		await write.abandon();
+		if (this.#writes.delete(write.writeId)) await write.abandon();
 	}
 
 	async #removePartial(row: QueueRow, root?: SoundscaperDeliveryRoot): Promise<boolean> {

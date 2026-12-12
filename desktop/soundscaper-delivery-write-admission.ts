@@ -125,8 +125,7 @@ export class SoundscaperDeliveryWriteAdmission {
 	#clearPrepared(jobId: string, stagingName: string): void {
 		try {
 			this.#runtime.assertWriter();
-			const { repository } = this.#runtime;
-			if (repository.row(jobId).staging_name === stagingName) repository.clearStaging(jobId);
+			this.#runtime.repository.clearStaging(jobId, stagingName);
 		} catch { /* The recorded stage remains available to current-writer recovery. */ }
 	}
 }

@@ -47,7 +47,7 @@ test('delivery mutations retain their last timestamp when the wall clock moves b
 	repository.progress(JOB, 0.25);
 	repository.prepareWrite(JOB, 'private-stage', 'master.wav');
 	repository.authenticateWrite(JOB, 'volume', 'file', 'recovery');
-	repository.clearStaging(JOB);
+	repository.clearStaging(JOB, 'private-stage');
 	repository.prepareWrite(JOB, 'private-stage', 'master.wav');
 	repository.authenticateWrite(JOB, 'volume', 'file', 'recovery');
 	repository.sealWrite(JOB, 4, 'd'.repeat(64));

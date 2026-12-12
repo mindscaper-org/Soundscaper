@@ -331,6 +331,62 @@ test('moving an adjacent delivery only writes the two changed rows', async conte
 		.filter(event => event.type === 'reordered').map(event => event.jobId), [original[0], original[0]]);
 });
 
+test('a late native seal receipt cannot be attached to a replacement stage', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const job = fixture.jobs[0];
+	const first = await fixture.claim(job);
+	assert.ok(first);
+	fixture.gateSealReceipt();
+	const original = await fixture.service.beginWrite({ claimId: first.claimId, fileName: 'aborted.wav', size: 4 });
+	await fixture.service.writeChunk({ writeId: original.writeId, offset: 0, bytes: Uint8Array.of(4, 3, 2, 1) });
+	const finishing = fixture.service.finishWrite(original.writeId);
+	await fixture.sealed;
+	let replacement: Awaited<ReturnType<SoundscaperDeliveryService['beginWrite']>>;
+	try {
+		await fixture.service.abortWrite(original.writeId);
+		replacement = await fixture.service.beginWrite({ claimId: first.claimId, fileName: 'preflight.wav', size: 4 });
+		await fixture.service.writeChunk({ writeId: replacement.writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
+	} finally { fixture.releaseSealReceipt(); }
+	await assert.rejects(finishing, /stale|retired|closed/u);
+	await fixture.service.finishWrite(replacement.writeId);
+	assert.equal((await completeDelivery(fixture.service, first)).state, 'completed');
+});
+
+test('a late abort-write receipt cannot clear a replacement stage', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const job = fixture.jobs[0];
+	const first = await fixture.claim(job);
+	assert.ok(first);
+	fixture.gateAbortReceipt();
+	const original = await fixture.service.beginWrite({ claimId: first.claimId, fileName: 'aborted.wav', size: 4 });
+	const aborting = fixture.service.abortWrite(original.writeId);
+	await fixture.aborting;
+	let replacement: Awaited<ReturnType<SoundscaperDeliveryService['claimNext']>>;
+	try {
+		await fixture.service.releaseClaim(first.claimId);
+		replacement = await fixture.claim(job);
+		assert.ok(replacement);
+		await sealDelivery(fixture.service, replacement.claimId);
+	} finally { fixture.releaseAbortReceipt(); }
+	await aborting;
+	assert.equal((await completeDelivery(fixture.service, replacement)).state, 'completed');
+});
+
+test('a concurrent seal receipt cannot abandon the session already admitted', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const claim = await fixture.claim(fixture.jobs[0]);
+	assert.ok(claim);
+	fixture.gateSealReceipt();
+	const { writeId } = await fixture.service.beginWrite({ claimId: claim.claimId, fileName: 'preflight.wav', size: 4 });
+	await fixture.service.writeChunk({ writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
+	const first = fixture.service.finishWrite(writeId);
+	await fixture.sealed;
+	const settled = Promise.allSettled([first, fixture.service.finishWrite(writeId)]);
+	fixture.releaseSealReceipt();
+	assert.deepEqual((await settled).map(outcome => outcome.status).sort(), ['fulfilled', 'rejected']);
+	assert.equal((await completeDelivery(fixture.service, claim)).state, 'completed');
+});
+
 async function sealDelivery(service: SoundscaperDeliveryService, claimId: string): Promise<void> {
 	const { writeId } = await service.beginWrite({ claimId, fileName: 'preflight.wav', size: 4 });
 	await service.writeChunk({ writeId, offset: 0, bytes: Uint8Array.of(1, 2, 3, 4) });
@@ -359,6 +415,8 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 	const releaseProjectRead = deferred<void>();
 	const stageReady = deferred<void>();
 	const stageReceipt = deferred<void>();
+	const sealed = deferred<void>();
+	const sealReceipt = deferred<void>();
 	const aborting = deferred<void>();
 	const abortReceipt = deferred<void>();
 	const published = deferred<void>();
@@ -368,6 +426,7 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 	let raceClaims = false;
 	let raceProjectRead = false;
 	let raceStageReceipt = false;
+	let raceSealReceipt = false;
 	let raceAbortReceipt = false;
 	let racePublishedReceipt = false;
 	let revalidations = 0;
@@ -380,6 +439,16 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 				if (raceStageReceipt) {
 					stageReady.resolve();
 					await stageReceipt.promise;
+				}
+				if (raceSealReceipt) {
+					raceSealReceipt = false;
+					const seal = stage.seal.bind(stage);
+					context.mock.method(stage, 'seal', async (...args: Parameters<typeof seal>) => {
+						const receipt = await seal(...args);
+						sealed.resolve();
+						await sealReceipt.promise;
+						return receipt;
+					});
 				}
 				if (raceAbortReceipt) {
 					raceAbortReceipt = false;
@@ -444,6 +513,9 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 		gateStageReceipt: () => { raceStageReceipt = true; },
 		stageReady: stageReady.promise,
 		releaseStageReceipt: stageReceipt.resolve,
+		gateSealReceipt: () => { raceSealReceipt = true; },
+		sealed: sealed.promise,
+		releaseSealReceipt: sealReceipt.resolve,
 		gateAbortReceipt: () => { raceAbortReceipt = true; },
 		aborting: aborting.promise,
 		releaseAbortReceipt: abortReceipt.resolve,

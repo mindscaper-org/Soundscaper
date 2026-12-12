@@ -226,7 +226,8 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	clearStaging(jobId: string): void {
+	clearStaging(jobId: string, stagingName: string): void {
+		if (this.row(jobId).staging_name !== stagingName) return;
 		this.mutation('write-cleared', jobId, 'running', () => {
 			this.#database.prepare(`
 				UPDATE delivery_queue SET staging_name = NULL, staging_volume_identity = NULL,
