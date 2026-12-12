@@ -7,6 +7,7 @@ import test from 'node:test';
 import type { SoundscaperPersistentDeliveryRendererBridge } from
 	'../src/common/editor/controller/export/internal/delivery/soundscaper-persistent-delivery-ui-service.ts';
 import { createAudioEditorFileService } from '../src/common/editor/file-service.js';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 
 const assetLoader = `
@@ -59,6 +60,36 @@ test('explicit early disposal fencing also closes product actions', async () => 
 		assert.throws(() => controller.actions.audioFreeze.freeze('track'), { code: 'DISPOSED' });
 	} finally {
 		await controller.dispose().catch(() => undefined);
+		await environment.close();
+	}
+});
+
+test('only an available undo or redo clears the armed automation lane', async () => {
+	const environment = await createEnvironment();
+	const controller = createSoundscaperAudioEditorController(environment);
+	const project = createSoundscaperProject({ id: 'automation-history', title: 'Before editing',
+		tracks: [{ id: 'voice', type: 'audio' }], automationLanes: [{
+			id: 'voice-gain', address: { kind: 'strip', strip: { kind: 'track', id: 'voice' }, parameterId: 'gain' },
+			timebase: 'absolute-samples', points: [{ id: 'initial', position: 0, value: 0.5 }], segments: [],
+		}],
+	});
+	try {
+		await controller.ready;
+		await controller.actions.project.open(project);
+		const automation = controller.actions.audioAutomation;
+		for (const operation of ['undo', 'redo'] as const) {
+			assert.equal(controller.getSnapshot().history?.[operation === 'undo' ? 'canUndo' : 'canRedo'], false);
+			const armed = automation.setMode('touch', 'voice-gain');
+			await controller.actions.edit[operation]();
+			assert.deepEqual(automation.getSnapshot(), armed, operation);
+		}
+		await controller.actions.edit.commit({ type: 'project/rename', title: 'After editing' });
+		assert.equal(controller.getSnapshot().history?.canUndo, true);
+		await controller.actions.edit.undo();
+		assert.equal(controller.project?.title, 'Before editing');
+		assert.equal(automation.getSnapshot().mode, 'read');
+	} finally {
+		await controller.dispose();
 		await environment.close();
 	}
 });

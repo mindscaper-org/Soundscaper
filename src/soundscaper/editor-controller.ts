@@ -159,7 +159,7 @@ function createControllerFacade(
 	let shutdownStarted = false;
 	const assertActive = (): void => { if (shutdownStarted) throw new EditorDisposedError(); };
 	const beginDisposal = (): void => { shutdownStarted = true; batch?.cancel(); delegate.beginDisposal(); };
-	const actions = decorateActions(delegate.actions, automation, freeze, nativePlugins, persistentDelivery, recovery, assertActive, batch);
+	const actions = decorateActions(delegate, automation, freeze, nativePlugins, persistentDelivery, recovery, assertActive, batch);
 	const descriptors = Object.getOwnPropertyDescriptors(delegate);
 	const actionsDescriptor = descriptors.actions;
 	const beginDisposalDescriptor = descriptors.beginDisposal;
@@ -205,7 +205,7 @@ function createControllerFacade(
 }
 
 function decorateActions(
-	actionsValue: CommonAudioEditorController['actions'],
+	delegate: CommonAudioEditorController,
 	automation: Readonly<SoundscaperAutomationControllerBinding>,
 	freeze: Readonly<SoundscaperAudioFreezeActionBinding>,
 	nativePlugins: Readonly<SoundscaperNativePluginActions>,
@@ -214,6 +214,7 @@ function decorateActions(
 	assertActive: () => void,
 	batch: ReturnType<typeof createDesktopMacroFileBatchBinding>,
 ): SoundscaperAudioEditorController['actions'] {
+	const actionsValue = delegate.actions;
 	const actions = actionRecord(actionsValue, 'common editor actions');
 	const descriptors = Object.getOwnPropertyDescriptors(actions);
 	if (batch) descriptors.macros = replacementDescriptor(descriptors.macros,
@@ -227,7 +228,10 @@ function decorateActions(
 	);
 	descriptors.edit = replacementDescriptor(
 		descriptors.edit,
-		lifecycleActions(actions.edit, ['undo', 'redo'], automation.actions.resetProject, assertActive),
+		lifecycleActions(actions.edit, ['undo', 'redo'], (name) => {
+			const { history } = delegate.getSnapshot();
+			if (name === 'undo' ? history?.canUndo : history?.canRedo) automation.actions.resetProject();
+		}, assertActive),
 		'edit actions',
 	);
 	descriptors.audioAutomation = immutableDataDescriptor(guardProductActions(automation.actions, assertActive, ['getSnapshot']));
@@ -247,7 +251,7 @@ function decorateActions(
 function lifecycleActions(
 	value: unknown,
 	methodNames: readonly string[],
-	reset: () => void,
+	reset: (name: string) => void,
 	assertActive: () => void,
 ): Readonly<Record<string, unknown>> {
 	const actions = actionRecord(value, 'controller lifecycle actions');
@@ -262,7 +266,7 @@ function lifecycleActions(
 			...descriptor,
 			value: (...args: unknown[]) => {
 				assertActive();
-				reset();
+				reset(name);
 				return Reflect.apply(operation, actions, args);
 			},
 		};
