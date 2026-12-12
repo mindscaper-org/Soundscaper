@@ -319,6 +319,40 @@ void checkStereoDelay()
 	checkTaps(reopened, 96);
 }
 
+void checkConvolutionPreDelay()
+{
+	constexpr int blockSize = 128;
+	juce::AudioBuffer<float> ir(2, 1);
+	ir.setSample(0, 0, 0.5F);
+	ir.setSample(1, 0, -0.5F);
+	juce::AudioBuffer<float> mono(1, blockSize), oversized(2, blockSize + 1), audio(2, blockSize);
+	mono.clear();
+	oversized.clear();
+	for (const float delayFrames : { 0.0F, 0.5F, 2.0F }) {
+		Processor convolution(Kind::convolution);
+		require(convolution.setImpulse(ir, 48000, "Stereo taps") && convolution.setParameter(0, 1)
+			&& convolution.setParameter(1, static_cast<double>(delayFrames) / 48000.0)
+			&& convolution.prepare(48000, blockSize), "prepare Convolution Reverb pre-delay");
+		require(!convolution.process(mono) && !convolution.process(oversized), "Convolution Reverb refuses invalid PCM geometry");
+		audio.clear();
+		audio.setSample(0, 0, -0.5F);
+		audio.setSample(1, 1, 0.25F);
+		require(convolution.process(audio), "process wet stereo Convolution Reverb impulse");
+		const int wholeFrames = static_cast<int>(delayFrames);
+		const float fraction = delayFrames - static_cast<float>(wholeFrames);
+		for (int channel = 0; channel < 2; ++channel) {
+			const float pulse = channel == 0 ? -0.25F : -0.125F;
+			for (int frame = 0; frame < blockSize; ++frame) {
+				float expected = 0.0F;
+				if (frame == channel + wholeFrames) expected = pulse * (1.0F - fraction);
+				if (frame == channel + wholeFrames + 1) expected = pulse * fraction;
+				require(std::abs(audio.getSample(channel, frame) - expected) < 1e-6F,
+					"Convolution Reverb preserves zero, fractional and independent stereo tap timing");
+			}
+		}
+	}
+}
+
 int main()
 {
 	try {
@@ -336,6 +370,7 @@ int main()
 		checkReverbWetMix();
 		checkImpulseStateEncoding();
 		checkStereoDelay();
+		checkConvolutionPreDelay();
 
 		Processor reverb(Kind::convolution);
 		require(reverb.setParameter(0, 1.0), "wet mix");

@@ -58,9 +58,10 @@ public:
 			for (int frame = 0; frame < frames; ++frame) {
 				const float amount = wet.getNextValue();
 				const float delayFrames = predelay.getNextValue();
+				delay.setDelay(delayFrames);
 				for (int channel = 0; channel < 2; ++channel) {
 					delay.pushSample(channel, audio.getSample(channel, frame));
-					const float delayed = delay.popSample(channel, delayFrames);
+					const float delayed = delay.popSample(channel);
 					audio.setSample(channel, frame, dry.getSample(channel, frame) * (1 - amount) + delayed * amount);
 				}
 			}
