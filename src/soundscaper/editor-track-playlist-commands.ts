@@ -22,8 +22,8 @@ export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, comm
 	const renaming = command.type === 'track/playlist-rename';
 	const reselecting = command.type === 'track/playlist-activate' && records(project.metadata.trackPlaylists)
 		.some(({ trackId, activeId }) => trackId === command.trackId && activeId === command.id);
-	// Rename writes only playlist metadata, and the shared handler validates a reselect without changing the timeline.
-	const metadataOnly = renaming || reselecting;
+	// These commands write only playlist metadata. Capture the detached project after the update.
+	const metadataOnly = renaming || reselecting || command.type === 'track/playlist-remove';
 	const next = metadataOnly ? { ...project, metadata: { ...project.metadata } } : structuredClone(project);
 	const draft = next as Record<string, unknown>;
 	const playlists = next.metadata.trackPlaylists;

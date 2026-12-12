@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { readTrackPlaylists } from '../src/common/editor/track-playlist-records.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProjectHistory, executeSoundscaperProjectCommand } from '../src/soundscaper/editor-project-history.ts';
@@ -46,6 +47,33 @@ test('reactivating the current playlist avoids copying and still rejects a locke
 	assert.strictEqual(applySoundscaperProjectCommand(project, activate, { now: NOW }), project);
 	assert.equal(projectCopies, 0);
 	assert.throws(() => applySoundscaperProjectCommand(locked, activate), /playlist track is locked/iu);
+});
+
+void test('playlist removal omits the inactive arrangement before taking a detached snapshot', context => {
+	const source = createAudioSource({ id: 'dialogue', frameCount: 48, channelCount: 1 });
+	const clip = createAudioClip({ id: 'voice-line', sourceId: source.id, timelineStartFrame: 12, durationFrames: 48 });
+	const base = createSoundscaperProject({ id: 'playlist-snapshots', now: NOW, sources: [source], clips: [clip],
+		tracks: [createAudioTrack({ id: 'voice', clipIds: [clip.id] })] });
+	const duplicate = { type: 'track/playlist-create', trackId: 'voice', mode: 'duplicate', id: 'alternate',
+		name: 'Alternate', originalId: 'original', originalName: 'Original' } as const;
+	const remove = { type: 'track/playlist-remove', trackId: 'voice', id: 'original' } as const;
+	const opening = applySoundscaperProjectCommand(base, duplicate, { now: NOW });
+	const clone = globalThis.structuredClone;
+	let uneditedProjectCopies = 0;
+	context.mock.method(globalThis, 'structuredClone', (value: unknown) => {
+		if (value === opening) uneditedProjectCopies += 1;
+		return clone(value);
+	});
+	const edited = applySoundscaperProjectCommand(opening, remove, { now: NOW });
+	const collection = readTrackPlaylists(edited)[0];
+	assert.equal(collection?.activeId, 'alternate');
+	assert.deepEqual(collection?.playlists.map(playlist => playlist.id), ['alternate']);
+	assert.deepEqual(readTrackPlaylists(opening)[0]?.playlists[0]?.state?.clips, opening.clips);
+	assert.deepEqual(edited.clips, opening.clips);
+	assert.notStrictEqual(edited.clips[0], opening.clips[0]);
+	assert.deepEqual(edited.mixer, opening.mixer);
+	assert.equal(uneditedProjectCopies, 0);
+	assert.throws(() => applySoundscaperProjectCommand(edited, { ...remove, id: 'alternate' }, { now: NOW }), /before deleting/u);
 });
 
 function projectFixture() {
