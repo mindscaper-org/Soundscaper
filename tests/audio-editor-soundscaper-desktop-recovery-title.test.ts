@@ -14,6 +14,7 @@ import {
 } from '../src/soundscaper/desktop-project-library-renderer.ts';
 import { createSoundscaperDesktopProjectStoreAdapter } from '../src/soundscaper/desktop-project-library-store-adapter.ts';
 import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/editor-project-recovery-service.ts';
+import { soundscaperProjectTitleWithSuffix, soundscaperRecoveryTitle } from '../src/soundscaper/editor-project-copy-title.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperEphemeralProjectStore, createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -24,6 +25,20 @@ import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.
 const PREFIX = `${'é'.repeat(505)}x`;
 const LONG_TITLE = `${PREFIX}😀${'b'.repeat(9)}`;
 const SHORT_TITLE = 'Field recording 🎙';
+
+void test('short generated titles need no bounded UTF-8 output buffer', context => {
+	const observed = context.mock.method(TextEncoder.prototype, 'encodeInto');
+	let count: number;
+	try {
+		assert.equal(soundscaperRecoveryTitle(SHORT_TITLE), `${SHORT_TITLE} (recovered)`);
+		assert.equal(soundscaperProjectTitleWithSuffix('春の収録', ' копия'), '春の収録 копия');
+		assert.equal(soundscaperProjectTitleWithSuffix('Podcast', ' copy'), 'Podcast copy');
+		count = observed.mock.callCount();
+		assert.equal(soundscaperRecoveryTitle(LONG_TITLE), `${PREFIX} (recovered)`);
+		assert.equal(observed.mock.callCount(), count + 1);
+	} finally { observed.mock.restore(); }
+	assert.equal(count, 0);
+});
 
 void test('desktop project copies persist bounded UTF-8 titles', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-title-'));
