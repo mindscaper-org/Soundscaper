@@ -245,6 +245,7 @@ function validateAutomationLanes(project: Record<string, unknown>, graph: MixerG
 	const tracks = new Map(recordArray(project.tracks, 'project.tracks').map((track) => [String(track.id), track]))
 	const nodes = new Map([...graph.groups, ...graph.sends, ...graph.cues].map((node) => [node.id, node]))
 	const edges = new Set(graph.edges.map((edge) => edge.id))
+	const effectRacks = new Map<object, Map<unknown, Readonly<Record<string, unknown>>>>()
 	const descriptorInventories = new Map<string, ReadonlyMap<string, ParameterDescriptor>>()
 	for (const lane of lanes) {
 		if (lane.address.kind === 'edge') {
@@ -269,8 +270,16 @@ function validateAutomationLanes(project: Record<string, unknown>, graph: MixerG
 		const inventoryKey = JSON.stringify([mixerEndpointKeyV21(strip), addressedEffectId])
 		let descriptors = descriptorInventories.get(inventoryKey)
 		if (!descriptors) {
-			const effects = effectArray(owner.effects, `automation owner ${lane.id}.effects`)
-			const effect = effects.find((candidate) => candidate.id === addressedEffectId)
+			let effects = effectRacks.get(owner)
+			if (!effects) {
+				effects = new Map()
+				for (const candidate of effectArray(owner.effects, `automation owner ${lane.id}.effects`)) {
+					const { id } = candidate
+					if (!effects.has(id)) effects.set(id, candidate)
+				}
+				effectRacks.set(owner, effects)
+			}
+			const effect = effects.get(addressedEffectId)
 			if (!effect) throw new ReferenceError(`Automation lane ${lane.id} references missing effect ${addressedEffectId}`)
 			const inventory = effectParameterInventory(strip, effect, { sampleRate: Number(project.sampleRate) })
 			descriptors = new Map(inventory.descriptors.map(descriptor => [descriptor.id, descriptor]))
