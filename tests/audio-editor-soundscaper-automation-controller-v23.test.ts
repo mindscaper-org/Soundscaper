@@ -75,6 +75,38 @@ test('a cancelled V23 automation gesture restores its readback too', () => {
 	assert.deepEqual(host.livePreviews.at(-1), [ADDRESS, 0.5]);
 });
 
+test('a refused engine continuation restores the authored lane value through the scalar path', () => {
+	for (const accepted of [false, true]) {
+		const host = createHost();
+		let restoreCalls = 0;
+		const binding = createSoundscaperAutomationControllerBinding({ ...host.host,
+			engine: { ...host.host.engine, restoreScheduledAutomationLane() { restoreCalls += 1; return accepted; } },
+		});
+		binding.actions.setMode('touch', 'voice-gain');
+		host.startTransport();
+		const token = binding.actions.beginGesture('voice-gain', 0.75);
+		binding.actions.cancelGesture(token);
+		assert.equal(restoreCalls, 1);
+		assert.deepEqual(host.livePreviews.at(-1), [ADDRESS, accepted ? 0.75 : 0.5]);
+		binding.dispose();
+	}
+});
+
+test('retiring a gesture on project replacement does not schedule another project’s lane', () => {
+	const host = createHost();
+	const binding = createSoundscaperAutomationControllerBinding(host.host);
+	binding.actions.setMode('touch', 'voice-gain');
+	host.startTransport();
+	binding.actions.beginGesture('voice-gain', 0.75);
+	const previewsBeforeReplacement = host.livePreviews.length;
+
+	host.replaceProject(createSoundscaperProject({ ...projectFixture(), id: 'another-project' }));
+	assert.equal(binding.actions.getSnapshot().active, false);
+	assert.equal(host.livePreviews.length, previewsBeforeReplacement);
+	assert.equal(host.commitCount, 0);
+	binding.dispose();
+});
+
 test('position ticks reuse a validated target until the document changes', () => {
 	const host = createHost();
 	let validations = 0;

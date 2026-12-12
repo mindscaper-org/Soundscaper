@@ -71,7 +71,7 @@ export interface SoundscaperAutomationSessionPorts<Result> {
 	readonly resolveTarget: (laneId: string) => SoundscaperAutomationTarget | null;
 	readonly commit: (command: SoundscaperAutomationLaneSetCommand) => Result;
 	readonly preview?: (preview: SoundscaperAutomationPreview) => void;
-	readonly restoreReadback?: (lane: AutomationLaneV21) => void;
+	readonly restoreReadback?: (lane: AutomationLaneV21, projectId: string) => void;
 }
 
 export interface SoundscaperAutomationSession<Result> {

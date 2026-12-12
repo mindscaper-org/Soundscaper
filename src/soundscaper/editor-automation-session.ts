@@ -358,7 +358,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			committing = false;
 			try { known = authority(ports.captureAuthority()); } catch (error) { cleanupFailures.push(error); }
 		}
-		try { ports.restoreReadback?.(completed.lane); } catch (error) { cleanupFailures.push(error); }
+		try { ports.restoreReadback?.(completed.lane, completed.projectId); } catch (error) { cleanupFailures.push(error); }
 		if (failed) throw failure;
 		if (cleanupFailures.length === 1) throw cleanupFailures[0];
 		if (cleanupFailures.length > 1) {
@@ -370,7 +370,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 	function discardSession(restore: boolean): void {
 		const discarded = session;
 		session = null;
-		if (restore && discarded) ports.restoreReadback?.(discarded.lane);
+		if (restore && discarded) ports.restoreReadback?.(discarded.lane, discarded.projectId);
 	}
 
 	function resetForAuthority(current: SoundscaperAutomationAuthority, restore: boolean): void {

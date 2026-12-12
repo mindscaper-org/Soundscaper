@@ -114,7 +114,7 @@ export function createSoundscaperAutomationControllerBinding(
 			const target = resolveTarget(laneId);
 			if (target) host.engine.previewScheduledParameter?.(target.descriptor.address, value);
 		},
-		restoreReadback: ({ id }) => { restoreAutomationReadbackV21(host, id, resolveTarget); },
+		restoreReadback: ({ id }, projectId) => { restoreAutomationReadbackV21(host, projectId, id, resolveTarget); },
 	});
 	const synchronize = (): void => {
 		if (disposed) return;
@@ -213,16 +213,15 @@ function subscriptionRelease(value: unknown, name: string): SubscriptionRelease 
 
 function restoreAutomationReadbackV21(
 	host: SoundscaperAutomationControllerHost,
+	projectId: string,
 	laneId: string,
 	resolveTarget: (laneId: string) => SoundscaperAutomationTarget | null,
 ): void {
 	if (!host.engine.previewScheduledParameter && !host.engine.restoreScheduledAutomationLane) return;
+	if (text(own(record(host.project), 'id')) !== projectId) return;
 	const target = resolveTarget(laneId);
 	if (!target) return;
-	if (host.engine.restoreScheduledAutomationLane) {
-		host.engine.restoreScheduledAutomationLane(target.lane);
-		return;
-	}
+	if (host.engine.restoreScheduledAutomationLane?.(target.lane) === true || !host.engine.previewScheduledParameter) return;
 	const current = controllerAuthority(host);
 	const value = evaluateAutomationLaneAtFrameV21(target.lane, current.positionFrame, {
 		sampleRate: current.sampleRate,
@@ -230,7 +229,7 @@ function restoreAutomationReadbackV21(
 			? { tempoMap: current.tempoMap }
 			: {}),
 	});
-	host.engine.previewScheduledParameter?.(target.descriptor.address, value);
+	host.engine.previewScheduledParameter(target.descriptor.address, value);
 }
 
 /** Resolve the canonical lane, descriptor, current control value, and lock fact. */
