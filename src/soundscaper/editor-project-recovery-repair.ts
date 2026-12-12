@@ -18,7 +18,7 @@ import {
 	restoreSoundscaperRecoverySequences,
 } from './editor-project-recovery-sections.ts';
 import { repairSoundscaperRecoveryTakeMedia, restoreSoundscaperRecoveryTakeGroups } from './editor-project-recovery-takes.ts';
-import { restoreSoundscaperRecoveryTracks } from './editor-project-recovery-tracks.ts';
+import { repairSoundscaperRecoveryFolderHeights, restoreSoundscaperRecoveryTracks } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 import { repairSoundscaperRecoveryVideoTimecode } from './editor-project-recovery-video.ts';
 
@@ -188,8 +188,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		const sequence = record(value);
 		if (sequence && !savedSequences.has(sequence.id)) savedSequences.set(sequence.id, sequence);
 	}
-	const restoreHierarchy = (draft: RecordValue): void => {
-		draft.trackFolders = raw.trackFolders;
+	const restoreHierarchy = (draft: RecordValue, folders: unknown = raw.trackFolders): void => {
+		draft.trackFolders = folders;
 		draft.sequences = values(draft.sequences).map((value) => {
 			const sequence = record(value)!;
 			const saved = savedSequences.get(sequence.id);
@@ -207,7 +207,20 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			draft.tracks = hierarchyIds.map(id => byId.get(id));
 		}
 	};
-	if (!attempt('trackFolders, sequences, mixer', (draft) => { restoreHierarchy(draft); draft.mixer = raw.mixer; }, false, false)) {
+	const hierarchyPath = 'trackFolders, sequences, mixer';
+	const admitHierarchy = (folders: unknown): boolean => attempt(hierarchyPath, draft => {
+		restoreHierarchy(draft, folders);
+		draft.mixer = raw.mixer;
+	}, false, false);
+	let admittedHierarchy = admitHierarchy(raw.trackFolders);
+	if (!admittedHierarchy) {
+		const repairedFolders = repairSoundscaperRecoveryFolderHeights(raw.trackFolders);
+		if (repairedFolders && admitHierarchy(repairedFolders.folders)) {
+			admittedHierarchy = true;
+			for (const index of repairedFolders.resetSlots) note(`trackFolders[${String(index)}].height`, 'Reset an invalid track folder height to its default.');
+		}
+	}
+	if (!admittedHierarchy) {
 		attempt('trackFolders, sequences', (draft) => {
 			restoreHierarchy(draft);
 			draft.mixer = createSoundscaperProject({ ...draft, mixer: undefined, tracks: values(draft.tracks) as RecordValue[] }).mixer;

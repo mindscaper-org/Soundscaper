@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { TRACK_FOLDER_V12_DEFAULTS, TRACK_FOLDER_V12_LIMITS } from '../common/editor/track-folder-v12.ts';
 import { deriveTrackIdsV12 } from '../common/editor/track-hierarchy-v12.ts';
 import { createSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 
@@ -72,6 +73,25 @@ export function restoreSoundscaperRecoveryTracks(
 			}, true);
 		}
 	}
+}
+
+/** Prepare a display-only repair for joint admission with the saved hierarchy and mixer. */
+export function repairSoundscaperRecoveryFolderHeights(value: unknown): Readonly<{
+	folders: readonly unknown[];
+	resetSlots: readonly number[];
+}> | null {
+	if (!Array.isArray(value) || value.length > TRACK_FOLDER_V12_LIMITS.maximumFolders) return null;
+	const resetSlots: number[] = [];
+	const { minimumHeight, maximumHeight } = TRACK_FOLDER_V12_LIMITS;
+	const folders = values(value).map((item, index) => {
+		const folder = record(item);
+		if (!folder) return item;
+		const height = folder.height;
+		if (typeof height === 'number' && Number.isSafeInteger(height) && height >= minimumHeight && height <= maximumHeight) return item;
+		resetSlots.push(index);
+		return { ...folder, height: TRACK_FOLDER_V12_DEFAULTS.height };
+	});
+	return resetSlots.length ? { folders, resetSlots } : null;
 }
 
 function trackWithoutRelationships(track: DataRecord): DataRecord {
