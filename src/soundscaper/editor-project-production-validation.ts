@@ -240,6 +240,7 @@ function validateAutomationLanes(project: Record<string, unknown>, graph: MixerG
 		0,
 		AUTOMATION_LANE_MAXIMUM_LANES_V21,
 	)
+	if (laneValues.length === 0) return
 	const lanes = laneValues.map((lane) => prepareAutomationLaneForSchedulingV21(lane))
 	assertAutomationLaneIdentitiesUniqueV21(lanes)
 	const tracks = new Map(recordArray(project.tracks, 'project.tracks').map((track) => [String(track.id), track]))
