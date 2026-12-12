@@ -281,20 +281,15 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		const tracks = dataArray(project.tracks, 'project.tracks').filter(track => Object.hasOwn(track, 'audioFreeze'));
 		if (!tracks.length) return Object.freeze([]);
 		const projectId = stableId(project.id, 'freeze playback project');
-		const clipsForTrack = createFreezeTrackClipSelector(dataArray(project.clips, 'project.clips'));
-		const sources = exactRecordIdIndex(dataArray(project.sources, 'project.sources'));
-		const automationForTrack = createFreezeRackAutomationSelector(dataArray(project.automationLanes, 'project.automationLanes'));
-		const bitDepthFor = createLegacyRecoveryModelWaveLookup(project);
-		const sidechainBlocked = tracks.length > 1 ? createFreezeSidechainCheck(project) : undefined;
-		const nativeStateMatches = tracks.length > 1 ? createFreezeNativeStateMatcher(project) : undefined;
+		let check: ReturnType<typeof createCurrentFreezeCheck> | undefined;
 		const selected: FreezeAdmission[] = [];
 		for (const track of tracks) {
 			const trackId = stableId(track.id, 'freeze playback track');
 			const freeze = normalizeAudioTrackFreezeV1(track.audioFreeze);
 			const admission = admissions.get(admissionKey(projectId, trackId, freeze.derivedSourceId));
 			if (!admission || !sameAudioTrackFreezeV1(freeze, admission.freeze)) continue;
-			if (verifiedAdmissionStatus(project, track, clipsForTrack, sources, automationForTrack,
-				freeze, admission, bitDepthFor, sidechainBlocked, nativeStateMatches) === 'fresh') selected.push(admission);
+			check ??= createCurrentFreezeCheck(project, tracks.length > 1);
+			if (check(track, freeze, admission) === 'fresh') selected.push(admission);
 		}
 		return Object.freeze(selected);
 	}
@@ -315,15 +310,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 			const projectId = stableId(project.id, 'freeze status project');
 			const admission = admissions.get(admissionKey(projectId, trackId, freeze.derivedSourceId));
 			if (!admission || !sameAudioTrackFreezeV1(freeze, admission.freeze)) return 'unknown';
-			return verifiedAdmissionStatus(
-				project,
-				track,
-				createFreezeTrackClipSelector(dataArray(project.clips, 'project.clips')),
-				exactRecordIdIndex(dataArray(project.sources, 'project.sources')),
-				createFreezeRackAutomationSelector(dataArray(project.automationLanes, 'project.automationLanes')),
-				freeze,
-				admission, createLegacyRecoveryModelWaveLookup(project),
-			);
+			return createCurrentFreezeCheck(project, false)(track, freeze, admission);
 		} catch {
 			return 'unknown';
 		}
@@ -457,6 +444,18 @@ function identitiesMatchDescriptors(
 
 function sourceBinding(source: DataRecord, legacyWaveBitDepth: LegacyModelWaveBitDepth | null = null): SourceBinding {
 	return [source.storageKey ?? source.id, source.sampleRate, source.frameCount, source.channelCount, source.chunkFrames, legacyWaveBitDepth];
+}
+
+function createCurrentFreezeCheck(project: DataRecord, multiple: boolean) {
+	const clipsForTrack = createFreezeTrackClipSelector(dataArray(project.clips, 'project.clips'));
+	const sources = exactRecordIdIndex(dataArray(project.sources, 'project.sources'));
+	const automationForTrack = createFreezeRackAutomationSelector(dataArray(project.automationLanes, 'project.automationLanes'));
+	const bitDepthFor = createLegacyRecoveryModelWaveLookup(project);
+	const sidechainBlocked = multiple ? createFreezeSidechainCheck(project) : undefined;
+	const nativeStateMatches = multiple ? createFreezeNativeStateMatcher(project) : undefined;
+	return (track: DataRecord, freeze: AudioTrackFreezeV1, admission: FreezeAdmission) =>
+		verifiedAdmissionStatus(project, track, clipsForTrack, sources, automationForTrack,
+			freeze, admission, bitDepthFor, sidechainBlocked, nativeStateMatches);
 }
 
 function verifiedAdmissionStatus(

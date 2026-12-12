@@ -46,7 +46,8 @@ void test('Freeze projection checks clips and automation once per operation', co
 		clips: [...entries.flatMap(entry => entry.clips), ...unrelated], tracks: [...entries.map(entry => entry.track),
 			createAudioTrack({ id: 'unrelated-track', clipIds: unrelated.map(clip => clip.id) })] });
 	const store = createSoundscaperEphemeralProjectStore();
-	const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
+	const base = createSoundscaperPlaybackProjectService();
+	const playback = createSoundscaperAudioTrackFreezePlaybackService(base, store);
 	context.after(async () => { playback.dispose(); await store.close(); });
 	const watchedEdge = project.mixer.edges.find(edge => edge.source.kind === 'track' && edge.source.id === 'unrelated-track');
 	assert.ok(watchedEdge);
@@ -54,7 +55,14 @@ void test('Freeze projection checks clips and automation once per operation', co
 	let unrelatedClipReads = 0;
 	let unrelatedEffectsReads = 0;
 	let unrelatedLaneReads = 0;
+	let sourceReads = 0;
 	const observed = { ...project,
+		sources: project.sources.map(entry => entry.id === 'selection-render-11' ? new Proxy(entry, {
+			get(target, key, receiver) {
+				if (key === 'id') sourceReads += 1;
+				return Reflect.get(target, key, receiver);
+			},
+		}) : entry),
 		mixer: { ...project.mixer, edges: project.mixer.edges.map(edge => edge === watchedEdge ? new Proxy(edge, {
 			get(target, key, receiver) {
 				if (key === 'destination') assignmentReads += 1;
@@ -83,7 +91,21 @@ void test('Freeze projection checks clips and automation once per operation', co
 	unrelatedLaneReads = 0;
 	unrelatedEffectsReads = 0;
 	assignmentReads = 0;
-	assert.deepEqual(playback.projectForPlayback(observed).requiredAudioSourceIds, []);
+	const foreign = entries[0]!;
+	playback.admitVerifiedFreeze({ project: { ...project, id: 'foreign-freeze-project' }, trackId: foreign.track.id,
+		freeze: foreign.freeze, derivedSource: foreign.derivedSource, sourceContentIdentities });
+	sourceReads = 0;
+	const unprojected = base.projectForPlayback(observed);
+	const baseSourceReads = sourceReads;
+	sourceReads = 0;
+	unrelatedClipReads = 0;
+	unrelatedLaneReads = 0;
+	unrelatedEffectsReads = 0;
+	assignmentReads = 0;
+	const unverified = playback.projectForPlayback(observed);
+	const extraSourceReads = sourceReads - baseSourceReads;
+	assert.deepEqual(unverified.requiredAudioSourceIds, []);
+	assert.deepEqual(unverified, unprojected);
 	const controlClipReads = unrelatedClipReads, controlLaneReads = unrelatedLaneReads;
 	const controlEffectsReads = unrelatedEffectsReads;
 	const controlAssignmentReads = assignmentReads;
@@ -104,6 +126,8 @@ void test('Freeze projection checks clips and automation once per operation', co
 	assert.ok(assignmentReads - controlAssignmentReads <= 2,
 		`rechecked an unrelated assignment ${String(assignmentReads - controlAssignmentReads)} times`);
 
+	assert.equal(extraSourceReads, 0,
+		'playback should skip indexing additional sources when no Freeze admission matches');
 	const first = entries[0]!.track;
 	const projectWithDetector = (enabled: boolean) => createSoundscaperProject({
 		...project,
