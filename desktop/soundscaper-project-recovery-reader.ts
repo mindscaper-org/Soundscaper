@@ -6,6 +6,7 @@ import { parseScapeProjectDocument } from '../src/common/editor/scape-project-do
 import type { ProjectRecoveryCandidate, ProjectRecoverySummary } from '../src/common/editor/storage/project-recovery-repository.ts';
 import { readClosedDomainField, readClosedDomainRecord } from '../src/common/foundation/closed-domain-value.ts';
 import { soundscaperDesktopRecoveryCandidateKey } from '../src/soundscaper/desktop-project-recovery-bridge.ts';
+import type { SoundscaperDesktopLibraryProject } from './soundscaper-project-library-metadata.ts';
 import { validateSoundscaperDesktopProjectLibraryProjectId } from './soundscaper-project-library-transfer-contract.ts';
 
 const MAXIMUM_DOCUMENT_BYTES = 256 * 1024 * 1024;
@@ -20,6 +21,8 @@ interface RecoveryTitle {
 	readonly document: string;
 	readonly title: string;
 }
+
+type CurrentRecoveryProject = Pick<SoundscaperDesktopLibraryProject, 'projectRevision' | 'sha256'>;
 
 const recoveryTitles = new WeakMap<DatabaseSync, ReadonlyMap<string, RecoveryTitle>>();
 
@@ -36,18 +39,18 @@ export function validateSoundscaperDesktopRecoveryCandidateSelection(value: unkn
 
 /** Recover from the independent SQLite document snapshot when ordinary file/bundle verification fails. */
 export function readSoundscaperDesktopProjectRecoveryCandidates(
-	database: DatabaseSync, projectIdValue: string, currentRevision: number | null = null,
+	database: DatabaseSync, projectIdValue: string, current: CurrentRecoveryProject | null = null,
 ): readonly ProjectRecoveryCandidate[] {
 	const projectId = validateSoundscaperDesktopProjectLibraryProjectId(projectIdValue);
 	const rows = database.prepare(`SELECT project_revision, document_json, project_sha256
 		FROM project_revisions WHERE project_id = ? ORDER BY project_revision DESC LIMIT ?`)
 		.all(projectId, MAXIMUM_RECOVERY_REVISIONS);
-	return rows.map(row => recoveryCandidate(row, projectId, currentRevision));
+	return rows.map(row => recoveryCandidate(row, projectId, current));
 }
 
 /** Recheck one selection within the same bounded history window exposed for inspection. */
 export function readSoundscaperDesktopProjectRecoveryCandidate(
-	database: DatabaseSync, selection: ReturnType<typeof validateSoundscaperDesktopRecoveryCandidateSelection>, currentRevision: number | null,
+	database: DatabaseSync, selection: ReturnType<typeof validateSoundscaperDesktopRecoveryCandidateSelection>, current: CurrentRecoveryProject | null,
 ): ProjectRecoveryCandidate | null {
 	const { projectId, revision } = selection;
 	const row = database.prepare(`SELECT project_revision, document_json, project_sha256
@@ -55,20 +58,26 @@ export function readSoundscaperDesktopProjectRecoveryCandidate(
 		AND project_revision IN (
 			SELECT project_revision FROM project_revisions WHERE project_id = ? ORDER BY project_revision DESC LIMIT ?
 		)`).get(projectId, revision, projectId, MAXIMUM_RECOVERY_REVISIONS);
-	return row ? recoveryCandidate(row, projectId, currentRevision) : null;
+	return row ? recoveryCandidate(row, projectId, current) : null;
 }
 
 function recoveryCandidate(
-	row: Readonly<Record<string, unknown>>, projectId: string, currentRevision: number | null,
+	row: Readonly<Record<string, unknown>>, projectId: string, current: CurrentRecoveryProject | null,
 ): ProjectRecoveryCandidate {
 	const revision = Number(row.project_revision);
 	const key = soundscaperDesktopRecoveryCandidateKey(projectId, revision);
-	const kind = revision === currentRevision ? 'current' as const : 'revision' as const;
+	const kind = revision === current?.projectRevision ? 'current' as const : 'revision' as const;
 	try {
 		const { json, project } = readRecoveryDocument(row.document_json, projectId, revision);
 		const digest = createHash('sha256').update(json, 'utf8').digest('hex');
-		return { key, kind, revision, project,
-			...(digest === row.project_sha256 ? {} : { diagnostic: 'The stored document checksum changed; review the repaired copy.' }) };
+		const candidate = { key, kind, revision, project };
+		if (digest !== row.project_sha256) {
+			return { ...candidate, diagnostic: 'The stored document checksum changed; review the repaired copy.' };
+		}
+		if (kind === 'current' && digest !== current?.sha256) {
+			return { ...candidate, diagnostic: 'The stored document differs from the current catalog checksum. Review the repaired copy.' };
+		}
+		return candidate;
 	} catch (error) {
 		return { key, kind, revision, project: null,
 			diagnostic: error instanceof Error ? error.message : String(error) };

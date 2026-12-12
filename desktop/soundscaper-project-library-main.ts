@@ -302,13 +302,13 @@ export class SoundscaperDesktopProjectLibraryMain {
 
 	readProjectRecoveryCandidates(projectId: string) {
 		this.#assertWritable();
-		return readSoundscaperDesktopProjectRecoveryCandidates(this.#database, projectId, this.#recoveryCurrentRevision(projectId));
+		return readSoundscaperDesktopProjectRecoveryCandidates(this.#database, projectId, this.#recoveryCurrentProject(projectId));
 	}
 
 	readProjectRecoveryCandidate(value: unknown) {
 		this.#assertWritable();
 		const selection = validateSoundscaperDesktopRecoveryCandidateSelection(value);
-		return readSoundscaperDesktopProjectRecoveryCandidate(this.#database, selection, this.#recoveryCurrentRevision(selection.projectId));
+		return readSoundscaperDesktopProjectRecoveryCandidate(this.#database, selection, this.#recoveryCurrentProject(selection.projectId));
 	}
 
 	listProjectRecoverySummaries() { this.#assertWritable(); return listSoundscaperDesktopProjectRecoverySummaries(this.#database); }
@@ -346,9 +346,9 @@ export class SoundscaperDesktopProjectLibraryMain {
 		if (this.#fenced !== null) throw new Error('Soundscaper desktop baseline main lost its writer lease.');
 	}
 
-	#recoveryCurrentRevision(projectId: string): number | null {
+	#recoveryCurrentProject(projectId: string) {
 		try {
-			return this.#catalog.readMetadata().projects.find((project) => project.projectId === projectId)?.projectRevision ?? null;
+			return this.#catalog.readMetadata().projects.find((project) => project.projectId === projectId) ?? null;
 		} catch (error) {
 			// A damaged catalog cannot name the current revision, but retained documents can still be inspected.
 			if (!isSoundscaperDesktopProjectLibraryMetadataDamage(error)) throw error;

@@ -41,7 +41,9 @@ test('desktop recovery reads retained SQLite snapshots independently of missing 
 	assert.deepEqual(candidates[1]!.project, original);
 	assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), [{ id: original.id, title: original.title, revision: 1 }]);
 	assert.equal(database.prepare('SELECT COUNT(*) AS count FROM project_revisions').get()?.count, 2);
-	const current = readSoundscaperDesktopProjectRecoveryCandidates(database, original.id, 1);
+	const current = readSoundscaperDesktopProjectRecoveryCandidates(database, original.id, {
+		projectRevision: 1, sha256: createHash('sha256').update(damaged).digest('hex'),
+	});
 	assert.deepEqual(current.map(({ kind }) => kind), ['current', 'revision']);
 });
 
@@ -98,7 +100,11 @@ test('desktop recovery lists only the latest document of each project and inspec
 		assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), latest);
 		assert.deepEqual(parsed, latest, 'listing should decode exactly one saved document per project');
 	} finally { observer.mock.restore(); }
-	const inspected = readSoundscaperDesktopProjectRecoveryCandidates(database, ids[0]!, 3);
+	const currentDocument = [...documents].find(([, { id, revision }]) => id === ids[0] && revision === 3)?.[0];
+	assert.ok(currentDocument);
+	const inspected = readSoundscaperDesktopProjectRecoveryCandidates(database, ids[0]!, {
+		projectRevision: 3, sha256: createHash('sha256').update(currentDocument).digest('hex'),
+	});
 	assert.deepEqual(inspected.map(({ revision, kind, diagnostic }) => [revision, kind, diagnostic]), [
 		[3, 'current', undefined], [2, 'revision', undefined], [1, 'revision', undefined],
 	]);
@@ -287,6 +293,21 @@ test('desktop Recovery keeps a saved document with its own project and revision'
 	assert.deepEqual(repairable?.project, incomplete);
 	assert.match(repairable?.diagnostic ?? '', /checksum changed/u);
 	assert.deepEqual(select(), repairable);
+	const divergent = { ...updated, title: 'The copied project' };
+	const divergentDocument = JSON.stringify(divergent);
+	const divergentDigest = createHash('sha256').update(divergentDocument).digest('hex');
+	assert.equal(Buffer.byteLength(divergentDocument), latest.project.byteLength);
+	replace.run(divergentDocument, divergentDigest, latest.project.byteLength, original.id, updated.revision);
+	await assert.rejects(session.readProjectBundle(original.id), /current project revision is missing or inconsistent/u);
+	const mismatch = main.readProjectRecoveryCandidate(selection);
+	assert.equal(mismatch?.kind, 'current');
+	assert.deepEqual(mismatch?.project, divergent);
+	assert.ok(mismatch?.diagnostic);
+	assert.match(mismatch.diagnostic, /current catalog checksum/u);
+	assert.deepEqual(select(), mismatch);
+	assert.deepEqual(main.readProjectRecoveryCandidates(original.id).map(({ diagnostic }) => diagnostic), [
+		mismatch.diagnostic, undefined,
+	]);
 	replace.run(latest.document, latest.project.sha256, latest.project.byteLength, original.id, updated.revision);
 	assert.deepEqual(select(), healthy);
 	assert.deepEqual(summary(), { id: original.id, title: updated.title, revision: updated.revision });
