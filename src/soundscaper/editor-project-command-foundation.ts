@@ -332,6 +332,7 @@ function reconcileLanesAfterInheritedCommand(
 	const tracks = new Map(recordArray(project.tracks, 'project.tracks').map((track) => [String(track.id), track]));
 	const nodes = new Map([...graph.groups, ...graph.sends, ...graph.cues].map((node) => [node.id, node]));
 	const master = dataRecord(project.master, 'project.master');
+	const effectRacks = new Map<object, Map<unknown, Readonly<Record<string, unknown>>>>();
 	const automatedParameters = new Map<Readonly<Record<string, unknown>>, ReadonlySet<string>>();
 	return lanes.filter((lane) => {
 		if (lane.address.kind === 'edge') return edgeIds.has(lane.address.edgeId);
@@ -341,8 +342,16 @@ function reconcileLanesAfterInheritedCommand(
 		if (!owner) return false;
 		if (lane.address.kind !== 'effect') return true;
 		const effectId = lane.address.effectId;
-		const effect = recordArray(owner.effects, `automation owner ${lane.id}.effects`)
-			.find((candidate) => candidate.id === effectId);
+		let effects = effectRacks.get(owner);
+		if (!effects) {
+			effects = new Map();
+			for (const candidate of recordArray(owner.effects, `automation owner ${lane.id}.effects`)) {
+				const { id } = candidate;
+				if (!effects.has(id)) effects.set(id, candidate);
+			}
+			effectRacks.set(owner, effects);
+		}
+		const effect = effects.get(effectId);
 		if (!effect) return false;
 		if (changedEffect !== effectId && (changedEffect !== true || strip.kind !== 'mixer-node')) return true;
 		let keys = automatedParameters.get(effect);
