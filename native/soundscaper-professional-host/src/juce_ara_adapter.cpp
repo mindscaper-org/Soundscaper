@@ -7,6 +7,7 @@
 #include <map>
 #include <limits>
 #include <mutex>
+#include <utility>
 namespace soundscaper {
 namespace {
 constexpr size_t maximumArchiveBytes = SOUNDSCAPER_PRO_MAX_STATE_BYTES - 64u;
@@ -151,7 +152,9 @@ soundscaper_pro_status JuceAraSession::configure(const soundscaper_pro_ara_clip 
 {
 	if (impl->document != nullptr) return SOUNDSCAPER_PRO_MODE_REFUSED;
 	if (std::abs(clip.sample_rate - impl->plugin.getSampleRate()) > 1e-9) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
-	const auto status = impl->data.configure(clip);
+	// Preserve the current clip until the plug-in accepts the replacement layout.
+	AraClipData replacement;
+	const auto status = replacement.configure(clip);
 	if (status != SOUNDSCAPER_PRO_OK) return status;
 	auto layout = impl->plugin.getBusesLayout();
 	const auto channels = juce::AudioChannelSet::canonicalChannelSet(static_cast<int>(clip.channel_count));
@@ -160,6 +163,7 @@ soundscaper_pro_status JuceAraSession::configure(const soundscaper_pro_ara_clip 
 	for (int index = 1; index < layout.inputBuses.size(); ++index) layout.inputBuses.set(index, juce::AudioChannelSet::disabled());
 	for (int index = 1; index < layout.outputBuses.size(); ++index) layout.outputBuses.set(index, juce::AudioChannelSet::disabled());
 	if (!impl->plugin.setBusesLayout(layout)) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
+	impl->data = std::move(replacement);
 	return SOUNDSCAPER_PRO_OK;
 }
 soundscaper_pro_status JuceAraSession::write(uint32_t start, const float *const *planes, uint32_t channels, uint32_t frames)

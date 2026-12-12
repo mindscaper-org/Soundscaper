@@ -17,18 +17,28 @@ int run(const char *path)
 	std::array<float, 16> left{}, right{}, first{}, second{};
 	for (uint32_t frame = 0u; frame < 16u; ++frame) { left[frame] = static_cast<float>(frame + 1u) / 32.0F; right[frame] = -left[frame]; }
 	const float *inputs[]{left.data(), right.data()};
+	const float *surroundInputs[]{left.data(), right.data(), left.data()};
 	float *outputs[]{first.data(), second.data()};
 	soundscaper_pro_ara_clip clip{"test-source", "ARA selected clip", 48000.0, 2u, 16u, 4.0 / 48000.0, 12.0, 8.0 / 48000.0};
+	auto unsupported = clip;
+	unsupported.source_id = "refused-surround-source";
+	unsupported.channel_count = 3u;
 	std::vector<uint8_t> archive;
 	for (int round = 0; round < 2; ++round) {
 		soundscaper_pro_plugin_instance *instance = nullptr;
 		REQUIRE(soundscaper_pro_plugin_open("vst3", path, description.stable_id, 48000.0, 8u, &instance) == SOUNDSCAPER_PRO_OK);
 		REQUIRE(soundscaper_pro_plugin_ara_supported(instance) == 1u);
+		if (round == 1) {
+			REQUIRE(soundscaper_pro_plugin_ara_configure(instance, &unsupported) == SOUNDSCAPER_PRO_FORMAT_REFUSED);
+			REQUIRE(soundscaper_pro_plugin_ara_write(instance, 0u, surroundInputs, 3u, 8u) == SOUNDSCAPER_PRO_FORMAT_REFUSED);
+		}
 		REQUIRE(soundscaper_pro_plugin_ara_configure(instance, &clip) == SOUNDSCAPER_PRO_OK);
 		REQUIRE(soundscaper_pro_plugin_ara_bind(instance) == SOUNDSCAPER_PRO_MODE_REFUSED);
 		REQUIRE(soundscaper_pro_plugin_ara_write(instance, 0u, inputs, 2u, 8u) == SOUNDSCAPER_PRO_OK);
+		if (round == 0) REQUIRE(soundscaper_pro_plugin_ara_configure(instance, &unsupported) == SOUNDSCAPER_PRO_FORMAT_REFUSED);
 		const float *remaining[]{left.data() + 8u, right.data() + 8u};
 		REQUIRE(soundscaper_pro_plugin_ara_write(instance, 8u, remaining, 2u, 8u) == SOUNDSCAPER_PRO_OK);
+		if (round == 1) REQUIRE(soundscaper_pro_plugin_ara_configure(instance, &unsupported) == SOUNDSCAPER_PRO_FORMAT_REFUSED);
 		REQUIRE(soundscaper_pro_plugin_ara_bind(instance) == SOUNDSCAPER_PRO_OK);
 		REQUIRE(soundscaper_pro_plugin_latency(instance) == 4u);
 		REQUIRE(soundscaper_pro_plugin_ara_write(instance, 0u, inputs, 2u, 8u) == SOUNDSCAPER_PRO_MODE_REFUSED);
