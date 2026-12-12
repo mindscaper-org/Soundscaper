@@ -40,7 +40,7 @@ export function createSoundscaperTrackDuplicateClipboardV8(
 	return Object.freeze({
 		schemaVersion: SOUNDSCAPER_SESSION_CLIPBOARD_SCHEMA_VERSION_V8,
 		kind: 'track-duplicate' as const,
-		originProjectId: canonicalId(project.id, 'clipboard origin project ID'),
+		originProjectId: storedId(project.id, 'clipboard origin project ID'),
 		originRevision: nonNegativeSafeInteger(project.revision, 'clipboard origin revision'),
 		sourceTrackId,
 		effectIds: Object.freeze(effectIds),
@@ -59,14 +59,14 @@ export function normalizeSoundscaperTrackDuplicateClipboardV8(
 		throw new RangeError('Soundscaper clipboard V8 has an unsupported carrier kind.')
 	}
 	const effectIds = denseArray(candidate.effectIds, 'Soundscaper clipboard V8 effectIds')
-		.map((id) => canonicalId(id, 'Soundscaper clipboard V8 effect ID'))
+		.map((id) => storedId(id, 'Soundscaper clipboard V8 effect ID'))
 	if (new Set(effectIds).size !== effectIds.length) {
 		throw new RangeError('Soundscaper clipboard V8 effect IDs must be unique.')
 	}
 	return Object.freeze({
 		schemaVersion: SOUNDSCAPER_SESSION_CLIPBOARD_SCHEMA_VERSION_V8,
 		kind: 'track-duplicate' as const,
-		originProjectId: canonicalId(candidate.originProjectId, 'clipboard origin project ID'),
+		originProjectId: storedId(candidate.originProjectId, 'clipboard origin project ID'),
 		originRevision: nonNegativeSafeInteger(candidate.originRevision, 'clipboard origin revision'),
 		sourceTrackId: canonicalId(candidate.sourceTrackId, 'clipboard source track ID'),
 		effectIds: Object.freeze(effectIds),
@@ -143,7 +143,7 @@ function normalizeRequest(value: unknown): Readonly<ControllerTrackDuplicateRequ
 			`track duplicate effect mapping ${String(index)}`,
 		)
 		return Object.freeze({
-			sourceId: canonicalId(mapping.sourceId, 'track duplicate source effect ID'),
+			sourceId: storedId(mapping.sourceId, 'track duplicate source effect ID'),
 			targetId: canonicalId(mapping.targetId, 'track duplicate target effect ID'),
 		})
 	})
@@ -226,6 +226,11 @@ function canonicalId(value: unknown, name: string): string {
 	return value
 }
 
+function storedId(value: unknown, name: string): string {
+	if (typeof value !== 'string' || !value) throw new TypeError(`${name} must be a non-empty string.`)
+	return value
+}
+
 function nonNegativeSafeInteger(value: unknown, name: string): number {
 	if (!Number.isSafeInteger(value) || Number(value) < 0) {
 		throw new RangeError(`${name} must be a non-negative safe integer.`)
@@ -243,7 +248,7 @@ function trackEffectIds(track: Readonly<Record<string, unknown>>, name: string):
 		if (!value || typeof value !== 'object' || Array.isArray(value)) {
 			throw new TypeError(`${name}.effects[${String(index)}] must be a record.`)
 		}
-		return canonicalId(
+		return storedId(
 			(value as Readonly<Record<string, unknown>>).id,
 			`${name}.effects[${String(index)}].id`,
 		)
