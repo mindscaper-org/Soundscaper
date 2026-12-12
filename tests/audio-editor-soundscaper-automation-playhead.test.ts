@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { act, createElement } from 'react';
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
 import type { EngineAudioContext } from '../src/common/editor/engine/public-api.ts';
 import { createAudioEditorEngine } from '../src/common/editor/engine/runtime-class.ts';
@@ -9,11 +10,14 @@ import { ENGINE_EMIT_POSITION, ENGINE_SCHEDULE_CURRENT_PLAYBACK } from '../src/c
 import type { EngineRuntimeHost } from '../src/common/editor/engine/runtime-types.ts';
 import type { EngineProject } from '../src/common/editor/engine/types.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import type { TrackAutomationRuntime } from '../src/common/editor/track-automation-runtime.ts';
+import { useSoundscaperWorkflowWorkspace } from '../src/common/editor/ui/workspace/useSoundscaperWorkflowWorkspace.ts';
 import { createSoundscaperAutomationControllerBinding } from '../src/soundscaper/editor-automation-controller.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { deferred } from './helpers/async-test-control.ts';
 import { MockAudioBuffer, MockAudioContext } from './helpers/mock-audio-context.js';
+import { installReactTestDom } from './helpers/react-test-dom.ts';
 
 const SAMPLE_RATE = 48_000;
 const ADDRESS = { kind: 'strip', strip: { kind: 'track', id: 'voice' }, parameterId: 'gain' } as const;
@@ -24,32 +28,11 @@ for (const [label, seekFrame, action] of [
 	['forward seek', 90, 'release'],
 	['backward seek before a mode switch', 40, 'mode'],
 ] as const) test(`Touch capture uses the current playback run when ${label}`, async context => {
-	let project = createSoundscaperProject({ id: 'touch-playhead', sampleRate: SAMPLE_RATE,
-		sources: [createAudioSource({ id: 'voice-pcm', sampleRate: SAMPLE_RATE, frameCount: SAMPLE_RATE, channelCount: 1 })],
-		clips: [createAudioClip({ id: 'voice-clip', sourceId: 'voice-pcm', durationFrames: SAMPLE_RATE })],
-		tracks: [createAudioTrack({ id: 'voice', clipIds: ['voice-clip'] })],
-		automationLanes: [{ id: 'voice-gain', address: ADDRESS, timebase: 'absolute-samples',
-			points: [{ id: 'start', position: 0, value: 0.5 }, { id: 'end', position: SAMPLE_RATE, value: 0.5 }],
-			segments: [{ kind: 'hold' }] }],
-	});
-	const openingLane = project.automationLanes[0];
-	const clock = new MockAudioContext();
-	const engine = createAudioEditorEngine({ audioContextFactory: () => clock as unknown as EngineAudioContext });
-	const runtime = engine as unknown as EngineRuntimeHost;
+	const fixture = playbackFixture();
+	const { binding, engine, runtime, observe } = fixture;
+	const openingLane = fixture.project.automationLanes[0];
 	const prepare = deferred<void>();
 	const schedules: Promise<number>[] = [];
-	let commits = 0;
-	const binding = createSoundscaperAutomationControllerBinding({
-		get project() { return project; },
-		engine,
-		actions: { edit: { commit(command) {
-			commits++;
-			project = applySoundscaperProjectCommand(project, command as AudioEditorCommand);
-			return project;
-		} } },
-		getSnapshot: () => ({}),
-		subscribe: () => () => undefined,
-	});
 	const schedule = runtime[ENGINE_SCHEDULE_CURRENT_PLAYBACK].bind(runtime);
 	context.mock.method(runtime, ENGINE_SCHEDULE_CURRENT_PLAYBACK, (frame: number) => {
 		const pending = prepare.promise.then(() => schedule(frame));
@@ -57,15 +40,8 @@ for (const [label, seekFrame, action] of [
 		return pending;
 	});
 	try {
-		engine.loadProject(project as unknown as EngineProject,
-			new Map([['voice-pcm', new MockAudioBuffer(1, SAMPLE_RATE, SAMPLE_RATE) as unknown as AudioBuffer]]));
 		await engine.play();
 		binding.actions.setMode('touch', 'voice-gain');
-		const observe = (frame: number) => {
-			clock.currentTime = runtime.playbackStartTime + (frame + 0.25) / SAMPLE_RATE;
-			assert.equal(engine.getPositionFrames(), frame);
-			runtime[ENGINE_EMIT_POSITION]();
-		};
 		observe(10);
 		const token = binding.actions.beginGesture('voice-gain', 0.5);
 		observe(20);
@@ -80,13 +56,13 @@ for (const [label, seekFrame, action] of [
 			assert.equal(binding.actions.previewGesture(token, 0.95), undefined);
 		}
 		const released = action === 'release' ? binding.actions.releaseGesture(token, 0.8) : binding.actions.setMode('read');
-		assert.equal(commits, seekFrame === null ? 1 : 0);
+		assert.equal(fixture.commits, seekFrame === null ? 1 : 0);
 		assert.equal(binding.actions.getSnapshot().active, false);
 		if (seekFrame === null) {
-			assert.equal(project.automationLanes[0]?.points.find(point => point.position === 65)?.value, 0.8);
+			assert.equal(fixture.project.automationLanes[0]?.points.find(point => point.position === 65)?.value, 0.8);
 		} else {
 			if (action === 'release') assert.deepEqual(released, { owner: 'lane', committed: false, result: null });
-			assert.equal(project.automationLanes[0], openingLane);
+			assert.equal(fixture.project.automationLanes[0], openingLane);
 			prepare.resolve();
 			await Promise.all(schedules);
 			assert.equal(engine.getPositionFrames(), seekFrame);
@@ -103,3 +79,92 @@ for (const [label, seekFrame, action] of [
 		await engine.dispose();
 	}
 });
+
+for (const lateMove of [false, true]) test(`Stop finishes Touch once and accepts pointer up ${lateMove ? 'after a late move' : 'immediately'}`, async () => {
+	const fixture = playbackFixture();
+	const { binding, engine, observe } = fixture;
+	const dom = installReactTestDom();
+	const reactGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+	const priorAct = reactGlobal.IS_REACT_ACT_ENVIRONMENT;
+	reactGlobal.IS_REACT_ACT_ENVIRONMENT = true;
+	const { createRoot } = await import('react-dom/client');
+	const root = createRoot(dom.container as unknown as Element);
+	const controller = { actions: { audioAutomation: binding.actions } };
+	let runtime: TrackAutomationRuntime | undefined;
+	function WorkflowProbe(): null {
+		runtime = useSoundscaperWorkflowWorkspace({ productId: 'soundscaper', controller, project: fixture.project,
+			openSurface: () => undefined })?.automationRuntime;
+		return null;
+	}
+	function automation() {
+		assert.ok(runtime);
+		return runtime;
+	}
+	try {
+		binding.actions.setMode('touch', 'voice-gain');
+		await engine.play();
+		await act(async () => { root.render(createElement(WorkflowProbe)); });
+		observe(10);
+		let pointer: unknown;
+		await act(async () => { pointer = automation().beginGesture?.('voice-gain', 0.5); });
+		assert.ok(pointer);
+		observe(20);
+		await act(async () => { await automation().previewGesture?.(pointer, 0.25); });
+		observe(30);
+		await act(async () => { engine.stop(); root.render(createElement(WorkflowProbe)); });
+		assert.equal(fixture.commits, 1);
+		const stoppedLane = fixture.project.automationLanes[0];
+		assert.equal(stoppedLane?.points.find(point => point.position === 20)?.value, 0.25);
+		if (lateMove) await act(async () => { await automation().previewGesture?.(pointer, 0.95); });
+		await act(async () => { await automation().releaseGesture?.(pointer, 0.8); });
+		assert.equal(fixture.commits, 1);
+		assert.equal(fixture.project.automationLanes[0], stoppedLane);
+		assert.equal(automation().snapshot.gestureActive, false);
+		await engine.play();
+		await act(async () => {
+			const next = automation().beginGesture?.('voice-gain', 0.5);
+			assert.ok(next);
+			assert.notEqual(next, pointer);
+			await automation().cancelGesture?.(next);
+		});
+	} finally {
+		await act(async () => { root.unmount(); });
+		reactGlobal.IS_REACT_ACT_ENVIRONMENT = priorAct;
+		dom.restore();
+		binding.dispose();
+		await engine.dispose();
+	}
+});
+
+function playbackFixture() {
+	let project = createSoundscaperProject({ id: 'touch-playhead', sampleRate: SAMPLE_RATE,
+		sources: [createAudioSource({ id: 'voice-pcm', sampleRate: SAMPLE_RATE, frameCount: SAMPLE_RATE, channelCount: 1 })],
+		clips: [createAudioClip({ id: 'voice-clip', sourceId: 'voice-pcm', durationFrames: SAMPLE_RATE })],
+		tracks: [createAudioTrack({ id: 'voice', clipIds: ['voice-clip'] })],
+		automationLanes: [{ id: 'voice-gain', address: ADDRESS, timebase: 'absolute-samples',
+			points: [{ id: 'start', position: 0, value: 0.5 }, { id: 'end', position: SAMPLE_RATE, value: 0.5 }],
+			segments: [{ kind: 'hold' }] }],
+	});
+	const clock = new MockAudioContext();
+	const engine = createAudioEditorEngine({ audioContextFactory: () => clock as unknown as EngineAudioContext });
+	const runtime = engine as unknown as EngineRuntimeHost;
+	let commits = 0;
+	const binding = createSoundscaperAutomationControllerBinding({
+		get project() { return project; },
+		engine,
+		actions: { edit: { commit(command) {
+			commits++;
+			project = applySoundscaperProjectCommand(project, command as AudioEditorCommand);
+			return project;
+		} } },
+		getSnapshot: () => ({}),
+		subscribe: () => () => undefined,
+	});
+	engine.loadProject(project as unknown as EngineProject,
+		new Map([['voice-pcm', new MockAudioBuffer(1, SAMPLE_RATE, SAMPLE_RATE) as unknown as AudioBuffer]]));
+	return { binding, engine, runtime, get project() { return project; }, get commits() { return commits; }, observe(frame: number) {
+		clock.currentTime = runtime.playbackStartTime + (frame + 0.25) / SAMPLE_RATE;
+		assert.equal(engine.getPositionFrames(), frame);
+		runtime[ENGINE_EMIT_POSITION]();
+	} };
+}

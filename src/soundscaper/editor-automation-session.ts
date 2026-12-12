@@ -171,7 +171,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		const currentAuthority = frameAuthority(frame);
 		assertSessionAuthority(activeSession, currentAuthority);
 		if (activeSession.mode !== 'read' && !transportActive(currentAuthority.transportState)) {
-			const result = synchronize();
+			const result = synchronize(false);
 			return Object.freeze({ owner: 'lane', committed: result !== null, result });
 		}
 		const value = normalizeControlValue(
@@ -212,7 +212,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		return interruptedGesture !== undefined && matchesGestureToken(value, interruptedGesture);
 	}
 
-	function synchronize(): Result | null {
+	function synchronize(preserveStoppedPointer = true): Result | null {
 		assertActive();
 		const current = authority(ports.captureAuthority());
 		if (committing) {
@@ -251,7 +251,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			appendSample(session, current, target.controlValue);
 			return null;
 		}
-		if (wasRunning && !running) return finishSession();
+		if (wasRunning && !running) return finishSession(preserveStoppedPointer);
 		if (wasRunning && running && rewound && session && session.mode !== 'read') {
 			discardSession(true);
 			return null;
@@ -358,9 +358,10 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		ports.preview?.(preview);
 		return preview;
 	}
-	function finishSession(): Result | null {
+	function finishSession(preservePointer = false): Result | null {
 		const completed = session;
 		if (!completed) return null;
+		if (preservePointer && completed.gestureActive) interruptedGesture = token(completed);
 		session = null;
 		let result: Result | null = null;
 		let failed = false;
