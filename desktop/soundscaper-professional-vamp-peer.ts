@@ -126,12 +126,17 @@ export function createSoundscaperProfessionalVampPeer(options: Readonly<{
 	const openExactAnalyzer = async (
 		path: string, analyzerIdentifier: string, sampleRate: number, context: ProfessionalVampPeerContext,
 	): Promise<ProfessionalVampPeerInstance> => {
+		const admittedRate = sampleRateValue(sampleRate);
+		if (typeof analyzerIdentifier !== 'string' || !analyzerIdentifier || analyzerIdentifier.includes('\0')
+			|| Buffer.byteLength(analyzerIdentifier) > 256) {
+			throw new RangeError('The Vamp analyzer identifier is invalid.');
+		}
 		const session = await openSession(options.launcher, peerExecutable, entryExecutable,
 			entryArguments, runtimeReadExecute, path, context);
 		try {
 			const answer = await session.request(VAMP_PEER_OPERATION.open, (writer) => {
 				writer.text(session.libraryPath); writer.text(analyzerIdentifier, 256);
-				writer.number(sampleRateValue(sampleRate));
+				writer.number(admittedRate);
 			});
 			const descriptors = readVampAnalyzerDescriptor(answer);
 			answer.done();
@@ -190,17 +195,15 @@ export function createSoundscaperProfessionalVampPeer(options: Readonly<{
 				startFrame: chunk.startFrame, channels: chunk.channels,
 			}, instance.configuration, instance.nextFrame);
 			if (chunk.frameCount !== admitted.frameCount) throw new RangeError('The Vamp PCM frame count is inconsistent.');
-			const features: Readonly<VampAnalyzerFeature>[] = [];
+			const batches: (readonly Readonly<VampAnalyzerFeature>[])[] = [];
 			for (const transportChunk of splitVampPeerPcmChunkForTransport(admitted)) {
 				const answer = await instance.session.request(VAMP_PEER_OPERATION.process,
 					(writer) => writeVampAnalyzerPcm(writer, transportChunk));
-				for (const feature of readVampAnalyzerFeatures(answer, instance.outputs)) {
-					features.push(feature);
-				}
+				batches.push(readVampAnalyzerFeatures(answer, instance.outputs));
 				answer.done();
 			}
 			instance.nextFrame += admitted.frameCount;
-			return admitVampAnalyzerFeatures(features, instance.outputs);
+			return batches.length === 1 ? batches[0]! : admitVampAnalyzerFeatures(batches.flat(), instance.outputs);
 		},
 		finishAnalyzer: async (value: ProfessionalVampPeerInstance) => {
 			const instance = liveInstance(value);
