@@ -11,6 +11,7 @@ import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperP
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
 import { restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
 import { restoreRecoveryRecord, restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoverySequences } from './editor-project-recovery-sections.ts';
+import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 
 type RecordValue = Record<string, unknown>;
@@ -69,7 +70,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	raw.clips = repairClips(raw.clips, 'clips', available, note);
 	const bin = record(raw.projectBin);
 	if (bin) raw.projectBin = { ...bin, clips: repairClips(bin.clips, 'projectBin.clips', available, note) };
-	raw.takeGroups = repairTakeMedia(raw.takeGroups, available, note);
+	raw.takeGroups = repairSoundscaperRecoveryTakeMedia(raw.takeGroups, available, 'takeGroups', note);
 	const clipIds = ids(raw.clips);
 	const trackIds = ids(raw.tracks);
 	raw.tracks = values(raw.tracks).map((value, index) => {
@@ -311,31 +312,6 @@ function repairClips(value: unknown, path: 'clips' | 'projectBin.clips', availab
 		}
 		if (clip.kind === 'audio' && Object.hasOwn(clip, 'effects')) clip.effects = repairEffects(clip.effects, `${item}.effects`, note);
 		return true;
-	});
-}
-function repairTakeMedia(value: unknown, available: ReadonlySet<string>, note: (path: string, reason: string, reasonCode?: ProjectRecoveryReasonCode) => void): unknown[] {
-	return values(value).flatMap((value, groupIndex) => {
-		const group = record(value);
-		if (!group || !Array.isArray(group.takes)) return [value];
-		const originalTakes = values(group.takes);
-		const removedIds = new Set<string>();
-		const removedLanes = new Set<string>();
-		const takes = originalTakes.filter((value, index) => {
-			const take = record(value);
-			if (typeof take?.sourceId !== 'string' || available.has(take.sourceId)) return true;
-			if (typeof take.id === 'string') removedIds.add(take.id);
-			if (typeof take.laneId === 'string') removedLanes.add(take.laneId);
-			note(`takeGroups[${String(groupIndex)}].takes[${String(index)}]`, 'Removed a take whose media is unavailable.', 'take-media-unavailable');
-			return false;
-		});
-		if (takes.length === originalTakes.length) return [value];
-		if (takes.length === 0) return [];
-		for (const take of takes) removedLanes.delete(String(record(take)?.laneId));
-		return [{ ...group, takes,
-			lanes: values(group.lanes).filter(lane => !removedLanes.has(String(record(lane)?.id))),
-			laneOrder: values(group.laneOrder).filter(laneId => !removedLanes.has(String(laneId))),
-			compRegions: values(group.compRegions).filter(region => !removedIds.has(String(record(region)?.takeId))),
-		}];
 	});
 }
 function report(original: RecordValue, project: SoundscaperProject, changes: SoundscaperProjectRecoveryChange[]): SoundscaperProjectRepair {

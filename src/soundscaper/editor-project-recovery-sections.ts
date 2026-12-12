@@ -2,6 +2,8 @@
 
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { TRACK_PLAYLIST_LIMIT, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
+import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
+import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
@@ -53,7 +55,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 			for (const [playlistIndex, playlist] of playlists.entries()) {
 				if (playlistIndex === active) continue;
 				const playlistPath = `${entryPath}.playlists[${String(playlistIndex)}]`;
-				const repaired = repairDormantPlaylistMedia(playlist, availableSources);
+				const repaired = repairDormantPlaylistMedia(playlist, availableSources, playlistPath);
 				accepted.set(playlistIndex, repaired?.playlist ?? playlist);
 				const surviving = playlists.flatMap((_, index) => accepted.has(index) ? [accepted.get(index)] : []);
 				if (!attempt(playlistPath, draft => {
@@ -63,9 +65,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 					accepted.delete(playlistIndex);
 					continue;
 				}
-				for (const index of repaired?.omittedClips ?? []) {
-					note(`${playlistPath}.state.clips[${String(index)}]`, 'Removed a playlist clip whose media is unavailable.', 'clip-media-unavailable');
-				}
+				for (const change of repaired?.omissions ?? []) note(change.path, change.reason, change.reasonCode);
 			}
 		}
 	}
@@ -76,20 +76,23 @@ function repairActivePlaylistName(playlist: DataRecord): DataRecord {
 	catch { return { ...playlist, name: 'Recovered playlist' }; }
 }
 
-function repairDormantPlaylistMedia(value: unknown, availableSources: ReadonlySet<string>):
-	Readonly<{ playlist: DataRecord; omittedClips: readonly number[] }> | null {
+function repairDormantPlaylistMedia(value: unknown, availableSources: ReadonlySet<string>, path: string):
+	Readonly<{ playlist: DataRecord; omissions: readonly SoundscaperProjectRecoveryChange[] }> | null {
 	const playlist = record(value);
 	const state = record(playlist?.state);
 	if (!state || !Array.isArray(state.clips) || !Array.isArray(state.takeGroups)) return null;
-	const omittedClips: number[] = [];
+	const omissions: SoundscaperProjectRecoveryChange[] = [];
 	const clips = (state.clips as unknown[]).filter((clip, index) => {
 		const sourceId = record(clip)?.sourceId;
 		if (typeof sourceId !== 'string' || availableSources.has(sourceId)) return true;
-		omittedClips.push(index);
+		omissions.push({ path: `${path}.state.clips[${String(index)}]`, reason: 'Removed a playlist clip whose media is unavailable.',
+			reasonCode: 'clip-media-unavailable' });
 		return false;
 	});
-	if (!omittedClips.length || (!clips.length && !state.takeGroups.length)) return null;
-	return { playlist: { ...playlist, state: { ...state, clips } }, omittedClips };
+	const takeGroups = repairSoundscaperRecoveryTakeMedia(state.takeGroups, availableSources, `${path}.state.takeGroups`,
+		(path, reason, reasonCode) => { omissions.push({ path, reason, reasonCode }); });
+	if (!omissions.length || (!clips.length && !takeGroups.length)) return null;
+	return { playlist: { ...playlist, state: { ...state, clips, takeGroups } }, omissions };
 }
 
 /** Restore surviving sequence clocks before any track is admitted. */
