@@ -18,6 +18,7 @@ import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperP
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
 import { restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
 import { createSoundscaperRecoveryAutomationRepair } from './editor-project-recovery-automation.ts';
+import { repairSoundscaperRecoveryFreezeRenderCounts } from './editor-project-recovery-freeze.ts';
 import {
 	restoreRecoveryCollection, restoreRecoveryLoop, restoreRecoveryRecord, restoreRecoveryTiming,
 	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoveryAnnotations, restoreSoundscaperRecoveryMastering,
@@ -123,6 +124,13 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		return report(original, raw as unknown as SoundscaperProject, changes);
 	} catch { /* Rebuild damaged sections independently from a valid empty authority. */ }
 	const hasVerifiedAudio = (id: string): boolean => available.has(id) && (archiveEvidence?.hasVerifiedAudioOriginal(id) ?? true);
+	const repairedFreezeCounts = repairSoundscaperRecoveryFreezeRenderCounts(original, available, hasVerifiedAudio);
+	if (repairedFreezeCounts) {
+		for (const index of repairedFreezeCounts.slots) {
+			note(`tracks[${String(index)}].audioFreeze.renderFrameCount`, 'Restored the missing Freeze frame count from its verified audio render.');
+		}
+		return report(original, repairedFreezeCounts.project, changes);
+	}
 	const repairedTrackTypes = repairSoundscaperRecoveryAudioTrackTypes(original, available, hasVerifiedAudio);
 	if (repairedTrackTypes) {
 		for (const index of repairedTrackTypes.slots) note(`tracks[${String(index)}].type`, 'Restored the missing audio track type from its saved clips.');
