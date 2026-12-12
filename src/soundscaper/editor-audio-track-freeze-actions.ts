@@ -162,7 +162,6 @@ export function createSoundscaperAudioFreezeActions(
 	const run = (trackId: string, operation: (signal: AbortSignal, assertOwner: () => void) => Promise<unknown>): Promise<unknown> => {
 		if (disposal) return Promise.reject(new Error('Soundscaper audio freeze actions are disposed.'));
 		const previous = active;
-		previous?.abort.abort(new DOMException('A newer audio freeze operation replaced this task.', 'AbortError'));
 		const abort = new AbortController();
 		let assertOwner: (() => void) | undefined;
 		const promise = (async () => {
@@ -172,13 +171,15 @@ export function createSoundscaperAudioFreezeActions(
 				if (generation) controller.assertProjectGeneration?.(generation);
 				if ((controller.project as SoundscaperProject | null)?.id !== projectId) throw new EditorProjectChangedError();
 			};
-			if (previous) await previous.promise.catch(() => undefined);
+			// Publish ownership before preparation or cancellation can call back into these actions.
+			await previous?.promise.catch(() => undefined);
 			throwIfAborted(abort.signal);
 			assertOwner();
 			return operation(abort.signal, assertOwner);
 		})();
 		const entry = Object.freeze({ trackId, abort, promise, assertOwner });
 		active = entry;
+		previous?.abort.abort(new DOMException('A newer audio freeze operation replaced this task.', 'AbortError'));
 		void promise.finally(() => { if (active === entry) active = null; }).catch(() => undefined);
 		return promise;
 	};
