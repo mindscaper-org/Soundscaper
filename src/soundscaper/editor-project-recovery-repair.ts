@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
+import { normalizeMixerGraphV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import { validatePersistedAudioEffects } from '../common/editor/persisted-audio-effect-validation.ts';
 import { serializeScapeProjectDocument } from '../common/editor/scape-project-document.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
@@ -186,12 +187,17 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			draft.tracks = hierarchyIds.map(id => byId.get(id));
 		}
 	};
-	if (!attempt('trackFolders, sequences, mixer', (draft) => { restoreHierarchy(draft); draft.mixer = raw.mixer; })) {
+	if (!attempt('trackFolders, sequences, mixer', (draft) => { restoreHierarchy(draft); draft.mixer = raw.mixer; }, false, false)) {
 		attempt('trackFolders, sequences', (draft) => {
 			restoreHierarchy(draft);
 			draft.mixer = createSoundscaperProject({ ...draft, mixer: undefined, tracks: values(draft.tracks) as RecordValue[] }).mixer;
 		});
-		attempt('mixer', (draft) => { draft.mixer = raw.mixer; });
+		const repairedMixer = repairMixerRouteLevels(raw.mixer, project.mixer);
+		if (repairedMixer && attempt('mixer', draft => { draft.mixer = repairedMixer.mixer; }, false, false)) {
+			for (const index of repairedMixer.resetLevels) note(`mixer.edges[${String(index)}].level`, 'Reset an invalid route level to its default.');
+		} else {
+			attempt('mixer', (draft) => { draft.mixer = raw.mixer; });
+		}
 	}
 	restoreRecoveryCollection('automationLanes', raw.automationLanes, attempt);
 	for (const [index, value] of values(raw.tracks).entries()) {
@@ -215,6 +221,30 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreSoundscaperRecoveryAlternatives(raw.metadata, ids(project.sources), attempt, note);
 	validateSoundscaperProject(project);
 	return report(original, project, changes);
+}
+
+function repairMixerRouteLevels(value: unknown, defaults: MixerGraphV21): Readonly<{ mixer: RecordValue; resetLevels: readonly number[] }> | null {
+	const mixer = record(value);
+	if (!mixer || !Array.isArray(mixer.edges)) return null;
+	const defaultById = new Map(defaults.edges.map(edge => [edge.id, edge]));
+	const envelope = { schemaVersion: defaults.schemaVersion, groups: [], sends: [], cues: [], vcas: [], outputs: [] };
+	const resetLevels: number[] = [];
+	const edges = values(mixer.edges).map((value, index) => {
+		const edge = record(value);
+		if (typeof edge?.id !== 'string') return value;
+		const fallback = defaultById.get(edge.id);
+		if (!fallback || edge.kind !== fallback.kind || edge.level === fallback.level
+			|| !sameProjectSnapshot(edge.source, fallback.source) || !sameProjectSnapshot(edge.destination, fallback.destination)) return value;
+		try {
+			normalizeMixerGraphV21({ ...envelope, edges: [edge] });
+			return value;
+		} catch {
+			// The complete graph is still admitted atomically with every other authored field intact.
+			resetLevels.push(index);
+			return { ...edge, level: fallback.level };
+		}
+	});
+	return resetLevels.length ? { mixer: { ...mixer, edges }, resetLevels } : null;
 }
 
 function repairSelectionTime(value: unknown, note: (path: string, reason: string) => void): unknown {
