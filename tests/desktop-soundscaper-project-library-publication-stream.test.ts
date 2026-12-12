@@ -85,14 +85,41 @@ test('Finish returns the already-authenticated publication document', async (con
 
 test('native bundle reads hash Unicode project documents once and refuse same-length file changes', async context => {
 	const { session, projectsRoot, databasePath } = await openPublicationFixture(context);
-	const project = createSoundscaperProject({ id: 'native-bundle-hash', metadata: { comments: 'αβγδ'.repeat(262_144) } });
+	const readLimit = 1024 * 1024;
+	const scalar = '🎵';
+	const template = createSoundscaperProject({ id: 'native-bundle-hash', metadata: { comments: scalar } });
+	const prefixLength = Buffer.from(JSON.stringify(template)).indexOf(scalar);
+	assert.ok(prefixLength >= 0);
+	const project = { ...template, metadata: { ...template.metadata,
+		comments: `${'x'.repeat(readLimit - prefixLength - 2)}${scalar}${'αβγδ'.repeat(65_536)}`,
+	} };
 	const publicationId = '5'.repeat(48);
 	await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [] });
 	const committed = await session.finishPublication({ publicationId });
+	const projectPath = join(projectsRoot, committed.project.metadataFile);
+	assert.equal(Buffer.from(committed.document).indexOf(scalar), readLimit - 2);
+	const handle = await filesystem.open(projectPath, 'r');
+	const readPrototype = Object.getPrototypeOf(handle) as {
+		read(buffer: Uint8Array, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
+	};
+	await handle.close();
+	const readOriginal = readPrototype.read;
+	const read = context.mock.method(readPrototype, 'read', function (this: unknown, buffer: Uint8Array, offset: number, length: number, position: number) {
+		const requested = position < readLimit ? Math.min(length, readLimit - position) : length;
+		return readOriginal.call(this, buffer, offset, requested, position);
+	});
+	const decode = context.mock.method(TextDecoder.prototype, 'decode');
 	const hashPrototype = Object.getPrototypeOf(createHash('sha256')) as Hash;
 	const digest = context.mock.method(hashPrototype, 'digest');
 	const encode = context.mock.method(TextEncoder.prototype, 'encode');
 	for (let index = 0; index < 6; index += 1) assert.deepEqual(await session.readProjectBundle(project.id), committed);
+	const targets = new Set(read.mock.calls.map(({ arguments: [buffer] }) => buffer));
+	assert.equal(targets.size, 6);
+	assert.ok([...targets].every(buffer => buffer.byteLength <= readLimit), 'reuse one bounded file buffer per read');
+	assert.ok(read.mock.calls.some(({ arguments: [, , , position] }) => position === readLimit));
+	const decoderInputs = decode.mock.calls.flatMap(({ arguments: [input] }) => ArrayBuffer.isView(input) ? [input] : []);
+	assert.ok(decoderInputs.length >= 12);
+	assert.ok(decoderInputs.every(input => input.byteLength <= readLimit), 'decode bounded byte segments');
 	assert.equal(digest.mock.calls.filter(({ result }) => result === committed.project.sha256).length, 6);
 	assert.equal(encode.mock.calls.filter(({ arguments: [value] }) => value === committed.document).length, 0);
 
@@ -115,11 +142,13 @@ test('native bundle reads hash Unicode project documents once and refuse same-le
 	document = changed;
 	await assert.rejects(transfer.readProjectBundle(project.id), /document byte length or digest changed/u);
 
-	await filesystem.writeFile(join(projectsRoot, committed.project.metadataFile), changed);
+	const originalStat = await filesystem.stat(projectPath);
+	await filesystem.writeFile(projectPath, changed);
+	await filesystem.utimes(projectPath, originalStat.atime, originalStat.mtime);
 	await assert.rejects(session.readProjectBundle(project.id), /immutable file failed SHA-256 snapshot verification/u);
 });
 
-for (const damage of ['invalid UTF-8', 'leading BOM'] as const) {
+for (const damage of ['invalid UTF-8', 'truncated UTF-8', 'leading BOM'] as const) {
 	test(`native bundle reads reject a persisted document with ${damage}`, async context => {
 		const { session, projectsRoot, databasePath } = await openPublicationFixture(context);
 		const marker = 'all project text must be valid UTF-8';
@@ -127,7 +156,9 @@ for (const damage of ['invalid UTF-8', 'leading BOM'] as const) {
 		const publicationId = '6'.repeat(48);
 		await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [] });
 		const committed = await session.finishPublication({ publicationId });
-		const bytes = damage === 'leading BOM' ? Buffer.from(`\ufeff${committed.document}`) : Buffer.from(committed.document);
+		const encoded = Buffer.from(committed.document);
+		const bytes = damage === 'leading BOM' ? Buffer.from(`\ufeff${committed.document}`)
+			: damage === 'truncated UTF-8' ? Buffer.concat([encoded, Buffer.of(0xe2, 0x82)]) : encoded;
 		if (damage === 'invalid UTF-8') {
 			const offset = bytes.indexOf(marker);
 			assert.ok(offset >= 0);
@@ -144,8 +175,8 @@ for (const damage of ['invalid UTF-8', 'leading BOM'] as const) {
 		database.prepare('UPDATE library_metadata SET json = ?, digest = ? WHERE singleton = 1').run(next.json, next.digest);
 		database.prepare('UPDATE project_revisions SET relative_file = ?, byte_length = ?, project_sha256 = ? WHERE project_id = ?')
 			.run(metadataFile, bytes.byteLength, sha256, project.id);
-		await assert.rejects(session.readProjectBundle(project.id), damage === 'invalid UTF-8'
-			? { code: 'ERR_ENCODING_INVALID_ENCODED_DATA' } : /project file disagrees with its immutable revision/u);
+		await assert.rejects(session.readProjectBundle(project.id), damage === 'leading BOM'
+			? /project file disagrees with its immutable revision/u : { code: 'ERR_ENCODING_INVALID_ENCODED_DATA' });
 	});
 }
 

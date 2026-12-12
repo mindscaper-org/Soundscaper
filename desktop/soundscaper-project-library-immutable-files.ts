@@ -8,7 +8,6 @@ import { setTimeout } from 'node:timers/promises';
 
 const READ_CHUNK_BYTES = 1024 * 1024;
 const MAXIMUM_VERIFIED_RANGE_FILES = 256;
-const projectDocumentDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 interface VerifiedProjectDocument {
 	readonly text: string;
@@ -26,6 +25,12 @@ export interface SoundscaperDesktopProjectLibraryFileSnapshot {
 	readonly ctimeMs: number;
 	readonly byteLength: number;
 	readonly sha256: string;
+}
+
+interface FileInspectionOptions {
+	readonly collect?: boolean;
+	readonly previous?: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>;
+	readonly onChunk?: (chunk: Uint8Array) => void;
 }
 
 export type SoundscaperDesktopProjectLibraryFileVerifier = (
@@ -143,7 +148,7 @@ export async function readSoundscaperDesktopProjectLibraryFile(
 	signal?: AbortSignal,
 ): Promise<Uint8Array> {
 	const path = scopedSoundscaperProjectLibraryPath(libraryRoot, relativeFile);
-	const { collected } = await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, true);
+	const { collected } = await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, { collect: true });
 	return collected!;
 }
 
@@ -155,8 +160,26 @@ export async function readSoundscaperDesktopProjectLibraryDocument(
 	signal?: AbortSignal,
 ): Promise<object> {
 	const { text, byteLength, sha256 } = expected;
-	const bytes = await readSoundscaperDesktopProjectLibraryFile(libraryRoot, relativeFile, byteLength, sha256, signal);
-	if (projectDocumentDecoder.decode(bytes) !== text) {
+	const path = scopedSoundscaperProjectLibraryPath(libraryRoot, relativeFile);
+	const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+	let offset = 0;
+	let matches = true;
+	let decodeError: unknown;
+	const compare = (decoded: string): void => {
+		matches &&= text.startsWith(decoded, offset);
+		offset += decoded.length;
+	};
+	await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, {
+		onChunk(chunk) {
+			if (decodeError !== undefined) return;
+			try { compare(decoder.decode(chunk, { stream: true })); }
+			catch (error) { decodeError = error; }
+		},
+	});
+	// Give file integrity failures priority over diagnostics from decoding its bytes.
+	if (decodeError !== undefined) throw decodeError;
+	compare(decoder.decode());
+	if (!matches || offset !== text.length) {
 		throw new Error('Soundscaper desktop baseline project file disagrees with its immutable revision');
 	}
 	const evidence = Object.freeze({});
@@ -180,7 +203,7 @@ export async function verifySoundscaperDesktopProjectLibraryFile(
 	signal?: AbortSignal,
 	previous?: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>,
 ): Promise<Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>> {
-	const { snapshot } = await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, false, previous);
+	const { snapshot } = await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, { previous });
 	return snapshot;
 }
 
@@ -205,8 +228,8 @@ export async function syncAuthenticatedSoundscaperProjectLibraryFile(
 }
 
 async function inspectSoundscaperDesktopProjectLibraryFile(
-	path: string, byteLength: number, sha256: string, signal: AbortSignal | undefined, collect: boolean,
-	previous?: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>,
+	path: string, byteLength: number, sha256: string, signal: AbortSignal | undefined,
+	{ collect = false, previous, onChunk }: FileInspectionOptions,
 ) {
 	const handle = await openRegular(path, signal);
 	try {
@@ -214,7 +237,7 @@ async function inspectSoundscaperDesktopProjectLibraryFile(
 		if (!before.isFile() || before.size !== byteLength) {
 			throw new Error('Soundscaper desktop baseline immutable file byte length changed');
 		}
-		if (!collect && previous?.byteLength === byteLength && previous.sha256 === sha256
+		if (!collect && !onChunk && previous?.byteLength === byteLength && previous.sha256 === sha256
 			&& sameFileSnapshot(previous, before)) {
 			signal?.throwIfAborted();
 			return { snapshot: previous, collected: null };
@@ -230,7 +253,9 @@ async function inspectSoundscaperDesktopProjectLibraryFile(
 			if (result.bytesRead <= 0) {
 				throw new Error('Soundscaper desktop baseline immutable file ended during verification');
 			}
-			hash.update(bytes.subarray(writeOffset, writeOffset + result.bytesRead));
+			const chunk = bytes.subarray(writeOffset, writeOffset + result.bytesRead);
+			hash.update(chunk);
+			onChunk?.(chunk);
 			offset += result.bytesRead;
 		}
 		const after = await handle.stat();
