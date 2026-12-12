@@ -19,7 +19,6 @@ import {
 	validateSoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement,
 	validateSoundscaperDesktopProjectLibraryPublicationChunkRequest,
 	validateSoundscaperDesktopProjectLibraryPublicationCompletionRequest,
-	validateSoundscaperDesktopProjectLibraryPublicationResult,
 	validateSoundscaperDesktopProjectWriteFenceCheckRequest,
 	type SoundscaperDesktopProjectLibraryPublicationAdmission,
 	type SoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement,
@@ -348,13 +347,14 @@ class PublicationUpload {
 	readonly #host: SoundscaperDesktopProjectLibraryPublicationHost;
 	readonly #lease: SoundscaperDesktopProjectLibraryLease;
 	readonly #owner: MainSession;
-	readonly #projectId: string;
 	readonly #request: ReturnType<typeof validateSoundscaperDesktopProjectLibraryPublicationBeginRequest>;
 	readonly #writeFences: DesktopProjectWriteFences;
 	readonly #streams: PublicationByteStream[];
+	#admitted = false;
 	#requiredBodyIndexes: readonly number[] = [];
 	#requiredPosition = 0;
 	#offset = 0;
+	#starting: Promise<void> | null = null;
 	#result: Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle>> | null = null;
 
 	constructor(
@@ -371,7 +371,6 @@ class PublicationUpload {
 		this.#lease = lease;
 		this.#request = request;
 		this.#writeFences = writeFences;
-		this.#projectId = String((request.project as { readonly id: unknown }).id);
 		this.#streams = request.bodies.map(() => new PublicationByteStream());
 	}
 
@@ -383,10 +382,14 @@ class PublicationUpload {
 	}
 
 	get readyToFinish(): boolean {
-		return this.#requiredPosition === this.#requiredBodyIndexes.length && this.#offset === 0;
+		return this.#admitted && this.#requiredPosition === this.#requiredBodyIndexes.length && this.#offset === 0;
 	}
 
-	async start(): Promise<void> {
+	start(): Promise<void> {
+		return this.#starting ??= this.#admit();
+	}
+
+	async #admit(): Promise<void> {
 		this.#requiredBodyIndexes = await admitSoundscaperDesktopProjectLibraryPublicationBodies(
 			this.#host.paths, this.#request.bodies, this.#controller.signal);
 		const required = new Set(this.#requiredBodyIndexes);
@@ -410,11 +413,12 @@ class PublicationUpload {
 			for (const stream of this.#streams) stream.fail(error);
 		});
 		const first = this.#streams[this.#requiredBodyIndexes[0]!];
-		if (!first) { await this.#result; return; }
-		await Promise.race([
-			first.waitUntilRead(),
-			this.#result.then(() => undefined),
-		]);
+		if (first) {
+			await Promise.race([first.waitUntilRead(), this.#result.then(() => undefined)]);
+		} else {
+			await this.#result;
+		}
+		this.#admitted = true;
 	}
 
 	async write(bodyIndex: number, offset: number, bytes: Uint8Array) {
@@ -439,19 +443,19 @@ class PublicationUpload {
 	}
 
 	async finish() {
+		if (!this.#admitted) throw new Error('Soundscaper desktop baseline publication has not been admitted');
 		if (!this.readyToFinish) {
 			throw new Error('Soundscaper desktop baseline publication bodies are incomplete');
 		}
 		if (!this.#result) throw new Error('Soundscaper desktop baseline publication did not start');
-		return validateSoundscaperDesktopProjectLibraryPublicationResult(
-			await this.#result,
-			this.#projectId,
-		);
+		// The publication host returns the same validated bundle it committed.
+		return this.#result;
 	}
 
 	async abort(reason: unknown): Promise<void> {
 		this.#controller.abort(reason);
 		for (const stream of this.#streams) stream.fail(reason);
+		await this.#starting?.catch(() => undefined);
 		await this.#result?.catch(() => undefined);
 	}
 }
@@ -492,7 +496,7 @@ class PublicationByteStream implements AsyncIterable<Uint8Array>, AsyncIterator<
 		if (this.#complete) return Promise.reject(new Error('Soundscaper desktop baseline publication body is complete'));
 		if (this.#pending) return Promise.reject(new Error('Soundscaper desktop baseline publication stream capacity is exhausted'));
 		const consumed = deferred<void>();
-		this.#pending = { bytes: Uint8Array.from(bytes), consumed };
+		this.#pending = { bytes, consumed };
 		this.#wake();
 		return consumed.promise;
 	}

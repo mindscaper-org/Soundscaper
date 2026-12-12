@@ -2,7 +2,9 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import filesystem from 'node:fs/promises';
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -38,4 +40,49 @@ test('Soundscaper library range reads authenticate each immutable file identity 
 		/SHA-256 snapshot verification/iu,
 	);
 	assert.equal(authentications, 2);
+});
+
+test('parallel ranges from one session share an in-flight digest', { timeout: 5_000 }, async (context) => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-parallel-ranges-'));
+	context.after(() => rm(root, { recursive: true, force: true }));
+	await mkdir(join(root, 'media'));
+	const relativeFile = 'media/body.scaf';
+	const path = join(root, relativeFile);
+	const bytes = Uint8Array.of(1, 2, 3, 4, 5, 6);
+	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	await writeFile(path, bytes);
+
+	const firstAuthentication = Promise.withResolvers<void>();
+	const secondInspection = Promise.withResolvers<void>();
+	const digestPermission = Promise.withResolvers<void>();
+	const originalLstat = filesystem.lstat;
+	let inspected = 0;
+	const stat = context.mock.method(filesystem, 'lstat', async (name: Parameters<typeof originalLstat>[0]) => {
+		const result = await originalLstat(name);
+		if (name === path && ++inspected === 2) setImmediate(() => { secondInspection.resolve(); });
+		return result;
+	});
+	syncBuiltinESMExports();
+	context.after(() => {
+		digestPermission.resolve();
+		stat.mock.restore();
+		syncBuiltinESMExports();
+	});
+	let authentications = 0;
+	const reader = new SoundscaperDesktopProjectLibraryFileRangeReader(async (...args) => {
+		authentications += 1;
+		firstAuthentication.resolve();
+		await digestPermission.promise;
+		return verifySoundscaperDesktopProjectLibraryFile(...args);
+	});
+	const signal = new AbortController().signal;
+	const first = reader.read(root, relativeFile, bytes.length, sha256, 0, 3, signal);
+	await firstAuthentication.promise;
+	const second = reader.read(root, relativeFile, bytes.length, sha256, 3, 3, signal);
+	const ranges = Promise.all([first, second]);
+	await secondInspection.promise;
+	digestPermission.resolve();
+
+	assert.deepEqual(await ranges, [bytes.slice(0, 3), bytes.slice(3)]);
+	assert.equal(authentications, 1);
 });

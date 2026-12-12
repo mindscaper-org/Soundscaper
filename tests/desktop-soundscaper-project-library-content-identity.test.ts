@@ -247,10 +247,19 @@ test('a metadata save negotiates existing frozen PCM without upload or a tempora
 		project, bodies: [descriptor],
 	});
 	assert.deepEqual(firstAdmission.requiredBodyIndexes, [0]);
-	assert.equal((await session.writePublicationChunk({
-		publicationId: firstId, bodyIndex: 0, offset: 0, bytes,
-	})).complete, true);
+	const callerBytes = bytes.slice();
+	const copying = context.mock.method(Uint8Array, 'from', Uint8Array.from);
+	const writing = session.writePublicationChunk({
+		publicationId: firstId, bodyIndex: 0, offset: 0, bytes: callerBytes,
+	});
+	callerBytes.fill(0);
+	assert.equal((await writing).complete, true);
 	const first = await session.finishPublication({ publicationId: firstId });
+	assert.equal(copying.mock.calls.filter(({ arguments: [value] }) => (
+		value instanceof Uint8Array && value.byteLength === bytes.byteLength
+	)).length, 1, 'stage snapshots the admitted bytes without a second copy in the publication stream');
+	copying.mock.restore();
+	assert.deepEqual(new Uint8Array(await readFile(mediaPath)), bytes);
 	inspectReusedStage = true;
 	const renamed = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'Renamed project' });
 	const secondId = '2'.repeat(48);

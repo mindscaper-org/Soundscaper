@@ -63,13 +63,18 @@ test('a project-library body can be reopened through filesystem reads shorter th
 	};
 	const read = prototype.read;
 	await handle.close();
+	const readTargets = new Set<Uint8Array>();
 	context.mock.method(prototype, 'read', function (this: FileHandle,
 		buffer: Uint8Array, offset: number, length: number, position: number,
 	) {
+		readTargets.add(buffer);
 		return read.call(this, buffer, offset, Math.min(7, length), position);
 	});
 
-	assert.deepEqual(await readSoundscaperDesktopProjectLibraryFile(root, 'project.json', bytes.length, digest(bytes)), bytes);
+	const reopened = await readSoundscaperDesktopProjectLibraryFile(root, 'project.json', bytes.length, digest(bytes));
+	assert.deepEqual(reopened, bytes);
+	assert.equal(readTargets.size, 1);
+	assert.equal(readTargets.has(reopened), true, 'read directly into the authenticated output buffer');
 });
 
 test('a rename publication reuses PCM and copies only its metadata when hard links are unsupported', async (context) => {

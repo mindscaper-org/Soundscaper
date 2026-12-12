@@ -1,0 +1,130 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import filesystem from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import {
+	createSoundscaperDesktopProjectLibraryHandshake,
+	createSoundscaperDesktopProjectLibraryPaths,
+} from '../desktop/soundscaper-project-library-contract.ts';
+import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import { validateSoundscaperDesktopProjectLibraryPublicationChunkRequest } from '../desktop/soundscaper-project-library-publication-transport.ts';
+import { MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES } from '../desktop/soundscaper-project-library-transfer-contract.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+
+test('publication chunk admission refuses oversized buffers before copying them', (context) => {
+	const bytes = new ArrayBuffer(MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES + 2);
+	const bufferSlice = context.mock.method(ArrayBuffer.prototype, 'slice', ArrayBuffer.prototype.slice);
+	const viewSlice = context.mock.method(Uint8Array.prototype, 'slice', Uint8Array.prototype.slice);
+	const request = { publicationId: '1'.repeat(48), bodyIndex: 0, offset: 0 };
+	for (const buffer of [bytes, new Uint8Array(bytes, 1)]) {
+		assert.throws(() => validateSoundscaperDesktopProjectLibraryPublicationChunkRequest({
+			...request, bytes: buffer,
+		}), /chunk exceeds its byte limit/u);
+	}
+	assert.equal(bufferSlice.mock.callCount(), 0);
+	assert.equal(viewSlice.mock.callCount(), 0);
+
+	const smallView = new Uint8Array(bytes, 1, 2);
+	smallView.set([7, 42]);
+	const admitted = validateSoundscaperDesktopProjectLibraryPublicationChunkRequest({
+		...request, bytes: smallView,
+	});
+	smallView.fill(0);
+	assert.deepEqual(admitted.bytes, Uint8Array.of(7, 42));
+});
+
+test('an early Finish call does not retire a pending publication admission', async (context) => {
+	const { main, session } = await openPublicationFixture(context);
+	const publicationId = '2'.repeat(48);
+	const project = createSoundscaperProject({ id: 'early-finish-project', title: 'Early finish project' });
+	const beginning = session.beginPublication({
+		publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [],
+	});
+	await assert.rejects(session.finishPublication({ publicationId }), /publication has not been admitted/u);
+	assert.equal((await beginning).publicationId, publicationId);
+	assert.equal((await session.finishPublication({ publicationId })).project.projectId, project.id);
+	assert.equal(main.snapshot().activePublication, false);
+});
+
+test('Finish returns the already-authenticated publication document', async (context) => {
+	const { session } = await openPublicationFixture(context);
+	const publicationId = '4'.repeat(48);
+	const project = createSoundscaperProject({ id: 'finish-document-project', title: 'Finish document' });
+	await session.beginPublication({
+		publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [],
+	});
+
+	const encode = context.mock.method(TextEncoder.prototype, 'encode', TextEncoder.prototype.encode);
+	const finished = await session.finishPublication({ publicationId });
+	assert.equal(finished.project.projectId, project.id);
+	assert.equal(finished.document, JSON.stringify(project));
+	assert.equal(encode.mock.calls.filter(({ arguments: [value] }) => value === finished.document).length, 0,
+		'main should not re-encode the document it already authenticated');
+});
+
+test('aborting a publication joins its unfinished storage admission', { timeout: 5_000 }, async (context) => {
+	const { main, session, libraryRoot } = await openPublicationFixture(context);
+	const checking = Promise.withResolvers<void>();
+	const continueChecking = Promise.withResolvers<void>();
+	const originalLstat = filesystem.lstat;
+	let paused = false;
+	const stat = context.mock.method(filesystem, 'lstat', async (name: Parameters<typeof originalLstat>[0]) => {
+		if (name === libraryRoot && !paused) {
+			paused = true;
+			checking.resolve();
+			await continueChecking.promise;
+		}
+		return originalLstat(name);
+	});
+	syncBuiltinESMExports();
+	context.after(() => {
+		continueChecking.resolve();
+		stat.mock.restore();
+		syncBuiltinESMExports();
+	});
+
+	const publicationId = '3'.repeat(48);
+	const beginning = assert.rejects(session.beginPublication({
+		publicationId, expectedMetadataRevision: 0, expectedProject: null, bodies: [],
+		project: createSoundscaperProject({ id: 'aborted-admission-project', title: 'Aborted admission project' }),
+	}), /publication was aborted/u);
+	await checking.promise;
+	let settled = false;
+	const aborting = session.abortPublication({ publicationId }).then((result) => {
+		settled = true;
+		return result;
+	});
+	try {
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		assert.equal(settled, false);
+		assert.equal(main.snapshot().activePublication, true);
+	} finally {
+		continueChecking.resolve();
+		await beginning;
+		assert.equal(await aborting, true);
+	}
+	assert.equal(main.snapshot().activePublication, false);
+	assert.equal(await session.readProjectBundle('aborted-admission-project'), null);
+});
+
+async function openPublicationFixture(context: test.TestContext) {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-publication-admission-'));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath: root, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'early-finish' },
+		handshake, onLeaseLost: () => undefined, testControl: null,
+	}).catch(async (error: unknown) => {
+		await rm(root, { recursive: true, force: true }).catch(() => undefined);
+		throw error;
+	});
+	context.after(async () => {
+		try { await main.close(); } finally { await rm(root, { recursive: true, force: true }); }
+	});
+	return { main, session: main.openSession(handshake), libraryRoot: createSoundscaperDesktopProjectLibraryPaths(root).libraryRoot };
+}

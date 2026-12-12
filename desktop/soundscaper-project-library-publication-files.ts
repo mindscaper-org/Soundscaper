@@ -53,9 +53,16 @@ export type SoundscaperDesktopProjectLibraryFileVerifier = (
 	signal?: AbortSignal,
 ) => Promise<Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>>;
 
+interface RangeAuthentication {
+	readonly requested: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>;
+	readonly signal: AbortSignal | undefined;
+	readonly result: Promise<Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>>;
+}
+
 /** Reuses a bounded authenticated snapshot while checking file identity for every range. */
 export class SoundscaperDesktopProjectLibraryFileRangeReader {
 	readonly #snapshots = new Map<string, Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>>();
+	readonly #authentications = new Map<string, RangeAuthentication>();
 	readonly #verify: SoundscaperDesktopProjectLibraryFileVerifier;
 
 	constructor(verify: SoundscaperDesktopProjectLibraryFileVerifier = verifySoundscaperDesktopProjectLibraryFile) {
@@ -81,8 +88,7 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 		let snapshot = this.#snapshots.get(path);
 		if (!snapshot || snapshot.byteLength !== byteLength || snapshot.sha256 !== sha256
 			|| !sameFileSnapshot(snapshot, entry)) {
-			snapshot = await this.#verify(path, byteLength, sha256, signal);
-			this.#remember(path, snapshot);
+			snapshot = await this.#authenticate(path, entry, byteLength, sha256, signal);
 		} else {
 			this.#snapshots.delete(path);
 			this.#snapshots.set(path, snapshot);
@@ -110,6 +116,27 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 			return bytes;
 		} finally {
 			await handle.close();
+		}
+	}
+
+	async #authenticate(path: string, entry: Stats, byteLength: number, sha256: string, signal?: AbortSignal) {
+		const active = this.#authentications.get(path);
+		if (active && active.signal === signal && active.requested.sha256 === sha256
+			&& active.requested.byteLength === byteLength && sameFileSnapshot(active.requested, entry)) {
+			return active.result;
+		}
+		const pending = {
+			requested: fileSnapshot(entry, byteLength, sha256),
+			signal,
+			result: this.#verify(path, byteLength, sha256, signal),
+		};
+		this.#authentications.set(path, pending);
+		try {
+			const snapshot = await pending.result;
+			if (this.#authentications.get(path) === pending) this.#remember(path, snapshot);
+			return snapshot;
+		} finally {
+			if (this.#authentications.get(path) === pending) this.#authentications.delete(path);
 		}
 	}
 
@@ -294,20 +321,18 @@ async function inspectSoundscaperDesktopProjectLibraryFile(
 			throw new Error('Soundscaper desktop baseline immutable file byte length changed');
 		}
 		const hash = createHash('sha256');
-		const bytes = new Uint8Array(Math.min(READ_CHUNK_BYTES, Math.max(1, byteLength)));
-		const collected = collect ? new Uint8Array(byteLength) : null;
+		const bytes = new Uint8Array(collect ? byteLength : Math.min(READ_CHUNK_BYTES, byteLength));
 		let offset = 0;
 		while (offset < byteLength) {
 			throwIfAborted(signal);
-			const count = Math.min(bytes.byteLength, byteLength - offset);
-			const result = await handle.read(bytes, 0, count, offset);
+			const count = Math.min(READ_CHUNK_BYTES, byteLength - offset);
+			const writeOffset = collect ? offset : 0;
+			const result = await handle.read(bytes, writeOffset, count, offset);
 			if (result.bytesRead <= 0) {
 				throw new Error('Soundscaper desktop baseline immutable file ended during verification');
 			}
-			const view = bytes.subarray(0, result.bytesRead);
-			hash.update(view);
-			collected?.set(view, offset);
-			offset += view.byteLength;
+			hash.update(bytes.subarray(writeOffset, writeOffset + result.bytesRead));
+			offset += result.bytesRead;
 		}
 		const after = await handle.stat();
 		if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size
@@ -316,7 +341,7 @@ async function inspectSoundscaperDesktopProjectLibraryFile(
 			throw new Error('Soundscaper desktop baseline immutable file failed SHA-256 snapshot verification');
 		}
 		throwIfAborted(signal);
-		return { snapshot: fileSnapshot(after, byteLength, sha256), collected };
+		return { snapshot: fileSnapshot(after, byteLength, sha256), collected: collect ? bytes : null };
 	} finally {
 		await handle.close();
 	}

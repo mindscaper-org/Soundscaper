@@ -163,7 +163,7 @@ export function validateSoundscaperDesktopProjectLibraryPublicationChunkRequest(
 	value: unknown,
 ): Readonly<SoundscaperDesktopProjectLibraryPublicationChunkRequest> {
 	const record = snapshotClosedRecord(value, CHUNK_FIELDS, 'Soundscaper desktop baseline publication chunk');
-	const bytes = binary(record.bytes);
+	const bytes = binaryView(record.bytes);
 	if (bytes.byteLength < 1
 		|| bytes.byteLength > MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES) {
 		throw new RangeError('Soundscaper desktop baseline publication chunk exceeds its byte limit');
@@ -172,7 +172,7 @@ export function validateSoundscaperDesktopProjectLibraryPublicationChunkRequest(
 		publicationId: publicationId(record.publicationId),
 		bodyIndex: nonNegativeInteger(record.bodyIndex, 'publication body index'),
 		offset: nonNegativeInteger(record.offset, 'publication chunk offset'),
-		bytes,
+		bytes: bytes.slice(),
 	});
 }
 
@@ -245,10 +245,10 @@ function publicationId(value: unknown): string {
 	return value;
 }
 
-function binary(value: unknown): Uint8Array {
-	if (value instanceof ArrayBuffer) return new Uint8Array(value.slice(0));
+function binaryView(value: unknown): Uint8Array {
+	if (value instanceof ArrayBuffer) return new Uint8Array(value);
 	if (ArrayBuffer.isView(value)) {
-		return new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice();
+		return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
 	}
 	throw new TypeError('Soundscaper desktop baseline publication chunk must be binary data');
 }
