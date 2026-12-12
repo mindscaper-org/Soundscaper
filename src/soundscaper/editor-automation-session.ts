@@ -211,6 +211,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 
 		const wasRunning = transportActive(known.transportState);
 		const running = transportActive(current.transportState);
+		const rewound = current.positionFrame < known.positionFrame;
 		known = current;
 		if (!wasRunning && running && mode === 'write' && laneId !== null) {
 			const target = assertWritableTarget(laneId, current);
@@ -219,6 +220,10 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			return null;
 		}
 		if (wasRunning && !running) return finishSession();
+		if (wasRunning && running && rewound && session && session.mode !== 'read') {
+			discardSession(true);
+			return null;
+		}
 		if (running && session && (
 			session.mode === 'write'
 			|| (session.mode === 'latch' && !session.gestureActive)

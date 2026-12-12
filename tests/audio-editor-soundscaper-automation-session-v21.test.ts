@@ -186,22 +186,25 @@ test('musical capture prepares tempo facts once and retains exact capture positi
 });
 
 test('a backward seek or loop refuses capture and restores readback without committing', () => {
-	const fixture = createFixture();
-	fixture.authority.transportState = 'playing';
-	fixture.authority.positionFrame = 100;
-	fixture.coordinator.setMode('touch', 'voice-gain');
-	const token = fixture.coordinator.beginGesture('voice-gain', 0.5);
-	fixture.authority.positionFrame = 200;
-	fixture.coordinator.previewGesture(token, 0.75);
-	fixture.authority.positionFrame = 150;
-	assert.throws(
-		() => fixture.coordinator.previewGesture(token, 0.25),
-		/non-monotonic|seek|loop|backward/iu,
-	);
-	assert.equal(fixture.commits.length, 0);
-	assert.equal(fixture.restores, 1);
-	assert.equal(fixture.coordinator.getSnapshot().active, false);
-	assert.throws(() => fixture.coordinator.releaseGesture(token), /active|stale|generation/iu);
+	for (const mode of ['trim', 'touch', 'latch', 'write'] as const) {
+		for (const observed of [false, true]) {
+			const fixture = createFixture();
+			const token = armWritingGesture(fixture, mode);
+			fixture.authority.positionFrame = 20;
+			fixture.coordinator.synchronize();
+			fixture.coordinator.previewGesture(token, 0.75);
+			fixture.authority.positionFrame = 15;
+			if (observed) {
+				fixture.coordinator.synchronize();
+				fixture.authority.positionFrame = 30;
+				fixture.coordinator.synchronize();
+			} else assert.throws(() => fixture.coordinator.previewGesture(token, 0.25), /non-monotonic|seek|loop|backward/iu);
+			assert.equal(fixture.coordinator.getSnapshot().active, false, mode);
+			assert.equal(fixture.restores, 1, mode);
+			assert.throws(() => fixture.coordinator.releaseGesture(token), /active|stale/iu, mode);
+			assert.equal(fixture.commits.length, 0, mode);
+		}
+	}
 });
 
 test('every writing gesture mode creates exactly one real history transaction and survives undo and redo', () => {
