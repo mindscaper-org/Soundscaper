@@ -8,6 +8,7 @@
 #include <string.h>
 
 static unsigned int extra_prepares;
+static unsigned int capture_calls;
 
 static int prepare_again(void *pcm)
 {
@@ -16,10 +17,27 @@ static int prepare_again(void *pcm)
 	return -ENODEV;
 }
 
+static long capture_prefix(void *pcm, void *buffer, unsigned long frames)
+{
+	(void)pcm;
+	capture_calls += 1u;
+	if (frames != 4u) return -EINVAL;
+	const float interleaved[] = { 0.125f, -0.5f, 0.75f, -0.25f, 0.5f, -0.125f };
+	memcpy(buffer, interleaved, sizeof(interleaved));
+	return 3;
+}
+
 void *__real_dlsym(void *library, const char *symbol);
 
 void *__wrap_dlsym(void *library, const char *symbol)
 {
+	if (strcmp(symbol, "snd_pcm_readi") == 0) {
+		long (*readi)(void *, void *, unsigned long) = capture_prefix;
+		void *address = NULL;
+		_Static_assert(sizeof(address) == sizeof(readi), "dlsym must represent an ALSA function address");
+		memcpy(&address, &readi, sizeof(address));
+		return address;
+	}
 	if (strcmp(symbol, "snd_pcm_prepare") != 0) return __real_dlsym(library, symbol);
 	int (*prepare)(void *) = prepare_again;
 	void *address = NULL;
@@ -28,13 +46,8 @@ void *__wrap_dlsym(void *library, const char *symbol)
 	return address;
 }
 
-int main(void)
+static int test_playback_prepare(void)
 {
-	void *library = dlopen("libasound.so.2", RTLD_LAZY | RTLD_LOCAL);
-	if (library == NULL) library = dlopen("libasound.so", RTLD_LAZY | RTLD_LOCAL);
-	if (library == NULL) return 77;
-	dlclose(library);
-
 	soundscaper_audio_session *session = NULL;
 	soundscaper_audio_granted granted;
 	const soundscaper_audio_open_status opened = soundscaper_audio_session_open(SOUNDSCAPER_BACKEND_ALSA,
@@ -52,4 +65,48 @@ int main(void)
 	fprintf(stderr, "ALSA null playback used %u explicit prepares, transfer status %d, and %llu transferred frames\n",
 		extra_prepares, transfer, (unsigned long long)frames);
 	return 1;
+}
+
+static int test_capture_plane_admission(void)
+{
+	soundscaper_audio_session *session = NULL;
+	soundscaper_audio_granted granted;
+	const soundscaper_audio_open_status opened = soundscaper_audio_session_open(SOUNDSCAPER_BACKEND_ALSA,
+		"null", SOUNDSCAPER_DEVICE_INPUT, 0u, 48000u, 256u, 2u, &session, &granted);
+	if (opened != SOUNDSCAPER_AUDIO_OPEN_OK || session == NULL) {
+		fprintf(stderr, "Could not open ALSA null capture: %s\n", granted.detail);
+		return 1;
+	}
+	const float untouched[] = { -9.0f, -9.0f, -9.0f, -9.0f };
+	float left[4] = { -9.0f, -9.0f, -9.0f, -9.0f };
+	float right[4] = { -9.0f, -9.0f, -9.0f, -9.0f };
+	float *channels[] = { left, NULL };
+	uint64_t lost = 1u;
+	const soundscaper_audio_io_status invalid = soundscaper_audio_session_read(session, channels, 4u, &lost);
+	const int refused_without_consuming = invalid == SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK && capture_calls == 0u
+		&& memcmp(left, untouched, sizeof(left)) == 0 && lost == 0u
+		&& soundscaper_audio_session_frames(session) == 0u;
+	channels[1] = right;
+	const soundscaper_audio_io_status valid = soundscaper_audio_session_read(session, channels, 4u, &lost);
+	const float expected_left[] = { 0.125f, 0.75f, 0.5f, -9.0f };
+	const float expected_right[] = { -0.5f, -0.25f, -0.125f, -9.0f };
+	const int exact_prefix = valid == SOUNDSCAPER_AUDIO_IO_RECOVERED && capture_calls == 1u && lost == 1u
+		&& soundscaper_audio_session_frames(session) == 3u && soundscaper_audio_session_lost_frames(session) == 1u
+		&& memcmp(left, expected_left, sizeof(left)) == 0 && memcmp(right, expected_right, sizeof(right)) == 0;
+	soundscaper_audio_session_close(session);
+	if (refused_without_consuming && exact_prefix) return 0;
+	fprintf(stderr, "ALSA capture admission consumed a refused request or lost the valid prefix: %u device calls\n",
+		capture_calls);
+	return 1;
+}
+
+int main(void)
+{
+	void *library = dlopen("libasound.so.2", RTLD_LAZY | RTLD_LOCAL);
+	if (library == NULL) library = dlopen("libasound.so", RTLD_LAZY | RTLD_LOCAL);
+	if (library == NULL) return 77;
+	dlclose(library);
+	const int playback = test_playback_prepare();
+	const int capture = test_capture_plane_admission();
+	return playback || capture;
 }

@@ -329,10 +329,12 @@ soundscaper_audio_io_status soundscaper_audio_session_read(
 		return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
 	}
 #if SOUNDSCAPER_AUDIO_SESSION_ALSA
+	for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
+		if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
+	}
 	const long result = session->alsa.readi(session->pcm, session->interleaved, frame_count);
 	const uint32_t captured = result > 0 ? (uint32_t)result : 0u;
 	for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
-		if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
 		for (uint32_t frame = 0u; frame < captured; frame += 1u) {
 			channels[channel][frame] = session->interleaved[(size_t)frame * session->channel_count + channel];
 		}
