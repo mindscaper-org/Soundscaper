@@ -21,6 +21,7 @@ import {
 import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-feature-requirements.ts';
 import { soundscaperFreezeNativeStateMatches } from './editor-audio-track-freeze-native-state.ts';
 import { soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
+import { createFreezeRackAutomationSelector, type FreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
 import { createFreezeTrackClipSelector, type FreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
 import { createSoundscaperFreezePcmAccess, type FreezePcmAuthority, type VerifiedFreezePcm } from './editor-audio-track-freeze-pcm.ts';
 import { createLegacyRecoveryModelWaveLookup, type LegacyModelWaveBitDepth } from './editor-project-recovery-model-wave.ts';
@@ -141,7 +142,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		if (!tracks.length) return false;
 		const clipsForTrack = createFreezeTrackClipSelector(dataArray(candidate.clips, 'project.clips'));
 		const sources = exactRecordIdIndex(dataArray(candidate.sources, 'project.sources'));
-		const lanes = dataArray(candidate.automationLanes, 'project.automationLanes');
+		const automationForTrack = createFreezeRackAutomationSelector(dataArray(candidate.automationLanes, 'project.automationLanes'));
 		const verifyInput = pcm.createInputVerifier(projectId, candidate, signal);
 		const bitDepthFor = createLegacyRecoveryModelWaveLookup(candidate);
 		const observed = new Map<string, FreezePcmAuthority | null>();
@@ -172,7 +173,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 					track,
 					clips,
 					sourceContentIdentities: identities,
-					automationLanes: lanes,
+					automationLanes: automationForTrack(trackId),
 					tempoMap: candidate.tempoMap ?? null,
 				});
 				const render = await pcm.verifySource(projectId, derivedSource, signal);
@@ -284,7 +285,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		const projectId = stableId(project.id, 'freeze playback project');
 		const clipsForTrack = createFreezeTrackClipSelector(dataArray(project.clips, 'project.clips'));
 		const sources = exactRecordIdIndex(dataArray(project.sources, 'project.sources'));
-		const lanes = dataArray(project.automationLanes, 'project.automationLanes');
+		const automationForTrack = createFreezeRackAutomationSelector(dataArray(project.automationLanes, 'project.automationLanes'));
 		const bitDepthFor = createLegacyRecoveryModelWaveLookup(project);
 		const selected: FreezeAdmission[] = [];
 		for (const track of tracks) {
@@ -292,7 +293,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 			const freeze = normalizeAudioTrackFreezeV1(track.audioFreeze);
 			const admission = admissions.get(admissionKey(projectId, trackId, freeze.derivedSourceId));
 			if (!admission || !sameAudioTrackFreezeV1(freeze, admission.freeze)) continue;
-			if (verifiedAdmissionStatus(project, track, clipsForTrack, sources, lanes, freeze, admission, bitDepthFor) === 'fresh') {
+			if (verifiedAdmissionStatus(project, track, clipsForTrack, sources, automationForTrack, freeze, admission, bitDepthFor) === 'fresh') {
 				selected.push(admission);
 			}
 		}
@@ -320,7 +321,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 				track,
 				createFreezeTrackClipSelector(dataArray(project.clips, 'project.clips')),
 				exactRecordIdIndex(dataArray(project.sources, 'project.sources')),
-				dataArray(project.automationLanes, 'project.automationLanes'),
+				createFreezeRackAutomationSelector(dataArray(project.automationLanes, 'project.automationLanes')),
 				freeze,
 				admission, createLegacyRecoveryModelWaveLookup(project),
 			);
@@ -464,7 +465,7 @@ function verifiedAdmissionStatus(
 	track: DataRecord,
 	clipsForTrack: FreezeTrackClipSelector,
 	sources: SourceIndex,
-	lanes: readonly DataRecord[],
+	automationForTrack: FreezeRackAutomationSelector,
 	freeze: AudioTrackFreezeV1,
 	admission: FreezeAdmission,
 	bitDepthFor: WaveDepthLookup,
@@ -480,7 +481,7 @@ function verifiedAdmissionStatus(
 			track,
 			clips: clipsForTrack(track),
 			sourceContentIdentities: admission.sourceContentIdentities,
-			automationLanes: lanes,
+			automationLanes: automationForTrack(admission.trackId),
 			tempoMap: project.tempoMap ?? null,
 		});
 		return classifyAudioTrackFreezeFreshnessV1(freeze, digests).status === 'fresh'
