@@ -42,13 +42,17 @@ export function restoreSoundscaperRecoveryAlternatives(
 			};
 			const collection = key === 'trackPlaylists' ? record(entry) : null;
 			const playlists: readonly unknown[] | null = Array.isArray(collection?.playlists) ? collection.playlists : null;
-			const active = typeof collection?.activeId === 'string'
-				? playlists?.findIndex(playlist => record(playlist)?.id === collection.activeId) ?? -1 : -1;
+			const active = playlists && playlists.length <= TRACK_PLAYLIST_LIMIT
+				? recoverActivePlaylistIndex(playlists, collection?.activeId) : -1;
 			const activePlaylist = record(playlists?.[active]);
-			const partial = collection !== null && playlists !== null && playlists.length <= TRACK_PLAYLIST_LIMIT && activePlaylist !== null;
+			const partial = collection !== null && playlists !== null && activePlaylist !== null;
 			if (attempt(entryPath, draft => { append(draft, entry); }, false, !partial) || !partial) continue;
 			const recoveredActive = repairActivePlaylistName(activePlaylist);
-			if (!attempt(entryPath, draft => { append(draft, { ...collection, playlists: [recoveredActive] }); })) continue;
+			const recoveredCollection = { ...collection, activeId: activePlaylist.id };
+			if (!attempt(entryPath, draft => { append(draft, { ...recoveredCollection, playlists: [recoveredActive] }); })) continue;
+			if (recoveredCollection.activeId !== collection.activeId) {
+				note(`${entryPath}.activeId`, 'Restored the active playlist ID from its live timeline marker.', 'data-reset');
+			}
 			if (recoveredActive !== activePlaylist) {
 				note(`${entryPath}.playlists[${String(active)}].name`, 'Reset an invalid active playlist name.', 'data-reset');
 			}
@@ -61,7 +65,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 				const surviving = playlists.flatMap((_, index) => accepted.has(index) ? [accepted.get(index)] : []);
 				if (!attempt(playlistPath, draft => {
 					const current = record(draft.metadata)?.[key] as unknown[];
-					install(draft, [...current.slice(0, -1), { ...collection, playlists: surviving }]);
+					install(draft, [...current.slice(0, -1), { ...recoveredCollection, playlists: surviving }]);
 				})) {
 					accepted.delete(playlistIndex);
 					continue;
@@ -70,6 +74,19 @@ export function restoreSoundscaperRecoveryAlternatives(
 			}
 		}
 	}
+}
+
+function recoverActivePlaylistIndex(playlists: readonly unknown[], activeId: unknown): number {
+	let marker = -1;
+	let ambiguous = false;
+	for (const [index, entry] of playlists.entries()) {
+		const playlist = record(entry);
+		if (playlist?.state !== null) continue;
+		if (typeof activeId === 'string' && playlist.id === activeId) return index;
+		if (marker === -1) marker = index;
+		else ambiguous = true;
+	}
+	return ambiguous ? -1 : marker;
 }
 
 function repairActivePlaylistName(playlist: DataRecord): DataRecord {
