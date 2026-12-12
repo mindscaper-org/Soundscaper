@@ -11,12 +11,12 @@ export function createHash(algorithm: string): Readonly<{
 	digest(encoding: 'hex'): string
 }> {
 	if (algorithm !== 'sha256') throw new TypeError('The sandbox preload supports only SHA-256')
-	const chunks: Uint8Array[] = []
+	const state = sha256.create()
 	let finalized = false
 	const hash = {
 		update(value: HashInput) {
 			if (finalized) throw new Error('The sandbox SHA-256 hash is already finalized')
-			chunks.push(bytes(value))
+			state.update(bytes(value))
 			return hash
 		},
 		digest(encoding: 'hex') {
@@ -25,14 +25,7 @@ export function createHash(algorithm: string): Readonly<{
 			}
 			if (finalized) throw new Error('The sandbox SHA-256 hash is already finalized')
 			finalized = true
-			const length = chunks.reduce((total, chunk) => total + chunk.byteLength, 0)
-			const input = new Uint8Array(length)
-			let offset = 0
-			for (const chunk of chunks) {
-				input.set(chunk, offset)
-				offset += chunk.byteLength
-			}
-			return bytesToHex(sha256(input))
+			return bytesToHex(state.digest())
 		},
 	}
 	return hash
@@ -40,9 +33,12 @@ export function createHash(algorithm: string): Readonly<{
 
 function bytes(value: HashInput): Uint8Array {
 	if (typeof value === 'string') return new TextEncoder().encode(value)
-	if (value instanceof ArrayBuffer) return new Uint8Array(value.slice(0))
+	if (value instanceof ArrayBuffer) return new Uint8Array(value)
 	if (ArrayBuffer.isView(value)) {
-		return new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength))
+		const { buffer, byteOffset, byteLength } = value
+		const view = new Uint8Array(buffer, byteOffset, byteLength)
+		// The hash consumes ordinary buffers synchronously and shared buffers need a private snapshot.
+		return buffer instanceof ArrayBuffer ? view : Uint8Array.from(view)
 	}
 	throw new TypeError('The sandbox SHA-256 input is invalid')
 }
