@@ -16,6 +16,7 @@ import {
 	releaseSoundscaperDeliveryWriterLease,
 	renewSoundscaperDeliveryWriterLease,
 } from '../desktop/soundscaper-delivery-database.ts';
+import { SoundscaperDeliveryQueueRepository } from '../desktop/soundscaper-delivery-queue-repository.ts';
 
 test('Soundscaper delivery owns a separate durable v1 database', () => {
 	assert.equal(SOUNDSCAPER_DELIVERY_DATABASE_FILE_NAME, 'soundscaper-delivery-services-v1.sqlite');
@@ -97,6 +98,39 @@ test('numbered migrations add recovery, current reports, and append-only attempt
 	assert.match(history.sql, /PRIMARY KEY\s*\(job_id, attempt\)/iu);
 	assert.equal(initializeSoundscaperDeliveryDatabase(database), 4);
 	database.close();
+});
+
+test('a populated delivery database pages directly from its saved ordering', context => {
+	const database = open();
+	context.after(() => database.close());
+	database.exec('DROP INDEX IF EXISTS delivery_queue_page');
+	const grantId = 'a'.repeat(48);
+	database.prepare(`INSERT INTO delivery_roots
+		(grant_id, root_path, volume_identity, directory_identity, authorized_at_ms)
+		VALUES (?, '/outputs', 'volume', 'directory', 0)`).run(grantId);
+	database.prepare(`WITH RECURSIVE positions(position) AS (
+			SELECT 0 UNION ALL SELECT position + 1 FROM positions WHERE position < 1023
+		)
+		INSERT INTO delivery_queue (job_id, description_json, label, project_id, project_revision,
+			project_sha256, destination_grant_id, state, position, attempt, created_at_ms, updated_at_ms)
+		SELECT printf('%048d', position), '{}', 'Export', 'project', 1, ?, ?, 'queued', position, 0, 0, 0
+		FROM positions`).run('b'.repeat(64), grantId);
+	assert.equal(initializeSoundscaperDeliveryDatabase(database), SOUNDSCAPER_DELIVERY_DATABASE_VERSION);
+	const lease = acquireSoundscaperDeliveryWriterLease(database, {
+		leaseId: 'page-lease', instanceId: 'page-instance', processId: 101, nowMs: 1,
+	});
+	const prepare = database.prepare.bind(database);
+	let pageSql = '';
+	context.mock.method(database, 'prepare', (sql: string) => {
+		if (sql.includes('ORDER BY position')) pageSql = sql;
+		return prepare(sql);
+	});
+	const repository = new SoundscaperDeliveryQueueRepository(database, () => lease, () => 1);
+	assert.deepEqual(repository.page(1019, 2).map(row => row.position), [1020, 1021, 1022]);
+	assert.ok(pageSql);
+	const plan = prepare(`EXPLAIN QUERY PLAN ${pageSql}`).all(1019, 3).map(row => row.detail).join('\n');
+	assert.match(plan, /SEARCH delivery_queue USING INDEX delivery_queue_page/u);
+	assert.doesNotMatch(plan, /TEMP B-TREE/u);
 });
 
 function open(): DatabaseSync {

@@ -39,6 +39,7 @@ export function initializeSoundscaperDeliveryDatabase(database: DatabaseSync): n
 		if (version < 2) applyVersionTwo(database);
 		if (version < 3) applyVersionThree(database);
 		if (version < 4) applyVersionFour(database);
+		database.exec('CREATE INDEX IF NOT EXISTS delivery_queue_page ON delivery_queue (position, created_at_ms)');
 		database.exec(`PRAGMA application_id = ${String(SOUNDSCAPER_DELIVERY_APPLICATION_ID)}`);
 		database.exec(`PRAGMA user_version = ${String(SOUNDSCAPER_DELIVERY_DATABASE_VERSION)}`);
 		database.exec('COMMIT');
