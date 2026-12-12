@@ -16,6 +16,7 @@ const MAXIMUM_CACHED_TITLE_DOCUMENT_CHARACTERS = 4 * 1024 * 1024;
 const SELECTION_FIELDS = ['projectId', 'revision'] as const;
 
 interface RecoveryTitle {
+	readonly revision: number;
 	readonly document: string;
 	readonly title: string;
 }
@@ -64,7 +65,7 @@ function recoveryCandidate(
 	const key = soundscaperDesktopRecoveryCandidateKey(projectId, revision);
 	const kind = revision === currentRevision ? 'current' as const : 'revision' as const;
 	try {
-		const { json, project } = readRecoveryDocument(row.document_json);
+		const { json, project } = readRecoveryDocument(row.document_json, projectId, revision);
 		const digest = createHash('sha256').update(json, 'utf8').digest('hex');
 		return { key, kind, revision, project,
 			...(digest === row.project_sha256 ? {} : { diagnostic: 'The stored document checksum changed; review the repaired copy.' }) };
@@ -83,20 +84,17 @@ export function listSoundscaperDesktopProjectRecoverySummaries(database: Databas
 	let retainedCharacters = 0;
 	const summaries: ProjectRecoverySummary[] = [];
 	for (const row of rows) {
-		let id: string;
-		try { id = validateSoundscaperDesktopProjectLibraryProjectId(row.project_id); }
-		catch (error) {
-			if (!(error instanceof TypeError)) throw error;
-			// An unaddressable key cannot be selected for inspection in Recovery.
-			continue;
-		}
+		// An unaddressable key cannot be selected for inspection in Recovery.
+		const id = addressableRecoveryProjectId(row.project_id);
+		if (id === null) continue;
 		const revision = Number(row.revision);
 		const document = latest.get(id, revision)?.document_json;
 		const cached = previous?.get(id);
-		const title = cached && cached.document === document ? cached.title : readRecoveryTitle(document);
+		const title = cached && cached.revision === revision && cached.document === document
+			? cached.title : readRecoveryTitle(document, id, revision);
 		if (title !== null && typeof document === 'string' && titles.size < MAXIMUM_CACHED_TITLES
 			&& retainedCharacters + document.length <= MAXIMUM_CACHED_TITLE_DOCUMENT_CHARACTERS) {
-			titles.set(id, { document, title });
+			titles.set(id, { revision, document, title });
 			retainedCharacters += document.length;
 		}
 		summaries.push({ id, title: title ?? 'Damaged project', revision });
@@ -106,16 +104,35 @@ export function listSoundscaperDesktopProjectRecoverySummaries(database: Databas
 	return summaries;
 }
 
-function readRecoveryTitle(document: unknown): string | null {
+function addressableRecoveryProjectId(value: unknown): string | null {
+	try { return validateSoundscaperDesktopProjectLibraryProjectId(value); }
+	catch (error) {
+		if (!(error instanceof TypeError)) throw error;
+		return null;
+	}
+}
+
+function readRecoveryTitle(document: unknown, projectId: string, revision: number): string | null {
 	try {
-		const project = readRecoveryDocument(document).project as Record<string, unknown> | null;
+		const project = readRecoveryDocument(document, projectId, revision).project as Record<string, unknown> | null;
 		return typeof project?.title === 'string' && project.title.trim() ? project.title : null;
 	} catch { return null; }
 }
 
-function readRecoveryDocument(json: unknown) {
+function readRecoveryDocument(json: unknown, projectId: string, revision: number) {
 	if (typeof json !== 'string' || Buffer.byteLength(json, 'utf8') > MAXIMUM_DOCUMENT_BYTES) {
 		throw new Error('The desktop recovery document exceeds its supported size.');
 	}
-	return { json, project: parseScapeProjectDocument(json, { currentProjectSchemaFamily: 'soundscaper' }) };
+	const project = parseScapeProjectDocument(json, { currentProjectSchemaFamily: 'soundscaper' });
+	if (project && typeof project === 'object' && !Array.isArray(project)) {
+		const { id, revision: documentRevision } = project as Record<string, unknown>;
+		if (id !== projectId && addressableRecoveryProjectId(id) !== null) {
+			throw new Error('The stored document belongs to a different project.');
+		}
+		if (typeof documentRevision === 'number' && Number.isSafeInteger(documentRevision)
+			&& documentRevision >= 0 && documentRevision !== revision) {
+			throw new Error('The stored document belongs to a different revision.');
+		}
+	}
+	return { json, project };
 }

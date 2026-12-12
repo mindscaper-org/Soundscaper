@@ -249,6 +249,57 @@ test('desktop Recovery inspects exact retained revisions when the catalog is dam
 	finally { database.exec('ALTER TABLE unavailable_catalog RENAME TO library_metadata'); }
 });
 
+test('desktop Recovery keeps a saved document with its own project and revision', async context => {
+	const { appDataPath, main, handshake, handlers, owner } = await recoveryIpcFixture(context);
+	await handlers.get(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.handshake)!(owner, handshake);
+	const session = main.openSession(handshake);
+	const original = createSoundscaperProject({ id: 'recovery-owned-a', title: 'The original project' });
+	const other = createSoundscaperProject({ id: 'recovery-owned-b', title: 'The separate project', revision: 1 });
+	const updated = { ...original, revision: 1, title: 'The latest project' };
+	await session.beginPublication({ publicationId: '1'.repeat(48), expectedMetadataRevision: 0, expectedProject: null, project: original, bodies: [] });
+	const first = await session.finishPublication({ publicationId: '1'.repeat(48) });
+	await session.beginPublication({ publicationId: '2'.repeat(48), expectedMetadataRevision: first.metadataRevision,
+		expectedProject: { projectRevision: first.project.projectRevision, projectSha256: first.project.sha256 }, project: updated, bodies: [] });
+	const latest = await session.finishPublication({ publicationId: '2'.repeat(48) });
+	await session.beginPublication({ publicationId: '3'.repeat(48), expectedMetadataRevision: latest.metadataRevision, expectedProject: null, project: other, bodies: [] });
+	const different = await session.finishPublication({ publicationId: '3'.repeat(48) });
+	const selection = { projectId: original.id, revision: updated.revision };
+	const select = () => handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.readCandidate)!(owner, selection);
+	const summary = () => main.listProjectRecoverySummaries().find(({ id }) => id === original.id);
+	const healthy = select();
+	assert.deepEqual(summary(), { id: original.id, title: updated.title, revision: updated.revision });
+	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
+	const replace = database.prepare(`UPDATE project_revisions SET document_json = ?, project_sha256 = ?, byte_length = ?
+		WHERE project_id = ? AND project_revision = ?`);
+	for (const [misplaced, mismatch] of [[different, /different project/u], [first, /different revision/u]] as const) {
+		replace.run(misplaced.document, misplaced.project.sha256, misplaced.project.byteLength, original.id, updated.revision);
+		const rejected = main.readProjectRecoveryCandidate(selection);
+		assert.equal(rejected?.project, null);
+		assert.match(rejected?.diagnostic ?? '', mismatch);
+		assert.deepEqual(select(), rejected);
+		assert.deepEqual(main.readProjectRecoveryCandidates(original.id).map(({ project }) => project), [null, original]);
+		assert.deepEqual(summary(), { id: original.id, title: 'Damaged project', revision: updated.revision });
+	}
+	const incomplete = { ...updated, id: '', revision: null };
+	const incompleteDocument = JSON.stringify(incomplete);
+	replace.run(incompleteDocument, latest.project.sha256, Buffer.byteLength(incompleteDocument), original.id, updated.revision);
+	const repairable = main.readProjectRecoveryCandidate(selection);
+	assert.deepEqual(repairable?.project, incomplete);
+	assert.match(repairable?.diagnostic ?? '', /checksum changed/u);
+	assert.deepEqual(select(), repairable);
+	replace.run(latest.document, latest.project.sha256, latest.project.byteLength, original.id, updated.revision);
+	assert.deepEqual(select(), healthy);
+	assert.deepEqual(summary(), { id: original.id, title: updated.title, revision: updated.revision });
+	const nextRevision = updated.revision + 1;
+	database.prepare(`INSERT INTO project_revisions
+		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 0)`).run(original.id, nextRevision, latest.project.sha256,
+		latest.project.id, 'misplaced-catalog-revision.json', latest.project.byteLength, latest.document);
+	assert.deepEqual(summary(), { id: original.id, title: 'Damaged project', revision: nextRevision });
+	assert.deepEqual(await session.readProjectBundle(original.id), { ...latest, metadataRevision: different.metadataRevision });
+	assert.deepEqual(await session.readProjectBundle(other.id), different);
+});
+
 test('desktop Recovery lists healthy and addressable damaged projects beside unaddressable keys', async context => {
 	const { main, appDataPath, handshake, handlers, owner } = await recoveryIpcFixture(context);
 	await handlers.get(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.handshake)!(owner, handshake);
