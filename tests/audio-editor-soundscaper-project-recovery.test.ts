@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { resolveObjectURL } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 
@@ -17,6 +18,10 @@ import { createAssistanceTtsScriptBodyPublicationV1 } from '../src/common/editor
 import { encodeWav } from '../src/common/editor/wav.js';
 import { readSoundscaperRecoveryAvailableMediaSources } from '../src/soundscaper/editor-project-recovery-media.ts';
 import { digestBytes } from '../src/common/media/bytes.ts';
+import { createSoundscaperEditorCore } from '../src/soundscaper/editor-core.ts';
+import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
+import { createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
+import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 
 const NOW = '2026-10-08T12:00:00.000Z';
 
@@ -464,14 +469,44 @@ void test('recovery omits a missing stored video body and retains a readable lin
 	assert.deepEqual(recovered.project.clips, project.clips.filter(clip => clip.sourceId !== missing.id));
 	assert.ok(recovered.changes.some(change => change.path === 'sources[2]' && change.reasonCode === 'media-unavailable'));
 	assert.deepEqual(await store.loadProject(project.id), project);
-
-	const load = store.loadMediaAsset.bind(store);
-	const failure = new Error('OPFS file temporarily unavailable');
-	context.mock.method(store, 'loadMediaAsset', async (key: string) => {
-		if (key === linked.storageKey) throw failure;
-		return await load(key);
+	const recoveredLinked = recovered.project.sources.find(source => source.id === linked.id);
+	assert.ok(recoveredLinked?.kind === 'video' && recovered.project.id !== project.id);
+	assert.equal(recoveredLinked.storageKey, linked.storageKey);
+	const recoveredBinding = await store.resolveLinkedVideoOriginal(recovered.project.id, recoveredLinked);
+	assert.equal(await recoveredBinding?.blob.text(), 'original camera media');
+	await store.saveSetting('last-project-id', recovered.project.id);
+	const runtime = createSoundscaperProjectRuntimeSelection();
+	type Options = Parameters<typeof createSoundscaperEditorCore>[0];
+	const controller = createSoundscaperEditorCore({
+		locale: 'en', store, projectRuntime: runtime, sessionController: runtime.createSessionController(),
+		engine: createMemoryEngine() as unknown as Options['engine'],
+		ffmpeg: createMemoryFfmpeg() as unknown as Options['ffmpeg'],
 	});
-	await assert.rejects(readSoundscaperRecoveryAvailableMediaSources(store, project), error => error === failure);
+	try {
+		await controller.ready;
+		assert.equal(controller.project?.id, recovered.project.id);
+		const initialPreview = controller.actions.video.getSourceVisualData(recoveredLinked.id, { sourceMonitor: true });
+		assert.equal(initialPreview?.available, true);
+		assert.ok(initialPreview.mediaUrl);
+		assert.equal(await resolveObjectURL(initialPreview.mediaUrl)?.text(), 'original camera media');
+		assert.equal(await initialPreview.sourceMonitorBlob?.text(), 'original camera media');
+		const preview = await controller.actions.video.reloadSourceVisual(recoveredLinked.id);
+		assert.ok(preview?.mediaUrl);
+		assert.equal(await resolveObjectURL(preview.mediaUrl)?.text(), 'original camera media');
+		const shown = controller.actions.video.getSourceVisualData(recoveredLinked.id, { sourceMonitor: true });
+		assert.equal(shown?.mediaUrl, preview.mediaUrl);
+		assert.equal(await shown?.sourceMonitorBlob?.text(), 'original camera media');
+
+		const load = store.loadMediaAsset.bind(store);
+		const failure = new Error('OPFS file temporarily unavailable');
+		context.mock.method(store, 'loadMediaAsset', async (key: string) => {
+			if (key === linked.storageKey) throw failure;
+			return await load(key);
+		});
+		await assert.rejects(readSoundscaperRecoveryAvailableMediaSources(store, project), error => error === failure);
+	} finally {
+		await controller.dispose();
+	}
 });
 
 test('history-only projects remain discoverable and stale recovery inspections cannot publish', async (context) => {
