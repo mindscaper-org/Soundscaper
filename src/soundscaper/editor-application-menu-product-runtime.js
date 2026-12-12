@@ -24,6 +24,7 @@ export function createApplicationMenuProductItems({
 }) {
 	const workflowRuntime = actions.soundscaperWorkflow || null;
 	const run = actions.run || ((operation) => operation());
+	const readOnly = snapshot.readOnly === true;
 	const workflows = createSoundscaperWorkflowApplicationMenuItems({
 		productId,
 		capabilities: workflowRuntime ? capabilities : {},
@@ -32,26 +33,29 @@ export function createApplicationMenuProductItems({
 		freezeStatus: workflowRuntime?.freezeStatus,
 		freezeActionsAvailable: workflowRuntime?.freezeActionsAvailable === true,
 		editingBlocked: editBlocked,
-		readOnly: snapshot.readOnly === true,
+		readOnly,
 		copy,
 	}, {
 		openMasteringSequences: () => workflowRuntime?.openMasteringSequences?.(),
 		freeze: (operation, trackId) => run(() => workflowRuntime?.freeze(operation, trackId)),
 	});
 	const nativeRuntime = actions.soundscaperNativeServices || null;
+	const nativeSnapshot = nativeRuntime?.snapshot ?? null;
+	const canEditNativeSelection = productId === 'soundscaper' && nativeSnapshot !== null && !editBlocked && !readOnly;
 	const nativeServices = createSoundscaperNativeServicesMenuItems({
 		productId,
 		runtimeAvailable: nativeRuntime !== null,
-		snapshot: nativeRuntime?.snapshot ?? null,
+		snapshot: nativeSnapshot,
 		analyzerRuntimeAvailable: nativeRuntime?.vampAnalyzerAvailable,
-		effectTargetAvailable: Boolean(project?.tracks?.some(track => track.type === 'audio' && track.id === snapshot.selectedTrackId)),
-		analyzerSelectionAvailable: Boolean(resolveVampAnalysisSelection(project, snapshot.selectedClipId ?? null, durationFrames)),
+		effectTargetAvailable: canEditNativeSelection && Boolean(project?.tracks?.some(track => track.type === 'audio' && track.id === snapshot.selectedTrackId)),
+		analyzerSelectionAvailable: canEditNativeSelection && nativeRuntime?.vampAnalyzerAvailable !== false
+			&& Boolean(resolveVampAnalysisSelection(project, snapshot.selectedClipId ?? null, durationFrames)),
 		editingBlocked: editBlocked,
-		readOnly: snapshot.readOnly === true,
+		readOnly,
 		copy,
 	}, { open: (surface, stablePluginId) => nativeRuntime?.open(surface, stablePluginId) });
 	const araItems = createAraApplicationMenuItems({ productId, project, available: Boolean(actions.araClipEditing),
-		selectedClipId: snapshot.selectedClipId, editingBlocked: editBlocked, readOnly: snapshot.readOnly === true, copy },
+		selectedClipId: snapshot.selectedClipId, editingBlocked: editBlocked, readOnly, copy },
 		() => actions.araClipEditing?.open());
 	return Object.freeze({
 		...workflows,

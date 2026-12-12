@@ -36,6 +36,13 @@ export interface SoundscaperDesktopProjectLibraryTransferSession {
 	readBodyChunk(value: unknown): Promise<Uint8Array>;
 }
 
+interface TransferSnapshot {
+	readonly metadataRevision: number;
+	readonly projectRevision: number;
+	readonly projectSha256: string;
+	readonly bodies: ReadonlyMap<string, Readonly<SoundscaperDesktopProjectLibraryTransferBody>>;
+}
+
 /** Dormant main-owned, pathless, read-only preservation service for desktop baseline. */
 export class SoundscaperDesktopProjectLibraryTransferService {
 	readonly localHandshake: Readonly<SoundscaperDesktopProjectLibraryHandshake>;
@@ -57,37 +64,48 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 		validateSoundscaperDesktopProjectLibraryHandshake(value);
 		const host = validateHost(this.#hostValue);
 		let activeReads = 0;
-		const snapshots = new Map<string, Readonly<SoundscaperDesktopProjectLibraryTransferBundle>>();
-		const remember = (
-			projectId: string,
-			bundle: Readonly<SoundscaperDesktopProjectLibraryTransferBundle>,
-		): void => {
-			snapshots.delete(projectId);
-			snapshots.set(projectId, bundle);
-			while (snapshots.size > MAXIMUM_CACHED_PROJECTS) {
-				const oldest = snapshots.keys().next().value as string | undefined;
-				if (oldest === undefined) break;
-				snapshots.delete(oldest);
-			}
-		};
-		const readProjectBundle = async (
+		const snapshots = new Map<string, TransferSnapshot>();
+		const latestReads = new Map<string, symbol>();
+		const readBundle = async (
 			projectIdValue: string,
 			signal?: AbortSignal,
-		): Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle> | null> => {
+		): Promise<{
+			bundle: Readonly<SoundscaperDesktopProjectLibraryTransferBundle>;
+			snapshot: TransferSnapshot;
+		} | null> => {
 			throwIfAborted(signal);
 			const projectId = validateSoundscaperDesktopProjectLibraryProjectId(projectIdValue);
-			const value = await host.readProjectBundle(projectId, signal);
-			throwIfAborted(signal);
-			if (value === null) {
-				snapshots.delete(projectId);
-				return null;
+			const read = Symbol();
+			latestReads.set(projectId, read);
+			try {
+				const value = await host.readProjectBundle(projectId, signal);
+				throwIfAborted(signal);
+				if (value === null) {
+					if (latestReads.get(projectId) === read) snapshots.delete(projectId);
+					return null;
+				}
+				const bundle = validateSoundscaperDesktopProjectLibraryHostBundle(value, projectId);
+				const snapshot: TransferSnapshot = {
+					metadataRevision: bundle.metadataRevision,
+					projectRevision: bundle.project.projectRevision,
+					projectSha256: bundle.project.sha256,
+					bodies: new Map(bundle.bodies.map(body => [body.bindingId, body])),
+				};
+				if (latestReads.get(projectId) === read) {
+					snapshots.delete(projectId);
+					snapshots.set(projectId, snapshot);
+					const oldest = snapshots.keys().next().value;
+					if (snapshots.size > MAXIMUM_CACHED_PROJECTS && oldest !== undefined) snapshots.delete(oldest);
+				}
+				return { bundle, snapshot };
+			} finally {
+				if (latestReads.get(projectId) === read) latestReads.delete(projectId);
 			}
-			const bundle = validateSoundscaperDesktopProjectLibraryHostBundle(value, projectId);
-			remember(projectId, bundle);
-			return bundle;
 		};
 		return Object.freeze({
-			readProjectBundle,
+			async readProjectBundle(projectId: string, signal?: AbortSignal) {
+				return (await readBundle(projectId, signal))?.bundle ?? null;
+			},
 			async readBodyChunk(value: unknown): Promise<Uint8Array> {
 				const request = validateSoundscaperDesktopProjectLibraryBodyReadRequest(
 					value,
@@ -102,14 +120,12 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 					const cached = snapshots.get(request.projectId);
 					const current = cached && sameSnapshot(cached, request)
 						? cached
-						: await readProjectBundle(request.projectId, request.signal);
+						: (await readBundle(request.projectId, request.signal))?.snapshot;
 					if (!current || !sameSnapshot(current, request)) {
 						throw new Error('Soundscaper desktop baseline project snapshot changed before body transfer');
 					}
-					const currentBody = current.bodies.find((candidate) => (
-						sameSoundscaperDesktopProjectLibraryTransferBody(candidate, request.body)
-					));
-					if (!currentBody) {
+					const currentBody = current.bodies.get(request.body.bindingId);
+					if (!currentBody || !sameSoundscaperDesktopProjectLibraryTransferBody(currentBody, request.body)) {
 						throw new Error('Soundscaper desktop baseline body descriptor changed before transfer');
 					}
 					throwIfAborted(request.signal);
@@ -129,12 +145,12 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 }
 
 function sameSnapshot(
-	bundle: Readonly<SoundscaperDesktopProjectLibraryTransferBundle>,
+	snapshot: TransferSnapshot,
 	request: Readonly<SoundscaperDesktopProjectLibraryBodyReadRequest>,
 ): boolean {
-	return bundle.metadataRevision === request.metadataRevision
-		&& bundle.project.projectRevision === request.projectRevision
-		&& bundle.project.sha256 === request.projectSha256;
+	return snapshot.metadataRevision === request.metadataRevision
+		&& snapshot.projectRevision === request.projectRevision
+		&& snapshot.projectSha256 === request.projectSha256;
 }
 
 function validateHost(value: unknown): SoundscaperDesktopProjectLibraryTransferHost {

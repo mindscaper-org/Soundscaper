@@ -258,14 +258,17 @@ export function validateSoundscaperDesktopBundle(
 	assertSoundscaperProjectProfile(profile);
 	const bundle = exactRecord(value, BUNDLE_FIELDS, 'Soundscaper desktop  bundle');
 	const row = projectRow(bundle.project, expectedProjectId, desktopProjectSchemaVersion(profile));
-	if (typeof bundle.document !== 'string' || bundle.document.length === 0) {
+	const document = bundle.document;
+	if (typeof document !== 'string' || document.length === 0) {
 		throw new TypeError('The Soundscaper desktop  project document is invalid.');
 	}
-	const documentBytes = new TextEncoder().encode(bundle.document);
-	if (documentBytes.byteLength !== row.byteLength || digestBytes(documentBytes) !== row.sha256) {
+	// Each UTF-16 code unit accounts for one to three UTF-8 bytes, including paired surrogates.
+	const documentBytes = row.byteLength >= document.length && row.byteLength <= 3 * document.length
+		? new TextEncoder().encode(document) : null;
+	if (!documentBytes || documentBytes.byteLength !== row.byteLength || digestBytes(documentBytes) !== row.sha256) {
 		throw new Error('The Soundscaper desktop  project document changed bytes or digest.');
 	}
-	const project = soundscaperProjectClone(profile, parseScapeProjectDocument(bundle.document));
+	const project = soundscaperProjectClone(profile, parseScapeProjectDocument(document));
 	if (String(project.id) !== row.projectId || String(project.title) !== row.name
 		|| Number(project.revision) !== row.projectRevision
 		|| project.schemaFamily !== row.schemaFamily
@@ -273,19 +276,21 @@ export function validateSoundscaperDesktopBundle(
 		throw new Error('The Soundscaper desktop  project disagrees with its metadata.');
 	}
 	const expectedBodies = bodiesForProject(project, row.sha256, false);
-	const legacyBodies = bodiesForProject(project, row.sha256, true);
+	let legacyBodies: ReturnType<typeof bodiesForProject> | undefined;
 	const bodies = denseArray(bundle.bodies, 'Soundscaper desktop  freeze bodies', MAXIMUM_BODIES)
 		.map(bodyDescriptor);
-	if (bodies.length !== expectedBodies.length || bodies.some((body, index) => (
-		JSON.stringify(body) !== JSON.stringify(expectedBodies[index])
-			&& JSON.stringify(body) !== JSON.stringify(legacyBodies[index])
-	))) {
+	if (bodies.length !== expectedBodies.length || bodies.some((body, index) => {
+		const serialized = JSON.stringify(body);
+		if (serialized === JSON.stringify(expectedBodies[index])) return false;
+		legacyBodies ??= bodiesForProject(project, row.sha256, true);
+		return serialized !== JSON.stringify(legacyBodies[index]);
+	})) {
 		throw new Error('The Soundscaper desktop  freeze body set is incomplete or changed.');
 	}
 	return Object.freeze({
 		bundle: Object.freeze({
 			metadataRevision: nonNegative(bundle.metadataRevision, 'metadata revision'),
-			project: row, document: bundle.document, bodies: Object.freeze(bodies),
+			project: row, document, bodies: Object.freeze(bodies),
 		}),
 		project,
 	});

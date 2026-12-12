@@ -92,22 +92,28 @@ export async function embedSoundscaperNativePluginStatesInAup4(
 		throw new TypeError('AUP4 native plug-in-state export requires body read authority.')
 	}
 	const uniqueBodies = new Map<string, Readonly<SoundscaperNativePluginStateBody>>()
-	for (const state of states) uniqueBodies.set(state.stateBody.bodyId, state.stateBody)
-	const bodies: Readonly<{ descriptor: Readonly<SoundscaperNativePluginStateBody>; bytes: Uint8Array }>[] = []
 	let totalBytes = 0
+	for (const { stateBody } of states) {
+		const previous = uniqueBodies.get(stateBody.bodyId)
+		if (previous) {
+			if (previous.byteLength !== stateBody.byteLength) {
+				throw new Error(`Native plug-in state instances disagree on byte length for ${stateBody.bodyId}.`)
+			}
+			continue
+		}
+		totalBytes += stateBody.byteLength
+		if (totalBytes > SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES) {
+			throw new RangeError('AUP4 native plug-in state exceeds its aggregate byte ceiling.')
+		}
+		uniqueBodies.set(stateBody.bodyId, stateBody)
+	}
+	const bodies: Readonly<{ descriptor: Readonly<SoundscaperNativePluginStateBody>; bytes: Uint8Array }>[] = []
 	for (const descriptor of uniqueBodies.values()) {
 		const loaded = await store.loadNativePluginStateBody(descriptor.bodyId)
 		if (loaded === null) throw new Error(`Native plug-in state ${descriptor.bodyId} is unavailable.`)
-		const bytes = await exactBytes(loaded)
-		if (bytes.byteLength !== descriptor.byteLength) {
-			throw new Error(`Native plug-in state ${descriptor.bodyId} changed byte length.`)
-		}
+		const bytes = await exactBytes(loaded, descriptor)
 		if (digestScapeBytes(bytes) !== descriptor.sha256) {
 			throw new Error(`Native plug-in state ${descriptor.bodyId} failed SHA-256 verification.`)
-		}
-		totalBytes += bytes.byteLength
-		if (totalBytes > SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES) {
-			throw new RangeError('AUP4 native plug-in state exceeds its aggregate byte ceiling.')
 		}
 		bodies.push(Object.freeze({ descriptor, bytes }))
 	}
@@ -247,8 +253,8 @@ function parseExtensionNode(node: AudacityNode): Readonly<{
 	const instanceNodes = xmlChildren(node, 'instance')
 	if (bodyNodes.length !== boundedCount(xmlAttribute(node, 'body-count'), 'body count')
 		|| instanceNodes.length !== boundedCount(xmlAttribute(node, 'instance-count'), 'instance count')
-		|| node.content.some((entry) => entry.kind === 'node'
-			&& nodeEntry(entry).name !== 'body' && nodeEntry(entry).name !== 'instance')) {
+		|| node.content.some((entry) => entry.kind !== 'attribute'
+			&& (entry.kind !== 'node' || (nodeEntry(entry).name !== 'body' && nodeEntry(entry).name !== 'instance')))) {
 		throw new TypeError('The AUP4 native plug-in-state extension inventory is malformed.')
 	}
 	const bodies = new Map<string, Readonly<{
@@ -353,9 +359,12 @@ function attribute(name: string, type: string, value: unknown) {
 	return { kind: 'attribute' as const, name, type, value }
 }
 
-async function exactBytes(value: Blob | Uint8Array): Promise<Uint8Array> {
-	if (value instanceof Blob) return ordinaryBytes(new Uint8Array(await value.arrayBuffer()))
-	return ordinaryBytes(value)
+async function exactBytes(value: Blob | Uint8Array, { bodyId, byteLength }: SoundscaperNativePluginStateBody): Promise<Uint8Array> {
+	const length = value instanceof Blob ? value.size : value.byteLength
+	if (length !== byteLength) throw new Error(`Native plug-in state ${bodyId} changed byte length.`)
+	const bytes = value instanceof Blob ? new Uint8Array(await value.arrayBuffer()) : ordinaryBytes(value)
+	if (bytes.byteLength !== byteLength) throw new Error(`Native plug-in state ${bodyId} changed byte length.`)
+	return bytes
 }
 
 function ordinaryBytes(value: unknown): Uint8Array {

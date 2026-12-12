@@ -101,14 +101,18 @@ export function collapseSoundscaperProjectHistory(
 	history: SoundscaperProjectHistory | unknown,
 	depth: number,
 	command: Parameters<typeof collapseSoundscaperProductionHistory>[2],
+	checkpoint?: SoundscaperProjectHistory,
 ): SoundscaperProjectHistory {
-	return asBaseline(collapseSoundscaperProductionHistory(history, depth, command, BASELINE));
+	return asBaseline(collapseSoundscaperProductionHistory(history, depth, command, BASELINE,
+		checkpoint as unknown as SoundscaperProductionHistoryState | undefined));
 }
 
 export function rollbackSoundscaperProjectHistory(
 	history: SoundscaperProjectHistory | unknown,
 	depth: number,
 	options: SoundscaperProjectCommandOptions = {},
+	checkpoint?: SoundscaperProjectHistory,
 ): SoundscaperProjectHistory {
-	return asBaseline(rollbackSoundscaperProductionHistory(history, depth, BASELINE, options));
+	return asBaseline(rollbackSoundscaperProductionHistory(history, depth, BASELINE, options,
+		checkpoint as unknown as SoundscaperProductionHistoryState | undefined));
 }

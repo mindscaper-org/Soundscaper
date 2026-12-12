@@ -192,7 +192,7 @@ test('the private worker validates and forwards a bounded failure report', async
 	await registration.dispose();
 });
 
-test('a worker port closed during claim admission cannot strand a claim', async () => {
+for (const termination of ['port closed', 'transport disposed'] as const) test(`a ${termination} during claim admission cannot strand a claim`, async () => {
 	const listeners = new Map<string, (event: unknown, value?: unknown) => void>();
 	const calls: Array<Readonly<{ name: string; value?: unknown }>> = [];
 	const service = fixtureService(calls);
@@ -223,13 +223,21 @@ test('a worker port closed during claim admission cannot strand a claim', async 
 		},
 	});
 	await claimEntered;
-	const portClosed = new Promise<void>((resolve) => { channel.port1.once('close', resolve); });
-	channel.port2.close();
-	await portClosed;
+	const released = () => calls.some(({ name, value }) => name === 'releaseClaim' && value === CLAIM);
+	const disposals = termination === 'transport disposed'
+		? [registration.dispose().then(released), registration.dispose().then(released)] : null;
+	if (disposals) await new Promise((resolve) => setImmediate(resolve));
+	else {
+		const portClosed = new Promise<void>((resolve) => { channel.port1.once('close', resolve); });
+		channel.port2.close();
+		await portClosed;
+	}
 	unblockClaim();
 	try {
-		await until(() => calls.some(({ name, value }) => name === 'releaseClaim' && value === CLAIM));
+		await until(released);
+		if (disposals) assert.deepEqual(await Promise.all(disposals), [true, true]);
 	} finally {
+		channel.port2.close();
 		await registration.dispose();
 	}
 });

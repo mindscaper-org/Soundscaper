@@ -1,0 +1,115 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
+import {
+	registerSoundscaperDesktopProjectLibraryMainIpc,
+	SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS as CHANNELS,
+} from '../desktop/soundscaper-project-library-main-ipc.ts';
+import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+
+test('revoking a renderer before it connects prevents a later library handshake', async (context) => {
+	const fixture = await ipcFixture(context);
+	const renderer = {};
+	await fixture.registration.revokeOwner(renderer);
+	assert.throws(() => fixture.connect(renderer), /handshake.*(refused|settled)/iu);
+	assert.equal(fixture.main.snapshot().activeSessions, 0);
+});
+
+test('repeated renderer revocation and IPC disposal wait for the in-flight session close', async (context) => {
+	const fixture = await ipcFixture(context);
+	const renderer = {};
+	let closeStarted!: () => void;
+	const closing = new Promise<void>((resolve) => { closeStarted = resolve; });
+	let unblock!: () => void;
+	const blocked = new Promise<void>((resolve) => { unblock = resolve; });
+	const open = SoundscaperDesktopProjectLibraryMain.prototype.openSession;
+	let closedSessions = 0;
+	const mocked = context.mock.method(SoundscaperDesktopProjectLibraryMain.prototype, 'openSession',
+		function (this: SoundscaperDesktopProjectLibraryMain, handshake: unknown) {
+			const session = open.call(this, handshake);
+			return {
+				async close() {
+					closeStarted();
+					await blocked;
+					await session.close();
+					closedSessions += 1;
+				},
+			};
+		});
+	fixture.connect(renderer);
+	mocked.mock.restore();
+	const first = fixture.registration.revokeOwner(renderer).then(() => closedSessions);
+	await closing;
+	const second = fixture.registration.revokeOwner(renderer).then(() => closedSessions);
+	const dispose = fixture.registration.dispose().then(() => closedSessions);
+	const repeated = fixture.registration.dispose().then(() => closedSessions);
+	await Promise.resolve();
+	unblock();
+	assert.deepEqual(await Promise.all([first, second, dispose, repeated]), [1, 1, 1, 1]);
+	assert.equal(fixture.main.snapshot().activeSessions, 0);
+});
+
+test('an IPC handler removal failure still retires all sessions and the remaining handlers', async (context) => {
+	const failure = new Error('test handler removal failed');
+	const fixture = await ipcFixture(context, (channel) => {
+		if (channel === CHANNELS.readNativePluginState) throw failure;
+	});
+	fixture.connect({});
+	await assert.rejects(fixture.registration.dispose(), (error) => error === failure);
+	assert.equal(fixture.main.snapshot().activeSessions, 0);
+	assert.deepEqual([...fixture.handlers.keys()], [CHANNELS.readNativePluginState]);
+});
+
+test('IPC registration preserves the setup error and attempts every removal when rollback fails', async (context) => {
+	const fixture = await ipcFixture(context);
+	const setupFailure = new Error('test handler registration failed');
+	const cleanupFailure = new Error('test registration rollback failed');
+	const installed: string[] = [];
+	const removed: string[] = [];
+	assert.throws(() => registerSoundscaperDesktopProjectLibraryMainIpc({
+		main: fixture.main,
+		ownerFor: (event: unknown) => event,
+		handle: (channel: string) => {
+			if (installed.length === 3) throw setupFailure;
+			installed.push(channel);
+		},
+		removeHandler: (channel: string) => {
+			removed.push(channel);
+			if (channel === installed[2]) throw cleanupFailure;
+		},
+	}), (error) => {
+		assert.ok(error instanceof AggregateError);
+		assert.equal(error.cause, setupFailure);
+		assert.deepEqual(error.errors, [setupFailure, cleanupFailure]);
+		return true;
+	});
+	assert.deepEqual(removed, [...installed].reverse());
+});
+
+async function ipcFixture(context: test.TestContext, remove?: (channel: string) => void) {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-library-ipc-lifecycle-'));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'ipc-lifecycle' },
+		onLeaseLost: () => undefined, testControl: null,
+	});
+	const handlers = new Map<string, (event: unknown, value?: unknown) => unknown>();
+	const registration = registerSoundscaperDesktopProjectLibraryMainIpc({
+		main, ownerFor: (event: unknown) => event,
+		handle: (channel: string, handler: (event: unknown, value?: unknown) => unknown) => handlers.set(channel, handler),
+		removeHandler: (channel: string) => { remove?.(channel); handlers.delete(channel); },
+	});
+	context.after(async () => {
+		try { await registration.dispose().catch(() => undefined); }
+		finally {
+			try { await main.close(); } finally { await rm(appDataPath, { recursive: true, force: true }); }
+		}
+	});
+	return { main, registration, handlers, connect: (renderer: object) => handlers.get(CHANNELS.handshake)!(renderer, handshake) };
+}

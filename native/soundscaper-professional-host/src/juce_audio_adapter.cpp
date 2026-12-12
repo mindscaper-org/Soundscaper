@@ -17,17 +17,6 @@
 namespace soundscaper {
 namespace {
 
-std::string escaped(const std::string &value)
-{
-	std::string output;
-	output.reserve(value.size() + 2u);
-	for (const char character : value) {
-		if (character == '"' || character == '\\') output.push_back('\\');
-		if (static_cast<unsigned char>(character) >= 0x20u) output.push_back(character);
-	}
-	return output;
-}
-
 void text(char *destination, const std::string &value)
 {
 	const size_t length = std::min(value.size(), static_cast<size_t>(SOUNDSCAPER_PRO_MAX_TEXT - 1u));
@@ -224,7 +213,7 @@ soundscaper_pro_status enumerateJuceAudio(const std::string &backend, std::strin
 		const auto defaultIndex = type->getDefaultDeviceIndex(input);
 		const auto widths = backend == "wasapi" ? wasapiInventoryChannels(names, input) : std::vector<int>{};
 		for (int index = 0; index < names.size(); ++index) {
-			const auto name = escaped(names[index].toStdString());
+			const auto name = escapeAudioDeviceJson(names[index].toStdString());
 			if (!first) output << ",";
 			first = false;
 			output << "{\"handle\":\"" << name << "\",\"label\":\"" << name

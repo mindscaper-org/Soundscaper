@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import { sessionSnapshotProjects } from '../src/common/editor/session-snapshots.ts';
+import { readSessionSnapshots } from '../src/common/editor/session-snapshots.ts';
 import { normalizeSoundscaperNativePluginStates } from '../src/soundscaper/editor-native-plugin-state.ts';
 
 import { createHash } from 'node:crypto'
@@ -35,11 +35,12 @@ export class SoundscaperNativePluginStateStore {
 		const bytes = ordinaryBytes(value)
 		const sha256 = createHash('sha256').update(bytes).digest('hex')
 		const descriptor = descriptorFor(sha256, bytes.byteLength)
-		this.#database.prepare(`
+		const inserted = this.#database.prepare(`
 			INSERT OR IGNORE INTO native_plugin_state_bodies
 			(body_id, sha256, byte_length, bytes, created_at_ms)
 			VALUES (?, ?, ?, ?, ?)
 		`).run(descriptor.bodyId, sha256, bytes.byteLength, bytes, timestamp(now))
+		if (inserted.changes === 1) return descriptor
 		const row = this.#database.prepare(`
 			SELECT sha256, byte_length, bytes FROM native_plugin_state_bodies WHERE body_id = ?
 		`).get(descriptor.bodyId)
@@ -67,9 +68,9 @@ export class SoundscaperNativePluginStateStore {
 			|| !(row.bytes instanceof Uint8Array)) {
 			throw new Error('The persisted native plug-in state body has an invalid row shape.')
 		}
-		const bytes = Uint8Array.from(row.bytes)
+		const bytes = row.bytes
 		const descriptor = descriptorFor(row.sha256, row.byte_length)
-		if (bytes.byteLength !== descriptor.byteLength
+		if (descriptor.bodyId !== id || bytes.byteLength !== descriptor.byteLength
 			|| createHash('sha256').update(bytes).digest('hex') !== descriptor.sha256) {
 			throw new Error('The persisted native plug-in state body failed its content digest.')
 		}
@@ -83,10 +84,14 @@ export class SoundscaperNativePluginStateStore {
 		}
 		this.#database.exec('BEGIN IMMEDIATE')
 		try {
-			const referenced = referencedProjectStateBodyIds(this.#database)
 			const bodies = this.#database.prepare(`
 				SELECT body_id AS bodyId FROM native_plugin_state_bodies
 			`).all() as { bodyId: unknown }[]
+			if (bodies.length === 0) {
+				this.#database.exec('COMMIT')
+				return 0
+			}
+			const referenced = referencedProjectStateBodyIds(this.#database)
 			const remove = this.#database.prepare(
 				'DELETE FROM native_plugin_state_bodies WHERE body_id = ?',
 			)
@@ -109,7 +114,7 @@ function referencedProjectStateBodyIds(database: DatabaseSync): ReadonlySet<stri
 		SELECT document_json AS document FROM project_revisions
 		UNION ALL
 		SELECT project_json AS document FROM publication_journal
-	`).all() as { document: unknown }[]
+	`).iterate()
 	const referenced = new Set<string>()
 	for (const row of rows) {
 		if (typeof row.document !== 'string') {
@@ -122,8 +127,9 @@ function referencedProjectStateBodyIds(database: DatabaseSync): ReadonlySet<stri
 			throw new TypeError('A retained Soundscaper project document is invalid.', { cause: error })
 		}
 		const project = validateSoundscaperDesktopCurrentProject(parsed)
-		for (const view of [project, ...sessionSnapshotProjects(project)]) {
-			for (const state of normalizeSoundscaperNativePluginStates(view.nativePluginStates)) referenced.add(state.stateBody.bodyId)
+		for (const state of project.nativePluginStates) referenced.add(state.stateBody.bodyId)
+		for (const snapshot of readSessionSnapshots(project)) {
+			for (const state of normalizeSoundscaperNativePluginStates(snapshot.state.nativePluginStates)) referenced.add(state.stateBody.bodyId)
 		}
 	}
 	return referenced

@@ -64,8 +64,10 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 		throw new TypeError('Persistent delivery worker transport requires closed Electron seams.');
 	}
 	const sessions = new Set<Session>();
+	const admissions = new Set<Promise<void>>();
 	const revokedOwners = new WeakSet<Owner>();
 	let disposed = false;
+	let disposal: Promise<void> | null = null;
 	const listener: Listener = (event, value) => {
 		const ports = portsFrom(event);
 		if (ports.length !== 1) {
@@ -73,9 +75,11 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 			return;
 		}
 		try {
-			void accept(options.ownerFor(event), ports[0]!, value).catch(() => {
+			const admission = accept(options.ownerFor(event), ports[0]!, value).catch(() => {
 				safeClosed(ports[0]!, 'claim-refused');
 			});
+			admissions.add(admission);
+			void admission.then(() => { admissions.delete(admission); });
 		} catch { safeClosed(ports[0]!, 'owner-refused'); }
 	};
 	options.on(SOUNDSCAPER_DELIVERY_WORKER_PORT_CHANNEL, listener);
@@ -333,14 +337,18 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 				await closeSession(session);
 			}
 		},
-		async dispose(): Promise<void> {
-			if (disposed) return;
+		dispose(): Promise<void> {
+			if (disposal) return disposal;
 			disposed = true;
-			options.removeListener(SOUNDSCAPER_DELIVERY_WORKER_PORT_CHANNEL, listener);
-			for (const session of [...sessions]) {
-				safeClosed(session.port, 'transport-disposed');
-				await closeSession(session);
-			}
+			disposal = Promise.resolve().then(async () => {
+				options.removeListener(SOUNDSCAPER_DELIVERY_WORKER_PORT_CHANNEL, listener);
+				const closures = [...sessions].map((session) => {
+					safeClosed(session.port, 'transport-disposed');
+					return closeSession(session);
+				});
+				await Promise.all([...closures, ...admissions]);
+			});
+			return disposal;
 		},
 	});
 }

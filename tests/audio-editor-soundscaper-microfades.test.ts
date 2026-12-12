@@ -7,6 +7,7 @@ import { createAddClipCommand, prepareSplitCommand } from '../src/common/editor/
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
 import { createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import { withSoundscaperDefaultMicrofades } from '../src/soundscaper/editor-project-default-microfades.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 const NOW = '2026-09-22T00:00:00.000Z';
@@ -47,4 +48,17 @@ test('Soundscaper leaves new clips unfaded when the preference is off', () => {
 	});
 	assert.equal(created.clips[0].fadeInFrames, 0);
 	assert.equal(created.clips[0].fadeOutFrames, 0);
+});
+
+test('default microfades copy only the changed clip and its containing document path', () => {
+	const initial = applySoundscaperProjectCommand(project(), CLIP, { now: NOW });
+	const added = applySoundscaperProjectCommand(initial, createAddClipCommand('track', {
+		id: 'second', sourceId: 'source', timelineStartFrame: 24_000, durationFrames: 24_000, sourceDurationFrames: 24_000,
+	}), { now: NOW });
+	const updated = withSoundscaperDefaultMicrofades(initial, added);
+	assert.equal(updated.clips[1]?.fadeInFrames, 96);
+	assert.equal(added.clips[1]?.fadeInFrames, 0);
+	assert.equal(updated.clips[0], added.clips[0]);
+	assert.equal(updated.sources, added.sources);
+	assert.equal(updated.tracks, added.tracks);
 });

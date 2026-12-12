@@ -95,6 +95,40 @@ test('repair retains valid audio and drops missing clips, broken effects and dan
 	assert.deepEqual((corrupt.tracks as Record<string, unknown>[])[0]!.clipIds, ['repair-clip', 'absent']);
 });
 
+test('repair retains the first usable effect for each ID and reports the discarded slots', () => {
+	const original = fixture('repair-effects');
+	const corrupt = structuredClone(original);
+	const effects = [
+		{ id: 'later', enabled: false },
+		{ id: 'first', type: 'gain', enabled: true, params: { gainDb: 2 } },
+		{ id: 'first', type: 'gain', enabled: false, params: { gainDb: 3 } },
+		{ id: 'later', type: 'gain', enabled: true, params: { gainDb: 4 } },
+	];
+	const repaired = repairSoundscaperProject({ ...corrupt, tracks: [{ ...corrupt.tracks[0], effects }] }, new Set(['repair-effects-source']));
+	assert.deepEqual(repaired.project.tracks[0]?.effects, [effects[1], effects[3]]);
+	assert.deepEqual(repaired.changes.filter(({ reasonCode }) => reasonCode === 'effect-removed').map(({ path }) => path), [
+		'tracks[0].effects[0]', 'tracks[0].effects[2]',
+	]);
+});
+
+test('recovery validates the exact PCM bits of offset channel views', async () => {
+	const channel = Float32Array.of(99, -0, 0.25, 99).subarray(1, 3);
+	const bytes = Buffer.alloc(12);
+	bytes.writeUInt32LE(2);
+	bytes.writeFloatLE(-0, 4);
+	bytes.writeFloatLE(0.25, 8);
+	const source = { kind: 'audio', id: 'pcm-bits', sampleRate: 48_000, frameCount: 2, channelCount: 1,
+		contentSha256: createHash('sha256').update(bytes).digest('hex') };
+	const store = {
+		getSourceMetadata: async () => source,
+		async *readSourceChunks() { yield { index: 0, frames: 2, channels: [channel] }; },
+	};
+	const project = { id: 'exact-pcm-bits', sources: [source] };
+	assert.deepEqual(await readSoundscaperRecoveryAvailableMediaSources(store, project), new Set([source.id]));
+	channel[0] = 0;
+	assert.deepEqual(await readSoundscaperRecoveryAvailableMediaSources(store, project), new Set());
+});
+
 test('repair refuses foreign or newer schemas and removes media that cannot be read', () => {
 	const original = fixture('missing');
 	assert.throws(() => repairSoundscaperProject({ ...original, schemaFamily: 'framescaper' }, new Set()));
@@ -116,6 +150,26 @@ test('repair resets a malformed track control while retaining its identity and v
 	assert.equal(repaired.project.clips[0]?.id, original.clips[0]?.id);
 	assert.equal(repaired.project.tracks[0]?.gain, 1);
 	assert.ok(repaired.changes.some(({ path }) => path.includes('gain')));
+});
+
+for (const state of ['selection', 'view'] as const) test(`repair preserves ${state} for surviving tracks after another track is discarded`, () => {
+	const base = fixture(`recover-${state}`);
+	const kept = base.tracks[0]!;
+	const discarded = createAudioTrack({ id: 'discarded-track' });
+	const original = createSoundscaperProject({ ...base, mixer: undefined, sequences: undefined,
+		tracks: [kept, discarded],
+		selection: { startFrame: 1, endFrame: 3, trackIds: [kept.id, discarded.id], clipIds: [base.clips[0]!.id] },
+		view: { ...base.view, scrollFrame: 17, zoom: 2, selectedTrackIds: [kept.id, discarded.id] },
+	});
+	const damaged = structuredClone(original) as unknown as Record<string, unknown>;
+	(damaged.tracks as Record<string, unknown>[])[1]!.type = 'invalid-track-type';
+	const repair = repairSoundscaperProject(damaged, new Set([base.sources[0]!.id]));
+	assert.deepEqual(repair.project.tracks.map(({ id }) => id), [kept.id]);
+	if (state === 'selection') {
+		assert.deepEqual(repair.project.selection, { ...original.selection, trackIds: [kept.id] });
+	} else {
+		assert.deepEqual(repair.project.view, { ...original.view, selectedTrackIds: [kept.id] });
+	}
 });
 
 test('repair preserves valid bin media, folder routing and mixer automation through damaged metadata', () => {
@@ -223,6 +277,7 @@ test('an indeterminate native publication retry resolves the same copy without p
 		throw new SoundscaperDesktopProjectLibraryCommittedError('publication', copy.id, new Error('Shadow unavailable'));
 	};
 	await assert.rejects(createSoundscaperProjectRecoveryCopy(store, inspection, 0), /indeterminate/iu);
+	await assert.rejects(createSoundscaperProjectRecoveryCopy(store, inspection, 1), /retry the same recovery/iu);
 	verificationUnavailable = false;
 	const result = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
 	assert.equal(publications, 1);
@@ -248,6 +303,33 @@ test('recovery validates PCM under its storage key and preserves the shared orig
 	assert.equal(restored.project.sources[0]?.storageKey, source.storageKey);
 	assert.ok(await store.getSourceMetadata(source.storageKey));
 	assert.ok(await store.loadProject(project.id));
+});
+
+test('recovery cannot bind clips to an unreadable source that repeats another source ID', async context => {
+	const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
+	context.after(async () => { await store.close(); });
+	const conflicting = createAudioSource({ id: 'conflicting-source', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
+	const intact = createAudioSource({ id: 'intact-source', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
+	const clips = [conflicting, intact].map((source, index) => createAudioClip({
+		id: `${source.id}-clip`, sourceId: source.id, durationFrames: 2, timelineStartFrame: index * 2,
+	}));
+	const project = createSoundscaperProject({ id: 'ambiguous-recovery-sources', sources: [conflicting, intact], clips,
+		tracks: [createAudioTrack({ id: 'source-recovery', clipIds: clips.map(({ id }) => id) })] });
+	for (const source of [conflicting, intact]) {
+		const writer = await store.beginSourceWrite(source.storageKey, source);
+		await writer.write([Float32Array.of(0.25, 0.5)]);
+		await writer.commit();
+	}
+	await store.saveProject(project);
+	const damaged = { ...project, sources: [{ ...conflicting, storageKey: 'missing-original' }, conflicting, intact, intact] };
+	store.memory.projects.set(project.id, damaged);
+	const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
+	assert.equal(inspection.candidates[0]?.status, 'repairable');
+	const restored = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+	assert.deepEqual(restored.project.sources.map(source => source.storageKey), [intact.storageKey]);
+	assert.deepEqual(restored.project.clips.map(clip => clip.sourceId), [intact.id]);
+	assert.ok(restored.changes.filter(change => change.reason.includes('ambiguous source ID')).length === 2);
+	assert.deepEqual(store.memory.projects.get(project.id), damaged);
 });
 
 test('history-only projects remain discoverable and stale recovery inspections cannot publish', async (context) => {

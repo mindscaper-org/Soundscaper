@@ -21,19 +21,16 @@ import { prepareProfessionalPluginCandidate } from './professional-plugin-custod
 import { isSupervisedNativePluginLaunch, type NativePluginProcessLaunch } from './native-plugin-process-launcher.ts';
 import { professionalPeerLoaderArgumentsValid } from './professional-peer-loader-arguments.ts';
 import { isWinePluginSupervised, type WinePluginProcessLaunch } from './wine-plugin-launcher.ts';
+import {
+	BinaryWriter, boundedProfessionalPeerInteger, professionalPluginPeerResponse, readProfessionalPluginDescription,
+	PROFESSIONAL_PLUGIN_PEER_MAXIMUM_FRAME_BYTES, PROFESSIONAL_PLUGIN_PEER_MAXIMUM_STATE_BYTES,
+	PROFESSIONAL_PLUGIN_PEER_VERSION, type BinaryReader, type PeerDescription,
+} from './soundscaper-professional-plugin-peer-codec.ts';
 
-const VERSION = 2;
-const MAXIMUM_FRAME_BYTES = 16 * 1024 ** 2;
-const MAXIMUM_STATE_BYTES = MAXIMUM_FRAME_BYTES - 64;
 const OPERATION = Object.freeze({
 	scan: 1, open: 2, process: 3, latency: 4, save: 5, load: 6, close: 7, vendor: 8,
 	capabilities: 9, parameters: 10, parameterGet: 11, parameterSet: 12,
 });
-const STATUS = Object.freeze([
-	'ok', 'backend-unavailable', 'server-unavailable', 'device-unavailable', 'format-refused',
-	'mode-refused', 'unreadable', 'malformed', 'state-too-large', 'state-rejected', 'unsupported',
-]);
-
 export interface ProfessionalPluginPeerContext {
 	readonly identity: Readonly<NativeChildFileIdentity>;
 	readonly byteLength: number;
@@ -81,20 +78,6 @@ export interface ProfessionalPluginPeerLauncher {
 			readonly maximumInFlightMessages: number;
 		}>;
 	}>): Promise<NativeChildIsolationLaunch | NativePluginProcessLaunch | WinePluginProcessLaunch>;
-}
-
-interface PeerDescription {
-	readonly status: 'ok';
-	readonly stableId: string;
-	readonly name: string;
-	readonly vendor: string;
-	readonly version: string;
-	readonly classification: 'effect' | 'instrument';
-	readonly inputChannels: number;
-	readonly outputChannels: number;
-	readonly realtime: true;
-	readonly offline: true;
-	readonly reportedLatencyFrames: number;
 }
 
 interface PeerInstance {
@@ -154,7 +137,7 @@ export function createSoundscaperProfessionalPluginPeer(options: Readonly<{
 				});
 				const count = answer.unsigned32();
 				if (count < 1 || count > 256) throw new Error('The isolated peer returned an ambiguous descriptor set.');
-				const parsed = Array.from({ length: count }, () => readDescription(answer));
+				const parsed = Array.from({ length: count }, () => readProfessionalPluginDescription(answer, format));
 				answer.done();
 				scanCompleted = true;
 				if (new Set(parsed.map(({ stableId }) => stableId)).size !== parsed.length) {
@@ -191,7 +174,7 @@ export function createSoundscaperProfessionalPluginPeer(options: Readonly<{
 					writer.text(format); writer.text(session.pluginPath); writer.text(stableId);
 					writer.number(sampleRate); writer.unsigned32(maximumFrames);
 				});
-				const description = readDescription(answer);
+				const description = readProfessionalPluginDescription(answer, format);
 				answer.done();
 				if (description.stableId !== stableId) throw new Error('The isolated peer opened a different descriptor.');
 				const instance = {
@@ -200,7 +183,9 @@ export function createSoundscaperProfessionalPluginPeer(options: Readonly<{
 				};
 				instances.add(instance);
 				return instance;
-			} catch (error) { await session.close(); throw error; }
+			} catch (error) {
+				return failAfterPeerCleanup(error, () => session.close(), 'The isolated plug-in open and shutdown both failed.');
+			}
 		},
 		pluginAudioTopology: (value: PeerInstance) => {
 			const { inputChannels, outputChannels } = liveInstance(value).description;
@@ -277,7 +262,7 @@ export function createSoundscaperProfessionalPluginPeer(options: Readonly<{
 		},
 		savePluginState: async (value: PeerInstance) => {
 			const answer = await liveInstance(value).session.request(OPERATION.save);
-			const state = answer.blob(MAXIMUM_STATE_BYTES); answer.done(); return state;
+			const state = answer.blob(PROFESSIONAL_PLUGIN_PEER_MAXIMUM_STATE_BYTES); answer.done(); return state;
 		},
 		loadPluginState: async (value: PeerInstance, state: Uint8Array) => {
 			const answer = await liveInstance(value).session.request(OPERATION.load, (writer) => writer.blob(state));
@@ -351,10 +336,12 @@ async function openSession(
 			},
 			framedControl: {
 				protocolFamily: 'M5F', protocolVersion: 2,
-				maximumMessageBytes: MAXIMUM_FRAME_BYTES, maximumInFlightMessages: 1,
+				maximumMessageBytes: PROFESSIONAL_PLUGIN_PEER_MAXIMUM_FRAME_BYTES, maximumInFlightMessages: 1,
 			},
 		});
-	} catch (error) { await snapshot.dispose(); throw error; }
+	} catch (error) {
+		return failAfterPeerCleanup(error, () => snapshot.dispose(), 'The isolated plug-in launch and snapshot cleanup both failed.');
+	}
 	if (!(isEnforcedNativeChildLaunch(launch.enforcement) || isSupervisedNativePluginLaunch(launch.enforcement)
 		|| isWinePluginSupervised(launch.enforcement)) || !launch.control) {
 		launch.kill('SIGKILL');
@@ -366,9 +353,9 @@ async function openSession(
 	const request = async (operation: number, build?: (writer: BinaryWriter) => void) => {
 		const perform = async () => {
 			if (closed) throw new Error('The isolated professional plug-in peer is closed.');
-			const writer = new BinaryWriter(); writer.byte(VERSION); writer.byte(operation); build?.(writer);
+			const writer = new BinaryWriter(); writer.byte(PROFESSIONAL_PLUGIN_PEER_VERSION); writer.byte(operation); build?.(writer);
 			await launch.control!.send(writer.value());
-			return response(await launch.control!.receive(), operation);
+			return professionalPluginPeerResponse(await launch.control!.receive(), operation);
 		};
 		const answer = tail.then(perform);
 		tail = answer.then(() => undefined, () => undefined);
@@ -402,6 +389,12 @@ async function openSession(
 	return Object.freeze({ launch, pluginPath: snapshot.path, request, close });
 }
 
+async function failAfterPeerCleanup(error: unknown, cleanup: () => Promise<void>, message: string): Promise<never> {
+	try { await cleanup(); }
+	catch (cleanupError) { throw new AggregateError([error, cleanupError], message, { cause: cleanupError }); }
+	throw error;
+}
+
 function loaderArguments(value: readonly string[]): readonly string[] {
 	if (!professionalPeerLoaderArgumentsValid(value)) {
 		throw new TypeError('The professional peer loader arguments are invalid.');
@@ -413,23 +406,6 @@ async function listPluginCandidates(root: string, suffix: string): Promise<reado
 	if (!suffix.startsWith('.') || suffix.includes('/') || suffix.includes('\\')) throw new TypeError('Invalid plug-in suffix.');
 	if (await realpath(root) !== root) throw new Error('A plug-in root must remain canonical.');
 	return collectProfessionalCandidates(root, (path, metadata) => path.endsWith(suffix) && (metadata.isFile() || metadata.isDirectory()));
-}
-
-function readDescription(reader: BinaryReader): PeerDescription {
-	reader.text(16); // format is bound independently by the admitted request.
-	const stableId = reader.text(512);
-	const name = reader.text(512);
-	const vendor = reader.text(512);
-	const version = reader.text(512);
-	const inputChannels = reader.unsigned32();
-	const outputChannels = reader.unsigned32();
-	const instrument = reader.unsigned32();
-	const reportedLatencyFrames = reader.unsigned32();
-	return Object.freeze({
-		status: 'ok', stableId, name, vendor, version,
-		classification: instrument === 1 ? 'instrument' : 'effect', inputChannels, outputChannels,
-		realtime: true, offline: true, reportedLatencyFrames,
-	});
 }
 
 function readParameter(reader: BinaryReader, index: number): ProfessionalPluginParameter {
@@ -446,41 +422,6 @@ function readParameter(reader: BinaryReader, index: number): ProfessionalPluginP
 	return Object.freeze({
 		index, id, name, label, defaultValue, minimumValue, maximumValue, flags,
 	});
-}
-
-function response(value: Uint8Array, operation: number): BinaryReader {
-	const reader = new BinaryReader(value);
-	if (reader.byte() !== VERSION || reader.byte() !== operation) throw new Error('The isolated peer response is misbound.');
-	const status = reader.unsigned32();
-	if (status !== 0) throw Object.assign(new Error(reader.text(2_048)), { code: STATUS[status] ?? 'unsupported' });
-	return new BinaryReader(reader.blob(MAXIMUM_FRAME_BYTES - 16));
-}
-
-class BinaryWriter {
-	readonly #parts: Buffer[] = [];
-	#length = 0;
-	byte(value: number) { this.#append(Buffer.from([bounded(value, 0xff)])); }
-	unsigned32(value: number) { const bytes = Buffer.allocUnsafe(4); bytes.writeUInt32LE(bounded(value, 0xffff_ffff)); this.#append(bytes); }
-	number(value: number) { if (!Number.isFinite(value)) throw new TypeError('A finite peer number is required.'); const bytes = Buffer.allocUnsafe(8); bytes.writeDoubleLE(value); this.#append(bytes); }
-	text(value: string) { const bytes = Buffer.from(value, 'utf8'); if (bytes.byteLength < 1 || bytes.includes(0)) throw new TypeError('Peer text is invalid.'); this.blob(bytes); }
-	blob(value: Uint8Array) { const bytes = ordinaryBytes(value); this.unsigned32(bytes.byteLength); this.#append(bytes); }
-	floats(value: Float32Array) { this.#append(Buffer.from(value.buffer, value.byteOffset, value.byteLength)); }
-	value() { return new Uint8Array(Buffer.concat(this.#parts)); }
-	#append(bytes: Buffer) { if (bytes.byteLength > MAXIMUM_FRAME_BYTES - this.#length) throw new RangeError('A peer request is oversized.'); this.#parts.push(bytes); this.#length += bytes.byteLength; }
-}
-
-class BinaryReader {
-	readonly #bytes: Buffer;
-	#offset = 0;
-	constructor(value: Uint8Array) { this.#bytes = Buffer.from(value.buffer, value.byteOffset, value.byteLength); }
-	byte() { return this.#take(1).readUInt8(0); }
-	unsigned32() { return this.#take(4).readUInt32LE(0); }
-	number() { const value = this.#take(8).readDoubleLE(0); if (!Number.isFinite(value)) throw new Error('The peer returned a non-finite number.'); return value; }
-	text(maximum: number, allowEmpty = false) { const bytes = this.blob(maximum); const value = Buffer.from(bytes).toString('utf8'); if ((!allowEmpty && !value) || value.includes('\0')) throw new Error('The peer returned invalid text.'); return value; }
-	blob(maximum: number) { const length = this.unsigned32(); if (length > maximum) throw new Error('The peer returned an oversized blob.'); return new Uint8Array(this.#take(length)); }
-	floats(output: Float32Array) { const bytes = this.#take(output.byteLength); for (let index = 0; index < output.length; index += 1) output[index] = bytes.readFloatLE(index * 4); }
-	done() { if (this.#offset !== this.#bytes.byteLength) throw new Error('The peer response has trailing bytes.'); }
-	#take(length: number) { if (length > this.#bytes.byteLength - this.#offset) throw new Error('The peer response ended early.'); const value = this.#bytes.subarray(this.#offset, this.#offset + length); this.#offset += length; return value; }
 }
 
 function liveInstance(value: PeerInstance): PeerInstance {
@@ -513,20 +454,7 @@ function opaqueWindowCapability(value: unknown): string {
 	return value;
 }
 
-function ordinaryBytes(value: Uint8Array) {
-	if (!(value instanceof Uint8Array) || value.byteLength > MAXIMUM_STATE_BYTES
-		|| (typeof SharedArrayBuffer !== 'undefined' && value.buffer instanceof SharedArrayBuffer)) {
-		throw new TypeError('Peer bytes must be bounded ordinary memory.');
-	}
-	return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
-}
-
-function bounded(value: number, maximum: number) {
-	if (!Number.isSafeInteger(value) || value < 0 || value > maximum) throw new RangeError('A peer integer is out of range.');
-	return value;
-}
-
-function parameterIndex(value: number): number { return bounded(value, 4_095); }
+function parameterIndex(value: number): number { return boundedProfessionalPeerInteger(value, 4_095); }
 
 function normalizedParameterValue(value: number): number {
 	if (!Number.isFinite(value) || value < 0 || value > 1) {

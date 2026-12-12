@@ -290,7 +290,7 @@ export function settleSoundscaperDesktopProjectLibraryPublication(
 	transaction(database, () => {
 		assertSoundscaperDesktopProjectLibraryPublicationLease(database, lease, now);
 		const result = database.prepare(`
-			UPDATE publication_journal SET state = 'complete', completed_at_ms = ?
+			UPDATE publication_journal SET state = 'complete', completed_at_ms = MAX(created_at_ms, ?)
 			WHERE transaction_id = ? AND state = 'committed'
 		`).run(now, transactionId);
 		if (result.changes !== 1) throw new Error('Soundscaper desktop baseline publication journal could not complete');

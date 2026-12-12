@@ -2,22 +2,18 @@
 
 import type { ScapeAssetDescriptor } from '../common/scape/archive-envelope.ts';
 import { sessionSnapshotProjects } from '../common/editor/session-snapshots.ts';
-import { normalizeSoundscaperNativePluginStates } from './editor-native-plugin-state.ts';
+import { normalizeSoundscaperNativePluginStates, type SoundscaperNativePluginStateBody } from './editor-native-plugin-state.ts';
 import type { ScapeManifest } from '../common/editor/scape-archive-envelope.ts';
-import { digestBytes as digestScapeBytes } from '../common/media/bytes.ts';
+import { canonicalMediaContentBlob, digestMediaContent } from '../common/media/content-digest.ts';
 import { verifyScapeExtractedAsset } from '../common/scape/asset-bytes.ts';
 import { extractScapeVideo, SCAPE_VIDEO_MAXIMUM_CHUNK_BYTES } from '../common/editor/scape-archive-video.ts'
-import { throwIfScapeAborted } from '../common/scape/abort.ts'
+import { awaitScapeReadOperation, throwIfScapeAborted } from '../common/scape/abort.ts'
 import type {
 	ScapeProjectAssetExtension,
 	ScapeProjectAssetExtensionExportRequest,
 	ScapeProjectAssetExtensionImportRequest,
 } from '../common/editor/scape-project-asset-extension.ts'
 import type { PlannedScapeExportAsset } from '../common/editor/scape-export-plan.ts'
-import {
-	SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS,
-	type SoundscaperNativePluginStateBody,
-} from './editor-native-plugin-state.ts'
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts'
 
 export const SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND = 'native-plugin-state'
@@ -54,16 +50,15 @@ export function createSoundscaperNativePluginStateScapeExtension():
 		// these references at the document root, so none is added to project.sources.
 		sourceKinds: Object.freeze([SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND]),
 		planExportAssets: async ({ project, store, signal }: ScapeProjectAssetExtensionExportRequest) => {
+			throwIfScapeAborted(signal)
 			const bodies = uniqueProjectBodies(project)
-			if (bodies.length && typeof (store as SoundscaperScapeNativePluginStateStore)
-				.getNativePluginStateBodyMetadata !== 'function') {
+			const stateStore = store as SoundscaperScapeNativePluginStateStore
+			if (bodies.length && typeof stateStore.getNativePluginStateBodyMetadata !== 'function') {
 				throw new TypeError('Native plug-in state export requires body metadata authority.')
 			}
 			const assets: PlannedScapeExportAsset[] = []
 			for (const body of bodies) {
-				throwIfScapeAborted(signal)
-				const metadata = await (store as SoundscaperScapeNativePluginStateStore)
-					.getNativePluginStateBodyMetadata!(body.bodyId)
+				const metadata = await awaitScapeReadOperation(() => stateStore.getNativePluginStateBodyMetadata!(body.bodyId), signal)
 				if (!metadata || metadata.byteLength !== body.byteLength || metadata.sha256 !== body.sha256) {
 					throw new Error(`Native plug-in state ${body.bodyId} is unavailable or changed.`)
 				}
@@ -73,10 +68,11 @@ export function createSoundscaperNativePluginStateScapeExtension():
 		},
 		validateExportAssetBody: async (asset: PlannedScapeExportAsset, body: Blob, signal?: AbortSignal) => {
 			throwIfScapeAborted(signal)
-			if (!(body instanceof Blob) || body.size !== asset.size) {
+			const canonical = canonicalMediaContentBlob(body)
+			if (canonical.size !== asset.size) {
 				throw new Error('A native plug-in state export body changed size.')
 			}
-			const sha256 = digestScapeBytes(new Uint8Array(await body.arrayBuffer()))
+			const sha256 = await digestMediaContent(canonical, { signal })
 			if (sha256 !== asset.expectedSha256) {
 				throw new Error('A native plug-in state export body failed its SHA-256.')
 			}
@@ -104,7 +100,7 @@ export function adaptSoundscaperScapeNativePluginStateStore<Store extends object
 						}
 						const body = await target.loadNativePluginStateBody(storageKey, options)
 						if (body === null) return null
-						return body instanceof Blob ? body : new Blob([ordinaryBytes(body).slice().buffer])
+						return body instanceof Blob ? body : blobFromBytes(body)
 					}
 					const loader = Reflect.get(target, property, receiver) as
 						((key: string, value?: unknown) => unknown) | undefined
@@ -176,7 +172,7 @@ async function stageImportAssets(request: Readonly<ScapeProjectAssetExtensionImp
 		const expected = bodies.get(descriptor.sourceId)
 		const entry = request.entryByName.get(descriptor.entry)
 		if (!expected || !entry) throw new Error('A native plug-in state archive entry is missing.')
-		const chunks: Uint8Array[] = []
+		const bytes = new Uint8Array(expected.byteLength)
 		let size = 0
 		const extracted = await extractScapeVideo(entry, {
 			maximumChunkBytes: SCAPE_VIDEO_MAXIMUM_CHUNK_BYTES,
@@ -185,16 +181,17 @@ async function stageImportAssets(request: Readonly<ScapeProjectAssetExtensionImp
 				if (chunk.byteLength > expected.byteLength - size) {
 					throw new RangeError('Native plug-in state exceeded its admitted size.')
 				}
-				chunks.push(Uint8Array.from(chunk))
+				bytes.set(chunk, size)
 				size += chunk.byteLength
 				return Promise.resolve()
 			},
 			commit: () => Promise.resolve({}),
 			abort: () => Promise.resolve(),
 		}, request.signal, request.expandedByteBudget)
+		throwIfScapeAborted(request.signal)
 		verifyScapeExtractedAsset(descriptor, extracted.digest, extracted.size, expected.bodyId)
-		const bytes = joinChunks(chunks, expected.byteLength)
 		const persisted = await store.persistNativePluginStateBody(bytes, expected)
+		throwIfScapeAborted(request.signal)
 		if (persisted.bodyId !== expected.bodyId || persisted.sha256 !== expected.sha256
 			|| persisted.byteLength !== expected.byteLength) {
 			throw new Error('The imported native plug-in state body changed during persistence.')
@@ -208,31 +205,22 @@ function uniqueProjectBodies(project: SoundscaperProject | unknown):
 	const exactProject = project as SoundscaperProject
 	const unique = new Map<string, Readonly<SoundscaperNativePluginStateBody>>()
 	for (const view of [exactProject, ...sessionSnapshotProjects(project)]) {
-		for (const state of normalizeSoundscaperNativePluginStates(view.nativePluginStates)) unique.set(state.stateBody.bodyId, state.stateBody)
+		for (const { stateBody } of normalizeSoundscaperNativePluginStates(view.nativePluginStates)) {
+			const previous = unique.get(stateBody.bodyId)
+			if (previous && previous.byteLength !== stateBody.byteLength) {
+				throw new Error(`Native plug-in state instances disagree on byte length for ${stateBody.bodyId}.`)
+			}
+			unique.set(stateBody.bodyId, stateBody)
+		}
 	}
 	return Object.freeze([...unique.values()])
 }
 
-function joinChunks(chunks: readonly Uint8Array[], byteLength: number): Uint8Array {
-	if (byteLength > SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumStateBytes) {
-		throw new RangeError('Native plug-in state exceeds the baseline byte ceiling.')
-	}
-	const result = new Uint8Array(byteLength)
-	let offset = 0
-	for (const chunk of chunks) {
-		if (chunk.byteLength > result.byteLength - offset) throw new RangeError('Native state chunk overflow.')
-		result.set(chunk, offset)
-		offset += chunk.byteLength
-	}
-	if (offset !== result.byteLength) throw new Error('Native plug-in state ended before its admitted size.')
-	return result
-}
-
-function ordinaryBytes(value: unknown): Uint8Array {
-	if (!(value instanceof Uint8Array) || value.buffer instanceof SharedArrayBuffer) {
+function blobFromBytes(value: unknown): Blob {
+	if (!(value instanceof Uint8Array) || !(value.buffer instanceof ArrayBuffer)) {
 		throw new TypeError('Native plug-in state storage returned non-ordinary bytes.')
 	}
-	return Uint8Array.from(value)
+	return new Blob([new Uint8Array(value.buffer, value.byteOffset, value.byteLength)])
 }
 
 function isNativeBodyId(value: unknown): value is string {

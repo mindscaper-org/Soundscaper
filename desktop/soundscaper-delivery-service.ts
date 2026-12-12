@@ -13,7 +13,6 @@ import {
 	validateSoundscaperDeliveryDescriptionV1,
 	type SoundscaperDeliveryCurrentAuthorityV1,
 	type SoundscaperDeliveryDescriptionV1,
-	type SoundscaperDeliveryProjectIdentityV1,
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
 import { validateSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
@@ -38,7 +37,6 @@ import {
 	sameSoundscaperDeliveryProject as sameProject,
 	admitSoundscaperDeliverySavedAdmission as savedAdmission,
 	assertSoundscaperDeliveryBatchPlan as assertBatchPlan,
-	soundscaperDeliveryCursor as cursor,
 	soundscaperDeliveryFailureCode as safeFailureCode,
 	soundscaperDeliveryId as id,
 	soundscaperDeliveryNonNegativeInteger as nonNegativeInteger,
@@ -52,8 +50,10 @@ import {
 	type SoundscaperDeliverySummary,
 } from './soundscaper-delivery-service-contract.ts';
 import {
+	listSoundscaperDeliverySummaries,
 	soundscaperDeliveryDescription,
 	soundscaperDeliverySummary,
+	type SoundscaperDeliveryPageRequest,
 } from './soundscaper-delivery-service-view.ts';
 export type { SoundscaperDeliveryClaim, SoundscaperDeliveryEvent, SoundscaperDeliveryPersistedState,
 	SoundscaperDeliverySummary, SoundscaperDeliveryVisibleState } from './soundscaper-delivery-service-contract.ts';
@@ -72,6 +72,7 @@ export class SoundscaperDeliveryService {
 	readonly #writes = new Map<string, SoundscaperDeliveryWrite>();
 	readonly #sealedWrites = new Map<string, SoundscaperDeliveryWrite>();
 	#closed = false;
+	#closing: Promise<void> | null = null;
 	#fenced = false;
 	#lease: SoundscaperDeliveryWriterLease;
 	#renewTimer: ReturnType<typeof setInterval> | null = null;
@@ -120,9 +121,15 @@ export class SoundscaperDeliveryService {
 				nowMs: now(),
 			});
 			const service = new SoundscaperDeliveryService(database, lease, options);
-			await service.#publication.recover();
 			service.#renewTimer = setInterval(() => { service.#renew(); }, SOUNDSCAPER_DELIVERY_LEASE_MS / 3);
 			service.#renewTimer.unref?.();
+			try { await service.#publication.recover(); }
+			catch (error) {
+				clearInterval(service.#renewTimer);
+				try { releaseSoundscaperDeliveryWriterLease(database, service.#lease); }
+				catch (cleanup) { throw new AggregateError([error, cleanup], 'Delivery recovery and lease release failed.', { cause: cleanup }); }
+				throw error;
+			}
 			return service;
 		} catch (error) {
 			database.close();
@@ -147,7 +154,7 @@ export class SoundscaperDeliveryService {
 			changed = this.#roots.revoke(grantId, this.#now());
 		});
 		if (!changed) return false;
-		for (const row of this.#rows('destination_grant_id = ?', grantId)) {
+		for (const row of this.#repository.rows('destination_grant_id = ?', grantId)) {
 			if (row.state === 'running') await this.#abortRowWrite(row);
 			if (!TERMINAL.has(row.state)) this.#state(row.job_id, 'needs-authorization', 'authorization-required');
 		}
@@ -161,7 +168,7 @@ export class SoundscaperDeliveryService {
 		this.#repository.mutation('root-reauthorized', null, null, () => {
 			root = this.#roots.reauthorize(prepared);
 		});
-		for (const row of this.#rows("destination_grant_id = ? AND state = 'needs-authorization'", grantId)) {
+		for (const row of this.#repository.rows("destination_grant_id = ? AND state = 'needs-authorization'", grantId)) {
 			if (!await this.#removePartial(row, root)) continue;
 			this.#state(row.job_id, 'queued', null, { clearAttempt: true });
 		}
@@ -203,8 +210,6 @@ export class SoundscaperDeliveryService {
 				planFingerprint: admission.planFingerprints[index]!,
 			});
 			assertSoundscaperDeliveryCurrentV1(description, currentAuthority);
-			const root = this.#roots.require(description.destinationGrantId);
-			if (root.revokedAtMs !== null) throw new Error('The selected delivery root needs authorization.');
 			if ((plan.batch === null) !== (batch === null)) {
 				throw new Error('Persistent delivery batch authority and exact plan batch must match, including null.');
 			}
@@ -215,25 +220,18 @@ export class SoundscaperDeliveryService {
 		if (items.some(({ description }) => !sameProject(
 			description.projectIdentity, items[0]!.description.projectIdentity,
 		))) throw new Error('One persistent delivery batch must belong to one exact project revision.');
-		this.#repository.insert(items);
-		return Object.freeze(items.map(({ jobId }) => this.#summary(this.#row(jobId), null)));
+		const grantIds = new Set(items.map(({ description }) => description.destinationGrantId));
+		for (const grantId of grantIds) {
+			if (this.#roots.require(grantId).revokedAtMs !== null) {
+				throw new Error('The selected delivery root needs authorization.');
+			}
+		}
+		return Object.freeze(this.#repository.insert(items).map((row) => soundscaperDeliverySummary(row, null)));
 	}
 
-	list(request: Readonly<{
-		currentProjectIdentity?: SoundscaperDeliveryProjectIdentityV1 | null;
-		limit?: number;
-		cursor?: string;
-	}> = {}): Readonly<{ entries: readonly SoundscaperDeliverySummary[]; paused: boolean; nextCursor: string | null }> {
+	list(request: SoundscaperDeliveryPageRequest = {}) {
 		this.#assertOpen();
-		const limit = boundedLimit(request.limit ?? 1_000);
-		const after = request.cursor === undefined ? -1 : cursor(request.cursor);
-		const rows = this.#repository.page(after, limit);
-		const page = rows.slice(0, limit);
-		return Object.freeze({
-			entries: Object.freeze(page.map((row) => this.#summary(row, request.currentProjectIdentity ?? null))),
-			paused: this.#repository.paused(),
-			nextCursor: rows.length > limit ? String(page.at(-1)!.position) : null,
-		});
+		return listSoundscaperDeliverySummaries(this.#repository, request);
 	}
 
 	events(request: Readonly<{ afterSequence?: number; limit?: number }> = {}): Readonly<{
@@ -263,31 +261,31 @@ export class SoundscaperDeliveryService {
 		}
 		if (!this.#repository.canClaim()) return null;
 		const candidates = expectedJobId === undefined
-			? this.#rows("state = 'queued' AND project_id = ? ORDER BY position", project.projectId)
-			: [this.#row(expectedJobId)].filter((row) => row.state === 'queued' && row.project_id === project.projectId);
+			? this.#repository.rows("state = 'queued' AND project_id = ? ORDER BY position", project.projectId)
+			: [this.#repository.row(expectedJobId)].filter((row) => row.state === 'queued' && row.project_id === project.projectId);
 		for (const row of candidates) {
-			const description = this.#description(row);
-			validateSoundscaperPersistentAudioDeliveryPlanV1(parseSoundscaperDeliveryPlanV1(description));
+			const description = soundscaperDeliveryDescription(row);
 			try { assertSoundscaperDeliveryCurrentV1(description, authority); }
 			catch (error) {
 				if (!(error instanceof SoundscaperDeliveryContractError)
 					|| (error.code !== 'stale-plan' && error.code !== 'stale-project')) throw error;
+				if (error.code === 'stale-plan' && expectedJobId === undefined) continue;
 				this.#state(row.job_id, 'stale', error.code);
 				continue;
 			}
+			const plan = parseSoundscaperDeliveryPlanV1(description);
+			validateSoundscaperPersistentAudioDeliveryPlanV1(plan);
 			const root = this.#roots.require(description.destinationGrantId);
 			const validRoot = await this.#roots.revalidate(root);
 			this.#assertWriter();
 			if (!this.#repository.canClaim()) return null;
 			if (!validRoot) {
-				if (this.#row(row.job_id).state === 'queued') this.#state(row.job_id, 'needs-authorization', 'authorization-required');
+				if (this.#repository.row(row.job_id).state === 'queued') this.#state(row.job_id, 'needs-authorization', 'authorization-required');
 				continue;
 			}
 			const claimId = randomId();
 			if (!this.#repository.claim(row.job_id, claimId)) return null;
-			return Object.freeze({
-				jobId: row.job_id, claimId, description, plan: parseSoundscaperDeliveryPlanV1(description),
-			});
+			return Object.freeze({ jobId: row.job_id, claimId, description, plan });
 		}
 		return null;
 	}
@@ -295,7 +293,7 @@ export class SoundscaperDeliveryService {
 	/** Main-private opaque root lookup used only to re-open the directory picker for a job. */
 	destinationGrantIdForJob(jobId: string): string {
 		this.#assertWriter();
-		return this.#description(this.#row(jobId)).destinationGrantId;
+		return soundscaperDeliveryDescription(this.#repository.row(jobId)).destinationGrantId;
 	}
 
 	updateProgress(claimId: string, progress: number): void {
@@ -310,26 +308,28 @@ export class SoundscaperDeliveryService {
 		claimId: string; fileName: string; size?: number; maximumSize?: number;
 		finalPrefixByteLength?: number;
 	}>): Promise<Readonly<{ writeId: string; chunkSize: number }>> {
+		const root = this.#roots.require(this.#claim(request.claimId).destination_grant_id);
+		const validRoot = await this.#roots.revalidate(root);
 		const row = this.#claim(request.claimId);
 		if (row.staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
-		const root = this.#roots.require(row.destination_grant_id);
-		const validRoot = await this.#roots.revalidate(root);
-		this.#assertWriter();
-		if (!validRoot) {
+		if (!validRoot || this.#roots.require(root.grantId).revokedAtMs !== null) {
 			this.#state(row.job_id, 'needs-authorization', 'authorization-required');
 			throw new Error('The delivery destination needs authorization.');
 		}
 		const stagingName = randomId();
-		this.#repository.prepareWrite(row.job_id, stagingName, request.fileName);
 		try {
 			const write = await SoundscaperDeliveryWrite.open(this.#filesystem, root, {
 				...request, jobId: row.job_id, stagingName,
 				confirmFileSizeWarning: this.#confirmFileSizeWarning,
 				assertFence: (operation) => { this.#fileFence(operation); if (operation !== 'size-warning') return;
 					this.#claim(request.claimId); if (this.#roots.require(row.destination_grant_id).revokedAtMs !== null) throw new Error('The delivery root is revoked.'); },
+			}, () => {
+				if (this.#claim(request.claimId).staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
+				if (this.#roots.require(root.grantId).revokedAtMs !== null) throw new Error('The delivery root is revoked.');
+				this.#repository.prepareWrite(row.job_id, stagingName, request.fileName);
 			});
-			this.#assertWriter();
 			try {
+				this.#assertWriter();
 				this.#repository.authenticateWrite(
 					row.job_id, write.volumeIdentity, write.fileIdentity, write.stagingRecoveryToken,
 				);
@@ -340,7 +340,8 @@ export class SoundscaperDeliveryService {
 			this.#writes.set(write.writeId, write);
 			return Object.freeze({ writeId: write.writeId, chunkSize: 4 * 1024 * 1024 });
 		} catch (error) {
-			try { this.#assertWriter(); this.#clearStaging(row.job_id); } catch { /* fenced owner cannot mutate */ }
+			try { this.#assertWriter(); if (this.#repository.row(row.job_id).staging_name === stagingName) this.#repository.clearStaging(row.job_id); }
+			catch { /* fenced owner cannot mutate */ }
 			throw error;
 		}
 	}
@@ -386,7 +387,7 @@ export class SoundscaperDeliveryService {
 		const write = this.#write(writeId);
 		this.#writes.delete(writeId);
 		await write.abort();
-		this.#clearStaging(write.jobId);
+		this.#repository.clearStaging(write.jobId);
 	}
 
 	async complete(request: Readonly<{
@@ -404,30 +405,30 @@ export class SoundscaperDeliveryService {
 		const row = this.#claim(claimId);
 		const report = reportValue === null ? null : sealSoundscaperDeliveryReportV1(reportValue);
 		await this.#abortRowWrite(row);
-		if (!await this.#removePartial(this.#row(row.job_id))) return;
+		if (!await this.#removePartial(this.#repository.row(row.job_id))) return;
 		this.#repository.settleFailed(row.job_id, safeFailureCode(failureCode), report);
 	}
 	/** Renderer loss is atomic restart, never a rendered failure. */
 	async releaseClaim(claimId: string): Promise<void> {
 		const row = this.#claim(claimId);
 		await this.#abortRowWrite(row);
-		if (!await this.#removePartial(this.#row(row.job_id))) return;
+		if (!await this.#removePartial(this.#repository.row(row.job_id))) return;
 		this.#state(row.job_id, 'queued', null, { clearAttempt: true });
 	}
 
-	pause(): void { this.#setPaused(true); }
-	resume(): void { this.#setPaused(false); }
+	pause(): void { this.#repository.setPaused(true); }
+	resume(): void { this.#repository.setPaused(false); }
 
 	async cancel(jobId: string): Promise<void> {
-		const row = this.#row(jobId);
+		const row = this.#repository.row(jobId);
 		if (TERMINAL.has(row.state)) throw new Error('The delivery job is already settled.');
 		await this.#abortRowWrite(row);
-		if (!await this.#removePartial(this.#row(jobId))) return;
+		if (!await this.#removePartial(this.#repository.row(jobId))) return;
 		this.#state(jobId, 'cancelled', null);
 	}
 
 	retry(jobId: string): void {
-		const row = this.#row(jobId);
+		const row = this.#repository.row(jobId);
 		if (row.state !== 'failed' && row.state !== 'cancelled') {
 			throw new Error('Only a failed or cancelled delivery can be retried.');
 		}
@@ -435,19 +436,23 @@ export class SoundscaperDeliveryService {
 	}
 
 	reorder(jobId: string, position: number): void {
-		const row = this.#row(jobId);
+		const row = this.#repository.row(jobId);
 		if (row.state !== 'queued' && row.state !== 'needs-authorization') {
 			throw new Error('Only an unstarted delivery can be reordered.');
 		}
-		const rows = this.#rows('1 = 1 ORDER BY position');
+		const rows = this.#repository.rows('1 = 1 ORDER BY position');
 		if (!Number.isSafeInteger(position) || position < 0 || position >= rows.length) {
 			throw new RangeError('The delivery queue position is outside the queue.');
 		}
 		this.#repository.reorder(rows, jobId, position);
 	}
 
-	async close(): Promise<void> {
-		if (this.#closed) return;
+	close(): Promise<void> {
+		if (this.#closed) return Promise.resolve();
+		return this.#closing ??= Promise.resolve().then(() => this.#close());
+	}
+
+	async #close(): Promise<void> {
 		if (this.#renewTimer) clearInterval(this.#renewTimer);
 		this.#renewTimer = null;
 		let ownsLease = !this.#fenced;
@@ -467,19 +472,15 @@ export class SoundscaperDeliveryService {
 			}
 			this.#sealedWrites.clear();
 			if (ownsLease) {
-				for (const row of this.#rows("state = 'running'")) {
+				for (const row of this.#repository.rows("state = 'running'")) {
 					if (!this.#repository.journal(row.job_id)) await this.#publication.recoverInterrupted(row);
 				}
 			}
 		} finally {
 			this.#closed = true;
-			if (ownsLease) releaseSoundscaperDeliveryWriterLease(this.#database, this.#lease);
-			this.#database.close();
+			try { if (ownsLease) releaseSoundscaperDeliveryWriterLease(this.#database, this.#lease); }
+			finally { this.#database.close(); }
 		}
-	}
-
-	#setPaused(paused: boolean): void {
-		this.#repository.setPaused(paused);
 	}
 
 	#state(
@@ -489,10 +490,6 @@ export class SoundscaperDeliveryService {
 		options: Readonly<{ clearAttempt?: boolean }> = {},
 	): void {
 		this.#repository.setState(jobId, state, failureCode, options.clearAttempt === true);
-	}
-
-	#clearStaging(jobId: string): void {
-		this.#repository.clearStaging(jobId);
 	}
 
 	async #abortRowWrite(row: QueueRow): Promise<void> {
@@ -522,14 +519,6 @@ export class SoundscaperDeliveryService {
 		}
 	}
 
-	#summary(row: QueueRow, current: SoundscaperDeliveryProjectIdentityV1 | null): SoundscaperDeliverySummary {
-		return soundscaperDeliverySummary(row, current, this.#repository.attemptReports(row.job_id));
-	}
-
-	#description(row: QueueRow): SoundscaperDeliveryDescriptionV1 {
-		return soundscaperDeliveryDescription(row);
-	}
-
 	async #assertCurrent(
 		description: SoundscaperDeliveryDescriptionV1,
 		authority: SoundscaperDeliveryCurrentAuthorityV1,
@@ -544,16 +533,8 @@ export class SoundscaperDeliveryService {
 		}
 	}
 
-	#row(jobId: unknown): QueueRow {
-		return this.#repository.row(jobId);
-	}
-
-	#rows(where: string, ...parameters: string[]): QueueRow[] {
-		return this.#repository.rows(where, ...parameters);
-	}
-
 	#claim(claimId: unknown): QueueRow {
-		const row = this.#rows("claim_id = ? AND state = 'running'", id(claimId, 'claim'))[0];
+		const row = this.#repository.rows("claim_id = ? AND state = 'running'", id(claimId, 'claim'))[0];
 		if (!row) throw new Error('The Soundscaper delivery claim is stale or unknown.');
 		this.#assertWriter();
 		return row;

@@ -153,9 +153,9 @@ export function createSoundscaperAudioFreezeActions(
 		},
 	});
 	let active: Readonly<{ trackId: string; abort: AbortController; promise: Promise<unknown> }> | null = null;
-	let disposed = false;
+	let disposal: Promise<void> | null = null;
 	const run = (trackId: string, operation: (signal: AbortSignal, assertOwner: () => void) => Promise<unknown>): Promise<unknown> => {
-		if (disposed) return Promise.reject(new Error('Soundscaper audio freeze actions are disposed.'));
+		if (disposal) return Promise.reject(new Error('Soundscaper audio freeze actions are disposed.'));
 		const previous = active;
 		previous?.abort.abort(new DOMException('A newer audio freeze operation replaced this task.', 'AbortError'));
 		const abort = new AbortController();
@@ -201,18 +201,20 @@ export function createSoundscaperAudioFreezeActions(
 		}),
 		getStatus: (trackId: string): SoundscaperAudioTrackFreezeStatus | 'verifying' => {
 			if (active?.trackId === trackId) return 'verifying';
-			if (disposed || !controller.project || typeof controller.project !== 'object') return 'unknown';
+			if (disposal || !controller.project || typeof controller.project !== 'object') return 'unknown';
 			return environment.playback.getFreezeStatus(controller.project, trackId);
 		},
 	});
 	return Object.freeze({
 		actions,
-		async dispose(): Promise<void> {
-			if (disposed) return;
-			disposed = true;
+		dispose(): Promise<void> {
+			if (disposal) return disposal;
 			const pending = active;
+			disposal = pending?.promise.then(() => undefined, (error: unknown) => {
+				if (!(error instanceof Error) || error.name !== 'AbortError') throw error;
+			}) ?? Promise.resolve();
 			pending?.abort.abort(new DOMException('Audio freeze actions were disposed.', 'AbortError'));
-			await pending?.promise.catch((error: unknown) => { if (!(error instanceof Error) || error.name !== 'AbortError') throw error; });
+			return disposal;
 		},
 	});
 }

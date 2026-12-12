@@ -193,7 +193,7 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 			throw new RangeError('Soundscaper delivery native stream lost synchronization.');
 		}
 		const response = exactRecord(
-			await this.#peer.request(OP.data, Buffer.from(bytes), OP.acknowledged),
+			await this.#peer.request(OP.data, bytes, OP.acknowledged),
 			['acceptedBytes', 'totalBytes'], 'DATA acknowledgement',
 		);
 		const accepted = boundedBytes(response.acceptedBytes, 'accepted bytes');
@@ -212,7 +212,7 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 			throw new Error('Soundscaper delivery native final prefix is not admissible.');
 		}
 		const response = exactRecord(
-			await this.#peer.request(OP.patch, Buffer.from(bytes), OP.acknowledged),
+			await this.#peer.request(OP.patch, bytes, OP.acknowledged),
 			['acceptedBytes', 'totalBytes'], 'PATCH',
 		);
 		if (boundedBytes(response.acceptedBytes, 'patched bytes') !== 32

@@ -89,6 +89,28 @@ test('saving an existing native plug-in state rejects changed persisted bytes', 
 		'saving must not silently replace the damaged body')
 })
 
+test('reading plug-in state refuses bytes bound to a different content address', (context) => {
+	const database = new DatabaseSync(':memory:')
+	context.after(() => { database.close() })
+	initializeSoundscaperDesktopProjectLibraryDatabase(database)
+	const store = new SoundscaperNativePluginStateStore(database)
+	const body = store.put(Uint8Array.of(7))
+	const wrongId = `native-plugin-state:${'b'.repeat(64)}`
+	database.exec('PRAGMA ignore_check_constraints = ON')
+	database.prepare('UPDATE native_plugin_state_bodies SET body_id = ? WHERE body_id = ?').run(wrongId, body.bodyId)
+	assert.throws(() => store.read(wrongId), /failed its content digest/iu)
+})
+
+test('an empty plug-in state store needs no project document reads for reclamation', (context) => {
+	const database = new DatabaseSync(':memory:')
+	context.after(() => { database.close() })
+	initializeSoundscaperDesktopProjectLibraryDatabase(database)
+	const store = new SoundscaperNativePluginStateStore(database)
+	insertRevision(database, project('cold-start', 0, store.put(Uint8Array.of(7))))
+	database.exec("DELETE FROM native_plugin_state_bodies; UPDATE project_revisions SET document_json = '{'")
+	assert.equal(store.reclaimUnreferencedProjectStateBodies(), 0)
+})
+
 test('Soundscaper desktop startup reclaims state left outside durable projects', async (context) => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-native-state-gc-'))
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath)

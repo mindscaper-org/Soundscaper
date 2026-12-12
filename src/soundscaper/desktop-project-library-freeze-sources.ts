@@ -1,0 +1,67 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+import type { ScapeAudioSource } from '../common/editor/scape-archive-media.ts';
+import { readSessionSnapshots } from '../common/editor/session-snapshots.ts';
+import type { SoundscaperDesktopBody } from './desktop-project-library-renderer-contract.ts';
+import type { SoundscaperProject } from './editor-project-validation.ts';
+
+export interface DesktopFreezeSource extends ScapeAudioSource {
+	readonly storageKey: string;
+	readonly sampleRate: number;
+	readonly mimeType: string;
+	readonly contentSha256: string;
+}
+
+export type DesktopFreezeSourceReader = (body: Readonly<SoundscaperDesktopBody>) => DesktopFreezeSource;
+
+/** Freeze descriptors use the source ID visible inside each saved snapshot. */
+export function createDesktopFreezeSourceReader(project: SoundscaperProject): DesktopFreezeSourceReader {
+	let index: ReturnType<typeof indexFreezeSources> | undefined;
+	return (body) => {
+		index ??= indexFreezeSources(project);
+		const physicalIds = index.aliases.get(body.sourceId);
+		let source: DesktopFreezeSource | undefined;
+		let known = false;
+		for (const id of physicalIds ? [body.sourceId, ...physicalIds] : [body.sourceId]) {
+			const candidate = index.byId.get(id);
+			if (candidate === null) throw ambiguous(body);
+			if (!candidate) continue;
+			known = true;
+			if (candidate.kind !== 'audio' || candidate.storageKey !== body.storageKey
+				|| candidate.contentSha256 !== body.sha256 || typeof candidate.mimeType !== 'string'
+				|| typeof candidate.sampleRate !== 'number') continue;
+			const admitted = candidate as unknown as DesktopFreezeSource;
+			if (source && !sameGeometry(source, admitted)) throw ambiguous(body);
+			source ??= admitted;
+		}
+		if (!source) {
+			if (!known) throw ambiguous(body);
+			throw new Error(`Freeze source ${body.sourceId} changed its exact desktop identity.`);
+		}
+		return source.id === body.sourceId ? source : { ...source, id: body.sourceId };
+	};
+}
+
+function indexFreezeSources(project: SoundscaperProject) {
+	const byId = exactRecordIdIndex(project.sources);
+	const aliases = new Map<string, Set<string>>();
+	for (const snapshot of readSessionSnapshots(project)) {
+		for (const [sourceId, logicalId] of Object.entries(snapshot.sourceBindings ?? {})) {
+			if (sourceId === logicalId) continue;
+			const physical = aliases.get(logicalId) ?? new Set<string>();
+			physical.add(sourceId);
+			aliases.set(logicalId, physical);
+		}
+	}
+	return { byId, aliases };
+}
+
+function sameGeometry(left: DesktopFreezeSource, right: DesktopFreezeSource): boolean {
+	return left.frameCount === right.frameCount && left.channelCount === right.channelCount
+		&& left.chunkFrames === right.chunkFrames && left.sampleRate === right.sampleRate;
+}
+
+function ambiguous(body: Readonly<SoundscaperDesktopBody>): Error {
+	return new Error(`Freeze source ${body.sourceId} is missing or ambiguous.`);
+}

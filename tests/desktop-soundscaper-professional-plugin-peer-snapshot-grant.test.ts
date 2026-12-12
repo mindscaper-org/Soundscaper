@@ -11,6 +11,7 @@ import type { NativeChildIsolationArtifactDescriptor } from '../desktop/native-c
 import {
 	createSoundscaperProfessionalPluginPeer,
 	type ProfessionalPluginPeerLauncher,
+	type ProfessionalPluginPeerContext,
 } from '../desktop/soundscaper-professional-plugin-peer.ts';
 
 test('the professional peer grants only its immutable snapshot file', async (context) => {
@@ -33,7 +34,41 @@ test('the professional peer grants only its immutable snapshot file', async (con
 		runtimeReadExecute: [],
 		pluginFormats: ['clap'],
 	});
-	await assert.rejects(plugin.inspectPluginCandidate(candidatePath, 'clap', Object.freeze({
+	await assert.rejects(plugin.inspectPluginCandidate(candidatePath, 'clap', contextFor(candidate, metadata)), /captured snapshot launch/u);
+	assert.ok(request);
+	assert.equal(request.readExecute.length, 1);
+	const fileGrant = request.readExecute.find(({ kind }) => kind === 'file');
+	const directoryGrant = request.readExecute.find(({ kind }) => kind === 'directory');
+	assert.ok(fileGrant);
+	assert.equal(directoryGrant, undefined);
+	assert.notEqual(fileGrant.path, dirname(fileGrant.path));
+	await assert.rejects(stat(fileGrant.path), { code: 'ENOENT' },
+		'failed launch disposes its reviewed snapshot');
+});
+
+test('a professional launch failure keeps both the launch cause and snapshot cleanup failure', async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-peer-snapshot-cleanup-'));
+	context.after(() => rm(root, { recursive: true, force: true }));
+	const candidatePath = join(root, 'fixture.clap');
+	await writeFile(candidatePath, 'authenticated fixture');
+	const candidate = await descriptor(candidatePath);
+	const launchFailure = new Error('plugin peer launch failed');
+	const cleanupFailure = new Error('plugin snapshot cleanup failed');
+	const plugin = createSoundscaperProfessionalPluginPeer({
+		launcher: { launch: () => Promise.reject(launchFailure) },
+		peerExecutable: candidate,
+		runtimeReadExecute: [],
+		pluginFormats: ['clap'],
+		prepareCandidate: () => Promise.resolve({
+			path: candidate.path, identity: candidate.identity, dispose: () => Promise.reject(cleanupFailure),
+		}),
+	});
+	await assert.rejects(plugin.inspectPluginCandidate(candidatePath, 'clap', contextFor(candidate, await stat(candidatePath))),
+		(error: unknown) => error instanceof AggregateError && error.errors[0] === launchFailure && error.errors[1] === cleanupFailure);
+});
+
+function contextFor(candidate: NativeChildIsolationArtifactDescriptor, metadata: { dev: number; ino: number }): ProfessionalPluginPeerContext {
+	return Object.freeze({
 		identity: Object.freeze({ dev: Number(metadata.dev), ino: Number(metadata.ino) }),
 		byteLength: candidate.byteLength,
 		sha256: candidate.sha256,
@@ -45,17 +80,8 @@ test('the professional peer grants only its immutable snapshot file', async (con
 			allowChildProcesses: false,
 			allowOutputFiles: false,
 		}),
-	})), /captured snapshot launch/u);
-	assert.ok(request);
-	assert.equal(request.readExecute.length, 1);
-	const fileGrant = request.readExecute.find(({ kind }) => kind === 'file');
-	const directoryGrant = request.readExecute.find(({ kind }) => kind === 'directory');
-	assert.ok(fileGrant);
-	assert.equal(directoryGrant, undefined);
-	assert.notEqual(fileGrant.path, dirname(fileGrant.path));
-	await assert.rejects(stat(fileGrant.path), { code: 'ENOENT' },
-		'failed launch disposes its reviewed snapshot');
-});
+	});
+}
 
 async function descriptor(path: string): Promise<NativeChildIsolationArtifactDescriptor> {
 	const [bytes, metadata] = await Promise.all([readFile(path), stat(path)]);

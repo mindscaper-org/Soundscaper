@@ -14,6 +14,7 @@ import {
 	type SoundscaperProjectHistory,
 } from '../src/soundscaper/editor-project-history.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
 
 const NOW = '2026-09-05T09:00:00.000Z';
 const LIMIT = 4;
@@ -114,3 +115,33 @@ test('a macro that committed nothing still collapses and rolls back to nothing',
 	assert.strictEqual(collapseSoundscaperProjectHistory(history, depth, MACRO_RUN), history);
 	assert.strictEqual(rollbackSoundscaperProjectHistory(history, depth), history);
 });
+
+test('runtime macro collapse uses the opening checkpoint after all opening steps leave the undo stack', () => {
+	const runtime = createSoundscaperProjectRuntimeSelection();
+	const opened = historyWith(['user-a', 'user-b', 'user-c', 'user-d']);
+	const live = addMacroSteps(opened);
+	assert.ok(live.dropped > macroDepth(opened));
+	const collapsed = runtime.collapseHistory(live, macroDepth(opened), NAMED_MACRO_RUN, opened);
+	assert.deepEqual(trackNames(collapsed), trackNames(live));
+	assert.deepEqual(collapsed.undoStack.slice(0, -1), opened.undoStack.slice(1));
+	const undone = runtime.undo(collapsed, { now: NOW });
+	assert.deepEqual(trackNames(undone), trackNames(opened));
+});
+
+test('runtime macro rollback preserves the opening undo and redo stacks after long runs', () => {
+	const runtime = createSoundscaperProjectRuntimeSelection();
+	const opened = runtime.undo(historyWith(['user-a', 'user-b', 'user-c', 'user-d']), { now: NOW });
+	const live = addMacroSteps(opened);
+	assert.ok(live.dropped > macroDepth(opened));
+	const rolled = runtime.rollbackHistory(live, macroDepth(opened), { now: NOW }, opened);
+	assert.deepEqual(trackNames(rolled), trackNames(opened));
+	assert.deepEqual(rolled.undoStack, opened.undoStack);
+	assert.deepEqual(rolled.redoStack, opened.redoStack);
+	assert.equal(rolled.dropped, opened.dropped);
+});
+
+function addMacroSteps(opened: SoundscaperProjectHistory): SoundscaperProjectHistory {
+	let current = opened;
+	for (let index = 0; index < LIMIT + 2; index += 1) current = commit(current, `macro-${String(index)}`);
+	return current;
+}

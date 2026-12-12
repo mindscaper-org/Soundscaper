@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createMasteringSequenceRuntimeHandlers } from '../common/editor/commands/mastering-sequence-runtime.ts';
-import { hasTrackPlaylistCommand, applyTrackPlaylistCommandTree } from './editor-track-playlist-commands.ts';
+import { hasTrackPlaylistCommand, applyTrackPlaylistCommandDraft } from './editor-track-playlist-commands.ts';
 import { applySessionSnapshotCommand } from '../common/editor/commands/session-snapshot-runtime.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { SESSION_SNAPSHOT_COMMAND_TYPES, type SessionSnapshotCommand } from '../common/editor/commands/session-snapshot.ts';
@@ -34,24 +34,6 @@ import {
 	validateSoundscaperProject,
 	type SoundscaperProject,
 } from './editor-project-validation.ts';
-
-/**
- * Applying commands to an exact baseline document.
- *
- * **Mastering-sequence commands never reach the inherited command path.** That
- * path deliberately rebuilds `mixer` and `automationLanes` from the *previous*
- * project and reconciles feature requirements, discarding whatever a command
- * wrote to product-owned state. Product-owned state therefore gets an explicit
- * branch, exactly as automation lanes, the mixer graph and freeze already do —
- * falling through would not fail, it would silently drop the edit.
- *
- * **Every other command is lent to the baseline applier.** baseline adds one field that no
- * baseline command reads or writes, so borrowing gives baseline precisely baseline's semantics
- * for the hundred-odd inherited commands instead of a second copy of them that
- * can drift. The field is detached for the borrowed pass and reattached
- * afterwards; the manifest is reconciled down first so it agrees with the state
- * baseline is about to validate, and reconciled back up after.
- */
 
 export type SoundscaperProjectCommandOptions = SoundscaperProjectFoundationCommandOptions;
 type SoundscaperNativePluginStateMutationCommand =
@@ -91,19 +73,24 @@ export function applySoundscaperProjectCommand(
 	validateSoundscaperProject(projectValue);
 	const project = projectValue as SoundscaperProject;
 	const command = snapshotSoundscaperProjectCommand(commandValue);
-	if (command.type === 'batch' && command.commands.some(containsSnapshotCommand)) {
-		let result = project;
-		for (const child of command.commands) result = applySoundscaperProjectCommand(result, child, options);
-		return finalize(structuredClone(result) as Record<string, unknown>, project, options);
+	if (command.type === 'batch' && needsOrderedProductBatch(command)) {
+		let current = project;
+		for (const child of command.commands) {
+			const next = applySoundscaperProjectCommand(current, child, options);
+			// Pending children see the edits with the enclosing transaction's base identity.
+			if (next !== current) current = { ...next, revision: project.revision, updatedAt: project.updatedAt };
+		}
+		return current === project ? project : finalize(structuredClone(current) as Record<string, unknown>, project, options);
 	}
-	if (hasTrackPlaylistCommand(command)) {
-		return finalize(applyTrackPlaylistCommandTree(project, command,
-			(current, child) => applySoundscaperProjectCommand(current, child, options)), project, options);
+	if (command.type !== 'batch' && hasTrackPlaylistCommand(command)) {
+		const draft = applyTrackPlaylistCommandDraft(project, command);
+		return draft ? finalize(draft, project, options) : project;
 	}
 	if (SESSION_SNAPSHOT_COMMAND_TYPES.some(type => type === command.type)) {
 		const draft = structuredClone(project) as Record<string, unknown>;
 		applySessionSnapshotCommand(draft, command as SessionSnapshotCommand);
 		if (command.type === 'project/snapshot-restore' && sameProjectSnapshot(draft, project)) return project;
+		if (command.type === 'project/snapshot-rename' && sameProjectSnapshot(draft.metadata, project.metadata)) return project;
 		return finalize(draft, project, options);
 	}
 	if (hasAssistanceAssetUpsertCommandTypeV1(command)) {
@@ -117,6 +104,11 @@ export function applySoundscaperProjectCommand(
 		return applyMasteringSequenceCommand(project, command, options);
 	}
 	return applyInheritedCommand(project, command, options);
+}
+
+function needsOrderedProductBatch(command: Extract<AudioEditorCommand, { type: 'batch' }>): boolean {
+	return command.commands.some(containsSnapshotCommand) || hasTrackPlaylistCommand(command)
+		|| commandTouchesMasteringSequences(command) && !onlyMasteringCommands(command);
 }
 
 function containsSnapshotCommand(command: AudioEditorCommand): boolean {
@@ -296,9 +288,11 @@ export function soundscaperProjectForCommandConsumers(projectValue: unknown) {
 
 function commandTouchesMasteringSequences(command: AudioEditorCommand): boolean {
 	if (command.type.startsWith('mastering-sequence/')) return true;
-	if (command.type !== 'batch') return false;
-	const children = (command as unknown as { readonly commands?: readonly AudioEditorCommand[] }).commands;
-	return Array.isArray(children) && children.some(commandTouchesMasteringSequences);
+	return command.type === 'batch' && command.commands.some(commandTouchesMasteringSequences);
+}
+
+function onlyMasteringCommands(command: AudioEditorCommand): boolean {
+	return command.type === 'batch' ? command.commands.every(onlyMasteringCommands) : command.type.startsWith('mastering-sequence/');
 }
 
 function applyMasteringSequenceCommand(
@@ -306,22 +300,17 @@ function applyMasteringSequenceCommand(
 	command: AudioEditorCommand,
 	options: SoundscaperProjectCommandOptions,
 ): SoundscaperProject {
-	const draft = structuredClone(project) as unknown as Record<string, unknown>;
+	// The mastering handlers replace the sequence collection and leave its input records intact.
+	const draft = { ...project } as Record<string, unknown>;
 	applyMasteringSequenceTree(draft, command);
-	if (JSON.stringify(draft) === JSON.stringify(project)) return project;
-	return finalize(draft, project, options);
+	if (sameProjectSnapshot(draft.masteringSequences, project.masteringSequences)) return project;
+	return finalize(structuredClone(draft), project, options);
 }
 
 function applyMasteringSequenceTree(draft: Record<string, unknown>, command: AudioEditorCommand): void {
 	if (command.type === 'batch') {
-		const children = (command as unknown as { readonly commands?: readonly AudioEditorCommand[] }).commands;
-		for (const child of children ?? []) applyMasteringSequenceTree(draft, child);
+		for (const child of command.commands) applyMasteringSequenceTree(draft, child);
 		return;
-	}
-	if (!command.type.startsWith('mastering-sequence/')) {
-		// A batch mixing product-owned and inherited commands would need both paths
-		// in one transaction, and neither path can be run twice safely.
-		throw new RangeError('A mastering-sequence batch cannot also contain inherited commands.');
 	}
 	const handler = MASTERING_HANDLERS[command.type as keyof typeof MASTERING_HANDLERS];
 	if (typeof handler !== 'function') {

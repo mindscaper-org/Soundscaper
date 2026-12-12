@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
+import { createEffect } from '../src/common/editor/effects.js';
 import { ProjectReimportRequiredError } from '../src/common/editor/project-schema-identity.ts';
 import { editorProjectRuntimeProfileDefinition } from
 	'../src/common/editor/project-runtime-profile.ts';
@@ -100,6 +101,30 @@ test('direct baseline commands preserve every product-owned field without predec
 	);
 	assert.equal(prerequisite.projectSchemaVersion, 1);
 	assert.equal(prerequisite.attachedScapeFormatVersion, 1);
+});
+
+test('validation reads shared effect descriptor inputs once for multiple lanes of one effect', () => {
+	const project = createSoundscaperProject({
+		tracks: [{ type: 'audio', id: 'voice', effects: [createEffect('compressor', { id: 'compressor' })] }],
+		automationLanes: [
+			{ parameterId: 'threshold', value: -24 }, { parameterId: 'ratio', value: 3 },
+		].map(({ parameterId, value }) => ({
+			id: `lane-${parameterId}`, address: { kind: 'effect', strip: { kind: 'track', id: 'voice' }, effectId: 'compressor', parameterId },
+			timebase: 'absolute-samples', points: [{ id: `${parameterId}-point`, position: 0, value }], segments: [],
+		})),
+	});
+	const rateReads = (count: number) => {
+		let reads = 0;
+		const candidate = new Proxy({ ...project, automationLanes: project.automationLanes.slice(0, count) }, {
+			get(target, property, receiver) {
+				if (property === 'sampleRate') reads += 1;
+				return Reflect.get(target, property, receiver);
+			},
+		});
+		assert.ok(validateSoundscaperProject(candidate));
+		return reads;
+	};
+	assert.equal(rateReads(2), rateReads(1));
 });
 
 test('Soundscaper selected entry modules use registered versioned boundaries', async () => {

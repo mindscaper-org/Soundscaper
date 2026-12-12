@@ -32,19 +32,38 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const changes: SoundscaperProjectRecoveryChange[] = [];
 	const note = (path: string, reason: string, reasonCode: ProjectRecoveryReasonCode = 'data-reset'): void => { changes.push({ path, reason, reasonCode }); };
 	const available = new Set<string>();
-	raw.sources = values(raw.sources).filter((source, index) => {
+	const sources = values(raw.sources);
+	const firstSourceById = new Map<string, RecordValue>();
+	const ambiguousIds = new Set<string>();
+	for (const value of sources) {
+		const source = record(value);
+		if (typeof source?.id !== 'string') continue;
+		const first = firstSourceById.get(source.id);
+		if (!first) firstSourceById.set(source.id, source);
+		else if (!sameProjectSnapshot(first, source)) ambiguousIds.add(source.id);
+	}
+	raw.sources = sources.filter((source, index) => {
 		const candidate = record(source);
 		const sourceId = candidate?.id;
+		const path = `sources[${String(index)}]`;
 		if (candidate && typeof sourceId === 'string' && availableSourceIds.has(sourceId)) {
+			// Clips name only an ID. Proof of one conflicting body cannot identify the intended source.
+			if (ambiguousIds.has(sourceId)) {
+				note(path, 'Removed media with an ambiguous source ID.', 'media-unavailable');
+				return false;
+			}
+			if (available.has(sourceId)) {
+				note(path, 'Removed a repeated copy of the same media record.');
+				return false;
+			}
 			if (typeof candidate.name !== 'string' || !candidate.name.trim()) {
 				candidate.name = sourceId;
-				const path = `sources[${String(index)}].name`;
-				if (candidate.kind === 'audio') note(path, 'Reset an invalid media name; verified audio remains available.', 'media-name-reset');
-				else note(path, 'Reset an invalid media name; verified video remains available.');
+				if (candidate.kind === 'audio') note(`${path}.name`, 'Reset an invalid media name; verified audio remains available.', 'media-name-reset');
+				else note(`${path}.name`, 'Reset an invalid media name; verified video remains available.');
 			}
 			available.add(sourceId); return true;
 		}
-		note(`sources[${String(index)}]`, 'Removed media that is missing or unreadable.', 'media-unavailable');
+		note(path, 'Removed media that is missing or unreadable.', 'media-unavailable');
 		return false;
 	});
 	raw.clips = repairClips(raw.clips, 'clips', available, note);
@@ -63,13 +82,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	});
 	const master = record(raw.master);
 	if (master) raw.master = { ...master, effects: repairEffects(master.effects, 'master.effects', note) };
-	const selection = record(raw.selection);
-	if (selection) raw.selection = { ...selection,
-		trackIds: references(selection.trackIds, trackIds), clipIds: references(selection.clipIds, clipIds),
-		annotationIds: references(selection.annotationIds, ids(raw.timelineAnnotations)),
-	};
-	const view = record(raw.view);
-	if (view) raw.view = { ...view, selectedTrackIds: references(view.selectedTrackIds, trackIds) };
+	raw.selection = repairSelection(raw.selection, trackIds, clipIds, ids(raw.timelineAnnotations));
+	raw.view = repairView(raw.view, trackIds);
 	try {
 		reconcileRequirements(raw);
 		validateSoundscaperProject(raw);
@@ -212,12 +226,26 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			});
 		});
 	}
-	for (const field of ['selection', 'view', 'featureRequirements'] as const) {
-		attempt(field, (draft) => { draft[field] = raw[field]; });
-	}
+	attempt('selection', draft => {
+		draft.selection = repairSelection(raw.selection, acceptedTracks, ids(draft.clips), ids(draft.timelineAnnotations));
+	});
+	attempt('view', draft => { draft.view = repairView(raw.view, acceptedTracks); });
+	attempt('featureRequirements', draft => { draft.featureRequirements = raw.featureRequirements; });
 	restoreSoundscaperRecoveryAlternatives(raw.metadata, attempt);
 	validateSoundscaperProject(project);
 	return report(original, project, changes);
+}
+
+function repairSelection(value: unknown, tracks: ReadonlySet<string>, clips: ReadonlySet<string>, annotations: ReadonlySet<string>): unknown {
+	const selection = record(value);
+	return selection ? { ...selection, trackIds: references(selection.trackIds, tracks),
+		clipIds: references(selection.clipIds, clips), annotationIds: references(selection.annotationIds, annotations),
+	} : value;
+}
+
+function repairView(value: unknown, tracks: ReadonlySet<string>): unknown {
+	const view = record(value);
+	return view ? { ...view, selectedTrackIds: references(view.selectedTrackIds, tracks) } : value;
 }
 
 function rebuildRelations(draft: RecordValue): void {
@@ -248,9 +276,22 @@ function reconcileRequirements(draft: RecordValue): void {
 }
 function repairEffects(value: unknown, path: string, note: (path: string, reason: string, reasonCode?: ProjectRecoveryReasonCode) => void): unknown[] {
 	const result: unknown[] = [];
+	const ids = new Set<string>();
 	for (const [index, effect] of values(value).entries()) {
-		try { validatePersistedAudioEffects([...result, effect], path); result.push(effect); }
-		catch (error) { note(`${path}[${String(index)}]`, `Removed an invalid effect: ${error instanceof Error ? error.message : String(error)}`, 'effect-removed'); }
+		const slot = `${path}[${String(index)}]`;
+		const id = record(effect)?.id;
+		if (typeof id === 'string' && ids.has(id)) {
+			note(slot, `Removed an invalid effect: ${path} cannot contain duplicate IDs: ${id}.`, 'effect-removed');
+			continue;
+		}
+		try {
+			validatePersistedAudioEffects([effect], path);
+			if (typeof id === 'string') ids.add(id);
+			result.push(effect);
+		} catch (error) {
+			const message = error instanceof Error ? error.message.replace(`${path}[0]`, slot) : String(error);
+			note(slot, `Removed an invalid effect: ${message}`, 'effect-removed');
+		}
 	}
 	return result;
 }

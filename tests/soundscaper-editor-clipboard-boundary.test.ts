@@ -76,6 +76,25 @@ test('the selected Sound clipboard boundary preserves permissive V1 compatibilit
 	assert.deepEqual(createSoundscaperProjectRuntimeSelection().prepareEditClipboardDescriptor(project(), descriptor), descriptor);
 });
 
+test('preparing a clipboard descriptor verifies source IDs without copying source metadata', context => {
+	const original = project();
+	const descriptor = legacyDescriptor(2);
+	const source = original.sources[0];
+	const clone = globalThis.structuredClone;
+	let sourceClones = 0;
+	context.mock.method(globalThis, 'structuredClone', (value: unknown) => {
+		if (value === source) sourceClones += 1;
+		return clone(value);
+	});
+	const runtime = createSoundscaperProjectRuntimeSelection();
+	assert.deepEqual(runtime.prepareEditClipboardDescriptor(original, descriptor), descriptor);
+	assert.equal(sourceClones, 0);
+	const missing = { ...descriptor, tracks: descriptor.tracks.map(track => ({
+		...track, clips: track.clips.map(clip => ({ ...clip, sourceId: 'missing' })),
+	})) };
+	assert.throws(() => runtime.prepareEditClipboardDescriptor(original, missing), /Clipboard source missing is missing/u);
+});
+
 test('the selected Sound clipboard boundary refuses a fully admitted disabled V7 resource without migrating its recipe', () => {
 	const runtime = createSoundscaperProjectRuntimeSelection();
 	const original = project(), before = structuredClone(original), descriptor = resourceDescriptor();

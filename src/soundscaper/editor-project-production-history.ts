@@ -145,8 +145,9 @@ export function collapseSoundscaperProductionHistory(
 	depth: number,
 	command: unknown,
 	revision: SoundscaperProductionHistoryRevision,
+	checkpoint?: SoundscaperProductionHistoryState,
 ): SoundscaperProductionHistoryState {
-	return asProduction(collapseEditorProjectHistory(history, depth, command, mechanics(revision)));
+	return asProduction(collapseEditorProjectHistory(history, depth, command, mechanics(revision), checkpoint));
 }
 
 export function rollbackSoundscaperProductionHistory(
@@ -154,6 +155,7 @@ export function rollbackSoundscaperProductionHistory(
 	depth: number,
 	revision: SoundscaperProductionHistoryRevision,
 	options: SoundscaperProductionCommandOptions = {},
+	checkpoint?: SoundscaperProductionHistoryState,
 ): SoundscaperProductionHistoryState {
-	return asProduction(rollbackEditorProjectHistory(history, depth, mechanics(revision), options));
+	return asProduction(rollbackEditorProjectHistory(history, depth, mechanics(revision), options, checkpoint));
 }

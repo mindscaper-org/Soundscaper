@@ -3,9 +3,9 @@
 import type { ScapeArchiveEntry } from '../common/scape/archive-envelope.ts';
 import { SCAPE_ARCHIVE_LIMITS } from '../common/scape/archive-limits.ts';
 import { confirmFileSizeWarning, type FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts'
-import { throwIfScapeAborted } from '../common/scape/abort.ts'
+import { aggregateScapeErrors, throwIfScapeAborted } from '../common/scape/abort.ts'
 import { createDigest as createScapeDigest, hex as scapeHex } from '../common/media/bytes.ts';
-import { extractScapeAudio, scapeAudioSourceLayout, scapeAudioSourceStream, type ScapeAudioSource } from '../common/editor/scape-archive-media.ts';
+import { extractScapeAudio, scapeAudioSourceLayout, scapeAudioSourceStream } from '../common/editor/scape-archive-media.ts';
 import { verifyScapeExtractedAsset } from '../common/scape/asset-bytes.ts';
 import { ScapeAudioChunkBudget } from '../common/editor/scape-expanded-byte-budget.ts';
 import { ScapeExpandedByteBudget } from '../common/scape/expanded-byte-budget.ts';
@@ -19,13 +19,7 @@ import {
 	type SoundscaperDesktopBundleSnapshot,
 	type SoundscaperDesktopRendererBridge,
 } from './desktop-project-library-renderer-contract.ts'
-
-interface FreezeSource extends ScapeAudioSource {
-	readonly storageKey: string
-	readonly sampleRate: number
-	readonly mimeType: string
-	readonly contentSha256: string
-}
+import { createDesktopFreezeSourceReader, type DesktopFreezeSourceReader, type DesktopFreezeSource } from './desktop-project-library-freeze-sources.ts'
 
 export interface SoundscaperDesktopFreezeStore {
 	getSourceMetadata(sourceId: string): PromiseLike<unknown> | unknown
@@ -52,13 +46,17 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 	options: FileSizeWarningOptions = {},
 ): Promise<SoundscaperDesktopFreezeAcquisition> {
 	signal ??= options.signal ?? undefined
-	await confirmFileSizeWarning(soundscaperDesktopFreezeBodyBytes(snapshot.project, snapshot.bundle.bodies),
+	const assertCurrent = (): void => {
+		throwIfScapeAborted(signal)
+		options.assertCurrent?.()
+	}
+	const sourceFor = createDesktopFreezeSourceReader(snapshot.project)
+	await confirmFileSizeWarning(freezeBodyBytes(snapshot.bundle.bodies, sourceFor),
 		SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes, 'Desktop project media', { ...options, signal })
 	const acquired: StorageRecord[] = []
-	let settled = false
-	const rollback = async (): Promise<void> => {
-		if (settled) return
-		settled = true
+	let committed = false
+	let cleanup: Promise<void> | null = null
+	const discard = async (): Promise<void> => {
 		const failures: unknown[] = []
 		for (const record of acquired.reverse()) {
 			try { await store.discardSourceIfCurrent(record) }
@@ -69,28 +67,35 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 			throw new AggregateError(failures, 'Soundscaper desktop freeze-body rollback failed.')
 		}
 	}
+	const rollback = (): Promise<void> => {
+		if (cleanup) return cleanup
+		if (committed) return Promise.resolve()
+		cleanup = Promise.resolve().then(discard)
+		return cleanup
+	}
 	try {
 		for (const body of snapshot.bundle.bodies) {
-			throwIfScapeAborted(signal)
-			const source = freezeSource(snapshot.project, body)
+			assertCurrent()
+			const source = sourceFor(body)
 			const metadata = await store.getSourceMetadata(body.storageKey)
-			throwIfScapeAborted(signal)
+			assertCurrent()
 			if (metadata !== null && metadata !== undefined) {
 				await assertStoredBody(source, body, metadata, store, signal)
 				continue
 			}
 			acquired.push(await acquireBody(snapshot, source, body, bridge, store, signal))
 		}
+		assertCurrent()
 		return Object.freeze({
 			acquiredBodyCount: acquired.length,
-			commit() { settled = true },
+			commit() { committed = true },
 			rollback,
 		})
 	} catch (error) {
 		try { await rollback() }
 		catch (cleanupError) {
-			throw new AggregateError(
-				[error, cleanupError],
+			throw aggregateScapeErrors(
+				error, [cleanupError],
 				'Soundscaper desktop freeze-body acquisition and rollback failed.',
 			)
 		}
@@ -106,7 +111,7 @@ export async function streamSoundscaperDesktopFreezeBody(
 	onChunk: (offset: number, bytes: Uint8Array, final: boolean) => PromiseLike<void> | void,
 	signal?: AbortSignal,
 ): Promise<void> {
-	const source = freezeSource(project, body)
+	const source = createDesktopFreezeSourceReader(project)(body)
 	const digest = createScapeDigest()
 	let emitted = 0
 	const reader = scapeAudioSourceStream(
@@ -132,10 +137,13 @@ export async function streamSoundscaperDesktopFreezeBody(
 					throw new Error('The local freeze body exceeded its exact desktop descriptor.')
 				}
 				await onChunk(delivered, bytes, delivered + bytes.byteLength === body.byteLength)
+				throwIfScapeAborted(signal)
 				delivered += bytes.byteLength
 				offset += bytes.byteLength
 			}
 		}
+	} catch (primary) {
+		await cancelFreezeRead(reader, primary)
 	} finally {
 		reader.releaseLock()
 	}
@@ -148,10 +156,14 @@ export async function streamSoundscaperDesktopFreezeBody(
 export function soundscaperDesktopFreezeBodyBytes(
 	project: SoundscaperProject, bodies: readonly Readonly<SoundscaperDesktopBody>[],
 ): number {
+	return freezeBodyBytes(bodies, createDesktopFreezeSourceReader(project))
+}
+
+function freezeBodyBytes(bodies: readonly Readonly<SoundscaperDesktopBody>[], sourceFor: DesktopFreezeSourceReader): number {
 	const bytes = new ScapeExpandedByteBudget(Number.MAX_SAFE_INTEGER)
 	const chunks = new ScapeAudioChunkBudget()
 	for (const body of bodies) {
-		const source = freezeSource(project, body)
+		const source = sourceFor(body)
 		const layout = scapeAudioSourceLayout(source)
 		if (body.byteLength !== layout.archiveBytes) throw new Error('A freeze body changed its exact descriptor length.')
 		bytes.consume(layout.archiveBytes, body.sourceId)
@@ -161,7 +173,7 @@ export function soundscaperDesktopFreezeBodyBytes(
 }
 
 async function assertStoredBody(
-	source: FreezeSource,
+	source: DesktopFreezeSource,
 	body: Readonly<SoundscaperDesktopBody>,
 	metadataValue: unknown,
 	store: Pick<SoundscaperDesktopFreezeStore, 'readSourceChunks'>,
@@ -182,6 +194,8 @@ async function assertStoredBody(
 	).getReader()
 	try {
 		while (!(await reader.read()).done) throwIfScapeAborted(signal)
+	} catch (primary) {
+		await cancelFreezeRead(reader, primary)
 	} finally {
 		reader.releaseLock()
 	}
@@ -190,9 +204,17 @@ async function assertStoredBody(
 	}
 }
 
+async function cancelFreezeRead(reader: ReadableStreamDefaultReader<Uint8Array>, primary: unknown): Promise<never> {
+	try { await reader.cancel(primary) }
+	catch (cleanup) {
+		if (cleanup !== primary) throw aggregateScapeErrors(primary, [cleanup], 'Desktop freeze PCM streaming and cleanup failed.')
+	}
+	throw primary
+}
+
 async function acquireBody(
 	snapshot: Readonly<SoundscaperDesktopBundleSnapshot>,
-	source: FreezeSource,
+	source: DesktopFreezeSource,
 	body: Readonly<SoundscaperDesktopBody>,
 	bridge: Pick<SoundscaperDesktopRendererBridge, 'readBodyChunk'>,
 	store: Pick<SoundscaperDesktopFreezeStore, 'beginSourceWrite'>,
@@ -277,22 +299,6 @@ function bodyEntry(
 			}
 		},
 	})
-}
-
-function freezeSource(
-	project: SoundscaperProject,
-	body: Readonly<SoundscaperDesktopBody>,
-): FreezeSource {
-	const sources = project.sources as readonly Readonly<Record<string, unknown>>[]
-	const matches = sources.filter(({ id }) => id === body.sourceId)
-	if (matches.length !== 1) throw new Error(`Freeze source ${body.sourceId} is missing or ambiguous.`)
-	const source = matches[0]!
-	if (source.kind !== 'audio' || source.storageKey !== body.storageKey
-		|| source.contentSha256 !== body.sha256 || typeof source.mimeType !== 'string'
-		|| typeof source.sampleRate !== 'number') {
-		throw new Error(`Freeze source ${body.sourceId} changed its exact desktop identity.`)
-	}
-	return source as unknown as FreezeSource
 }
 
 function record(value: unknown, name: string): Readonly<Record<string, unknown>> {

@@ -30,6 +30,8 @@ import {
 	positiveInteger, safeAdd, stableId, throwIfAborted, type DataRecord,
 } from './editor-audio-track-freeze-values.ts';
 
+const LITTLE_ENDIAN_PCM = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1;
+
 export interface FreezeStore extends TransientAnalysisPcmStore {
 	beginSourceWrite(sourceId: string, metadata: Record<string, unknown>): Promise<AudioSourceWriter>;
 	readSourceChunk(sourceId: string, chunkIndex: number, options?: Record<string, unknown>): Promise<unknown>;
@@ -172,6 +174,7 @@ export async function renderFreezeBody(
 			preRollFrames: latency,
 			signal: request.signal,
 		});
+		throwIfAborted(request.signal);
 		assertCurrentSoundscaperFreezeProject(controller, ticket);
 		const output = audioBufferChannels(rendered as AudioBuffer | PlanarPcm);
 		if (output.length !== renderProject.masterChannels || output.some(channel => channel.length !== request.renderFrameCount)
@@ -250,6 +253,7 @@ export async function stageFreezeSource(
 		readonly signal?: AbortSignal;
 	}>,
 ): Promise<FreezeStage> {
+	throwIfAborted(request.signal);
 	const descriptor = Object.freeze(createAudioSource({
 		id: request.sourceId,
 		name: 'Frozen track render',
@@ -278,20 +282,25 @@ export async function stageFreezeSource(
 				signal: request.signal,
 			});
 		}
+		throwIfAborted(request.signal);
 		return { sourceId: request.sourceId, contentSha256: request.contentSha256, descriptor, writer, authority: null };
 	} catch (error) {
-		await writer.abort();
+		try { await writer.abort(); }
+		catch (cleanup) {
+			throw new AggregateError([error, cleanup], 'Freeze source staging and cleanup both failed.', { cause: cleanup });
+		}
 		throw error;
 	}
 }
 
 export function hashFreezeBody(body: FreezeBody, signal?: AbortSignal): string {
 	const digestWriter = sha256.create();
+	const header = new Uint8Array(4);
+	const headerView = new DataView(header.buffer);
 	for (let start = 0; start < body.frameCount; start += SOURCE_CHUNK_FRAMES) {
 		throwIfAborted(signal);
 		const end = Math.min(body.frameCount, start + SOURCE_CHUNK_FRAMES);
-		const header = new Uint8Array(4);
-		new DataView(header.buffer).setUint32(0, end - start, true);
+		headerView.setUint32(0, end - start, true);
 		digestWriter.update(header);
 		for (const channel of body.channels) digestWriter.update(float32LittleEndian(channel.subarray(start, end)));
 	}
@@ -299,9 +308,11 @@ export function hashFreezeBody(body: FreezeBody, signal?: AbortSignal): string {
 }
 
 function float32LittleEndian(values: Float32Array): Uint8Array {
-	const bytes = new Uint8Array(values.length * Float32Array.BYTES_PER_ELEMENT);
-	const view = new DataView(bytes.buffer);
-	for (let index = 0; index < values.length; index += 1) view.setFloat32(index * 4, values[index]!, true);
+	if (LITTLE_ENDIAN_PCM) return new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
+	const bytes = new Uint8Array(values.byteLength);
+	const source = new DataView(values.buffer, values.byteOffset, values.byteLength);
+	const output = new DataView(bytes.buffer);
+	for (let offset = 0; offset < values.byteLength; offset += 4) output.setUint32(offset, source.getUint32(offset), true);
 	return bytes;
 }
 

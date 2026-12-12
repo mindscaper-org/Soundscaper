@@ -13,6 +13,7 @@ import { soundscaperRecoveryVideoAvailable } from './editor-project-recovery-vid
 import type { SoundscaperRecoveryVideoStore } from './editor-project-recovery-video.ts';
 
 type MediaReadStore = Pick<SoundscaperProjectRecoveryStore, 'readSourceChunks' | 'getSourceMetadata'> & SoundscaperRecoveryVideoStore;
+const NATIVE_LITTLE_ENDIAN = new Uint8Array(Uint32Array.of(1).buffer)[0] === 1;
 
 /** Read canonical PCM and original video. Only confirmed missing/corrupt media may be omitted. */
 export async function readSoundscaperRecoveryAvailableMediaSources(
@@ -84,6 +85,10 @@ function updateRecoveryPcmDigest(digest: ReturnType<typeof createScapeDigest>, c
 	new DataView(header.buffer).setUint32(0, chunk.frames, true);
 	digest.update(header);
 	for (const channel of chunk.channels) {
+		if (NATIVE_LITTLE_ENDIAN) {
+			digest.update(new Uint8Array(channel.buffer, channel.byteOffset, channel.byteLength));
+			continue;
+		}
 		const bits = new Uint32Array(channel.buffer, channel.byteOffset, channel.length);
 		const bytes = new Uint8Array(channel.byteLength);
 		const view = new DataView(bytes.buffer);

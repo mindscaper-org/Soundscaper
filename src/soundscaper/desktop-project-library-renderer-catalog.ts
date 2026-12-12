@@ -187,6 +187,18 @@ export class SoundscaperDesktopRendererCatalog {
 		catch (error) { throw new SoundscaperDesktopProjectLibraryCommittedError('delete', projectId, error); }
 	}
 
+	async deleteProjectForRollback(projectId: string): Promise<true> {
+		await this.deleteProject(projectId);
+		try {
+			if (!await this.settleDeletedProject(projectId)) {
+				throw new Error('The exact Scape rollback delete could not be settled.');
+			}
+		} catch (cause) {
+			throw new SoundscaperDesktopProjectLibraryCommittedError('delete', projectId, cause);
+		}
+		return true;
+	}
+
 	async cleanupDeletedProject(projectIdValue: string): Promise<boolean> {
 		const projectId = validateSoundscaperDesktopProjectId(projectIdValue);
 		if (!this.#tombstones.has(projectId)) return false;

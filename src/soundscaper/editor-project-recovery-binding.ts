@@ -14,6 +14,11 @@ interface RecoveryWorkspace {
 	assertProjectGeneration(token: EditorProjectToken): void;
 }
 
+interface PublishedRecovery {
+	readonly result: SoundscaperProjectRecoveryResult;
+	checkpointsCopied: boolean;
+}
+
 /** Open the published copy through the ordinary activation fences; retries reuse a completed publication. */
 export function bindSoundscaperProjectRecovery(
 	store: SoundscaperProjectRecoveryStore & { readonly analysisRepository?: RecordingRecoveryJournalCopyPort },
@@ -21,7 +26,7 @@ export function bindSoundscaperProjectRecovery(
 	workspace?: RecoveryWorkspace,
 ) {
 	const service = createSoundscaperProjectRecoveryActions(store);
-	const published = new WeakMap<SoundscaperProjectRecoveryInspection, Map<number, SoundscaperProjectRecoveryResult>>();
+	const published = new WeakMap<SoundscaperProjectRecoveryInspection, Map<number, PublishedRecovery>>();
 	const inFlight = new WeakMap<SoundscaperProjectRecoveryInspection, { readonly index: number; readonly operation: Promise<SoundscaperProjectRecoveryResult> }>();
 	return Object.freeze({
 		list: service.list,
@@ -38,13 +43,19 @@ export function bindSoundscaperProjectRecovery(
 			const operation = Promise.resolve().then(async () => {
 				let candidates = published.get(inspection);
 				if (!candidates) { candidates = new Map(); published.set(inspection, candidates); }
-				let result = candidates.get(index);
-				if (!result) { result = await service.recover(inspection, index); candidates.set(index, result); }
+				let recovery = candidates.get(index);
+				if (!recovery) {
+					recovery = { result: await service.recover(inspection, index), checkpointsCopied: false };
+					candidates.set(index, recovery);
+				}
 				assertCurrent();
-				if (store.analysisRepository) await copyOrdinaryRecordingRecoveryToProject(store.analysisRepository, inspection.projectId, result.project);
+				if (!recovery.checkpointsCopied && store.analysisRepository) {
+					await copyOrdinaryRecordingRecoveryToProject(store.analysisRepository, inspection.projectId, recovery.result.project);
+					recovery.checkpointsCopied = true;
+				}
 				assertCurrent();
-				await open(result.project);
-				return result;
+				await open(recovery.result.project);
+				return recovery.result;
 			}).finally(() => { inFlight.delete(inspection); });
 			inFlight.set(inspection, { index, operation });
 			return operation;

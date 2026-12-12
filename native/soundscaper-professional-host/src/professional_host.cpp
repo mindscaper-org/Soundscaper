@@ -151,16 +151,6 @@ bool linuxBackend(const std::string &name, soundscaper_audio_backend &backend)
 	return true;
 }
 
-std::string escaped(const char *value)
-{
-	std::string output;
-	for (const char *cursor = value; cursor != nullptr && *cursor != '\0'; ++cursor) {
-		if (*cursor == '"' || *cursor == '\\') output.push_back('\\');
-		if (static_cast<unsigned char>(*cursor) >= 0x20u) output.push_back(*cursor);
-	}
-	return output;
-}
-
 soundscaper_pro_status enumerateLinuxAudio(const std::string &name, std::string &serialized)
 {
 	soundscaper_audio_backend backend;
@@ -178,8 +168,8 @@ soundscaper_pro_status enumerateLinuxAudio(const std::string &name, std::string 
 		if (index > 0u) output << ",";
 		const char *direction = device.direction == SOUNDSCAPER_DEVICE_INPUT ? "input"
 			: device.direction == SOUNDSCAPER_DEVICE_OUTPUT ? "output" : "duplex";
-		output << "{\"handle\":\"" << escaped(device.handle) << "\",\"label\":\""
-			<< escaped(device.label) << "\",\"direction\":\"" << direction << "\"}";
+		output << "{\"handle\":\"" << soundscaper::escapeAudioDeviceJson(device.handle) << "\",\"label\":\""
+			<< soundscaper::escapeAudioDeviceJson(device.label) << "\",\"direction\":\"" << direction << "\"}";
 	}
 	output << "]";
 	serialized = output.str();

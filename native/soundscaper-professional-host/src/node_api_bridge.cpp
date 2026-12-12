@@ -59,7 +59,7 @@ bool utf8(napi_env env, napi_value value, std::string &output, size_t ceiling = 
 	std::vector<char> bytes(length + 1u);
 	if (napi_get_value_string_utf8(env, value, bytes.data(), bytes.size(), &length) != napi_ok) return false;
 	output.assign(bytes.data(), length);
-	return true;
+	return output.find('\0') == std::string::npos;
 }
 
 bool stringProperty(napi_env env, napi_value object, const char *name, std::string &output, size_t ceiling = SOUNDSCAPER_PRO_MAX_TEXT)
@@ -71,7 +71,13 @@ bool stringProperty(napi_env env, napi_value object, const char *name, std::stri
 bool unsignedProperty(napi_env env, napi_value object, const char *name, uint32_t &output)
 {
 	napi_value value;
-	return property(env, object, name, value) && napi_get_value_uint32(env, value, &output) == napi_ok;
+	double numberValue = 0.0;
+	if (!property(env, object, name, value) || napi_get_value_double(env, value, &numberValue) != napi_ok
+		|| !(numberValue >= 0.0 && numberValue <= UINT32_MAX)) return false;
+	const auto integer = static_cast<uint32_t>(numberValue);
+	if (integer != numberValue) return false;
+	output = integer;
+	return true;
 }
 
 bool number(napi_env env, napi_value value, double &output)
@@ -250,11 +256,10 @@ napi_value openAudioDevice(napi_env env, napi_callback_info info)
 	return result;
 }
 
-bool planes(napi_env env, napi_value value, uint32_t channels, uint32_t frames, std::vector<float *> &output)
+bool planes(napi_env env, napi_value value, uint32_t channels, uint32_t frames, float **output)
 {
 	uint32_t count = 0u;
-	if (napi_get_array_length(env, value, &count) != napi_ok || count != channels) return false;
-	output.clear();
+	if (napi_get_array_length(env, value, &count) != napi_ok || count != channels || count > maximumChannels) return false;
 	for (uint32_t index = 0u; index < count; ++index) {
 		napi_value plane;
 		napi_typedarray_type type;
@@ -263,7 +268,7 @@ bool planes(napi_env env, napi_value value, uint32_t channels, uint32_t frames, 
 		if (napi_get_element(env, value, index, &plane) != napi_ok
 			|| napi_get_typedarray_info(env, plane, &type, &length, &data, nullptr, nullptr) != napi_ok
 			|| type != napi_float32_array || length != frames || data == nullptr) return false;
-		output.push_back(static_cast<float *>(data));
+		output[index] = static_cast<float *>(data);
 	}
 	return true;
 }
@@ -281,8 +286,8 @@ napi_value transferAudio(napi_env env, napi_callback_info info, bool writing)
 		return typeError(env, "The professional audio transfer is malformed.");
 	}
 	const uint32_t frames = static_cast<uint32_t>(frameValue);
-	std::vector<float *> pointers;
-	if (!planes(env, argv[2], handle->channels, frames, pointers)) return typeError(env, "The audio planes are malformed.");
+	std::array<float *, maximumChannels> pointers;
+	if (!planes(env, argv[2], handle->channels, frames, pointers.data())) return typeError(env, "The audio planes are malformed.");
 	const auto status = writing
 		? soundscaper_pro_audio_write(handle->session, const_cast<const float *const *>(pointers.data()), handle->channels, frames)
 		: soundscaper_pro_audio_read(handle->session, pointers.data(), handle->channels, frames);

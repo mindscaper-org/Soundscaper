@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { observeSoundscaperDeliveryRoot } from '../desktop/soundscaper-delivery-root.ts';
@@ -44,6 +45,53 @@ test('pausing delivery while its destination is being checked prevents a new ren
 	assert.equal(fixture.service.list().entries[0]?.attempt, 0);
 });
 
+test('an untargeted claim skips independent plans without making them stale', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const alternative = deliveryDescription(fixture.grantId, 44_100);
+	const alternateJob = await fixture.service.enqueue(alternative, null, admission(alternative));
+	const claim = await fixture.service.claimNext(authority(alternative));
+	assert.equal(claim?.jobId, alternateJob.jobId);
+	const states = fixture.service.list({ currentProjectIdentity: alternative.projectIdentity }).entries;
+	assert.deepEqual(states.map(({ state }) => state), ['queued', 'queued', 'running']);
+});
+
+test('a targeted claim still records a changed plan as stale', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const alternative = deliveryDescription(fixture.grantId, 44_100);
+	assert.equal(await fixture.service.claimNext(authority(alternative), fixture.jobs[0]), null);
+	assert.equal(fixture.service.list().entries[0]?.lastFailureCode, 'stale-plan');
+});
+
+test('concurrent service closure joins one recovery of the running claim', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 1);
+	assert.ok(await fixture.claim());
+	fixture.gateRevalidation();
+	const firstClose = fixture.service.close();
+	await fixture.revalidating;
+	const secondClose = fixture.service.close();
+	fixture.releaseRevalidation();
+	await Promise.all([firstClose, secondClose]);
+	assert.equal(fixture.revalidationCount(), 1);
+});
+
+test('a failed delivery lease release still closes the database connection', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const prepare = DatabaseSync.prototype.prepare;
+	const close = DatabaseSync.prototype.close;
+	const releaseFailure = new Error('test delivery lease release failed');
+	let connectionsClosed = 0;
+	context.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+		if (sql.includes('UPDATE delivery_writer_lease SET active = 0')) throw releaseFailure;
+		return prepare.call(this, sql);
+	});
+	context.mock.method(DatabaseSync.prototype, 'close', function (this: DatabaseSync) {
+		connectionsClosed += 1;
+		close.call(this);
+	});
+	await assert.rejects(fixture.service.close(), (error) => error === releaseFailure);
+	assert.equal(connectionsClosed, 1);
+});
+
 test('a removed destination cannot return a cancelled job to the authorization queue', async (context) => {
 	const fixture = await deliveryClaimFixture(context, 1);
 	const job = fixture.jobs[0]!;
@@ -57,20 +105,74 @@ test('a removed destination cannot return a cancelled job to the authorization q
 	assert.equal(fixture.service.list().entries[0]?.state, 'cancelled');
 });
 
+test('one claim admits only one write while its destination is being checked', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 2);
+	const claim = await fixture.claim(fixture.jobs[0]);
+	assert.ok(claim);
+	fixture.gateRevalidation();
+	const writes = [
+		fixture.service.beginWrite({ claimId: claim.claimId, fileName: 'first.wav', size: 4 }),
+		fixture.service.beginWrite({ claimId: claim.claimId, fileName: 'second.wav', size: 4 }),
+	];
+	await fixture.revalidating;
+	fixture.releaseRevalidation();
+	const outcomes = await Promise.allSettled(writes);
+	assert.deepEqual(outcomes.map(({ status }) => status).sort(), ['fulfilled', 'rejected']);
+	assert.equal(fixture.service.events().events.filter(({ type }) => type === 'write-prepared').length, 1);
+	for (const outcome of outcomes) {
+		if (outcome.status === 'fulfilled') await fixture.service.abortWrite(outcome.value.writeId);
+		else assert.match(String(outcome.reason), /already owns a staging file/u);
+	}
+});
+
+test('a write whose claim is cancelled during destination observation leaves no staging record', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 1);
+	const job = fixture.jobs[0]!;
+	const claim = await fixture.claim(job);
+	assert.ok(claim);
+	fixture.gateRevalidation();
+	const write = fixture.service.beginWrite({ claimId: claim.claimId, fileName: 'master.wav', size: 4 });
+	await fixture.revalidating;
+	await fixture.service.cancel(job);
+	fixture.releaseRevalidation();
+	await assert.rejects(write, /claim is stale or unknown/u);
+	assert.equal(fixture.service.list().entries[0]?.state, 'cancelled');
+	assert.equal(fixture.service.events().events.some(({ type }) => type === 'write-prepared'), false);
+});
+
+test('enqueue rechecks a destination revoked while reading the saved project', async (context) => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	fixture.gateProjectRead();
+	const enqueued = fixture.enqueue();
+	await fixture.readingProject;
+	await fixture.service.revokeRoot(fixture.grantId);
+	fixture.releaseProjectRead();
+	await assert.rejects(enqueued, /needs authorization/u);
+	assert.equal(fixture.service.list().entries.length, 2);
+});
+
 async function deliveryClaimFixture(context: import('node:test').TestContext, expectedRevalidations: number) {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-claim-race-'));
 	const outputRoot = join(root, 'outputs');
 	await mkdir(outputRoot);
 	const revalidating = deferred<void>();
 	const releaseRevalidation = deferred<void>();
+	const readingProject = deferred<void>();
+	const releaseProjectRead = deferred<void>();
 	let raceClaims = false;
+	let raceProjectRead = false;
 	let revalidations = 0;
 	const service = await SoundscaperDeliveryService.start({
 		databasePath: join(root, 'delivery.sqlite'),
 		filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private-staging')),
-		readProjectIdentity: async (projectId: string) => projectId === 'album-project'
-			? { projectId, projectRevision: 17, projectSha256: 'a'.repeat(64) }
-			: null,
+		readProjectIdentity: async (projectId: string) => {
+			if (raceProjectRead) {
+				readingProject.resolve();
+				await releaseProjectRead.promise;
+			}
+			return projectId === 'album-project'
+				? { projectId, projectRevision: 17, projectSha256: 'a'.repeat(64) } : null;
+		},
 		observeRoot: async (path: unknown) => {
 			if (raceClaims) {
 				revalidations += 1;
@@ -89,21 +191,27 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 	const second = await service.enqueue(queued, null, admission(queued));
 	return {
 		service,
+		grantId: grant.grantId,
 		jobs: [first.jobId, second.jobId] as const,
 		claim: (jobId?: string) => service.claimNext(authority(queued), jobId),
+		enqueue: () => service.enqueue(queued, null, admission(queued)),
 		gateRevalidation: () => { raceClaims = true; },
+		revalidationCount: () => revalidations,
 		revalidating: revalidating.promise,
 		releaseRevalidation: releaseRevalidation.resolve,
+		gateProjectRead: () => { raceProjectRead = true; },
+		readingProject: readingProject.promise,
+		releaseProjectRead: releaseProjectRead.resolve,
 		removeDestination: () => rename(outputRoot, join(root, 'moved')),
 	};
 }
 
-function deliveryDescription(destinationGrantId: string) {
+function deliveryDescription(destinationGrantId: string, sampleRate = 48_000) {
 	return createSoundscaperDeliveryDescriptionV1({
 		label: 'Album master', projectIdentity: description().projectIdentity, destinationGrantId,
 		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
-			settings: { format: 'wav', sampleRate: 48_000 },
-			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+			settings: { format: 'wav', sampleRate },
+			exportPlan: { format: 'wav', sampleRate, range: 'project' },
 		}),
 	});
 }

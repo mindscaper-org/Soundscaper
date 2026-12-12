@@ -75,6 +75,26 @@ test('the Vamp peer admits only exact Vamp analyzer operations', async () => {
 		/sample rate/iu);
 });
 
+test('opening a Vamp analyzer validates the sample clock before accessing its library', async () => {
+	const peer = unopenedVampPeer();
+	await assert.rejects(peer.openExactAnalyzer('/missing-vamp.so', 'example', 44_100.5, {} as never), /sample rate/iu);
+});
+
+test('opening a Vamp analyzer validates its identifier before accessing the library', async () => {
+	const peer = unopenedVampPeer();
+	for (const identifier of ['', 'bad\u0000id', 'Ω'.repeat(129)]) {
+		await assert.rejects(peer.openExactAnalyzer('/missing-vamp.so', identifier, 48_000, {} as never), /identifier/iu);
+	}
+});
+
+function unopenedVampPeer() {
+	return createSoundscaperProfessionalVampPeer({
+		launcher: { launch: () => Promise.reject(new Error('must not launch')) },
+		peerExecutable: { path: '/peer', byteLength: 1, sha256: 'a'.repeat(64), identity: { dev: 1, ino: 1 } },
+		runtimeReadExecute: [],
+	});
+}
+
 test('the Vamp candidate lister excludes suffix-matching bundle directories', async (context) => {
 	const root = await realpath(await mkdtemp(join(tmpdir(), 'soundscaper-vamp-candidates-')));
 	context.after(() => rm(root, { recursive: true, force: true }));

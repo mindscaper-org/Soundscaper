@@ -88,3 +88,19 @@ test('approved large desktop document metadata still requires exact bytes and di
 		document: '{}', bodies: [],
 	}, String(project.id)), /changed bytes or digest/);
 });
+
+test('desktop reads reject impossible UTF-8 lengths without allocating the document encoding', context => {
+	const digest = 'a'.repeat(64);
+	const document = JSON.stringify(project);
+	const encode = context.mock.method(TextEncoder.prototype, 'encode', TextEncoder.prototype.encode);
+	for (const byteLength of [document.length - 1, document.length * 3 + 1]) {
+		assert.throws(() => validateSoundscaperDesktopBundle(PROFILE, {
+			metadataRevision: 1,
+			project: { id: 'documentwarning', projectId: project.id, name: project.title,
+				metadataFile: `documentwarning/0-${digest}.json`, preferredProduct: 'soundscaper',
+				updatedAtMs: 0, schemaFamily: 'soundscaper', schemaVersion: 1, projectRevision: 0, byteLength, sha256: digest },
+			document, bodies: [],
+		}, String(project.id)), /changed bytes or digest/);
+	}
+	assert.equal(encode.mock.calls.filter(({ arguments: [value] }) => value === document).length, 0);
+});

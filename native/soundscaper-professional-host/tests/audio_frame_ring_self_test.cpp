@@ -12,6 +12,13 @@
 
 namespace {
 
+bool preservesAudioDeviceIdentityInJson()
+{
+	// The application reuses the inventory handle verbatim when opening the device.
+	constexpr std::string_view name = "Mix\tA\n\"\\\xce\xa9\x1f";
+	return soundscaper::escapeAudioDeviceJson(name) == "Mix\\u0009A\\u000a\\\"\\\\\xce\xa9\\u001f";
+}
+
 bool transfer(uint32_t producerFrames, uint32_t consumerFrames)
 {
 	// Small and not a multiple of either block size so both reads and writes
@@ -125,6 +132,10 @@ bool recoversOneLateOutputPeriod(uint32_t packetFrames, uint32_t deviceFrames)
 
 int main()
 {
+	if (!preservesAudioDeviceIdentityInJson()) {
+		std::cerr << "The native device inventory changed an openable device handle.\n";
+		return 1;
+	}
 	if (!transfer(441u, 256u) || !transfer(256u, 441u) || !rejectsAWriteWithoutRoom()) {
 		std::cerr << "Audio frames were lost, duplicated, or reordered across unequal blocks.\n";
 		return 1;

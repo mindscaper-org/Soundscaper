@@ -117,6 +117,11 @@ export async function resolveSoundscaperProfessionalLinuxSystemRuntime(
 	const first = await Promise.all(paths.map(async (path) => systemArtifact(
 		await readArtifact(path, `ELF runtime ${path}`), path, `ELF runtime ${path}`,
 	)));
+	const firstByRequestedPath = new Map(paths.map((path, index) => [path, first[index]!]));
+	const activeLoader = firstByRequestedPath.get(loader.path);
+	if (activeLoader === undefined || !sameArtifact(loader, activeLoader)) {
+		throw new Error('The ELF interpreter changed while inspecting the runtime closure.');
+	}
 	const second = await Promise.all(paths.map(async (path) => systemArtifact(
 		await readArtifact(path, `ELF runtime ${path}`), path, `ELF runtime ${path}`,
 	)));
@@ -127,7 +132,6 @@ export async function resolveSoundscaperProfessionalLinuxSystemRuntime(
 			throw new Error(`The ELF runtime ${paths[index]} changed while authenticated.`);
 		}
 	}
-	const firstByRequestedPath = new Map(paths.map((path, index) => [path, first[index]!]));
 	const defaultBindings = rowBindings(defaultRows, firstByRequestedPath);
 	const exactBindings = rowBindings(exactRows, firstByRequestedPath);
 	if (JSON.stringify(defaultBindings) !== JSON.stringify(exactBindings)) {
@@ -234,16 +238,25 @@ async function authenticatedSystemArtifact(value: string, label: string): Promis
 			|| before.size < 1n || before.size > BigInt(MAXIMUM_ARTIFACT_BYTES)) {
 			throw new Error(`The ${label} is not one bounded root-owned system file.`);
 		}
-		const bytes = await handle.readFile();
+		const byteLength = Number(before.size);
+		const digest = createHash('sha256');
+		let bytesRead = 0;
+		for await (const chunk of handle.createReadStream({
+			start: 0, end: byteLength - 1, highWaterMark: 64 * 1024, autoClose: false,
+		})) {
+			if (!Buffer.isBuffer(chunk)) throw new TypeError(`The ${label} returned non-binary data.`);
+			digest.update(chunk);
+			bytesRead += chunk.byteLength;
+		}
 		const after = await handle.stat({ bigint: true });
 		if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size
-			|| before.mtimeMs !== after.mtimeMs || BigInt(bytes.byteLength) !== before.size) {
+			|| before.mtimeMs !== after.mtimeMs || bytesRead !== byteLength) {
 			throw new Error(`The ${label} is not one stable root-owned system file.`);
 		}
 		return Object.freeze({
 			path,
-			byteLength: bytes.byteLength,
-			sha256: sha256(bytes),
+			byteLength,
+			sha256: digest.digest('hex'),
 			identity: nativeChildFileIdentityFromStat(before),
 		});
 	} finally { await handle.close(); }

@@ -114,6 +114,33 @@ test('Soundscaper reclamation reports and preserves a refused target', async (co
 	assert.equal(database.prepare('SELECT count(*) AS count FROM storage_reclamation').get()?.count, 1);
 });
 
+test('current media selection reads all exact retained revisions with one prepared lookup', (context) => {
+	using database = new DatabaseSync(':memory:');
+	initializeSoundscaperDesktopProjectLibraryDatabase(database);
+	const projects = Array.from({ length: 16 }, (_, index) => projectRow(
+		`entry-0${index}`, `project-${index}`, index.toString(16).repeat(64),
+	));
+	const media = projects.map((_, index) => mediaRow(index.toString(16), 'a'));
+	for (const [index, project] of projects.entries()) insertRevision(database, project, media[index]!);
+	const prepare = context.mock.method(database, 'prepare');
+	const excluded = projects[4]!;
+	assert.deepEqual(selectSoundscaperDesktopProjectLibraryCurrentMedia(
+		database, metadata(1, projects, media), excluded.projectId,
+	), media.filter((_, index) => index !== 4));
+	const ownershipQueries = prepare.mock.calls.filter(({ arguments: [sql] }) =>
+		String(sql).includes('project_revisions') || String(sql).includes('project_revision_bodies'));
+	assert.equal(ownershipQueries.length, 1);
+	prepare.mock.restore();
+	const nonexistent = { ...projects[0]!, projectRevision: 7, metadataFile: `entry-00/7-${projects[0]!.sha256}.json` };
+	assert.throws(() => selectSoundscaperDesktopProjectLibraryCurrentMedia(
+		database, metadata(2, [nonexistent], media),
+	), /revision is absent/iu);
+	database.prepare('DELETE FROM project_revision_bodies WHERE project_id = ?').run(projects[0]!.projectId);
+	assert.deepEqual(selectSoundscaperDesktopProjectLibraryCurrentMedia(
+		database, metadata(3, [projects[0]!], media),
+	), []);
+});
+
 function projectRow(
 	id: string,
 	projectId: string,

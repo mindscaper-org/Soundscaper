@@ -24,19 +24,26 @@ export function importSoundscaperAudacityProject(value: unknown, context?: Dawpr
 	delete foundation.mixer;
 	delete foundation.schemaFamily;
 	delete foundation.schemaVersion;
+	const suppliedLanes = context?.automationLanes ?? [];
+	const suppliedAddresses = new Set(suppliedLanes.map(lane => canonicalParameterAddressKey(lane.address)));
 	const options = {
 		...foundation,
-		automationLanes: [...importedStripGainLanes(decoded).filter(lane => !context?.automationLanes?.some(imported => canonicalParameterAddressKey(imported.address) === canonicalParameterAddressKey(lane.address))), ...context?.automationLanes ?? []],
+		automationLanes: [...importedStripGainLanes(decoded, suppliedAddresses), ...suppliedLanes],
 		now: decoded.createdAt,
 	} as SoundscaperProjectOptions;
+	if (context?.mixerGraph) return createSoundscaperProject({ ...options, mixer: context.mixerGraph });
+	const { groups, sends, routes } = decoded.mixer;
+	if (!groups.length && !sends.length && !Object.keys(routes).length && !context?.nodeRoutes?.length
+		&& !context?.sendTaps.length) return createSoundscaperProject(options);
 	// Establish imported bus identities before validating their gain lanes.
 	const imported = createSoundscaperProject({ ...options, automationLanes: [] });
 	return createSoundscaperProject({ ...options, mixer: importSoundscaperAudacityMixer(decoded, imported, context) });
 }
 
 /** Legacy strip envelopes multiply the fader; baseline gain lanes are absolute. */
-function importedStripGainLanes(project: AudioEditorProjectV17): readonly AutomationLaneV21[] {
+function importedStripGainLanes(project: AudioEditorProjectV17, suppliedAddresses: ReadonlySet<string>): readonly AutomationLaneV21[] {
 	const lanes: AutomationLaneV21[] = [];
+	let envelopeCount = 0;
 	for (const track of project.tracks) {
 		if (track.type === 'audio') add({ kind: 'track', id: track.id }, track);
 	}
@@ -48,14 +55,17 @@ function importedStripGainLanes(project: AudioEditorProjectV17): readonly Automa
 
 	function add(strip: StripRef, owner: Readonly<{ gain: number; envelope?: readonly Readonly<{ frame: number; value: number }>[] }>): void {
 		if (!owner.envelope?.length) return;
-		const id = `imported-volume:${String(lanes.length + 1)}`;
+		envelopeCount += 1;
+		const address = { kind: 'strip', strip, parameterId: 'gain' } as const;
+		if (suppliedAddresses.has(canonicalParameterAddressKey(address))) return;
+		const id = `imported-volume:${String(envelopeCount)}`;
 		const points = owner.envelope.map((point, index) => ({
 			id: `${id}:${String(index + 1)}`, position: point.frame, value: owner.gain * point.value,
 		}));
 		// A legacy envelope ramps from unity when its first point is after zero.
 		if (points[0]!.position > 0) points.unshift({ id: `${id}:start`, position: 0, value: owner.gain });
 		const lane = {
-			id, address: { kind: 'strip', strip, parameterId: 'gain' }, timebase: 'absolute-samples', points,
+			id, address, timebase: 'absolute-samples', points,
 			segments: points.slice(1).map(() => ({ kind: 'linear' })),
 		};
 		// External envelopes may sample a simple ramp thousands of times. Keep

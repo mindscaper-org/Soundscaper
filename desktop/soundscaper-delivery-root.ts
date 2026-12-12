@@ -202,7 +202,7 @@ export class SoundscaperDeliveryWrite {
 	static async open(
 		filesystem: SoundscaperDeliveryFilesystemAuthority,
 		root: SoundscaperDeliveryRoot,
-		declaration: SoundscaperDeliveryWriteDeclaration,
+		declaration: SoundscaperDeliveryWriteDeclaration, prepareStage?: () => void,
 	): Promise<SoundscaperDeliveryWrite> {
 		const finalName = fileName(declaration.fileName);
 		const jobId = id(declaration.jobId, 'job');
@@ -227,6 +227,7 @@ export class SoundscaperDeliveryWrite {
 		await confirmDesktopFileSizeWarning({
 			fileName: finalName, byteLength: maximumBytes, thresholdBytes: 65 * 1024 ** 3,
 		}, declaration.confirmFileSizeWarning, () => fence('size-warning'));
+		prepareStage?.();
 		let session: SoundscaperDeliveryFilesystemSession | null = null;
 		try {
 			session = await filesystem.open({

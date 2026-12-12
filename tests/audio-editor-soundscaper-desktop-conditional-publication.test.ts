@@ -25,6 +25,8 @@ import {
 } from '../src/soundscaper/desktop-project-library-renderer.ts';
 import { createSoundscaperDesktopProjectStoreAdapter } from
 	'../src/soundscaper/desktop-project-library-store-adapter.ts';
+import { SOUNDSCAPER_DESKTOP_DELETE_INTENT_SETTING_PREFIX } from
+	'../src/soundscaper/desktop-project-library-delete-intents.ts';
 import type { SoundscaperDesktopProjectRecoveryBridge } from
 	'../src/soundscaper/desktop-project-recovery-bridge.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -36,13 +38,9 @@ import {
 	type SoundscaperProject,
 } from '../src/soundscaper/editor-project-validation.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+import { LOST_REPLY, soundscaperBridge, type ReplyFaults, type DesktopLibraryBridgeHooks } from './helpers/soundscaper-desktop-library-bridge.ts';
 
 const PROJECT_ID = 'desktop-conditional-publication';
-const LOST_REPLY = new Error('Desktop transport did not return a reply.');
-type ReplyFault = 'before' | 'after' | Readonly<{ when: 'before' | 'after'; interleave(): Promise<void> }>;
-type ReplyFaults = Partial<Record<
-	'readBodyChunk' | 'beginPublication' | 'finishPublication' | 'duplicateProject' | 'deleteProject', ReplyFault
->>;
 
 test('Soundscaper desktop conditional saves publish and compare against main authority', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-conditional-publication-'));
@@ -63,12 +61,13 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 	});
 	await store.ready();
 	const replyFaults: ReplyFaults = {};
+	const bridgeHooks: DesktopLibraryBridgeHooks = {};
 	const priorDesktop = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
 	const priorRecovery = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectRecoveryDesktop');
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 		configurable: true,
 		enumerable: true,
-		value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, replyFaults) }),
+		value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, replyFaults, bridgeHooks) }),
 	});
 	Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', {
 		configurable: true,
@@ -102,6 +101,34 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 			'an idempotent save does not advance the durable catalog revision');
 		assert.deepEqual(await adapter.saveProjectIfCurrent(base, first), first);
 		assert.deepEqual(await authoritativeProject(session, PROJECT_ID), first);
+
+		await context.test('an unchanged save returns a document detached from the private load witness', async () => {
+			const unchanged = await adapter.saveProject(first);
+			(unchanged.metadata as { title: string }).title = 'Caller-only title';
+			assert.deepEqual(await adapter.saveProject(first), first);
+			assert.deepEqual(await authoritativeProject(session, PROJECT_ID), first);
+		});
+
+		await context.test('an unchanged save honors cancellation before its renderer queue entry runs', async () => {
+			assert.deepEqual(await renderer.readProject(PROJECT_ID), first);
+			const aborter = new AbortController();
+			const reason = new DOMException('Queued save cancelled.', 'AbortError');
+			const save = renderer.publishProject({ project: first, signal: aborter.signal });
+			aborter.abort(reason);
+			await assert.rejects(save, error => error === reason);
+			assert.deepEqual(await renderer.publishProject({ project: first }), first);
+		});
+
+		await context.test('an unchanged fenced save honors cancellation upon native verification', async () => {
+			const token = await renderer.claimProjectWriteFence(PROJECT_ID);
+			const aborter = new AbortController();
+			const reason = new DOMException('Fenced save cancelled.', 'AbortError');
+			bridgeHooks.onFenceReply = () => aborter.abort(reason);
+			try {
+				await assert.rejects(renderer.publishProjectIfCurrentWithWriteFence(first, first, token, { signal: aborter.signal }), error => error === reason);
+			} finally { delete bridgeHooks.onFenceReply; }
+			assert.deepEqual(await renderer.publishProjectIfCurrentWithWriteFence(first, first, token), first);
+		});
 
 		await publishDirectly(session, concurrent, '11'.repeat(24));
 		assert.equal(await adapter.saveProjectIfCurrent(first, stale), null);
@@ -276,9 +303,40 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 			assert.deepEqual(report.mock.calls.map(({ arguments: args }) => args), [
 				['A deleted desktop project could not be removed from this product local cache.'],
 			]);
-			assert.equal(await adapter.loadProject(copyId), null);
+			assert.deepEqual(await Promise.all([adapter.loadProject(copyId), adapter.loadProject(copyId)]), [null, null]);
 			assert.equal(await store.loadProject(copyId), null);
 			assert.deepEqual(await authoritativeProject(session, sourceId), source);
+		});
+
+		await context.test('aborting a read does not abort the shared committed delete cleanup', async child => {
+			const project = createSoundscaperProject({ id: `${PROJECT_ID}-delete-cancel`, title: 'Cancelled read' });
+			assert.deepEqual(await adapter.createScapeProjectIfAbsent(project), project);
+			child.mock.method(console, 'error', () => undefined);
+			indexedDB.failNextDeleteForStore('projects');
+			await adapter.deleteProject(project.id);
+			const controller = new AbortController();
+			const reason = new DOMException('The project read was cancelled.', 'AbortError');
+			indexedDB.onNextGetForStore('projects', () => controller.abort(reason));
+			await assert.rejects(adapter.loadProject(project.id, { signal: controller.signal }), error => error === reason);
+			assert.equal(await adapter.loadProject(project.id), null);
+			assert.equal(await store.loadProject(project.id), null);
+		});
+
+		await context.test('committed exact rollback deletes retry interrupted shadow and intent cleanup', async child => {
+			child.mock.method(console, 'error', () => undefined);
+			for (const failingStore of ['projects', 'settings']) {
+				const project = createSoundscaperProject({ id: `${PROJECT_ID}-rollback-${failingStore}`, title: 'Rollback copy' });
+				assert.deepEqual(await adapter.createScapeProjectIfAbsent(project), project);
+				indexedDB.failNextDeleteForStore(failingStore);
+				await assert.rejects(adapter.deleteProjectIfCurrent(project), (error: unknown) =>
+					error instanceof SoundscaperDesktopProjectLibraryCommittedError
+					&& error.operation === 'delete' && error.projectId === project.id);
+				assert.equal(await session.readProjectBundle(project.id), null);
+				assert.equal(await adapter.loadProject(project.id), null);
+				assert.equal(await store.loadProject(project.id), null);
+				const intents = await store.settingsRepository.listByPrefix(SOUNDSCAPER_DESKTOP_DELETE_INTENT_SETTING_PREFIX);
+				assert.ok(intents.every(intent => intent.projectId !== project.id));
+			}
 		});
 
 		await context.test('ambiguous replies preserve intervening main edits without publishing a shadow', async () => {
@@ -424,45 +482,6 @@ test('Soundscaper desktop conditional saves publish and compare against main aut
 });
 
 type SoundscaperSession = ReturnType<SoundscaperDesktopProjectLibraryMain['openSession']>;
-
-function soundscaperBridge(
-	main: SoundscaperDesktopProjectLibraryMain,
-	session: SoundscaperSession,
-	handshake: Readonly<Record<string, unknown>>,
-	faults: ReplyFaults,
-): Readonly<Record<string, unknown>> {
-	async function withReplyFault<T>(operation: keyof ReplyFaults, perform: () => Promise<T>): Promise<T> {
-		const fault = faults[operation];
-		delete faults[operation];
-		const when = typeof fault === 'object' ? fault.when : fault;
-		const loseReply = async () => {
-			if (typeof fault === 'object') await fault.interleave();
-			throw LOST_REPLY;
-		};
-		if (when === 'before') return await loseReply();
-		const result = await perform();
-		if (when === 'after') return await loseReply();
-		return result;
-	}
-
-	return Object.freeze({
-		connect: async () => handshake,
-		handshakeState: () => 'admitted',
-		listProjects: () => session.listProjects(),
-		claimProjectWriteFence: (projectId: string) => session.claimProjectWriteFence(projectId),
-		checkProjectWriteFence: (request: unknown) => session.checkProjectWriteFence(request),
-		readProjectBundle: (projectId: string) => session.readProjectBundle(projectId),
-		readBodyChunk: (request: unknown) => withReplyFault('readBodyChunk', () => session.readBodyChunk(request)),
-		beginPublication: (request: unknown) => withReplyFault('beginPublication', () => session.beginPublication(request)),
-		writePublicationChunk: (request: unknown) => session.writePublicationChunk(request),
-		finishPublication: (request: unknown) => withReplyFault('finishPublication', () => session.finishPublication(request)),
-		abortPublication: (request: unknown) => session.abortPublication(request),
-		deleteProject: (request: unknown) => withReplyFault('deleteProject', () => session.deleteProject(request)),
-		duplicateProject: (request: unknown) => withReplyFault('duplicateProject', () => session.duplicateProject(request)),
-		persistNativePluginState: async (bytes: Uint8Array) => main.persistNativePluginState(bytes),
-		readNativePluginState: async (bodyId: string) => main.readNativePluginState(bodyId),
-	});
-}
 
 async function publishDirectly(
 	session: SoundscaperSession,
