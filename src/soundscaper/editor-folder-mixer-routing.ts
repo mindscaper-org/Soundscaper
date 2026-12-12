@@ -64,9 +64,13 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 	const cutSources = new Map<string, Source>();
 	const cutOutputIds = new Set<string>();
 	const formerInputs = new Map<string, string[]>();
+	const priorAssignments = new Map<string, string[]>();
 	for (const edge of previous.edges) {
 		if (!edge.enabled || edge.kind === 'sidechain' || edge.destination.kind === 'effect-sidechain') continue;
 		const source = mixerEndpointKeyV21(edge.source);
+		if (kind === 'group' && edge.kind === 'assignment') {
+			addConnection(priorAssignments, mixerEndpointKeyV21(edge.destination), source);
+		}
 		if (edge.destination.kind === 'mixer-node' && retired.has(edge.destination.id)) {
 			addConnection(formerInputs, mixerEndpointKeyV21(edge.destination), source);
 			if (widths.has(source)) cutSources.set(source, edge.source);
@@ -78,6 +82,7 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 	if (!cutSources.size && !cutOutputIds.size) return graph;
 
 	const predecessors = new Map<string, string[]>();
+	const assignments = new Map<string, string[]>();
 	const successors = new Map<string, string[]>();
 	for (const edge of graph.edges) {
 		if (!edge.enabled) continue;
@@ -85,28 +90,46 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 		const destination = mixerEndpointKeyV21(edge.destination.kind === 'effect-sidechain' ? edge.destination.strip : edge.destination);
 		addConnection(successors, source, destination);
 		if (edge.kind !== 'sidechain') addConnection(predecessors, destination, source);
+		if (kind === 'group' && edge.kind === 'assignment') addConnection(assignments, destination, source);
 	}
-	const reachesOutput = visitRoutes(graph.outputs.map(output => `output:${output.id}`), predecessors);
+	const outputKeys = graph.outputs.map(output => `output:${output.id}`);
+	const reachesOutput = visitRoutes(outputKeys, predecessors);
+	const programmeOutputs = kind === 'group' ? outputKeys : [];
+	const priorProgramme = visitRoutes(programmeOutputs, priorAssignments);
+	const programme = visitRoutes(programmeOutputs, assignments);
+	// A send and the dry assignment each contribute independently.
+	const preservesPath = (key: string): boolean => reachesOutput.has(key) && (!priorProgramme.has(key) || programme.has(key));
 	const affectedOutputs = graph.outputs.filter(({ id }) => cutOutputIds.has(id));
-	if ([...cutSources.keys()].every(key => reachesOutput.has(key))) {
+	if ([...cutSources.keys()].every(preservesPath)) {
 		if (!affectedOutputs.length) return graph;
 		if (kind === 'send') return restoreUnfedMixerOutputs(graph, cutOutputIds, masterChannels);
 	}
 	const edges = [...graph.edges];
 	const indexes = indexRoutes(edges);
+	const rememberAssignment = (target: string, source: string): void => {
+		addConnection(predecessors, target, source);
+		visitRoutes([source], predecessors, reachesOutput);
+		if (kind === 'group') {
+			addConnection(assignments, target, source);
+			if (programme.has(target)) visitRoutes([source], assignments, programme);
+		}
+	};
 	const sourceOrder = downstreamFirst(cutSources.keys(), predecessors);
 	for (const output of kind === 'group' ? affectedOutputs : []) {
 		const destination = { kind: 'output', id: output.id } as const;
 		const key = mixerEndpointKeyV21(destination);
 		const formerSources = visitRoutes([key], formerInputs);
 		const currentSources = visitRoutes([key], predecessors);
+		const formerProgramme = visitRoutes([key], priorAssignments);
+		const currentProgramme = visitRoutes([key], assignments);
 		for (const sourceKey of sourceOrder) {
 			const source = cutSources.get(sourceKey);
-			if (!source || !formerSources.has(sourceKey) || currentSources.has(sourceKey)) continue;
+			if (!source || !formerSources.has(sourceKey)) continue;
+			if (currentSources.has(sourceKey) && (!formerProgramme.has(sourceKey) || currentProgramme.has(sourceKey))) continue;
 			addAssignment(edges, indexes, source, destination, widths.get(sourceKey)!, output.channelCount);
-			addConnection(predecessors, key, sourceKey);
+			rememberAssignment(key, sourceKey);
 			visitRoutes([sourceKey], predecessors, currentSources);
-			visitRoutes([sourceKey], predecessors, reachesOutput);
+			visitRoutes([sourceKey], assignments, currentProgramme);
 		}
 		// Keep the declared terminal when Delete Contents removed every feeder.
 		if (!predecessors.has(key)) addAssignment(edges, indexes, MASTER, destination, masterChannels, output.channelCount, true);
@@ -115,18 +138,18 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 	const main = graph.outputs.find(output => output.role === 'main')!;
 	for (const key of sourceOrder) {
 		const source = cutSources.get(key);
-		if (!source || reachesOutput.has(key)) continue;
+		if (!source || preservesPath(key)) continue;
 		if (kind === 'send' && ![...visitRoutes([key], predecessors)].some(input => (
 			input.startsWith('track:') && !reachesOutput.has(input)
 		))) continue;
 		// A custom graph may put this source downstream of Master. In that case
 		// a fallback to Master would make a cycle, so feed the main output directly.
-		const viaMaster = reachesOutput.has('master') && !masterDescendants.has(key);
+		const masterReachesOutput = priorProgramme.has(key) ? programme.has('master') : reachesOutput.has('master');
+		const viaMaster = masterReachesOutput && !masterDescendants.has(key);
 		const destination: Destination = viaMaster ? MASTER : { kind: 'output', id: main.id };
 		addAssignment(edges, indexes, source, destination,
 			widths.get(key)!, viaMaster ? masterChannels : main.channelCount);
-		addConnection(predecessors, mixerEndpointKeyV21(destination), key);
-		visitRoutes([key], predecessors, reachesOutput);
+		rememberAssignment(mixerEndpointKeyV21(destination), key);
 	}
 	const restored = normalizeMixerGraphV21({ ...graph, edges });
 	return kind === 'send' && cutOutputIds.size ? restoreUnfedMixerOutputs(restored, cutOutputIds, masterChannels) : restored;

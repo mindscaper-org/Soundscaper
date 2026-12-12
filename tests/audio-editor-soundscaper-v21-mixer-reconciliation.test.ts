@@ -115,11 +115,35 @@ test('ordinary group removal preserves an existing direct Main route without add
 	assert.deepEqual(removed.mixer.edges.filter(edge => edge.source.kind === 'track' && edge.source.id === 'voice'), [direct]);
 });
 
+test('ordinary group removal preserves the Send and restores dry routing only when it existed', () => {
+	const base = createSoundscaperProject({ id: 'group-removal-send', now: NOW, tracks: [createAudioTrack({ id: 'voice' })] });
+	const routed = applySoundscaperProjectCommand(base, { type: 'batch', commands: [
+		{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'stems', name: 'Stems' } },
+		{ type: 'mixer/bus-add', busType: 'send', bus: { id: 'verb', name: 'Verb' } },
+		{ type: 'mixer/route-update', trackId: 'voice', changes: { groupId: 'stems', sends: { verb: 0.5 } } },
+	] });
+	const send = routed.mixer.edges.find(edge => edge.id === 'send:track:voice:mixer-node:verb');
+	const dry = base.mixer.edges.find(edge => edge.id === 'assignment:track:voice:master');
+	assert.ok(send && dry);
+	for (const hadDryPath of [true, false]) {
+		const opening = hadDryPath ? routed : applySoundscaperProjectCommand(routed, {
+			type: 'mixer-graph/set', expected: { ...routed.mixer }, mixer: {
+				...routed.mixer, edges: routed.mixer.edges.map(edge => edge.id === 'assignment:track:voice:mixer-node:stems'
+					? { ...edge, kind: 'send', id: 'voice-wet-stems' } : edge),
+			},
+		});
+		const removed = applySoundscaperProjectCommand(opening, { type: 'mixer/bus-remove', busType: 'group', busId: 'stems' });
+		assert.deepEqual(removed.mixer.edges.filter(edge => edge.source.kind === 'track' && edge.source.id === 'voice'),
+			[send, ...(hadDryPath ? [dry] : [])]);
+	}
+});
+
 test('ordinary group removal keeps a downstream-of-Master feed on its own Auxiliary output', () => {
 	const project = createSoundscaperProject({ id: 'group-removal-downstream', now: NOW, tracks: [createAudioTrack({ id: 'voice' })] });
 	const grouped = applySoundscaperProjectCommand(project, { type: 'batch', commands: [
 		{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'monitor', name: 'Monitor' } },
 		{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'stems', name: 'Stems' } },
+		{ type: 'mixer/bus-add', busType: 'send', bus: { id: 'verb', name: 'Verb' } },
 	] });
 	const monitorSource = { kind: 'mixer-node', id: 'monitor' } as const;
 	const auxDestination = { kind: 'output', id: 'aux' } as const;
@@ -128,6 +152,9 @@ test('ordinary group removal keeps a downstream-of-Master feed on its own Auxili
 	const retained = grouped.mixer.edges.filter(edge => edge.source.kind !== 'mixer-node');
 	const outputs = [...grouped.mixer.outputs, { id: auxDestination.id, name: 'Aux', role: 'auxiliary', channelCount: 2 }];
 	const edges = [...retained, masterMonitor,
+		{ ...properties, id: 'monitor-verb', kind: 'send', source: monitorSource,
+			destination: { kind: 'mixer-node', id: 'verb' }, level: 0.5 },
+		{ ...properties, id: 'verb-aux', source: { kind: 'mixer-node', id: 'verb' }, destination: auxDestination },
 		{ ...properties, id: 'monitor-stems', source: monitorSource, destination: { kind: 'mixer-node', id: 'stems' } },
 		{ ...properties, id: 'stems-aux', source: { kind: 'mixer-node', id: 'stems' }, destination: auxDestination },
 	];
@@ -135,7 +162,7 @@ test('ordinary group removal keeps a downstream-of-Master feed on its own Auxili
 		mixer: { ...grouped.mixer, outputs, edges } });
 	const removed = applySoundscaperProjectCommand(routed, { type: 'mixer/bus-remove', busType: 'group', busId: 'stems' });
 	assert.deepEqual(removed.mixer.outputs, routed.mixer.outputs);
-	assert.deepEqual(removed.mixer.edges, [...retained, masterMonitor,
+	assert.deepEqual(removed.mixer.edges, [...edges.filter(edge => edge.id !== 'monitor-stems' && edge.id !== 'stems-aux'),
 		{ ...properties, id: 'assignment:mixer-node:monitor:output:aux', source: monitorSource, destination: auxDestination },
 	]);
 });
