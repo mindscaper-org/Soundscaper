@@ -20,7 +20,7 @@ const HOST = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : 
 const CLIP_STARTS = [24, 160, 256] as const;
 
 for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'duplicate-id', 'duplicate-collection', 'missing-state',
-	'invalid-placement', 'bad-source-digest'] as const) {
+	'invalid-placement', 'bad-source-digest', 'large-missing-name', 'large-duplicate-id'] as const) {
 	void test(`A real Recover Copy recalls the saved dormant playlist after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); });
@@ -48,10 +48,20 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 		project = applySoundscaperProjectCommand(project, { ...createPlaylist, id: 'alternate', name: 'Alternate take' });
 		project = applySoundscaperProjectCommand(project, { type: 'clip/add', trackId: voice.id, clip: alternateClip });
 		project = applySoundscaperProjectCommand(project, { ...createPlaylist, id: 'working', name: 'Current edit' });
-		const saved = readTrackPlaylists(project)[0];
-		assert.ok(saved);
-		const [published, alternate, working] = saved.playlists;
+		const original = readTrackPlaylists(project)[0];
+		assert.ok(original);
+		const [published, alternate, working] = original.playlists;
 		assert.ok(published?.state && alternate?.state && working && working.state === null);
+		const large = damage.startsWith('large-');
+		const siblings = large ? Array.from({ length: 44 }, (_, index) => ({
+			...alternate, id: `alternate-${String(index)}`, name: `Alternate edit ${String(index)}`,
+		})) : [];
+		const saved = { ...original, playlists: [...original.playlists, ...siblings] };
+		if (large) {
+			const expanded = { ...project, metadata: { ...project.metadata, trackPlaylists: [saved] } };
+			assert.ok(validateSoundscaperProject(expanded));
+			project = expanded;
+		}
 		const competitor = { ...alternate, state: alternate.state, id: published.id, name: 'Original conflicting identity' };
 		const exported = await archive.exportScapeProject(project, sender);
 		assert.ok(exported.blob);
@@ -59,7 +69,7 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 		const input = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { sources: Record<string, unknown>[]; metadata: { year?: unknown;
 				trackPlaylists: { trackId: string; activeId: string;
-					playlists: { name?: unknown; state?: { clips: readonly Record<string, unknown>[] } | null }[] }[] } };
+					playlists: { id?: unknown; name?: unknown; state?: { clips: readonly Record<string, unknown>[] } | null }[] }[] } };
 			const playlists = raw.metadata.trackPlaylists[0]!.playlists;
 			const target = playlists[0]!;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
@@ -67,21 +77,30 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 				if (damage === 'invalid-name') target.name = '  ';
 				else delete target.name;
 				if (damage === 'duplicate-id') playlists.push(competitor);
+				if (damage === 'large-duplicate-id') playlists.splice(22, 0, { ...competitor, id: alternate.id });
 				if (damage === 'duplicate-collection') raw.metadata.trackPlaylists.push({ ...saved, playlists: [competitor, working] });
 				if (damage === 'missing-state') delete target.state;
 				if (damage === 'invalid-placement') target.state!.clips[0]!.timelineStartFrame = -1;
 				if (damage === 'bad-source-digest') raw.sources.find(source => source.id === publishedAudio.id)!.contentSha256 = 'f'.repeat(64);
 			}
 		});
+		const clone = globalThis.structuredClone;
+		let recoveryCopies = 0;
+		const observed = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+			const draft = value as { id?: unknown; metadata?: { trackPlaylists?: unknown } } | null;
+			if (draft?.id === project.id && Array.isArray(draft.metadata?.trackPlaylists)) recoveryCopies += 1;
+			return clone(value, options);
+		});
 		const result = await archive.importScapeProject(input, store, { recover: true });
+		observed.mock.restore();
 		const reopened: unknown = await store.loadProject(result.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
 		assert.deepEqual(reopened.clips, project.clips);
 		assert.deepEqual(reopened.tracks, project.tracks);
-		const repaired = damage === 'missing-name' || damage === 'invalid-name';
+		const repaired = damage === 'missing-name' || damage === 'invalid-name' || large;
 		const keepsPublished = repaired || damage === 'unrelated-metadata';
-		const expected = keepsPublished ? [repaired ? { ...published, name: 'Recovered playlist' } : published, alternate, working]
+		const expected = keepsPublished ? [repaired ? { ...published, name: 'Recovered playlist' } : published, alternate, working, ...siblings]
 			: damage === 'duplicate-id' ? [alternate, working, competitor] : [alternate, working];
 		assert.deepEqual(readTrackPlaylists(reopened), [{ ...saved, playlists: expected }]);
 		assert.deepEqual(reopened.sources, keepsPublished ? sources : sources.slice(1));
@@ -93,6 +112,10 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 			?.filter(change => change.path.endsWith('.name')) ?? [];
 		assert.deepEqual(report.map(({ path, reasonCode }) => [path, reasonCode]), repaired
 			? [['metadata.trackPlaylists[0].playlists[0].name', 'data-reset']] : []);
+		if (damage === 'large-duplicate-id') {
+			const duplicate = (result.recoveryChanges as readonly ProjectRecoveryChange[]).find(change => change.path === 'metadata.trackPlaylists[0].playlists[22]');
+			assert.match(duplicate?.reason ?? '', /Duplicate playlist ID/u);
+		}
 		await controller.actions.project.open(reopened);
 		await controller.actions.trackPlaylists.activate(voice.id, keepsPublished ? published.id : alternate.id);
 		const active: unknown = controller.project;
@@ -104,5 +127,6 @@ for (const damage of ['unrelated-metadata', 'missing-name', 'invalid-name', 'dup
 			if (keepsPublished) assert.ok(channel[40]! > 0.2 && channel[176] === 0, 'ordinary recall plays the verified published arrangement');
 			else assert.ok(channel[40] === 0 && channel[176]! < -0.1, 'ordinary recall plays the verified sibling arrangement');
 		}
+		if (large) assert.ok(recoveryCopies <= (damage === 'large-duplicate-id' ? 20 : 8), `copied ${String(recoveryCopies)} playlist documents`);
 	});
 }

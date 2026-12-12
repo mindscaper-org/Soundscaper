@@ -7,22 +7,19 @@ import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { normalizeIxmlMetadata, parseIxmlPayload } from '../common/editor/ixml.ts';
 import { createMasteringSequenceV23, MASTERING_SEQUENCE_LIMITS, type MasteringSequenceV23 } from '../common/editor/mastering-sequence.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
-import { projectSafeInteger } from '../common/editor/project-validation-primitives.ts';
 import { isSequenceDropFrameRate } from '../common/editor/sequence-timecode.ts';
 import { SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT, sessionSnapshotName } from '../common/editor/session-snapshots.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { SUBPROJECT_LIMIT } from '../common/editor/subprojects.ts';
 import { AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS, AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS } from '../common/editor/timeline-annotation.ts';
-import { TRACK_PLAYLIST_LIMIT, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
-import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
+import { TRACK_PLAYLIST_LIMIT } from '../common/editor/track-playlist-records.ts';
+import { repairRecoveryPlaylistName, restoreRecoveryDormantPlaylists } from './editor-project-recovery-dormant-playlists.ts';
 import { repairTempoEventRates, repairTrailingSignatureDenominators } from './editor-project-recovery-timing.ts';
-import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
 type RepairCollectionItem = (item: unknown, path: string, admit: (candidate: unknown) => boolean) => boolean;
-type PlaylistOmission = Required<SoundscaperProjectRecoveryChange>;
 type BinPairMember = Readonly<{ index: number; clip: DataRecord; restoredLink?: true }>;
 const ALTERNATIVES = ['subprojects', 'trackPlaylists', 'sessionSnapshots'] as const;
 const BEXT_LOUDNESS_FIELDS = ['loudnessValue', 'loudnessRange', 'maxTruePeakLevel', 'maxMomentaryLoudness', 'maxShortTermLoudness'] as const satisfies readonly BextLoudnessField[];
@@ -387,7 +384,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 			const activePlaylist = record(playlists?.[active]);
 			const partial = collection !== null && playlists !== null && activePlaylist !== null;
 			if (attempt(entryPath, draft => { append(draft, entry); }, false, !partial) || !partial) continue;
-			const namedActive = repairPlaylistName(activePlaylist);
+			const namedActive = repairRecoveryPlaylistName(activePlaylist);
 			const recoveredActive = { ...namedActive, state: null };
 			const recoveredCollection = { ...collection, activeId: activePlaylist.id };
 			if (!attempt(entryPath, draft => { append(draft, { ...recoveredCollection, playlists: [recoveredActive] }); })) continue;
@@ -400,28 +397,14 @@ export function restoreSoundscaperRecoveryAlternatives(
 			if (!Object.hasOwn(activePlaylist, 'state')) {
 				note(`${entryPath}.playlists[${String(active)}].state`, 'Restored the live timeline marker for the active playlist.', 'data-reset');
 			}
-			const accepted = new Map<number, unknown>([[active, recoveredActive]]);
-			const playlistsById = playlistOwners?.get(collection.trackId)?.entry === entry
-				? exactRecordIdIndex(playlists.map(record).filter(playlist => playlist !== null)) : null;
-			for (const [playlistIndex, playlist] of playlists.entries()) {
-				if (playlistIndex === active) continue;
-				const playlistPath = `${entryPath}.playlists[${String(playlistIndex)}]`;
-				const dormant = record(playlist);
-				const named = dormant && playlistsById?.get(dormant.id) === dormant && record(dormant.state)
-					? repairPlaylistName(dormant) : playlist;
-				const repaired = repairDormantPlaylist(named, availableSources, playlistPath);
-				accepted.set(playlistIndex, repaired?.playlist ?? named);
-				const surviving = playlists.flatMap((_, index) => accepted.has(index) ? [accepted.get(index)] : []);
-				if (!attempt(playlistPath, draft => {
+			restoreRecoveryDormantPlaylists({ playlists, active, recoveredActive, availableSources, path: entryPath,
+				ownsCollection: playlistOwners?.get(collection.trackId)?.entry === entry,
+				admit: (path, surviving, reportFailure) => attempt(path, draft => {
 					const current = record(draft.metadata)?.[key] as unknown[];
 					install(draft, [...current.slice(0, -1), { ...recoveredCollection, playlists: surviving }]);
-				})) {
-					accepted.delete(playlistIndex);
-					continue;
-				}
-				if (named !== playlist) note(`${playlistPath}.name`, 'Reset an invalid dormant playlist name.', 'data-reset');
-				for (const change of repaired?.omissions ?? []) note(change.path, change.reason, change.reasonCode);
-			}
+				}, false, reportFailure),
+				note,
+			});
 		}
 	}
 }
@@ -467,45 +450,6 @@ function recoverActivePlaylistIndex(playlists: readonly unknown[], activeId: unk
 	// With no live marker, only an unambiguous declared entry missing its state can use the live timeline.
 	return playlist && !Object.hasOwn(playlist, 'state')
 		&& !playlists.slice(declared + 1).some(entry => record(entry)?.id === activeId) ? declared : -1;
-}
-
-function repairPlaylistName(playlist: DataRecord): DataRecord {
-	try { trackPlaylistName(playlist.name); return playlist; }
-	catch { return { ...playlist, name: 'Recovered playlist' }; }
-}
-
-function repairDormantPlaylist(value: unknown, availableSources: ReadonlySet<string>, path: string):
-	Readonly<{ playlist: DataRecord; omissions: readonly PlaylistOmission[] }> | null {
-	const playlist = record(value);
-	const state = record(playlist?.state);
-	if (!state || !Array.isArray(state.clips) || !Array.isArray(state.takeGroups)) return null;
-	const omissions: PlaylistOmission[] = [];
-	const savedClips: readonly unknown[] = state.clips;
-	const records = savedClips.map(record);
-	const clipById = exactRecordIdIndex(records.filter(clip => clip !== null));
-	const clips = savedClips.filter((_, index) => {
-		const clip = records[index];
-		const sourceId = clip?.sourceId;
-		const clipPath = `${path}.state.clips[${String(index)}]`;
-		if (typeof sourceId === 'string' && !availableSources.has(sourceId)) {
-			omissions.push({ path: clipPath, reason: 'Removed a playlist clip whose media is unavailable.', reasonCode: 'clip-media-unavailable' });
-			return false;
-		}
-		// A beat extent has no saved frame duration, and a duplicate ID cannot identify a clip to omit.
-		if (clip?.kind !== 'audio' || typeof clip.id !== 'string' || !clip.id || clipById.get(clip.id) !== clip
-			|| (clip.anchor !== 'sample' && (clip.anchor !== 'musical' || clip.musicalExtent !== 'fixedSamples'))) return true;
-		try { projectSafeInteger(clip.durationFrames, 1, `${clipPath}.durationFrames`); }
-		catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			omissions.push({ path: clipPath, reason: `Removed an invalid playlist clip: ${message}`, reasonCode: 'data-reset' });
-			return false;
-		}
-		return true;
-	});
-	const takeGroups = repairSoundscaperRecoveryTakeMedia(state.takeGroups, availableSources, `${path}.state.takeGroups`,
-		(path, reason, reasonCode) => { omissions.push({ path, reason, reasonCode }); });
-	if (!omissions.length || (!clips.length && !takeGroups.length)) return null;
-	return { playlist: { ...playlist, state: { ...state, clips, takeGroups } }, omissions };
 }
 
 /** Restore surviving sequence clocks before any track is admitted. */
