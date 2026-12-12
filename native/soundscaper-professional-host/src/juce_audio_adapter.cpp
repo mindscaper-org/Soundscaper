@@ -9,13 +9,49 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <cstring>
 #include <mutex>
 #include <sstream>
 
+#if JUCE_MAC
+#include <dispatch/dispatch.h>
+#include <new>
+#else
+#include <semaphore>
+#endif
+
 namespace soundscaper {
 namespace {
+
+#if JUCE_MAC
+// libc++'s timed semaphore polls. Dispatch wakes the capture reader immediately.
+class CaptureSemaphore {
+public:
+	explicit CaptureSemaphore(long count) : semaphore(dispatch_semaphore_create(count))
+	{
+		if (semaphore == nullptr) throw std::bad_alloc();
+	}
+
+	~CaptureSemaphore() { dispatch_release(semaphore); }
+	CaptureSemaphore(const CaptureSemaphore &) = delete;
+	CaptureSemaphore &operator=(const CaptureSemaphore &) = delete;
+
+	bool try_acquire_until(std::chrono::steady_clock::time_point deadline)
+	{
+		const auto remaining = std::chrono::duration_cast<std::chrono::nanoseconds>(
+			deadline - std::chrono::steady_clock::now());
+		const auto delay = std::max(remaining, std::chrono::nanoseconds::zero());
+		return dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, delay.count())) == 0;
+	}
+
+	void release() { dispatch_semaphore_signal(semaphore); }
+
+private:
+	dispatch_semaphore_t semaphore;
+};
+#else
+using CaptureSemaphore = std::binary_semaphore;
+#endif
 
 void text(char *destination, const std::string &value)
 {
@@ -46,11 +82,16 @@ public:
 	{
 		if (!captureEnabled || !shape(planes, channels, frames)) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
 		start();
-		std::unique_lock<std::mutex> lock(waitMutex);
-		const bool ready = captureReady.wait_for(lock, timeout(), [this] {
-			return input.availableFrames() >= frameCount || unavailable();
-		});
-		if (!ready || unavailable() || !input.pop(planes, channels, frames)) return fail();
+		const std::lock_guard<std::mutex> lock(waitMutex);
+		const auto deadline = std::chrono::steady_clock::now() + timeout();
+		while (input.availableFrames() < frameCount && !unavailable()) {
+			if (captureReady.try_acquire_until(deadline)) {
+				captureWakePending.exchange(false, std::memory_order_acq_rel);
+			} else if (std::chrono::steady_clock::now() >= deadline) {
+				break;
+			}
+		}
+		if (unavailable() || !input.pop(planes, channels, frames)) return fail();
 		captureStarted = true;
 		return SOUNDSCAPER_PRO_OK;
 	}
@@ -90,7 +131,7 @@ private:
 			audioFault(outputs, outputChannels, frames);
 			return;
 		}
-		if (captureEnabled) captureReady.notify_one();
+		if (captureEnabled) signalCapture();
 		if (playbackEnabled) {
 			playbackStarted = playbackStarted || output.availableFrames() >= playbackStartFrames;
 			if (playbackStarted) {
@@ -128,8 +169,14 @@ private:
 	soundscaper_pro_status fail()
 	{
 		failed.store(true, std::memory_order_release);
-		captureReady.notify_all();
+		signalCapture();
 		return SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
+	}
+
+	void signalCapture()
+	{
+		// Keep one wake pending across the reader's readiness check and wait.
+		if (!captureWakePending.exchange(true, std::memory_order_release)) captureReady.release();
 	}
 
 	void audioFault(float *const *outputs, int outputChannels, int frames)
@@ -175,7 +222,8 @@ private:
 	std::atomic<bool> failed{false};
 	std::mutex startMutex;
 	std::mutex waitMutex;
-	std::condition_variable captureReady;
+	CaptureSemaphore captureReady{0};
+	std::atomic<bool> captureWakePending{false};
 	bool started = false;
 	bool playbackStarted = false; // Audio callback thread only.
 	bool missedPlaybackPeriod = false; // Audio callback thread only.

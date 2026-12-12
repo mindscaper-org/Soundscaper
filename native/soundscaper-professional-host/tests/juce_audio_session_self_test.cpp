@@ -6,6 +6,8 @@
 
 #include <array>
 #include <cstdio>
+#include <semaphore>
+#include <thread>
 
 namespace {
 
@@ -26,6 +28,7 @@ public:
 		callback = listener;
 		callback->audioDeviceAboutToStart(this);
 		if (captureOnStart != nullptr) capture(*captureOnStart);
+		if (captureStarted != nullptr) captureStarted->release();
 	}
 	void stop() override { if (callback != nullptr) callback->audioDeviceStopped(); }
 	bool isPlaying() override { return callback != nullptr; }
@@ -53,6 +56,7 @@ public:
 	}
 
 	const std::array<float, 4> *captureOnStart = nullptr;
+	std::binary_semaphore *captureStarted = nullptr;
 	juce::AudioIODeviceCallback *callback = nullptr;
 	double sampleRate = 48'000.0;
 	int periodFrames = 4;
@@ -117,6 +121,36 @@ bool captureTimeoutRetiresSession()
 	return retired && recovered;
 }
 
+bool capturesConsecutiveCallbacks()
+{
+	std::binary_semaphore captureStarted{0};
+	auto device = std::make_unique<FixtureDevice>();
+	auto &fixture = *device;
+	fixture.captureStarted = &captureStarted;
+	soundscaper_pro_audio_request request{};
+	request.channel_count = 1u;
+	request.period_frames = 6u;
+	request.sample_rate = 48'000u;
+	request.direction = 0u;
+	const auto session = soundscaper::createJuceAudioSession(std::move(device), request, 4u, true);
+	std::jthread driver([&] {
+		captureStarted.acquire();
+		fixture.capture({ 1, 2, 3, 4 });
+		fixture.capture({ 5, 6, 7, 8 });
+		fixture.capture({ 9, 10, 11, 12 });
+	});
+	std::array<float, 6> first{};
+	std::array<float, 6> second{};
+	float *firstPlane[] = { first.data() };
+	float *secondPlane[] = { second.data() };
+	const auto firstStatus = session->read(firstPlane, 1u, 6u);
+	driver.join();
+	return firstStatus == SOUNDSCAPER_PRO_OK
+		&& session->read(secondPlane, 1u, 6u) == SOUNDSCAPER_PRO_OK
+		&& first == std::array<float, 6>{ 1, 2, 3, 4, 5, 6 }
+		&& second == std::array<float, 6>{ 7, 8, 9, 10, 11, 12 };
+}
+
 } // namespace
 
 int main()
@@ -126,8 +160,10 @@ int main()
 	const bool rateChange = exercise(Event::rateChange);
 	const bool periodChange = exercise(Event::periodChange);
 	const bool captureTimeout = captureTimeoutRetiresSession();
-	if (error && stop && rateChange && periodChange && captureTimeout) return 0;
-	std::fprintf(stderr, "JUCE session checks passed: error=%d stop=%d rate change=%d period change=%d capture timeout=%d\n",
-		error, stop, rateChange, periodChange, captureTimeout);
+	const bool captureCallbacks = capturesConsecutiveCallbacks();
+	if (error && stop && rateChange && periodChange && captureTimeout && captureCallbacks) return 0;
+	std::fprintf(stderr,
+		"JUCE session checks: error=%d stop=%d rate change=%d period change=%d capture timeout=%d capture callbacks=%d\n",
+		error, stop, rateChange, periodChange, captureTimeout, captureCallbacks);
 	return 1;
 }
