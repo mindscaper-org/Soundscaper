@@ -503,7 +503,13 @@ soundscaper_audio_io_status soundscaper_pipewire_read(
 	}
 #endif
 	if (atomic_load_explicit(&session->lost_device, memory_order_acquire)) return SOUNDSCAPER_AUDIO_IO_DEVICE_LOST;
-	const uint32_t moved = soundscaper_ring_pop_planar(&session->ring, channels, frame_count);
+	uint32_t moved = soundscaper_ring_pop_planar(&session->ring, channels, frame_count);
+	if (moved == 0u && atomic_load_explicit(&session->lost_frames, memory_order_acquire) != 0u) {
+		/* The producer has stopped appending. Return the final valid prefix. */
+		const uint32_t available = soundscaper_ring_available(&session->ring) / session->channel_count;
+		const uint32_t prefix = available < frame_count ? available : frame_count;
+		if (prefix != 0u) moved = soundscaper_ring_pop_planar(&session->ring, channels, prefix);
+	}
 	return transfer_status(session, frame_count, moved, out_lost_frames);
 }
 

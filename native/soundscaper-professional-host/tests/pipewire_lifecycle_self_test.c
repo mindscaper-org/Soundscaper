@@ -209,13 +209,19 @@ static int checkEmptyCapture(void)
 	return 0;
 }
 
-static int checkCorruptedCapture(void)
+static int checkCorruptedCapture(uint32_t requestedFrames)
 {
 	soundscaper_pipewire_session session = {0};
 	REQUIRE(setupCapture(&session));
 	float supplied[] = {0.125f, -0.125f, 0.25f, -0.25f};
 	struct spa_chunk chunk = { .size = sizeof(supplied), .stride = 8 };
 	captureChunk(&session, supplied, sizeof(supplied), &chunk);
+	float left[4] = {0}, right[4] = {0};
+	float *destination[] = {left, right};
+	uint64_t lost = 0u;
+	REQUIRE(soundscaper_pipewire_read(&session, destination, 4u, &lost) == SOUNDSCAPER_AUDIO_IO_RECOVERED);
+	REQUIRE(lost == 4u && left[0] == 0.0f && right[0] == 0.0f);
+	REQUIRE(soundscaper_ring_available(&session.ring) == 4u);
 	chunk.flags = SPA_CHUNK_FLAG_CORRUPTED;
 	captureChunk(&session, supplied, sizeof(supplied), &chunk);
 	REQUIRE(atomic_load(&session.lost_frames) == 2u);
@@ -223,11 +229,13 @@ static int checkCorruptedCapture(void)
 	captureChunk(&session, supplied, sizeof(supplied), &chunk);
 	REQUIRE(atomic_load(&session.lost_frames) == 4u);
 	REQUIRE(soundscaper_pipewire_frames(&session) == 6u);
-	float left[2] = {0}, right[2] = {0};
-	float *destination[] = {left, right};
-	REQUIRE(soundscaper_pipewire_read(&session, destination, 2u, NULL) == SOUNDSCAPER_AUDIO_IO_OK);
-	REQUIRE(left[0] == supplied[0] && right[1] == supplied[3]);
-	uint64_t lost = 0u;
+	const soundscaper_audio_io_status status = requestedFrames == 2u
+		? SOUNDSCAPER_AUDIO_IO_OK : SOUNDSCAPER_AUDIO_IO_RECOVERED;
+	REQUIRE(soundscaper_pipewire_read(&session, destination, requestedFrames, &lost) == status);
+	REQUIRE(lost == requestedFrames - 2u);
+	REQUIRE(left[0] == supplied[0] && right[0] == supplied[1] && left[1] == supplied[2] && right[1] == supplied[3]);
+	REQUIRE(left[2] == 0.0f && right[2] == 0.0f && left[3] == 0.0f && right[3] == 0.0f);
+	REQUIRE(soundscaper_ring_available(&session.ring) == 0u);
 	REQUIRE(soundscaper_pipewire_read(&session, destination, 2u, &lost) == SOUNDSCAPER_AUDIO_IO_RECOVERED && lost == 2u);
 	soundscaper_ring_release(&session.ring);
 	return 0;
@@ -322,7 +330,7 @@ int main(void)
 	const int corruptPlayback = checkPlaybackChunkFlags(graph, &chunk, SPA_CHUNK_FLAG_CORRUPTED);
 	const int queuedFrames = checkPlaybackQueuedFrames(&chunk);
 	const int empty = checkEmptyCapture();
-	const int corrupt = checkCorruptedCapture();
+	const int corrupt = checkCorruptedCapture(2u) || checkCorruptedCapture(4u);
 	const int padded = checkPaddedCapture(32u, 0u);
 	const int truncatedPadding = checkPaddedCapture(24u, 0u);
 	const int wrappedOffset = checkPaddedCapture(24u, 2u);
