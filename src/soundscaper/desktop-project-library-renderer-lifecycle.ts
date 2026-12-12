@@ -44,6 +44,7 @@ export type SoundscaperDesktopWitness = Readonly<{
 
 export type SoundscaperDesktopCurrentWitness = Readonly<{
 	readonly kind: 'current';
+	readonly entryId: string;
 	readonly expectedMetadataRevision: number;
 	/** The catalog revision for which the project digest is known. */
 	readonly verifiedMetadataRevision: number;
@@ -241,6 +242,7 @@ function currentWitness(
 ): SoundscaperDesktopCurrentWitness {
 	return Object.freeze({
 		kind: 'current',
+		entryId: snapshot.bundle.project.id,
 		expectedMetadataRevision: snapshot.bundle.metadataRevision,
 		verifiedMetadataRevision: snapshot.bundle.metadataRevision,
 		expectedProject: Object.freeze({

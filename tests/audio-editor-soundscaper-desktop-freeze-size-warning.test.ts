@@ -64,21 +64,34 @@ test('freeze chunk count and exact descriptor size remain strict before confirma
 	assert.equal(prompts, 0);
 });
 
-test('freeze admission reuses only accepted owner/project bounds for automatic operations', async () => {
+test('freeze admission reuses only accepted owner and entry bounds for automatic operations', async () => {
 	const admission = new SoundscaperDesktopFreezeSizeAdmission();
 	let prompts = 0;
 	const confirm = async () => { prompts += 1; return true; };
 	const warning = { label: 'Desktop project media', byteLength: THRESHOLD + 1, thresholdBytes: THRESHOLD };
 	admission.setConfirmation(confirm);
-	assert.equal(await admission.options('project', {}, true).confirmFileSizeWarning!(warning), true);
-	assert.equal(await admission.options('project', {}).confirmFileSizeWarning!(warning), true);
+	assert.equal(await admission.options('project', 'entry', {}, true).confirmFileSizeWarning!(warning), true);
+	assert.equal(await admission.options('project', 'entry').confirmFileSizeWarning!(warning), true);
 	assert.equal(prompts, 1);
-	await assert.rejects(admission.options('other', {}).confirmFileSizeWarning!(warning), FileSizeWarningRequiredError);
-	await assert.rejects(admission.options('project', {}).confirmFileSizeWarning!({ ...warning, byteLength: THRESHOLD + 2 }), FileSizeWarningRequiredError);
-	assert.equal(await admission.options('project', { confirmFileSizeWarning: confirm }).confirmFileSizeWarning!(warning), true);
+	await assert.rejects(admission.options('other', 'entry').confirmFileSizeWarning!(warning), FileSizeWarningRequiredError);
+	await assert.rejects(admission.options('project', 'entry').confirmFileSizeWarning!({ ...warning, byteLength: THRESHOLD + 2 }), FileSizeWarningRequiredError);
+	assert.equal(await admission.options('project', 'entry', { confirmFileSizeWarning: confirm }).confirmFileSizeWarning!(warning), true);
 	assert.equal(prompts, 2);
 	admission.forget('project');
-	await assert.rejects(admission.options('project', {}).confirmFileSizeWarning!(warning), FileSizeWarningRequiredError);
+	await assert.rejects(admission.options('project', 'entry').confirmFileSizeWarning!(warning), FileSizeWarningRequiredError);
+});
+
+test('fresh publication consent binds to the confirmed native project entry', async () => {
+	const admission = new SoundscaperDesktopFreezeSizeAdmission();
+	const warning = { label: 'Desktop project media', byteLength: THRESHOLD + 1, thresholdBytes: THRESHOLD };
+	const publication = admission.options('project', undefined, { confirmFileSizeWarning: async () => true });
+	assert.equal(await publication.confirmFileSizeWarning!(warning), true);
+	await assert.rejects(admission.options('project', 'new-entry').confirmFileSizeWarning!(warning), FileSizeWarningRequiredError);
+	publication.rememberForEntry('new-entry');
+	assert.equal(await admission.options('project', 'new-entry').confirmFileSizeWarning!(warning), true);
+	const unrelated = admission.options('project', 'replacement');
+	await assert.rejects(unrelated.confirmFileSizeWarning!(warning), FileSizeWarningRequiredError);
+	assert.throws(() => unrelated.assertCurrentEntry('new-entry'), /different project entry/u);
 });
 
 test('scoped document approval preserves the original explicit media warning options', () => {
@@ -89,7 +102,7 @@ test('scoped document approval preserves the original explicit media warning opt
 	assert.deepEqual(soundscaperDesktopMediaWarningOptions(approved), options);
 });
 
-test('desktop renderer confirms large media before native publication or recipient shadow acquisition', async () => {
+test('desktop renderer confirms large media before publication and again after native entry replacement', async () => {
 	const source = createAudioSource({ ...freezeFixture().project.sources[0]!, sampleFormat: 'float32', originalSampleRate: 48_000 });
 	const live = createAudioSource({ ...source, id: 'live-source', storageKey: 'live-body', frameCount: 2 });
 	const clip = createAudioClip({ id: 'live-clip', sourceId: live.id, durationFrames: 2, sourceDurationFrames: 2 });
@@ -109,7 +122,7 @@ test('desktop renderer confirms large media before native publication or recipie
 	const bridge = { connect: async () => handshake, handshakeState: () => 'admitted',
 		listProjects: async () => ({ metadataRevision: 0, projects: [] }), readProjectBundle: async () => remote,
 		beginPublication: async () => { begins += 1; throw reached; }, abortPublication: async () => true,
-		readBodyChunk: async () => { bodyReads += 1; throw new Error('unexpected body read'); } };
+		readBodyChunk: async () => { bodyReads += 1; throw new Error('body acquisition reached'); } };
 	for (const method of ['claimProjectWriteFence', 'checkProjectWriteFence', 'writePublicationChunk', 'finishPublication',
 		'deleteProject', 'duplicateProject', 'persistNativePluginState', 'readNativePluginState']) {
 		Object.defineProperty(bridge, method, { enumerable: true, value: async () => { throw new Error(`unexpected ${method}`); } });
@@ -129,14 +142,32 @@ test('desktop renderer confirms large media before native publication or recipie
 		await assert.rejects(renderer.createScapeProjectIfAbsent(project, { confirmFileSizeWarning: async () => true }), (error) => error === reached);
 		assert.equal(begins, 1);
 		const entryId = 'largefreeze';
-		remote = { metadataRevision: 1, document: snapshot.document, bodies, project: {
+		const bundle = { metadataRevision: 1, document: snapshot.document, bodies, project: {
 			id: entryId, projectId: project.id, name: project.title, metadataFile: `${entryId}/0-${snapshot.sha256}.json`,
 			preferredProduct: 'soundscaper', updatedAtMs: Date.parse(String(project.updatedAt)), schemaFamily: project.schemaFamily,
 			schemaVersion: project.schemaVersion, projectRevision: 0, byteLength: snapshot.byteLength, sha256: snapshot.sha256 } };
+		remote = bundle;
 		renderer.setFileSizeWarningConfirmation(async () => false);
 		await assert.rejects(renderer.readProject(String(project.id)), { name: 'AbortError' });
 		assert.equal(bodyReads, 0);
 		assert.equal(await store.loadProject(String(project.id)), null);
+		let prompts = 0;
+		renderer.setFileSizeWarningConfirmation(async () => {
+			prompts += 1;
+			return prompts === 1;
+		});
+		await assert.rejects(renderer.readProject(String(project.id)), /body acquisition reached/u);
+		assert.equal(bodyReads, 1);
+		remote = { ...bundle, metadataRevision: 2 };
+		await assert.rejects(renderer.readProject(String(project.id)), /body acquisition reached/u);
+		assert.equal(bodyReads, 2);
+		assert.equal(prompts, 1);
+		const replacement = 'replacement';
+		remote = { ...bundle, metadataRevision: 4, project: { ...bundle.project,
+			id: replacement, metadataFile: replacement + '/0-' + snapshot.sha256 + '.json' } };
+		await assert.rejects(renderer.readProject(String(project.id)), { name: 'AbortError' });
+		assert.equal(prompts, 2);
+		assert.equal(bodyReads, 2);
 	} finally {
 		await store.close();
 		if (previous) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', previous);

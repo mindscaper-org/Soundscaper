@@ -4,9 +4,14 @@ import { FileSizeWarningRequiredError, type FileSizeWarning, type FileSizeWarnin
 	'../common/editor/controller/shared/file-size-warning.ts';
 import { SCAPE_ARCHIVE_LIMITS } from '../common/scape/archive-limits.ts';
 
-/** Retain media-size consent only for one renderer owner and project. */
+interface DesktopFreezeSizeOptions extends FileSizeWarningOptions {
+	readonly assertCurrentEntry: (entryId: string) => void;
+	readonly rememberForEntry: (entryId: string) => void;
+}
+
+/** Retain media-size consent only for one renderer owner and native project entry. */
 export class SoundscaperDesktopFreezeSizeAdmission {
-	readonly #accepted = new Map<string, number>();
+	readonly #accepted = new Map<string, Readonly<{ entryId: string; byteLength: number }>>();
 	#confirmation?: FileSizeWarningConfirmation;
 	#generation = 0;
 
@@ -23,17 +28,33 @@ export class SoundscaperDesktopFreezeSizeAdmission {
 
 	forget(projectId: string): void { this.#accepted.delete(projectId); }
 
-	options(projectId: string, options: FileSizeWarningOptions = {}, usePresentation = false): FileSizeWarningOptions {
+	options(projectId: string, nativeEntryId: string | undefined, options: FileSizeWarningOptions = {},
+		usePresentation = false): DesktopFreezeSizeOptions {
 		const threshold = SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes;
 		const captured = Object.freeze({ ...options });
 		const generation = this.#generation;
 		const confirm = captured.confirmFileSizeWarning ?? (usePresentation ? this.#confirmation : undefined);
-		let admitted = captured.confirmFileSizeWarning ? threshold : this.#accepted.get(projectId) ?? threshold;
+		const previous = this.#accepted.get(projectId);
+		let admitted = previous && previous.entryId === nativeEntryId && !captured.confirmFileSizeWarning
+			? previous.byteLength : threshold;
 		const assertCurrent = (): void => {
 			assertSoundscaperDesktopMediaPublicationCurrent(captured);
 			if (generation !== this.#generation) throw new Error('The desktop media confirmation owner changed.');
 		};
-		return Object.freeze({ signal: captured.signal, assertCurrent,
+		const assertCurrentEntry = (entryId: string): void => {
+			assertCurrent();
+			if (nativeEntryId !== undefined && nativeEntryId !== entryId) {
+				throw new Error('The desktop media approval belongs to a different project entry.');
+			}
+		};
+		const remember = (entryId: string): void => {
+			if (admitted <= threshold) return;
+			const current = this.#accepted.get(projectId);
+			const byteLength = current?.entryId === entryId ? Math.max(current.byteLength, admitted) : admitted;
+			this.#accepted.set(projectId, { entryId, byteLength });
+		};
+		return Object.freeze({ signal: captured.signal, assertCurrent, assertCurrentEntry,
+			rememberForEntry(entryId: string) { assertCurrentEntry(entryId); remember(entryId); },
 			confirmFileSizeWarning: async (warning: Readonly<FileSizeWarning>, request?: FileSizeWarningRequestOptions) => {
 				assertCurrent(); request?.signal?.throwIfAborted();
 				if (warning.label !== 'Desktop project media' || warning.thresholdBytes !== threshold
@@ -46,7 +67,7 @@ export class SoundscaperDesktopFreezeSizeAdmission {
 				assertCurrent(); request?.signal?.throwIfAborted();
 				if (accepted === true) {
 					admitted = warning.byteLength;
-					this.#accepted.set(projectId, Math.max(this.#accepted.get(projectId) ?? threshold, admitted));
+					if (nativeEntryId !== undefined) remember(nativeEntryId);
 				}
 				return accepted;
 			},

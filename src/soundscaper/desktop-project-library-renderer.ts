@@ -196,7 +196,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			ledger: this.#ledger,
 			intents,
 			reconcile: (snapshot, options) => this.#reconcile(snapshot, options?.signal ?? undefined,
-				this.#mediaAdmission.options(snapshot.bundle.project.projectId, options, true)),
+				this.#mediaAdmission.options(snapshot.bundle.project.projectId, snapshot.bundle.project.id, options, true)),
 		})
 	}
 
@@ -342,7 +342,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 				allowImportedRevision: creation === 'scape',
 				expectedMetadataRevision: witness.expectedMetadataRevision,
 				expectedProject: witness.kind === 'absent' ? null : witness.expectedProject,
-			}))
+			}), witness.kind === 'current' ? witness.entryId : undefined)
 		} catch (error) {
 			this.#ledger.clear()
 			if (creation && isSoundscaperDesktopCreateRefusal(error)) {
@@ -363,14 +363,12 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		return project
 	}
 
-	async #publish(request: NormalizedPublication): Promise<SoundscaperProject> {
+	async #publish(request: NormalizedPublication, entryId?: string): Promise<SoundscaperProject> {
 		await admitSoundscaperDesktopPublication(request)
 		throwIfScapeAborted(request.signal)
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
-		const planned = soundscaperDesktopBodiesForProject(
-			this.#profile, request.project, request.documentSha256,
-		)
-		const mediaOptions = this.#mediaAdmission.options(projectId, soundscaperDesktopMediaWarningOptions(request))
+		const planned = soundscaperDesktopBodiesForProject(this.#profile, request.project, request.documentSha256)
+		const mediaOptions = this.#mediaAdmission.options(projectId, entryId, soundscaperDesktopMediaWarningOptions(request))
 		await confirmFileSizeWarning(soundscaperDesktopFreezeBodyBytes(request.project, planned.bodies),
 			SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes, 'Desktop project media', mediaOptions)
 		const currentValue = await this.#store.loadProject(projectId, request.signal ? { signal: request.signal } : {})
@@ -391,7 +389,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 					writeFence: request.writeFence, expectedDocument: request.expectedDocument,
 				} : {}),
 			}), planned.bodies.length)
-			assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
+			mediaOptions.assertCurrentEntry(admission.projectEntryId)
 			if (admission.publicationId !== publicationId) {
 				throw new Error('The desktop  publication admission changed its renderer operation id.')
 			}
@@ -408,7 +406,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			)
 			assertSoundscaperDesktopPublicationResult(request, result, finishEntryId)
 			committed = true
-			assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
+			mediaOptions.rememberForEntry(result.bundle.project.id)
 			const reconciled = await this.#reconcile(result, request.signal, mediaOptions)
 			this.#ledger.commitSnapshot(request.expectedMetadataRevision, result)
 			return reconciled
@@ -432,6 +430,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			const recovered = await this.#catalog.recoverPublication(request, finishEntryId, primary)
 			if (recovered === null) throw primary
 			try {
+				mediaOptions.rememberForEntry(recovered.bundle.project.id)
 				const reconciled = await this.#reconcile(recovered, request.signal, mediaOptions)
 				this.#ledger.commitSnapshot(request.expectedMetadataRevision, recovered)
 				return reconciled
