@@ -18,6 +18,7 @@ import {
 	type ProjectFeatureRequirementsManifest,
 } from '../common/editor/project-feature-requirements.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+import { createFreezeTrackClipSelector, type FreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
 import { reconcileSoundscaperNativePluginRequirements } from './editor-native-plugin-playback.ts';
 
 export const SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX =
@@ -232,12 +233,10 @@ function documentFreezeDigests(
 	freeze: ReturnType<typeof normalizeAudioTrackFreezeV1>,
 	sources: FreezeDocumentContext,
 ): ReturnType<typeof computeAudioTrackFreezeDigestsV1> {
-	const { clips, byId } = sources.clips();
-	const clipIds = stringArray(track.clipIds, `audio track ${String(track.id)}.clipIds`);
+	const clips = sources.clipsForTrack(track);
 	const sourceIds = new Set<string>();
-	for (const clipId of clipIds) {
-		const clip = exactRecordById(byId, clipId, 'freeze input clip');
-		sourceIds.add(stableId(clip.sourceId, `freeze input clip ${clipId} source`));
+	for (const clip of clips) {
+		sourceIds.add(stableId(clip.sourceId, `freeze input clip ${String(clip.id)} source`));
 	}
 	const sourceContentIdentities = Object.freeze(Array.from(sourceIds, (sourceId) => {
 		const source = exactRecordById(sources.sources, sourceId, 'freeze input source');
@@ -272,19 +271,16 @@ function projectContext(project: DataRecord): Parameters<typeof normalizeProject
 
 interface FreezeDocumentContext {
 	readonly sources: ReadonlyMap<unknown, DataRecord | null>;
-	readonly clips: () => { readonly clips: readonly DataRecord[]; readonly byId: ReadonlyMap<unknown, DataRecord | null> };
+	readonly clipsForTrack: FreezeTrackClipSelector;
 }
 
 function freezeDocumentContext(project: DataRecord): FreezeDocumentContext {
 	const sources = exactRecordIdIndex(dataArray(project.sources, 'project.sources'));
-	let context: ReturnType<FreezeDocumentContext['clips']> | undefined;
-	return { sources, clips: () => {
-		if (!context) {
-			const clips = dataArray(project.clips, 'project.clips');
-			context = { clips, byId: exactRecordIdIndex(clips) };
-		}
-		return context;
-	} };
+	let selectClips: FreezeTrackClipSelector | undefined;
+	return {
+		sources,
+		clipsForTrack: track => (selectClips ??= createFreezeTrackClipSelector(dataArray(project.clips, 'project.clips')))(track),
+	};
 }
 
 function exactRecordById(values: ReadonlyMap<unknown, DataRecord | null>, id: string, name: string): DataRecord {
@@ -312,13 +308,6 @@ function dataRecord(value: unknown, name: string): DataRecord {
 function stableId(value: unknown, name: string): string {
 	if (typeof value !== 'string' || value.length === 0) throw new TypeError(`${name} ID must be nonempty.`);
 	return value;
-}
-
-function stringArray(value: unknown, name: string): readonly string[] {
-	if (!Array.isArray(value) || value.length === 0) throw new TypeError(`${name} must be a nonempty array.`);
-	const result = value.map((candidate, index) => stableId(candidate, `${name}[${String(index)}]`));
-	if (new Set(result).size !== result.length) throw new RangeError(`${name} contains duplicate IDs.`);
-	return result;
 }
 
 function digest(value: unknown, name: string): string {

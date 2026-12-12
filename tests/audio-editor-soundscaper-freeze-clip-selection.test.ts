@@ -8,6 +8,9 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { createSoundscaperAudioTrackFreezePlaybackService } from '../src/soundscaper/editor-audio-track-freeze-playback.ts';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import {
+	reconcileSoundscaperProjectFeatureRequirements, soundscaperAudioTrackFreezeRequirementId,
+} from '../src/soundscaper/editor-project-feature-requirements.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 
 void test('Freeze projection checks clips and automation once per operation', context => {
@@ -66,6 +69,13 @@ void test('Freeze projection checks clips and automation once per operation', co
 		}), () => { unrelatedClipReads += 1; }) : clip),
 		automationLanes: project.automationLanes.map(lane => lane.id === unrelatedLane.id ? watchId(lane, () => { unrelatedLaneReads += 1; }) : lane),
 	};
+	assert.deepEqual(reconcileSoundscaperProjectFeatureRequirements(observed, observed.featureRequirements),
+		project.featureRequirements);
+	assert.ok(unrelatedClipReads <= 4, `feature reconciliation reread the unrelated clip ID ${String(unrelatedClipReads)} times`);
+	unrelatedClipReads = 0;
+	unrelatedLaneReads = 0;
+	unrelatedEffectsReads = 0;
+	assignmentReads = 0;
 	assert.deepEqual(playback.projectForPlayback(observed).requiredAudioSourceIds, []);
 	const controlClipReads = unrelatedClipReads, controlLaneReads = unrelatedLaneReads;
 	const controlEffectsReads = unrelatedEffectsReads;
@@ -117,8 +127,16 @@ void test('Freeze projection checks clips and automation once per operation', co
 	const reordered = { ...project, tracks: project.tracks.map(track => track.id === first.id
 		? { ...track, clipIds: [...first.clipIds].reverse() } : track) };
 	assert.equal(playback.getFreezeStatus(reordered, first.id), 'stale');
+	assert.throws(() => reconcileSoundscaperProjectFeatureRequirements(reordered, project.featureRequirements),
+		/conflicts with project authority/u);
+	const emptyManifest = { ...project.featureRequirements, requirements: [] };
+	const reorderedManifest = reconcileSoundscaperProjectFeatureRequirements(reordered, emptyManifest);
+	assert.equal(reorderedManifest.requirements.find(entry => entry.id === soundscaperAudioTrackFreezeRequirementId(first.id))
+		?.disposition, 'bypass');
 	const duplicate = { ...project, clips: [...project.clips, unrelated[0]!] };
 	assert.equal(playback.getFreezeStatus(duplicate, first.id), 'stale');
+	const duplicateManifest = reconcileSoundscaperProjectFeatureRequirements(duplicate, emptyManifest);
+	assert.equal(duplicateManifest.requirements.filter(entry => entry.disposition === 'bypass').length, entries.length);
 	const changedRack = { ...project, automationLanes: project.automationLanes.map(lane => lane.id === rackLane.id
 		? { ...lane, points: [{ id: 'rack-point', position: 0, value: 2_000 }] } : lane) };
 	assert.equal(playback.getFreezeStatus(changedRack, first.id), 'stale');
