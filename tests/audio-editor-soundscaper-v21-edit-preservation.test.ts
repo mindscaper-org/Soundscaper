@@ -21,6 +21,11 @@ import {
 	applySoundscaperProjectCommand,
 	soundscaperProjectForCommandConsumers,
 } from '../src/soundscaper/editor-project-commands.ts';
+import {
+	createSoundscaperProjectHistory,
+	executeSoundscaperProjectCommand,
+	undoSoundscaperProjectCommand,
+} from '../src/soundscaper/editor-project-history.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 const NOW = '2026-08-14T13:00:00.000Z';
@@ -307,6 +312,30 @@ test('effect removal atomically removes its lane while reorder preserves it byte
 		type: 'effect/remove', scope: 'track', trackId: 'voice', effectId: 'limiter',
 	});
 	assert.equal(removedSidechain.mixer.edges.some(({ id }) => id === 'music-duck'), false);
+});
+
+test('updating an effect type removes unavailable lanes and undo restores them', () => {
+	const effects = [createEffect('highpass', { id: 'low-cut' }), createEffect('lowpass', { id: 'high-cut' })];
+	const project = createSoundscaperProject({
+		...fixture(), tracks: [createAudioTrack({ id: 'voice', effects }), createAudioTrack({ id: 'music' })],
+		automationLanes: effects.map(({ id }) => ({
+			id: `${id}-frequency`, timebase: 'absolute-samples', segments: [],
+			address: {
+				kind: 'effect', strip: { kind: 'track', id: 'voice' },
+				effectId: id, parameterId: 'frequency',
+			},
+			points: [{ id: `${id}-point`, position: 0, value: 1_000 }],
+		})),
+	});
+	const edited = executeSoundscaperProjectCommand(createSoundscaperProjectHistory(project), {
+		type: 'effect/update', scope: 'track', trackId: 'voice', effectId: 'low-cut',
+		changes: { type: 'compressor' },
+	}, { now: NOW });
+	assert.deepEqual(edited.present.automationLanes, [lane(project, 'high-cut-frequency')]);
+	assert.notDeepEqual(edited.present.tracks, project.tracks);
+	const undone = undoSoundscaperProjectCommand(edited, { now: NOW });
+	assert.deepEqual(undone.present.tracks, project.tracks);
+	assert.deepEqual(undone.present.automationLanes, project.automationLanes);
 });
 
 test('mixer graph replacement drops lanes owned by removed edges in the same revision', () => {

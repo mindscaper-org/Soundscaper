@@ -16,6 +16,8 @@ import {
 } from '../common/editor/commands/mutation-transaction.ts';
 import type { AudioEditorCommand } from '../common/editor/commands/protocol.ts';
 import { pruneMissingProjectSelections } from '../common/editor/commands/shared-runtime.js';
+import { effectParameterInventory } from '../common/editor/effect-parameter-descriptors.ts';
+import { canonicalParameterAddressKey } from '../common/editor/parameter-address.ts';
 import {
 	PROJECT_SCHEMA_VERSION, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 } from '../common/editor/project-schema-identity.ts';
@@ -25,10 +27,7 @@ import type {
 	MixerGraphV21,
 	MixerStripV21,
 } from '../common/editor/mixer-graph-v21.ts';
-import {
-	defaultMixerChannelMapV21,
-	normalizeMixerGraphV21,
-} from '../common/editor/mixer-graph-v21.ts';
+import { normalizeMixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import {
 	projectForCommandConsumers,
 } from '../common/editor/project-current-runtime.ts';
@@ -37,6 +36,7 @@ import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-
 import type { SoundscaperProject } from './editor-project.ts';
 import { preserveAutomationLanesAfterInheritedCommand, preserveGlobalAutomationAfterReplacementBatch } from './editor-automation-edit-preservation.ts';
 import { applySoundscaperMixerSurfaceCommand } from './editor-project-mixer-surface.ts';
+import { restoreMissingTrackAssignments, restoreRetiredFolderRoutes } from './editor-folder-mixer-routing.ts';
 import { restateSoundscaperMixerChannelMap, soundscaperMixerWidths } from './editor-mixer-channel-maps.ts';
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
 import { validateSoundscaperProject } from './editor-project-validation.ts';
@@ -113,7 +113,7 @@ function applyCommandTree(
 			PRODUCTION_HANDLERS['automation-lane/set'](draft, command);
 		} else if (command.type === 'mixer-graph/set') {
 			PRODUCTION_HANDLERS['mixer-graph/set'](draft, command);
-			draft.automationLanes = reconcileLanesAfterInheritedCommand(project.automationLanes, draft);
+			draft.automationLanes = reconcileLanesAfterInheritedCommand(project.automationLanes, draft, true);
 		} else if (command.type === 'audio-freeze/install') {
 			PRODUCTION_HANDLERS['audio-freeze/install'](draft, command);
 		} else if (command.type === 'audio-freeze/remove') {
@@ -201,7 +201,8 @@ function elevateInheritedCommandResult(
 		previous,
 		commanded,
 		command,
-		reconcileLanesAfterInheritedCommand(previous.automationLanes, commanded),
+		reconcileLanesAfterInheritedCommand(previous.automationLanes, commanded,
+			command.type === 'effect/update' ? command.effectId : undefined),
 	);
 	return finalizeIntermediate(commanded, validateResult);
 }
@@ -289,47 +290,29 @@ function reconcileGraphAfterInheritedCommand(
 	const priorWidths = soundscaperMixerWidths(previousMasterChannels, previousTrackWidths, previous);
 	const nextWidths = soundscaperMixerWidths(masterChannels, trackWidths, { groups, sends, cues, outputs });
 	const edges = previous.edges.filter(edgeIsLive).map(edge => restateSoundscaperMixerChannelMap(edge, priorWidths, nextWidths));
-	const assignedTrackIds = new Set(edges.flatMap(edge => edge.source.kind === 'track' && edge.enabled && edge.kind !== 'sidechain'
-		? [edge.source.id] : []));
-	for (const trackId of audioTrackIds) {
-		if (assignedTrackIds.has(trackId)) continue;
-		edges.push(defaultTrackAssignment(
-			trackId,
-			trackWidths.get(trackId) ?? masterChannels,
-			masterChannels,
-		));
-	}
+	restoreMissingTrackAssignments(edges, audioTrackIds, trackWidths, masterChannels);
 	const vcas = previous.vcas.map((vca) => ({
 		...vca,
 		members: vca.members.filter((member) => member.kind !== 'track' || audioTrackIds.has(member.id)),
 	}));
-	return reconcileAutoDuckControlRoutes(previousProject, project, reconcileFolderMixerGraphV21(project as never, normalizeMixerGraphV21({
+	const folderGraph = reconcileFolderMixerGraphV21(project as never, normalizeMixerGraphV21({
 		...previous, groups, sends, cues, vcas, outputs, edges,
-	})), trackWidths, audioTrackIds);
-}
-
-function defaultTrackAssignment(
-	trackId: string,
-	sourceChannelCount: number,
-	destinationChannelCount: number,
-): MixerEdgeV21 {
-	return {
-		id: `assignment:track:${trackId}:master`, kind: 'assignment',
-		source: { kind: 'track', id: trackId }, destination: { kind: 'master' },
-		position: 'post-fader', level: 1, enabled: true,
-		channelMap: defaultMixerChannelMapV21(sourceChannelCount, destinationChannelCount),
-	};
+	}));
+	const repaired = restoreRetiredFolderRoutes(previous, folderGraph, retiredFolderGroupIds, trackWidths, masterChannels);
+	return reconcileAutoDuckControlRoutes(previousProject, project, repaired, trackWidths, audioTrackIds);
 }
 
 function reconcileLanesAfterInheritedCommand(
 	lanes: readonly AutomationLaneV21[],
 	project: Record<string, unknown>,
+	changedEffect?: string | true,
 ): readonly AutomationLaneV21[] {
 	const graph = normalizeMixerGraphV21(project.mixer);
 	const edgeIds = new Set(graph.edges.map(({ id }) => id));
 	const tracks = new Map(recordArray(project.tracks, 'project.tracks').map((track) => [String(track.id), track]));
 	const nodes = new Map([...graph.groups, ...graph.sends, ...graph.cues].map((node) => [node.id, node]));
 	const master = dataRecord(project.master, 'project.master');
+	const automatedParameters = new Map<Readonly<Record<string, unknown>>, ReadonlySet<string>>();
 	return lanes.filter((lane) => {
 		if (lane.address.kind === 'edge') return edgeIds.has(lane.address.edgeId);
 		const strip = lane.address.strip;
@@ -338,8 +321,17 @@ function reconcileLanesAfterInheritedCommand(
 		if (!owner) return false;
 		if (lane.address.kind !== 'effect') return true;
 		const effectId = lane.address.effectId;
-		return recordArray(owner.effects, `automation owner ${lane.id}.effects`)
-			.some((effect) => effect.id === effectId);
+		const effect = recordArray(owner.effects, `automation owner ${lane.id}.effects`)
+			.find((candidate) => candidate.id === effectId);
+		if (!effect) return false;
+		if (changedEffect !== effectId && (changedEffect !== true || strip.kind !== 'mixer-node')) return true;
+		let keys = automatedParameters.get(effect);
+		if (!keys) {
+			const { descriptors } = effectParameterInventory(strip, effect, { sampleRate: Number(project.sampleRate) });
+			keys = new Set(descriptors.filter(descriptor => descriptor.automatable).map(descriptor => descriptor.id));
+			automatedParameters.set(effect, keys);
+		}
+		return keys.has(canonicalParameterAddressKey(lane.address));
 	});
 }
 

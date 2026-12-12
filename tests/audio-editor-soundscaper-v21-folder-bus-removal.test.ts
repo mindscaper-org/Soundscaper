@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import type { MixerEdgeV21 } from '../src/common/editor/mixer-graph-v21.ts';
 import {
 	createAudioTrack,
 } from '../src/common/editor/project-media-factory.ts';
@@ -86,6 +87,79 @@ test('removing one folder leaves another folder its bus', () => {
 	assert.deepEqual(removed.mixer.groups.map(({ id }) => id), ['music']);
 	assert.ok(removed.mixer.edges.some(({ id }) => id === 'assignment:track:guitar:mixer-node:music'));
 });
+
+test('dissolving a folder restores the output of an upstream user group', () => {
+	const foldered = makeStemsFolder();
+	const grouped = applySoundscaperProjectCommand(foldered, {
+		type: 'batch', commands: [
+			{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'guitar-bus', name: 'Guitar bus' } },
+			{ type: 'mixer/route-update', trackId: 'guitar', changes: { groupId: 'guitar-bus' } },
+		],
+	}, { now: NOW });
+	const routed = replaceEdges(grouped, grouped.mixer.edges.map(edge => edge.id === 'assignment:mixer-node:guitar-bus:master'
+		? { ...edge, id: 'guitar-bus-to-stems', destination: { kind: 'mixer-node', id: 'stems' } }
+		: edge));
+	const removed = dissolveStems(routed);
+	assert.deepEqual(removed.mixer.groups.map(({ id }) => id), ['guitar-bus']);
+	assert.ok(removed.mixer.edges.some(({ id }) => id === 'assignment:track:guitar:mixer-node:guitar-bus'));
+	assert.ok(removed.mixer.edges.some(edge => edge.source.kind === 'mixer-node' && edge.source.id === 'guitar-bus'
+		&& edge.enabled && edge.destination.kind === 'master'));
+});
+
+test('dissolving a folder repairs a downstream group without adding a parallel bypass', () => {
+	const groupIds = ['guitar-bus', 'band-bus'];
+	const grouped = applySoundscaperProjectCommand(makeStemsFolder(), {
+		type: 'batch', commands: [
+			...groupIds.map(id => ({ type: 'mixer/bus-add' as const, busType: 'group' as const, bus: { id, name: id } })),
+			{ type: 'mixer/route-update', trackId: 'guitar', changes: { groupId: 'guitar-bus' } },
+		],
+	}, { now: NOW });
+	const routed = replaceEdges(grouped, [...grouped.mixer.edges.map(edge => edge.source.kind === 'mixer-node'
+		&& groupIds.includes(edge.source.id) && edge.destination.kind === 'master'
+		? { ...edge, id: `${edge.source.id}-to-stems`, destination: { kind: 'mixer-node' as const, id: 'stems' } }
+		: edge), {
+		id: 'guitar-to-band', kind: 'assignment', source: { kind: 'mixer-node', id: 'guitar-bus' },
+		destination: { kind: 'mixer-node', id: 'band-bus' }, position: 'post-fader', level: 1, enabled: true, channelMap: [],
+	}]);
+	const removed = dissolveStems(routed);
+	assert.deepEqual(removed.mixer.edges.filter(edge => edge.source.kind === 'mixer-node' && edge.enabled)
+		.map(({ id }) => id).sort(), ['assignment:mixer-node:band-bus:master', 'guitar-to-band']);
+});
+
+test('dissolving a folder reuses a disabled fallback instead of duplicating its ID', () => {
+	const foldered = makeStemsFolder();
+	const routed = replaceEdges(foldered, [...foldered.mixer.edges, {
+		id: 'assignment:track:voice:master', kind: 'assignment', source: { kind: 'track', id: 'voice' },
+		destination: { kind: 'master' }, position: 'post-fader', level: 0.6, enabled: false, channelMap: [1, 0],
+	}]);
+	const removed = dissolveStems(routed);
+	const assignments = removed.mixer.edges.filter(({ id }) => id === 'assignment:track:voice:master');
+	assert.equal(assignments.length, 1);
+	assert.equal(assignments[0]?.enabled, true);
+	assert.equal(assignments[0]?.level, 0.6);
+	assert.deepEqual(assignments[0]?.channelMap, [1, 0]);
+});
+
+function makeStemsFolder() {
+	return applySoundscaperProjectCommand(project(), {
+		type: 'batch', commands: [
+			{ type: 'track-folder/add', folder: { id: 'stems', name: 'Stems' }, sequenceId: 'main-sequence' },
+			{ type: 'track-node/move', sequenceId: 'main-sequence', nodeId: 'voice', parentFolderId: 'stems', index: 0 },
+		],
+	}, { now: NOW });
+}
+
+function replaceEdges(previous: ReturnType<typeof project>, edges: readonly MixerEdgeV21[]) {
+	return applySoundscaperProjectCommand(previous, {
+		type: 'mixer-graph/set', expected: { ...previous.mixer }, mixer: { ...previous.mixer, edges },
+	}, { now: NOW });
+}
+
+function dissolveStems(previous: ReturnType<typeof project>) {
+	return applySoundscaperProjectCommand(previous, {
+		type: 'track-folder/remove', folderId: 'stems', disposition: 'promote',
+	}, { now: NOW });
+}
 
 function project() {
 	return createSoundscaperProject({

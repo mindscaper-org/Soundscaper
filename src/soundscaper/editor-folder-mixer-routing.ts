@@ -1,0 +1,128 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import {
+	defaultMixerChannelMapV21, mixerEndpointKeyV21, normalizeMixerGraphV21,
+	type MixerEdgeV21, type MixerGraphV21,
+} from '../common/editor/mixer-graph-v21.ts';
+
+type Source = MixerEdgeV21['source'];
+type Destination = Extract<MixerEdgeV21['destination'], { kind: 'master' | 'output' }>;
+const MASTER = { kind: 'master' } as const;
+
+export function restoreMissingTrackAssignments(edges: MixerEdgeV21[], trackIds: ReadonlySet<string>,
+	trackWidths: ReadonlyMap<string, number>, masterChannels: number): void {
+	const assigned = new Set(edges.flatMap(edge => edge.source.kind === 'track' && edge.enabled && edge.kind !== 'sidechain'
+		? [edge.source.id] : []));
+	if (assigned.size === trackIds.size) return;
+	const indexes = indexRoutes(edges);
+	for (const id of trackIds) {
+		if (assigned.has(id)) continue;
+		addAssignment(edges, indexes, { kind: 'track', id }, MASTER, trackWidths.get(id) ?? masterChannels, masterChannels);
+	}
+}
+
+/** Restore programme paths cut by retiring a folder group, keeping usable paths intact. */
+export function restoreRetiredFolderRoutes(previous: MixerGraphV21, graph: MixerGraphV21,
+	retired: ReadonlySet<string>, trackWidths: ReadonlyMap<string, number>, masterChannels: number): MixerGraphV21 {
+	if (retired.size === 0) return graph;
+	const widths = new Map<string, number>([['master', masterChannels]]);
+	for (const [id, width] of trackWidths) widths.set(`track:${id}`, width);
+	for (const { id, channelCount } of [...graph.groups, ...graph.sends, ...graph.cues]) widths.set(`mixer-node:${id}`, channelCount);
+	const cutSources = new Map<string, Source>();
+	for (const edge of previous.edges) {
+		if (!edge.enabled || edge.kind === 'sidechain' || edge.destination.kind !== 'mixer-node' || !retired.has(edge.destination.id)) continue;
+		const source = mixerEndpointKeyV21(edge.source);
+		if (widths.has(source)) cutSources.set(source, edge.source);
+	}
+	if (!cutSources.size) return graph;
+
+	const predecessors = new Map<string, string[]>();
+	const successors = new Map<string, string[]>();
+	for (const edge of graph.edges) {
+		if (!edge.enabled) continue;
+		const source = mixerEndpointKeyV21(edge.source);
+		const destination = mixerEndpointKeyV21(edge.destination.kind === 'effect-sidechain' ? edge.destination.strip : edge.destination);
+		addConnection(successors, source, destination);
+		if (edge.kind !== 'sidechain') addConnection(predecessors, destination, source);
+	}
+	const reachesOutput = visitRoutes(graph.outputs.map(output => `output:${output.id}`), predecessors);
+	if ([...cutSources.keys()].every(key => reachesOutput.has(key))) return graph;
+	const masterDescendants = visitRoutes(['master'], successors);
+	const main = graph.outputs.find(output => output.role === 'main')!;
+	const edges = [...graph.edges];
+	const indexes = indexRoutes(edges);
+	for (const key of downstreamFirst(cutSources.keys(), predecessors)) {
+		const source = cutSources.get(key);
+		if (!source || reachesOutput.has(key)) continue;
+		// A custom graph may put this source downstream of Master. In that case
+		// a fallback to Master would make a cycle, so feed the main output directly.
+		const viaMaster = reachesOutput.has('master') && !masterDescendants.has(key);
+		addAssignment(edges, indexes, source, viaMaster ? MASTER : { kind: 'output', id: main.id },
+			widths.get(key)!, viaMaster ? masterChannels : main.channelCount);
+		visitRoutes([key], predecessors, reachesOutput);
+	}
+	return normalizeMixerGraphV21({ ...graph, edges });
+}
+
+function indexRoutes(edges: readonly MixerEdgeV21[]): Map<string, number> {
+	return new Map(edges.map(({ id }, index) => [id, index]));
+}
+
+function addAssignment(edges: MixerEdgeV21[], indexes: Map<string, number>, source: Source, destination: Destination,
+	sourceChannels: number, destinationChannels: number): void {
+	const sourceKey = mixerEndpointKeyV21(source);
+	const destinationKey = mixerEndpointKeyV21(destination);
+	const prefix = `assignment:${sourceKey}:${destinationKey}`;
+	let id = prefix.slice(0, 256);
+	let suffix = 0;
+	const defaultMap = defaultMixerChannelMapV21(sourceChannels, destinationChannels);
+	while (indexes.has(id)) {
+		const index = indexes.get(id)!;
+		const edge = edges[index]!;
+		if (edge.kind === 'assignment' && edge.destination.kind !== 'effect-sidechain'
+			&& mixerEndpointKeyV21(edge.source) === sourceKey && mixerEndpointKeyV21(edge.destination) === destinationKey) {
+			const channelMap = edge.channelMap.some(channel => channel >= sourceChannels) ? defaultMap : edge.channelMap;
+			edges[index] = { ...edge, enabled: true, channelMap };
+			return;
+		}
+		const ending = `:${++suffix}`;
+		id = `${prefix.slice(0, 256 - ending.length)}${ending}`;
+	}
+	indexes.set(id, edges.length);
+	edges.push({ id, kind: 'assignment', source, destination, position: 'post-fader', level: 1, enabled: true, channelMap: defaultMap });
+}
+
+/** Restore downstream nodes first so an upstream node can reuse its surviving path. */
+function downstreamFirst(sources: Iterable<string>, predecessors: ReadonlyMap<string, readonly string[]>): readonly string[] {
+	const remaining = new Map<string, number>(Array.from(sources, key => [key, 0] as const));
+	for (const [destination, inputs] of predecessors) {
+		if (!remaining.has(destination)) remaining.set(destination, 0);
+		for (const input of inputs) remaining.set(input, (remaining.get(input) ?? 0) + 1);
+	}
+	const order = [...remaining].filter(([, count]) => count === 0).map(([key]) => key);
+	for (let index = 0; index < order.length; index += 1) {
+		for (const input of predecessors.get(order[index]!) ?? []) {
+			const count = remaining.get(input)! - 1;
+			remaining.set(input, count);
+			if (count === 0) order.push(input);
+		}
+	}
+	return order;
+}
+
+function addConnection(paths: Map<string, string[]>, from: string, to: string): void {
+	const connections = paths.get(from);
+	if (connections) connections.push(to);
+	else paths.set(from, [to]);
+}
+
+function visitRoutes(start: readonly string[], paths: ReadonlyMap<string, readonly string[]>, seen = new Set<string>()): Set<string> {
+	const pending = [...start];
+	while (pending.length) {
+		const key = pending.pop()!;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		pending.push(...(paths.get(key) ?? []));
+	}
+	return seen;
+}
