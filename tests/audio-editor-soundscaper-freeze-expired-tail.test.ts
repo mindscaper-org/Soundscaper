@@ -36,3 +36,27 @@ void test('Freeze planning skips clip racks whose maximum tail ends before the l
 	assert.deepEqual(range, { renderStartFrame: 0, renderFrameCount: 962_064 });
 	assert.equal(expiredRackReads, 0);
 });
+
+void test('Freeze planning skips empty insert racks without shortening the authored effect tail', () => {
+	const source = createAudioSource({ id: 'plain-source', frameCount: 48, sampleRate: 48_000, channelCount: 1 });
+	const plain = Array.from({ length: 128 }, (_, index) => createAudioClip({
+		id: `plain-clip-${index}`, sourceId: source.id, timelineStartFrame: 12 + index * 64, durationFrames: 48,
+	}));
+	const ending = createAudioClip({ id: 'ending-cue', sourceId: source.id, timelineStartFrame: 12 + 128 * 64, durationFrames: 48,
+		effects: [{ id: 'ending-delay', type: 'delay', enabled: true, params: { time: 0.01, feedback: 0, mix: 0.5 } }],
+	});
+	const clips = [...plain, ending];
+	const track = createAudioTrack({ id: 'edited-take', clipIds: clips.map(clip => clip.id) });
+	const project = createSoundscaperProject({ id: 'freeze-empty-racks', sources: [source], clips, tracks: [track] });
+	const reduce = Array.prototype.reduce;
+	let emptyTailReads = 0;
+	Array.prototype.reduce = new Proxy(reduce, { apply(target, receiver: unknown, args) {
+		if (Array.isArray(receiver) && receiver.length === 0 && new Error().stack?.includes('at rackTailFrames')) emptyTailReads += 1;
+		return Reflect.apply(target, receiver, args) as unknown;
+	} });
+	let range: ReturnType<typeof planFreezeRange>;
+	try { range = planFreezeRange(project, track.id); }
+	finally { Array.prototype.reduce = reduce; }
+	assert.deepEqual(range, { renderStartFrame: 12, renderFrameCount: 128 * 64 + 48 + 480 });
+	assert.equal(emptyTailReads, 0);
+});

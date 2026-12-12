@@ -10,8 +10,12 @@ export function soundscaperFreezeTailFrames(track: Readonly<Record<string, unkno
 	const maximumTailFrames = sampleRate * maximumTailSeconds;
 	const lanes = dataArray(automationLanes, 'freeze automation lanes');
 	const clipAutomation: readonly unknown[] = [];
-	const tail = (owner: Readonly<Record<string, unknown>>, rackAutomation: readonly unknown[]): number =>
-		owner.effectsActive === false ? 0 : rackTailFrames(owner.effects ?? [], sampleRate, maximumTailSeconds, rackAutomation);
+	const tail = (owner: Readonly<Record<string, unknown>>, rackAutomation: readonly unknown[]): number => {
+		if (owner.effectsActive === false) return 0;
+		const effects = owner.effects;
+		if (effects == null || (Array.isArray(effects) && effects.length === 0)) return 0;
+		return rackTailFrames(effects, sampleRate, maximumTailSeconds, rackAutomation);
+	};
 	let clipTail = 0;
 	for (const clip of clips) {
 		const clipEnd = safeAdd(nonNegativeInteger(clip.timelineStartFrame, 'clip start'),
