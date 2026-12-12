@@ -48,9 +48,9 @@ const AUDIO_ENCODING = 'audio-f32le-chunks-v1';
 const MAXIMUM_EXTERNAL_DESCRIPTOR_BYTES = 64 * 1024;
 const mediaKinds = new Set(['audio', 'video', 'video-timing']);
 type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
-type VideoSourceRepair = Readonly<{
+type SourceRepair = Readonly<{
 	source: Readonly<Record<string, unknown>>;
-	field: 'contentSha256' | 'timingAsset.finalFrameDurationTicks';
+	field: 'kind' | 'contentSha256' | 'timingAsset.finalFrameDurationTicks';
 	reason: string;
 }>;
 type InvalidExtensionBody = Readonly<{ asset: ScapeAssetDescriptor; digest: string; size: number }>;
@@ -90,6 +90,7 @@ export async function recoverSoundscaperScape<Result>(
 		const audioChunkBudget = new ScapeAudioChunkBudget();
 		const verifiedAssets = new Map<string, ScapeAssetDescriptor>();
 		const verifiedTiming = new Map<string, TimingSummary>();
+		const repairedSources = new Map<string, SourceRepair>();
 		const invalidExtensionBodies: InvalidExtensionBody[] = [];
 		for (const asset of envelope.manifest.assets) {
 			assertCurrent();
@@ -107,7 +108,10 @@ export async function recoverSoundscaperScape<Result>(
 			});
 			try {
 				const source = sourcesById.get(asset.sourceId);
-				if (source?.kind === 'audio' && asset.kind === 'audio' && asset.encoding === AUDIO_ENCODING) {
+				const managedAudio = asset.kind === 'audio' && asset.encoding === AUDIO_ENCODING;
+				const missingAudioKind = managedAudio && source !== undefined && source.kind === undefined
+					&& !Object.hasOwn(source, 'kind') && source.contentSha256 === asset.sha256;
+				if (managedAudio && source && (source.kind === 'audio' || missingAudioKind)) {
 					// The manifest digest becomes canonical PCM evidence only after the framed body verifies.
 					const needsWaveProof = typeof source.contentSha256 === 'string' && source.contentSha256 !== asset.sha256;
 					const bitDepth = needsWaveProof ? legacyBitDepthFor(source) : null;
@@ -120,6 +124,8 @@ export async function recoverSoundscaperScape<Result>(
 						{ consume: consumeBytes }, { consume: bounded((id: string) => { audioChunkBudget.consume(id); }) });
 					verifyScapeExtractedAsset(asset, extracted.digest, extracted.size, asset.entry);
 					if (needsWaveProof && !legacyWave?.matches()) continue;
+					if (missingAudioKind) repairedSources.set(asset.sourceId, { source: { ...source, kind: 'audio' }, field: 'kind',
+						reason: 'Restored the missing audio source kind from verified PCM.' });
 				} else {
 					const timing = asset.kind === 'video-timing';
 					const external = (asset.kind === 'audio' || asset.kind === 'video') && asset.encoding === EXTERNAL_MEDIA_ENCODING;
@@ -156,7 +162,6 @@ export async function recoverSoundscaperScape<Result>(
 		assertCurrent();
 		const available = new Set<string>();
 		const verifiedVideoOriginals = new Set<string>();
-		const repairedVideoSources = new Map<string, VideoSourceRepair>();
 		for (const [id, source] of sourcesById) {
 			const asset = verifiedAssets.get(id);
 			if (!asset || asset.kind !== source.kind) continue;
@@ -166,7 +171,7 @@ export async function recoverSoundscaperScape<Result>(
 				if (asset.kind === 'video' && asset.encoding !== EXTERNAL_MEDIA_ENCODING) verifiedVideoOriginals.add(id);
 			} else if (source.kind === 'video') {
 				const repaired = repairVerifiedVideoSource(source, asset, verifiedAssets, verifiedTiming);
-				if (repaired) repairedVideoSources.set(id, repaired);
+				if (repaired) repairedSources.set(id, repaired);
 			}
 		}
 		const verifiedAudioDigest = (id: string): string | null => {
@@ -174,7 +179,7 @@ export async function recoverSoundscaperScape<Result>(
 			return descriptor?.kind === 'audio' && descriptor.encoding === AUDIO_ENCODING ? descriptor.sha256 : null;
 		};
 		const hasVerifiedAudioOriginal = (id: string): boolean => verifiedAudioDigest(id) !== null;
-		const repaired = admitRepairedVideoSources(original, sources, available, repairedVideoSources)
+		const repaired = admitRepairedSources(original, sources, available, repairedSources)
 			?? ttsSourceDigests?.repair(available, verifiedAudioDigest) ?? repairSoundscaperProject(original, available, {
 			verifiedVideoOriginals,
 			hasVerifiedAudioOriginal,
@@ -267,13 +272,13 @@ function matchesRecoveredVideo(source: Readonly<Record<string, unknown>>, origin
 
 function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, original: ScapeAssetDescriptor,
 	verifiedAssets: ReadonlyMap<string, ScapeAssetDescriptor>, verifiedTiming: ReadonlyMap<string, TimingSummary>,
-): VideoSourceRepair | null {
+): SourceRepair | null {
 	const reference = record(source.timingAsset);
 	if (original.encoding !== 'original' || record(source.timingDecision)?.mode !== 'exact'
 		|| typeof reference?.storageKey !== 'string') return null;
 	const summary = verifiedTiming.get(reference.storageKey);
 	if (!summary) return null;
-	let repair: VideoSourceRepair;
+	let repair: SourceRepair;
 	if (!Object.hasOwn(source, 'contentSha256') && reference.sourceSha256 === original.sha256) {
 		repair = { source: { ...source, contentSha256: original.sha256 }, field: 'contentSha256',
 			reason: 'Restored the original picture digest from the verified media and its timing asset.' };
@@ -285,8 +290,8 @@ function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, or
 }
 
 /** Preserve the original source and clip graph only when every body and the complete repaired project admit. */
-function admitRepairedVideoSources(original: Readonly<Record<string, unknown>>, sources: readonly unknown[], available: ReadonlySet<string>,
-	repairs: ReadonlyMap<string, VideoSourceRepair>,
+function admitRepairedSources(original: Readonly<Record<string, unknown>>, sources: readonly unknown[], available: ReadonlySet<string>,
+	repairs: ReadonlyMap<string, SourceRepair>,
 ): SoundscaperProjectRepair | null {
 	if (!repairs.size) return null;
 	const admitted: Readonly<Record<string, unknown>>[] = [];
