@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { MixerEdgeV21 } from '../src/common/editor/mixer-graph-v21.ts';
+import type { MixerEdgeV21, MixerOutputV21 } from '../src/common/editor/mixer-graph-v21.ts';
 import {
 	createAudioTrack,
 } from '../src/common/editor/project-media-factory.ts';
@@ -129,6 +129,36 @@ test('dissolving a folder retains its own contribution to a shared auxiliary out
 	}
 });
 
+void test('dissolving a folder with many outputs visits only disconnected sources during repair', context => {
+	const tracks = Array.from({ length: 96 }, (_, index) => createAudioTrack({ id: `peer-${index}`, name: `Peer ${index}`, clipIds: [] }));
+	const foldered = makeStemsFolder(project(tracks));
+	const auxiliaries: MixerOutputV21[] = Array.from({ length: 16 }, (_, index) => ({
+		id: `aux-${index}`, name: `Aux ${index}`, role: 'auxiliary', channelCount: 2,
+	}));
+	const auxEdges: MixerEdgeV21[] = auxiliaries.map(({ id }) => ({
+		id: `stems-to-${id}`, kind: 'assignment', source: { kind: 'mixer-node', id: 'stems' },
+		destination: { kind: 'output', id }, position: 'post-fader', level: 1, enabled: true, channelMap: [0, 1],
+	}));
+	const routed = applySoundscaperProjectCommand(foldered, {
+		type: 'mixer-graph/set', expected: { ...foldered.mixer },
+		mixer: { ...foldered.mixer, outputs: [...foldered.mixer.outputs, ...auxiliaries], edges: [...foldered.mixer.edges, ...auxEdges] },
+	}, { now: NOW });
+	const get = Map.prototype.get;
+	let repairLookups = 0;
+	const measured = context.mock.method(Map.prototype, 'get', function (this: Map<unknown, unknown>, key: unknown): unknown {
+		const value: unknown = get.call(this, key);
+		if (this.size === 1 && (get.call(this, 'track:voice') as { id?: unknown } | undefined)?.id === 'voice') ++repairLookups;
+		return value;
+	});
+	const removed = (() => { try { return dissolveStems(routed); } finally { measured.mock.restore(); } })();
+	assert.equal(repairLookups, auxiliaries.length + 1);
+	assert.deepEqual(removed.mixer.edges.filter(edge => edge.destination.kind === 'output' && edge.destination.id.startsWith('aux-')),
+		auxiliaries.map(({ id }) => ({ id: `assignment:track:voice:output:${id}`, kind: 'assignment', source: { kind: 'track', id: 'voice' },
+			destination: { kind: 'output', id }, position: 'post-fader', level: 1, enabled: true, channelMap: [0, 1] })));
+	const peerEdges = (edges: readonly MixerEdgeV21[]) => edges.filter(({ source }) => source.kind === 'track' && source.id.startsWith('peer-'));
+	assert.deepEqual(peerEdges(removed.mixer.edges), peerEdges(routed.mixer.edges));
+});
+
 test('deleting a folder and its last auxiliary feeder leaves that output silent', () => {
 	const result = applySoundscaperProjectCommand(routeStemsToAuxiliary(), {
 		type: 'track-folder/remove', folderId: 'stems', disposition: 'delete-contents',
@@ -173,8 +203,8 @@ test('dissolving a folder reuses a disabled fallback instead of duplicating its 
 	assert.deepEqual(assignments[0]?.channelMap, [1, 0]);
 });
 
-function makeStemsFolder() {
-	return applySoundscaperProjectCommand(project(), {
+function makeStemsFolder(previous = project()) {
+	return applySoundscaperProjectCommand(previous, {
 		type: 'batch', commands: [
 			{ type: 'track-folder/add', folder: { id: 'stems', name: 'Stems' }, sequenceId: 'main-sequence' },
 			{ type: 'track-node/move', sequenceId: 'main-sequence', nodeId: 'voice', parentFolderId: 'stems', index: 0 },
@@ -218,14 +248,15 @@ function dissolveStems(previous: ReturnType<typeof project>) {
 	}, { now: NOW });
 }
 
-function project() {
+function project(peers: readonly ReturnType<typeof createAudioTrack>[] = []) {
 	return createSoundscaperProject({
 		id: 'folder-bus-removal', title: 'Folder bus removal', now: NOW,
 		tracks: [
 			createAudioTrack({ id: 'voice', name: 'Voice', clipIds: [] }),
 			createAudioTrack({ id: 'guitar', name: 'Guitar', clipIds: [] }),
+			...peers,
 		],
-		sequences: [{ id: 'main-sequence', trackIds: ['voice', 'guitar'] }],
+		sequences: [{ id: 'main-sequence', trackIds: ['voice', 'guitar', ...peers.map(({ id }) => id)] }],
 		primarySequenceId: 'main-sequence',
 	});
 }

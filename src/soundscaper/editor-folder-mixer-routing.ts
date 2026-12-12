@@ -114,7 +114,7 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 			if (programme.has(target)) visitRoutes([source], assignments, programme);
 		}
 	};
-	const sourceOrder = downstreamFirst(cutSources.keys(), predecessors);
+	const sourceOrder = downstreamFirst(cutSources.keys(), predecessors).filter(key => cutSources.has(key));
 	for (const output of kind === 'group' ? affectedOutputs : []) {
 		const destination = { kind: 'output', id: output.id } as const;
 		const key = mixerEndpointKeyV21(destination);
