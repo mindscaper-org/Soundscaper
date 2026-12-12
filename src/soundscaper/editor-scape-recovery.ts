@@ -39,6 +39,7 @@ const AUDIO_ENCODING = 'audio-f32le-chunks-v1';
 const MAXIMUM_EXTERNAL_DESCRIPTOR_BYTES = 64 * 1024;
 const mediaKinds = new Set(['audio', 'video', 'video-timing']);
 type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
+type InvalidExtensionBody = Readonly<{ asset: ScapeAssetDescriptor; digest: string; size: number }>;
 interface RecoveredArchiveOptions {
 	readonly archiveReaderFactory: ScapeArchiveReaderFactory;
 	readonly archiveByteSourceReaderFactory: ScapeArchiveByteSourceReaderFactory;
@@ -74,6 +75,7 @@ export async function recoverSoundscaperScape<Result>(
 		const audioChunkBudget = new ScapeAudioChunkBudget();
 		const verifiedAssets = new Map<string, ScapeAssetDescriptor>();
 		const verifiedTiming = new Map<string, TimingSummary>();
+		const invalidExtensionBodies: InvalidExtensionBody[] = [];
 		for (const asset of envelope.manifest.assets) {
 			assertCurrent();
 			const entry = envelope.entryByName.get(asset.entry);
@@ -105,7 +107,13 @@ export async function recoverSoundscaperScape<Result>(
 						digest.update(bytes);
 						body?.set(bytes, size - bytes.byteLength);
 					} }), { signal, strictness: 'strict', checkOverlappingEntry: true }), signal);
-					verifyScapeExtractedAsset(asset, hex(digest.digest()), size, asset.entry);
+					const bodyDigest = hex(digest.digest());
+					if (!mediaKinds.has(asset.kind) && (size !== asset.size || bodyDigest !== asset.sha256)) {
+						// The repaired document may no longer own this body. Retain the integrity evidence until planning.
+						invalidExtensionBodies.push({ asset, digest: bodyDigest, size });
+						continue;
+					}
+					verifyScapeExtractedAsset(asset, bodyDigest, size, asset.entry);
 					if (external && !matchesRecoveredExternalSource(source, body)) continue;
 					if (timing && body) {
 						const { frameCount, timescale, finalFrameDurationTicks } = decodeVideoTimingAsset(body);
@@ -129,7 +137,10 @@ export async function recoverSoundscaperScape<Result>(
 			}
 		}
 		const repaired = repairSoundscaperProject(original, available);
-		if (!repaired.changes.length) return null;
+		if (!repaired.changes.length) {
+			verifyExtensionBody(invalidExtensionBodies[0]);
+			return null;
+		}
 		const project = createProjectCopyDocument(repaired.project, {
 			id: createStableId('project'), title: soundscaperRecoveryTitle(repaired.project.title), timestamp: new Date().toISOString(),
 		});
@@ -137,17 +148,18 @@ export async function recoverSoundscaperScape<Result>(
 		const retained = new Set(repaired.project.sources.map(({ id }) => id));
 		const timingKeys = new Set(repaired.project.sources.map(videoTimingKey).filter((key) => key !== null));
 		const extension = options.projectAssetExtension;
-		const verifiedBodies = new Map(envelope.manifest.assets.filter(asset => extension?.assetKinds.includes(asset.kind))
+		const extensionBodies = new Map(envelope.manifest.assets.filter(asset => extension?.assetKinds.includes(asset.kind))
 			.map(asset => [asset.sourceId, asset]));
 		const store = {
-			getMediaAssetMetadata: (id: string) => verifiedBodies.get(id) ?? null,
+			getMediaAssetMetadata: (id: string) => extensionBodies.get(id) ?? null,
 			getNativePluginStateBodyMetadata: (id: string) => {
-				const asset = verifiedBodies.get(id);
+				const asset = extensionBodies.get(id);
 				return asset ? { byteLength: asset.size, sha256: asset.sha256 } : null;
 			},
 		};
 		const extensionAssets = await awaitScapeReadOperation(() => extension?.planExportAssets({ project, store, signal }), signal);
 		const extensionEntries = new Set(extensionAssets?.map(asset => asset.entry));
+		verifyExtensionBody(invalidExtensionBodies.find(({ asset }) => extensionEntries.has(asset.entry)));
 		const assets = envelope.manifest.assets.filter((asset) => asset.kind === 'video-timing'
 			? timingKeys.has(asset.sourceId) : mediaKinds.has(asset.kind) ? retained.has(asset.sourceId) : extensionEntries.has(asset.entry));
 		const manifest = { ...envelope.manifest, assets,
@@ -164,6 +176,10 @@ export async function recoverSoundscaperScape<Result>(
 			archiveByteSourceReaderFactory: openRecoveredArchive, collision: 'copy' });
 		return Object.freeze({ ...result, recoveryChanges: repaired.changes });
 	}, { blob: options.archiveReaderFactory, byteSource: options.archiveByteSourceReaderFactory });
+}
+
+function verifyExtensionBody(body: InvalidExtensionBody | undefined): void {
+	if (body) verifyScapeExtractedAsset(body.asset, body.digest, body.size, body.asset.entry);
 }
 
 function matchesRecoveredExternalSource(source: Readonly<Record<string, unknown>> | undefined, body: Uint8Array | null): boolean {
