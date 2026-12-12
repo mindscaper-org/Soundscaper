@@ -106,13 +106,17 @@ private:
 			}
 			return coefficients;
 		}();
-		double sum = 0;
-		for (int i = 0; i < 65; ++i) {
-			const int offset = i - 32;
-			const double sinc = offset == 0 ? 2 * cutoff : std::sin(2 * juce::MathConstants<double>::pi * cutoff * offset)
+		// The sinc is even. Each tap keeps its own Hamming weight.
+		taps[32] = static_cast<float>(2 * cutoff * window[32]);
+		for (std::size_t i = 0u; i < 32u; ++i) {
+			const int offset = static_cast<int>(i) - 32;
+			const double sinc = std::sin(2 * juce::MathConstants<double>::pi * cutoff * offset)
 				/ (juce::MathConstants<double>::pi * offset);
-			taps[i] = static_cast<float>(sinc * window[static_cast<std::size_t>(i)]); sum += taps[i];
+			taps[i] = static_cast<float>(sinc * window[i]);
+			taps[64u - i] = static_cast<float>(sinc * window[64u - i]);
 		}
+		double sum = 0;
+		for (int i = 0; i < 65; ++i) sum += taps[i];
 		for (int i = 0; i < 65; ++i) taps[i] /= static_cast<float>(sum);
 		previousCutoff = value;
 	}

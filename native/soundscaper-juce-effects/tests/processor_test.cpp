@@ -142,9 +142,9 @@ void checkTptAutomation()
 	}
 }
 
-void checkFirAutomation()
+void checkFirAutomation(double sampleRate)
 {
-	const juce::dsp::ProcessSpec spec{32000, 128, 2};
+	const juce::dsp::ProcessSpec spec{sampleRate, 128, 2};
 	Processor filter(Kind::firFilter);
 	require(filter.prepare(spec.sampleRate, spec.maximumBlockSize) && filter.latencyFrames() == 32, "prepare FIR");
 	const auto &parameters = effectSpec(filter.kind).parameters;
@@ -461,7 +461,7 @@ int main()
 		require(!gain.setParameter(0, NAN) && !gain.setParameter(0, 1.01), "invalid parameter");
 		checkFilterModeRouting();
 		checkTptAutomation();
-		checkFirAutomation();
+		for (const double rate : { 8000.0, 32000.0, 48000.0, 192000.0 }) checkFirAutomation(rate);
 		checkDryWaveshaper();
 		checkReverbWetMix();
 		checkImpulseStateEncoding();
