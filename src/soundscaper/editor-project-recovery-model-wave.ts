@@ -12,6 +12,29 @@ const PCM16_SCALE = 32_768;
 
 /** Older generated audio sometimes records the reviewed WAV identity on its stored source. */
 export function legacyRecoveryModelWaveBitDepth(project: DataRecord, source: DataRecord): LegacyModelWaveBitDepth | null {
+	return readLegacyModelWaveBitDepth(source, () => Array.isArray(project.assistanceAssets) ? project.assistanceAssets : []);
+}
+
+/** Index speech references only when this project inspection reaches an eligible source. */
+export function createLegacyRecoveryModelWaveLookup(project: DataRecord): (source: DataRecord) => LegacyModelWaveBitDepth | null {
+	let scriptsBySource: Map<string, DataRecord[]> | undefined;
+	return source => readLegacyModelWaveBitDepth(source, sourceId => {
+		if (!scriptsBySource) {
+			scriptsBySource = new Map();
+			const assets: readonly unknown[] = Array.isArray(project.assistanceAssets) ? project.assistanceAssets : [];
+			for (const value of assets) {
+				const script = record(value);
+				if (script?.kind !== 'tts-script-v1' || typeof script.sourceId !== 'string') continue;
+				const scripts = scriptsBySource.get(script.sourceId);
+				if (scripts) scripts.push(script);
+				else scriptsBySource.set(script.sourceId, [script]);
+			}
+		}
+		return scriptsBySource.get(sourceId) ?? [];
+	});
+}
+
+function readLegacyModelWaveBitDepth(source: DataRecord, scriptReferences: (sourceId: string) => readonly unknown[]): LegacyModelWaveBitDepth | null {
 	const { byteLength, frameCount, channelCount, sampleRate, contentSha256 } = source;
 	if (source.mimeType !== 'audio/wav' || source.sampleFormat !== 'float32'
 		|| source.originalSampleRate !== sampleRate || typeof frameCount !== 'number'
@@ -21,10 +44,10 @@ export function legacyRecoveryModelWaveBitDepth(project: DataRecord, source: Dat
 		|| typeof byteLength !== 'number' || !Number.isSafeInteger(byteLength) || byteLength - 8 > 0xffff_ffff) return null;
 	const floatLength = HEADER_BYTES + frameCount * channelCount * 4;
 	if (byteLength === floatLength && matchesEffectWaveReceipt(source, contentSha256, byteLength)) return 32;
-	if (sampleRate !== 24_000 || channelCount !== 1 || !Array.isArray(project.assistanceAssets)) return null;
+	if (sampleRate !== 24_000 || channelCount !== 1 || typeof source.id !== 'string') return null;
 	const bitDepth = byteLength === HEADER_BYTES + frameCount * 2 ? 16 : byteLength === floatLength ? 32 : null;
 	if (bitDepth === null) return null;
-	for (const value of project.assistanceAssets) {
+	for (const value of scriptReferences(source.id)) {
 		const candidate = record(value);
 		if (candidate?.kind !== 'tts-script-v1' || candidate.sourceId !== source.id) continue;
 		try {

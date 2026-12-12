@@ -7,7 +7,7 @@ import type { SoundscaperProjectRecoveryStore } from './editor-project-recovery-
 import { createDigest as createScapeDigest, hex as scapeHex } from '../common/media/bytes.ts';
 import type { SourcePcmChunk } from '../common/editor/storage/source-read-repository.ts';
 import { LinkedOriginalContentUnavailableError } from '../common/editor/storage/linked-original-content-unavailable-error.ts';
-import { createRecoveryModelWaveVerifier, legacyRecoveryModelWaveBitDepth } from './editor-project-recovery-model-wave.ts';
+import { createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier } from './editor-project-recovery-model-wave.ts';
 
 import { soundscaperRecoveryVideoAvailable } from './editor-project-recovery-video.ts';
 import type { SoundscaperRecoveryVideoStore } from './editor-project-recovery-video.ts';
@@ -24,11 +24,12 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 	const document = record(project);
 	if (!document || !Array.isArray(document.sources)) return available;
 	const sources: unknown[] = document.sources;
+	const legacyBitDepthFor = createLegacyRecoveryModelWaveLookup(document);
 	for (const value of sources) {
 		const source = record(value);
 		if (!source || typeof source.id !== 'string' || (source.kind !== 'audio' && source.kind !== 'video')) continue;
 		const storageKey = typeof source.storageKey === 'string' && source.storageKey ? source.storageKey : source.id;
-		const legacyWaveBitDepth = source.kind === 'audio' ? legacyRecoveryModelWaveBitDepth(document, source) : null;
+		const legacyWaveBitDepth = source.kind === 'audio' ? legacyBitDepthFor(source) : null;
 		// Linked video resolution also authenticates the binding's source geometry and format.
 		const videoIdentity = source.kind === 'video' ? [document.id, source.id, source.storageKey, source.mimeType,
 			source.sampleFrameCount, source.width, source.height, source.frameRate, source.videoCodec, source.audioCodec, source.hasAudio] : null;
