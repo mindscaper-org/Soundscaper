@@ -286,10 +286,8 @@ export function validateSoundscaperDesktopBundle(
 	const bodies = denseArray(bundle.bodies, 'Soundscaper desktop  freeze bodies', MAXIMUM_BODIES)
 		.map(bodyDescriptor);
 	if (bodies.length !== expectedBodies.length || bodies.some((body, index) => {
-		const serialized = JSON.stringify(body);
-		if (serialized === JSON.stringify(expectedBodies[index])) return false;
-		legacyBodies ??= bodiesForProject(project, row.sha256, true);
-		return serialized !== JSON.stringify(legacyBodies[index]);
+		if (sameFreezeBody(body, expectedBodies[index])) return false;
+		return !sameFreezeBody(body, (legacyBodies ??= bodiesForProject(project, row.sha256, true))[index]);
 	})) {
 		throw new Error('The Soundscaper desktop  freeze body set is incomplete or changed.');
 	}
@@ -456,6 +454,12 @@ function bodyDescriptor(value: unknown): Readonly<SoundscaperDesktopBody> {
 		mimeType: SOUNDSCAPER_DESKTOP_FREEZE_MIME_TYPE,
 		byteLength: positive(raw.byteLength, 'body length'), sha256: digest(raw.sha256, 'body'),
 	});
+}
+
+function sameFreezeBody(body: SoundscaperDesktopBody, expected: SoundscaperDesktopBody | undefined): boolean {
+	return expected !== undefined && body.bindingId === expected.bindingId && body.sha256 === expected.sha256
+		&& body.byteLength === expected.byteLength && body.sourceId === expected.sourceId && body.storageKey === expected.storageKey
+		&& body.kind === expected.kind && body.encoding === expected.encoding && body.mimeType === expected.mimeType;
 }
 
 function freezeBindingId(sourceId: string, storageKey: string, byteLength: number, contentSha256: string): string {

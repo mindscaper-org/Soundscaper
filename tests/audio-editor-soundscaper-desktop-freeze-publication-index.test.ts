@@ -12,6 +12,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import {
 	connectSoundscaperDesktopProjectLibraryRenderer, type SoundscaperDesktopProjectLibraryShadowStore,
 } from '../src/soundscaper/desktop-project-library-renderer.ts';
+import { validateSoundscaperDesktopBundle } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
 import { createSoundscaperDesktopProjectStoreAdapter } from '../src/soundscaper/desktop-project-library-store-adapter.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { SoundscaperProjectRepository } from '../src/soundscaper/editor-project-repository.ts';
@@ -124,6 +125,7 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 			assert.ok(repository instanceof SoundscaperProjectRepository);
 			const saves = child.mock.method(repository, 'saveIfCurrent');
 			const reads = child.mock.method(store, 'readSourceChunks');
+			const serializations = child.mock.method(JSON, 'stringify');
 			const loadedShadows = new WeakSet<object>();
 			const detachedShadows = new WeakSet<object>();
 			const load = store.loadProject.bind(store);
@@ -151,10 +153,13 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 				loads.mock.restore();
 				reads.mock.restore();
 				saves.mock.restore();
+				serializations.mock.restore();
 			}
 			assert.equal(shadowCopies, 0);
 			assert.equal(reads.mock.callCount(), 2 * saved.bodies.length);
 			assert.equal(saves.mock.callCount(), 0);
+			assert.equal(serializations.mock.calls.filter(({ arguments: [value] }) => value !== null
+				&& typeof value === 'object' && 'kind' in value && value.kind === 'audio-freeze').length, 0);
 			const revisions = await repository.listRevisions(edited.id);
 			const conflicting = { ...shadow, title: 'Conflicting local revision' };
 			await repository.restore(edited.id, { current: conflicting, revisions });
@@ -168,6 +173,16 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 				projectId: edited.id, metadataRevision: saved.metadataRevision, projectRevision: saved.project.projectRevision,
 				projectSha256: saved.project.sha256, body: saved.bodies[0], offset: 0, length: bytes.byteLength,
 			}), bytes);
+		});
+		await context.test('renderer bundle admission refuses each changed Freeze descriptor field', () => {
+			const [body, ...remaining] = saved.bodies;
+			assert.ok(body);
+			for (const change of [{ kind: 'other' }, { encoding: 'other' }, { mimeType: 'audio/wav' },
+				{ sourceId: 'other-source' }, { storageKey: 'other-storage' }, { bindingId: `f${'0'.repeat(64)}` },
+				{ byteLength: body.byteLength + 1 }, { sha256: '0'.repeat(64) }]) {
+				assert.throws(() => validateSoundscaperDesktopBundle(PROFILE, { ...saved, bodies: [{ ...body, ...change }, ...remaining] }, edited.id),
+					/freeze body (?:identity is invalid|set is incomplete or changed)/u);
+			}
 		});
 	} finally { Object.defineProperty(Map.prototype, 'set', descriptor); }
 });
