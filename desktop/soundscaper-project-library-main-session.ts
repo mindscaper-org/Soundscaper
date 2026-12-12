@@ -35,6 +35,9 @@ import {
 } from './soundscaper-project-library-transfer-service.ts';
 
 const MAXIMUM_ACTIVE_SESSIONS = 16;
+const REUSED_BODY_CHUNKS: AsyncIterable<Uint8Array> = {
+	[Symbol.asyncIterator]() { throw new Error('Soundscaper desktop baseline reused body does not accept uploads'); },
+};
 
 export interface SoundscaperDesktopProjectLibraryMainSession {
 	listProjects(): Promise<Readonly<SoundscaperDesktopProjectLibraryCatalogSnapshot>>;
@@ -351,7 +354,7 @@ class PublicationUpload {
 	readonly #owner: MainSession;
 	readonly #request: ReturnType<typeof validateSoundscaperDesktopProjectLibraryPublicationBeginRequest>;
 	readonly #writeFences: DesktopProjectWriteFences;
-	readonly #streams: PublicationByteStream[];
+	readonly #streams = new Map<number, PublicationByteStream>();
 	#admitted = false;
 	#requiredBodyIndexes: readonly number[] = [];
 	#requiredPosition = 0;
@@ -374,7 +377,6 @@ class PublicationUpload {
 		this.#lease = lease;
 		this.#request = request;
 		this.#writeFences = writeFences;
-		this.#streams = request.bodies.map(() => new PublicationByteStream());
 	}
 
 	belongsTo(session: MainSession): boolean {
@@ -395,18 +397,20 @@ class PublicationUpload {
 	async #admit(): Promise<void> {
 		this.#requiredBodyIndexes = await admitSoundscaperDesktopProjectLibraryPublicationBodies(
 			this.#host.paths, this.#request.bodies, this.#controller.signal);
-		const required = new Set(this.#requiredBodyIndexes);
-		const reused = new Set(this.#request.bodies.map((_body, index) => index)
-			.filter((index) => !required.has(index)));
+		this.#controller.signal.throwIfAborted();
+		for (const index of this.#requiredBodyIndexes) this.#streams.set(index, new PublicationByteStream());
+		const reused = new Set<number>();
+		const bodies = this.#request.bodies.map((descriptor, index) => {
+			const stream = this.#streams.get(index);
+			if (!stream) reused.add(index);
+			return { descriptor, chunks: stream ?? REUSED_BODY_CHUNKS };
+		});
 		this.#result = this.#host.publish({
 			lease: this.#lease,
 			expectedMetadataRevision: this.#request.expectedMetadataRevision,
 			expectedProject: this.#request.expectedProject,
 			project: this.#request.project,
-			bodies: this.#request.bodies.map((descriptor, index) => ({
-				descriptor,
-				chunks: this.#streams[index]!,
-			})),
+			bodies,
 		}, this.#controller.signal, this.#request.writeFence === undefined ? undefined : {
 			fences: this.#writeFences,
 			token: this.#request.writeFence,
@@ -418,9 +422,9 @@ class PublicationUpload {
 			},
 		});
 		void this.#result.catch((error: unknown) => {
-			for (const stream of this.#streams) stream.fail(error);
+			for (const stream of this.#streams.values()) stream.fail(error);
 		});
-		const first = this.#streams[this.#requiredBodyIndexes[0]!];
+		const first = this.#streams.get(this.#requiredBodyIndexes[0]!);
 		await Promise.race([first?.waitUntilRead() ?? this.#staged.promise, this.#result.then(() => undefined)]);
 		this.#admitted = true;
 	}
@@ -436,13 +440,14 @@ class PublicationUpload {
 			throw new RangeError('Soundscaper desktop baseline publication chunk exceeds its declared body');
 		}
 		this.#writePending = true;
+		const stream = this.#streams.get(bodyIndex)!;
 		try {
-			await this.#streams[bodyIndex]!.offer(bytes);
+			await stream.offer(bytes);
 			this.#offset += bytes.byteLength;
 			const complete = this.#offset === descriptor.byteLength;
 			const nextOffset = this.#offset;
 			if (complete) {
-				this.#streams[bodyIndex]!.complete();
+				stream.complete();
 				this.#requiredPosition += 1;
 				this.#offset = 0;
 			}
@@ -466,7 +471,7 @@ class PublicationUpload {
 	async abort(reason: unknown): Promise<void> {
 		this.#controller.abort(reason);
 		this.#finishRequested.resolve();
-		for (const stream of this.#streams) stream.fail(reason);
+		for (const stream of this.#streams.values()) stream.fail(reason);
 		await this.#starting?.catch(() => undefined);
 		await this.#result?.catch(() => undefined);
 	}

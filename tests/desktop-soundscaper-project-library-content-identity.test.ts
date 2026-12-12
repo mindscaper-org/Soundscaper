@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { createHook } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
@@ -249,8 +250,19 @@ test('a repeated offset cannot enter while its prior publication chunk awaits ac
 test('a metadata save negotiates existing frozen PCM without upload or a temporary copy', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-reused-freeze-'));
 	const bytes = Uint8Array.from({ length: 36 }, (_value, index) => index);
-	const project = frozenProject(createHash('sha256').update(bytes).digest('hex'));
-	const descriptor = createSoundscaperDesktopProjectLibraryTransferBodies(project, documentDigest(project))[0]!;
+	const digest = createHash('sha256').update(bytes).digest('hex');
+	const { tracks, clips, sources, ...baseline } = frozenProject(digest);
+	const alternates = Array.from({ length: 7 }, (_, index) => frozenProject(digest, `-${index + 2}`));
+	const allTracks = [...tracks, ...alternates.flatMap(alternate => alternate.tracks)];
+	const project = createSoundscaperProject({
+		id: baseline.id, title: baseline.title, tracks: allTracks,
+		clips: [...clips, ...alternates.flatMap(alternate => alternate.clips)],
+		sources: [...sources, ...alternates.flatMap(alternate => alternate.sources)],
+		sequences: [{ id: 'main-sequence', trackIds: allTracks.map(track => track.id) }],
+		primarySequenceId: 'main-sequence',
+	});
+	const descriptors = createSoundscaperDesktopProjectLibraryTransferBodies(project, documentDigest(project));
+	const descriptor = descriptors[0]!;
 	const paths = createSoundscaperDesktopProjectLibraryPaths(root);
 	const mediaPath = join(paths.managedMediaRoot,
 		freezeRelativeFileForSoundscaperDesktopLibraryBinding(descriptor.bindingId));
@@ -283,9 +295,9 @@ test('a metadata save negotiates existing frozen PCM without upload or a tempora
 	const firstId = '1'.repeat(48);
 	const firstAdmission = await session.beginPublication({
 		publicationId: firstId, expectedMetadataRevision: 0, expectedProject: null,
-		project, bodies: [descriptor],
+		project, bodies: descriptors,
 	});
-	assert.deepEqual(firstAdmission.requiredBodyIndexes, [0]);
+	assert.deepEqual(firstAdmission.requiredBodyIndexes, [0, 1, 2, 3, 4, 5, 6, 7]);
 	const callerBytes = bytes.slice();
 	const copying = context.mock.method(Uint8Array, 'from', Uint8Array.from);
 	const writing = session.writePublicationChunk({
@@ -293,21 +305,25 @@ test('a metadata save negotiates existing frozen PCM without upload or a tempora
 	});
 	callerBytes.fill(0);
 	assert.equal((await writing).complete, true);
+	for (const bodyIndex of firstAdmission.requiredBodyIndexes.slice(1)) {
+		await session.writePublicationChunk({ publicationId: firstId, bodyIndex, offset: 0, bytes });
+	}
 	const first = await session.finishPublication({ publicationId: firstId });
 	assert.equal(copying.mock.calls.filter(({ arguments: [value] }) => (
 		value instanceof Uint8Array && value.byteLength === bytes.byteLength
-	)).length, 1, 'stage snapshots the admitted bytes without a second copy in the publication stream');
+	)).length, 8, 'stage snapshots the admitted bytes without a second copy in the publication stream');
 	copying.mock.restore();
 	assert.deepEqual(new Uint8Array(await readFile(mediaPath)), bytes);
 	inspectReusedStage = true;
 	const renamed = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'Renamed project' });
 	const secondId = '2'.repeat(48);
-	const secondAdmission = await session.beginPublication({
+	const { result: secondAdmission, readinessPromises: reusedPromises } = await countReadinessPromises(() => session.beginPublication({
 		publicationId: secondId, expectedMetadataRevision: first.metadataRevision,
 		expectedProject: { projectRevision: first.project.projectRevision, projectSha256: first.project.sha256 },
 		project: renamed, bodies: createSoundscaperDesktopProjectLibraryTransferBodies(renamed, documentDigest(renamed)),
-	});
+	}));
 	assert.deepEqual(secondAdmission.requiredBodyIndexes, []);
+	assert.equal(reusedPromises, 0, 'reused bodies require no upload stream');
 	await assert.rejects(session.writePublicationChunk({
 		publicationId: secondId, bodyIndex: 0, offset: 0, bytes,
 	}), /sequential/iu);
@@ -319,12 +335,14 @@ test('a metadata save negotiates existing frozen PCM without upload or a tempora
 	await rm(mediaPath);
 	const third = applySoundscaperProjectCommand(renamed, { type: 'project/rename', title: 'Restored body' });
 	const thirdId = '3'.repeat(48);
-	const thirdAdmission = await session.beginPublication({
+	const { result: thirdAdmission, readinessPromises: mixedPromises } = await countReadinessPromises(() => session.beginPublication({
 		publicationId: thirdId, expectedMetadataRevision: second.metadataRevision,
 		expectedProject: { projectRevision: second.project.projectRevision, projectSha256: second.project.sha256 },
 		project: third, bodies: createSoundscaperDesktopProjectLibraryTransferBodies(third, documentDigest(third)),
-	});
+	}));
 	assert.deepEqual(thirdAdmission.requiredBodyIndexes, [0]);
+	assert.equal(mixedPromises, 1, 'allocate a stream only for the missing body');
+	await assert.rejects(session.writePublicationChunk({ publicationId: thirdId, bodyIndex: 1, offset: 0, bytes }), /sequential/iu);
 	await session.writePublicationChunk({ publicationId: thirdId, bodyIndex: 0, offset: 0, bytes });
 	const restored = await session.finishPublication({ publicationId: thirdId });
 	assert.equal(restored.project.name, 'Restored body');
@@ -338,11 +356,21 @@ test('a metadata save negotiates existing frozen PCM without upload or a tempora
 	}), /SHA-256/iu);
 });
 
-function frozenProject(contentSha256 = 'a'.repeat(64)) {
-	const live = audioSource('live-source', 'live-storage', 'b'.repeat(64));
-	const freeze = audioSource('freeze-source', 'freeze-storage', contentSha256);
+async function countReadinessPromises<Result>(operation: () => Promise<Result>) {
+	let readinessPromises = 0;
+	const hook = createHook({ init(_id, type) {
+		if (type === 'PROMISE' && /at new PublicationByteStream\b/u.test(new Error().stack ?? '')) readinessPromises++;
+	} });
+	hook.enable();
+	try { return { result: await operation(), readinessPromises }; }
+	finally { hook.disable(); }
+}
+
+function frozenProject(contentSha256 = 'a'.repeat(64), suffix = '') {
+	const live = audioSource(`live-source${suffix}`, `live-storage${suffix}`, 'b'.repeat(64));
+	const freeze = audioSource(`freeze-source${suffix}`, `freeze-storage${suffix}`, contentSha256);
 	const clip = createAudioClip({
-		id: 'live-clip',
+		id: `live-clip${suffix}`,
 		sourceId: live.id,
 		title: 'Live clip',
 		timelineStartFrame: 0,
@@ -351,7 +379,7 @@ function frozenProject(contentSha256 = 'a'.repeat(64)) {
 		sourceDurationFrames: 4,
 	});
 	const track = createAudioTrack({
-		id: 'frozen-track',
+		id: `frozen-track${suffix}`,
 		name: 'Frozen track',
 		clipIds: [clip.id],
 		audioFreeze: {
