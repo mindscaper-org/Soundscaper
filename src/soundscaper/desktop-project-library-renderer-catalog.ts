@@ -124,21 +124,31 @@ export class SoundscaperDesktopRendererCatalog {
 	async readProject(projectId: string, options: ProjectReadAuthority = {}): Promise<SoundscaperProject | null> {
 		const signal = options.signal ?? undefined;
 		const assertCurrent = () => { throwIfScapeAborted(signal); options.assertCurrent?.(); };
+		const readBundle = () => raceAbortablePromise(this.#bridge.readProjectBundle(projectId), signal, scapeAbortReason);
 		assertCurrent();
-		const raw = await raceAbortablePromise(this.#bridge.readProjectBundle(projectId), signal, scapeAbortReason);
+		let raw = await readBundle();
 		assertCurrent();
+		let minimumMetadataRevision = 0;
 		if (raw === null) {
-			const catalog = validateSoundscaperDesktopCatalogSnapshot(
-				await raceAbortablePromise(this.#bridge.listProjects(), signal, scapeAbortReason),
-			);
+			const catalogReply = await raceAbortablePromise(this.#bridge.listProjects(), signal, scapeAbortReason);
 			assertCurrent();
-			if (catalog.projects.some(({ id }) => id === projectId)) {
+			const catalog = validateSoundscaperDesktopCatalogSnapshot(catalogReply);
+			if (!catalog.projects.some(({ id }) => id === projectId)) {
+				this.#ledger.rememberAbsent(projectId, catalog.metadataRevision);
+				return null;
+			}
+			// Another session can publish after the bundle read sampled an empty slot.
+			minimumMetadataRevision = catalog.metadataRevision;
+			raw = await readBundle();
+			assertCurrent();
+			if (raw === null) {
 				throw new Error('The desktop project bundle is absent from a catalog that still owns it.');
 			}
-			this.#ledger.rememberAbsent(projectId, catalog.metadataRevision);
-			return null;
 		}
 		const snapshot = validateSoundscaperDesktopBundle(this.#profile, raw, projectId);
+		if (snapshot.bundle.metadataRevision < minimumMetadataRevision) {
+			throw new Error('The desktop project bundle predates its catalog entry.');
+		}
 		const project = await this.#reconcile(snapshot, options);
 		assertCurrent();
 		this.#ledger.rememberCurrent(snapshot);

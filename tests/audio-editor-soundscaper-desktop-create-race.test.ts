@@ -14,7 +14,7 @@ import { createSoundscaperDesktopProjectStoreAdapter } from '../src/soundscaper/
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { deferred } from './helpers/async-test-control.ts';
+import { deferred, remainsPending } from './helpers/async-test-control.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { LOST_REPLY, soundscaperBridge, type ReplyFaults } from './helpers/soundscaper-desktop-library-bridge.ts';
 
@@ -33,11 +33,17 @@ void test('fresh desktop creation grants exactly one creator for an occupied pro
 	const competingSession = main.openSession(handshake);
 	const before = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
 	const replyFaults: ReplyFaults = {};
+	type Bundle = Awaited<ReturnType<typeof session.readProjectBundle>>;
+	let transformBundleReply: ((id: string, value: Bundle) => Bundle | Promise<Bundle>) | undefined;
 	let beforeBegin: (() => Promise<void>) | undefined;
 	try {
 		Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
 			configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze({
 				...soundscaperBridge(main, session, handshake, replyFaults),
+				async readProjectBundle(id: string) {
+					const bundle = await session.readProjectBundle(id);
+					return transformBundleReply ? transformBundleReply(id, bundle) : bundle;
+				},
 				async beginPublication(request: unknown) {
 					const interleave = beforeBegin;
 					beforeBegin = undefined;
@@ -90,6 +96,81 @@ void test('fresh desktop creation grants exactly one creator for an occupied pro
 			finally { beforeBegin = undefined; }
 			assert.deepEqual(await readNativeProject(unrelated.id), unrelated);
 			assert.equal(await session.readProjectBundle(proposed.id), null);
+		});
+		await context.test('a native winner between the absence reply and catalog check makes fresh create return null', async () => {
+			const original = createSoundscaperProject({ id: 'native-winner-during-absence-read', title: 'Native mix' });
+			const proposed = { ...original, title: 'Losing mix' };
+			let reads = 0;
+			transformBundleReply = async (id, bundle) => {
+				assert.equal(id, original.id);
+				reads += 1;
+				if (reads === 1) {
+					assert.equal(bundle, null);
+					await publishNative(original, '55'.repeat(24));
+				}
+				return bundle;
+			};
+			try {
+				assert.equal(await adapter.createProjectIfAbsent(proposed, {
+					admitProjectPublication() { assert.fail('an existing project should not enter size admission'); },
+				}), null);
+			} finally { transformBundleReply = undefined; }
+			assert.equal(reads, 2);
+			assert.deepEqual(await readNativeProject(original.id), original);
+			assert.deepEqual(await store.loadProject(original.id), original);
+		});
+		await context.test('an occupied catalog with a persistently absent bundle fails closed after one retry', async () => {
+			const original = createSoundscaperProject({ id: 'native-winner-with-unavailable-bundle', title: 'Native mix' });
+			await publishNative(original, '56'.repeat(24));
+			let reads = 0;
+			transformBundleReply = (id, bundle) => {
+				assert.equal(id, original.id);
+				assert.ok(bundle);
+				reads += 1;
+				return null;
+			};
+			try {
+				await assert.rejects(adapter.createProjectIfAbsent({ ...original, title: 'Losing mix' }), /absent from a catalog/u);
+			} finally { transformBundleReply = undefined; }
+			assert.equal(reads, 2);
+			assert.deepEqual(await readNativeProject(original.id), original);
+			assert.equal(await store.loadProject(original.id), null);
+			await assert.rejects(renderer.publishProject({ project: { ...original, revision: 1 } }), /load witness is required/u);
+		});
+		await context.test('cancelling the retry releases fresh create and a later listing', async () => {
+			const original = createSoundscaperProject({ id: 'native-winner-during-cancelled-absence-retry', title: 'Native mix' });
+			const proposed = { ...original, title: 'Losing mix' };
+			const entered = deferred<void>(), release = deferred<void>(), replied = deferred<void>();
+			const controller = new AbortController();
+			const reason = new DOMException('Create superseded during bundle retry', 'AbortError');
+			transformBundleReply = async (id, bundle) => {
+				assert.equal(id, original.id);
+				if (bundle === null) await publishNative(original, '57'.repeat(24));
+				else {
+					entered.resolve();
+					await release.promise;
+					replied.resolve();
+				}
+				return bundle;
+			};
+			const create = adapter.createProjectIfAbsent(proposed, { signal: controller.signal })
+				.then(() => null, (error: unknown) => error);
+			try {
+				assert.equal(await Promise.race([entered.promise.then(() => true), create.then(() => false)]), true);
+				const laterListing = adapter.listProjects();
+				controller.abort(reason);
+				assert.equal(await remainsPending(create), false);
+				assert.equal(await create, reason);
+				assert.equal(await remainsPending(laterListing), false);
+				assert.ok((await laterListing).some(row => row.id === original.id));
+			} finally {
+				release.resolve();
+				transformBundleReply = undefined;
+				await create;
+			}
+			await replied.promise;
+			assert.deepEqual(await readNativeProject(original.id), original);
+			assert.equal(await store.loadProject(original.id), null);
 		});
 		await context.test('losing a Begin reply cannot recover another session’s identical project as a creation', async () => {
 			const project = createSoundscaperProject({ id: 'foreign-project-after-lost-begin', title: 'Identical mix' });

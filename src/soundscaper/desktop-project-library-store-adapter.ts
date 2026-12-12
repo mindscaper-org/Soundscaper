@@ -250,7 +250,7 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 			const options = saveOptions(publicationOptions);
 			const { signal, assertCurrent } = projectPublicationWarningOptions(options);
 			assertCurrent?.();
-			const existing = await renderer.readProject(String(project.id), signal ? { signal } : {});
+			const existing = await renderer.readProject(String(project.id), { signal: signal ?? undefined, assertCurrent });
 			signal?.throwIfAborted();
 			assertCurrent?.();
 			if (existing !== null) return null;
