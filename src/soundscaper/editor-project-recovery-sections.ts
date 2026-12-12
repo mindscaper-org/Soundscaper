@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { normalizeLoudness } from '../common/editor/broadcast-wave-normalization.ts';
+import type { BextLoudnessField } from '../common/editor/broadcast-wave.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { createMasteringSequenceV23, MASTERING_SEQUENCE_LIMITS, type MasteringSequenceV23 } from '../common/editor/mastering-sequence.ts';
 import { AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS } from '../common/editor/project-foundation-validation.ts';
@@ -20,16 +22,41 @@ type RepairCollectionItem = (item: unknown, path: string, admit: (candidate: unk
 type PlaylistOmission = Required<SoundscaperProjectRecoveryChange>;
 type BinPairMember = Readonly<{ index: number; clip: DataRecord; restoredLink?: true }>;
 const ALTERNATIVES = ['subprojects', 'trackPlaylists', 'sessionSnapshots'] as const;
+const BEXT_LOUDNESS_FIELDS = ['loudnessValue', 'loudnessRange', 'maxTruePeakLevel', 'maxMomentaryLoudness', 'maxShortTermLoudness'] as const satisfies readonly BextLoudnessField[];
 
 /** Restore independent fields when one damaged field keeps a complete section from being admitted. */
-export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', value: unknown, attempt: Admission): void {
+export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', value: unknown, attempt: Admission,
+	note: (path: string, reason: string) => void,
+): void {
 	const saved = record(value);
 	const base = saved && { ...saved };
 	if (section === 'metadata' && base) for (const key of ALTERNATIVES) delete base[key];
 	if (attempt(section, draft => { draft[section] = base ?? value; }, false, !base) || !base) return;
 	for (const [key, field] of Object.entries(base)) {
-		attempt(`${section}.${key}`, draft => { draft[section] = { ...record(draft[section]), [key]: field }; });
+		const path = `${section}.${key}`;
+		const restore = (draft: DataRecord, candidate: unknown): void => { draft[section] = { ...record(draft[section]), [key]: candidate }; };
+		const repaired = section === 'metadata' && key === 'bext' ? repairBextLoudness(field) : null;
+		if (repaired && attempt(path, draft => { restore(draft, repaired.bext); }, false, false)) {
+			for (const measurement of repaired.cleared) note(`${path}.${measurement}`, 'Cleared an invalid Broadcast Wave loudness measurement.');
+			continue;
+		}
+		attempt(path, draft => { restore(draft, field); });
 	}
+}
+
+function repairBextLoudness(value: unknown): Readonly<{ bext: DataRecord; cleared: readonly BextLoudnessField[] }> | null {
+	const bext = record(value);
+	if (bext?.version !== 2) return null;
+	const cleared = BEXT_LOUDNESS_FIELDS.filter(field => !canonicalBextLoudness(bext[field], field));
+	if (!cleared.length) return null;
+	return { bext: { ...bext, ...Object.fromEntries(cleared.map(field => [field, null])) }, cleared };
+}
+
+function canonicalBextLoudness(value: unknown, field: BextLoudnessField): boolean {
+	if (value === null) return true;
+	if (typeof value !== 'number') return false;
+	try { return Object.is(value, normalizeLoudness(value, field)); }
+	catch { return false; }
 }
 
 /** Use the disabled default only when the saved loop bounds admit unchanged. */

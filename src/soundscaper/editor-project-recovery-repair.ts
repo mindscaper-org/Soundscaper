@@ -133,8 +133,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreRecoveryLoop(raw.loop, attempt, note);
 	attempt('opaqueExtensions', draft => { draft.opaqueExtensions = raw.opaqueExtensions; });
 	restoreRecoveryTiming(raw, attempt, note);
-	restoreRecoveryRecord('metadata', raw.metadata, attempt);
-	restoreRecoveryRecord('master', raw.master, attempt);
+	restoreRecoveryRecord('metadata', raw.metadata, attempt, note);
+	restoreRecoveryRecord('master', raw.master, attempt, note);
 	const recoveredSources = values(raw.sources);
 	const acceptedSources = recoveredSources.length > 1
 		&& attempt('sources', (draft) => { draft.sources = recoveredSources; }, false, false);
@@ -244,7 +244,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	if (!restoredSelection && spectral && attempt('selection', draft => {
 		draft.selection = { ...record(selection), frequencyRange: null };
 	})) note('selection.frequencyRange', 'Cleared an invalid spectral range while preserving the time selection.');
-	restoreRecoveryRecord('view', repairView(raw.view, acceptedTracks), attempt);
+	restoreRecoveryRecord('view', repairView(raw.view, acceptedTracks), attempt, note);
 	attempt('featureRequirements', draft => { draft.featureRequirements = raw.featureRequirements; });
 	restoreSoundscaperRecoveryAlternatives(raw.metadata, project.sources, attempt, note);
 	validateSoundscaperProject(project);
