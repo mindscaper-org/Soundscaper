@@ -5,7 +5,6 @@ import type { BextLoudnessField } from '../common/editor/broadcast-wave.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { normalizeIxmlMetadata, parseIxmlPayload } from '../common/editor/ixml.ts';
 import { createMasteringSequenceV23, MASTERING_SEQUENCE_LIMITS, type MasteringSequenceV23 } from '../common/editor/mastering-sequence.ts';
-import { AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS } from '../common/editor/project-foundation-validation.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { projectSafeInteger } from '../common/editor/project-validation-primitives.ts';
 import { isSequenceDropFrameRate } from '../common/editor/sequence-timecode.ts';
@@ -13,9 +12,9 @@ import { SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT, sessionSnapshotNam
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { SUBPROJECT_LIMIT } from '../common/editor/subprojects.ts';
 import { AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS, AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS } from '../common/editor/timeline-annotation.ts';
-import { compareRationals, normalizeRational, type Rational } from '../common/editor/timeline-time.ts';
 import { TRACK_PLAYLIST_LIMIT, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
 import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
+import { repairTempoEventRates, repairTrailingSignatureDenominators } from './editor-project-recovery-timing.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 
@@ -133,54 +132,23 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note:
 			draft[field] = raw[field];
 			projectLegacyTiming(draft);
 		};
-		if (attempt(field, restoreField, false, field !== 'tempoMap') || field !== 'tempoMap') continue;
-		const repaired = repairTempoEventRates(raw.tempoMap);
+		if (attempt(field, restoreField, false, false)) continue;
+		const repaired = field === 'tempoMap' ? repairTempoEventRates(raw.tempoMap) : repairTrailingSignatureDenominators(raw.signatureMap);
 		if (repaired && attempt(field, draft => {
-			// Check the original beat order and IDs with temporary held rates before omitting any events.
-			draft.tempoMap = repaired.withHeldRates;
+			// Check the original positions, IDs and other fields before omitting any events.
+			draft[field] = repaired.withHeldEvents;
 			const proof = projectLegacyTiming(draft);
-			validateSoundscaperProject({ ...proof, tempoMap: repaired.withHeldRates });
-			draft.tempoMap = repaired.retained;
+			validateSoundscaperProject({ ...proof, [field]: repaired.withHeldEvents });
+			draft[field] = repaired.retained;
 		}, false, false)) {
-			for (const slot of repaired.omitted) note(`tempoMap.events[${String(slot)}].bpm`, 'Omitted a tempo event with an invalid BPM and held the previous tempo.');
+			const property = field === 'tempoMap' ? 'bpm' : 'denominator';
+			const reason = field === 'tempoMap' ? 'Omitted a tempo event with an invalid BPM and held the previous tempo.'
+				: 'Omitted a trailing signature event with an invalid denominator and held the previous meter.';
+			for (const slot of repaired.omitted) note(`${field}.events[${String(slot)}].${property}`, reason);
 			continue;
 		}
 		attempt(field, restoreField);
 	}
-}
-
-function repairTempoEventRates(value: unknown): Readonly<{ withHeldRates: DataRecord; retained: DataRecord; omitted: readonly number[] }> | null {
-	const map = record(value);
-	if (map?.mode !== 'musical' || !Array.isArray(map.events) || map.events.length > AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS) return null;
-	const events: readonly unknown[] = map.events;
-	const checked: DataRecord[] = [];
-	const retained: DataRecord[] = [];
-	const omitted: number[] = [];
-	let precedingRate: Rational | null = null;
-	for (const [slot, value] of events.entries()) {
-		const event = record(value);
-		if (!event) return null;
-		const rate = recoveryTempoRate(event.bpm);
-		if (rate) {
-			precedingRate = rate;
-			checked.push(event);
-			retained.push(event);
-			continue;
-		}
-		if (!precedingRate) return null;
-		checked.push({ ...event, bpm: precedingRate });
-		omitted.push(slot);
-	}
-	return omitted.length ? { withHeldRates: { ...map, events: checked }, retained: { ...map, events: retained }, omitted } : null;
-}
-
-function recoveryTempoRate(value: unknown): Rational | null {
-	const bpm = record(value);
-	if (typeof bpm?.num !== 'number' || typeof bpm.den !== 'number') return null;
-	try {
-		const rate = normalizeRational({ num: bpm.num, den: bpm.den });
-		return rate.num === bpm.num && rate.den === bpm.den && rate.num > 0 && compareRationals(rate, 1_000) <= 0 ? rate : null;
-	} catch { return null; }
 }
 
 /** Restore valid runs in order. These collections reference already admitted owners. */
