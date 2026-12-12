@@ -77,6 +77,7 @@ export function soundscaperFreezeRenderFingerprint(
 	const document = project as unknown as DataRecord;
 	const track = records(document.tracks).find((candidate) => String(candidate.id) === trackId);
 	if (!track) throw new ReferenceError(`Audio freeze track ${trackId} does not exist.`);
+	if (track.locked === true) throw new RangeError(`Audio track ${trackId} is locked.`);
 	const clipIds = new Set(
 		(Array.isArray(track.clipIds) ? track.clipIds as readonly unknown[] : []).map(String),
 	);
