@@ -234,7 +234,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			resetForAuthority(current, true);
 			return null;
 		}
-		if (current.readOnly || current.lockReadOnly || current.transportState === 'failed') {
+		if (current.readOnly || current.lockReadOnly || current.transportState === 'failed' || (session && revisionChanged)) {
 			resetForAuthority(current, true);
 			return null;
 		}
@@ -243,11 +243,6 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			resetForAuthority(current, true);
 			return null;
 		}
-		if (session && revisionChanged) {
-			resetForAuthority(current, true);
-			return null;
-		}
-
 		const wasRunning = transportActive(known.transportState);
 		const running = transportActive(current.transportState);
 		const rewound = current.positionFrame < known.positionFrame;

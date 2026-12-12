@@ -156,6 +156,34 @@ test('switching modes discards an unsynchronized capture from a stale project re
 	assert.equal(fixture.restores, 1);
 });
 
+void test('an ordinary project edit retires stale automation capture before resolving its former target', () => {
+	let project = projectFixture();
+	const positionFrame = 20;
+	let targetResolutions = 0;
+	let restores = 0;
+	const coordinator = createSoundscaperAutomationSession({
+		captureAuthority: () => ({ projectId: project.id, projectRevision: project.revision, readOnly: false, lockReadOnly: false,
+			transportState: 'playing', positionFrame, sampleRate: project.sampleRate, tempoMap: project.tempoMap }),
+		resolveTarget: id => { ++targetResolutions; return resolveSoundscaperAutomationTarget(project, id); },
+		commit: () => assert.fail('an old capture cannot write to the edited project'),
+		restoreReadback: () => { ++restores; },
+	});
+	coordinator.setMode('touch', 'voice-gain');
+	const stale = coordinator.beginGesture('voice-gain', 0.5);
+	coordinator.previewGesture(stale, 0.75);
+	project = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'Edited during playback' }, { now: NOW });
+	targetResolutions = 0;
+	assert.equal(coordinator.synchronize(), null);
+	assert.equal(targetResolutions, 0);
+	assert.equal(restores, 1);
+	assert.equal(coordinator.getSnapshot().active, false);
+	assert.throws(() => coordinator.releaseGesture(stale), /active automation gesture is required/u);
+	coordinator.setMode('touch', 'voice-gain');
+	const current = coordinator.beginGesture('voice-gain', 0.25);
+	assert.ok(targetResolutions > 0);
+	assert.equal(coordinator.cancelGesture(current), true);
+});
+
 for (const mode of ['touch', 'write'] as const) {
 	test(`switching to ${mode} respects a project lock acquired by the outgoing commit`, () => {
 		const fixture = createFixture({ afterCommit: authority => { authority.lockReadOnly = true; } });
