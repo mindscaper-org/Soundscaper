@@ -39,13 +39,20 @@ export function createAutomationCaptureFrames(
 	return { options, position, evaluate: createAutomationLaneFrameEvaluatorV21(lane, options) };
 }
 
+export function compareAutomationCapturePositions(left: AutomationLanePositionV21, right: AutomationLanePositionV21): -1 | 0 | 1 {
+	if (typeof left === 'number' && typeof right === 'number' && Number.isSafeInteger(left) && Number.isSafeInteger(right)) {
+		return left < right ? -1 : left > right ? 1 : 0;
+	}
+	return compareRationals(left, right);
+}
+
 export function appendAutomationCaptureSample(
 	samples: AutomationWriteCaptureSampleV21[],
 	sample: AutomationWriteCaptureSampleV21,
 ): void {
 	const previous = samples.at(-1);
 	if (previous) {
-		const order = compareRationals(previous.position, sample.position);
+		const order = compareAutomationCapturePositions(previous.position, sample.position);
 		if (order > 0) {
 			throw new RangeError('Automation capture is non-monotonic after a backward seek or loop boundary.');
 		}
