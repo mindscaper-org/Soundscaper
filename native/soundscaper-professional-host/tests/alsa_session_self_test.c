@@ -9,6 +9,9 @@
 
 static unsigned int extra_prepares;
 static unsigned int capture_calls;
+static unsigned int playback_calls;
+static int next_io_error;
+static long (*alsa_write)(void *, const void *, unsigned long);
 
 static int prepare_again(void *pcm)
 {
@@ -21,16 +24,39 @@ static long capture_prefix(void *pcm, void *buffer, unsigned long frames)
 {
 	(void)pcm;
 	capture_calls += 1u;
+	if (next_io_error != 0) {
+		const int error = next_io_error;
+		next_io_error = 0;
+		return error;
+	}
 	if (frames != 4u) return -EINVAL;
 	const float interleaved[] = { 0.125f, -0.5f, 0.75f, -0.25f, 0.5f, -0.125f };
 	memcpy(buffer, interleaved, sizeof(interleaved));
 	return 3;
 }
 
+static long observe_playback(void *pcm, const void *buffer, unsigned long frames)
+{
+	playback_calls += 1u;
+	if (next_io_error == 0) return alsa_write(pcm, buffer, frames);
+	const int error = next_io_error;
+	next_io_error = 0;
+	return error;
+}
+
 void *__real_dlsym(void *library, const char *symbol);
 
 void *__wrap_dlsym(void *library, const char *symbol)
 {
+	if (strcmp(symbol, "snd_pcm_writei") == 0) {
+		void *address = __real_dlsym(library, symbol);
+		if (address == NULL) return NULL;
+		_Static_assert(sizeof(address) == sizeof(alsa_write), "dlsym must represent an ALSA function address");
+		memcpy(&alsa_write, &address, sizeof(address));
+		long (*writei)(void *, const void *, unsigned long) = observe_playback;
+		memcpy(&address, &writei, sizeof(address));
+		return address;
+	}
 	if (strcmp(symbol, "snd_pcm_readi") == 0) {
 		long (*readi)(void *, void *, unsigned long) = capture_prefix;
 		void *address = NULL;
@@ -100,6 +126,50 @@ static int test_capture_plane_admission(void)
 	return 1;
 }
 
+static soundscaper_audio_io_status transfer(
+	soundscaper_audio_session *session, soundscaper_device_direction direction,
+	float *left, float *right, uint64_t *lost)
+{
+	if (direction == SOUNDSCAPER_DEVICE_OUTPUT) {
+		const float *channels[] = { left, right };
+		return soundscaper_audio_session_write(session, channels, 4u, lost);
+	}
+	float *channels[] = { left, right };
+	return soundscaper_audio_session_read(session, channels, 4u, lost);
+}
+
+static int test_terminal_device_loss(soundscaper_device_direction direction)
+{
+	soundscaper_audio_session *session = NULL;
+	soundscaper_audio_granted granted;
+	const soundscaper_audio_open_status opened = soundscaper_audio_session_open(SOUNDSCAPER_BACKEND_ALSA,
+		"null", direction, 0u, 48000u, 256u, 2u, &session, &granted);
+	if (opened != SOUNDSCAPER_AUDIO_OPEN_OK || session == NULL) {
+		fprintf(stderr, "Could not open ALSA null for device loss: %s\n", granted.detail);
+		return 1;
+	}
+	float left[4] = { -9.0f, -9.0f, -9.0f, -9.0f };
+	float right[4] = { -9.0f, -9.0f, -9.0f, -9.0f };
+	const float untouched[] = { -9.0f, -9.0f, -9.0f, -9.0f };
+	const unsigned int calls = capture_calls + playback_calls;
+	uint64_t lost = 0u;
+	next_io_error = -EPIPE;
+	const soundscaper_audio_io_status transient = transfer(session, direction, left, right, &lost);
+	const int recovered = transient == SOUNDSCAPER_AUDIO_IO_RECOVERED && lost == 4u;
+	next_io_error = -ENODEV;
+	const soundscaper_audio_io_status disconnected = transfer(session, direction, left, right, &lost);
+	const soundscaper_audio_io_status retired = transfer(session, direction, left, right, &lost);
+	const int still_retired = retired == SOUNDSCAPER_AUDIO_IO_DEVICE_LOST && lost == 0u
+		&& capture_calls + playback_calls == calls + 2u && soundscaper_audio_session_frames(session) == 0u
+		&& soundscaper_audio_session_lost_frames(session) == 4u
+		&& memcmp(left, untouched, sizeof(left)) == 0 && memcmp(right, untouched, sizeof(right)) == 0;
+	soundscaper_audio_session_close(session);
+	if (recovered && disconnected == SOUNDSCAPER_AUDIO_IO_DEVICE_LOST && still_retired) return 0;
+	fprintf(stderr, "ALSA direction %d device loss statuses %d, %d, %d across %u device calls\n",
+		direction, transient, disconnected, retired, capture_calls + playback_calls - calls);
+	return 1;
+}
+
 int main(void)
 {
 	void *library = dlopen("libasound.so.2", RTLD_LAZY | RTLD_LOCAL);
@@ -108,5 +178,7 @@ int main(void)
 	dlclose(library);
 	const int playback = test_playback_prepare();
 	const int capture = test_capture_plane_admission();
-	return playback || capture;
+	const int playback_loss = test_terminal_device_loss(SOUNDSCAPER_DEVICE_OUTPUT);
+	const int capture_loss = test_terminal_device_loss(SOUNDSCAPER_DEVICE_INPUT);
+	return playback || capture || playback_loss || capture_loss;
 }

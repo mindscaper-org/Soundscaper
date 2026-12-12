@@ -95,6 +95,7 @@ struct soundscaper_audio_session {
 	uint64_t lost_frames;
 	float *interleaved;
 	int closed;
+	int lost_device;
 };
 
 static void set_text(char *destination, const char *source)
@@ -281,6 +282,7 @@ static soundscaper_audio_io_status settle(
 	/* -ENODEV / -ENOTTY / -EPIPE all arrive as negative errno. Recovery is
 	 * attempted once for the transient ones; a device that is gone stays gone. */
 	if (session->alsa.recover(session->pcm, (int)result, 1) < 0) {
+		session->lost_device = 1;
 		return SOUNDSCAPER_AUDIO_IO_DEVICE_LOST;
 	}
 	session->lost_frames += frame_count;
@@ -302,6 +304,7 @@ soundscaper_audio_io_status soundscaper_audio_session_write(
 	if (channels == NULL || frame_count == 0u || frame_count > session->period_frames) {
 		return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
 	}
+	if (session->lost_device) return SOUNDSCAPER_AUDIO_IO_DEVICE_LOST;
 #if SOUNDSCAPER_AUDIO_SESSION_ALSA
 	for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
 		if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
@@ -328,6 +331,7 @@ soundscaper_audio_io_status soundscaper_audio_session_read(
 	if (channels == NULL || frame_count == 0u || frame_count > session->period_frames) {
 		return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
 	}
+	if (session->lost_device) return SOUNDSCAPER_AUDIO_IO_DEVICE_LOST;
 #if SOUNDSCAPER_AUDIO_SESSION_ALSA
 	for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
 		if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
