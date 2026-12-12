@@ -5,6 +5,7 @@ import { applyTrackPlaylistCommand } from '../common/editor/commands/track-playl
 import { TRACK_PLAYLIST_COMMAND_TYPES, type TrackPlaylistCommand } from '../common/editor/commands/track-playlist.ts';
 import { createRackWidthTopologyAdmission } from '../common/editor/commands/rack-width-topology-admission.ts';
 import { createClipControlTopologyAdmission } from '../common/editor/commands/clip-control-topology-admission.ts';
+import { readTrackPlaylists, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
 import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
 import { restateSoundscaperMixerChannelMap, soundscaperMixerWidths } from './editor-mixer-channel-maps.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
@@ -18,11 +19,18 @@ export function hasTrackPlaylistCommand(command: Readonly<{ type: string }>): co
 export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, command: TrackPlaylistCommand): Record<string, unknown> | null {
 	const admissions = [createRackWidthTopologyAdmission(project), createClipControlTopologyAdmission(project)];
 	for (const admission of admissions) admission.beforeCommand(project, command);
-	const next = structuredClone(project);
+	const renaming = command.type === 'track/playlist-rename';
+	// Rename writes only the playlist metadata. Keep validation and lock admission in the shared handler.
+	const next = renaming ? { ...project, metadata: { ...project.metadata } } : structuredClone(project);
 	const draft = next as Record<string, unknown>;
 	const playlists = next.metadata.trackPlaylists;
 	applyTrackPlaylistCommand(draft, command);
 	if (next.metadata.trackPlaylists === playlists) return null;
+	if (renaming) {
+		const previous = readTrackPlaylists(project).find(({ trackId }) => trackId === command.trackId)
+			?.playlists.find(({ id }) => id === command.id);
+		if (previous?.name === trackPlaylistName(command.name)) return null;
+	}
 	if (command.type === 'track/playlist-activate' || (command.type === 'track/playlist-create' && command.mode === 'empty')) {
 		const { masterChannels, mixer } = next;
 		const previousWidths = soundscaperMixerWidths(masterChannels, resolveTerminalChannelWidths(project, masterChannels).tracks, mixer);
@@ -30,5 +38,5 @@ export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, comm
 		draft.mixer = { ...mixer, edges: mixer.edges.map(edge => restateSoundscaperMixerChannelMap(edge, previousWidths, widths)) };
 	}
 	for (const admission of admissions) admission.assertPersistedResult(draft);
-	return draft;
+	return renaming ? structuredClone(draft) : draft;
 }
