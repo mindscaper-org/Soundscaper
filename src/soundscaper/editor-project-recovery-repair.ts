@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { authoredAdmChannelCount, validateAdmAuthoredRouting, type RoutingProject } from '../common/editor/adm-project-metadata.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { normalizeMixerGraphV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import { validatePersistedAudioEffects } from '../common/editor/persisted-audio-effect-validation.ts';
@@ -107,6 +108,11 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		validateSoundscaperProject(raw);
 		return report(original, raw as unknown as SoundscaperProject, changes);
 	} catch { /* Rebuild damaged sections independently from a valid empty authority. */ }
+	const repairedAdm = repairAuthoredAdmWidth(raw);
+	if (repairedAdm) {
+		note('masterChannels', 'Restored the missing master channel count from the admitted authored ADM programme.');
+		return report(original, repairedAdm, changes);
+	}
 
 	let project = createSoundscaperProject({
 		id: raw.id, title: typeof raw.title === 'string' ? raw.title : 'Recovered project',
@@ -249,6 +255,19 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreSoundscaperRecoveryAlternatives(raw.metadata, project.sources, attempt, note);
 	validateSoundscaperProject(project);
 	return report(original, project, changes);
+}
+
+/** Restore an absent width only when both the exact project and its authored delivery routing admit. */
+function repairAuthoredAdmWidth(raw: RecordValue): SoundscaperProject | null {
+	if (Object.hasOwn(raw, 'masterChannels')) return null;
+	try {
+		const masterChannels = authoredAdmChannelCount(record(raw.metadata)?.adm);
+		if (masterChannels === null) return null;
+		const candidate = { ...raw, masterChannels };
+		reconcileRequirements(candidate);
+		if (!validateSoundscaperProject(candidate)) return null;
+		return validateAdmAuthoredRouting(candidate.metadata.adm, candidate as unknown as RoutingProject).length ? null : candidate;
+	} catch { return null; }
 }
 
 function mixerValidationEnvelope(schemaVersion: MixerGraphV21['schemaVersion']): MixerGraphV21 {
