@@ -17,7 +17,13 @@ export function soundscaperFreezeNativeStateDigest(project: DataRecord, track: D
 function nativeStateDigest(project: DataRecord, track: DataRecord, loadIndex?: () => NativeStateIndex): string | null {
 	const instanceIds = activeNativeInstanceIds(track);
 	if (!instanceIds.length) return null;
-	const byId = loadIndex?.().byId ?? new Map(nativeStates(project).map(state => [state.instanceId, state]));
+	const shared = loadIndex?.();
+	if (shared) return digestIndexedNativeStates(instanceIds, shared.byId);
+	const owned = new Set(instanceIds);
+	const byId = new Map<string, SoundscaperNativePluginState>();
+	for (const state of nativeStates(project)) {
+		if (owned.has(state.instanceId)) byId.set(state.instanceId, state);
+	}
 	return digestIndexedNativeStates(instanceIds, byId);
 }
 

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { computeAudioTrackFreezeDigestsV1, type AudioTrackFreezeV1 } from '../src/common/editor/audio-track-freeze-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { captureSoundscaperFreezeProject } from '../src/soundscaper/editor-audio-track-freeze-currency.ts';
 import { preserveLegacySoundscaperFreezeNativeState, soundscaperFreezeNativeStateDigest } from
 	'../src/soundscaper/editor-audio-track-freeze-native-state.ts';
 import { createSoundscaperAudioTrackFreezePlaybackService } from '../src/soundscaper/editor-audio-track-freeze-playback.ts';
@@ -17,6 +18,39 @@ const LIVE_CONTENT = 'a'.repeat(64);
 const RENDERED_CONTENT = 'b'.repeat(64);
 const VENDOR_STATE = 'c'.repeat(64);
 const VENDOR_BINARY = 'd'.repeat(64);
+
+void test('capturing one Freeze indexes only native state owned by its inserts', context => {
+	const source = createAudioSource({ id: 'target-pcm', sampleRate: 48_000, frameCount: 48, channelCount: 1,
+		contentSha256: LIVE_CONTENT });
+	const clip = createAudioClip({ id: 'target-clip', sourceId: source.id, durationFrames: 48 });
+	const states = Array.from({ length: 64 }, (_, index) => ({
+		instanceId: `freeze-host-${index}`, format: 'clap', stablePluginId: 'org.example.clap', binarySha256: VENDOR_BINARY,
+		enabled: true, bypassed: false, continuity: 'live', latencySamples: 0,
+		stateBody: { kind: 'native-plugin-state', bodyId: `native-plugin-state:${VENDOR_STATE}`, sha256: VENDOR_STATE, byteLength: 1 },
+	}));
+	const tracks = states.map(({ instanceId }, index) => createAudioTrack({ id: `freeze-track-${index}`,
+		clipIds: index === states.length - 1 ? [clip.id] : [],
+		effects: [{ id: `freeze-insert-${index}`, type: 'native-plugin', enabled: true, bypassed: false,
+			params: { instanceId, latencyFrames: 0 }, context: { format: 'clap', stablePluginId: 'org.example.clap', binarySha256: VENDOR_BINARY } }],
+	}));
+	const project = createSoundscaperProject({ id: 'freeze-one-owner', sources: [source], clips: [clip], tracks, nativePluginStates: states });
+	const { id } = tracks.at(-1)!;
+	const set = Map.prototype.set;
+	let nativeInsertions = 0;
+	const measured = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+		if (typeof key === 'string' && key.startsWith('freeze-host-')) ++nativeInsertions;
+		return set.call(this, key, value);
+	});
+	let before: string;
+	try { before = captureSoundscaperFreezeProject({ project }, project, id).fingerprint; } finally { measured.mock.restore(); }
+	assert.equal(nativeInsertions, 1);
+	for (const index of [0, states.length - 1]) {
+		const changed = createSoundscaperProject({ ...project, nativePluginStates: states.map((state, candidate) => candidate !== index
+			? state : { ...state, stateBody: { ...state.stateBody, bodyId: `native-plugin-state:${'e'.repeat(64)}`, sha256: 'e'.repeat(64) } }) });
+		const current = captureSoundscaperFreezeProject({ project: changed }, changed, id);
+		assert.equal(current.fingerprint === before, index === 0);
+	}
+});
 
 void test('verified playback indexes native state once across frozen tracks', context => {
 	const source = createAudioSource({ id: 'native-freeze-original', sampleRate: 48_000, frameCount: 128,
