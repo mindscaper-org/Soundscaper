@@ -12,6 +12,7 @@ import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } fro
 import { restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
 import { restoreRecoveryRecord, restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoverySequences } from './editor-project-recovery-sections.ts';
 import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
+import { restoreSoundscaperRecoveryTracks } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 
 type RecordValue = Record<string, unknown>;
@@ -128,57 +129,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	}
 	// Recover sequence clocks first; hierarchy and ownership are rebuilt as tracks are admitted.
 	restoreSoundscaperRecoverySequences(raw, attempt);
-	const sequenceIds = ids(project.sequences);
-	for (const [index, value] of values(raw.tracks).entries()) {
-		const track = record(value);
-		if (!track) { note(`tracks[${String(index)}]`, 'Removed an invalid track.', 'track-removed'); continue; }
-		const candidate = { ...track };
-		if (Object.hasOwn(candidate, 'clipIds')) candidate.clipIds = [];
-		delete candidate.audioFreeze;
-		candidate.laneGroupId = null;
-		const addTrack = (value: unknown): boolean => attempt(`tracks[${String(index)}]`, (draft) => {
-			draft.tracks = [...values(draft.tracks), value];
-			const owner = values(raw.sequences).map(record).find(sequence =>
-				sequenceIds.has(String(sequence?.id)) && values(sequence?.trackIds).includes(candidate.id));
-			draft.sequences = values(draft.sequences).map((value) => {
-				const sequence = record(value)!;
-				return sequence.id === (owner?.id ?? draft.primarySequenceId) ? { ...sequence, trackIds: [...values(sequence.trackIds), candidate.id] } : sequence;
-			});
-		}, true);
-		if (addTrack(candidate)) continue;
-		if (typeof track.id !== 'string' || !track.id.trim() || !['audio', 'label', 'video'].includes(String(track.type))) continue;
-		const defaultTrack = createSoundscaperProject({
-			id: raw.id, sampleRate: project.sampleRate, masterChannels: project.masterChannels,
-			tracks: [{ id: track.id, type: track.type }],
-		}).tracks[0];
-		if (!addTrack(defaultTrack)) continue;
-		for (const field of Object.keys(candidate)) {
-			if (['id', 'type', 'clipIds', 'laneGroupId', 'audioFreeze'].includes(field)) continue;
-			if (field === 'labels' && Array.isArray(candidate.labels)) {
-				const restoreLabels = (labels: readonly unknown[], start: number): void => {
-					const path = `tracks[${String(index)}].labels[${String(start)}]`;
-					const admitted = attempt(path, draft => {
-						draft.tracks = values(draft.tracks).map(value => {
-							const current = record(value)!;
-							return current.id === track.id ? { ...current, labels: [...values(current.labels), ...labels] } : current;
-						});
-					}, false, labels.length === 1);
-					if (admitted || labels.length <= 1) return;
-					const middle = Math.floor(labels.length / 2);
-					restoreLabels(labels.slice(0, middle), start);
-					restoreLabels(labels.slice(middle), start + middle);
-				};
-				restoreLabels(values(candidate.labels), 0);
-				continue;
-			}
-			attempt(`tracks[${String(index)}].${field}`, (draft) => {
-				draft.tracks = values(draft.tracks).map((value) => {
-					const current = record(value)!;
-					return current.id === track.id ? { ...current, [field]: candidate[field] } : current;
-				});
-			}, true);
-		}
-	}
+	restoreSoundscaperRecoveryTracks(raw, project, attempt, note);
 	const acceptedTracks = ids(project.tracks);
 	restoreSoundscaperRecoveryClipGroups(raw, acceptedTracks, attempt, note);
 	for (const [index, clip] of values(record(raw.projectBin)?.clips).entries()) {

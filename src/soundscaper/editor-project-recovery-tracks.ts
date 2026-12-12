@@ -1,0 +1,97 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import { createSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
+
+type DataRecord = Record<string, unknown>;
+type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
+
+/** Restore track controls before clips, folders, lane groups, and freeze state are reattached. */
+export function restoreSoundscaperRecoveryTracks(
+	raw: DataRecord, project: SoundscaperProject, attempt: Admission,
+	note: (path: string, reason: string, reasonCode: 'track-removed') => void,
+): void {
+	const tracks = values(raw.tracks).map(record);
+	const candidates = tracks.map(track => track && trackWithoutRelationships(track));
+	const sequences = new Set(project.sequences.map(sequence => sequence.id));
+	const owners = trackSequenceOwners(raw.sequences, sequences);
+	const appendTracks = (draft: DataRecord, additions: readonly unknown[]): void => {
+		const bySequence = new Map<unknown, unknown[]>();
+		for (const value of additions) {
+			const id = record(value)?.id;
+			const owner = owners.get(id) ?? draft.primarySequenceId;
+			const trackIds = bySequence.get(owner);
+			if (trackIds) trackIds.push(id);
+			else bySequence.set(owner, [id]);
+		}
+		draft.tracks = [...values(draft.tracks), ...additions];
+		draft.sequences = values(draft.sequences).map(value => {
+			const sequence = record(value)!;
+			const added = bySequence.get(sequence.id);
+			return added ? { ...sequence, trackIds: [...values(sequence.trackIds), ...added] } : sequence;
+		});
+	};
+	if (candidates.length > 1 && candidates.every(candidate => candidate !== null)
+		&& attempt('tracks', draft => { appendTracks(draft, candidates); }, true, false)) return;
+
+	for (const [index, track] of tracks.entries()) {
+		const candidate = candidates[index];
+		const path = `tracks[${String(index)}]`;
+		if (!track || !candidate) { note(path, 'Removed an invalid track.', 'track-removed'); continue; }
+		const addTrack = (value: unknown): boolean => attempt(path, draft => { appendTracks(draft, [value]); }, true);
+		if (addTrack(candidate)) continue;
+		if (typeof track.id !== 'string' || !track.id.trim() || !['audio', 'label', 'video'].includes(String(track.type))) continue;
+		const defaultTrack = createSoundscaperProject({
+			id: project.id, sampleRate: project.sampleRate, masterChannels: project.masterChannels,
+			tracks: [{ id: track.id, type: track.type }],
+		}).tracks[0];
+		if (!addTrack(defaultTrack)) continue;
+		for (const field of Object.keys(candidate)) {
+			if (['id', 'type', 'clipIds', 'laneGroupId', 'audioFreeze'].includes(field)) continue;
+			if (field === 'labels' && Array.isArray(candidate.labels)) {
+				const restoreLabels = (labels: readonly unknown[], start: number): void => {
+					const admitted = attempt(`${path}.labels[${String(start)}]`, draft => {
+						draft.tracks = values(draft.tracks).map(value => {
+							const current = record(value)!;
+							return current.id === track.id ? { ...current, labels: [...values(current.labels), ...labels] } : current;
+						});
+					}, false, labels.length === 1);
+					if (admitted || labels.length <= 1) return;
+					const middle = Math.floor(labels.length / 2);
+					restoreLabels(labels.slice(0, middle), start);
+					restoreLabels(labels.slice(middle), start + middle);
+				};
+				restoreLabels(values(candidate.labels), 0);
+				continue;
+			}
+			attempt(`${path}.${field}`, draft => {
+				draft.tracks = values(draft.tracks).map(value => {
+					const current = record(value)!;
+					return current.id === track.id ? { ...current, [field]: candidate[field] } : current;
+				});
+			}, true);
+		}
+	}
+}
+
+function trackWithoutRelationships(track: DataRecord): DataRecord {
+	const candidate = { ...track };
+	if (Object.hasOwn(candidate, 'clipIds')) candidate.clipIds = [];
+	delete candidate.audioFreeze;
+	candidate.laneGroupId = null;
+	return candidate;
+}
+
+function trackSequenceOwners(raw: unknown, admitted: ReadonlySet<string>): Map<unknown, string> {
+	const owners = new Map<unknown, string>();
+	for (const value of values(raw)) {
+		const sequence = record(value);
+		if (!sequence || typeof sequence.id !== 'string' || !admitted.has(sequence.id)) continue;
+		for (const id of values(sequence.trackIds)) if (!owners.has(id)) owners.set(id, sequence.id);
+	}
+	return owners;
+}
+
+function values(value: unknown): unknown[] { return Array.isArray(value) ? value : []; }
+function record(value: unknown): DataRecord | null {
+	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
+}
