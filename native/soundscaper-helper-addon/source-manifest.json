@@ -129,8 +129,8 @@
 		},
 		{
 			"path": "pipewire_session.c",
-			"byteLength": 22997,
-			"sha256": "50f91870016def41d442961c85d6173467dd3757144ba66fe73c672421ba0c8a"
+			"byteLength": 23410,
+			"sha256": "8aa6c5ed9cf38b718f12ab50796468688409ca4a58ec73533da67781bb984855"
 		},
 		{
 			"path": "pipewire_session.h",

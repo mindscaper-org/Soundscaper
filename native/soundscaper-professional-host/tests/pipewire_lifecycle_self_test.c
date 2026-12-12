@@ -3,14 +3,56 @@
 /* Use the production callbacks with a mapped graph buffer and no running server. */
 #include "pipewire_session.c"
 
+#include <stdarg.h>
+
 #define REQUIRE(condition) do { if (!(condition)) { fprintf(stderr, "PipeWire lifecycle check failed at %d\n", __LINE__); return 1; } } while (0)
 
 static const float waveform[4] = { 0.125f, -0.5f, 0.75f, -0.25f };
 static const float *const planes[] = { waveform, waveform };
 static struct pw_buffer callback_buffer;
+static const char *target_object;
+static const char *dont_fallback;
 
 static struct pw_buffer *dequeue(struct pw_stream *stream) { (void)stream; return &callback_buffer; }
 static int queue(struct pw_stream *stream, struct pw_buffer *buffer) { (void)stream; (void)buffer; return 0; }
+
+static struct pw_properties *observeStreamProperties(const char *key, ...)
+{
+	target_object = NULL;
+	dont_fallback = NULL;
+	va_list arguments;
+	va_start(arguments, key);
+	while (key != NULL) {
+		const char *value = va_arg(arguments, const char *);
+		if (strcmp(key, PW_KEY_TARGET_OBJECT) == 0) target_object = value;
+		if (strcmp(key, "node.dont-fallback") == 0) dont_fallback = value;
+		key = va_arg(arguments, const char *);
+	}
+	va_end(arguments);
+	return NULL;
+}
+
+static int checkStreamRoute(soundscaper_device_direction direction, const char *handle,
+	int explicit_target, uint32_t exclusive)
+{
+	soundscaper_pipewire_session session = {0};
+	session.direction = direction;
+	session.sample_rate = 48000u;
+	session.api.properties_new = observeStreamProperties;
+	enum pw_stream_flags flags;
+	stream_properties(&session, handle, 256u, exclusive, &flags);
+	if (explicit_target) {
+		REQUIRE(target_object != NULL && strcmp(target_object, handle) == 0);
+		REQUIRE(dont_fallback != NULL && strcmp(dont_fallback, "true") == 0);
+	} else {
+		REQUIRE(target_object == NULL && dont_fallback == NULL);
+	}
+	enum pw_stream_flags expected = PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS;
+	if (direction == SOUNDSCAPER_DEVICE_INPUT || explicit_target) expected |= PW_STREAM_FLAG_DONT_RECONNECT;
+	if (exclusive) expected |= PW_STREAM_FLAG_EXCLUSIVE | PW_STREAM_FLAG_NO_CONVERT;
+	REQUIRE(flags == expected);
+	return 0;
+}
 
 static int setup(soundscaper_pipewire_session *session, soundscaper_device_direction direction)
 {
@@ -338,6 +380,12 @@ int main(void)
 	const int wrappedFrames = checkWrappedCapture(16u, 8u, 24u);
 	const int splitFrame = checkWrappedCapture(15u, 8u, UINT32_MAX);
 	const int wrappedPadding = checkWrappedCapture(25u, 16u, 40u);
+	const int routes = checkStreamRoute(SOUNDSCAPER_DEVICE_INPUT, "@DEFAULT_SOURCE@", 0, 0u)
+		|| checkStreamRoute(SOUNDSCAPER_DEVICE_OUTPUT, "@DEFAULT_SINK@", 0, 0u)
+		|| checkStreamRoute(SOUNDSCAPER_DEVICE_INPUT, "fixture.source", 1, 0u)
+		|| checkStreamRoute(SOUNDSCAPER_DEVICE_OUTPUT, "fixture.sink", 1, 0u)
+		|| checkStreamRoute(SOUNDSCAPER_DEVICE_OUTPUT, "1234", 1, 1u);
 	return lifecycle || withdrawnFormat || malformedFormat || cleanPlayback || emptyPlayback || corruptPlayback || queuedFrames
-		|| empty || corrupt || padded || truncatedPadding || wrappedOffset || unmapped || wrappedFrames || splitFrame || wrappedPadding;
+		|| empty || corrupt || padded || truncatedPadding || wrappedOffset || unmapped
+		|| wrappedFrames || splitFrame || wrappedPadding || routes;
 }

@@ -17,6 +17,7 @@
 #define SOUNDSCAPER_PIPEWIRE_NEGOTIATION_MS 2000u
 #define SOUNDSCAPER_PIPEWIRE_POLL_MS 2u
 #define SOUNDSCAPER_PIPEWIRE_CAPTURE_GRACE_MS 100u
+#define SOUNDSCAPER_PIPEWIRE_DEFAULT_SINK "@DEFAULT_SINK@"
 #define SOUNDSCAPER_PIPEWIRE_DEFAULT_SOURCE "@DEFAULT_SOURCE@"
 
 enum { PIPEWIRE_FORMAT_PENDING, PIPEWIRE_FORMAT_EXACT, PIPEWIRE_FORMAT_REFUSED };
@@ -188,6 +189,32 @@ static void on_param_changed(void *data, uint32_t id, const struct spa_pod *para
 	atomic_store_explicit(&session->negotiated, negotiated, memory_order_release);
 }
 
+static struct pw_properties *stream_properties(const soundscaper_pipewire_session *session,
+	const char *device_handle, uint32_t period_frames, uint32_t exclusive_requested, enum pw_stream_flags *flags)
+{
+	const int capture = session->direction == SOUNDSCAPER_DEVICE_INPUT;
+	const char *default_handle = capture ? SOUNDSCAPER_PIPEWIRE_DEFAULT_SOURCE : SOUNDSCAPER_PIPEWIRE_DEFAULT_SINK;
+	const int explicit_target = strcmp(device_handle, default_handle) != 0;
+	*flags = PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS;
+	/* Capture ends on source loss. WirePlumber 0.4 also uses this flag to
+	 * refuse substitution for a missing named target. */
+	if (capture || explicit_target) *flags |= PW_STREAM_FLAG_DONT_RECONNECT;
+	/* An exclusive stream must also forbid resampling and remixing. */
+	if (exclusive_requested) *flags |= PW_STREAM_FLAG_EXCLUSIVE | PW_STREAM_FLAG_NO_CONVERT;
+	char latency[64];
+	snprintf(latency, sizeof(latency), "%u/%u", period_frames, session->sample_rate);
+	/* The default has no target property. A named target must exist. */
+	return session->api.properties_new(
+		PW_KEY_MEDIA_TYPE, "Audio",
+		PW_KEY_MEDIA_CATEGORY, capture ? "Capture" : "Playback",
+		PW_KEY_MEDIA_ROLE, "Production",
+		PW_KEY_NODE_NAME, "Soundscaper",
+		PW_KEY_NODE_LATENCY, latency,
+		explicit_target ? PW_KEY_TARGET_OBJECT : NULL, device_handle,
+		"node.dont-fallback", "true",
+		NULL);
+}
+
 static const struct pw_stream_events STREAM_EVENTS = {
 	.version = PW_VERSION_STREAM_EVENTS,
 	.state_changed = on_state_changed,
@@ -247,7 +274,7 @@ void soundscaper_pipewire_enumerate(soundscaper_backend_inventory *inventory)
 	 */
 	inventory->status = SOUNDSCAPER_BACKEND_AVAILABLE;
 	inventory->device_count = 2u;
-	set_text(inventory->devices[0].handle, "@DEFAULT_SINK@");
+	set_text(inventory->devices[0].handle, SOUNDSCAPER_PIPEWIRE_DEFAULT_SINK);
 	set_text(inventory->devices[0].label, "Default output (PipeWire)");
 	inventory->devices[0].direction = SOUNDSCAPER_DEVICE_OUTPUT;
 	set_text(inventory->devices[1].handle, SOUNDSCAPER_PIPEWIRE_DEFAULT_SOURCE);
@@ -309,19 +336,8 @@ soundscaper_audio_open_status soundscaper_pipewire_open(
 		set_text(granted->detail, "No PipeWire server is running.");
 		return SOUNDSCAPER_AUDIO_OPEN_DEVICE_UNAVAILABLE;
 	}
-	char latency[64];
-	snprintf(latency, sizeof(latency), "%u/%u", period_frames, sample_rate);
-	/* Let the policy choose the initial default without a literal target name. */
-	const char *target_key = direction == SOUNDSCAPER_DEVICE_INPUT
-		&& strcmp(device_handle, SOUNDSCAPER_PIPEWIRE_DEFAULT_SOURCE) == 0 ? NULL : PW_KEY_TARGET_OBJECT;
-	struct pw_properties *properties = session->api.properties_new(
-		PW_KEY_MEDIA_TYPE, "Audio",
-		PW_KEY_MEDIA_CATEGORY, direction == SOUNDSCAPER_DEVICE_OUTPUT ? "Playback" : "Capture",
-		PW_KEY_MEDIA_ROLE, "Production",
-		PW_KEY_NODE_NAME, "Soundscaper",
-		PW_KEY_NODE_LATENCY, latency,
-		target_key, device_handle,
-		NULL);
+	enum pw_stream_flags flags;
+	struct pw_properties *properties = stream_properties(session, device_handle, period_frames, exclusive_requested, &flags);
 	session->stream = session->api.stream_new_simple(
 		session->api.thread_loop_get_loop(session->loop), "Soundscaper", properties, &STREAM_EVENTS, session);
 	if (session->stream == NULL) {
@@ -340,15 +356,6 @@ soundscaper_audio_open_status soundscaper_pipewire_open(
 	const struct spa_pod *params[1] = {
 		spa_format_audio_raw_build(&builder, SPA_PARAM_EnumFormat, &info),
 	};
-	/* NO_CONVERT is what makes exclusive mean something: without it PipeWire
-	 * will happily resample and remix to satisfy the request, which is the
-	 * silent substitution the milestone stops on. */
-	enum pw_stream_flags flags = PW_STREAM_FLAG_AUTOCONNECT
-		| PW_STREAM_FLAG_MAP_BUFFERS
-		| PW_STREAM_FLAG_RT_PROCESS;
-	/* Removing the source ends this capture. A new session can use the new default. */
-	if (direction == SOUNDSCAPER_DEVICE_INPUT) flags |= PW_STREAM_FLAG_DONT_RECONNECT;
-	if (exclusive_requested) flags |= PW_STREAM_FLAG_EXCLUSIVE | PW_STREAM_FLAG_NO_CONVERT;
 	const int connected = session->api.stream_connect(
 		session->stream,
 		direction == SOUNDSCAPER_DEVICE_OUTPUT ? PW_DIRECTION_OUTPUT : PW_DIRECTION_INPUT,
