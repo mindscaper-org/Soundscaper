@@ -14,7 +14,8 @@ import test from 'node:test';
 import { SoundscaperDesktopProjectLibraryCatalog } from '../desktop/soundscaper-project-library-catalog.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
-import { createSoundscaperDesktopLibraryFreezeMediaBinding } from '../desktop/soundscaper-project-library-media-binding.ts';
+import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import { createSoundscaperDesktopLibraryFreezeMediaBinding, freezeRelativeFileForSoundscaperDesktopLibraryBinding } from '../desktop/soundscaper-project-library-media-binding.ts';
 import type {
 	SoundscaperDesktopProjectLibraryPublicationCheckpoint,
 	SoundscaperDesktopProjectLibraryPublicationPlan,
@@ -443,6 +444,40 @@ async function pcmPublication(context: test.TestContext) {
 		},
 	};
 }
+
+test('native upload rejects a same-length PCM digest mismatch and accepts an exact retry', async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-freeze-digest-'));
+	context.after(() => rm(root, { recursive: true, force: true }));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath: root, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-freeze-digest' },
+		onLeaseLost: () => undefined, testControl: null,
+	});
+	try {
+		const session = main.openSession(handshake);
+		const bytes = Uint8Array.from({ length: 36 }, (_value, index) => index);
+		const project = frozenProject(digest(bytes));
+		const bodies = createSoundscaperDesktopProjectLibraryTransferBodies(project, digest(new TextEncoder().encode(JSON.stringify(project))));
+		const request = { expectedMetadataRevision: 0, expectedProject: null, project, bodies };
+		const firstId = 'c'.repeat(48);
+		await session.beginPublication({ ...request, publicationId: firstId });
+		const changed = bytes.slice();
+		changed[0] = 0xff;
+		assert.equal((await session.writePublicationChunk({ publicationId: firstId, bodyIndex: 0, offset: 0, bytes: changed })).complete, true);
+		await assert.rejects(session.finishPublication({ publicationId: firstId }), /body failed declared SHA-256 integrity/u);
+		assert.equal(await session.readProjectBundle(project.id), null);
+		const paths = createSoundscaperDesktopProjectLibraryPaths(root);
+		assert.deepEqual(await filesystem.readdir(join(paths.libraryRoot, 'stage')), []);
+
+		const retryId = 'd'.repeat(48);
+		await session.beginPublication({ ...request, publicationId: retryId });
+		assert.equal((await session.writePublicationChunk({ publicationId: retryId, bodyIndex: 0, offset: 0, bytes })).complete, true);
+		const saved = await session.finishPublication({ publicationId: retryId });
+		assert.deepEqual(await session.readProjectBundle(project.id), saved);
+		const path = join(paths.managedMediaRoot, freezeRelativeFileForSoundscaperDesktopLibraryBinding(bodies[0]!.bindingId));
+		assert.deepEqual(new Uint8Array(await readFile(path)), bytes);
+	} finally { await main.close(); }
+});
 
 async function publicationFixture(context: { after(callback: () => Promise<void>): void }) {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-no-hardlink-'));
