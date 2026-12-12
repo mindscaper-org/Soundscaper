@@ -112,6 +112,23 @@ test('full feature validation reads one manifest context', () => {
 	assert.equal(passes, 1, 'full feature validation should read the timeline context once');
 });
 
+void test('plug-in-free playback uses the registered capability sets directly', () => {
+	const project = fixture().project;
+	const service = createSoundscaperPlaybackProjectService();
+	const expected = service.projectForPlayback(project).featureRequirementsReport;
+	let nativeCapabilityScans = 0;
+	const observed = { ...project, nativePluginStates: new Proxy(project.nativePluginStates, {
+		get(target, property, receiver): unknown {
+			if (property === Symbol.iterator) nativeCapabilityScans += 1;
+			return Reflect.get(target, property, receiver);
+		},
+	}) };
+	assert.deepEqual(service.projectForPlayback(observed).featureRequirementsReport, expected);
+	assert.deepEqual(service.projectForAudioRenderedFallbackDelivery(observed).featureRequirementsReport, expected);
+	assert.deepEqual(service.projectForVideoRenderedFallbackDelivery(observed).featureRequirementsReport, expected);
+	assert.equal(nativeCapabilityScans, 0);
+});
+
 test('validating an unfrozen project skips the Freeze source index', () => {
 	const project = createSoundscaperProject({
 		id: 'unfrozen-large-source-catalog',

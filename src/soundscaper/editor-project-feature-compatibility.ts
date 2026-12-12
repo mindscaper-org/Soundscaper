@@ -40,12 +40,10 @@ Readonly<SoundscaperProjectFeatureCompatibilityService> {
 		if (!isCurrentProjectSchemaIdentity(project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return null
 		validateSoundscaperProject(project)
 		const exact = project as SoundscaperProject
-		const native = nativePluginCapabilitySets(exact as unknown as Readonly<Record<string, unknown>>)
-		const exactKnown = new Set([...knownFeatureIds, ...native.known])
-		const exactAvailable = new Set([...availableFeatureIds, ...native.available])
+		const native = exact.nativePluginStates.length === 0 ? null : nativePluginCapabilitySets(exact)
 		return evaluateProjectFeatureRequirements(exact.featureRequirements, {
-			knownFeatureIds: exactKnown,
-			availableFeatureIds: exactAvailable,
+			knownFeatureIds: native ? new Set([...knownFeatureIds, ...native.known]) : knownFeatureIds,
+			availableFeatureIds: native ? new Set([...availableFeatureIds, ...native.available]) : availableFeatureIds,
 			sources: exact.sources,
 			clips: exact.clips,
 			tracks: exact.tracks,
