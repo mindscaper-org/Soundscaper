@@ -12,6 +12,7 @@ import { cloneSoundscaperProject, validateSoundscaperProject } from './editor-pr
 import { repairSoundscaperProject, type SoundscaperProjectRepair } from './editor-project-recovery-repair.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from './editor-project-recovery-media.ts';
 import { isSoundscaperRecoveryBlockedFailure } from './editor-project-recovery-evidence.ts';
+import { soundscaperRecoveryTitle } from './editor-project-recovery-title.ts';
 import type {
 	SoundscaperProjectRecoveryActions, SoundscaperProjectRecoveryInspection,
 	SoundscaperProjectRecoveryResult, SoundscaperProjectRecoveryStore,
@@ -84,7 +85,7 @@ export async function createSoundscaperProjectRecoveryCopy(
 	const timestamp = new Date().toISOString();
 	const source = cloneSoundscaperProject(repaired.project) as unknown as Record<string, unknown>;
 	const copyProjectId = createProjectStoreId('project');
-	const title = `${inspection.title} (recovered)`;
+	const title = soundscaperRecoveryTitle(inspection.title);
 	// The existing duplication lifecycle owns exact linked-original aliases and their rollback.
 	const created = await store.linkedOriginalStoreService.duplicateProject({
 		loadProject: (projectId) => Promise.resolve(projectId === inspection.projectId ? source as ProjectDocument : null),

@@ -1,0 +1,137 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { BlobReader, BlobWriter, Uint8ArrayReader, Uint8ArrayWriter, ZipReader, ZipWriter } from '@zip.js/zip.js';
+import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
+import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import {
+	connectSoundscaperDesktopProjectLibraryRenderer, type SoundscaperDesktopProjectLibraryShadowStore,
+} from '../src/soundscaper/desktop-project-library-renderer.ts';
+import { createSoundscaperDesktopProjectStoreAdapter } from '../src/soundscaper/desktop-project-library-store-adapter.ts';
+import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/editor-project-recovery-service.ts';
+import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
+import { createSoundscaperEphemeralProjectStore, createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
+import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+
+const PREFIX = `${'é'.repeat(505)}x`;
+const LONG_TITLE = `${PREFIX}😀${'b'.repeat(9)}`;
+const SHORT_TITLE = 'Field recording 🎙';
+
+void test('desktop recovery persists bounded UTF-8 titles', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-title-'));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
+		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
+			persisted: async () => true, persist: async () => true } as unknown as StorageManager,
+	});
+	let main: SoundscaperDesktopProjectLibraryMain | undefined;
+	let session: ReturnType<SoundscaperDesktopProjectLibraryMain['openSession']> | undefined;
+	const libraryBefore = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const recoveryBefore = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectRecoveryDesktop');
+	try {
+		const native = await SoundscaperDesktopProjectLibraryMain.start({ appDataPath, handshake,
+			owner: { product: 'soundscaper', processId: process.pid, instanceId: 'recovery-title' },
+			onLeaseLost: () => undefined, testControl: null,
+		});
+		main = native;
+		const connection = native.openSession(handshake);
+		session = connection;
+		Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
+			configurable: true, enumerable: true, value: Object.freeze({ v1: soundscaperBridge(native, connection, handshake, {}) }),
+		});
+		Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', {
+			configurable: true, enumerable: true, value: Object.freeze({
+				listProjectRecoverySummaries: async () => native.listProjectRecoverySummaries(),
+				readProjectRecoveryCandidates: async (projectId: string) => native.readProjectRecoveryCandidates(projectId),
+			}),
+		});
+		await store.ready();
+		const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
+			{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+		assert.ok(renderer);
+		const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
+		assert.equal(Buffer.byteLength(LONG_TITLE), 1_024);
+
+		for (const [label, title, prefix] of [['long', LONG_TITLE, PREFIX], ['short', SHORT_TITLE, SHORT_TITLE]] as const) {
+			await context.test(`managed recovery publishes a copy with a ${label} title`, async () => {
+				const original = createSoundscaperProject({ id: `managed-${label}`, title });
+				assert.deepEqual(await adapter.createProjectIfAbsent(original), original);
+				const recovery = createSoundscaperProjectRecoveryActions(adapter);
+				const inspection = await recovery.inspect(original.id);
+				assert.equal(inspection.title, title);
+				const usable = inspection.candidates.findIndex(candidate => candidate.status === 'usable');
+				assert.ok(usable >= 0);
+				const { project: copy } = await recovery.recover(inspection, usable);
+				assert.notEqual(copy.id, original.id);
+				await assertPersistedTitle(copy, `${prefix} (recovered)`);
+				assert.deepEqual(await adapter.loadProject(original.id), original);
+			});
+
+			await context.test(`archive recovery publishes a copy with a ${label} title`, async () => {
+				const input = await archiveMissingAudio(title);
+				const result = await createSoundscaperScapeNativeRuntime().importScapeProject(input, adapter, { recover: true });
+				assert.ok(result.recoveryChanges?.length);
+				const project = result.project;
+				assert.ok(validateSoundscaperProject(project));
+				assert.notEqual(project.id, 'archive-origin');
+				await assertPersistedTitle(project, `${prefix} (recovered)`);
+			});
+		}
+
+		async function assertPersistedTitle(project: SoundscaperProject, expected: string): Promise<void> {
+			assert.equal(project.title, expected);
+			const bundle = await connection.readProjectBundle(project.id);
+			assert.ok(bundle);
+			assert.equal(bundle.project.name, expected);
+			assert.deepEqual(JSON.parse(bundle.document) as unknown, project);
+			assert.equal((await adapter.listProjects()).find(row => row.id === project.id)?.title, expected);
+		}
+	} finally {
+		if (libraryBefore) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', libraryBefore);
+		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+		if (recoveryBefore) Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', recoveryBefore);
+		else Reflect.deleteProperty(globalThis, 'soundscaperProjectRecoveryDesktop');
+		try { await store.close(); }
+		finally {
+			try { await session?.close(); }
+			finally {
+				try { await main?.close(); }
+				finally { await rm(appDataPath, { recursive: true, force: true }); }
+			}
+		}
+	}
+});
+
+async function archiveMissingAudio(title: string): Promise<Blob> {
+	const store = createSoundscaperEphemeralProjectStore();
+	try {
+		const source = createAudioSource({ id: 'voice', frameCount: 2, sampleRate: 48_000, channelCount: 1 });
+		const clip = createAudioClip({ id: 'take', sourceId: source.id, durationFrames: 2 });
+		const project = createSoundscaperProject({ id: 'archive-origin', title, sources: [source], clips: [clip],
+			tracks: [createAudioTrack({ id: 'track', clipIds: [clip.id] })] });
+		const writer = await store.beginSourceWrite(source.id, source);
+		await writer.write([Float32Array.of(0.25, -0.5)]);
+		await writer.commit();
+		const exported = await createSoundscaperScapeNativeRuntime().exportScapeProject(project, store);
+		assert.ok(exported.blob);
+		const audio = exported.manifest.assets.find(asset => asset.sourceId === source.id);
+		assert.ok(audio);
+		const reader = new ZipReader(new BlobReader(exported.blob));
+		const archive = new ZipWriter(new BlobWriter(), { level: 0 });
+		try {
+			for (const entry of await reader.getEntries()) {
+				if (entry.directory || entry.filename === audio.entry) continue;
+				await archive.add(entry.filename, new Uint8ArrayReader(await entry.getData(new Uint8ArrayWriter())));
+			}
+			return await archive.close();
+		} finally { await reader.close(); }
+	} finally { await store.close(); }
+}

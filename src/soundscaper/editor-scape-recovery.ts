@@ -23,6 +23,7 @@ import { EXTERNAL_MEDIA_ENCODING, externalMediaForSource, normalizeExternalMedia
 import { decodeVideoTimingAsset, type VideoTimingIndex } from '../common/editor/video-timing-asset.ts';
 import { normalizeVideoTimingAssetReference, VIDEO_TIMING_ASSET_MAXIMUM_BYTES } from '../common/editor/video-timing-asset-reference.ts';
 import { repairSoundscaperProject } from './editor-project-recovery-repair.ts';
+import { soundscaperRecoveryTitle } from './editor-project-recovery-title.ts';
 
 export interface SoundscaperScapeRecoveryOptions extends FileSizeWarningOptions {
 	readonly signal?: AbortSignal;
@@ -123,7 +124,7 @@ export async function recoverSoundscaperScape<Result>(
 		const repaired = repairSoundscaperProject(original, available);
 		if (!repaired.changes.length) return null;
 		const project = createProjectCopyDocument(repaired.project, {
-			id: createStableId('project'), title: `${repaired.project.title} (recovered)`, timestamp: new Date().toISOString(),
+			id: createStableId('project'), title: soundscaperRecoveryTitle(repaired.project.title), timestamp: new Date().toISOString(),
 		});
 		const projectBytes = encoder.encode(serializeScapeProjectDocument(project));
 		const retained = new Set(repaired.project.sources.map(({ id }) => id));
