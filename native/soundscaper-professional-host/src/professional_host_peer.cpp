@@ -99,14 +99,6 @@ FILE *protectReplyStream()
 	return output;
 }
 
-bool description(Writer &writer, const soundscaper_pro_plugin_description &value)
-{
-	return writer.text(value.format) && writer.text(value.stable_id) && writer.text(value.name)
-		&& writer.text(value.vendor) && writer.text(value.version)
-		&& writer.unsigned32(value.input_channels) && writer.unsigned32(value.output_channels)
-		&& writer.unsigned32(value.is_instrument) && writer.unsigned32(value.latency_frames);
-}
-
 bool parameterDescription(Writer &writer, const soundscaper_pro_plugin_parameter &value)
 {
 	return writer.text(value.id) && writer.text(value.name) && writer.text(value.label)
@@ -181,7 +173,9 @@ private:
 		const auto status = soundscaper::professional::scanPeerPlugin(format, path, values);
 		if (status != SOUNDSCAPER_PRO_OK) return status;
 		if (!writer.unsigned32(static_cast<uint32_t>(values.size()))) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
-		for (const auto &value : values) if (!description(writer, value)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
+		for (const auto &value : values) {
+			if (!soundscaper::professional::writePeerPluginDescription(writer, value)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
+		}
 		return SOUNDSCAPER_PRO_OK;
 	}
 	soundscaper_pro_status open(Reader &reader, Writer &writer)
@@ -209,7 +203,8 @@ private:
 			description_ = *selected;
 			status = soundscaper_pro_plugin_audio_topology(plugin_, &description_.input_channels, &description_.output_channels);
 			if (status != SOUNDSCAPER_PRO_OK) return status;
-			if (!description(writer, description_)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
+			description_.status = status;
+			if (!soundscaper::professional::writePeerPluginDescription(writer, description_)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
 		}
 		return status;
 	}

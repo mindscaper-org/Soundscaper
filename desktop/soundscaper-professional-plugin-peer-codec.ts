@@ -13,7 +13,7 @@ const STATUS = Object.freeze([
 ]);
 
 export interface PeerDescription {
-	readonly status: 'ok';
+	readonly status: 'ok' | 'no-entry';
 	readonly stableId: string;
 	readonly name: string;
 	readonly vendor: string;
@@ -21,12 +21,14 @@ export interface PeerDescription {
 	readonly classification: 'effect' | 'instrument';
 	readonly inputChannels: number;
 	readonly outputChannels: number;
-	readonly realtime: true;
-	readonly offline: true;
+	readonly realtime: boolean;
+	readonly offline: boolean;
 	readonly reportedLatencyFrames: number;
 }
 
-export function readProfessionalPluginDescription(reader: BinaryReader, expectedFormat: string): PeerDescription {
+export function readProfessionalPluginDescription(
+	reader: BinaryReader, expectedFormat: string, requireAudioOutput = false,
+): PeerDescription {
 	if (reader.text(16) !== expectedFormat) throw new Error('The isolated peer returned a different plug-in format.');
 	const stableId = reader.text(512);
 	const name = reader.text(512);
@@ -37,11 +39,22 @@ export function readProfessionalPluginDescription(reader: BinaryReader, expected
 	const instrument = reader.unsigned32();
 	if (instrument > 1) throw new Error('The isolated peer returned an invalid plug-in classification.');
 	const reportedLatencyFrames = reader.unsigned32();
+	const usable = outputChannels > 0;
+	if (requireAudioOutput && !usable) throw new Error('The isolated peer opened a plug-in without audio outputs.');
 	return Object.freeze({
-		status: 'ok', stableId, name, vendor, version,
+		status: usable ? 'ok' : 'no-entry', stableId, name, vendor, version,
 		classification: instrument === 1 ? 'instrument' : 'effect', inputChannels, outputChannels,
-		realtime: true, offline: true, reportedLatencyFrames,
+		realtime: usable, offline: usable, reportedLatencyFrames,
 	});
+}
+
+export function admitProfessionalPluginScanDescriptions(descriptions: readonly PeerDescription[]): readonly PeerDescription[] {
+	if (new Set(descriptions.map(({ stableId }) => stableId)).size !== descriptions.length) {
+		throw new Error('The isolated peer returned duplicate stable plug-in IDs.');
+	}
+	// The catalog keys an unsupported binary diagnostic by its digest.
+	const diagnostic = descriptions.find(({ status }) => status !== 'ok');
+	return Object.freeze(descriptions.filter(description => description.status === 'ok' || description === diagnostic));
 }
 
 export function professionalPluginPeerResponse(value: Uint8Array, operation: number): BinaryReader {

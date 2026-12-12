@@ -22,7 +22,8 @@ import { isSupervisedNativePluginLaunch, type NativePluginProcessLaunch } from '
 import { professionalPeerLoaderArgumentsValid } from './professional-peer-loader-arguments.ts';
 import { isWinePluginSupervised, type WinePluginProcessLaunch } from './wine-plugin-launcher.ts';
 import {
-	BinaryWriter, boundedProfessionalPeerInteger, professionalPluginPeerResponse, readProfessionalPluginDescription,
+	admitProfessionalPluginScanDescriptions, BinaryWriter, boundedProfessionalPeerInteger,
+	professionalPluginPeerResponse, readProfessionalPluginDescription,
 	PROFESSIONAL_PLUGIN_PEER_MAXIMUM_FRAME_BYTES, PROFESSIONAL_PLUGIN_PEER_MAXIMUM_STATE_BYTES,
 	PROFESSIONAL_PLUGIN_PEER_VERSION, type BinaryReader, type PeerDescription,
 } from './soundscaper-professional-plugin-peer-codec.ts';
@@ -140,10 +141,7 @@ export function createSoundscaperProfessionalPluginPeer(options: Readonly<{
 				const parsed = Array.from({ length: count }, () => readProfessionalPluginDescription(answer, format));
 				answer.done();
 				scanCompleted = true;
-				if (new Set(parsed.map(({ stableId }) => stableId)).size !== parsed.length) {
-					throw new Error('The isolated peer returned duplicate stable plug-in IDs.');
-				}
-				descriptions = Object.freeze(parsed);
+				descriptions = admitProfessionalPluginScanDescriptions(parsed);
 			} catch (error) {
 				operationFailed = true;
 				operationError = error;
@@ -174,7 +172,7 @@ export function createSoundscaperProfessionalPluginPeer(options: Readonly<{
 					writer.text(format); writer.text(session.pluginPath); writer.text(stableId);
 					writer.number(sampleRate); writer.unsigned32(maximumFrames);
 				});
-				const description = readProfessionalPluginDescription(answer, format);
+				const description = readProfessionalPluginDescription(answer, format, true);
 				answer.done();
 				if (description.stableId !== stableId) throw new Error('The isolated peer opened a different descriptor.');
 				const instance = {

@@ -46,6 +46,29 @@ bool check(Fixture fixture, soundscaper_pro_status expected)
 		? rows.size() == 1u && std::strcmp(rows[0].stable_id, "fixture") == 0 : rows.empty());
 }
 
+bool checkDescription(soundscaper_pro_status status, uint32_t expectedOutputs)
+{
+	soundscaper_pro_plugin_description description{};
+	description.status = status;
+	std::memcpy(description.format, "clap", sizeof("clap"));
+	std::memcpy(description.stable_id, "fixture", sizeof("fixture"));
+	std::memcpy(description.name, "Fixture", sizeof("Fixture"));
+	std::memcpy(description.vendor, "Vendor", sizeof("Vendor"));
+	std::memcpy(description.version, "1", sizeof("1"));
+	description.output_channels = 2u;
+	description.is_instrument = 1u;
+	soundscaper::professional::codec::Writer writer;
+	if (!soundscaper::professional::writePeerPluginDescription(writer, description)) return false;
+	soundscaper::professional::codec::Reader reader(writer.bytes());
+	std::string text;
+	for (auto field = 0u; field < 5u; ++field) if (!reader.text(text)) return false;
+	uint32_t inputs = 0u, outputs = 0u, instrument = 0u, latency = 0u;
+	return reader.unsigned32(inputs) && inputs == 0u
+		&& reader.unsigned32(outputs) && outputs == expectedOutputs
+		&& reader.unsigned32(instrument) && instrument == 1u
+		&& reader.unsigned32(latency) && latency == 0u && reader.done();
+}
+
 } // namespace
 
 int main()
@@ -53,7 +76,9 @@ int main()
 	if (check(Fixture::stable, SOUNDSCAPER_PRO_OK) && check(Fixture::changing, SOUNDSCAPER_PRO_OK)
 		&& check(Fixture::empty, SOUNDSCAPER_PRO_PLUGIN_MALFORMED)
 		&& check(Fixture::oversized, SOUNDSCAPER_PRO_PLUGIN_MALFORMED)
-		&& check(Fixture::unreadable, SOUNDSCAPER_PRO_PLUGIN_UNREADABLE)) return 0;
+		&& check(Fixture::unreadable, SOUNDSCAPER_PRO_PLUGIN_UNREADABLE)
+		&& checkDescription(SOUNDSCAPER_PRO_OK, 2u)
+		&& checkDescription(SOUNDSCAPER_PRO_FORMAT_REFUSED, 0u)) return 0;
 	std::fputs("Professional peer scan check failed.\n", stderr);
 	return 1;
 }

@@ -3,20 +3,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createNativePluginScanJobRunner } from '../desktop/native-helper-scan-job.js';
+import { validateHelperPluginScanResult } from '../desktop/plugin-scan-results.ts';
 import {
-	BinaryReader, professionalPluginPeerResponse, readProfessionalPluginDescription,
+	admitProfessionalPluginScanDescriptions, BinaryReader, professionalPluginPeerResponse,
+	readProfessionalPluginDescription,
 } from '../desktop/soundscaper-professional-plugin-peer-codec.ts';
 
-function nativeDescription(format: string, vendor: string, version: string, classification: number): BinaryReader {
-	const fields = [format, 'test.effect', 'Test effect', vendor, version].map(value => {
+function nativeDescription(format: string, vendor: string, version: string, classification: number, {
+	stableId = 'test.effect', inputs = 2, outputs = 2,
+} = {}): BinaryReader {
+	const fields = [format, stableId, 'Test effect', vendor, version].map(value => {
 		const bytes = Buffer.from(value);
 		const length = Buffer.alloc(4);
 		length.writeUInt32LE(bytes.length);
 		return Buffer.concat([length, bytes]);
 	});
 	const topology = Buffer.alloc(16);
-	topology.writeUInt32LE(2, 0);
-	topology.writeUInt32LE(2, 4);
+	topology.writeUInt32LE(inputs, 0);
+	topology.writeUInt32LE(outputs, 4);
 	topology.writeUInt32LE(classification, 8);
 	return new BinaryReader(Buffer.concat([...fields, topology]));
 }
@@ -36,6 +41,46 @@ test('professional peer descriptions retain the requested plug-in format', () =>
 
 test('professional peer descriptions refuse unrecognized classifications', () => {
 	assert.throws(() => readProfessionalPluginDescription(nativeDescription('clap', 'Vendor', '1', 2), 'clap'), /classification/u);
+});
+
+test('a refused CLAP descriptor does not become compatible or invalidate its runnable neighbor', async () => {
+	const refusedReader = nativeDescription('clap', 'Vendor', '1', 0, {
+		stableId: 'refused', inputs: 0, outputs: 0,
+	});
+	const instrumentReader = nativeDescription('clap', 'Vendor', '1', 1, {
+		stableId: 'instrument', inputs: 0, outputs: 2,
+	});
+	const refused = readProfessionalPluginDescription(refusedReader, 'clap');
+	const instrument = readProfessionalPluginDescription(instrumentReader, 'clap');
+	refusedReader.done();
+	instrumentReader.done();
+	const anotherRefused = { ...refused, stableId: 'refused-again' };
+	const run = createNativePluginScanJobRunner({
+		platform: 'linux', addonPath: '/unused', addonSha256: 'f'.repeat(64),
+		loadAddon: async () => ({
+			describe: () => ({ pluginFormats: ['clap'] }),
+			listPluginCandidates: () => ['/fixtures/mixed.clap'],
+			inspectPluginCandidate: () => admitProfessionalPluginScanDescriptions([refused, instrument, anotherRefused]),
+		}),
+		hashFile: async () => ({ byteLength: 100, sha256: 'a'.repeat(64), identity: { dev: 1, ino: 2 } }),
+	});
+	const result = validateHelperPluginScanResult(await run({
+		grant: { format: 'clap', rootPath: '/fixtures' },
+		resourcePolicy: { maximumInputBytes: 100, maximumJobDurationMs: 1_000, maximumRssBytes: 64 * 1024 ** 2 },
+		onProgress: () => undefined,
+	}).completion);
+	assert.deepEqual(result.entries.map(({ compatibility, realtime, offline, channelSupport }) => (
+		{ compatibility, realtime, offline, channelSupport }
+	)), [
+		{ compatibility: 'compatible', realtime: true, offline: true, channelSupport: [{ inputs: 0, outputs: 2 }] },
+		{ compatibility: 'unsupported-format', realtime: false, offline: false, channelSupport: [] },
+	]);
+});
+
+test('opening a plug-in refuses a scan-only descriptor without audio outputs', () => {
+	assert.throws(() => readProfessionalPluginDescription(
+		nativeDescription('clap', 'Vendor', '1', 0, { outputs: 0 }), 'clap', true,
+	), /without audio outputs/u);
 });
 
 test('a professional peer response uses one complete inner payload', () => {
