@@ -9,6 +9,10 @@ import type { SoundscaperProject } from './editor-project-validation.ts';
 /** Promote validated flat interchange buses and routes through the owning graph adapter. */
 export function importSoundscaperAudacityMixer(decoded: AudioEditorProjectV17, project: SoundscaperProject, context?: DawprojectImportRoutingContext): MixerGraphV21 {
 	if (context?.mixerGraph) return normalizeMixerGraphV21(context.mixerGraph);
+	const channelCounts = new Map<string, number>();
+	for (const { id, channelCount } of context?.stripChannelCounts ?? []) {
+		if (!channelCounts.has(id)) channelCounts.set(id, channelCount);
+	}
 	let mixer = project.mixer;
 	for (const [kind, buses] of [['group', decoded.mixer.groups], ['send', decoded.mixer.sends]] as const) {
 		for (const bus of buses) {
@@ -21,17 +25,18 @@ export function importSoundscaperAudacityMixer(decoded: AudioEditorProjectV17, p
 				? { type: 'mixer/bus-update', busType: kind, busId: bus.id, changes }
 				: { type: 'mixer/bus-add', busType: kind, bus: { id: bus.id, ...changes } });
 			const collection = kind === 'group' ? 'groups' : 'sends';
-			mixer = normalizeMixerGraphV21({ ...mixer, [collection]: mixer[collection].map(strip => strip.id === bus.id ? { ...strip, effects: (bus as typeof bus & { readonly effects?: readonly Readonly<Record<string, unknown>>[] }).effects ?? [] } : strip) });
-			const channelCount = context?.stripChannelCounts?.find(strip => strip.id === bus.id)?.channelCount;
-			if (channelCount !== undefined) {
-				const collection = kind === 'group' ? 'groups' : 'sends';
-				mixer = normalizeMixerGraphV21({ ...mixer,
-					[collection]: mixer[collection].map(strip => strip.id === bus.id ? { ...strip, channelCount } : strip),
-					edges: mixer.edges.map(edge => edge.source.kind === 'mixer-node' && edge.source.id === bus.id
-						&& edge.destination.kind === 'master'
-						? { ...edge, channelMap: defaultMixerChannelMapV21(channelCount, project.masterChannels) } : edge),
-				});
-			}
+			const effects = (bus as typeof bus & { readonly effects?: readonly Readonly<Record<string, unknown>>[] }).effects ?? [];
+			const channelCount = channelCounts.get(bus.id);
+			const edges = channelCount === undefined ? mixer.edges : mixer.edges.map(edge =>
+				edge.source.kind === 'mixer-node' && edge.source.id === bus.id && edge.destination.kind === 'master'
+					? { ...edge, channelMap: defaultMixerChannelMapV21(channelCount, project.masterChannels) } : edge);
+			mixer = normalizeMixerGraphV21({
+				...mixer,
+				[collection]: mixer[collection].map(strip => strip.id === bus.id ? {
+					...strip, effects, channelCount: channelCount === undefined ? strip.channelCount : channelCount,
+				} : strip),
+				edges,
+			});
 		}
 	}
 	const folderIds = new Set(project.trackFolders.map(folder => folder.id));
