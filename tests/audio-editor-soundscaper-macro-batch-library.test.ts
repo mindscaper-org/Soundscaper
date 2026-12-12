@@ -1,6 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { createMacroBatchSaveService } from '../desktop/macro-batch-save.ts';
+import { AtomicSaveManager, SaveTargetStore } from '../desktop/save-targets.js';
+import { createAudioEditorFileService } from '../src/common/editor/file-service.js';
+import { encodeWav } from '../src/common/editor/wav.js';
 import { createDesktopMacroFileBatchBinding } from '../src/soundscaper/desktop-macro-file-batch.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import type { createSoundscaperMacroFileSession } from '../src/soundscaper/macro-file-session.ts';
@@ -58,4 +65,84 @@ void test('a desktop macro batch keeps the saved macros it started with across e
 	assert.deepEqual(second.map(row => row.status), ['completed']);
 	assert.deepEqual(readings, [2, 2, 8]);
 	assert.equal(libraryReads, 2);
+});
+
+void test('desktop macro batch reports committed WAVs and file conflicts despite a failed target cleanup reply', async context => {
+	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-macro-batch-receipt-'));
+	const owner = {};
+	const targets = new SaveTargetStore({ maximumTargets: 1 });
+	const saves = new AtomicSaveManager({ targets } as never);
+	const batch = createMacroBatchSaveService({ targets, chooseDirectory: () => Promise.resolve(directory) });
+	const names = ['First.wav', 'Collision.wav', 'Last.wav'];
+	const selection = batch.select(owner, names);
+	context.after(async () => {
+		try {
+			const grant = await selection.catch(() => null);
+			if (grant) batch.release(owner, grant.id);
+		} finally {
+			try { await saves.dispose(); } finally { targets.dispose(); await rm(directory, { recursive: true, force: true }); }
+		}
+	});
+	const grant = await selection;
+	assert.ok(grant);
+	assert.deepEqual(grant.files, names);
+	const collidingFile = Buffer.from('A different file appeared after choosing the folder.');
+	await writeFile(join(directory, names[1]!), collidingFile);
+	const audio = new Uint8Array(encodeWav([Float32Array.of(0.25, -0.5, 0, 0.125)], { sampleRate: 48_000, bitDepth: 24, dither: 'none' }));
+	const releases: string[] = [];
+	const receipts: unknown[] = [];
+	const fileService = {
+		...createAudioEditorFileService({ bridge: {
+			prepareBatchSaveTarget: ({ batchId: id, index }: { batchId: string; index: number }) => batch.prepare(owner, id, index),
+			beginWrite: (request: { targetId: string; size: number }) => saves.begin({ ...request, owner }),
+			writeChunk: (request: { writeId: string; offset: number; bytes: Uint8Array }) => saves.writeChunk({ ...request, owner }),
+			finishWrite: async (id: string) => {
+				const receipt = await saves.finish(id, { owner });
+				receipts.push(receipt);
+				return receipt;
+			},
+			abortWrite: (id: string) => saves.abort(id, { owner }),
+			releaseSaveTarget: (id: string) => {
+				releases.push(id);
+				const released = targets.release(id, { owner });
+				return releases.length <= 2
+					? Promise.reject(new Error('Desktop target cleanup reply was interrupted.')) : Promise.resolve(released);
+			},
+		} }),
+		withReadDescriptors: async (inputs: readonly { name: string }[], _options: unknown, consume: (files: readonly File[]) => Promise<void>) => {
+			await consume(inputs.map(({ name }) => new File([audio], name, { type: 'audio/wav' })));
+		},
+	};
+	const project = createSoundscaperProject({ id: 'temporary-macro-receipt',
+		tracks: [{ id: 'track', type: 'audio', clipIds: ['clip'] }],
+		clips: [{ id: 'clip', sourceId: 'source', durationFrames: 4 }],
+		sources: [{ id: 'source', sampleRate: 48_000, frameCount: 4, channelCount: 1 }] });
+	const parent = { actions: { macros: { library: { list: () => [] } } } } as unknown as BindingParent;
+	const createController = () => ({
+		ready: Promise.resolve(), project, dispose() {},
+		actions: {
+			project: { importFiles() {} }, timeline: { selectTrack() {}, setSelection() {} },
+			macros: { cancel() {}, library: { save() {} }, runScript() {} },
+			export: { cancel() {}, start: ({ saveTarget }: { saveTarget: { id: string; name: string } }) => fileService.writeFile(saveTarget, audio) },
+		},
+	}) as unknown as SessionController;
+	const options = { fileService, createController };
+	const binding = createDesktopMacroFileBatchBinding(parent, options);
+	assert.ok(binding);
+	const rows = await binding.applyToFiles({
+		macro: { kind: 'script', name: 'Batch WAV', source: 'await sound.select.all();' },
+		items: names.map((name, index) => ({ input: { id: String(index), name }, target: { batchId: grant.id, index, name } })),
+		format: 'wav', signal: new AbortController().signal,
+	});
+	assert.deepEqual(await readdir(directory), [...names].sort());
+	assert.deepEqual(await readFile(join(directory, names[0]!)), Buffer.from(audio));
+	assert.deepEqual(await readFile(join(directory, names[1]!)), collidingFile);
+	assert.deepEqual(await readFile(join(directory, names[2]!)), Buffer.from(audio));
+	assert.deepEqual(receipts, [{ byteLength: audio.byteLength }, { byteLength: audio.byteLength }]);
+	assert.equal(new Set(releases).size, names.length);
+	assert.deepEqual(rows, [
+		{ name: names[0], status: 'completed' },
+		{ name: names[1], status: 'failed', message: 'Could not commit the saved file' },
+		{ name: names[2], status: 'completed' },
+	]);
 });

@@ -75,7 +75,10 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 						throw new Error(controller.getSnapshot().status.message || 'The processed file could not be exported.');
 					}
 					return result;
-				} finally { await options.fileService.releaseSaveTarget(target); }
+				} finally {
+					try { await options.fileService.releaseSaveTarget(target); }
+					catch { /* The batch grant retires unused targets. Preserve the export receipt or failure. */ }
+				}
 			},
 			dispose,
 		};
