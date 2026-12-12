@@ -20,6 +20,7 @@ export interface SoundscaperDesktopNativePluginStateBodyRecordV1 extends
 const DESCRIPTOR_FIELDS = Object.freeze(['kind', 'bodyId', 'byteLength', 'sha256'] as const)
 const RECORD_FIELDS = Object.freeze([...DESCRIPTOR_FIELDS, 'bytes'] as const)
 const DIGEST = /^[a-f0-9]{64}$/u
+const detachedStateBuffers = new WeakMap<Uint8Array, ArrayBuffer>()
 
 /** Validate an opaque body before it crosses the sandbox/main boundary. */
 export function validateSoundscaperNativePluginStateBytesV1(value: unknown): Uint8Array {
@@ -29,7 +30,9 @@ export function validateSoundscaperNativePluginStateBytesV1(value: unknown): Uin
 	if (value.byteLength > SOUNDSCAPER_DESKTOP_NATIVE_PLUGIN_STATE_MAXIMUM_BYTES_V1) {
 		throw new RangeError('Native plug-in state transport exceeds its 16 MiB byte ceiling.')
 	}
-	return Uint8Array.from(value)
+	const snapshot = Uint8Array.from(value)
+	detachedStateBuffers.set(snapshot, snapshot.buffer)
+	return snapshot
 }
 
 export function validateSoundscaperNativePluginStateBodyIdV1(value: unknown): string {
@@ -64,7 +67,9 @@ export function validateSoundscaperPersistedNativePluginStateBodyV1(
 	bytesValue: unknown,
 ): Readonly<SoundscaperDesktopNativePluginStateBodyDescriptorV1> {
 	const descriptor = validateSoundscaperNativePluginStateBodyDescriptorV1(value)
-	const bytes = validateSoundscaperNativePluginStateBytesV1(bytesValue)
+	const backing = bytesValue instanceof Uint8Array ? detachedStateBuffers.get(bytesValue) : undefined
+	// Ack hashing is synchronous. Only a transport-owned backing buffer can skip the raw snapshot.
+	const bytes = backing === undefined ? validateSoundscaperNativePluginStateBytesV1(bytesValue) : new Uint8Array(backing)
 	if (descriptor.byteLength !== bytes.byteLength || descriptor.sha256 !== bytesToHex(sha256(bytes))) {
 		throw new Error('Native plug-in state persistence returned another content identity.')
 	}

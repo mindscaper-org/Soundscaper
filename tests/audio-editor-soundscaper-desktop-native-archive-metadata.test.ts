@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -67,15 +67,24 @@ void test('desktop Scape export verifies its native state at preflight and trans
 	const stateReads: string[] = [];
 	let beforeRead: (() => void) | undefined;
 	let replaceMetadata = false;
+	let replacementReceipt: typeof stateBody | undefined;
+	let copyPhase: 'request' | 'main' | 'receipt' | undefined;
 	await store.ready();
-	const connect = async (owner: object, variant: 'current' | 'legacy' | 'foreign-metadata' = 'current') => {
+	const connect = async (owner: object, variant: 'current' | 'legacy' | 'foreign-metadata' | 'foreign-receipt' = 'current') => {
 		const preload = createSoundscaperDesktopProjectLibraryMainPreloadBridge({
 			async invoke(channel: string, value: unknown) {
 				if (channel === CHANNELS.readNativePluginState || channel === CHANNELS.readNativePluginStateMetadata) stateReads.push(channel);
 				if (channel === CHANNELS.readNativePluginState) beforeRead?.();
-				const result = await handlers.get(channel)!(owner, structuredClone(value));
+				const measure = channel === CHANNELS.persistNativePluginState && copyPhase !== undefined;
+				if (measure) copyPhase = 'main';
+				let result: unknown;
+				try { result = await handlers.get(channel)!(owner, structuredClone(value)); }
+				finally { if (measure) copyPhase = 'receipt'; }
 				if (channel === CHANNELS.readNativePluginState && result !== null) {
 					wireBodies.push((result as { bytes: Uint8Array }).bytes.byteLength);
+				}
+				if (channel === CHANNELS.persistNativePluginState && replacementReceipt && variant !== 'foreign-receipt') {
+					return structuredClone(replacementReceipt);
 				}
 				return structuredClone(replaceMetadata && channel === CHANNELS.readNativePluginStateMetadata ? foreign : result);
 			},
@@ -83,6 +92,12 @@ void test('desktop Scape export verifies its native state at preflight and trans
 		const bridge = { ...preload };
 		if (variant === 'legacy') Reflect.deleteProperty(bridge, 'readNativePluginStateMetadata');
 		if (variant === 'foreign-metadata') bridge.readNativePluginStateMetadata = async () => foreign;
+		if (variant === 'foreign-receipt') {
+			bridge.persistNativePluginState = async (value: unknown) => {
+				const persisted = await preload.persistNativePluginState(value);
+				return replacementReceipt ?? persisted;
+			};
+		}
 		Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', { configurable: true, enumerable: true,
 			value: Object.freeze({ v1: Object.freeze(bridge) }) });
 		const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
@@ -138,4 +153,49 @@ void test('desktop Scape export verifies its native state at preflight and trans
 	assert.deepEqual(await legacy.getNativePluginStateBodyMetadata(stateBody.bodyId), { byteLength: bytes.byteLength, sha256: stateBody.sha256 });
 	assert.deepEqual(wireBodies, [bytes.byteLength]);
 	assert.deepEqual(stateReads, [CHANNELS.readNativePluginState]);
+
+	await context.test('native persistence acknowledgement reuses its detached hashing buffers', async () => {
+		const bodyLength = 8 * 1024 * 1024;
+		const backing = new Uint8Array(bodyLength + 4).fill(0x55);
+		const input = backing.subarray(2, bodyLength + 2).fill(0xa6);
+		const pristine = input.slice();
+		const sha256 = createHash('sha256').update(pristine).digest('hex');
+		const expected = { kind: 'native-plugin-state' as const, bodyId: `native-plugin-state:${sha256}`, sha256, byteLength: bodyLength };
+		const from = Uint8Array.from;
+		const property = Object.getOwnPropertyDescriptor(Uint8Array, 'from');
+		const copies = { request: 0, main: 0, receipt: 0 };
+		Object.defineProperty(Uint8Array, 'from', {
+			configurable: true, writable: true,
+			value: function observedCopy(this: Uint8ArrayConstructor, ...args: unknown[]): unknown {
+				const [source] = args;
+				if (copyPhase && source instanceof Uint8Array && source.byteLength === bodyLength) copies[copyPhase]++;
+				return Reflect.apply(from, this, args) as unknown;
+			},
+		});
+		copyPhase = 'request';
+		try {
+			const pending = adapter.persistNativePluginStateBody(input, expected);
+			backing.fill(0x41);
+			assert.deepEqual(await pending, expected);
+		} finally {
+			copyPhase = undefined;
+			if (property) Object.defineProperty(Uint8Array, 'from', property);
+			else Reflect.deleteProperty(Uint8Array, 'from');
+		}
+		const saved = main.readNativePluginState(expected.bodyId);
+		assert.ok(saved);
+		assert.deepEqual(saved.bytes, pristine);
+
+		const foreignBytes = pristine.slice();
+		foreignBytes[0] = 0xff;
+		replacementReceipt = main.persistNativePluginState(foreignBytes);
+		assert.equal(replacementReceipt.byteLength, expected.byteLength);
+		assert.notEqual(replacementReceipt.sha256, expected.sha256);
+		try {
+			await assert.rejects(adapter.persistNativePluginStateBody(pristine, expected), /another content identity/u);
+			const rendererCheck = await connect({}, 'foreign-receipt');
+			await assert.rejects(rendererCheck.persistNativePluginStateBody(pristine, expected), /another content identity/u);
+		} finally { replacementReceipt = undefined; }
+		assert.deepEqual(copies, { request: 2, main: 1, receipt: 0 });
+	});
 });

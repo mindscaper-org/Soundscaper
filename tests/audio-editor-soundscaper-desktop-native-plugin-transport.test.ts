@@ -40,3 +40,30 @@ test('native plug-in state descriptor validation rejects behavior and extra fiel
 	assert.throws(() => validateSoundscaperNativePluginStateBodyDescriptorV1({ ...descriptor, nativePath: 'local' }), /unsupported fields/u);
 	assert.throws(() => validateSoundscaperNativePluginStateBodyDescriptorV1(null), /plain record/u);
 });
+
+test('native persistence replies borrow only buffers created by the transport snapshot', (context) => {
+	const known = validateSoundscaperNativePluginStateBytesV1(bytes);
+	const unowned = Uint8Array.from(known);
+	const shared = new Uint8Array(new SharedArrayBuffer(bytes.byteLength));
+	shared.set(bytes);
+	const property = Object.getOwnPropertyDescriptor(Uint8Array, 'from');
+	const from = Uint8Array.from;
+	const copies: unknown[] = [];
+	Object.defineProperty(Uint8Array, 'from', {
+		configurable: true, writable: true,
+		value: function observedCopy(this: Uint8ArrayConstructor, ...args: unknown[]): unknown {
+			copies.push(args[0]);
+			return Reflect.apply(from, this, args) as unknown;
+		},
+	});
+	context.after(() => {
+		if (property) Object.defineProperty(Uint8Array, 'from', property);
+		else Reflect.deleteProperty(Uint8Array, 'from');
+	});
+	assert.deepEqual(validateSoundscaperPersistedNativePluginStateBodyV1(descriptor, known), descriptor);
+	assert.deepEqual(validateSoundscaperPersistedNativePluginStateBodyV1(descriptor, unowned), descriptor);
+	assert.throws(() => validateSoundscaperPersistedNativePluginStateBodyV1(descriptor, shared), /ordinary Uint8Array/u);
+	known[0] = 0xff;
+	assert.throws(() => validateSoundscaperPersistedNativePluginStateBodyV1(descriptor, known), /another content identity/u);
+	assert.deepEqual(copies, [unowned]);
+});
