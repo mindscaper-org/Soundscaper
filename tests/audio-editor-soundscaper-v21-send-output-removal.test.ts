@@ -50,3 +50,78 @@ for (const remaining of ['none', 'disabled', 'enabled'] as const) {
 		assert.deepEqual(routed, before);
 	});
 }
+
+for (const remaining of ['missing', 'disabled', 'working', 'stranded'] as const) {
+	test(`removing a Send keeps its input track audible when its other path is ${remaining}`, () => {
+		const project = createSoundscaperProject({ id: 'send-input', tracks: [{ id: 'voice' }, { id: 'guitar' }] });
+		const withSend = applySoundscaperProjectCommand(project, { type: 'batch', commands: [
+			{ type: 'mixer/bus-add', busType: 'send', bus: { id: 'headphones', name: 'Headphones' } },
+			{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'monitor', name: 'Monitor' } },
+			{ type: 'mixer/route-update', trackId: 'voice', changes: { sends: { headphones: 0.65 } } },
+		] });
+		const primary = withSend.mixer.edges.find(({ id }) => id === 'assignment:track:voice:master');
+		assert.ok(primary);
+		const disabled = { ...primary, level: 0.4, channelMap: [1, 0], enabled: false };
+		const monitor: MixerEdgeV21 = { ...disabled, id: 'voice-monitor', enabled: true,
+			destination: { kind: 'mixer-node', id: 'monitor' } };
+		const routes = withSend.mixer.edges.filter(edge => edge.id !== primary.id
+			&& (remaining === 'working' || edge.id !== 'assignment:mixer-node:monitor:master'));
+		const alternate = remaining === 'missing' ? [] : remaining === 'disabled' ? [disabled] : [monitor];
+		const routed = applySoundscaperProjectCommand(withSend, { type: 'mixer-graph/set', expected: { ...withSend.mixer },
+			mixer: { ...withSend.mixer, edges: [...routes, ...alternate] } });
+		const retained = routed.mixer.edges.filter(edge => (edge.source.kind !== 'mixer-node' || edge.source.id !== 'headphones')
+			&& (edge.destination.kind !== 'mixer-node' || edge.destination.id !== 'headphones'));
+		const removed = applySoundscaperProjectCommand(routed, { type: 'mixer/bus-remove', busType: 'send', busId: 'headphones' });
+
+		assert.deepEqual(removed.mixer.outputs, routed.mixer.outputs);
+		assert.deepEqual(removed.mixer.sends, []);
+		if (remaining === 'working') assert.deepEqual(removed.mixer.edges, retained);
+		else if (remaining === 'disabled') assert.deepEqual(removed.mixer.edges,
+			retained.map(edge => edge.id === primary.id ? { ...edge, enabled: true } : edge));
+		else assert.deepEqual(removed.mixer.edges, [...retained, primary]);
+	});
+}
+
+test('removing a Send restores a lost output path through the track’s existing mixer group', () => {
+	const project = createSoundscaperProject({ id: 'send-group-input', tracks: [{ id: 'voice' }, { id: 'guitar' }] });
+	const grouped = applySoundscaperProjectCommand(project, { type: 'batch', commands: [
+		{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'stems', name: 'Stems' } },
+		{ type: 'mixer/bus-add', busType: 'send', bus: { id: 'headphones', name: 'Headphones' } },
+		{ type: 'mixer/route-update', trackId: 'voice', changes: { groupId: 'stems' } },
+	] });
+	const stemOutput = grouped.mixer.edges.find(({ id }) => id === 'assignment:mixer-node:stems:master');
+	assert.ok(stemOutput);
+	const headphoneSend: MixerEdgeV21 = { ...stemOutput, id: 'stems-headphones', kind: 'send', level: 0.65,
+		destination: { kind: 'mixer-node', id: 'headphones' } };
+	const routes = grouped.mixer.edges.filter(({ id }) => id !== stemOutput.id);
+	const routed = applySoundscaperProjectCommand(grouped, { type: 'mixer-graph/set', expected: { ...grouped.mixer },
+		mixer: { ...grouped.mixer, edges: [...routes, headphoneSend] } });
+	const removed = applySoundscaperProjectCommand(routed, { type: 'mixer/bus-remove', busType: 'send', busId: 'headphones' });
+	assert.deepEqual(removed.mixer.edges, [...routes.filter(({ id }) => id !== 'assignment:mixer-node:headphones:master'), stemOutput]);
+});
+
+test('removing a Send uses Main directly when Master is the input track’s sidechain', () => {
+	const project = createSoundscaperProject({ id: 'send-sidechain-input', tracks: [
+		{ id: 'voice', effects: [{ id: 'gate', type: 'gate', enabled: true, params: {} }] }, { id: 'guitar' },
+	] });
+	const withSend = applySoundscaperProjectCommand(project, { type: 'batch', commands: [
+		{ type: 'mixer/bus-add', busType: 'send', bus: { id: 'headphones', name: 'Headphones' } },
+		{ type: 'mixer/route-update', trackId: 'voice', changes: { sends: { headphones: 0.6 } } },
+	] });
+	const voice = { kind: 'track', id: 'voice' } as const;
+	const sidechain: MixerEdgeV21 = { id: 'master-sidechain', kind: 'sidechain', source: { kind: 'master' },
+		destination: { kind: 'effect-sidechain', strip: voice, effectId: 'gate' },
+		position: 'post-fader', level: 1, enabled: true, channelMap: [0, 1] };
+	const retained = withSend.mixer.edges.filter(edge => edge.source.kind === 'master'
+		|| edge.source.kind === 'track' && edge.source.id === 'guitar');
+	const routed = applySoundscaperProjectCommand(withSend, { type: 'mixer-graph/set', expected: { ...withSend.mixer },
+		mixer: { ...withSend.mixer, outputs: [...withSend.mixer.outputs, ALTERNATE],
+			edges: [...retained, ...withSend.mixer.edges.filter(edge => edge.kind === 'send'), SEND_ROUTE, sidechain] } });
+	const removed = applySoundscaperProjectCommand(routed, { type: 'mixer/bus-remove', busType: 'send', busId: 'headphones' });
+	assert.deepEqual(removed.mixer.edges, [...retained, sidechain,
+		{ id: 'assignment:track:voice:output:main', kind: 'assignment', source: voice, destination: { kind: 'output', id: 'main' },
+			position: 'post-fader', level: 1, enabled: true, channelMap: [0, 1] },
+		{ id: 'assignment:master:output:alternate:silent', kind: 'assignment', source: { kind: 'master' },
+			destination: { kind: 'output', id: ALTERNATE.id }, position: 'post-fader', level: 1, enabled: true, channelMap: [-1, -1, -1] },
+	]);
+});

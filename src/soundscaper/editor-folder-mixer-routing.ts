@@ -46,6 +46,18 @@ export function restoreRemovedMixerGroupRoutes(previous: MixerGraphV21, graph: M
 	const retained = new Set(graph.groups.map(({ id }) => id));
 	const retired = new Set(previous.groups.map(({ id }) => id).filter(id => !retained.has(id)));
 	if (retired.size === 0) return graph;
+	return restoreRemovedMixerRoutes(previous, graph, trackWidths, masterChannels, retired, 'group');
+}
+
+/** Restore programme access for tracks that lost their last route when a Send was removed. */
+export function restoreRemovedMixerSendRoutes(previous: MixerGraphV21, graph: MixerGraphV21,
+	trackWidths: ReadonlyMap<string, number>, masterChannels: number, sendId: string): MixerGraphV21 {
+	return restoreRemovedMixerRoutes(previous, graph, trackWidths, masterChannels, new Set([sendId]), 'send');
+}
+
+function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21,
+	trackWidths: ReadonlyMap<string, number>, masterChannels: number, retired: ReadonlySet<string>,
+	kind: 'group' | 'send'): MixerGraphV21 {
 	const widths = new Map<string, number>([['master', masterChannels]]);
 	for (const [id, width] of trackWidths) widths.set(`track:${id}`, width);
 	for (const { id, channelCount } of [...graph.groups, ...graph.sends, ...graph.cues]) widths.set(`mixer-node:${id}`, channelCount);
@@ -76,11 +88,14 @@ export function restoreRemovedMixerGroupRoutes(previous: MixerGraphV21, graph: M
 	}
 	const reachesOutput = visitRoutes(graph.outputs.map(output => `output:${output.id}`), predecessors);
 	const affectedOutputs = graph.outputs.filter(({ id }) => cutOutputIds.has(id));
-	if (!affectedOutputs.length && [...cutSources.keys()].every(key => reachesOutput.has(key))) return graph;
+	if ([...cutSources.keys()].every(key => reachesOutput.has(key))) {
+		if (!affectedOutputs.length) return graph;
+		if (kind === 'send') return restoreUnfedMixerOutputs(graph, cutOutputIds, masterChannels);
+	}
 	const edges = [...graph.edges];
 	const indexes = indexRoutes(edges);
 	const sourceOrder = downstreamFirst(cutSources.keys(), predecessors);
-	for (const output of affectedOutputs) {
+	for (const output of kind === 'group' ? affectedOutputs : []) {
 		const destination = { kind: 'output', id: output.id } as const;
 		const key = mixerEndpointKeyV21(destination);
 		const formerSources = visitRoutes([key], formerInputs);
@@ -101,6 +116,9 @@ export function restoreRemovedMixerGroupRoutes(previous: MixerGraphV21, graph: M
 	for (const key of sourceOrder) {
 		const source = cutSources.get(key);
 		if (!source || reachesOutput.has(key)) continue;
+		if (kind === 'send' && ![...visitRoutes([key], predecessors)].some(input => (
+			input.startsWith('track:') && !reachesOutput.has(input)
+		))) continue;
 		// A custom graph may put this source downstream of Master. In that case
 		// a fallback to Master would make a cycle, so feed the main output directly.
 		const viaMaster = reachesOutput.has('master') && !masterDescendants.has(key);
@@ -110,7 +128,8 @@ export function restoreRemovedMixerGroupRoutes(previous: MixerGraphV21, graph: M
 		addConnection(predecessors, mixerEndpointKeyV21(destination), key);
 		visitRoutes([key], predecessors, reachesOutput);
 	}
-	return normalizeMixerGraphV21({ ...graph, edges });
+	const restored = normalizeMixerGraphV21({ ...graph, edges });
+	return kind === 'send' && cutOutputIds.size ? restoreUnfedMixerOutputs(restored, cutOutputIds, masterChannels) : restored;
 }
 
 function indexRoutes(edges: readonly MixerEdgeV21[]): Map<string, number> {
