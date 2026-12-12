@@ -10,6 +10,7 @@ import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-pro
 import {
 	connectSoundscaperDesktopProjectLibraryRenderer, type SoundscaperDesktopProjectLibraryShadowStore,
 } from '../src/soundscaper/desktop-project-library-renderer.ts';
+import { SoundscaperProjectRepository } from '../src/soundscaper/editor-project-repository.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -90,6 +91,7 @@ void test('desktop project reads release cancelled callers without minting a wri
 		await context.test('cancelling while a committed shadow write returns cannot supply a read witness', async child => {
 			const entered = deferred<void>(), release = deferred<void>();
 			const repository = store.projectRepository;
+			assert.ok(repository instanceof SoundscaperProjectRepository);
 			const create = repository.createForScapeImportIfAbsent.bind(repository);
 			const observation = child.mock.method(repository, 'createForScapeImportIfAbsent', async (...args: Parameters<typeof create>) => {
 				const published = await create(...args);
