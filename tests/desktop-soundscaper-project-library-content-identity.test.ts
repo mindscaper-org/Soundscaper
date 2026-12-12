@@ -174,10 +174,20 @@ test('content-addressed readers retain legacy freeze bodies with one authenticat
 	assert.equal(validateSoundscaperDesktopProjectLibraryHostBundle({
 		metadata, document, bodies: [legacyBody],
 	}, String(project.id)).bodies[0]?.bindingId, legacyBinding.id);
+	const encoding = context.mock.method(TextEncoder.prototype, 'encode', TextEncoder.prototype.encode);
+	const legacyDigestInput = JSON.stringify([currentBody.encoding, project.id, project.revision, projectSha256,
+		JSON.stringify([currentBody.sourceId, currentBody.storageKey])]);
+	assert.equal(validateSoundscaperDesktopBundle(SOUNDSCAPER_PROJECT_RUNTIME_PROFILE, {
+		metadataRevision: 1, project: projectRow, document, bodies: [currentBody],
+	}, String(project.id)).bundle.bodies[0]?.bindingId, currentBody.bindingId);
+	assert.equal(encoding.mock.calls.filter(({ arguments: [value] }) => value === legacyDigestInput).length, 0,
+		'a current body must not generate the legacy digest');
 	const cloning = context.mock.method(globalThis, 'structuredClone', structuredClone);
 	assert.equal(validateSoundscaperDesktopBundle(SOUNDSCAPER_PROJECT_RUNTIME_PROFILE, {
 		metadataRevision: 1, project: projectRow, document, bodies: [legacyBody],
 	}, String(project.id)).bundle.bodies[0]?.bindingId, legacyBinding.id);
+	assert.equal(encoding.mock.calls.filter(({ arguments: [value] }) => value === legacyDigestInput).length, 1,
+		'a legacy body still authenticates its distinct binding');
 	assert.equal(cloning.mock.calls.filter(({ arguments: [value] }) => (
 		typeof value === 'object' && value !== null && 'id' in value && value.id === project.id
 	)).length, 1, 'the validated bundle provides the project for both descriptor versions');
