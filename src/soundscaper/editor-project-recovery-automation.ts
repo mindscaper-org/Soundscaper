@@ -13,7 +13,7 @@ import type { SoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 
-/** Reset only damaged curve shapes between intact, unambiguously owned automation points. */
+/** Recover segment data between intact, unambiguously owned automation points. */
 export function createSoundscaperRecoveryAutomationRepair(value: unknown, project: SoundscaperProject,
 	note: (path: string, reason: string) => void,
 ): ((value: unknown, path: string, admit: (candidate: unknown) => boolean) => boolean) | undefined {
@@ -23,11 +23,13 @@ export function createSoundscaperRecoveryAutomationRepair(value: unknown, projec
 	let byAddress: ReadonlyMap<unknown, Readonly<{ id: string }> | null> | undefined;
 	return (value, path, admit) => {
 		const lane = record(value);
-		if (!lane || typeof lane.id !== 'string' || !Array.isArray(lane.points) || !Array.isArray(lane.segments)) return false;
+		if (!lane || typeof lane.id !== 'string' || !Array.isArray(lane.points)) return false;
 		const points: readonly unknown[] = lane.points;
-		const segments: readonly unknown[] = lane.segments;
-		if (points.length < 2 || points.length > AUTOMATION_LANE_MAXIMUM_POINTS_V21 || segments.length !== points.length - 1) return false;
-		const repaired = [...segments];
+		const segments: readonly unknown[] | null = Array.isArray(lane.segments) ? lane.segments : null;
+		const missingSegments = !Object.hasOwn(lane, 'segments');
+		if (!points.length || points.length > AUTOMATION_LANE_MAXIMUM_POINTS_V21
+			|| (!missingSegments && (!segments || points.length < 2 || segments.length !== points.length - 1))) return false;
+		let repaired: unknown[];
 		const reset: number[] = [];
 		let addressKey: string;
 		try {
@@ -36,9 +38,12 @@ export function createSoundscaperRecoveryAutomationRepair(value: unknown, projec
 			const descriptor = recoveryParameterDescriptor(project, address, addressKey);
 			if (!descriptor) return false;
 			const fallback: InterpolationShape = { kind: descriptor.taper === 'discrete' ? 'hold' : 'linear' };
+			// A discrete parameter requires Hold throughout, and a single point requires no segments.
+			if (missingSegments && points.length > 1 && descriptor.taper !== 'discrete') return false;
+			repaired = segments ? [...segments] : Array.from({ length: points.length - 1 }, () => fallback);
 			// Prove the complete point list and lane fields before testing shapes between neighboring points.
-			normalizeAutomationLaneV21({ ...lane, segments: segments.map(() => fallback) }, { descriptor });
-			for (const [index, segment] of segments.entries()) {
+			normalizeAutomationLaneV21({ ...lane, segments: segments?.map(() => fallback) ?? repaired }, { descriptor });
+			for (const [index, segment] of (segments ?? []).entries()) {
 				try {
 					normalizeAutomationLaneV21({ ...lane, points: points.slice(index, index + 2), segments: [segment] }, { descriptor });
 				} catch {
@@ -47,7 +52,7 @@ export function createSoundscaperRecoveryAutomationRepair(value: unknown, projec
 				}
 			}
 		} catch { return false; }
-		if (!reset.length) return false;
+		if (!missingSegments && !reset.length) return false;
 		if (!byId || !byAddress) {
 			const records = lanes.map(record).filter(candidate => candidate !== null);
 			byId = exactRecordIdIndex(records);
@@ -57,6 +62,7 @@ export function createSoundscaperRecoveryAutomationRepair(value: unknown, projec
 			}));
 		}
 		if (byId.get(lane.id) !== lane || !byAddress.get(addressKey) || !admit({ ...lane, segments: repaired })) return false;
+		if (missingSegments) note(`${path}.segments`, 'Restored the missing segment list from the saved points and parameter.');
 		for (const index of reset) note(`${path}.segments[${String(index)}]`, 'Reset an invalid automation segment to its parameter default.');
 		return true;
 	};
