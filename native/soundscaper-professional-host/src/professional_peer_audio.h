@@ -6,6 +6,7 @@
 #include "professional_host_api.h"
 #include "professional_peer_codec.h"
 
+#include <array>
 #include <cstddef>
 #include <vector>
 
@@ -35,29 +36,28 @@ public:
 		constexpr std::size_t payloadHeaderBytes = 2u * sizeof(uint32_t); // Latency and channel count.
 		constexpr std::size_t responseHeaderBytes = codec::replyPrefixBytes + payloadHeaderBytes;
 		const auto planeBytes = static_cast<std::size_t>(frames) * sizeof(float);
-		if (outputCount > (codec::maximumFrameBytes - responseHeaderBytes) / planeBytes) {
+		if (outputCount > outputPointers.size()
+			|| outputCount > (codec::maximumFrameBytes - responseHeaderBytes) / planeBytes) {
 			return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
 		}
-		outputs.resize(outputCount);
-		outputPointers.resize(outputCount);
+		outputs.assign(static_cast<std::size_t>(outputCount) * frames, 0.0f);
 		for (uint32_t channel = 0u; channel < outputCount; ++channel) {
-			outputs[channel].assign(frames, 0.0f);
-			outputPointers[channel] = outputs[channel].data();
+			outputPointers[channel] = outputs.data() + static_cast<std::size_t>(channel) * frames;
 		}
 		const auto status = soundscaper_pro_plugin_process(plugin, inputPointers.data(), inputCount,
-			outputPointers.data(), outputCount, frames);
+			outputCount > 0u ? outputPointers.data() : nullptr, outputCount, frames);
 		if (status != SOUNDSCAPER_PRO_OK) return status;
 		writer.reserveAdditional(payloadHeaderBytes + outputCount * planeBytes);
 		if (!writer.unsigned32(soundscaper_pro_plugin_latency(plugin))
 			|| !writer.unsigned32(outputCount)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
-		for (const auto &channel : outputs) if (!writer.floats(channel)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
-		return SOUNDSCAPER_PRO_OK;
+		return writer.floats(outputs) ? SOUNDSCAPER_PRO_OK : SOUNDSCAPER_PRO_STATE_TOO_LARGE;
 	}
 
 private:
-	std::vector<std::vector<float>> inputs, outputs;
+	std::vector<std::vector<float>> inputs;
+	std::vector<float> outputs;
 	std::vector<const float *> inputPointers;
-	std::vector<float *> outputPointers;
+	std::array<float *, SOUNDSCAPER_PRO_MAX_CHANNELS> outputPointers;
 };
 
 } // namespace soundscaper::professional
