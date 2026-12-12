@@ -8,9 +8,10 @@ import type {
 	ProjectFeatureRequirementsReport,
 } from '../common/editor/project-feature-requirements.ts'
 import { nativePluginRuntimeAvailable } from '../common/editor/native-plugin-realtime-node.js'
-import type {
-	SoundscaperNativePluginFormat,
-	SoundscaperNativePluginState,
+import {
+	SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS,
+	type SoundscaperNativePluginFormat,
+	type SoundscaperNativePluginState,
 } from './editor-native-plugin-state.ts'
 
 export const SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX = 'soundscaper.native-plugin.'
@@ -19,6 +20,7 @@ export const SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX = 'org.soundscaper.native-
 type DataRecord = Readonly<Record<string, unknown>>
 
 const TEXT_ENCODER = new TextEncoder()
+const instanceDigests = new Map<string, string>()
 
 export function soundscaperNativePluginRequirementId(instanceId: string): string {
 	return `${SOUNDSCAPER_NATIVE_PLUGIN_REQUIREMENT_PREFIX}${instanceDigest(instanceId)}`
@@ -218,7 +220,17 @@ function dataRecord(value: unknown): DataRecord | null {
 }
 
 function instanceDigest(instanceId: string): string {
-	return bytesToHex(sha256(TEXT_ENCODER.encode(instanceId)))
+	const cached = instanceDigests.get(instanceId)
+	if (cached !== undefined) return cached
+	const bytes = TEXT_ENCODER.encode(instanceId)
+	const digest = bytesToHex(sha256(bytes))
+	if (typeof instanceId !== 'string' || bytes.byteLength > SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumIdentifierBytes) return digest
+	if (instanceDigests.size >= SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumEntries) {
+		const oldest = instanceDigests.keys().next().value
+		if (oldest !== undefined) instanceDigests.delete(oldest)
+	}
+	instanceDigests.set(instanceId, digest)
+	return digest
 }
 
 function sameRequirement(left: ProjectFeatureRequirement, right: ProjectFeatureRequirement): boolean {
