@@ -1,8 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 #include "professional_ara_peer.h"
 #include "professional_peer_state.h"
+#include <array>
+
 namespace soundscaper::professional {
 namespace {
+constexpr uint32_t maximumAraChannels = 64u;
+
 soundscaper_pro_status configure(soundscaper_pro_plugin_instance *plugin, codec::Reader &reader)
 {
 	std::string id, name;
@@ -19,7 +23,7 @@ soundscaper_pro_status write(soundscaper_pro_plugin_instance *plugin, codec::Rea
 {
 	uint32_t start = 0u, frames = 0u, channels = 0u;
 	if (!reader.unsigned32(start) || !reader.unsigned32(frames) || !reader.unsigned32(channels)
-		|| frames == 0u || frames > 65536u || channels == 0u || channels > 64u) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
+		|| frames == 0u || frames > 65536u || channels == 0u || channels > maximumAraChannels) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 	std::vector<std::vector<float>> data(channels);
 	std::vector<const float *> planes(channels);
 	for (uint32_t channel = 0u; channel < channels; ++channel) {
@@ -32,15 +36,17 @@ soundscaper_pro_status render(soundscaper_pro_plugin_instance *plugin, codec::Re
 {
 	uint32_t start = 0u, frames = 0u, channels = 0u;
 	if (!reader.unsigned32(start) || !reader.unsigned32(frames) || !reader.unsigned32(channels)
-		|| frames == 0u || frames > 65536u || channels == 0u || channels > 64u) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
-	std::vector<std::vector<float>> data(channels, std::vector<float>(frames));
-	std::vector<float *> planes(channels);
-	for (uint32_t channel = 0u; channel < channels; ++channel) planes[channel] = data[channel].data();
+		|| frames == 0u || frames > 65536u || channels == 0u || channels > maximumAraChannels) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
+	std::vector<float> data(static_cast<size_t>(channels) * frames);
+	std::array<float *, maximumAraChannels> planes{};
+	for (uint32_t channel = 0u; channel < channels; ++channel) {
+		planes[channel] = data.data() + static_cast<size_t>(channel) * frames;
+	}
 	const auto status = soundscaper_pro_plugin_ara_render(plugin, start, planes.data(), channels, frames);
 	if (status != SOUNDSCAPER_PRO_OK) return status;
-	if (!writer.unsigned32(soundscaper_pro_plugin_latency(plugin)) || !writer.unsigned32(channels)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
-	for (const auto &plane : data) if (!writer.floats(plane)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
-	return SOUNDSCAPER_PRO_OK;
+	writer.reserveAdditional(2u * sizeof(uint32_t) + data.size() * sizeof(float));
+	return writer.unsigned32(soundscaper_pro_plugin_latency(plugin)) && writer.unsigned32(channels) && writer.floats(data)
+		? SOUNDSCAPER_PRO_OK : SOUNDSCAPER_PRO_STATE_TOO_LARGE;
 }
 }
 soundscaper_pro_status dispatchAraPeer(uint8_t operation, soundscaper_pro_plugin_instance *plugin,
