@@ -33,6 +33,21 @@ test('an unchanged playlist rename avoids copying the complete project', context
 	assert.equal(projectCopies, 0);
 });
 
+test('reactivating the current playlist avoids copying and still rejects a locked track', context => {
+	const project = projectFixture();
+	const locked = applySoundscaperProjectCommand(project, { type: 'track/update', trackId: 'voice', changes: { locked: true } });
+	const activate = { type: 'track/playlist-activate', trackId: 'voice', id: 'alternate' } as const;
+	const clone = globalThis.structuredClone;
+	let projectCopies = 0;
+	context.mock.method(globalThis, 'structuredClone', (value: unknown) => {
+		if (value === project) projectCopies += 1;
+		return clone(value);
+	});
+	assert.strictEqual(applySoundscaperProjectCommand(project, activate, { now: NOW }), project);
+	assert.equal(projectCopies, 0);
+	assert.throws(() => applySoundscaperProjectCommand(locked, activate), /playlist track is locked/iu);
+});
+
 function projectFixture() {
 	const project = createSoundscaperProject({ id: 'playlist-renames', now: NOW, tracks: [
 		{ id: 'voice', type: 'audio' }, { id: 'music', type: 'audio' },

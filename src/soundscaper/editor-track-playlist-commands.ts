@@ -5,7 +5,7 @@ import { applyTrackPlaylistCommand } from '../common/editor/commands/track-playl
 import { TRACK_PLAYLIST_COMMAND_TYPES, type TrackPlaylistCommand } from '../common/editor/commands/track-playlist.ts';
 import { createRackWidthTopologyAdmission } from '../common/editor/commands/rack-width-topology-admission.ts';
 import { createClipControlTopologyAdmission } from '../common/editor/commands/clip-control-topology-admission.ts';
-import { readTrackPlaylists, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
+import { readTrackPlaylists, records, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
 import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
 import { restateSoundscaperMixerChannelMap, soundscaperMixerWidths } from './editor-mixer-channel-maps.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
@@ -20,8 +20,11 @@ export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, comm
 	const admissions = [createRackWidthTopologyAdmission(project), createClipControlTopologyAdmission(project)];
 	for (const admission of admissions) admission.beforeCommand(project, command);
 	const renaming = command.type === 'track/playlist-rename';
-	// Rename writes only the playlist metadata. Keep validation and lock admission in the shared handler.
-	const next = renaming ? { ...project, metadata: { ...project.metadata } } : structuredClone(project);
+	const reselecting = command.type === 'track/playlist-activate' && records(project.metadata.trackPlaylists)
+		.some(({ trackId, activeId }) => trackId === command.trackId && activeId === command.id);
+	// Rename writes only playlist metadata, and the shared handler validates a reselect without changing the timeline.
+	const metadataOnly = renaming || reselecting;
+	const next = metadataOnly ? { ...project, metadata: { ...project.metadata } } : structuredClone(project);
 	const draft = next as Record<string, unknown>;
 	const playlists = next.metadata.trackPlaylists;
 	applyTrackPlaylistCommand(draft, command);
@@ -38,5 +41,5 @@ export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, comm
 		draft.mixer = { ...mixer, edges: mixer.edges.map(edge => restateSoundscaperMixerChannelMap(edge, previousWidths, widths)) };
 	}
 	for (const admission of admissions) admission.assertPersistedResult(draft);
-	return renaming ? structuredClone(draft) : draft;
+	return metadataOnly ? structuredClone(draft) : draft;
 }
