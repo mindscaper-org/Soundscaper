@@ -2,14 +2,18 @@
 
 import { applyMixerSurfaceCommandV21, type LegacyMixerCommandV21 } from '../common/editor/mixer-graph-surface-v21.ts';
 import type { MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
-import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
+import { SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
+import { resolveTerminalChannelWidths, type TerminalWidthProject } from '../common/editor/terminal-channel-widths.ts';
 import { restoreRemovedMixerGroupRoutes } from './editor-folder-mixer-routing.ts';
-import type { SoundscaperProject } from './editor-project.ts';
 
-export function applySoundscaperMixerSurfaceCommand(project: SoundscaperProject, command: LegacyMixerCommandV21): MixerGraphV21 {
+export function applySoundscaperMixerSurfaceCommand(
+	project: Parameters<typeof applyMixerSurfaceCommandV21>[0],
+	command: LegacyMixerCommandV21,
+): MixerGraphV21 {
 	const graph = applyMixerSurfaceCommandV21(project, command);
-	if (command.type !== 'mixer/bus-remove' || command.busType !== 'group') return graph;
+	if (project.schemaFamily !== SOUNDSCAPER_PROJECT_SCHEMA_FAMILY
+		|| command.type !== 'mixer/bus-remove' || command.busType !== 'group') return graph;
 	const { masterChannels } = project;
-	const { tracks } = resolveTerminalChannelWidths(project, masterChannels);
+	const { tracks } = resolveTerminalChannelWidths(project as TerminalWidthProject, masterChannels);
 	return restoreRemovedMixerGroupRoutes(project.mixer, graph, tracks, masterChannels);
 }
