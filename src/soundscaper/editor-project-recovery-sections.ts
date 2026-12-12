@@ -18,6 +18,7 @@ type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
 type RepairCollectionItem = (item: unknown, path: string, admit: (candidate: unknown) => boolean) => boolean;
 type PlaylistOmission = Required<SoundscaperProjectRecoveryChange>;
+type BinPairMember = Readonly<{ index: number; clip: DataRecord; restoredLink?: true }>;
 const ALTERNATIVES = ['subprojects', 'trackPlaylists', 'sessionSnapshots'] as const;
 
 /** Restore independent fields when one damaged field keeps a complete section from being admitted. */
@@ -159,6 +160,69 @@ export function restoreRecoveryCollection(field: 'timelineAnnotations' | 'automa
 		if (!admit(start, middle, false)) restoreRange(start, middle);
 		if (!admit(middle, end, false)) restoreRange(middle, end);
 	}
+}
+
+/** Restore verified Project Bin clips, admitting a pair together when a missing bin link marker needs repair. */
+export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], clips: readonly unknown[], slots: readonly number[],
+	attempt: Admission, note: (path: string, reason: string) => void,
+): void {
+	const setClips = (draft: DataRecord, items: readonly unknown[]): void => {
+		draft.projectBin = { ...record(draft.projectBin), clips: items };
+	};
+	if (clips.length > 1 && attempt('projectBin.clips', draft => { setClips(draft, clips); }, false, false)) return;
+	const repairs = recoverableBinPairs(saved, new Set(slots));
+	const paired = new Set<number>();
+	const admittedSlots: number[] = [];
+	for (const [position, clip] of clips.entries()) {
+		const slot = slots[position]!;
+		if (paired.has(slot)) continue;
+		const path = `projectBin.clips[${String(slot)}]`;
+		const append = (draft: DataRecord, additions: readonly unknown[]): void => {
+			const current = record(draft.projectBin)?.clips as readonly unknown[];
+			setClips(draft, [...current, ...additions]);
+		};
+		const pair = repairs.get(slot);
+		if (pair && attempt(path, draft => { append(draft, pair.map(member => member.clip)); }, false, false)) {
+			for (const { index, restoredLink } of pair) {
+				paired.add(index);
+				admittedSlots.push(index);
+				if (restoredLink) note(`projectBin.clips[${String(index)}].avLinkId`, 'Restored the empty timeline link field for a verified Project Bin pair.');
+			}
+			continue;
+		}
+		if (attempt(path, draft => { append(draft, [clip]); })) admittedSlots.push(slot);
+	}
+	if (!admittedSlots.some((slot, position) => position > 0 && admittedSlots[position - 1]! > slot)) return;
+	const originalOrder = admittedSlots.map((slot, position) => ({ slot, position })).sort((left, right) => left.slot - right.slot);
+	attempt('projectBin.clips', draft => {
+		const current = record(draft.projectBin)?.clips as readonly unknown[];
+		setClips(draft, originalOrder.map(({ position }) => current[position]));
+	});
+}
+
+function recoverableBinPairs(saved: readonly unknown[], availableSlots: ReadonlySet<number>): ReadonlyMap<number, readonly BinPairMember[]> {
+	const records = saved.map(record);
+	const byId = exactRecordIdIndex(records.filter(clip => clip !== null));
+	const byItem = new Map<string, BinPairMember[]>();
+	for (const [index, clip] of records.entries()) {
+		if (typeof clip?.binItemId !== 'string' || !clip.binItemId) continue;
+		const member = { index, clip };
+		const item = byItem.get(clip.binItemId);
+		if (item) item.push(member);
+		else byItem.set(clip.binItemId, [member]);
+	}
+	const repairs = new Map<number, readonly BinPairMember[]>();
+	for (const members of byItem.values()) {
+		if (members.length !== 2 || !members.some(({ clip }) => clip.kind === 'video') || !members.some(({ clip }) => clip.kind === 'audio')) continue;
+		if (!members.every(({ index, clip }) => availableSlots.has(index) && typeof clip.id === 'string'
+			&& byId.get(clip.id) === clip && (clip.avLinkId === null || !Object.hasOwn(clip, 'avLinkId')))) continue;
+		if (members.every(({ clip }) => Object.hasOwn(clip, 'avLinkId'))) continue;
+		const pair = members.map<BinPairMember>(member => Object.hasOwn(member.clip, 'avLinkId') ? member : {
+			...member, clip: { ...member.clip, avLinkId: null }, restoredLink: true,
+		});
+		repairs.set(members[0]!.index, pair);
+	}
+	return repairs;
 }
 
 /** Restore an annotation with the ordinary automatic color if its saved identity and batch owner agree. */

@@ -15,7 +15,7 @@ import { createSoundscaperRecoveryAutomationRepair } from './editor-project-reco
 import {
 	restoreRecoveryCollection, restoreRecoveryLoop, restoreRecoveryRecord, restoreRecoveryTiming,
 	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoveryAnnotations, restoreSoundscaperRecoveryMastering,
-	restoreSoundscaperRecoverySequences,
+	restoreSoundscaperRecoveryProjectBin, restoreSoundscaperRecoverySequences,
 } from './editor-project-recovery-sections.ts';
 import { repairSoundscaperRecoveryTakeMedia, restoreSoundscaperRecoveryTakeGroups } from './editor-project-recovery-takes.ts';
 import { repairSoundscaperRecoveryFolderHeights, restoreSoundscaperRecoveryTracks } from './editor-project-recovery-tracks.ts';
@@ -84,6 +84,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const binSlots: number[] = [];
 	raw.clips = repairClips(raw.clips, 'clips', available, clipSlots, note);
 	const bin = record(raw.projectBin);
+	const savedBinClips = values(bin?.clips);
 	if (bin) raw.projectBin = { ...bin, clips: repairClips(bin.clips, 'projectBin.clips', available, binSlots, note) };
 	const savedTakeGroups = raw.takeGroups;
 	raw.takeGroups = repairSoundscaperRecoveryTakeMedia(savedTakeGroups, available, 'takeGroups', note);
@@ -160,16 +161,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const acceptedTracks = ids(project.tracks);
 	restoreSoundscaperRecoveryClipGroups(raw, acceptedTracks, attempt, note, clipSlots);
 	const binClips = values(record(raw.projectBin)?.clips);
-	const admittedBin = binClips.length > 1 && attempt('projectBin.clips', draft => {
-		draft.projectBin = { ...record(draft.projectBin), clips: binClips };
-	}, false, false);
-	if (!admittedBin) {
-		for (const [index, clip] of binClips.entries()) {
-			attempt(`projectBin.clips[${String(binSlots[index])}]`, draft => {
-				draft.projectBin = { ...record(draft.projectBin), clips: [...values(record(draft.projectBin)?.clips), clip] };
-			});
-		}
-	}
+	restoreSoundscaperRecoveryProjectBin(savedBinClips, binClips, binSlots, attempt, note);
 	restoreSoundscaperRecoveryAnnotations(raw.timelineAnnotations, attempt, note);
 	restoreSoundscaperRecoveryTakeGroups(raw.takeGroups, savedTakeGroups, attempt, note);
 	for (const field of ['nativePluginStates', 'assistanceAssets'] as const) {
