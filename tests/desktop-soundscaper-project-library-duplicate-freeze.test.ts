@@ -87,6 +87,67 @@ void test('native Duplicate matches many Freeze bodies without rescanning the so
 	assert.equal(comparisons, 0);
 });
 
+void test('native Save prepares each Freeze ownership statement once per transaction', async context => {
+	const bodyCount = 48;
+	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
+	const statementCounts = () => {
+		const sql = prepare.mock.calls.map(({ arguments: [query] }) => query.trim());
+		return {
+			lookups: sql.filter(query => query === 'SELECT * FROM managed_bodies WHERE body_id = ?').length,
+			bodyInserts: sql.filter(query => query.startsWith('INSERT INTO managed_bodies (')).length,
+			ownerInserts: sql.filter(query => query.startsWith('INSERT INTO project_revision_bodies')).length,
+		};
+	};
+	const fixture = await publishedFixture(context, bodyCount);
+	assert.equal(fixture.source.bodies.length, bodyCount);
+	const initialStatements = statementCounts();
+	prepare.mock.resetCalls();
+	const publicationId = await beginTitleEdit(fixture);
+	const saved = await fixture.session.finishPublication({ publicationId });
+	assert.equal(saved.project.name, 'Edited title');
+	assert.deepEqual(saved.bodies, fixture.source.bodies);
+	assert.deepEqual(await fixture.session.readProjectBundle(saved.project.projectId), saved);
+	assert.deepEqual([initialStatements, statementCounts()], [
+		{ lookups: 1, bodyInserts: 1, ownerInserts: 1 },
+		{ lookups: 1, bodyInserts: 0, ownerInserts: 1 },
+	]);
+});
+
+void test('native Save rolls back revision ownership when a later Freeze descriptor conflicts', async context => {
+	const fixture = await publishedFixture(context, 3);
+	const { project, bodies } = fixture.source;
+	const conflict = bodies[1];
+	assert.ok(conflict);
+	using database = new DatabaseSync(fixture.paths.databasePath);
+	const updateSource = database.prepare('UPDATE managed_bodies SET source_id = ? WHERE body_id = ?');
+	assert.equal(updateSource.run('different-source', conflict.bindingId).changes, 1);
+	try {
+		const publicationId = await beginTitleEdit(fixture);
+		await assert.rejects(fixture.session.finishPublication({ publicationId }), /managed body identity conflicts/u);
+		assert.deepEqual(await fixture.session.readProjectBundle(project.projectId), fixture.source);
+		const nextRevision = project.projectRevision + 1;
+		assert.equal(database.prepare('SELECT 1 FROM project_revisions WHERE project_id = ? AND project_revision = ?')
+			.get(project.projectId, nextRevision), undefined);
+		assert.equal(database.prepare('SELECT 1 FROM project_revision_bodies WHERE project_id = ? AND project_revision = ?')
+			.get(project.projectId, nextRevision), undefined);
+	} finally {
+		updateSource.run(conflict.sourceId, conflict.bindingId);
+	}
+});
+
+async function beginTitleEdit(fixture: Awaited<ReturnType<typeof publishedFixture>>): Promise<string> {
+	const { source, session } = fixture;
+	const project = JSON.parse(source.document) as ReturnType<typeof createSoundscaperProject>;
+	const publicationId = '3'.repeat(48);
+	const admission = await session.beginPublication({
+		publicationId, expectedMetadataRevision: source.metadataRevision,
+		expectedProject: { projectRevision: source.project.projectRevision, projectSha256: source.project.sha256 },
+		project: { ...project, revision: project.revision + 1, title: 'Edited title' }, bodies: source.bodies,
+	});
+	assert.deepEqual(admission.requiredBodyIndexes, []);
+	return publicationId;
+}
+
 async function publishedFixture(context: TestContext, bodyCount = 1) {
 	const frameCount = bodyCount === 1 ? 262_144 : 4;
 	const chunkFrames = bodyCount === 1 ? 16_384 : 4;

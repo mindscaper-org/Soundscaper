@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createHash } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { withProjectLibraryImmediateTransaction } from './project-library-immediate-transaction.ts';
 
 import {
@@ -235,18 +235,7 @@ export function commitSoundscaperDesktopProjectLibraryPublication(
 			now,
 		);
 		if (result.changes !== 1) throw new Error('Soundscaper desktop baseline project revision could not publish');
-		for (const [ordinal, body] of publication.bodies.entries()) {
-			publishBody(database, body, now);
-			database.prepare(`
-				INSERT INTO project_revision_bodies
-				(project_id, project_revision, ordinal, body_id) VALUES (?, ?, ?, ?)
-			`).run(
-				publication.bundle.project.projectId,
-				publication.bundle.project.projectRevision,
-				ordinal,
-				body.bodyId,
-			);
-		}
+		publishBodies(database, publication, now);
 		const next = encodeSoundscaperDesktopProjectLibraryMetadataRow(publication.nextMetadata, now);
 		const metadata = database.prepare(`
 			UPDATE library_metadata SET revision = ?, json = ?, digest = ?, published_at_ms = ?
@@ -442,45 +431,44 @@ function parseStages(
 	}));
 }
 
-function publishBody(
+function publishBodies(
 	database: DatabaseSync,
-	body: Readonly<SoundscaperDesktopProjectLibraryPersistedBody>,
+	{ bodies, bundle }: Readonly<SoundscaperDesktopProjectLibraryPersistedPublication>,
 	now: number,
 ): void {
-	const descriptorJson = JSON.stringify(body.descriptor);
-	const existing = database.prepare('SELECT * FROM managed_bodies WHERE body_id = ?').get(
-		body.bodyId,
-	) as Record<string, unknown> | undefined;
-	if (existing) {
-		if (existing.kind !== body.descriptor.kind || existing.encoding !== body.descriptor.encoding
-			|| existing.binding_id !== body.descriptor.bindingId
-			|| existing.source_id !== body.descriptor.sourceId || existing.storage_key !== body.descriptor.storageKey
-			|| existing.relative_file !== body.mediaRelativeFile || existing.mime_type !== body.descriptor.mimeType
-			|| existing.byte_length !== body.descriptor.byteLength || existing.sha256 !== body.descriptor.sha256
-			|| existing.descriptor_json !== descriptorJson || existing.state !== 'published') {
-			throw new Error('Soundscaper desktop baseline managed body identity conflicts with existing publication');
+	if (bodies.length === 0) return;
+	const { projectId, projectRevision } = bundle.project;
+	const selectBody = database.prepare('SELECT * FROM managed_bodies WHERE body_id = ?');
+	const insertOwnership = database.prepare(`
+		INSERT INTO project_revision_bodies
+		(project_id, project_revision, ordinal, body_id) VALUES (?, ?, ?, ?)
+	`);
+	let insertBody: StatementSync | undefined;
+	for (const [ordinal, { bodyId, mediaRelativeFile, descriptor }] of bodies.entries()) {
+		const descriptorJson = JSON.stringify(descriptor);
+		const existing = selectBody.get(bodyId);
+		if (existing) {
+			if (existing.kind !== descriptor.kind || existing.encoding !== descriptor.encoding
+				|| existing.binding_id !== descriptor.bindingId
+				|| existing.source_id !== descriptor.sourceId || existing.storage_key !== descriptor.storageKey
+				|| existing.relative_file !== mediaRelativeFile || existing.mime_type !== descriptor.mimeType
+				|| existing.byte_length !== descriptor.byteLength || existing.sha256 !== descriptor.sha256
+				|| existing.descriptor_json !== descriptorJson || existing.state !== 'published') {
+				throw new Error('Soundscaper desktop baseline managed body identity conflicts with existing publication');
+			}
+		} else {
+			insertBody ??= database.prepare(`
+				INSERT INTO managed_bodies (
+					body_id, kind, encoding, binding_id, source_id, storage_key, relative_file,
+					mime_type, byte_length, sha256, descriptor_json, state, published_at_ms
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?)
+			`);
+			insertBody.run(bodyId, descriptor.kind, descriptor.encoding, descriptor.bindingId, descriptor.sourceId,
+				descriptor.storageKey, mediaRelativeFile, descriptor.mimeType, descriptor.byteLength, descriptor.sha256,
+				descriptorJson, now);
 		}
-		return;
+		insertOwnership.run(projectId, projectRevision, ordinal, bodyId);
 	}
-	database.prepare(`
-		INSERT INTO managed_bodies (
-			body_id, kind, encoding, binding_id, source_id, storage_key, relative_file,
-			mime_type, byte_length, sha256, descriptor_json, state, published_at_ms
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?)
-	`).run(
-		body.bodyId,
-		body.descriptor.kind,
-		body.descriptor.encoding,
-		body.descriptor.bindingId,
-		body.descriptor.sourceId,
-		body.descriptor.storageKey,
-		body.mediaRelativeFile,
-		body.descriptor.mimeType,
-		body.descriptor.byteLength,
-		body.descriptor.sha256,
-		descriptorJson,
-		now,
-	);
 }
 
 function persistedBody(
