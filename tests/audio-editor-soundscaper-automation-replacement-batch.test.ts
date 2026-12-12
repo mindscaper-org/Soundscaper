@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
+import { prepareRangeReplacementCommand } from '../src/common/editor/commands/range-runtime.js';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { preserveGlobalAutomationAfterReplacementBatch } from '../src/soundscaper/editor-automation-edit-preservation.ts';
+import { applySoundscaperProjectCommand, soundscaperProjectForCommandConsumers } from '../src/soundscaper/editor-project-commands.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+
+void test('programme automation projects the edited clips once for a large replacement batch', () => {
+	const source = createAudioSource({ id: 'opening-audio', frameCount: 100, channelCount: 1 });
+	const trackIds = Array.from({ length: 24 }, (_, index) => `track-${index}`);
+	const project = createSoundscaperProject({
+		id: 'programme-batch', now: '2026-08-14T13:00:00.000Z', sources: [source],
+		tracks: trackIds.map(id => createAudioTrack({ id, clipIds: [`${id}-opening`] })),
+		clips: trackIds.map(id => createAudioClip({
+			id: `${id}-opening`, sourceId: source.id, timelineStartFrame: 0, durationFrames: 100,
+		})),
+		sequences: [{ id: 'programme', trackIds }], primarySequenceId: 'programme',
+		automationLanes: [{
+			id: 'master-gain', timebase: 'absolute-samples',
+			address: { kind: 'strip', strip: { kind: 'master' }, parameterId: 'gain' },
+			points: [
+				{ id: 'start', position: 0, value: 0.5 },
+				{ id: 'step', position: 50, value: 0.75 },
+				{ id: 'end', position: 100, value: 1 },
+			],
+			segments: [{ kind: 'hold' }, { kind: 'linear' }],
+		}],
+	});
+	const document = soundscaperProjectForCommandConsumers(project);
+	const commands = trackIds.map(trackId => prepareRangeReplacementCommand(document, {
+		trackId, startFrame: 20, endFrame: 60,
+		source: { name: 'processed.wav', storageKey: `${trackId}-processed`, frameCount: 20, channelCount: 1 },
+	}, stableIds(`${trackId}-result`, `${trackId}-replacement`, `${trackId}-tail`)) as AudioEditorCommand);
+	const batch = { type: 'batch', commands } as const;
+	const fullEdit = applySoundscaperProjectCommand(project, batch);
+	const edited = commands.reduce((current, command) => applySoundscaperProjectCommand(current, command), project);
+	let clipReads = 0;
+	const observed = new Proxy(edited, { get(target, property, receiver) {
+		if (property === 'clips') clipReads += 1;
+		return Reflect.get(target, property, receiver);
+	} });
+	const programme = preserveGlobalAutomationAfterReplacementBatch(project, observed, batch);
+	assert.equal(clipReads, 4);
+	assert.deepEqual(programme.clips, fullEdit.clips);
+	assert.deepEqual(fullEdit.automationLanes[0]?.points.map(({ position }) => position), [0, 20, 40, 80]);
+	assert.deepEqual(programme.automationLanes, fullEdit.automationLanes);
+	assert.equal(fullEdit.clips.filter(clip => clip.id.endsWith('-replacement') && clip.durationFrames === 20).length, 24);
+});
+
+function stableIds(...values: string[]): (prefix?: string) => string {
+	let index = 0;
+	return (prefix = 'id') => values[index++] ?? `${prefix}-${String(index)}`;
+}
