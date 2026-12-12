@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { EditorProjectRuntimeProfile } from '../common/editor/project-runtime-profile.ts';
+import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 import {
 	SoundscaperDesktopDeleteIntents,
@@ -106,8 +107,10 @@ export class SoundscaperDesktopRendererCatalog {
 		return (await this.observeCatalog()).projects;
 	}
 
-	async observeCatalog() {
-		const snapshot = validateSoundscaperDesktopCatalogSnapshot(await this.#bridge.listProjects());
+	async observeCatalog(signal?: AbortSignal | null) {
+		const raw = await raceAbortableRead(() => this.#bridge.listProjects(), signal ?? undefined, 'immediate');
+		signal?.throwIfAborted();
+		const snapshot = validateSoundscaperDesktopCatalogSnapshot(raw);
 		this.#ledger.observeCatalog(snapshot);
 		return snapshot;
 	}
@@ -233,7 +236,7 @@ export class SoundscaperDesktopRendererCatalog {
 		const options = validateSoundscaperDesktopDuplicateOptions(optionsValue);
 		const assertCurrent = () => { admission.signal?.throwIfAborted(); admission.assertCurrent?.(); };
 		assertCurrent();
-		await this.observeCatalog();
+		await this.observeCatalog(admission.signal);
 		assertCurrent();
 		const witness = this.#ledger.takeCurrent(sourceProjectId);
 		if (!sameSoundscaperDesktopProject(witness.project, admission.source)) {

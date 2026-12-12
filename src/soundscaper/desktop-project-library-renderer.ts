@@ -323,7 +323,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 	async #publishFromWitness(request: RendererPublication, creation?: 'fresh' | 'scape'): Promise<SoundscaperProject | null> {
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
 		assertSoundscaperDesktopMediaPublicationCurrent(request)
-		const catalog = await this.#catalog.observeCatalog()
+		const catalog = await this.#catalog.observeCatalog(request.signal)
 		assertSoundscaperDesktopMediaPublicationCurrent(request)
 		if (creation && catalog.projects.some(({ id }) => id === projectId)) return null
 		const witness = this.#ledger.take(projectId)

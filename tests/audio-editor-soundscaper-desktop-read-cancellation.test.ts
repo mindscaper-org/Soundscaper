@@ -15,7 +15,7 @@ import { SoundscaperProjectRepository } from '../src/soundscaper/editor-project-
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { deferred, remainsPending } from './helpers/async-test-control.ts';
+import { deferred, remainsPending, settle } from './helpers/async-test-control.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 
@@ -157,6 +157,50 @@ void test('desktop project reads release cancelled callers without minting a wri
 			release.resolve();
 			assert.equal(await create, reason);
 		});
+
+		for (const kind of ['publication', 'duplicate'] as const) {
+			await context.test(`cancelling ${kind} during its final catalog read preserves a later write witness`, async () => {
+				const source = await renderer.readProject(project.id);
+				const original = await connection.readProjectBundle(project.id);
+				assert.ok(source && original);
+				const entered = deferred<void>(), release = deferred<void>(), replied = deferred<void>();
+				heldReply = { kind: 'catalog', async hold() { entered.resolve(); await release.promise; replied.resolve(); } };
+				const controller = new AbortController();
+				const reason = new DOMException('Write superseded during catalog read', 'AbortError');
+				const revision = source.revision + 1;
+				const cancelledCopy = 'cancelled-catalog-copy';
+				const write = kind === 'publication'
+					? renderer.publishProject({ project: { ...source, revision, title: 'Cancelled publication' }, signal: controller.signal })
+					: renderer.duplicateProject(source.id, { id: cancelledCopy, title: 'Cancelled copy', timestamp: source.updatedAt },
+						{ source, signal: controller.signal });
+				const cancelled = write.then(() => null, (error: unknown) => error);
+				const other = { ...source, revision, title: 'New native project revision' };
+				await entered.promise;
+				try {
+					controller.abort(reason);
+					assert.equal(await remainsPending(cancelled), false);
+					assert.equal(await cancelled, reason);
+					assert.deepEqual(await connection.readProjectBundle(source.id), original);
+					assert.equal(await connection.readProjectBundle(cancelledCopy), null);
+
+					const otherPublicationId = kind === 'publication' ? 'cd'.repeat(24) : 'ef'.repeat(24);
+					await connection.beginPublication({ publicationId: otherPublicationId,
+						expectedMetadataRevision: original.metadataRevision,
+						expectedProject: { projectRevision: original.project.projectRevision, projectSha256: original.project.sha256 },
+						project: other, bodies: [] });
+					await connection.finishPublication({ publicationId: otherPublicationId });
+					assert.deepEqual((await renderer.listProjects()).map(row => row.revision), [revision]);
+					assert.deepEqual(await renderer.readProject(source.id), other);
+				} finally {
+					release.resolve();
+					await replied.promise;
+					await cancelled;
+				}
+				await settle();
+				const edited = { ...other, revision: revision + 1, title: 'Publish from the newer witness' };
+				assert.deepEqual(await renderer.publishProject({ project: edited }), edited);
+			});
+		}
 	} finally {
 		if (before) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', before);
 		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
