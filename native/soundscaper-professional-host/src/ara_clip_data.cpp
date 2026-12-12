@@ -5,6 +5,16 @@
 #include <cstring>
 #include <limits>
 namespace soundscaper {
+namespace {
+template <typename Sample>
+void readPlane(Sample *destination, const float *source, int64_t leading, int64_t copied, int64_t total)
+{
+	std::fill_n(destination, leading, Sample{0});
+	std::copy_n(source, copied, destination + leading);
+	std::fill_n(destination + leading + copied, total - leading - copied, Sample{0});
+}
+}
+
 soundscaper_pro_status AraClipData::configure(const soundscaper_pro_ara_clip &clip)
 {
 	if (clip.source_id == nullptr || clip.name == nullptr || clip.source_id[0] == '\0' || clip.name[0] == '\0'
@@ -53,13 +63,13 @@ bool AraClipData::read(int64_t start, int64_t frames, void *const *planes, bool 
 	if (!ready() || planes == nullptr || frames < 0 || frames > static_cast<int64_t>(maximumBytes / sizeof(double))
 		|| start > std::numeric_limits<int64_t>::max() - frames) return false;
 	for (uint32_t channel = 0u; channel < channelCount; ++channel) if (planes[channel] == nullptr) return false;
+	const int64_t sourceBegin = std::clamp<int64_t>(start, 0, frameCount);
+	const int64_t copied = std::clamp<int64_t>(start + frames, 0, frameCount) - sourceBegin;
+	const int64_t leading = -std::clamp<int64_t>(start, -frames, 0);
 	for (uint32_t channel = 0u; channel < channelCount; ++channel) {
-		for (int64_t frame = 0; frame < frames; ++frame) {
-			const int64_t position = start + frame;
-			const float sample = position >= 0 && position < frameCount ? samples[channel][static_cast<size_t>(position)] : 0.0F;
-			if (use64Bit) static_cast<double *>(planes[channel])[frame] = static_cast<double>(sample);
-			else static_cast<float *>(planes[channel])[frame] = sample;
-		}
+		const float *source = samples[channel].data() + sourceBegin;
+		if (use64Bit) readPlane(static_cast<double *>(planes[channel]), source, leading, copied, frames);
+		else readPlane(static_cast<float *>(planes[channel]), source, leading, copied, frames);
 	}
 	return true;
 }
