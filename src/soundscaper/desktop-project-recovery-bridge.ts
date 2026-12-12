@@ -4,10 +4,16 @@ import type { ProjectRecoveryCandidate, ProjectRecoverySummary } from '../common
 
 export const SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS = Object.freeze({
 	list: 'soundscaper:v1:project-recovery:list', read: 'soundscaper:v1:project-recovery:read',
+	readCandidate: 'soundscaper:v1:project-recovery:read-candidate',
 });
 export interface SoundscaperDesktopProjectRecoveryBridge {
 	listProjectRecoverySummaries(): Promise<readonly ProjectRecoverySummary[]>;
 	readProjectRecoveryCandidates(projectId: string): Promise<readonly ProjectRecoveryCandidate[]>;
+	readProjectRecoveryCandidate?(projectId: string, revision: number): Promise<ProjectRecoveryCandidate | null>;
+}
+
+export function soundscaperDesktopRecoveryCandidateKey(projectId: string, revision: number): string {
+	return `desktop:${projectId}:${String(revision)}`;
 }
 
 /** The separate read-only capability does not weaken normal project bundle admission. */

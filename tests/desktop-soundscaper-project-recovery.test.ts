@@ -108,12 +108,58 @@ test('read-only desktop recovery requires the admitted renderer owner and closes
 	const { handshake, handlers, registration, owner } = await recoveryIpcFixture(context);
 	assert.throws(() => handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.list)!(owner), /handshake/iu);
 	assert.throws(() => handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.read)!(owner, 'absent'), /handshake/iu);
+	const selected = handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.readCandidate)!;
+	const selection = { projectId: 'absent', revision: 0 };
+	assert.throws(() => selected(owner, selection), /handshake/iu);
 	await handlers.get(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.handshake)!(owner, handshake);
 	assert.deepEqual(await handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.list)!(owner), []);
 	assert.deepEqual(await handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.read)!(owner, 'absent'), []);
+	assert.equal(selected(owner, selection), null);
+	assert.throws(() => selected({}, selection), /handshake/iu);
+	assert.throws(() => selected(owner, { ...selection, spill: true }), /unsupported field/u);
+	assert.throws(() => selected(owner, { ...selection, revision: 1.5 }), /revision is invalid/u);
+	assert.throws(() => selected(owner, { ...selection, projectId: '' }), /project identity is invalid/u);
+	await registration.revokeOwner(owner);
+	assert.throws(() => selected(owner, selection), /handshake/u);
 	await registration.dispose();
 	assert.equal(handlers.has(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.read), false);
+	assert.equal(handlers.has(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.readCandidate), false);
 	assert.equal(handlers.has(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.list), false);
+});
+
+test('one historical Recovery selection respects the same bounded revision order as inspection', async context => {
+	const { main, appDataPath, handshake, handlers, owner } = await recoveryIpcFixture(context);
+	await handlers.get(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.handshake)!(owner, handshake);
+	const projectId = 'historical:selection';
+	const project = createSoundscaperProject({ id: projectId, title: 'Recovery history' });
+	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
+	const insert = database.prepare(`INSERT INTO project_revisions
+		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 0)`);
+	for (let index = 0; index < 34; index++) {
+		const revision = 2 * index;
+		const document = JSON.stringify({ ...project, revision });
+		insert.run(projectId, revision, createHash('sha256').update(document).digest('hex'),
+			`history-entry-${String(index)}`, `history-${String(index)}.json`, Buffer.byteLength(document), document);
+	}
+	const selected = handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.readCandidate)!;
+	const inspect = () => main.readProjectRecoveryCandidates(projectId);
+	const select = (revision: number) => selected(owner, { projectId, revision });
+	const candidates = inspect();
+	assert.equal(candidates.length, 32);
+	assert.equal(candidates.at(-1)?.revision, 4);
+	assert.deepEqual(select(4), candidates.at(-1));
+	assert.equal(select(2), null);
+	assert.equal(select(5), null);
+	const document = '{damaged';
+	database.prepare('UPDATE project_revisions SET document_json = ? WHERE project_id = ? AND project_revision = 4')
+		.run(document, projectId);
+	const damaged = inspect().at(-1);
+	assert.equal(damaged?.project, null);
+	assert.ok(damaged.diagnostic);
+	assert.deepEqual(select(4), damaged);
+	await main.close();
+	assert.throws(() => select(4), /main is closed/u);
 });
 
 test('desktop Recovery inspects exact retained revisions when the catalog is damaged', async context => {
@@ -133,6 +179,8 @@ test('desktop Recovery inspects exact retained revisions when the catalog is dam
 	const latest = await session.finishPublication({ publicationId: nextId });
 	const read = handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.read)!;
 	const inspect = () => read(owner, original.id);
+	const selectLatest = () => handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.readCandidate)!(owner,
+		{ projectId: original.id, revision: updated.revision });
 	const list = () => handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.list)!(owner);
 	const inspectable = [
 		{ key: `desktop:${original.id}:${String(updated.revision)}`, kind: 'revision', revision: updated.revision, project: updated },
@@ -140,6 +188,7 @@ test('desktop Recovery inspects exact retained revisions when the catalog is dam
 	];
 	const healthy = [{ ...inspectable[0], kind: 'current' }, inspectable[1]];
 	assert.deepEqual(inspect(), healthy);
+	assert.deepEqual(selectLatest(), healthy[0]);
 	const summaries = [{ id: original.id, title: updated.title, revision: updated.revision }];
 	assert.deepEqual(list(), summaries);
 
@@ -164,6 +213,7 @@ test('desktop Recovery inspects exact retained revisions when the catalog is dam
 			assert.throws(() => read({}, original.id), /handshake/u);
 			assert.throws(() => read(owner, ''), /project identity is invalid/u);
 			assert.deepEqual(inspect(), inspectable);
+			assert.deepEqual(selectLatest(), inspectable[0]);
 		} finally {
 			restore.run(row.revision, row.json, row.digest, row.publishedAtMs);
 		}
@@ -185,10 +235,14 @@ test('desktop Recovery inspects exact retained revisions when the catalog is dam
 		restore.run(row.revision, row.json, row.digest, row.publishedAtMs);
 	}
 	assert.deepEqual(inspect(), healthy);
+	assert.deepEqual(selectLatest(), healthy[0]);
 	assert.deepEqual(await session.readProjectBundle(original.id), latest);
 
 	database.exec(`PRAGMA user_version = ${String(DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION + 1)}`);
-	try { assert.throws(inspect, /database identity is invalid/u); }
+	try {
+		assert.throws(inspect, /database identity is invalid/u);
+		assert.throws(selectLatest, /database identity is invalid/u);
+	}
 	finally { database.exec(`PRAGMA user_version = ${String(DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION)}`); }
 	database.exec('ALTER TABLE library_metadata RENAME TO unavailable_catalog');
 	try { assert.throws(inspect, /no such table/u); }

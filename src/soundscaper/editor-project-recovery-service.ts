@@ -114,7 +114,9 @@ async function publishRecoveryCopy(authority: InspectionAuthority, inspection: S
 		if (pending.candidateIndex !== candidateIndex) throw new Error('A recovered copy publication is unresolved; retry the same recovery.');
 		return complete(inspection, await verifyPublication(store, pending.expected), pending.sourceRevision, pending.changes);
 	}
-	const current = (await store.readProjectRecoveryCandidates(inspection.projectId)).find(({ key }) => key === row.key);
+	const current = store.readProjectRecoveryCandidate
+		? await store.readProjectRecoveryCandidate(inspection.projectId, row)
+		: (await store.readProjectRecoveryCandidates(inspection.projectId)).find(({ key }) => key === row.key);
 	if (!current || !sameProjectSnapshot(row, current)) throw new Error('The saved recovery candidate changed; inspect the project again.');
 	const repaired = repairSoundscaperProject(current.project, await readCandidateMedia(store, current));
 	if (!sameProjectSnapshot(repaired.changes, proposedChanges)) throw new Error('The saved recovery candidate changed; inspect the project again.');

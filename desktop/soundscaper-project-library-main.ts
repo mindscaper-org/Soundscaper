@@ -6,7 +6,12 @@ import { openLocalDesktopDatabase } from './desktop-database.ts';
 import { openProjectLibraryDirectoryLock } from './project-library-directory-lock.ts';
 import { withProjectLibraryImmediateTransaction } from './project-library-immediate-transaction.ts';
 import { assertLocalDesktopStorage } from './local-storage-safety.ts';
-import { readSoundscaperDesktopProjectRecoveryCandidates, listSoundscaperDesktopProjectRecoverySummaries } from './soundscaper-project-recovery-reader.ts';
+import {
+	listSoundscaperDesktopProjectRecoverySummaries,
+	readSoundscaperDesktopProjectRecoveryCandidate,
+	readSoundscaperDesktopProjectRecoveryCandidates,
+	validateSoundscaperDesktopRecoveryCandidateSelection,
+} from './soundscaper-project-recovery-reader.ts';
 
 import { admitLowerOnly } from '../src/common/editor/lower-only-seam.ts';
 import type { SoundscaperDesktopDocumentSizeConfirmation } from './soundscaper-project-library-document-size-warning.ts';
@@ -290,15 +295,15 @@ export class SoundscaperDesktopProjectLibraryMain {
 
 	readProjectRecoveryCandidates(projectId: string) {
 		this.#assertWritable();
-		let currentRevision: number | null = null;
-		try {
-			currentRevision = this.#catalog.readMetadata().projects.find((project) => project.projectId === projectId)?.projectRevision ?? null;
-		} catch (error) {
-			// A damaged catalog cannot name the current revision, but retained documents can still be inspected.
-			if (!isSoundscaperDesktopProjectLibraryMetadataDamage(error)) throw error;
-		}
-		return readSoundscaperDesktopProjectRecoveryCandidates(this.#database, projectId, currentRevision);
+		return readSoundscaperDesktopProjectRecoveryCandidates(this.#database, projectId, this.#recoveryCurrentRevision(projectId));
 	}
+
+	readProjectRecoveryCandidate(value: unknown) {
+		this.#assertWritable();
+		const selection = validateSoundscaperDesktopRecoveryCandidateSelection(value);
+		return readSoundscaperDesktopProjectRecoveryCandidate(this.#database, selection, this.#recoveryCurrentRevision(selection.projectId));
+	}
+
 	listProjectRecoverySummaries() { this.#assertWritable(); return listSoundscaperDesktopProjectRecoverySummaries(this.#database); }
 
 	close(): Promise<void> {
@@ -332,6 +337,16 @@ export class SoundscaperDesktopProjectLibraryMain {
 	#assertWritable(): void {
 		if (this.#closed) throw new Error('Soundscaper desktop baseline main is closed.');
 		if (this.#fenced !== null) throw new Error('Soundscaper desktop baseline main lost its writer lease.');
+	}
+
+	#recoveryCurrentRevision(projectId: string): number | null {
+		try {
+			return this.#catalog.readMetadata().projects.find((project) => project.projectId === projectId)?.projectRevision ?? null;
+		} catch (error) {
+			// A damaged catalog cannot name the current revision, but retained documents can still be inspected.
+			if (!isSoundscaperDesktopProjectLibraryMetadataDamage(error)) throw error;
+			return null;
+		}
 	}
 
 	#renewLease(): void {

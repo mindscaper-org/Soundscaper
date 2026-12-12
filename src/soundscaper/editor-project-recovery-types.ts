@@ -27,8 +27,10 @@ export interface SoundscaperProjectRecoveryResult {
 	readonly sourceRevision: number | null;
 	readonly changes: readonly SoundscaperProjectRecoveryChange[];
 }
+export type SoundscaperProjectRecoverySelection = Readonly<Pick<ProjectRecoveryCandidate, 'key' | 'revision'>>;
 export interface SoundscaperProjectRecoveryStore extends SoundscaperRecoveryVideoStore {
 	readProjectRecoveryCandidates(projectId: string): PromiseLike<readonly ProjectRecoveryCandidate[]>;
+	readProjectRecoveryCandidate?(projectId: string, selection: SoundscaperProjectRecoverySelection): PromiseLike<ProjectRecoveryCandidate | null>;
 	readCurrentRecoveryProject?(projectId: string): PromiseLike<unknown>;
 	listProjectRecoverySummaries(): PromiseLike<readonly ProjectRecoverySummary[]>;
 	readSourceChunks(sourceId: string): AsyncIterable<SourcePcmChunk>;

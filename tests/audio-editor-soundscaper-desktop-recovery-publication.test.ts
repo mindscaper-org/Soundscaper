@@ -1,11 +1,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
+import {
+	createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths,
+} from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { ProjectDuplicationIndeterminateError } from '../src/common/editor/storage/project-duplication.ts';
 import {
@@ -90,6 +94,88 @@ void test('desktop recovery verifies publication against the live native authori
 			const bundle = await connection.readProjectBundle(copy.id);
 			assert.ok(bundle);
 			assert.deepEqual(JSON.parse(bundle.document) as unknown, copy);
+		});
+
+		await context.test('recovering one historical selection rereads only that native document', async selectedContext => {
+			const revisionCount = 32;
+			const history = createSoundscaperProject({ id: 'real-native-recovery-history', title: 'Field recording',
+				metadata: { comments: '録音 scratch-preservation · '.repeat(4_096) } });
+			const documents = new Map<string, number>();
+			let previous: Awaited<ReturnType<typeof connection.finishPublication>> | null = null;
+			for (let revision = 0; revision < revisionCount; revision++) {
+				const project = { ...history, revision, title: `Field recording ${String(revision)}` };
+				const publicationId = revision.toString(16).padStart(48, '0');
+				await connection.beginPublication({
+					publicationId, project, bodies: [],
+					expectedMetadataRevision: previous?.metadataRevision ?? (await connection.listProjects()).metadataRevision,
+					expectedProject: previous ? { projectRevision: previous.project.projectRevision, projectSha256: previous.project.sha256 } : null,
+				});
+				previous = await connection.finishPublication({ publicationId });
+				documents.set(previous.document, revision);
+			}
+			assert.ok(previous);
+			const inspection = await recovery.inspect(history.id);
+			const selectedRevision = 1;
+			const selectedIndex = inspection.candidates.findIndex(candidate => candidate.revision === selectedRevision && candidate.kind === 'revision');
+			assert.ok(selectedIndex >= 0);
+			assert.equal(inspection.candidates.length, revisionCount);
+			assert.ok(inspection.candidates.every(candidate => candidate.status === 'usable'));
+
+			const oldBridge = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectRecoveryDesktop')!;
+			const reread: number[] = [];
+			let readingNativeCandidate = false;
+			let fullReads = 0;
+			let selectionReads = 0;
+			const parse = JSON.parse;
+			const observer = selectedContext.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+				const revision = documents.get(value);
+				if (readingNativeCandidate && revision !== undefined) reread.push(revision);
+				return parse(value, reviver) as unknown;
+			});
+			Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', {
+				...oldBridge,
+				value: Object.freeze({
+					listProjectRecoverySummaries: async () => native.listProjectRecoverySummaries(),
+					readProjectRecoveryCandidates: async (projectId: string) => {
+						fullReads += 1;
+						readingNativeCandidate = true;
+						try { return structuredClone(native.readProjectRecoveryCandidates(projectId)); }
+						finally { readingNativeCandidate = false; }
+					},
+					readProjectRecoveryCandidate: async (projectId: string, revision: number) => {
+						selectionReads += 1;
+						readingNativeCandidate = true;
+						try { return structuredClone(native.readProjectRecoveryCandidate({ projectId, revision })); }
+						finally { readingNativeCandidate = false; }
+					},
+				}),
+			});
+			try {
+				const result = await recovery.recover(inspection, selectedIndex);
+				assert.equal(result.sourceRevision, selectedRevision);
+				assert.notEqual(result.project.id, history.id);
+				assert.equal(result.project.metadata.comments, history.metadata.comments);
+				assert.deepEqual(await adapter.loadProject(result.project.id), result.project);
+				assert.equal((await connection.readProjectBundle(history.id))?.document, previous.document);
+				assert.deepEqual(reread, [selectedRevision]);
+				assert.deepEqual({ fullReads, selectionReads }, { fullReads: 0, selectionReads: 1 });
+
+				const staleInspection = await recovery.inspect(history.id);
+				const staleIndex = staleInspection.candidates.findIndex(candidate => candidate.revision === selectedRevision && candidate.kind === 'revision');
+				const selectedDocument = [...documents.entries()].find(([, revision]) => revision === selectedRevision)?.[0];
+				assert.ok(staleIndex >= 0 && selectedDocument);
+				using writer = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
+				const changedDocument = selectedDocument.replace('Field recording 1', 'Field recording x');
+				assert.equal(Buffer.byteLength(changedDocument), Buffer.byteLength(selectedDocument));
+				writer.prepare('UPDATE project_revisions SET document_json = ?, project_sha256 = ? WHERE project_id = ? AND project_revision = ?')
+					.run(changedDocument, createHash('sha256').update(changedDocument).digest('hex'), history.id, selectedRevision);
+				const projectCount = (await connection.listProjects()).projects.length;
+				await assert.rejects(recovery.recover(staleInspection, staleIndex), /candidate changed/u);
+				assert.equal((await connection.listProjects()).projects.length, projectCount);
+			} finally {
+				observer.mock.restore();
+				Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', oldBridge);
+			}
 		});
 		assert.deepEqual(await adapter.loadProject(original.id), original);
 	} finally {

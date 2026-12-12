@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { resolveSoundscaperDesktopProjectRecoveryBridge } from './desktop-project-recovery-bridge.ts';
+import { resolveSoundscaperDesktopProjectRecoveryBridge, soundscaperDesktopRecoveryCandidateKey } from './desktop-project-recovery-bridge.ts';
 import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 import type { FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
 import { admitSoundscaperDesktopStorePublication, prepareSoundscaperDesktopStorePublication } from './desktop-project-library-publication-warning.ts';
@@ -11,6 +11,7 @@ import {
 } from '../common/editor/storage/project-duplication.ts';
 import { projectPublicationWarningOptions } from '../common/editor/storage/project-publication-options.ts';
 import type { ProjectDocument } from '../common/editor/storage/project-repository.ts';
+import type { ProjectRecoveryCandidate } from '../common/editor/storage/project-recovery-repository.ts';
 import {
 	createProjectStoreId,
 	reportDesktopProjectLocalCleanupError,
@@ -29,6 +30,7 @@ import type {
 } from './editor-project-validation.ts';
 import { soundscaperProjectStoreAuthority } from './editor-project-store.ts';
 import { MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES } from './editor-project-copy-title.ts';
+import type { SoundscaperProjectRecoverySelection } from './editor-project-recovery-types.ts';
 import type {
 	SoundscaperDesktopProjectLibraryRenderer,
 } from './desktop-project-library-renderer.ts';
@@ -49,7 +51,7 @@ export interface SoundscaperDesktopProjectStoreComposition {
 export interface SoundscaperDesktopProjectStoreLocal {
 	readonly backend: unknown;
 	readonly maximumProjectDocumentBytes?: number;
-	readProjectRecoveryCandidates?(projectId: string): PromiseLike<readonly import('../common/editor/storage/project-recovery-repository.ts').ProjectRecoveryCandidate[]>;
+	readProjectRecoveryCandidates?(projectId: string): PromiseLike<readonly ProjectRecoveryCandidate[]>;
 	listProjectRecoverySummaries?(): PromiseLike<readonly import('../common/editor/storage/project-recovery-repository.ts').ProjectRecoverySummary[]>;
 	ready(): PromiseLike<unknown>;
 	estimateStorage(): PromiseLike<unknown>;
@@ -63,6 +65,7 @@ export interface SoundscaperDesktopProjectStoreLocal {
 export type SoundscaperDesktopProjectStoreAdapter<Store> = Store & Readonly<{
 	maximumProjectTitleBytes: typeof MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES;
 	createProjectIfAbsent(project: unknown, options?: unknown): Promise<SoundscaperProject | null>;
+	readProjectRecoveryCandidate(projectId: string, selection: SoundscaperProjectRecoverySelection): Promise<ProjectRecoveryCandidate | null>;
 	readCurrentRecoveryProject(projectId: string): Promise<unknown>;
 	claimProjectWriteFence(projectId: string): Promise<string>;
 	saveProjectIfCurrent(expected: unknown, project: unknown, options?: unknown): Promise<SoundscaperProject | null>;
@@ -178,14 +181,25 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 			throw error;
 		}
 	}
+	async function recoveryCandidates(projectId: string, selection?: SoundscaperProjectRecoverySelection) {
+		const local = await localStore.readProjectRecoveryCandidates?.(projectId) ?? [];
+		const bridge = resolveSoundscaperDesktopProjectRecoveryBridge();
+		const revision = selection?.revision;
+		let native: readonly ProjectRecoveryCandidate[];
+		if (typeof bridge?.readProjectRecoveryCandidate === 'function'
+			&& typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0
+			&& selection?.key === soundscaperDesktopRecoveryCandidateKey(projectId, revision)) {
+			const current = await bridge.readProjectRecoveryCandidate(projectId, revision);
+			native = current ? [current] : [];
+		} else native = await bridge?.readProjectRecoveryCandidates(projectId) ?? [];
+		return [...native, ...local].sort((left, right) => (right.revision ?? -1) - (left.revision ?? -1));
+	}
 	const overrides = Object.freeze({
 		maximumProjectTitleBytes: MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES,
 		listProjects: () => renderer.listProjects(),
-		readProjectRecoveryCandidates: async (projectId: string) => {
-			const local = await localStore.readProjectRecoveryCandidates?.(projectId) ?? [];
-			const native = await resolveSoundscaperDesktopProjectRecoveryBridge()?.readProjectRecoveryCandidates(projectId) ?? [];
-			return [...native, ...local].sort((left, right) => (right.revision ?? -1) - (left.revision ?? -1));
-		},
+		readProjectRecoveryCandidates: (projectId: string) => recoveryCandidates(projectId),
+		readProjectRecoveryCandidate: async (projectId: string, selection: SoundscaperProjectRecoverySelection) =>
+			(await recoveryCandidates(projectId, selection)).find(({ key }) => key === selection.key) ?? null,
 		readCurrentRecoveryProject: async (projectId: string) => {
 			const native = resolveSoundscaperDesktopProjectRecoveryBridge();
 			if (!native) return renderer.readProject(projectId);

@@ -83,6 +83,10 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 
 	try {
 		register(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.read, (event, projectId) => { connection(event); return main.readProjectRecoveryCandidates(projectId as string); });
+		register(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.readCandidate, (event, selection) => {
+			connection(event);
+			return main.readProjectRecoveryCandidate(selection);
+		});
 		register(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.list, (event) => { connection(event); return main.listProjectRecoverySummaries(); });
 		register(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.handshake, (event, handshake) => {
 			const renderer = owner(event);
