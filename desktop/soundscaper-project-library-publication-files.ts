@@ -18,6 +18,7 @@ import {
 	scopedSoundscaperProjectLibraryPath,
 	syncAuthenticatedSoundscaperProjectLibraryFile,
 	verifySoundscaperDesktopProjectLibraryFile,
+	type SoundscaperDesktopProjectLibraryFileSnapshot,
 } from './soundscaper-project-library-immutable-files.ts';
 import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from './soundscaper-project-library-media-binding.ts';
 import {
@@ -35,6 +36,16 @@ export interface SoundscaperDesktopProjectLibraryPublicationStage {
 	readonly finalRelativeFile: string;
 	readonly byteLength: number;
 	readonly sha256: string;
+}
+
+export type SoundscaperDesktopProjectLibraryPublicationSnapshots =
+	ReadonlyMap<string, Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>>;
+
+interface MaterializationOptions {
+	readonly linkFile?: typeof link | undefined;
+	readonly previous?: SoundscaperDesktopProjectLibraryPublicationSnapshots | undefined;
+	readonly preserveStages?: boolean;
+	readonly signal?: AbortSignal | undefined;
 }
 
 /** Verify immutable files before telling a renderer which bodies to upload. */
@@ -139,9 +150,9 @@ export async function stageSoundscaperDesktopProjectLibraryPublication(
 export async function materializeSoundscaperDesktopProjectLibraryPublication(
 	libraryRoot: string,
 	stages: readonly Readonly<SoundscaperDesktopProjectLibraryPublicationStage>[],
-	signal?: AbortSignal,
-	linkFile: typeof link = link,
-): Promise<void> {
+	{ linkFile = link, previous: priorSnapshots, preserveStages = false, signal }: MaterializationOptions = {},
+): Promise<SoundscaperDesktopProjectLibraryPublicationSnapshots> {
+	const snapshots = new Map<string, Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>>();
 	for (const stage of stages) {
 		throwIfAborted(signal);
 		const stagePath = scopedSoundscaperProjectLibraryPath(libraryRoot, stage.stageRelativeFile);
@@ -163,18 +174,23 @@ export async function materializeSoundscaperDesktopProjectLibraryPublication(
 				else throw error;
 			}
 		}
+		const previous = priorSnapshots?.get(stage.finalRelativeFile);
 		const authenticated = await verifySoundscaperDesktopProjectLibraryFile(
 			finalPath,
 			stage.byteLength,
 			stage.sha256,
 			signal,
+			previous,
 		);
-		const retained = foundFinal ? await statIfPresent(stagePath) : null;
+		const retained = foundFinal && authenticated !== previous ? await statIfPresent(stagePath) : null;
 		if (copied || (retained?.isFile() && (retained.dev !== authenticated.dev || retained.ino !== authenticated.ino))) {
 			await syncAuthenticatedSoundscaperProjectLibraryFile(finalPath, authenticated, signal);
 		}
-		await unlinkIfPresent(stagePath);
+		// Retaining the staged link keeps the final inode's change time stable until settlement.
+		if (!preserveStages) await unlinkIfPresent(stagePath);
+		snapshots.set(stage.finalRelativeFile, authenticated);
 	}
+	return snapshots;
 }
 
 export async function cleanupSoundscaperDesktopProjectLibraryStages(

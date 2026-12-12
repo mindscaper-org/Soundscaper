@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readdirSync } from 'node:fs';
+import { readdirSync, renameSync, writeFileSync } from 'node:fs';
 import filesystem from 'node:fs/promises';
 import { link, mkdir, mkdtemp, open, readFile, rename, rm, writeFile, type FileHandle } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
@@ -15,7 +15,10 @@ import { SoundscaperDesktopProjectLibraryCatalog } from '../desktop/soundscaper-
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
 import { createSoundscaperDesktopLibraryFreezeMediaBinding } from '../desktop/soundscaper-project-library-media-binding.ts';
-import type { SoundscaperDesktopProjectLibraryPublicationPlan } from '../desktop/soundscaper-project-library-publication-contract.ts';
+import type {
+	SoundscaperDesktopProjectLibraryPublicationCheckpoint,
+	SoundscaperDesktopProjectLibraryPublicationPlan,
+} from '../desktop/soundscaper-project-library-publication-contract.ts';
 import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
 import {
 	readSoundscaperDesktopProjectLibraryFile,
@@ -267,13 +270,98 @@ test('materialization and crash recovery synchronize a copy before removing its 
 		await sync.call(this);
 	});
 
-	await assert.rejects(materializeSoundscaperDesktopProjectLibraryPublication(root, [stage], undefined, refuseLink), storageFailure);
+	await assert.rejects(materializeSoundscaperDesktopProjectLibraryPublication(root, [stage], { linkFile: refuseLink }), storageFailure);
 	assert.equal(await readFile(staged, 'utf8'), fixture.document);
-	await materializeSoundscaperDesktopProjectLibraryPublication(root, [stage], undefined, refuseLink);
+	await materializeSoundscaperDesktopProjectLibraryPublication(root, [stage], { linkFile: refuseLink });
 	assert.equal(attempts, 2);
 	assert.equal(await readFile(published, 'utf8'), fixture.document);
 	await assert.rejects(readFile(staged), { code: 'ENOENT' });
 });
+
+for (const mode of ['publish', 'recover', 'copy'] as const) {
+	test(`${mode} authenticates unchanged PCM once across library publication phases`, async (context) => {
+		const interrupted = new Error('test interruption after journal preparation');
+		let interrupt = mode === 'recover';
+		const { database, host, request, body, bodyPath, pcm } = await pcmPublication(context, (phase) => {
+			if (interrupt && phase === 'prepared') throw interrupted;
+		});
+		const readProbe = await open(import.meta.filename, 'r');
+		const prototype = Object.getPrototypeOf(readProbe) as {
+			read(buffer: Uint8Array, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
+		};
+		const read = prototype.read;
+		await readProbe.close();
+		let bodyReads = 0;
+		context.mock.method(prototype, 'read', function (
+			this: FileHandle, buffer: Uint8Array, offset: number, length: number, position: number,
+		) {
+			if (length === body.byteLength) bodyReads++;
+			return read.call(this, buffer, offset, length, position);
+		});
+		if (mode === 'recover') {
+			await assert.rejects(host.publish(request), interrupted);
+			interrupt = false;
+			await host.recover({ lease: request.lease });
+		} else {
+			const missingLinks = mode === 'copy' ? () => Promise.reject(
+				Object.assign(new Error('hard links unavailable'), { code: 'EOPNOTSUPP' }),
+			) : undefined;
+			await host.publish(request, undefined, undefined, undefined, missingLinks);
+		}
+
+		assert.equal(bodyReads, 1);
+		assert.deepEqual(new Uint8Array(await readFile(bodyPath)), pcm);
+		assert.deepEqual(readdirSync(join(host.paths.libraryRoot, 'stage')), []);
+		assert.equal(database.prepare("SELECT state FROM publication_journal").get()?.state, 'complete');
+	});
+}
+
+test('publication settlement still authenticates PCM replaced after commit', async (context) => {
+	let replace: (() => void) | undefined;
+	const { database, host, request, bodyPath, pcm } = await pcmPublication(context, (phase) => {
+		if (phase === 'committed') replace?.();
+	});
+	replace = () => {
+		renameSync(bodyPath, `${bodyPath}.previous`);
+		writeFileSync(bodyPath, new Uint8Array(pcm.length));
+	};
+
+	await assert.rejects(host.publish(request), /SHA-256 snapshot verification/u);
+	assert.equal(database.prepare("SELECT state FROM publication_journal").get()?.state, 'committed');
+});
+
+async function pcmPublication(
+	context: test.TestContext,
+	checkpoint: (phase: SoundscaperDesktopProjectLibraryPublicationCheckpoint) => void,
+) {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-verified-publication-'));
+	const database = new DatabaseSync(':memory:');
+	context.after(async () => { database.close(); await rm(root, { recursive: true, force: true }); });
+	initializeSoundscaperDesktopProjectLibraryDatabase(database);
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const catalog = SoundscaperDesktopProjectLibraryCatalog.create({
+		database,
+		owner: { product: 'soundscaper', processId: 933, instanceId: 'verified-publisher' },
+	});
+	catalog.acceptHandshake(handshake);
+	const lease = catalog.acquireLease({ ttlMs: 30_000 });
+	const host = SoundscaperDesktopProjectLibraryPublicationHost.create({ database, appDataPath: root, checkpoint });
+	host.acceptHandshake(handshake);
+	const pcm = Uint8Array.from({ length: 36 }, (_, index) => index);
+	const project = frozenProject(digest(pcm));
+	const body = createSoundscaperDesktopProjectLibraryTransferBodies(project,
+		digest(new TextEncoder().encode(JSON.stringify(project))))[0]!;
+	const bodyPath = join(host.paths.managedMediaRoot,
+		createSoundscaperDesktopLibraryFreezeMediaBinding(
+			body.sourceId, body.storageKey, body.byteLength, body.sha256).relativeFile);
+	return {
+		database, host, body, bodyPath, pcm,
+		request: {
+			lease, expectedMetadataRevision: 0, expectedProject: null, project,
+			bodies: [{ descriptor: body, chunks: { async *[Symbol.asyncIterator]() { yield pcm; } } }],
+		},
+	};
+}
 
 async function publicationFixture(context: { after(callback: () => Promise<void>): void }) {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-no-hardlink-'));

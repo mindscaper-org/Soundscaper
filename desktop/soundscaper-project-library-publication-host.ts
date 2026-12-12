@@ -37,6 +37,7 @@ import {
 	cleanupSoundscaperDesktopProjectLibraryStages,
 	materializeSoundscaperDesktopProjectLibraryPublication,
 	stageSoundscaperDesktopProjectLibraryPublication,
+	type SoundscaperDesktopProjectLibraryPublicationSnapshots,
 	type SoundscaperDesktopProjectLibraryPublicationStage,
 } from './soundscaper-project-library-publication-files.ts';
 import {
@@ -216,8 +217,8 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			this.#checkpoint('prepared');
 			let committed = false;
 			try {
-				await materializeSoundscaperDesktopProjectLibraryPublication(
-					this.paths.libraryRoot, stages, signal, linkFile,
+				const authenticated = await materializeSoundscaperDesktopProjectLibraryPublication(
+					this.paths.libraryRoot, stages, { signal, linkFile, preserveStages: true },
 				);
 				throwIfAborted(signal);
 				markSoundscaperDesktopProjectLibraryPublicationMaterialized(
@@ -247,6 +248,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 				await materializeSoundscaperDesktopProjectLibraryPublication(
 					this.paths.libraryRoot,
 					publication.stages,
+					{ previous: authenticated },
 				);
 				settleSoundscaperDesktopProjectLibraryPublication(
 					this.#database,
@@ -276,10 +278,12 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			assertSoundscaperDesktopProjectLibraryPublicationLease(this.#database, lease, this.#timestamp());
 			let publication = readSoundscaperDesktopProjectLibraryPendingPublication(this.#database);
 			if (!publication) return freezeRecovery('clean', null);
+			let authenticated: SoundscaperDesktopProjectLibraryPublicationSnapshots | undefined;
 			if (publication.state === 'prepared') {
-				await materializeSoundscaperDesktopProjectLibraryPublication(
+				authenticated = await materializeSoundscaperDesktopProjectLibraryPublication(
 					this.paths.libraryRoot,
 					publication.stages,
+					{ preserveStages: true },
 				);
 				markSoundscaperDesktopProjectLibraryPublicationMaterialized(
 					this.#database,
@@ -294,9 +298,10 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 				);
 			}
 			if (publication.state === 'materialized') {
-				await materializeSoundscaperDesktopProjectLibraryPublication(
+				authenticated = await materializeSoundscaperDesktopProjectLibraryPublication(
 					this.paths.libraryRoot,
 					publication.stages,
+					{ previous: authenticated, preserveStages: true },
 				);
 				commitSoundscaperDesktopProjectLibraryPublication(
 					this.#database,
@@ -314,6 +319,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 				await materializeSoundscaperDesktopProjectLibraryPublication(
 					this.paths.libraryRoot,
 					publication.stages,
+					{ previous: authenticated },
 				);
 				settleSoundscaperDesktopProjectLibraryPublication(
 					this.#database,
