@@ -64,15 +64,17 @@ test('explicit early disposal fencing also closes product actions', async () => 
 	}
 });
 
-test('only an available undo or redo clears the armed automation lane', async () => {
+for (const entryPoint of ['named', 'generic'] as const) test(`only an available ${entryPoint} undo or redo clears the armed automation lane`, async () => {
 	const environment = await createEnvironment();
 	const controller = createSoundscaperAudioEditorController(environment);
-	const project = createSoundscaperProject({ id: 'automation-history', title: 'Before editing',
+	const project = createSoundscaperProject({ id: `automation-history-${entryPoint}`, title: 'Before editing',
 		tracks: [{ id: 'voice', type: 'audio' }], automationLanes: [{
 			id: 'voice-gain', address: { kind: 'strip', strip: { kind: 'track', id: 'voice' }, parameterId: 'gain' },
 			timebase: 'absolute-samples', points: [{ id: 'initial', position: 0, value: 0.5 }], segments: [],
 		}],
 	});
+	const travel = (operation: 'undo' | 'redo') => entryPoint === 'named'
+		? controller.actions.edit[operation]() : controller.actions.edit.execute(operation);
 	try {
 		await controller.ready;
 		await controller.actions.project.open(project);
@@ -80,13 +82,17 @@ test('only an available undo or redo clears the armed automation lane', async ()
 		for (const operation of ['undo', 'redo'] as const) {
 			assert.equal(controller.getSnapshot().history?.[operation === 'undo' ? 'canUndo' : 'canRedo'], false);
 			const armed = automation.setMode('touch', 'voice-gain');
-			await controller.actions.edit[operation]();
+			await travel(operation);
 			assert.deepEqual(automation.getSnapshot(), armed, operation);
 		}
 		await controller.actions.edit.commit({ type: 'project/rename', title: 'After editing' });
 		assert.equal(controller.getSnapshot().history?.canUndo, true);
-		await controller.actions.edit.undo();
+		await travel('undo');
 		assert.equal(controller.project?.title, 'Before editing');
+		assert.equal(automation.getSnapshot().mode, 'read');
+		automation.setMode('touch', 'voice-gain');
+		await travel('redo');
+		assert.equal(controller.project?.title, 'After editing');
 		assert.equal(automation.getSnapshot().mode, 'read');
 	} finally {
 		await controller.dispose();

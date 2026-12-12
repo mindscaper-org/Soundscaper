@@ -223,15 +223,18 @@ function decorateActions(
 		descriptors.project,
 		Object.freeze({ ...lifecycleActions(actions.project, [
 			'create', 'open', 'openRecent', 'openById', 'close',
-		], automation.actions.resetProject, assertActive), recovery: guardProductActions(recovery, assertActive) }),
+		], () => { assertActive(); automation.actions.resetProject(); }), recovery: guardProductActions(recovery, assertActive) }),
 		'project actions',
 	);
 	descriptors.edit = replacementDescriptor(
 		descriptors.edit,
-		lifecycleActions(actions.edit, ['undo', 'redo'], (name) => {
+		lifecycleActions(actions.edit, ['undo', 'redo', 'execute'], (name, args) => {
+			const operation = name === 'execute' ? args[0] : name;
+			if (operation !== 'undo' && operation !== 'redo') return;
+			assertActive();
 			const { history } = delegate.getSnapshot();
-			if (name === 'undo' ? history?.canUndo : history?.canRedo) automation.actions.resetProject();
-		}, assertActive),
+			if (operation === 'undo' ? history?.canUndo : history?.canRedo) automation.actions.resetProject();
+		}),
 		'edit actions',
 	);
 	descriptors.audioAutomation = immutableDataDescriptor(guardProductActions(automation.actions, assertActive, ['getSnapshot']));
@@ -251,8 +254,7 @@ function decorateActions(
 function lifecycleActions(
 	value: unknown,
 	methodNames: readonly string[],
-	reset: (name: string) => void,
-	assertActive: () => void,
+	beforeAction: (name: string, args: readonly unknown[]) => void,
 ): Readonly<Record<string, unknown>> {
 	const actions = actionRecord(value, 'controller lifecycle actions');
 	const descriptors = Object.getOwnPropertyDescriptors(actions);
@@ -265,8 +267,7 @@ function lifecycleActions(
 		descriptors[name] = {
 			...descriptor,
 			value: (...args: unknown[]) => {
-				assertActive();
-				reset(name);
+				beforeAction(name, args);
 				return Reflect.apply(operation, actions, args);
 			},
 		};
