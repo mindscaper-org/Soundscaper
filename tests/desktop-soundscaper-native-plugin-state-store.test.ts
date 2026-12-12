@@ -20,6 +20,7 @@ import { SoundscaperDesktopProjectLibraryMain } from
 	'../desktop/soundscaper-project-library-main.ts'
 import { SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS } from '../desktop/soundscaper-project-library-main-channels.ts'
 import { registerSoundscaperDesktopProjectLibraryMainIpc } from '../desktop/soundscaper-project-library-main-ipc.ts'
+import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts'
 import {
 	SoundscaperNativePluginStateStore,
 	type SoundscaperNativePluginStateBodyDescriptor,
@@ -164,6 +165,43 @@ test('native plug-in state persistence rolls back an interrupted insert and refu
 	assert.throws(() => main.persistNativePluginState(refused), /writer lease no longer owns its fence/u)
 	assert.equal(stored.get(refusedSha256), undefined)
 	assert.deepEqual(main.readNativePluginState(persisted.bodyId), { ...persisted, bytes })
+})
+
+test('a replaced startup leaves native plug-in state owned by the new writer intact', async context => {
+	const { open, elapse } = await nativeStateWriters(context)
+	let notifyPaused!: () => void
+	let releaseStartup!: () => void
+	const paused = new Promise<void>(resolve => { notifyPaused = resolve })
+	const resume = new Promise<void>(resolve => { releaseStartup = resolve })
+	const reclaimStorage = SoundscaperDesktopProjectLibraryPublicationHost.prototype.reclaimStorage
+	let holdFirst = true
+	context.mock.method(SoundscaperDesktopProjectLibraryPublicationHost.prototype, 'reclaimStorage', async function (
+		this: SoundscaperDesktopProjectLibraryPublicationHost,
+	) {
+		const result = await reclaimStorage.call(this)
+		if (holdFirst) {
+			holdFirst = false
+			notifyPaused()
+			await resume
+		}
+		return result
+	})
+	const replaced = open('replaced-startup')
+	try {
+		await Promise.race([paused, replaced])
+		elapse()
+		const current = await open('replacement-startup')
+		assert.equal(current.snapshot().writer.tookOverStaleLease, true)
+		const bytes = Uint8Array.of(9, 3, 5, 1)
+		const receipt = current.persistNativePluginState(bytes)
+		releaseStartup()
+		await replaced.catch(() => undefined)
+		assert.deepEqual(current.readNativePluginState(receipt.bodyId), { ...receipt, bytes })
+		await assert.rejects(replaced, /writer lease no longer owns its fence/u)
+	} finally {
+		releaseStartup()
+		await replaced.catch(() => undefined)
+	}
 })
 
 async function nativeStateWriters(context: test.TestContext) {

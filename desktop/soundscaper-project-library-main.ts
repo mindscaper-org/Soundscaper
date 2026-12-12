@@ -223,13 +223,17 @@ export class SoundscaperDesktopProjectLibraryMain {
 			await reclaimUnjournaledSoundscaperDesktopPublicationStages(database, paths, readStartupLease());
 			await host.reclaimStorage().catch(() => undefined);
 			lease = readStartupLease();
+			const assertStartupWriter = () => {
+				assertSoundscaperDesktopProjectLibraryPublicationLease(database, readStartupLease(), Date.now());
+			};
 			// Reclaim opaque state only before a renderer can open a session. A live
 			// undo stack may still own a newly persisted body not present in a durable
 			// project revision, so publication-time reclamation would be unsafe.
 			try {
 				new SoundscaperNativePluginStateStore(database)
-					.reclaimUnreferencedProjectStateBodies();
+					.reclaimUnreferencedProjectStateBodies(assertStartupWriter);
 			} catch { /* Reclamation is best-effort and leaves every body intact on failure. */ }
+			assertStartupWriter();
 			const lifecycle = SoundscaperDesktopProjectLibraryLifecycleHost.create({
 				catalog,
 				host,

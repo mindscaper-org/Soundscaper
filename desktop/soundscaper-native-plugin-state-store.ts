@@ -82,12 +82,13 @@ export class SoundscaperNativePluginStateStore {
 	}
 
 	/** Reclaim bodies absent from every durable revision or publication journal. */
-	reclaimUnreferencedProjectStateBodies(): number {
+	reclaimUnreferencedProjectStateBodies(assertWriter?: () => void): number {
 		if (this.#database.isTransaction) {
 			throw new Error('Native plug-in state reclamation cannot nest a transaction.')
 		}
 		this.#database.exec('BEGIN IMMEDIATE')
 		try {
+			assertWriter?.()
 			const bodies = this.#database.prepare(`
 				SELECT body_id AS bodyId FROM native_plugin_state_bodies
 			`).all() as { bodyId: unknown }[]
