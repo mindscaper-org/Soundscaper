@@ -137,6 +137,10 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		})) as SoundscaperDesktopProjectLibraryPublicationHost;
 	}
 
+	static ownedBodyReader(value: unknown) {
+		return typeof value === 'object' && value !== null && #readBodyChunk in value ? value.#readBodyChunk : undefined;
+	}
+
 	get localHandshake(): Readonly<SoundscaperDesktopProjectLibraryHandshake> {
 		return this.#gate.local;
 	}
@@ -382,10 +386,10 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		return Object.freeze({ metadata: current.metadata, document, bodies });
 	}
 
-	async readBodyChunk(
+	readonly #readBodyChunk = async (
 		bodyValue: Readonly<SoundscaperDesktopProjectLibraryTransferBody>,
 		optionsValue: Readonly<{ offset: number; length: number; signal?: AbortSignal }>,
-	): Promise<Uint8Array> {
+	): Promise<Uint8Array> => {
 		this.#assertOperational();
 		assertSoundscaperDesktopProjectLibraryDatabaseIdentity(this.#database);
 		const body = validateSoundscaperDesktopProjectLibraryTransferBody(bodyValue);
@@ -404,7 +408,8 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			positiveInteger(options.length, 'body read length'),
 			signal as AbortSignal | undefined,
 		);
-	}
+	};
+	readonly readBodyChunk = this.#readBodyChunk;
 
 	assertPublishedBody(body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>): void {
 		this.#assertOperational();

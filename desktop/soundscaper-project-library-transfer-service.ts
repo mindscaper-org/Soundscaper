@@ -7,7 +7,9 @@ import {
 } from './soundscaper-project-library-contract.ts';
 import { resolveSoundscaperDesktopProjectLibraryDocument } from './soundscaper-project-library-immutable-files.ts';
 import { resolveSoundscaperDesktopProjectLibraryMetadata } from './soundscaper-project-library-metadata-reader.ts';
+import { SoundscaperDesktopProjectLibraryPublicationHost } from './soundscaper-project-library-publication-host.ts';
 import {
+	assertSoundscaperDesktopProjectLibraryBodyChunk,
 	sameSoundscaperDesktopProjectLibraryTransferBody,
 	validateSoundscaperDesktopProjectLibraryBodyChunk,
 	validateSoundscaperDesktopProjectLibraryBodyReadRequest,
@@ -78,6 +80,10 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 	openSession(value: unknown): SoundscaperDesktopProjectLibraryTransferSession {
 		validateSoundscaperDesktopProjectLibraryHandshake(value);
 		const host = validateHost(this.#hostValue);
+		// The native host's private reader allocates a fresh buffer for every range.
+		const ownedBodyReader = SoundscaperDesktopProjectLibraryPublicationHost.ownedBodyReader(host);
+		const readBodyChunk: SoundscaperDesktopProjectLibraryTransferHost['readBodyChunk'] =
+			ownedBodyReader ?? ((body, options) => host.readBodyChunk(body, options));
 		let activeReads = 0;
 		const snapshots = new Map<string, TransferSnapshot>();
 		const latestReads = new Map<string, BundleRead>();
@@ -153,12 +159,16 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 						throw new Error('Soundscaper desktop baseline body descriptor changed before transfer');
 					}
 					throwIfAborted(request.signal);
-					const bytes = await host.readBodyChunk(currentBody, {
+					const bytes = await readBodyChunk(currentBody, {
 						offset: request.offset,
 						length: request.length,
 						...(request.signal === undefined ? {} : { signal: request.signal }),
 					});
 					throwIfAborted(request.signal);
+					if (ownedBodyReader) {
+						assertSoundscaperDesktopProjectLibraryBodyChunk(bytes, request.length);
+						return bytes;
+					}
 					return validateSoundscaperDesktopProjectLibraryBodyChunk(bytes, request.length);
 				} finally {
 					activeReads -= 1;

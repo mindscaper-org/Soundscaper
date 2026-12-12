@@ -2,16 +2,21 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { mkdtemp, open, rm, type FileHandle } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
-import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
+import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS } from '../desktop/soundscaper-project-library-main-channels.ts';
 import { createSoundscaperDesktopProjectLibraryMainPreloadBridge } from '../desktop/soundscaper-project-library-main-preload.ts';
+import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import {
 	freezeRelativeFileForSoundscaperDesktopLibraryBinding,
 	SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_ENCODING,
 	SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_MIME_TYPE,
 } from '../desktop/soundscaper-project-library-media-binding.ts';
+import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
 import {
 	createSoundscaperDesktopProjectLibraryTransferBodies,
 	validateSoundscaperDesktopProjectLibraryHostBundle,
@@ -101,6 +106,103 @@ test('four cold PCM ranges share one pending bundle read within the same snapsho
 	ready.resolve();
 	assert.deepEqual(await results, offsets.map(offset => pcm.slice(offset, offset + request.length)));
 	assert.equal(bundleReads, 1);
+});
+
+test('native PCM ranges return their freshly read buffers while preserving range and abort checks',
+	{ timeout: 10_000 }, async context => {
+		const root = await mkdtemp(join(tmpdir(), 'soundscaper-owned-range-reply-'));
+		context.after(() => rm(root, { recursive: true, force: true }));
+		const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+		const main = await SoundscaperDesktopProjectLibraryMain.start({
+			appDataPath: root, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-owned-range' },
+			onLeaseLost: () => undefined, testControl: null,
+		});
+		try {
+			const session = main.openSession(handshake);
+			const frameCount = 131_072;
+			const chunkFrames = 16_384;
+			const length = 4 + chunkFrames * 2 * 4;
+			const bytes = Buffer.alloc(frameCount / chunkFrames * length);
+			for (let offset = 0; offset < bytes.byteLength; offset += length) {
+				bytes.writeUInt32LE(chunkFrames, offset);
+				bytes.writeFloatLE(offset / bytes.byteLength, offset + 4);
+			}
+			const sha256 = createHash('sha256').update(bytes).digest('hex');
+			const project = frozenTransferProject(1, { frameCount, chunkFrames, sha256 });
+			const publicationId = 'c'.repeat(48);
+			const { bodies } = transferHostBundle(project);
+			await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies });
+			await session.writePublicationChunk({ publicationId, bodyIndex: 0, offset: 0, bytes });
+			const saved = await session.finishPublication({ publicationId });
+			const body = saved.bodies[0]!;
+			const request = { ...firstBodyRequest(transferHostBundle(project)), metadataRevision: saved.metadataRevision, length, body };
+			assert.deepEqual(await session.readProjectBundle(project.id), saved);
+			await session.readBodyChunk(request);
+			const { libraryRoot } = createSoundscaperDesktopProjectLibraryPaths(root);
+			const probe = await open(join(libraryRoot, 'media', freezeRelativeFileForSoundscaperDesktopLibraryBinding(body.bindingId)), 'r');
+			const prototype = Object.getPrototypeOf(probe) as {
+				read(buffer: Uint8Array, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
+			};
+			const read = prototype.read;
+			await probe.close();
+			const buffers = new Set<Uint8Array>();
+			const paused = deferred<void>();
+			const release = deferred<void>();
+			const releaseRead = () => { release.resolve(); };
+			let pauseRead = false;
+			context.mock.method(prototype, 'read', async function (this: FileHandle,
+				buffer: Uint8Array, offset: number, size: number, position: number,
+			) {
+				if (buffer.byteLength === length) {
+					buffers.add(buffer);
+					if (pauseRead) { paused.resolve(); await release.promise; }
+				}
+				return read.call(this, buffer, offset, size, position);
+			});
+			const copy = context.mock.method(Uint8Array, 'from');
+			for (let offset = 0; offset < bytes.byteLength; offset += length) {
+				const reply = await session.readBodyChunk({ ...request, offset });
+				assert.deepEqual(Buffer.from(reply), bytes.subarray(offset, offset + length));
+				assert.ok(buffers.has(reply));
+				reply.fill(0xff);
+			}
+			assert.equal(buffers.size, 8);
+			assert.equal(copy.mock.calls.filter(({ arguments: [value] }) => buffers.has(value as Uint8Array)).length, 0);
+			assert.deepEqual(Buffer.from(await session.readBodyChunk(request)), bytes.subarray(0, length));
+			await assert.rejects(session.readBodyChunk({ ...request, offset: bytes.byteLength }), /bounded body range/u);
+			pauseRead = true;
+			context.signal.addEventListener('abort', releaseRead, { once: true });
+			const refused = assert.rejects(session.readBodyChunk(request), /session is closed/u);
+			try {
+				await paused.promise;
+				const closing = session.close();
+				release.resolve();
+				await refused;
+				await closing;
+			} finally {
+				release.resolve();
+				context.signal.removeEventListener('abort', releaseRead);
+			}
+		} finally { await main.close(); }
+	});
+
+test('a raw transfer host with the native prototype still detaches reusable range buffers', async () => {
+	const hostBundle = transferHostBundle(frozenTransferProject(1));
+	const request = firstBodyRequest(hostBundle);
+	const backing = Uint8Array.of(0, 1, 2, 3, 4, 5);
+	const borrowed = backing.subarray(1, 5);
+	const host = Object.freeze(Object.assign(Object.create(SoundscaperDesktopProjectLibraryPublicationHost.prototype) as object, {
+		readProjectBundle: () => Promise.resolve(hostBundle),
+		readBodyChunk: () => Promise.resolve(borrowed),
+	}));
+	const session = SoundscaperDesktopProjectLibraryTransferService.create({ host }).openSession(createSoundscaperDesktopProjectLibraryHandshake());
+	const first = await session.readBodyChunk(request);
+	backing.fill(6);
+	const second = await session.readBodyChunk(request);
+	assert.deepEqual(first, Uint8Array.of(1, 2, 3, 4));
+	assert.deepEqual(second, Uint8Array.of(6, 6, 6, 6));
+	assert.equal(first.byteOffset, 0);
+	assert.equal(first.buffer.byteLength, request.length);
 });
 
 test('cold PCM ranges keep unrelated abort signals and snapshot revisions independent', async () => {
@@ -272,24 +374,24 @@ test('body chunks compare the addressed freeze descriptor without serializing it
 	}), /body descriptor changed/iu);
 });
 
-function frozenTransferProject(trackCount: number) {
+function frozenTransferProject(trackCount: number, { frameCount = 4, chunkFrames = 65_536, sha256 = 'b'.repeat(64) } = {}) {
 	const freezes = Array.from({ length: trackCount }, (_, index) => {
 		const makeSource = (id: string) => createAudioSource({
-			id, storageKey: id, contentSha256: 'b'.repeat(64), frameCount: 4, channelCount: 2,
-			sampleRate: 48_000, originalSampleRate: 48_000, sampleFormat: 'float32', chunkFrames: 65_536,
+			id, storageKey: id, contentSha256: sha256, frameCount, channelCount: 2,
+			sampleRate: 48_000, originalSampleRate: 48_000, sampleFormat: 'float32', chunkFrames,
 		});
 		const live = makeSource(`live-${index}`);
 		const freeze = makeSource(`freeze-${index}`);
 		const clip = createAudioClip({
 			id: `clip-${index}`, sourceId: live.id, title: 'Live clip', timelineStartFrame: 0,
-			durationFrames: 4, sourceStartFrame: 0, sourceDurationFrames: 4,
+			durationFrames: frameCount, sourceStartFrame: 0, sourceDurationFrames: frameCount,
 		});
 		const track = createAudioTrack({
 			id: `track-${index}`, name: 'Frozen track', clipIds: [clip.id],
 			audioFreeze: {
 				schemaVersion: 1, derivedSourceId: freeze.id, inputDigestSha256: '1'.repeat(64),
 				rackDigestSha256: '2'.repeat(64), automationDigestSha256: '3'.repeat(64),
-				freshnessDigestSha256: '4'.repeat(64), renderStartFrame: 0, renderFrameCount: 4,
+				freshnessDigestSha256: '4'.repeat(64), renderStartFrame: 0, renderFrameCount: frameCount,
 				capturePosition: 'post-insert-pre-strip',
 			},
 		});
