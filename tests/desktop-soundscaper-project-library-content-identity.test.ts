@@ -174,6 +174,20 @@ test('content-addressed readers retain legacy freeze bodies with one authenticat
 	assert.equal(validateSoundscaperDesktopProjectLibraryHostBundle({
 		metadata, document, bodies: [legacyBody],
 	}, String(project.id)).bodies[0]?.bindingId, legacyBinding.id);
+	const stringification = context.mock.method(JSON, 'stringify', JSON.stringify);
+	const currentInventory = [{
+		...metadata.media[0]!,
+		id: currentBody.bindingId,
+		relativeFile: freezeRelativeFileForSoundscaperDesktopLibraryBinding(currentBody.bindingId),
+	}];
+	assert.equal(validateSoundscaperDesktopProjectLibraryHostBundle({
+		metadata: { ...metadata, media: currentInventory }, document, bodies: [currentBody],
+	}, String(project.id)).bodies[0]?.bindingId, currentBody.bindingId);
+	assert.equal(stringification.mock.calls.filter(({ arguments: [value] }) => (
+		Array.isArray(value) && value[1] === project.id && value[2] === project.revision && value[3] === projectSha256
+	)).length, 0, 'main must use current descriptors without deriving legacy bindings');
+	stringification.mock.restore();
+
 	const encoding = context.mock.method(TextEncoder.prototype, 'encode', TextEncoder.prototype.encode);
 	const legacyDigestInput = JSON.stringify([currentBody.encoding, project.id, project.revision, projectSha256,
 		JSON.stringify([currentBody.sourceId, currentBody.storageKey])]);

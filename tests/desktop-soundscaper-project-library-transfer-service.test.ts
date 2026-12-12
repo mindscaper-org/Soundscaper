@@ -10,7 +10,10 @@ import {
 	SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_ENCODING,
 	SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_MIME_TYPE,
 } from '../desktop/soundscaper-project-library-media-binding.ts';
-import { createSoundscaperDesktopProjectLibraryTransferBodies } from '../desktop/soundscaper-project-library-transfer-contract.ts';
+import {
+	createSoundscaperDesktopProjectLibraryTransferBodies,
+	validateSoundscaperDesktopProjectLibraryHostBundle,
+} from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -67,7 +70,17 @@ for (const delayedMissing of [false, true]) test(delayedMissing
 	assert.equal(bundleReads, delayedMissing ? 2 : 1);
 });
 
-test('body chunks compare only the addressed freeze descriptor', async (context) => {
+test('main rejects an oversized transfer document before encoding it', (context) => {
+	const project = createSoundscaperProject({ id: 'transfer-size-project', title: 'Transfer size project' });
+	const hostBundle = transferHostBundle(project);
+	const document = hostBundle.document + ' ';
+	const encoding = context.mock.method(TextEncoder.prototype, 'encode', TextEncoder.prototype.encode);
+	assert.throws(() => validateSoundscaperDesktopProjectLibraryHostBundle({ ...hostBundle, document }, project.id),
+		/document byte length or digest changed/u);
+	assert.equal(encoding.mock.calls.filter(({ arguments: [value] }) => value === document).length, 0);
+});
+
+test('body chunks compare the addressed freeze descriptor without serializing it', async (context) => {
 	const freezes = Array.from({ length: 10 }, (_, index) => {
 		const makeSource = (id: string) => createAudioSource({
 			id, storageKey: id, contentSha256: 'b'.repeat(64), frameCount: 4, channelCount: 2,
@@ -126,7 +139,16 @@ test('body chunks compare only the addressed freeze descriptor', async (context)
 		offset: 0,
 		length: 4,
 	}), bytes);
-	assert.equal(descriptorSerializations, 2);
+	assert.equal(descriptorSerializations, 0);
+	await assert.rejects(session.readBodyChunk({
+		projectId: project.id,
+		metadataRevision: bundle.metadataRevision,
+		projectRevision: bundle.project.projectRevision,
+		projectSha256: bundle.project.sha256,
+		body: { ...body, sha256: 'c'.repeat(64) },
+		offset: 0,
+		length: 4,
+	}), /body descriptor changed/iu);
 });
 
 function transferHostBundle(project: ReturnType<typeof createSoundscaperProject>) {

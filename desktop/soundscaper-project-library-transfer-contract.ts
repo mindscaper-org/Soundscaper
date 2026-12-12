@@ -185,7 +185,14 @@ export function sameSoundscaperDesktopProjectLibraryTransferBody(
 	left: Readonly<SoundscaperDesktopProjectLibraryTransferBody>,
 	right: Readonly<SoundscaperDesktopProjectLibraryTransferBody>,
 ): boolean {
-	return JSON.stringify(left) === JSON.stringify(right);
+	return left.bindingId === right.bindingId
+		&& left.sha256 === right.sha256
+		&& left.byteLength === right.byteLength
+		&& left.sourceId === right.sourceId
+		&& left.storageKey === right.storageKey
+		&& left.kind === right.kind
+		&& left.encoding === right.encoding
+		&& left.mimeType === right.mimeType;
 }
 
 /** Derive the exact pathless PCM descriptors for every track-owned freeze. */
@@ -253,6 +260,9 @@ function validatedBundle(
 	if (typeof documentValue !== 'string' || documentValue.length === 0) {
 		throw new TypeError('Soundscaper desktop baseline project document must be JSON text');
 	}
+	if (documentValue.length > project.byteLength) {
+		throw new Error('Soundscaper desktop baseline project document byte length or digest changed');
+	}
 	const documentBytes = new TextEncoder().encode(documentValue);
 	if (documentBytes.byteLength !== project.byteLength
 		|| createHash('sha256').update(documentBytes).digest('hex') !== project.sha256) {
@@ -267,13 +277,14 @@ function validatedBundle(
 		throw new Error('Soundscaper desktop baseline project document disagrees with its metadata');
 	}
 	const expected = createTransferBodies(current, project.sha256, false);
-	const legacy = createTransferBodies(current, project.sha256, true);
+	let legacy: ReturnType<typeof createTransferBodies> | undefined;
 	const bodies = denseArray(bodiesValue, 'Soundscaper desktop baseline freeze bodies', MAXIMUM_BODY_DESCRIPTORS)
 		.map(validateSoundscaperDesktopProjectLibraryTransferBody);
-	if (bodies.length !== expected.length || bodies.some((body, index) => (
-		!sameSoundscaperDesktopProjectLibraryTransferBody(body, expected[index]!)
-			&& !sameSoundscaperDesktopProjectLibraryTransferBody(body, legacy[index]!)
-	))) throw new Error('Soundscaper desktop baseline freeze body set is incomplete or conflicts with the document');
+	if (bodies.length !== expected.length || bodies.some((body, index) => {
+		if (sameSoundscaperDesktopProjectLibraryTransferBody(body, expected[index]!)) return false;
+		const legacyBody = (legacy ??= createTransferBodies(current, project.sha256, true))[index];
+		return !legacyBody || !sameSoundscaperDesktopProjectLibraryTransferBody(body, legacyBody);
+	})) throw new Error('Soundscaper desktop baseline freeze body set is incomplete or conflicts with the document');
 	if (metadata) {
 		const mediaById = new Map(metadata.media.map((row) => [row.id, row]));
 		for (const body of bodies) {
