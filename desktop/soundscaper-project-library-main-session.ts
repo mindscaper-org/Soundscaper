@@ -29,7 +29,6 @@ import {
 } from './soundscaper-project-library-publication-transport.ts';
 import {
 	MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES,
-	validateSoundscaperDesktopProjectLibraryBodyReadRequest,
 	validateSoundscaperDesktopProjectLibraryProjectId,
 	type SoundscaperDesktopProjectLibraryTransferBundle,
 } from './soundscaper-project-library-transfer-contract.ts';
@@ -283,10 +282,7 @@ class MainSession implements SoundscaperDesktopProjectLibraryMainSession {
 	}
 
 	readBodyChunk(value: unknown): Promise<Uint8Array> {
-		return this.#admit(() => {
-			const request = validateSoundscaperDesktopProjectLibraryBodyReadRequest(value);
-			return this.#transfer.readBodyChunk({ ...request, signal: this.#controller.signal });
-		});
+		return this.#admit(() => this.#transfer.readBodyChunk(value, this.#controller.signal));
 	}
 
 	claimProjectWriteFence(projectId: string): Promise<string> {

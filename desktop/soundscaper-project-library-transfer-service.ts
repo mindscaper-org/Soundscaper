@@ -36,7 +36,7 @@ export interface SoundscaperDesktopProjectLibraryTransferSession {
 		projectId: string,
 		signal?: AbortSignal,
 	): Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle> | null>;
-	readBodyChunk(value: unknown): Promise<Uint8Array>;
+	readBodyChunk(value: unknown, ownerSignal?: AbortSignal): Promise<Uint8Array>;
 }
 
 interface TransferIdentity {
@@ -136,12 +136,13 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 			async readProjectBundle(projectId: string, signal?: AbortSignal) {
 				return (await readBundle(projectId, signal))?.bundle ?? null;
 			},
-			async readBodyChunk(value: unknown): Promise<Uint8Array> {
+			async readBodyChunk(value: unknown, ownerSignal?: AbortSignal): Promise<Uint8Array> {
 				const request = validateSoundscaperDesktopProjectLibraryBodyReadRequest(
 					value,
-					{ allowSignal: true },
+					{ allowSignal: ownerSignal === undefined },
 				);
-				throwIfAborted(request.signal);
+				const signal = ownerSignal ?? request.signal;
+				throwIfAborted(signal);
 				if (activeReads >= MAXIMUM_ACTIVE_READS) {
 					throw new RangeError('Soundscaper desktop baseline body read capacity is exhausted');
 				}
@@ -150,7 +151,7 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 					const cached = snapshots.get(request.projectId);
 					const current = cached && sameSnapshot(cached, request)
 						? cached
-						: (await readBundle(request.projectId, request.signal, request))?.snapshot;
+						: (await readBundle(request.projectId, signal, request))?.snapshot;
 					if (!current || !sameSnapshot(current, request)) {
 						throw new Error('Soundscaper desktop baseline project snapshot changed before body transfer');
 					}
@@ -158,13 +159,13 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 					if (!currentBody || !sameSoundscaperDesktopProjectLibraryTransferBody(currentBody, request.body)) {
 						throw new Error('Soundscaper desktop baseline body descriptor changed before transfer');
 					}
-					throwIfAborted(request.signal);
+					throwIfAborted(signal);
 					const bytes = await readBodyChunk(currentBody, {
 						offset: request.offset,
 						length: request.length,
-						...(request.signal === undefined ? {} : { signal: request.signal }),
+						...(signal === undefined ? {} : { signal }),
 					});
-					throwIfAborted(request.signal);
+					throwIfAborted(signal);
 					if (ownedBodyReader) {
 						assertSoundscaperDesktopProjectLibraryBodyChunk(bytes, request.length);
 						return bytes;

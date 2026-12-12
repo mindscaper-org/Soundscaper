@@ -160,16 +160,28 @@ test('native PCM ranges return their freshly read buffers while preserving range
 				return read.call(this, buffer, offset, size, position);
 			});
 			const copy = context.mock.method(Uint8Array, 'from');
-			for (let offset = 0; offset < bytes.byteLength; offset += length) {
-				const reply = await session.readBodyChunk({ ...request, offset });
-				assert.deepEqual(Buffer.from(reply), bytes.subarray(offset, offset + length));
-				assert.ok(buffers.has(reply));
-				reply.fill(0xff);
-			}
+			const ownKeys = Reflect.ownKeys;
+			let requestChecks = 0;
+			let descriptorChecks = 0;
+			const admissionProbe = context.mock.method(Reflect, 'ownKeys', (value: object) => {
+				const keys = ownKeys(value);
+				if (keys.includes('projectSha256') && keys.includes('body') && keys.includes('offset')) requestChecks++;
+				if (keys.includes('bindingId') && keys.includes('sourceId') && keys.includes('storageKey')) descriptorChecks++;
+				return keys;
+			});
+			try {
+				for (let offset = 0; offset < bytes.byteLength; offset += length) {
+					const reply = await session.readBodyChunk({ ...request, offset });
+					assert.deepEqual(Buffer.from(reply), bytes.subarray(offset, offset + length));
+					assert.ok(buffers.has(reply));
+					reply.fill(0xff);
+				}
+			} finally { admissionProbe.mock.restore(); }
 			assert.equal(buffers.size, 8);
 			assert.equal(copy.mock.calls.filter(({ arguments: [value] }) => buffers.has(value as Uint8Array)).length, 0);
 			assert.deepEqual(Buffer.from(await session.readBodyChunk(request)), bytes.subarray(0, length));
 			await assert.rejects(session.readBodyChunk({ ...request, offset: bytes.byteLength }), /bounded body range/u);
+			await assert.rejects(session.readBodyChunk({ ...request, signal: new AbortController().signal }), /cannot carry a signal across IPC/u);
 			pauseRead = true;
 			context.signal.addEventListener('abort', releaseRead, { once: true });
 			const refused = assert.rejects(session.readBodyChunk(request), /session is closed/u);
@@ -183,6 +195,7 @@ test('native PCM ranges return their freshly read buffers while preserving range
 				release.resolve();
 				context.signal.removeEventListener('abort', releaseRead);
 			}
+			assert.deepEqual({ requestChecks, descriptorChecks }, { requestChecks: 8, descriptorChecks: 16 });
 		} finally { await main.close(); }
 	});
 
