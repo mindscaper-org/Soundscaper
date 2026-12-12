@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { defaultMixerChannelMapV21, normalizeMixerGraphV21, type MixerEdgeV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
-import type { DawprojectImportRoutingContext } from '../common/editor/dawproject-import-structure.ts';
+import {
+	defaultMixerChannelMapV21, MIXER_GRAPH_V21_MAX_ITEMS, normalizeMixerGraphV21, type MixerEdgeV21, type MixerGraphV21,
+} from '../common/editor/mixer-graph-v21.ts';
+import type { DawprojectImportNodeRoute, DawprojectImportRoutingContext } from '../common/editor/dawproject-import-structure.ts';
 import type { AudioEditorProjectV17 } from '../common/editor/project-v17.ts';
 import { applySoundscaperMixerSurfaceCommand } from './editor-project-mixer-surface.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
@@ -51,28 +53,49 @@ export function importSoundscaperAudacityMixer(decoded: AudioEditorProjectV17, p
 			type: 'mixer/route-update', trackId, changes: { groupId, sends: route.sends },
 		});
 	}
-	for (const route of context?.nodeRoutes ?? []) {
-		const source = [...mixer.groups, ...mixer.sends].find(bus => bus.id === route.busId);
+	if (context?.nodeRoutes?.length) mixer = applyImportedBusRoutes(mixer, context.nodeRoutes, project.masterChannels);
+	return context?.sendTaps.length ? applyImportedTrackSendTaps(mixer, context.sendTaps) : mixer;
+}
+
+function applyImportedBusRoutes(mixer: MixerGraphV21, routes: readonly DawprojectImportNodeRoute[],
+	masterChannels: number): MixerGraphV21 {
+	const groups = new Map(mixer.groups.map(strip => [strip.id, strip] as const));
+	const sends = new Map(mixer.sends.map(strip => [strip.id, strip] as const));
+	const assignments = new Map<string, number[]>();
+	const edges = [...mixer.edges];
+	for (const [index, edge] of edges.entries()) {
+		if (edge.kind !== 'assignment' || edge.source.kind !== 'mixer-node') continue;
+		const existing = assignments.get(edge.source.id);
+		if (existing) existing.push(index);
+		else assignments.set(edge.source.id, [index]);
+	}
+	const routed = new Set<string>();
+	for (const route of routes) {
+		const source = groups.get(route.busId) ?? sends.get(route.busId);
 		if (!source) continue;
+		// Admit an earlier assignment before a repeated source can overwrite it.
+		if (routed.has(source.id)) normalizeMixerGraphV21({ ...mixer, edges });
+		routed.add(source.id);
+		if (edges.length + route.sends.length > MIXER_GRAPH_V21_MAX_ITEMS) {
+			throw new RangeError(`mixerGraphV21.edges requires 0 through ${String(MIXER_GRAPH_V21_MAX_ITEMS)} entries.`);
+		}
 		const destination = route.groupId === null ? { kind: 'master' as const }
 			: { kind: 'mixer-node' as const, id: route.groupId };
-		const width = route.groupId === null ? project.masterChannels
-			: mixer.groups.find(bus => bus.id === route.groupId)?.channelCount ?? project.masterChannels;
-		mixer = normalizeMixerGraphV21({ ...mixer, edges: [
-			...mixer.edges.map(edge => edge.kind === 'assignment' && edge.source.kind === 'mixer-node'
-				&& edge.source.id === source.id ? { ...edge, destination,
-					channelMap: defaultMixerChannelMapV21(source.channelCount, width) } : edge),
-			...route.sends.map((send, index) => ({
-				id: `imported-bus-send:${source.id}:${String(index)}`, kind: 'send' as const,
-				source: { kind: 'mixer-node' as const, id: source.id },
-				destination: { kind: 'mixer-node' as const, id: send.sendId },
+		const width = route.groupId === null ? masterChannels : groups.get(route.groupId)?.channelCount ?? masterChannels;
+		for (const index of assignments.get(source.id) ?? []) {
+			edges[index] = { ...edges[index]!, destination, channelMap: defaultMixerChannelMapV21(source.channelCount, width) };
+		}
+		for (const [index, send] of route.sends.entries()) {
+			edges.push({
+				id: `imported-bus-send:${source.id}:${String(index)}`, kind: 'send',
+				source: { kind: 'mixer-node', id: source.id },
+				destination: { kind: 'mixer-node', id: send.sendId },
 				position: send.position, level: send.level, enabled: true,
-				channelMap: defaultMixerChannelMapV21(source.channelCount,
-					mixer.sends.find(bus => bus.id === send.sendId)?.channelCount ?? project.masterChannels),
-			})),
-		] });
+				channelMap: defaultMixerChannelMapV21(source.channelCount, sends.get(send.sendId)?.channelCount ?? masterChannels),
+			});
+		}
 	}
-	return context?.sendTaps.length ? applyImportedTrackSendTaps(mixer, context.sendTaps) : mixer;
+	return routed.size ? normalizeMixerGraphV21({ ...mixer, edges }) : mixer;
 }
 
 type TrackSendTap = DawprojectImportRoutingContext['sendTaps'][number];
