@@ -15,6 +15,13 @@ interface ValidatedMetadataSnapshot {
 }
 
 const readers = new WeakMap<DatabaseSync, () => ValidatedMetadataSnapshot>();
+const verifiedMetadata = new WeakMap<object, Readonly<SoundscaperDesktopLibraryMetadata>>();
+
+export function resolveSoundscaperDesktopProjectLibraryMetadata(
+	value: unknown,
+): Readonly<SoundscaperDesktopLibraryMetadata> | undefined {
+	return value !== null && typeof value === 'object' ? verifiedMetadata.get(value) : undefined;
+}
 
 export function createSoundscaperDesktopProjectLibraryMetadataReader(
 	database: DatabaseSync,
@@ -37,6 +44,8 @@ export function createSoundscaperDesktopProjectLibraryMetadataReader(
 		}
 		const row = validateMetadataRow(raw, 'persisted baseline metadata');
 		const metadata = validateMetadataIntegrity(row, 'Soundscaper desktop baseline metadata');
+		// Only the detached, frozen result of exact row validation can be reused by native bundle reads.
+		verifiedMetadata.set(metadata, metadata);
 		snapshot = Object.freeze({ metadata, row });
 		return snapshot;
 	};

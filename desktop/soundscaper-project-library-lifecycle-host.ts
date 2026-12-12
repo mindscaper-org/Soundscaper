@@ -21,6 +21,7 @@ import {
 	type SoundscaperDesktopProjectLibraryDuplicateRequest,
 	type SoundscaperDesktopProjectLibraryExpectedProject,
 } from './soundscaper-project-library-lifecycle-contract.ts';
+import { resolveSoundscaperDesktopProjectLibraryMetadata } from './soundscaper-project-library-metadata-reader.ts';
 import type {
 	SoundscaperDesktopLibraryMetadata,
 	SoundscaperDesktopLibraryProject,
@@ -187,6 +188,7 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 			sourceValue,
 			request.sourceProjectId,
 			resolveSoundscaperDesktopProjectLibraryDocument,
+			resolveSoundscaperDesktopProjectLibraryMetadata,
 		);
 		if (source.metadataRevision !== request.expectedMetadataRevision
 			|| source.project.projectRevision !== request.expectedSource.projectRevision

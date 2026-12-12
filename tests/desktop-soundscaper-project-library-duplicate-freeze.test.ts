@@ -23,6 +23,7 @@ import { createLegacySoundscaperDesktopLibraryFreezeMediaBinding, freezeRelative
 import { encodeSoundscaperDesktopProjectLibraryMetadataRow } from '../desktop/soundscaper-project-library-persistence-codecs.ts';
 import { readSoundscaperDesktopProjectLibraryMetadataSnapshot } from '../desktop/soundscaper-project-library-publication-persistence.ts';
 import { createSoundscaperDesktopProjectLibraryTransferBodies } from '../desktop/soundscaper-project-library-transfer-contract.ts';
+import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
@@ -118,6 +119,58 @@ void test('native Open and PCM ranges reuse exact persisted Freeze descriptors',
 	});
 	assert.deepEqual(Buffer.from(range), bytes.subarray(0, 4));
 	assert.equal(parses, bodyCount);
+});
+
+void test('native Open reuses the authenticated catalog while checking live SQLite changes', async context => {
+	const { session, paths, source } = await publishedFixture(context, 4);
+	const projectId = source.project.projectId;
+	using database = new DatabaseSync(paths.databasePath);
+	const { row, metadata } = readSoundscaperDesktopProjectLibraryMetadataSnapshot(database);
+	assert.deepEqual(await session.readProjectBundle(projectId), source);
+	const encode = context.mock.method(TextEncoder.prototype, 'encode');
+	for (let index = 0; index < 6; index += 1) {
+		assert.deepEqual(await session.readProjectBundle(projectId), source);
+	}
+	assert.equal(encode.mock.calls.filter(({ arguments: [text] }) => text === row.json).length, 0);
+	encode.mock.restore();
+
+	const write = database.prepare('UPDATE library_metadata SET revision = ?, json = ?, digest = ? WHERE singleton = 1');
+	write.run(row.revision + 1, row.json, row.digest);
+	await assert.rejects(session.readProjectBundle(projectId), /digest and revision integrity/u);
+	write.run(row.revision, row.json, hash('changed digest'));
+	await assert.rejects(session.readProjectBundle(projectId), /digest and revision integrity/u);
+	const next = { ...metadata, revision: row.revision + 1 };
+	const install = (value: typeof metadata) => {
+		const replacement = encodeSoundscaperDesktopProjectLibraryMetadataRow(value, row.publishedAtMs);
+		write.run(replacement.revision, replacement.json, replacement.digest);
+	};
+	install({ ...next, projects: [] });
+	assert.equal(await session.readProjectBundle(projectId), null);
+	install({ ...next, projects: [{ ...source.project, name: 'Changed catalog name' }] });
+	await assert.rejects(session.readProjectBundle(projectId), /project document disagrees with its metadata/u);
+	install({ ...next, media: next.media.slice(1) });
+	await assert.rejects(session.readProjectBundle(projectId), /freeze body is absent from exact metadata inventory/u);
+	install(next);
+	assert.deepEqual(await session.readProjectBundle(projectId), { ...source, metadataRevision: next.revision });
+});
+
+void test('raw transfer hosts cannot forge authenticated metadata by freezing a catalog', async context => {
+	const { paths, source } = await publishedFixture(context, 2);
+	using database = new DatabaseSync(paths.databasePath);
+	const { metadata, row } = readSoundscaperDesktopProjectLibraryMetadataSnapshot(database);
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const createSession = (catalog: typeof metadata) => SoundscaperDesktopProjectLibraryTransferService.create({
+		host: {
+			readProjectBundle: () => Promise.resolve({ metadata: catalog, document: source.document, bodies: source.bodies }),
+			readBodyChunk: () => Promise.reject(new Error('Unexpected raw body read')),
+		},
+	}).openSession(handshake);
+	const raw = Object.freeze({ ...metadata });
+	const encode = context.mock.method(TextEncoder.prototype, 'encode');
+	assert.deepEqual(await createSession(raw).readProjectBundle(source.project.projectId), source);
+	assert.equal(encode.mock.calls.filter(({ arguments: [text] }) => text === row.json).length, 1);
+	const forged = Object.freeze({ ...raw, projects: Object.freeze([source.project, source.project]) });
+	await assert.rejects(createSession(forged).readProjectBundle(source.project.projectId), /duplicate project id/u);
 });
 
 void test('native Open and PCM ranges reject same-length changes to cached Freeze descriptor rows', async context => {

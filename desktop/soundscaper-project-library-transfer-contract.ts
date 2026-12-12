@@ -79,10 +79,11 @@ export function validateSoundscaperDesktopProjectLibraryHostBundle(
 	value: unknown,
 	expectedProjectId: string,
 	readVerifiedDocument?: (value: unknown, byteLength: number, sha256: string) => string | undefined,
+	readVerifiedMetadata?: (value: unknown) => Readonly<SoundscaperDesktopLibraryMetadata> | undefined,
 ): Readonly<SoundscaperDesktopProjectLibraryTransferBundle> {
 	const projectId = validateSoundscaperDesktopProjectLibraryProjectId(expectedProjectId);
 	const record = snapshotClosedRecord(value, HOST_BUNDLE_FIELDS, 'Soundscaper desktop baseline host bundle');
-	const metadata = validateSoundscaperDesktopLibraryMetadata(record.metadata);
+	const metadata = readVerifiedMetadata?.(record.metadata) ?? validateSoundscaperDesktopLibraryMetadata(record.metadata);
 	const matches = metadata.projects.filter((project) => project.projectId === projectId);
 	if (matches.length !== 1) throw new Error('Soundscaper desktop baseline metadata has no unique requested project');
 	const project = matches[0]!;
