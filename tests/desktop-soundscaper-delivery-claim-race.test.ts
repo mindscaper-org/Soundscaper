@@ -2,10 +2,11 @@
 
 import assert from 'node:assert/strict';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import type { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
+import { acquireSoundscaperDeliveryWriterLease, releaseSoundscaperDeliveryWriterLease } from '../desktop/soundscaper-delivery-database.ts';
+import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 
 import {
 	admission,
@@ -16,6 +17,7 @@ import {
 	deliveryDescription,
 	sealDelivery,
 } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 for (const differentJobs of [false, true]) {
 	test(differentJobs ? 'concurrent claims for different jobs honor the single active renderer' :
@@ -90,6 +92,62 @@ test('a failed delivery lease release still closes the database connection', asy
 	});
 	await assert.rejects(fixture.service.close(), (error) => error === releaseFailure);
 	assert.equal(connectionsClosed, 1);
+});
+
+for (const replaced of [false, true]) test(replaced
+	? 'a fenced delivery close preserves a replacement writer lease and its recovery stage'
+	: 'a fenced delivery close releases its still-owned lease for immediate recovery', async context => {
+	const setInterval = globalThis.setInterval;
+	const heartbeat: { run?: () => void } = {};
+	const observe = context.mock.method(globalThis, 'setInterval', (callback: () => void, delay: number) => {
+		heartbeat.run = callback;
+		return setInterval(callback, delay);
+	});
+	const fixture = await deliveryClaimFixture(context, 0).finally(() => { observe.mock.restore(); });
+	const claim = await fixture.claim(fixture.jobs[0]);
+	assert.ok(claim);
+	await sealDelivery(fixture.service, claim.claimId);
+	const staged = await readdir(fixture.privateStagingRoot);
+	assert.equal(staged.length, 1);
+	const databasePath = join(dirname(fixture.outputRoot), 'delivery.sqlite');
+	using database = new DatabaseSync(databasePath);
+	const leaseRow = database.prepare('SELECT active, lease_id, fencing_token, expires_at_ms FROM delivery_writer_lease WHERE singleton = 1');
+	const original = leaseRow.get();
+	assert.ok(original && typeof original.expires_at_ms === 'number');
+	const expiresAt = original.expires_at_ms;
+	assert.equal(original.active, 1);
+	assert.ok(heartbeat.run);
+	database.exec('BEGIN IMMEDIATE');
+	try { heartbeat.run(); } finally { database.exec('ROLLBACK'); }
+	assert.throws(() => fixture.service.updateProgress(claim.claimId, 0.25), /writer is fenced/u);
+	assert.deepEqual(leaseRow.get(), original);
+	const replacement = replaced ? acquireSoundscaperDeliveryWriterLease(database, {
+		leaseId: 'delivery-successor-lease', instanceId: 'delivery-successor', processId: 2, nowMs: expiresAt + 1,
+	}) : null;
+	const expectedReplacement = leaseRow.get();
+	await fixture.service.close();
+	assert.deepEqual(await readdir(fixture.privateStagingRoot), staged);
+	const retired = leaseRow.get();
+	if (replacement) {
+		assert.deepEqual(retired, expectedReplacement);
+		assert.equal(releaseSoundscaperDeliveryWriterLease(database, replacement), true);
+	}
+	const current = authority(claim.description);
+	const successor = await SoundscaperDeliveryService.start({
+		databasePath, instanceId: 'delivery-reopened', now: () => replaced ? expiresAt + 2 : expiresAt - 1,
+		filesystem: createSoundscaperDeliveryFilesystemFixture(fixture.privateStagingRoot),
+		readProjectIdentity: (id) => id === current.projectIdentity.projectId ? current.projectIdentity : null,
+	});
+	try {
+		if (!replaced) assert.equal(retired?.active, 0);
+		assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
+		assert.equal(successor.list({ currentProjectIdentity: current.projectIdentity }).entries[0]?.state, 'queued');
+		const retry = await successor.claimNext(current, claim.jobId);
+		assert.ok(retry);
+		await sealDelivery(successor, retry.claimId);
+		assert.equal((await completeDelivery(successor, retry)).state, 'completed');
+		assert.deepEqual(await readFile(join(fixture.outputRoot, 'preflight.wav')), Buffer.from([1, 2, 3, 4]));
+	} finally { await successor.close(); }
 });
 
 test('a removed destination cannot return a cancelled job to the authorization queue', async (context) => {

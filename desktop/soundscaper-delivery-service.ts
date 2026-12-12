@@ -442,7 +442,7 @@ export class SoundscaperDeliveryService {
 			if (this.#renewTimer) clearInterval(this.#renewTimer);
 			this.#renewTimer = null;
 			this.#closed = true;
-			try { if (ownsLease) releaseSoundscaperDeliveryWriterLease(this.#database, this.#lease); }
+			try { releaseSoundscaperDeliveryWriterLease(this.#database, this.#lease); }
 			finally { this.#database.close(); }
 		}
 	}
