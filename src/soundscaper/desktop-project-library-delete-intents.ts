@@ -42,6 +42,7 @@ export interface SoundscaperDesktopDeleteIntent {
 	readonly projectId: string;
 	readonly metadataRevision: number;
 	readonly projectRevision: number;
+	/** Digest of the exact compact shadow to remove once Main confirms deletion. */
 	readonly projectSha256: string;
 }
 
@@ -105,7 +106,7 @@ export class SoundscaperDesktopDeleteIntents {
 			projectId: validateSoundscaperDesktopProjectId(String(witness.project.id)),
 			metadataRevision: witness.expectedMetadataRevision,
 			projectRevision: witness.expectedProject.projectRevision,
-			projectSha256: witness.expectedProject.projectSha256,
+			projectSha256: witness.shadowSha256,
 		});
 		if (!await this.#store.putIfAbsent(key(intent.projectId), intent)) {
 			throw new Error('A desktop  delete intent already owns this project.');

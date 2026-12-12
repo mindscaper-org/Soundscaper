@@ -239,6 +239,7 @@ function deletionFixture(
 			projectRevision: intent.projectRevision,
 			projectSha256: intent.projectSha256,
 		}),
+		shadowSha256: intent.projectSha256,
 		project,
 	});
 	const rows = new Map<string, unknown>();

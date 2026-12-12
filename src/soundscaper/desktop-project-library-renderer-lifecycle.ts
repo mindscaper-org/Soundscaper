@@ -2,6 +2,7 @@
 
 import type { EditorProjectRuntimeProfile } from '../common/editor/project-runtime-profile.ts';
 import { isStrictlyHigherProjectRevision } from '../common/editor/project-revision-cas.ts';
+import { compactProjectSourceMetadata } from '../common/editor/retention.js';
 import { serializeScapeProjectDocument } from '../common/editor/scape-project-document.ts';
 import { createProjectCopyDocument } from '../common/editor/storage/project-copy-document.ts';
 import { soundscaperProjectClone } from './editor-project-profile.ts';
@@ -49,6 +50,7 @@ export type SoundscaperDesktopCurrentWitness = Readonly<{
 	/** The catalog revision for which the project digest is known. */
 	readonly verifiedMetadataRevision: number;
 	readonly expectedProject: Readonly<{ readonly projectRevision: number; readonly projectSha256: string }>;
+	readonly shadowSha256: string;
 	readonly project: SoundscaperProject;
 }>;
 
@@ -196,6 +198,10 @@ export function assertSoundscaperDesktopPublicationResult(
 	}
 }
 
+export function soundscaperDesktopShadowProject(project: SoundscaperProject): SoundscaperProject {
+	return compactProjectSourceMetadata(project) as SoundscaperProject;
+}
+
 export function soundscaperDesktopShadowMode(
 	current: SoundscaperProject | null,
 	project: SoundscaperProject,
@@ -215,11 +221,11 @@ export function assertSoundscaperDesktopLocalPublicationCas(
 	current: SoundscaperProject | null,
 	request: Readonly<{
 		allowImportedRevision: boolean;
-		expectedProject: Readonly<{ projectRevision: number; projectSha256: string }> | null;
 		project: SoundscaperProject;
 	}>,
+	witness: SoundscaperDesktopWitness,
 ): void {
-	if (request.expectedProject === null) {
+	if (witness.kind === 'absent') {
 		if (current !== null || (!request.allowImportedRevision && Number(request.project.revision) !== 0)) {
 			throw new Error('Desktop create requires an absent V21 shadow and fresh revision zero.');
 		}
@@ -229,8 +235,8 @@ export function assertSoundscaperDesktopLocalPublicationCas(
 		throw new Error('Desktop publication requires its exact reconciled V21 shadow base.');
 	}
 	const snapshot = snapshotSoundscaperDesktopProject(profile, current);
-	if (Number(current.revision) !== request.expectedProject.projectRevision
-		|| snapshot.sha256 !== request.expectedProject.projectSha256
+	if (Number(current.revision) !== witness.expectedProject.projectRevision
+		|| snapshot.sha256 !== witness.shadowSha256
 		|| !isStrictlyHigherProjectRevision(request.project.revision, current.revision)) {
 		throw new Error('The V21 shadow failed the desktop publication compare-and-swap.');
 	}
@@ -240,6 +246,8 @@ function currentWitness(
 	profile: EditorProjectRuntimeProfile,
 	snapshot: Readonly<SoundscaperDesktopBundleSnapshot>,
 ): SoundscaperDesktopCurrentWitness {
+	const project = soundscaperProjectClone(profile, snapshot.project);
+	const shadow = soundscaperDesktopShadowProject(project);
 	return Object.freeze({
 		kind: 'current',
 		entryId: snapshot.bundle.project.id,
@@ -249,7 +257,8 @@ function currentWitness(
 			projectRevision: snapshot.bundle.project.projectRevision,
 			projectSha256: snapshot.bundle.project.sha256,
 		}),
-		project: soundscaperProjectClone(profile, snapshot.project),
+		shadowSha256: shadow === project ? snapshot.bundle.project.sha256 : snapshotSoundscaperDesktopProject(profile, shadow).sha256,
+		project,
 	});
 }
 

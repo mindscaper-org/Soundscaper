@@ -46,8 +46,8 @@ import {
 	createSoundscaperDesktopPublicationId,
 	SoundscaperDesktopWitnessLedger,
 	sameSoundscaperDesktopProject,
-	soundscaperDesktopShadowMode,
-	type SoundscaperDesktopDuplicateOptions,
+	soundscaperDesktopShadowMode, soundscaperDesktopShadowProject,
+	type SoundscaperDesktopDuplicateOptions, type SoundscaperDesktopWitness,
 } from './desktop-project-library-renderer-lifecycle.ts'
 import {
 	SoundscaperDesktopDeleteIntents,
@@ -341,7 +341,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 				allowImportedRevision: creation === 'scape',
 				expectedMetadataRevision: witness.expectedMetadataRevision,
 				expectedProject: witness.kind === 'absent' ? null : witness.expectedProject,
-			}), witness.kind === 'current' ? witness.entryId : undefined)
+			}), witness)
 		} catch (error) {
 			this.#ledger.clear()
 			if (creation && isSoundscaperDesktopCreateRefusal(error)) {
@@ -362,18 +362,18 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		return project
 	}
 
-	async #publish(request: NormalizedPublication, entryId?: string): Promise<SoundscaperProject> {
+	async #publish(request: NormalizedPublication, witness: SoundscaperDesktopWitness): Promise<SoundscaperProject> {
 		await admitSoundscaperDesktopPublication(request)
 		throwIfScapeAborted(request.signal)
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
 		const planned = soundscaperDesktopBodiesForProject(this.#profile, request.project, request.documentSha256)
-		const mediaOptions = this.#mediaAdmission.options(projectId, entryId, soundscaperDesktopMediaWarningOptions(request))
+		const mediaOptions = this.#mediaAdmission.options(projectId, witness.kind === 'current' ? witness.entryId : undefined, soundscaperDesktopMediaWarningOptions(request))
 		const upload = prepareSoundscaperDesktopFreezeUpload(request.project, planned.bodies)
 		await confirmFileSizeWarning(upload.byteLength,
 			SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes, 'Desktop project media', mediaOptions)
 		const currentValue = await this.#store.loadProject(projectId, request.signal ? { signal: request.signal } : {})
 		const current = currentValue == null ? null : soundscaperProjectClone(this.#profile, currentValue)
-		assertSoundscaperDesktopLocalPublicationCas(this.#profile, current, request)
+		assertSoundscaperDesktopLocalPublicationCas(this.#profile, current, request, witness)
 		assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
 		const publicationId = createSoundscaperDesktopPublicationId()
 		let finishEntryId: string | null = null
@@ -474,7 +474,8 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			snapshot.bundle.project.projectId, signal ? { signal } : {},
 		)
 		const current = currentValue == null ? null : soundscaperProjectClone(this.#profile, currentValue)
-		const mode = soundscaperDesktopShadowMode(current, snapshot.project)
+		const shadow = soundscaperDesktopShadowProject(snapshot.project)
+		const mode = soundscaperDesktopShadowMode(current, shadow)
 		const acquisition = await acquireSoundscaperDesktopFreezeBodies(
 			snapshot, this.#bridge, this.#store, signal, mediaOptions,
 		)
@@ -486,17 +487,16 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 					? current
 					: await this.#store.projectRepository.saveIfCurrent(current!, current!)
 			} else if (mode === 'create') {
-				result = await this.#store.projectRepository.createForScapeImportIfAbsent(snapshot.project)
+				result = await this.#store.projectRepository.createForScapeImportIfAbsent(shadow)
 			} else {
-				result = await this.#store.projectRepository.saveIfCurrent(current!, snapshot.project)
+				result = await this.#store.projectRepository.saveIfCurrent(current!, shadow)
 			}
 			if (result == null) throw new Error('The renderer shadow changed before desktop reconciliation.')
-			const project = soundscaperProjectClone(this.#profile, result)
-			if (!sameSoundscaperDesktopProject(project, snapshot.project)) {
+			if (!sameSoundscaperDesktopProject(soundscaperProjectClone(this.#profile, result), shadow)) {
 				throw new Error('The renderer shadow changed its desktop project document.')
 			}
 			acquisition.commit()
-			return project
+			return snapshot.project
 		} catch (error) {
 			try { await acquisition.rollback() }
 			catch (cleanupError) {
