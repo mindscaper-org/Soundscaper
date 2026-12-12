@@ -2,6 +2,7 @@
 
 import { createSoundscaperProjectRecoveryActions } from './editor-project-recovery-service.ts';
 import { copyOrdinaryRecordingRecoveryToProject, type RecordingRecoveryJournalCopyPort } from '../common/editor/storage/recording-recovery-journal-copy.ts';
+import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import type { SoundscaperProjectRecoveryInspection, SoundscaperProjectRecoveryResult, SoundscaperProjectRecoveryStore } from './editor-project-recovery-types.ts';
 import { hasSoundscaperProjectRecoveryEvidence, isSoundscaperRecoveryBlockedFailure } from './editor-project-recovery-evidence.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from './editor-project-recovery-media.ts';
@@ -19,9 +20,14 @@ interface PublishedRecovery {
 	checkpointsCopied: boolean;
 }
 
+interface RecoveryBindingStore extends SoundscaperProjectRecoveryStore {
+	readonly analysisRepository?: RecordingRecoveryJournalCopyPort;
+	loadProject(projectId: string): PromiseLike<unknown>;
+}
+
 /** Open the published copy through the ordinary activation fences; retries reuse a completed publication. */
 export function bindSoundscaperProjectRecovery(
-	store: SoundscaperProjectRecoveryStore & { readonly analysisRepository?: RecordingRecoveryJournalCopyPort },
+	store: RecoveryBindingStore,
 	open: (project: SoundscaperProjectRecoveryResult['project']) => PromiseLike<unknown> | unknown,
 	workspace?: RecoveryWorkspace,
 ) {
@@ -44,15 +50,21 @@ export function bindSoundscaperProjectRecovery(
 				let candidates = published.get(inspection);
 				if (!candidates) { candidates = new Map(); published.set(inspection, candidates); }
 				let recovery = candidates.get(index);
+				const retrying = recovery !== undefined;
 				if (!recovery) {
 					recovery = { result: await service.recover(inspection, index), checkpointsCopied: false };
 					candidates.set(index, recovery);
 				}
 				assertCurrent();
 				if (!recovery.checkpointsCopied && store.analysisRepository) {
+					if (retrying) {
+						await assertSavedRecoveryCopy(store, recovery.result.project);
+						assertCurrent();
+					}
 					await copyOrdinaryRecordingRecoveryToProject(store.analysisRepository, inspection.projectId, recovery.result.project);
 					recovery.checkpointsCopied = true;
 				}
+				if (retrying) await assertSavedRecoveryCopy(store, recovery.result.project);
 				assertCurrent();
 				await open(recovery.result.project);
 				return recovery.result;
@@ -61,6 +73,12 @@ export function bindSoundscaperProjectRecovery(
 			return operation;
 		},
 	});
+}
+
+async function assertSavedRecoveryCopy(store: RecoveryBindingStore, project: SoundscaperProjectRecoveryResult['project']): Promise<void> {
+	if (!sameProjectSnapshot(await store.loadProject(project.id), project)) {
+		throw new Error('The saved recovered copy has changed or is no longer available.');
+	}
 }
 
 /** Saved document or media damage can enter repair; an unrelated open failure stays fatal. */
