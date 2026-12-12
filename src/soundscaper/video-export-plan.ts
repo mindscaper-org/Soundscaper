@@ -41,13 +41,28 @@ export function createSoundscaperVideoKeyframeExportPlan(
 	project: Readonly<Record<string, unknown>>,
 	request: SoundscaperVideoKeyframeExportPlanRequest,
 ): VideoKeyframeExportPlanV7 {
+	return buildSoundscaperVideoKeyframeExportPlan(request, () => runtime.projectForRuntimeConsumers(project));
+}
+
+/** Plan delivery from the fresh detached runtime projection verified by the export strategy. */
+export function planSoundscaperVideoRuntimeProjection(
+	runtimeProject: Readonly<Record<string, unknown>>,
+	request: SoundscaperVideoKeyframeExportPlanRequest,
+): VideoKeyframeExportPlanV7 {
+	return buildSoundscaperVideoKeyframeExportPlan(request, () => runtimeProject);
+}
+
+function buildSoundscaperVideoKeyframeExportPlan(
+	request: SoundscaperVideoKeyframeExportPlanRequest,
+	projectForPlan: () => Readonly<Record<string, unknown>>,
+): VideoKeyframeExportPlanV7 {
 	if (request.captions != null) {
 		throw new RangeError('The Soundscaper keyed desktop video path cannot deliver captions.');
 	}
 	if (request.format !== 'mp4' && request.format !== 'webm' && request.format !== 'mov') {
 		throw new RangeError('Soundscaper keyed video format must be mp4, webm, or mov.');
 	}
-	const runtimeProject = runtime.projectForRuntimeConsumers(project) as Readonly<Record<string, unknown>>;
+	const runtimeProject = projectForPlan();
 	const range = resolveVideoExportRange(runtimeProject, (request.range ?? 'project') as never);
 	const inventory = createVideoKeyframeExportInventory({
 		project: runtimeProject, startFrame: range.startFrame, endFrame: range.endFrame,

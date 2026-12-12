@@ -68,6 +68,23 @@ for (const format of ['mp4', 'mov'] as const) test(`Soundscaper V29 keyed strate
 
 });
 
+test('the keyed export plan takes one fresh runtime projection', () => {
+	const runtime = createSoundscaperProjectRuntimeSelection();
+	const project = createSoundscaperProject(framescaperV20Options() as never);
+	let projections = 0;
+	const strategy = createSoundscaperVideoExportStrategy({ ...runtime, projectForRuntimeConsumers(value) {
+		projections += 1;
+		return runtime.projectForRuntimeConsumers(value);
+	} }, dependencies());
+	const exportProject = strategy.createExportProject({ canonicalProject: project, delivery: fallbackFreeDelivery(project) });
+	projections = 0;
+	const plan = strategy.createPlan({ canonicalProject: project, exportProject, format: 'mp4', range: 'project',
+		includeAudio: true, canvas: undefined });
+	assert.deepEqual(plan?.activeClipIds, ['video-clip']);
+	assert.deepEqual(plan?.activeSourceIds, ['video-source']);
+	assert.equal(projections, 1, 'plan should verify authority and resolve inventory from one fresh runtime projection');
+});
+
 test('Soundscaper V29 keyed strategy refuses fallback, caption, and detached plan authority', () => {
 	const runtime = createSoundscaperProjectRuntimeSelection();
 	const project = createSoundscaperProject(framescaperV20Options() as never);

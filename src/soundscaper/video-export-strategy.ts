@@ -31,7 +31,7 @@ import {
 import type {
 	VideoKeyframeVideoSinkEncoderResult,
 } from '../common/editor/video-keyframe-video-encoder.ts';
-import { createSoundscaperVideoKeyframeExportPlan } from './video-export-plan.ts';
+import { planSoundscaperVideoRuntimeProjection } from './video-export-plan.ts';
 
 type OfflineSinkEncoder = (
 	request: VideoKeyframeOfflineVideoExportRequest,
@@ -83,7 +83,7 @@ export function createSoundscaperVideoExportStrategy(
 		bundledIsoAudio: true as const,
 		createExportProject(request: ProductVideoExportProjectRequest) {
 			const deliveryProject = assertFallbackFreeDelivery(request.delivery);
-			const canonicalProjection = createDetachedExportProject(runtime, request.canonicalProject);
+			const { canonicalProjection } = createDetachedExportProject(runtime, request.canonicalProject);
 			const exportProject = freezeExportProject(createExportRenderProject(deliveryProject));
 			exportAuthorities.set(exportProject, Object.freeze({
 				canonicalProject: request.canonicalProject,
@@ -99,13 +99,14 @@ export function createSoundscaperVideoExportStrategy(
 			if (!authority || authority.canonicalProject !== request.canonicalProject) {
 				throw new TypeError('The Soundscaper baseline export projection is not owned by its exact canonical project.');
 			}
+			const { canonicalProjection, runtimeProject } = createDetachedExportProject(runtime, request.canonicalProject);
 			assertMatchingExportDataGraph(
 				authority.canonicalProjection,
-				createDetachedExportProject(runtime, request.canonicalProject),
+				canonicalProjection,
 				'Soundscaper baseline canonical snapshot',
 				'canonical project',
 			);
-			const plan = createSoundscaperVideoKeyframeExportPlan(runtime, request.canonicalProject, {
+			const plan = planSoundscaperVideoRuntimeProjection(runtimeProject, {
 				format: request.format, range: request.range, includeAudio: request.includeAudio,
 				canvas: request.canvas,
 				...(request.quality === undefined ? {} : { quality: request.quality }),
@@ -193,10 +194,11 @@ function assertFallbackFreeDelivery(
 function createDetachedExportProject(
 	runtime: Pick<ControllerProjectRuntime, 'cloneProject' | 'projectForRuntimeConsumers'>,
 	project: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> {
+) {
 	const detached = runtime.cloneProject(project);
-	const projection = runtime.projectForRuntimeConsumers(detached);
-	return freezeExportProject(projectTrackFolderMediaStateV12(projection));
+	const runtimeProject = runtime.projectForRuntimeConsumers(detached);
+	const canonicalProjection = freezeExportProject(projectTrackFolderMediaStateV12(runtimeProject));
+	return { runtimeProject, canonicalProjection };
 }
 
 const EXPORT_ERRORS: VideoExportEncodeErrorText = Object.freeze({
