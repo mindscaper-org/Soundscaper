@@ -278,6 +278,34 @@ test('materialization and crash recovery synchronize a copy before removing its 
 	await assert.rejects(readFile(staged), { code: 'ENOENT' });
 });
 
+for (const identical of [true, false]) {
+	test(`copy fallback authenticates a concurrently installed ${identical ? 'identical' : 'different'} file`, async (context) => {
+		const fixture = await publicationFixture(context);
+		const [stage] = await stageSoundscaperDesktopProjectLibraryPublication(
+			fixture.paths, fixture.transactionId, fixture.plan, undefined, new Set([0]),
+		);
+		assert.ok(stage);
+		const root = fixture.paths.libraryRoot;
+		const staged = join(root, stage.stageRelativeFile);
+		const published = join(root, stage.finalRelativeFile);
+		const installed = identical ? fixture.document : '0'.repeat(fixture.document.length);
+		const materialize = materializeSoundscaperDesktopProjectLibraryPublication(root, [stage], {
+			linkFile: async () => {
+				await writeFile(published, installed, { flag: 'wx' });
+				throw Object.assign(new Error('hard links unavailable'), { code: 'EOPNOTSUPP' });
+			},
+		});
+		if (identical) {
+			await materialize;
+			await assert.rejects(readFile(staged), { code: 'ENOENT' });
+		} else {
+			await assert.rejects(materialize, /SHA-256 snapshot verification/u);
+			assert.equal(await readFile(staged, 'utf8'), fixture.document);
+		}
+		assert.equal(await readFile(published, 'utf8'), installed);
+	});
+}
+
 for (const mode of ['publish', 'recover', 'copy'] as const) {
 	test(`${mode} authenticates unchanged PCM once across library publication phases`, async (context) => {
 		const interrupted = new Error('test interruption after journal preparation');

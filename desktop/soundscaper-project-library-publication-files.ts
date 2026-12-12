@@ -168,8 +168,13 @@ export async function materializeSoundscaperDesktopProjectLibraryPublication(
 				await linkFile(stagePath, finalPath);
 			} catch (error) {
 				if (hardLinkUnavailable(error)) {
-					await copyFile(stagePath, finalPath, fileConstants.COPYFILE_EXCL);
-					copied = true;
+					try {
+						await copyFile(stagePath, finalPath, fileConstants.COPYFILE_EXCL);
+						copied = true;
+					} catch (copyError) {
+						if (errorCode(copyError) !== 'EEXIST') throw copyError;
+						foundFinal = true;
+					}
 				} else if (errorCode(error) === 'EEXIST') foundFinal = true;
 				else throw error;
 			}
