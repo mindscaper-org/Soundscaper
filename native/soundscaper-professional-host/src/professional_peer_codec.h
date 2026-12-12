@@ -95,6 +95,10 @@ private:
 
 class Writer {
 public:
+	void reserveAdditional(size_t length)
+	{
+		if (length <= maximumFrameBytes - bytes_.size()) bytes_.reserve(bytes_.size() + length);
+	}
 	bool byte(uint8_t value) { return append(&value, 1u); }
 	bool unsigned32(uint32_t value)
 	{

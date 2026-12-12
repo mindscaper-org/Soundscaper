@@ -30,8 +30,9 @@ public:
 		if (!reader.unsigned32(outputCount) || outputCount != expectedOutputs || !reader.done()) {
 			return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 		}
-		// Version, operation, status, payload length, latency, and channel count.
-		constexpr std::size_t responseHeaderBytes = 2u + 4u * sizeof(uint32_t);
+		constexpr std::size_t payloadHeaderBytes = 2u * sizeof(uint32_t); // Latency and channel count.
+		// Version, operation, status, payload length, and the payload header.
+		constexpr std::size_t responseHeaderBytes = 2u + 2u * sizeof(uint32_t) + payloadHeaderBytes;
 		const auto planeBytes = static_cast<std::size_t>(frames) * sizeof(float);
 		if (outputCount > (codec::maximumFrameBytes - responseHeaderBytes) / planeBytes) {
 			return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
@@ -45,6 +46,7 @@ public:
 		const auto status = soundscaper_pro_plugin_process(plugin, inputPointers.data(), inputCount,
 			outputPointers.data(), outputCount, frames);
 		if (status != SOUNDSCAPER_PRO_OK) return status;
+		writer.reserveAdditional(payloadHeaderBytes + outputCount * planeBytes);
 		if (!writer.unsigned32(soundscaper_pro_plugin_latency(plugin))
 			|| !writer.unsigned32(outputCount)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
 		for (const auto &channel : outputs) if (!writer.floats(channel)) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
