@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import type { SoundscaperDeliveryFilesystemAuthority } from '../desktop/soundscaper-delivery-filesystem-authority.ts';
 
 import { observeSoundscaperDeliveryRoot } from '../desktop/soundscaper-delivery-root.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
@@ -140,6 +141,34 @@ test('a write whose claim is cancelled during destination observation leaves no 
 	assert.equal(fixture.service.events().events.some(({ type }) => type === 'write-prepared'), false);
 });
 
+for (const retirement of ['cancel', 'release', 'revoke', 'close'] as const) {
+	test(`delivery can ${retirement} while the native stage is returning its receipt`, async (context) => {
+		const fixture = await deliveryClaimFixture(context, 0);
+		const job = fixture.jobs[0]!;
+		const claim = await fixture.claim(job);
+		assert.ok(claim);
+		fixture.gateStageReceipt();
+		const writing = fixture.service.beginWrite({ claimId: claim.claimId, fileName: 'late-stage.wav', size: 4 });
+		const refused = assert.rejects(writing, /retired while opening/u);
+		await fixture.stageReady;
+		assert.equal((await readdir(fixture.privateStagingRoot)).length, 1);
+		const retiring = retirement === 'cancel' ? fixture.service.cancel(job)
+			: retirement === 'release' ? fixture.service.releaseClaim(claim.claimId)
+				: retirement === 'revoke' ? fixture.service.revokeRoot(fixture.grantId) : fixture.service.close();
+		let settled = false;
+		void retiring.then(() => { settled = true; }, () => { settled = true; });
+		await new Promise<void>(resolve => { setImmediate(resolve); });
+		fixture.releaseStageReceipt();
+		assert.equal(settled, false);
+		await Promise.all([retiring, refused]);
+		if (retirement !== 'close') {
+			const expected = retirement === 'cancel' ? 'cancelled' : retirement === 'release' ? 'queued' : 'needs-authorization';
+			assert.equal(fixture.service.list({ currentProjectIdentity: claim.description.projectIdentity }).entries[0]?.state, expected);
+		}
+		assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
+	});
+}
+
 test('enqueue rechecks a destination revoked while reading the saved project', async (context) => {
 	const fixture = await deliveryClaimFixture(context, 0);
 	fixture.gateProjectRead();
@@ -159,12 +188,27 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 	const releaseRevalidation = deferred<void>();
 	const readingProject = deferred<void>();
 	const releaseProjectRead = deferred<void>();
+	const stageReady = deferred<void>();
+	const stageReceipt = deferred<void>();
+	const privateStagingRoot = join(root, 'private-staging');
+	const filesystem = createSoundscaperDeliveryFilesystemFixture(privateStagingRoot);
 	let raceClaims = false;
 	let raceProjectRead = false;
+	let raceStageReceipt = false;
 	let revalidations = 0;
 	const service = await SoundscaperDeliveryService.start({
 		databasePath: join(root, 'delivery.sqlite'),
-		filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private-staging')),
+		filesystem: {
+			...filesystem,
+			async open(request: Parameters<SoundscaperDeliveryFilesystemAuthority['open']>[0]) {
+				const stage = await filesystem.open(request);
+				if (raceStageReceipt) {
+					stageReady.resolve();
+					await stageReceipt.promise;
+				}
+				return stage;
+			},
+		},
 		readProjectIdentity: async (projectId: string) => {
 			if (raceProjectRead) {
 				readingProject.resolve();
@@ -190,7 +234,7 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 	const first = await service.enqueue(queued, null, admission(queued));
 	const second = await service.enqueue(queued, null, admission(queued));
 	return {
-		service,
+		service, privateStagingRoot,
 		grantId: grant.grantId,
 		jobs: [first.jobId, second.jobId] as const,
 		claim: (jobId?: string) => service.claimNext(authority(queued), jobId),
@@ -202,6 +246,9 @@ async function deliveryClaimFixture(context: import('node:test').TestContext, ex
 		gateProjectRead: () => { raceProjectRead = true; },
 		readingProject: readingProject.promise,
 		releaseProjectRead: releaseProjectRead.resolve,
+		gateStageReceipt: () => { raceStageReceipt = true; },
+		stageReady: stageReady.promise,
+		releaseStageReceipt: stageReceipt.resolve,
 		removeDestination: () => rename(outputRoot, join(root, 'moved')),
 	};
 }

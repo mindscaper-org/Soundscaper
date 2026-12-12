@@ -27,12 +27,12 @@ import {
 } from './soundscaper-delivery-database.ts';
 import {
 	SoundscaperDeliveryRootStore,
-	SoundscaperDeliveryWrite,
+	type SoundscaperDeliveryWrite,
 	type SoundscaperDeliveryRoot,
 } from './soundscaper-delivery-root.ts';
-import type { SoundscaperDeliveryFilesystemAuthority } from './soundscaper-delivery-filesystem-authority.ts';
 import { SoundscaperDeliveryPublication } from './soundscaper-delivery-publication.ts';
 import { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
+import { SoundscaperDeliveryWriteAdmission, type SoundscaperDeliveryBeginWriteRequest } from './soundscaper-delivery-write-admission.ts';
 import {
 	sameSoundscaperDeliveryProject as sameProject,
 	admitSoundscaperDeliverySavedAdmission as savedAdmission,
@@ -64,11 +64,10 @@ export class SoundscaperDeliveryService {
 	readonly #now: () => number;
 	readonly #beforeFileFence: (operation: string) => void;
 	readonly #readProjectIdentity: StartOptions['readProjectIdentity'];
-	readonly #filesystem: SoundscaperDeliveryFilesystemAuthority;
-	readonly #confirmFileSizeWarning: StartOptions['confirmFileSizeWarning'];
 	readonly #repository: SoundscaperDeliveryQueueRepository;
 	readonly #publication: SoundscaperDeliveryPublication;
 	readonly #roots: SoundscaperDeliveryRootStore;
+	readonly #writeAdmission: SoundscaperDeliveryWriteAdmission;
 	readonly #writes = new Map<string, SoundscaperDeliveryWrite>();
 	readonly #sealedWrites = new Map<string, SoundscaperDeliveryWrite>();
 	#closed = false;
@@ -87,8 +86,6 @@ export class SoundscaperDeliveryService {
 		this.#now = options.now ?? Date.now;
 		this.#beforeFileFence = options.beforeFileFence ?? (() => undefined);
 		this.#readProjectIdentity = options.readProjectIdentity;
-		this.#filesystem = options.filesystem;
-		this.#confirmFileSizeWarning = options.confirmFileSizeWarning;
 		this.#roots = new SoundscaperDeliveryRootStore(database, options.observeRoot);
 		this.#repository = new SoundscaperDeliveryQueueRepository(database, () => this.#lease, this.#now);
 		this.#publication = new SoundscaperDeliveryPublication({
@@ -97,7 +94,14 @@ export class SoundscaperDeliveryService {
 			assertWriter: () => this.#assertWriter(),
 			fileFence: (operation) => this.#fileFence(operation),
 			assertCurrent: (description, authority) => this.#assertCurrent(description, authority),
-			filesystem: this.#filesystem,
+			filesystem: options.filesystem,
+		});
+		this.#writeAdmission = new SoundscaperDeliveryWriteAdmission({
+			repository: this.#repository, roots: this.#roots, filesystem: options.filesystem,
+			confirmFileSizeWarning: options.confirmFileSizeWarning,
+			claim: claimId => this.#claim(claimId), assertWriter: () => this.#assertWriter(),
+			fileFence: operation => this.#fileFence(operation), makeStagingName: randomId,
+			admit: write => { this.#writes.set(write.writeId, write); },
 		});
 	}
 
@@ -304,46 +308,8 @@ export class SoundscaperDeliveryService {
 		this.#repository.progress(row.job_id, progress);
 	}
 
-	async beginWrite(request: Readonly<{
-		claimId: string; fileName: string; size?: number; maximumSize?: number;
-		finalPrefixByteLength?: number;
-	}>): Promise<Readonly<{ writeId: string; chunkSize: number }>> {
-		const root = this.#roots.require(this.#claim(request.claimId).destination_grant_id);
-		const validRoot = await this.#roots.revalidate(root);
-		const row = this.#claim(request.claimId);
-		if (row.staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
-		if (!validRoot || this.#roots.require(root.grantId).revokedAtMs !== null) {
-			this.#state(row.job_id, 'needs-authorization', 'authorization-required');
-			throw new Error('The delivery destination needs authorization.');
-		}
-		const stagingName = randomId();
-		try {
-			const write = await SoundscaperDeliveryWrite.open(this.#filesystem, root, {
-				...request, jobId: row.job_id, stagingName,
-				confirmFileSizeWarning: this.#confirmFileSizeWarning,
-				assertFence: (operation) => { this.#fileFence(operation); if (operation !== 'size-warning') return;
-					this.#claim(request.claimId); if (this.#roots.require(row.destination_grant_id).revokedAtMs !== null) throw new Error('The delivery root is revoked.'); },
-			}, () => {
-				if (this.#claim(request.claimId).staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
-				if (this.#roots.require(root.grantId).revokedAtMs !== null) throw new Error('The delivery root is revoked.');
-				this.#repository.prepareWrite(row.job_id, stagingName, request.fileName);
-			});
-			try {
-				this.#assertWriter();
-				this.#repository.authenticateWrite(
-					row.job_id, write.volumeIdentity, write.fileIdentity, write.stagingRecoveryToken,
-				);
-			} catch (error) {
-				await write.abandon();
-				throw error;
-			}
-			this.#writes.set(write.writeId, write);
-			return Object.freeze({ writeId: write.writeId, chunkSize: 4 * 1024 * 1024 });
-		} catch (error) {
-			try { this.#assertWriter(); if (this.#repository.row(row.job_id).staging_name === stagingName) this.#repository.clearStaging(row.job_id); }
-			catch { /* fenced owner cannot mutate */ }
-			throw error;
-		}
+	beginWrite(request: SoundscaperDeliveryBeginWriteRequest): Promise<Readonly<{ writeId: string; chunkSize: number }>> {
+		return this.#writeAdmission.begin(request);
 	}
 
 	async writeChunk(request: Readonly<{
@@ -453,8 +419,7 @@ export class SoundscaperDeliveryService {
 	}
 
 	async #close(): Promise<void> {
-		if (this.#renewTimer) clearInterval(this.#renewTimer);
-		this.#renewTimer = null;
+		await this.#writeAdmission.close();
 		let ownsLease = !this.#fenced;
 		if (ownsLease) {
 			try { assertSoundscaperDeliveryWriterLease(this.#database, this.#lease, this.#now()); }
@@ -477,6 +442,8 @@ export class SoundscaperDeliveryService {
 				}
 			}
 		} finally {
+			if (this.#renewTimer) clearInterval(this.#renewTimer);
+			this.#renewTimer = null;
 			this.#closed = true;
 			try { if (ownsLease) releaseSoundscaperDeliveryWriterLease(this.#database, this.#lease); }
 			finally { this.#database.close(); }
@@ -493,6 +460,8 @@ export class SoundscaperDeliveryService {
 	}
 
 	async #abortRowWrite(row: QueueRow): Promise<void> {
+		const opening = this.#writeAdmission.retire(row.job_id);
+		if (opening) await opening;
 		const write = [...this.#writes.values()].find((candidate) => candidate.jobId === row.job_id)
 			?? this.#sealedWrites.get(row.job_id);
 		if (!write) return;

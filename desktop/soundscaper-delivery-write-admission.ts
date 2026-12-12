@@ -1,0 +1,132 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import type { SoundscaperDeliveryFilesystemAuthority } from './soundscaper-delivery-filesystem-authority.ts';
+import type { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
+import { SoundscaperDeliveryWrite, type SoundscaperDeliveryRootStore } from './soundscaper-delivery-root.ts';
+import type {
+	SoundscaperDeliveryQueueRow, SoundscaperDeliveryStartOptions,
+} from './soundscaper-delivery-service-contract.ts';
+
+export interface SoundscaperDeliveryBeginWriteRequest {
+	readonly claimId: string;
+	readonly fileName: string;
+	readonly size?: number;
+	readonly maximumSize?: number;
+	readonly finalPrefixByteLength?: number;
+}
+
+interface WriteAdmissionRuntime {
+	readonly repository: SoundscaperDeliveryQueueRepository;
+	readonly roots: SoundscaperDeliveryRootStore;
+	readonly filesystem: SoundscaperDeliveryFilesystemAuthority;
+	readonly confirmFileSizeWarning: SoundscaperDeliveryStartOptions['confirmFileSizeWarning'];
+	readonly claim: (claimId: string) => SoundscaperDeliveryQueueRow;
+	readonly assertWriter: () => void;
+	readonly fileFence: (operation: string) => void;
+	readonly makeStagingName: () => string;
+	readonly admit: (write: SoundscaperDeliveryWrite) => void;
+}
+
+interface OpeningWrite {
+	retired: boolean;
+	readonly settled: Promise<void>;
+}
+
+/** Join retirement to a prepared native stage until its recovery identity is known. */
+export class SoundscaperDeliveryWriteAdmission {
+	readonly #runtime: WriteAdmissionRuntime;
+	readonly #opening = new Map<string, OpeningWrite>();
+	#closed = false;
+
+	constructor(runtime: WriteAdmissionRuntime) { this.#runtime = runtime; }
+
+	async begin(request: SoundscaperDeliveryBeginWriteRequest): Promise<Readonly<{ writeId: string; chunkSize: number }>> {
+		this.#assertOpen();
+		const { claim, roots, repository } = this.#runtime;
+		const root = roots.require(claim(request.claimId).destination_grant_id);
+		const validRoot = await roots.revalidate(root);
+		this.#assertOpen();
+		const row = claim(request.claimId);
+		if (row.staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
+		if (!validRoot || roots.require(root.grantId).revokedAtMs !== null) {
+			repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
+			throw new Error('The delivery destination needs authorization.');
+		}
+		const stagingName = this.#runtime.makeStagingName();
+		let settle!: () => void;
+		const opening: OpeningWrite = {
+			retired: false, settled: new Promise<void>(resolve => { settle = resolve; }),
+		};
+		let clearPrepared = true;
+		try {
+			const write = await SoundscaperDeliveryWrite.open(this.#runtime.filesystem, root, {
+				...request, jobId: row.job_id, stagingName,
+				confirmFileSizeWarning: this.#runtime.confirmFileSizeWarning,
+				assertFence: operation => {
+					this.#runtime.fileFence(operation);
+					if (operation === 'size-warning') this.#assertAdmissible(request.claimId, root.grantId);
+				},
+			}, () => {
+				this.#assertAdmissible(request.claimId, root.grantId);
+				repository.prepareWrite(row.job_id, stagingName, request.fileName);
+				this.#opening.set(row.job_id, opening);
+			});
+			try {
+				this.#runtime.assertWriter();
+				// Record the native identity before retirement so interrupted cleanup can recover it.
+				repository.authenticateWrite(row.job_id, write.volumeIdentity, write.fileIdentity, write.stagingRecoveryToken);
+			} catch (error) {
+				await write.abandon();
+				throw error;
+			}
+			if (opening.retired) {
+				clearPrepared = false;
+				try { await write.abort(); }
+				catch (error) {
+					await write.abandon();
+					throw error;
+				}
+				clearPrepared = true;
+				throw new Error('The delivery stage was retired while opening.');
+			}
+			this.#runtime.admit(write);
+			return Object.freeze({ writeId: write.writeId, chunkSize: 4 * 1024 * 1024 });
+		} catch (error) {
+			if (clearPrepared) this.#clearPrepared(row.job_id, stagingName);
+			throw error;
+		} finally {
+			if (this.#opening.get(row.job_id) === opening) this.#opening.delete(row.job_id);
+			settle();
+		}
+	}
+
+	retire(jobId: string): Promise<void> | undefined {
+		const opening = this.#opening.get(jobId);
+		if (!opening) return undefined;
+		opening.retired = true;
+		return opening.settled;
+	}
+
+	async close(): Promise<void> {
+		this.#closed = true;
+		await Promise.all([...this.#opening.keys()].map(jobId => this.retire(jobId)));
+	}
+
+	#assertAdmissible(claimId: string, grantId: string): void {
+		this.#assertOpen();
+		if (this.#runtime.claim(claimId).staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
+		if (this.#runtime.roots.require(grantId).revokedAtMs !== null) throw new Error('The delivery root is revoked.');
+	}
+
+	#assertOpen(): void {
+		if (this.#closed) throw new Error('The Soundscaper delivery service is closing.');
+	}
+
+	#clearPrepared(jobId: string, stagingName: string): void {
+		try {
+			this.#runtime.assertWriter();
+			const { repository } = this.#runtime;
+			if (repository.row(jobId).staging_name === stagingName) repository.clearStaging(jobId);
+		} catch { /* The recorded stage remains available to current-writer recovery. */ }
+	}
+}
