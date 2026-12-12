@@ -14,10 +14,15 @@ export interface FreezePcmAuthority extends StorageRecord {
 	readonly id: string;
 }
 
+export interface VerifiedFreezePcm {
+	readonly contentSha256: string;
+	readonly authority: FreezePcmAuthority;
+}
+
 /** Bind a verified freeze input or render to the stored PCM generation. */
 export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStore) {
 	const pcm = createTransientAnalysisPcmAccess({ store });
-	return Object.freeze({ hashSourceContent, verifySource, sourcesAreCurrent, dispose: pcm.dispose });
+	return Object.freeze({ hashSourceContent, verifySource, createInputVerifier, sourcesAreCurrent, dispose: pcm.dispose });
 
 	async function hashSourceContent(
 		projectId: string,
@@ -50,7 +55,7 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		source: DataRecord,
 		signal?: AbortSignal,
 		inputProject?: DataRecord,
-	): Promise<Readonly<{ contentSha256: string; authority: FreezePcmAuthority }>> {
+	): Promise<VerifiedFreezePcm> {
 		const storageId = source.storageKey ?? source.id;
 		if (typeof storageId !== 'string' || !storageId || storageId.trim() !== storageId) {
 			throw new TypeError('A source storage key is required for freeze PCM verification.');
@@ -61,9 +66,31 @@ export function createSoundscaperFreezePcmAccess(store: TransientAnalysisPcmStor
 		return Object.freeze({ contentSha256, authority });
 	}
 
-	async function sourcesAreCurrent(authorities: readonly FreezePcmAuthority[], signal?: AbortSignal): Promise<boolean> {
+	/** Share exact legacy receipts only among tracks in the same verification pass. */
+	function createInputVerifier(projectId: string, project: DataRecord, signal?: AbortSignal) {
+		const legacyReceipts = new Map<string, VerifiedFreezePcm>();
+		return async (source: DataRecord): Promise<VerifiedFreezePcm> => {
+			const bitDepth = legacyRecoveryModelWaveBitDepth(project, source);
+			if (bitDepth === null) return await verifySource(projectId, source, signal);
+			const key = JSON.stringify([source.id, source.storageKey, source.frameCount, source.channelCount,
+				source.chunkFrames, source.sampleRate, source.byteLength, source.contentSha256, bitDepth]);
+			const cached = legacyReceipts.get(key);
+			if (cached && await sourcesAreCurrent([cached.authority], signal)) return cached;
+			const verified = await verifySource(projectId, source, signal, project);
+			legacyReceipts.set(key, verified);
+			return verified;
+		};
+	}
+
+	async function sourcesAreCurrent(authorities: readonly FreezePcmAuthority[], signal?: AbortSignal,
+		observed?: Map<string, FreezePcmAuthority | null>): Promise<boolean> {
 		for (const authority of authorities) {
-			const current = await readAuthority(authority.id, signal);
+			signal?.throwIfAborted();
+			let current = observed?.get(authority.id);
+			if (current === undefined) {
+				current = await readAuthority(authority.id, signal);
+				observed?.set(authority.id, current);
+			}
 			if (!current || !sameStoredSourceIdentity(current, authority)
 				|| current.mediaChunkToken !== authority.mediaChunkToken || current.mediaContentToken !== authority.mediaContentToken
 				|| current.sampleRate !== authority.sampleRate || current.frameCount !== authority.frameCount

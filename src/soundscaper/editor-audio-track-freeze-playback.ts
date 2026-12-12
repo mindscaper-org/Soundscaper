@@ -21,7 +21,7 @@ import {
 import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-feature-requirements.ts';
 import { soundscaperFreezeNativeStateMatches } from './editor-audio-track-freeze-native-state.ts';
 import { soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
-import { createSoundscaperFreezePcmAccess, type FreezePcmAuthority } from './editor-audio-track-freeze-pcm.ts';
+import { createSoundscaperFreezePcmAccess, type FreezePcmAuthority, type VerifiedFreezePcm } from './editor-audio-track-freeze-pcm.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
 
@@ -69,7 +69,7 @@ interface FreezeAdmission {
 interface PreparedFreeze {
 	readonly key: string;
 	readonly previous: FreezeAdmission | undefined;
-	readonly request: VerifiedSoundscaperAudioTrackFreeze;
+	readonly request: VerifiedSoundscaperAudioTrackFreeze | null;
 	readonly authorities: readonly FreezePcmAuthority[];
 }
 
@@ -138,8 +138,11 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		const sources = exactRecordIdIndex(dataArray(candidate.sources, 'project.sources'));
 		const clipsById = exactRecordIdIndex(clips);
 		const lanes = dataArray(candidate.automationLanes, 'project.automationLanes');
+		const verifyInput = pcm.createInputVerifier(projectId, candidate, signal);
+		const observed = new Map<string, FreezePcmAuthority | null>();
 		const prepared: PreparedFreeze[] = [];
 		const failed = new Map<string, FreezeAdmission>();
+		let checkedNewBodies = false;
 		for (const track of tracks) {
 			let key: string | undefined, previous: FreezeAdmission | undefined;
 			try {
@@ -149,9 +152,13 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 				previous = admissions.get(key);
 				if (keepVerified && previous?.sourceAuthorities && sameAudioTrackFreezeV1(freeze, previous.freeze)
 					&& identitiesMatchDescriptors(sources, previous)
-					&& await pcm.sourcesAreCurrent(previous.sourceAuthorities, signal)) continue;
+					&& await pcm.sourcesAreCurrent(previous.sourceAuthorities, signal, observed)) {
+					prepared.push({ key, previous, authorities: previous.sourceAuthorities, request: null });
+					continue;
+				}
 				const derivedSource = exactRecordById(sources, freeze.derivedSourceId, 'derived source');
-				const { identities, authorities } = await sourceIdentities(projectId, candidate, track, clipsById, sources, signal);
+				checkedNewBodies = true;
+				const { identities, authorities } = await sourceIdentities(track, clipsById, sources, verifyInput);
 				computeAudioTrackFreezeDigestsV1({
 					sampleRate: candidate.sampleRate as number,
 					renderStartFrame: freeze.renderStartFrame,
@@ -164,14 +171,26 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 				});
 				const render = await pcm.verifySource(projectId, derivedSource, signal);
 				const allAuthorities = Object.freeze([...authorities, render.authority]);
-				if (!await pcm.sourcesAreCurrent(allAuthorities, signal)) {
-					throw new Error('Stored PCM changed before freeze verification finished.');
-				}
 				prepared.push({ key, previous, authorities: allAuthorities,
 					request: { project, trackId, freeze, derivedSource, sourceContentIdentities: identities } });
 			} catch (error) {
 				if (signal?.aborted) throw signal.reason ?? error;
 				if (key && previous) failed.set(key, previous);
+			}
+		}
+		const publishable: PreparedFreeze[] = [];
+		if (checkedNewBodies) {
+			// Confirm inputs and renders after all PCM reads, including earlier
+			// tracks that shared the same editable source.
+			observed.clear();
+			for (const entry of prepared) {
+				try {
+					if (await pcm.sourcesAreCurrent(entry.authorities, signal, observed)) {
+						if (entry.request) publishable.push(entry);
+						continue;
+					}
+				} catch (error) { if (signal?.aborted) throw signal.reason ?? error; }
+				if (entry.previous) failed.set(entry.key, entry.previous);
 			}
 		}
 		signal?.throwIfAborted();
@@ -181,7 +200,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 			admissions.delete(key);
 			changed = true;
 		}
-		for (const { key, previous, request, authorities } of prepared) if (admissions.get(key) === previous) {
+		for (const { key, previous, request, authorities } of publishable) if (request && admissions.get(key) === previous) {
 			publishVerifiedFreeze(request, sources, authorities);
 			changed = true;
 		}
@@ -301,12 +320,10 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 	}
 
 	async function sourceIdentities(
-		projectId: string,
-		project: DataRecord,
 		track: DataRecord,
 		clips: ReadonlyMap<unknown, DataRecord | null>,
 		sources: SourceIndex,
-		signal?: AbortSignal,
+		verifyInput: (source: DataRecord) => Promise<VerifiedFreezePcm>,
 	): Promise<Readonly<{ identities: VerifiedSoundscaperAudioTrackFreeze['sourceContentIdentities'];
 		authorities: readonly FreezePcmAuthority[] }>> {
 		const seen = new Set<string>();
@@ -319,7 +336,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 			if (seen.has(sourceId)) continue;
 			seen.add(sourceId);
 			const source = exactRecordById(sources, sourceId, 'frozen track source');
-			const { contentSha256, authority } = await pcm.verifySource(projectId, source, signal, project);
+			const { contentSha256, authority } = await verifyInput(source);
 			identities.push(Object.freeze({ sourceId, contentSha256 }));
 			authorities.push(authority);
 		}

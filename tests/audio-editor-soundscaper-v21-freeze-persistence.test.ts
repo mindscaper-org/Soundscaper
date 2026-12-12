@@ -248,16 +248,49 @@ test('freeze activation discards a proof when the editable PCM changes during re
 	playback.dispose();
 });
 
-function legacyModelFreezeFixture() {
-	const liveChannels = [new Float32Array(512).fill(0.125), new Float32Array(512).fill(-0.125)];
+test('opening eight frozen tracks verifies their shared legacy PCM once', async () => {
+	const { project, playback, store } = legacyModelFreezeFixture({ frameCount: 32_768, trackCount: 8 });
+	const reopened = loadSoundscaperProject(structuredClone(project)).project;
+	const derivedIds = project.sources.slice(1).map(({ id }) => id);
+	await playback.prepareProjectForActivation!(reopened);
+	assert.deepEqual(playback.projectForPlayback(reopened).requiredAudioSourceIds, derivedIds);
+	assert.equal(store.sourceReads, 1);
+	assert.equal(store.derivedReads, 8);
+
+	const metadataReads = store.metadataReads;
+	assert.equal(await playback.prepareProjectForPlayback!(reopened), false);
+	assert.equal(store.metadataReads - metadataReads, 9);
+	assert.deepEqual([store.sourceReads, store.derivedReads], [1, 8]);
+
+	store.generation += 1;
+	assert.equal(await playback.prepareProjectForPlayback!(reopened), true);
+	assert.deepEqual(playback.projectForPlayback(reopened).requiredAudioSourceIds, derivedIds);
+	assert.deepEqual([store.sourceReads, store.derivedReads], [2, 8]);
+	playback.dispose();
+});
+
+test('opening frozen tracks drops every shared proof invalidated during a later render read', async () => {
+	const { project, playback, store } = legacyModelFreezeFixture({ trackCount: 3 });
+	store.afterDerivedRead = () => {
+		if (store.derivedReads !== 2) return;
+		store.liveChannels[0]![0] = 0.25;
+		store.generation += 1;
+	};
+	await playback.prepareProjectForActivation!(project);
+	assert.deepEqual(playback.projectForPlayback(project).requiredAudioSourceIds, []);
+	playback.dispose();
+});
+
+function legacyModelFreezeFixture({ frameCount = 512, trackCount = 1 } = {}) {
+	const liveChannels = [new Float32Array(frameCount).fill(0.125), new Float32Array(frameCount).fill(-0.125)];
 	const derivedChannels = [new Float32Array(1_024), new Float32Array(1_024)];
 	const wave = encodeWav(liveChannels, { sampleRate: 48_000, bitDepth: 32, float: true, dither: false });
 	const liveDigest = createHash('sha256').update(wave).digest('hex');
 	const header = Buffer.alloc(4);
 	header.writeUInt32LE(1_024);
 	const derivedDigest = createHash('sha256').update(header).update(Buffer.alloc(1_024 * 2 * 4)).digest('hex');
-	const project = frozenProject({
-		contentSha256: liveDigest, mimeType: 'audio/wav', byteLength: wave.byteLength,
+	const initial = frozenProject({
+		frameCount, contentSha256: liveDigest, mimeType: 'audio/wav', byteLength: wave.byteLength,
 		opaqueExtensions: { 'org.soundscaper.local-assistance-audio-v1': {
 			version: 1, operation: 'speech-enhancement', slotId: 'enhanced-audio',
 			outputClaim: {
@@ -266,6 +299,7 @@ function legacyModelFreezeFixture() {
 			},
 		} },
 	}, derivedDigest);
+	const project = trackCount === 1 ? initial : shareLiveSourceAcrossFreezes(initial, trackCount);
 	const store = {
 		liveChannels,
 		sourceReads: 0,
@@ -282,7 +316,7 @@ function legacyModelFreezeFixture() {
 			if (id === 'derived:voice-freeze' && !store.hasDerivedSource) return null;
 			return {
 				id, sourceToken: id === 'pcm:voice-source' ? String(store.generation) : 'rendered',
-				frameCount: id === 'pcm:voice-source' ? 512 : 1_024, channelCount: 2,
+				frameCount: id === 'pcm:voice-source' ? frameCount : 1_024, channelCount: 2,
 				chunkFrames: 65_536, sampleRate: 48_000,
 			};
 		},
@@ -301,6 +335,32 @@ function legacyModelFreezeFixture() {
 	};
 	const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
 	return { project, playback, store };
+}
+
+function shareLiveSourceAcrossFreezes(initial: ReturnType<typeof frozenProject>, trackCount: number) {
+	const [liveSource, firstRender] = initial.sources;
+	assert.ok(liveSource && firstRender);
+	const sources = [...initial.sources];
+	const tracks = [...initial.tracks];
+	const clips = [...initial.clips];
+	for (let index = 1; index < trackCount; index += 1) {
+		const clip = createAudioClip({ ...clips[0], id: `clip-${String(index)}` });
+		const track = createAudioTrack({ id: `track-${String(index)}`, clipIds: [clip.id] });
+		const derivedSourceId = `freeze-${String(index)}`;
+		const derivedSource = createAudioSource({ ...firstRender, id: derivedSourceId, storageKey: `derived:${derivedSourceId}` });
+		const digests = computeAudioTrackFreezeDigestsV1({
+			sampleRate: initial.sampleRate, renderStartFrame: 64, renderFrameCount: 1_024, track, clips: [clip],
+			sourceContentIdentities: [{ sourceId: liveSource.id, contentSha256: liveSource.contentSha256 }],
+			automationLanes: [], tempoMap: null,
+		});
+		sources.push(derivedSource);
+		clips.push(clip);
+		tracks.push(createAudioTrack({ ...track, audioFreeze: { ...freezeRecord(digests), derivedSourceId } }));
+	}
+	return createSoundscaperProject({
+		...initial, mixer: undefined, sources, tracks, clips,
+		sequences: [{ id: 'main-sequence', trackIds: tracks.map(({ id }) => id) }],
+	});
 }
 
 function frozenProject(
