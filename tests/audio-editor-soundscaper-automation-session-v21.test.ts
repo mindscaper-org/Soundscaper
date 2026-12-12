@@ -98,6 +98,28 @@ test('trim preview refuses a descriptor-range overflow before capture or preview
 	assert.equal(fixture.coordinator.cancelGesture(token), true);
 });
 
+void test('starting Write resolves the armed target once for its first capture point', () => {
+	const project = projectFixture();
+	const authority: MutableAuthority = {
+		projectId: project.id, projectRevision: project.revision, readOnly: false, lockReadOnly: false,
+		transportState: 'stopped', positionFrame: 0, sampleRate: project.sampleRate, tempoMap: project.tempoMap,
+	};
+	const resolutions: string[] = [];
+	const session = createSoundscaperAutomationSession({
+		captureAuthority: () => authority,
+		resolveTarget(id) { resolutions.push(id); return resolveSoundscaperAutomationTarget(project, id); },
+		commit: () => assert.fail('starting Write must not commit an edit'),
+	});
+	assert.equal(session.setMode('write', 'voice-gain').active, false);
+	resolutions.length = 0;
+	authority.transportState = 'playing';
+	authority.positionFrame = 32;
+	assert.equal(session.synchronize(), null);
+	const capture = session.getSnapshot();
+	assert.deepEqual([capture.mode, capture.active, capture.laneId, capture.capturePointCount], ['write', true, 'voice-gain', 1]);
+	assert.deepEqual(resolutions, ['voice-gain']);
+});
+
 test('a rejected gesture start leaves the armed lane ready for a valid gesture', () => {
 	const fixture = createFixture();
 	fixture.authority.transportState = 'playing';

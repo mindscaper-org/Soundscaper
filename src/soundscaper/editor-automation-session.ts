@@ -238,12 +238,10 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			resetForAuthority(current, true);
 			return null;
 		}
-		if (laneId !== null) {
-			const target = ports.resolveTarget(laneId);
-			if (!target || target.locked) {
-				resetForAuthority(current, true);
-				return null;
-			}
+		const target = laneId === null ? null : ports.resolveTarget(laneId);
+		if (laneId !== null && (!target || target.locked)) {
+			resetForAuthority(current, true);
+			return null;
 		}
 		if (session && revisionChanged) {
 			resetForAuthority(current, true);
@@ -254,8 +252,8 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		const running = transportActive(current.transportState);
 		const rewound = current.positionFrame < known.positionFrame;
 		known = current;
-		if (!wasRunning && running && mode === 'write' && laneId !== null) {
-			const target = assertWritableTarget(laneId, current);
+		if (!wasRunning && running && mode === 'write' && target) {
+			if (target.lane.id !== laneId) throw new Error('Automation target resolution returned a different lane.');
 			session = createSession(target, current, mode, 'readback');
 			appendSample(session, current, target.controlValue);
 			return null;
