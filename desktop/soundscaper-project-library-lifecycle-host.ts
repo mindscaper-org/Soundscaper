@@ -247,23 +247,22 @@ function matchSourceBodies(
 	source: readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[],
 	destination: readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[],
 ): readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[] {
+	const byContent = new Map<string, Readonly<SoundscaperDesktopProjectLibraryTransferBody> | null>();
+	for (const body of source) {
+		const key = bodyContentKey(body);
+		byContent.set(key, byContent.has(key) ? null : body);
+	}
 	return destination.map((body) => {
-		const candidates = source.filter((candidate) => sameBodyContent(candidate, body));
-		if (candidates.length !== 1) {
+		const candidate = byContent.get(bodyContentKey(body));
+		if (!candidate) {
 			throw new Error('Soundscaper desktop baseline duplication source body ownership is incomplete or ambiguous');
 		}
-		return candidates[0]!;
+		return candidate;
 	});
 }
 
-function sameBodyContent(
-	left: Readonly<SoundscaperDesktopProjectLibraryTransferBody>,
-	right: Readonly<SoundscaperDesktopProjectLibraryTransferBody>,
-): boolean {
-	return left.kind === right.kind && left.encoding === right.encoding
-		&& left.sourceId === right.sourceId && left.storageKey === right.storageKey
-		&& left.mimeType === right.mimeType && left.byteLength === right.byteLength
-		&& left.sha256 === right.sha256;
+function bodyContentKey(body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>): string {
+	return JSON.stringify([body.kind, body.encoding, body.sourceId, body.storageKey, body.mimeType, body.byteLength, body.sha256]);
 }
 
 function exactProject(

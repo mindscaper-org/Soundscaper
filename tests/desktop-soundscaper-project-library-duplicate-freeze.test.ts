@@ -57,9 +57,39 @@ void test('native Duplicate refuses a mismatched persisted Freeze body path befo
 	assert.equal(database.prepare("SELECT COUNT(*) AS count FROM publication_journal WHERE state = 'prepared'").get()?.count, 0);
 });
 
-async function publishedFixture(context: TestContext) {
-	const frameCount = 262_144;
-	const chunkFrames = 16_384;
+void test('native Duplicate matches many Freeze bodies without rescanning the source', async context => {
+	const bodyCount = 48;
+	const fixture = await publishedFixture(context, bodyCount);
+	assert.equal(fixture.source.bodies.length, bodyCount);
+	const filterDescriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'filter');
+	assert.ok(filterDescriptor);
+	const filter = Array.prototype.filter;
+	let comparisons = 0;
+	Object.defineProperty(Array.prototype, 'filter', {
+		...filterDescriptor,
+		value<T>(this: T[], predicate: (value: T, index: number, array: T[]) => unknown, thisArg?: unknown) {
+			if ((this[0] as { kind?: string } | undefined)?.kind === 'audio-freeze' &&
+				new Error().stack?.includes('matchSourceBodies')) {
+				return filter.call(this, (value, index, array) => {
+					comparisons += 1;
+					return predicate.call(thisArg, value as T, index, array as T[]);
+				});
+			}
+			return filter.call(this, predicate, thisArg);
+		},
+	});
+	try {
+		const { duplicate } = await fixture.duplicate();
+		assert.deepEqual(duplicate.bodies, fixture.source.bodies);
+	} finally {
+		Object.defineProperty(Array.prototype, 'filter', filterDescriptor);
+	}
+	assert.equal(comparisons, 0);
+});
+
+async function publishedFixture(context: TestContext, bodyCount = 1) {
+	const frameCount = bodyCount === 1 ? 262_144 : 4;
+	const chunkFrames = bodyCount === 1 ? 16_384 : 4;
 	const chunkBytes = 4 + chunkFrames * 4;
 	const bytes = Buffer.alloc((frameCount / chunkFrames) * chunkBytes);
 	for (let offset = 0; offset < bytes.length; offset += chunkBytes) {
@@ -67,14 +97,20 @@ async function publishedFixture(context: TestContext) {
 		bytes.writeFloatLE(0.125, offset + 4);
 	}
 	const sha256 = hash(bytes);
-	const input = createAudioSource({ id: 'input', frameCount, channelCount: 1 });
-	const render = createAudioSource({ ...input, id: 'frozen', storageKey: 'frozen-body', chunkFrames, contentSha256: sha256 });
-	const clip = createAudioClip({ id: 'clip', sourceId: input.id, durationFrames: frameCount });
-	const track = createAudioTrack({ id: 'track', clipIds: [clip.id] });
-	const project = createSoundscaperProject({ id: 'duplicate-freeze-original', sources: [input, render], clips: [clip],
-		tracks: [{ ...track, audioFreeze: { schemaVersion: 1, capturePosition: 'post-insert-pre-strip',
+	const media = Array.from({ length: bodyCount }, (_, index) => {
+		const input = createAudioSource({ id: `input-${index}`, frameCount, channelCount: 1 });
+		const render = createAudioSource({ ...input, id: `frozen-${index}`, storageKey: `frozen-body-${index}`, chunkFrames, contentSha256: sha256 });
+		const clip = createAudioClip({ id: `clip-${index}`, sourceId: input.id, durationFrames: frameCount });
+		const track = createAudioTrack({ id: `track-${index}`, clipIds: [clip.id] });
+		return { input, render, clip, track: { ...track, audioFreeze: { schemaVersion: 1, capturePosition: 'post-insert-pre-strip',
 			derivedSourceId: render.id, renderStartFrame: 0, renderFrameCount: frameCount, inputDigestSha256: sha256,
-			rackDigestSha256: sha256, automationDigestSha256: sha256, freshnessDigestSha256: sha256 } }],
+			rackDigestSha256: sha256, automationDigestSha256: sha256, freshnessDigestSha256: sha256 } } } as const;
+	});
+	const project = createSoundscaperProject({
+		id: 'duplicate-freeze-original', sources: media.flatMap(({ input, render }) => [input, render]),
+		clips: media.map(({ clip }) => clip), tracks: media.map(({ track }) => track),
+		sequences: [{ id: 'main-sequence', trackIds: media.map(({ track }) => track.id) }],
+		primarySequenceId: 'main-sequence',
 	});
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-duplicate-freeze-'));
 	const paths = createSoundscaperDesktopProjectLibraryPaths(root);
@@ -104,8 +140,10 @@ async function publishedFixture(context: TestContext) {
 	assert.ok(descriptor);
 	assert.equal(descriptor.byteLength, bytes.length);
 	const admission = await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies });
-	assert.deepEqual(admission.requiredBodyIndexes, [0]);
-	await session.writePublicationChunk({ publicationId, bodyIndex: 0, offset: 0, bytes });
+	assert.deepEqual(admission.requiredBodyIndexes, media.map((_, index) => index));
+	for (const bodyIndex of admission.requiredBodyIndexes) {
+		await session.writePublicationChunk({ publicationId, bodyIndex, offset: 0, bytes });
+	}
 	const source = await session.finishPublication({ publicationId });
 	return { paths, session, source, bytes, bindingId: descriptor.bindingId,
 		bodyPath: (bindingId: string) => join(paths.managedMediaRoot, freezeRelativeFileForSoundscaperDesktopLibraryBinding(bindingId)),
