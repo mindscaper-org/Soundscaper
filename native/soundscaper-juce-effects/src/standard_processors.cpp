@@ -34,6 +34,47 @@ private:
 	ParameterValues previous;
 };
 
+class Bias final : public StandardProcessor {
+public:
+	Bias(const juce::dsp::ProcessSpec &spec, const ParameterValues &values)
+		: rampFrames(static_cast<int>(std::floor(spec.sampleRate * rampSeconds)))
+	{
+		dsp.prepare(spec);
+		dsp.setBias(values[0]);
+		dsp.setRampDurationSeconds(rampSeconds);
+		dsp.reset();
+	}
+	void process(juce::AudioBuffer<float> &audio, const ParameterValues &values) override
+	{
+		const float previous = dsp.getBias();
+		if (values[0] != previous) {
+			dsp.setBias(values[0]);
+			// Use JUCE's own comparison to tell whether a new ramp started.
+			if (dsp.getBias() != previous) remainingFrames = rampFrames;
+		}
+		const int frames = audio.getNumSamples();
+		if (remainingFrames == 0) {
+			for (int channel = 0; channel < audio.getNumChannels(); ++channel) {
+				juce::FloatVectorOperations::add(audio.getWritePointer(channel), dsp.getBias(), frames);
+			}
+			return;
+		}
+		juce::dsp::AudioBlock<float> block(audio);
+		dsp.process(juce::dsp::ProcessContextReplacing<float>(block));
+		remainingFrames = std::max(0, remainingFrames - frames);
+	}
+	void reset() override
+	{
+		dsp.reset();
+		remainingFrames = 0;
+	}
+private:
+	static constexpr double rampSeconds = 0.01;
+	const int rampFrames;
+	int remainingFrames = 0;
+	juce::dsp::Bias<float> dsp;
+};
+
 class Delay final : public StandardProcessor {
 public:
 	Delay(const juce::dsp::ProcessSpec &spec, const ParameterValues &values) : rate(static_cast<float>(spec.sampleRate))
@@ -170,10 +211,7 @@ std::unique_ptr<StandardProcessor> makeStandardProcessor(Kind kind, const juce::
 		return std::make_unique<JuceProcessor<juce::dsp::Panner<float>>>(spec, values, [](auto &dsp, const auto &v) {
 			dsp.setRule(static_cast<juce::dsp::PannerRule>(static_cast<int>(std::round(v[1])))); dsp.setPan(v[0]);
 		});
-	case Kind::bias:
-		return std::make_unique<JuceProcessor<juce::dsp::Bias<float>>>(spec, values, [](auto &dsp, const auto &v) {
-			dsp.setBias(v[0]); dsp.setRampDurationSeconds(0.01);
-		});
+	case Kind::bias: return std::make_unique<Bias>(spec, values);
 	case Kind::delay: return std::make_unique<Delay>(spec, values);
 	case Kind::waveshaper: return std::make_unique<Waveshaper>(spec, values);
 	default: return makeFilterProcessor(kind, spec, values);

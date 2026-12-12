@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 #include "processor.h"
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -97,8 +98,52 @@ void oracles()
 		require(audio.getMagnitude(0, 256) < (kind == Kind::noiseGate ? 1e-6f : kind == Kind::limiter ? 0.95f : 0.5f), "dynamics steady-state attenuation");
 	}
 }
+void biasAutomation()
+{
+	const juce::dsp::ProcessSpec spec{48000, 512, 2};
+	Processor bias(Kind::bias);
+	juce::dsp::Bias<float> reference;
+	physical(bias, 0, 0.25f);
+	require(bias.prepare(spec.sampleRate, spec.maximumBlockSize), "prepare Bias ramp");
+	reference.prepare(spec);
+	reference.setRampDurationSeconds(0.01);
+	reference.setBias(0.25f);
+	reference.reset();
+	juce::AudioBuffer<float> actual(2, 512), expected(2, 512);
+	const auto compare = [&](int frames) {
+		actual.setSize(2, frames, false, false, true);
+		expected.setSize(2, frames, false, false, true);
+		for (int frame = 0; frame < frames; ++frame) {
+			const float left = frame % 2 == 0 ? -0.0f : 0.125f;
+			const float right = frame % 3 == 0 ? -0.125f : 0.0f;
+			actual.setSample(0, frame, left);
+			actual.setSample(1, frame, right);
+			expected.setSample(0, frame, left);
+			expected.setSample(1, frame, right);
+		}
+		render(bias, actual);
+		juce::dsp::AudioBlock<float> expectedBlock(expected);
+		reference.process(juce::dsp::ProcessContextReplacing<float>(expectedBlock));
+		for (int channel = 0; channel < 2; ++channel) {
+			for (int frame = 0; frame < frames; ++frame) {
+				require(std::bit_cast<uint32_t>(actual.getSample(channel, frame))
+					== std::bit_cast<uint32_t>(expected.getSample(channel, frame)), "Bias automation PCM");
+			}
+		}
+	};
+	compare(17);
+	physical(bias, 0, -0.5f);
+	reference.setBias(-0.5f);
+	for (int frames : {127, 352, 1, 16, 512}) compare(frames);
+	physical(bias, 0, 0.0f);
+	reference.setBias(0.0f);
+	compare(17);
+	require(bias.reset(), "reset Bias ramp while moving");
+	reference.reset();
+	compare(19);
+}
 int main()
 {
-	try { catalogue(); oracles(); std::cout << "Catalogue, realtime, state, reset and independent PCM oracles passed\n"; return 0; }
+	try { catalogue(); oracles(); biasAutomation(); std::cout << "Catalogue, realtime, state, reset and independent PCM oracles passed\n"; return 0; }
 	catch (const std::exception &error) { std::cerr << error.what() << '\n'; return 1; }
 }
