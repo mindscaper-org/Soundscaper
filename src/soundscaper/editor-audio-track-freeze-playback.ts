@@ -391,12 +391,9 @@ function projectVerifiedFreezes(
 		return address?.kind !== 'effect' || strip?.kind !== 'track' || !trackIds.has(String(strip.id));
 	}));
 	const graph = normalizeMixerGraphV21(project.mixer);
-	const mixer = normalizeMixerGraphV21({
-		...graph,
-		edges: graph.edges.filter((edge) => edge.destination.kind !== 'effect-sidechain'
-			|| edge.destination.strip.kind !== 'track'
-			|| !trackIds.has(edge.destination.strip.id)),
-	});
+	const edges = graph.edges.filter(edge => edge.destination.kind !== 'effect-sidechain'
+		|| edge.destination.strip.kind !== 'track' || !trackIds.has(edge.destination.strip.id));
+	const mixer = edges.length === graph.edges.length ? graph : Object.freeze({ ...graph, edges: Object.freeze(edges) });
 	// The input is the folder-media projection the playback service built, and its
 	// trust is private: a spread carries the enumerable marker across and leaves
 	// the trust behind, which makes the rebuilt document one the engine refuses on
