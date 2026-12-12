@@ -11,6 +11,7 @@ type OwnedClip = Readonly<{
 	index: number;
 	restoredLinearFadeIn?: true;
 	restoredSourceStart?: true;
+	restoredTimelineBinMarker?: true;
 	omittedEnvelopeTail?: OmittedEnvelopeTail;
 }>;
 interface SavedClipRecoveryEvidence {
@@ -49,7 +50,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 	const orderedByTrack = new Map(tracks.map(track => [track.id, values(track.clipIds)]));
 	const savedClips = values(raw.clips);
 	let clipsById: ReadonlyMap<unknown, DataRecord | null> | undefined;
-	let restoreSourceStart: ReturnType<typeof createSourceStartRecovery> | undefined;
+	let savedClipEvidence: ReturnType<typeof createSavedTimelineClipEvidence> | undefined;
 	const clips = savedClips.map((value, position): OwnedClip | null => {
 		const clip = record(value);
 		if (!clip || !ownerByClipId.has(clip.id) || ambiguousOwners.has(clip.id)) return null;
@@ -57,9 +58,14 @@ export function restoreSoundscaperRecoveryClipGroups(
 		const shape = clip.fadeInShape;
 		const restoreLinearFadeIn = clip.kind === 'audio' && shape !== undefined && (typeof shape !== 'number' || !(shape >= 0.15 && shape <= 6));
 		const envelope = clip.kind === 'audio' ? repairClipEnvelopeExtent(clip) : null;
-		const sourceStart = evidence && clip.kind === 'audio' && !Object.hasOwn(clip, 'sourceStartFrame')
-			? (restoreSourceStart ??= createSourceStartRecovery(evidence))(clip, index, ownerByClipId.get(clip.id)) : null;
-		if (restoreLinearFadeIn || envelope || sourceStart !== null) {
+		const missingSourceStart = clip.kind === 'audio' && !Object.hasOwn(clip, 'sourceStartFrame');
+		const missingBinMarker = !Object.hasOwn(clip, 'binItemId');
+		const original = evidence && (missingSourceStart || missingBinMarker)
+			? (savedClipEvidence ??= createSavedTimelineClipEvidence(evidence.saved))(clip, index, ownerByClipId.get(clip.id)) : null;
+		const sourceStart = original && missingSourceStart && evidence?.hasVerifiedAudio(original.sourceId)
+			? recoverSourceStart(original.clip, original.source) : null;
+		const restoreTimelineBinMarker = original?.missingBinMarker === true;
+		if (restoreLinearFadeIn || envelope || sourceStart !== null || restoreTimelineBinMarker) {
 			clipsById ??= exactRecordIdIndex(records(savedClips));
 			if (clipsById.get(clip.id) === clip) {
 				const repaired = { ...clip };
@@ -67,9 +73,11 @@ export function restoreSoundscaperRecoveryClipGroups(
 				if (restoreLinearFadeIn) delete repaired.fadeInShape;
 				if (envelope) repaired.envelope = envelope.points;
 				if (sourceStart !== null) repaired.sourceStartFrame = sourceStart;
+				if (restoreTimelineBinMarker) repaired.binItemId = null;
 				return { clip: repaired, index, ...(restoreLinearFadeIn ? { restoredLinearFadeIn: true } : {}),
 					...(envelope ? { omittedEnvelopeTail: envelope.omittedTail } : {}),
-					...(sourceStart !== null ? { restoredSourceStart: true } : {}) };
+					...(sourceStart !== null ? { restoredSourceStart: true } : {}),
+					...(restoreTimelineBinMarker ? { restoredTimelineBinMarker: true } : {}) };
 			}
 		}
 		return { clip, index };
@@ -146,9 +154,10 @@ export function restoreSoundscaperRecoveryClipGroups(
 				return { ...track, clipIds: orderedByTrack.get(track.id)?.filter(id => admitted.has(id)) ?? [] };
 			});
 		}, true, reportFailure);
-		if (accepted) for (const { index, restoredLinearFadeIn, restoredSourceStart, omittedEnvelopeTail } of block) {
+		if (accepted) for (const { index, restoredLinearFadeIn, restoredSourceStart, restoredTimelineBinMarker, omittedEnvelopeTail } of block) {
 			if (restoredLinearFadeIn) note(`clips[${String(index)}].fadeInShape`, 'Restored the linear incoming fade after finding an invalid shape.');
 			if (restoredSourceStart) note(`clips[${String(index)}].sourceStartFrame`, 'Restored the missing source start from exact audio trim bounds.');
+			if (restoredTimelineBinMarker) note(`clips[${String(index)}].binItemId`, 'Restored the missing Project Bin field to its timeline value.');
 			if (omittedEnvelopeTail) {
 				const { firstSlot, lastSlot } = omittedEnvelopeTail;
 				const slots = firstSlot === lastSlot ? String(firstSlot) : `${String(firstSlot)}..${String(lastSlot)}`;
@@ -160,30 +169,37 @@ export function restoreSoundscaperRecoveryClipGroups(
 }
 
 /** Use the saved clip and owners before recovery removes any conflicting rows. */
-function createSourceStartRecovery({ saved, hasVerifiedAudio }: SavedClipRecoveryEvidence) {
+function createSavedTimelineClipEvidence(saved: DataRecord) {
 	const clips = values(saved.clips);
 	const clipsById = exactRecordIdIndex(records(clips));
 	const tracks = records(saved.tracks);
 	const tracksById = exactRecordIdIndex(tracks);
 	const ownersByClipId = exactRecordIdIndex(tracks.flatMap(track => values(track.clipIds).map(id => ({ id, track }))));
 	const sourcesById = exactRecordIdIndex(records(saved.sources));
-	return (clip: DataRecord, index: number, ownerId: unknown): number | null => {
-		if (typeof clip.id !== 'string' || typeof clip.sourceId !== 'string' || !hasVerifiedAudio(clip.sourceId)) return null;
+	let binIds: Set<unknown> | undefined;
+	return (clip: DataRecord, index: number, ownerId: unknown) => {
+		if ((clip.kind !== 'audio' && clip.kind !== 'video') || typeof clip.id !== 'string' || typeof clip.sourceId !== 'string') return null;
 		const savedClip = clipsById.get(clip.id);
 		const owner = ownersByClipId.get(clip.id)?.track;
 		const source = sourcesById.get(clip.sourceId);
 		if (!savedClip || savedClip !== clips[index] || savedClip.sourceId !== clip.sourceId
-			|| owner?.type !== 'audio' || owner.id !== ownerId || tracksById.get(ownerId) !== owner
-			|| source?.kind !== 'audio') return null;
-		try {
-			const frames = projectSafeInteger(source.frameCount, 1, 'source.frameCount');
-			const duration = projectSafeInteger(savedClip.sourceDurationFrames, 1, 'clip.sourceDurationFrames');
-			const minimum = projectSafeInteger(savedClip.trimStartFrames, 0, 'clip.trimStartFrames');
-			const trailing = projectSafeInteger(savedClip.trimEndFrames, 0, 'clip.trimEndFrames');
-			// The owning validator permits starts from the leading trim through the remaining source frames.
-			return minimum === frames - duration - trailing ? minimum : null;
-		} catch { return null; }
+			|| owner?.type !== clip.kind || owner.id !== ownerId || tracksById.get(ownerId) !== owner
+			|| source?.kind !== clip.kind) return null;
+		const missingBinMarker = !Object.hasOwn(savedClip, 'binItemId')
+			&& !(binIds ??= new Set(records(record(saved.projectBin)?.clips).map(item => item.id))).has(clip.id);
+		return { clip: savedClip, source, sourceId: clip.sourceId, missingBinMarker };
 	};
+}
+
+function recoverSourceStart(clip: DataRecord, source: DataRecord): number | null {
+	try {
+		const frames = projectSafeInteger(source.frameCount, 1, 'source.frameCount');
+		const duration = projectSafeInteger(clip.sourceDurationFrames, 1, 'clip.sourceDurationFrames');
+		const minimum = projectSafeInteger(clip.trimStartFrames, 0, 'clip.trimStartFrames');
+		const trailing = projectSafeInteger(clip.trimEndFrames, 0, 'clip.trimEndFrames');
+		// The owning validator permits starts from the leading trim through the remaining source frames.
+		return minimum === frames - duration - trailing ? minimum : null;
+	} catch { return null; }
 }
 
 /** Retain the verified prefix of an ordered envelope on a clip with a saved sample extent. */
