@@ -135,9 +135,16 @@ static int test_capture_plane_admission(void)
 	const int exact_prefix = valid == SOUNDSCAPER_AUDIO_IO_RECOVERED && capture_calls == 1u && lost == 1u
 		&& soundscaper_audio_session_frames(session) == 3u && soundscaper_audio_session_lost_frames(session) == 1u
 		&& memcmp(left, expected_left, sizeof(left)) == 0 && memcmp(right, expected_right, sizeof(right)) == 0;
+	float shared[] = { -9.0f, -9.0f, -9.0f, -9.0f, -9.0f };
+	float *overlapping[] = { shared, shared + 1u };
+	const float expected_shared[] = { 0.125f, -0.5f, -0.25f, -0.125f, -9.0f };
+	const soundscaper_audio_io_status overlap = soundscaper_audio_session_read(session, overlapping, 4u, &lost);
+	const int exact_overlap = overlap == SOUNDSCAPER_AUDIO_IO_RECOVERED && capture_calls == 2u && lost == 1u
+		&& soundscaper_audio_session_frames(session) == 6u && soundscaper_audio_session_lost_frames(session) == 2u
+		&& memcmp(shared, expected_shared, sizeof(shared)) == 0;
 	soundscaper_audio_session_close(session);
-	if (refused_without_consuming && exact_prefix) return 0;
-	fprintf(stderr, "ALSA capture admission consumed a refused request or lost the valid prefix: %u device calls\n",
+	if (refused_without_consuming && exact_prefix && exact_overlap) return 0;
+	fprintf(stderr, "ALSA capture changed request admission or the captured PCM prefix: %u device calls\n",
 		capture_calls);
 	return 1;
 }

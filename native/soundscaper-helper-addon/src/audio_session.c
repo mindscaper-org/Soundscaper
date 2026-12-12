@@ -354,13 +354,26 @@ soundscaper_audio_io_status soundscaper_audio_session_read(
 	}
 	const long result = session->alsa.readi(session->pcm, session->interleaved, frame_count);
 	const uint32_t captured = result > 0 ? (uint32_t)result : 0u;
+	/* Only captured frames are written. Overlapping planes keep channel order. */
+	if (session->channel_count == 2u) {
+		const uintptr_t left_address = (uintptr_t)channels[0];
+		const uintptr_t right_address = (uintptr_t)channels[1];
+		const uintptr_t distance = left_address < right_address ? right_address - left_address : left_address - right_address;
+		if (distance >= captured * sizeof(float)) {
+			const float *restrict input = session->interleaved;
+			float *restrict left = channels[0];
+			float *restrict right = channels[1];
+			for (uint32_t frame = 0u; frame < captured; ++frame) {
+				left[frame] = input[2u * frame];
+				right[frame] = input[2u * frame + 1u];
+			}
+			return settle(session, result, frame_count, out_lost_frames);
+		}
+	}
 	for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
 		for (uint32_t frame = 0u; frame < captured; frame += 1u) {
 			channels[channel][frame] = session->interleaved[(size_t)frame * session->channel_count + channel];
 		}
-		/* Frames the device did not deliver are left untouched rather than
-		 * zero-filled: silence written into a take is indistinguishable from
-		 * silence that was recorded, and the caller is told the count instead. */
 	}
 	return settle(session, result, frame_count, out_lost_frames);
 #else
