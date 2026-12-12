@@ -6,7 +6,7 @@ import { unzipSync, zipSync } from 'fflate';
 import { createProjectVisualService } from '../src/common/editor/controller/document/project-visual-service.ts';
 import { acquireVideoExportTimingIndexes } from '../src/common/editor/controller/export/video-export-timing.ts';
 import { attachExternalMedia } from '../src/common/editor/desktop-external-media.ts';
-import { createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
+import { createAudioClip, createAudioSource, createAudioTrack, createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
 import type { ProjectRecoveryChange } from '../src/common/editor/project-recovery-reason.ts';
 import { createVideoExportPlan } from '../src/common/editor/video-export.js';
 import { indexedVideoSourceSeekSeconds, registeredVideoTimingIndex } from '../src/common/editor/video-source-time.ts';
@@ -31,7 +31,8 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 	'missing-original-digest-external', 'missing-original-digest-duplicate',
 	'missing-source-frame-count', 'explicit-wrong-source-frame-count', 'missing-source-frame-count-conflicting-receipt',
 	'missing-source-frame-count-bad-timing', 'missing-source-frame-count-bad-picture', 'missing-source-frame-count-external',
-	'missing-source-frame-count-duplicate', 'missing-source-frame-count-clip-extent'] as const) {
+	'missing-source-frame-count-duplicate', 'missing-source-frame-count-clip-extent', 'missing-source-frame-count-with-lost-audio',
+	'missing-source-frame-count-clip-extent-with-lost-audio', 'missing-final-duration-with-lost-audio', 'missing-original-digest-with-lost-audio'] as const) {
 	void test(`A real recovered archive keeps exact final picture timing after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
@@ -67,9 +68,21 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 		}));
 		const target = entries[0]!, sibling = entries[1]!;
 		const track = createVideoTrack({ id: 'picture', clipIds: entries.map(({ clip }) => clip.id) });
+		const lostAudio = damage.endsWith('-with-lost-audio');
+		const pcm = Float32Array.of(-0, 0.125, -0.5, 0.25);
+		const audio = createAudioSource({ id: 'damaged-voiceover', sampleRate, frameCount: pcm.length, channelCount: 1 });
+		const audioClip = createAudioClip({ id: 'voiceover-clip', sourceId: audio.id, durationFrames: pcm.length });
+		const audioTrack = createAudioTrack({ id: 'voiceover', clipIds: [audioClip.id] });
+		if (lostAudio) {
+			const writer = await sender.beginSourceWrite(audio.storageKey, audio);
+			await writer.write([pcm]);
+			await writer.commit();
+		}
 		const project = createSoundscaperProject({ id: 'archive-short-terminal-picture', sampleRate,
-			primarySequenceId: sequence.id, sources: entries.map(({ source }) => source), clips: entries.map(({ clip }) => clip),
-			tracks: [track], sequences: [{ ...sequence, trackIds: [track.id] }] });
+			primarySequenceId: sequence.id, sources: [...entries.map(({ source }) => source), ...(lostAudio ? [audio] : [])],
+			clips: [...entries.map(({ clip }) => clip), ...(lostAudio ? [audioClip] : [])],
+			tracks: [track, ...(lostAudio ? [audioTrack] : [])],
+			sequences: [{ ...sequence, trackIds: [track.id, ...(lostAudio ? [audioTrack.id] : [])] }] });
 		const runtime = createSoundscaperScapeNativeRuntime();
 		const exported = await runtime.exportScapeProject(project, sender, { externalMedia: external });
 		assert.ok(exported.blob);
@@ -90,7 +103,7 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 				delete source.sourceFrameCount;
 				if (damage === 'missing-source-frame-count-conflicting-receipt') source.timingAsset.frameCount = target.timing.reference.frameCount + 1;
 				if (damage === 'missing-source-frame-count-duplicate') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
-				if (damage === 'missing-source-frame-count-clip-extent') raw.clips[0]!.sourceInFrame = 1;
+				if (damage === 'missing-source-frame-count-clip-extent' || damage === 'missing-source-frame-count-clip-extent-with-lost-audio') raw.clips[0]!.sourceInFrame = 1;
 			} else if (damage.startsWith('missing-original-digest')) {
 				delete source.contentSha256;
 				if (damage === 'missing-original-digest-conflicting-receipt') source.timingAsset.sourceSha256 = sibling.source.contentSha256;
@@ -106,12 +119,14 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 		});
 		const badTiming = damage === 'bad-timing-bytes' || damage === 'missing-original-digest-bad-timing'
 			|| damage === 'missing-source-frame-count-bad-timing';
-		if (badTiming || damage === 'bad-picture-bytes' || damage === 'missing-original-digest-bad-picture'
+		if (lostAudio || badTiming || damage === 'bad-picture-bytes' || damage === 'missing-original-digest-bad-picture'
 			|| damage === 'missing-source-frame-count-bad-picture') {
 			const entries = unzipSync(new Uint8Array(await archive.arrayBuffer()));
-			const corrupt = entries[badTiming ? targetTiming.entry : targetVideo.entry];
+			const audioAsset = exported.manifest.assets.find(({ sourceId }) => sourceId === audio.id);
+			if (lostAudio) assert.equal(audioAsset?.encoding, 'audio-f32le-chunks-v1');
+			const corrupt = entries[badTiming ? targetTiming.entry : audioAsset?.entry ?? targetVideo.entry];
 			assert.ok(corrupt);
-			const offset = badTiming ? 16 : 0;
+			const offset = badTiming ? 16 : lostAudio ? 4 : 0;
 			corrupt[offset] = corrupt[offset]! ^ 1;
 			archive = new Blob([Uint8Array.from(zipSync(entries, { level: 0 }))]);
 		}
@@ -120,6 +135,11 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 		const reopened: unknown = await recipient.loadProject(recovered.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
+		if (lostAudio) {
+			assert.equal(await recipient.getSourceMetadata(audio.storageKey), null);
+			const changes = recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined;
+			assert.ok(changes?.some(({ path, reasonCode }) => path === 'sources[2]' && reasonCode === 'media-unavailable'));
+		}
 		const visuals = createProjectVisualService({ getProject: () => reopened, captureProject: () => reopened,
 			assertProject: value => assert.equal(value, reopened), missingSourceIds: new Set(),
 			sourceBuffers: new Map(), sourcePeaks: new Map(), waveformPcmWindows: new Map(), store: recipient,
@@ -140,8 +160,9 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 		const videoInputs = inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId);
 		const repairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => ['.timingAsset.finalFrameDurationTicks', '.contentSha256', '.sourceFrameCount'].some(field => path.endsWith(field))) ?? [];
-		const repairField = damage === 'missing-final-duration' ? 'timingAsset.finalFrameDurationTicks'
-			: damage === 'missing-original-digest' ? 'contentSha256' : damage === 'missing-source-frame-count' ? 'sourceFrameCount' : null;
+		const repairField = damage === 'missing-final-duration' || damage === 'missing-final-duration-with-lost-audio' ? 'timingAsset.finalFrameDurationTicks'
+			: damage === 'missing-original-digest' || damage === 'missing-original-digest-with-lost-audio' ? 'contentSha256'
+				: damage === 'missing-source-frame-count' || damage === 'missing-source-frame-count-with-lost-audio' ? 'sourceFrameCount' : null;
 		if (damage !== 'unrelated-metadata' && repairField === null) {
 			assert.deepEqual(reopened.sources, [project.sources[1]]);
 			assert.deepEqual(reopened.clips, [project.clips[1]]);
@@ -151,8 +172,8 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 			return;
 		}
 		assert.ok(visuals.getClipVisualData(target.clip.id)?.available, 'The trimmed MP4 must remain available as a picture');
-		assert.deepEqual(reopened.sources, project.sources);
-		assert.deepEqual(reopened.clips, project.clips);
+		assert.deepEqual(reopened.sources, lostAudio ? project.sources.slice(0, 2) : project.sources);
+		assert.deepEqual(reopened.clips, lostAudio ? project.clips.slice(0, 2) : project.clips);
 		assert.deepEqual(videoInputs, [target.source.id, sibling.source.id]);
 		assert.deepEqual(repairs.map(({ path, reasonCode }) => [path, reasonCode]),
 			repairField === null ? [] : [[`sources[0].${repairField}`, 'data-reset']]);

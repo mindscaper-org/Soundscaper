@@ -31,7 +31,7 @@ import {
 import { createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier } from './editor-project-recovery-model-wave.ts';
 import { repairSoundscaperProject, type SoundscaperProjectRepair } from './editor-project-recovery-repair.ts';
 import { soundscaperRecoveryTitle } from './editor-project-copy-title.ts';
-import { validateSoundscaperProject } from './editor-project-validation.ts';
+import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
 import { createTtsSourceDigestRecovery } from './editor-scape-recovery-tts.ts';
 
 export interface SoundscaperScapeRecoveryOptions extends FileSizeWarningOptions {
@@ -188,8 +188,18 @@ export async function recoverSoundscaperScape<Result>(
 		const hasVerifiedAudioOriginal = (id: string): boolean => verifiedAudioDigest(id) !== null;
 		const speech = ttsSourceDigests?.prepare(available, verifiedAudioDigest);
 		const repairInput = speech?.project ?? original;
-		const repaired = admitRepairedSources(repairInput, speech?.project.sources ?? sources, available, repairedSources)
-			?? speech?.admit() ?? repairSoundscaperProject(repairInput, available, {
+		const verifiedSourceGraph = validateRepairedSources(repairInput, speech?.project.sources ?? sources, repairedSources);
+		let admitted: SoundscaperProjectRepair | null = null;
+		if (verifiedSourceGraph) {
+			for (const id of verifiedSourceGraph.changesBySource.keys()) {
+				available.add(id);
+				if (repairedSources.get(id)?.source.kind === 'video') verifiedVideoOriginals.add(id);
+			}
+			if (verifiedSourceGraph.project.sources.every(({ id }) => available.has(id))) {
+				admitted = { project: verifiedSourceGraph.project, changes: [] };
+			}
+		} else admitted = speech?.admit() ?? null;
+		const repaired = admitted ?? repairSoundscaperProject(verifiedSourceGraph?.project ?? repairInput, available, {
 			verifiedVideoOriginals,
 			hasVerifiedAudioOriginal,
 			hasVerifiedAudioTranscript({ sourceId, body }) {
@@ -206,7 +216,14 @@ export async function recoverSoundscaperScape<Result>(
 				return native?.verified === true && native.asset.size === body.byteLength && native.asset.sha256 === body.sha256;
 			},
 		});
-		const changes = speech ? Object.freeze([...speech.retainedChanges(repaired.project), ...repaired.changes]) : repaired.changes;
+		const retained = new Set(repaired.project.sources.map(({ id }) => id));
+		const sourceChanges: ProjectRecoveryChange[] = [];
+		for (const [id, change] of verifiedSourceGraph?.changesBySource ?? []) {
+			if (retained.has(id)) sourceChanges.push(change);
+		}
+		const changes = speech || sourceChanges.length ? Object.freeze([
+			...(speech?.retainedChanges(repaired.project) ?? []), ...sourceChanges, ...repaired.changes,
+		]) : repaired.changes;
 		if (!changes.length) {
 			verifyExtensionBody(invalidExtensionBodies[0]);
 			return null;
@@ -215,7 +232,6 @@ export async function recoverSoundscaperScape<Result>(
 			id: createStableId('project'), title: soundscaperRecoveryTitle(repaired.project.title), timestamp: new Date().toISOString(),
 		});
 		const projectBytes = encoder.encode(serializeScapeProjectDocument(project));
-		const retained = new Set(repaired.project.sources.map(({ id }) => id));
 		const timingKeys = new Set(repaired.project.sources.map(videoTimingKey).filter((key) => key !== null));
 		const extension = options.projectAssetExtension;
 		const extensionBodies = new Map(envelope.manifest.assets.filter(asset => extension?.assetKinds.includes(asset.kind))
@@ -307,23 +323,24 @@ function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, or
 	return matchesRecoveredVideo(repair.source, original, verifiedAssets, verifiedTiming) ? repair : null;
 }
 
-/** Preserve the original source and clip graph only when every body and the complete repaired project admit. */
-function admitRepairedSources(original: Readonly<Record<string, unknown>>, sources: readonly unknown[], available: ReadonlySet<string>,
+/** Prove the complete saved source and clip graph before omitting unrelated bodies that did not verify. */
+function validateRepairedSources(original: Readonly<Record<string, unknown>>, sources: readonly unknown[],
 	repairs: ReadonlyMap<string, SourceRepair>,
-): SoundscaperProjectRepair | null {
+): Readonly<{ project: SoundscaperProject; changesBySource: ReadonlyMap<string, ProjectRecoveryChange> }> | null {
 	if (!repairs.size) return null;
 	const admitted: Readonly<Record<string, unknown>>[] = [];
-	const changes: ProjectRecoveryChange[] = [];
+	const changesBySource = new Map<string, ProjectRecoveryChange>();
 	for (const [index, value] of sources.entries()) {
 		const source = record(value);
 		if (typeof source?.id !== 'string') return null;
 		const repair = repairs.get(source.id);
-		if (!repair && !available.has(source.id)) return null;
 		admitted.push(repair?.source ?? source);
-		if (repair) changes.push({ path: `sources[${String(index)}].${repair.field}`, reasonCode: 'data-reset', reason: repair.reason });
+		if (repair) changesBySource.set(source.id, Object.freeze({
+			path: `sources[${String(index)}].${repair.field}`, reasonCode: 'data-reset', reason: repair.reason,
+		}));
 	}
 	const project = { ...original, sources: admitted };
-	try { return validateSoundscaperProject(project) ? { project, changes: Object.freeze(changes.map(change => Object.freeze(change))) } : null; }
+	try { return validateSoundscaperProject(project) ? { project, changesBySource } : null; }
 	catch { return null; }
 }
 
