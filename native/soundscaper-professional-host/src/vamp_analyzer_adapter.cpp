@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 #include "vamp_analyzer_adapter.h"
 #include "vamp_exact_library.h"
+#include "vamp_tail_window.h"
 #include <vamp-hostsdk/PluginHostAdapter.h>
 #include <vamp-hostsdk/PluginInputDomainAdapter.h>
 #include <vamp/vamp.h>
@@ -505,16 +506,9 @@ Status ExactVampAnalyzer::finish(std::vector<Feature> &features, std::string &de
 	try {
 		std::size_t consumed = 0u;
 		std::size_t featureValueCount = 0u;
+		detail::VampTailWindow window(impl_->windowStart < impl_->frameCount ? impl_->channelCount : 0u, impl_->blockSize);
 		while (impl_->windowStart < impl_->frameCount) {
-			std::vector<std::vector<float>> block(impl_->channelCount,
-				std::vector<float>(impl_->blockSize, 0.0F));
-			std::vector<const float *> pointers;
-			for (std::size_t channel = 0u; channel < impl_->channelCount; ++channel) {
-				const std::size_t copied = std::min(impl_->blockSize, impl_->buffers[channel].size() - consumed);
-				std::copy_n(impl_->buffers[channel].begin() + consumed, copied, block[channel].begin());
-				pointers.push_back(block[channel].data());
-			}
-			const auto native = impl_->plugin->process(pointers.data(),
+			const auto native = impl_->plugin->process(window.load(impl_->buffers, consumed),
 				frameTime(impl_->windowStart, impl_->sampleRate));
 			if (!appendFeatures(native, impl_->outputs, features, featureValueCount, detail)) {
 				for (auto &buffer : impl_->buffers) buffer.erase(buffer.begin(), buffer.begin() + consumed);

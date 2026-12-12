@@ -15,6 +15,9 @@ namespace {
 
 constexpr unsigned int denseProgram = 2u;
 constexpr unsigned int denseBins = 4096u;
+constexpr unsigned int tailProgram = 3u;
+constexpr unsigned int tailChannels = 2u;
+constexpr unsigned int tailBlockFrames = 16u;
 
 struct Instance {
 	float gain = 1.0F;
@@ -22,7 +25,11 @@ struct Instance {
 	unsigned int channels = 0u;
 };
 
-unsigned int featureBins(const Instance &instance) { return instance.program == denseProgram ? denseBins : 1u; }
+unsigned int featureBins(const Instance &instance)
+{
+	if (instance.program == denseProgram) return denseBins;
+	return instance.program == tailProgram ? tailChannels * tailBlockFrames : 1u;
+}
 
 VampPluginHandle instantiate(const VampPluginDescriptor *, float)
 {
@@ -31,10 +38,15 @@ VampPluginHandle instantiate(const VampPluginDescriptor *, float)
 
 void cleanup(VampPluginHandle handle) { delete static_cast<Instance *>(handle); }
 
-int initialise(VampPluginHandle handle, unsigned int channels, unsigned int, unsigned int)
+int initialise(VampPluginHandle handle, unsigned int channels, unsigned int, unsigned int blockSize)
 {
 	auto *instance = static_cast<Instance *>(handle);
-	if (instance == nullptr || channels != 1u) return 0;
+	if (instance == nullptr) return 0;
+	if (instance->program == tailProgram) {
+		if (channels != tailChannels || blockSize != tailBlockFrames) return 0;
+	} else if (channels != 1u) {
+		return 0;
+	}
 	instance->channels = channels;
 	return 1;
 }
@@ -61,7 +73,7 @@ void selectProgram(VampPluginHandle handle, unsigned int program)
 unsigned int preferredStep(VampPluginHandle) { return 2u; }
 unsigned int preferredBlock(VampPluginHandle) { return 4u; }
 unsigned int minimumChannels(VampPluginHandle) { return 1u; }
-unsigned int maximumChannels(VampPluginHandle) { return 1u; }
+unsigned int maximumChannels(VampPluginHandle) { return tailChannels; }
 unsigned int outputCount(VampPluginHandle) { return 1u; }
 
 VampOutputDescriptor *outputDescriptor(VampPluginHandle handle, unsigned int index)
@@ -96,7 +108,13 @@ VampFeatureList *oneFeature(VampPluginHandle handle, const float *const *inputs,
 	if (set == nullptr || unions == nullptr || values == nullptr) {
 		delete[] set; delete[] unions; delete[] values; return nullptr;
 	}
-	std::fill_n(values, bins, inputs == nullptr ? 0.0F : inputs[0][0] * instance->gain);
+	if (instance->program == tailProgram && inputs != nullptr) {
+		for (unsigned int channel = 0u; channel < instance->channels; ++channel) {
+			std::copy_n(inputs[channel], tailBlockFrames, values + channel * tailBlockFrames);
+		}
+	} else {
+		std::fill_n(values, bins, inputs == nullptr ? 0.0F : inputs[0][0] * instance->gain);
+	}
 	unions[0].v1.hasTimestamp = 1;
 	unions[0].v1.sec = sec;
 	unions[0].v1.nsec = nsec;
@@ -138,12 +156,12 @@ const VampParameterDescriptor gain{
 	"gain", "Gain", "Analysis gain", "", 0.0F, 2.0F, 1.0F, 1, 1.0F, valueNames,
 };
 const VampParameterDescriptor *parameters[] = { &gain };
-const char *programs[] = { "Default", "Sensitive", "Dense" };
+const char *programs[] = { "Default", "Sensitive", "Dense", "Tail" };
 const VampPluginDescriptor descriptor{
 	VAMP_API_VERSION,
 	"org.soundscaper.fixture.amplitude", "Soundscaper amplitude fixture",
 	"Exact-library Vamp host fixture", "Soundscaper", 1, "AGPL-3.0-only",
-	1u, parameters, 3u, programs, vampTimeDomain,
+	1u, parameters, 4u, programs, vampTimeDomain,
 	instantiate, cleanup, initialise, reset, getParameter, setParameter,
 	currentProgram, selectProgram, preferredStep, preferredBlock,
 	minimumChannels, maximumChannels, outputCount, outputDescriptor,
