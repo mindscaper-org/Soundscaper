@@ -183,6 +183,7 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 			return;
 		}
 		const operation = operationName(message.operation);
+		// Control admission covers the whole message, including any report in its payload.
 		if (operation !== 'write-chunk') boundedControl(message, 'worker request');
 		const sequence = session.sequence;
 		try {
@@ -255,7 +256,6 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 			case 'complete': {
 				const request = exactRecord(value, ['report'], 'completion');
 				if (session.writes.size) throw new Error('Persistent delivery has an unfinished write.');
-				boundedControl(request.report, 'delivery report');
 				const currentAuthority = await options.completionAuthority(
 					session.owner, session.description, session.plan,
 				);
@@ -270,7 +270,6 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 			}
 			case 'fail': {
 				const request = exactRecord(value, ['failureCode', 'report'], 'failure');
-				if (request.report !== null) boundedControl(request.report, 'failure report');
 				await options.service.fail(session.claimId,
 					failureCode(request.failureCode), request.report);
 				session.settled = true;
