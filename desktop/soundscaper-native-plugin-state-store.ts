@@ -42,9 +42,11 @@ export class SoundscaperNativePluginStateStore {
 			VALUES (?, ?, ?, ?, ?)
 		`).run(descriptor.bodyId, sha256, bytes.byteLength, bytes, timestamp(now))
 		if (inserted.changes === 1) return descriptor
-		const row = this.#readBodyRow(descriptor.bodyId)
-		if (row?.sha256 !== sha256 || row.byte_length !== bytes.byteLength
-			|| !(row.bytes instanceof Uint8Array) || Buffer.compare(row.bytes, bytes) !== 0) {
+		const exact = this.#database.prepare(`
+			SELECT 1 FROM native_plugin_state_bodies
+			WHERE body_id = ? AND sha256 = ? AND byte_length = ? AND bytes = ?
+		`).get(descriptor.bodyId, sha256, bytes.byteLength, bytes)
+		if (exact === undefined) {
 			throw new Error('The native plug-in state body collides with different persisted bytes.')
 		}
 		return descriptor
