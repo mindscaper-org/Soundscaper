@@ -2,7 +2,7 @@
 
 import {
 	evaluateAutomationLaneAtFrameV21,
-	normalizeAutomationLaneV21,
+	prepareAutomationLaneForSchedulingV21,
 	type AutomationLaneV21,
 } from '../common/editor/automation-lane-v21.ts';
 import {
@@ -261,7 +261,7 @@ function resolveValidatedAutomationTarget(project: SoundscaperProject, laneId: s
 	const address = laneValue.address;
 	const effect = address.kind === 'effect' ? effectForStrip(project, address.strip, address.effectId) : null;
 	const descriptor = parameterDescriptor(project, address, effect);
-	const lane = normalizeAutomationLaneV21(laneValue, { descriptor });
+	const lane = prepareAutomationLaneForSchedulingV21(laneValue, { descriptor });
 	return Object.freeze({
 		lane,
 		descriptor,
