@@ -80,7 +80,7 @@ for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop
 		const reports = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.endsWith('.dropFrame')) ?? [];
 		for (const { audio, pcm } of entries) {
-			const available = reopened.sources.find(source => source.id === audio.id);
+			const available: SoundscaperProject['sources'][number] | undefined = reopened.sources.find(source => source.id === audio.id);
 			assert.ok(available?.kind === 'audio');
 			const stored: number[] = [];
 			for await (const chunk of recipient.readSourceChunks(available.storageKey)) stored.push(...chunk.channels[0]!);
