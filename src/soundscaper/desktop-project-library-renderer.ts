@@ -55,7 +55,10 @@ import {
 	reconcileSoundscaperDesktopDeleteIntents,
 	type SoundscaperDesktopDeleteIntentStore,
 } from './desktop-project-library-delete-intents.ts'
-import { allowedRecord, inheritedData, isSoundscaperDesktopWriteFenceRefusal, ownData, signalOptions, validateSoundscaperDesktopAdmission } from './desktop-project-library-renderer-validation.ts'
+import {
+	allowedRecord, assertSoundscaperDesktopShadowStore, isSoundscaperDesktopCreateRefusal,
+	isSoundscaperDesktopWriteFenceRefusal, signalOptions, validateSoundscaperDesktopAdmission,
+} from './desktop-project-library-renderer-validation.ts'
 import {
 	validateSoundscaperNativePluginStateBodyIdV1,
 	validateSoundscaperNativePluginStateBodyRecordV1,
@@ -92,6 +95,7 @@ export interface SoundscaperDesktopProjectLibraryRenderer {
 	claimProjectWriteFence(projectId: string): Promise<string>
 	readProject(projectId: string, options?: Readonly<{ signal?: AbortSignal }>): Promise<SoundscaperProject | null>
 	createScapeProjectIfAbsent(project: unknown, options?: FileSizeWarningOptions): Promise<SoundscaperProject | null>
+	publishFreshProjectIfAbsent(request: unknown): Promise<SoundscaperProject | null>
 	publishProject(request: Readonly<{ readonly project: unknown; readonly signal?: AbortSignal }> & FileSizeWarningOptions | unknown):
 		Promise<SoundscaperProject>
 	publishProjectIfCurrent(expected: unknown, project: unknown, options?: FileSizeWarningOptions): Promise<SoundscaperProject | null>
@@ -134,7 +138,7 @@ export async function connectSoundscaperDesktopProjectLibraryRenderer(
 	)
 	const store = composition.store as SoundscaperDesktopProjectLibraryShadowStore
 	soundscaperProjectStoreAuthority(profile, store)
-	assertShadowStore(store)
+	assertSoundscaperDesktopShadowStore(store)
 	const bridge = resolveSoundscaperDesktopRendererBridge()
 	if (!bridge) return null
 	const status = store.getStatus() as Readonly<Record<string, unknown>>
@@ -220,8 +224,13 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
 		return this.#exclusive(async () => {
 			if (await this.#readProject(projectId, request.signal) !== null) return null
-			return this.#publishFromWitness(request, true)
+			return this.#publishFromWitness(request, 'scape')
 		})
+	}
+
+	publishFreshProjectIfAbsent(requestValue: unknown): Promise<SoundscaperProject | null> {
+		const request = rendererPublicationRequest(this.#profile, requestValue)
+		return this.#exclusive(() => this.#publishFromWitness(request, 'fresh'))
 	}
 
 	publishProject(requestValue: unknown) {
@@ -309,30 +318,40 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		})
 	}
 
-	async #publishFromWitness(
-		request: RendererPublication,
-		allowImportedRevision = false,
-	): Promise<SoundscaperProject> {
+	#publishFromWitness(request: RendererPublication): Promise<SoundscaperProject>
+	#publishFromWitness(request: RendererPublication, creation: 'fresh' | 'scape'): Promise<SoundscaperProject | null>
+	async #publishFromWitness(request: RendererPublication, creation?: 'fresh' | 'scape'): Promise<SoundscaperProject | null> {
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
 		assertSoundscaperDesktopMediaPublicationCurrent(request)
-		await this.#catalog.observeCatalog()
+		const catalog = await this.#catalog.observeCatalog()
 		assertSoundscaperDesktopMediaPublicationCurrent(request)
+		if (creation && catalog.projects.some(({ id }) => id === projectId)) return null
 		const witness = this.#ledger.take(projectId)
+		if (creation && witness.kind !== 'absent') throw new Error('Desktop create requires an absence witness.')
 		if (witness.kind === 'current'
 			&& sameSoundscaperDesktopProject(request.project, witness.project)) {
 			this.#ledger.restoreCurrent(witness, witness.expectedMetadataRevision)
 			return request.project
 		}
-		assertSoundscaperDesktopWitnessRevision(witness, request.project.revision, allowImportedRevision)
+		assertSoundscaperDesktopWitnessRevision(witness, request.project.revision, creation === 'scape')
 		try {
 			return await this.#publish(Object.freeze({
 				...request,
-				allowImportedRevision,
+				createOnly: creation !== undefined,
+				allowImportedRevision: creation === 'scape',
 				expectedMetadataRevision: witness.expectedMetadataRevision,
 				expectedProject: witness.kind === 'absent' ? null : witness.expectedProject,
 			}))
 		} catch (error) {
 			this.#ledger.clear()
+			if (creation && isSoundscaperDesktopCreateRefusal(error)) {
+				assertSoundscaperDesktopMediaPublicationCurrent(request)
+				const current = validateSoundscaperDesktopCatalogSnapshot(
+					await raceAbortablePromise(this.#bridge.listProjects(), request.signal, scapeAbortReason),
+				)
+				assertSoundscaperDesktopMediaPublicationCurrent(request)
+				if (current.projects.some(({ id }) => id === projectId)) return null
+			}
 			throw error
 		}
 	}
@@ -378,6 +397,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		assertSoundscaperDesktopLocalPublicationCas(this.#profile, current, request)
 		assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
 		const publicationId = createSoundscaperDesktopPublicationId()
+		let finishRequested = false
 		let committed = false
 		try {
 			const admission = validateSoundscaperDesktopAdmission(await this.#bridge.beginPublication({
@@ -399,6 +419,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 				await this.#uploadBody(publicationId, bodyIndex, planned.bodies[bodyIndex]!, request.project, request.signal)
 			}
 			assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
+			finishRequested = true
 			const result = validateSoundscaperDesktopBundle(
 				this.#profile,
 				await this.#bridge.finishPublication({ publicationId }),
@@ -424,7 +445,9 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 					{ cause: error },
 				)
 			}
-			if (isSoundscaperDesktopWriteFenceRefusal(primary)) throw primary
+			// Main can commit this upload only after the renderer requests Finish.
+			if (isSoundscaperDesktopWriteFenceRefusal(primary)
+				|| (request.createOnly && (!finishRequested || isSoundscaperDesktopCreateRefusal(error)))) throw primary
 			const recovered = await this.#catalog.recoverPublication(request, primary)
 			if (recovered === null) throw primary
 			try {
@@ -515,40 +538,8 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 }
 
 interface NormalizedPublication extends RendererPublication {
+	readonly createOnly: boolean
 	readonly allowImportedRevision: boolean
 	readonly expectedMetadataRevision: number
 	readonly expectedProject: Readonly<{ readonly projectRevision: number; readonly projectSha256: string }> | null
-}
-
-function assertShadowStore(value: unknown): asserts value is SoundscaperDesktopProjectLibraryShadowStore {
-	if (!value || typeof value !== 'object') throw new TypeError('The exact Soundscaper baseline shadow store is required.')
-	const repository = ownData(value, 'projectRepository', 'Soundscaper baseline shadow store')
-	const settings = ownData(value, 'settingsRepository', 'Soundscaper baseline shadow store')
-	const lifecycle = ownData(value, 'linkedOriginalStoreService', 'Soundscaper baseline shadow store')
-	if (!repository || typeof repository !== 'object' || !settings || typeof settings !== 'object'
-		|| !lifecycle || typeof lifecycle !== 'object') {
-		throw new TypeError('The exact Soundscaper baseline shadow repositories are required.')
-	}
-	for (const method of ['deleteExact', 'createForScapeImportIfAbsent', 'saveIfCurrent'] as const) {
-		if (typeof inheritedData(repository, method) !== 'function') {
-			throw new TypeError(`The Soundscaper baseline shadow project repository requires ${method}.`)
-		}
-	}
-	for (const method of ['putIfAbsent', 'deleteIfCurrent', 'listByPrefix'] as const) {
-		if (typeof inheritedData(settings, method) !== 'function') {
-			throw new TypeError(`The Soundscaper baseline settings repository requires ${method}.`)
-		}
-	}
-	for (const method of [
-		'loadProject', 'getStatus', 'getSourceMetadata', 'readSourceChunks',
-		'beginSourceWrite', 'discardSourceIfCurrent',
-	] as const) {
-		if (typeof inheritedData(value, method) !== 'function') {
-			throw new TypeError(`The Soundscaper baseline shadow store requires ${method}.`)
-		}
-	}
-	if (typeof inheritedData(lifecycle, 'deleteProject') !== 'function'
-		|| typeof ownData(value, 'databaseName', 'Soundscaper baseline shadow store') !== 'string') {
-		throw new TypeError('The exact Soundscaper baseline shadow lifecycle is required.')
-	}
 }

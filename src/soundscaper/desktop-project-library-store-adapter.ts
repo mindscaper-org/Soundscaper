@@ -254,7 +254,7 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 			assertCurrent?.();
 			if (existing !== null) return null;
 			const warningOptions = await admitSoundscaperDesktopStorePublication(localStore, profile, project, options);
-			return renderer.publishProject({ project, ...warningOptions });
+			return renderer.publishFreshProjectIfAbsent({ project, ...warningOptions });
 		},
 		createScapeProjectIfAbsent: async (projectValue: unknown, publicationOptions: unknown = {}) => {
 			const project = soundscaperProjectClone(profile, projectValue);
