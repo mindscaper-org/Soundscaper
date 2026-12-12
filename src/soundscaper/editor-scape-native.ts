@@ -9,6 +9,7 @@ import {
 	SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 } from '../common/editor/project-schema-identity.ts';
 import type { ScapeProjectInput } from '../common/editor/scape-project-input.ts';
+import type { ScapeProjectAssetExtension } from '../common/editor/scape-project-asset-extension.ts';
 import {
 	adaptSoundscaperScapeNativePluginStateStore,
 	type SoundscaperScapeNativePluginStateStore,
@@ -22,8 +23,10 @@ import {
 	type SoundscaperProject,
 } from './editor-project.ts';
 import { createSoundscaperScapeProjectAssetExtension } from './editor-scape-assets.ts';
+import { MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES, soundscaperProjectTitleWithSuffix } from './editor-project-copy-title.ts';
 
 export interface SoundscaperScapeNativeStore extends SoundscaperScapeNativePluginStateStore {
+	readonly maximumProjectTitleBytes?: typeof MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES;
 	loadProject?(projectId: string, options?: Readonly<{ signal?: AbortSignal }>): PromiseLike<unknown> | unknown;
 }
 
@@ -33,6 +36,20 @@ export function createSoundscaperScapeNativeRuntime() {
 		deferredArchiveRuntime;
 	const compatibility = createSoundscaperProjectFeatureCompatibilityService();
 	const projectAssetExtension = createSoundscaperScapeProjectAssetExtension();
+	const desktopImportAssetExtension = Object.freeze<ScapeProjectAssetExtension>({
+		...projectAssetExtension,
+		stageImportAssets(request) {
+			const { archiveProject, project } = request;
+			const originalTitle = archiveProject.title;
+			const copyTitle = project.title;
+			// The shared importer has reserved a collision copy by this point.
+			if (project.id !== archiveProject.id && typeof originalTitle === 'string'
+				&& typeof copyTitle === 'string' && copyTitle.startsWith(originalTitle)) {
+				project.title = soundscaperProjectTitleWithSuffix(originalTitle, copyTitle.slice(originalTitle.length));
+			}
+			return projectAssetExtension.stageImportAssets(request);
+		},
+	});
 	const loadProject = (value: unknown) => loadSoundscaperProject(value);
 	async function openWithRecovery<Result extends object>(input: ScapeProjectInput,
 		options: Readonly<Record<string, unknown>> & SoundscaperScapeRecoveryOptions,
@@ -73,13 +90,15 @@ export function createSoundscaperScapeNativeRuntime() {
 			options: Readonly<Record<string, unknown>> = {},
 		) => {
 			const adaptedStore = adaptSoundscaperScapeNativePluginStateStore(store);
+			const importAssetExtension = store.maximumProjectTitleBytes === MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES
+				? desktopImportAssetExtension : projectAssetExtension;
 			const result = await openWithRecovery(input, options, (file, currentOptions) => importScapeProject(file, adaptedStore, {
 				...currentOptions,
 				loadProject,
 				currentProjectSchemaFamily: SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 				currentProjectSchemaVersion: PROJECT_SCHEMA_VERSION,
 				rebindProjectSourceIdentities: rebindSoundscaperProjectSourceIdentities,
-				projectAssetExtension,
+				projectAssetExtension: importAssetExtension,
 			}));
 			if (result.readOnly) return result;
 			try { return Object.freeze({ ...result, project: cloneSoundscaperProject(result.project) }); }

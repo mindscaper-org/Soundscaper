@@ -25,7 +25,7 @@ const PREFIX = `${'é'.repeat(505)}x`;
 const LONG_TITLE = `${PREFIX}😀${'b'.repeat(9)}`;
 const SHORT_TITLE = 'Field recording 🎙';
 
-void test('desktop recovery persists bounded UTF-8 titles', async context => {
+void test('desktop project copies persist bounded UTF-8 titles', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-title-'));
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
@@ -86,6 +86,26 @@ void test('desktop recovery persists bounded UTF-8 titles', async context => {
 			});
 		}
 
+		const collisionPrefix = 'é'.repeat(509);
+		const original = createSoundscaperProject({ id: 'maximum-title-collision', title: `${collisionPrefix}😀xy` });
+		assert.equal(Buffer.byteLength(original.title), 1_024);
+		const runtime = createSoundscaperScapeNativeRuntime();
+		const { blob: archive } = await runtime.exportScapeProject(original, adapter);
+		assert.ok(archive);
+		const initial = await runtime.importScapeProject(archive, adapter, { recover: false, collision: 'copy' });
+		assert.deepEqual(initial.project, original);
+		for (const copySuffix of [undefined, 'Kopie'] as const) {
+			await context.test(`Scape collision Copy persists the ${copySuffix ? 'explicit' : 'default'} suffix at the UTF-8 limit`, async () => {
+				const result = await runtime.importScapeProject(archive, adapter, { recover: false, collision: 'copy', copySuffix });
+				const copy = result.project;
+				assert.ok(validateSoundscaperProject(copy));
+				assert.notEqual(copy.id, original.id);
+				assert.equal(result.collision, 'copy');
+				await assertPersistedTitle(copy, `${collisionPrefix} ${copySuffix ?? 'copy'}`);
+				assert.deepEqual(await adapter.loadProject(original.id), original);
+			});
+		}
+
 		async function assertPersistedTitle(project: SoundscaperProject, expected: string): Promise<void> {
 			assert.equal(project.title, expected);
 			const bundle = await connection.readProjectBundle(project.id);
@@ -108,6 +128,21 @@ void test('desktop recovery persists bounded UTF-8 titles', async context => {
 			}
 		}
 	}
+});
+
+void test('browser Scape collision copies retain their full original title and suffix', async context => {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const original = createSoundscaperProject({ id: 'browser-collision-title', title: LONG_TITLE });
+	const runtime = createSoundscaperScapeNativeRuntime();
+	const { blob: archive } = await runtime.exportScapeProject(original, store);
+	assert.ok(archive);
+	await store.saveProject(original);
+	const result = await runtime.importScapeProject(archive, store, { recover: false, collision: 'copy' });
+	assert.notEqual(result.project.id, original.id);
+	assert.equal(result.project.title, `${LONG_TITLE} copy`);
+	assert.deepEqual(await store.loadProject(original.id), original);
+	assert.deepEqual(await store.loadProject(result.project.id), result.project);
 });
 
 async function archiveMissingAudio(title: string): Promise<Blob> {

@@ -23,7 +23,7 @@ import { EXTERNAL_MEDIA_ENCODING, externalMediaForSource, normalizeExternalMedia
 import { decodeVideoTimingAsset, type VideoTimingIndex } from '../common/editor/video-timing-asset.ts';
 import { normalizeVideoTimingAssetReference, VIDEO_TIMING_ASSET_MAXIMUM_BYTES } from '../common/editor/video-timing-asset-reference.ts';
 import { repairSoundscaperProject } from './editor-project-recovery-repair.ts';
-import { soundscaperRecoveryTitle } from './editor-project-recovery-title.ts';
+import { soundscaperRecoveryTitle } from './editor-project-copy-title.ts';
 
 export interface SoundscaperScapeRecoveryOptions extends FileSizeWarningOptions {
 	readonly signal?: AbortSignal;

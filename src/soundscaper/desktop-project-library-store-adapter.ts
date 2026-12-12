@@ -25,6 +25,7 @@ import type {
 	SoundscaperProject,
 } from './editor-project-validation.ts';
 import { soundscaperProjectStoreAuthority } from './editor-project-store.ts';
+import { MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES } from './editor-project-copy-title.ts';
 import type {
 	SoundscaperDesktopProjectLibraryRenderer,
 } from './desktop-project-library-renderer.ts';
@@ -57,6 +58,7 @@ export interface SoundscaperDesktopProjectStoreLocal {
 }
 
 export type SoundscaperDesktopProjectStoreAdapter<Store> = Store & Readonly<{
+	maximumProjectTitleBytes: typeof MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES;
 	createProjectIfAbsent(project: unknown, options?: unknown): Promise<SoundscaperProject | null>;
 	readCurrentRecoveryProject(projectId: string): Promise<unknown>;
 	claimProjectWriteFence(projectId: string): Promise<string>;
@@ -174,6 +176,7 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 		}
 	}
 	const overrides = Object.freeze({
+		maximumProjectTitleBytes: MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES,
 		listProjects: () => renderer.listProjects(),
 		readProjectRecoveryCandidates: async (projectId: string) => {
 			const local = await localStore.readProjectRecoveryCandidates?.(projectId) ?? [];

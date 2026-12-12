@@ -12,7 +12,7 @@ import { cloneSoundscaperProject, validateSoundscaperProject } from './editor-pr
 import { repairSoundscaperProject, type SoundscaperProjectRepair } from './editor-project-recovery-repair.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from './editor-project-recovery-media.ts';
 import { isSoundscaperRecoveryBlockedFailure } from './editor-project-recovery-evidence.ts';
-import { soundscaperRecoveryTitle } from './editor-project-recovery-title.ts';
+import { soundscaperRecoveryTitle } from './editor-project-copy-title.ts';
 import type {
 	SoundscaperProjectRecoveryActions, SoundscaperProjectRecoveryInspection,
 	SoundscaperProjectRecoveryResult, SoundscaperProjectRecoveryStore,
