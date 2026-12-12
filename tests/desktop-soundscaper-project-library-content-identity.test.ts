@@ -207,6 +207,45 @@ test('content-addressed readers retain legacy freeze bodies with one authenticat
 	)).length, 1, 'the validated bundle provides the project for both descriptor versions');
 });
 
+test('a repeated offset cannot enter while its prior publication chunk awaits acknowledgement', async (context) => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-overlapping-upload-'));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const paths = createSoundscaperDesktopProjectLibraryPaths(root);
+	const bytes = Uint8Array.from({ length: 36 }, (_, index) => index);
+	const project = frozenProject(createHash('sha256').update(bytes).digest('hex'));
+	const descriptor = createSoundscaperDesktopProjectLibraryTransferBodies(project, documentDigest(project))[0]!;
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath: root, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'overlapping-upload' },
+		handshake, onLeaseLost: () => undefined, testControl: null,
+	}).catch(async (error: unknown) => {
+		await rm(root, { recursive: true, force: true });
+		throw error;
+	});
+	context.after(async () => {
+		try { await main.close(); } finally { await rm(root, { recursive: true, force: true }); }
+	});
+	const session = main.openSession(handshake);
+	const publicationId = 'c'.repeat(48);
+	await session.beginPublication({
+		publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [descriptor],
+	});
+	const chunk = { publicationId, bodyIndex: 0, offset: 0, bytes: bytes.slice(0, 18) };
+	const first = session.writePublicationChunk(chunk);
+	// Deliver the retry after the consumer takes the first chunk, before its acknowledgement runs.
+	const retransmitted = Promise.resolve().then(() => session.writePublicationChunk(chunk));
+	const [acknowledged, duplicate] = await Promise.allSettled([first, retransmitted]);
+
+	assert.deepEqual(acknowledged, { status: 'fulfilled', value: { bodyIndex: 0, nextOffset: 18, complete: false } });
+	assert.equal(duplicate.status, 'rejected');
+	assert.match(String(duplicate.reason), /publication chunk write is already pending/u);
+	assert.deepEqual(await session.writePublicationChunk({ ...chunk, offset: 18, bytes: bytes.slice(18) }),
+		{ bodyIndex: 0, nextOffset: 36, complete: true });
+	const published = await session.finishPublication({ publicationId });
+	assert.equal(published.project.projectId, project.id);
+	const finalFile = join(paths.managedMediaRoot, freezeRelativeFileForSoundscaperDesktopLibraryBinding(descriptor.bindingId));
+	assert.deepEqual(new Uint8Array(await readFile(finalFile)), bytes);
+});
+
 test('a metadata save negotiates existing frozen PCM without upload or a temporary copy', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-reused-freeze-'));
 	const bytes = Uint8Array.from({ length: 36 }, (_value, index) => index);

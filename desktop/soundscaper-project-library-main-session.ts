@@ -354,6 +354,7 @@ class PublicationUpload {
 	#requiredBodyIndexes: readonly number[] = [];
 	#requiredPosition = 0;
 	#offset = 0;
+	#writePending = false;
 	#starting: Promise<void> | null = null;
 	#result: Promise<Readonly<SoundscaperDesktopProjectLibraryTransferBundle>> | null = null;
 
@@ -422,6 +423,7 @@ class PublicationUpload {
 	}
 
 	async write(bodyIndex: number, offset: number, bytes: Uint8Array) {
+		if (this.#writePending) throw new Error('Soundscaper desktop baseline publication chunk write is already pending');
 		const nextIndex = this.#requiredBodyIndexes[this.#requiredPosition];
 		const descriptor = nextIndex === undefined ? undefined : this.#request.bodies[nextIndex];
 		if (!descriptor || bodyIndex !== nextIndex || offset !== this.#offset) {
@@ -430,16 +432,21 @@ class PublicationUpload {
 		if (bytes.byteLength > descriptor.byteLength - this.#offset) {
 			throw new RangeError('Soundscaper desktop baseline publication chunk exceeds its declared body');
 		}
-		await this.#streams[bodyIndex]!.offer(bytes);
-		this.#offset += bytes.byteLength;
-		const complete = this.#offset === descriptor.byteLength;
-		const nextOffset = this.#offset;
-		if (complete) {
-			this.#streams[bodyIndex]!.complete();
-			this.#requiredPosition += 1;
-			this.#offset = 0;
+		this.#writePending = true;
+		try {
+			await this.#streams[bodyIndex]!.offer(bytes);
+			this.#offset += bytes.byteLength;
+			const complete = this.#offset === descriptor.byteLength;
+			const nextOffset = this.#offset;
+			if (complete) {
+				this.#streams[bodyIndex]!.complete();
+				this.#requiredPosition += 1;
+				this.#offset = 0;
+			}
+			return Object.freeze({ bodyIndex, nextOffset, complete });
+		} finally {
+			this.#writePending = false;
 		}
-		return Object.freeze({ bodyIndex, nextOffset, complete });
 	}
 
 	async finish() {
