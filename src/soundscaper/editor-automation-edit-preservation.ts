@@ -35,9 +35,8 @@ export function preserveGlobalAutomationAfterReplacementBatch(
 	if (!commanded.automationLanes.length) return commanded;
 	const commands = replacementBatchLeaves(command);
 	if (!commands) return commanded;
-	const edgeTracks = new Map(previous.mixer.edges.flatMap(edge => edge.source.kind === 'track'
-		? [[edge.id, edge.source.id] as const] : []));
-	const programmeLanes = commanded.automationLanes.filter(lane => addressedTrackId(lane, edgeTracks) === null);
+	const addressedTrackId = createAddressedTrackSelector(previous);
+	const programmeLanes = commanded.automationLanes.filter(lane => addressedTrackId(lane) === null);
 	if (!programmeLanes.length) return commanded;
 	if (command.commands.some(child => child.type === 'batch')) {
 		// A complete inner batch may already have applied this programme edit.
@@ -69,7 +68,7 @@ export function preserveGlobalAutomationAfterReplacementBatch(
 	if (edits === null) throw new RangeError('All-track automation cannot reconcile distinct sequence interval maps.');
 	const options = { sampleRate: previous.sampleRate, tempoMap: previous.tempoMap };
 	return { ...commanded, automationLanes: commanded.automationLanes.map(lane => (
-		addressedTrackId(lane, edgeTracks) !== null ? lane : edits.reduce((current, edit) => (
+		addressedTrackId(lane) !== null ? lane : edits.reduce((current, edit) => (
 			edit.endFrame - edit.startFrame === edit.insertedDurationFrames ? current
 				: replaceAutomationLaneTimelineIntervalV21(current, edit, options)
 		), lane)
@@ -105,14 +104,13 @@ export function preserveAutomationLanesAfterInheritedCommand(
 	if (!lanes.length) return lanes;
 	const plan = planAutomationEdits(previous, commanded, command);
 	if (plan.byTrackId.size === 0 && plan.global?.length === 0) return lanes;
-	const edgeTracks = new Map(previous.mixer.edges.flatMap(edge => edge.source.kind === 'track'
-		? [[edge.id, edge.source.id] as const] : []));
-	if (plan.global === null && lanes.some((lane) => addressedTrackId(lane, edgeTracks) === null)) {
+	const addressedTrackId = createAddressedTrackSelector(previous);
+	if (plan.global === null && lanes.some((lane) => addressedTrackId(lane) === null)) {
 		throw new RangeError('All-track automation cannot reconcile distinct sequence interval maps.');
 	}
 	const options = { sampleRate: previous.sampleRate, tempoMap: previous.tempoMap };
 	return lanes.map((lane) => {
-		const trackId = addressedTrackId(lane, edgeTracks);
+		const trackId = addressedTrackId(lane);
 		const edits = trackId === null ? plan.global ?? [] : plan.byTrackId.get(trackId) ?? [];
 		return edits.reduce((current, edit) => (
 			edit.endFrame - edit.startFrame === edit.insertedDurationFrames ? current
@@ -350,9 +348,14 @@ function commonEditSeries(
 	return first;
 }
 
-function addressedTrackId(lane: AutomationLaneV21, edgeTracks: ReadonlyMap<string, string>): string | null {
-	if (lane.address.kind === 'edge') return edgeTracks.get(lane.address.edgeId) ?? null;
-	return lane.address.strip.kind === 'track' ? lane.address.strip.id : null;
+function createAddressedTrackSelector(project: SoundscaperProject): (lane: AutomationLaneV21) => string | null {
+	let edgeTracks: ReadonlyMap<string, string> | undefined;
+	return ({ address }) => {
+		if (address.kind !== 'edge') return address.strip.kind === 'track' ? address.strip.id : null;
+		edgeTracks ??= new Map(project.mixer.edges.flatMap(edge => edge.source.kind === 'track'
+			? [[edge.id, edge.source.id] as const] : []));
+		return edgeTracks.get(address.edgeId) ?? null;
+	};
 }
 
 function trackPlan(
