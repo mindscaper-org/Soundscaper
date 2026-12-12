@@ -13,6 +13,7 @@ namespace {
 using soundscaper::professional::codec::FrameReadStatus;
 using soundscaper::professional::codec::readFrame;
 using soundscaper::professional::codec::writeFrame;
+using soundscaper::professional::codec::writeReplyFrame;
 
 bool checkRequestBuffer()
 {
@@ -53,12 +54,9 @@ bool checkReply()
 {
 	soundscaper::professional::codec::Writer reply;
 	if (!reply.byte(2u) || !reply.byte(3u) || !reply.unsigned32(5u)) return false;
-	const auto *storage = reply.bytes().data();
-	const auto body = std::move(reply).takeBytes();
-	if (body.data() != storage) return false;
 
 	const std::unique_ptr<std::FILE, int (*)(std::FILE *)> file(std::tmpfile(), std::fclose);
-	if (!file || writeFrame(file.get(), {}) || !writeFrame(file.get(), body)) return false;
+	if (!file || writeFrame(file.get(), {}) || !writeFrame(file.get(), reply.bytes())) return false;
 	constexpr std::array<uint8_t, 14> expected{ 'M', '5', 'F', '2', 6, 0, 0, 0, 2, 3, 5, 0, 0, 0 };
 	std::array<uint8_t, expected.size()> actual{};
 	return std::fseek(file.get(), 0, SEEK_SET) == 0
@@ -66,11 +64,43 @@ bool checkReply()
 		&& actual == expected && std::fgetc(file.get()) == EOF;
 }
 
+bool checkPluginReply()
+{
+	const std::unique_ptr<std::FILE, int (*)(std::FILE *)> file(std::tmpfile(), std::fclose);
+	constexpr std::array<uint8_t, 4> pcm{0u, 0u, 0u, 0x80u};
+	constexpr char refused[] = "refused";
+	if (!file || !writeReplyFrame(file.get(), 2u, 3u, 0u, pcm.data(), pcm.size())
+		|| !writeReplyFrame(file.get(), 2u, 7u, 0u, nullptr, 0u)
+		|| !writeReplyFrame(file.get(), 2u, 2u, 6u, refused, sizeof(refused) - 1u)
+		|| std::fseek(file.get(), 0, SEEK_SET) != 0) return false;
+	std::vector<uint8_t> body;
+	return readFrame(file.get(), body) == FrameReadStatus::ready
+		&& body == std::vector<uint8_t>{2u, 3u, 0u, 0u, 0u, 0u, 4u, 0u, 0u, 0u, 0u, 0u, 0u, 0x80u}
+		&& readFrame(file.get(), body) == FrameReadStatus::ready
+		&& body == std::vector<uint8_t>{2u, 7u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}
+		&& readFrame(file.get(), body) == FrameReadStatus::ready
+		&& body == std::vector<uint8_t>{2u, 2u, 6u, 0u, 0u, 0u, 7u, 0u, 0u, 0u, 'r', 'e', 'f', 'u', 's', 'e', 'd'}
+		&& readFrame(file.get(), body) == FrameReadStatus::cleanEof;
+}
+
+bool checkPluginReplyBoundary()
+{
+	using soundscaper::professional::codec::maximumFrameBytes;
+	const std::unique_ptr<std::FILE, int (*)(std::FILE *)> file(std::tmpfile(), std::fclose);
+	const std::vector<uint8_t> maximum(maximumFrameBytes - 10u, 0x5au);
+	return file
+		&& !writeReplyFrame(file.get(), 2u, 3u, 0u, maximum.data(), maximum.size() + 1u)
+		&& std::ftell(file.get()) == 0
+		&& writeReplyFrame(file.get(), 2u, 3u, 0u, maximum.data(), maximum.size())
+		&& std::ftell(file.get()) == static_cast<long>(maximumFrameBytes + 8u);
+}
+
 } // namespace
 
 int main()
 {
-	if (checkReply() && checkRequestBuffer() && checkRejectedRequests()) return 0;
+	if (checkReply() && checkRequestBuffer() && checkRejectedRequests()
+		&& checkPluginReply() && checkPluginReplyBoundary()) return 0;
 	std::fputs("Professional peer framing or storage ownership check failed.\n", stderr);
 	return 1;
 }

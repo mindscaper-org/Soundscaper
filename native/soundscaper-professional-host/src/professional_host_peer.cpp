@@ -23,7 +23,6 @@
 #include <cstring>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 #if defined(_WIN32)
@@ -35,7 +34,7 @@ namespace {
 
 using soundscaper::professional::codec::FrameReadStatus;
 using soundscaper::professional::codec::readFrame;
-using soundscaper::professional::codec::writeFrame;
+using soundscaper::professional::codec::writeReplyFrame;
 using soundscaper::professional::maximumPeerPluginStateBytes;
 constexpr uint8_t protocolVersion = 2u;
 
@@ -62,7 +61,7 @@ class Peer {
 public:
 	~Peer() { close(); }
 	bool finished() const { return finished_; }
-	bool dispatch(const std::vector<uint8_t> &request, std::vector<uint8_t> &answer)
+	bool dispatch(const std::vector<uint8_t> &request, FILE *output)
 	{
 		Reader reader(request);
 		uint8_t version = 0u, rawOperation = 0u;
@@ -73,14 +72,12 @@ public:
 		Writer payload;
 		const auto status = execute(operation, reader, payload);
 		if (!reader.done()) return false;
-		Writer response;
-		if (!response.byte(protocolVersion) || !response.byte(rawOperation)
-			|| !response.unsigned32(static_cast<uint32_t>(status))) return false;
 		if (status == SOUNDSCAPER_PRO_OK) {
-			if (!response.blob(payload.bytes().data(), payload.bytes().size())) return false;
-		} else if (!response.text("The isolated professional host refused the exact request.")) return false;
-		answer = std::move(response).takeBytes();
-		return true;
+			return writeReplyFrame(output, protocolVersion, rawOperation, status,
+				payload.bytes().data(), payload.bytes().size());
+		}
+		constexpr char refusal[] = "The isolated professional host refused the exact request.";
+		return writeReplyFrame(output, protocolVersion, rawOperation, status, refusal, sizeof(refusal) - 1u);
 	}
 private:
 	soundscaper_pro_status execute(Operation operation, Reader &reader, Writer &writer)
@@ -272,10 +269,9 @@ int runFramedPeer(FILE *output)
 	Peer peer;
 	std::vector<uint8_t> request;
 	for (;;) {
-		std::vector<uint8_t> answer;
 		const FrameReadStatus status = readFrame(stdin, request);
 		if (status != FrameReadStatus::ready) return status == FrameReadStatus::cleanEof ? 0 : 125;
-		if (!peer.dispatch(request, answer) || !writeFrame(output, answer)) return 125;
+		if (!peer.dispatch(request, output)) return 125;
 		if (request.capacity() > maximumRetainedRequestBytes) std::vector<uint8_t>{}.swap(request);
 		if (peer.finished()) {
 #if !defined(__APPLE__)

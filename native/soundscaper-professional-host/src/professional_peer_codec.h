@@ -8,11 +8,12 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
-#include <utility>
 #include <vector>
 namespace soundscaper::professional::codec {
 constexpr size_t maximumFrameBytes = 16u * 1024u * 1024u;
 constexpr std::array<uint8_t, 4> peerFrameMagic{ 'M', '5', 'F', '2' };
+constexpr size_t peerFrameHeaderBytes = peerFrameMagic.size() + sizeof(uint32_t);
+constexpr size_t replyPrefixBytes = 2u + 2u * sizeof(uint32_t);
 enum class FrameReadStatus : uint8_t { ready, cleanEof, malformed };
 inline uint32_t decode32(const uint8_t *bytes)
 {
@@ -26,7 +27,7 @@ inline void encode32(uint8_t *bytes, uint32_t value)
 
 inline FrameReadStatus readFrame(std::FILE *input, std::vector<uint8_t> &body)
 {
-	uint8_t header[8];
+	uint8_t header[peerFrameHeaderBytes];
 	if (std::fread(header, 1u, 1u, input) == 0u) {
 		return std::feof(input) ? FrameReadStatus::cleanEof : FrameReadStatus::malformed;
 	}
@@ -39,15 +40,36 @@ inline FrameReadStatus readFrame(std::FILE *input, std::vector<uint8_t> &body)
 		? FrameReadStatus::ready : FrameReadStatus::malformed;
 }
 
+template <size_t HeaderBytes>
+inline bool writeFramedPayload(std::FILE *output, std::array<uint8_t, HeaderBytes> &header,
+	const void *payload, size_t length)
+{
+	static_assert(HeaderBytes >= peerFrameHeaderBytes && HeaderBytes - peerFrameHeaderBytes <= maximumFrameBytes);
+	constexpr size_t prefixLength = HeaderBytes - peerFrameHeaderBytes;
+	if (length > maximumFrameBytes - prefixLength || prefixLength + length == 0u) return false;
+	std::copy(peerFrameMagic.begin(), peerFrameMagic.end(), header.begin());
+	encode32(header.data() + peerFrameMagic.size(), static_cast<uint32_t>(prefixLength + length));
+	return std::fwrite(header.data(), 1u, header.size(), output) == header.size()
+		&& (length == 0u || std::fwrite(payload, 1u, length, output) == length)
+		&& std::fflush(output) == 0;
+}
+
 inline bool writeFrame(std::FILE *output, const std::vector<uint8_t> &body)
 {
-	if (body.empty() || body.size() > maximumFrameBytes) return false;
-	uint8_t header[8];
-	std::copy(peerFrameMagic.begin(), peerFrameMagic.end(), header);
-	encode32(header + peerFrameMagic.size(), static_cast<uint32_t>(body.size()));
-	return std::fwrite(header, 1u, sizeof(header), output) == sizeof(header)
-		&& std::fwrite(body.data(), 1u, body.size(), output) == body.size()
-		&& std::fflush(output) == 0;
+	std::array<uint8_t, peerFrameHeaderBytes> header;
+	return writeFramedPayload(output, header, body.data(), body.size());
+}
+
+inline bool writeReplyFrame(std::FILE *output, uint8_t version, uint8_t operation, uint32_t status,
+	const void *payload, size_t length)
+{
+	std::array<uint8_t, peerFrameHeaderBytes + replyPrefixBytes> header;
+	auto *prefix = header.data() + peerFrameHeaderBytes;
+	prefix[0] = version;
+	prefix[1] = operation;
+	encode32(prefix + 2u, status);
+	encode32(prefix + 2u + sizeof(uint32_t), static_cast<uint32_t>(length));
+	return writeFramedPayload(output, header, payload, length);
 }
 
 class Reader {
@@ -142,7 +164,6 @@ public:
 	}
 	bool floats(const std::vector<float> &value) { return append(value.data(), value.size() * sizeof(float)); }
 	const std::vector<uint8_t> &bytes() const { return bytes_; }
-	std::vector<uint8_t> takeBytes() && noexcept { return std::move(bytes_); }
 private:
 	bool append(const void *value, size_t length)
 	{

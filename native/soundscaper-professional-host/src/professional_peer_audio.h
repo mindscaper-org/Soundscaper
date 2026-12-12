@@ -33,8 +33,7 @@ public:
 			return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 		}
 		constexpr std::size_t payloadHeaderBytes = 2u * sizeof(uint32_t); // Latency and channel count.
-		// Version, operation, status, payload length, and the payload header.
-		constexpr std::size_t responseHeaderBytes = 2u + 2u * sizeof(uint32_t) + payloadHeaderBytes;
+		constexpr std::size_t responseHeaderBytes = codec::replyPrefixBytes + payloadHeaderBytes;
 		const auto planeBytes = static_cast<std::size_t>(frames) * sizeof(float);
 		if (outputCount > (codec::maximumFrameBytes - responseHeaderBytes) / planeBytes) {
 			return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
