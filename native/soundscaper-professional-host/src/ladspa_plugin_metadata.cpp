@@ -12,6 +12,12 @@ namespace soundscaper {
 
 soundscaper_pro_status readLadspaNativeId(const std::string &path, uint32_t descriptorIndex, int32_t &nativeId)
 {
+	return readLadspaNativeDescriptor(path, descriptorIndex, nativeId, nullptr);
+}
+
+soundscaper_pro_status readLadspaNativeDescriptor(
+	const std::string &path, uint32_t descriptorIndex, int32_t &nativeId, LadspaAudioTopology *topology)
+{
 	using Library = std::unique_ptr<void, int (*)(void *)>;
 	Library library(dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL), dlclose);
 	if (library == nullptr) return SOUNDSCAPER_PRO_PLUGIN_UNREADABLE;
@@ -21,6 +27,23 @@ soundscaper_pro_status readLadspaNativeId(const std::string &path, uint32_t desc
 	const auto *descriptor = function(descriptorIndex);
 	if (descriptor == nullptr || descriptor->UniqueID == 0 || descriptor->UniqueID > UINT32_MAX) {
 		return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
+	}
+	if (topology != nullptr) {
+		if (descriptor->PortCount > SOUNDSCAPER_PRO_MAX_CHANNELS
+			|| (descriptor->PortCount != 0u && descriptor->PortDescriptors == nullptr)) {
+			return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
+		}
+		LadspaAudioTopology ports;
+		for (unsigned long index = 0u; index < descriptor->PortCount; ++index) {
+			const auto port = descriptor->PortDescriptors[index];
+			if (!LADSPA_IS_PORT_AUDIO(port)) continue;
+			const bool input = LADSPA_IS_PORT_INPUT(port);
+			const bool output = LADSPA_IS_PORT_OUTPUT(port);
+			if (input == output || LADSPA_IS_PORT_CONTROL(port)) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
+			if (input) ++ports.inputs;
+			else ++ports.outputs;
+		}
+		*topology = ports;
 	}
 	nativeId = static_cast<int32_t>(static_cast<uint32_t>(descriptor->UniqueID));
 	return SOUNDSCAPER_PRO_OK;

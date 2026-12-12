@@ -84,13 +84,14 @@ void text(char *destination, const juce::String &value)
 	destination[length] = '\0';
 }
 
-std::string stableIdFor(const std::string &format, const juce::PluginDescription &source)
+std::string stableIdFor(const std::string &format, const juce::PluginDescription &source,
+	[[maybe_unused]] LadspaAudioTopology *ladspaTopology = nullptr)
 {
 	int32_t nativeId = source.uniqueId;
 #if JUCE_PLUGINHOST_LADSPA
 	// JUCE scan descriptions use the descriptor index, not LADSPA's UniqueID.
-	if (format == "ladspa" && (nativeId < 0 || readLadspaNativeId(source.fileOrIdentifier.toStdString(),
-		static_cast<uint32_t>(source.uniqueId), nativeId) != SOUNDSCAPER_PRO_OK)) return {};
+	if (format == "ladspa" && (nativeId < 0 || readLadspaNativeDescriptor(source.fileOrIdentifier.toStdString(),
+		static_cast<uint32_t>(source.uniqueId), nativeId, ladspaTopology) != SOUNDSCAPER_PRO_OK)) return {};
 #endif
 	return stableJucePluginId(format, nativeId, source.name.toStdString(), source.fileOrIdentifier.toStdString());
 }
@@ -422,11 +423,17 @@ soundscaper_pro_status scanJucePlugin(
 	}
 	std::set<std::string> stableIds;
 	for (const auto *source : descriptions) {
-		const std::string stableId = stableIdFor(format, *source);
+		LadspaAudioTopology ladspaTopology;
+		const std::string stableId = stableIdFor(format, *source, &ladspaTopology);
 		if (stableId.empty() || stableId.size() >= SOUNDSCAPER_PRO_MAX_TEXT
 			|| !stableIds.insert(stableId).second) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 		soundscaper_pro_plugin_description destination{};
 		describe(format, stableId, *source, destination);
+		// JUCE reuses the first LADSPA descriptor's channel counts for the library.
+		if (format == "ladspa") {
+			destination.input_channels = ladspaTopology.inputs;
+			destination.output_channels = ladspaTopology.outputs;
+		}
 		// Hosts without system LV2 class ontologies can report a MIDI generator
 		// as a generic Plugin. Its zero-input MIDI topology is unambiguous.
 		if (format == "lv2" && source->numInputChannels == 0 && source->numOutputChannels > 0 && !source->isInstrument) {

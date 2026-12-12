@@ -110,6 +110,27 @@ static const LADSPA_Descriptor descriptor = {
 	cleanup,
 };
 
+static void run_mono(LADSPA_Handle handle, unsigned long frames)
+{
+	fixture_instance *instance = (fixture_instance *)handle;
+	for (unsigned long frame = 0u; frame < frames; ++frame) {
+		instance->ports[1][frame] = 2.0f * instance->ports[0][frame];
+	}
+}
+
+static const LADSPA_PortDescriptor mono_ports[] = {
+	LADSPA_PORT_INPUT | LADSPA_PORT_AUDIO,
+	LADSPA_PORT_OUTPUT | LADSPA_PORT_AUDIO,
+};
+static const char *const mono_names[] = { "Input", "Output" };
+static const LADSPA_PortRangeHint mono_hints[2] = { { 0u, 0.0f, 0.0f }, { 0u, 0.0f, 0.0f } };
+static const LADSPA_Descriptor mono = {
+	424243u, "soundscaper_ladspa_mono_fixture", LADSPA_PROPERTY_HARD_RT_CAPABLE,
+	"Soundscaper deterministic LADSPA mono fixture", "Soundscaper", "AGPL-3.0-only", 2u,
+	mono_ports, mono_names, mono_hints, NULL, instantiate, connect_port, NULL, run_mono,
+	NULL, NULL, NULL, cleanup,
+};
+
 #if defined(_WIN32)
 #define SOUNDSCAPER_LADSPA_EXPORT __declspec(dllexport)
 #else
@@ -118,5 +139,6 @@ static const LADSPA_Descriptor descriptor = {
 
 SOUNDSCAPER_LADSPA_EXPORT const LADSPA_Descriptor *ladspa_descriptor(unsigned long index)
 {
-	return index == 0u ? &descriptor : NULL;
+	if (index == 0u) return &descriptor;
+	return index == 1u ? &mono : NULL;
 }

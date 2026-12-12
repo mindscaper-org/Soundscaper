@@ -50,14 +50,29 @@ int main(int argc, char **argv)
 	if (argc != 2) return fail("The LADSPA fixture path is required.");
 	size_t count = 0u;
 	auto status = soundscaper_pro_plugin_scan("ladspa", argv[1], nullptr, 0u, &count);
-	if (status != SOUNDSCAPER_PRO_OK || count != 1u) return fail("LADSPA scan failed.");
+	if (status != SOUNDSCAPER_PRO_OK || count != 2u) return fail("LADSPA scan failed.");
 	std::vector<soundscaper_pro_plugin_description> descriptions(count);
 	status = soundscaper_pro_plugin_scan("ladspa", argv[1], descriptions.data(), descriptions.size(), &count);
-	if (status != SOUNDSCAPER_PRO_OK || count != 1u
+	if (status != SOUNDSCAPER_PRO_OK || count != 2u
 		|| std::strcmp(descriptions[0].format, "ladspa") != 0
 		|| std::strcmp(descriptions[0].stable_id, "ladspa:00067932") != 0
 		|| descriptions[0].input_channels != 2u || descriptions[0].output_channels != 2u) {
 		return fail("The LADSPA descriptor was not preserved.");
+	}
+	const auto &mono = descriptions[1];
+	if (std::strcmp(mono.format, "ladspa") != 0 || std::strcmp(mono.stable_id, "ladspa:00067933") != 0
+		|| mono.input_channels != 1u || mono.output_channels != 1u) {
+		return fail("LADSPA scan did not preserve the second descriptor's mono topology.");
+	}
+	{
+		InstanceGuard monoInstance{};
+		status = soundscaper_pro_plugin_open("ladspa", argv[1], mono.stable_id, 48000.0, 16u, &monoInstance.value);
+		uint32_t inputs = 0u, outputs = 0u;
+		if (status != SOUNDSCAPER_PRO_OK
+			|| soundscaper_pro_plugin_audio_topology(monoInstance.value, &inputs, &outputs) != SOUNDSCAPER_PRO_OK
+			|| inputs != mono.input_channels || outputs != mono.output_channels) {
+			return fail("LADSPA open did not select the scanned mono descriptor.");
+		}
 	}
 
 	soundscaper_pro_plugin_instance *instance = nullptr;

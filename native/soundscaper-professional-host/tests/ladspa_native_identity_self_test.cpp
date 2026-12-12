@@ -25,7 +25,9 @@ int main(int argc, char **argv)
 	int32_t movedId = 0;
 	REQUIRE(soundscaper::readLadspaNativeId(snapshot.string(), 0, movedId) == SOUNDSCAPER_PRO_OK);
 	REQUIRE(nativeId == movedId);
-	REQUIRE(soundscaper::readLadspaNativeId(snapshot.string(), 1, movedId) == SOUNDSCAPER_PRO_PLUGIN_MALFORMED);
+	REQUIRE(soundscaper::readLadspaNativeId(snapshot.string(), 1, movedId) == SOUNDSCAPER_PRO_OK);
+	REQUIRE(movedId == 424243);
+	REQUIRE(soundscaper::readLadspaNativeId(snapshot.string(), 2, movedId) == SOUNDSCAPER_PRO_PLUGIN_MALFORMED);
 	REQUIRE(soundscaper::readLadspaNativeId((directory / "missing.so").string(), 0, movedId) == SOUNDSCAPER_PRO_PLUGIN_UNREADABLE);
 	return 0;
 }
