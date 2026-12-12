@@ -8,6 +8,7 @@ import {
 	type SoundscaperDeliveryProjectIdentityV1,
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import {
+	sameSoundscaperDeliveryProject,
 	soundscaperDeliveryCursor,
 	soundscaperDeliveryFailureCode,
 	soundscaperDeliveryNonNegativeInteger,
@@ -126,8 +127,16 @@ function summaryFromDescription(
 				report: sealSoundscaperDeliveryReportV1(JSON.parse(String(entry.report_json))),
 			});
 		})),
-		result: row.result_json === null ? null : validateSoundscaperDeliveryResultV1(
-			JSON.parse(String(row.result_json)), description,
-		),
+		result: readPersistedResult(row.result_json, description),
 	});
+}
+
+function readPersistedResult(text: string | null, description: SoundscaperDeliveryDescriptionV1) {
+	if (text === null) return null;
+	const value: unknown = JSON.parse(text);
+	const result = validateSoundscaperDeliveryResultV1(value);
+	// The description's exact stored plan has already been checked by this view.
+	if (sameSoundscaperDeliveryProject(result.projectIdentity, description.projectIdentity)
+		&& result.planFingerprint === description.planFingerprint) return result;
+	return validateSoundscaperDeliveryResultV1(value, description);
 }
