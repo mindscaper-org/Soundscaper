@@ -53,25 +53,23 @@ export async function reconcileSoundscaperDesktopDeleteIntents(options: Readonly
 	intents: SoundscaperDesktopDeleteIntents;
 }>): Promise<void> {
 	for (const intent of await options.intents.list()) {
-		let raw: unknown;
-		try {
-			raw = await options.bridge.readProjectBundle(intent.projectId);
-			if (raw !== null) validateSoundscaperDesktopBundle(options.profile, raw, intent.projectId);
-		} catch (error) {
-			if (isSoundscaperRecoveryBlockedFailure(error)) throw error;
-			const recovery = resolveSoundscaperDesktopProjectRecoveryBridge();
-			if (!recovery || !hasSoundscaperProjectRecoveryEvidence(await recovery.readProjectRecoveryCandidates(intent.projectId), error)) throw error;
-			// Defer only proven damaged data. Preserve the exact intent, shadow and aliases
-			// so the renderer can offer repair without completing a destructive cleanup.
-			continue;
-		}
-		if (raw !== null) {
+		const bundle = await readDeleteIntentBundle(options.profile, options.bridge, intent.projectId);
+		if (bundle === undefined) continue;
+		if (bundle !== null) {
 			await options.intents.remove(intent);
 			continue;
 		}
 		const catalog = validateSoundscaperDesktopCatalogSnapshot(await options.bridge.listProjects());
 		if (catalog.projects.some(({ id }) => id === intent.projectId)) {
-			throw new Error('A pending desktop  delete is catalogued without a readable bundle.');
+			// Another session can recreate the project after the first bundle read observed absence.
+			const current = await readDeleteIntentBundle(options.profile, options.bridge, intent.projectId);
+			if (current === undefined) continue;
+			if (current === null) throw new Error('A pending desktop  delete is catalogued without a readable bundle.');
+			if (current.bundle.metadataRevision < catalog.metadataRevision) {
+				throw new Error('The desktop delete reconciliation bundle predates its catalog entry.');
+			}
+			await options.intents.remove(intent);
+			continue;
 		}
 		if (catalog.metadataRevision < intent.metadataRevision + 1) {
 			throw new Error('A pending desktop  delete lacks a newer authoritative catalog tombstone.');
@@ -91,6 +89,19 @@ export async function reconcileSoundscaperDesktopDeleteIntents(options: Readonly
 			throw new Error('A pending desktop  delete shadow remained after restart cleanup.');
 		}
 		await options.intents.remove(intent);
+	}
+}
+
+async function readDeleteIntentBundle(profile: EditorProjectRuntimeProfile, bridge: SoundscaperDesktopRendererBridge, projectId: string) {
+	try {
+		const raw = await bridge.readProjectBundle(projectId);
+		return raw === null ? null : validateSoundscaperDesktopBundle(profile, raw, projectId);
+	} catch (error) {
+		if (isSoundscaperRecoveryBlockedFailure(error)) throw error;
+		const recovery = resolveSoundscaperDesktopProjectRecoveryBridge();
+		if (!recovery || !hasSoundscaperProjectRecoveryEvidence(await recovery.readProjectRecoveryCandidates(projectId), error)) throw error;
+		// Keep the intent, shadow and aliases available for repair after confirmed damage.
+		return undefined;
 	}
 }
 
