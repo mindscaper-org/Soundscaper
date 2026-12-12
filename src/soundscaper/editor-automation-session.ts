@@ -122,7 +122,6 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		session.phase = 'gesture';
 		session.gestureActive = true;
 		session.trimAnchor = value;
-		session.lastControlValue = value;
 		appendSample(session, current, value);
 		return token(session);
 	}
@@ -146,7 +145,6 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		const currentAuthority = frameAuthority(frame);
 		assertSessionAuthority(activeSession, currentAuthority);
 		const value = normalizeControlValue(controlValue, activeSession.descriptor);
-		activeSession.lastControlValue = value;
 		return appendSample(activeSession, currentAuthority, value);
 	}
 
@@ -163,7 +161,6 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			controlValue ?? activeSession.lastControlValue,
 			activeSession.descriptor,
 		);
-		activeSession.lastControlValue = value;
 		appendSample(activeSession, currentAuthority, value);
 		activeSession.gestureActive = false;
 		activeSession.phase = 'after-gesture';
@@ -237,9 +234,9 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 
 	function resetProject(): void {
 		assertActive();
-		discardSession(true);
 		mode = 'read';
 		laneId = null;
+		discardSession(true);
 		known = authority(ports.captureAuthority());
 	}
 
@@ -308,6 +305,7 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 				throw error;
 			}
 		}
+		activeSession.lastControlValue = controlValue;
 		const preview = Object.freeze({
 			laneId: activeSession.laneId,
 			mode: activeSession.mode,
@@ -371,10 +369,10 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 	}
 
 	function resetForAuthority(current: SoundscaperAutomationAuthority, restore: boolean): void {
-		discardSession(restore);
 		mode = 'read';
 		laneId = null;
 		known = current;
+		discardSession(restore);
 	}
 
 	function frameAuthority(frame?: number): SoundscaperAutomationAuthority {

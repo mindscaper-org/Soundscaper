@@ -81,7 +81,7 @@ test('changing Write target during Play commits the old lane and captures the ne
 });
 
 test('switching a gesture target checks transport again after the previous capture commits', () => {
-	const f = fixture(undefined, () => { f.authority.transportState = 'stopped'; });
+	const f = fixture(undefined, { onCommit() { f.authority.transportState = 'stopped'; } });
 	f.authority.transportState = 'playing'; f.move(100);
 	f.session.setMode('latch', 'voice-gain');
 	const token = f.session.beginGesture('voice-gain', 0.5);
@@ -90,6 +90,36 @@ test('switching a gesture target checks transport again after the previous captu
 	assert.throws(() => f.session.beginGesture('music-gain', 0.75), /active transport/iu);
 	assert.equal(f.history.undoStack.length, 1);
 	assert.equal(f.session.getSnapshot().active, false);
+});
+
+test('a refused trim preview preserves the last accepted control value for release', () => {
+	const f = fixture(); f.authority.transportState = 'playing'; f.move(100);
+	f.session.setMode('trim', 'voice-gain');
+	const token = f.session.beginGesture('voice-gain', 0);
+	f.move(150);
+	assert.equal(f.session.previewGesture(token, 0.75).value, 0.95);
+	f.move(175);
+	assert.throws(() => f.session.previewGesture(token, 4), /parameter range/iu);
+	f.move(200);
+	assert.equal(f.session.releaseGesture(token).committed, true);
+	assert.equal(valueAt(f.lane(), 200), 0.95);
+});
+
+for (const reset of ['explicit', 'revision'] as const) test(`a failed readback during ${reset} reset still disarms automation`, () => {
+	const failure = new Error('restore failed');
+	const f = fixture(undefined, { onRestore() { throw failure; } });
+	f.authority.transportState = 'playing'; f.move(100);
+	f.session.setMode('write', 'voice-gain');
+	assert.throws(() => {
+		if (reset === 'explicit') f.session.resetProject();
+		else { f.authority.projectRevision += 1; f.move(200); }
+	}, (error: unknown) => error === failure);
+	assert.equal(f.session.getSnapshot().active, false);
+	assert.equal(f.session.getSnapshot().mode, 'read');
+	assert.equal(f.session.getSnapshot().laneId, null);
+	f.stop(); f.authority.transportState = 'playing'; f.move(300);
+	assert.equal(f.session.getSnapshot().active, false);
+	assert.equal(f.history.undoStack.length, 0);
 });
 
 for (const mode of ['read', 'trim', 'touch', 'latch'] as const) test(`selecting ${mode} while playing still waits for its own gesture`, () => {
@@ -166,7 +196,8 @@ function fixture(project = createSoundscaperProject({ id: 'running-write', track
 		automationLanes: ['voice', 'music'].map(id => ({ id: `${id}-gain`,
 			address: { kind: 'strip' as const, strip: { kind: 'track' as const, id }, parameterId: 'gain' },
 			timebase: 'absolute-samples' as const, points: [{ id: `${id}-a`, position: 0, value: .2 },
-				{ id: `${id}-b`, position: 1000, value: .2 }], segments: [{ kind: 'hold' }] })) }), onCommit?: () => void) {
+				{ id: `${id}-b`, position: 1000, value: .2 }], segments: [{ kind: 'hold' }] })) }),
+	{ onCommit, onRestore }: { onCommit?: () => void; onRestore?: () => void } = {}) {
 	let history = createSoundscaperProjectHistory(project), locked = false;
 	const authority = { projectId: project.id, projectRevision: project.revision, readOnly: false, lockReadOnly: false,
 		transportState: 'stopped', positionFrame: 0, sampleRate: project.sampleRate, tempoMap: project.tempoMap };
@@ -174,7 +205,7 @@ function fixture(project = createSoundscaperProject({ id: 'running-write', track
 	const lane = (id = 'voice-gain') => history.present.automationLanes.find(lane => lane.id === id)!;
 	const session = createSoundscaperAutomationSession({ captureAuthority: () => authority,
 		resolveTarget: id => ({ lane: lane(id), descriptor: stripParameterDescriptor(lane(id).address), controlValue: 1, locked }),
-		preview: value => { previews.push(value); },
+		preview: value => { previews.push(value); }, restoreReadback: onRestore,
 		commit: command => {
 			history = executeSoundscaperProjectCommand(history, command as AudioEditorCommand);
 			authority.projectRevision = history.present.revision;
