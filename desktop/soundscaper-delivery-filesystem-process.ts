@@ -95,6 +95,7 @@ export function createSoundscaperDeliveryFilesystemProcessAuthority(
 			}
 		},
 		async removeRecovered(root, recoveryToken, expected, fence) {
+			fence('native-recovery-request');
 			const peer = startPeer(spawnProcess, options.executablePath, ['--recover'], requestTimeoutMs, decodeProcessError);
 			try {
 				const response = exactRecord(await peer.request(OP.recover, json({

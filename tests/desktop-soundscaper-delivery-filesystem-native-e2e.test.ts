@@ -6,9 +6,11 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, open, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { compileNativeTestFixture } from '../scripts/lib/node-native-test-fixtures.ts';
 
+import { acquireSoundscaperDeliveryWriterLease, releaseSoundscaperDeliveryWriterLease } from '../desktop/soundscaper-delivery-database.ts';
 import {
 	createSoundscaperDeliveryFilesystemProcessAuthority,
 } from '../desktop/soundscaper-delivery-filesystem-process.ts';
@@ -18,6 +20,7 @@ import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-serv
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { admission, authority, completeDelivery, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 
 const REPOSITORY = resolve(import.meta.dirname, '..');
 
@@ -28,6 +31,8 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 	try {
 		const executable = join(temporary, 'soundscaper_delivery_fs');
 		compileNativeTestFixture({ repositoryRoot: REPOSITORY, kind: 'delivery-filesystem', outputPath: executable });
+		const recoveryRoot = await mkdtemp(join(temporary, 'recovery-output-'));
+		await assertStaleWriterCannotStartNativeRecovery(executable, recoveryRoot, join(temporary, 'recovery.sqlite'));
 		const outputRoot = await mkdtemp(join(temporary, 'output-'));
 		await assertCancellationDuringNativeWrite(executable, outputRoot, join(temporary, 'queue.sqlite'));
 		const details = await stat(outputRoot, { bigint: true });
@@ -137,6 +142,62 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		await rm(temporary, { recursive: true, force: true });
 	}
 });
+
+async function assertStaleWriterCannotStartNativeRecovery(executablePath: string, outputRoot: string, databasePath: string): Promise<void> {
+	let recoveryStarts = 0;
+	const filesystem = createSoundscaperDeliveryFilesystemProcessAuthority({
+		executablePath,
+		spawnProcess: ((command: string, args: readonly string[], options: unknown) => {
+			if (args[0] === '--recover') recoveryStarts++;
+			return spawn(command, args, options as never);
+		}) as never,
+	});
+	let now = 1_000;
+	const options = { databasePath, filesystem, readProjectIdentity: () => PROJECT, now: () => now };
+	const previous = await SoundscaperDeliveryService.start({ ...options, instanceId: 'native-stage-original' });
+	let jobId: string;
+	let expected: ReturnType<typeof authority>;
+	try {
+		const root = await previous.authorizeRoot(outputRoot);
+		const description = deliveryDescription(root.grantId);
+		expected = authority(description);
+		const job = await previous.enqueue(description, null, admission(description));
+		jobId = job.jobId;
+		const claim = await previous.claimNext(expected, jobId);
+		assert.ok(claim);
+		const write = await previous.beginWrite({ claimId: claim.claimId, fileName: 'preflight.wav', size: 4 });
+		const bytes = Uint8Array.of(1, 2, 3, 4);
+		await previous.writeChunk({ writeId: write.writeId, offset: 0, bytes });
+		await assert.rejects(previous.writeChunk({ writeId: write.writeId, offset: 0, bytes }), /lost synchronization/u);
+		using database = new DatabaseSync(databasePath);
+		const readStage = database.prepare('SELECT state, staging_recovery_token FROM delivery_queue WHERE job_id = ?');
+		const stage = readStage.get(jobId);
+		assert.equal(stage?.state, 'running');
+		assert.equal(typeof stage?.staging_recovery_token, 'string');
+		const expiry = database.prepare('SELECT expires_at_ms FROM delivery_writer_lease WHERE singleton = 1').get()?.expires_at_ms;
+		assert.equal(typeof expiry, 'number');
+		now = Number(expiry) + 1;
+		const takeover = acquireSoundscaperDeliveryWriterLease(database, {
+			leaseId: 'native-stage-lease-replacement', instanceId: 'native-stage-replacement', processId: process.pid, nowMs: now,
+		});
+		try {
+			await assert.rejects(previous.cancel(jobId), /writer lease was taken over and is fenced/u);
+			assert.equal(recoveryStarts, 0, 'a stale Main must not send a native recovery removal');
+			assert.deepEqual(readStage.get(jobId), stage);
+			assert.deepEqual(await readdir(outputRoot), []);
+		} finally { assert.equal(releaseSoundscaperDeliveryWriterLease(database, takeover), true); }
+	} finally { await previous.close(); }
+	const current = await SoundscaperDeliveryService.start({ ...options, instanceId: 'native-stage-current' });
+	try {
+		assert.equal(recoveryStarts, 1, 'the current Main reconciles the recorded stage once');
+		assert.equal(current.list({ currentProjectIdentity: expected.projectIdentity }).entries[0]?.state, 'queued');
+		const retry = await current.claimNext(expected, jobId);
+		assert.ok(retry);
+		await sealDelivery(current, retry.claimId);
+		assert.equal((await completeDelivery(current, retry)).state, 'completed');
+		assert.deepEqual(await readFile(join(outputRoot, 'preflight.wav')), Buffer.from([1, 2, 3, 4]));
+	} finally { await current.close(); }
+}
 
 async function assertCancellationDuringNativeWrite(executablePath: string, outputRoot: string, databasePath: string): Promise<void> {
 	const filesystem = createSoundscaperDeliveryFilesystemProcessAuthority({ executablePath });
