@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <limits>
 #define REQUIRE(condition) do { if (!(condition)) { std::fprintf(stderr, "ARA PCM check failed at %d\n", __LINE__); return 1; } } while (false)
 int main()
@@ -13,15 +14,22 @@ int main()
 	REQUIRE(!data.ready());
 	const std::array<float, 4> left{-0.0F, 0.2F, 0.3F, 0.4F}, right{-0.1F, -0.2F, -0.3F, -0.0F};
 	const float *input[]{left.data(), right.data()};
-	REQUIRE(data.write(1u, input, 2u, 4u) == SOUNDSCAPER_PRO_FORMAT_REFUSED);
-	REQUIRE(data.write(0u, input, 2u, 4u) == SOUNDSCAPER_PRO_OK);
-	REQUIRE(data.ready());
 	std::array<float, 6> first{}, second{};
 	void *output[]{first.data(), second.data()};
+	REQUIRE(data.write(1u, input, 2u, 4u) == SOUNDSCAPER_PRO_FORMAT_REFUSED);
+	REQUIRE(data.write(0u, input, 2u, 2u) == SOUNDSCAPER_PRO_OK);
+	const std::array<float, 2> invalidRight{1.0F, std::numeric_limits<float>::quiet_NaN()};
+	const float *invalid[]{left.data(), invalidRight.data()};
+	REQUIRE(data.write(2u, invalid, 2u, 2u) == SOUNDSCAPER_PRO_FORMAT_REFUSED);
+	REQUIRE(!data.ready() && !data.read(0, 4, output, false));
+	const float *remaining[]{left.data() + 2u, right.data() + 2u};
+	REQUIRE(data.write(2u, remaining, 2u, 2u) == SOUNDSCAPER_PRO_OK);
+	REQUIRE(data.ready());
 	REQUIRE(data.read(-1, 6, output, false));
-	REQUIRE(first[0] == 0.0F && first[1] == left[0] && first[4] == left[3] && first[5] == 0.0F);
-	REQUIRE(!std::signbit(first[0]) && std::signbit(first[1]) && !std::signbit(first[5]));
-	REQUIRE(second[2] == right[1]);
+	REQUIRE(std::memcmp(first.data() + 1u, left.data(), left.size() * sizeof(float)) == 0);
+	REQUIRE(std::memcmp(second.data() + 1u, right.data(), right.size() * sizeof(float)) == 0);
+	REQUIRE(first[0] == 0.0F && first[5] == 0.0F);
+	REQUIRE(!std::signbit(first[0]) && !std::signbit(first[5]));
 	std::array<double, 2> wideLeft{}, wideRight{};
 	void *wide[]{wideLeft.data(), wideRight.data()};
 	REQUIRE(data.read(2, 2, wide, true));
@@ -49,5 +57,14 @@ int main()
 	clip.duration_seconds = 4.0 / 48000.0;
 	clip.source_start_seconds = std::numeric_limits<double>::quiet_NaN();
 	REQUIRE(data.configure(clip) == SOUNDSCAPER_PRO_FORMAT_REFUSED);
+	clip.source_start_seconds = 0.0;
+	clip.frame_count = 2u;
+	clip.channel_count = 1u;
+	clip.duration_seconds = 2.0 / 48000.0;
+	REQUIRE(data.configure(clip) == SOUNDSCAPER_PRO_OK);
+	REQUIRE(!data.ready());
+	REQUIRE(data.write(0u, remaining, 1u, 2u) == SOUNDSCAPER_PRO_OK);
+	REQUIRE(data.ready() && data.read(0, 2, output, false));
+	REQUIRE(first[0] == left[2] && first[1] == left[3]);
 	return 0;
 }

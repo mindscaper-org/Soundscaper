@@ -34,7 +34,8 @@ soundscaper_pro_status AraClipData::configure(const soundscaper_pro_ara_clip &cl
 	try {
 		samples.clear();
 		samples.resize(clip.channel_count);
-		for (auto &plane : samples) plane.resize(clip.frame_count);
+		// Readers only see a complete source, so reserve without initializing the PCM.
+		for (auto &plane : samples) plane.reserve(clip.frame_count);
 		id = clip.source_id; name = clip.name;
 	} catch (...) { samples.clear(); frameCount = 0u; written = 0u; return SOUNDSCAPER_PRO_STATE_TOO_LARGE; }
 	sampleRate = clip.sample_rate; channelCount = clip.channel_count; frameCount = clip.frame_count;
@@ -53,7 +54,8 @@ soundscaper_pro_status AraClipData::write(uint32_t start, const float *const *pl
 		}
 	}
 	for (uint32_t channel = 0u; channel < channels; ++channel) {
-		std::copy_n(planes[channel], frames, samples[channel].data() + start);
+		auto &destination = samples[channel];
+		destination.insert(destination.end(), planes[channel], planes[channel] + frames);
 	}
 	written += frames;
 	return SOUNDSCAPER_PRO_OK;
