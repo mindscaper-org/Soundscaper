@@ -68,17 +68,20 @@ bool exercise(Event event)
 	const float *const input[] = { audible.data() };
 	const auto write = [&] { return session->write(input, 1u, 4u); };
 	if (write() != SOUNDSCAPER_PRO_OK || fixture.render() != audible) return false;
+	if (write() != SOUNDSCAPER_PRO_OK) return false;
 	if (event == Event::error) {
-		if (write() != SOUNDSCAPER_PRO_OK) return false;
 		fixture.callback->audioDeviceError("device fault");
 		return write() == SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE && fixture.render() == silence;
 	}
-	fixture.callback->audioDeviceStopped();
-	if (event == Event::stop && write() != SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE) return false;
+	if (event == Event::stop) {
+		fixture.callback->audioDeviceStopped();
+		if (write() != SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE) return false;
+	}
 	if (event == Event::rateChange) fixture.sampleRate = 44'100.0;
 	if (event == Event::periodChange) fixture.periodFrames = 8;
 	fixture.callback->audioDeviceAboutToStart(&fixture);
-	return (event == Event::stop || write() == SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE) && fixture.render() == silence;
+	const auto rendered = fixture.render();
+	return write() == SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE && rendered == silence;
 }
 
 } // namespace

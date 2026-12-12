@@ -70,7 +70,7 @@ public:
 private:
 	bool unavailable() const
 	{
-		return failed.load(std::memory_order_acquire) || stopped.load(std::memory_order_acquire);
+		return failed.load(std::memory_order_acquire);
 	}
 
 	template <typename Plane> bool shape(Plane planes, uint32_t channels, uint32_t frames) const
@@ -111,12 +111,11 @@ private:
 		if (activeDevice->getCurrentSampleRate() != sampleRate
 			|| activeDevice->getCurrentBufferSizeSamples() != static_cast<int>(deviceFrames)) {
 			fail();
-			return;
 		}
-		stopped.store(false, std::memory_order_release);
 	}
-	void audioDeviceStopped() override { stopped.store(true, std::memory_order_release); captureReady.notify_all(); }
-	void audioDeviceError(const juce::String &) override { failed.store(true, std::memory_order_release); captureReady.notify_all(); }
+	// An automatic restart must never resume a stopped session's queued PCM.
+	void audioDeviceStopped() override { fail(); }
+	void audioDeviceError(const juce::String &) override { fail(); }
 
 	void start()
 	{
@@ -174,7 +173,6 @@ private:
 	AudioFrameRing input;
 	AudioFrameRing output;
 	std::atomic<bool> failed{false};
-	std::atomic<bool> stopped{false};
 	std::mutex startMutex;
 	std::mutex waitMutex;
 	std::condition_variable captureReady;
