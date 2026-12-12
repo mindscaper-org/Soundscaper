@@ -6,11 +6,72 @@
 #include <array>
 #include <bit>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace {
+
+bool preservesPcmAfterRejectedChunk(const std::filesystem::path &path)
+{
+	using namespace soundscaper::vamp;
+	constexpr std::size_t channelCount = 2u;
+	constexpr std::size_t blockSize = 16u;
+	constexpr std::size_t firstChunk = blockSize / 2u;
+	constexpr std::size_t frames = blockSize * 2u;
+	std::array<std::array<float, frames>, channelCount> pcm{};
+	for (std::size_t frame = 0u; frame < frames; ++frame) {
+		pcm[0][frame] = -static_cast<float>(frame) / 64.0F;
+		pcm[1][frame] = (static_cast<float>(frame) + 1.0F) / 64.0F;
+	}
+	std::array<float, firstChunk> rejectedLeft;
+	rejectedLeft.fill(0.875F);
+	std::array<float, firstChunk> rejectedRight{};
+	rejectedRight[1] = std::numeric_limits<float>::quiet_NaN();
+	const float *const nonfinitePlane[] = { rejectedLeft.data(), rejectedRight.data() };
+	const float *const missingPlane[] = { rejectedLeft.data(), nullptr };
+	Configuration configuration;
+	configuration.sampleRate = 48000.0;
+	configuration.channelCount = channelCount;
+	configuration.stepSize = blockSize;
+	configuration.blockSize = blockSize;
+	configuration.frameCount = frames;
+	configuration.program = "Tail";
+	const auto exercise = [&](const float *const *rejected) {
+		std::string detail;
+		std::unique_ptr<ExactVampAnalyzer> analyzer;
+		std::vector<OutputDescriptor> outputs;
+		std::vector<Feature> features;
+		if (ExactVampAnalyzer::openExactLibrary(path, "org.soundscaper.fixture.amplitude",
+			configuration.sampleRate, analyzer, detail) != Status::ok
+			|| analyzer->configure(configuration, outputs, detail) != Status::ok
+			|| outputs.size() != 1u || outputs[0].binCount != channelCount * blockSize) return false;
+		const auto process = [&](std::size_t start, std::size_t count) {
+			const float *const planes[] = { pcm[0].data() + start, pcm[1].data() + start };
+			return analyzer->processPcm(start, planes, channelCount, count, features, detail);
+		};
+		if (process(0u, firstChunk) != Status::ok || !features.empty()) return false;
+		if (rejected != nullptr && (analyzer->processPcm(firstChunk, rejected, channelCount, firstChunk, features, detail)
+			!= Status::invalidArgument || !features.empty())) return false;
+		for (std::size_t start = 0u; start < frames; start += blockSize) {
+			const std::size_t offset = start == 0u ? firstChunk : start;
+			if (process(offset, start + blockSize - offset) != Status::ok || features.size() != 1u) return false;
+			const auto &feature = features.front();
+			if (!feature.timestamp.has_value() || feature.timestamp->seconds != 0
+				|| feature.timestamp->nanoseconds != (start == 0u ? 0 : 333333)
+				|| feature.outputId != "amplitude" || feature.values.size() != channelCount * blockSize) return false;
+			for (std::size_t channel = 0u; channel < channelCount; ++channel) {
+				for (std::size_t frame = 0u; frame < blockSize; ++frame) {
+					if (std::bit_cast<std::uint32_t>(feature.values[channel * blockSize + frame])
+						!= std::bit_cast<std::uint32_t>(pcm[channel][start + frame])) return false;
+				}
+			}
+		}
+		return analyzer->finish(features, detail) == Status::ok && features.empty();
+	};
+	return exercise(nullptr) && exercise(nonfinitePlane) && exercise(missingPlane);
+}
 
 bool preservesStereoTailPadding(const std::filesystem::path &path)
 {
@@ -212,5 +273,6 @@ int main(int argc, char **argv)
 		|| features.empty() || features[0].values[0] != streamed[window * 512u]) return 14;
 	if (!preservesDenseFeatureBudgets(path)) return 15;
 	if (!preservesStereoTailPadding(path)) return 16;
+	if (!preservesPcmAfterRejectedChunk(path)) return 17;
 	return 0;
 }

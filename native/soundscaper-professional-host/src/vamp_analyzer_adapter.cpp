@@ -466,6 +466,8 @@ Status ExactVampAnalyzer::processPcm(
 			for (std::size_t frame = 0u; frame < frameCount; ++frame) {
 				if (!finite(channels[channel][frame])) return Status::invalidArgument;
 			}
+		}
+		for (std::size_t channel = 0u; channel < channelCount; ++channel) {
 			impl_->buffers[channel].insert(impl_->buffers[channel].end(),
 				channels[channel], channels[channel] + frameCount);
 		}
