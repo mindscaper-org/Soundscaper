@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 #include "direct_clap_adapter.h"
+#include "direct_clap_gui.h"
 #include "direct_clap_parameters.h"
 #include "juce_message_dispatcher.h"
 
@@ -344,9 +345,7 @@ public:
 #else
 		const char *api = CLAP_WINDOW_API_X11;
 #endif
-		if (!guiExtension->is_api_supported(plugin, api, true)
-			|| !guiExtension->create(plugin, api, true)
-			|| !guiExtension->show(plugin)) return SOUNDSCAPER_PRO_UNSUPPORTED;
+		if (!showClapFloatingWindow(plugin, *guiExtension, api)) return SOUNDSCAPER_PRO_UNSUPPORTED;
 		guiOpen = true;
 		return SOUNDSCAPER_PRO_OK;
 	}
