@@ -304,6 +304,26 @@ static void interleave_surround(float *restrict output, const float *const *plan
 		output += channels;
 	}
 }
+
+static int interleave_multichannel(float *restrict output, const float *const *planes, uint32_t frames, uint32_t channels)
+{
+	for (uint32_t channel = 0u; channel < channels; ++channel) {
+		if (planes[channel] == NULL) return 0;
+	}
+	if (channels == 6u) {
+		interleave_surround(output, planes, frames, 6u);
+	} else if (channels == 8u) {
+		interleave_surround(output, planes, frames, 8u);
+	} else {
+		for (uint32_t channel = 0u; channel < channels; ++channel) {
+			const float *plane = planes[channel];
+			for (uint32_t frame = 0u; frame < frames; ++frame) {
+				output[(size_t)frame * channels + channel] = plane[frame];
+			}
+		}
+	}
+	return 1;
+}
 #endif
 
 soundscaper_audio_io_status soundscaper_audio_session_write(
@@ -330,20 +350,9 @@ soundscaper_audio_io_status soundscaper_audio_session_write(
 			output[2u * frame + 1u] = right[frame];
 		}
 		samples = output;
-	} else if (session->channel_count == 6u || session->channel_count == 8u) {
-		const uint32_t count = session->channel_count;
-		for (uint32_t channel = 0u; channel < count; ++channel) {
-			if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
-		}
-		if (count == 6u) interleave_surround(session->interleaved, channels, frame_count, 6u);
-		else interleave_surround(session->interleaved, channels, frame_count, 8u);
-		samples = session->interleaved;
 	} else if (session->channel_count > 2u) {
-		for (uint32_t channel = 0u; channel < session->channel_count; channel += 1u) {
-			if (channels[channel] == NULL) return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
-			for (uint32_t frame = 0u; frame < frame_count; frame += 1u) {
-				session->interleaved[(size_t)frame * session->channel_count + channel] = channels[channel][frame];
-			}
+		if (!interleave_multichannel(session->interleaved, channels, frame_count, session->channel_count)) {
+			return SOUNDSCAPER_AUDIO_IO_INVALID_BLOCK;
 		}
 		samples = session->interleaved;
 	} else if (samples == NULL) {
