@@ -1,0 +1,164 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+
+import { SoundscaperDesktopProjectLibraryCatalog } from '../desktop/soundscaper-project-library-catalog.ts';
+import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
+import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
+import { SoundscaperDesktopProjectLibraryLifecycleHost } from '../desktop/soundscaper-project-library-lifecycle-host.ts';
+import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from '../desktop/soundscaper-project-library-media-binding.ts';
+import type { SoundscaperDesktopLibraryMetadata } from '../desktop/soundscaper-project-library-metadata.ts';
+import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
+
+test('twenty native project listings parse the same SQLite metadata row once', async (context) => {
+	const { appDataPath, catalog, database, metadata, json } = await openCatalog(context);
+	const host = SoundscaperDesktopProjectLibraryPublicationHost.create({ database, appDataPath });
+	host.acceptHandshake(catalog.localHandshake);
+	const lease = catalog.acquireLease({ ttlMs: 30_000 });
+	const lifecycle = SoundscaperDesktopProjectLibraryLifecycleHost.create({ catalog, host, lease });
+	const parse = JSON.parse;
+	let parses = 0;
+	context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (value === json) parses += 1;
+		return parse(value, reviver) as unknown;
+	});
+
+	for (let index = 0; index < 20; index += 1) {
+		const snapshot = lifecycle.listProjects();
+		assert.equal(snapshot.metadataRevision, 1);
+		assert.equal(snapshot.projects.length, 32);
+		assert.equal(snapshot.projects[0]?.title, metadata.projects.at(-1)?.name);
+	}
+	assert.equal(parses, 1);
+
+	const snapshot = catalog.readMetadata();
+	const [project] = snapshot.projects;
+	const [media] = snapshot.media;
+	assert.ok(project && media);
+	assert.equal(Reflect.set(snapshot, 'revision', 10), false);
+	assert.equal(Reflect.set(snapshot.projects, '0', null), false);
+	assert.equal(Reflect.set(snapshot.media, '0', null), false);
+	assert.equal(Reflect.set(project, 'name', 'Changed by caller'), false);
+	assert.equal(Reflect.set(media, 'byteLength', 0), false);
+	assert.equal(catalog.readMetadata(), snapshot);
+	assert.deepEqual(snapshot, metadata);
+});
+
+test('a warm native catalog observes changes to every field of the SQLite row', async (context) => {
+	const { catalog, writer, metadata, json, digest } = await openCatalog(context);
+	const initial = catalog.readMetadata();
+	const writeRow = writer.prepare(`
+		UPDATE library_metadata SET revision = ?, json = ?, digest = ?, published_at_ms = ?
+		WHERE singleton = 1
+	`);
+
+	writeRow.run(1, json, digest, 2);
+	const differentTimestamp = catalog.readMetadata();
+	assert.notEqual(differentTimestamp, initial);
+	assert.deepEqual(differentTimestamp, initial);
+	assert.equal(catalog.readMetadata(), differentTimestamp);
+
+	writeRow.run(1, json, '0'.repeat(64), 2);
+	assert.throws(() => catalog.readMetadata(), /digest and revision integrity/u);
+	writeRow.run(2, json, digest, 2);
+	assert.throws(() => catalog.readMetadata(), /digest and revision integrity/u);
+
+	const renamed = JSON.stringify({
+		...metadata,
+		projects: metadata.projects.map((project, index) => index === 0
+			? { ...project, name: 'Renamed in SQLite' }
+			: project),
+	});
+	writeRow.run(1, renamed, digest, 2);
+	assert.throws(() => catalog.readMetadata(), /digest and revision integrity/u);
+	writeRow.run(1, renamed, sha256(renamed), 2);
+	const replacement = catalog.readMetadata();
+	assert.equal(replacement.revision, initial.revision);
+	assert.equal(replacement.projects[0]?.name, 'Renamed in SQLite');
+	assert.equal(catalog.readMetadata(), replacement);
+
+	writer.exec('DELETE FROM library_metadata WHERE singleton = 1');
+	assert.throws(() => catalog.readMetadata(), /metadata row is missing/u);
+});
+
+test('native catalog reads reuse the prepared metadata query and execute it for every request', async (context) => {
+	const { catalog, database, writer } = await openCatalog(context);
+	const prepare = database.prepare.bind(database);
+	let preparations = 0;
+	context.mock.method(database, 'prepare', (query: string) => {
+		if (query.includes('FROM library_metadata WHERE singleton = 1')) preparations += 1;
+		return prepare(query);
+	});
+
+	for (let index = 0; index < 20; index += 1) assert.equal(catalog.readMetadata().revision, 1);
+	assert.equal(preparations, 1);
+	writer.exec('DELETE FROM library_metadata WHERE singleton = 1');
+	assert.throws(() => catalog.readMetadata(), /metadata row is missing/u);
+	assert.equal(preparations, 1);
+});
+
+async function openCatalog(context: test.TestContext) {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-cache-'));
+	const connections: DatabaseSync[] = [];
+	context.after(async () => {
+		for (const connection of connections) connection.close();
+		await rm(appDataPath, { recursive: true, force: true });
+	});
+	const databasePath = join(appDataPath, 'catalog.sqlite');
+	const database = new DatabaseSync(databasePath);
+	connections.push(database);
+	initializeSoundscaperDesktopProjectLibraryDatabase(database);
+	const id = `f${'1'.repeat(64)}`;
+	const sha = '2'.repeat(64);
+	const metadata: SoundscaperDesktopLibraryMetadata = {
+		schemaVersion: 1,
+		revision: 1,
+		projects: Array.from({ length: 32 }, (_, index) => {
+			const entryId = `project-library-catalog-entry-${index}`;
+			return {
+				id: entryId,
+				projectId: `soundscaper-catalog-project-${index}`,
+				name: `Soundscaper catalog project ${index}: atmosphere and field recording session`,
+				metadataFile: `${entryId}/0-${sha}.json`,
+				preferredProduct: 'soundscaper',
+				updatedAtMs: index,
+				schemaFamily: 'soundscaper',
+				schemaVersion: 1,
+				projectRevision: 0,
+				byteLength: 2,
+				sha256: sha,
+			};
+		}),
+		media: [{
+			id,
+			relativeFile: freezeRelativeFileForSoundscaperDesktopLibraryBinding(id),
+			category: 'audio-freeze',
+			byteLength: 4,
+			sha256: sha,
+		}],
+	};
+	const json = JSON.stringify(metadata);
+	const digest = sha256(json);
+	database.prepare(`
+		UPDATE library_metadata SET revision = 1, json = ?, digest = ?, published_at_ms = 1
+		WHERE singleton = 1
+	`).run(json, digest);
+	const writer = new DatabaseSync(databasePath);
+	connections.push(writer);
+	const catalog = SoundscaperDesktopProjectLibraryCatalog.create({
+		database,
+		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'catalog-cache-test' },
+	});
+	catalog.acceptHandshake(createSoundscaperDesktopProjectLibraryHandshake());
+	return { appDataPath, catalog, database, writer, metadata, json, digest };
+}
+
+function sha256(json: string): string {
+	return createHash('sha256').update(json).digest('hex');
+}

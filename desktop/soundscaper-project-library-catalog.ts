@@ -17,6 +17,9 @@ import {
 	type SoundscaperDesktopProjectLibraryHandshakeState,
 } from './soundscaper-project-library-handshake-gate.ts';
 import {
+	createSoundscaperDesktopProjectLibraryMetadataReader as createMetadataReader,
+} from './soundscaper-project-library-metadata-reader.ts';
+import {
 	encodeSoundscaperDesktopProjectLibraryMetadataRow as encodeMetadataRow,
 	freezeSoundscaperDesktopProjectLibraryLease as freezeLease,
 	sameSoundscaperDesktopProjectLibraryLease as sameLease,
@@ -26,8 +29,6 @@ import {
 	type SoundscaperDesktopProjectLibraryMetadataRow as MetadataRow,
 	validateSoundscaperDesktopProjectLibraryJournalRow as validateJournalRow,
 	validateSoundscaperDesktopProjectLibraryLeaseToken as validateLeaseToken,
-	validateSoundscaperDesktopProjectLibraryMetadataIntegrity as validateMetadataIntegrity,
-	validateSoundscaperDesktopProjectLibraryMetadataRow as validateMetadataRow,
 	validateSoundscaperDesktopProjectLibraryOpaqueId as leaseId,
 } from './soundscaper-project-library-persistence-codecs.ts';
 import {
@@ -79,9 +80,11 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 	#metadataOperationActive = false;
 	#now: () => number;
 	#randomId: () => string;
+	readonly #validatedMetadataRow: ReturnType<typeof createMetadataReader>;
 
 	private constructor(options: CreateOptions) {
 		this.#database = options.database;
+		this.#validatedMetadataRow = createMetadataReader(this.#database);
 		this.owner = validateSoundscaperDesktopProjectLibraryOwner(options.owner);
 		this.#checkpoint = options.checkpoint ?? (() => {});
 		this.#now = options.now ?? Date.now;
@@ -367,20 +370,6 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 			'SELECT * FROM metadata_journal WHERE transaction_id = ?',
 		).get(transactionId);
 		return row ? validateJournalRow(row) : null;
-	}
-
-	#validatedMetadataRow(): {
-		readonly metadata: Readonly<SoundscaperDesktopLibraryMetadata>;
-		readonly row: MetadataRow;
-	} {
-		const raw = this.#database.prepare(`
-			SELECT revision, json, digest, published_at_ms AS publishedAtMs
-			FROM library_metadata WHERE singleton = 1
-		`).get();
-		if (!raw) throw new Error('Soundscaper desktop baseline metadata row is missing');
-		const row = validateMetadataRow(raw, 'persisted baseline metadata');
-		const metadata = validateMetadataIntegrity(row, 'Soundscaper desktop baseline metadata');
-		return { metadata, row };
 	}
 
 	#leaseRow(): PersistedLeaseRow {

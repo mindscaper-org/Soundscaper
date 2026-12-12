@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
+
+import type { SoundscaperDesktopLibraryMetadata } from './soundscaper-project-library-metadata.ts';
+import {
+	type SoundscaperDesktopProjectLibraryMetadataRow as MetadataRow,
+	validateSoundscaperDesktopProjectLibraryMetadataIntegrity as validateMetadataIntegrity,
+	validateSoundscaperDesktopProjectLibraryMetadataRow as validateMetadataRow,
+} from './soundscaper-project-library-persistence-codecs.ts';
+
+interface ValidatedMetadataSnapshot {
+	readonly metadata: Readonly<SoundscaperDesktopLibraryMetadata>;
+	readonly row: MetadataRow;
+}
+
+export function createSoundscaperDesktopProjectLibraryMetadataReader(
+	database: DatabaseSync,
+): () => ValidatedMetadataSnapshot {
+	let selectMetadata: StatementSync | undefined;
+	let snapshot: ValidatedMetadataSnapshot | undefined;
+	return () => {
+		selectMetadata ??= database.prepare(`
+			SELECT revision, json, digest, published_at_ms AS publishedAtMs
+			FROM library_metadata WHERE singleton = 1
+		`);
+		const raw = selectMetadata.get();
+		if (!raw) throw new Error('Soundscaper desktop baseline metadata row is missing');
+		if (snapshot) {
+			const { revision, json, digest, publishedAtMs } = snapshot.row;
+			if (raw.revision === revision && raw.json === json && raw.digest === digest
+				&& raw.publishedAtMs === publishedAtMs) return snapshot;
+		}
+		const row = validateMetadataRow(raw, 'persisted baseline metadata');
+		const metadata = validateMetadataIntegrity(row, 'Soundscaper desktop baseline metadata');
+		snapshot = Object.freeze({ metadata, row });
+		return snapshot;
+	};
+}
