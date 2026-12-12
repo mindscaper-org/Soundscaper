@@ -19,7 +19,7 @@ import type { DawprojectImportRoutingContext } from '../common/editor/dawproject
 /** Promote maintained Audacity decoder output into the baseline family. */
 export function importSoundscaperAudacityProject(value: unknown, context?: DawprojectImportRoutingContext): SoundscaperProject {
 	validateAudioEditorProjectV17(value);
-	const decoded = structuredClone(value) as AudioEditorProjectV17;
+	const decoded = value as AudioEditorProjectV17;
 	const foundation = { ...decoded } as Record<string, unknown>;
 	delete foundation.mixer;
 	delete foundation.schemaFamily;
