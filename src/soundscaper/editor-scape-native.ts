@@ -10,8 +10,12 @@ import {
 } from '../common/editor/project-schema-identity.ts';
 import type { ScapeProjectInput } from '../common/editor/scape-project-input.ts';
 import type { ScapeProjectAssetExtension } from '../common/editor/scape-project-asset-extension.ts';
+import type { ScapeManifest } from '../common/editor/scape-archive-envelope.ts';
+import { ScapeProjectReopenConflictError } from '../common/editor/scape-project-canonical-inspection.ts';
+import { awaitScapeReadOperation } from '../common/scape/abort.ts';
 import {
 	adaptSoundscaperScapeNativePluginStateStore,
+	SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND,
 	type SoundscaperScapeNativePluginStateStore,
 } from './editor-native-plugin-state-scape.ts';
 import { createSoundscaperProjectFeatureCompatibilityService } from
@@ -87,7 +91,7 @@ export function createSoundscaperScapeNativeRuntime() {
 		importScapeProject: async (
 			input: ScapeProjectInput,
 			store: SoundscaperScapeNativeStore,
-			options: Readonly<Record<string, unknown>> = {},
+			options: Readonly<Record<string, unknown>> & SoundscaperScapeRecoveryOptions = {},
 		) => {
 			const adaptedStore = adaptSoundscaperScapeNativePluginStateStore(store);
 			const importAssetExtension = store.maximumProjectTitleBytes === MAXIMUM_DESKTOP_PROJECT_TITLE_BYTES
@@ -101,6 +105,7 @@ export function createSoundscaperScapeNativeRuntime() {
 				projectAssetExtension: importAssetExtension,
 			}));
 			if (result.readOnly) return result;
+			if (result.collision === 'reuse') await verifyReusedNativePluginState(result.manifest, store, options);
 			try { return Object.freeze({ ...result, project: cloneSoundscaperProject(result.project) }); }
 			catch (error) {
 				await result.closeStagedRead?.();
@@ -131,4 +136,16 @@ export function createSoundscaperScapeNativeRuntime() {
 			projectAssetExtension,
 		}),
 	});
+}
+
+/** A matching working document still needs every opaque body owned by the verified archive. */
+async function verifyReusedNativePluginState(manifest: ScapeManifest, store: SoundscaperScapeNativeStore,
+	{ signal, assertCurrent }: SoundscaperScapeRecoveryOptions): Promise<void> {
+	for (const asset of manifest.assets) {
+		if (asset.kind !== SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND) continue;
+		assertCurrent?.();
+		const receipt = await awaitScapeReadOperation(() => store.getNativePluginStateBodyMetadata?.(asset.sourceId), signal);
+		assertCurrent?.();
+		if (!receipt || receipt.byteLength !== asset.size || receipt.sha256 !== asset.sha256) throw new ScapeProjectReopenConflictError();
+	}
 }
