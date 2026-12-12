@@ -18,10 +18,19 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 	const runtime = createSoundscaperProjectRuntimeSelection();
 	const store = createSoundscaperEphemeralProjectStore();
 	const createController = options.createController ?? createSoundscaperEditorCore;
-	const controller = createController({ ...options,
-		store, projectRuntime: runtime, sessionController: runtime.createSessionController(),
-		sourceBufferCacheMaxBytes: 64 * 1024 * 1024, mixRenderMemoryLimitBytes: 128 * 1024 * 1024,
-	});
+	let controller: ReturnType<typeof createController>;
+	try {
+		controller = createController({ ...options,
+			store, projectRuntime: runtime, sessionController: runtime.createSessionController(),
+			sourceBufferCacheMaxBytes: 64 * 1024 * 1024, mixRenderMemoryLimitBytes: 128 * 1024 * 1024,
+		});
+	} catch (error) {
+		try { await store.close(); }
+		catch (cleanup) {
+			throw new AggregateError([error, cleanup], 'The macro session could not be created and its store could not close.', { cause: cleanup });
+		}
+		throw error;
+	}
 	const cancel = (): void => {
 		controller.actions.macros.cancel();
 		void Promise.resolve(controller.actions.export.cancel()).catch(() => undefined);
