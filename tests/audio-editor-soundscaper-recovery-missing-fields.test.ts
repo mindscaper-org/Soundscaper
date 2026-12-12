@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BlobWriter, Uint8ArrayReader, ZipWriter } from '@zip.js/zip.js';
 import { createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { runtimeTimelineAnnotationContentRange } from '../src/common/editor/runtime-timeline-annotation-projection.ts';
 import { serializeScapeProjectDocument } from '../src/common/editor/scape-project-document.ts';
 import { digestBytes } from '../src/common/media/bytes.ts';
 import { createSoundscaperProjectRecoveryActions } from '../src/soundscaper/editor-project-recovery-service.ts';
@@ -53,6 +54,35 @@ void test('managed recovery resets an invalid zoom while preserving the saved vi
 	assert.deepEqual(result.project.view, { ...original.view, zoom: defaults.view.zoom });
 	assert.ok(result.changes.some(change => change.path === 'view.zoom' && change.reasonCode === 'data-reset'));
 	assert.deepEqual(await store.loadProject(result.project.id), result.project);
+	assert.deepEqual(store.memory.projects.get(original.id), damaged);
+});
+
+void test('managed recovery rebuilds a damaged legacy tempo projection from the saved timeline clocks', async context => {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const base = createSoundscaperProject({ id: 'damaged-legacy-clock' });
+	const original = createSoundscaperProject({ ...base,
+		tempo: { ...base.tempo, detected: true },
+		tempoMap: { events: [{ id: 'start-tempo', beat: 0, bpm: 90 }, { id: 'slow-down', beat: 4, bpm: 60 }] },
+		signatureMap: { events: [{ id: 'start-meter', bar: 0, numerator: 3, denominator: 8 },
+			{ id: 'later-meter', bar: 4, numerator: 7, denominator: 8 }] },
+		timelineAnnotations: [{ id: 'musical-marker', sequenceId: base.primarySequenceId, kind: 'marker', anchor: 'musical',
+			positionBeat: { num: 6, den: 1 }, name: 'Change', color: 'blue', batchId: null, opaqueExtensions: {} }],
+	});
+	assert.deepEqual(runtimeTimelineAnnotationContentRange(original), { startFrame: 224_000, endFrame: 224_000 });
+	await store.saveProject(original);
+	const damaged = { ...original, tempo: { ...original.tempo, bpm: 120, timeSignature: { numerator: 4, denominator: 4 } } };
+	store.memory.projects.set(original.id, damaged);
+
+	const recovery = createSoundscaperProjectRecoveryActions(store);
+	const inspection = await recovery.inspect(original.id);
+	assert.equal(inspection.candidates[0]?.status, 'repairable');
+	const result = await recovery.recover(inspection, 0);
+	assert.deepEqual(result.project.tempoMap, original.tempoMap);
+	assert.deepEqual(result.project.signatureMap, original.signatureMap);
+	assert.deepEqual(result.project.tempo, original.tempo);
+	assert.deepEqual(runtimeTimelineAnnotationContentRange(result.project), { startFrame: 224_000, endFrame: 224_000 });
+	assert.ok(result.changes.some(change => change.path === 'tempo' && change.reasonCode === 'data-reset'));
 	assert.deepEqual(store.memory.projects.get(original.id), damaged);
 });
 

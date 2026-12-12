@@ -117,11 +117,23 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		}
 	};
 	for (const fields of [
-		['revision'], ['createdAt'], ['updatedAt'], ['tempo', 'tempoMap', 'signatureMap'],
+		['revision'], ['createdAt'], ['updatedAt'],
 		['snap'], ['timeDisplay'], ['loop'], ['opaqueExtensions'],
 	] as const) {
 		attempt(fields.join(', '), (draft) => { for (const field of fields) draft[field] = raw[field]; });
 	}
+	const timingPath = 'tempo, tempoMap, signatureMap';
+	if (!attempt(timingPath, draft => {
+		draft.tempo = raw.tempo;
+		draft.tempoMap = raw.tempoMap;
+		draft.signatureMap = raw.signatureMap;
+	}, false, false) && attempt(timingPath, draft => {
+		draft.tempoMap = raw.tempoMap;
+		draft.signatureMap = raw.signatureMap;
+		draft.tempo = createSoundscaperProject({ id: String(draft.id), sampleRate: Number(draft.sampleRate),
+			tempo: { detected: record(raw.tempo)?.detected === true }, tempoMap: raw.tempoMap, signatureMap: raw.signatureMap,
+		}).tempo;
+	})) note('tempo', 'Rebuilt the legacy tempo and signature values from the authoritative timing maps.');
 	restoreRecoveryRecord('metadata', raw.metadata, attempt);
 	restoreRecoveryRecord('master', raw.master, attempt);
 	const recoveredSources = values(raw.sources);
