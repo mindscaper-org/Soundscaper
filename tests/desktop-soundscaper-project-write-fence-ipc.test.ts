@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { createSoundscaperDesktopProjectLibraryHandshake } from
+import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from
 	'../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from
 	'../desktop/soundscaper-project-library-main.ts';
@@ -127,6 +128,72 @@ test('Soundscaper preload and main enforce exact and semantic fenced document ch
 		await main.close();
 		await rm(root, { recursive: true, force: true });
 	}
+});
+
+test('ordinary native Save checks all live preflight blockers with one SQLite probe', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-save-preflight-'));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-save-preflight' },
+		onLeaseLost: () => undefined, testControl: null,
+	}).catch(async (error: unknown) => { await rm(appDataPath, { recursive: true, force: true }); throw error; });
+	context.after(async () => {
+		try { await main.close(); } finally { await rm(appDataPath, { recursive: true, force: true }); }
+	});
+	const session = main.openSession(handshake);
+	let preflightStatements = 0;
+	const prepare = DatabaseSync.prototype.prepare;
+	const observe = context.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+		if (new Error().stack?.includes('assertSoundscaperDesktopPublicationPreflight')) preflightStatements++;
+		return prepare.call(this, sql);
+	});
+	const base = createSoundscaperProject({ id: 'real-save-preflight', title: 'Revision 0' });
+	let latest: Awaited<ReturnType<typeof session.finishPublication>> | undefined;
+	let document = base;
+	const save = async (revision: number) => {
+		const next = { ...base, revision, title: `Revision ${String(revision)}` };
+		const publicationId = revision.toString(16).padStart(48, 'a');
+		await session.beginPublication({
+			publicationId, expectedMetadataRevision: latest?.metadataRevision ?? 0, project: next, bodies: [],
+			expectedProject: latest ? { projectRevision: latest.project.projectRevision, projectSha256: latest.project.sha256 } : null,
+		});
+		latest = await session.finishPublication({ publicationId });
+		document = next;
+		assert.equal(latest.document, JSON.stringify(next));
+	};
+	try { for (let revision = 0; revision < 6; revision++) await save(revision); }
+	finally { observe.mock.restore(); }
+	assert.deepEqual(await session.readProjectBundle(base.id), latest);
+	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
+	const blockBody = database.prepare('UPDATE publication_journal SET state = ? WHERE project_id = ? AND project_revision = 5');
+	const removeMetadata = database.prepare('DELETE FROM metadata_journal WHERE transaction_id = ?');
+	const removeOccupied = database.prepare('DELETE FROM project_revisions WHERE project_id = ? AND project_revision = 6');
+	const metadataId = 'preflight-control';
+	try {
+		database.prepare(`INSERT INTO project_revisions
+			(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
+			SELECT project_id, 6, project_sha256, entry_id, relative_file || '.occupied', byte_length, document_json, published_at_ms
+			FROM project_revisions WHERE project_id = ? AND project_revision = 5`).run(base.id);
+		database.prepare(`INSERT INTO metadata_journal
+			(transaction_id, state, previous_revision, previous_json, previous_digest, next_revision, next_json, next_digest,
+			lease_id, fencing_token, created_at_ms)
+			SELECT ?, 'prepared', revision, json, digest, revision + 1, json, digest, lease_id, fencing_token, published_at_ms
+			FROM library_metadata CROSS JOIN library_lease`).run(metadataId);
+		assert.equal(blockBody.run('prepared', base.id).changes, 1);
+		await assert.rejects(save(6), /publication recovery is required/u);
+		blockBody.run('complete', base.id);
+		await assert.rejects(save(6), /metadata recovery is required before body publication/u);
+		removeMetadata.run(metadataId);
+		await assert.rejects(save(6), /next project revision is occupied/u);
+		assert.equal((await session.readProjectBundle(base.id))?.document, JSON.stringify(document));
+	} finally {
+		blockBody.run('complete', base.id);
+		removeMetadata.run(metadataId);
+		removeOccupied.run(base.id);
+	}
+	await save(6);
+	assert.deepEqual(await session.readProjectBundle(base.id), latest);
+	assert.equal(preflightStatements, 6, 'six normal Saves each use one current preflight statement');
 });
 
 async function beginFenced(

@@ -49,19 +49,20 @@ export function assertSoundscaperDesktopFencedPublication(
 export function assertSoundscaperDesktopPublicationPreflight(
 	database: DatabaseSync, projectId: string, projectRevision: number,
 ): void {
-	if (database.prepare(`
-		SELECT 1 AS pending FROM publication_journal
-		WHERE state IN ('prepared', 'materialized', 'committed') LIMIT 1
-	`).get()) throw new Error('Soundscaper desktop baseline publication recovery is required');
-	if (database.prepare(`
-		SELECT 1 AS pending FROM metadata_journal
-		WHERE state IN ('prepared', 'committed') LIMIT 1
-	`).get()) throw new Error('Soundscaper desktop baseline metadata recovery is required before body publication');
-	if (database.prepare(`
-		SELECT 1 AS occupied FROM project_revisions
-		WHERE project_id = ? AND project_revision = ?
-	`).get(projectId, projectRevision)) {
-		throw new Error('Soundscaper desktop baseline next project revision is occupied');
+	const row = database.prepare(`
+		SELECT CASE
+			WHEN EXISTS (SELECT 1 FROM publication_journal WHERE state IN ('prepared', 'materialized', 'committed'))
+				THEN 'publication'
+			WHEN EXISTS (SELECT 1 FROM metadata_journal WHERE state IN ('prepared', 'committed'))
+				THEN 'metadata'
+			WHEN EXISTS (SELECT 1 FROM project_revisions WHERE project_id = ? AND project_revision = ?)
+				THEN 'occupied'
+		END AS blocker
+	`).get(projectId, projectRevision);
+	switch (row?.blocker) {
+		case 'publication': throw new Error('Soundscaper desktop baseline publication recovery is required');
+		case 'metadata': throw new Error('Soundscaper desktop baseline metadata recovery is required before body publication');
+		case 'occupied': throw new Error('Soundscaper desktop baseline next project revision is occupied');
 	}
 }
 
