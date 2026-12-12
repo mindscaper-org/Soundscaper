@@ -218,16 +218,15 @@ export function createSoundscaperDesktopProjectLibraryMainPreloadBridge(
 		async abortPublication(value: unknown): Promise<boolean> {
 			assertOperational();
 			const request = validateSoundscaperDesktopProjectLibraryPublicationCompletionRequest(value);
-			if (!publications.has(request.publicationId)) {
-				throw new Error('Soundscaper desktop baseline preload publication is not active');
-			}
+			// A failed Begin reply can leave an upload owned by this main session.
+			const tracked = publications.has(request.publicationId);
 			const result = validateSoundscaperDesktopProjectLibraryPublicationAbortResult(
 				await invoke(
 					SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.abortPublication,
 					request,
 				),
 			);
-			publications.delete(request.publicationId);
+			if (tracked) publications.delete(request.publicationId);
 			return result;
 		},
 		async deleteProject(value: unknown) {

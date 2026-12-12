@@ -13,6 +13,8 @@ import {
 	createSoundscaperDesktopProjectLibraryHandshake,
 	createSoundscaperDesktopProjectLibraryPaths,
 } from '../desktop/soundscaper-project-library-contract.ts';
+import { SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS, registerSoundscaperDesktopProjectLibraryMainIpc } from '../desktop/soundscaper-project-library-main-ipc.ts';
+import { createSoundscaperDesktopProjectLibraryMainPreloadBridge } from '../desktop/soundscaper-project-library-main-preload.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import type { SoundscaperDesktopProjectLibraryPublicationCheckpoint } from '../desktop/soundscaper-project-library-publication-contract.ts';
 import { validateSoundscaperDesktopProjectLibraryPublicationChunkRequest } from '../desktop/soundscaper-project-library-publication-transport.ts';
@@ -140,6 +142,49 @@ test('aborting a publication joins its unfinished storage admission', { timeout:
 	}
 	assert.equal(main.snapshot().activePublication, false);
 	assert.equal(await session.readProjectBundle('aborted-admission-project'), null);
+});
+
+test('preload can retire its native upload after losing Begin and cannot retire another renderer’s upload', async context => {
+	const { main } = await openPublicationFixture(context);
+	const channels = SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS;
+	const handlers = new Map<string, (event: unknown, value?: unknown) => unknown>();
+	const registration = registerSoundscaperDesktopProjectLibraryMainIpc({ main,
+		handle: (channel: string, handler: (event: unknown, value?: unknown) => unknown) => { handlers.set(channel, handler); },
+		removeHandler: (channel: string) => { handlers.delete(channel); },
+		ownerFor: (event: unknown) => event,
+	});
+	const lostReply = new Error('The native Begin reply was lost');
+	let dropBeginReply = true;
+	const connect = (owner: object) => createSoundscaperDesktopProjectLibraryMainPreloadBridge({
+		invoke: async (channel: string, request?: unknown) => {
+			const handler = handlers.get(channel);
+			assert.ok(handler);
+			const result = await handler(owner, request);
+			if (channel === channels.beginPublication && dropBeginReply) {
+				dropBeginReply = false;
+				throw lostReply;
+			}
+			return result;
+		},
+	});
+	const owner = connect({});
+	const other = connect({});
+	try {
+		await Promise.all([owner.connect(), other.connect()]);
+		const publicationId = '8'.repeat(48);
+		const project = createSoundscaperProject({ id: 'preload-lost-begin', title: 'Retry after lost Begin' });
+		const request = { publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [] };
+		await assert.rejects(owner.beginPublication(request), error => error === lostReply);
+		assert.equal(main.snapshot().activePublication, true);
+		assert.equal(await owner.abortPublication({ publicationId }), true);
+		assert.equal(main.snapshot().activePublication, false);
+		assert.equal(await owner.readProjectBundle(project.id), null);
+		const admission = await owner.beginPublication(request);
+		assert.equal(await other.abortPublication({ publicationId }), false);
+		assert.equal(main.snapshot().activePublication, true);
+		assert.equal((await owner.finishPublication({ publicationId })).project.id, admission.projectEntryId);
+		assert.equal(await owner.abortPublication({ publicationId }), false);
+	} finally { await registration.dispose(); }
 });
 
 async function openPublicationFixture(
