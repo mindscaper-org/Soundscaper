@@ -29,8 +29,7 @@ import {
 } from './desktop-project-library-renderer-contract.ts'
 import {
 	acquireSoundscaperDesktopFreezeBodies,
-	soundscaperDesktopFreezeBodyBytes,
-	streamSoundscaperDesktopFreezeBody,
+	prepareSoundscaperDesktopFreezeUpload,
 	type SoundscaperDesktopFreezeStore,
 } from './desktop-project-library-freeze-media.ts'
 import {
@@ -369,7 +368,8 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
 		const planned = soundscaperDesktopBodiesForProject(this.#profile, request.project, request.documentSha256)
 		const mediaOptions = this.#mediaAdmission.options(projectId, entryId, soundscaperDesktopMediaWarningOptions(request))
-		await confirmFileSizeWarning(soundscaperDesktopFreezeBodyBytes(request.project, planned.bodies),
+		const upload = prepareSoundscaperDesktopFreezeUpload(request.project, planned.bodies)
+		await confirmFileSizeWarning(upload.byteLength,
 			SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes, 'Desktop project media', mediaOptions)
 		const currentValue = await this.#store.loadProject(projectId, request.signal ? { signal: request.signal } : {})
 		const current = currentValue == null ? null : soundscaperProjectClone(this.#profile, currentValue)
@@ -395,7 +395,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 			}
 			for (const bodyIndex of admission.requiredBodyIndexes) {
 				assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
-				await this.#uploadBody(publicationId, bodyIndex, planned.bodies[bodyIndex]!, request.project, request.signal)
+				await this.#uploadBody(publicationId, bodyIndex, planned.bodies[bodyIndex]!, upload.stream, request.signal)
 			}
 			assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
 			finishEntryId = admission.projectEntryId
@@ -446,11 +446,10 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		publicationId: string,
 		bodyIndex: number,
 		descriptor: Readonly<SoundscaperDesktopBody>,
-		project: SoundscaperProject,
+		stream: ReturnType<typeof prepareSoundscaperDesktopFreezeUpload>['stream'],
 		signal?: AbortSignal,
 	): Promise<void> {
-		await streamSoundscaperDesktopFreezeBody(
-			project,
+		await stream(
 			descriptor,
 			this.#store,
 			async (offset, bytes, final) => {

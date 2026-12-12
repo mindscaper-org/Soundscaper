@@ -1,0 +1,154 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
+import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import {
+	connectSoundscaperDesktopProjectLibraryRenderer, type SoundscaperDesktopProjectLibraryShadowStore,
+} from '../src/soundscaper/desktop-project-library-renderer.ts';
+import { createSoundscaperDesktopProjectStoreAdapter } from '../src/soundscaper/desktop-project-library-store-adapter.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
+import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+
+test('one desktop publication streams all admitted Freeze bodies from its existing source index', async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-freeze-publication-index-'));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath: root, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-freeze-index' },
+		onLeaseLost: () => undefined, testControl: null,
+	}).catch(async (error: unknown) => {
+		await rm(root, { recursive: true, force: true });
+		throw error;
+	});
+	context.after(async () => {
+		try { await main.close(); }
+		finally { await rm(root, { recursive: true, force: true }); }
+	});
+	const session = main.openSession(handshake);
+	const store = createSoundscaperProjectStore({
+		indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
+		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
+			persisted: async () => true, persist: async () => true } as unknown as StorageManager,
+	});
+	context.after(() => store.close());
+	await store.ready();
+	const { pcm, bytes, project } = frozenProject();
+	const nativeSources = project.sources.slice(0, 25);
+	for (const source of nativeSources) {
+		const writer = await store.beginSourceWrite(String(source.storageKey), {
+			name: source.name, mimeType: 'audio/wav', sampleRate: 48_000, channelCount: 1, chunkFrames: pcm.length,
+		});
+		await writer.write([pcm]);
+		await writer.commit();
+	}
+
+	const mutableInput = structuredClone(project);
+	const requiredBodies: number[] = [];
+	let streaming = false;
+	let chunkWrites = 0;
+	const previousBridge = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	context.after(() => {
+		if (previousBridge) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', previousBridge);
+		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+	});
+	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
+		configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze({
+			...soundscaperBridge(main, session, handshake, {}),
+			async beginPublication(request: unknown) {
+				const result = await session.beginPublication(request);
+				requiredBodies.push(result.requiredBodyIndexes.length);
+				streaming = true;
+				Object.assign(mutableInput.sources[1]!, { storageKey: 'mutated-by-caller' });
+				return result;
+			},
+			writePublicationChunk(request: unknown) {
+				chunkWrites++;
+				return session.writePublicationChunk(request);
+			},
+			finishPublication(request: unknown) {
+				streaming = false;
+				return session.finishPublication(request);
+			},
+		}) }),
+	});
+	const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
+		{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+	assert.ok(renderer);
+	const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
+
+	const marker = 'bin-source-767';
+	const descriptor = Object.getOwnPropertyDescriptor(Map.prototype, 'set')!;
+	const set = Map.prototype.set;
+	let indexesDuringUpload = 0;
+	Object.defineProperty(Map.prototype, 'set', { ...descriptor, value: function observedSet(this: Map<unknown, unknown>, key: unknown, value: unknown) {
+		if (streaming && key === marker && value !== null && typeof value === 'object'
+			&& (value as { storageKey?: unknown }).storageKey === marker) indexesDuringUpload++;
+		return set.call(this, key, value);
+	} });
+	try {
+		assert.deepEqual(await adapter.createScapeProjectIfAbsent(mutableInput), project);
+		assert.deepEqual(requiredBodies, [24]);
+		assert.equal(chunkWrites, 48);
+		const visible = await session.readProjectBundle(project.id);
+		assert.ok(visible);
+		assert.equal(visible.bodies.length, 24);
+		for (const body of visible.bodies) assert.deepEqual(await session.readBodyChunk({
+			projectId: project.id, metadataRevision: visible.metadataRevision, projectRevision: visible.project.projectRevision,
+			projectSha256: visible.project.sha256, body, offset: 0, length: bytes.byteLength,
+		}), bytes);
+
+		const edited = { ...project, revision: project.revision + 1, title: 'Edited title only' };
+		assert.deepEqual(await adapter.saveProjectIfCurrent(project, edited), edited);
+		assert.deepEqual(requiredBodies, [24, 0]);
+		assert.equal(chunkWrites, 48);
+		const saved = await session.readProjectBundle(project.id);
+		assert.ok(saved);
+		assert.deepEqual(JSON.parse(saved.document) as unknown, edited);
+		assert.equal(indexesDuringUpload, 0, 'every admitted Freeze reuses the already indexed source inventory');
+	} finally { Object.defineProperty(Map.prototype, 'set', descriptor); }
+});
+
+function frozenProject() {
+	const pcm = Float32Array.of(0.25, -0.5);
+	const bytes = new Uint8Array(4 + pcm.byteLength);
+	const encoded = new DataView(bytes.buffer);
+	encoded.setUint32(0, pcm.length, true);
+	pcm.forEach((value, frame) => { encoded.setFloat32(4 + frame * Float32Array.BYTES_PER_ELEMENT, value, true); });
+	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const source = (id: string, storageKey = id) => createAudioSource({
+		id, storageKey, name: id, frameCount: pcm.length, channelCount: 1, sampleRate: 48_000, originalSampleRate: 48_000,
+		chunkFrames: pcm.length, mimeType: 'audio/wav', sampleFormat: 'float32', contentSha256: sha256,
+	});
+	const live = source('live-input');
+	const freezes = Array.from({ length: 24 }, (_, index) => {
+		const frozen = source(`frozen-${String(index)}`, `derived:frozen-${String(index)}`);
+		const clip = createAudioClip({ id: `clip-${String(index)}`, sourceId: live.id, durationFrames: pcm.length });
+		const track = createAudioTrack({
+			id: `track-${String(index)}`, clipIds: [clip.id], audioFreeze: {
+				schemaVersion: 1, derivedSourceId: frozen.id, inputDigestSha256: sha256,
+				rackDigestSha256: sha256, automationDigestSha256: sha256, freshnessDigestSha256: sha256,
+				renderStartFrame: 0, renderFrameCount: pcm.length, capturePosition: 'post-insert-pre-strip',
+			},
+		});
+		return { frozen, track, clip };
+	});
+	const binSources = Array.from({ length: 768 }, (_, index) => source(`bin-source-${String(index)}`));
+	const project = createSoundscaperProject({
+		id: 'native-frozen-publication-index', title: 'Many rendered tracks',
+		sources: [live, ...freezes.map(({ frozen }) => frozen), ...binSources],
+		clips: freezes.map(({ clip }) => clip), tracks: freezes.map(({ track }) => track),
+		projectBin: { clips: binSources.map(({ id }, index) => createAudioClip({
+			id: `bin-clip-${String(index)}`, sourceId: id, durationFrames: pcm.length,
+		})) },
+	});
+	return { pcm, bytes, project };
+}

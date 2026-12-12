@@ -111,7 +111,17 @@ export async function streamSoundscaperDesktopFreezeBody(
 	onChunk: (offset: number, bytes: Uint8Array, final: boolean) => PromiseLike<void> | void,
 	signal?: AbortSignal,
 ): Promise<void> {
-	const source = createDesktopFreezeSourceReader(project)(body)
+	return streamFreezeBody(createDesktopFreezeSourceReader(project), body, store, onChunk, signal)
+}
+
+async function streamFreezeBody(
+	sourceFor: DesktopFreezeSourceReader,
+	body: Readonly<SoundscaperDesktopBody>,
+	store: Pick<SoundscaperDesktopFreezeStore, 'readSourceChunks'>,
+	onChunk: (offset: number, bytes: Uint8Array, final: boolean) => PromiseLike<void> | void,
+	signal?: AbortSignal,
+): Promise<void> {
+	const source = sourceFor(body)
 	const digest = createScapeDigest()
 	let emitted = 0
 	const reader = scapeAudioSourceStream(
@@ -153,10 +163,15 @@ export async function streamSoundscaperDesktopFreezeBody(
 	}
 }
 
-export function soundscaperDesktopFreezeBodyBytes(
+/** Share one source and alternate alias index for a detached publication snapshot. */
+export function prepareSoundscaperDesktopFreezeUpload(
 	project: SoundscaperProject, bodies: readonly Readonly<SoundscaperDesktopBody>[],
-): number {
-	return freezeBodyBytes(bodies, createDesktopFreezeSourceReader(project))
+) {
+	const sourceFor = createDesktopFreezeSourceReader(project)
+	return Object.freeze({
+		byteLength: freezeBodyBytes(bodies, sourceFor),
+		stream: streamFreezeBody.bind(undefined, sourceFor),
+	})
 }
 
 function freezeBodyBytes(bodies: readonly Readonly<SoundscaperDesktopBody>[], sourceFor: DesktopFreezeSourceReader): number {

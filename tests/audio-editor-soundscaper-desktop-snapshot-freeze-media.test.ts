@@ -7,7 +7,11 @@ import { captureSessionSnapshot, snapshotProjectState } from '../src/common/edit
 import { digestBytes } from '../src/common/media/bytes.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
-import { acquireSoundscaperDesktopFreezeBodies, streamSoundscaperDesktopFreezeBody } from '../src/soundscaper/desktop-project-library-freeze-media.ts';
+import {
+	acquireSoundscaperDesktopFreezeBodies,
+	prepareSoundscaperDesktopFreezeUpload,
+	streamSoundscaperDesktopFreezeBody,
+} from '../src/soundscaper/desktop-project-library-freeze-media.ts';
 import { snapshotSoundscaperDesktopProject, soundscaperDesktopBodiesForProject, validateSoundscaperDesktopBundle } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
 
 for (const withLiveIdentity of [false, true]) test(`desktop freeze transfer resolves saved snapshot media${withLiveIdentity ? ' through a reused live source ID' : ' through its alias'}`, async () => {
@@ -44,11 +48,19 @@ for (const withLiveIdentity of [false, true]) test(`desktop freeze transfer reso
 			schemaFamily: 'soundscaper', schemaVersion: 1, projectRevision: 0,
 			byteLength: publication.byteLength, sha256: publication.sha256 } }, project.id);
 
-	const uploaded: Uint8Array[] = [];
-	await streamSoundscaperDesktopFreezeBody(project, bodies[0]!, {
-		async *readSourceChunks(key) { assert.equal(key, frozen.storageKey); yield [samples]; },
-	}, (_offset, bytes) => { uploaded.push(bytes.slice()); });
-	assert.deepEqual(Buffer.concat(uploaded), Buffer.from(packet));
+	const readPort = {
+		async *readSourceChunks(key: string) { assert.equal(key, frozen.storageKey); yield [samples]; },
+	};
+	const upload = prepareSoundscaperDesktopFreezeUpload(publication.project, bodies);
+	assert.equal(upload.byteLength, packet.byteLength);
+	for (const stream of [streamSoundscaperDesktopFreezeBody.bind(undefined, project), upload.stream]) {
+		const uploaded: Uint8Array[] = [];
+		await stream(bodies[0]!, readPort, (_offset, bytes) => { uploaded.push(bytes.slice()); });
+		assert.deepEqual(Buffer.concat(uploaded), Buffer.from(packet));
+	}
+	const cancelled = new DOMException('Upload cancelled', 'AbortError');
+	await assert.rejects(upload.stream(bodies[0]!, readPort, () => assert.fail('Cancelled upload cannot deliver bytes.'),
+		AbortSignal.abort(cancelled)), error => error === cancelled);
 
 	const acquired = await acquireSoundscaperDesktopFreezeBodies(snapshot, { readBodyChunk: async () => packet }, {
 		getSourceMetadata: () => null,
