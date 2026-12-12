@@ -122,6 +122,36 @@ void test('native Open and PCM ranges reuse exact persisted Freeze descriptors',
 	assert.equal(parses, bodyCount);
 });
 
+void test('native Open reuses both live revision queries for plain and frozen projects', async context => {
+	const { session, source, paths } = await publishedFixture(context, 2);
+	const project = createSoundscaperProject({ id: 'plain-open-project', title: 'Plain session' });
+	const publicationId = 'c'.repeat(48);
+	await session.beginPublication({
+		publicationId, expectedMetadataRevision: source.metadataRevision, expectedProject: null, project, bodies: [],
+	});
+	const plain = await session.finishPublication({ publicationId });
+	const frozen = { ...source, metadataRevision: plain.metadataRevision };
+	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
+	try {
+		for (let open = 0; open < 6; open++) {
+			assert.deepEqual(await session.readProjectBundle(plain.project.projectId), plain);
+			assert.deepEqual(await session.readProjectBundle(frozen.project.projectId), frozen);
+		}
+	} finally { prepare.mock.restore(); }
+	using database = new DatabaseSync(paths.databasePath);
+	const update = database.prepare('UPDATE project_revisions SET project_sha256 = ? WHERE project_id = ?');
+	update.run('0'.repeat(64), plain.project.projectId);
+	await assert.rejects(session.readProjectBundle(plain.project.projectId), /current project revision is missing or inconsistent/u);
+	assert.deepEqual(await session.readProjectBundle(frozen.project.projectId), frozen);
+	update.run(plain.project.sha256, plain.project.projectId);
+	assert.deepEqual(await session.readProjectBundle(plain.project.projectId), plain);
+	const statements = prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
+	assert.deepEqual({
+		revisions: statements.filter(sql => sql.includes('document_json AS document')).length,
+		bodies: statements.filter(sql => sql.includes('FROM project_revision_bodies AS ownership')).length,
+	}, { revisions: 1, bodies: 1 });
+});
+
 void test('native Open reuses the authenticated catalog while checking live SQLite changes', async context => {
 	const { session, paths, source } = await publishedFixture(context, 4);
 	const projectId = source.project.projectId;

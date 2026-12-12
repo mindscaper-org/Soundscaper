@@ -21,9 +21,22 @@ export class SoundscaperDesktopProjectLibraryManagedBodies {
 	readonly #database: DatabaseSync;
 	readonly #descriptors = new Map<string, CachedDescriptor>();
 	#selectPublished: StatementSync | undefined;
+	#selectRevisionBodies: StatementSync | undefined;
 
 	constructor(database: DatabaseSync) {
 		this.#database = database;
+	}
+
+	readRevisionDescriptors(projectId: string, revision: number): readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[] {
+		const select = this.#selectRevisionBodies ??= this.#database.prepare(`
+			SELECT body.body_id AS bodyId, body.descriptor_json AS descriptor
+			FROM project_revision_bodies AS ownership
+			JOIN managed_bodies AS body ON body.body_id = ownership.body_id
+			WHERE ownership.project_id = ? AND ownership.project_revision = ?
+			ORDER BY ownership.ordinal
+		`);
+		const rows = select.all(projectId, revision);
+		return Object.freeze(rows.map(({ bodyId, descriptor }) => this.readPersistedDescriptor(bodyId, descriptor)));
 	}
 
 	requireRelativeFile(body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>): string {

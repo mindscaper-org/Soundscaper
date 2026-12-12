@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { randomBytes } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
 import { soundscaperDesktopProjectLibraryPublicationRefusalCode } from './soundscaper-project-library-publication-contract.ts';
 import { assertSoundscaperDesktopFencedPublication, matchesSoundscaperDesktopFencedCurrent, type SoundscaperDesktopConditionalPublication } from './soundscaper-project-library-write-fence.ts';
@@ -105,6 +105,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 	readonly #now: () => number;
 	readonly #randomId: () => string;
 	readonly #rangeReader = new SoundscaperDesktopProjectLibraryFileRangeReader();
+	#selectRevision: StatementSync | undefined;
 	#operationActive = false;
 
 	private constructor(options: CreateOptions) {
@@ -359,11 +360,12 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		const current = readSoundscaperDesktopProjectLibraryMetadataSnapshot(this.#database);
 		const project = current.metadata.projects.find((candidate) => candidate.projectId === projectId);
 		if (!project) return null;
-		const revision = this.#database.prepare(`
+		const selectRevision = this.#selectRevision ??= this.#database.prepare(`
 			SELECT relative_file AS relativeFile, byte_length AS byteLength,
 				project_sha256 AS sha256, document_json AS document
 			FROM project_revisions WHERE project_id = ? AND project_revision = ?
-		`).get(projectId, project.projectRevision) as Record<string, unknown> | undefined;
+		`);
+		const revision = selectRevision.get(projectId, project.projectRevision);
 		if (!revision || revision.relativeFile !== project.metadataFile
 			|| revision.byteLength !== project.byteLength || revision.sha256 !== project.sha256
 			|| typeof revision.document !== 'string') {
@@ -375,14 +377,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			{ text: revision.document, byteLength: project.byteLength, sha256: project.sha256 },
 			signal,
 		);
-		const bodyRows = this.#database.prepare(`
-			SELECT body.body_id AS bodyId, body.descriptor_json AS descriptor
-			FROM project_revision_bodies AS ownership
-			JOIN managed_bodies AS body ON body.body_id = ownership.body_id
-			WHERE ownership.project_id = ? AND ownership.project_revision = ?
-			ORDER BY ownership.ordinal
-		`).all(projectId, project.projectRevision) as Record<string, unknown>[];
-		const bodies = Object.freeze(bodyRows.map(({ bodyId, descriptor }) => this.#managedBodies.readPersistedDescriptor(bodyId, descriptor)));
+		const bodies = this.#managedBodies.readRevisionDescriptors(projectId, project.projectRevision);
 		return Object.freeze({ metadata: current.metadata, document, bodies });
 	}
 
