@@ -99,18 +99,18 @@
 		},
 		{
 			"path": "audio_ring.c",
-			"byteLength": 2741,
-			"sha256": "39b1382131d9825301d5c393acf40484e3d7b3585340c3eb3b264e781d63ae89"
+			"byteLength": 7888,
+			"sha256": "11e3b6b19256feb1e05ebbc67c340546d53e8fe5652e16138f9c675050cdd049"
 		},
 		{
 			"path": "audio_ring.h",
-			"byteLength": 2383,
-			"sha256": "c47b783ed80689667b058cf3a9ee3a7a8a7f5d0e85f10f8dfc467269244f6809"
+			"byteLength": 2699,
+			"sha256": "03d38aa343a5607951e6f17169443812a0dbbb0cc83621a858a58feda4460ffb"
 		},
 		{
 			"path": "audio_session.c",
-			"byteLength": 14276,
-			"sha256": "49ae57541c5ce6d40eb52c987c47d85594994e131590b099cea87ffcfff2913d"
+			"byteLength": 14768,
+			"sha256": "1092d821227c0cbe10efe4d581aaf93ca480fa9d663b8c78ecfc52413222d8f2"
 		},
 		{
 			"path": "audio_session.h",
@@ -129,8 +129,8 @@
 		},
 		{
 			"path": "pipewire_session.c",
-			"byteLength": 21743,
-			"sha256": "9430902a7867886d5e779834561a1251ff2233d821640af3682917fe0d409eec"
+			"byteLength": 22997,
+			"sha256": "50f91870016def41d442961c85d6173467dd3757144ba66fe73c672421ba0c8a"
 		},
 		{
 			"path": "pipewire_session.h",
