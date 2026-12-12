@@ -89,7 +89,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	});
 	const master = record(raw.master);
 	if (master) raw.master = { ...master, effects: repairEffects(master.effects, 'master.effects', note) };
-	raw.selection = repairSelection(raw.selection, trackIds, clipIds, ids(raw.timelineAnnotations));
+	raw.selection = repairSelection(repairSelectionTime(raw.selection, note), trackIds, clipIds, ids(raw.timelineAnnotations));
 	raw.view = repairView(raw.view, trackIds);
 	try {
 		reconcileRequirements(raw);
@@ -210,6 +210,18 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreSoundscaperRecoveryAlternatives(raw.metadata, ids(project.sources), attempt, note);
 	validateSoundscaperProject(project);
 	return report(original, project, changes);
+}
+
+function repairSelectionTime(value: unknown, note: (path: string, reason: string) => void): unknown {
+	const selection = record(value);
+	if (!selection) return value;
+	const start = integer(selection.startFrame, 0, Number.MAX_SAFE_INTEGER, -1);
+	const end = integer(selection.endFrame, 0, Number.MAX_SAFE_INTEGER, -1);
+	if (start >= 0 && end >= start) return selection;
+	const cursor = start >= 0 ? start : Math.max(end, 0);
+	if (start < 0) note('selection.startFrame', 'Reset the invalid start of the time selection.');
+	if (end !== cursor) note('selection.endFrame', 'Reset the invalid end of the time selection.');
+	return { ...selection, startFrame: cursor, endFrame: cursor };
 }
 
 function repairSelection(value: unknown, tracks: ReadonlySet<string>, clips: ReadonlySet<string>, annotations: ReadonlySet<string>): unknown {
