@@ -13,6 +13,7 @@
 namespace soundscaper::professional::codec {
 constexpr size_t maximumFrameBytes = 16u * 1024u * 1024u;
 constexpr std::array<uint8_t, 4> peerFrameMagic{ 'M', '5', 'F', '2' };
+enum class FrameReadStatus : uint8_t { ready, cleanEof, malformed };
 inline uint32_t decode32(const uint8_t *bytes)
 {
 	return static_cast<uint32_t>(bytes[0]) | static_cast<uint32_t>(bytes[1]) << 8u
@@ -22,6 +23,22 @@ inline void encode32(uint8_t *bytes, uint32_t value)
 {
 	for (uint32_t index = 0u; index < 4u; ++index) bytes[index] = static_cast<uint8_t>(value >> (index * 8u));
 }
+
+inline FrameReadStatus readFrame(std::FILE *input, std::vector<uint8_t> &body)
+{
+	uint8_t header[8];
+	if (std::fread(header, 1u, 1u, input) == 0u) {
+		return std::feof(input) ? FrameReadStatus::cleanEof : FrameReadStatus::malformed;
+	}
+	if (std::fread(header + 1u, 1u, sizeof(header) - 1u, input) != sizeof(header) - 1u
+		|| !std::equal(peerFrameMagic.begin(), peerFrameMagic.end(), header)) return FrameReadStatus::malformed;
+	const uint32_t length = decode32(header + peerFrameMagic.size());
+	if (length < 2u || length > maximumFrameBytes) return FrameReadStatus::malformed;
+	body.resize(length);
+	return std::fread(body.data(), 1u, body.size(), input) == body.size()
+		? FrameReadStatus::ready : FrameReadStatus::malformed;
+}
+
 inline bool writeFrame(std::FILE *output, const std::vector<uint8_t> &body)
 {
 	if (body.empty() || body.size() > maximumFrameBytes) return false;

@@ -3,10 +3,51 @@
 #include "professional_peer_codec.h"
 
 #include <array>
+#include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <vector>
 
 namespace {
+
+using soundscaper::professional::codec::FrameReadStatus;
+using soundscaper::professional::codec::readFrame;
+using soundscaper::professional::codec::writeFrame;
+
+bool checkRequestBuffer()
+{
+	const std::unique_ptr<std::FILE, int (*)(std::FILE *)> file(std::tmpfile(), std::fclose);
+	const std::vector<uint8_t> pcm(2062u, 0x5au);
+	const std::vector<uint8_t> latency{2u, 4u};
+	if (!file || !writeFrame(file.get(), pcm) || !writeFrame(file.get(), latency)
+		|| !writeFrame(file.get(), pcm) || std::fseek(file.get(), 0, SEEK_SET) != 0) return false;
+	std::vector<uint8_t> body;
+	if (readFrame(file.get(), body) != FrameReadStatus::ready || body != pcm) return false;
+	const auto *storage = body.data();
+	return readFrame(file.get(), body) == FrameReadStatus::ready && body == latency && body.data() == storage
+		&& readFrame(file.get(), body) == FrameReadStatus::ready && body == pcm && body.data() == storage
+		&& readFrame(file.get(), body) == FrameReadStatus::cleanEof;
+}
+
+bool rejectsMalformedFrame(const std::vector<uint8_t> &wire, std::vector<uint8_t> &body)
+{
+	const std::unique_ptr<std::FILE, int (*)(std::FILE *)> file(std::tmpfile(), std::fclose);
+	return file && std::fwrite(wire.data(), 1u, wire.size(), file.get()) == wire.size()
+		&& std::fseek(file.get(), 0, SEEK_SET) == 0
+		&& readFrame(file.get(), body) == FrameReadStatus::malformed;
+}
+
+bool checkRejectedRequests()
+{
+	using soundscaper::professional::codec::encode32;
+	using soundscaper::professional::codec::maximumFrameBytes;
+	std::vector<uint8_t> body{2u, 4u};
+	std::vector<uint8_t> oversized{'M', '5', 'F', '2', 0u, 0u, 0u, 0u};
+	encode32(oversized.data() + 4u, static_cast<uint32_t>(maximumFrameBytes + 1u));
+	return rejectsMalformedFrame(oversized, body) && body == std::vector<uint8_t>{2u, 4u}
+		&& rejectsMalformedFrame({'M', '5', 'F', '2', 2u, 0u, 0u}, body)
+		&& rejectsMalformedFrame({'M', '5', 'F', '2', 2u, 0u, 0u, 0u, 2u}, body);
+}
 
 bool checkReply()
 {
@@ -17,8 +58,7 @@ bool checkReply()
 	if (body.data() != storage) return false;
 
 	const std::unique_ptr<std::FILE, int (*)(std::FILE *)> file(std::tmpfile(), std::fclose);
-	if (!file || soundscaper::professional::codec::writeFrame(file.get(), {})
-		|| !soundscaper::professional::codec::writeFrame(file.get(), body)) return false;
+	if (!file || writeFrame(file.get(), {}) || !writeFrame(file.get(), body)) return false;
 	constexpr std::array<uint8_t, 14> expected{ 'M', '5', 'F', '2', 6, 0, 0, 0, 2, 3, 5, 0, 0, 0 };
 	std::array<uint8_t, expected.size()> actual{};
 	return std::fseek(file.get(), 0, SEEK_SET) == 0
@@ -30,7 +70,7 @@ bool checkReply()
 
 int main()
 {
-	if (checkReply()) return 0;
-	std::fputs("Professional peer frame write or reply ownership check failed.\n", stderr);
+	if (checkReply() && checkRequestBuffer() && checkRejectedRequests()) return 0;
+	std::fputs("Professional peer framing or storage ownership check failed.\n", stderr);
 	return 1;
 }

@@ -36,9 +36,8 @@
 
 namespace {
 
-using soundscaper::professional::codec::decode32;
-using soundscaper::professional::codec::maximumFrameBytes;
-using soundscaper::professional::codec::peerFrameMagic;
+using soundscaper::professional::codec::FrameReadStatus;
+using soundscaper::professional::codec::readFrame;
 using soundscaper::professional::codec::writeFrame;
 using soundscaper::professional::maximumPeerPluginStateBytes;
 constexpr uint8_t protocolVersion = 2u;
@@ -51,28 +50,9 @@ enum class Operation : uint8_t {
 };
 
 enum class VendorOperation : uint8_t { open = 1u, close = 2u };
-enum class FrameReadStatus : uint8_t { ready, cleanEof, malformed };
-
-bool exactRead(FILE *stream, void *bytes, size_t length)
-{
-	return length == 0u || std::fread(bytes, 1u, length, stream) == length;
-}
 
 using soundscaper::professional::codec::Reader;
 using soundscaper::professional::codec::Writer;
-
-FrameReadStatus readFrame(std::vector<uint8_t> &body)
-{
-	uint8_t header[8];
-	const size_t first = std::fread(header, 1u, 1u, stdin);
-	if (first == 0u) return std::feof(stdin) ? FrameReadStatus::cleanEof : FrameReadStatus::malformed;
-	if (first != 1u || !exactRead(stdin, header + 1u, sizeof(header) - 1u)
-		|| !std::equal(peerFrameMagic.begin(), peerFrameMagic.end(), header)) return FrameReadStatus::malformed;
-	const uint32_t length = decode32(header + peerFrameMagic.size());
-	if (length < 2u || length > maximumFrameBytes) return FrameReadStatus::malformed;
-	body.resize(length);
-	return exactRead(stdin, body.data(), body.size()) ? FrameReadStatus::ready : FrameReadStatus::malformed;
-}
 
 FILE *protectReplyStream()
 {
@@ -311,14 +291,20 @@ private:
 	bool finished_ = false;
 };
 
+// Retain up to one stereo PCM request at the peer's audio block limit.
+constexpr size_t maximumRetainedRequestBytes = 2u + 3u * sizeof(uint32_t)
+	+ 2u * soundscaper::professional::maximumAudioBlockFrames * sizeof(float);
+
 int runFramedPeer(FILE *output)
 {
 	Peer peer;
+	std::vector<uint8_t> request;
 	for (;;) {
-		std::vector<uint8_t> request, answer;
-		const FrameReadStatus status = readFrame(request);
+		std::vector<uint8_t> answer;
+		const FrameReadStatus status = readFrame(stdin, request);
 		if (status != FrameReadStatus::ready) return status == FrameReadStatus::cleanEof ? 0 : 125;
 		if (!peer.dispatch(request, answer) || !writeFrame(output, answer)) return 125;
+		if (request.capacity() > maximumRetainedRequestBytes) std::vector<uint8_t>{}.swap(request);
 		if (peer.finished()) {
 #if !defined(__APPLE__)
 			soundscaper::shutdownJuceMessageDispatcher();

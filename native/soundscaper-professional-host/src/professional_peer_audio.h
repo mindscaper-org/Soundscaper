@@ -11,13 +11,15 @@
 
 namespace soundscaper::professional {
 
+constexpr uint32_t maximumAudioBlockFrames = 65536u;
+
 class PeerPluginAudio {
 public:
 	soundscaper_pro_status process(soundscaper_pro_plugin_instance *plugin, codec::Reader &reader,
 		codec::Writer &writer, uint32_t expectedInputs, uint32_t expectedOutputs)
 	{
 		uint32_t frames = 0u, inputCount = 0u, outputCount = 0u;
-		if (plugin == nullptr || !reader.unsigned32(frames) || frames == 0u || frames > 65536u
+		if (plugin == nullptr || !reader.unsigned32(frames) || frames == 0u || frames > maximumAudioBlockFrames
 			|| !reader.unsigned32(inputCount) || inputCount != expectedInputs) {
 			return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 		}
