@@ -25,10 +25,23 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 	widths: ReadonlyMap<string, number>, audioTrackIds: ReadonlySet<string>): MixerGraphV21 {
 	const project = projectValue as unknown as SoundscaperProject;
 	const effects = racks(project, graph, widths).flatMap(({ strip, width, effects }) => effects
-		.filter(effect => effect.type === 'audacity-auto-duck').map(effect => ({ strip, width, effect })));
+		.filter(effect => effect.type === 'audacity-auto-duck').map(effect => ({ strip, width, effect, key: effectKey(strip, effect.id) })));
 	if (!effects.length) return graph;
-	const previousControls = new Map(racks(previous, previous.mixer).flatMap(rack => rack.effects.map(effect =>
-		[effectKey(rack.strip, effect.id), effect.context?.controlTrackId] as const)));
+	const detectorsByStrip = new Map<string, Set<string>>();
+	for (const { strip, effect } of effects) {
+		const stripKey = mixerEndpointKeyV21(strip);
+		const ids = detectorsByStrip.get(stripKey);
+		if (ids) ids.add(effect.id);
+		else detectorsByStrip.set(stripKey, new Set([effect.id]));
+	}
+	const previousControls = new Map<string, unknown>();
+	for (const rack of racks(previous, previous.mixer)) {
+		const ids = detectorsByStrip.get(mixerEndpointKeyV21(rack.strip));
+		if (!ids) continue;
+		for (const effect of rack.effects) {
+			if (ids.has(effect.id)) previousControls.set(effectKey(rack.strip, effect.id), effect.context?.controlTrackId);
+		}
+	}
 	const edges = new Map<string, MixerEdgeV21>();
 	const assignedByEffect = new Map<string, MixerEdgeV21[]>();
 	for (const edge of graph.edges) {
@@ -40,9 +53,8 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		if (assigned) assigned.push(edge);
 		else assignedByEffect.set(key, [edge]);
 	}
-	for (const { strip, width, effect } of effects) {
+	for (const { strip, width, effect, key } of effects) {
 		const control = effect.context?.controlTrackId;
-		const key = effectKey(strip, effect.id);
 		const assigned = assignedByEffect.get(key) ?? [];
 		const previousControl = previousControls.get(key);
 		if (control === null || control === undefined || control === '') {
