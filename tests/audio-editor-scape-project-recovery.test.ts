@@ -22,6 +22,8 @@ import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/edi
 import { createAudioEditorFileService } from '../src/common/editor/file-service.js';
 import { registerDesktopOriginalFile } from '../src/common/editor/desktop-original-file-port.ts';
 import { attachExternalMedia } from '../src/common/editor/desktop-external-media.ts';
+import { createDesktopScapeArchiveByteSource, createRetainedDesktopScapeArchiveByteSource } from
+	'../src/common/editor/desktop-scape-archive-byte-source.ts';
 import { COPY, createAudioEditorController, createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 
@@ -105,7 +107,7 @@ for (const decision of ['collision', 'recovery'] as const) {
 	});
 }
 
-for (const damage of ['document', 'audio', 'missing-audio', 'pcm-geometry'] as const) {
+for (const damage of ['document', 'audio', 'missing-audio', 'pcm-geometry', 'audio-encoding'] as const) {
 	test(`normal Scape opening offers and imports a recovered copy after ${damage} damage`, async (context) => {
 		const sender = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false });
 		const recipient = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false });
@@ -126,7 +128,13 @@ for (const damage of ['document', 'audio', 'missing-audio', 'pcm-geometry'] as c
 			if (damage !== 'document') {
 				const name = exported.manifest.assets.find(({ sourceId }) => sourceId === 'second')!.entry;
 				if (damage === 'missing-audio') entries.delete(name);
-				else if (damage === 'pcm-geometry') {
+				else if (damage === 'audio-encoding') {
+					const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json'))) as {
+						assets: { entry: string; encoding: string }[];
+					};
+					manifest.assets.find(asset => asset.entry === name)!.encoding = 'future-encoding';
+					entries.set('manifest.json', encoder.encode(JSON.stringify(manifest)));
+				} else if (damage === 'pcm-geometry') {
 					const bytes = entries.get(name)!;
 					new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint32(0, 1, true);
 					const digest = digestBytes(bytes);
@@ -345,7 +353,7 @@ for (const damage of ['document', 'timing', 'original-identity', 'timing-descrip
 	});
 }
 
-test('archive recovery preserves external audio when repairing unrelated document damage', async context => {
+for (const variant of ['unchanged descriptor', 'changed descriptor', 'desktop byte source'] as const) test(`archive recovery handles external audio with ${variant}`, async context => {
 	const sender = createSoundscaperEphemeralProjectStore(), recipient = createSoundscaperEphemeralProjectStore();
 	context.after(async () => { await sender.close(); await recipient.close(); });
 	const body = encoder.encode('original external audio');
@@ -365,15 +373,34 @@ test('archive recovery preserves external audio when repairing unrelated documen
 		raw.tracks[0]!.gain = -999;
 		const bytes = encoder.encode(JSON.stringify(raw));
 		entries.set('project.json', bytes);
-		const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json'))) as { project: { size: number; sha256: string } };
+		const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json'))) as {
+			project: { size: number; sha256: string }; assets: { entry: string; size: number; sha256: string }[];
+		};
 		Object.assign(manifest.project, { size: bytes.byteLength, sha256: digestBytes(bytes) });
+		if (variant === 'changed descriptor') {
+			const asset = manifest.assets[0]!;
+			const descriptor = JSON.parse(new TextDecoder().decode(entries.get(asset.entry))) as { reference: string };
+			descriptor.reference = 'different-selected-file';
+			const changed = encoder.encode(JSON.stringify(descriptor));
+			Object.assign(asset, { size: changed.byteLength, sha256: digestBytes(changed) });
+			entries.set(asset.entry, changed);
+		}
 		entries.set('manifest.json', encoder.encode(JSON.stringify(manifest)));
 	});
-	const result = await runtime.importScapeProject(damaged, recipient, { recover: true,
-		resolveExternalMedia: async () => new Blob([body], { type: 'audio/mpeg' }),
+	const input = variant === 'desktop byte source' ? createRetainedDesktopScapeArchiveByteSource(
+		createDesktopScapeArchiveByteSource({ url: 'https://unused.invalid/scape', size: damaged.size }, {
+			fetch: () => assert.fail('The retained source must not fetch from its former capability.'),
+		}), damaged,
+	) : damaged;
+	let resolutions = 0;
+	const result = await runtime.importScapeProject(input, recipient, { recover: true,
+		...(variant === 'desktop byte source' ? { archiveLimits: { maximumExpandedBytes: Number.MAX_SAFE_INTEGER } } : {}),
+		resolveExternalMedia: async () => { resolutions += 1; return new Blob([body], { type: 'audio/mpeg' }); },
 		decodeExternalAudio: async () => [Float32Array.of(0.25, -0.5)],
 	});
 	assert.ok(result.recoveryChanges?.length);
-	assert.equal(result.project.clips.length, 1);
-	assert.equal(result.project.sources.length, 1);
+	const survivors = variant === 'changed descriptor' ? 0 : 1;
+	assert.equal(result.project.clips.length, survivors);
+	assert.equal(result.project.sources.length, survivors);
+	assert.equal(resolutions, survivors);
 });

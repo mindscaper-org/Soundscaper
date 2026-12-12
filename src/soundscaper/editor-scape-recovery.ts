@@ -19,7 +19,7 @@ import { isProjectOpenRecoveryBlocked } from '../common/editor/controller/docume
 import type { ScapeProjectAssetExtension } from '../common/editor/scape-project-asset-extension.ts';
 import { extractScapeAudio, type ScapeAudioSource } from '../common/editor/scape-archive-media.ts';
 import { ScapeAudioChunkBudget } from '../common/editor/scape-expanded-byte-budget.ts';
-import { EXTERNAL_MEDIA_ENCODING } from '../common/editor/desktop-external-media.ts';
+import { EXTERNAL_MEDIA_ENCODING, externalMediaForSource, normalizeExternalMedia } from '../common/editor/desktop-external-media.ts';
 import { decodeVideoTimingAsset, type VideoTimingIndex } from '../common/editor/video-timing-asset.ts';
 import { normalizeVideoTimingAssetReference, VIDEO_TIMING_ASSET_MAXIMUM_BYTES } from '../common/editor/video-timing-asset-reference.ts';
 import { repairSoundscaperProject } from './editor-project-recovery-repair.ts';
@@ -33,14 +33,22 @@ export interface SoundscaperScapeRecoveryOptions extends FileSizeWarningOptions 
 }
 
 const encoder = new TextEncoder();
+const externalDescriptorDecoder = new TextDecoder('utf-8', { fatal: true });
+const AUDIO_ENCODING = 'audio-f32le-chunks-v1';
+const MAXIMUM_EXTERNAL_DESCRIPTOR_BYTES = 64 * 1024;
 const mediaKinds = new Set(['audio', 'video', 'video-timing']);
 type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
+interface RecoveredArchiveOptions {
+	readonly archiveReaderFactory: ScapeArchiveReaderFactory;
+	readonly archiveByteSourceReaderFactory: ScapeArchiveByteSourceReaderFactory;
+	readonly collision: 'copy';
+}
 
 /** Reuse strict archive admission and import. Only verified media enters a fresh repaired document. */
 export async function recoverSoundscaperScape<Result>(
 	input: ScapeProjectInput,
 	options: SoundscaperScapeRecoveryOptions,
-	consume: (input: Blob, overrides: Readonly<{ archiveReaderFactory: ScapeArchiveReaderFactory; collision: 'copy' }>) => Promise<Result>,
+	consume: (input: ScapeProjectInput, overrides: Readonly<RecoveredArchiveOptions>) => Promise<Result>,
 ): Promise<(Result & { readonly recoveryChanges: readonly ProjectRecoveryChange[] }) | null> {
 	const signal = options.signal;
 	return withScapeProjectInput(input, signal, async (entries) => {
@@ -75,22 +83,25 @@ export async function recoverSoundscaperScape<Result>(
 			});
 			try {
 				const source = sourcesById.get(asset.sourceId);
-				if (source?.kind === 'audio' && asset.kind === 'audio' && asset.encoding !== EXTERNAL_MEDIA_ENCODING) {
+				if (source?.kind === 'audio' && asset.kind === 'audio' && asset.encoding === AUDIO_ENCODING) {
 					const extracted = await extractScapeAudio(entry, { write: () => Promise.resolve() }, source as unknown as ScapeAudioSource, signal,
 						{ consume: consumeBytes }, { consume: bounded((id: string) => { audioChunkBudget.consume(id); }) });
 					verifyScapeExtractedAsset(asset, extracted.digest, extracted.size, asset.entry);
 				} else {
-					const timingBytes = asset.kind === 'video-timing' && asset.size <= VIDEO_TIMING_ASSET_MAXIMUM_BYTES
-						? new Uint8Array(asset.size) : null;
+					const timing = asset.kind === 'video-timing';
+					const external = (asset.kind === 'audio' || asset.kind === 'video') && asset.encoding === EXTERNAL_MEDIA_ENCODING;
+					const maximumCapture = timing ? VIDEO_TIMING_ASSET_MAXIMUM_BYTES : external ? MAXIMUM_EXTERNAL_DESCRIPTOR_BYTES : 0;
+					const body = maximumCapture && asset.size <= maximumCapture ? new Uint8Array(asset.size) : null;
 					await awaitScapeOperation(entry.getData(new WritableStream<Uint8Array>({ write(bytes) {
 						signal?.throwIfAborted();
 						consumeBytes(bytes.byteLength, asset.entry);
 						digest.update(bytes);
-						timingBytes?.set(bytes, size - bytes.byteLength);
+						body?.set(bytes, size - bytes.byteLength);
 					} }), { signal, strictness: 'strict', checkOverlappingEntry: true }), signal);
 					verifyScapeExtractedAsset(asset, hex(digest.digest()), size, asset.entry);
-					if (timingBytes) {
-						const { frameCount, timescale, finalFrameDurationTicks } = decodeVideoTimingAsset(timingBytes);
+					if (external && !matchesRecoveredExternalSource(source, body)) continue;
+					if (timing && body) {
+						const { frameCount, timescale, finalFrameDurationTicks } = decodeVideoTimingAsset(body);
 						verifiedTiming.set(asset.sourceId, { frameCount, timescale, finalFrameDurationTicks });
 					}
 				}
@@ -104,7 +115,8 @@ export async function recoverSoundscaperScape<Result>(
 		for (const [id, source] of sourcesById) {
 			const asset = verifiedAssets.get(id);
 			if (!asset || asset.kind !== source.kind) continue;
-			if (source.kind === 'audio' || (source.kind === 'video' && matchesRecoveredVideo(source, asset, verifiedAssets, verifiedTiming))) {
+			if ((source.kind === 'audio' && (asset.encoding === AUDIO_ENCODING || asset.encoding === EXTERNAL_MEDIA_ENCODING))
+				|| (source.kind === 'video' && matchesRecoveredVideo(source, asset, verifiedAssets, verifiedTiming))) {
 				available.add(id);
 			}
 		}
@@ -134,13 +146,21 @@ export async function recoverSoundscaperScape<Result>(
 		const names = new Set(assets.map(({ entry }) => entry));
 		const recoveredEntries = entries.filter(({ filename }) => names.has(filename));
 		recoveredEntries.push(textEntry('project.json', projectBytes), textEntry('manifest.json', encoder.encode(JSON.stringify(manifest))));
-		const archiveReaderFactory: ScapeArchiveReaderFactory = () => ({
+		const openRecoveredArchive = () => ({
 			async *getEntriesGenerator() { yield* recoveredEntries; return true; },
 			async close() {},
 		});
-		const result = await consume(new Blob(), { archiveReaderFactory, collision: 'copy' });
+		const result = await consume(input, { archiveReaderFactory: openRecoveredArchive,
+			archiveByteSourceReaderFactory: openRecoveredArchive, collision: 'copy' });
 		return Object.freeze({ ...result, recoveryChanges: repaired.changes });
 	}, { blob: options.archiveReaderFactory, byteSource: options.archiveByteSourceReaderFactory });
+}
+
+function matchesRecoveredExternalSource(source: Readonly<Record<string, unknown>> | undefined, body: Uint8Array | null): boolean {
+	if (!source || !body) return false;
+	const expected = externalMediaForSource(source);
+	const actual = normalizeExternalMedia(JSON.parse(externalDescriptorDecoder.decode(body)) as unknown);
+	return expected !== null && JSON.stringify(expected) === JSON.stringify(actual);
 }
 
 function matchesRecoveredVideo(source: Readonly<Record<string, unknown>>, original: ScapeAssetDescriptor,
