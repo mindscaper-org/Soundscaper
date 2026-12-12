@@ -395,6 +395,29 @@ test('a hand-shaped map is still preserved across a width change', () => {
 	);
 });
 
+test('widening a clip preserves the channel map a user authored on an existing route', () => {
+	const base = createSoundscaperProject({
+		id: 'widen-existing-map', now: NOW, masterChannels: 6,
+		sources: [createAudioSource({ id: 'stereo', frameCount: 512, channelCount: 2 })],
+		clips: [createAudioClip({ id: 'clip', sourceId: 'stereo', durationFrames: 512 })],
+		tracks: [createAudioTrack({ id: 'voice', clipIds: ['clip'] })],
+	});
+	const id = 'assignment:track:voice:master';
+	const map = (project: typeof base) => project.mixer.edges.find(edge => edge.id === id)?.channelMap;
+	assert.deepEqual(map(base), [0, 1, -1, -1, -1, -1]);
+	const authoredMap = [1, 0, -1, -1, -1, -1];
+	const routed = applySoundscaperProjectCommand(base, {
+		type: 'mixer-graph/set', expected: { ...base.mixer },
+		mixer: { ...base.mixer, edges: base.mixer.edges.map(edge => edge.id === id ? { ...edge, channelMap: authoredMap } : edge) },
+	});
+	const replace: AudioEditorCommand = { type: 'batch', commands: [
+		{ type: 'source/add', source: createAudioSource({ id: 'surround', frameCount: 512, channelCount: 6 }) },
+		{ type: 'clip/replace-source', clipId: 'clip', sourceId: 'surround' },
+	] };
+	assert.deepEqual(map(applySoundscaperProjectCommand(routed, replace)), authoredMap);
+	assert.deepEqual(map(applySoundscaperProjectCommand(base, replace)), [0, 1, 2, 3, 4, 5]);
+});
+
 test('compact mixer commands refuse canonical-ID edges with advanced routing semantics', () => {
 	const base = createSoundscaperProject({
 		id: 'advanced-routes', title: 'Advanced routes', now: NOW,
