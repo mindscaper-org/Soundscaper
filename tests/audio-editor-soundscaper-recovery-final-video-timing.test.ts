@@ -28,14 +28,18 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 	'conflicting-source-digest', 'wrong-timing-length', 'conflicting-source-geometry', 'bad-timing-bytes', 'bad-picture-bytes',
 	'duplicate-source', 'external-descriptor-only', 'missing-original-digest', 'explicit-wrong-original-digest',
 	'missing-original-digest-conflicting-receipt', 'missing-original-digest-bad-timing', 'missing-original-digest-bad-picture',
-	'missing-original-digest-external', 'missing-original-digest-duplicate'] as const) {
+	'missing-original-digest-external', 'missing-original-digest-duplicate',
+	'missing-source-frame-count', 'explicit-wrong-source-frame-count', 'missing-source-frame-count-conflicting-receipt',
+	'missing-source-frame-count-bad-timing', 'missing-source-frame-count-bad-picture', 'missing-source-frame-count-external',
+	'missing-source-frame-count-duplicate', 'missing-source-frame-count-clip-extent'] as const) {
 	void test(`A real recovered archive keeps exact final picture timing after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); await recipient.close(); });
 		const sequence = { id: 'programme', rate: { num: 80, den: 3 } };
 		const sampleRate = 48_000;
-		const external = damage === 'external-descriptor-only' || damage === 'missing-original-digest-external';
+		const external = damage === 'external-descriptor-only' || damage === 'missing-original-digest-external'
+			|| damage === 'missing-source-frame-count-external';
 		const entries = await Promise.all([endEditedMp4TimingProbeMedia, siblingFixture].map(async (fixture, index) => {
 			const bytes = Uint8Array.from(fixture.file.buffer);
 			const body = new Blob([bytes], { type: fixture.file.mimeType });
@@ -74,14 +78,20 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 		assert.ok(targetVideo && targetTiming);
 		assert.equal(targetVideo.encoding === 'external-file-v1', external);
 		let archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
-			const raw = document as { sources: { name: string; sourceFrameCount: number; contentSha256?: string;
+			const raw = document as { sources: { name: string; sourceFrameCount?: number; contentSha256?: string;
 				timingAsset: Record<string, unknown> }[];
-				metadata: Record<string, unknown> };
+				metadata: Record<string, unknown>; clips: { sourceInFrame: number }[] };
 			const source = raw.sources[0]!;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-wrong-final-duration') source.timingAsset.finalFrameDurationTicks = '993';
 			else if (damage === 'explicit-wrong-original-digest') source.contentSha256 = sibling.timing.reference.sourceSha256;
-			else if (damage.startsWith('missing-original-digest')) {
+			else if (damage === 'explicit-wrong-source-frame-count') source.sourceFrameCount = target.timing.reference.frameCount + 1;
+			else if (damage.startsWith('missing-source-frame-count')) {
+				delete source.sourceFrameCount;
+				if (damage === 'missing-source-frame-count-conflicting-receipt') source.timingAsset.frameCount = target.timing.reference.frameCount + 1;
+				if (damage === 'missing-source-frame-count-duplicate') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
+				if (damage === 'missing-source-frame-count-clip-extent') raw.clips[0]!.sourceInFrame = 1;
+			} else if (damage.startsWith('missing-original-digest')) {
 				delete source.contentSha256;
 				if (damage === 'missing-original-digest-conflicting-receipt') source.timingAsset.sourceSha256 = sibling.source.contentSha256;
 				if (damage === 'missing-original-digest-duplicate') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
@@ -94,8 +104,10 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 				if (damage === 'duplicate-source') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
 			}
 		});
-		const badTiming = damage === 'bad-timing-bytes' || damage === 'missing-original-digest-bad-timing';
-		if (badTiming || damage === 'bad-picture-bytes' || damage === 'missing-original-digest-bad-picture') {
+		const badTiming = damage === 'bad-timing-bytes' || damage === 'missing-original-digest-bad-timing'
+			|| damage === 'missing-source-frame-count-bad-timing';
+		if (badTiming || damage === 'bad-picture-bytes' || damage === 'missing-original-digest-bad-picture'
+			|| damage === 'missing-source-frame-count-bad-picture') {
 			const entries = unzipSync(new Uint8Array(await archive.arrayBuffer()));
 			const corrupt = entries[badTiming ? targetTiming.entry : targetVideo.entry];
 			assert.ok(corrupt);
@@ -127,9 +139,9 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 		const inputs: ReadonlyArray<{ kind: string; sourceId: string | null }> = createVideoExportPlan(reopened, { format: 'webm' }).inputs;
 		const videoInputs = inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId);
 		const repairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(({ path }) => path.endsWith('.timingAsset.finalFrameDurationTicks') || path.endsWith('.contentSha256')) ?? [];
+			?.filter(({ path }) => ['.timingAsset.finalFrameDurationTicks', '.contentSha256', '.sourceFrameCount'].some(field => path.endsWith(field))) ?? [];
 		const repairField = damage === 'missing-final-duration' ? 'timingAsset.finalFrameDurationTicks'
-			: damage === 'missing-original-digest' ? 'contentSha256' : null;
+			: damage === 'missing-original-digest' ? 'contentSha256' : damage === 'missing-source-frame-count' ? 'sourceFrameCount' : null;
 		if (damage !== 'unrelated-metadata' && repairField === null) {
 			assert.deepEqual(reopened.sources, [project.sources[1]]);
 			assert.deepEqual(reopened.clips, [project.clips[1]]);

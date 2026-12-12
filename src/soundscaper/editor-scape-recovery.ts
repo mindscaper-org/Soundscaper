@@ -50,7 +50,7 @@ const mediaKinds = new Set(['audio', 'video', 'video-timing']);
 type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
 type SourceRepair = Readonly<{
 	source: Readonly<Record<string, unknown>>;
-	field: 'kind' | 'contentSha256' | 'timingAsset.finalFrameDurationTicks';
+	field: 'kind' | 'contentSha256' | 'sourceFrameCount' | 'timingAsset.finalFrameDurationTicks';
 	reason: string;
 }>;
 type InvalidExtensionBody = Readonly<{ asset: ScapeAssetDescriptor; digest: string; size: number }>;
@@ -265,6 +265,7 @@ function matchesRecoveredVideo(source: Readonly<Record<string, unknown>>, origin
 		return timing?.kind === 'video-timing' && timing.sha256 === reference.sha256
 			&& timing.size === reference.byteLength && timing.encoding === reference.encoding
 			&& source.contentSha256 === reference.sourceSha256
+			&& source.sourceFrameCount === reference.frameCount
 			&& summary?.frameCount === reference.frameCount && summary.timescale === reference.timescale
 			&& String(summary.finalFrameDurationTicks) === reference.finalFrameDurationTicks;
 	} catch { return false; }
@@ -285,6 +286,9 @@ function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, or
 	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(reference, 'finalFrameDurationTicks')) {
 		repair = { source: { ...source, timingAsset: { ...reference, finalFrameDurationTicks: String(summary.finalFrameDurationTicks) } },
 			field: 'timingAsset.finalFrameDurationTicks', reason: 'Restored the missing final picture duration from the verified timing asset.' };
+	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(source, 'sourceFrameCount')) {
+		repair = { source: { ...source, sourceFrameCount: summary.frameCount }, field: 'sourceFrameCount',
+			reason: 'Restored the missing picture frame count from the verified timing asset.' };
 	} else return null;
 	return matchesRecoveredVideo(repair.source, original, verifiedAssets, verifiedTiming) ? repair : null;
 }
