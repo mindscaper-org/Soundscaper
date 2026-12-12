@@ -36,9 +36,18 @@ export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, comm
 	}
 	if (command.type === 'track/playlist-activate' || (command.type === 'track/playlist-create' && command.mode === 'empty')) {
 		const { masterChannels, mixer } = next;
-		const previousWidths = soundscaperMixerWidths(masterChannels, resolveTerminalChannelWidths(project, masterChannels).tracks, mixer);
-		const widths = soundscaperMixerWidths(masterChannels, resolveTerminalChannelWidths(next, masterChannels).tracks, mixer);
-		draft.mixer = { ...mixer, edges: mixer.edges.map(edge => restateSoundscaperMixerChannelMap(edge, previousWidths, widths)) };
+		const previousTracks = resolveTerminalChannelWidths(project, masterChannels).tracks;
+		// Playlist installation changes audio geometry only on the recalled track.
+		const replacementWidth = resolveTerminalChannelWidths({
+			tracks: next.tracks.filter(({ id }) => id === command.trackId), sources: next.sources, clips: next.clips,
+		}, masterChannels).tracks.get(command.trackId);
+		if (replacementWidth !== previousTracks.get(command.trackId)) {
+			const previousWidths = soundscaperMixerWidths(masterChannels, previousTracks, mixer);
+			const widths = soundscaperMixerWidths(masterChannels, {
+				get: id => id === command.trackId ? replacementWidth : previousTracks.get(id),
+			}, mixer);
+			draft.mixer = { ...mixer, edges: mixer.edges.map(edge => restateSoundscaperMixerChannelMap(edge, previousWidths, widths)) };
+		}
 	}
 	for (const admission of admissions) admission.assertPersistedResult(draft);
 	return metadataOnly ? structuredClone(draft) : draft;

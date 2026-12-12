@@ -110,6 +110,58 @@ void test('playlist metadata edits skip detector topology scans while a real act
 	} finally { Array.prototype.map = map; }
 });
 
+void test('recalling an audio playlist measures the replacement width only for its track', context => {
+	const voiceSource = createAudioSource({ id: 'voice-source', frameCount: 48, channelCount: 1 });
+	const stereoSource = createAudioSource({ id: 'guide-source', frameCount: 48, channelCount: 2 });
+	const voiceClip = createAudioClip({ id: 'voice-line', sourceId: voiceSource.id, durationFrames: 48 });
+	const guides = Array.from({ length: 64 }, (_, index) => {
+		const id = `guide-${String(index)}`;
+		const clip = createAudioClip({ id: `${id}-clip`, sourceId: stereoSource.id, durationFrames: 48 });
+		return { clip, track: createAudioTrack({ id, clipIds: [clip.id] }) };
+	});
+	const voice = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id] });
+	const project = createSoundscaperProject({
+		id: 'playlist-track-widths', now: NOW, masterChannels: 2,
+		sources: [voiceSource, stereoSource], clips: [voiceClip, ...guides.map(({ clip }) => clip)],
+		tracks: [voice, ...guides.map(({ track }) => track)],
+	});
+	const guideRoute = project.mixer.edges.find(edge => edge.kind === 'assignment'
+		&& edge.source.kind === 'track' && edge.source.id === guides[0]?.track.id);
+	assert.ok(guideRoute);
+	const authored = createSoundscaperProject({ ...project, mixer: {
+		...project.mixer,
+		edges: project.mixer.edges.map(edge => edge.id === guideRoute.id ? { ...edge, channelMap: [1, 0] } : edge),
+	} });
+	const empty = applySoundscaperProjectCommand(authored, {
+		type: 'track/playlist-create', trackId: voice.id, mode: 'empty',
+		id: 'empty', name: 'Empty', originalId: 'original', originalName: 'Original',
+	}, { now: NOW });
+	const route = empty.mixer.edges.find(edge => edge.kind === 'assignment'
+		&& edge.source.kind === 'track' && edge.source.id === voice.id);
+	assert.ok(route);
+	assert.deepEqual(route.channelMap, [0, 1]);
+	const unrelatedRoutes = empty.mixer.edges.filter(edge => edge.id !== route.id);
+	const guideIds = new Set(guides.map(({ track }) => track.id));
+	const originalSet = Map.prototype.set;
+	let unrelatedWidths = 0;
+	context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+		if (typeof key === 'string' && guideIds.has(key)) {
+			const stack = new Error().stack;
+			if (stack?.includes('at resolveTerminalChannelWidths') && stack.includes('at applyTrackPlaylistCommandDraft')) unrelatedWidths += 1;
+		}
+		return Reflect.apply(originalSet, this, [key, value]) as Map<unknown, unknown>;
+	});
+	const restored = applySoundscaperProjectCommand(empty, {
+		type: 'track/playlist-activate', trackId: voice.id, id: 'original',
+	}, { now: NOW });
+	assert.deepEqual(restored.clips.find(({ id }) => id === voiceClip.id), voiceClip);
+	assert.deepEqual(restored.mixer.edges.find(edge => edge.id === route.id)?.channelMap, [0, 0]);
+	assert.deepEqual(restored.mixer.edges.find(edge => edge.id === guideRoute.id)?.channelMap, [1, 0]);
+	assert.deepEqual(restored.mixer.edges.filter(edge => edge.id !== route.id), unrelatedRoutes);
+	assert.equal(readTrackPlaylists(restored)[0]?.activeId, 'original');
+	assert.equal(unrelatedWidths, guides.length);
+});
+
 function projectFixture() {
 	const project = createSoundscaperProject({ id: 'playlist-renames', now: NOW, tracks: [
 		{ id: 'voice', type: 'audio' }, { id: 'music', type: 'audio' },
