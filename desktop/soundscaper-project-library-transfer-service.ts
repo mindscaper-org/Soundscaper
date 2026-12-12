@@ -11,7 +11,6 @@ import {
 	validateSoundscaperDesktopProjectLibraryBodyReadRequest,
 	validateSoundscaperDesktopProjectLibraryHostBundle,
 	validateSoundscaperDesktopProjectLibraryProjectId,
-	type SoundscaperDesktopProjectLibraryBodyReadRequest,
 	type SoundscaperDesktopProjectLibraryTransferBody,
 	type SoundscaperDesktopProjectLibraryTransferBundle,
 } from './soundscaper-project-library-transfer-contract.ts';
@@ -36,11 +35,25 @@ export interface SoundscaperDesktopProjectLibraryTransferSession {
 	readBodyChunk(value: unknown): Promise<Uint8Array>;
 }
 
-interface TransferSnapshot {
+interface TransferIdentity {
 	readonly metadataRevision: number;
 	readonly projectRevision: number;
 	readonly projectSha256: string;
+}
+
+interface TransferSnapshot extends TransferIdentity {
 	readonly bodies: ReadonlyMap<string, Readonly<SoundscaperDesktopProjectLibraryTransferBody>>;
+}
+
+interface TransferBundle {
+	readonly bundle: Readonly<SoundscaperDesktopProjectLibraryTransferBundle>;
+	readonly snapshot: TransferSnapshot;
+}
+
+interface BundleRead {
+	readonly requested: TransferIdentity | undefined;
+	readonly signal: AbortSignal | undefined;
+	result?: Promise<TransferBundle | null>;
 }
 
 /** Dormant main-owned, pathless, read-only preservation service for desktop baseline. */
@@ -65,18 +78,9 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 		const host = validateHost(this.#hostValue);
 		let activeReads = 0;
 		const snapshots = new Map<string, TransferSnapshot>();
-		const latestReads = new Map<string, symbol>();
-		const readBundle = async (
-			projectIdValue: string,
-			signal?: AbortSignal,
-		): Promise<{
-			bundle: Readonly<SoundscaperDesktopProjectLibraryTransferBundle>;
-			snapshot: TransferSnapshot;
-		} | null> => {
-			throwIfAborted(signal);
-			const projectId = validateSoundscaperDesktopProjectLibraryProjectId(projectIdValue);
-			const read = Symbol();
-			latestReads.set(projectId, read);
+		const latestReads = new Map<string, BundleRead>();
+		const loadBundle = async (projectId: string, read: BundleRead): Promise<TransferBundle | null> => {
+			const { signal } = read;
 			try {
 				const value = await host.readProjectBundle(projectId, signal);
 				throwIfAborted(signal);
@@ -102,6 +106,22 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 				if (latestReads.get(projectId) === read) latestReads.delete(projectId);
 			}
 		};
+		const readBundle = async (
+			projectIdValue: string,
+			signal?: AbortSignal,
+			requested?: TransferIdentity,
+		): Promise<TransferBundle | null> => {
+			throwIfAborted(signal);
+			const projectId = validateSoundscaperDesktopProjectLibraryProjectId(projectIdValue);
+			const active = latestReads.get(projectId);
+			if (requested && active?.requested && active.result && active.signal === signal
+				&& sameSnapshot(active.requested, requested)) return active.result;
+			// Explicit bundle reads establish new authority, even while a range lookup is pending.
+			const read: BundleRead = { requested, signal };
+			latestReads.set(projectId, read);
+			read.result = loadBundle(projectId, read);
+			return read.result;
+		};
 		return Object.freeze({
 			async readProjectBundle(projectId: string, signal?: AbortSignal) {
 				return (await readBundle(projectId, signal))?.bundle ?? null;
@@ -120,7 +140,7 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 					const cached = snapshots.get(request.projectId);
 					const current = cached && sameSnapshot(cached, request)
 						? cached
-						: (await readBundle(request.projectId, request.signal))?.snapshot;
+						: (await readBundle(request.projectId, request.signal, request))?.snapshot;
 					if (!current || !sameSnapshot(current, request)) {
 						throw new Error('Soundscaper desktop baseline project snapshot changed before body transfer');
 					}
@@ -145,8 +165,8 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 }
 
 function sameSnapshot(
-	snapshot: TransferSnapshot,
-	request: Readonly<SoundscaperDesktopProjectLibraryBodyReadRequest>,
+	snapshot: TransferIdentity,
+	request: TransferIdentity,
 ): boolean {
 	return snapshot.metadataRevision === request.metadataRevision
 		&& snapshot.projectRevision === request.projectRevision

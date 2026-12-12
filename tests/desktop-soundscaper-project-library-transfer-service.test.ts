@@ -19,6 +19,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import { soundscaperDesktopBodiesForProject } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { deferred } from './helpers/async-test-control.ts';
 
 for (const delayedMissing of [false, true]) test(delayedMissing
 	? 'an earlier missing-project read cannot evict a newer transfer snapshot'
@@ -72,6 +73,93 @@ for (const delayedMissing of [false, true]) test(delayedMissing
 	assert.equal(bundleReads, delayedMissing ? 2 : 1);
 });
 
+test('four cold PCM ranges share one pending bundle read within the same snapshot and signal', async () => {
+	const project = frozenTransferProject(1);
+	const hostBundle = transferHostBundle(project);
+	const request = firstBodyRequest(hostBundle);
+	const signal = new AbortController().signal;
+	const ready = deferred<void>();
+	const pcm = Uint8Array.from({ length: 36 }, (_, index) => index);
+	let bundleReads = 0;
+	const service = SoundscaperDesktopProjectLibraryTransferService.create({
+		host: {
+			async readProjectBundle() {
+				bundleReads++;
+				await ready.promise;
+				return hostBundle;
+			},
+			readBodyChunk: (_body: unknown, { offset, length }: { offset: number; length: number }) => (
+				Promise.resolve(pcm.slice(offset, offset + length))
+			),
+		},
+	});
+	const session = service.openSession(createSoundscaperDesktopProjectLibraryHandshake());
+	const offsets = [0, 4, 8, 12];
+	const results = Promise.all(offsets.map(offset => session.readBodyChunk({ ...request, offset, signal })));
+	ready.resolve();
+	assert.deepEqual(await results, offsets.map(offset => pcm.slice(offset, offset + request.length)));
+	assert.equal(bundleReads, 1);
+});
+
+test('cold PCM ranges keep unrelated abort signals and snapshot revisions independent', async () => {
+	const hostBundle = transferHostBundle(frozenTransferProject(1));
+	const request = firstBodyRequest(hostBundle);
+	const controller = new AbortController();
+	const ready = deferred<void>();
+	let bundleReads = 0;
+	const stopped = new Error('one transfer authority was revoked');
+	const service = SoundscaperDesktopProjectLibraryTransferService.create({
+		host: {
+			async readProjectBundle() {
+				bundleReads++;
+				await ready.promise;
+				return hostBundle;
+			},
+			readBodyChunk: () => Promise.resolve(Uint8Array.of(1, 2, 3, 4)),
+		},
+	});
+	const session = service.openSession(createSoundscaperDesktopProjectLibraryHandshake());
+	const results = Promise.allSettled([
+		session.readBodyChunk({ ...request, signal: controller.signal }),
+		session.readBodyChunk(request),
+		session.readBodyChunk({ ...request, metadataRevision: request.metadataRevision + 1 }),
+	]);
+	controller.abort(stopped);
+	ready.resolve();
+	assert.deepEqual((await results).slice(0, 2), [
+		{ status: 'rejected', reason: stopped },
+		{ status: 'fulfilled', value: Uint8Array.of(1, 2, 3, 4) },
+	]);
+	assert.equal((await results)[2]?.status, 'rejected');
+	assert.equal(bundleReads, 3);
+});
+
+test('a range cannot join an older bundle lookup after an explicit read finds no project', async () => {
+	const hostBundle = transferHostBundle(frozenTransferProject(1));
+	const request = firstBodyRequest(hostBundle);
+	const ready = deferred<void>();
+	let lookups = 0;
+	const pcm = Uint8Array.of(1, 2, 3, 4);
+	const service = SoundscaperDesktopProjectLibraryTransferService.create({
+		host: {
+			async readProjectBundle() {
+				if (++lookups !== 1) return null;
+				await ready.promise;
+				return hostBundle;
+			},
+			readBodyChunk: () => Promise.resolve(pcm),
+		},
+	});
+	const session = service.openSession(createSoundscaperDesktopProjectLibraryHandshake());
+	const first = session.readBodyChunk(request);
+	assert.equal(await session.readProjectBundle(request.projectId), null);
+	const refused = assert.rejects(session.readBodyChunk(request), /project snapshot changed/u);
+	ready.resolve();
+	await refused;
+	assert.deepEqual(await first, pcm);
+	assert.equal(lookups, 3);
+});
+
 test('main rejects an oversized transfer document before encoding it', (context) => {
 	const project = createSoundscaperProject({ id: 'transfer-size-project', title: 'Transfer size project' });
 	const hostBundle = transferHostBundle(project);
@@ -83,36 +171,7 @@ test('main rejects an oversized transfer document before encoding it', (context)
 });
 
 test('body chunks compare the addressed freeze descriptor without serializing it', async (context) => {
-	const freezes = Array.from({ length: 10 }, (_, index) => {
-		const makeSource = (id: string) => createAudioSource({
-			id, storageKey: id, contentSha256: 'b'.repeat(64), frameCount: 4, channelCount: 2,
-			sampleRate: 48_000, originalSampleRate: 48_000, sampleFormat: 'float32', chunkFrames: 65_536,
-		});
-		const live = makeSource(`live-${index}`);
-		const freeze = makeSource(`freeze-${index}`);
-		const clip = createAudioClip({
-			id: `clip-${index}`, sourceId: live.id, title: 'Live clip', timelineStartFrame: 0,
-			durationFrames: 4, sourceStartFrame: 0, sourceDurationFrames: 4,
-		});
-		const track = createAudioTrack({
-			id: `track-${index}`, name: 'Frozen track', clipIds: [clip.id],
-			audioFreeze: {
-				schemaVersion: 1, derivedSourceId: freeze.id, inputDigestSha256: '1'.repeat(64),
-				rackDigestSha256: '2'.repeat(64), automationDigestSha256: '3'.repeat(64),
-				freshnessDigestSha256: '4'.repeat(64), renderStartFrame: 0, renderFrameCount: 4,
-				capturePosition: 'post-insert-pre-strip',
-			},
-		});
-		return { live, freeze, clip, track };
-	});
-	const project = createSoundscaperProject({
-		id: 'transfer-frozen-project', title: 'Frozen project',
-		sources: freezes.flatMap(({ live, freeze }) => [live, freeze]),
-		clips: freezes.map(({ clip }) => clip),
-		tracks: freezes.map(({ track }) => track),
-		sequences: [{ id: 'main-sequence', trackIds: freezes.map(({ track }) => track.id) }],
-		primarySequenceId: 'main-sequence',
-	});
+	const project = frozenTransferProject(10);
 	const inventoryScans = context.mock.fn(Array.prototype.filter);
 	const clipScans = context.mock.fn(Array.prototype.some);
 	const originalFilter = Object.getOwnPropertyDescriptor(Array.prototype, 'filter')!;
@@ -180,6 +239,39 @@ test('body chunks compare the addressed freeze descriptor without serializing it
 	}), /body descriptor changed/iu);
 });
 
+function frozenTransferProject(trackCount: number) {
+	const freezes = Array.from({ length: trackCount }, (_, index) => {
+		const makeSource = (id: string) => createAudioSource({
+			id, storageKey: id, contentSha256: 'b'.repeat(64), frameCount: 4, channelCount: 2,
+			sampleRate: 48_000, originalSampleRate: 48_000, sampleFormat: 'float32', chunkFrames: 65_536,
+		});
+		const live = makeSource(`live-${index}`);
+		const freeze = makeSource(`freeze-${index}`);
+		const clip = createAudioClip({
+			id: `clip-${index}`, sourceId: live.id, title: 'Live clip', timelineStartFrame: 0,
+			durationFrames: 4, sourceStartFrame: 0, sourceDurationFrames: 4,
+		});
+		const track = createAudioTrack({
+			id: `track-${index}`, name: 'Frozen track', clipIds: [clip.id],
+			audioFreeze: {
+				schemaVersion: 1, derivedSourceId: freeze.id, inputDigestSha256: '1'.repeat(64),
+				rackDigestSha256: '2'.repeat(64), automationDigestSha256: '3'.repeat(64),
+				freshnessDigestSha256: '4'.repeat(64), renderStartFrame: 0, renderFrameCount: 4,
+				capturePosition: 'post-insert-pre-strip',
+			},
+		});
+		return { live, freeze, clip, track };
+	});
+	return createSoundscaperProject({
+		id: 'transfer-frozen-project', title: 'Frozen project',
+		sources: freezes.flatMap(({ live, freeze }) => [live, freeze]),
+		clips: freezes.map(({ clip }) => clip),
+		tracks: freezes.map(({ track }) => track),
+		sequences: [{ id: 'main-sequence', trackIds: freezes.map(({ track }) => track.id) }],
+		primarySequenceId: 'main-sequence',
+	});
+}
+
 function transferHostBundle(project: ReturnType<typeof createSoundscaperProject>) {
 	const document = JSON.stringify(project);
 	const bytes = new TextEncoder().encode(document);
@@ -206,4 +298,17 @@ function transferHostBundle(project: ReturnType<typeof createSoundscaperProject>
 		sha256: body.sha256,
 	}));
 	return { metadata: { schemaVersion: 1, revision: 1, projects: [row], media }, document, bodies };
+}
+
+function firstBodyRequest(hostBundle: ReturnType<typeof transferHostBundle>) {
+	const row = hostBundle.metadata.projects[0]!;
+	return {
+		projectId: row.projectId,
+		metadataRevision: hostBundle.metadata.revision,
+		projectRevision: row.projectRevision,
+		projectSha256: row.sha256,
+		body: hostBundle.bodies[0]!,
+		offset: 0,
+		length: 4,
+	};
 }
