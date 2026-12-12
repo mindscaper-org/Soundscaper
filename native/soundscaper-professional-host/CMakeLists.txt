@@ -254,6 +254,12 @@ if(BUILD_TESTING)
 	target_compile_features(soundscaper_audio_frame_ring_self_test PRIVATE cxx_std_20)
 	target_include_directories(soundscaper_audio_frame_ring_self_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 	add_test(NAME soundscaper_audio_frame_ring_self_test COMMAND soundscaper_audio_frame_ring_self_test)
+	add_executable(soundscaper_juce_audio_session_self_test tests/juce_audio_session_self_test.cpp)
+	target_compile_features(soundscaper_juce_audio_session_self_test PRIVATE cxx_std_20)
+	target_include_directories(soundscaper_juce_audio_session_self_test PRIVATE "${SOUNDSCAPER_JUCE_ROOT}/modules")
+	target_compile_definitions(soundscaper_juce_audio_session_self_test PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1)
+	target_link_libraries(soundscaper_juce_audio_session_self_test PRIVATE soundscaper_professional_audio)
+	add_test(NAME soundscaper_juce_audio_session_self_test COMMAND soundscaper_juce_audio_session_self_test)
 endif()
 if(BUILD_TESTING)
 	add_executable(soundscaper_os_mp3_profile_self_test
@@ -476,12 +482,13 @@ else()
 	install(TARGETS soundscaper_professional_peer RUNTIME DESTINATION .)
 endif()
 if(APPLE AND BUILD_TESTING)
-	# Both executables close over the Release JUCE archive. Keep their final LTO
+	# These executables close over the Release JUCE archive. Keep their final LTO
 	# links serial on the authenticated Ninja candidate runner instead of making
 	# them contend for the same four cores and memory.
 	set_property(GLOBAL APPEND PROPERTY JOB_POOLS soundscaper_apple_juce_lto_link=1)
 	set_property(TARGET
 		soundscaper_professional_peer
+		soundscaper_juce_audio_session_self_test
 		soundscaper_juce_message_dispatcher_mac_self_test
 		PROPERTY JOB_POOL_LINK soundscaper_apple_juce_lto_link)
 endif()

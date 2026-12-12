@@ -11,6 +11,8 @@
 #include <string>
 #include <string_view>
 
+namespace juce { class AudioIODevice; }
+
 namespace soundscaper {
 
 inline std::string escapeAudioDeviceJson(std::string_view value)
@@ -67,6 +69,8 @@ inline bool readDeviceOutputPeriod(AudioFrameRing &output, float *const *planes,
 
 soundscaper_pro_status enumerateJuceAudio(
 	const std::string &backend, std::string &json);
+std::unique_ptr<JuceAudioSession> createJuceAudioSession(std::unique_ptr<juce::AudioIODevice> device,
+	const soundscaper_pro_audio_request &request, uint32_t deviceFrames, bool sharedWasapi);
 soundscaper_pro_audio_result openJuceAudio(
 	const soundscaper_pro_audio_request &request, std::unique_ptr<JuceAudioSession> &session);
 soundscaper_pro_status readJuceAudio(

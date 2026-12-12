@@ -48,11 +48,9 @@ public:
 		start();
 		std::unique_lock<std::mutex> lock(waitMutex);
 		const bool ready = captureReady.wait_for(lock, timeout(), [this] {
-			return input.availableFrames() >= frameCount || failed.load(std::memory_order_acquire)
-				|| stopped.load(std::memory_order_acquire);
+			return input.availableFrames() >= frameCount || unavailable();
 		});
-		if (!ready || failed.load(std::memory_order_acquire) || stopped.load(std::memory_order_acquire)
-			|| !input.pop(planes, channels, frames)) return SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
+		if (!ready || unavailable() || !input.pop(planes, channels, frames)) return SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
 		captureStarted = true;
 		return SOUNDSCAPER_PRO_OK;
 	}
@@ -61,15 +59,20 @@ public:
 		const float *const *planes, uint32_t channels, uint32_t frames) override
 	{
 		if (!playbackEnabled || !shape(planes, channels, frames)) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
+		if (unavailable()) return SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
 		if (!output.push(planes, channels, frames)) return fail();
 		start();
-		if (failed.load(std::memory_order_acquire) || stopped.load(std::memory_order_acquire)) {
-			return SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE;
-		}
+		// If the device stops during this write, prevent a later restart from playing the rejected packet.
+		if (unavailable()) return fail();
 		return SOUNDSCAPER_PRO_OK;
 	}
 
 private:
+	bool unavailable() const
+	{
+		return failed.load(std::memory_order_acquire) || stopped.load(std::memory_order_acquire);
+	}
+
 	template <typename Plane> bool shape(Plane planes, uint32_t channels, uint32_t frames) const
 	{
 		if (planes == nullptr || channels != channelCount || frames != frameCount) return false;
@@ -81,6 +84,7 @@ private:
 		const float *const *inputs, int inputChannels, float *const *outputs,
 		int outputChannels, int frames, const juce::AudioIODeviceCallbackContext &) override
 	{
+		if (unavailable()) return clearOutput(outputs, outputChannels, frames);
 		if (frames != static_cast<int>(deviceFrames)) return audioFault(outputs, outputChannels, frames);
 		if (captureEnabled && !input.push(inputs, static_cast<uint32_t>(inputChannels), deviceFrames)) {
 			audioFault(outputs, outputChannels, frames);
@@ -94,16 +98,23 @@ private:
 				const bool delivered = (asio || sharedWasapi)
 					? readDeviceOutputPeriod(output, outputs, channels, deviceFrames, missedPlaybackPeriod)
 					: output.pop(outputs, channels, deviceFrames);
-				if (delivered) return;
-				failed.store(true, std::memory_order_release);
+				if (delivered && !unavailable()) return;
+				if (!delivered) return audioFault(outputs, outputChannels, frames);
 			}
 		}
-		for (int channel = 0; channel < outputChannels; ++channel) {
-			if (outputs[channel] != nullptr) std::fill_n(outputs[channel], frames, 0.0f);
-		}
+		clearOutput(outputs, outputChannels, frames);
 	}
 
-	void audioDeviceAboutToStart(juce::AudioIODevice *) override { stopped.store(false, std::memory_order_release); }
+	void audioDeviceAboutToStart(juce::AudioIODevice *activeDevice) override
+	{
+		// JUCE also calls this after a driver reconfiguration.
+		if (activeDevice->getCurrentSampleRate() != sampleRate
+			|| activeDevice->getCurrentBufferSizeSamples() != static_cast<int>(deviceFrames)) {
+			fail();
+			return;
+		}
+		stopped.store(false, std::memory_order_release);
+	}
 	void audioDeviceStopped() override { stopped.store(true, std::memory_order_release); captureReady.notify_all(); }
 	void audioDeviceError(const juce::String &) override { failed.store(true, std::memory_order_release); captureReady.notify_all(); }
 
@@ -124,11 +135,16 @@ private:
 
 	void audioFault(float *const *outputs, int outputChannels, int frames)
 	{
-		failed.store(true, std::memory_order_release);
+		fail();
+		clearOutput(outputs, outputChannels, frames);
+	}
+
+	static void clearOutput(float *const *outputs, int outputChannels, int frames)
+	{
+		if (outputs == nullptr || frames <= 0) return;
 		for (int channel = 0; channel < outputChannels; ++channel) {
-			if (outputs[channel] != nullptr) std::fill(outputs[channel], outputs[channel] + std::max(0, frames), 0.0f);
+			if (outputs[channel] != nullptr) std::fill_n(outputs[channel], frames, 0.0f);
 		}
-		captureReady.notify_all();
 	}
 
 	std::chrono::milliseconds timeout() const
@@ -197,6 +213,14 @@ std::unique_ptr<juce::AudioIODeviceType> selectedType(const std::string &backend
 }
 
 } // namespace
+
+std::unique_ptr<JuceAudioSession> createJuceAudioSession(std::unique_ptr<juce::AudioIODevice> device,
+	const soundscaper_pro_audio_request &request, uint32_t deviceFrames, bool sharedWasapi)
+{
+	const std::string_view backend = request.backend == nullptr ? "" : request.backend;
+	return std::make_unique<Session>(std::move(device), request, deviceFrames, sharedWasapi, backend == "asio",
+		jucePlaybackStartFrames(backend, sharedWasapi, request.period_frames, deviceFrames));
+}
 
 soundscaper_pro_status enumerateJuceAudio(const std::string &backend, std::string &json)
 {
@@ -301,9 +325,7 @@ soundscaper_pro_audio_result openJuceAudio(
 		text(result.detail, "The device substituted a sample rate or period.");
 		return result;
 	}
-	const auto deviceFrames = static_cast<uint32_t>(callbackFrames);
-	session = std::make_unique<Session>(std::move(device), request, deviceFrames, sharedWasapi, backend == "asio",
-		jucePlaybackStartFrames(backend, sharedWasapi, request.period_frames, deviceFrames));
+	session = createJuceAudioSession(std::move(device), request, static_cast<uint32_t>(callbackFrames), sharedWasapi);
 	result.status = SOUNDSCAPER_PRO_OK;
 	result.sample_rate = request.sample_rate;
 	result.period_frames = request.period_frames;

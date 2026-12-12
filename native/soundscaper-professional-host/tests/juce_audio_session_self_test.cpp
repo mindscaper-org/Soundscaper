@@ -1,0 +1,96 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+#include "juce_audio_adapter.h"
+
+#include <juce_audio_devices/juce_audio_devices.h>
+
+#include <array>
+#include <cstdio>
+
+namespace {
+
+class FixtureDevice final : public juce::AudioIODevice {
+public:
+	FixtureDevice() : juce::AudioIODevice("Offline fixture", "test") {}
+
+	juce::StringArray getOutputChannelNames() override { return { "Fixture output" }; }
+	juce::StringArray getInputChannelNames() override { return {}; }
+	juce::Array<double> getAvailableSampleRates() override { return { 48'000.0, 44'100.0 }; }
+	juce::Array<int> getAvailableBufferSizes() override { return { 4, 8 }; }
+	int getDefaultBufferSize() override { return 4; }
+	juce::String open(const juce::BigInteger &, const juce::BigInteger &, double, int) override { return {}; }
+	void close() override {}
+	bool isOpen() override { return true; }
+	void start(juce::AudioIODeviceCallback *listener) override
+	{
+		callback = listener;
+		callback->audioDeviceAboutToStart(this);
+	}
+	void stop() override { if (callback != nullptr) callback->audioDeviceStopped(); }
+	bool isPlaying() override { return callback != nullptr; }
+	juce::String getLastError() override { return {}; }
+	int getCurrentBufferSizeSamples() override { return periodFrames; }
+	double getCurrentSampleRate() override { return sampleRate; }
+	int getCurrentBitDepth() override { return 32; }
+	juce::BigInteger getActiveOutputChannels() const override { return juce::BigInteger(1); }
+	juce::BigInteger getActiveInputChannels() const override { return {}; }
+	int getOutputLatencyInSamples() override { return 0; }
+	int getInputLatencyInSamples() override { return 0; }
+
+	std::array<float, 4> render()
+	{
+		std::array<float, 4> result = { -1, -1, -1, -1 };
+		float *output[] = { result.data() };
+		callback->audioDeviceIOCallbackWithContext(nullptr, 0, output, 1, 4, {});
+		return result;
+	}
+
+	juce::AudioIODeviceCallback *callback = nullptr;
+	double sampleRate = 48'000.0;
+	int periodFrames = 4;
+};
+
+enum class Event { error, stop, rateChange, periodChange };
+
+bool exercise(Event event)
+{
+	auto device = std::make_unique<FixtureDevice>();
+	auto &fixture = *device;
+	soundscaper_pro_audio_request request{};
+	request.channel_count = 1u;
+	request.period_frames = 4u;
+	request.sample_rate = 48'000u;
+	request.direction = 1u;
+	const auto session = soundscaper::createJuceAudioSession(std::move(device), request, 4u, false);
+
+	const std::array<float, 4> audible = { 0.125f, -0.5f, 0.75f, -0.25f };
+	const std::array<float, 4> silence{};
+	const float *const input[] = { audible.data() };
+	const auto write = [&] { return session->write(input, 1u, 4u); };
+	if (write() != SOUNDSCAPER_PRO_OK || fixture.render() != audible) return false;
+	if (event == Event::error) {
+		if (write() != SOUNDSCAPER_PRO_OK) return false;
+		fixture.callback->audioDeviceError("device fault");
+		return write() == SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE && fixture.render() == silence;
+	}
+	fixture.callback->audioDeviceStopped();
+	if (event == Event::stop && write() != SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE) return false;
+	if (event == Event::rateChange) fixture.sampleRate = 44'100.0;
+	if (event == Event::periodChange) fixture.periodFrames = 8;
+	fixture.callback->audioDeviceAboutToStart(&fixture);
+	return (event == Event::stop || write() == SOUNDSCAPER_PRO_DEVICE_UNAVAILABLE) && fixture.render() == silence;
+}
+
+} // namespace
+
+int main()
+{
+	const bool error = exercise(Event::error);
+	const bool stop = exercise(Event::stop);
+	const bool rateChange = exercise(Event::rateChange);
+	const bool periodChange = exercise(Event::periodChange);
+	if (error && stop && rateChange && periodChange) return 0;
+	std::fprintf(stderr, "JUCE session checks passed: error=%d stop=%d rate change=%d period change=%d\n",
+		error, stop, rateChange, periodChange);
+	return 1;
+}
