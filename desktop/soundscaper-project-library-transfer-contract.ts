@@ -232,6 +232,7 @@ function createTransferBodies(
 	legacyProjectSha256?: string,
 ): readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[] {
 	const bodies = new Map<string, Readonly<SoundscaperDesktopProjectLibraryTransferBody>>();
+	let latestBySource: typeof bodies | undefined;
 	for (const view of [project, ...sessionSnapshotProjects(project)]) {
 		const sources = view.sources as readonly Readonly<Record<string, unknown>>[];
 		let sourcesById: ReadonlyMap<unknown, (typeof sources)[number] | null> | undefined;
@@ -245,6 +246,13 @@ function createTransferBodies(
 			const storageKey = bodyIdentity(source.storageKey, 'storage key');
 			const byteLength = scapeAudioSourceLayout(source as unknown as ScapeAudioSource).archiveBytes;
 			const sha256 = digest(source.contentSha256, 'freeze source');
+			// Named snapshots can share the same Freeze source under the same logical ID.
+			const bySource = latestBySource ??= new Map();
+			const previous = bySource.get(sourceId);
+			if (previous?.storageKey === storageKey && previous.byteLength === byteLength && previous.sha256 === sha256) {
+				bodies.set(previous.bindingId, previous);
+				continue;
+			}
 			const binding = legacyProjectSha256 !== undefined
 				? createLegacySoundscaperDesktopLibraryFreezeMediaBinding(
 					String(project.id),
@@ -258,7 +266,7 @@ function createTransferBodies(
 					byteLength,
 					sha256,
 				);
-			bodies.set(binding.id, Object.freeze({
+			const body = Object.freeze({
 				kind: 'audio-freeze' as const,
 				encoding: SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_ENCODING,
 				bindingId: binding.id,
@@ -267,7 +275,9 @@ function createTransferBodies(
 				mimeType: SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_MIME_TYPE,
 				byteLength,
 				sha256,
-			}));
+			});
+			bySource.set(sourceId, body);
+			bodies.set(binding.id, body);
 		}
 	}
 	return Object.freeze([...bodies.values()]);
