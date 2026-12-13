@@ -10,14 +10,20 @@ import { restoreRemovedMixerGroupRoutes, restoreRemovedMixerSendRoutes } from '.
 /** A generated fallback can take the same ID as a retired route. Its level starts fresh. */
 export function retireMixerBusAutomation(lanes: readonly AutomationLaneV21[], mixer: MixerGraphV21,
 	busId: string): readonly AutomationLaneV21[] {
-	if (!lanes.some(({ address }) => address.kind === 'edge')) return lanes;
-	const node = mixerEndpointKeyV21({ kind: 'mixer-node', id: busId });
-	const retiredEdgeIds = new Set<string>();
-	for (const { id, source, destination } of mixer.edges) {
-		const target = destination.kind === 'effect-sidechain' ? destination.strip : destination;
-		if (mixerEndpointKeyV21(source) === node || mixerEndpointKeyV21(target) === node) retiredEdgeIds.add(id);
+	let automatedEdgeIds: Set<string> | undefined;
+	for (const { address } of lanes) {
+		if (address.kind === 'edge') (automatedEdgeIds ??= new Set()).add(address.edgeId);
 	}
-	return lanes.filter(({ address }) => address.kind !== 'edge' || !retiredEdgeIds.has(address.edgeId));
+	if (!automatedEdgeIds) return lanes;
+	const retainedEdgeIds = automatedEdgeIds;
+	for (const { id, source, destination } of mixer.edges) {
+		if (!retainedEdgeIds.has(id)) continue;
+		const target = destination.kind === 'effect-sidechain' ? destination.strip : destination;
+		if ((source.kind === 'mixer-node' && source.id === busId) || (target.kind === 'mixer-node' && target.id === busId)) {
+			retainedEdgeIds.delete(id);
+		}
+	}
+	return lanes.filter(({ address }) => address.kind !== 'edge' || retainedEdgeIds.has(address.edgeId));
 }
 
 export function applySoundscaperMixerSurfaceCommand(

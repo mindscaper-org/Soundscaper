@@ -81,8 +81,11 @@ for (const enabled of [true, false]) {
 		const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: FRAMES, durationFrames: FRAMES });
 		const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id] });
 		const guideTrack = createAudioTrack({ id: 'guide', clipIds: [guideClip.id] });
+		const routedGuides = Array.from({ length: 64 }, (_, index) => createAudioTrack({
+			id: `empty-dialogue-guide-${String(index)}`, clipIds: [],
+		}));
 		const base = createSoundscaperProject({ id: 'retired-group-edge-automation', sampleRate: RATE,
-			sources: [voice, guide], clips: [voiceClip, guideClip], tracks: [voiceTrack, guideTrack] });
+			sources: [voice, guide], clips: [voiceClip, guideClip], tracks: [voiceTrack, guideTrack, ...routedGuides] });
 		const group: MixerStripV21 = { id: 'dialogue', name: 'Dialogue', color: '#808080',
 			channelCount: 2, gain: 1, pan: 0, mute: false, solo: false, collapsed: false, effectsActive: true, effects: [] };
 		const groupRef = { kind: 'mixer-node', id: group.id } as const;
@@ -95,9 +98,14 @@ for (const enabled of [true, false]) {
 		assert.ok(main);
 		const silentVoice: MixerEdgeV21 = { ...voiceRoute, id: 'silent-voice-to-main', level: 0,
 			destination: { kind: 'output', id: main.id } };
+		const routedGuideTracks = new Set(routedGuides.map(({ id }) => id));
+		const guideGroupEdges = new Set(base.mixer.edges.filter(edge => edge.source.kind === 'track'
+			&& routedGuideTracks.has(edge.source.id)).map(({ id }) => id));
+		assert.equal(guideGroupEdges.size, 64);
 		const project = createSoundscaperProject({ ...base,
 			mixer: { ...base.mixer, groups: [group],
-				edges: [...base.mixer.edges.map(edge => edge.id === voiceRoute.id ? groupInput : edge), groupReturn,
+				edges: [...base.mixer.edges.map(edge => edge.id === voiceRoute.id ? groupInput
+					: guideGroupEdges.has(edge.id) ? { ...edge, destination: groupRef } : edge), groupReturn,
 					...(enabled ? [] : [silentVoice])] },
 			automationLanes: [voiceRoute, guideRoute].map((route, index) => ({
 				id: `edge-lane-${index}`, timebase: 'absolute-samples',
@@ -112,7 +120,19 @@ for (const enabled of [true, false]) {
 		const before = await fixture.render(FRAMES * 2);
 		assert.deepEqual(before.map(channel => channel[FRAMES / 2]), enabled ? [0.0625, -0.125] : [0, 0]);
 
-		await controller.actions.mixer.removeBus('group', group.id);
+		let unautomatedEdgeWrites = 0;
+		let automatedEdgeWrites = 0;
+		const add = Set.prototype.add;
+		const observation = context.mock.method(Set.prototype, 'add', function (this: Set<unknown>, value: unknown) {
+			if (typeof value === 'string' && (value === voiceRoute.id || guideGroupEdges.has(value))
+				&& new Error().stack?.includes('retireMixerBusAutomation')) {
+				if (value === voiceRoute.id) automatedEdgeWrites++;
+				else unautomatedEdgeWrites++;
+			}
+			return add.call(this, value);
+		});
+		try { await controller.actions.mixer.removeBus('group', group.id); }
+		finally { observation.mock.restore(); }
 		const edited = clipboardProject(controller.project);
 		assert.deepEqual(edited.mixer.edges.find(edge => edge.id === voiceRoute.id), { ...voiceRoute, enabled });
 		assert.deepEqual(edited.automationLanes, opening.automationLanes.filter(lane => lane.id === 'edge-lane-1'),
@@ -129,5 +149,7 @@ for (const enabled of [true, false]) {
 		await controller.actions.edit.redo();
 		assert.deepEqual(clipboardProject(controller.project).automationLanes, edited.automationLanes);
 		assertPcmChannelsEqual(await fixture.render(FRAMES * 2), after, 'redone Master route and independent automation');
+		assert.ok(automatedEdgeWrites > 0, 'the retirement pass handled the automated Group route');
+		assert.equal(unautomatedEdgeWrites, 0, 'unautomated group routes need no automation retirement records');
 	});
 }
