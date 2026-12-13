@@ -362,10 +362,15 @@ function renderedClipReplacementPlan(
 function commonEditSeries(
 	byTrackId: ReadonlyMap<string, readonly AutomationLaneTimelineReplacementV21[]>,
 ): readonly AutomationLaneTimelineReplacementV21[] | null {
-	const series = [...byTrackId.values()];
-	const first = series[0] ?? [];
-	if (series.some((candidate) => JSON.stringify(candidate) !== JSON.stringify(first))) {
-		return null;
+	const series = byTrackId.values();
+	const first = series.next().value ?? [];
+	for (const candidate of series) {
+		if (candidate.length !== first.length) return null;
+		for (const [index, edit] of candidate.entries()) {
+			const expected = first[index]!;
+			if (edit.startFrame !== expected.startFrame || edit.endFrame !== expected.endFrame
+				|| edit.insertedDurationFrames !== expected.insertedDurationFrames) return null;
+		}
 	}
 	return first;
 }

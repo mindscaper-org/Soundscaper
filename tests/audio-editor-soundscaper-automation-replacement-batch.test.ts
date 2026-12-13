@@ -9,7 +9,7 @@ import { preserveGlobalAutomationAfterReplacementBatch } from '../src/soundscape
 import { applySoundscaperProjectCommand, soundscaperProjectForCommandConsumers } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
-void test('programme automation projects the edited clips once for a large replacement batch', () => {
+void test('programme automation compares large replacement batches without serializing interval maps', context => {
 	const source = createAudioSource({ id: 'opening-audio', frameCount: 100, channelCount: 1 });
 	const trackIds = Array.from({ length: 24 }, (_, index) => `track-${index}`);
 	const project = createSoundscaperProject({
@@ -36,7 +36,21 @@ void test('programme automation projects the edited clips once for a large repla
 		source: { name: 'processed.wav', storageKey: `${trackId}-processed`, frameCount: 20, channelCount: 1 },
 	}, stableIds(`${trackId}-result`, `${trackId}-replacement`, `${trackId}-tail`)) as AudioEditorCommand);
 	const batch = { type: 'batch', commands } as const;
-	const fullEdit = applySoundscaperProjectCommand(project, batch);
+	const stringify = JSON.stringify;
+	let serializedMaps = 0;
+	let serializedBytes = 0;
+	const observe = context.mock.method(JSON, 'stringify', (value: unknown, ...options: unknown[]): unknown => {
+		const result: unknown = Reflect.apply(stringify, JSON, [value, ...options]);
+		if (typeof result === 'string' && Array.isArray(value) && value[0] && typeof value[0] === 'object'
+			&& Object.hasOwn(value[0], 'insertedDurationFrames') && new Error().stack?.includes('at commonEditSeries')) {
+			serializedMaps += 1;
+			serializedBytes += Buffer.byteLength(result);
+		}
+		return result;
+	});
+	let fullEdit;
+	try { fullEdit = applySoundscaperProjectCommand(project, batch); }
+	finally { observe.mock.restore(); }
 	const edited = commands.reduce((current, command) => applySoundscaperProjectCommand(current, command), project);
 	let clipReads = 0;
 	const observed = new Proxy(edited, { get(target, property, receiver) {
@@ -49,6 +63,16 @@ void test('programme automation projects the edited clips once for a large repla
 	assert.deepEqual(fullEdit.automationLanes[0]?.points.map(({ position }) => position), [0, 20, 40, 80]);
 	assert.deepEqual(programme.automationLanes, fullEdit.automationLanes);
 	assert.equal(fullEdit.clips.filter(clip => clip.id.endsWith('-replacement') && clip.durationFrames === 20).length, 24);
+	const secondTrack = trackIds[1]!;
+	const incompatible = prepareRangeReplacementCommand(document, {
+		trackId: secondTrack, startFrame: 20, endFrame: 60,
+		source: { name: 'different.wav', storageKey: 'different-processed', frameCount: 21, channelCount: 1 },
+	}, stableIds(`${secondTrack}-other-result`, `${secondTrack}-other-replacement`, `${secondTrack}-other-tail`)) as AudioEditorCommand;
+	assert.throws(() => applySoundscaperProjectCommand(project, { type: 'batch', commands: [commands[0]!, incompatible, ...commands.slice(2)] }),
+		/All-track automation cannot reconcile distinct sequence interval maps/u);
+	assert.deepEqual(project.automationLanes[0]?.points.map(({ position }) => position), [0, 50, 100]);
+	context.diagnostic(`${String(serializedMaps)} interval map serializations and ${String(serializedBytes)} serialized bytes`);
+	assert.deepEqual({ serializedMaps, serializedBytes }, { serializedMaps: 0, serializedBytes: 0 });
 });
 
 function stableIds(...values: string[]): (prefix?: string) => string {
