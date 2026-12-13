@@ -366,7 +366,12 @@ async function openSession(
 		try {
 			const answer = await request(OPERATION.close); answer.done();
 			closeAcknowledged = true;
-		} catch (error) { failures.push(error); }
+		} catch (error) {
+			failures.push(error);
+			// The Wine supervisor needs to retire its own child tree.
+			try { launch.kill(isWinePluginSupervised(launch.enforcement) ? 'SIGTERM' : 'SIGKILL'); }
+			catch (terminationError) { failures.push(terminationError); }
+		}
 		closed = true;
 		try {
 			const completion = await launch.completion;
