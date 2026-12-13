@@ -56,7 +56,7 @@ export function createSoundscaperNativePluginRequirementReconciler(project: Data
 				continue
 			}
 			const exact = byId.get(requirement.id)
-			if (!exact || !sameRequirement(requirement, exact)) {
+			if (!exact || JSON.stringify(requirement) !== (exact.serialized ??= JSON.stringify(exact.requirement))) {
 				throw new TypeError('A reserved native plug-in requirement conflicts with baseline project state.')
 			}
 		}
@@ -69,7 +69,9 @@ export function createSoundscaperNativePluginRequirementReconciler(project: Data
 
 function nativeRequirementIndex(project: DataRecord) {
 	const expected = nativeStates(project).map(nativeRequirement)
-	return { expected, byId: new Map(expected.map(requirement => [requirement.id, requirement])) }
+	const byId = new Map<string, { readonly requirement: ProjectFeatureRequirement; serialized?: string }>()
+	for (const requirement of expected) byId.set(requirement.id, { requirement })
+	return { expected, byId }
 }
 
 export function nativePluginCapabilitySets(
@@ -229,8 +231,4 @@ function instanceDigest(instanceId: string): string {
 	}
 	instanceDigests.set(instanceId, digest)
 	return digest
-}
-
-function sameRequirement(left: ProjectFeatureRequirement, right: ProjectFeatureRequirement): boolean {
-	return JSON.stringify(left) === JSON.stringify(right)
 }
