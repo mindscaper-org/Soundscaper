@@ -19,6 +19,7 @@ import {
 	type SoundscaperDesktopProjectLibraryDuplicateRequest,
 	type SoundscaperDesktopProjectLibraryExpectedProject,
 } from './soundscaper-project-library-lifecycle-contract.ts';
+import { resolveSoundscaperDesktopManagedBodyDescriptors } from './soundscaper-project-library-managed-bodies.ts';
 import { resolveSoundscaperDesktopProjectLibraryMetadata } from './soundscaper-project-library-metadata-reader.ts';
 import {
 	findSoundscaperDesktopLibraryProject,
@@ -189,6 +190,7 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 			request.sourceProjectId,
 			resolveSoundscaperDesktopProjectLibraryDocument,
 			resolveSoundscaperDesktopProjectLibraryMetadata,
+			resolveSoundscaperDesktopManagedBodyDescriptors,
 		);
 		if (source.metadataRevision !== request.expectedMetadataRevision
 			|| source.project.projectRevision !== request.expectedSource.projectRevision

@@ -19,6 +19,7 @@ import {
 	initializeSoundscaperDesktopProjectLibraryDatabase,
 } from '../desktop/soundscaper-project-library-database.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import { SoundscaperDesktopProjectLibraryManagedBodies } from '../desktop/soundscaper-project-library-managed-bodies.ts';
 import { createLegacySoundscaperDesktopLibraryFreezeMediaBinding, freezeRelativeFileForSoundscaperDesktopLibraryBinding } from '../desktop/soundscaper-project-library-media-binding.ts';
 import { encodeSoundscaperDesktopProjectLibraryMetadataRow } from '../desktop/soundscaper-project-library-persistence-codecs.ts';
 import { readSoundscaperDesktopProjectLibraryMetadataSnapshot } from '../desktop/soundscaper-project-library-publication-persistence.ts';
@@ -68,10 +69,12 @@ void test('native Duplicate refuses a mismatched persisted Freeze body path befo
 	assert.equal(database.prepare("SELECT COUNT(*) AS count FROM publication_journal WHERE state = 'prepared'").get()?.count, 0);
 });
 
-void test('native Duplicate matches many Freeze bodies without rescanning the source', async context => {
+void test('native Duplicate matches many Freeze bodies without rescanning or revalidating their shape', async context => {
 	const bodyCount = 48;
 	const fixture = await publishedFixture(context, bodyCount);
 	assert.equal(fixture.source.bodies.length, bodyCount);
+	const readDescriptors = context.mock.method(SoundscaperDesktopProjectLibraryManagedBodies.prototype, 'readRevisionDescriptors');
+	const inspectRecord = context.mock.method(Reflect, 'ownKeys');
 	const filterDescriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'filter');
 	assert.ok(filterDescriptor);
 	const filter = Array.prototype.filter;
@@ -93,9 +96,15 @@ void test('native Duplicate matches many Freeze bodies without rescanning the so
 		const { duplicate } = await fixture.duplicate();
 		assert.deepEqual(duplicate.bodies, fixture.source.bodies);
 	} finally {
+		readDescriptors.mock.restore();
+		inspectRecord.mock.restore();
 		Object.defineProperty(Array.prototype, 'filter', filterDescriptor);
 	}
 	assert.equal(comparisons, 0);
+	const sourceDescriptors = readDescriptors.mock.calls.find(({ arguments: [id] }) => id === fixture.source.project.projectId)?.result;
+	assert.equal(sourceDescriptors?.length, bodyCount);
+	const repeatedChecks = inspectRecord.mock.calls.filter(({ arguments: [value] }) => sourceDescriptors?.some(body => body === value));
+	assert.equal(repeatedChecks.length, 0);
 });
 
 for (const bodyCount of [48, 80]) {
