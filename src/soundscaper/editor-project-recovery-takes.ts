@@ -2,7 +2,7 @@
 
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { externalMediaForSource } from '../common/editor/desktop-external-media.ts';
-import { validateTakeCompDocumentGroupsV17 } from '../common/editor/take-comp-document-v17.ts';
+import { createTakeCompDocumentGroupsV17, validateTakeCompDocumentGroupsV17 } from '../common/editor/take-comp-document-v17.ts';
 import { TAKE_COMP_MAXIMUM_ENTITIES } from '../common/editor/take-comp-domain.ts';
 
 type DataRecord = Record<string, unknown>;
@@ -14,7 +14,7 @@ type MissingTakeLane = Readonly<{ index: number; laneId: string; lane: DataRecor
 type SavedGroupSlot = Readonly<{ slot: number; value: unknown }>;
 type DeferredGroup = Readonly<{ slot: number; group: DataRecord }> &
 	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ omission: GroupOmission }> | Readonly<{ sourceStartSlots: readonly number[] }>
-		| Readonly<{ takeLane: MissingTakeLane }>);
+		| Readonly<{ takeLane: MissingTakeLane }> | Readonly<{ reorderTakes: true }>);
 
 /** Omit unreadable takes and remove only the lane and comp references they leave dangling. */
 export function repairSoundscaperRecoveryTakeMedia(
@@ -92,6 +92,10 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 			pending.push({ slot, group, takeLane });
 			continue;
 		}
+		if (typeof group?.id === 'string' && takeRowsOutOfOrder(group)) {
+			pending.push({ slot, group, reorderTakes: true });
+			continue;
+		}
 		ordinary.push({ slot, value });
 	}
 	restoreOrdinary(ordinary, ordinary.length !== groups.length);
@@ -146,6 +150,19 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 					note(`${path}.takes[${String(index)}].laneId`, 'Restored the missing take lane from its sole saved lane.');
 					continue;
 				}
+			} else if ('reorderTakes' in candidate) {
+				if (originalById?.get(group.id) === group && attempt(path, draft => {
+					const [canonical] = createTakeCompDocumentGroupsV17([group], draft);
+					const savedTakes = exactRecordIdIndex(values(group.takes).map(record).filter(take => take !== null));
+					const takes = canonical!.takes.map(({ id }) => savedTakes.get(id));
+					const current = values(draft.takeGroups);
+					current.splice(position, 0, { ...group, takes });
+					draft.takeGroups = current;
+				}, false, false)) {
+					admitted.splice(position, 0, slot);
+					note(`${path}.takes`, 'Restored the saved take rows to their canonical order.');
+					continue;
+				}
 			} else if (originalById?.get(group.id) === group
 				&& insert(slot, position, candidate.omission.retained, false, candidate.omission.witness)) {
 				admitted.splice(position, 0, slot);
@@ -175,6 +192,25 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 		restoreOrdinary(range.slice(0, middle));
 		restoreOrdinary(range.slice(middle));
 	}
+}
+
+function takeRowsOutOfOrder(group: DataRecord): boolean {
+	const takes = values(group.takes);
+	const laneOrder = values(group.laneOrder);
+	if (takes.length < 2 || takes.length > TAKE_COMP_MAXIMUM_ENTITIES
+		|| !laneOrder.length || laneOrder.length > TAKE_COMP_MAXIMUM_ENTITIES) return false;
+	const ranks = new Map(laneOrder.map((id, index) => [id, index]));
+	let previousRank = -1;
+	let previousId = '';
+	for (const value of takes) {
+		const take = record(value);
+		const rank = ranks.get(take?.laneId);
+		if (rank === undefined || typeof take?.id !== 'string') return false;
+		if (rank < previousRank || (rank === previousRank && take.id < previousId)) return true;
+		previousRank = rank;
+		previousId = take.id;
+	}
+	return false;
 }
 
 function missingSingleLaneTake(group: DataRecord): MissingTakeLane | null {
