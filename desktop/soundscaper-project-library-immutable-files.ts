@@ -130,6 +130,7 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 			while (written < bytes.byteLength) {
 				signal?.throwIfAborted();
 				const result = await handle.read(bytes, written, bytes.byteLength - written, offset + written);
+				signal?.throwIfAborted();
 				if (result.bytesRead <= 0) throw new Error('Soundscaper desktop baseline body ended during bounded read');
 				written += result.bytesRead;
 			}
@@ -322,6 +323,7 @@ async function inspectSoundscaperDesktopProjectLibraryFile(
 			const count = Math.min(READ_CHUNK_BYTES, byteLength - offset);
 			const writeOffset = collect ? offset : 0;
 			const result = await handle.read(bytes, writeOffset, count, offset);
+			signal?.throwIfAborted();
 			if (result.bytesRead <= 0) {
 				throw new Error('Soundscaper desktop baseline immutable file ended during verification');
 			}
