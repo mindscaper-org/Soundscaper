@@ -33,6 +33,16 @@ public:
 				// Either setter recalculates both channel gains.
 				if (values[1] != previous[1]) setPannerRule(dsp, values[1]);
 				if (values[0] != previous[0]) dsp.setPan(values[0]);
+			} else if constexpr (std::is_same_v<Dsp, juce::dsp::Compressor<float>>
+				|| std::is_same_v<Dsp, juce::dsp::NoiseGate<float>>) {
+				// Each setter recalculates the envelope coefficients.
+				if (values[0] != previous[0]) dsp.setThreshold(values[0]);
+				if (values[1] != previous[1]) dsp.setRatio(values[1]);
+				if (values[2] != previous[2]) dsp.setAttack(values[2]);
+				if (values[3] != previous[3]) dsp.setRelease(values[3]);
+			} else if constexpr (std::is_same_v<Dsp, juce::dsp::Limiter<float>>) {
+				if (values[0] != previous[0]) dsp.setThreshold(values[0]);
+				if (values[1] != previous[1]) dsp.setRelease(values[1]);
 			} else {
 				apply(dsp, values);
 			}

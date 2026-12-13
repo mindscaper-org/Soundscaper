@@ -184,6 +184,68 @@ void pannerAutomation()
 	reference.reset();
 	compare(256, -0.5f, Rule::linear);
 }
+
+template <typename Dynamics>
+void dynamicsAutomation(Kind kind)
+{
+	const juce::dsp::ProcessSpec spec{48000, 128, 2};
+	auto processor = std::make_unique<Processor>(kind);
+	auto reference = std::make_unique<Dynamics>();
+	const auto &effect = effectSpec(kind);
+	const auto configure = [&] {
+		const auto setting = [&](uint32_t index) {
+			return effect.parameters[index].physical(static_cast<float>(processor->parameter(index)));
+		};
+		reference->setThreshold(setting(0));
+		if constexpr (requires { reference->setRatio(1.0F); }) {
+			reference->setRatio(setting(1));
+			reference->setAttack(setting(2));
+			reference->setRelease(setting(3));
+		} else {
+			reference->setRelease(setting(1));
+		}
+	};
+	const auto prepare = [&] {
+		require(processor->prepare(spec.sampleRate, spec.maximumBlockSize), "prepare dynamics automation");
+		reference->prepare(spec);
+		configure();
+		reference->reset();
+	};
+	prepare();
+	juce::AudioBuffer<float> actual(2, 128), expected(2, 128);
+	for (uint32_t block = 0u; block < 48u; ++block) {
+		if (block == 12u) {
+			require(processor->reset(), "seek while changing a dynamics control");
+			reference->reset();
+		}
+		if (block == 24u) {
+			const auto state = processor->saveState();
+			processor = std::make_unique<Processor>(kind);
+			reference = std::make_unique<Dynamics>();
+			require(processor->loadState(state.getData(), state.getSize()), "restore dynamics automation preset");
+			prepare();
+		}
+		const auto index = (block / 4u) % (effect.parameterCount - 1u);
+		require(processor->setParameter(index, (block % 2u) == 0u ? 0.375 : 0.75), "change one dynamics control");
+		configure();
+		const int frames = std::array{1, 16, 63, 128}[block % 4u];
+		actual.setSize(2, frames, false, false, true);
+		for (int frame = 0; frame < frames; ++frame) {
+			actual.setSample(0, frame, frame % 2 == 0 ? -0.0F : 0.125F);
+			actual.setSample(1, frame, frame % 3 == 0 ? -0.5F : 0.00005F);
+		}
+		expected.makeCopyOf(actual, true);
+		render(*processor, actual);
+		juce::ScopedNoDenormals noDenormals;
+		juce::dsp::AudioBlock<float> expectedBlock(expected);
+		reference->process(juce::dsp::ProcessContextReplacing<float>(expectedBlock));
+		for (int channel = 0; channel < 2; ++channel) {
+			require(std::memcmp(actual.getReadPointer(channel), expected.getReadPointer(channel),
+				static_cast<size_t>(frames) * sizeof(float)) == 0, "dynamics automation PCM");
+		}
+	}
+}
+
 void chorusTail()
 {
 	constexpr int blockSize = 128;
@@ -233,6 +295,13 @@ void chorusTail()
 }
 int main()
 {
-	try { catalogue(); oracles(); biasAutomation(); pannerAutomation(); chorusTail(); std::cout << "Catalogue, realtime, state, reset and independent PCM oracles passed\n"; return 0; }
+	try {
+		catalogue(); oracles(); biasAutomation(); pannerAutomation(); chorusTail();
+		dynamicsAutomation<juce::dsp::Compressor<float>>(Kind::compressor);
+		dynamicsAutomation<juce::dsp::NoiseGate<float>>(Kind::noiseGate);
+		dynamicsAutomation<juce::dsp::Limiter<float>>(Kind::limiter);
+		std::cout << "Catalogue, realtime, state, reset and independent PCM oracles passed\n";
+		return 0;
+	}
 	catch (const std::exception &error) { std::cerr << error.what() << '\n'; return 1; }
 }
