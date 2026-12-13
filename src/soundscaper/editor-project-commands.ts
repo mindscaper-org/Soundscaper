@@ -334,11 +334,12 @@ function applyInheritedCommand(
 	const applied = options.microfadeNewClips === true
 		? withSoundscaperDefaultMicrofades(project, inherited) : inherited;
 	if (applied === project) return project;
-	const before = indexNativePluginRack(project);
 	const after = indexNativePluginRack(applied);
-	assertNativePluginRackBindingsPreserved(before.slots, after.slots);
+	const hasNativeState = applied.nativePluginStates.length > 0;
+	const before = after.slots.size > 0 || hasNativeState ? indexNativePluginRack(project) : null;
+	if (before) assertNativePluginRackBindingsPreserved(before.slots, after.slots);
 	assertNoNewSidechainsIntoFrozenRacks(project, applied);
-	if (applied.nativePluginStates.length === 0) return applied;
+	if (!before || !hasNativeState) return applied;
 	const retainedStates = applied.nativePluginStates.flatMap((state) => {
 		const prior = before.instances.get(state.instanceId);
 		const current = after.instances.get(state.instanceId);
