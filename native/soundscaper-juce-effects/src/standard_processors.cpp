@@ -5,6 +5,11 @@
 
 namespace soundscaper::effects {
 namespace {
+void setPannerRule(juce::dsp::Panner<float> &dsp, float value)
+{
+	dsp.setRule(static_cast<juce::dsp::PannerRule>(static_cast<int>(std::round(value))));
+}
+
 template <typename Dsp> class JuceProcessor final : public StandardProcessor {
 public:
 	using Configure = std::function<void(Dsp &, const ParameterValues &)>;
@@ -23,7 +28,16 @@ public:
 	}
 	void process(juce::AudioBuffer<float> &audio, const ParameterValues &values) override
 	{
-		if (values != previous) { apply(dsp, values); previous = values; }
+		if (values != previous) {
+			if constexpr (std::is_same_v<Dsp, juce::dsp::Panner<float>>) {
+				// Either setter recalculates both channel gains.
+				if (values[1] != previous[1]) setPannerRule(dsp, values[1]);
+				if (values[0] != previous[0]) dsp.setPan(values[0]);
+			} else {
+				apply(dsp, values);
+			}
+			previous = values;
+		}
 		juce::dsp::AudioBlock<float> block(audio);
 		dsp.process(juce::dsp::ProcessContextReplacing<float>(block));
 	}
@@ -210,7 +224,7 @@ std::unique_ptr<StandardProcessor> makeStandardProcessor(Kind kind, const juce::
 		});
 	case Kind::panner:
 		return std::make_unique<JuceProcessor<juce::dsp::Panner<float>>>(spec, values, [](auto &dsp, const auto &v) {
-			dsp.setRule(static_cast<juce::dsp::PannerRule>(static_cast<int>(std::round(v[1])))); dsp.setPan(v[0]);
+			setPannerRule(dsp, v[1]); dsp.setPan(v[0]);
 		});
 	case Kind::bias: return std::make_unique<Bias>(spec, values);
 	case Kind::delay: return std::make_unique<Delay>(spec, values);

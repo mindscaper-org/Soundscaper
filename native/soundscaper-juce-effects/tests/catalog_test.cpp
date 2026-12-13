@@ -3,6 +3,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <new>
 #include <stdexcept>
@@ -142,6 +143,47 @@ void biasAutomation()
 	reference.reset();
 	compare(19);
 }
+void pannerAutomation()
+{
+	using Rule = juce::dsp::PannerRule;
+	const juce::dsp::ProcessSpec spec{48000, 256, 2};
+	Processor panner(Kind::panner);
+	juce::dsp::Panner<float> reference;
+	physical(panner, 0, -0.75f);
+	physical(panner, 1, static_cast<float>(Rule::squareRoot4p5dB));
+	require(panner.prepare(spec.sampleRate, spec.maximumBlockSize), "prepare Panner automation");
+	reference.prepare(spec);
+	reference.setRule(Rule::squareRoot4p5dB);
+	reference.setPan(-0.75f);
+	reference.reset();
+	juce::AudioBuffer<float> actual(2, 256), expected(2, 256);
+	const auto compare = [&](int frames, float pan, Rule rule) {
+		physical(panner, 0, pan);
+		physical(panner, 1, static_cast<float>(rule));
+		reference.setRule(rule);
+		reference.setPan(pan);
+		actual.setSize(2, frames, false, false, true);
+		for (int frame = 0; frame < frames; ++frame) {
+			actual.setSample(0, frame, frame % 2 == 0 ? -0.0f : 0.125f);
+			actual.setSample(1, frame, frame % 3 == 0 ? -0.25f : 0.0f);
+		}
+		expected.makeCopyOf(actual, true);
+		render(panner, actual);
+		juce::dsp::AudioBlock<float> expectedBlock(expected);
+		reference.process(juce::dsp::ProcessContextReplacing<float>(expectedBlock));
+		for (int channel = 0; channel < 2; ++channel) {
+			require(std::memcmp(actual.getReadPointer(channel), expected.getReadPointer(channel),
+				static_cast<size_t>(frames) * sizeof(float)) == 0, "Panner automation PCM");
+		}
+	};
+	compare(17, -0.75f, Rule::squareRoot4p5dB);
+	compare(31, 0.125f, Rule::squareRoot4p5dB);
+	compare(78, 0.125f, Rule::sin4p5dB);
+	compare(1, -0.5f, Rule::linear);
+	require(panner.reset(), "reset Panner while moving");
+	reference.reset();
+	compare(256, -0.5f, Rule::linear);
+}
 void chorusTail()
 {
 	constexpr int blockSize = 128;
@@ -191,6 +233,6 @@ void chorusTail()
 }
 int main()
 {
-	try { catalogue(); oracles(); biasAutomation(); chorusTail(); std::cout << "Catalogue, realtime, state, reset and independent PCM oracles passed\n"; return 0; }
+	try { catalogue(); oracles(); biasAutomation(); pannerAutomation(); chorusTail(); std::cout << "Catalogue, realtime, state, reset and independent PCM oracles passed\n"; return 0; }
 	catch (const std::exception &error) { std::cerr << error.what() << '\n'; return 1; }
 }
