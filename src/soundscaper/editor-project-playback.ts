@@ -42,7 +42,7 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 			productProjection: nativePluginPlaybackProjection(mediaProject, featureRequirementsReport),
 		})
 		return Object.freeze({
-			project: inheritTrackFolderMediaStateProjectionV12(mediaProject, projectSoundscaperMixerChannelMaps(features.project)),
+			project: projectPlaybackChannelMaps(mediaProject, features.project),
 			featureRequirementsReport,
 			audioEffectPlaybackBypass: features.audioEffectPlaybackBypass,
 			audioRenderedFallback: features.audioRenderedFallback,
@@ -68,7 +68,7 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 			productProjection: nativePluginPlaybackProjection(mediaProject, featureRequirementsReport),
 		})
 		return Object.freeze({
-			project: inheritTrackFolderMediaStateProjectionV12(mediaProject, projectSoundscaperMixerChannelMaps(features.project)),
+			project: projectPlaybackChannelMaps(mediaProject, features.project),
 			featureRequirementsReport,
 			audioRenderedFallback: features.audioRenderedFallback,
 			requiredAudioSourceIds: Object.freeze(
@@ -85,7 +85,7 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 			productProjection: nativePluginPlaybackProjection(mediaProject, featureRequirementsReport),
 		})
 		return Object.freeze({
-			project: inheritTrackFolderMediaStateProjectionV12(mediaProject, projectSoundscaperMixerChannelMaps(features.project)),
+			project: projectPlaybackChannelMaps(mediaProject, features.project),
 			featureRequirementsReport,
 			audioRenderedFallback: features.audioRenderedFallback,
 			videoRenderedFallback: features.videoRenderedFallback,
@@ -97,6 +97,12 @@ export function createSoundscaperPlaybackProjectService(): PlaybackProjectServic
 			),
 		})
 	}
+}
+
+function projectPlaybackChannelMaps<Project extends object>(mediaProject: Project, project: Project): Project {
+	const mapped = projectSoundscaperMixerChannelMaps(project)
+	// The unchanged object still owns its folder lineage and inherited mute.
+	return mapped === mediaProject ? mediaProject : inheritTrackFolderMediaStateProjectionV12(mediaProject, mapped)
 }
 
 function nativePluginPlaybackProjection<Project extends object>(
