@@ -14,7 +14,8 @@ import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-s
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
 for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-final-numerator', 'invalid-tail-meters', 'invalid-first-meter', 'invalid-interior-meter',
-	'duplicate-bar', 'duplicate-id', 'out-of-order-tail', 'invalid-tail-numerator'] as const) {
+	'duplicate-bar', 'duplicate-id', 'out-of-order-tail', 'invalid-tail-numerator', 'meter-order', 'meter-order-with-duplicate-bar',
+	'meter-order-with-displaced-origin'] as const) {
 	void test(`A real recovered archive keeps the established Bar grid after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
@@ -51,6 +52,14 @@ for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-fina
 			const raw = document as { metadata: { year: unknown }; signatureMap: { events: {
 				id: string; bar: number; numerator: number; denominator: number;
 			}[] } };
+			if (damage === 'meter-order' || damage === 'meter-order-with-duplicate-bar' || damage === 'meter-order-with-displaced-origin') {
+				const [opening, verse, bridge, ending] = raw.signatureMap.events;
+				assert.ok(opening && verse && bridge && ending);
+				if (damage === 'meter-order-with-duplicate-bar') verse.bar = bridge.bar;
+				raw.signatureMap.events = damage === 'meter-order-with-displaced-origin'
+					? [ending, opening, verse, bridge] : [opening, ending, verse, bridge];
+				return;
+			}
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else {
 				const index = damage === 'invalid-first-meter' ? 0 : damage === 'invalid-interior-meter' ? 2 : 3;
@@ -76,15 +85,19 @@ for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-fina
 		assert.deepEqual(samples, [...pcm]);
 		const actual = snapAudioEditorFrameWithProject(reopened.selection.startFrame, reopened);
 		const slots = damage === 'invalid-final-meter' || damage === 'invalid-final-numerator' ? [3] : damage === 'invalid-tail-meters' ? [2, 3] : [];
-		const removedMeters = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(({ path }) => path.startsWith('signatureMap.events[')) ?? [];
-		if (damage !== 'unrelated-metadata' && !slots.length) {
+		const changes = result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined;
+		const removedMeters = changes?.filter(({ path }) => path.startsWith('signatureMap.events[')) ?? [];
+		const orderRepairs = changes?.filter(({ path }) => path === 'signatureMap.events') ?? [];
+		if (damage !== 'unrelated-metadata' && damage !== 'meter-order' && !slots.length) {
 			assert.equal(actual, 384_000);
 			assert.deepEqual(reopened.signatureMap, base.signatureMap);
 			assert.deepEqual(removedMeters, []);
+			assert.deepEqual(orderRepairs, []);
 			return;
 		}
 		assert.equal(actual, 348_000, `the established Bar surface changed after ${damage}`);
+		assert.deepEqual(orderRepairs.map(({ reasonCode }) => reasonCode), damage === 'meter-order' ? ['data-reset'] : []);
+		if (damage === 'meter-order') assert.match(orderRepairs[0]!.reason, /saved bar positions/u);
 		assert.deepEqual(reopened.signatureMap.events, orig.slice(0, orig.length - slots.length));
 		assert.deepEqual(midiProjectTiming(reopened).signatures, originalSignatures.slice(0, originalSignatures.length - slots.length));
 		assert.equal(stepAudioEditorSnappedFrame(588_000, 'right', reopened.snap, reopened),

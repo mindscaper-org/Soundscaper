@@ -7,7 +7,7 @@ import { validateSoundscaperProject, type SoundscaperProject } from './editor-pr
 type DataRecord = Record<string, unknown>;
 type TimingMapRepair = Readonly<{
 	withHeldEvents: DataRecord; retained: DataRecord; omitted: readonly number[]; normalized?: readonly number[];
-	omittedNumerators?: ReadonlySet<number>; reordered?: true;
+	omittedNumerators?: ReadonlySet<number>; orderRepairReason?: string;
 }>;
 
 /** Use stable IDs as missing display names while retaining the complete saved sequence authority. */
@@ -87,7 +87,8 @@ function repairTempoEventOrder(map: DataRecord, events: readonly DataRecord[]): 
 	const ordered = [...timed].sort((left, right) => compareRationals(left.beat, right.beat));
 	if (ordered.every((entry, index) => entry === timed[index])) return null;
 	const repaired = { ...map, events: ordered.map(({ event }) => event) };
-	return { withHeldEvents: repaired, retained: repaired, omitted: [], reordered: true };
+	return { withHeldEvents: repaired, retained: repaired, omitted: [],
+		orderRepairReason: 'Restored the original order of tempo events from their saved beat positions.' };
 }
 
 function recoveryTempoRate(bpm: DataRecord | null): Rational | null {
@@ -100,8 +101,8 @@ function recoveryTempoRate(bpm: DataRecord | null): Rational | null {
 	} catch { return null; }
 }
 
-/** Preserve the valid prefix only when no later authored meter depends on a damaged one. */
-export function repairTrailingSignatureEvents(value: unknown): TimingMapRepair | null {
+/** Use intact bar positions or preserve a prefix when the damaged meters are all at the end. */
+export function repairSignatureEvents(value: unknown): TimingMapRepair | null {
 	const map = record(value);
 	if (!Array.isArray(map?.events) || map.events.length > AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS) return null;
 	const events: readonly unknown[] = map.events;
@@ -127,9 +128,16 @@ export function repairTrailingSignatureEvents(value: unknown): TimingMapRepair |
 		if (field === 'numerator') omittedNumerators.add(slot);
 		omitted.push(slot);
 	}
-	return omitted.length ? {
+	if (omitted.length) return {
 		withHeldEvents: { ...map, events: checked }, retained: { ...map, events: events.slice(0, omitted[0]) }, omitted, omittedNumerators,
-	} : null;
+	};
+	if (checked.length < 3 || checked[0]?.bar !== 0
+		|| checked.some(({ bar }) => typeof bar !== 'number' || !Number.isSafeInteger(bar) || bar < 0)) return null;
+	const ordered = [...checked].sort((left, right) => Number(left.bar) - Number(right.bar));
+	if (ordered.every((event, index) => event === checked[index])) return null;
+	const repaired = { ...map, events: ordered };
+	return { withHeldEvents: repaired, retained: repaired, omitted,
+		orderRepairReason: 'Restored the original order of time signatures from their saved bar positions.' };
 }
 
 function validSignatureDenominator(value: unknown): value is number {
