@@ -16,7 +16,7 @@ const DIALOGUE = Float32Array.from({ length: 96 }, (_, frame) => frame === 0 ? -
 const BED = Float32Array.from({ length: 96 }, (_, frame) => frame === 0 ? -0 : -0.25);
 
 for (const damage of ['unrelated-metadata', 'missing-title', 'earlier-omitted-clip', 'explicit-invalid-title',
-	'bad-source-digest', 'bad-source-extent', 'competing-track-owner', 'competing-bin-owner'] as const) {
+	'bad-source-digest', 'bad-source-extent', 'competing-track-owner', 'competing-bin-owner', 'competing-source-owner'] as const) {
 	void test(`A real Recover Copy keeps only verified audio with an admissible clip title after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); });
@@ -30,12 +30,22 @@ for (const damage of ['unrelated-metadata', 'missing-title', 'earlier-omitted-cl
 			await writer.write([pcm]);
 			await writer.commit();
 		}
+		const binSources = damage === 'missing-title' ? Array.from({ length: 64 }, (_, index) =>
+			createAudioSource({ id: `independent-take-${index}`, name: `Bin Take ${index}`, sampleRate: SAMPLE_RATE,
+				channelCount: 1, frameCount: BED.length })) : [];
+		for (const source of binSources) {
+			const writer = await sender.beginSourceWrite(source.storageKey, source);
+			await writer.write([BED]);
+			await writer.commit();
+		}
+		const binClips = binSources.map(source => createAudioClip({ id: `${source.id}-clip`, title: source.name,
+			sourceId: source.id, durationFrames: source.frameCount }));
 		const clip = createAudioClip({ id: 'dialogue-clip', title: 'Edited dialogue', sourceId: dialogue.id,
 			timelineStartFrame: 40, durationFrames: 64, sourceStartFrame: 12, trimStartFrames: 12, trimEndFrames: 20 });
 		const bedClip = createAudioClip({ id: 'music-clip', title: 'Edited music bed', sourceId: bed.id,
 			timelineStartFrame: 160, durationFrames: BED.length });
 		const project = createSoundscaperProject({ id: 'recover-missing-audio-clip-title', sampleRate: SAMPLE_RATE,
-			sources: [dialogue, bed], clips: [clip, bedClip], tracks: [
+			sources: [dialogue, bed, ...binSources], clips: [clip, bedClip], projectBin: { clips: binClips }, tracks: [
 				createAudioTrack({ id: 'dialogue-track', clipIds: [clip.id], gain: 0.75, locked: true }),
 				createAudioTrack({ id: 'music-track', clipIds: [bedClip.id] }),
 			], selection: { startFrame: 40, endFrame: 104, trackIds: ['dialogue-track'], clipIds: [clip.id] } });
@@ -56,9 +66,21 @@ for (const damage of ['unrelated-metadata', 'missing-title', 'earlier-omitted-cl
 				if (damage === 'bad-source-extent') saved.sourceStartFrame = 72;
 				if (damage === 'competing-track-owner') raw.tracks[1]!.clipIds.push(clip.id);
 				if (damage === 'competing-bin-owner') raw.projectBin.clips.push({ ...authored, binItemId: 'competing-bin-item' });
+				if (damage === 'competing-source-owner') raw.sources.push({ ...raw.sources[0], name: 'Conflicting source owner.wav' });
 			}
 		});
-		const result = await archive.importScapeProject(damaged, store, { recover: true });
+		let unrelatedSourcesIndexed = 0;
+		const set = Map.prototype.set;
+		const observeSources = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, value: unknown) {
+			if (typeof id === 'string' && id.startsWith('independent-take-') && !id.endsWith('-clip')) {
+				const stack = new Error().stack;
+				if (stack?.includes('at exactRecordIdIndex') && stack.includes('at createSavedTimelineClipEvidence')) unrelatedSourcesIndexed += 1;
+			}
+			return set.call(this, id, value);
+		});
+		let result: Awaited<ReturnType<typeof archive.importScapeProject>>;
+		try { result = await archive.importScapeProject(damaged, store, { recover: true }); }
+		finally { observeSources.mock.restore(); }
 		const reopened: unknown = await store.loadProject(result.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
@@ -90,6 +112,13 @@ for (const damage of ['unrelated-metadata', 'missing-title', 'earlier-omitted-cl
 		if (repairedSlot !== null) {
 			await controller.actions.project.open(project);
 			assertPcmChannelsEqual(output, await render(256), 'recovered render matches the originally authored mix');
+		}
+		if (binSources.length) {
+			assert.deepEqual(reopened.sources, project.sources);
+			assert.deepEqual(reopened.projectBin, project.projectBin);
+			for (const source of binSources) assertPcmChannelsEqual(await readCustodyPcm(store, source), [BED], source.name);
+			context.diagnostic(`${unrelatedSourcesIndexed} unrelated Bin source records indexed during timeline clip recovery`);
+			assert.equal(unrelatedSourcesIndexed, 0);
 		}
 	});
 }

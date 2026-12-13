@@ -260,7 +260,15 @@ function createSavedTimelineClipEvidence(saved: DataRecord) {
 	const tracks = records(saved.tracks);
 	const tracksById = exactRecordIdIndex(tracks);
 	const ownersByClipId = exactRecordIdIndex(tracks.flatMap(track => values(track.clipIds).map(id => ({ id, track }))));
-	const sourcesById = exactRecordIdIndex(records(saved.sources));
+	const savedSources = values(saved.sources);
+	const sourceIds = new Set<unknown>();
+	for (const clip of clipsById.values()) if (clip) sourceIds.add(clip.sourceId);
+	const timelineSources: DataRecord[] = [];
+	for (const value of savedSources) {
+		const source = record(value);
+		if (source && sourceIds.has(source.id)) timelineSources.push(source);
+	}
+	const sourcesById = exactRecordIdIndex(timelineSources);
 	let binIds: Set<unknown> | undefined;
 	return (clip: DataRecord, index: number, ownerId: unknown) => {
 		if ((clip.kind !== 'audio' && clip.kind !== 'video') || typeof clip.id !== 'string' || typeof clip.sourceId !== 'string') return null;
