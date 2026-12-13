@@ -138,7 +138,7 @@ export async function recoverSoundscaperNativePluginStatesFromAup4(
 	// Web editors can carry verified native state as inert Audacity XML.
 	if (typeof store?.persistNativePluginStateBody !== 'function') return project
 	for (const body of parsed.bodies.values()) {
-		const persisted = await store.persistNativePluginStateBody(Uint8Array.from(body.bytes), body.descriptor)
+		const persisted = await store.persistNativePluginStateBody(body.bytes, body.descriptor)
 		if (persisted.bodyId !== body.descriptor.bodyId
 			|| persisted.byteLength !== body.descriptor.byteLength
 			|| persisted.sha256 !== body.descriptor.sha256) {

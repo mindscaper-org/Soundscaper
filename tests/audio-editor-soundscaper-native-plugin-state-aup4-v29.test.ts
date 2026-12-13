@@ -192,6 +192,12 @@ test('AUP4 V29 refuses missing, drifted, duplicate and ambiguous native-state cu
 	const portable = await embedSoundscaperNativePluginStatesInAup4(original, {
 		loadNativePluginStateBody: () => bytes,
 	})
+	await assert.rejects(recoverSoundscaperNativePluginStatesFromAup4(portable, {
+		persistNativePluginStateBody: (value) => {
+			assert.deepEqual(value, bytes)
+			return body(Uint8Array.of(1, 2, 4))
+		},
+	}), /changed identity during persistence/u)
 	const portableExtensions = portable.opaqueExtensions as Readonly<Record<string, unknown>>
 	const extension = (portableExtensions.aup4UnknownNodes as readonly unknown[]).at(-1)
 	const ambiguous = structuredClone(portable) as unknown as Record<string, unknown>
@@ -247,7 +253,7 @@ void test('native AUP4 Open copies its owned carrier once and keeps exact origin
 	assert.ok(decodedSource && 'channels' in decodedSource)
 	assert.deepEqual(decodedSource.channels, [pcm])
 	const imported = importSoundscaperAudacityProject(decoded.project)
-	const originalCarrier = createAup4ProjectTree(imported)
+	const originalCarrier = structuredClone(createAup4ProjectTree(imported))
 	const persisted = new Map<string, Uint8Array>()
 	const nativePayloadCopies: number[] = []
 	const copy = globalThis.structuredClone
@@ -256,17 +262,19 @@ void test('native AUP4 Open copies its owned carrier once and keeps exact origin
 		if (payloadBytes) nativePayloadCopies.push(payloadBytes)
 		return copy(value, options)
 	})
+	const bodyCopy = context.mock.method(Uint8Array, 'from', Uint8Array.from)
 	let restored: Awaited<ReturnType<typeof recoverSoundscaperNativePluginStatesFromAup4>>
 	try {
 		restored = await recoverSoundscaperNativePluginStatesFromAup4(imported, {
 			persistNativePluginStateBody: (bytes, expected) => {
 				assert.equal(persisted.has(expected.bodyId), false)
-				persisted.set(expected.bodyId, Uint8Array.from(bytes))
+				persisted.set(expected.bodyId, bytes.slice())
 				bytes.fill(0)
 				return expected
 			},
 		})
 	} finally {
+		bodyCopy.mock.restore()
 		clone.mock.restore()
 	}
 	assert.deepEqual(restored.nativePluginStates, project.nativePluginStates)
@@ -278,6 +286,11 @@ void test('native AUP4 Open copies its owned carrier once and keeps exact origin
 	assert.deepEqual(xmlChildren(restoredTree, 'independent-retained-data'), xmlChildren(root, 'independent-retained-data'))
 	// The unknown-node inventory and the positional root template retain separate copies.
 	assert.deepEqual(nativePayloadCopies, [2 * (first.byteLength + second.byteLength)])
+	const copiedBodyLengths = bodyCopy.mock.calls.flatMap(({ arguments: [bytes] }) => (
+		bytes instanceof Uint8Array && (bytes.byteLength === first.byteLength || bytes.byteLength === second.byteLength)
+			? [bytes.byteLength] : []
+	))
+	assert.deepEqual(copiedBodyLengths, [first.byteLength, second.byteLength])
 
 	const [ownedNode] = xmlChildren(root, SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE)
 	const [bodyNode] = xmlChildren(ownedNode, 'body')
