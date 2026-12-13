@@ -40,12 +40,14 @@ recovery_result inspect_relative_file(int root, const std::string& name) {
 	const auto identity = regular_file_identity(before);
 	sha256 digest;
 	constexpr std::size_t authentication_buffer_bytes = 1024U * 1024U;
-	auto buffer = std::make_unique<std::byte[]>(authentication_buffer_bytes);
-	std::uint64_t offset = 0;
 	const auto length = static_cast<std::uint64_t>(before.st_size);
+	const auto buffer_bytes = static_cast<std::size_t>(std::min<std::uint64_t>(authentication_buffer_bytes, length));
+	std::unique_ptr<std::byte[]> buffer;
+	if (buffer_bytes != 0) buffer = std::make_unique_for_overwrite<std::byte[]>(buffer_bytes);
+	std::uint64_t offset = 0;
 	while (offset < length) {
 		const auto amount = static_cast<std::size_t>(
-			std::min<std::uint64_t>(authentication_buffer_bytes, length - offset));
+			std::min<std::uint64_t>(buffer_bytes, length - offset));
 		const auto count = ::pread(file.get(), buffer.get(), amount, static_cast<off_t>(offset));
 		if (count < 0) { if (errno == EINTR) continue; fail_errno("final-inspection-failed", "inspect-final-read", true); }
 		if (count == 0) throw protocol_error("final-inspection-failed", "inspect-final-read", true,

@@ -380,12 +380,14 @@ recovery_result inspect_platform_final(const final_inspection_request& request) 
 	}
 	sha256 digest;
 	constexpr std::size_t authentication_buffer_bytes = 1024U * 1024U;
-	auto buffer = std::make_unique<std::byte[]>(authentication_buffer_bytes);
-	std::uint64_t offset = 0;
 	const auto length = static_cast<std::uint64_t>(size.QuadPart);
+	const auto buffer_bytes = static_cast<std::size_t>(std::min<std::uint64_t>(authentication_buffer_bytes, length));
+	std::unique_ptr<std::byte[]> buffer;
+	if (buffer_bytes != 0) buffer = std::make_unique_for_overwrite<std::byte[]>(buffer_bytes);
+	std::uint64_t offset = 0;
 	while (offset < length) {
 		const auto amount = static_cast<DWORD>(
-			std::min<std::uint64_t>(authentication_buffer_bytes, length - offset));
+			std::min<std::uint64_t>(buffer_bytes, length - offset));
 		DWORD count = 0;
 		if (!ReadFile(file.get(), buffer.get(), amount, &count, nullptr)) {
 			fail_windows("final-inspection-failed", "inspect-final-read", true);
