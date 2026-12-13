@@ -29,6 +29,8 @@ export function importSoundscaperAudacityMixer(decoded: AudioEditorProjectV17, p
 			const collection = kind === 'group' ? 'groups' : 'sends';
 			const effects = (bus as typeof bus & { readonly effects?: readonly Readonly<Record<string, unknown>>[] }).effects ?? [];
 			const channelCount = channelCounts.get(bus.id);
+			if (channelCount === undefined && !effects.length
+				&& !mixer[collection].some(strip => strip.id === bus.id && strip.effects.length > 0)) continue;
 			const edges = channelCount === undefined ? mixer.edges : mixer.edges.map(edge =>
 				edge.source.kind === 'mixer-node' && edge.source.id === bus.id && edge.destination.kind === 'master'
 					? { ...edge, channelMap: defaultMixerChannelMapV21(channelCount, project.masterChannels) } : edge);
