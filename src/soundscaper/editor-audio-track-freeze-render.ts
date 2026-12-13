@@ -146,10 +146,11 @@ export async function renderFreezeBody(
 			if (!metadata) throw new Error(`Stored PCM for ${String(source.id)} is unavailable.`);
 			providers.set(String(source.id), createStoredChunkProvider(store, source as never, metadata));
 		}
-		const latency = compileProjectPathPdcPlanV21(request.project, { sampleRate: request.sampleRate })
-			.freezeLatencyFramesByTrack.get(request.trackId) ?? 0;
 		const { laneEndFrame } = freezeLaneBounds(clips);
 		const renderProject = freezeRenderProject(runtime, track, clips, sources, trackWidth);
+		// Freeze captures the track's insert latency before downstream mix routing.
+		const latency = compileProjectPathPdcPlanV21(renderProject, { sampleRate: request.sampleRate })
+			.freezeLatencyFramesByTrack.get(request.trackId) ?? 0;
 		if (options.prepareTimePitchCaches) {
 			await options.prepareTimePitchCaches(renderProject, request.signal);
 			throwIfAborted(request.signal);
@@ -221,7 +222,7 @@ function freezeRenderProject(
 	clips: readonly DataRecord[],
 	sources: readonly DataRecord[],
 	trackWidth: number,
-): DataRecord {
+) {
 	const trackId = stableId(track.id, 'freeze render track');
 	const effectIds = new Set(dataArray(track.effects, 'freeze render track.effects').map(({ id }) => String(id)));
 	const automationLanes = dataArray(project.automationLanes, 'project.automationLanes').filter((value) => {
