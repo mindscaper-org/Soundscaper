@@ -280,6 +280,7 @@ function reconcileGraphAfterInheritedCommand(
 		.map(updateStrip);
 	const sends = previous.sends.map(updateStrip);
 	const cues = previous.cues.map(updateStrip);
+	let tracksById: Map<string, Record<string, unknown>> | undefined;
 	let effectsByTrack: Map<string, Set<string>> | undefined;
 	let nodeEffects: Map<string, Set<string>> | undefined;
 	let masterEffects: Set<string> | undefined;
@@ -296,10 +297,16 @@ function reconcileGraphAfterInheritedCommand(
 		if (edge.destination.kind !== 'effect-sidechain') return true;
 		const { strip, effectId } = edge.destination;
 		if (strip.kind === 'track') {
-			effectsByTrack ??= new Map(audioTracks.map(track => [String(track.id), new Set(
-				recordArray(track.effects, `track ${String(track.id)}.effects`).map(effect => String(effect.id)),
-			)]));
-			return effectsByTrack.get(strip.id)?.has(effectId) ?? false;
+			const rackIndex = effectsByTrack ??= new Map();
+			let effects = rackIndex.get(strip.id);
+			if (!effects) {
+				tracksById ??= new Map(audioTracks.map(track => [String(track.id), track]));
+				const owner = tracksById.get(strip.id);
+				if (!owner) return false;
+				effects = new Set(recordArray(owner.effects, `track ${strip.id}.effects`).map(effect => String(effect.id)));
+				rackIndex.set(strip.id, effects);
+			}
+			return effects.has(effectId);
 		}
 		if (strip.kind === 'mixer-node') {
 			nodeEffects ??= new Map([...groups, ...sends, ...cues].map(node => [
