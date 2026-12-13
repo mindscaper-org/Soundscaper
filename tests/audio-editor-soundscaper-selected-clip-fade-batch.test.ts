@@ -43,6 +43,7 @@ void test('reopened selected clip fades share one project draft across the compl
 		edge.source.kind === 'track' && edge.source.id === guideTrack.id ? { ...edge, channelMap: [1, 0] } : edge
 	)) } });
 	await fixture.open(project, new Map([[recording.id, [VOICE_PCM]], [guideSource.id, GUIDE_PCM]]));
+	await controller.actions.preferences.update({ editing: { applyMicrofadesToNewClips: true } });
 	const clipIds = selected.map(({ clip }) => clip.id);
 	const trackIds = selected.map(({ track }) => track.id);
 	await controller.actions.timeline.setExactSelection(0, GUIDE_START, { clipIds, trackIds });
@@ -64,6 +65,14 @@ void test('reopened selected clip fades share one project draft across the compl
 		if (value && typeof value === 'object' && Object.getOwnPropertyDescriptor(value, 'id')?.value === project.id
 			&& new Error().stack?.includes('at prepareInheritedCommandDraft')) drafts++;
 		return clone(value, options);
+	});
+	const mapSet = Map.prototype.set;
+	const knownClips = new Set([...clipIds, guide.id]);
+	let microfadeEntries = 0;
+	const observedMicrofades = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+		if (typeof key === 'string' && knownClips.has(key)
+			&& new Error().stack?.includes('at withSoundscaperDefaultMicrofades')) microfadeEntries++;
+		return mapSet.call(this, key, value);
 	});
 	try { await controller.actions.edit.commit(command); }
 	finally { measured.mock.restore(); }
@@ -87,6 +96,10 @@ void test('reopened selected clip fades share one project draft across the compl
 	await controller.actions.edit.redo();
 	assert.deepEqual(clipboardProject(controller.project).clips, changed.clips);
 	await controller.actions.edit.undo();
+	try { await controller.actions.track.update(guideTrack.id, { name: 'Guide renamed' }); }
+	finally { observedMicrofades.mock.restore(); }
+	assert.equal(clipboardProject(controller.project).tracks.find(track => track.id === guideTrack.id)?.name, 'Guide renamed');
+	assertPcmChannelsEqual(await fixture.render(GUIDE_START + SOURCE_FRAMES), beforeRender, 'track rename keeps the original mix');
 
 	const refuse = async (rejected: Parameters<typeof controller.actions.edit.commit>[0], error: RegExp) => {
 		const before = clipboardProject(controller.project);
@@ -103,4 +116,5 @@ void test('reopened selected clip fades share one project draft across the compl
 	await controller.actions.track.update(trackIds.at(-1)!, { locked: true });
 	await refuse(command, /locked/iu);
 	assert.equal(drafts, 1, 'a fade gesture should prepare the detached project once');
+	assert.equal(microfadeEntries, 0, 'fade controls and track renames cannot expose a new audio edge');
 });

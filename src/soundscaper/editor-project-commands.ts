@@ -340,13 +340,14 @@ function applyInheritedCommand(
 	options: SoundscaperProjectCommandOptions,
 ): SoundscaperProject {
 	const inherited = applyPreparedSoundscaperProjectFoundationCommand(project, command, options);
+	if (inherited === project) return project;
+	// Edits that can share a draft leave every clip's source edges intact.
+	if (shareableInheritedCommand(command)) {
+		assertNoNewSidechainsIntoFrozenRacks(project, inherited);
+		return inherited;
+	}
 	const applied = options.microfadeNewClips === true
 		? withSoundscaperDefaultMicrofades(project, inherited) : inherited;
-	if (applied === project) return project;
-	if (shareableInheritedCommand(command)) {
-		assertNoNewSidechainsIntoFrozenRacks(project, applied);
-		return applied;
-	}
 	const after = indexNativePluginRack(applied);
 	const hasNativeState = applied.nativePluginStates.length > 0;
 	const before = after.slots.size > 0 || hasNativeState ? indexNativePluginRack(project) : null;
