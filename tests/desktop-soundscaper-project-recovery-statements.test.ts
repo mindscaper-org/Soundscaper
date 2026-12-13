@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { Hash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,6 +42,7 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 	const currentSelection = { projectId: original.id, revision: 1 };
 	const summary = [{ id: current.id, title: current.title, revision: 1 }];
 	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
+	const hashing = context.mock.method(Hash.prototype, 'update');
 	try {
 		for (let refresh = 0; refresh < 12; refresh += 1) {
 			assert.deepEqual(main.listProjectRecoverySummaries(), summary);
@@ -51,7 +53,15 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 			assert.deepEqual(main.readProjectRecoveryCandidate(previousSelection), candidates[1]);
 			assert.deepEqual(main.readProjectRecoveryCandidate(currentSelection), candidates[0]);
 		}
-	} finally { prepare.mock.restore(); }
+	} finally {
+		prepare.mock.restore();
+		hashing.mock.restore();
+	}
+	const hashedDocuments = [first.document, second.document].map(document => (
+		hashing.mock.calls.filter(({ arguments: [text] }) => text === document).length
+	));
+	assert.deepEqual(hashedDocuments, [1, 1]);
+	context.diagnostic(`${String(Buffer.byteLength(first.document) + Buffer.byteLength(second.document))} retained document bytes hashed across twelve Recovery inspections and selections`);
 	const queries = prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
 	assert.deepEqual(queries.filter(sql => /FROM project_revisions/u.test(sql)).reduce((count, sql) => {
 		if (sql.includes('MAX(project_revision)')) count.projects++;
@@ -63,6 +73,15 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 
 	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
 	assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), summary);
+	const candidate = main.readProjectRecoveryCandidate(currentSelection);
+	assert.ok(candidate?.project);
+	Object.assign(candidate.project, { title: 'Caller-only candidate title' });
+	assert.deepEqual(main.readProjectRecoveryCandidate(currentSelection)?.project, current);
+	const replaceDigest = database.prepare('UPDATE project_revisions SET project_sha256 = ? WHERE project_id = ? AND project_revision = ?');
+	replaceDigest.run('0'.repeat(64), current.id, current.revision);
+	assert.match(main.readProjectRecoveryCandidate(currentSelection)?.diagnostic ?? '', /checksum changed/u);
+	replaceDigest.run(second.project.sha256, current.id, current.revision);
+	assert.equal(main.readProjectRecoveryCandidate(currentSelection)?.diagnostic, undefined);
 	const damaged = JSON.stringify({ ...current, title: 'Second moved! title' });
 	assert.equal(Buffer.byteLength(damaged), Buffer.byteLength(second.document));
 	database.prepare('UPDATE project_revisions SET document_json = ? WHERE project_id = ? AND project_revision = ?')

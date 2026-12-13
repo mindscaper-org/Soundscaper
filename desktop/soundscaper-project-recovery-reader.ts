@@ -16,6 +16,7 @@ const MAXIMUM_RECOVERY_REVISIONS = 32;
 const MAXIMUM_RECOVERY_PROJECTS = 4_096;
 const MAXIMUM_CACHED_TITLES = 128;
 const MAXIMUM_CACHED_TITLE_DOCUMENT_CHARACTERS = 4 * 1024 * 1024;
+const MAXIMUM_CACHED_DIGEST_DOCUMENT_CHARACTERS = 4 * 1024 * 1024;
 const SELECTION_FIELDS = ['projectId', 'revision'] as const;
 
 interface RecoveryTitle {
@@ -35,6 +36,7 @@ type CurrentRecoveryProject = Pick<SoundscaperDesktopLibraryProject, 'projectRev
 
 const recoveryStatements = new WeakMap<DatabaseSync, RecoveryStatements>();
 const recoveryTitles = new WeakMap<DatabaseSync, ReadonlyMap<string, RecoveryTitle>>();
+const recoveryDigests = new WeakMap<DatabaseSync, { byDocument: Map<string, string>; characters: number }>();
 
 export function validateSoundscaperDesktopRecoveryCandidateSelection(value: unknown): Readonly<{ projectId: string; revision: number }> {
 	const name = 'The desktop recovery candidate selection';
@@ -58,7 +60,7 @@ export function readSoundscaperDesktopProjectRecoveryCandidates(
 			ORDER BY project_revision DESC LIMIT ?`);
 		return history.all(projectId, MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
 	});
-	return rows.map(row => recoveryCandidate(row, projectId, current));
+	return rows.map(row => recoveryCandidate(database, row, projectId, current));
 }
 
 /** Recheck one selection within the same bounded history window exposed for inspection. */
@@ -75,18 +77,18 @@ export function readSoundscaperDesktopProjectRecoveryCandidate(
 			)`);
 		return selected.get(projectId, revision, projectId, MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
 	});
-	return row ? recoveryCandidate(row, projectId, current) : null;
+	return row ? recoveryCandidate(database, row, projectId, current) : null;
 }
 
 function recoveryCandidate(
-	row: Readonly<Record<string, unknown>>, projectId: string, current: CurrentRecoveryProject | null,
+	database: DatabaseSync, row: Readonly<Record<string, unknown>>, projectId: string, current: CurrentRecoveryProject | null,
 ): ProjectRecoveryCandidate {
 	const revision = Number(row.project_revision);
 	const key = soundscaperDesktopRecoveryCandidateKey(projectId, revision);
 	const kind = revision === current?.projectRevision ? 'current' as const : 'revision' as const;
 	try {
 		const { json, project } = readRecoveryDocument(row.document_json, projectId, revision);
-		const digest = createHash('sha256').update(json, 'utf8').digest('hex');
+		const digest = recoveryDocumentDigest(database, json);
 		const candidate = { key, kind, revision, project };
 		if (digest !== row.project_sha256) {
 			return { ...candidate, diagnostic: 'The stored document checksum changed; review the repaired copy.' };
@@ -99,6 +101,29 @@ function recoveryCandidate(
 		return { key, kind, revision, project: null,
 			diagnostic: error instanceof Error ? error.message : String(error) };
 	}
+}
+
+function recoveryDocumentDigest(database: DatabaseSync, document: string): string {
+	const existing = recoveryDigests.get(database);
+	const previous = existing?.byDocument.get(document);
+	if (existing && previous !== undefined) {
+		existing.byDocument.delete(document);
+		existing.byDocument.set(document, previous);
+		return previous;
+	}
+	const digest = createHash('sha256').update(document, 'utf8').digest('hex');
+	if (document.length > MAXIMUM_CACHED_DIGEST_DOCUMENT_CHARACTERS) return digest;
+	const cache = existing ?? { byDocument: new Map<string, string>(), characters: 0 };
+	while (cache.byDocument.size >= MAXIMUM_RECOVERY_REVISIONS
+		|| cache.characters + document.length > MAXIMUM_CACHED_DIGEST_DOCUMENT_CHARACTERS) {
+		const oldest = cache.byDocument.keys().next().value!;
+		cache.byDocument.delete(oldest);
+		cache.characters -= oldest.length;
+	}
+	cache.byDocument.set(document, digest);
+	cache.characters += document.length;
+	if (!existing) recoveryDigests.set(database, cache);
+	return digest;
 }
 
 export function listSoundscaperDesktopProjectRecoverySummaries(database: DatabaseSync): readonly ProjectRecoverySummary[] {
