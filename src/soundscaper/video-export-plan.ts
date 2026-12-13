@@ -80,9 +80,9 @@ function buildSoundscaperVideoKeyframeExportPlan(
 	const inventory = createVideoKeyframeExportInventory({
 		project: runtimeProject, startFrame: range.startFrame, endFrame: range.endFrame,
 	});
-	const canvas = resolveExactVideoExportCanvas(runtimeProject, {
-		...canvasRequest(request.canvas), range,
-	}) as ExactCanvas;
+	const options = { ...canvasRequest(request.canvas), range };
+	const canvasProject = singlePictureCanvasProject(runtimeProject, inventory, options);
+	const canvas = resolveExactVideoExportCanvas(canvasProject, options) as ExactCanvas;
 	assertSoundscaperVideoKeyframeExportCanvasAuthority(canvas, inventory);
 	return createVideoKeyframeExportPlanV7({
 		format: request.format,
@@ -102,6 +102,28 @@ function buildSoundscaperVideoKeyframeExportPlan(
 		...(request.audioLayout === undefined ? {} : {
 			audioLayout: request.audioLayout as VideoDeliveryAudioLayout,
 		}),
+	});
+}
+
+function singlePictureCanvasProject(
+	project: Readonly<Record<string, unknown>>,
+	inventory: VideoKeyframeExportInventory,
+	options: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+	if (!isRuntimeProjectProjection(project) || inventory.activeClipIds.length !== 1
+		|| typeof options.isTrackVisible === 'function'
+		|| (Array.isArray(project.trackFolders) && project.trackFolders.length > 0)) return project;
+	if (project.clips.length === 1 && Array.isArray(project.sources) && project.sources.length === 1) return project;
+	const clipId = inventory.activeClipIds[0]!;
+	const owner = project.tracks.find(track => {
+		const candidate = track as Readonly<Record<string, unknown>>;
+		return candidate.type === 'video' && Array.isArray(candidate.clipIds) && candidate.clipIds.includes(clipId);
+	});
+	if (!owner) return project;
+	// The range and visible picture are already admitted. Canvas options still use the common resolver.
+	const { timelineAnnotations: _timelineAnnotations, ...canvasFields } = project;
+	return brandRuntimeProjectProjection({
+		...canvasFields, ...inventory.project, tracks: [{ ...owner, clipIds: [clipId] }], projectBin: { clips: [] },
 	});
 }
 
