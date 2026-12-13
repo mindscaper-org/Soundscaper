@@ -311,20 +311,25 @@ function recoverableBinPairs(saved: readonly unknown[], availableSlots: Readonly
 	return repairs;
 }
 
-/** Restore an annotation with the ordinary automatic color if its saved identity and batch owner agree. */
+/** Restore annotation defaults only when the saved identity and batch owner agree. */
 export function restoreSoundscaperRecoveryAnnotations(value: unknown, attempt: Admission, note: (path: string, reason: string) => void): void {
 	if (!Array.isArray(value)) return;
 	const annotations: readonly unknown[] = value;
 	let authority: ReturnType<typeof recoveryAnnotationAuthority> | undefined;
 	restoreRecoveryCollection('timelineAnnotations', annotations, attempt, (item, path, admit) => {
 		const annotation = record(item);
-		if (typeof annotation?.id !== 'string' || annotations.length > AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS.maximumAnnotations
-			|| AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS.some(color => color === annotation.color)) return false;
+		if (typeof annotation?.id !== 'string' || annotations.length > AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS.maximumAnnotations) return false;
+		const resetColor = !AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS.some(color => color === annotation.color);
+		const restoreExtensions = !Object.hasOwn(annotation, 'opaqueExtensions');
+		if (!resetColor && !restoreExtensions) return false;
 		authority ??= recoveryAnnotationAuthority(annotations);
 		if (authority.byId.get(annotation.id) !== annotation || (typeof annotation.batchId === 'string'
 			&& authority.batchOwners.get(annotation.batchId) !== annotation.sequenceId)) return false;
-		if (!admit({ ...annotation, color: 'auto' })) return false;
-		note(`${path}.color`, 'Reset an invalid annotation color to automatic.');
+		if (!admit({
+			...annotation, ...(resetColor ? { color: 'auto' } : {}), ...(restoreExtensions ? { opaqueExtensions: {} } : {}),
+		})) return false;
+		if (resetColor) note(`${path}.color`, 'Reset an invalid annotation color to automatic.');
+		if (restoreExtensions) note(`${path}.opaqueExtensions`, 'Restored the empty annotation extension record.');
 		return true;
 	});
 }
