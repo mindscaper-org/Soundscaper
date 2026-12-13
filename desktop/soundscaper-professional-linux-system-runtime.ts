@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
+import { lstat, open, realpath, type FileHandle } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, parse, resolve } from 'node:path';
 import { bundledNativePlugins } from './bundled-native-plugins.ts';
 
@@ -85,9 +85,12 @@ export async function resolveSoundscaperProfessionalLinuxSystemRuntime(
 		throw new TypeError('Linux system-runtime resolution requires file and command ports.');
 	}
 	for (const bundled of packagedRuntimeClosure) {
-		await authenticatedPeerBytes(bundled, 'bundled plug-in');
+		await authenticatePackagedArtifact(bundled, 'bundled plug-in', readArtifactDigest);
 	}
-	const peerBytes = await authenticatedPeerBytes(peer);
+	const { bytes: peerBytes } = await authenticatePackagedArtifact(peer, 'professional peer', async handle => {
+		const bytes = await handle.readFile();
+		return { bytes, byteLength: bytes.byteLength, sha256: sha256(bytes) };
+	});
 	const requestedLoader = elfInterpreter(peerBytes, target);
 	if (requestedLoader !== soundscaperProfessionalLinuxInterpreter(target)) {
 		throw new Error('The professional peer requests an unreviewed ELF interpreter.');
@@ -203,25 +206,29 @@ export function parseSoundscaperProfessionalLinuxLoaderList(
 	return Object.freeze(rows.sort((left, right) => left.name.localeCompare(right.name, 'en')));
 }
 
-async function authenticatedPeerBytes(value: ArtifactDescriptor, label = 'professional peer'): Promise<Buffer> {
+async function authenticatePackagedArtifact<Result extends Pick<ArtifactDescriptor, 'byteLength' | 'sha256'>>(
+	value: ArtifactDescriptor, label: string,
+	read: (handle: FileHandle, byteLength: number, label: string) => Promise<Result>,
+): Promise<Result> {
 	if (value.byteLength > MAXIMUM_ARTIFACT_BYTES) {
 		throw new Error(`The ${label} exceeds the ELF authentication bound.`);
 	}
 	const handle = await open(value.path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
 	try {
-		const metadata = await handle.stat({ bigint: true });
-		const identity = nativeChildFileIdentityFromStat(metadata);
-		if (!metadata.isFile() || metadata.size !== BigInt(value.byteLength)
-			|| metadata.size > BigInt(MAXIMUM_ARTIFACT_BYTES)) {
+		const before = await handle.stat({ bigint: true });
+		const identity = nativeChildFileIdentityFromStat(before);
+		if (!before.isFile() || before.size !== BigInt(value.byteLength)
+			|| identity.dev !== value.identity.dev || identity.ino !== value.identity.ino) {
 			throw new Error(`The ${label} changed before ELF runtime resolution.`);
 		}
-		const bytes = await handle.readFile();
-		if (!metadata.isFile() || identity.dev !== value.identity.dev
-			|| identity.ino !== value.identity.ino || bytes.byteLength !== value.byteLength
-			|| sha256(bytes) !== value.sha256) {
+		const result = await read(handle, value.byteLength, label);
+		const after = await handle.stat({ bigint: true });
+		if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size
+			|| before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs
+			|| result.byteLength !== value.byteLength || result.sha256 !== value.sha256) {
 			throw new Error(`The ${label} changed before ELF runtime resolution.`);
 		}
-		return bytes;
+		return result;
 	} finally { await handle.close(); }
 }
 
@@ -239,27 +246,32 @@ async function authenticatedSystemArtifact(value: string, label: string): Promis
 			throw new Error(`The ${label} is not one bounded root-owned system file.`);
 		}
 		const byteLength = Number(before.size);
-		const digest = createHash('sha256');
-		let bytesRead = 0;
-		for await (const chunk of handle.createReadStream({
-			start: 0, end: byteLength - 1, highWaterMark: 64 * 1024, autoClose: false,
-		})) {
-			if (!Buffer.isBuffer(chunk)) throw new TypeError(`The ${label} returned non-binary data.`);
-			digest.update(chunk);
-			bytesRead += chunk.byteLength;
-		}
+		const result = await readArtifactDigest(handle, byteLength, label);
 		const after = await handle.stat({ bigint: true });
 		if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size
-			|| before.mtimeMs !== after.mtimeMs || bytesRead !== byteLength) {
+			|| before.mtimeMs !== after.mtimeMs || result.byteLength !== byteLength) {
 			throw new Error(`The ${label} is not one stable root-owned system file.`);
 		}
 		return Object.freeze({
 			path,
 			byteLength,
-			sha256: digest.digest('hex'),
+			sha256: result.sha256,
 			identity: nativeChildFileIdentityFromStat(before),
 		});
 	} finally { await handle.close(); }
+}
+
+async function readArtifactDigest(handle: FileHandle, byteLength: number, label: string) {
+	const digest = createHash('sha256');
+	let bytesRead = 0;
+	for await (const chunk of handle.createReadStream({
+		start: 0, end: byteLength - 1, highWaterMark: 64 * 1024, autoClose: false,
+	})) {
+		if (!Buffer.isBuffer(chunk)) throw new TypeError(`The ${label} returned non-binary data.`);
+		digest.update(chunk);
+		bytesRead += chunk.byteLength;
+	}
+	return { byteLength: bytesRead, sha256: digest.digest('hex') };
 }
 
 async function rootOwnedPath(path: string, label: string): Promise<void> {
