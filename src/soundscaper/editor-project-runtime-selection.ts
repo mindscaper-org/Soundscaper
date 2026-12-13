@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { CurrentAudioEditorClipboardDescriptor } from '../common/editor/commands/clipboard-command-v2.ts';
-import { collectAudioEditorClipboardSourceIds, normalizeAudioEditorClipboardDescriptor } from '../common/editor/commands/clipboard-codec.ts';
+import { collectAdmittedClipboardMediaSourceIdsCore } from '../common/editor/commands/clipboard-codec-core.ts';
+import { normalizeAudioEditorClipboardDescriptor } from '../common/editor/commands/clipboard-codec.ts';
+import { collectTakeCompClipboardSourceIds, type ClipboardTakeGroup } from '../common/editor/commands/take-comp-clipboard.ts';
 import type {
 	ControllerProjectRuntime,
 	ControllerRuntimeHistory,
@@ -133,13 +135,18 @@ export function createSoundscaperProjectRuntimeSelection(): Readonly<Soundscaper
 		prepareEditClipboardDescriptor(project: unknown, descriptor: CurrentAudioEditorClipboardDescriptor) {
 			if (!validateSoundscaperProject(project)) throw new TypeError('Invalid Soundscaper project.');
 			const prepared = normalizeAudioEditorClipboardDescriptor(descriptor);
-			const missing = new Set(collectAudioEditorClipboardSourceIds(prepared));
+			const missing = new Set(collectAdmittedClipboardMediaSourceIdsCore(prepared, false));
+			if (prepared.schemaVersion >= 4 && prepared.schemaVersion <= 6) {
+				// The owning clipboard codec has already detached and normalized these take groups.
+				const groups = prepared.takeGroups as unknown as readonly ClipboardTakeGroup[];
+				for (const sourceId of collectTakeCompClipboardSourceIds(groups)) missing.add(sourceId);
+			}
 			if (missing.size === 0) return prepared;
 			for (const { id } of project.sources) {
 				missing.delete(id);
 				if (missing.size === 0) return prepared;
 			}
-			throw new ReferenceError(`Clipboard source ${missing.values().next().value!} is missing from project ${project.id}.`);
+			throw new ReferenceError(`Clipboard source ${[...missing].sort()[0]!} is missing from project ${project.id}.`);
 		},
 		prepareTrackDuplicateCarrier: (project: unknown, request: ControllerTrackDuplicateRequest) => (
 			prepareCurrentSoundscaperTrackDuplicateCarrierV8(project, request)
