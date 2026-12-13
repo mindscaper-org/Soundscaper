@@ -70,3 +70,64 @@ void test('removing a reopened Auxiliary-only group does not replace its authore
 	assert.deepEqual(clipboardProject(controller.project).mixer, edited.mixer);
 	assertPcmChannelsEqual(await fixture.render(FRAMES * 2), originalMain, 'exact Main replay after redo');
 });
+
+for (const enabled of [true, false]) {
+	void test(`removing a reopened group retires automation on its ${enabled ? 'active' : 'disabled'} edge even when Master reuses the ID`, async context => {
+		const fixture = await audioRenderCustody(context);
+		const { controller, store } = fixture;
+		const voice = createAudioSource({ id: 'voice-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 2 });
+		const guide = createAudioSource({ id: 'guide-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 1 });
+		const voiceClip = createAudioClip({ id: 'voice-clip', sourceId: voice.id, durationFrames: FRAMES });
+		const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: FRAMES, durationFrames: FRAMES });
+		const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id] });
+		const guideTrack = createAudioTrack({ id: 'guide', clipIds: [guideClip.id] });
+		const base = createSoundscaperProject({ id: 'retired-group-edge-automation', sampleRate: RATE,
+			sources: [voice, guide], clips: [voiceClip, guideClip], tracks: [voiceTrack, guideTrack] });
+		const group: MixerStripV21 = { id: 'dialogue', name: 'Dialogue', color: '#808080',
+			channelCount: 2, gain: 1, pan: 0, mute: false, solo: false, collapsed: false, effectsActive: true, effects: [] };
+		const groupRef = { kind: 'mixer-node', id: group.id } as const;
+		const voiceRoute = base.mixer.edges.find(edge => edge.source.kind === 'track' && edge.source.id === voiceTrack.id);
+		const guideRoute = base.mixer.edges.find(edge => edge.source.kind === 'track' && edge.source.id === guideTrack.id);
+		assert.ok(voiceRoute && guideRoute && voiceRoute.destination.kind === 'master');
+		const groupInput = { ...voiceRoute, destination: groupRef, enabled };
+		const groupReturn: MixerEdgeV21 = { ...voiceRoute, id: 'dialogue-to-master', source: groupRef, channelMap: [0, 1] };
+		const main = base.mixer.outputs.find(output => output.role === 'main');
+		assert.ok(main);
+		const silentVoice: MixerEdgeV21 = { ...voiceRoute, id: 'silent-voice-to-main', level: 0,
+			destination: { kind: 'output', id: main.id } };
+		const project = createSoundscaperProject({ ...base,
+			mixer: { ...base.mixer, groups: [group],
+				edges: [...base.mixer.edges.map(edge => edge.id === voiceRoute.id ? groupInput : edge), groupReturn,
+					...(enabled ? [] : [silentVoice])] },
+			automationLanes: [voiceRoute, guideRoute].map((route, index) => ({
+				id: `edge-lane-${index}`, timebase: 'absolute-samples',
+				address: { kind: 'edge', edgeId: route.id, parameterId: 'level' },
+				points: [{ id: 'opening', position: 0, value: index === 0 ? 0.25 : 0.5 }], segments: [],
+			})),
+		});
+		const voicePcm = [0.25, -0.5].map(level => Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : level));
+		const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+		await fixture.open(project, new Map([[voice.id, voicePcm], [guide.id, guidePcm]]));
+		const opening = clipboardProject(controller.project);
+		const before = await fixture.render(FRAMES * 2);
+		assert.deepEqual(before.map(channel => channel[FRAMES / 2]), enabled ? [0.0625, -0.125] : [0, 0]);
+
+		await controller.actions.mixer.removeBus('group', group.id);
+		const edited = clipboardProject(controller.project);
+		assert.deepEqual(edited.mixer.edges.find(edge => edge.id === voiceRoute.id), { ...voiceRoute, enabled });
+		assert.deepEqual(edited.automationLanes, opening.automationLanes.filter(lane => lane.id === 'edge-lane-1'),
+			'the replacement Master path must not inherit the deleted Group path level');
+		const after = await fixture.render(FRAMES * 2);
+		assert.deepEqual(after.map(channel => channel[FRAMES / 2]), enabled ? [0.25, -0.5] : [0, 0]);
+		assertPcmChannelsEqual(after.map(channel => channel.subarray(FRAMES)), before.map(channel => channel.subarray(FRAMES)),
+			'independent guide edge automation');
+		assertPcmChannelsEqual(await readCustodyPcm(store, voice), voicePcm, 'original signed-zero voice PCM');
+		assertPcmChannelsEqual(await readCustodyPcm(store, guide), guidePcm, 'original signed-zero guide PCM');
+		await controller.actions.edit.undo();
+		assert.deepEqual(clipboardProject(controller.project).automationLanes, opening.automationLanes);
+		assertPcmChannelsEqual(await fixture.render(FRAMES * 2), before, 'restored original group and automation');
+		await controller.actions.edit.redo();
+		assert.deepEqual(clipboardProject(controller.project).automationLanes, edited.automationLanes);
+		assertPcmChannelsEqual(await fixture.render(FRAMES * 2), after, 'redone Master route and independent automation');
+	});
+}

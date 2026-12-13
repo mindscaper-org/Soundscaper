@@ -36,7 +36,7 @@ import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-
 import type { SoundscaperProject } from './editor-project.ts';
 import { assertSoundscaperFreezeNativeStateCurrent, updateSoundscaperFreezeNativeState } from './editor-audio-track-freeze-native-state.ts';
 import { preserveAutomationLanesAfterInheritedCommand, preserveGlobalAutomationAfterReplacementBatch } from './editor-automation-edit-preservation.ts';
-import { applySoundscaperMixerSurfaceCommand } from './editor-project-mixer-surface.ts';
+import { applySoundscaperMixerSurfaceCommand, retireMixerBusAutomation } from './editor-project-mixer-surface.ts';
 import { restoreMissingTrackAssignments, restoreRemovedMixerGroupRoutes, restoreUnfedMixerOutputs } from './editor-folder-mixer-routing.ts';
 import { restateSoundscaperMixerChannelMap, soundscaperMixerWidths } from './editor-mixer-channel-maps.ts';
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
@@ -159,7 +159,9 @@ function applyCommandTree(
 		draft.mixer = applySoundscaperMixerSurfaceCommand(project, command as Extract<AudioEditorCommand, {
 			readonly type: 'mixer/bus-add' | 'mixer/bus-update' | 'mixer/bus-remove' | 'mixer/route-update';
 		}>);
-		draft.automationLanes = reconcileLanesAfterInheritedCommand(project.automationLanes, draft);
+		const lanes = command.type === 'mixer/bus-remove'
+			? retireMixerBusAutomation(project.automationLanes, project.mixer, command.busId) : project.automationLanes;
+		draft.automationLanes = reconcileLanesAfterInheritedCommand(lanes, draft);
 		return finalizeIntermediate(draft, validateResult);
 	}
 	return applyInheritedCommand(project, command, transaction, validateResult);

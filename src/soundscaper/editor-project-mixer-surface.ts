@@ -1,10 +1,24 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { AutomationLaneV21 } from '../common/editor/automation-lane-v21.ts';
 import { applyMixerSurfaceCommandV21, type LegacyMixerCommandV21 } from '../common/editor/mixer-graph-surface-v21.ts';
 import { mixerEndpointKeyV21, type MixerEdgeV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import { SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
 import { resolveTerminalChannelWidths, type TerminalWidthProject } from '../common/editor/terminal-channel-widths.ts';
 import { restoreRemovedMixerGroupRoutes, restoreRemovedMixerSendRoutes } from './editor-folder-mixer-routing.ts';
+
+/** A generated fallback can take the same ID as a retired route. Its level starts fresh. */
+export function retireMixerBusAutomation(lanes: readonly AutomationLaneV21[], mixer: MixerGraphV21,
+	busId: string): readonly AutomationLaneV21[] {
+	if (!lanes.some(({ address }) => address.kind === 'edge')) return lanes;
+	const node = mixerEndpointKeyV21({ kind: 'mixer-node', id: busId });
+	const retiredEdgeIds = new Set<string>();
+	for (const { id, source, destination } of mixer.edges) {
+		const target = destination.kind === 'effect-sidechain' ? destination.strip : destination;
+		if (mixerEndpointKeyV21(source) === node || mixerEndpointKeyV21(target) === node) retiredEdgeIds.add(id);
+	}
+	return lanes.filter(({ address }) => address.kind !== 'edge' || !retiredEdgeIds.has(address.edgeId));
+}
 
 export function applySoundscaperMixerSurfaceCommand(
 	project: Parameters<typeof applyMixerSurfaceCommandV21>[0],
