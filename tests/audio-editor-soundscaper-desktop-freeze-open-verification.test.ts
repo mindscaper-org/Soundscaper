@@ -258,4 +258,48 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 	finally { change.mock.restore(); await replacement.abort(); }
 	assert.equal(await replacingStore.loadProject(project.id), null);
 	assert.equal(remoteReads, 3);
+
+	await context.test('a single warm Freeze body cannot attach a shadow to a generation replaced during verification', async child => {
+		const single = createSoundscaperProject({ ...original, id: 'single-freeze-open-proof' });
+		assert.deepEqual(await adapter.createScapeProjectIfAbsent(single), single);
+		const published = await session.readProjectBundle(single.id);
+		assert.equal(published?.bodies.length, 1);
+		const local = createStore();
+		child.after(() => local.close());
+		await local.ready();
+		const prior = await local.beginSourceWrite(frozen.storageKey, frozen);
+		const successor = await local.beginSourceWrite(frozen.storageKey, frozen);
+		for (let index = 0; index < CHUNK_COUNT; index++) {
+			await prior.write([left, right]);
+			await successor.write([index === 0 ? replacedLeft : left, right]);
+		}
+		const { sourceToken } = await prior.commit({}, { ifAbsent: true });
+		assert.ok(typeof sourceToken === 'string');
+		const localRenderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
+			{ store: local as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+		assert.ok(localRenderer);
+		const readChunks = local.readSourceChunks.bind(local);
+		let replaced = false;
+		const commitAtEnd = child.mock.method(local, 'readSourceChunks', async function* (...args: Parameters<typeof readChunks>) {
+			yield* readChunks(...args);
+			if (args[0] === frozen.storageKey) {
+				const newer = await successor.commit({}, { ifAbsent: false, expectedSourceToken: sourceToken });
+				assert.notEqual(newer.sourceToken, sourceToken);
+				replaced = true;
+			}
+		});
+		try { await assert.rejects(localRenderer.readProject(single.id), /changed generation during verification/u); }
+		finally { commitAtEnd.mock.restore(); await successor.abort(); }
+		assert.equal(replaced, true);
+		assert.equal(await local.loadProject(single.id), null);
+		await assert.rejects(localRenderer.readProject(single.id), /changed canonical PCM bytes/u);
+		const replacementToken = (await local.getSourceMetadata(frozen.storageKey))?.sourceToken;
+		assert.ok(typeof replacementToken === 'string');
+		const restored = await local.beginSourceWrite(frozen.storageKey, frozen);
+		for (let index = 0; index < CHUNK_COUNT; index++) await restored.write([left, right]);
+		await restored.commit({}, { ifAbsent: false, expectedSourceToken: replacementToken });
+		assert.deepEqual(await localRenderer.readProject(single.id), single);
+		assert.deepEqual(await session.readProjectBundle(single.id), published);
+		assert.equal(remoteReads, 3);
+	});
 });

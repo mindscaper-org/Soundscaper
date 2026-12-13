@@ -86,14 +86,18 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 			assertCurrent()
 			if (metadata !== null && metadata !== undefined) {
 				assertStoredBodyGeometry(source, body, metadata)
-				const generation = sharedStorageKeys.has(body.storageKey) ? indexedFreezeGeneration(metadata) : null
-				const receipt = generation === null ? null : JSON.stringify([body.byteLength, body.sha256, generation])
+				const generation = indexedFreezeGeneration(metadata)
+				const receipt = generation !== null && sharedStorageKeys.has(body.storageKey)
+					? JSON.stringify([body.byteLength, body.sha256, generation]) : null
 				if (receipt !== null && verifiedStoredBodies.has(receipt)) continue
 				await assertStoredBody(source, body, store, assertCurrent, signal)
-				if (receipt !== null) {
+				if (generation !== null) {
 					const current = await store.getSourceMetadata(body.storageKey)
 					assertCurrent()
-					if (indexedFreezeGeneration(current) === generation) verifiedStoredBodies.add(receipt)
+					if (indexedFreezeGeneration(current) !== generation) {
+						throw new Error(`Recipient-local freeze source ${body.sourceId} changed generation during verification.`)
+					}
+					if (receipt !== null) verifiedStoredBodies.add(receipt)
 				}
 				continue
 			}
