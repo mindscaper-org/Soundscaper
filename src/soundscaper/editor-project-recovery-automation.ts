@@ -8,6 +8,7 @@ import {
 import { effectParameterInventory, stripParameterDescriptor } from '../common/editor/effect-parameter-descriptors.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { InterpolationShape } from '../common/editor/interpolation-curve.ts';
+import { mixerNodeEffectsV21 } from '../common/editor/mixer-graph-v21.ts';
 import { canonicalParameterAddressKey, normalizeParameterAddress, type ParameterAddress } from '../common/editor/parameter-address.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import type { SoundscaperProject } from './editor-project.ts';
@@ -22,6 +23,8 @@ export function createSoundscaperRecoveryAutomationRepair(value: unknown, projec
 	const lanes: readonly unknown[] = value;
 	let byId: ReadonlyMap<unknown, DataRecord | null> | undefined;
 	let byAddress: ReadonlyMap<unknown, Readonly<{ id: string }> | null> | undefined;
+	let mixerEffects: ReturnType<typeof mixerNodeEffectsV21> | undefined;
+	const effectsForMixerNode = (id: string) => (mixerEffects ??= mixerNodeEffectsV21(project.mixer)).get(id);
 	return (value, path, admit) => {
 		const lane = record(value);
 		if (!lane || typeof lane.id !== 'string' || !Array.isArray(lane.points)) return false;
@@ -36,7 +39,7 @@ export function createSoundscaperRecoveryAutomationRepair(value: unknown, projec
 		try {
 			const address = normalizeParameterAddress(lane.address);
 			addressKey = canonicalParameterAddressKey(address);
-			const descriptor = recoveryParameterDescriptor(project, address, addressKey);
+			const descriptor = recoveryParameterDescriptor(project, address, addressKey, effectsForMixerNode);
 			if (!descriptor) return false;
 			const fallback: InterpolationShape = { kind: descriptor.taper === 'discrete' ? 'hold' : 'linear' };
 			// A discrete parameter requires Hold throughout, and a single point requires no segments.
@@ -71,13 +74,14 @@ export function createSoundscaperRecoveryAutomationRepair(value: unknown, projec
 	};
 }
 
-function recoveryParameterDescriptor(project: SoundscaperProject, address: ParameterAddress, key: string) {
+function recoveryParameterDescriptor(project: SoundscaperProject, address: ParameterAddress, key: string,
+	effectsForMixerNode: (id: string) => readonly DataRecord[] | undefined,
+) {
 	if (address.kind !== 'effect') return stripParameterDescriptor(address);
 	const strip = address.strip;
-	const owner = strip.kind === 'master' ? project.master : strip.kind === 'track'
-		? project.tracks.find(({ id }) => id === strip.id)
-		: [...project.mixer.groups, ...project.mixer.sends, ...project.mixer.cues].find(({ id }) => id === strip.id);
-	const effects: readonly unknown[] = Array.isArray(owner?.effects) ? owner.effects : [];
+	const ownedEffects = strip.kind === 'master' ? project.master.effects : strip.kind === 'track'
+		? project.tracks.find(({ id }) => id === strip.id)?.effects : effectsForMixerNode(strip.id);
+	const effects: readonly unknown[] = Array.isArray(ownedEffects) ? ownedEffects : [];
 	const effect = record(effects.find(candidate => record(candidate)?.id === address.effectId));
 	return effect ? effectParameterInventory(strip, effect, { sampleRate: project.sampleRate }).descriptors.find(candidate => candidate.id === key) : undefined;
 }

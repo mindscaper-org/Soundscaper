@@ -3,11 +3,13 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createEffect } from '../src/common/editor/effects.js';
+import type { MixerEdgeV21 } from '../src/common/editor/mixer-graph-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 
 for (const damage of ['unrelated-metadata', 'groups', 'sends', 'send-and-route', 'dangling-route'] as const) {
 	void test(`mixer rack recovery preserves the intact authoring graph through ${damage}`, async context => {
@@ -56,6 +58,58 @@ for (const damage of ['unrelated-metadata', 'groups', 'sends', 'send-and-route',
 		}
 	});
 }
+
+void test('Recover Copy shares one mixer rack index across damaged effect automation lanes', async context => {
+	const { store, original } = await fixture(context);
+	const extraSends = Array.from({ length: 64 }, (_, index) => ({ ...original.mixer.sends[0]!,
+		id: `unused-send-${String(index)}`, name: `Send ${String(index)}`, effects: [],
+	}));
+	const extraCues = Array.from({ length: 64 }, (_, index) => ({ ...original.mixer.sends[0]!,
+		id: `unused-cue-${String(index)}`, name: `Cue ${String(index)}`, effects: [],
+	}));
+	const assignments = [...extraSends, ...extraCues].map((strip): MixerEdgeV21 => ({
+		id: `${strip.id}:master`, kind: 'assignment', source: { kind: 'mixer-node', id: strip.id },
+		destination: { kind: 'master' }, position: 'post-fader', level: 1, enabled: true, channelMap: [0, 1],
+	}));
+	const project = createSoundscaperProject({ ...original, mixer: { ...original.mixer,
+		sends: [...original.mixer.sends, ...extraSends], cues: extraCues, edges: [...original.mixer.edges, ...assignments],
+	}, automationLanes: [original.automationLanes[0]!, ...['stems', 'verb'].map(id => ({
+		id: `${id}-threshold`, address: { kind: 'effect', strip: { kind: 'mixer-node', id },
+			effectId: `${id}-compressor`, parameterId: 'threshold' }, timebase: 'absolute-samples',
+		points: [{ id: `${id}-start`, position: 0, value: -18 }, { id: `${id}-end`, position: 4, value: -9 }],
+		segments: [{ kind: 'linear' }],
+	}))] });
+	const damaged = { ...project, automationLanes: project.automationLanes.map((lane, index) =>
+		index === 0 ? lane : { ...lane, segments: [{ kind: 'damaged' }] }) };
+	store.memory.projects.set(project.id, damaged);
+	const originalIterator = Object.getOwnPropertyDescriptor(Array.prototype, Symbol.iterator)!;
+	const iterator = Array.prototype[Symbol.iterator];
+	let unrelatedRows = 0;
+	Object.defineProperty(Array.prototype, Symbol.iterator, { ...originalIterator, value(this: readonly unknown[]) {
+		const last = this.at(-1);
+		if (last && typeof last === 'object' && 'id' in last && (last.id === 'unused-send-63' || last.id === 'unused-cue-63')
+			&& new Error().stack?.includes('recoveryParameterDescriptor')) unrelatedRows += 64;
+		return iterator.call(this);
+	} });
+	const restored = await (async () => {
+		try {
+			const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
+			assert.equal(inspection.candidates[0]?.status, 'repairable');
+			return await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+		} finally { Object.defineProperty(Array.prototype, Symbol.iterator, originalIterator); }
+	})();
+	assert.deepEqual(restored.project.automationLanes, project.automationLanes);
+	assert.deepEqual(restored.project.mixer, project.mixer);
+	assert.deepEqual(await store.loadProject(restored.project.id), restored.project);
+	assert.deepEqual(store.memory.projects.get(project.id), damaged);
+	assert.deepEqual(restored.changes.filter(change => change.path.startsWith('automationLanes')).map(change => change.path),
+		['automationLanes[1].segments[0]', 'automationLanes[2].segments[0]']);
+	const restoredSource = restored.project.sources[0];
+	assert.ok(restoredSource?.kind === 'audio');
+	assert.deepEqual(await readCustodyPcm(store, restoredSource),
+		[Float32Array.of(0.25, 0.375, 0, 0), Float32Array.of(0.75, 0.5, 0, 0)]);
+	assert.equal(unrelatedRows, 256);
+});
 
 async function fixture(context: TestContext) {
 	const store = createSoundscaperEphemeralProjectStore();
