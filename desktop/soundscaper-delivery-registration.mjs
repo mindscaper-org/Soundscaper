@@ -63,7 +63,12 @@ export async function startSoundscaperDeliveryRegistration(options) {
 			},
 		});
 	} catch (error) {
-		await service.close();
+		const failures = [error];
+		try { await service.close(); }
+		catch (shutdownError) { failures.push(shutdownError); }
+		if (failures.length > 1) {
+			throw new AggregateError(failures, 'Persistent delivery registration and shutdown failed.', { cause: error });
+		}
 		throw error;
 	}
 }

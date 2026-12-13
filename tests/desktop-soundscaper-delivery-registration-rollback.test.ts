@@ -148,6 +148,29 @@ test('a delivery teardown failure still retires IPC and releases the persisted q
 
 	failRemoval = false;
 	options.removeHandler(CHANNELS.projectIdentity);
+	await context.test('failed startup keeps both the IPC error and the queue shutdown error', async child => {
+		const registrationError = new Error('test delivery list handler already registered');
+		const refused = { ...options, handle(channel: string, handler: Parameters<SoundscaperDeliveryMainIpcOptions['handle']>[1]) {
+			if (channel === CHANNELS.list) throw registrationError;
+			options.handle(channel, handler);
+		} };
+		await assert.rejects(startSoundscaperDeliveryRegistration(refused), error => error === registrationError);
+		assert.equal(handlers.size, 0);
+		const shutdownError = new Error('test delivery SQLite close reported a failure');
+		const close = DatabaseSync.prototype.close;
+		const failedClose = child.mock.method(DatabaseSync.prototype, 'close', function (this: DatabaseSync) {
+			close.call(this);
+			throw shutdownError;
+		});
+		try {
+			await assert.rejects(startSoundscaperDeliveryRegistration(refused), (error: unknown) => error instanceof AggregateError
+				&& error.cause === registrationError && error.errors[0] === registrationError && error.errors[1] === shutdownError);
+		} finally { failedClose.mock.restore(); }
+		assert.equal(failedClose.mock.callCount(), 1);
+		assert.equal(database.prepare('SELECT active FROM delivery_writer_lease WHERE singleton = 1').get()?.active, 0);
+		assert.equal(handlers.size, 0);
+		assert.equal(listeners.size, 0);
+	});
 	const reopened = await startSoundscaperDeliveryRegistration({ ...options, instanceId: 'delivery-teardown-reopened' });
 	assert.ok(reopened);
 	try {
