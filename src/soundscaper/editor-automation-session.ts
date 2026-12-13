@@ -9,7 +9,6 @@ import {
 	type AutomationWritePhaseV21,
 } from '../common/editor/automation-write-mode-v21.ts';
 import type { ParameterDescriptor } from '../common/editor/parameter-address.ts';
-import { createStableId } from '../common/editor/stable-id.js';
 import { nonNegativeFrame, normalizeControlValue, positiveSafeInteger, safeIncrement } from './editor-automation-control-value.ts';
 import {
 	appendAutomationCaptureSample,
@@ -335,16 +334,15 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			? controlValue
 			: decision.owner === 'trimmed-lane' ? laneValue + trimDelta : laneValue, activeSession.descriptor);
 		if (decision.capture) {
-			const sample = Object.freeze({
-				id: createStableId('automation-capture'),
-				position: position ?? activeSession.frames.position(frame),
-				phase: activeSession.phase,
-				laneValue,
-				controlValue,
-				trimDelta,
-			});
+			const capturedPosition = position ?? activeSession.frames.position(frame);
 			try {
-				appendAutomationCaptureSample(activeSession.samples, sample);
+				appendAutomationCaptureSample(activeSession.samples, {
+					position: capturedPosition,
+					phase: activeSession.phase,
+					laneValue,
+					controlValue,
+					trimDelta,
+				});
 			} catch (error) {
 				discardSession(true);
 				throw error;

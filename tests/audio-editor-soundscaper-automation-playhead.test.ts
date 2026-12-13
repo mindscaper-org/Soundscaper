@@ -136,6 +136,45 @@ for (const lateMove of [false, true]) test(`Stop finishes Touch once and accepts
 	}
 });
 
+void test('Touch reuses one capture point identity while the playhead holds the same sample', async context => {
+	const fixture = playbackFixture();
+	const { binding, engine, observe } = fixture;
+	try {
+		await engine.play();
+		binding.actions.setMode('touch', 'voice-gain');
+		const randomUUID = globalThis.crypto.randomUUID.bind(globalThis.crypto);
+		let generated = 0;
+		const probe = context.mock.method(globalThis.crypto, 'randomUUID', () => {
+			if (new Error().stack?.includes('appendSample')) generated++;
+			return randomUUID();
+		});
+		try {
+			observe(10);
+			const token = binding.actions.beginGesture('voice-gain', 0.5);
+			observe(20);
+			for (let movement = 0; movement < 64; movement++) {
+				const preview = binding.actions.previewGesture(token, movement / 84);
+				assert.ok(preview && typeof preview === 'object' && 'value' in preview);
+				assert.equal(preview.value, movement / 84);
+			}
+			assert.equal(binding.actions.getSnapshot().capturePointCount, 2);
+			observe(30);
+			const released = binding.actions.releaseGesture(token, 0.25);
+			assert.ok(released && typeof released === 'object' && 'committed' in released);
+			assert.equal(released.committed, true);
+		} finally { probe.mock.restore(); }
+		const points = fixture.project.automationLanes[0]?.points ?? [];
+		assert.deepEqual(points.filter(({ position }) => typeof position === 'number' && position >= 10 && position <= 30)
+			.map(({ position, value }) => [position, value]), [[10, 0.5], [20, 0.75], [30, 0.25]]);
+		assert.equal(new Set(points.map(({ id }) => id)).size, points.length);
+		assert.equal(fixture.commits, 1);
+		assert.equal(generated, 3, 'each distinct captured sample gets one stable point identity');
+	} finally {
+		binding.dispose();
+		await engine.dispose();
+	}
+});
+
 void test('passive playback skips automation capture reads and armed Write still follows the real engine clock', async () => {
 	const fixture = playbackFixture();
 	const { binding, engine, runtime, observe } = fixture;

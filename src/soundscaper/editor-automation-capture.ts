@@ -7,11 +7,13 @@ import {
 	type AutomationLaneV21,
 } from '../common/editor/automation-lane-v21.ts';
 import type { AutomationWriteCaptureSampleV21 } from '../common/editor/automation-write-mode-v21.ts';
+import { createStableId } from '../common/editor/stable-id.js';
 import { createSampleFrameBeatProjector } from '../common/editor/timeline-tempo-inverse.ts';
 import { compareRationals } from '../common/editor/timeline-time.ts';
 import type { SoundscaperAutomationAuthority, SoundscaperAutomationGestureToken } from './editor-automation-session-types.ts';
 
 type GestureIdentity = Pick<SoundscaperAutomationGestureToken, 'laneId' | 'generation'>;
+type CaptureSampleInput = AutomationWriteCaptureSampleV21 | Omit<AutomationWriteCaptureSampleV21, 'id'>;
 
 export function createAutomationGestureToken(identity: GestureIdentity): SoundscaperAutomationGestureToken {
 	return Object.freeze({
@@ -64,7 +66,7 @@ export function compareAutomationCapturePositions(left: AutomationLanePositionV2
 
 export function appendAutomationCaptureSample(
 	samples: AutomationWriteCaptureSampleV21[],
-	sample: AutomationWriteCaptureSampleV21,
+	sample: CaptureSampleInput,
 ): void {
 	const previous = samples.at(-1);
 	if (previous) {
@@ -73,12 +75,16 @@ export function appendAutomationCaptureSample(
 			throw new RangeError('Automation capture is non-monotonic after a backward seek or loop boundary.');
 		}
 		if (order === 0) {
-			samples[samples.length - 1] = sample;
+			samples[samples.length - 1] = identifyCaptureSample(sample, previous.id);
 			return;
 		}
 	}
 	if (samples.length >= AUTOMATION_LANE_MAXIMUM_CAPTURE_POINTS_V21) {
 		throw new RangeError('Automation gesture capture exceeded its bounded session-memory limit.');
 	}
-	samples.push(sample);
+	samples.push(identifyCaptureSample(sample));
+}
+
+function identifyCaptureSample(sample: CaptureSampleInput, id?: string): AutomationWriteCaptureSampleV21 {
+	return 'id' in sample ? sample : Object.freeze({ ...sample, id: id ?? createStableId('automation-capture') });
 }
