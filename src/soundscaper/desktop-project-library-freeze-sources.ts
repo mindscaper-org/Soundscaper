@@ -2,7 +2,7 @@
 
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { ScapeAudioSource } from '../common/editor/scape-archive-media.ts';
-import { readSessionSnapshots } from '../common/editor/session-snapshots.ts';
+import { readSessionSnapshots, sessionSnapshotProjects, type SessionSnapshot } from '../common/editor/session-snapshots.ts';
 import type { SoundscaperDesktopBody } from './desktop-project-library-renderer-contract.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 
@@ -14,6 +14,15 @@ export interface DesktopFreezeSource extends ScapeAudioSource {
 }
 
 export type DesktopFreezeSourceReader = (body: Readonly<SoundscaperDesktopBody>) => DesktopFreezeSource;
+
+/** A validated snapshot without a Freeze declaration has no managed PCM body to plan. */
+export function desktopFreezeSnapshotProjects(project: SoundscaperProject) {
+	const snapshots = (project.metadata.sessionSnapshots as readonly SessionSnapshot[] | undefined) ?? [];
+	const selected = snapshots.filter(({ state }) => (state.tracks as readonly object[]).some(track => Object.hasOwn(track, 'audioFreeze')));
+	if (!selected.length) return [];
+	return sessionSnapshotProjects(selected.length === snapshots.length ? project
+		: { ...project, metadata: { ...project.metadata, sessionSnapshots: selected } });
+}
 
 /** Freeze descriptors use the source ID visible inside each saved snapshot. */
 export function createDesktopFreezeSourceReader(project: SoundscaperProject): DesktopFreezeSourceReader {

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-import { sessionSnapshotProjects } from '../common/editor/session-snapshots.ts';
+import { desktopFreezeSnapshotProjects } from './desktop-project-library-freeze-sources.ts';
 
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -327,7 +327,7 @@ export function soundscaperDesktopFreezeBodiesFromSnapshot(
 	projectDigest: string,
 	legacy = false,
 ): readonly Readonly<SoundscaperDesktopBody>[] {
-	const bodies = [project, ...sessionSnapshotProjects(project)].flatMap(view => {
+	const bodies = [project, ...desktopFreezeSnapshotProjects(project)].flatMap(view => {
 		const sources = view.sources as readonly Readonly<Record<string, unknown>>[];
 		let sourcesById: ReadonlyMap<unknown, (typeof sources)[number] | null> | undefined;
 		return view.tracks.flatMap((trackValue) => {
