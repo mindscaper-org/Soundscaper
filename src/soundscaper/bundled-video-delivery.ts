@@ -12,6 +12,8 @@ import type { VideoKeyframeVideoEncoderResult } from '../common/editor/video-key
 import { aggregateScapeErrors } from '../common/scape/abort.ts';
 import { muxSoundscaperVideoAudio, VIDEO_BUNDLED_AUDIO_SAMPLE_RATE } from './bundled-video-audio-mux.ts';
 
+const DIRECT_PCM_BLOCK_FRAMES = 8_192;
+
 export async function encodeBundledVideoDelivery(
 	request: ProductVideoExportStrategyEncodeRequest,
 	plan: VideoKeyframeExportPlanV7,
@@ -48,25 +50,26 @@ export async function encodeBundledVideoDelivery(
 	let result: VideoKeyframeVideoEncoderResult;
 	try {
 		audio = await prepared.encode(async (write) => {
-			const { createSampleRateConverter, SAMPLE_RATE_CONVERTER_BLOCK_FRAMES } = await import('../common/editor/sample-rate/converter.ts');
-			const resampler = createSampleRateConverter(descriptor.sampleRate, rate, channelCount);
+			const conversion = descriptor.sampleRate === rate ? null : await import('../common/editor/sample-rate/converter.ts');
+			const pcmBlockFrames = conversion?.SAMPLE_RATE_CONVERTER_BLOCK_FRAMES ?? DIRECT_PCM_BLOCK_FRAMES;
+			const resampler = conversion?.createSampleRateConverter(descriptor.sampleRate, rate, channelCount);
 			try {
 				await streamWavBlobPcm(audioMix, {
-					descriptor, signal, chunkFrames: SAMPLE_RATE_CONVERTER_BLOCK_FRAMES,
+					descriptor, signal, chunkFrames: pcmBlockFrames,
 					async onChunk(channels: readonly Float32Array[]) {
 						assertCurrent();
-						const converted = resampler.push(channels);
+						const converted = resampler?.push(channels) ?? channels;
 						if (converted[0]?.length) await write(converted);
 					},
 				});
 				// The resampler can emit a final sample past the nominal extent due to its fractional phase.
 				// Allow one input frame at the destination clock before streaming silence.
-				const resamplerTail = descriptor.sampleRate === rate ? 0 : Math.ceil(rate / descriptor.sampleRate);
+				const resamplerTail = resampler ? Math.ceil(rate / descriptor.sampleRate) : 0;
 				const finishFrames = mixFrames + Math.min(resamplerTail, frameCount - mixFrames);
-				const tail = resampler.finish(finishFrames);
-				if (tail[0]?.length) await write(tail);
+				const tail = resampler?.finish(finishFrames);
+				if (tail?.[0]?.length) await write(tail);
 				if (finishFrames < frameCount) {
-					const blockFrames = Math.min(SAMPLE_RATE_CONVERTER_BLOCK_FRAMES, frameCount - finishFrames);
+					const blockFrames = Math.min(pcmBlockFrames, frameCount - finishFrames);
 					const silence = Array.from({ length: channelCount }, () => new Float32Array(blockFrames));
 					for (let offset = finishFrames; offset < frameCount; offset += blockFrames) {
 						assertCurrent();
@@ -74,7 +77,7 @@ export async function encodeBundledVideoDelivery(
 						await write(frames === blockFrames ? silence : silence.map(plane => plane.subarray(0, frames)));
 					}
 				}
-			} finally { resampler.close(); }
+			} finally { resampler?.close(); }
 		});
 		assertCurrent();
 		const bytes = await muxSoundscaperVideoAudio({
