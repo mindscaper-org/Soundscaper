@@ -10,47 +10,57 @@ const LEGACY_STATE_DIGESTS_KEY = 'soundscaper.audio-freeze.legacy-native-state-s
 const encoder = new TextEncoder();
 
 /** Product-owned custody for vendor state outside the shared V1 insert digest. */
-export function soundscaperFreezeNativeStateDigest(project: DataRecord, track: DataRecord): string | null {
-	return nativeStateDigest(project, track);
+export function soundscaperFreezeNativeStateDigest(
+	project: DataRecord, track: DataRecord, clips = ownedClipRecords(project, track),
+): string | null {
+	return nativeStateDigest(project, track, activeClipNativeInstanceIds(clips));
 }
 
-function nativeStateDigest(project: DataRecord, track: DataRecord, loadIndex?: () => NativeStateIndex): string | null {
-	const instanceIds = activeNativeInstanceIds(track);
-	if (!instanceIds.length) return null;
+function nativeStateDigest(
+	project: DataRecord, track: DataRecord, clipInstances: readonly string[], loadIndex?: () => NativeStateIndex,
+): string | null {
+	const trackInstances = activeNativeInstanceIds(track);
+	if (!trackInstances.length && !clipInstances.length) return null;
 	const shared = loadIndex?.();
-	if (shared) return digestIndexedNativeStates(instanceIds, shared.byId);
-	const owned = new Set(instanceIds);
+	if (shared) return digestIndexedNativeStates(trackInstances, clipInstances, shared.byId);
+	const owned = new Set(trackInstances);
+	for (const id of clipInstances) owned.add(id);
 	const byId = new Map<string, SoundscaperNativePluginState>();
 	for (const state of nativeStates(project)) {
 		if (owned.has(state.instanceId)) byId.set(state.instanceId, state);
 	}
-	return digestIndexedNativeStates(instanceIds, byId);
+	return digestIndexedNativeStates(trackInstances, clipInstances, byId);
 }
 
-export function soundscaperFreezeNativeStateMatches(project: DataRecord, track: DataRecord): boolean {
-	return nativeStateMatches(project, track);
+export function soundscaperFreezeNativeStateMatches(
+	project: DataRecord, track: DataRecord, clips = ownedClipRecords(project, track),
+): boolean {
+	return nativeStateMatches(project, track, clips);
 }
 
 type NativeStateIndex = ReturnType<typeof indexNativeStates>;
 
-export function createFreezeNativeStateMatcher(project: DataRecord): (track: DataRecord) => boolean {
+export function createFreezeNativeStateMatcher(project: DataRecord) {
 	let indexed: NativeStateIndex | undefined;
 	const index = () => indexed ??= indexNativeStates(project);
-	return track => nativeStateMatches(project, track, index);
+	return (track: DataRecord, clips: readonly DataRecord[]) => nativeStateMatches(project, track, clips, index);
 }
 
 function nativeStateMatches(
 	project: DataRecord,
 	track: DataRecord,
+	clips: readonly DataRecord[],
 	loadIndex?: () => NativeStateIndex,
 ): boolean {
 	const extensions = track.opaqueExtensions as DataRecord | undefined;
-	if (!extensions) return true;
-	if (Object.hasOwn(extensions, STATE_DIGEST_KEY)) {
+	const clipInstances = activeClipNativeInstanceIds(clips);
+	if (extensions && Object.hasOwn(extensions, STATE_DIGEST_KEY)) {
 		const digest = extensions[STATE_DIGEST_KEY];
-		return typeof digest === 'string' && digest === nativeStateDigest(project, track, loadIndex);
+		return typeof digest === 'string' && digest === nativeStateDigest(project, track, clipInstances, loadIndex);
 	}
-	if (!Object.hasOwn(extensions, LEGACY_STATE_DIGESTS_KEY)) return true;
+	// An older receipt without the digest cannot establish the state of a clip insert.
+	if (clipInstances.length) return false;
+	if (!extensions || !Object.hasOwn(extensions, LEGACY_STATE_DIGESTS_KEY)) return true;
 	const beforeEdits = legacyStateDigests(extensions);
 	if (!beforeEdits) return false;
 	const states = loadIndex ? undefined : nativeStates(project);
@@ -117,12 +127,27 @@ function activeNativeInstanceIds(track: DataRecord): readonly string[] {
 }
 
 function nativeInstanceIds(track: DataRecord, activeOnly: boolean): readonly string[] {
-	if (track.type !== 'audio' || !Array.isArray(track.effects) || activeOnly && track.effectsActive === false) return [];
-	return (track.effects as readonly DataRecord[]).flatMap((effect) => {
+	return track.type === 'audio' ? rackNativeInstanceIds(track, activeOnly) : [];
+}
+
+function activeClipNativeInstanceIds(clips: readonly DataRecord[]): readonly string[] {
+	// Clip ordering is bound by the shared clip digest. Use the same state order for every clip view.
+	return clips.flatMap(clip => clip.kind === 'audio' ? rackNativeInstanceIds(clip, true) : []).sort();
+}
+
+function rackNativeInstanceIds(owner: DataRecord, activeOnly: boolean): readonly string[] {
+	if (!Array.isArray(owner.effects) || (activeOnly && owner.effectsActive === false)) return [];
+	return (owner.effects as readonly DataRecord[]).flatMap((effect) => {
 		if (effect.type !== 'native-plugin' || activeOnly && (effect.enabled === false || effect.bypassed === true)) return [];
 		const instanceId = (effect.params as DataRecord | undefined)?.instanceId;
 		return typeof instanceId === 'string' ? [instanceId] : [];
 	});
+}
+
+function ownedClipRecords(project: DataRecord, track: DataRecord): readonly DataRecord[] {
+	if (!Array.isArray(track.clipIds) || !track.clipIds.length || !Array.isArray(project.clips)) return [];
+	const ids = new Set<unknown>(track.clipIds);
+	return (project.clips as readonly DataRecord[]).filter(clip => ids.has(clip.id));
 }
 
 function legacyStateDigests(extensions: DataRecord): DataRecord | null {
@@ -145,9 +170,12 @@ function indexNativeStates(project: DataRecord) {
 	return { byId, firstDuplicates };
 }
 
-function digestIndexedNativeStates(ids: readonly string[], byId: ReadonlyMap<string, SoundscaperNativePluginState>): string {
-	const payload = ids.map(instanceId => [instanceId, nativeStateIdentity(byId.get(instanceId))]);
-	return hashIdentity(payload);
+function digestIndexedNativeStates(trackInstances: readonly string[], clipInstances: readonly string[],
+	byId: ReadonlyMap<string, SoundscaperNativePluginState>): string {
+	const rows = (ids: readonly string[]) => ids.map(instanceId => [instanceId, nativeStateIdentity(byId.get(instanceId))]);
+	const trackRows = rows(trackInstances);
+	// Retain the original receipt for a track-only rack. A clip-aware receipt also owns the clip rows.
+	return hashIdentity(clipInstances.length ? [trackRows, rows(clipInstances)] : trackRows);
 }
 
 function hashIdentity(payload: unknown): string {

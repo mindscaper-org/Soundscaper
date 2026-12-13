@@ -109,7 +109,7 @@ export function soundscaperFreezeRenderFingerprint(
 	});
 	return JSON.stringify([
 		fingerprint, soundscaperFreezeSidechainProblem(document, track), bindings,
-		soundscaperFreezeNativeStateDigest(document, track),
+		soundscaperFreezeNativeStateDigest(document, track, clips),
 	]);
 }
 
