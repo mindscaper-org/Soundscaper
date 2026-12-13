@@ -7,8 +7,9 @@ import { TRACK_PLAYLIST_COMMAND_TYPES, type TrackPlaylistCommand } from '../comm
 import { createRackWidthTopologyAdmission } from '../common/editor/commands/rack-width-topology-admission.ts';
 import { createClipControlTopologyAdmission } from '../common/editor/commands/clip-control-topology-admission.ts';
 import { records, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
-import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
-import { restateSoundscaperMixerChannelMap, soundscaperMixerWidths } from './editor-mixer-channel-maps.ts';
+import {
+	resolveSoundscaperSelectedTrackWidths, restateSoundscaperMixerChannelMap, soundscaperMixerWidths,
+} from './editor-mixer-channel-maps.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 
 /** Capture persisted timing, before the inherited command adapter resolves sample coordinates. */
@@ -53,12 +54,8 @@ export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, comm
 			if (sourceTrackId !== null) affectedTrackIds.add(sourceTrackId);
 			if (destinationTrackId !== null) affectedTrackIds.add(destinationTrackId);
 		}
-		const previousTracks = resolveTerminalChannelWidths({
-			tracks: project.tracks.filter(({ id }) => affectedTrackIds.has(id)), sources: project.sources, clips: project.clips,
-		}, masterChannels).tracks;
-		const replacementWidth = resolveTerminalChannelWidths({
-			tracks: next.tracks.filter(({ id }) => id === trackId), sources: next.sources, clips: next.clips,
-		}, masterChannels).tracks.get(trackId);
+		const previousTracks = resolveSoundscaperSelectedTrackWidths(project, project.tracks.filter(({ id }) => affectedTrackIds.has(id)));
+		const replacementWidth = resolveSoundscaperSelectedTrackWidths(next, next.tracks.filter(({ id }) => id === trackId)).get(trackId);
 		if (replacementWidth !== previousTracks.get(trackId)) {
 			const previousWidths = soundscaperMixerWidths(masterChannels, previousTracks, mixer);
 			const widths = soundscaperMixerWidths(masterChannels, {

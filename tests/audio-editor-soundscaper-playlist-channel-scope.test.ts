@@ -63,12 +63,17 @@ for (const replacementChannels of [1, 2] as const) {
 		]));
 		const opening = clipboardProject(controller.project);
 		const guideIds = new Set(guides.map(item => item.track.id));
+		const guideMediaIds = new Set([guide.id, ...guides.map(item => item.clip.id)]);
 		const set = Map.prototype.set;
 		let unrelatedWidths = 0;
+		let unrelatedMedia = 0;
 		const measure = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, value: unknown) {
-			if (typeof id === 'string' && guideIds.has(id)) {
+			if (typeof id === 'string' && (guideIds.has(id) || guideMediaIds.has(id))) {
 				const stack = new Error().stack;
-				if (stack?.includes('at resolveTerminalChannelWidths') && stack.includes('at applyTrackPlaylistCommandDraft')) unrelatedWidths++;
+				if (stack?.includes('at resolveTerminalChannelWidths') && stack.includes('at applyTrackPlaylistCommandDraft')) {
+					if (guideIds.has(id)) unrelatedWidths += 1;
+					else unrelatedMedia += 1;
+				}
 			}
 			return set.call(this, id, value);
 		});
@@ -96,6 +101,8 @@ for (const replacementChannels of [1, 2] as const) {
 		assert.deepEqual(clipboardProject(controller.project).mixer, result.mixer);
 		assert.deepEqual(clipboardProject(controller.project).clips, result.clips);
 		assert.equal(unrelatedWidths, 0);
+		context.diagnostic(`${String(unrelatedMedia)} independent clip and source index entries for playlist channel maps`);
+		assert.equal(unrelatedMedia, 0);
 	});
 }
 
