@@ -17,7 +17,7 @@ import {
 import type { AudioEditorCommand } from '../common/editor/commands/protocol.ts';
 import { pruneMissingProjectSelections } from '../common/editor/commands/shared-runtime.js';
 import { effectParameterInventory } from '../common/editor/effect-parameter-descriptors.ts';
-import { canonicalParameterAddressKey } from '../common/editor/parameter-address.ts';
+import { canonicalParameterAddressKey, type StripRef } from '../common/editor/parameter-address.ts';
 import {
 	PROJECT_SCHEMA_VERSION, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 } from '../common/editor/project-schema-identity.ts';
@@ -342,18 +342,32 @@ function reconcileLanesAfterInheritedCommand(
 	changedEffect?: string | true,
 ): readonly AutomationLaneV21[] {
 	if (lanes.length === 0) return lanes;
-	const graph = normalizeMixerGraphV21(project.mixer);
-	const edgeIds = new Set(graph.edges.map(({ id }) => id));
-	const tracks = new Map(recordArray(project.tracks, 'project.tracks').map((track) => [String(track.id), track]));
-	const nodes = new Map([...graph.groups, ...graph.sends, ...graph.cues].map((node) => [node.id, node]));
-	const master = dataRecord(project.master, 'project.master');
+	let graph: MixerGraphV21 | undefined;
+	let edgeIds: ReadonlySet<string> | undefined;
+	let tracks: ReadonlyMap<string, Record<string, unknown>> | undefined;
+	let nodes: ReadonlyMap<string, MixerStripV21> | undefined;
+	const mixer = () => graph ??= normalizeMixerGraphV21(project.mixer);
+	const stripOwner = (strip: StripRef) => {
+		if (strip.kind === 'master') return dataRecord(project.master, 'project.master');
+		if (strip.kind === 'track') {
+			tracks ??= new Map(recordArray(project.tracks, 'project.tracks').map((track) => [String(track.id), track]));
+			return tracks.get(strip.id);
+		}
+		if (!nodes) {
+			const { groups, sends, cues } = mixer();
+			nodes = new Map([...groups, ...sends, ...cues].map((node) => [node.id, node]));
+		}
+		return nodes.get(strip.id);
+	};
 	const effectRacks = new Map<object, Map<unknown, Readonly<Record<string, unknown>>>>();
 	const automatedParameters = new Map<Readonly<Record<string, unknown>>, ReadonlySet<string>>();
 	return lanes.filter((lane) => {
-		if (lane.address.kind === 'edge') return edgeIds.has(lane.address.edgeId);
+		if (lane.address.kind === 'edge') {
+			edgeIds ??= new Set(mixer().edges.map(({ id }) => id));
+			return edgeIds.has(lane.address.edgeId);
+		}
 		const strip = lane.address.strip;
-		const owner = strip.kind === 'master' ? master
-			: strip.kind === 'track' ? tracks.get(strip.id) : nodes.get(strip.id);
+		const owner = stripOwner(strip);
 		if (!owner) return false;
 		if (lane.address.kind !== 'effect') return true;
 		const effectId = lane.address.effectId;
