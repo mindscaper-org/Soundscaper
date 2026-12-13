@@ -7,10 +7,16 @@ import type { MixerEdgeV21 } from '../src/common/editor/mixer-graph-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperAudioFreezeActions } from '../src/soundscaper/editor-audio-track-freeze-actions.ts';
 import { createSoundscaperAudioTrackFreezePlaybackService } from '../src/soundscaper/editor-audio-track-freeze-playback.ts';
+import { renderFreezeBody } from '../src/soundscaper/editor-audio-track-freeze-render.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import { soundscaperAudioTrackFreezeRequirementId } from '../src/soundscaper/editor-project-feature-requirements.ts';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
+import { audioRenderCustody } from './helpers/audio-render-custody.ts';
+import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 
 void test('frozen playback and both deliveries normalize unchanged mixer routes once', async context => {
 	const { current, playback } = await freezeFixture(context, []);
@@ -46,6 +52,55 @@ void test('Freeze projection removes only sidechains whose target rack was repla
 	assert.deepEqual(project.mixer.edges, current.mixer.edges.filter(edge => edge.id !== 'voice-key'));
 	assert.deepEqual(current.mixer.edges.filter(edge => edge.kind === 'sidechain'), sidechains);
 	assert.ok(Object.isFrozen(project.mixer.edges));
+});
+
+void test('reopened Freeze playback and delivery reserve only possible rendered-clip ID collisions', async context => {
+	const { controller, store, playback, native, open } = await audioRenderCustody(context);
+	const pcm = Float32Array.from({ length: 64 }, (_, position) => position === 0 ? -0 : (position % 9 - 4) / 8);
+	const source = createAudioSource({ id: 'voice-source', frameCount: pcm.length, channelCount: 1 });
+	const voice = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: pcm.length, timelineStartFrame: 128 });
+	const renderId = `${soundscaperAudioTrackFreezeRequirementId('voice')}clip`;
+	const makeClip = (id: string, index: number) => createAudioClip({ id, sourceId: source.id,
+		durationFrames: pcm.length, timelineStartFrame: 256 + index * pcm.length });
+	const guideClips = [makeClip(renderId, 0), ...Array.from({ length: 32 }, (_, index) => makeClip(`guide-${String(index)}`, index + 1))];
+	const binClips = [makeClip(`${renderId}-2`, 0), ...Array.from({ length: 32 }, (_, index) => makeClip(`bin-${String(index)}`, index + 1))];
+	const project = createSoundscaperProject({ id: 'freeze-render-id', sources: [source], clips: [voice, ...guideClips],
+		tracks: [createAudioTrack({ id: 'voice', clipIds: [voice.id] }),
+			createAudioTrack({ id: 'guide', clipIds: guideClips.map(({ id }) => id) })], projectBin: { clips: binClips } });
+	await open(project, new Map([[source.id, [pcm]]]));
+	const original = clipboardProject(controller.project);
+	const reference = await renderFreezeBody(store, controller, native.createEngine, {
+		project: original, trackId: 'voice', sampleRate: 48_000, renderStartFrame: 128, renderFrameCount: pcm.length,
+	});
+	const freeze = createSoundscaperAudioFreezeActions({ store, playback }, controller, { createRenderEngine: native.createEngine,
+		prepareTimePitchCaches: (snapshot, signal) => controller.prepareCommittedTimePitchCaches(snapshot, signal) });
+	try { await freeze.actions.freeze('voice'); }
+	finally { await freeze.dispose(); }
+	const frozen = clipboardProject(controller.project);
+	const add = Set.prototype.add;
+	let unrelatedIds = 0;
+	const probe = context.mock.method(Set.prototype, 'add', function(this: Set<unknown>, value: unknown) {
+		if (typeof value === 'string' && /^(?:guide|bin)-\d+$/u.test(value)
+			&& new Error().stack?.includes('at projectVerifiedFreezes')) unrelatedIds += 1;
+		return add.call(this, value);
+	});
+	try {
+		for (const { project: projected, requiredAudioSourceIds } of [playback.projectForPlayback(frozen),
+			playback.projectForAudioRenderedFallbackDelivery(frozen), playback.projectForVideoRenderedFallbackDelivery(frozen)]) {
+			const [required] = requiredAudioSourceIds;
+			const derived = frozen.sources.find(({ id }) => id === required);
+			assert.ok(derived?.kind === 'audio');
+			assertPcmChannelsEqual(await readCustodyPcm(store, derived), reference.body.channels, 'the admitted Freeze body');
+			const track = projected.tracks.find(({ id }) => id === 'voice');
+			assert.ok(track?.type === 'audio');
+			assert.deepEqual(track.clipIds, [`${renderId}-3`]);
+			assert.deepEqual(projected.clips.slice(0, -1), original.clips.slice(1));
+			assert.deepEqual(projected.projectBin, original.projectBin);
+		}
+	} finally { probe.mock.restore(); }
+	assertPcmChannelsEqual(await readCustodyPcm(store, source), [pcm], 'untouched signed-zero source');
+	context.diagnostic(`${String(unrelatedIds)} unrelated clip IDs reserved across three Freeze projections`);
+	assert.equal(unrelatedIds, 0);
 });
 
 async function freezeFixture(context: TestContext, sidechains: readonly MixerEdgeV21[]) {

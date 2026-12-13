@@ -16,7 +16,10 @@ import {
 	SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 	isCurrentProjectSchemaIdentity,
 } from '../common/editor/project-schema-identity.ts';
-import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-feature-requirements.ts';
+import {
+	SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX,
+	soundscaperAudioTrackFreezeRequirementId,
+} from './editor-project-feature-requirements.ts';
 import { createFreezeNativeStateMatcher, soundscaperFreezeNativeStateMatches } from './editor-audio-track-freeze-native-state.ts';
 import { createFreezeSidechainCheck, soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
 import { createFreezeRackAutomationSelector, type FreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
@@ -365,7 +368,12 @@ function projectVerifiedFreezes(
 	const tracks = dataArray(project.tracks, 'project.tracks');
 	const currentClips = dataArray(project.clips, 'project.clips');
 	const projectBin = isRecord(project.projectBin) ? project.projectBin : {};
-	const reservedClipIds = new Set([...currentClips, ...dataArray(projectBin.clips ?? [], 'project.projectBin.clips')].map(clip => clip.id));
+	const reservedClipIds = new Set<string>();
+	for (const clips of [currentClips, dataArray(projectBin.clips ?? [], 'project.projectBin.clips')]) {
+		for (const { id } of clips) {
+			if (typeof id === 'string' && id.startsWith(SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX)) reservedClipIds.add(id);
+		}
+	}
 	const ownedClipIds = new Set<string>();
 	const renderedClips: DataRecord[] = [];
 	const projectedTracks = tracks.map((track) => {
