@@ -124,16 +124,16 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 	listProjects(): Readonly<SoundscaperDesktopProjectLibraryCatalogSnapshot> {
 		const metadata = this.#catalog.readMetadata();
 		if (this.#catalogSnapshot?.metadata === metadata) return this.#catalogSnapshot.snapshot;
-		const projects = metadata.projects.map((project) => Object.freeze({
+		const projects = [...metadata.projects].sort((left, right) => (
+			right.updatedAtMs - left.updatedAtMs || left.projectId.localeCompare(right.projectId)
+		)).map((project) => Object.freeze({
 			schemaFamily: project.schemaFamily,
 			schemaVersion: project.schemaVersion,
 			id: project.projectId,
 			title: project.name,
 			revision: project.projectRevision,
 			updatedAt: new Date(project.updatedAtMs).toISOString(),
-		})).sort((left, right) => (
-			right.updatedAt.localeCompare(left.updatedAt) || left.id.localeCompare(right.id)
-		));
+		}));
 		const snapshot = validateSoundscaperDesktopProjectLibraryCatalogSnapshot({
 			metadataRevision: metadata.revision,
 			projects,

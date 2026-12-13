@@ -56,6 +56,56 @@ test('twenty native project listings parse the same SQLite metadata row once', a
 	assert.deepEqual(snapshot, metadata);
 });
 
+test('native List ranks saved timestamps numerically before formatting project summaries', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-date-order-'));
+	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-catalog-order' },
+		onLeaseLost: () => undefined, testControl: null,
+	});
+	try {
+		const catalog = catalogMetadata(4_096);
+		const specialTimestamps = [Date.UTC(10_000, 0, 1), Date.UTC(2030, 0, 1), Date.UTC(2030, 0, 1)];
+		const projects = catalog.projects.map((project, index) => ({
+			...project, updatedAtMs: specialTimestamps[index] ?? Date.UTC(2026, 0, 1) + (index * 1_093 % 2_048) * 1_000,
+		}));
+		const byId = new Map(projects.map(project => [project.projectId, project]));
+		const json = JSON.stringify({ ...catalog, projects });
+		using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
+		const writeCatalog = database.prepare(`UPDATE library_metadata SET revision = 1, json = ?, digest = ?, published_at_ms = 1
+			WHERE singleton = 1`);
+		writeCatalog.run(json, sha256(json));
+		const session = main.openSession(handshake);
+		const compare = String.prototype.localeCompare;
+		let dateComparisons = 0;
+		const observed = context.mock.method(String.prototype, 'localeCompare', function (
+			this: string, ...args: Parameters<typeof compare>
+		) {
+			if (this.endsWith('Z') && args[0].endsWith('Z')) dateComparisons += 1;
+			return compare.call(this, ...args);
+		});
+		const list = await session.listProjects().finally(() => { observed.mock.restore(); });
+		assert.equal(list.metadataRevision, 1);
+		assert.equal(list.projects.length, projects.length);
+		assert.deepEqual(list.projects.slice(0, 3).map(({ id }) => id), projects.slice(0, 3).map(({ projectId }) => projectId));
+		assert.equal(dateComparisons, 0, 'numeric ordering needs no collation of formatted dates');
+		let previous = Number.POSITIVE_INFINITY;
+		for (const { id, title, revision, updatedAt } of list.projects) {
+			const saved = byId.get(id);
+			assert.ok(saved);
+			assert.equal(title, saved.name);
+			assert.equal(revision, saved.projectRevision);
+			assert.equal(Date.parse(updatedAt), saved.updatedAtMs);
+			assert.ok(saved.updatedAtMs <= previous);
+			previous = saved.updatedAtMs;
+		}
+		assert.equal(await session.listProjects(), list);
+		writeCatalog.run(json, '0'.repeat(64));
+		await assert.rejects(session.listProjects(), /digest and revision integrity/u);
+	} finally { await main.close(); }
+});
+
 test('a warm native catalog observes changes to every field of the SQLite row', async (context) => {
 	const { catalog, writer, metadata, json, digest } = await openCatalog(context);
 	const initial = catalog.readMetadata();
