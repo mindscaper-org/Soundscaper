@@ -78,6 +78,41 @@ static void negotiate(soundscaper_pipewire_session *session, enum spa_audio_form
 	on_param_changed(session, SPA_PARAM_Format, spa_format_audio_raw_build(&builder, SPA_PARAM_Format, &info));
 }
 
+struct pw_thread_loop {
+	unsigned int wakeups;
+};
+
+static void recordGraphSignal(struct pw_thread_loop *loop, bool wait_for_accept)
+{
+	if (wait_for_accept) abort();
+	++loop->wakeups;
+}
+
+static int checkNegotiationSignals(void)
+{
+	soundscaper_pipewire_session session = { .sample_rate = 48000u, .channel_count = 2u };
+	struct pw_thread_loop loop = {0};
+	session.loop = &loop;
+	session.api.thread_loop_signal = recordGraphSignal;
+	session.waiting_for_graph = 1;
+	on_state_changed(&session, PW_STREAM_STATE_UNCONNECTED, PW_STREAM_STATE_CONNECTING, NULL);
+	REQUIRE(loop.wakeups == 0u);
+	on_state_changed(&session, PW_STREAM_STATE_CONNECTING, PW_STREAM_STATE_PAUSED, NULL);
+	REQUIRE(loop.wakeups == 0u && awaiting_graph(&session));
+	negotiate(&session, SPA_AUDIO_FORMAT_F32, 48000u, 2u);
+	REQUIRE(loop.wakeups == 1u && !awaiting_graph(&session));
+	session.waiting_for_graph = 0;
+	on_state_changed(&session, PW_STREAM_STATE_PAUSED, PW_STREAM_STATE_STREAMING, NULL);
+	REQUIRE(loop.wakeups == 1u);
+	atomic_store(&session.connected, 0);
+	session.waiting_for_graph = 1;
+	negotiate(&session, SPA_AUDIO_FORMAT_F32, 48000u, 2u);
+	REQUIRE(loop.wakeups == 1u && awaiting_graph(&session));
+	on_state_changed(&session, PW_STREAM_STATE_CONNECTING, PW_STREAM_STATE_ERROR, "device unavailable");
+	REQUIRE(loop.wakeups == 2u && !awaiting_graph(&session));
+	return 0;
+}
+
 static int checkNegotiation(struct spa_chunk *chunk)
 {
 	soundscaper_pipewire_session session = {0};
@@ -424,7 +459,7 @@ int main(void)
 	struct spa_buffer buffer = { .n_datas = 1u, .datas = &data };
 	callback_buffer.buffer = &buffer;
 	callback_buffer.requested = 4;
-	const int lifecycle = checkNegotiation(&chunk)
+	const int lifecycle = checkNegotiationSignals() || checkNegotiation(&chunk)
 		|| checkReconfiguration(&chunk, SPA_AUDIO_FORMAT_S16, 48000u, 2u)
 		|| checkReconfiguration(&chunk, SPA_AUDIO_FORMAT_F32, 44100u, 2u)
 		|| checkReconfiguration(&chunk, SPA_AUDIO_FORMAT_F32, 48000u, 1u)

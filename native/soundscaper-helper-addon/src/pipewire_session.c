@@ -30,6 +30,7 @@ struct soundscaper_pipewire_session {
 	struct pw_thread_loop *loop;
 	struct pw_stream *stream;
 	struct spa_hook listener;
+	int waiting_for_graph; /* Protected by the thread-loop lock while started. */
 #endif
 	soundscaper_sample_ring ring;
 	soundscaper_device_direction direction;
@@ -162,6 +163,19 @@ static void on_process(void *data)
 	session->api.stream_queue_buffer(session->stream, buffer);
 }
 
+static int awaiting_graph(const void *data)
+{
+	const soundscaper_pipewire_session *session = data;
+	return !atomic_load_explicit(&session->lost_device, memory_order_acquire)
+		&& (atomic_load_explicit(&session->negotiated, memory_order_acquire) == PIPEWIRE_FORMAT_PENDING
+			|| !atomic_load_explicit(&session->connected, memory_order_acquire));
+}
+
+static void signal_graph_completion(soundscaper_pipewire_session *session)
+{
+	if (session->waiting_for_graph && !awaiting_graph(session)) session->api.thread_loop_signal(session->loop, false);
+}
+
 static void on_state_changed(void *data, enum pw_stream_state old, enum pw_stream_state state, const char *error)
 {
 	(void)old;
@@ -172,11 +186,10 @@ static void on_state_changed(void *data, enum pw_stream_state old, enum pw_strea
 	 * lost device is the caller's decision about recorded audio. */
 	if (state == PW_STREAM_STATE_ERROR || state == PW_STREAM_STATE_UNCONNECTED) {
 		atomic_store_explicit(&session->lost_device, 1, memory_order_release);
-		return;
-	}
-	if (state == PW_STREAM_STATE_PAUSED || state == PW_STREAM_STATE_STREAMING) {
+	} else if (state == PW_STREAM_STATE_PAUSED || state == PW_STREAM_STATE_STREAMING) {
 		atomic_store_explicit(&session->connected, 1, memory_order_release);
-	}
+	} else return;
+	signal_graph_completion(session);
 }
 
 /*
@@ -197,6 +210,7 @@ static void on_param_changed(void *data, uint32_t id, const struct spa_pod *para
 		atomic_store_explicit(&session->refused_geometry, format.refused_geometry, memory_order_relaxed);
 	}
 	atomic_store_explicit(&session->negotiated, format.status, memory_order_release);
+	signal_graph_completion(session);
 }
 
 static struct pw_properties *stream_properties(const soundscaper_pipewire_session *session,
@@ -387,16 +401,8 @@ soundscaper_audio_open_status soundscaper_pipewire_open(
 	 * what format it took, arrives later on the loop thread. Reporting the
 	 * request as the outcome here is what turns a refusal into a session that
 	 * fails much later as device loss, with the backup candidate never tried. */
-	for (uint32_t waited = 0u; waited < SOUNDSCAPER_PIPEWIRE_NEGOTIATION_MS;
-		waited += SOUNDSCAPER_PIPEWIRE_POLL_MS) {
-		if (atomic_load_explicit(&session->lost_device, memory_order_acquire)) break;
-		if (atomic_load_explicit(&session->negotiated, memory_order_acquire) != PIPEWIRE_FORMAT_PENDING
-			&& atomic_load_explicit(&session->connected, memory_order_acquire)) {
-			break;
-		}
-		struct timespec request = { .tv_sec = 0, .tv_nsec = SOUNDSCAPER_PIPEWIRE_POLL_MS * 1000000L };
-		nanosleep(&request, NULL);
-	}
+	wait_for_pipewire_graph(&session->api, session->loop, awaiting_graph, session, &session->waiting_for_graph,
+		SOUNDSCAPER_PIPEWIRE_NEGOTIATION_MS, SOUNDSCAPER_PIPEWIRE_POLL_MS);
 	if (atomic_load_explicit(&session->lost_device, memory_order_acquire)) {
 		soundscaper_pipewire_close(session);
 		set_text(granted->detail, "The PipeWire node failed while the stream was being negotiated.");

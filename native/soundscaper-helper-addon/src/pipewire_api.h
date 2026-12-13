@@ -7,6 +7,7 @@
 #define SOUNDSCAPER_HAS_PIPEWIRE 1
 #include <dlfcn.h>
 #include <string.h>
+#include <time.h>
 #include <pipewire/pipewire.h>
 #include <spa/param/audio/format-utils.h>
 #else
@@ -25,6 +26,9 @@ typedef struct {
 	void (*thread_loop_stop)(struct pw_thread_loop *);
 	void (*thread_loop_lock)(struct pw_thread_loop *);
 	void (*thread_loop_unlock)(struct pw_thread_loop *);
+	int (*thread_loop_get_time)(struct pw_thread_loop *, struct timespec *, int64_t);
+	int (*thread_loop_timed_wait_full)(struct pw_thread_loop *, const struct timespec *);
+	void (*thread_loop_signal)(struct pw_thread_loop *, bool);
 	struct pw_loop *(*thread_loop_get_loop)(struct pw_thread_loop *);
 	struct pw_stream *(*stream_new_simple)(struct pw_loop *, const char *, struct pw_properties *,
 		const struct pw_stream_events *, void *);
@@ -71,7 +75,35 @@ static int load_pipewire(pipewire_api *api)
 	BIND(context_connect, "pw_context_connect");
 	BIND(core_disconnect, "pw_core_disconnect");
 	#undef BIND
+	/* Older PipeWire libraries can still use the polling negotiation path. */
+	*(void **)(&api->thread_loop_get_time) = dlsym(api->library, "pw_thread_loop_get_time");
+	*(void **)(&api->thread_loop_timed_wait_full) = dlsym(api->library, "pw_thread_loop_timed_wait_full");
+	*(void **)(&api->thread_loop_signal) = dlsym(api->library, "pw_thread_loop_signal");
 	return 1;
+}
+
+static void wait_for_pipewire_graph(const pipewire_api *api, struct pw_thread_loop *loop,
+	int (*pending)(const void *), const void *session, int *waiting, uint32_t timeout_ms, uint32_t poll_ms)
+{
+	if (api->thread_loop_get_time != NULL && api->thread_loop_timed_wait_full != NULL
+		&& api->thread_loop_signal != NULL) {
+		struct timespec deadline;
+		api->thread_loop_lock(loop);
+		const int timed = api->thread_loop_get_time(loop, &deadline, (int64_t)timeout_ms * 1000000LL);
+		if (timed >= 0) {
+			*waiting = 1;
+			while (pending(session)) {
+				if (api->thread_loop_timed_wait_full(loop, &deadline) < 0) break;
+			}
+			*waiting = 0;
+		}
+		api->thread_loop_unlock(loop);
+		if (timed >= 0) return;
+	}
+	const struct timespec delay = { .tv_sec = poll_ms / 1000u, .tv_nsec = (poll_ms % 1000u) * 1000000L };
+	for (uint32_t waited = 0u; waited < timeout_ms && pending(session); waited += poll_ms) {
+		nanosleep(&delay, NULL);
+	}
 }
 
 #endif /* SOUNDSCAPER_HAS_PIPEWIRE */
