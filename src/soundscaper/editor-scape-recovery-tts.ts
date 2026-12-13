@@ -26,7 +26,13 @@ export function createTtsSourceDigestRecovery(original: DataRecord) {
 	const assets = records(original.assistanceAssets);
 	const scripts = assets.filter(asset => asset.kind === 'tts-script-v1');
 	if (!scripts.length) return null;
-	const sourcesById = exactRecordIdIndex(records(sources));
+	const scriptSourceIds = new Set(scripts.map(script => script.sourceId));
+	const scriptSources: DataRecord[] = [];
+	for (const value of sources) {
+		const source = record(value);
+		if (source && scriptSourceIds.has(source.id)) scriptSources.push(source);
+	}
+	const sourcesById = exactRecordIdIndex(scriptSources);
 	const assetsById = exactRecordIdIndex(assets);
 	const scriptsBySource = exactRecordIdIndex(scripts.map(asset => ({ id: asset.sourceId, asset })));
 	const scriptsByBody = exactRecordIdIndex(scripts.map(asset => ({ id: record(asset.body)?.storageKey, asset })));

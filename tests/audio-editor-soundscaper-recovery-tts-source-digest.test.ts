@@ -54,8 +54,19 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 		}));
 		const scripts = entries.flatMap(({ script }) => script ? [script] : []);
 		const target = entries[0]!, targetScript = scripts[0]!, preserved = scripts[1]!;
+		const binSources = damage === 'missing-referenced-source-digest' ? Array.from({ length: 64 }, (_, index) =>
+			createAudioSource({ id: `independent-bin-${index}`, sampleRate, name: `Bin Take ${index}`, channelCount: 1, frameCount: 4 })) : [];
+		const binPcm = Float32Array.of(-0, 0.125, -0.5, 0.25);
+		for (const source of binSources) {
+			const writer = await sender.beginSourceWrite(source.storageKey, source);
+			await writer.write([binPcm]);
+			await writer.commit();
+		}
+		const binClips = binSources.map(source => createAudioClip({ id: `${source.id}-clip`, sourceId: source.id,
+			title: source.name, durationFrames: source.frameCount }));
 		const project = createSoundscaperProject({ id: 'recover-tts-pcm-identity', sampleRate,
-			sources: entries.map(({ source }) => source), clips: entries.map(({ clip }) => clip), tracks: entries.map(({ track }) => track),
+			sources: [...entries.map(({ source }) => source), ...binSources], clips: entries.map(({ clip }) => clip),
+			tracks: entries.map(({ track }) => track), projectBin: { clips: binClips },
 			assistanceAssets: scripts.map(({ reference }) => reference),
 		});
 		const runtime = createSoundscaperScapeNativeRuntime();
@@ -103,7 +114,18 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 			}
 			archive = new Blob([Uint8Array.from(zipSync(files, { level: 0 }))]);
 		}
-		const imported = await runtime.importScapeProject(archive, recipient, { recover: true });
+		let unrelatedIndexed = 0;
+		const set = Map.prototype.set;
+		const countSources = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, value: unknown) {
+			if (typeof id === 'string' && id.startsWith('independent-bin-')) {
+				const stack = new Error().stack;
+				if (stack?.includes('at exactRecordIdIndex') && stack.includes('at createTtsSourceDigestRecovery')) unrelatedIndexed += 1;
+			}
+			return set.call(this, id, value);
+		});
+		let imported: Awaited<ReturnType<typeof runtime.importScapeProject>>;
+		try { imported = await runtime.importScapeProject(archive, recipient, { recover: true }); }
+		finally { countSources.mock.restore(); }
 		const reopened: unknown = await recipient.loadProject(imported.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
@@ -137,11 +159,21 @@ for (const damage of ['unrelated-metadata', 'missing-referenced-source-digest', 
 		const targetBody = canonicalMediaContentBlob(await recipient.loadMediaAsset(targetScript.reference.body.storageKey));
 		assert.deepEqual(new Uint8Array(await targetBody.arrayBuffer()), targetScript.bytes);
 		assert.deepEqual(reopened.assistanceAssets, project.assistanceAssets);
-		assert.deepEqual(reopened.sources, retained.map(({ source }) => source));
+		assert.deepEqual(reopened.sources, [...retained.map(({ source }) => source), ...binSources]);
+		assert.deepEqual(reopened.projectBin, project.projectBin);
+		for (const source of binSources) {
+			const stored: number[] = [];
+			for await (const chunk of recipient.readSourceChunks(source.storageKey)) stored.push(...chunk.channels[0]!);
+			assert.deepEqual(stored, [...binPcm]);
+		}
 		const reexported = await runtime.exportScapeProject(reopened, recipient);
 		assert.deepEqual(reexported.manifest.assets, exported.manifest.assets.filter(asset => !otherAudioOmitted || asset.sourceId !== otherDescriptor.sourceId));
 		assert.deepEqual(digestRepairs.map(({ path, reasonCode }) => [path, reasonCode]), damage !== 'unrelated-metadata'
 			? [['sources[0].contentSha256', 'data-reset']] : []);
+		if (binSources.length) {
+			context.diagnostic(`${unrelatedIndexed} unrelated Bin sources indexed while authenticating the missing speech digest`);
+			assert.equal(unrelatedIndexed, 0);
+		}
 	});
 }
 
