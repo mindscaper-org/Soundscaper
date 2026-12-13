@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { mkdir, readFile, readdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { StatementSync, type SQLInputValue } from 'node:sqlite';
+import test from 'node:test';
+
+import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
+import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
+import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
+import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { admission, authority, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
+
+test('revoking a native destination reads only jobs it can still change', async context => {
+	const { service, jobs, claim, grantId, outputRoot, privateStagingRoot } = await deliveryClaimFixture(context, 0);
+	const heavy = createSoundscaperDeliveryDescriptionV1({
+		label: 'Programme master', projectIdentity: PROJECT, destinationGrantId: grantId,
+		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+			settings: { format: 'wav', programmeNotes: '音形'.repeat(8_192) },
+			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+		}),
+	});
+	const current = authority(heavy);
+	const report = {
+		...result(heavy).report,
+		items: Array.from({ length: 128 }, (_, index) => ({
+			code: 'converted-source', severity: 'info' as const, disposition: 'converted' as const,
+			scope: { index }, data: { notes: 'Dialogue was resampled to the delivery clock before rendering the final programme.' },
+		})),
+		counts: { preserved: 0, converted: 128, missing: 0, omitted: 0 },
+	} satisfies DeliveryReport;
+	const enqueue = () => service.enqueue(heavy, null, admission(heavy));
+	const completed: { fileName: string; bytes: Uint8Array; jobId: string }[] = [];
+	for (let index = 0; index < 3; index += 1) {
+		const job = await enqueue();
+		const winner = await service.claimNext(current, job.jobId);
+		assert.ok(winner);
+		const fileName = `master-${String(index)}.wav`;
+		const bytes = Uint8Array.of(index, 2, 3, 4);
+		const stage = await service.beginWrite({ claimId: winner.claimId, fileName, size: bytes.length });
+		await service.writeChunk({ writeId: stage.writeId, offset: 0, bytes });
+		await service.finishWrite(stage.writeId);
+		const delivered = await service.complete({ claimId: winner.claimId, report,
+			currentAuthority: current, revalidateAuthority: () => current });
+		assert.equal(delivered.state, 'completed');
+		completed.push({ fileName, bytes, jobId: job.jobId });
+	}
+	const failed = await enqueue();
+	const failing = await service.claimNext(current, failed.jobId);
+	assert.ok(failing);
+	await service.fail(failing.claimId, 'encode-failed', report);
+	const cancelled = await enqueue();
+	await service.cancel(cancelled.jobId);
+	const stale = await enqueue();
+	assert.equal(await service.claimNext({ ...current, planFingerprint: '0'.repeat(64) }, stale.jobId), null);
+	const unrelatedOutput = join(dirname(outputRoot), 'independent-destination');
+	await mkdir(unrelatedOutput);
+	const unrelatedGrant = await service.authorizeRoot(unrelatedOutput);
+	const unrelatedDescription = deliveryDescription(unrelatedGrant.grantId);
+	const unrelated = await service.enqueue(unrelatedDescription, null, admission(unrelatedDescription));
+	const running = await claim(jobs[0]);
+	assert.ok(running);
+	await sealDelivery(service, running.claimId);
+	assert.equal((await readdir(privateStagingRoot)).length, 1);
+	const terminalIds = new Set([...completed.map(({ jobId }) => jobId), failed.jobId, cancelled.jobId, stale.jobId]);
+	const view = () => service.list({ currentProjectIdentity: PROJECT }).entries;
+	const terminalBefore = view().filter(row => terminalIds.has(row.jobId));
+	assert.deepEqual(terminalBefore.map(row => row.state), ['completed', 'completed', 'completed', 'failed', 'cancelled', 'stale']);
+
+	const selected: unknown[] = [];
+	let terminalBytes = 0;
+	const all: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['all']> = StatementSync.prototype.all;
+	const selection = context.mock.method(StatementSync.prototype, 'all', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const rows = all.call(this, ...args);
+		if (this.sourceSQL.startsWith('SELECT * FROM delivery_queue WHERE destination_grant_id = ?')) {
+			for (const row of rows) {
+				selected.push(row.job_id);
+				if (typeof row.job_id === 'string' && terminalIds.has(row.job_id)) {
+					for (const data of [row.description_json, row.result_json, row.report_json]) {
+						if (typeof data === 'string') terminalBytes += Buffer.byteLength(data);
+					}
+				}
+			}
+		}
+		return rows;
+	});
+	try {
+		assert.equal(await service.revokeRoot(grantId), true);
+		assert.equal(await service.revokeRoot(grantId), false);
+	} finally { selection.mock.restore(); }
+	context.diagnostic(`Terminal payload bytes returned during revocation: ${String(terminalBytes)}`);
+	assert.equal(terminalBytes, 0);
+	assert.deepEqual(new Set(selected), new Set(jobs));
+	assert.equal(selected.length, jobs.length);
+	const after = view();
+	assert.deepEqual(after.filter(row => terminalIds.has(row.jobId)), terminalBefore);
+	for (const jobId of jobs) assert.equal(after.find(row => row.jobId === jobId)?.state, 'needs-authorization');
+	assert.equal(after.find(row => row.jobId === unrelated.jobId)?.state, 'queued');
+	assert.deepEqual(await readdir(privateStagingRoot), []);
+	for (const { fileName, bytes } of completed) {
+		assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, fileName))), bytes);
+	}
+	assert.deepEqual(await service.reauthorizeRoot(grantId, outputRoot), { grantId });
+	for (const jobId of jobs) assert.equal(view().find(row => row.jobId === jobId)?.state, 'queued');
+	assert.deepEqual(view().filter(row => terminalIds.has(row.jobId)), terminalBefore);
+});

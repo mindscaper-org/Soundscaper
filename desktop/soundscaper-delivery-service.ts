@@ -56,6 +56,7 @@ import {
 export type { SoundscaperDeliveryClaim, SoundscaperDeliveryEvent, SoundscaperDeliveryPersistedState,
 	SoundscaperDeliverySummary, SoundscaperDeliveryVisibleState } from './soundscaper-delivery-service-contract.ts';
 const TERMINAL = new Set<SoundscaperDeliveryPersistedState>(['completed', 'cancelled', 'failed', 'stale']);
+const ROOT_REVOCATION_FILTER = `destination_grant_id = ? AND state NOT IN (${Array.from(TERMINAL, () => '?').join(', ')})`;
 
 export class SoundscaperDeliveryService {
 	readonly #database: DatabaseSync;
@@ -151,14 +152,12 @@ export class SoundscaperDeliveryService {
 
 	async revokeRoot(grantId: string): Promise<boolean> {
 		this.#assertWriter();
-		let changed = false;
-		this.#repository.mutation('root-revoked', null, null, () => {
-			changed = this.#roots.revoke(grantId, this.#now());
-		});
+		const changed = this.#repository.mutation('root-revoked', null, null,
+			() => this.#roots.revoke(grantId, this.#now()));
 		if (!changed) return false;
-		await Promise.all(this.#repository.rows('destination_grant_id = ?', grantId).map(async row => {
+		await Promise.all(this.#repository.rows(ROOT_REVOCATION_FILTER, grantId, ...TERMINAL).map(async row => {
 			if (row.state === 'running' && !await this.#abortRowWrite(row)) return;
-			if (!TERMINAL.has(row.state)) await this.#publication.settleRootRevocation(row);
+			await this.#publication.settleRootRevocation(row);
 		}));
 		return true;
 	}
