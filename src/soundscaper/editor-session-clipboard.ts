@@ -128,8 +128,9 @@ function prepareValidatedTrackDuplicateCarrier(
 		const targetEffectIds = new Set(request.effectIds.map(({ targetId }) => targetId))
 		if (project.tracks.some((track) => {
 			if (track.type !== 'audio') return false
-			const effectIds = track === sourceTrack ? currentEffectIds : trackEffectIds(track, `project track ${track.id}`)
-			return effectIds.some((id) => targetEffectIds.has(id))
+			return track === sourceTrack
+				? currentEffectIds.some(id => targetEffectIds.has(id))
+				: track.effects.some(({ id }) => targetEffectIds.has(id))
 		})) {
 			throw new RangeError('Soundscaper clipboard V8 target effect identity is already in use.')
 		}

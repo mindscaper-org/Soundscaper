@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createEffect } from '../src/common/editor/effects.js';
-import { createAudioTrack, createLabelTrack } from '../src/common/editor/project-media-factory.ts';
+import { createAudioClip, createAudioSource, createAudioTrack, createLabelTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProjectRuntimeSelection } from '../src/soundscaper/editor-project-runtime-selection.ts';
 import { createSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import {
@@ -15,6 +15,10 @@ import {
 } from '../src/soundscaper/editor-session-clipboard.ts';
 import { createMemoryFfmpeg } from './helpers/audio-editor-controller-fixtures.js';
 import { COPY, createAudioEditorController, createMemoryEngine, createProjectStore } from './helpers/audio-editor-controller-harness.js';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { audioRenderCustody } from './helpers/audio-render-custody.ts';
+import { clipboardProject as currentProject } from './helpers/clipboard-source-custody.ts';
 
 void test('Duplicate Track keeps a saved effect identity when it contains significant spaces', async context => {
 	type Options = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
@@ -191,6 +195,57 @@ void test('duplicating an audio rack checks its allocated effect IDs without col
 	assert.throws(() => prepareCurrentSoundscaperTrackDuplicateCarrierV8(project, {
 		...request, effectIds: [{ sourceId: 'voice-filter', targetId: 'guide-effect-23-11' }],
 	}), /target effect identity is already in use/iu);
+});
+
+void test('Duplicate Track uses already validated effect IDs from unrelated reopened racks', async context => {
+	const fixture = await audioRenderCustody(context);
+	const { controller, render, store } = fixture;
+	const selectedPcm = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : 0.25);
+	const guidePcm = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : -0.5);
+	const source = createAudioSource({ id: 'speech', sampleRate: 48_000, frameCount: selectedPcm.length, channelCount: 1 });
+	const guide = createAudioSource({ id: 'guide', sampleRate: 48_000, frameCount: guidePcm.length, channelCount: 1 });
+	const clip = createAudioClip({ id: 'speech-clip', sourceId: source.id, durationFrames: selectedPcm.length });
+	const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: 64, durationFrames: guidePcm.length });
+	const track = createAudioTrack({ id: 'voice', name: 'Speech', clipIds: [clip.id], effectsActive: false,
+		effects: [createEffect('highpass', { id: 'speech-filter' })] });
+	const guides = Array.from({ length: 24 }, (_, index) => createAudioTrack({
+		id: `custody-guide-${String(index)}`, clipIds: index === 0 ? [guideClip.id] : [], effectsActive: false,
+		effects: Array.from({ length: 12 }, (_, fx) => createEffect('highpass', { id: `custody-gfx-${String(index)}-${String(fx)}` })),
+	}));
+	const project = createSoundscaperProject({ id: 'duplicate-admitted-racks',
+		sources: [source, guide], clips: [clip, guideClip], tracks: [track, ...guides],
+	});
+	await fixture.open(project, new Map([[source.id, [selectedPcm]], [guide.id, [guidePcm]]]));
+	await controller.actions.preferences.update({ editing: { applyMicrofadesToNewClips: false } });
+	const before = currentProject(controller.project);
+	const original = await render(128);
+	const getDescriptor = Object.getOwnPropertyDescriptor;
+	let inspectedGuideSlots = 0;
+	const observer = context.mock.method(Object, 'getOwnPropertyDescriptor', (value: object, key: PropertyKey) => {
+		const first: unknown = Array.isArray(value) ? value[0] : null;
+		if (first && typeof first === 'object' && 'id' in first && typeof first.id === 'string' && first.id.startsWith('custody-gfx-')
+			&& new Error().stack?.includes('at trackEffectIds')) inspectedGuideSlots += 1;
+		return getDescriptor(value, key);
+	});
+	try { controller.actions.track.duplicate(track.id); }
+	finally { observer.mock.restore(); }
+	const after = currentProject(controller.project);
+	const copied = after.tracks.find(({ id }) => id === controller.getSnapshot().selectedTrackId);
+	assert.ok(copied?.type === 'audio' && copied.id !== track.id && copied.effects[0]?.id !== track.effects[0]?.id);
+	assert.equal(after.clips.find(({ id }) => id === copied.clipIds[0])?.sourceId, source.id);
+	assert.deepEqual(after.tracks.filter(({ id }) => id.startsWith('custody-guide-')), before.tracks.slice(1));
+	const mixed = await render(128);
+	assert.deepEqual(mixed.map(channel => channel.slice(0, 64)), original.map(channel => channel.slice(0, 64).map(value => value * 2)));
+	assert.deepEqual(mixed.map(channel => channel.slice(64)), original.map(channel => channel.slice(64)));
+	assertPcmChannelsEqual(await readCustodyPcm(store, guide), [guidePcm], 'unchanged guide PCM');
+	controller.actions.edit.undo();
+	assert.deepEqual(currentProject(controller.project).tracks, before.tracks);
+	assert.deepEqual(await render(128), original);
+	assert.throws(() => prepareCurrentSoundscaperTrackDuplicateCarrierV8(before, {
+		sourceTrackId: track.id, targetTrackId: 'fresh-voice',
+		effectIds: [{ sourceId: 'speech-filter', targetId: 'custody-gfx-23-11' }],
+	}), /target effect identity is already in use/u);
+	assert.equal(inspectedGuideSlots, 0, 'admitted guide racks need no second structural inspection');
 });
 
 test('track duplicate clipboard requires one-to-one effect remapping', () => {
