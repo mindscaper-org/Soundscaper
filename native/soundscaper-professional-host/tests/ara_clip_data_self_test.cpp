@@ -1,11 +1,48 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 #include "ara_clip_data.h"
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <limits>
 #define REQUIRE(condition) do { if (!(condition)) { std::fprintf(stderr, "ARA PCM check failed at %d\n", __LINE__); return 1; } } while (false)
+
+namespace {
+
+int validatesWholePacketsBeforeAppending()
+{
+	constexpr uint32_t frames = 33u;
+	soundscaper::AraClipData data;
+	const soundscaper_pro_ara_clip clip{"packet-source", "Packet validation", 48000.0, 2u, frames,
+		0.0, 0.0, frames / 48000.0};
+	REQUIRE(data.configure(clip) == SOUNDSCAPER_PRO_OK);
+	std::array<float, frames> left{}, right{};
+	left.fill(0.25F);
+	right.fill(-0.5F);
+	left[0] = -0.0F;
+	right[16] = std::numeric_limits<float>::denorm_min();
+	const float *input[]{left.data(), right.data()};
+	for (uint32_t index : {0u, 15u, 16u, 31u, 32u}) {
+		const float saved = right[index];
+		for (uint32_t invalid : {0x7f800000u, 0xff800000u, 0x7fc00000u, 0x7f800001u}) {
+			right[index] = std::bit_cast<float>(invalid);
+			REQUIRE(data.write(0u, input, 2u, frames) == SOUNDSCAPER_PRO_FORMAT_REFUSED);
+			REQUIRE(!data.ready());
+		}
+		right[index] = saved;
+	}
+	REQUIRE(data.write(0u, input, 2u, frames) == SOUNDSCAPER_PRO_OK);
+	std::array<float, frames> readLeft{}, readRight{};
+	void *output[]{readLeft.data(), readRight.data()};
+	REQUIRE(data.ready() && data.read(0, frames, output, false));
+	REQUIRE(std::memcmp(readLeft.data(), left.data(), frames * sizeof(float)) == 0);
+	REQUIRE(std::memcmp(readRight.data(), right.data(), frames * sizeof(float)) == 0);
+	return 0;
+}
+
+} // namespace
+
 int main()
 {
 	soundscaper::AraClipData data;
@@ -66,5 +103,5 @@ int main()
 	REQUIRE(data.write(0u, remaining, 1u, 2u) == SOUNDSCAPER_PRO_OK);
 	REQUIRE(data.ready() && data.read(0, 2, output, false));
 	REQUIRE(first[0] == left[2] && first[1] == left[3]);
-	return 0;
+	return validatesWholePacketsBeforeAppending();
 }

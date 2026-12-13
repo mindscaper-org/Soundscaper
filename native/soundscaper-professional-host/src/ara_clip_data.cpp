@@ -1,11 +1,33 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 #include "ara_clip_data.h"
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <limits>
 namespace soundscaper {
 namespace {
+bool finitePlane(const float *plane, size_t frames)
+{
+	static_assert(sizeof(float) == sizeof(uint32_t) && std::numeric_limits<float>::is_iec559);
+	constexpr size_t blockFrames = 16u;
+	const auto nonfinite = [](float sample) {
+		constexpr uint32_t exponentMask = 0x7f800000u;
+		return (std::bit_cast<uint32_t>(sample) & exponentMask) == exponentMask;
+	};
+	while (frames >= blockFrames) {
+		// Reduce each block before branching so the compiler can check several samples together.
+		uint32_t foundNonfinite = 0u;
+		for (size_t frame = 0u; frame < blockFrames; ++frame) {
+			foundNonfinite |= static_cast<uint32_t>(nonfinite(plane[frame]));
+		}
+		if (foundNonfinite != 0u) return false;
+		plane += blockFrames;
+		frames -= blockFrames;
+	}
+	return std::none_of(plane, plane + frames, nonfinite);
+}
+
 template <typename Sample>
 void readPlane(Sample *destination, const float *source, int64_t leading, int64_t copied, int64_t total)
 {
@@ -48,10 +70,7 @@ soundscaper_pro_status AraClipData::write(uint32_t start, const float *const *pl
 	if (planes == nullptr || channels != channelCount || frames == 0u || frames > 65536u
 		|| start != written || start > frameCount || frames > frameCount - start) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
 	for (uint32_t channel = 0u; channel < channels; ++channel) {
-		if (planes[channel] == nullptr) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
-		for (uint32_t frame = 0u; frame < frames; ++frame) {
-			if (!std::isfinite(planes[channel][frame])) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
-		}
+		if (planes[channel] == nullptr || !finitePlane(planes[channel], frames)) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
 	}
 	for (uint32_t channel = 0u; channel < channels; ++channel) {
 		auto &destination = samples[channel];
