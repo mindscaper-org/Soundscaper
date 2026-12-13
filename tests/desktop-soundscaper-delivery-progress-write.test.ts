@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync, StatementSync } from 'node:sqlite';
 import test from 'node:test';
@@ -73,7 +73,7 @@ test('ordinary native progress uses one prepared write and keeps the monotonic e
 	}
 });
 
-test('native write admission and sealing check the live claim without loading the plan', async context => {
+test('native write admission, abort and sealing read their live authority without loading the plan', async context => {
 	const { service, grantId, outputRoot } = await deliveryClaimFixture(context, 0);
 	const description = createSoundscaperDeliveryDescriptionV1({
 		label: 'Programme mix', projectIdentity: PROJECT, destinationGrantId: grantId,
@@ -90,12 +90,15 @@ test('native write admission and sealing check the live claim without loading th
 		sampleRate: 48_000, bitDepth: 24, dither: 'none',
 	}));
 	const fileName = 'sealed-programme.wav';
+	const abandoned = await service.beginWrite({ claimId: claim.claimId, fileName: 'aborted-programme.wav', size: wave.byteLength });
+	await service.writeChunk({ writeId: abandoned.writeId, offset: 0, bytes: wave });
 	const get = StatementSync.prototype.get;
-	const observed = { begin: { reads: 0, descriptionBytes: 0 }, seal: { reads: 0, descriptionBytes: 0 } };
-	let phase: keyof typeof observed | null = 'begin';
+	const observed = { abort: { reads: 0, descriptionBytes: 0 }, begin: { reads: 0, descriptionBytes: 0 }, seal: { reads: 0, descriptionBytes: 0 } };
+	let phase: keyof typeof observed | null = 'abort';
 	const observe = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: Parameters<typeof get>) {
 		const row = get.call(this, ...args);
-		if (phase && this.sourceSQL.includes("claim_id = ? AND state = 'running'")) {
+		const query = phase === 'abort' ? 'FROM delivery_queue WHERE job_id = ?' : "claim_id = ? AND state = 'running'";
+		if (phase && this.sourceSQL.includes(query)) {
 			const phaseReads = observed[phase];
 			phaseReads.reads++;
 			if (typeof row?.description_json === 'string') phaseReads.descriptionBytes += Buffer.byteLength(row.description_json);
@@ -103,6 +106,8 @@ test('native write admission and sealing check the live claim without loading th
 		return row;
 	});
 	try {
+		await service.abortWrite(abandoned.writeId);
+		phase = 'begin';
 		const { writeId } = await service.beginWrite({ claimId: claim.claimId, fileName, size: wave.byteLength });
 		phase = null;
 		await service.writeChunk({ writeId, offset: 0, bytes: wave });
@@ -113,7 +118,9 @@ test('native write admission and sealing check the live claim without loading th
 	assert.equal((await service.complete({ claimId: claim.claimId, report: reported,
 		currentAuthority: current, revalidateAuthority: () => current })).state, 'completed');
 	assert.deepEqual(await readFile(join(outputRoot, fileName)), wave);
-	assert.deepEqual(observed, { begin: { reads: 4, descriptionBytes: 0 }, seal: { reads: 2, descriptionBytes: 0 } });
+	assert.deepEqual(await readdir(outputRoot), [fileName]);
+	assert.equal(service.events().events.filter(({ type, jobId }) => type === 'write-cleared' && jobId === queued.jobId).length, 1);
+	assert.deepEqual(observed, { abort: { reads: 1, descriptionBytes: 0 }, begin: { reads: 4, descriptionBytes: 0 }, seal: { reads: 2, descriptionBytes: 0 } });
 });
 
 test('delivery progress still reports a missing job without appending an event', () => {

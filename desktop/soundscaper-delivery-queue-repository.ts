@@ -44,6 +44,7 @@ export class SoundscaperDeliveryQueueRepository {
 	#selectClaimEligibility: StatementSync | undefined;
 	#selectRunningClaimIdentity: StatementSync | undefined;
 	#selectRunningWriteClaim: StatementSync | undefined;
+	#selectStagingName: StatementSync | undefined;
 	#writeClaim: StatementSync | undefined;
 	#writeProgress: StatementSync | undefined;
 
@@ -285,7 +286,12 @@ export class SoundscaperDeliveryQueueRepository {
 	}
 
 	clearStaging(jobId: string, stagingName: string): void {
-		if (this.row(jobId).staging_name !== stagingName) return;
+		const select = this.#selectStagingName ??= this.#database.prepare(
+			'SELECT staging_name FROM delivery_queue WHERE job_id = ?',
+		);
+		const current = select.get(soundscaperDeliveryId(jobId, 'job'));
+		if (!current) throw new Error('The Soundscaper delivery job does not exist.');
+		if (current.staging_name !== stagingName) return;
 		this.mutation('write-cleared', jobId, 'running', () => {
 			this.#database.prepare(`
 				UPDATE delivery_queue SET staging_name = NULL, staging_volume_identity = NULL,
