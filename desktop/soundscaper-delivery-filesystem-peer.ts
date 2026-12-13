@@ -2,7 +2,7 @@
 
 /** One bounded SDF1 helper exchange. */
 
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams, SpawnOptionsWithoutStdio } from 'node:child_process';
 
 import { isSoundscaperDeliveryFilesystemSnapshot } from './soundscaper-delivery-filesystem-authority.ts';
 import {
@@ -27,7 +27,7 @@ export const OP = Object.freeze({
 	recovered: 0x87, finalInspection: 0x88,
 });
 
-export type SpawnProcess = typeof spawn;
+export type SpawnProcess = (command: string, args: readonly string[], options: SpawnOptionsWithoutStdio) => ChildProcessWithoutNullStreams;
 
 export class FramedPeer {
 	readonly #child: ChildProcessWithoutNullStreams;
@@ -111,15 +111,21 @@ export class FramedPeer {
 		if (this.#closed) return;
 		this.#closed = true;
 		this.#child.stdin.end();
-		if (this.#failed) {
-			try { this.#child.kill(); } catch { /* process never spawned */ }
-			return;
-		}
+		// A failed request already signaled the helper. A spawned process still owns its handles until exit.
+		if (this.#failed && this.#child.pid === undefined) return;
 		if (this.#child.exitCode === null && this.#child.signalCode === null) {
 			await new Promise<void>((resolve) => {
-				const timer = setTimeout(() => { this.#child.kill(); resolve(); }, 2_000);
+				const finish = () => {
+					clearTimeout(timer);
+					this.#child.off('exit', finish);
+					resolve();
+				};
+				const timer = setTimeout(() => {
+					try { this.#child.kill(this.#failed ? 'SIGKILL' : undefined); }
+					finally { finish(); }
+				}, 2_000);
 				timer.unref?.();
-				this.#child.once('exit', () => { clearTimeout(timer); resolve(); });
+				this.#child.once('exit', finish);
 			});
 		}
 	}
