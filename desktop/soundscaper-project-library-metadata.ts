@@ -241,8 +241,9 @@ function opaqueId(value: unknown, name: string): string {
 }
 
 function boundedText(value: unknown, name: string, maximumBytes: number): string {
-	if (typeof value !== 'string' || value.length === 0 || !value.trim()
-		|| new TextEncoder().encode(value).byteLength > maximumBytes) {
+	// Each UTF-16 code unit accounts for one to three UTF-8 bytes, including replacement characters.
+	if (typeof value !== 'string' || value.length === 0 || value.length > maximumBytes || !value.trim()
+		|| (value.length * 3 > maximumBytes && new TextEncoder().encode(value).byteLength > maximumBytes)) {
 		throw new TypeError(`Soundscaper desktop baseline ${name} is invalid`);
 	}
 	return value;
