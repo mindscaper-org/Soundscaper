@@ -4,6 +4,7 @@ import type {
 	ControllerTrackDuplicateCarrier,
 	ControllerTrackDuplicateRequest,
 } from '../common/editor/controller/document/project-runtime.ts'
+import { isImmutableDataTree } from '../common/editor/immutable-data-tree.ts'
 import type { SoundscaperProject } from './editor-project.ts'
 import { validateSoundscaperProject } from './editor-project-validation.ts'
 
@@ -25,6 +26,7 @@ export interface SoundscaperTrackDuplicateClipboardV8 {
 }
 
 type SoundscaperClipboardProject = SoundscaperProject
+const validatedClipboardProjects = new WeakSet<object>()
 
 /** Capture only the identity authority needed to remap one exact track duplicate. */
 export function createSoundscaperTrackDuplicateClipboardV8(
@@ -172,7 +174,11 @@ function normalizeRequest(value: unknown): Readonly<ControllerTrackDuplicateRequ
  * duplication once the app started booting the V23 selection by default.
  */
 function validateSoundscaperClipboardAuthority(project: unknown): void {
-	validateSoundscaperProject(project)
+	if (project && typeof project === 'object' && validatedClipboardProjects.has(project)) return
+	if (validateSoundscaperProject(project) && Object.isFrozen(project) && isImmutableDataTree(project)) {
+		// A multi-track Duplicate requests a separate carrier for the same immutable edit snapshot.
+		validatedClipboardProjects.add(project)
+	}
 }
 
 function plainExactRecord<const Field extends string>(
