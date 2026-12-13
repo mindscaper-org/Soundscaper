@@ -35,7 +35,10 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 	'missing-source-frame-count-clip-extent-with-lost-audio', 'missing-final-duration-with-lost-audio', 'missing-original-digest-with-lost-audio',
 	'missing-timing-timescale', 'missing-timing-timescale-with-lost-audio', 'explicit-wrong-timing-timescale',
 	'missing-timing-timescale-conflicting-receipt', 'missing-timing-timescale-bad-timing', 'missing-timing-timescale-bad-picture',
-	'missing-timing-timescale-external', 'missing-timing-timescale-duplicate', 'missing-timing-timescale-clip-extent'] as const) {
+	'missing-timing-timescale-external', 'missing-timing-timescale-duplicate', 'missing-timing-timescale-clip-extent',
+	'missing-picture-rate', 'missing-picture-rate-with-lost-audio', 'explicit-wrong-picture-rate', 'missing-picture-rate-missing-decision',
+	'missing-picture-rate-invalid-decision', 'missing-picture-rate-conflicting-receipt', 'missing-picture-rate-bad-timing',
+	'missing-picture-rate-bad-picture', 'missing-picture-rate-external', 'missing-picture-rate-duplicate', 'missing-picture-rate-clip-extent'] as const) {
 	void test(`A real recovered archive keeps exact final picture timing after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
@@ -43,7 +46,8 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 		const sequence = { id: 'programme', rate: { num: 80, den: 3 } };
 		const sampleRate = 48_000;
 		const external = damage === 'external-descriptor-only' || damage === 'missing-original-digest-external'
-			|| damage === 'missing-source-frame-count-external' || damage === 'missing-timing-timescale-external';
+			|| damage === 'missing-source-frame-count-external' || damage === 'missing-timing-timescale-external'
+			|| damage === 'missing-picture-rate-external';
 		const entries = await Promise.all([endEditedMp4TimingProbeMedia, siblingFixture].map(async (fixture, index) => {
 			const bytes = Uint8Array.from(fixture.file.buffer);
 			const body = new Blob([bytes], { type: fixture.file.mimeType });
@@ -95,6 +99,7 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 		assert.equal(targetVideo.encoding === 'external-file-v1', external);
 		let archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { sources: { name: string; sourceFrameCount?: number; contentSha256?: string;
+				frameRate?: unknown; timingDecision: { rate?: unknown };
 				timingAsset: Record<string, unknown> }[];
 				metadata: Record<string, unknown>; clips: { sourceInFrame: number }[] };
 			const source = raw.sources[0]!;
@@ -103,7 +108,15 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 			else if (damage === 'explicit-wrong-original-digest') source.contentSha256 = sibling.timing.reference.sourceSha256;
 			else if (damage === 'explicit-wrong-source-frame-count') source.sourceFrameCount = target.timing.reference.frameCount + 1;
 			else if (damage === 'explicit-wrong-timing-timescale') source.timingAsset.timescale = target.timing.reference.timescale - 1;
-			else if (damage.startsWith('missing-timing-timescale')) {
+			else if (damage === 'explicit-wrong-picture-rate') source.frameRate = { num: 13, den: 1 };
+			else if (damage.startsWith('missing-picture-rate')) {
+				delete source.frameRate;
+				if (damage === 'missing-picture-rate-missing-decision') delete source.timingDecision.rate;
+				if (damage === 'missing-picture-rate-invalid-decision') source.timingDecision.rate = { num: 30, den: 0 };
+				if (damage === 'missing-picture-rate-conflicting-receipt') source.timingAsset.sourceSha256 = sibling.timing.reference.sourceSha256;
+				if (damage === 'missing-picture-rate-duplicate') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
+				if (damage === 'missing-picture-rate-clip-extent') raw.clips[0]!.sourceInFrame = 1;
+			} else if (damage.startsWith('missing-timing-timescale')) {
 				delete source.timingAsset.timescale;
 				if (damage === 'missing-timing-timescale-conflicting-receipt') source.timingAsset.finalFrameDurationTicks = '993';
 				if (damage === 'missing-timing-timescale-duplicate') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
@@ -127,9 +140,11 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 			}
 		});
 		const badTiming = damage === 'bad-timing-bytes' || damage === 'missing-original-digest-bad-timing'
-			|| damage === 'missing-source-frame-count-bad-timing' || damage === 'missing-timing-timescale-bad-timing';
+			|| damage === 'missing-source-frame-count-bad-timing' || damage === 'missing-timing-timescale-bad-timing'
+			|| damage === 'missing-picture-rate-bad-timing';
 		if (lostAudio || badTiming || damage === 'bad-picture-bytes' || damage === 'missing-original-digest-bad-picture'
-			|| damage === 'missing-source-frame-count-bad-picture' || damage === 'missing-timing-timescale-bad-picture') {
+			|| damage === 'missing-source-frame-count-bad-picture' || damage === 'missing-timing-timescale-bad-picture'
+			|| damage === 'missing-picture-rate-bad-picture') {
 			const entries = unzipSync(new Uint8Array(await archive.arrayBuffer()));
 			const audioAsset = exported.manifest.assets.find(({ sourceId }) => sourceId === audio.id);
 			if (lostAudio) assert.equal(audioAsset?.encoding, 'audio-f32le-chunks-v1');
@@ -168,9 +183,10 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 		const inputs: ReadonlyArray<{ kind: string; sourceId: string | null }> = createVideoExportPlan(reopened, { format: 'webm' }).inputs;
 		const videoInputs = inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId);
 		const repairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(({ path }) => ['.timingAsset.finalFrameDurationTicks', '.timingAsset.timescale', '.contentSha256', '.sourceFrameCount']
+			?.filter(({ path }) => ['.timingAsset.finalFrameDurationTicks', '.timingAsset.timescale', '.contentSha256', '.sourceFrameCount', '.frameRate']
 				.some(field => path.endsWith(field))) ?? [];
-		const repairField = damage === 'missing-final-duration' || damage === 'missing-final-duration-with-lost-audio' ? 'timingAsset.finalFrameDurationTicks'
+		const repairField = damage === 'missing-picture-rate' || damage === 'missing-picture-rate-with-lost-audio' ? 'frameRate'
+			: damage === 'missing-final-duration' || damage === 'missing-final-duration-with-lost-audio' ? 'timingAsset.finalFrameDurationTicks'
 			: damage === 'missing-original-digest' || damage === 'missing-original-digest-with-lost-audio' ? 'contentSha256'
 				: damage === 'missing-source-frame-count' || damage === 'missing-source-frame-count-with-lost-audio' ? 'sourceFrameCount'
 					: damage === 'missing-timing-timescale' || damage === 'missing-timing-timescale-with-lost-audio' ? 'timingAsset.timescale' : null;

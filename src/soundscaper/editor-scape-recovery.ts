@@ -50,7 +50,7 @@ const mediaKinds = new Set(['audio', 'video', 'video-timing']);
 type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
 type SourceRepair = Readonly<{
 	source: Readonly<Record<string, unknown>>;
-	field: 'kind' | 'contentSha256' | 'frameCount' | 'sourceFrameCount' | 'timingAsset.finalFrameDurationTicks' | 'timingAsset.timescale';
+	field: 'kind' | 'contentSha256' | 'frameCount' | 'frameRate' | 'sourceFrameCount' | 'timingAsset.finalFrameDurationTicks' | 'timingAsset.timescale';
 	reason: string;
 }>;
 type InvalidExtensionBody = Readonly<{ asset: ScapeAssetDescriptor; digest: string; size: number }>;
@@ -304,6 +304,7 @@ function prepareMissingAudioFrameCount(source: Readonly<Record<string, unknown>>
 
 function matchesRecoveredVideo(source: Readonly<Record<string, unknown>>, original: ScapeAssetDescriptor,
 	verifiedAssets: ReadonlyMap<string, ScapeAssetDescriptor>, verifiedTiming: ReadonlyMap<string, TimingSummary>): boolean {
+	if (!Object.hasOwn(source, 'frameRate')) return false;
 	if (original.encoding !== EXTERNAL_MEDIA_ENCODING && source.contentSha256 !== undefined
 		&& original.sha256 !== source.contentSha256) return false;
 	if (source.timingAsset == null) return true;
@@ -324,7 +325,8 @@ function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, or
 	verifiedAssets: ReadonlyMap<string, ScapeAssetDescriptor>, verifiedTiming: ReadonlyMap<string, TimingSummary>,
 ): SourceRepair | null {
 	const reference = record(source.timingAsset);
-	if (original.encoding !== 'original' || record(source.timingDecision)?.mode !== 'exact'
+	const decision = record(source.timingDecision);
+	if (original.encoding !== 'original' || decision?.mode !== 'exact'
 		|| typeof reference?.storageKey !== 'string') return null;
 	const summary = verifiedTiming.get(reference.storageKey);
 	if (!summary) return null;
@@ -341,6 +343,9 @@ function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, or
 	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(source, 'sourceFrameCount')) {
 		repair = { source: { ...source, sourceFrameCount: summary.frameCount }, field: 'sourceFrameCount',
 			reason: 'Restored the missing picture frame count from the verified timing asset.' };
+	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(source, 'frameRate') && Object.hasOwn(decision, 'rate')) {
+		repair = { source: { ...source, frameRate: decision.rate }, field: 'frameRate',
+			reason: 'Restored the missing picture frame rate from its saved exact timing decision.' };
 	} else return null;
 	return matchesRecoveredVideo(repair.source, original, verifiedAssets, verifiedTiming) ? repair : null;
 }
