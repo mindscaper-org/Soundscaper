@@ -56,15 +56,16 @@ export function bindSoundscaperProjectRecovery(
 					candidates.set(index, recovery);
 				}
 				assertCurrent();
-				if (!recovery.checkpointsCopied && store.analysisRepository) {
+				const checkpointStore = !recovery.checkpointsCopied && store.analysisRepository;
+				if (checkpointStore) {
 					if (retrying) {
 						await assertSavedRecoveryCopy(store, recovery.result.project);
 						assertCurrent();
 					}
-					await copyOrdinaryRecordingRecoveryToProject(store.analysisRepository, inspection.projectId, recovery.result.project);
+					await copyOrdinaryRecordingRecoveryToProject(checkpointStore, inspection.projectId, recovery.result.project);
 					recovery.checkpointsCopied = true;
 				}
-				if (retrying) await assertSavedRecoveryCopy(store, recovery.result.project);
+				if (retrying || checkpointStore) await assertSavedRecoveryCopy(store, recovery.result.project);
 				assertCurrent();
 				await open(recovery.result.project);
 				return recovery.result;
