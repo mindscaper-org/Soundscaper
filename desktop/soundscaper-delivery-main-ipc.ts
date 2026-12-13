@@ -98,6 +98,13 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 		const binding = {};
 		bindingRequests.set(owner, binding);
 		const current = () => !disposed && bindingRequests.get(owner) === binding;
+		const previous = openProjects.get(owner);
+		if (previous && requested !== null && previous.projectId !== requested) {
+			// A project switch retires the old binding before reading the next saved authority.
+			openProjects.delete(owner);
+			await worker.bindOwnerProject(owner, null);
+			if (!current()) return null;
+		}
 		const authority = requested === null ? null : await availableProjectAuthority(options, requested);
 		if (!current()) return null;
 		const project = authority?.projectIdentity ?? null;
