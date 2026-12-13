@@ -3,13 +3,14 @@
 import type { ParameterDescriptor } from '../common/editor/parameter-address.ts';
 
 export function normalizeControlValue(value: unknown, descriptor: ParameterDescriptor): number {
-	if (typeof value !== 'number' || !Number.isFinite(value) || Object.is(value, -0)) {
+	if (typeof value !== 'number' || !Number.isFinite(value)) {
 		throw new RangeError('Automation control value must be a finite canonical number.');
 	}
 	if (value < descriptor.minimum || value > descriptor.maximum) {
 		throw new RangeError('Automation control value is outside its parameter range.');
 	}
-	return value;
+	// Bipolar knobs can round a negative fraction to zero during a drag.
+	return value === 0 ? 0 : value;
 }
 
 export function nonNegativeFrame(value: unknown): number {
