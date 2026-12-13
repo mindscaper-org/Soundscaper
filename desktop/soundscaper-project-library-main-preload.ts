@@ -271,7 +271,7 @@ export function createSoundscaperDesktopProjectLibraryMainPreloadBridge(
 				SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.readNativePluginState,
 				bodyId,
 			);
-			return result === null ? null : validateSoundscaperNativePluginStateBodyRecordV1(result);
+			return result === null ? null : validateSoundscaperNativePluginStateBodyRecordV1(result, bodyId);
 		},
 		async readNativePluginStateMetadata(bodyIdValue: unknown) {
 			assertOperational();
