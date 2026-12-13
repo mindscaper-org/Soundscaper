@@ -171,7 +171,8 @@ export class SoundscaperDesktopRendererCatalog {
 		signal?.throwIfAborted();
 		request.assertCurrent?.();
 		const snapshot = raw === null ? null : validateSoundscaperDesktopBundle(this.#profile, raw, projectId);
-		if (!snapshot || snapshot.bundle.project.sha256 !== witness.expectedProject.projectSha256
+		if (!snapshot || snapshot.bundle.project.id !== witness.entryId
+			|| snapshot.bundle.project.sha256 !== witness.expectedProject.projectSha256
 			|| snapshot.bundle.metadataRevision < witness.expectedMetadataRevision) {
 			throw new Error('The desktop project changed before confirming an unchanged save.');
 		}

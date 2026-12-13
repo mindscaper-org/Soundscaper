@@ -239,35 +239,49 @@ void test('desktop project reads release cancelled callers without minting a wri
 			assert.deepEqual(await renderer.publishProjectIfCurrentWithWriteFence(source, source, token), source);
 		});
 
-		await context.test('an unchanged save rejects a recreated project with the same ID and revision', async () => {
-			const source = await renderer.readProject(project.id);
-			const original = await connection.readProjectBundle(project.id);
-			assert.ok(source && original);
-			const deleted = await connection.deleteProject({ projectId: source.id,
-				expectedMetadataRevision: original.metadataRevision,
-				expectedProject: { projectRevision: original.project.projectRevision, projectSha256: original.project.sha256 } });
-			// Publication history retains 32 completed writes before reclaiming old revisions.
-			const retainedHistory = createSoundscaperProject({ id: 'later-publication-history' });
-			let metadataRevision = deleted.metadataRevision;
-			let expectedProject: { projectRevision: number; projectSha256: string } | null = null;
-			for (let revision = 0; revision < 32; revision += 1) {
-				const publicationId = revision.toString(16).padStart(48, 'a');
-				await connection.beginPublication({ publicationId, expectedMetadataRevision: metadataRevision, expectedProject,
-					project: { ...retainedHistory, revision }, bodies: [] });
-				const result = await connection.finishPublication({ publicationId });
-				metadataRevision = result.metadataRevision;
-				expectedProject = { projectRevision: result.project.projectRevision, projectSha256: result.project.sha256 };
-			}
-			const recreated = { ...source, metadata: { ...source.metadata, comments: 'Another editing generation' } };
-			const replacementId = '20'.repeat(24);
-			await connection.beginPublication({ publicationId: replacementId, expectedMetadataRevision: metadataRevision,
-				expectedProject: null, project: recreated, bodies: [] });
-			const published = await connection.finishPublication({ publicationId: replacementId });
-			assert.notEqual(published.project.sha256, original.project.sha256);
-			assert.equal((await renderer.listProjects()).find(row => row.id === source.id)?.revision, source.revision);
-			await assert.rejects(renderer.publishProject({ project: source }), /changed before confirming an unchanged save/u);
-			assert.deepEqual(await connection.readProjectBundle(source.id), published);
-		});
+		for (const identical of [false, true]) {
+			const label = identical ? 'an identical document' : 'a different document';
+			await context.test(`an unchanged save rejects a recreated entry with ${label} and the same revision`, async () => {
+				const metadata = await connection.listProjects();
+				const newProject = createSoundscaperProject({ id: `native-recreated-${String(identical)}` });
+				const initialId = (identical ? '31' : '30').repeat(24);
+				await connection.beginPublication({ publicationId: initialId, expectedMetadataRevision: metadata.metadataRevision,
+					expectedProject: null, project: newProject, bodies: [] });
+				await connection.finishPublication({ publicationId: initialId });
+				const source = await renderer.readProject(newProject.id);
+				const original = await connection.readProjectBundle(newProject.id);
+				assert.ok(source && original);
+				const deleted = await connection.deleteProject({ projectId: source.id,
+					expectedMetadataRevision: original.metadataRevision,
+					expectedProject: { projectRevision: original.project.projectRevision, projectSha256: original.project.sha256 } });
+				// Publication history retains 32 completed writes before reclaiming old revisions.
+				const retainedHistory = createSoundscaperProject({ id: `later-publication-history-${String(identical)}` });
+				let metadataRevision = deleted.metadataRevision;
+				let expectedProject: { projectRevision: number; projectSha256: string } | null = null;
+				for (let revision = 0; revision < 32; revision += 1) {
+					const publicationId = revision.toString(16).padStart(48, identical ? 'a' : 'b');
+					await connection.beginPublication({ publicationId, expectedMetadataRevision: metadataRevision, expectedProject,
+						project: { ...retainedHistory, revision }, bodies: [] });
+					const result = await connection.finishPublication({ publicationId });
+					metadataRevision = result.metadataRevision;
+					expectedProject = { projectRevision: result.project.projectRevision, projectSha256: result.project.sha256 };
+				}
+				const recreated = identical ? source : { ...source, metadata: { ...source.metadata, comments: 'Another editing generation' } };
+				const replacementId = (identical ? '33' : '32').repeat(24);
+				await connection.beginPublication({ publicationId: replacementId, expectedMetadataRevision: metadataRevision,
+					expectedProject: null, project: recreated, bodies: [] });
+				const published = await connection.finishPublication({ publicationId: replacementId });
+				assert.notEqual(published.project.id, original.project.id);
+				assert.equal(published.project.sha256 === original.project.sha256, identical);
+				assert.equal((await renderer.listProjects()).find(row => row.id === source.id)?.revision, source.revision);
+				await assert.rejects(renderer.publishProject({ project: source }), /changed before confirming an unchanged save/u);
+				assert.deepEqual(await connection.readProjectBundle(source.id), published);
+				if (identical) {
+					assert.deepEqual(await renderer.readProject(source.id), recreated);
+					assert.deepEqual(await renderer.publishProject({ project: recreated }), recreated);
+				}
+			});
+		}
 
 		await context.test('an unchanged save revalidates once after an unrelated native catalog change', async () => {
 			const project = createSoundscaperProject({ id: 'existing-unchanged-save' });
