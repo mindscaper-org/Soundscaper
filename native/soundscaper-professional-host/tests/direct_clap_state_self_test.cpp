@@ -8,9 +8,34 @@
 #include <cstring>
 #include <limits>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
+
+bool checkLatency(const char *path)
+{
+	std::unique_ptr<soundscaper::DirectClapInstance> plugin;
+	if (soundscaper::openDirectClap(path, "org.soundscaper.fixture.deterministic-gain",
+		48000.0, 256u, plugin) != SOUNDSCAPER_PRO_OK || plugin == nullptr || plugin->latency() != 32u) return false;
+	bool rendered = false;
+	uint32_t latency = 0u;
+	std::thread processing([&]() {
+		const std::array<float, 2> left{-0.0F, 0.125F}, right{-0.25F, 0.5F};
+		std::array<float, 2> outLeft{}, outRight{};
+		const float *inputs[]{left.data(), right.data()};
+		float *outputs[]{outLeft.data(), outRight.data()};
+		rendered = plugin->process(inputs, 2u, outputs, 2u, 2u) == SOUNDSCAPER_PRO_OK
+			&& std::signbit(outLeft[0]) && outLeft[1] == 0.25F
+			&& outRight[0] == -0.5F && outRight[1] == 1.0F;
+		latency = plugin->latency();
+	});
+	processing.join();
+	if (rendered && latency == 32u) return true;
+	std::fprintf(stderr, "Direct CLAP worker render succeeded=%d, latency=%u (expected 32).\n",
+		static_cast<int>(rendered), static_cast<unsigned int>(latency));
+	return false;
+}
 
 bool checkState(const char *path, bool empty)
 {
@@ -132,5 +157,6 @@ int main(int argc, char **argv)
 		return 2;
 	}
 	if (!checkSaveRefusals(argv[2])) return 3;
+	if (!checkLatency(argv[1])) return 4;
 	return 0;
 }

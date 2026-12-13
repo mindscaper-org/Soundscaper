@@ -244,7 +244,9 @@ public:
 		: loaded(std::move(module)), plugin(opened), host(std::move(hostValue)), ceiling(maximumFrames),
 		topology(topologyValue), hostState(std::move(hostStateValue)), parameters(opened)
 	{
-		latencyExtension = static_cast<const clap_plugin_latency_t *>(plugin->get_extension(plugin, CLAP_EXT_LATENCY));
+		// CLAP latency stays fixed while active and can only be queried on the main thread.
+		const auto *latency = static_cast<const clap_plugin_latency_t *>(plugin->get_extension(plugin, CLAP_EXT_LATENCY));
+		if (latency != nullptr) latencyFrames = latency->get(plugin);
 		stateExtension = static_cast<const clap_plugin_state_t *>(plugin->get_extension(plugin, CLAP_EXT_STATE));
 		guiExtension = static_cast<const clap_plugin_gui_t *>(plugin->get_extension(plugin, CLAP_EXT_GUI));
 	}
@@ -292,10 +294,7 @@ public:
 		return status == CLAP_PROCESS_ERROR ? SOUNDSCAPER_PRO_PLUGIN_MALFORMED : SOUNDSCAPER_PRO_OK;
 	}
 
-	uint32_t latency() const override
-	{
-		return latencyExtension == nullptr ? 0u : latencyExtension->get(plugin);
-	}
+	uint32_t latency() const override { return latencyFrames; }
 
 	soundscaper_pro_status saveState(uint8_t *bytes, size_t capacity, size_t &written) override
 	{
@@ -366,7 +365,7 @@ private:
 	const ClapAudioTopology topology;
 	std::shared_ptr<HostState> hostState;
 	DirectClapParameters parameters;
-	const clap_plugin_latency_t *latencyExtension = nullptr;
+	uint32_t latencyFrames = 0u;
 	const clap_plugin_state_t *stateExtension = nullptr;
 	const clap_plugin_gui_t *guiExtension = nullptr;
 	EmptyEvents events;

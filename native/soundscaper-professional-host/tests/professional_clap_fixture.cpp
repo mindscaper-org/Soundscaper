@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstring>
 #include <new>
+#include <thread>
 
 namespace {
 
@@ -49,6 +50,7 @@ constexpr std::array parameters{
 
 struct Instance {
 	clap_plugin_t plugin{};
+	std::thread::id mainThread;
 	float gain = 2.0F;
 	std::array<double, parameters.size()> values{};
 };
@@ -58,7 +60,11 @@ Instance &instance(const clap_plugin_t *plugin)
 	return *static_cast<Instance *>(plugin->plugin_data);
 }
 
-bool init(const clap_plugin_t *) { return true; }
+bool init(const clap_plugin_t *plugin)
+{
+	instance(plugin).mainThread = std::this_thread::get_id();
+	return true;
+}
 void destroy(const clap_plugin_t *plugin) { delete &instance(plugin); }
 bool activate(const clap_plugin_t *, double sampleRate, uint32_t minimum, uint32_t maximum)
 {
@@ -104,7 +110,10 @@ bool port(const clap_plugin_t *, uint32_t index, bool input, clap_audio_port_inf
 	return true;
 }
 
-uint32_t latency(const clap_plugin_t *) { return fixtureLatency; }
+uint32_t latency(const clap_plugin_t *plugin)
+{
+	return std::this_thread::get_id() == instance(plugin).mainThread ? fixtureLatency : 0u;
+}
 
 bool save(const clap_plugin_t *plugin, const clap_ostream_t *stream)
 {
