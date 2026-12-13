@@ -6,6 +6,7 @@ import {
 	type SoundscaperDesktopProjectLibraryHandshake,
 } from './soundscaper-project-library-contract.ts';
 import { resolveSoundscaperDesktopProjectLibraryDocument } from './soundscaper-project-library-immutable-files.ts';
+import { resolveSoundscaperDesktopManagedBodyDescriptors } from './soundscaper-project-library-managed-bodies.ts';
 import { resolveSoundscaperDesktopProjectLibraryMetadata } from './soundscaper-project-library-metadata-reader.ts';
 import { SoundscaperDesktopProjectLibraryPublicationHost } from './soundscaper-project-library-publication-host.ts';
 import {
@@ -23,6 +24,7 @@ const CREATE_FIELDS = ['host'] as const;
 const NATIVE_BUNDLE_FIELDS = ['metadata', 'document', 'bodies'] as const;
 const MAXIMUM_ACTIVE_READS = 4;
 const MAXIMUM_CACHED_PROJECTS = 16;
+const EMPTY_BODY_DESCRIPTORS = Object.freeze([]);
 
 export interface SoundscaperDesktopProjectLibraryTransferHost {
 	readProjectBundle(projectId: string, signal?: AbortSignal): Promise<unknown>;
@@ -55,8 +57,14 @@ interface TransferBundle {
 	readonly snapshot: TransferSnapshot;
 }
 
-interface VerifiedPlainBundle {
+interface BundleEvidence {
 	readonly metadata: object;
+	readonly document: object;
+	readonly bodies: readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[];
+}
+
+interface VerifiedBundle {
+	readonly evidence: BundleEvidence;
 	readonly transfer: TransferBundle;
 }
 
@@ -70,7 +78,7 @@ interface BundleRead {
 export class SoundscaperDesktopProjectLibraryTransferService {
 	readonly localHandshake: Readonly<SoundscaperDesktopProjectLibraryHandshake>;
 	readonly #hostValue: unknown;
-	readonly #plainBundles = new WeakMap<object, VerifiedPlainBundle>();
+	readonly #verifiedBundles = new WeakMap<object, VerifiedBundle>();
 
 	private constructor(host: unknown) {
 		this.#hostValue = host;
@@ -103,7 +111,7 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 					if (latestReads.get(projectId) === read) snapshots.delete(projectId);
 					return null;
 				}
-				const transfer = validateTransferBundle(value, projectId, ownedBodyReader ? this.#plainBundles : undefined);
+				const transfer = validateTransferBundle(value, projectId, ownedBodyReader ? this.#verifiedBundles : undefined);
 				if (latestReads.get(projectId) === read) {
 					snapshots.delete(projectId);
 					snapshots.set(projectId, transfer.snapshot);
@@ -178,11 +186,13 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 	}
 }
 
-function validateTransferBundle(value: unknown, projectId: string, plainBundles?: WeakMap<object, VerifiedPlainBundle>): TransferBundle {
-	const evidence = plainBundles && readPlainBundleEvidence(value);
-	const previous = evidence && plainBundles?.get(evidence.document);
-	if (previous && previous.metadata === evidence?.metadata && previous.transfer.bundle.project.projectId === projectId) {
-		return previous.transfer;
+function validateTransferBundle(value: unknown, projectId: string, verifiedBundles?: WeakMap<object, VerifiedBundle>): TransferBundle {
+	const evidence = verifiedBundles && readBundleEvidence(value);
+	if (evidence) {
+		const previous = verifiedBundles?.get(evidence.document);
+		if (previous?.evidence.metadata === evidence.metadata && previous.transfer.bundle.project.projectId === projectId
+			&& previous.evidence.bodies.length === evidence.bodies.length
+			&& previous.evidence.bodies.every((body, index) => body === evidence.bodies[index])) return previous.transfer;
 	}
 	const bundle = validateSoundscaperDesktopProjectLibraryHostBundle(
 		value, projectId, resolveSoundscaperDesktopProjectLibraryDocument, resolveSoundscaperDesktopProjectLibraryMetadata,
@@ -195,17 +205,19 @@ function validateTransferBundle(value: unknown, projectId: string, plainBundles?
 	} };
 	// An object document can pass initial validation only with the native file proof.
 	// Weak keys follow the file reader's bounded proof lifetime.
-	if (evidence) plainBundles?.set(evidence.document, { metadata: evidence.metadata, transfer });
+	if (evidence) verifiedBundles?.set(evidence.document, { evidence, transfer });
 	return transfer;
 }
 
-function readPlainBundleEvidence(value: unknown): Readonly<{ metadata: object; document: object }> | undefined {
+function readBundleEvidence(value: unknown): BundleEvidence | undefined {
 	const record = snapshotClosedRecord(value, NATIVE_BUNDLE_FIELDS, 'Soundscaper desktop baseline host bundle');
 	const { bodies, document } = record;
-	if (document === null || typeof document !== 'object' || !Array.isArray(bodies) || bodies.length !== 0
-		|| !Object.isFrozen(bodies) || Object.getPrototypeOf(bodies) !== Array.prototype || Reflect.ownKeys(bodies).length !== 1) return;
+	if (document === null || typeof document !== 'object') return;
+	const verifiedBodies = resolveSoundscaperDesktopManagedBodyDescriptors(bodies);
+	if (!verifiedBodies && (!Array.isArray(bodies) || bodies.length !== 0 || !Object.isFrozen(bodies)
+		|| Object.getPrototypeOf(bodies) !== Array.prototype || Reflect.ownKeys(bodies).length !== 1)) return;
 	const metadata = resolveSoundscaperDesktopProjectLibraryMetadata(record.metadata);
-	return metadata ? { metadata, document } : undefined;
+	return metadata ? { metadata, document, bodies: verifiedBodies ?? EMPTY_BODY_DESCRIPTORS } : undefined;
 }
 
 function sameSnapshot(

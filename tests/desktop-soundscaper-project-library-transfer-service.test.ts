@@ -149,7 +149,7 @@ test('native PCM ranges return their freshly read buffers while preserving range
 				return last !== null && typeof last === 'object' && 'id' in last && last.id === 'dry-track-127'
 					? count + 128 : count;
 			}, 0);
-			assert.equal(unrelatedTrackProjections, 4 * 128);
+			assert.equal(unrelatedTrackProjections, 128, 'the unchanged document is projected only on the first Open');
 			await session.readBodyChunk(request);
 			const { libraryRoot } = createSoundscaperDesktopProjectLibraryPaths(root);
 			const probe = await open(join(libraryRoot, 'media', freezeRelativeFileForSoundscaperDesktopLibraryBinding(body.bindingId)), 'r');

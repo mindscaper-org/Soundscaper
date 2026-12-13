@@ -1,0 +1,134 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { createHash, Hash } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+
+import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
+import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import { createSoundscaperDesktopProjectLibraryContentAddressedBodies } from '../desktop/soundscaper-project-library-transfer-contract.ts';
+import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+
+test('warm native Freeze Opens reuse the validated document with the same live ordered body descriptors', { timeout: 15_000 }, async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-freeze-transfer-proof-'));
+	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath, handshake, onLeaseLost: () => undefined, testControl: null,
+		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-freeze-open-proof' },
+	});
+	try {
+		const pcm = new Uint8Array(20);
+		const samples = new DataView(pcm.buffer);
+		samples.setUint32(0, 4, true);
+		samples.setFloat32(4, -0, true);
+		samples.setFloat32(8, 0.125, true);
+		const project = frozenProject(createHash('sha256').update(pcm).digest('hex'));
+		const bodies = createSoundscaperDesktopProjectLibraryContentAddressedBodies(project);
+		const first = bodies[0];
+		assert.ok(first);
+		const session = main.openSession(handshake);
+		const publicationId = 'c'.repeat(48);
+		assert.deepEqual((await session.beginPublication({ publicationId, expectedMetadataRevision: 0,
+			expectedProject: null, project, bodies })).requiredBodyIndexes, [0, 1]);
+		for (let bodyIndex = 0; bodyIndex < bodies.length; bodyIndex++) {
+			await session.writePublicationChunk({ publicationId, bodyIndex, offset: 0, bytes: pcm });
+		}
+		const saved = await session.finishPublication({ publicationId });
+		assert.equal(saved.document, JSON.stringify(project));
+		assert.deepEqual(saved.bodies, bodies);
+		const open = () => session.readProjectBundle(project.id);
+		const parse = JSON.parse;
+		let opensParsed = 0;
+		const observedParse = context.mock.method(JSON, 'parse', (text: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+			if (text === saved.document) opensParsed++;
+			return parse(text, reviver) as unknown;
+		});
+		const digest = context.mock.method(Hash.prototype, 'digest');
+		let exactDocumentParses: number;
+		let newAuthorityParses: number;
+		try {
+			for (let index = 0; index < 6; index++) assert.deepEqual(await open(), saved);
+			exactDocumentParses = opensParsed;
+			assert.equal(digest.mock.calls.filter(({ result }) => result === saved.project.sha256).length, 6);
+			const secondId = 'd'.repeat(48);
+			await session.beginPublication({ publicationId: secondId, expectedMetadataRevision: saved.metadataRevision,
+				expectedProject: null, project: createSoundscaperProject({ id: 'unrelated', title: 'Unrelated Save' }), bodies: [] });
+			const other = await session.finishPublication({ publicationId: secondId });
+			const refreshed = { ...saved, metadataRevision: other.metadataRevision };
+			const before = opensParsed;
+			assert.deepEqual(await open(), refreshed);
+			assert.deepEqual(await open(), refreshed);
+			newAuthorityParses = opensParsed - before;
+			assert.deepEqual(await session.readBodyChunk({ projectId: project.id, metadataRevision: other.metadataRevision,
+				projectRevision: saved.project.projectRevision, projectSha256: saved.project.sha256,
+				body: first, offset: 0, length: pcm.byteLength }), pcm);
+		} finally { observedParse.mock.restore(); digest.mock.restore(); }
+
+		const { databasePath, projectsRoot } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
+		using database = new DatabaseSync(databasePath);
+		const setDescriptor = database.prepare('UPDATE managed_bodies SET descriptor_json = ? WHERE body_id = ?');
+		const exactDescriptor = JSON.stringify(first);
+		const changedDescriptor = JSON.stringify({ ...first, storageKey: first.storageKey.replace('freeze', 'edited') });
+		assert.notEqual(changedDescriptor, exactDescriptor);
+		assert.equal(changedDescriptor.length, exactDescriptor.length);
+		setDescriptor.run(changedDescriptor, first.bindingId);
+		await assert.rejects(open(), /freeze body set.*conflicts with the document/u);
+		setDescriptor.run(exactDescriptor, first.bindingId);
+		assert.deepEqual((await open())?.bodies, bodies);
+		const setOrdinal = database.prepare('UPDATE project_revision_bodies SET ordinal = ? WHERE project_id = ? AND project_revision = ? AND ordinal = ?');
+		const swapOrdinals = () => {
+			for (const [next, previous] of [[2, 0], [0, 1], [1, 2]] as const) setOrdinal.run(next, project.id, project.revision, previous);
+		};
+		swapOrdinals();
+		await assert.rejects(open(), /freeze body set.*conflicts with the document/u);
+		swapOrdinals();
+		assert.deepEqual((await open())?.bodies, bodies);
+		const changedDocument = saved.document.replace('Saved Freeze', 'Other Freeze');
+		assert.notEqual(changedDocument, saved.document);
+		assert.equal(Buffer.byteLength(changedDocument), saved.project.byteLength);
+		const documentPath = join(projectsRoot, saved.project.metadataFile);
+		await writeFile(documentPath, changedDocument, 'utf8');
+		await assert.rejects(open(), /failed SHA-256 snapshot verification/u);
+		await writeFile(documentPath, saved.document, 'utf8');
+		assert.deepEqual((await open())?.bodies, bodies);
+
+		const catalogText = database.prepare('SELECT json FROM library_metadata WHERE singleton = 1').get()?.json;
+		assert.ok(typeof catalogText === 'string');
+		const metadata = parse(catalogText) as unknown;
+		let rawBodies: unknown = saved.bodies;
+		const raw = SoundscaperDesktopProjectLibraryTransferService.create({ host: {
+			readProjectBundle: () => Promise.resolve({ metadata, document: saved.document, bodies: rawBodies }),
+			readBodyChunk: () => Promise.reject(new Error('The raw fixture only reads bundles')),
+		} }).openSession(handshake);
+		assert.deepEqual((await raw.readProjectBundle(project.id))?.bodies, bodies);
+		rawBodies = Object.freeze([Object.freeze({ ...first, extraField: true }), ...bodies.slice(1)]);
+		await assert.rejects(raw.readProjectBundle(project.id), /freeze body descriptor has missing or unsupported fields/u);
+		context.diagnostic(`Document bytes parsed over six exact native Opens: ${String(exactDocumentParses * saved.project.byteLength)}`);
+		assert.deepEqual({ exactDocumentParses, newAuthorityParses }, { exactDocumentParses: 1, newAuthorityParses: 1 });
+	} finally { await main.close(); }
+});
+
+function frozenProject(sha: string) {
+	const input = createAudioSource({ id: 'input', frameCount: 4, channelCount: 1 });
+	const frozen = [0, 1].map(index => {
+		const source = createAudioSource({ ...input, id: `freeze-source-${String(index)}`,
+			storageKey: `freeze-storage-${String(index)}`, chunkFrames: 4, contentSha256: sha });
+		const clip = createAudioClip({ id: `clip-${String(index)}`, sourceId: input.id, durationFrames: 4 });
+		const track = createAudioTrack({ id: `track-${String(index)}`, clipIds: [clip.id], audioFreeze: {
+			schemaVersion: 1, capturePosition: 'post-insert-pre-strip', derivedSourceId: source.id, renderStartFrame: 0,
+			renderFrameCount: 4, inputDigestSha256: sha, automationDigestSha256: sha, rackDigestSha256: sha, freshnessDigestSha256: sha,
+		} });
+		return { source, clip, track };
+	});
+	return createSoundscaperProject({ id: 'freeze-open-proof', title: 'Saved Freeze',
+		metadata: { comments: '音形.wav · '.repeat(24_576) }, sources: [input, ...frozen.map(part => part.source)],
+		tracks: frozen.map(part => part.track), clips: frozen.map(part => part.clip),
+		sequences: [{ id: 'main-sequence', trackIds: frozen.map(part => part.track.id) }], primarySequenceId: 'main-sequence' });
+}

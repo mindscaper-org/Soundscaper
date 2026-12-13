@@ -10,6 +10,12 @@ import {
 } from './soundscaper-project-library-transfer-contract.ts';
 
 const MAXIMUM_CACHED_DESCRIPTORS = 64;
+const verifiedDescriptorLists = new WeakMap<object, readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[]>();
+
+/** Resolve only the bounded ordered lists produced by a live managed-body read. */
+export function resolveSoundscaperDesktopManagedBodyDescriptors(value: unknown) {
+	return value !== null && typeof value === 'object' ? verifiedDescriptorLists.get(value) : undefined;
+}
 
 interface CachedDescriptor {
 	readonly json: string;
@@ -38,7 +44,9 @@ export class SoundscaperDesktopProjectLibraryManagedBodies {
 		const rows = select.all(projectId, revision);
 		// A large ordered scan can evict an exact cached descriptor before reaching its ordinal.
 		const previous = rows.length > MAXIMUM_CACHED_DESCRIPTORS ? new Map(this.#descriptors) : undefined;
-		return Object.freeze(rows.map(({ bodyId, descriptor }) => this.#readPersistedDescriptor(bodyId, descriptor, previous)));
+		const bodies = Object.freeze(rows.map(({ bodyId, descriptor }) => this.#readPersistedDescriptor(bodyId, descriptor, previous)));
+		if (bodies.length <= MAXIMUM_CACHED_DESCRIPTORS) verifiedDescriptorLists.set(bodies, bodies);
+		return bodies;
 	}
 
 	requireRelativeFile(body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>): string {
