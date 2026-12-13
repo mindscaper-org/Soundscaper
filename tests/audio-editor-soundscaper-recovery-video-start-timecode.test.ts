@@ -6,6 +6,7 @@ import test from 'node:test';
 import { createProjectVisualService } from '../src/common/editor/controller/document/project-visual-service.ts';
 import { attachExternalMedia } from '../src/common/editor/desktop-external-media.ts';
 import { createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
+import type { ProjectRecoveryChange } from '../src/common/editor/project-recovery-reason.ts';
 import { createVideoExportPlan } from '../src/common/editor/video-export.js';
 import { normalizeVideoSourceCharacteristics } from '../src/common/editor/video-source-characteristics.ts';
 import { createVideoTimingAssetPublication } from '../src/common/editor/video-timing-asset.ts';
@@ -18,7 +19,7 @@ import { createSoundscaperProject, validateSoundscaperProject } from '../src/sou
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
-for (const damage of ['unrelated-metadata', 'start-timecode', 'timing-body', 'source-geometry', 'reported-codec'] as const) {
+for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-and-preview', 'timing-body', 'source-geometry', 'reported-codec'] as const) {
 	void test(`A recovered camera retains its exact visual media after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await store.close(); });
@@ -55,6 +56,7 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'timing-body', 'so
 		await store.writeMediaAsset(timing.reference.storageKey,
 			new Blob([damage === 'timing-body' ? new Uint8Array(timingBytes.length) : timingBytes]));
 		const broken = { ...adoptedMain, ...(damage === 'source-geometry' ? { width: 0 } : {}),
+			...(damage === 'start-timecode-and-preview' ? { posterStorageKey: 'saved-poster-cache', thumbnailStorageKey: 7 } : {}),
 			characteristics: { ...reported, startTimecode: { ...reported.startTimecode, frames: 4 },
 				...(damage === 'reported-codec' ? { videoCodec: 'vp8' } : {}) } };
 		const damaged = damage === 'unrelated-metadata' ? { ...project, metadata: { damaged: true } }
@@ -89,26 +91,30 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'timing-body', 'so
 		const inputs: ReadonlyArray<{ kind: string; sourceId: string | null }> = createVideoExportPlan(reopened, { format: 'webm' }).inputs;
 		const videoInputs = inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId);
 		assert.ok(visuals.getClipVisualData(clips[1]!.id)?.available);
-		const timecodeReports = result.changes.filter(({ path }) => path.endsWith('.characteristics.startTimecode'));
+		const sourceReports = result.changes.filter(({ path }) => /(?:\.characteristics\.startTimecode|\.thumbnailStorageKey)$/u.test(path));
 		if (damage === 'timing-body' || damage === 'source-geometry' || damage === 'reported-codec') {
 			assert.deepEqual(reopened.clips, [clips[1]]);
 			assert.deepEqual(reopened.sources, [project.sources[1]]);
 			assert.deepEqual(videoInputs, [sibling.id]);
-			assert.deepEqual(timecodeReports, []);
+			assert.deepEqual(sourceReports, []);
 			return;
 		}
 		assert.ok(visuals.getClipVisualData(clips[0]!.id)?.available);
 		assert.deepEqual(reopened.clips, project.clips);
-		assert.deepEqual(reopened.sources, damage === 'start-timecode' ? [{ ...adoptedMain,
-			characteristics: { ...reported, startTimecode: null } }, project.sources[1]] : project.sources);
+		assert.deepEqual(reopened.sources, damage === 'unrelated-metadata' ? project.sources : [{ ...adoptedMain,
+			characteristics: { ...reported, startTimecode: null },
+			...(damage === 'start-timecode-and-preview' ? { posterStorageKey: 'saved-poster-cache' } : {}),
+		}, project.sources[1]]);
 		assert.deepEqual(videoInputs, [main.id, sibling.id]);
-		assert.deepEqual(timecodeReports.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'start-timecode'
-			? [['sources[0].characteristics.startTimecode', 'data-reset']] : []);
+		const expectedFields = damage === 'unrelated-metadata' ? [] : ['characteristics.startTimecode'];
+		if (damage === 'start-timecode-and-preview') expectedFields.push('thumbnailStorageKey');
+		assert.deepEqual(sourceReports.map(({ path, reasonCode }) => [path, reasonCode]),
+			expectedFields.map(field => [`sources[0].${field}`, 'data-reset']));
 	});
 }
 
-for (const externalMedia of [false, true]) {
-	void test(`Scape start timecode repair requires the original body, externalMedia=${String(externalMedia)}`, async context => {
+for (const [externalMedia, damagedPreview] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+	void test(`Scape start timecode repair requires the original body, externalMedia=${String(externalMedia)}, damagedPreview=${String(damagedPreview)}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await store.close(); await recipient.close(); });
@@ -136,8 +142,14 @@ for (const externalMedia of [false, true]) {
 		assert.ok(exported.blob);
 		assert.equal(exported.manifest.assets.find(({ sourceId }) => sourceId === source.id)?.encoding === 'external-file-v1', externalMedia);
 		const archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
-			const raw = document as { sources: { characteristics: { startTimecode: { frames: number } } }[] };
-			raw.sources[0]!.characteristics.startTimecode.frames = 4;
+			const raw = document as { sources: { characteristics: { startTimecode: { frames: number } };
+				posterStorageKey?: unknown; thumbnailStorageKey?: unknown }[] };
+			const saved = raw.sources[0]!;
+			saved.characteristics.startTimecode.frames = 4;
+			if (damagedPreview) {
+				delete saved.posterStorageKey;
+				saved.thumbnailStorageKey = 7;
+			}
 		});
 		const recovered = await runtime.importScapeProject(archive, recipient, { recover: true,
 			resolveExternalMedia: () => assert.fail('The unverified camera must not enter recovered import.') });
@@ -149,6 +161,14 @@ for (const externalMedia of [false, true]) {
 		assert.ok(retained?.kind === 'video');
 		assert.equal(normalizeVideoSourceCharacteristics(retained.characteristics, { rate }).startTimecode, null);
 		assert.deepEqual(retained.timingAsset, timing.reference);
+		assert.equal(retained.posterStorageKey, null);
+		assert.equal(retained.thumbnailStorageKey, null);
 		assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await recipient.loadMediaAsset(retained.storageKey)).arrayBuffer()), bytes);
+		const clock = canonicalMediaContentBlob(await recipient.loadMediaAsset(timing.reference.storageKey));
+		assert.deepEqual(new Uint8Array(await clock.arrayBuffer()), timing.bytes);
+		const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
+		const fields = ['characteristics.startTimecode', ...(damagedPreview ? ['posterStorageKey', 'thumbnailStorageKey'] : [])];
+		assert.deepEqual(changes.filter(({ path }) => /(?:\.characteristics\.startTimecode|\.posterStorageKey|\.thumbnailStorageKey)$/u.test(path))
+			.map(({ path, reasonCode }) => [path, reasonCode]), fields.map(field => [`sources[0].${field}`, 'data-reset']));
 	});
 }

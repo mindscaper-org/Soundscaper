@@ -61,14 +61,12 @@ export function restoreSoundscaperRecoverySources(sources: readonly unknown[], s
 		}
 		const verified = candidate?.kind === 'video' && typeof candidate.id === 'string'
 			&& (verifiedVideoOriginals?.has(candidate.id) ?? typeof candidate.contentSha256 === 'string');
-		const repaired = verified ? repairSoundscaperRecoveryVideoTimecode(candidate) : null;
+		const timecode = verified ? repairSoundscaperRecoveryVideoTimecode(candidate) : null;
+		const preview = verified ? repairSoundscaperRecoveryVideoPreviewKeys(timecode ?? candidate) : null;
+		const repaired = preview?.source ?? timecode;
 		if (repaired && append(path, [repaired], false)) {
-			note(`${path}.characteristics.startTimecode`, 'Cleared an invalid source start timecode.');
-			return;
-		}
-		const preview = verified ? repairSoundscaperRecoveryVideoPreviewKeys(candidate) : null;
-		if (preview && append(path, [preview.source], false)) {
-			for (const key of preview.cleared) note(`${path}.${key}`, 'Cleared a missing or invalid video preview storage key.');
+			if (timecode) note(`${path}.characteristics.startTimecode`, 'Cleared an invalid source start timecode.');
+			for (const key of preview?.cleared ?? []) note(`${path}.${key}`, 'Cleared a missing or invalid video preview storage key.');
 			return;
 		}
 		append(path, [source], true);
