@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import test from 'node:test';
 
@@ -69,6 +70,7 @@ test('native private-port settlement admits the full report envelope once', asyn
 			if (value === encodedReport) { observed.standaloneReportEncodings++; observed.standaloneReportBytes += bytes.byteLength; }
 			return bytes;
 		});
+		const serialized = context.mock.method(JSON, 'stringify');
 		try {
 			const completion = await request(completionPort, 3, 'complete', completionPayload) as { state: string; report: unknown };
 			assert.equal(completion.state, 'completed');
@@ -79,12 +81,24 @@ test('native private-port settlement admits the full report envelope once', asyn
 				protocolVersion: 1, type: 'response', sequence: 0, ok: false, errorCode: 'operation-refused',
 			});
 			assert.equal(await request(failurePort, 1, 'fail', failurePayload), true);
-		} finally { probe.mock.restore(); }
+		} finally { serialized.mock.restore(); probe.mock.restore(); }
 		assert.deepEqual(new Uint8Array(await readFile(join(fixture.outputRoot, 'master.wav'))), audio);
 		const entries = fixture.service.list({ currentProjectIdentity: current.projectIdentity }).entries;
 		assert.deepEqual(entries[0]?.reportHistory, [{ attempt: 1, outcome: 'completed', failureCode: null, report }]);
 		assert.deepEqual(entries[1]?.reportHistory, [{ attempt: 3, outcome: 'failed', failureCode: 'encode-failed', report }]);
 		assert.deepEqual(observed, { envelopeEncodings: 2, standaloneReportEncodings: 0, standaloneReportBytes: 0 });
+		using database = new DatabaseSync(join(fixture.outputRoot, '..', 'delivery.sqlite'));
+		const storedReport = database.prepare(`
+			SELECT queue.report_json AS latest, history.report_json AS attempt
+			FROM delivery_queue AS queue JOIN delivery_attempt_reports AS history ON history.job_id = queue.job_id
+			WHERE queue.job_id = ?
+		`);
+		for (const job of [completedJob, failedJob]) {
+			assert.deepEqual(storedReport.all(job).map(({ latest, attempt }) => [latest, attempt]), [[encodedReport, encodedReport]]);
+		}
+		const reportSerializations = serialized.mock.calls.filter(({ result }) => result === encodedReport).length;
+		context.diagnostic(`${String(reportSerializations)} standalone serializations of the ${String(Buffer.byteLength(encodedReport))}-byte persisted report`);
+		assert.equal(reportSerializations, 2);
 	} finally {
 		for (const port of ports) port.close();
 		await registration.dispose();

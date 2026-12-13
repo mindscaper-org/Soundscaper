@@ -322,21 +322,23 @@ export class SoundscaperDeliveryQueueRepository {
 
 	settleCompleted(jobId: string, result: SoundscaperDeliveryResultV1): void {
 		this.mutation('completed', jobId, 'completed', () => {
-			this.#appendAttemptReport(jobId, 'completed', null, result.report);
+			const reportJson = JSON.stringify(result.report);
+			this.#appendAttemptReport(jobId, 'completed', null, reportJson);
 			this.#database.prepare(`
 				UPDATE delivery_queue SET state = 'completed', result_json = ?, report_json = ?, claim_id = NULL,
 					staging_name = NULL, staging_volume_identity = NULL,
 					staging_file_identity = NULL, staging_recovery_token = NULL,
 					progress = 1, last_failure_code = NULL, updated_at_ms = MAX(updated_at_ms, ?)
 				WHERE job_id = ?
-			`).run(JSON.stringify(result), JSON.stringify(result.report), this.#now(), jobId);
+			`).run(JSON.stringify(result), reportJson, this.#now(), jobId);
 			this.#database.prepare('DELETE FROM delivery_publication_journal WHERE job_id = ?').run(jobId);
 		});
 	}
 
 	settleFailed(jobId: string, failureCode: string, report: DeliveryReport | null): void {
 		this.mutation('failed', jobId, 'failed', () => {
-			if (report !== null) this.#appendAttemptReport(jobId, 'failed', failureCode, report);
+			const reportJson = report === null ? null : JSON.stringify(report);
+			if (reportJson !== null) this.#appendAttemptReport(jobId, 'failed', failureCode, reportJson);
 			this.#database.prepare(`
 				UPDATE delivery_queue SET state = 'failed', last_failure_code = ?,
 					report_json = COALESCE(?, report_json),
@@ -345,7 +347,7 @@ export class SoundscaperDeliveryQueueRepository {
 					staging_file_identity = NULL, staging_recovery_token = NULL,
 					final_name = NULL, staged_byte_length = NULL, staged_sha256 = NULL,
 					updated_at_ms = MAX(updated_at_ms, ?) WHERE job_id = ?
-			`).run(failureCode, report === null ? null : JSON.stringify(report), this.#now(), jobId);
+			`).run(failureCode, reportJson, this.#now(), jobId);
 		});
 	}
 
@@ -359,9 +361,10 @@ export class SoundscaperDeliveryQueueRepository {
 			this.#database.prepare('DELETE FROM delivery_publication_journal WHERE job_id = ?').run(jobId);
 			this.#updateState(jobId, state, failureCode, true);
 			if (report !== null) {
-				this.#appendAttemptReport(jobId, state === 'completed' ? 'completed' : 'failed', failureCode, report);
+				const reportJson = JSON.stringify(report);
+				this.#appendAttemptReport(jobId, state === 'completed' ? 'completed' : 'failed', failureCode, reportJson);
 				this.#database.prepare('UPDATE delivery_queue SET report_json = ? WHERE job_id = ?')
-					.run(JSON.stringify(report), jobId);
+					.run(reportJson, jobId);
 			}
 		});
 	}
@@ -447,7 +450,7 @@ export class SoundscaperDeliveryQueueRepository {
 		jobId: string,
 		outcome: 'completed' | 'failed',
 		failureCode: string | null,
-		report: DeliveryReport,
+		reportJson: string,
 	): void {
 		const row = this.#database.prepare('SELECT attempt FROM delivery_queue WHERE job_id = ?')
 			.get(jobId) as Readonly<{ attempt: number }> | undefined;
@@ -458,7 +461,7 @@ export class SoundscaperDeliveryQueueRepository {
 			INSERT INTO delivery_attempt_reports (
 				job_id, attempt, outcome, failure_code, report_json, created_at_ms
 			) VALUES (?, ?, ?, ?, ?, ?)
-		`).run(jobId, row.attempt, outcome, failureCode, JSON.stringify(report), this.#now());
+		`).run(jobId, row.attempt, outcome, failureCode, reportJson, this.#now());
 	}
 }
 
