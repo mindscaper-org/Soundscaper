@@ -18,6 +18,7 @@ import {
 	type ProjectFeatureRequirementsManifest,
 } from '../common/editor/project-feature-requirements.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+import { TRACK_HIERARCHY_V12_LIMITS } from '../common/editor/track-hierarchy-v12.ts';
 import { createFreezeRackAutomationSelector, type FreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
 import { createFreezeTrackClipSelector, type FreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
 import {
@@ -35,13 +36,24 @@ type ManifestContext = Parameters<typeof normalizeProjectFeatureRequirements>[1]
 
 const SHA256 = /^[a-f0-9]{64}$/u;
 const TEXT_ENCODER = new TextEncoder();
+const freezeRequirementIds = new Map<string, string>();
 
 /** Derive a bounded manifest identity without narrowing the inherited track-ID domain. */
 export function soundscaperAudioTrackFreezeRequirementId(trackIdValue: unknown): string {
 	const trackId = stableId(trackIdValue, 'audio track');
-	return `${SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX}${bytesToHex(
+	const retained = freezeRequirementIds.get(trackId);
+	if (retained !== undefined) return retained;
+	const id = `${SOUNDSCAPER_AUDIO_TRACK_FREEZE_REQUIREMENT_ID_PREFIX}${bytesToHex(
 		sha256(TEXT_ENCODER.encode(trackId)),
 	)}`;
+	if (trackId.length <= TRACK_HIERARCHY_V12_LIMITS.maximumIdCodeUnits) {
+		if (freezeRequirementIds.size >= PROJECT_FEATURE_REQUIREMENTS_LIMITS.maximumRequirements) {
+			const oldest = freezeRequirementIds.keys().next().value;
+			if (oldest !== undefined) freezeRequirementIds.delete(oldest);
+		}
+		freezeRequirementIds.set(trackId, id);
+	}
+	return id;
 }
 
 /** Reconcile every Soundscaper track relationship to one product-owned rendered fallback. */
