@@ -15,11 +15,11 @@ import { SoundscaperProjectRepository } from '../src/soundscaper/editor-project-
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
-import { deferred, remainsPending, settle } from './helpers/async-test-control.ts';
+import { deferred, remainsPending, settle, waitFor } from './helpers/async-test-control.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 
-type HeldReplyKind = 'bundle' | 'catalog' | 'write-fence';
+type HeldReplyKind = 'bundle' | 'catalog' | 'write-fence' | 'begin-publication';
 
 void test('desktop project reads release cancelled callers without minting a write witness', { timeout: 10_000 }, async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-read-cancellation-'));
@@ -63,6 +63,11 @@ void test('desktop project reads release cancelled callers without minting a wri
 					const current = await connection.checkProjectWriteFence(request);
 					await holdReply('write-fence');
 					return current;
+				},
+				async beginPublication(request: unknown) {
+					const admission = await connection.beginPublication(request);
+					await holdReply('begin-publication');
+					return admission;
 				},
 			}) }),
 		});
@@ -399,6 +404,33 @@ void test('desktop project reads release cancelled callers without minting a wri
 				await assert.rejects(renderer.publishProject({ project: edited }), /load witness is required/u);
 			});
 		}
+
+		await context.test('a cancelled create retires its Main upload while the Begin reply is still held', async () => {
+			const entered = deferred<void>(), release = deferred<void>(), replied = deferred<void>();
+			heldReply = { kind: 'begin-publication', async hold() { entered.resolve(); await release.promise; replied.resolve(); } };
+			const controller = new AbortController();
+			const reason = new DOMException('Create superseded before its Begin reply', 'AbortError');
+			const proposed = createSoundscaperProject({ id: 'cancelled-begin-create', title: 'Cancelled operation' });
+			const outcome = adapter.createProjectIfAbsent(proposed, { signal: controller.signal }).then(() => null, (error: unknown) => error);
+			const admitted = await Promise.race([entered.promise.then(() => true), outcome.then(() => false)]);
+			try {
+				assert.equal(admitted, true);
+				assert.equal(native.snapshot().activePublication, true);
+				controller.abort(reason);
+				await waitFor(() => !native.snapshot().activePublication, 'the cancelled Main upload to retire before the Begin reply', { delayMs: 5 });
+				assert.equal(await outcome, reason);
+				assert.equal(await connection.readProjectBundle(proposed.id), null);
+				assert.equal(await store.loadProject(proposed.id), null);
+				const successor = { ...proposed, title: 'Current operation' };
+				assert.deepEqual(await adapter.createProjectIfAbsent(successor), successor);
+				assert.equal((await connection.readProjectBundle(proposed.id))?.document, JSON.stringify(successor));
+				assert.deepEqual(await store.loadProject(proposed.id), successor);
+			} finally {
+				release.resolve();
+				if (admitted) await replied.promise;
+				await outcome;
+			}
+		});
 	} finally {
 		if (before) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', before);
 		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');

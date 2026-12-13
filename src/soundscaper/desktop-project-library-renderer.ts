@@ -379,7 +379,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		let finishEntryId: string | null = null
 		let committed = false
 		try {
-			const admission = validateSoundscaperDesktopAdmission(await this.#bridge.beginPublication({
+			const admission = validateSoundscaperDesktopAdmission(await raceAbortablePromise(this.#bridge.beginPublication({
 				publicationId,
 				expectedMetadataRevision: request.expectedMetadataRevision,
 				expectedProject: request.expectedProject,
@@ -388,7 +388,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 				...(request.writeFence ? {
 					writeFence: request.writeFence, expectedDocument: request.expectedDocument,
 				} : {}),
-			}), planned.bodies.length)
+			}), request.signal), planned.bodies.length)
 			mediaOptions.assertCurrentEntry(admission.projectEntryId)
 			if (admission.publicationId !== publicationId) {
 				throw new Error('The desktop  publication admission changed its renderer operation id.')
