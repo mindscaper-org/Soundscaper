@@ -3,7 +3,7 @@
 import { AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS } from '../common/editor/timeline-annotation.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
-type AnnotationChange = Readonly<{ field: 'color' | 'opaqueExtensions' | 'kind'; reason: string }>;
+type AnnotationChange = Readonly<{ field: 'color' | 'opaqueExtensions' | 'kind' | 'anchor'; reason: string }>;
 
 /** Propose local annotation repairs for full collection admission against its saved owner. */
 export function repairSoundscaperRecoveryAnnotation(annotation: DataRecord): Readonly<{
@@ -14,6 +14,12 @@ export function repairSoundscaperRecoveryAnnotation(annotation: DataRecord): Rea
 	if (!AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS.some(color => color === annotation.color)) {
 		fields.color = 'auto';
 		changes.push({ field: 'color', reason: 'Reset an invalid annotation color to automatic.' });
+	}
+	if (!Object.hasOwn(annotation, 'anchor')
+		&& ((annotation.kind === 'marker' && Object.hasOwn(annotation, 'positionFrame'))
+			|| (annotation.kind === 'region' && Object.hasOwn(annotation, 'startFrame') && Object.hasOwn(annotation, 'endFrame')))) {
+		fields.anchor = 'sample';
+		changes.push({ field: 'anchor', reason: 'Restored the missing annotation anchor from its saved sample coordinates.' });
 	}
 	if (!Object.hasOwn(annotation, 'opaqueExtensions')) {
 		fields.opaqueExtensions = {};
