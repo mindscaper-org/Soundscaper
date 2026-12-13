@@ -434,8 +434,8 @@ function applyAssistanceCommand(
 			: { type: 'batch', commands: command.commands };
 		const applied = applyInheritedCommand(project, childCommand, options);
 		if (applied !== project) {
-			const draft = structuredClone(applied) as unknown as Record<string, unknown>;
-			draft.assistanceAssets = assistanceAssets;
+			// The inherited command already detached the changed document from the input.
+			const draft: Record<string, unknown> = { ...applied, assistanceAssets };
 			draft.featureRequirements = reconcileProjectOwnedFeatureRequirements(
 				draft,
 				draft.featureRequirements as never,
