@@ -91,11 +91,12 @@ export function applySoundscaperProjectCommand(
 	}
 	if (SESSION_SNAPSHOT_COMMAND_TYPES.some(type => type === command.type)) {
 		const renaming = command.type === 'project/snapshot-rename';
-		const draft = renaming ? { ...project, metadata: { ...project.metadata } } : structuredClone(project);
+		const metadataOnly = renaming || command.type === 'project/snapshot-remove';
+		const draft = metadataOnly ? { ...project, metadata: { ...project.metadata } } : structuredClone(project);
 		applySessionSnapshotCommand(draft, command as SessionSnapshotCommand);
 		if (command.type === 'project/snapshot-restore' && sameProjectSnapshot(draft, project)) return project;
 		if (renaming && sameProjectSnapshot(draft.metadata, project.metadata)) return project;
-		return finalize(renaming ? structuredClone(draft) : draft, project, options);
+		return finalize(metadataOnly ? structuredClone(draft) : draft, project, options);
 	}
 	if (hasAssistanceAssetUpsertCommandTypeV1(command)) {
 		return applyAssistanceCommand(project, command, options);
