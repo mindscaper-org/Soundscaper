@@ -217,9 +217,7 @@ export class SoundscaperDesktopRendererCatalog {
 		} catch (primary) {
 			let recovered: number | null;
 			try {
-				recovered = await this.#recoverDelete(
-					projectId, witness.expectedMetadataRevision, primary,
-				);
+				recovered = await this.#recoverDelete(projectId, witness, primary);
 			} catch (error) {
 				throw error;
 			}
@@ -323,20 +321,23 @@ export class SoundscaperDesktopRendererCatalog {
 
 	async #recoverDelete(
 		projectId: string,
-		expectedMetadataRevision: number,
+		witness: SoundscaperDesktopCurrentWitness,
 		primary: unknown,
 	): Promise<number | null> {
 		try {
 			const raw = await this.#bridge.readProjectBundle(projectId);
 			if (raw !== null) {
-				validateSoundscaperDesktopBundle(this.#profile, raw, projectId);
+				const snapshot = validateSoundscaperDesktopBundle(this.#profile, raw, projectId);
+				if (snapshot.bundle.project.id !== witness.entryId) {
+					throw new Error('Delete recovery found a different native project entry.');
+				}
 				return null;
 			}
 			const catalog = validateSoundscaperDesktopCatalogSnapshot(await this.#bridge.listProjects());
 			if (catalog.projects.some(({ id }) => id === projectId)) {
 				throw new Error('The deleted project remains in the catalog without a readable bundle.');
 			}
-			if (catalog.metadataRevision !== expectedMetadataRevision + 1) {
+			if (catalog.metadataRevision !== witness.expectedMetadataRevision + 1) {
 				throw new Error('Delete recovery found an inexact catalog revision.');
 			}
 			return catalog.metadataRevision;

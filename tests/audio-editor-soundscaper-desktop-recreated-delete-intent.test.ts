@@ -10,7 +10,8 @@ import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soun
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { SoundscaperDesktopDeleteIntents } from '../src/soundscaper/desktop-project-library-delete-intents.ts';
-import { connectSoundscaperDesktopProjectLibraryRenderer, type SoundscaperDesktopProjectLibraryShadowStore } from
+import { connectSoundscaperDesktopProjectLibraryRenderer, SoundscaperDesktopProjectLibraryIndeterminateError,
+	type SoundscaperDesktopProjectLibraryShadowStore } from
 	'../src/soundscaper/desktop-project-library-renderer.ts';
 import { validateSoundscaperDesktopBundle } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
 import { SoundscaperDesktopWitnessLedger } from '../src/soundscaper/desktop-project-library-renderer-lifecycle.ts';
@@ -18,7 +19,7 @@ import { createSoundscaperProject, type SoundscaperProject } from '../src/sounds
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
-import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+import { LOST_REPLY, soundscaperBridge, type ReplyFaults } from './helpers/soundscaper-desktop-library-bridge.ts';
 
 void test('desktop startup rereads a project recreated after observing a pending delete', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-recreated-delete-'));
@@ -63,13 +64,7 @@ void test('desktop startup rereads a project recreated after observing a pending
 
 	// Retire the earlier native publication record so Main can assign this ID to a new entry.
 	const independent = createSoundscaperProject({ id: 'independent-publication-history' });
-	let metadataRevision = deleted.metadataRevision;
-	let expectedProject: { projectRevision: number; projectSha256: string } | null = null;
-	for (let revision = 0; revision < 32; revision += 1) {
-		const result = await publish({ ...independent, revision }, metadataRevision, expectedProject);
-		metadataRevision = result.metadataRevision;
-		expectedProject = { projectRevision: result.project.projectRevision, projectSha256: result.project.sha256 };
-	}
+	const history = await publishHistory(0, deleted.metadataRevision);
 	const previous = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
 	context.after(() => {
 		if (previous) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', previous);
@@ -83,7 +78,7 @@ void test('desktop startup rereads a project recreated after observing a pending
 				const observed = await session.readProjectBundle(request);
 				if (request === project.id && ++reads === 1) {
 					assert.equal(observed, null);
-					await publish(project, metadataRevision, null, competitor);
+					await publish(project, history.metadataRevision, null, competitor);
 				}
 				return observed;
 			},
@@ -119,6 +114,54 @@ void test('desktop startup rereads a project recreated after observing a pending
 		assert.deepEqual(await store.loadProject(project.id), project);
 		assert.deepEqual(await session.readProjectBundle(project.id), replacement);
 	});
+
+	await context.test('a recreated entry cannot settle a live delete whose acknowledgement was lost', async () => {
+		await intents.remove(intent);
+		const faults: ReplyFaults = {};
+		const options = { store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore };
+		Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', {
+			configurable: true, enumerable: true, value: Object.freeze({ v1: soundscaperBridge(main, session, handshake, faults) }),
+		});
+		const live = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE, options);
+		assert.ok(live);
+		assert.deepEqual(await live.readProject(project.id), project);
+		faults.deleteProject = { when: 'after', interleave: async () => {
+			assert.equal(await session.readProjectBundle(project.id), null);
+			const catalog = await session.listProjects();
+			const advanced = await publishHistory(32, catalog.metadataRevision, history.expectedProject);
+			await publish(project, advanced.metadataRevision, null, competitor);
+		} };
+		await assert.rejects(live.deleteProject(project.id), error =>
+			error instanceof SoundscaperDesktopProjectLibraryIndeterminateError && error.operation === 'delete'
+			&& error.projectId === project.id && error.cause instanceof AggregateError && error.cause.errors[0] === LOST_REPLY);
+		const successor = await session.readProjectBundle(project.id);
+		assert.ok(successor);
+		assert.notEqual(successor.project.id, replacement.project.id);
+		assert.deepEqual([successor.document, successor.project.sha256], [replacement.document, replacement.project.sha256]);
+		const unsettled = await intents.list();
+		assert.equal(unsettled.length, 1);
+		assert.equal(unsettled[0]?.metadataRevision, replacement.metadataRevision);
+		assert.deepEqual(await store.loadProject(project.id), project);
+
+		const reopened = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE, options);
+		assert.ok(reopened);
+		assert.deepEqual(await reopened.readProject(project.id), project);
+		assert.deepEqual(await session.readProjectBundle(project.id), successor);
+		assert.deepEqual(await intents.list(), []);
+		const retained: Float32Array[] = [];
+		for await (const chunk of store.readSourceChunks(source.storageKey)) retained.push(...chunk.channels);
+		assert.deepEqual(retained, [pcm]);
+	});
+
+	async function publishHistory(from: number, metadataRevision: number,
+		expectedProject: Readonly<{ projectRevision: number; projectSha256: string }> | null = null) {
+		for (let revision = from; revision < from + 32; revision += 1) {
+			const result = await publish({ ...independent, revision }, metadataRevision, expectedProject);
+			metadataRevision = result.metadataRevision;
+			expectedProject = { projectRevision: result.project.projectRevision, projectSha256: result.project.sha256 };
+		}
+		return { metadataRevision, expectedProject };
+	}
 
 	async function publish(project: SoundscaperProject, expectedMetadataRevision: number,
 		expectedProject: Readonly<{ projectRevision: number; projectSha256: string }> | null = null, connection = session) {
