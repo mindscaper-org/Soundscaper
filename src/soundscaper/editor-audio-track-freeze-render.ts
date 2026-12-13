@@ -71,17 +71,19 @@ export interface FreezeTimePitchRenderOptions {
 	readonly prepareTimePitchCaches?: (project: DataRecord, signal?: AbortSignal) => Promise<unknown>;
 }
 
-function freezeTimelineProjection(project: SoundscaperProject) {
-	// The temporary track capture has no Project Bin media.
-	return resolveRuntimeProjectProjection({ ...project, projectBin: { clips: [] } });
+function freezeTimelineProjection(project: SoundscaperProject, trackId: string, trackLabel: string) {
+	const track = exactRecordById(project.tracks, trackId, trackLabel);
+	const clipIds = arrayValue(track.clipIds, `${trackLabel}.clipIds`).map(String);
+	const owned = new Set(clipIds);
+	// Track capture uses only this track's timeline clips and no Project Bin media.
+	const clips = project.clips.filter(({ id }) => owned.has(id));
+	const runtime = resolveRuntimeProjectProjection({ ...project, clips, projectBin: { clips: [] } });
+	return { runtime, track, clipIds };
 }
 
 export function planFreezeRange(project: SoundscaperProject, trackId: string) {
-	const runtime = freezeTimelineProjection(project);
-	const track = exactRecordById(runtime.tracks, trackId, 'audio freeze track');
-	const clipIds = arrayValue(track.clipIds, 'audio freeze track.clipIds').map(String);
-	const owned = new Set(clipIds);
-	const clipsById = exactRecordIdIndex(runtime.clips.filter(({ id }) => typeof id === 'string' && owned.has(id)));
+	const { runtime, track, clipIds } = freezeTimelineProjection(project, trackId, 'audio freeze track');
+	const clipsById = exactRecordIdIndex(runtime.clips);
 	const clips = clipIds.map(id => {
 		const clip = clipsById.get(id);
 		if (!clip) throw new ReferenceError(`audio freeze clip ${id} must exist exactly once.`);
@@ -126,11 +128,8 @@ export async function renderFreezeBody(
 	options: FreezeTimePitchRenderOptions = {},
 ): Promise<Readonly<{ readonly body: FreezeBody; readonly frameCount: number; readonly sampleRate: number; readonly channelCount: number }>> {
 	const ticket = captureSoundscaperFreezeProject(controller, request.project, request.trackId);
-	const runtime = freezeTimelineProjection(request.project);
-	const track = exactRecordById(runtime.tracks, request.trackId, 'audio freeze render track');
-	const ownedIds = new Set(arrayValue(track.clipIds, 'audio freeze render track.clipIds').map(String));
-	const runtimeClips = dataArray(runtime.clips, 'runtime project.clips');
-	const clips = runtimeClips.filter((clip) => ownedIds.has(String(clip.id)));
+	const { runtime, track } = freezeTimelineProjection(request.project, request.trackId, 'audio freeze render track');
+	const clips = dataArray(runtime.clips, 'runtime project.clips');
 	const sources = freezeSources(dataArray(runtime.sources, 'runtime project.sources'), clips);
 	const trackWidth = assertFreezeRackWidth(runtime, track, clips, sources);
 	assertSoundscaperFreezeSidechainBoundary(request.project, track);

@@ -16,22 +16,26 @@ const SAMPLE_RATE = 48_000;
 const START_FRAME = 128;
 const FRAME_COUNT = 64;
 
-void test('reopened Track Freeze avoids projecting independent Project Bin clips', async context => {
+void test('reopened Track Freeze projects only the selected track’s clips', async context => {
 	const f = await audioRenderCustody(context);
 	const { controller, store, playback, native } = f;
 	const source = createAudioSource({ id: 'voice-source', sampleRate: SAMPLE_RATE, frameCount: FRAME_COUNT, channelCount: 1 });
-	const binSource = createAudioSource({ id: 'bin-only-source', sampleRate: SAMPLE_RATE, frameCount: FRAME_COUNT, channelCount: 1 });
+	const guideSource = createAudioSource({ id: 'guide-and-bin-source', sampleRate: SAMPLE_RATE, frameCount: FRAME_COUNT, channelCount: 1 });
 	const voice = createAudioClip({ id: 'dialogue', sourceId: source.id, timelineStartFrame: START_FRAME, durationFrames: FRAME_COUNT });
 	const track = createAudioTrack({ id: 'voice', clipIds: [voice.id] });
+	const guides = Array.from({ length: 96 }, (_, index) => createAudioClip({
+		id: `guide-clip-${String(index)}`, sourceId: guideSource.id, timelineStartFrame: index * 64, durationFrames: 32,
+	}));
+	const guideTrack = createAudioTrack({ id: 'guide-track', clipIds: guides.map(({ id }) => id) });
 	const binClips = Array.from({ length: 64 }, (_, index) => createAudioClip({
-		id: `unused-bin-clip-${String(index)}`, sourceId: binSource.id, sourceStartFrame: index % 16, durationFrames: 40,
+		id: `unused-bin-clip-${String(index)}`, sourceId: guideSource.id, sourceStartFrame: index % 16, durationFrames: 40,
 	}));
 	const project = createSoundscaperProject({ id: 'freeze-project-bin-scope', sampleRate: SAMPLE_RATE,
-		sources: [source, binSource], clips: [voice], tracks: [track], projectBin: { clips: binClips },
+		sources: [source, guideSource], clips: [...guides, voice], tracks: [track, guideTrack], projectBin: { clips: binClips },
 	});
 	const voicePcm = Float32Array.from({ length: FRAME_COUNT }, (_, index) => (index % 9 - 4) / 16);
-	const binPcm = Float32Array.from({ length: FRAME_COUNT }, (_, index) => index === 0 ? -0 : (index % 11 - 5) / 32);
-	await f.open(project, new Map([[source.id, [voicePcm]], [binSource.id, [binPcm]]]));
+	const guidePcm = Float32Array.from({ length: FRAME_COUNT }, (_, index) => index === 0 ? -0 : (index % 11 - 5) / 32);
+	await f.open(project, new Map([[source.id, [voicePcm]], [guideSource.id, [guidePcm]]]));
 	const opening = clipboardProject(controller.project);
 	const reference = await renderFreezeBody(store, controller, native.createEngine, {
 		project: { ...opening, projectBin: { clips: [] } }, trackId: track.id, sampleRate: SAMPLE_RATE,
@@ -44,15 +48,22 @@ void test('reopened Track Freeze avoids projecting independent Project Bin clips
 	});
 	const originalMap = Array.prototype.map;
 	let freezeBinProjections = 0;
-	let totalBinProjections = 0;
+	let freezeGuideProjections = 0;
+	let freezeVoiceProjections = 0;
 	Array.prototype.map = new Proxy(originalMap, {
 		apply(target, receiver: unknown, args) {
-			const first: unknown = Array.isArray(receiver) ? receiver[0] : null;
-			if (first && typeof first === 'object' && 'id' in first && first.id === binClips[0]?.id) {
-				const stack = new Error().stack ?? '';
-				if (stack.includes('at resolveRuntimeProjectProjection')) {
-					totalBinProjections += binClips.length;
-					if (/at (?:planFreezeRange|renderFreezeBody)\b/u.test(stack)) freezeBinProjections += binClips.length;
+			if (Array.isArray(receiver)) {
+				const first: unknown = receiver[0];
+				if (first && typeof first === 'object' && 'id' in first
+					&& (first.id === binClips[0]?.id || first.id === guides[0]?.id || first.id === voice.id)) {
+					const stack = new Error().stack ?? '';
+					if (stack.includes('at resolveRuntimeProjectProjection') && stack.includes('at freezeTimelineProjection')) {
+						if (first.id === binClips[0]?.id) freezeBinProjections += receiver.length;
+						else {
+							freezeVoiceProjections += 1;
+							freezeGuideProjections += receiver.length - 1;
+						}
+					}
 				}
 			}
 			return Reflect.apply(target, receiver, args) as unknown;
@@ -72,7 +83,9 @@ void test('reopened Track Freeze avoids projecting independent Project Bin clips
 	assert.ok(rendered?.kind === 'audio');
 	assertPcmChannelsEqual(await readCustodyPcm(store, rendered), reference.body.channels, 'exact selected-track render');
 	assertPcmChannelsEqual(await readCustodyPcm(store, source), [voicePcm], 'unchanged voice source');
-	assertPcmChannelsEqual(await readCustodyPcm(store, binSource), [binPcm], 'unchanged Bin-only signed-zero source');
-	context.diagnostic(`${String(totalBinProjections)} Project Bin clip coordinate projections across the Freeze action`);
+	assertPcmChannelsEqual(await readCustodyPcm(store, guideSource), [guidePcm], 'unchanged guide and Bin signed-zero source');
+	context.diagnostic(`Clip coordinate projections in Freeze planning and rendering: ${String(freezeVoiceProjections)} selected, ${String(freezeGuideProjections)} guide, ${String(freezeBinProjections)} Project Bin`);
+	assert.equal(freezeVoiceProjections, 2, 'selected clip coordinates are resolved during planning and rendering');
 	assert.equal(freezeBinProjections, 0, 'unrelated Project Bin clip coordinate projections in Freeze planning and rendering');
+	assert.equal(freezeGuideProjections, 0, 'unrelated timeline clip coordinate projections in Freeze planning and rendering');
 });
