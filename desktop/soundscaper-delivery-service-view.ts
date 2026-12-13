@@ -7,6 +7,7 @@ import {
 	validateSoundscaperDeliveryResultV1,
 	type SoundscaperDeliveryDescriptionV1,
 	type SoundscaperDeliveryProjectIdentityV1,
+	type SoundscaperDeliveryResultV1,
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import {
 	sameSoundscaperDeliveryProject,
@@ -32,18 +33,22 @@ interface DeliveryDescriptionCache {
 	readonly byText: Map<string, SoundscaperDeliveryDescriptionV1>;
 	characters: number;
 }
-interface DeliveryReportCache {
-	readonly byText: Map<string, DeliveryReport>;
+interface DeliveryValueCache<Value> {
+	readonly byText: Map<string, Value>;
 	characters: number;
+}
+interface DeliveryCompletionCache {
+	readonly reports: DeliveryValueCache<DeliveryReport>;
+	readonly results: DeliveryValueCache<SoundscaperDeliveryResultV1>;
 }
 
 const MAXIMUM_CACHED_DESCRIPTIONS = 128;
 // Account for both the SQLite text and the validated description's copy of its plan.
 const MAXIMUM_CACHED_DESCRIPTION_CHARACTERS = 4 * 1024 * 1024;
-const MAXIMUM_CACHED_REPORTS = 128;
-const MAXIMUM_CACHED_REPORT_CHARACTERS = 1024 * 1024;
+const MAXIMUM_CACHED_COMPLETION_VALUES = 128;
+const MAXIMUM_CACHED_COMPLETION_CHARACTERS = 1024 * 1024;
 const verifiedQueueDescriptions = new WeakMap<DeliveryViewRepository, DeliveryDescriptionCache>();
-const verifiedQueueReports = new WeakMap<DeliveryViewRepository, DeliveryReportCache>();
+const verifiedQueueCompletions = new WeakMap<DeliveryViewRepository, DeliveryCompletionCache>();
 
 export function listSoundscaperDeliverySummaries(
 	repository: DeliveryViewRepository,
@@ -54,13 +59,15 @@ export function listSoundscaperDeliverySummaries(
 	const { rows: page, hasMore } = repository.page(after, limit);
 	const reports = repository.attemptReportsForJobs(page.map(({ job_id }) => job_id));
 	const descriptions: DeliveryDescriptionCache = verifiedQueueDescriptions.get(repository) ?? { byText: new Map(), characters: 0 };
-	const reportCache: DeliveryReportCache = verifiedQueueReports.get(repository) ?? { byText: new Map(), characters: 0 };
+	const completionCache: DeliveryCompletionCache = verifiedQueueCompletions.get(repository) ?? {
+		reports: { byText: new Map(), characters: 0 }, results: { byText: new Map(), characters: 0 },
+	};
 	verifiedQueueDescriptions.set(repository, descriptions);
-	verifiedQueueReports.set(repository, reportCache);
+	verifiedQueueCompletions.set(repository, completionCache);
 	return Object.freeze({
 		entries: Object.freeze(page.map((row) => summaryFromDescription(
 			row, request.currentProjectIdentity ?? null, reports.get(row.job_id) ?? [],
-			readCachedDescription(descriptions, row), reportCache,
+			readCachedDescription(descriptions, row), completionCache,
 		))),
 		paused: repository.paused(),
 		nextCursor: hasMore ? String(page.at(-1)!.position) : null,
@@ -108,9 +115,9 @@ function summaryFromDescription(
 	current: SoundscaperDeliveryProjectIdentityV1 | null,
 	reportRows: readonly SoundscaperDeliveryAttemptReportRow[],
 	description: SoundscaperDeliveryDescriptionV1,
-	reportCache?: DeliveryReportCache,
+	completionCache?: DeliveryCompletionCache,
 ): SoundscaperDeliverySummary {
-	const report = row.report_json === null ? null : readPersistedReport(row.report_json, reportCache);
+	const report = row.report_json === null ? null : readPersistedReport(row.report_json, completionCache?.reports);
 	return Object.freeze({
 		jobId: row.job_id,
 		label: String(row.label),
@@ -135,35 +142,46 @@ function summaryFromDescription(
 				failureCode: entry.failure_code === null ? null
 					: soundscaperDeliveryFailureCode(entry.failure_code),
 				report: report !== null && entry.report_json === row.report_json
-					? report : readPersistedReport(entry.report_json, reportCache),
+					? report : readPersistedReport(entry.report_json, completionCache?.reports),
 			});
 		})),
-		result: readPersistedResult(row.result_json, description),
+		result: readPersistedResult(row.result_json, description, completionCache?.results),
 	});
 }
 
-function readPersistedReport(text: string, cache?: DeliveryReportCache): DeliveryReport {
+function readPersistedReport(text: string, cache?: DeliveryValueCache<DeliveryReport>): DeliveryReport {
 	const json = String(text);
 	const cached = cache?.byText.get(json);
 	if (cached) return cached;
 	const report = sealSoundscaperDeliveryReportV1(JSON.parse(json));
-	if (!cache || json.length > MAXIMUM_CACHED_REPORT_CHARACTERS) return report;
-	while (cache.byText.size >= MAXIMUM_CACHED_REPORTS || cache.characters + json.length > MAXIMUM_CACHED_REPORT_CHARACTERS) {
+	rememberCompletionValue(cache, json, report);
+	return report;
+}
+
+function rememberCompletionValue<Value>(cache: DeliveryValueCache<Value> | undefined, text: string, value: Value): void {
+	if (!cache || text.length > MAXIMUM_CACHED_COMPLETION_CHARACTERS) return;
+	while (cache.byText.size >= MAXIMUM_CACHED_COMPLETION_VALUES
+		|| cache.characters + text.length > MAXIMUM_CACHED_COMPLETION_CHARACTERS) {
 		const oldest = cache.byText.keys().next().value!;
 		cache.byText.delete(oldest);
 		cache.characters -= oldest.length;
 	}
-	cache.byText.set(json, report);
-	cache.characters += json.length;
-	return report;
+	cache.byText.set(text, value);
+	cache.characters += text.length;
 }
 
-function readPersistedResult(text: string | null, description: SoundscaperDeliveryDescriptionV1) {
+function readPersistedResult(
+	text: string | null, description: SoundscaperDeliveryDescriptionV1,
+	cache?: DeliveryValueCache<SoundscaperDeliveryResultV1>,
+) {
 	if (text === null) return null;
-	const value: unknown = JSON.parse(text);
-	const result = validateSoundscaperDeliveryResultV1(value);
-	// The description's exact stored plan has already been checked by this view.
-	if (sameSoundscaperDeliveryProject(result.projectIdentity, description.projectIdentity)
-		&& result.planFingerprint === description.planFingerprint) return result;
-	return validateSoundscaperDeliveryResultV1(value, description);
+	const cached = cache?.byText.get(text);
+	const value: unknown = cached ?? JSON.parse(text);
+	const result = cached ?? validateSoundscaperDeliveryResultV1(value);
+	if (!sameSoundscaperDeliveryProject(result.projectIdentity, description.projectIdentity)
+		|| result.planFingerprint !== description.planFingerprint) {
+		return validateSoundscaperDeliveryResultV1(value, description);
+	}
+	if (!cached) rememberCompletionValue(cache, text, result);
+	return result;
 }

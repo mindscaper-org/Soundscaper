@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 import { SOUNDSCAPER_DELIVERY_MAIN_CHANNELS as CHANNELS } from '../desktop/soundscaper-delivery-main-channels.ts';
@@ -128,4 +128,81 @@ test('native queue pagination does not transfer plan JSON for the next page', as
 		assert.ok(extraPlanBytes > 32 * 1_024);
 		assert.deepEqual(fixture.service.list({ cursor: '2', limit: 2 }), { entries: [], paused: false, nextCursor: null });
 	} finally { observe.mock.restore(); }
+});
+
+test('completed queue results parse once while exact persisted result and description changes remain live', async context => {
+	const { service, jobs, enqueue, claim, outputRoot, grantId } = await deliveryClaimFixture(context, 0);
+	const jobIds = [...jobs];
+	while (jobIds.length < 12) jobIds.push((await enqueue()).jobId);
+	const completed: SoundscaperDeliverySummary[] = [];
+	let originalDescription: string | undefined;
+	for (const [index, jobId] of jobIds.entries()) {
+		const admitted = await claim(jobId);
+		assert.ok(admitted);
+		originalDescription ??= JSON.stringify(admitted.description);
+		const fileName = `master-${String(index)}.wav`;
+		const bytes = Uint8Array.of(1, 2, 3, 4);
+		const { writeId } = await service.beginWrite({ claimId: admitted.claimId, fileName, size: bytes.byteLength });
+		await service.writeChunk({ writeId, offset: 0, bytes });
+		await service.finishWrite(writeId);
+		const report = {
+			...result(admitted.description).report,
+			items: Array.from({ length: 256 }, (_, clip) => ({
+				code: 'rendered-source', severity: 'info' as const, disposition: 'preserved' as const,
+				scope: { track: fileName, clip }, data: { details: 'Recorded output from the exact authored source.' },
+			})),
+			counts: { preserved: 256, converted: 0, missing: 0, omitted: 0 },
+		};
+		const currentAuthority = { projectIdentity: PROJECT, planFingerprint: admitted.description.planFingerprint };
+		completed.push(await service.complete({ claimId: admitted.claimId, report,
+			currentAuthority, revalidateAuthority: () => currentAuthority }));
+	}
+	assert.ok(originalDescription);
+	const [first] = completed;
+	assert.ok(first?.result);
+	const list = () => service.list({ currentProjectIdentity: PROJECT }).entries;
+	using database = new DatabaseSync(join(dirname(outputRoot), 'delivery.sqlite'));
+	const rows = database.prepare('SELECT result_json FROM delivery_queue ORDER BY position').all();
+	const resultTexts = new Set(rows.map(({ result_json }) => String(result_json)));
+	assert.equal(resultTexts.size, completed.length);
+	const parse = JSON.parse;
+	let resultParses = 0;
+	let parsedBytes = 0;
+	const observed = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (resultTexts.has(value)) { resultParses++; parsedBytes += Buffer.byteLength(value); }
+		return parse(value, reviver);
+	});
+	try {
+		for (let refresh = 0; refresh < 6; refresh++) {
+			const entries = list();
+			assert.deepEqual(entries, completed);
+			assert.equal(Reflect.set(entries[0]!.result!.report.items[0]!.data, 'details', 'mutated by caller'), false);
+		}
+	} finally { observed.mock.restore(); }
+	assert.equal(resultParses, completed.length);
+	assert.equal(parsedBytes, [...resultTexts].reduce((total, text) => total + Buffer.byteLength(text), 0));
+
+	const exact = String(rows[0]?.result_json);
+	const changed = exact.replace('Recorded output', 'Measured output');
+	assert.notEqual(changed, exact);
+	assert.equal(Buffer.byteLength(changed), Buffer.byteLength(exact));
+	const updateResult = database.prepare('UPDATE delivery_queue SET result_json = ? WHERE job_id = ?');
+	updateResult.run(changed, first.jobId);
+	assert.deepEqual(list()[0]?.result, JSON.parse(changed));
+	updateResult.run(changed.replace('"preserved":256', '"preserved":255'), first.jobId);
+	assert.throws(list, /report counts/u);
+	updateResult.run(exact, first.jobId);
+
+	const changedPlan = createSoundscaperDeliveryDescriptionV1({ label: first.label, destinationGrantId: grantId,
+		projectIdentity: PROJECT, plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+			settings: { format: 'wav' }, exportPlan: { format: 'wav', sampleRate: 44_100, range: 'project' },
+		}),
+	});
+	const updateDescription = database.prepare('UPDATE delivery_queue SET description_json = ? WHERE job_id = ?');
+	updateDescription.run(JSON.stringify(changedPlan), first.jobId);
+	assert.throws(list, /different exact plan/u);
+	updateDescription.run(JSON.stringify({ ...changedPlan, projectIdentity: { ...PROJECT, projectRevision: 18 } }), first.jobId);
+	assert.throws(list, /different project identity/u);
+	updateDescription.run(originalDescription, first.jobId);
+	assert.deepEqual(list(), completed);
 });
