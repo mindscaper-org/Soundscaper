@@ -10,11 +10,13 @@ import type { SoundscaperProject } from './editor-project.ts';
 type Data = Record<string, unknown>;
 const TRACK_CONTROLS = new Set(['name', 'color', 'height', 'mute', 'solo', 'armed', 'gain', 'pan',
 	'displayMode', 'halfWave', 'showRms', 'spectrogram', 'collapsed', 'hidden']);
+const CLIP_FADE_FIELDS = new Set(['fadeInFrames', 'fadeOutFrames', 'fadeInShape', 'fadeOutShape']);
 
 /** Controls and annotation appends share a draft; clock, topology and product edits remain barriers. */
 export function shareableInheritedCommand(command: AudioEditorCommand): boolean {
 	if (command.type === 'batch') return command.commands.length > 0 && command.commands.every(shareableInheritedCommand);
 	if (command.type === 'project/rename' || command.type === 'selection/set' || command.type === 'timeline-annotation/add') return true;
+	if (command.type === 'clip/update') return Object.keys(command.changes).every(key => CLIP_FADE_FIELDS.has(key));
 	return command.type === 'track/update' && Object.keys(command.changes).every(key => TRACK_CONTROLS.has(key));
 }
 
