@@ -20,7 +20,7 @@ import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-featu
 import { createFreezeNativeStateMatcher, soundscaperFreezeNativeStateMatches } from './editor-audio-track-freeze-native-state.ts';
 import { createFreezeSidechainCheck, soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
 import { createFreezeRackAutomationSelector, type FreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
-import { createFreezeTrackClipSelector, type FreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
+import { createFreezeTrackClipSelector, renderedFreezeClip, type FreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
 import { createSoundscaperFreezePcmAccess, type FreezePcmAuthority, type VerifiedFreezePcm } from './editor-audio-track-freeze-pcm.ts';
 import { createLegacyRecoveryModelWaveLookup, type LegacyModelWaveBitDepth } from './editor-project-recovery-model-wave.ts';
 
@@ -307,9 +307,14 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 			const project = dataRecord(projectValue, 'freeze status project');
 			if (!isCurrentProjectSchemaIdentity(project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return 'unknown';
 			const trackId = stableId(trackIdValue, 'freeze status track');
-			const matches = dataArray(project.tracks, 'project.tracks').filter(({ id }) => id === trackId);
-			if (matches.length !== 1 || matches[0]!.type !== 'audio') return 'unknown';
-			const track = matches[0]!;
+			let track: DataRecord | undefined;
+			for (const value of arrayValue(project.tracks, 'project.tracks')) {
+				const candidate = dataRecord(value, 'freeze status track');
+				if (candidate.id !== trackId) continue;
+				if (track) return 'unknown';
+				track = candidate;
+			}
+			if (track?.type !== 'audio') return 'unknown';
 			if (!Object.hasOwn(track, 'audioFreeze')) return 'none';
 			const freeze = normalizeAudioTrackFreezeV1(track.audioFreeze);
 			const projectId = stableId(project.id, 'freeze status project');
@@ -409,20 +414,6 @@ function projectVerifiedFreezes(
 	return Object.freeze({
 		project: inheritTrackFolderMediaStateProjectionV12(project, rebuilt),
 		sourceIds: Object.freeze(admissions.map(({ freeze }) => freeze.derivedSourceId)),
-	});
-}
-
-function renderedFreezeClip(id: string, freeze: AudioTrackFreezeV1): DataRecord {
-	return Object.freeze({
-		id, kind: 'audio', sourceId: freeze.derivedSourceId, title: 'Frozen track render',
-		timelineStartFrame: freeze.renderStartFrame, sourceStartFrame: 0,
-		sourceDurationFrames: freeze.renderFrameCount, durationFrames: freeze.renderFrameCount,
-		trimStartFrames: 0, trimEndFrames: 0, gain: 1, fadeInFrames: 0, fadeOutFrames: 0,
-		reversed: false, inverted: false, envelope: Object.freeze([]), groupId: null, color: 'auto',
-		pitchCents: 0, speedRatio: 1, preserveFormants: false, stretchToTempo: false,
-		renderCacheRevision: 0, avLinkId: null, binItemId: null, opaqueExtensions: Object.freeze({}),
-		anchor: 'sample', musicalStartBeat: null, musicalExtent: 'fixedSamples',
-		musicalDurationBeats: null, warpMap: null,
 	});
 }
 

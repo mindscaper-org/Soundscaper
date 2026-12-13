@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { AudioTrackFreezeV1 } from '../common/editor/audio-track-freeze-v21.ts';
 import {
 	readClosedDomainArray, readClosedDomainField, readClosedDomainRecord, type ClosedDomainRecord,
 } from '../common/foundation/closed-domain-value.ts';
@@ -8,6 +9,21 @@ import {
 const MAXIMUM_FREEZE_CLIPS = 100_000;
 
 export type FreezeTrackClipSelector = (track: ClosedDomainRecord) => readonly ClosedDomainRecord[];
+
+/** Place the verified body at its exact captured sample position for playback. */
+export function renderedFreezeClip(id: string, freeze: AudioTrackFreezeV1): ClosedDomainRecord {
+	return Object.freeze({
+		id, kind: 'audio', sourceId: freeze.derivedSourceId, title: 'Frozen track render',
+		timelineStartFrame: freeze.renderStartFrame, sourceStartFrame: 0,
+		sourceDurationFrames: freeze.renderFrameCount, durationFrames: freeze.renderFrameCount,
+		trimStartFrames: 0, trimEndFrames: 0, gain: 1, fadeInFrames: 0, fadeOutFrames: 0,
+		reversed: false, inverted: false, envelope: Object.freeze([]), groupId: null, color: 'auto',
+		pitchCents: 0, speedRatio: 1, preserveFormants: false, stretchToTempo: false,
+		renderCacheRevision: 0, avLinkId: null, binItemId: null, opaqueExtensions: Object.freeze({}),
+		anchor: 'sample', musicalStartBeat: null, musicalExtent: 'fixedSamples',
+		musicalDurationBeats: null, warpMap: null,
+	});
+}
 
 /** Admit the timeline once per operation, then resolve each track's authored clip order. */
 export function createFreezeTrackClipSelector(timeline: readonly ClosedDomainRecord[]): FreezeTrackClipSelector {
