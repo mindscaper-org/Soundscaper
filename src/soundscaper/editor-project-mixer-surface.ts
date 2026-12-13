@@ -7,6 +7,8 @@ import { SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-sche
 import { resolveTerminalChannelWidths, type TerminalWidthProject } from '../common/editor/terminal-channel-widths.ts';
 import { restoreRemovedMixerGroupRoutes, restoreRemovedMixerSendRoutes } from './editor-folder-mixer-routing.ts';
 
+type MixerSurfaceProject = Parameters<typeof applyMixerSurfaceCommandV21>[0];
+
 /** A generated fallback can take the same ID as a retired route. Its level starts fresh. */
 export function retireMixerBusAutomation(lanes: readonly AutomationLaneV21[], mixer: MixerGraphV21,
 	busId: string): readonly AutomationLaneV21[] {
@@ -27,10 +29,15 @@ export function retireMixerBusAutomation(lanes: readonly AutomationLaneV21[], mi
 }
 
 export function applySoundscaperMixerSurfaceCommand(
-	project: Parameters<typeof applyMixerSurfaceCommandV21>[0],
+	project: MixerSurfaceProject,
 	command: LegacyMixerCommandV21,
 ): MixerGraphV21 {
-	if (project.schemaFamily !== SOUNDSCAPER_PROJECT_SCHEMA_FAMILY || command.type !== 'mixer/bus-remove') {
+	if (project.schemaFamily !== SOUNDSCAPER_PROJECT_SCHEMA_FAMILY) return applyMixerSurfaceCommandV21(project, command);
+	if (command.type === 'mixer/route-update') {
+		const track = project.tracks.find(({ id }) => id === command.trackId);
+		return applyMixerSurfaceCommandV21({ ...project, ...trackWidthMedia(project, track ? [track] : []) }, command);
+	}
+	if (command.type !== 'mixer/bus-remove') {
 		return applyMixerSurfaceCommandV21(project, command);
 	}
 	const { busId } = command;
@@ -47,12 +54,7 @@ export function applySoundscaperMixerSurfaceCommand(
 			|| edge.source.kind === 'mixer-node' && edge.source.id === busId && edge.destination.kind === 'output')) needsRouteRepair = true;
 	}
 	const tracks = trackIds.size === 0 ? [] : project.tracks.filter(({ id }) => typeof id === 'string' && trackIds.has(id));
-	const clipIds = new Set<unknown>(tracks.flatMap(({ clipIds }) => Array.isArray(clipIds) ? clipIds : []));
-	const widthProject = project as TerminalWidthProject;
-	const clips = clipIds.size === 0 ? [] : widthProject.clips?.filter(({ id }) => clipIds.has(id));
-	const sourceIds = new Set(clips?.map(({ sourceId }) => sourceId));
-	const sources = sourceIds.size === 0 ? [] : widthProject.sources?.filter(({ id }) => sourceIds.has(id));
-	const media = { tracks, clips, sources };
+	const media = trackWidthMedia(project, tracks);
 	const graph = applyMixerSurfaceCommandV21({ ...project, ...media }, command);
 	// An added Master assignment can reuse the ID of an authored edge removed with the bus.
 	const retainedEdges = graph.edges.filter(edge => {
@@ -73,4 +75,13 @@ export function applySoundscaperMixerSurfaceCommand(
 		return restoreRemovedMixerSendRoutes(project.mixer, retainedGraph, widths, masterChannels, busId);
 	}
 	return restoreRemovedMixerGroupRoutes(project.mixer, retainedGraph, widths, masterChannels);
+}
+
+function trackWidthMedia(project: MixerSurfaceProject, tracks: MixerSurfaceProject['tracks']) {
+	const clipIds = new Set<unknown>(tracks.flatMap(({ clipIds }) => Array.isArray(clipIds) ? clipIds : []));
+	const widthProject = project as TerminalWidthProject;
+	const clips = clipIds.size === 0 ? [] : widthProject.clips?.filter(({ id }) => clipIds.has(id));
+	const sourceIds = new Set(clips?.map(({ sourceId }) => sourceId));
+	const sources = sourceIds.size === 0 ? [] : widthProject.sources?.filter(({ id }) => sourceIds.has(id));
+	return { tracks, clips, sources };
 }

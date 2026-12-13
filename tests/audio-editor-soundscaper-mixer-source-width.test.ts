@@ -4,7 +4,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { projectSoundscaperMixerChannelMaps } from '../src/soundscaper/editor-mixer-channel-maps.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { audioRenderCustody } from './helpers/audio-render-custody.ts';
+import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 
 void test('mono track routes do not scan the source inventory for playback widths', () => {
 	const source = createAudioSource({ id: 'mixer-voice-source', channelCount: 1, frameCount: 160, sampleRate: 48_000 });
@@ -40,4 +45,63 @@ void test('mono track routes do not scan the source inventory for playback width
 	assert.equal(reads, 1);
 	assert.deepEqual(projected.mixer.edges.find(edge => edge.id === assignment.id)?.channelMap, [0, -1]);
 	assert.deepEqual(active.mixer.edges.find(edge => edge.id === assignment.id)?.channelMap, [0, 1]);
+});
+
+void test('changing a reopened mixer assignment derives widths only from the routed track', async context => {
+	const frames = 96;
+	const rate = 48_000;
+	const { controller, open, render, store } = await audioRenderCustody(context);
+	const source = createAudioSource({ id: 'foreground-speech', sampleRate: rate, frameCount: frames, channelCount: 1 });
+	const guideSource = createAudioSource({ id: 'independent-guide', sampleRate: rate, frameCount: frames, channelCount: 2 });
+	const voiceClip = createAudioClip({ id: 'voice-line', sourceId: source.id, durationFrames: frames });
+	const voice = createAudioTrack({ id: 'dialogue', clipIds: [voiceClip.id] });
+	const guides = Array.from({ length: 32 }, (_, index) => {
+		const clip = createAudioClip({ id: `guide-clip-${String(index)}`, sourceId: guideSource.id,
+			timelineStartFrame: (index + 1) * frames, durationFrames: frames });
+		return { clip, track: createAudioTrack({ id: `guide-track-${String(index)}`, clipIds: [clip.id] }) };
+	});
+	const base = createSoundscaperProject({ id: 'reopened-route-width', sampleRate: rate, sources: [source, guideSource],
+		clips: [voiceClip, ...guides.map(({ clip }) => clip)], tracks: [voice, ...guides.map(({ track }) => track)] });
+	const group = 'dialogue-group';
+	const withGroup = applySoundscaperProjectCommand(base, {
+		type: 'mixer/bus-add', busType: 'group', bus: { id: group, name: 'Dialogue group' },
+	});
+	const firstGuide = guides[0]!.track.id;
+	const project = createSoundscaperProject({ ...withGroup, mixer: { ...withGroup.mixer, edges: withGroup.mixer.edges.map(edge => (
+		edge.source.kind === 'track' && edge.source.id === firstGuide ? { ...edge, channelMap: [1, 0] } : edge
+	)) } });
+	const voicePcm = Float32Array.from({ length: frames }, (_, index) => index === 0 ? -0 : (index % 17 - 8) / 32);
+	const guidePcm = [voicePcm.map(value => value * -0.5), voicePcm.map(value => value * 0.25)];
+	await open(project, new Map([[source.id, [voicePcm]], [guideSource.id, guidePcm]]));
+	const before = clipboardProject(controller.project);
+	const expectedPcm = await render(frames * 2);
+	const unrelated = new Set([guideSource.id, ...guides.flatMap(({ clip, track }) => [clip.id, track.id])]);
+	const set = Map.prototype.set;
+	let unrelatedWidthEntries = 0;
+	const measured = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, value: unknown) {
+		if (typeof id === 'string' && unrelated.has(id)) {
+			const stack = new Error().stack ?? '';
+			if (stack.includes('at resolveTerminalChannelWidths') && stack.includes('at updateRoute')) unrelatedWidthEntries++;
+		}
+		return set.call(this, id, value);
+	});
+	try { await controller.actions.mixer.setRoute(voice.id, { groupId: group }); }
+	finally { measured.mock.restore(); }
+	const after = clipboardProject(controller.project);
+	const voiceRoutes = (edge: typeof after.mixer.edges[number]): boolean => edge.source.kind === 'track' && edge.source.id === voice.id;
+	assert.deepEqual(after.mixer.edges.filter(voiceRoutes).map(({ destination, channelMap }) => [destination, channelMap]), [
+		[{ kind: 'mixer-node', id: group }, [0, 0]],
+	]);
+	assert.deepEqual(after.mixer.edges.filter(edge => !voiceRoutes(edge)), before.mixer.edges.filter(edge => !voiceRoutes(edge)));
+	assertPcmChannelsEqual(await render(frames * 2), expectedPcm, 'rerouting through a unity group keeps exact dialogue and guide PCM');
+	assertPcmChannelsEqual(await readCustodyPcm(store, source), [voicePcm], 'unchanged signed-zero speech source');
+	assertPcmChannelsEqual(await readCustodyPcm(store, guideSource), guidePcm, 'unchanged signed-zero guide source');
+	await assert.rejects(async () => { await controller.actions.mixer.setRoute(voice.id, { groupId: 'missing-group' }); }, /unknown group mixer node/iu);
+	await assert.rejects(async () => { await controller.actions.mixer.setRoute(firstGuide, { groupId: group }); }, /advanced assignment edges/iu);
+	assert.deepEqual(clipboardProject(controller.project), after);
+	await controller.actions.edit.undo();
+	assert.deepEqual(clipboardProject(controller.project).mixer, before.mixer);
+	await controller.actions.edit.redo();
+	assert.deepEqual(clipboardProject(controller.project).mixer, after.mixer);
+	assert.equal(unrelatedWidthEntries, 0, 'a mixer assignment does not need unrelated track, clip, or source widths');
 });
