@@ -16,14 +16,19 @@ const INPUT = Float32Array.of(0.125, -0, -0.5, 0.75);
 const RENDER = Float32Array.of(0.125, 0, -0.25, 0.5);
 const REPLACEMENT = Float32Array.of(0.5, 0, 0.25, -0.75);
 
-for (const state of ['missing', 'changed', 'denied'] as const) {
-	void test(`warm Freeze retires exact playback after its linked WAV is ${state}`, async context => {
+for (const state of ['missing', 'changed', 'denied', 'render-replaced'] as const) {
+	const failure = state === 'render-replaced' ? 'the stored render changes during linked verification' : `the linked WAV is ${state}`;
+	void test(`warm Freeze retires exact playback when ${failure}`, async context => {
 		const original = wav(INPUT);
 		const replacement = wav(REPLACEMENT);
 		const permissionError = new DOMException('The dialogue drive is no longer authorized.', 'NotAllowedError');
 		let external: Blob | Error | null = original;
+		let duringLinkedRead: (() => Promise<void>) | undefined;
 		const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false,
-			linkedOriginalPort: { load: () => {
+			linkedOriginalPort: { load: async () => {
+				const pending = duringLinkedRead;
+				duringLinkedRead = undefined;
+				await pending?.();
 				if (external instanceof Error) throw external;
 				return external && { blob: external, locatorRevision: 'same_linked_revision_001' };
 			} },
@@ -50,8 +55,8 @@ for (const state of ['missing', 'changed', 'denied'] as const) {
 		const binding = await store.bindLinkedAudioOriginal(project.id, linked, 'linked_dialogue_locator_01', { expectedSnapshot: original });
 		const writer = await store.beginSourceWrite(derived.storageKey, derived);
 		await writer.write([RENDER]);
-		await writer.commit();
-		await store.saveProject(project);
+		const storedRender = await writer.commit();
+		if (state !== 'render-replaced') await store.saveProject(project);
 
 		await prepareProjectForActivation(project);
 		assert.equal(playback.getFreezeStatus(project, trackId), 'fresh');
@@ -59,14 +64,32 @@ for (const state of ['missing', 'changed', 'denied'] as const) {
 		assert.equal(await prepareProjectForPlayback(project), false, 'healthy repeat preparation keeps the current projection');
 		const generation = await store.getSourceMetadata(linked.storageKey);
 		assert.equal(replacement.size, original.size);
-		external = state === 'missing' ? null : state === 'denied' ? permissionError : replacement;
+		let replacementStored = false;
+		if (state === 'render-replaced') duringLinkedRead = async () => {
+			assert.ok(typeof storedRender.sourceToken === 'string');
+			const changed = await store.beginSourceWrite(derived.storageKey, derived);
+			await changed.write([REPLACEMENT]);
+			await changed.commit({}, { ifAbsent: false, expectedSourceToken: storedRender.sourceToken });
+			replacementStored = true;
+		};
+		else external = state === 'missing' ? null : state === 'denied' ? permissionError : replacement;
 		assert.deepEqual(await store.getSourceMetadata(linked.storageKey), generation, 'the saved binding has not changed');
 
-		assert.equal(await prepareProjectForPlayback(project), true, 'the old frozen projection must be discarded');
+		const refreshed = await prepareProjectForPlayback(project);
+		assert.equal(replacementStored, state === 'render-replaced');
+		assert.equal(refreshed, true, 'the old frozen projection must be discarded');
 		assert.equal(playback.getFreezeStatus(project, trackId), 'unknown');
 		assert.deepEqual(playback.projectForPlayback(project).project.clips.map(({ sourceId }) => sourceId), [linked.id]);
 		assert.deepEqual(await store.getLinkedOriginalBinding(project.id, linked.id), binding);
-		assert.deepEqual(await store.loadProject(project.id), project);
+		assert.deepEqual(await store.loadProject(project.id), state === 'render-replaced' ? null : project);
+		if (state === 'render-replaced') {
+			const changed = await store.getSourceMetadata(derived.storageKey);
+			assert.ok(changed && typeof changed.sourceToken === 'string');
+			assert.notEqual(changed.sourceToken, storedRender.sourceToken);
+			const restored = await store.beginSourceWrite(derived.storageKey, derived);
+			await restored.write([RENDER]);
+			await restored.commit({}, { ifAbsent: false, expectedSourceToken: changed.sourceToken });
+		}
 		external = original;
 		assert.equal(await prepareProjectForPlayback(project), true);
 		assert.equal(playback.getFreezeStatus(project, trackId), 'fresh');

@@ -141,12 +141,16 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		const clipsForTrack = createFreezeTrackClipSelector(dataArray(candidate.clips, 'project.clips'));
 		const sources = exactRecordIdIndex(dataArray(candidate.sources, 'project.sources'));
 		const automationForTrack = createFreezeRackAutomationSelector(dataArray(candidate.automationLanes, 'project.automationLanes'));
-		const verifyInput = pcm.createInputVerifier(projectId, candidate, signal);
+		const verifyPcmInput = pcm.createInputVerifier(projectId, candidate, signal);
+		let checkedPcmBodies = false;
+		const verifyInput = (source: DataRecord) => {
+			checkedPcmBodies = true;
+			return verifyPcmInput(source);
+		};
 		const bitDepthFor = createLegacyRecoveryModelWaveLookup(candidate);
 		const observed = new Map<string, FreezePcmAuthority | null>();
 		const prepared: PreparedFreeze[] = [];
 		const failed = new Map<string, FreezeAdmission>();
-		let checkedNewBodies = false;
 		for (const track of tracks) {
 			let key: string | undefined, previous: FreezeAdmission | undefined;
 			try {
@@ -162,7 +166,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 					continue;
 				}
 				const derivedSource = exactRecordById(sources, freeze.derivedSourceId, 'derived source');
-				checkedNewBodies = true;
+				checkedPcmBodies = true;
 				const clips = clipsForTrack(track);
 				const { identities, authorities, legacyWaveDepths } = await sourceIdentities(clips, sources, verifyInput);
 				computeAudioTrackFreezeDigestsV1({
@@ -185,7 +189,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 			}
 		}
 		const publishable: PreparedFreeze[] = [];
-		if (checkedNewBodies) {
+		if (checkedPcmBodies) {
 			// Confirm inputs and renders after all PCM reads, including earlier
 			// tracks that shared the same editable source.
 			observed.clear();
