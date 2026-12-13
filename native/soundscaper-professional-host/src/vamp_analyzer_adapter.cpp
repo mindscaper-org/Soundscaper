@@ -217,14 +217,13 @@ Time featureTime(const Vamp::RealTime &source)
 		: Time{source.sec, source.nsec};
 }
 
-Vamp::RealTime frameTime(std::uint64_t frame, double sampleRate)
+Vamp::RealTime frameTime(std::uint64_t frame, std::uint32_t sampleRate)
 {
-	const auto seconds = static_cast<std::int64_t>(frame / static_cast<std::uint64_t>(sampleRate));
-	const double remainder = static_cast<double>(frame) - static_cast<double>(seconds) * sampleRate;
-	auto nanoseconds = static_cast<std::int64_t>(std::llround(remainder * 1000000000.0 / sampleRate));
-	std::int64_t normalizedSeconds = seconds;
-	if (nanoseconds >= 1000000000LL) { ++normalizedSeconds; nanoseconds -= 1000000000LL; }
-	return Vamp::RealTime(static_cast<int>(normalizedSeconds), static_cast<int>(nanoseconds));
+	const auto seconds = static_cast<int>(frame / sampleRate);
+	const auto remainder = frame % sampleRate;
+	// Round to the nearest nanosecond, with halfway values rounded up.
+	const auto nanoseconds = static_cast<int>((remainder * 1000000000u + sampleRate / 2u) / sampleRate);
+	return Vamp::RealTime(seconds, nanoseconds);
 }
 
 using FeatureOutput = std::pair<std::string, std::optional<std::size_t>>;
@@ -273,7 +272,7 @@ struct ExactVampAnalyzer::Impl {
 	detail::ExactDynamicLibrary library;
 	std::unique_ptr<Vamp::Plugin> plugin;
 	AnalyzerDescriptor descriptor;
-	double sampleRate = 0.0;
+	std::uint32_t sampleRate = 0u;
 	std::size_t channelCount = 0u;
 	std::size_t stepSize = 0u;
 	std::size_t blockSize = 0u;
@@ -370,7 +369,7 @@ Status ExactVampAnalyzer::openExactLibrary(
 		impl->library = std::move(loaded.library);
 		impl->plugin = std::move(adapted);
 		impl->descriptor = std::move(copied);
-		impl->sampleRate = sampleRate;
+		impl->sampleRate = static_cast<std::uint32_t>(sampleRate);
 		analyzer = std::unique_ptr<ExactVampAnalyzer>(new ExactVampAnalyzer(std::move(impl)));
 		return Status::ok;
 	} catch (...) {

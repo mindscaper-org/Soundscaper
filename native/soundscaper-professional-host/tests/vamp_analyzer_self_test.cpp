@@ -13,6 +13,32 @@
 
 namespace {
 
+bool roundsWindowTimestamps(const std::filesystem::path &path, uint32_t rate, std::size_t step,
+	const std::array<soundscaper::vamp::Time, 3u> &expected)
+{
+	using namespace soundscaper::vamp;
+	std::string detail;
+	std::unique_ptr<ExactVampAnalyzer> analyzer;
+	std::vector<OutputDescriptor> outputs;
+	const Configuration configuration{
+		.sampleRate = static_cast<double>(rate), .channelCount = 1u, .stepSize = step,
+		.blockSize = step + 1u, .frameCount = step * 2u + 1u, .parameters = {}, .program = "Default",
+	};
+	if (ExactVampAnalyzer::openExactLibrary(path, "org.soundscaper.fixture.amplitude", rate, analyzer, detail)
+		!= Status::ok || analyzer->configure(configuration, outputs, detail) != Status::ok) return false;
+	const std::vector<float> pcm(step + 1u, 0.25F);
+	const float *const planes[]{pcm.data()};
+	std::vector<Feature> features;
+	const auto matches = [&](const Time &time) {
+		return features.size() == 1u && features[0].timestamp && features[0].values == std::vector{0.25F}
+			&& features[0].timestamp->seconds == time.seconds
+			&& features[0].timestamp->nanoseconds == time.nanoseconds;
+	};
+	return analyzer->processPcm(0u, planes, 1u, step + 1u, features, detail) == Status::ok && matches(expected[0])
+		&& analyzer->processPcm(step + 1u, planes, 1u, step, features, detail) == Status::ok && matches(expected[1])
+		&& analyzer->finish(features, detail) == Status::ok && matches(expected[2]);
+}
+
 bool preservesPcmAfterRejectedChunk(const std::filesystem::path &path)
 {
 	using namespace soundscaper::vamp;
@@ -482,5 +508,7 @@ int main(int argc, char **argv)
 	if (!preservesProgramAfterRejectedConfiguration(path)) return 22;
 	if (!preservesFeatureLabels(path)) return 23;
 	if (!preservesNamedBinMetadata(path)) return 24;
+	if (!roundsWindowTimestamps(path, 8192u, 8u, {{{0, 0}, {0, 976563}, {0, 1953125}}})) return 25;
+	if (!roundsWindowTimestamps(path, 44101u, 44100u, {{{0, 0}, {0, 999977325}, {1, 999954650}}})) return 26;
 	return 0;
 }
