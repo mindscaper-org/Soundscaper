@@ -173,12 +173,14 @@ export async function recoverSoundscaperScape<Result>(
 		const verifiedVideoOriginals = new Set<string>();
 		for (const [id, source] of sourcesById) {
 			const asset = verifiedAssets.get(id);
-			if (!asset || asset.kind !== source.kind || repairedSources.has(id)) continue;
+			if (!asset || repairedSources.has(id)) continue;
+			const missingVideoKind = asset.kind === 'video' && !Object.hasOwn(source, 'kind');
+			if (asset.kind !== source.kind && !missingVideoKind) continue;
 			if ((source.kind === 'audio' && (asset.encoding === AUDIO_ENCODING || asset.encoding === EXTERNAL_MEDIA_ENCODING))
 				|| (source.kind === 'video' && matchesRecoveredVideo(source, asset, verifiedAssets, verifiedTiming))) {
 				available.add(id);
 				if (asset.kind === 'video' && asset.encoding !== EXTERNAL_MEDIA_ENCODING) verifiedVideoOriginals.add(id);
-			} else if (source.kind === 'video') {
+			} else if (asset.kind === 'video') {
 				const repaired = repairVerifiedVideoSource(source, asset, verifiedAssets, verifiedTiming);
 				if (repaired) repairedSources.set(id, repaired);
 			}
@@ -331,7 +333,11 @@ function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, or
 	const summary = verifiedTiming.get(reference.storageKey);
 	if (!summary) return null;
 	let repair: SourceRepair;
-	if (!Object.hasOwn(source, 'contentSha256') && reference.sourceSha256 === original.sha256) {
+	if (!Object.hasOwn(source, 'kind')) {
+		if (original.sha256 !== source.contentSha256) return null;
+		repair = { source: { ...source, kind: 'video' }, field: 'kind',
+			reason: 'Restored the missing picture source kind from the verified original and its timing asset.' };
+	} else if (!Object.hasOwn(source, 'contentSha256') && reference.sourceSha256 === original.sha256) {
 		repair = { source: { ...source, contentSha256: original.sha256 }, field: 'contentSha256',
 			reason: 'Restored the original picture digest from the verified media and its timing asset.' };
 	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(reference, 'finalFrameDurationTicks')) {
