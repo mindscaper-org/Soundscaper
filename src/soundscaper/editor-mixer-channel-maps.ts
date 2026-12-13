@@ -29,7 +29,9 @@ export function projectSoundscaperMixerChannelMaps<Project extends object>(proje
 	const { mixer, masterChannels } = input;
 	let tracks: ReadonlyMap<string, number> | undefined;
 	const widths = soundscaperMixerWidths(Math.min(masterChannels, 32), {
-		get: id => (tracks ??= resolveTerminalChannelWidths(input, masterChannels).tracks).get(id),
+		get: id => (tracks ??= resolveTerminalChannelWidths({
+			sources: input.sources, clips: input.clips, tracks: input.tracks,
+		}, masterChannels).tracks).get(id),
 	}, mixer);
 	let edges: MixerEdgeV21[] | undefined;
 	for (const [index, edge] of mixer.edges.entries()) {
