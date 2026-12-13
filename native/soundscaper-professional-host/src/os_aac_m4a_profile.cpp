@@ -304,11 +304,13 @@ bool exactSampleDescription(
 	const size_t entry = box.payload + 8u;
 	if (box.end - entry < 36u) return false;
 	const uint32_t entryBytes = unsigned32(input, entry);
+	const uint16_t entryChannels = unsigned16(input, entry + 24u);
+	// Legacy muxers can write a fixed stereo count here. The AAC config below proves the actual channel count.
 	if (entryBytes < 36u || entryBytes != box.end - entry
 		|| unsigned32(input, entry + 4u) != mp4a
 		|| unsigned16(input, entry + 14u) != 1u
 		|| unsigned16(input, entry + 16u) != 0u
-		|| unsigned16(input, entry + 24u) != channelCount
+		|| (entryChannels != channelCount && entryChannels != 2u)
 		|| unsigned32(input, entry + 32u) != sampleRate << 16u) return false;
 	bool foundEsds = false;
 	const bool valid = visitBoxes(input, entry + 36u, entry + entryBytes, [&](const Box &child) {

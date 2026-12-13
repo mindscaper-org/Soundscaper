@@ -115,5 +115,17 @@ int main(int argc, char **argv)
 		|| refusal != AacLcM4aRefusal::none) return 21;
 	if (soundscaper::os_audio::exactAacLcM4a(rebrand("qt  ", "wave"), 48000u, 2u, refusal)
 		|| refusal != AacLcM4aRefusal::fileType) return 22;
+
+	// Legacy muxers can write two channels in mp4a while the AAC configuration declares mono.
+	constexpr uint8_t stereoConfig[] = { 0x11u, 0x90u, 0x56u, 0xe5u, 0x00u };
+	auto mono = lc;
+	const auto config = std::search(mono.begin(), mono.end(), std::begin(stereoConfig), std::end(stereoConfig));
+	if (config == mono.end()
+		|| std::search(config + 1, mono.end(), std::begin(stereoConfig), std::end(stereoConfig)) != mono.end()) return 23;
+	config[1] = 0x88u;
+	if (!soundscaper::os_audio::exactAacLcM4a(mono, 48000u, 1u, refusal)
+		|| refusal != AacLcM4aRefusal::none) return 24;
+	if (soundscaper::os_audio::exactAacLcM4a(mono, 48000u, 2u, refusal)
+		|| refusal != AacLcM4aRefusal::audioSpecificConfig) return 25;
 	return 0;
 }
