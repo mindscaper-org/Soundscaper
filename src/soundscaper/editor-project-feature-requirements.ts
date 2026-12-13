@@ -196,10 +196,14 @@ export function rebindSoundscaperProjectSourceIdentities(
 	rebindSessionSnapshotSourceIdentities(project, sourceIdMap, rebindSoundscaperProjectSourceIdentities);
 	rebindSoundscaperFreezeSourceIdentities(project, sourceIdMap);
 	const assets = normalizeAssistanceAssetReferencesV1(project.assistanceAssets);
-	project.assistanceAssets = normalizeAssistanceAssetReferencesV1(assets.map((asset) => ({
-		...asset,
-		sourceId: sourceIdMap.get(asset.sourceId) ?? asset.sourceId,
-	})));
+	let remapped: (typeof assets)[number][] | undefined;
+	for (const [index, asset] of assets.entries()) {
+		const sourceId = sourceIdMap.get(asset.sourceId) ?? asset.sourceId;
+		if (sourceId === asset.sourceId) continue;
+		remapped ??= [...assets];
+		remapped[index] = { ...asset, sourceId };
+	}
+	project.assistanceAssets = remapped ? normalizeAssistanceAssetReferencesV1(remapped) : assets;
 }
 
 function expectedFreezeRequirements(project: DataRecord): readonly ProjectFeatureRequirement[] {

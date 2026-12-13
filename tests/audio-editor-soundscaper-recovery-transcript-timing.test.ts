@@ -85,7 +85,14 @@ for (const damage of ['unrelated-metadata', 'missing-audio-timing-sentinel', 'co
 			descriptor.mimeType = 'application/json';
 		}) : damage === 'body-digest' ? await corruptAssetBody(edited, `assistance-transcript/${targetBody.sha256}.json`, 0)
 			: damage === 'corrupt-managed-pcm' ? await corruptAssetBody(edited, targetAudio.entry, 4) : edited;
-		const result = await runtime.importScapeProject(archive, recipient, { recover: true });
+		let sourceRebindNormalizations = 0;
+		const freeze = Object.freeze;
+		const observation = context.mock.method(Object, 'freeze', <Value>(value: Value) => {
+			if (value !== null && typeof value === 'object' && 'kind' in value && value.kind === 'transcript-v1'
+				&& 'body' in value && new Error().stack?.includes('rebindSoundscaperProjectSourceIdentities')) sourceRebindNormalizations += 1;
+			return freeze(value);
+		});
+		const result = await runtime.importScapeProject(archive, recipient, { recover: true }).finally(() => { observation.mock.restore(); });
 		const reopened: unknown = await recipient.loadProject(result.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
@@ -124,6 +131,7 @@ for (const damage of ['unrelated-metadata', 'missing-audio-timing-sentinel', 'co
 		}
 		assert.deepEqual(actual, expected);
 		assert.deepEqual(reopened.assistanceAssets, project.assistanceAssets);
+		if (damage === 'unrelated-metadata') assert.equal(sourceRebindNormalizations, entries.length);
 		const republished = await runtime.exportScapeProject(reopened, recipient);
 		assert.deepEqual(republished.manifest.assets.filter(({ kind }) => kind === ASSISTANCE_TRANSCRIPT_SCAPE_KIND_V1),
 			exported.manifest.assets.filter(({ kind }) => kind === ASSISTANCE_TRANSCRIPT_SCAPE_KIND_V1));
@@ -133,6 +141,30 @@ for (const damage of ['unrelated-metadata', 'missing-audio-timing-sentinel', 'co
 		}
 		assert.deepEqual(reports.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'missing-audio-timing-sentinel'
 			? [['assistanceAssets[0].sourceVideoTimingSha256', 'data-reset']] : []);
+		if (damage === 'unrelated-metadata') {
+			const occupied = createSoundscaperEphemeralProjectStore();
+			context.after(async () => { await occupied.close(); });
+			const original = entries[0]!;
+			const held = createAudioSource({ id: original.source.id, sampleRate, channelCount: 1, frameCount: original.pcm.length });
+			const heldWriter = await occupied.beginSourceWrite(held.storageKey, held);
+			const heldPcm = new Float32Array(original.pcm.length).fill(0.75);
+			await heldWriter.write([heldPcm]);
+			await heldWriter.commit();
+			const changed = await runtime.importScapeProject(archive, occupied, { recover: true });
+			const collisionProject: unknown = changed.project;
+			assert.ok(validateSoundscaperProject(collisionProject));
+			const reboundClip = collisionProject.clips.find(({ id }) => id === original.clip.id);
+			assert.ok(reboundClip);
+			assert.notEqual(reboundClip.sourceId, original.source.id);
+			const rebound = collisionProject.assistanceAssets.find(({ id }) => id === original.published.reference.id);
+			assert.ok(rebound);
+			assert.equal(rebound.sourceId, reboundClip.sourceId);
+			assert.notEqual(rebound.body.storageKey, original.published.reference.body.storageKey);
+			assert.deepEqual(collisionProject.assistanceAssets.find(({ id }) => id === entries[1]!.published.reference.id), entries[1]!.published.reference);
+			const heldSamples: number[] = [];
+			for await (const chunk of occupied.readSourceChunks(held.storageKey)) heldSamples.push(...chunk.channels[0]!);
+			assert.deepEqual(heldSamples, [...heldPcm]);
+		}
 	});
 }
 
