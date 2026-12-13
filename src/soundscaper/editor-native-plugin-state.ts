@@ -47,12 +47,14 @@ const STATE_FIELDS = Object.freeze([
 const BODY_FIELDS = Object.freeze(['kind', 'bodyId', 'byteLength', 'sha256'] as const)
 const OPAQUE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/u
 const SHA256 = /^[a-f0-9]{64}$/u
+const admittedStates = new WeakSet<object>()
 const admittedStateLists = new WeakSet<object>()
 
 /** Normalize the document-side descriptor; opaque bytes never enter this model. */
 export function createSoundscaperNativePluginState(
 	value: unknown,
 ): Readonly<SoundscaperNativePluginState> {
+	if (value && typeof value === 'object' && admittedStates.has(value)) return value as Readonly<SoundscaperNativePluginState>
 	const record = closedRecord(value, STATE_FIELDS, 'Soundscaper native plug-in state')
 	const format = enumValue(record.format, SOUNDSCAPER_NATIVE_PLUGIN_FORMATS, 'plug-in format')
 	const continuity = enumValue(
@@ -69,7 +71,7 @@ export function createSoundscaperNativePluginState(
 	if (continuity === 'bypass' && !bypassed) {
 		throw new RangeError('Bypass native plug-in continuity requires the bypass flag.')
 	}
-	return Object.freeze({
+	const admitted = Object.freeze({
 		instanceId: opaqueId(record.instanceId, 'plug-in instance ID'),
 		format,
 		stablePluginId: boundedText(record.stablePluginId, 'stable plug-in ID'),
@@ -85,6 +87,8 @@ export function createSoundscaperNativePluginState(
 			'plug-in latency',
 		),
 	})
+	admittedStates.add(admitted)
+	return admitted
 }
 
 export function normalizeSoundscaperNativePluginStates(

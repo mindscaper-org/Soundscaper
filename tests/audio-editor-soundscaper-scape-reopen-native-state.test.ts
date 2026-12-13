@@ -40,11 +40,17 @@ void test('Scape Open indexes native bodies once per archive admission phase', a
 	const project = createSoundscaperProject({ id: 'archive-native-inventory', sources: [source], clips: [clip],
 		tracks: [createAudioTrack({ id: 'performance-track', clipIds: [clip.id] })],
 		nativePluginStates: [...states, { ...states[0]!, instanceId: 'aliased-state' }] });
-	const saved = applySoundscaperProjectCommand(
-		applySoundscaperProjectCommand(project, { type: 'project/snapshot-create', id: 'snapshot', name: 'Before editing',
-			createdAt: '2026-11-17T10:00:00Z' }),
-		{ type: 'native-plugin-state/remove', instanceId: inputs.at(-1)!.instanceId },
-	);
+	const snapshotted = applySoundscaperProjectCommand(project, { type: 'project/snapshot-create', id: 'snapshot', name: 'Before editing',
+		createdAt: '2026-11-17T10:00:00Z' });
+	const descriptor = Object.getOwnPropertyDescriptor;
+	let stateBodyReads = 0;
+	const bodyProbe = context.mock.method(Object, 'getOwnPropertyDescriptor', (target: object, key: PropertyKey) => {
+		if (key === 'stateBody' && new Error().stack?.includes('at nextNativePluginStateMutation')) stateBodyReads++;
+		return descriptor(target, key);
+	});
+	let saved: ReturnType<typeof applySoundscaperProjectCommand>;
+	try { saved = applySoundscaperProjectCommand(snapshotted, { type: 'native-plugin-state/remove', instanceId: inputs.at(-1)!.instanceId }); }
+	finally { bodyProbe.mock.restore(); }
 	await sender.local.saveProject(saved);
 	const runtime = createSoundscaperScapeNativeRuntime();
 	const archive = await runtime.exportScapeProject(saved, sender.project);
@@ -74,6 +80,7 @@ void test('Scape Open indexes native bodies once per archive admission phase', a
 	assert.ok(importedSource?.kind === 'audio');
 	assertPcmChannelsEqual(await readCustodyPcm(recipient.local, importedSource), [PCM], 'exact signed-zero source');
 	assert.equal(repeatedBodyInserts, 0, 'each archive phase needs only the already verified body map');
+	assert.equal(stateBodyReads, snapshotted.nativePluginStates.length, 'removing one state reuses the admitted surviving descriptors');
 });
 
 for (const damage of ['missing-live-body', 'missing-snapshot-body', 'tampered-body', 'permission-failure', 'cancelled-read'] as const) {
