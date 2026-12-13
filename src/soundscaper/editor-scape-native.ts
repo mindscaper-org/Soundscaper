@@ -56,7 +56,6 @@ export function createSoundscaperScapeNativeRuntime() {
 			return projectAssetExtension.stageImportAssets(request);
 		},
 	});
-	const loadProject = (value: unknown) => loadSoundscaperProject(value);
 	async function openWithRecovery<Result extends object>(input: ScapeProjectInput,
 		options: Readonly<Record<string, unknown>> & SoundscaperScapeRecoveryOptions,
 		open: (input: ScapeProjectInput, options: Readonly<Record<string, unknown>>) => Promise<Result>,
@@ -100,7 +99,9 @@ export function createSoundscaperScapeNativeRuntime() {
 				? desktopImportAssetExtension : projectAssetExtension;
 			const result = await openWithRecovery(input, options, (file, currentOptions) => importScapeProject(file, adaptedStore, {
 				...currentOptions,
-				loadProject,
+				// These read modes only admit the decoder's private document.
+				loadProject: currentOptions.readDocumentOnly === true || currentOptions.stageForRead === true
+					? admitSoundscaperScapeInspectionDocument : loadSoundscaperProject,
 				currentProjectSchemaFamily: SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 				currentProjectSchemaVersion: PROJECT_SCHEMA_VERSION,
 				rebindProjectSourceIdentities: rebindSoundscaperProjectSourceIdentities,
