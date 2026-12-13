@@ -305,8 +305,11 @@ async function ensureScopedRoots(paths: Readonly<SoundscaperDesktopProjectLibrar
 }
 
 async function ensureRealDirectory(path: string): Promise<void> {
-	await mkdir(path, { recursive: true, mode: 0o700 });
-	const stat = await lstat(path);
+	let stat = await statIfPresent(path);
+	if (stat === null) {
+		await mkdir(path, { recursive: true, mode: 0o700 });
+		stat = await lstat(path);
+	}
 	if (!stat.isDirectory() || stat.isSymbolicLink()) {
 		throw new TypeError('Soundscaper desktop baseline publication scope contains a non-directory');
 	}
