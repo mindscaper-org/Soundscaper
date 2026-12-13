@@ -17,6 +17,7 @@ const FIELDS = [
 	'kind', 'version', 'projectId', 'metadataRevision', 'projectRevision', 'projectSha256',
 ] as const;
 const MAXIMUM_INTENTS = 4_096;
+const CLOSED_INTENT_ERROR = 'A closed desktop  delete intent is required.';
 
 export interface SoundscaperDesktopDeleteIntentStore {
 	putIfAbsent(key: string, value: unknown): PromiseLike<boolean> | boolean;
@@ -149,13 +150,14 @@ function key(projectId: string): string { return `${SOUNDSCAPER_DESKTOP_DELETE_I
 function validate(value: unknown): SoundscaperDesktopDeleteIntent {
 	if (!value || typeof value !== 'object' || Array.isArray(value)
 		|| (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
-		|| JSON.stringify(Reflect.ownKeys(value).sort()) !== JSON.stringify([...FIELDS].sort())) {
-		throw new TypeError('A closed desktop  delete intent is required.');
+		|| Reflect.ownKeys(value).length !== FIELDS.length) {
+		throw new TypeError(CLOSED_INTENT_ERROR);
 	}
 	const raw = Object.create(null) as Record<(typeof FIELDS)[number], unknown>;
 	for (const field of FIELDS) {
 		const descriptor = Object.getOwnPropertyDescriptor(value, field);
-		if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
+		if (!descriptor) throw new TypeError(CLOSED_INTENT_ERROR);
+		if (!descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) {
 			throw new TypeError(`A desktop  delete intent ${field} must be an own enumerable data property.`);
 		}
 		raw[field] = descriptor.value;

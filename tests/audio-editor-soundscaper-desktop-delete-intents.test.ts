@@ -18,9 +18,40 @@ import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE } from
 	'../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProject, type SoundscaperProject } from
 	'../src/soundscaper/editor-project.ts';
+import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import type { SoundscaperDesktopProjectRecoveryBridge } from '../src/soundscaper/desktop-project-recovery-bridge.ts';
+import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 
 const PREFIX = 'soundscaper.desktop-v1.delete-intent.v1:';
+
+void test('restarting with persisted desktop delete intents verifies field names without serializing them', async context => {
+	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false });
+	context.after(async () => { await store.close(); });
+	await store.ready();
+	const expected = Array.from({ length: 128 }, (_, index) => ({
+		...validIntent(), projectId: `pending-${String(index).padStart(3, '0')}`,
+		metadataRevision: index * 2 + 1, projectRevision: index,
+	}));
+	for (const intent of expected) assert.ok(await store.settingsRepository.putIfAbsent(intentKey(intent.projectId), intent));
+	const intents = new SoundscaperDesktopDeleteIntents(store.settingsRepository);
+	const stringify = JSON.stringify;
+	let fieldSerializations = 0;
+	const observe = context.mock.method(JSON, 'stringify', function (this: typeof JSON, ...args: Parameters<typeof stringify>) {
+		const value: unknown = args[0];
+		if (Array.isArray(value) && value.length === 6 && value[0] === 'kind'
+			&& new Error().stack?.includes('desktop-project-library-delete-intents.ts')) fieldSerializations++;
+		return Reflect.apply(stringify, this, args) as ReturnType<typeof stringify>;
+	});
+	try { assert.deepEqual(await intents.list(), expected); }
+	finally { observe.mock.restore(); }
+	await intents.remove(expected[0]!);
+	assert.deepEqual(await intents.list(), expected.slice(1));
+	const { metadataRevision: _metadataRevision, ...remaining } = validIntent();
+	const invalid = { ...remaining, extra: true };
+	assert.ok(await store.settingsRepository.putIfAbsent(intentKey(invalid.projectId), invalid));
+	await assert.rejects(() => intents.list(), /closed desktop.*delete intent/u);
+	assert.equal(fieldSerializations, 0, 'closed intent fields should be checked directly');
+});
 
 test('desktop delete intent creation is put-if-absent and retains exact removal authority', async () => {
 	const fixture = deletionFixture();
