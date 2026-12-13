@@ -9,6 +9,7 @@ import { effectParameterInventory, stripParameterDescriptor } from '../common/ed
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { InterpolationShape } from '../common/editor/interpolation-curve.ts';
 import { canonicalParameterAddressKey, normalizeParameterAddress, type ParameterAddress } from '../common/editor/parameter-address.ts';
+import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import type { SoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
@@ -45,6 +46,8 @@ export function createSoundscaperRecoveryAutomationRepair(value: unknown, projec
 			normalizeAutomationLaneV21({ ...lane, segments: segments?.map(() => fallback) ?? repaired }, { descriptor });
 			for (const [index, segment] of (segments ?? []).entries()) {
 				try {
+					// The complete lane already proved this exact shape between the same points.
+					if (sameProjectSnapshot(segment, fallback)) continue;
 					normalizeAutomationLaneV21({ ...lane, points: points.slice(index, index + 2), segments: [segment] }, { descriptor });
 				} catch {
 					repaired[index] = fallback;
