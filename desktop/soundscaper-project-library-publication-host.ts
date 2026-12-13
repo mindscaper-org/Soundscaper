@@ -30,6 +30,7 @@ import {
 } from './soundscaper-project-library-publication-contract.ts';
 import {
 	readSoundscaperDesktopProjectLibraryDocument,
+	SoundscaperDesktopProjectLibraryDocumentEvidenceCache,
 	SoundscaperDesktopProjectLibraryFileRangeReader,
 } from './soundscaper-project-library-immutable-files.ts';
 import { SoundscaperDesktopProjectLibraryManagedBodies } from './soundscaper-project-library-managed-bodies.ts';
@@ -85,7 +86,6 @@ const CREATE_FIELDS = ['database', 'appDataPath', 'checkpoint', 'now', 'randomId
 const RECOVER_FIELDS = ['lease'] as const;
 const READ_FIELDS = ['offset', 'length', 'signal'] as const;
 const ID = /^[a-f0-9]{48}$/u;
-const MAXIMUM_CACHED_READ_DOCUMENT_BYTES = 8 * 1024 * 1024;
 
 interface CreateOptions {
 	readonly confirmFileSizeWarning?: SoundscaperDesktopDocumentSizeConfirmation;
@@ -107,7 +107,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 	readonly #now: () => number;
 	readonly #randomId: () => string;
 	readonly #rangeReader = new SoundscaperDesktopProjectLibraryFileRangeReader();
-	#previousReadDocument: object | undefined;
+	readonly #readDocuments = new SoundscaperDesktopProjectLibraryDocumentEvidenceCache();
 	#selectRevision: StatementSync | undefined;
 	#operationActive = false;
 
@@ -379,10 +379,10 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			`projects/${project.metadataFile}`,
 			{ text: revision.document, byteLength: project.byteLength, sha256: project.sha256 },
 			signal,
-			this.#previousReadDocument,
+			this.#readDocuments.get(project.sha256),
 		);
 		const bodies = this.#managedBodies.readRevisionDescriptors(projectId, project.projectRevision);
-		this.#previousReadDocument = project.byteLength <= MAXIMUM_CACHED_READ_DOCUMENT_BYTES ? document : undefined;
+		this.#readDocuments.remember(document);
 		return Object.freeze({ metadata: current.metadata, document, bodies });
 	}
 

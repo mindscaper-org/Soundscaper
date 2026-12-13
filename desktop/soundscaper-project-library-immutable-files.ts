@@ -8,6 +8,8 @@ import { setTimeout } from 'node:timers/promises';
 
 const READ_CHUNK_BYTES = 1024 * 1024;
 const MAXIMUM_VERIFIED_RANGE_FILES = 256;
+const MAXIMUM_CACHED_READ_DOCUMENTS = 4;
+const MAXIMUM_CACHED_READ_DOCUMENT_BYTES = 8 * 1024 * 1024;
 let idleVerificationBuffer: Uint8Array | undefined;
 
 interface VerifiedProjectDocument {
@@ -17,6 +19,32 @@ interface VerifiedProjectDocument {
 }
 
 const projectDocuments = new WeakMap<object, VerifiedProjectDocument>();
+
+/** Retain recently opened document proofs within a shared byte budget for one Main host. */
+export class SoundscaperDesktopProjectLibraryDocumentEvidenceCache {
+	readonly #documents = new Map<string, Readonly<{ document: object; byteLength: number }>>();
+	#byteLength = 0;
+
+	get(sha256: string): object | undefined {
+		return this.#documents.get(sha256)?.document;
+	}
+
+	remember(document: object): void {
+		const proof = projectDocuments.get(document);
+		if (!proof || proof.byteLength > MAXIMUM_CACHED_READ_DOCUMENT_BYTES) return;
+		const { sha256, byteLength } = proof;
+		this.#byteLength -= this.#documents.get(sha256)?.byteLength ?? 0;
+		this.#documents.delete(sha256);
+		this.#documents.set(sha256, { document, byteLength });
+		this.#byteLength += byteLength;
+		while (this.#documents.size > MAXIMUM_CACHED_READ_DOCUMENTS || this.#byteLength > MAXIMUM_CACHED_READ_DOCUMENT_BYTES) {
+			const oldest = this.#documents.entries().next().value;
+			if (!oldest) break;
+			this.#documents.delete(oldest[0]);
+			this.#byteLength -= oldest[1].byteLength;
+		}
+	}
+}
 
 export interface SoundscaperDesktopProjectLibraryFileSnapshot {
 	readonly dev: number;

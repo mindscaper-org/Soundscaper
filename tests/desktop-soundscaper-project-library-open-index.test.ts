@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash, type Hash } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -103,4 +103,64 @@ test('ordinary native Open and unchanged Save reuse the live catalog project ind
 	} finally {
 		try { await main.close(); } finally { await rm(appDataPath, { recursive: true, force: true }); }
 	}
+});
+
+test('alternating native Opens reuse bounded document evidence and still verify the actual files', { timeout: 15_000 }, async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-open-documents-'));
+	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-open-documents' },
+		onLeaseLost: () => undefined, testControl: null,
+	});
+	try {
+		const session = main.openSession(handshake);
+		const save = async (label: string, comments: string, expectedMetadataRevision: number) => {
+			const project = createSoundscaperProject({ id: `native-open-${label}`, title: `Saved document ${label}`, metadata: { comments } });
+			const publicationId = expectedMetadataRevision.toString(16).padStart(48, 'a');
+			await session.beginPublication({ publicationId, expectedMetadataRevision, expectedProject: null, project, bodies: [] });
+			return session.finishPublication({ publicationId });
+		};
+		const first = await save('first', 'α'.repeat(768 * 1024), 0);
+		const second = await save('second', 'β'.repeat(768 * 1024), first.metadataRevision);
+		const large = await save('large', 'γ'.repeat(3 * 1024 ** 2), second.metadataRevision);
+		const read = async (saved: typeof first) => assert.deepEqual(await session.readProjectBundle(saved.project.projectId), {
+			...saved, metadataRevision: large.metadataRevision,
+		});
+		const decode = context.mock.method(TextDecoder.prototype, 'decode');
+		const hashPrototype = Object.getPrototypeOf(createHash('sha256')) as Hash;
+		const digest = context.mock.method(hashPrototype, 'digest');
+		const decodedBytes = () => decode.mock.calls.reduce((count, { arguments: [bytes] }) =>
+			count + (ArrayBuffer.isView(bytes) ? bytes.byteLength : 0), 0);
+		try {
+			for (let pass = 0; pass < 4; pass++) {
+				await read(first);
+				await read(second);
+			}
+			assert.equal(decodedBytes(), first.project.byteLength + second.project.byteLength);
+			for (const { project } of [first, second]) {
+				assert.equal(digest.mock.calls.filter(({ result }) => result === project.sha256).length, 4);
+			}
+
+			await read(large);
+			const afterLarge = decodedBytes();
+			await read(second);
+			assert.equal(decodedBytes(), afterLarge);
+			await read(first);
+			assert.equal(decodedBytes(), afterLarge + first.project.byteLength, 'the aggregate bound evicts the least recently read document');
+
+			const { libraryRoot } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
+			const path = join(libraryRoot, 'projects', first.project.metadataFile);
+			const changed = first.document.replace('Saved document first', 'Other document first');
+			assert.notEqual(changed, first.document);
+			assert.equal(Buffer.byteLength(changed), Buffer.byteLength(first.document));
+			await writeFile(path, changed);
+			try { await assert.rejects(session.readProjectBundle(first.project.projectId), /failed SHA-256 snapshot verification/u); }
+			finally { await writeFile(path, first.document); }
+			await read(first);
+		} finally {
+			digest.mock.restore();
+			decode.mock.restore();
+		}
+	} finally { await main.close(); }
 });
