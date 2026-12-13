@@ -222,11 +222,10 @@ async function runtimeArtifact(location, manifest, target, descriptor, readFileI
 		? join(location.resourcesPath, 'runtime', manifest.staging.runtimePrefix, target,
 			descriptor.path.slice(prefix.length))
 		: join(location.applicationRoot, descriptor.path);
-	const [bytes, metadata, canonical] = await Promise.all([
-		readFileImpl(path), lstat(path, { bigint: true }), realpath(path),
-	]);
-	if (!metadata.isFile() || metadata.isSymbolicLink() || canonical !== path
-		|| bytes.byteLength !== descriptor.byteLength || digest(bytes) !== descriptor.sha256) {
+	const [metadata, canonical] = await Promise.all([lstat(path, { bigint: true }), realpath(path)]);
+	const regular = metadata.isFile() && !metadata.isSymbolicLink() && canonical === path;
+	const bytes = regular && metadata.size === BigInt(descriptor.byteLength) ? await readFileImpl(path) : null;
+	if (bytes === null || bytes.byteLength !== descriptor.byteLength || digest(bytes) !== descriptor.sha256) {
 		throw new Error(`The professional native artifact at ${path} failed exact authentication.`);
 	}
 	if (inspect !== null) inspect(bytes);

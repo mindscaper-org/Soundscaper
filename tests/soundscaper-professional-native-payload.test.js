@@ -4,7 +4,7 @@ import { ORBITAMP_SOURCE_IDS } from '../desktop/bundled-native-plugins.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -165,6 +165,39 @@ test('stable packaging consumes neutral inputs from an exact matching build resu
 	});
 	assert.equal(packaged.status, 'available');
 	assert.equal(packaged.descriptor.buildAuthority.sourceRevision, '1'.repeat(40));
+});
+
+test('native startup refuses an oversized installed payload before reading its bytes', async (context) => {
+	const fixture = await builtFixture(context);
+	const release = await verifySoundscaperProfessionalNativePayload({ repositoryRoot: fixture.root, target: 'linux-x64' });
+	const resourcesPath = join(fixture.root, 'resources');
+	const outputRoot = professionalNativePayloadOutputRoot(join(resourcesPath, 'runtime'), release);
+	await stageVerifiedSoundscaperProfessionalNativePayload({ release, outputRoot });
+	const location = { applicationRoot: fixture.root, packaged: true, resourcesPath, platform: 'linux', arch: 'x64' };
+	const path = join(outputRoot, 'soundscaper_professional.node');
+	const payload = await readFile(path);
+	const reads = [];
+	const trackedRead = async (candidate) => {
+		const bytes = await readFile(candidate);
+		if (candidate === path) reads.push(bytes.byteLength);
+		return bytes;
+	};
+	const available = await describeSoundscaperProfessionalNativePayload(location, trackedRead);
+	assert.equal(available.status, 'available');
+	assert.equal(available.descriptor.sha256, release.payload.sha256);
+	assert.deepEqual(reads, [payload.byteLength]);
+	reads.length = 0;
+	await truncate(path, 16 * 1024 * 1024);
+	const oversized = await describeSoundscaperProfessionalNativePayload(location, trackedRead);
+	assert.deepEqual([oversized.status, oversized.reason], ['unavailable', 'payload-digest-mismatch']);
+	const oversizedReads = reads.splice(0);
+
+	payload[0] ^= 0xff;
+	await writeFile(path, payload);
+	const changed = await describeSoundscaperProfessionalNativePayload(location, trackedRead);
+	assert.deepEqual([changed.status, changed.reason], ['unavailable', 'payload-digest-mismatch']);
+	assert.deepEqual(reads, [payload.byteLength]);
+	assert.deepEqual(oversizedReads, []);
 });
 
 test('runtime resolution selects only the authenticated professional payload', async (context) => {
