@@ -20,6 +20,7 @@ export const SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND = 'native-plugin-state'
 export const SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_ENCODING = 'opaque-bytes-v1'
 export const SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_MIME =
 	'application/vnd.soundscaper.native-plugin-state'
+const NATIVE_STATE_KEY_PREFIX = `${SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND}:`
 
 export interface SoundscaperScapeNativePluginStateStore {
 	getNativePluginStateBodyMetadata?(bodyId: string): PromiseLike<Readonly<{
@@ -59,8 +60,12 @@ export function createSoundscaperNativePluginStateScapeExtension():
 				throw new TypeError('Native plug-in state export requires body metadata authority.')
 			}
 			const reads = nativeExportBodyReads.get(store)
-			const sources = (project as SoundscaperProject).sources
-			const mediaKeys = reads && bodies.length ? new Set(sources.map(({ storageKey }) => storageKey)) : null
+			const mediaKeys = reads && bodies.length ? new Set<string>() : null
+			if (mediaKeys) {
+				for (const { storageKey } of (project as SoundscaperProject).sources) {
+					if (typeof storageKey === 'string' && storageKey.startsWith(NATIVE_STATE_KEY_PREFIX)) mediaKeys.add(storageKey)
+				}
+			}
 			let sourceIds: ReadonlySet<string> | undefined
 			const assets: PlannedScapeExportAsset[] = []
 			let nextAlias = 0
@@ -72,7 +77,7 @@ export function createSoundscaperNativePluginStateScapeExtension():
 				// The shared export loop reads by key. Give native bodies their own read keys when a media alias also claims one.
 				let storageKey = body.bodyId
 				while (mediaKeys?.has(storageKey)) {
-					storageKey = `native-plugin-state:archive:${String(nextAlias)}`
+					storageKey = `${NATIVE_STATE_KEY_PREFIX}archive:${String(nextAlias)}`
 					nextAlias += 1
 				}
 				reads?.set(storageKey, body.bodyId)
@@ -149,7 +154,8 @@ function mediaSourceIds(project: unknown): ReadonlySet<string> {
 	for (const value of sources) {
 		if (!value || typeof value !== 'object') continue
 		const source = value as Readonly<Record<string, unknown>>
-		if ((source.kind === 'audio' || source.kind === 'video') && typeof source.id === 'string') ids.add(source.id)
+		if ((source.kind === 'audio' || source.kind === 'video') && typeof source.id === 'string'
+			&& source.id.startsWith(NATIVE_STATE_KEY_PREFIX)) ids.add(source.id)
 	}
 	return ids
 }
@@ -161,7 +167,7 @@ export function soundscaperScapeNativeBodyIds(project: unknown): (asset: ScapeAs
 		if (asset.kind !== SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND
 			|| asset.encoding !== SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_ENCODING || asset.mimeType !== SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_MIME
 			|| !/^[a-f0-9]{64}$/u.test(asset.sha256) || asset.entry !== `native-plugin-state/${asset.sha256}.bin`) return null
-		const bodyId = `native-plugin-state:${asset.sha256}`
+		const bodyId = `${NATIVE_STATE_KEY_PREFIX}${asset.sha256}`
 		return asset.sourceId === nativeArchiveSourceId(bodyId, occupied) ? bodyId : null
 	}
 }

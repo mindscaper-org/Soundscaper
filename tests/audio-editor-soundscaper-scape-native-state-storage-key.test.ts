@@ -215,6 +215,63 @@ void test('Scape Inspect and Open omit native alias indexing for an archive with
 	assert.equal(nativeIndexes, 0);
 });
 
+void test('Scape native state indexes only media aliases that can claim its archive keys', async context => {
+	const sender = openStore(context);
+	const recipient = openStore(context);
+	const runtime = createSoundscaperScapeNativeRuntime();
+	const nativeBytes = Uint8Array.of(0, 0x80, 0xfe, 0xff);
+	const stateBody = sender.bodies.put(nativeBytes);
+	const pcm = Float32Array.of(0.125, -0, -0.5, 0.75);
+	const sources = Array.from({ length: 129 }, (_, index) => createAudioSource({
+		id: index === 0 ? stateBody.bodyId : `guide-source-${String(index)}`,
+		storageKey: index === 0 ? stateBody.bodyId : `guide-storage-${String(index)}`,
+		sampleRate: 48_000, frameCount: pcm.length, channelCount: 1,
+	}));
+	for (const source of sources) {
+		const writer = await sender.local.beginSourceWrite(source.storageKey, source);
+		await writer.write([pcm]);
+		await writer.commit();
+	}
+	const saved = createSoundscaperProject({ id: 'native-state-with-guides', sources,
+		projectBin: { clips: sources.map(source => createAudioClip({
+			id: `${source.id}-bin-clip`, sourceId: source.id, durationFrames: pcm.length,
+		})) },
+		nativePluginStates: [{ instanceId: 'native-guide-effect', format: 'clap', stablePluginId: 'fixture.guide',
+			binarySha256: '34'.repeat(32), stateBody, enabled: true, bypassed: false, continuity: 'live', latencySamples: 0 }],
+	});
+	const ordinaryIds = new Set(sources.slice(1).map(source => source.id));
+	const ordinaryKeys = new Set(sources.slice(1).map(source => source.storageKey));
+	const reopenedSources = saved.sources.map(source => ({ ...source, storageKey: source.id }));
+	const add = Set.prototype.add;
+	let nativeIdEntries = 0;
+	let nativeKeyEntries = 0;
+	const observed = context.mock.method(Set.prototype, 'add', function (this: Set<unknown>, value: unknown) {
+		if (typeof value === 'string') {
+			if (ordinaryIds.has(value) && new Error().stack?.includes('mediaSourceIds')) nativeIdEntries += 1;
+			if (ordinaryKeys.has(value) && new Error().stack?.includes('planExportAssets')) nativeKeyEntries += 1;
+		}
+		return add.call(this, value);
+	});
+	try {
+		const archive = await runtime.exportScapeProject(saved, sender.project);
+		assert.ok(archive.blob);
+		const nativeDescriptor = archive.manifest.assets.find(asset => asset.kind === 'native-plugin-state');
+		assert.equal(nativeDescriptor?.sourceId, `${stateBody.bodyId}:archive:0`);
+		assert.equal((await runtime.inspectScapeProject(archive.blob, null,
+			{ signal: new AbortController().signal }, { retain() {} })).readOnly, false);
+		assert.deepEqual((await runtime.importScapeProject(archive.blob, recipient.project, { recover: false })).project,
+			{ ...saved, sources: reopenedSources });
+	} finally { observed.mock.restore(); }
+	assert.deepEqual({ nativeIdEntries, nativeKeyEntries }, { nativeIdEntries: 0, nativeKeyEntries: 0 });
+	assert.deepEqual(sender.reads, [stateBody.bodyId]);
+	assert.deepEqual(recipient.bodies.read(stateBody.bodyId)?.bytes, nativeBytes);
+	const first = reopenedSources[0];
+	const last = reopenedSources.at(-1);
+	assert.ok(first?.kind === 'audio' && last?.kind === 'audio');
+	assert.deepEqual(await readCustodyPcm(recipient.local, first), [pcm]);
+	assert.deepEqual(await readCustodyPcm(recipient.local, last), [pcm]);
+});
+
 void test('Scape admission still refuses incomplete or unreferenced native state inventories', async context => {
 	const sender = openStore(context);
 	const recipient = openStore(context);
