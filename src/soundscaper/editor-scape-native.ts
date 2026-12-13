@@ -23,6 +23,7 @@ import { createSoundscaperProjectFeatureCompatibilityService } from
 	'./editor-project-feature-compatibility.ts';
 import { rebindSoundscaperProjectSourceIdentities } from './editor-project-feature-requirements.ts';
 import {
+	admitSoundscaperScapeInspectionDocument,
 	cloneSoundscaperProject,
 	loadSoundscaperProject,
 	type SoundscaperProject,
@@ -83,7 +84,7 @@ export function createSoundscaperScapeNativeRuntime() {
 			retention: Readonly<{ retain(settlement: PromiseLike<unknown>): void }>,
 		) => openWithRecovery(input, options, (file, currentOptions) => inspectScapeProject(file, store, {
 			...currentOptions,
-			loadProject,
+			loadProject: admitSoundscaperScapeInspectionDocument,
 			currentProjectSchemaFamily: SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
 			currentProjectSchemaVersion: PROJECT_SCHEMA_VERSION,
 			projectFeatureCompatibility: compatibility,

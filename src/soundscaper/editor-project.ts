@@ -110,7 +110,19 @@ export function createSoundscaperProject(
 /** Clone an baseline document while re-establishing normalized leaf identities. */
 export function cloneSoundscaperProject(project: SoundscaperProject | unknown): SoundscaperProject {
 	validateSoundscaperProject(project)
-	const draft = structuredClone(project) as Record<string, unknown>
+	return normalizeSoundscaperProjectDraft(structuredClone(project) as Record<string, unknown>)
+}
+
+/** The Scape inspection callback receives its own newly decoded document. */
+export function admitSoundscaperScapeInspectionDocument(project: unknown): Readonly<{
+	readonly project: SoundscaperProject
+	readonly readOnly: false
+}> {
+	validateSoundscaperProject(project)
+	return Object.freeze({ project: normalizeSoundscaperProjectDraft(project as Record<string, unknown>), readOnly: false })
+}
+
+function normalizeSoundscaperProjectDraft(draft: Record<string, unknown>): SoundscaperProject {
 	draft.automationLanes = normalizeLaneCollection(draft.automationLanes)
 	draft.mixer = normalizeMixerGraphV21(draft.mixer)
 	draft.masteringSequences = normalizeSoundscaperMasteringSequences(draft.masteringSequences)
