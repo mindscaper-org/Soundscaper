@@ -26,7 +26,10 @@ export interface SoundscaperTrackDuplicateClipboardV8 {
 }
 
 type SoundscaperClipboardProject = SoundscaperProject
-const validatedClipboardProjects = new WeakSet<object>()
+interface ValidatedClipboardProject {
+	trackEffectIds?: ReadonlySet<string> | null;
+}
+const validatedClipboardProjects = new WeakMap<object, ValidatedClipboardProject>()
 
 /** Capture only the identity authority needed to remap one exact track duplicate. */
 export function createSoundscaperTrackDuplicateClipboardV8(
@@ -124,20 +127,35 @@ function prepareValidatedTrackDuplicateCarrier(
 		|| !sameStrings(request.effectIds.map(({ sourceId }) => sourceId), currentEffectIds)) {
 		throw new RangeError('Soundscaper clipboard V8 source effects changed; recopy the track.')
 	}
-	if (request.effectIds.length) {
-		const targetEffectIds = new Set(request.effectIds.map(({ targetId }) => targetId))
-		if (project.tracks.some((track) => {
-			if (track.type !== 'audio') return false
-			return track === sourceTrack
-				? currentEffectIds.some(id => targetEffectIds.has(id))
-				: track.effects.some(({ id }) => targetEffectIds.has(id))
-		})) {
-			throw new RangeError('Soundscaper clipboard V8 target effect identity is already in use.')
-		}
+	if (request.effectIds.length && hasTrackEffectConflict(project, sourceTrack, currentEffectIds, request.effectIds)) {
+		throw new RangeError('Soundscaper clipboard V8 target effect identity is already in use.')
 	}
 	return Object.freeze({
 		sourceTrackId: request.sourceTrackId,
 		effectIds: request.effectIds,
+	})
+}
+
+function hasTrackEffectConflict(project: SoundscaperClipboardProject, sourceTrack: SoundscaperProject['tracks'][number],
+	currentEffectIds: readonly string[], mappings: ControllerTrackDuplicateRequest['effectIds']): boolean {
+	const cached = validatedClipboardProjects.get(project)
+	// A second request against the same immutable project can share a complete index.
+	if (cached?.trackEffectIds === null) {
+		const ids = new Set<string>()
+		for (const track of project.tracks) {
+			if (track.type === 'audio') for (const { id } of track.effects) ids.add(id)
+		}
+		cached.trackEffectIds = ids
+	}
+	const reserved = cached?.trackEffectIds
+	if (reserved) return mappings.some(({ targetId }) => reserved.has(targetId))
+	if (cached) cached.trackEffectIds = null
+	const targetEffectIds = new Set(mappings.map(({ targetId }) => targetId))
+	return project.tracks.some(track => {
+		if (track.type !== 'audio') return false
+		return track === sourceTrack
+			? currentEffectIds.some(id => targetEffectIds.has(id))
+			: track.effects.some(({ id }) => targetEffectIds.has(id))
 	})
 }
 
@@ -178,7 +196,7 @@ function validateSoundscaperClipboardAuthority(project: unknown): void {
 	if (project && typeof project === 'object' && validatedClipboardProjects.has(project)) return
 	if (validateSoundscaperProject(project) && Object.isFrozen(project) && isImmutableDataTree(project)) {
 		// A multi-track Duplicate requests a separate carrier for the same immutable edit snapshot.
-		validatedClipboardProjects.add(project)
+		validatedClipboardProjects.set(project, {})
 	}
 }
 
