@@ -8,7 +8,7 @@ import type { AutomationLaneV21 } from '../common/editor/automation-lane-v21.ts'
 import { clipboardContainsVideo, pasteSpanForTrack } from '../common/editor/commands/clipboard-time-runtime.js';
 import type { AudioEditorCommand } from '../common/editor/commands/protocol.ts';
 import { mergeEditingRanges } from '../common/editor/commands/editing-selection-authority.ts';
-import { firstById, requireIndexedClip } from '../common/editor/commands/editing-work-index.ts';
+import { clipOwnerIndex, createRelatedClipReader, firstById, requireIndexedClip } from '../common/editor/commands/editing-work-index.ts';
 import { renderedClipGeometrySteps, renderedClipPlacement, renderedClipRipplePlacements } from '../common/editor/commands/rendered-clip-geometry.ts';
 import {
 	resolveRangeSequenceGeometry,
@@ -312,10 +312,19 @@ function renderedClipReplacementPlan(
 	previous: SoundscaperProject,
 	command: Extract<AudioEditorCommand, { readonly type: 'clip/render-replace-many' }>,
 ): PlannedAutomationEditsV21 {
-	const clips = resolveRuntimeProjectProjection(previous).clips.map(clip => ({ ...clip }));
-	const byId = firstById(clips);
 	const tracks = previous.tracks.map(track => ({ id: track.id,
 		clipIds: Array.isArray(track.clipIds) ? track.clipIds as readonly string[] : undefined }));
+	const owners = clipOwnerIndex(tracks);
+	const readRelated = createRelatedClipReader(previous.clips);
+	const affectedTracks = new Set(readRelated(command.entries.map(({ clipId }) => clipId)).map(id => {
+		const owner = owners.get(id);
+		if (!owner) throw new ReferenceError('Rendered clip is not assigned to a track.');
+		return owner;
+	}));
+	// Earlier replacements can move suffix clips used by a later replacement on these tracks.
+	const affectedIds = new Set([...affectedTracks].flatMap(({ clipIds }) => clipIds ?? []));
+	const clips = resolveAutomationClips(previous, previous.clips.filter(({ id }) => affectedIds.has(id))).map(clip => ({ ...clip }));
+	const byId = firstById(clips);
 	const entries = command.entries.map(({ clipId, source, insertionFrame }) => {
 		const clip = requireIndexedClip(byId, clipId);
 		const frameCount = positiveSafeInteger(source.frameCount, 'replacement source.frameCount');
@@ -324,7 +333,7 @@ function renderedClipReplacementPlan(
 	});
 	const byTrackId = new Map<string, AutomationLaneTimelineReplacementV21[]>();
 	// Each step sees the same placements as the clip mutation after earlier ripples.
-	for (const step of renderedClipGeometrySteps(clips, tracks, entries, byId)) {
+	for (const step of renderedClipGeometrySteps(clips, [...affectedTracks], entries, byId)) {
 		const { anchor: startFrame, oldEnd: endFrame, delta, relatedTracks } = step;
 		const insertionFrames = step.targets.map(({ insertionFrame, clip, originalStartFrame }) =>
 			insertionFrame === undefined ? undefined : insertionFrame + (clip.timelineStartFrame - originalStartFrame));
