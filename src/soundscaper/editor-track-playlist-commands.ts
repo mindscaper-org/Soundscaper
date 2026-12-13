@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { BatchAudioEditorCommand } from '../common/editor/commands/protocol.ts';
+import type { MixerEdgeV21 } from '../common/editor/mixer-graph-v21.ts';
 import { applyTrackPlaylistCommand } from '../common/editor/commands/track-playlist-runtime.ts';
 import { TRACK_PLAYLIST_COMMAND_TYPES, type TrackPlaylistCommand } from '../common/editor/commands/track-playlist.ts';
 import { createRackWidthTopologyAdmission } from '../common/editor/commands/rack-width-topology-admission.ts';
@@ -37,17 +38,33 @@ export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, comm
 	}
 	if (command.type === 'track/playlist-activate' || (command.type === 'track/playlist-create' && command.mode === 'empty')) {
 		const { masterChannels, mixer } = next;
-		const previousTracks = resolveTerminalChannelWidths(project, masterChannels).tracks;
-		// Playlist installation changes audio geometry only on the recalled track.
+		const trackId = command.trackId;
+		const affectedEdges = new Set<MixerEdgeV21>();
+		const affectedTrackIds = new Set([trackId]);
+		// Only incident routes can change. A sidechain can still need its other track's exact width.
+		for (const edge of mixer.edges) {
+			const sourceTrackId = edge.source.kind === 'track' ? edge.source.id : null;
+			const destination = edge.destination;
+			const destinationTrackId = destination.kind === 'effect-sidechain' && destination.strip.kind === 'track'
+				? destination.strip.id : null;
+			if (sourceTrackId !== trackId && destinationTrackId !== trackId) continue;
+			affectedEdges.add(edge);
+			if (sourceTrackId !== null) affectedTrackIds.add(sourceTrackId);
+			if (destinationTrackId !== null) affectedTrackIds.add(destinationTrackId);
+		}
+		const previousTracks = resolveTerminalChannelWidths({
+			tracks: project.tracks.filter(({ id }) => affectedTrackIds.has(id)), sources: project.sources, clips: project.clips,
+		}, masterChannels).tracks;
 		const replacementWidth = resolveTerminalChannelWidths({
-			tracks: next.tracks.filter(({ id }) => id === command.trackId), sources: next.sources, clips: next.clips,
-		}, masterChannels).tracks.get(command.trackId);
-		if (replacementWidth !== previousTracks.get(command.trackId)) {
+			tracks: next.tracks.filter(({ id }) => id === trackId), sources: next.sources, clips: next.clips,
+		}, masterChannels).tracks.get(trackId);
+		if (replacementWidth !== previousTracks.get(trackId)) {
 			const previousWidths = soundscaperMixerWidths(masterChannels, previousTracks, mixer);
 			const widths = soundscaperMixerWidths(masterChannels, {
-				get: id => id === command.trackId ? replacementWidth : previousTracks.get(id),
+				get: id => id === trackId ? replacementWidth : previousTracks.get(id),
 			}, mixer);
-			draft.mixer = { ...mixer, edges: mixer.edges.map(edge => restateSoundscaperMixerChannelMap(edge, previousWidths, widths)) };
+			draft.mixer = { ...mixer, edges: mixer.edges.map(edge => affectedEdges.has(edge)
+				? restateSoundscaperMixerChannelMap(edge, previousWidths, widths) : edge) };
 		}
 	}
 	for (const admission of admissions) admission.assertPersistedResult(draft);

@@ -159,7 +159,7 @@ void test('recalling an audio playlist measures the replacement width only for i
 	assert.deepEqual(restored.mixer.edges.find(edge => edge.id === guideRoute.id)?.channelMap, [1, 0]);
 	assert.deepEqual(restored.mixer.edges.filter(edge => edge.id !== route.id), unrelatedRoutes);
 	assert.equal(readTrackPlaylists(restored)[0]?.activeId, 'original');
-	assert.equal(unrelatedWidths, guides.length);
+	assert.equal(unrelatedWidths, 0);
 });
 
 function projectFixture() {
