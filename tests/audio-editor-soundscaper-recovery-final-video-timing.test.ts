@@ -40,6 +40,8 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 	'missing-picture-rate-invalid-decision', 'missing-picture-rate-conflicting-receipt', 'missing-picture-rate-bad-timing',
 	'missing-picture-rate-bad-picture', 'missing-picture-rate-external', 'missing-picture-rate-duplicate', 'missing-picture-rate-clip-extent',
 	'missing-picture-kind', 'missing-picture-kind-with-lost-audio', 'explicit-wrong-picture-kind',
+	'missing-picture-kind-and-receipt-fields', 'missing-picture-kind-and-receipt-fields-with-lost-audio',
+	'missing-picture-kind-and-receipt-fields-conflicting-timescale',
 	'missing-picture-kind-conflicting-receipt', 'missing-picture-kind-bad-timing', 'missing-picture-kind-bad-picture',
 	'missing-picture-kind-external', 'missing-picture-kind-duplicate', 'missing-picture-kind-clip-extent'] as const) {
 	void test(`A real recovered archive keeps exact final picture timing after ${damage}`, async context => {
@@ -115,6 +117,13 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 			else if (damage === 'explicit-wrong-picture-kind') source.kind = 'audio';
 			else if (damage.startsWith('missing-picture-kind')) {
 				delete source.kind;
+				if (damage.startsWith('missing-picture-kind-and-receipt-fields')) {
+					delete source.contentSha256;
+					delete source.timingAsset.finalFrameDurationTicks;
+				}
+				if (damage === 'missing-picture-kind-and-receipt-fields-conflicting-timescale') {
+					source.timingAsset.timescale = target.timing.reference.timescale - 1;
+				}
 				if (damage === 'missing-picture-kind-conflicting-receipt') source.timingAsset.sourceSha256 = sibling.timing.reference.sourceSha256;
 				if (damage === 'missing-picture-kind-duplicate') raw.sources.push({ ...source, name: 'Conflicting picture owner' });
 				if (damage === 'missing-picture-kind-clip-extent') raw.clips[0]!.sourceInFrame = 1;
@@ -200,7 +209,9 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 			: damage === 'missing-original-digest' || damage === 'missing-original-digest-with-lost-audio' ? 'contentSha256'
 				: damage === 'missing-source-frame-count' || damage === 'missing-source-frame-count-with-lost-audio' ? 'sourceFrameCount'
 					: damage === 'missing-timing-timescale' || damage === 'missing-timing-timescale-with-lost-audio' ? 'timingAsset.timescale' : null;
-		if (damage !== 'unrelated-metadata' && repairField === null) {
+		const repairFields = damage === 'missing-picture-kind-and-receipt-fields' || damage === 'missing-picture-kind-and-receipt-fields-with-lost-audio'
+			? ['kind', 'contentSha256', 'timingAsset.finalFrameDurationTicks'] : repairField === null ? [] : [repairField];
+		if (damage !== 'unrelated-metadata' && !repairFields.length) {
 			assert.deepEqual(reopened.sources, [project.sources[1]]);
 			assert.deepEqual(reopened.clips, [project.clips[1]]);
 			assert.deepEqual(videoInputs, [sibling.source.id]);
@@ -213,7 +224,7 @@ for (const damage of ['unrelated-metadata', 'missing-final-duration', 'explicit-
 		assert.deepEqual(reopened.clips, lostAudio ? project.clips.slice(0, 2) : project.clips);
 		assert.deepEqual(videoInputs, [target.source.id, sibling.source.id]);
 		assert.deepEqual(repairs.map(({ path, reasonCode }) => [path, reasonCode]),
-			repairField === null ? [] : [[`sources[0].${repairField}`, 'data-reset']]);
+			repairFields.map(field => [`sources[0].${field}`, 'data-reset']));
 		const reopenedTarget = reopened.sources[0]!;
 		assert.equal(registeredVideoTimingIndex(reopenedTarget)?.timescale, target.timing.reference.timescale);
 		assert.equal(registeredVideoTimingIndex(reopenedTarget)?.finalFrameDurationTicks, 992n);

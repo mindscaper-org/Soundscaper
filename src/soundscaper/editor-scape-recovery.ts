@@ -336,33 +336,39 @@ function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, or
 	if (original.encoding !== 'original' || decision?.mode !== 'exact'
 		|| typeof reference?.storageKey !== 'string') return null;
 	const summary = verifiedTiming.get(reference.storageKey);
-	if (!summary) return null;
-	let repair: SourceRepair;
+	const missingDigest = !Object.hasOwn(source, 'contentSha256');
+	if (!summary || (missingDigest ? reference.sourceSha256 : source.contentSha256) !== original.sha256) return null;
+	const repaired = { ...source };
+	const timing = { ...reference };
+	const changes: SourceFieldRepair[] = [];
 	if (!Object.hasOwn(source, 'kind')) {
-		if (original.sha256 !== source.contentSha256) return null;
-		repair = repairSourceField({ ...source, kind: 'video' }, 'kind',
-			'Restored the missing picture source kind from the verified original and its timing asset.');
-	} else if (!Object.hasOwn(source, 'contentSha256') && reference.sourceSha256 === original.sha256) {
-		repair = repairSourceField({ ...source, contentSha256: original.sha256 }, 'contentSha256',
-			'Restored the original picture digest from the verified media and its timing asset.');
-	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(reference, 'finalFrameDurationTicks')) {
-		repair = repairSourceField({ ...source, timingAsset: { ...reference, finalFrameDurationTicks: String(summary.finalFrameDurationTicks) } },
-			'timingAsset.finalFrameDurationTicks', 'Restored the missing final picture duration from the verified timing asset.');
-	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(reference, 'timescale')) {
-		repair = repairSourceField({ ...source, timingAsset: { ...reference, timescale: summary.timescale } },
-			'timingAsset.timescale', 'Restored the missing picture timescale from the verified timing asset.');
-	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(source, 'sourceFrameCount')) {
-		repair = repairSourceField({ ...source, sourceFrameCount: summary.frameCount }, 'sourceFrameCount',
-			'Restored the missing picture frame count from the verified timing asset.');
-	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(source, 'frameRate') && Object.hasOwn(decision, 'rate')) {
-		repair = repairSourceField({ ...source, frameRate: decision.rate }, 'frameRate',
-			'Restored the missing picture frame rate from its saved exact timing decision.');
-	} else return null;
-	return matchesRecoveredVideo(repair.source, original, verifiedAssets, verifiedTiming) ? repair : null;
-}
-
-function repairSourceField(source: SourceRepair['source'], field: SourceFieldRepair['field'], reason: string): SourceRepair {
-	return { source, changes: [{ field, reason }] };
+		repaired.kind = 'video';
+		changes.push({ field: 'kind', reason: 'Restored the missing picture source kind from the verified original and its timing asset.' });
+	}
+	if (missingDigest) {
+		repaired.contentSha256 = original.sha256;
+		changes.push({ field: 'contentSha256', reason: 'Restored the original picture digest from the verified media and its timing asset.' });
+	}
+	if (!Object.hasOwn(reference, 'finalFrameDurationTicks')) {
+		timing.finalFrameDurationTicks = String(summary.finalFrameDurationTicks);
+		repaired.timingAsset = timing;
+		changes.push({ field: 'timingAsset.finalFrameDurationTicks', reason: 'Restored the missing final picture duration from the verified timing asset.' });
+	}
+	if (!Object.hasOwn(reference, 'timescale')) {
+		timing.timescale = summary.timescale;
+		repaired.timingAsset = timing;
+		changes.push({ field: 'timingAsset.timescale', reason: 'Restored the missing picture timescale from the verified timing asset.' });
+	}
+	if (!Object.hasOwn(source, 'sourceFrameCount')) {
+		repaired.sourceFrameCount = summary.frameCount;
+		changes.push({ field: 'sourceFrameCount', reason: 'Restored the missing picture frame count from the verified timing asset.' });
+	}
+	if (!Object.hasOwn(source, 'frameRate') && Object.hasOwn(decision, 'rate')) {
+		repaired.frameRate = decision.rate;
+		changes.push({ field: 'frameRate', reason: 'Restored the missing picture frame rate from its saved exact timing decision.' });
+	}
+	return changes.length && matchesRecoveredVideo(repaired, original, verifiedAssets, verifiedTiming)
+		? { source: repaired, changes } : null;
 }
 
 /** Prove the complete saved source and clip graph before omitting unrelated bodies that did not verify. */
