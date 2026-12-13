@@ -96,10 +96,13 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 	assert.deepEqual(service.list().entries, []);
 
 	const plans = new Set(items.map(item => item.description.planPayload));
+	const descriptions = new Set(items.map(({ description }) => JSON.stringify(description)));
 	const parse = JSON.parse;
 	let planParses = 0;
+	let descriptionParses = 0;
 	const observe = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
 		if (plans.has(value)) planParses++;
+		if (descriptions.has(value)) descriptionParses++;
 		return parse(value, reviver);
 	});
 	holdProject = true;
@@ -110,7 +113,9 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 		first.batch.member.settings.programmeNotes = 'changed after admission';
 	} finally { releaseProject.resolve(); }
 	const summaries = await enqueued.finally(() => { observe.mock.restore(); });
-	assert.equal(planParses, 5 * items.length);
+	assert.deepEqual({ descriptionParses, planParses }, { descriptionParses: 0, planParses: 4 * items.length });
+	const summaryBytes = [...descriptions, ...plans].reduce((size, text) => size + Buffer.byteLength(text), 0);
+	context.diagnostic(`Enqueue summaries reuse admitted descriptions and plans covering ${String(summaryBytes)} JSON bytes`);
 	assert.deepEqual(summaries.map(({ batchId, batchMember }) => ({ batchId, member: batchMember })), expected);
 	const list = () => service.list({ currentProjectIdentity: projectIdentity }).entries;
 	const queued = summaries.map(summary => ({ ...summary, state: 'queued' }));

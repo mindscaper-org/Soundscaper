@@ -50,7 +50,7 @@ import {
 import {
 	listSoundscaperDeliverySummaries,
 	soundscaperDeliveryDescription,
-	soundscaperDeliverySummary,
+	soundscaperDeliveryEnqueuedSummary,
 	type SoundscaperDeliveryPageRequest,
 } from './soundscaper-delivery-service-view.ts';
 export type { SoundscaperDeliveryClaim, SoundscaperDeliveryEvent, SoundscaperDeliveryPersistedState,
@@ -225,7 +225,10 @@ export class SoundscaperDeliveryService {
 				throw new Error('The selected delivery root needs authorization.');
 			}
 		}
-		return Object.freeze(this.#repository.insert(items).map((row) => soundscaperDeliverySummary(row, null)));
+		// Insert returns each new row in the same order as its admitted description.
+		return Object.freeze(this.#repository.insert(items).map((row, index) => (
+			soundscaperDeliveryEnqueuedSummary(row, items[index]!.description)
+		)));
 	}
 
 	list(request: SoundscaperDeliveryPageRequest = {}) {

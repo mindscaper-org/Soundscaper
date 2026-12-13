@@ -117,6 +117,12 @@ export function soundscaperDeliverySummary(
 	return summaryFromDescription(row, current, reportRows, soundscaperDeliveryDescription(row, repository));
 }
 
+export function soundscaperDeliveryEnqueuedSummary(
+	row: SoundscaperDeliveryQueueRow, description: SoundscaperDeliveryDescriptionV1,
+): SoundscaperDeliverySummary {
+	return summaryFromDescription(row, null, [], description);
+}
+
 function summaryFromDescription(
 	row: SoundscaperDeliveryQueueRow,
 	current: SoundscaperDeliveryProjectIdentityV1 | null,
