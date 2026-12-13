@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createAssistanceAssetReferenceV1 } from '../common/editor/assistance/assistance-asset-reference-v1.ts';
+import { isImmutableDataTree } from '../common/editor/immutable-data-tree.ts';
 import { createDigest, hex } from '../common/media/bytes.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
@@ -9,29 +10,41 @@ const SHA256 = /^[a-f0-9]{64}$/u;
 const CLAIM_ID = /^[a-f0-9]{40}$/u;
 const HEADER_BYTES = 44;
 const PCM16_SCALE = 32_768;
+const immutableSpeechReferences = new WeakMap<readonly unknown[], ReadonlyMap<string, readonly DataRecord[]> | null>();
 
 /** Older generated audio sometimes records the reviewed WAV identity on its stored source. */
 export function legacyRecoveryModelWaveBitDepth(project: DataRecord, source: DataRecord): LegacyModelWaveBitDepth | null {
-	return readLegacyModelWaveBitDepth(source, () => Array.isArray(project.assistanceAssets) ? project.assistanceAssets : []);
+	return readLegacyModelWaveBitDepth(source, sourceId => {
+		const assets: readonly unknown[] = Array.isArray(project.assistanceAssets) ? project.assistanceAssets : [];
+		if (!Object.isFrozen(assets)) return assets;
+		let scripts = immutableSpeechReferences.get(assets);
+		if (scripts === undefined) {
+			scripts = isImmutableDataTree(assets) ? indexLegacyScriptReferences(assets) : null;
+			immutableSpeechReferences.set(assets, scripts);
+		}
+		return scripts ? scripts.get(sourceId) ?? [] : assets;
+	});
 }
 
 /** Index speech references only when this project inspection reaches an eligible source. */
 export function createLegacyRecoveryModelWaveLookup(project: DataRecord): (source: DataRecord) => LegacyModelWaveBitDepth | null {
-	let scriptsBySource: Map<string, DataRecord[]> | undefined;
+	let scriptsBySource: ReadonlyMap<string, readonly DataRecord[]> | undefined;
 	return source => readLegacyModelWaveBitDepth(source, sourceId => {
-		if (!scriptsBySource) {
-			scriptsBySource = new Map();
-			const assets: readonly unknown[] = Array.isArray(project.assistanceAssets) ? project.assistanceAssets : [];
-			for (const value of assets) {
-				const script = record(value);
-				if (script?.kind !== 'tts-script-v1' || typeof script.sourceId !== 'string') continue;
-				const scripts = scriptsBySource.get(script.sourceId);
-				if (scripts) scripts.push(script);
-				else scriptsBySource.set(script.sourceId, [script]);
-			}
-		}
+		scriptsBySource ??= indexLegacyScriptReferences(Array.isArray(project.assistanceAssets) ? project.assistanceAssets : []);
 		return scriptsBySource.get(sourceId) ?? [];
 	});
+}
+
+function indexLegacyScriptReferences(assets: readonly unknown[]): ReadonlyMap<string, readonly DataRecord[]> {
+	const scriptsBySource = new Map<string, DataRecord[]>();
+	for (const value of assets) {
+		const script = record(value);
+		if (script?.kind !== 'tts-script-v1' || typeof script.sourceId !== 'string') continue;
+		const scripts = scriptsBySource.get(script.sourceId);
+		if (scripts) scripts.push(script);
+		else scriptsBySource.set(script.sourceId, [script]);
+	}
+	return scriptsBySource;
 }
 
 function readLegacyModelWaveBitDepth(source: DataRecord, scriptReferences: (sourceId: string) => readonly unknown[]): LegacyModelWaveBitDepth | null {
