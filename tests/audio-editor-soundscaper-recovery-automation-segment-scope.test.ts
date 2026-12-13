@@ -41,11 +41,14 @@ for (const damage of ['unrelated-metadata', 'continuous', 'discrete'] as const) 
 				position: at(index), value: index % 2 })),
 			segments: Array.from({ length: pointCount - 1 }, (_, index): InterpolationShape => {
 				if (discrete) return fallback;
-				if (index === 7) return { kind: 'hold' };
 				if (index === keepBezier) return { kind: 'bezier',
 					control1: { position: { num: at(index) + 2, den: 1 }, value: 0.875 },
 					control2: { position: { num: at(index) + 6, den: 1 }, value: 0.5 },
 				};
+				if (index !== replaceShape && index !== replaceControl) {
+					if (index % 3 === 1) return { kind: 'hold' };
+					if (index % 3 === 2) return { kind: 'eased' };
+				}
 				return fallback;
 			}),
 		};
@@ -60,7 +63,7 @@ for (const damage of ['unrelated-metadata', 'continuous', 'discrete'] as const) 
 			const raw = document as { automationLanes: { segments: Record<string, unknown>[] }[]; metadata: Record<string, unknown> };
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
 			const segments = raw.automationLanes[0]!.segments;
-			segments[replaceShape] = { ...fallback, unexpected: true };
+			segments[replaceShape] = { kind: discrete ? 'hold' : 'eased', unexpected: true };
 			segments[replaceControl] = discrete ? { kind: 'linear' } : { kind: 'bezier',
 				control1: { position: { num: at(replaceControl) - 1, den: 1 }, value: 0.5 },
 				control2: { position: { num: at(replaceControl) + 6, den: 1 }, value: 0.75 },
@@ -81,8 +84,8 @@ for (const damage of ['unrelated-metadata', 'continuous', 'discrete'] as const) 
 		assert.deepEqual(reopened.automationLanes, project.automationLanes);
 		assert.deepEqual(reopened.clips, project.clips);
 		assertPcmChannelsEqual(await readCustodyPcm(recipient, source), [pcm], 'the verified dialogue');
-		for (const index of [7, replaceShape, replaceControl, keepBezier, 255]) {
-			const frame = at(index) + 4;
+		for (const index of [7, 8, 9, replaceShape, replaceControl, keepBezier, 255]) {
+			const frame = at(index) + 2;
 			assert.equal(evaluateAutomationLaneAtFrameV21(reopened.automationLanes[0]!, frame, { sampleRate }),
 				evaluateAutomationLaneAtFrameV21(project.automationLanes[0]!, frame, { sampleRate }));
 		}
@@ -90,6 +93,7 @@ for (const damage of ['unrelated-metadata', 'continuous', 'discrete'] as const) 
 			?.filter(({ path }) => path.startsWith('automationLanes')) ?? [];
 		assert.deepEqual(changes.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'unrelated-metadata' ? [] :
 			[replaceShape, replaceControl].map(index => [`automationLanes[0].segments[${String(index)}]`, 'data-reset']));
-		assert.equal(admittedPairs, damage === 'continuous' ? 2 : 0);
+		context.diagnostic(`${String(admittedPairs)} individually normalized automation segment pairs`);
+		assert.equal(admittedPairs, damage === 'continuous' ? 1 : 0);
 	});
 }

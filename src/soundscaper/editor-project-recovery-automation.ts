@@ -10,7 +10,7 @@ import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { InterpolationShape } from '../common/editor/interpolation-curve.ts';
 import { mixerNodeEffectsV21 } from '../common/editor/mixer-graph-v21.ts';
 import { canonicalParameterAddressKey, normalizeParameterAddress, type ParameterAddress } from '../common/editor/parameter-address.ts';
-import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
+import { readClosedDomainRecord } from '../common/foundation/closed-domain-value.ts';
 import type { SoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
@@ -41,16 +41,22 @@ export function createSoundscaperRecoveryAutomationRepair(value: unknown, projec
 			addressKey = canonicalParameterAddressKey(address);
 			const descriptor = recoveryParameterDescriptor(project, address, addressKey, effectsForMixerNode);
 			if (!descriptor) return false;
-			const fallback: InterpolationShape = { kind: descriptor.taper === 'discrete' ? 'hold' : 'linear' };
+			const discrete = descriptor.taper === 'discrete';
+			const fallback: InterpolationShape = { kind: discrete ? 'hold' : 'linear' };
 			// A discrete parameter requires Hold throughout, and a single point requires no segments.
-			if (missingSegments && points.length > 1 && descriptor.taper !== 'discrete') return false;
+			if (missingSegments && points.length > 1 && !discrete) return false;
 			repaired = segments ? [...segments] : Array.from({ length: points.length - 1 }, () => fallback);
 			// Prove the complete point list and lane fields before testing shapes between neighboring points.
 			normalizeAutomationLaneV21({ ...lane, segments: segments?.map(() => fallback) ?? repaired }, { descriptor });
 			for (const [index, segment] of (segments ?? []).entries()) {
 				try {
-					// The complete lane already proved this exact shape between the same points.
-					if (sameProjectSnapshot(segment, fallback)) continue;
+					const shape = record(segment);
+					const kind: unknown = shape && Object.getOwnPropertyDescriptor(shape, 'kind')?.value;
+					// Simple shapes have no control geometry beyond the already proven endpoints.
+					if (kind === 'hold' || (!discrete && (kind === 'linear' || kind === 'eased'))) {
+						readClosedDomainRecord(segment, 'automation segment', ['kind']);
+						continue;
+					}
 					normalizeAutomationLaneV21({ ...lane, points: points.slice(index, index + 2), segments: [segment] }, { descriptor });
 				} catch {
 					repaired[index] = fallback;
