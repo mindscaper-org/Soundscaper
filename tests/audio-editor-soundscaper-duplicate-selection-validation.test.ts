@@ -43,8 +43,11 @@ void test('reopened multitrack Duplicate admits the same source document once fo
 	const before = clipboardProject(controller.project);
 	const descriptor = Object.getOwnPropertyDescriptor;
 	const entered = new Set<object>();
+	let trackInventory: unknown;
+	let trackTraversals = 0;
 	let validations = 0;
 	let unrelatedRackChecks = 0;
+	const iterate = Array.prototype[Symbol.iterator];
 	const has = Set.prototype.has;
 	const membership = context.mock.method(Set.prototype, 'has', function (this: Set<unknown>, value: unknown) {
 		if (typeof value === 'string' && value.startsWith('dry-guide-effect-')
@@ -55,11 +58,17 @@ void test('reopened multitrack Duplicate admits the same source document once fo
 		if (key === 'schemaVersion' && descriptor(value, 'id')?.value === project.id
 			&& /at readProjectSchemaIdentity[^\n]*\n\s+at validateSoundscaperProject[^\n]*\n\s+at validateSoundscaperClipboardAuthority/u.test(new Error().stack ?? '')) {
 			entered.add(value);
+			trackInventory = descriptor(value, 'tracks')?.value as unknown;
 			validations++;
 		}
 		return descriptor(value, key);
 	});
-	try { controller.actions.edit.duplicate(); } finally { measure.mock.restore(); membership.mock.restore(); }
+	Array.prototype[Symbol.iterator] = function (this: unknown[]): ArrayIterator<unknown> {
+		if (this === trackInventory && new Error().stack?.includes('at prepareValidatedTrackDuplicateCarrier')) trackTraversals++;
+		return iterate.call(this) as ArrayIterator<unknown>;
+	};
+	try { controller.actions.edit.duplicate(); }
+	finally { Array.prototype[Symbol.iterator] = iterate; measure.mock.restore(); membership.mock.restore(); }
 	assert.equal(entered.size, 1);
 	assert.ok(isImmutableDataTree([...entered][0]!));
 	const after = clipboardProject(controller.project);
@@ -99,6 +108,12 @@ void test('reopened multitrack Duplicate admits the same source document once fo
 	assert.equal(validations, 1);
 	context.diagnostic(`${unrelatedRackChecks} unrelated rack effect collision lookups during sixteen selected duplicates`);
 	assert.equal(unrelatedRackChecks, guides.length * 4);
+	context.diagnostic(`${trackTraversals} track inventory scans during sixteen selected duplicates`);
+	assert.equal(trackTraversals, 3, 'one initial lookup and one shared index each for track and effect IDs');
+	assert.throws(() => prepareCurrentSoundscaperTrackDuplicateCarrierV8([...entered][0], {
+		sourceTrackId: rows[0]!.track.id, targetTrackId: guides.at(-1)!.id,
+		effectIds: [{ sourceId: rows[0]!.effect.id, targetId: 'fresh-effect' }],
+	}), /fresh target track identity/u);
 });
 
 void test('repeated Duplicate preparation rechecks effect IDs on a shallow frozen project', () => {

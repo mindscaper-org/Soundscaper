@@ -4,6 +4,7 @@ import type {
 	ControllerTrackDuplicateCarrier,
 	ControllerTrackDuplicateRequest,
 } from '../common/editor/controller/document/project-runtime.ts'
+import { firstById } from '../common/editor/commands/editing-work-index.ts'
 import { isImmutableDataTree } from '../common/editor/immutable-data-tree.ts'
 import type { SoundscaperProject } from './editor-project.ts'
 import { validateSoundscaperProject } from './editor-project-validation.ts'
@@ -26,7 +27,9 @@ export interface SoundscaperTrackDuplicateClipboardV8 {
 }
 
 type SoundscaperClipboardProject = SoundscaperProject
+type ClipboardTrack = SoundscaperClipboardProject['tracks'][number]
 interface ValidatedClipboardProject {
+	tracksById?: ReadonlyMap<string, ClipboardTrack> | null;
 	trackEffectIds?: ReadonlySet<string> | null;
 }
 const validatedClipboardProjects = new WeakMap<object, ValidatedClipboardProject>()
@@ -115,11 +118,21 @@ function prepareValidatedTrackDuplicateCarrier(
 	const { sourceTrackId, targetTrackId } = request
 	const targetError = 'Soundscaper clipboard V8 requires one fresh target track identity.'
 	if (targetTrackId === sourceTrackId) throw new RangeError(targetError)
-	let sourceTrack: SoundscaperProject['tracks'][number] | undefined
-	for (const track of project.tracks) {
-		const { id } = track
-		if (id === targetTrackId) throw new RangeError(targetError)
-		if (id === sourceTrackId) sourceTrack = track
+	const cached = validatedClipboardProjects.get(project)
+	// The first carrier needs just one scan. Later carriers can reuse the immutable track IDs.
+	if (cached?.tracksById === null) cached.tracksById = firstById(project.tracks)
+	const tracksById = cached?.tracksById
+	let sourceTrack: ClipboardTrack | undefined
+	if (tracksById) {
+		if (tracksById.has(targetTrackId)) throw new RangeError(targetError)
+		sourceTrack = tracksById.get(sourceTrackId)
+	} else {
+		for (const track of project.tracks) {
+			const { id } = track
+			if (id === targetTrackId) throw new RangeError(targetError)
+			if (id === sourceTrackId) sourceTrack = track
+		}
+		if (cached) cached.tracksById = null
 	}
 	if (!sourceTrack) throw new ReferenceError('Soundscaper clipboard V8 source track is unavailable.')
 	const currentEffectIds = trackEffectIds(sourceTrack, 'clipboard source track')
