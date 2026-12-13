@@ -10,6 +10,7 @@
 #include <juce_core/juce_core.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <memory>
@@ -198,7 +199,10 @@ bool isInstrument(const clap_plugin_descriptor_t &descriptor)
 }
 
 struct StateWriter {
-	std::vector<uint8_t> bytes;
+	// Keep common small states local until the vendor needs a larger buffer.
+	std::array<uint8_t, 256u> inlineBytes;
+	std::vector<uint8_t> heapBytes;
+	size_t length = 0u;
 	bool overflow = false;
 	clap_ostream_t stream{};
 	StateWriter()
@@ -206,12 +210,25 @@ struct StateWriter {
 		stream.ctx = this;
 		stream.write = [](const clap_ostream_t *stream, const void *buffer, uint64_t size) -> int64_t {
 			auto &writer = *static_cast<StateWriter *>(stream->ctx);
-			if (size > SOUNDSCAPER_PRO_MAX_STATE_BYTES - writer.bytes.size()) {
+			if (size > SOUNDSCAPER_PRO_MAX_STATE_BYTES - writer.length) {
 				writer.overflow = true;
 				return -1;
 			}
+			if (size == 0u) return 0;
 			const auto *begin = static_cast<const uint8_t *>(buffer);
-			writer.bytes.insert(writer.bytes.end(), begin, begin + size);
+			const auto count = static_cast<size_t>(size);
+			const size_t end = writer.length + count;
+			if (end <= writer.inlineBytes.size()) {
+				std::memcpy(writer.inlineBytes.data() + writer.length, begin, count);
+			} else {
+				if (writer.heapBytes.empty() && writer.length > 0u) {
+					writer.heapBytes.reserve(end);
+					writer.heapBytes.insert(writer.heapBytes.end(), writer.inlineBytes.data(),
+						writer.inlineBytes.data() + writer.length);
+				}
+				writer.heapBytes.insert(writer.heapBytes.end(), begin, begin + count);
+			}
+			writer.length = end;
 			return static_cast<int64_t>(size);
 		};
 	}
@@ -303,11 +320,11 @@ public:
 		const bool saved = stateExtension->save(plugin, &writer.stream);
 		if (writer.overflow) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
 		if (!saved) return SOUNDSCAPER_PRO_STATE_REJECTED;
-		written = writer.bytes.size();
+		written = writer.length;
 		if (written > capacity) return SOUNDSCAPER_PRO_STATE_TOO_LARGE;
 		if (written == 0u) return SOUNDSCAPER_PRO_OK;
 		if (bytes == nullptr) return SOUNDSCAPER_PRO_STATE_REJECTED;
-		std::memcpy(bytes, writer.bytes.data(), written);
+		std::memcpy(bytes, writer.heapBytes.empty() ? writer.inlineBytes.data() : writer.heapBytes.data(), written);
 		return SOUNDSCAPER_PRO_OK;
 	}
 
