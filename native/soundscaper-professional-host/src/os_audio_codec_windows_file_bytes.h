@@ -26,7 +26,10 @@
 #include <bit>
 #include <cstdint>
 #include <limits>
+#include <memory>
+#include <new>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace soundscaper::os_audio {
@@ -92,7 +95,7 @@ inline BoundedFileRead boundedFileBytes(
 inline bool readFloat32StereoPcm16(
 	const std::wstring &path,
 	uint64_t expectedBytes,
-	std::vector<int16_t> &pcm,
+	std::unique_ptr<int16_t[]> &pcm,
 	uint64_t &frameCount)
 {
 	if (expectedBytes == 0u || expectedBytes > 32u * 1024u * 1024u
@@ -106,17 +109,23 @@ inline bool readFloat32StereoPcm16(
 		CloseHandle(input);
 		return false;
 	}
-	pcm.resize(static_cast<size_t>(expectedBytes) / sizeof(float));
-	std::array<float, 8192u> block{};
+	const auto sampleCount = static_cast<size_t>(expectedBytes) / sizeof(float);
+	// Conversion initializes every admitted sample. Keep it private until the full read succeeds.
+	std::unique_ptr<int16_t[]> converted(new (std::nothrow) int16_t[sampleCount]);
+	if (!converted) {
+		CloseHandle(input);
+		return false;
+	}
+	std::array<float, 8192u> block;
 	bool valid = true;
-	for (size_t offset = 0u; offset < pcm.size() && valid;) {
-		const size_t count = std::min(pcm.size() - offset, block.size());
+	for (size_t offset = 0u; offset < sampleCount && valid;) {
+		const size_t count = std::min(sampleCount - offset, block.size());
 		if (!readAllBytes(input, reinterpret_cast<BYTE *>(block.data()), count * sizeof(float))) {
 			valid = false;
 			break;
 		}
 		for (size_t index = 0u; index < count; ++index) {
-			if (!quantizeFloat32Pcm16(block[index], pcm[offset + index])) {
+			if (!quantizeFloat32Pcm16(block[index], converted[offset + index])) {
 				valid = false;
 				break;
 			}
@@ -125,8 +134,9 @@ inline bool readFloat32StereoPcm16(
 	}
 	const bool closed = CloseHandle(input) != 0;
 	if (!valid || !closed) return false;
-	frameCount = pcm.size() / 2u;
-	return frameCount > 0u;
+	frameCount = sampleCount / 2u;
+	pcm = std::move(converted);
+	return true;
 }
 
 enum class EncodedOutputInspection {

@@ -22,8 +22,8 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <string>
-#include <vector>
 
 namespace {
 
@@ -369,7 +369,7 @@ soundscaper_pro_os_aac_m4a_encode_result encodeOperatingSystemAacM4a(
 	if (GetFileAttributesW(outputPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
 		return encodeAnswer(SOUNDSCAPER_PRO_OS_CODEC_INVALID_REQUEST);
 	}
-	std::vector<int16_t> pcm;
+	std::unique_ptr<int16_t[]> pcm;
 	uint64_t frameCount = 0u;
 	if (!readFloat32StereoPcm16(inputPath, request->input_bytes, pcm, frameCount)) {
 		return encodeAnswer(SOUNDSCAPER_PRO_OS_CODEC_INVALID_REQUEST);
@@ -449,7 +449,7 @@ soundscaper_pro_os_aac_m4a_encode_result encodeOperatingSystemAacM4a(
 			(void)buffer->Unlock();
 			return finish(encodeAnswer(SOUNDSCAPER_PRO_OS_CODEC_ENCODE_FAILED, true));
 		}
-		std::memcpy(destination, pcm.data() + frameOffset * pcmChannelCount, bufferBytes);
+		std::memcpy(destination, pcm.get() + frameOffset * pcmChannelCount, bufferBytes);
 		if (FAILED(buffer->Unlock()) || FAILED(buffer->SetCurrentLength(bufferBytes))) {
 			return finish(encodeAnswer(SOUNDSCAPER_PRO_OS_CODEC_ENCODE_FAILED, true));
 		}

@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -125,7 +126,7 @@ soundscaper_pro_os_mp3_encode_result encode(
 	if (GetFileAttributesW(outputPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
 		return answer(SOUNDSCAPER_PRO_OS_CODEC_INVALID_REQUEST);
 	}
-	std::vector<int16_t> pcm;
+	std::unique_ptr<int16_t[]> pcm;
 	uint64_t frameCount = 0u;
 	if (!readFloat32StereoPcm16(inputPath, request->input_bytes, pcm, frameCount)) {
 		return answer(SOUNDSCAPER_PRO_OS_CODEC_INVALID_REQUEST);
@@ -201,7 +202,7 @@ soundscaper_pro_os_mp3_encode_result encode(
 			(void)buffer->Unlock();
 			return finish(answer(SOUNDSCAPER_PRO_OS_CODEC_ENCODE_FAILED, true));
 		}
-		std::memcpy(destination, pcm.data() + frameOffset * 2u, bufferBytes);
+		std::memcpy(destination, pcm.get() + frameOffset * 2u, bufferBytes);
 		if (FAILED(buffer->Unlock()) || FAILED(buffer->SetCurrentLength(bufferBytes))) {
 			return finish(answer(SOUNDSCAPER_PRO_OS_CODEC_ENCODE_FAILED, true));
 		}
