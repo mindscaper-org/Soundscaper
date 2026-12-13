@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { ALL_FORMATS, BlobSource, EncodedPacketSink, Input } from 'mediabunny';
 import { acquireVideoExportTimingIndexes } from '../src/common/editor/controller/export/video-export-timing.ts';
-import { createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
+import { createAudioClip, createAudioSource, createAudioTrack, createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
 import { assertVideoKeyframeExportPlanV7 } from '../src/common/editor/video-keyframe-export-plan-v7.ts';
 import { createVideoTimingAssetPublication } from '../src/common/editor/video-timing-asset.ts';
 import { createContainerVideoTimingProbe } from '../src/common/editor/video-timing-demux.ts';
@@ -19,6 +19,8 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { createSoundscaperVideoExportStrategy, type SoundscaperVideoExportStrategyDependencies } from '../src/soundscaper/video-export-strategy.ts';
 import { videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-media.js';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 
 const SAMPLE_RATE = 48_000;
 const RATE = { num: 4, den: 1 };
@@ -42,6 +44,22 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		}, { source: selected, sequence: main, projectSampleRate: SAMPLE_RATE });
 		const clips: SoundscaperProject['clips'][number][] = [picture];
 		const tracks: SoundscaperProject['tracks'][number][] = [createVideoTrack({ id: 'programme-track', clipIds: [picture.id] })];
+		const guidePcm = Float32Array.from({ length: 64 }, (_, frame) => frame === 0 ? -0 : (frame % 11 - 5) / 32);
+		const guide = variant === 'single-sequence'
+			? createAudioSource({ id: 'guide-recording', frameCount: guidePcm.length, sampleRate: SAMPLE_RATE, channelCount: 1 }) : null;
+		if (guide) {
+			const guides = Array.from({ length: 128 }, (_, index) => createAudioClip({
+				id: `guide-${String(index)}`, sourceId: guide.id, anchor: 'musical',
+				musicalStartBeat: { num: index, den: 128 }, durationFrames: guidePcm.length,
+			}));
+			const writer = await sender.beginSourceWrite(guide.storageKey, guide);
+			await writer.write([guidePcm]);
+			await writer.commit();
+			sources.push(guide);
+			clips.push(...guides);
+			tracks.push(createAudioTrack({ id: 'guides', clipIds: guides.map(({ id }) => id) }));
+			main.trackIds.push('guides');
+		}
 		if (variant !== 'single-sequence') {
 			const media = videoTimingProbeMedia[0];
 			assert.ok(media);
@@ -75,6 +93,7 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		const hierarchy = sequences.map(sequence => sequence.id === main.id ? { ...sequence, trackNodes: [
 			{ kind: 'folder' as const, id: 'programme-folder', parentFolderId: null },
 			{ kind: 'track' as const, id: 'programme-track', parentFolderId: 'programme-folder' },
+			...(guide ? [{ kind: 'track' as const, id: 'guides', parentFolderId: null }] : []),
 		] } : sequence);
 		if (variant === 'soloed-secondary') {
 			hierarchy.reverse();
@@ -91,6 +110,7 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		const reopened: unknown = await receiver.loadProject(project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.deepEqual(reopened.clips, project.clips);
+		if (guide) assertPcmChannelsEqual(await readCustodyPcm(receiver, guide), [guidePcm], 'independent guide PCM');
 		const runtime = createSoundscaperProjectRuntimeSelection();
 		const dependencies = {
 			async encodeOffline(request) {
@@ -107,17 +127,22 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		const strategy = createSoundscaperVideoExportStrategy(runtime, dependencies);
 		const delivery = createSoundscaperPlaybackProjectService().projectForVideoRenderedFallbackDelivery(reopened);
 		const exportProject = strategy.createExportProject({ canonicalProject: reopened, delivery });
-		assert.deepEqual((exportProject.clips as ReadonlyArray<{ id: string }>).map(({ id }) => id), [picture.id]);
+		assert.deepEqual((exportProject.clips as SoundscaperProject['clips']).filter(clip => clip.kind === 'video').map(({ id }) => id), [picture.id]);
 		assert.ok(Object.isFrozen(exportProject));
 		assert.ok(Object.isFrozen((exportProject.clips as readonly unknown[])[0]));
 		const planRequest = { canonicalProject: reopened, exportProject, format: 'webm', range: 'project', includeAudio: false, canvas: undefined } as const;
 		let planClipFreezes = 0;
+		let coordinateReprojections = 0;
 		const clipIds = new Set(clips.map(({ id }) => id));
 		const observedClips = new WeakSet<object>();
 		const freeze = Object.freeze;
 		const observedFreeze = context.mock.method(Object, 'freeze', function observePlanClipFreeze<T>(value: T) {
 			if (typeof value === 'object' && value !== null && 'coordinateDomain' in value && value.coordinateDomain === 'resolved-samples'
 				&& 'id' in value && typeof value.id === 'string' && clipIds.has(value.id)) {
+				const stack = new Error().stack ?? '';
+				if (stack.includes('at resolveRuntimeClipProjection') && stack.includes('at buildSoundscaperVideoKeyframeExportPlan')) {
+					coordinateReprojections += 1;
+				}
 				if (observedClips.has(value)) planClipFreezes += 1;
 				observedClips.add(value);
 			}
@@ -178,6 +203,10 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 				return undefined;
 			} });
 			assert.deepEqual(adapterPlan, plan);
+			const hidden = createSoundscaperProject({ ...reopened, trackFolders: reopened.trackFolders.map(folder => ({ ...folder, hidden: true })) });
+			const hiddenDelivery = createSoundscaperPlaybackProjectService().projectForVideoRenderedFallbackDelivery(hidden);
+			const hiddenExport = strategy.createExportProject({ canonicalProject: hidden, delivery: hiddenDelivery });
+			assert.throws(() => strategy.createPlan({ ...planRequest, canonicalProject: hidden, exportProject: hiddenExport }), /no visible video clip/u);
 		} else {
 			const alternate = reopened.tracks.find(track => track.id === 'alternate-track');
 			assert.ok(alternate);
@@ -187,5 +216,6 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 			assert.throws(() => strategy.createPlan(planRequest), /diverge|stale|snapshot/u);
 		}
 		assert.equal(planClipFreezes, 0, `${String(clips.length)} fresh plan clips need no second freeze pass`);
+		assert.equal(coordinateReprojections, 0, 'the freshly resolved coordinates should be reused through the plan');
 	});
 }

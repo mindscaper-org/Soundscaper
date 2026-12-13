@@ -66,10 +66,12 @@ function buildSoundscaperVideoKeyframeExportPlan(
 		throw new RangeError('Soundscaper keyed video format must be mp4, webm, or mov.');
 	}
 	let runtimeProject = projectForPlan();
-	if (Array.isArray(runtimeProject.sequences) && runtimeProject.sequences.length > 1) {
+	const needsSequenceScope = Array.isArray(runtimeProject.sequences) && runtimeProject.sequences.length > 1;
+	if (needsSequenceScope || (Array.isArray(runtimeProject.trackFolders) && runtimeProject.trackFolders.length > 0)) {
 		const mediaProject = projectTrackFolderMediaStateV12(runtimeProject);
-		const selected = inheritTrackFolderMediaStateProjectionV12(mediaProject, exportSequenceProject(mediaProject));
-		runtimeProject = isRuntimeProjectProjection(runtimeProject)
+		const selected = needsSequenceScope
+			? inheritTrackFolderMediaStateProjectionV12(mediaProject, exportSequenceProject(mediaProject)) : mediaProject;
+		runtimeProject = selected !== runtimeProject && isRuntimeProjectProjection(runtimeProject)
 			? brandRuntimeProjectProjection(selected as RuntimeClipProject) : selected;
 	}
 	const range = resolveVideoExportRange(runtimeProject, (request.range ?? 'project') as never);
