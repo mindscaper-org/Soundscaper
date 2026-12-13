@@ -127,13 +127,7 @@ export function projectNativePluginPlayback<Project extends object>(
 		return projected
 	})
 	const clips = projectAudioClipRacks(record.clips, affected)
-	const mixer = dataRecord(record.mixer)
-	const projectedMixer = mixer ? Object.freeze({
-		...mixer,
-		groups: Object.freeze(dataArray(mixer.groups).map((owner) => projectRack(owner, affected))),
-		sends: Object.freeze(dataArray(mixer.sends).map((owner) => projectRack(owner, affected))),
-		cues: Object.freeze(dataArray(mixer.cues).map((owner) => projectRack(owner, affected))),
-	}) : record.mixer
+	const projectedMixer = projectMixerRacks(record.mixer, affected)
 	const projectedStates = states.map((state) => {
 		if (!affected.has(state.instanceId)) return state
 		return Object.freeze({
@@ -180,6 +174,33 @@ function projectAudioClipRacks(value: unknown, affected: ReadonlySet<string>): r
 		if (result !== clip) (projected ??= [...clips])[index] = result
 	}
 	return projected && Object.freeze(projected)
+}
+
+function projectMixerRacks(value: unknown, affected: ReadonlySet<string>): unknown {
+	const mixer = dataRecord(value)
+	if (!mixer) return value
+	const groups = projectMixerRackCollection(mixer.groups, affected)
+	const sends = projectMixerRackCollection(mixer.sends, affected)
+	const cues = projectMixerRackCollection(mixer.cues, affected)
+	return groups === mixer.groups && sends === mixer.sends && cues === mixer.cues && Object.isFrozen(mixer)
+		? mixer : Object.freeze({ ...mixer, groups, sends, cues })
+}
+
+function projectMixerRackCollection(value: unknown, affected: ReadonlySet<string>): readonly DataRecord[] {
+	const owners: readonly unknown[] = Array.isArray(value) ? value : []
+	let projected: DataRecord[] | undefined
+	for (const [index, candidate] of owners.entries()) {
+		const owner = dataRecord(candidate)
+		const updated = owner && projectRack(owner, affected)
+		if (!owner || updated !== owner) {
+			// Every earlier entry was already checked and kept as-is.
+			projected ??= owners.slice(0, index) as DataRecord[]
+		}
+		if (updated) projected?.push(updated)
+	}
+	if (projected) return Object.freeze(projected)
+	const retained = owners as readonly DataRecord[]
+	return Object.isFrozen(retained) ? retained : Object.freeze(retained.slice())
 }
 
 function projectRack(owner: DataRecord, affected: ReadonlySet<string>): DataRecord {
