@@ -73,6 +73,7 @@ export function resolveSoundscaperSelectedTrackWidths(
 	for (let index = 1; index < tracks.length; index += 1) {
 		for (const id of tracks[index]?.clipIds ?? []) clipIds.add(id);
 	}
+	if (clipIds.size === 0) return resolveTerminalChannelWidths({ tracks }, masterChannels).tracks;
 	const mappedClips = clips?.filter(({ id }) => clipIds.has(id));
 	const sourceIds = new Set(mappedClips?.map(({ sourceId }) => sourceId));
 	const mappedSources = sources?.filter(({ id }) => sourceIds.has(id));

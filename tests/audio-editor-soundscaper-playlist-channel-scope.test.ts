@@ -106,6 +106,63 @@ for (const replacementChannels of [1, 2] as const) {
 	});
 }
 
+void test('creating an empty playlist resolves its mixer width without reading unrelated media', async context => {
+	const { controller, open, store, render } = await audioRenderCustody(context);
+	const source = createAudioSource({ id: 'empty-voice', sampleRate: SAMPLE_RATE, frameCount: FRAMES, channelCount: 1 });
+	const original = createAudioClip({ id: 'empty-voice-clip', sourceId: source.id, durationFrames: FRAMES });
+	const voice = createAudioTrack({ id: 'voice', clipIds: [original.id] });
+	const guides = Array.from({ length: 32 }, (_, index) => {
+		const guide = createAudioSource({ id: `empty-guide-${index}`, sampleRate: SAMPLE_RATE, frameCount: FRAMES, channelCount: 2 });
+		const clip = createAudioClip({ id: `${guide.id}-clip`, sourceId: guide.id, durationFrames: FRAMES,
+			timelineStartFrame: FRAMES * (index + 2) });
+		const track = createAudioTrack({ id: `${guide.id}-track`, clipIds: [clip.id] });
+		return { guide, clip, track };
+	});
+	const project = createSoundscaperProject({ id: 'playlist-empty-width-scope', sampleRate: SAMPLE_RATE,
+		sources: [source, ...guides.map(({ guide }) => guide)], clips: [original, ...guides.map(({ clip }) => clip)],
+		tracks: [voice, ...guides.map(({ track }) => track)] });
+	await open(project, new Map<string, readonly Float32Array[]>([[source.id, [AUDIO]], ...guides.map(({ guide }) => [guide.id, STEREO] as const)]));
+	const opening = clipboardProject(controller.project);
+	const before = await render(FRAMES * 3);
+	const filter = Array.prototype.filter;
+	let inspectedGuideRecords = 0;
+	Array.prototype.filter = new Proxy(filter, { apply(target, receiver: unknown, args: unknown[]) {
+		const result: unknown = Reflect.apply(target, receiver, args);
+		if (Array.isArray(receiver) && Array.isArray(result) && result.length === 0
+			&& new Error().stack?.includes('at resolveSoundscaperSelectedTrackWidths')) {
+			for (const candidate of receiver as readonly unknown[]) {
+				if (candidate && typeof candidate === 'object' && 'id' in candidate
+					&& typeof candidate.id === 'string' && candidate.id.startsWith('empty-guide-')) inspectedGuideRecords += 1;
+			}
+		}
+		return result;
+	} });
+	let emptyId: Awaited<ReturnType<typeof controller.actions.trackPlaylists.create>>;
+	try { emptyId = await controller.actions.trackPlaylists.create(voice.id, 'Empty take', 'empty', 'Original'); }
+	finally { Array.prototype.filter = filter; }
+	const edited = clipboardProject(controller.project);
+	const playlists = readTrackPlaylists(edited).find(list => list.trackId === voice.id);
+	assert.ok(playlists && emptyId);
+	assert.equal(playlists.activeId, emptyId);
+	assert.deepEqual(playlists.playlists.find(item => item.name === 'Original')?.state?.clips, [original]);
+	assert.deepEqual(edited.clips, opening.clips.slice(1));
+	const voiceEdge = edited.mixer.edges.find(edge => edge.kind === 'assignment' && edge.source.kind === 'track' && edge.source.id === voice.id);
+	assert.deepEqual(voiceEdge?.channelMap, [0, 1]);
+	assert.deepEqual(edited.mixer.edges.filter(edge => edge.id !== voiceEdge?.id), opening.mixer.edges.filter(edge => edge.id !== voiceEdge?.id));
+	const after = await render(FRAMES * 3);
+	assert.ok(after.every(channel => channel.subarray(0, FRAMES * 2).every(sample => sample === 0)));
+	assertPcmChannelsEqual(after.map(channel => channel.subarray(FRAMES * 2)),
+		before.map(channel => channel.subarray(FRAMES * 2)), 'exact independent guide output');
+	assertPcmChannelsEqual(await readCustodyPcm(store, source), [AUDIO], 'original signed-zero voice');
+	await controller.actions.edit.undo();
+	assert.deepEqual(clipboardProject(controller.project).mixer, opening.mixer);
+	assertPcmChannelsEqual(await render(FRAMES * 3), before, 'restored original playback');
+	await controller.actions.edit.redo();
+	assert.deepEqual(clipboardProject(controller.project).mixer, edited.mixer);
+	context.diagnostic(`${inspectedGuideRecords} unrelated media records inspected to resolve an empty playlist width`);
+	assert.equal(inspectedGuideRecords, 0);
+});
+
 function sidechain(id: string, from: string, to: string, effectId: string, channelMap: readonly number[]): MixerEdgeV21 {
 	return { id, kind: 'sidechain', source: { kind: 'track', id: from },
 		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: to }, effectId },
