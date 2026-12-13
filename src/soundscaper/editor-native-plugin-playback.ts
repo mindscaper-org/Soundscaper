@@ -108,10 +108,10 @@ export function projectNativePluginPlayback<Project extends object>(
 			? [item.requirementId] : []
 	)))
 	if (unavailable.size === 0) return project
-	const stateByInstance = new Map(states.map((state) => [state.instanceId, state]))
-	const affected = new Set(states.filter((state) => (
-		unavailable.has(soundscaperNativePluginRequirementId(state.instanceId))
-	)).map((state) => state.instanceId))
+	const affected = new Set<string>()
+	for (const { instanceId } of states) {
+		if (unavailable.has(soundscaperNativePluginRequirementId(instanceId))) affected.add(instanceId)
+	}
 	const frozen = new Set<string>()
 	if (frozenTrackId !== null) {
 		const target = dataArray(canonical.tracks).find((track) => track.id === frozenTrackId)
@@ -140,9 +140,6 @@ export function projectNativePluginPlayback<Project extends object>(
 			continuity: frozen.has(state.instanceId) ? 'frozen' as const : 'bypass' as const,
 		})
 	})
-	for (const instanceId of affected) {
-		if (!stateByInstance.has(instanceId)) throw new Error('Native plug-in playback state lost its identity.')
-	}
 	return Object.freeze({
 		...record,
 		...(clips ? { clips } : {}),

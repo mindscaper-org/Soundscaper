@@ -13,7 +13,7 @@ import {
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
-test('native playback and export reuse exact instance digests while checking live attachment', async context => {
+test('native playback and export reuse admitted instance identities while checking live attachment', async context => {
 	const instanceIds = Array.from({ length: 32 }, (_, index) => `desktop-projection-instance-${String(index)}`);
 	const sha256 = 'c'.repeat(64);
 	const stateBody = { kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, sha256, byteLength: 4 };
@@ -53,6 +53,12 @@ test('native playback and export reuse exact instance digests while checking liv
 			encodedBytes += bytes.byteLength;
 		}
 		return bytes;
+	});
+	const set = Map.prototype.set;
+	let transientStateRows = 0;
+	const stateIndex = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+		if (typeof key === 'string' && lookup.has(key) && new Error().stack?.includes('at projectNativePluginPlayback')) transientStateRows++;
+		return set.call(this, key, value);
 	});
 	const exactAvailability = (available: boolean) => {
 		for (const projectFor of projectors) {
@@ -96,11 +102,12 @@ test('native playback and export reuse exact instance digests while checking liv
 		releaseNativePluginRuntime(instanceId);
 		exactAvailability(false);
 	} finally {
+		stateIndex.mock.restore();
 		probe.mock.restore();
 		releaseNativePluginRuntime(instanceId);
 		if (globalWorklet) Object.defineProperty(globalThis, 'AudioWorkletNode', globalWorklet);
 		else Reflect.deleteProperty(globalThis, 'AudioWorkletNode');
 	}
 	assert.deepEqual(project, saved);
-	assert.deepEqual({ encodingCount, encodedBytes }, { encodingCount: 0, encodedBytes: 0 });
+	assert.deepEqual({ encodingCount, encodedBytes, transientStateRows }, { encodingCount: 0, encodedBytes: 0, transientStateRows: 0 });
 });
