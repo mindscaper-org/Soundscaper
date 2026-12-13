@@ -20,7 +20,7 @@ type MediaReadStore = Pick<SoundscaperProjectRecoveryStore, 'readSourceChunks' |
 type SourceAdmission = (path: string, update: (draft: Record<string, unknown>) => void, relationships: false, reportFailure: boolean) => boolean;
 const NATIVE_LITTLE_ENDIAN = new Uint8Array(Uint32Array.of(1).buffer)[0] === 1;
 
-/** Restore verified source rows in saved order, splitting damaged PCM runs before trying individual repairs. */
+/** Restore verified source rows in saved order, splitting damaged runs before trying individual repairs. */
 export function restoreSoundscaperRecoverySources(sources: readonly unknown[], slots: readonly number[], attempt: SourceAdmission,
 	note: (path: string, reason: string) => void, hasVerifiedAudio: (id: string) => boolean, verifiedVideoOriginals?: ReadonlySet<string>,
 ): void {
@@ -28,24 +28,17 @@ export function restoreSoundscaperRecoverySources(sources: readonly unknown[], s
 	const append = (path: string, additions: readonly unknown[], reportFailure: boolean): boolean => attempt(path, draft => {
 		draft.sources = [...draft.sources as readonly unknown[], ...additions];
 	}, false, reportFailure);
-	let start = 0;
-	for (const [index, value] of sources.entries()) {
-		if (record(value)?.kind === 'audio') continue;
-		restoreAudioRange(start, index);
-		restoreSource(index);
-		start = index + 1;
-	}
-	restoreAudioRange(start, sources.length, start > 0);
+	restoreRange(0, sources.length, false);
 
-	function restoreAudioRange(start: number, end: number, tryBatch = true): void {
+	function restoreRange(start: number, end: number, tryBatch = true): void {
 		if (end - start <= 8) {
 			for (let index = start; index < end; index += 1) restoreSource(index);
 			return;
 		}
 		if (tryBatch && append('sources', sources.slice(start, end), false)) return;
 		const middle = start + Math.floor((end - start) / 2);
-		restoreAudioRange(start, middle);
-		restoreAudioRange(middle, end);
+		restoreRange(start, middle);
+		restoreRange(middle, end);
 	}
 
 	function restoreSource(index: number): void {
