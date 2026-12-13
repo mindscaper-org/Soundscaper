@@ -11,7 +11,8 @@ import test from 'node:test';
 import { acquireSoundscaperDeliveryWriterLease, releaseSoundscaperDeliveryWriterLease, type SoundscaperDeliveryWriterLease } from '../desktop/soundscaper-delivery-database.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 import { validateSoundscaperDeliveryResultV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
-import { result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { deferred, settle } from './helpers/async-test-control.ts';
+import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
@@ -156,4 +157,106 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 			try { await session.active?.close(); } finally { await rm(root, { force: true, recursive: true }); }
 		}
 	}
+});
+
+test('reauthorizing the same directory settles an already linked delivery without rerendering it', async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-live-recovery-'));
+	context.after(() => rm(root, { force: true, recursive: true }));
+	const output = join(root, 'outputs');
+	const detachedOutput = join(root, 'detached-outputs');
+	const staging = join(root, 'private');
+	const databasePath = join(root, 'delivery.sqlite');
+	await mkdir(output);
+	let now = 1_000;
+	let replacement: SoundscaperDeliveryWriterLease | undefined;
+	const filesystem = createSoundscaperDeliveryFilesystemFixture(staging);
+	const createInspectionGate = () => ({ entered: deferred<void>(), release: deferred<void>() });
+	let inspectionGate: ReturnType<typeof createInspectionGate> | undefined;
+	const start = (beforeFileFence?: (operation: string) => void) => SoundscaperDeliveryService.start({
+		databasePath, now: () => now, readProjectIdentity: () => PROJECT,
+		filesystem: {
+			...filesystem,
+			async inspectFinal(...args) {
+				const gate = inspectionGate;
+				if (gate) { gate.entered.resolve(); await gate.release.promise; }
+				return filesystem.inspectFinal(...args);
+			},
+		},
+		...(beforeFileFence === undefined ? {} : { beforeFileFence }),
+	});
+	using database = new DatabaseSync(databasePath);
+	let service = await start(operation => {
+		if (operation !== 'publication-link' || replacement !== undefined) return;
+		now = 31_001;
+		replacement = acquireSoundscaperDeliveryWriterLease(database, {
+			leaseId: 'live-recovery-replacement', instanceId: 'live-recovery-instance', processId: 99, nowMs: now,
+		});
+	});
+	try {
+		const { grantId } = await service.authorizeRoot(output);
+		const request = deliveryDescription(grantId);
+		const queued = await service.enqueue(request, null, admission(request));
+		const current = authority(request);
+		const claim = await service.claimNext(current, queued.jobId);
+		assert.ok(claim);
+		const bytes = Uint8Array.of(1, 2, 3, 4);
+		const fileName = 'linked.wav';
+		const expected = result(request, bytes.byteLength, undefined, fileName);
+		const { writeId } = await service.beginWrite({ claimId: claim.claimId, fileName, size: bytes.byteLength });
+		await service.writeChunk({ writeId, offset: 0, bytes });
+		await service.finishWrite(writeId);
+		await assert.rejects(service.complete({ claimId: claim.claimId, report: expected.report,
+			currentAuthority: current, revalidateAuthority: () => current }), /fenced|taken over/u);
+		assert.ok(replacement);
+		await service.close();
+		assert.equal(releaseSoundscaperDeliveryWriterLease(database, replacement), true);
+		const journal = database.prepare('SELECT phase FROM delivery_publication_journal WHERE job_id = ?');
+		assert.equal(journal.get(queued.jobId)?.phase, 'prepared');
+		const file = join(output, fileName);
+		const inode = (await stat(file, { bigint: true })).ino;
+		assert.deepEqual(new Uint8Array(await readFile(file)), bytes);
+
+		await rename(output, detachedOutput);
+		service = await start();
+		assert.equal(service.list().entries[0]?.state, 'needs-authorization');
+		assert.equal(journal.get(queued.jobId)?.phase, 'prepared');
+		await rename(detachedOutput, output);
+		const privateFiles = await readdir(staging);
+
+		const revokedInspection = createInspectionGate();
+		inspectionGate = revokedInspection;
+		const revokedAuthorization = service.reauthorizeRoot(grantId, output);
+		try {
+			await Promise.race([revokedInspection.entered.promise, revokedAuthorization]);
+			assert.equal(await service.revokeRoot(grantId), true);
+		} finally { revokedInspection.release.resolve(); }
+		assert.deepEqual(await revokedAuthorization, { grantId });
+		assert.equal(service.list().entries[0]?.state, 'needs-authorization');
+		assert.equal(journal.get(queued.jobId)?.phase, 'prepared');
+		assert.deepEqual(await readdir(staging), privateFiles);
+
+		const settledInspection = createInspectionGate();
+		inspectionGate = settledInspection;
+		const authorization = service.reauthorizeRoot(grantId, output);
+		let cancellation: Promise<void> | undefined;
+		try {
+			await Promise.race([settledInspection.entered.promise, authorization]);
+			let retired = false;
+			cancellation = service.cancel(queued.jobId).then(() => { retired = true; });
+			await settle();
+			assert.equal(retired, false);
+		} finally { settledInspection.release.resolve(); }
+		assert.deepEqual(await authorization, { grantId });
+		await cancellation;
+
+		const completed = service.list({ currentProjectIdentity: current.projectIdentity }).entries[0];
+		assert.equal(completed?.state, 'completed');
+		assert.equal(completed?.attempt, 1);
+		assert.deepEqual(completed?.result, expected);
+		assert.equal(journal.get(queued.jobId), undefined);
+		assert.equal(await service.claimNext(current, queued.jobId), null);
+		assert.deepEqual(await readdir(staging), []);
+		assert.deepEqual(new Uint8Array(await readFile(file)), bytes);
+		assert.equal((await stat(file, { bigint: true })).ino, inode);
+	} finally { await service.close(); }
 });

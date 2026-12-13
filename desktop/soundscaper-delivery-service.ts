@@ -171,7 +171,9 @@ export class SoundscaperDeliveryService {
 			return this.#roots.reauthorize(prepared, this.#now());
 		});
 		for (const row of this.#repository.rows("destination_grant_id = ? AND state = 'needs-authorization'", grantId)) {
-			if (await this.#removePartial(row, root)) this.#publication.requeueAuthorized(row);
+			if (!await this.#publication.recoverAuthorized(row, root) && await this.#removePartial(row, root)) {
+				this.#publication.requeueAuthorized(row);
+			}
 		}
 		return Object.freeze({ grantId: root.grantId });
 	}
