@@ -18,6 +18,7 @@ import {
 	freezeRelativeFileForSoundscaperDesktopLibraryBinding,
 } from './soundscaper-project-library-media-binding.ts';
 import {
+	findSoundscaperDesktopLibraryProject,
 	validateSoundscaperDesktopLibraryMetadata,
 	type SoundscaperDesktopLibraryMedia,
 	type SoundscaperDesktopLibraryMetadata,
@@ -176,18 +177,17 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 		);
 	}
 	const projectId = String(project.id);
-	const current = currentMetadata.projects.filter((candidate) => candidate.projectId === projectId);
-	if (current.length > 1) throw new Error('Soundscaper desktop baseline metadata has duplicate project identity');
+	const current = findSoundscaperDesktopLibraryProject(currentMetadata, projectId);
 	if (expectedProject === null) {
-		if (current.length !== 0) {
+		if (current !== undefined) {
 			throw new SoundscaperDesktopProjectLibraryPublicationRefusal(
 				'destination-presence',
 				'Soundscaper desktop baseline expected an absent project',
 			);
 		}
 	} else {
-		if (current.length !== 1 || current[0]!.projectRevision !== expectedProject.projectRevision
-			|| current[0]!.sha256 !== expectedProject.projectSha256) {
+		if (current === undefined || current.projectRevision !== expectedProject.projectRevision
+			|| current.sha256 !== expectedProject.projectSha256) {
 			throw new SoundscaperDesktopProjectLibraryPublicationRefusal(
 				'compare-and-swap',
 				'Soundscaper desktop baseline expected project failed compare-and-swap',
@@ -206,7 +206,7 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 	if (bodyInputs.length !== expectedBodies.length || bodyInputs.some(({ descriptor }, index) => (
 		!sameSoundscaperDesktopProjectLibraryTransferBody(descriptor, expectedBodies[index]!)
 	))) throw new Error('Soundscaper desktop baseline publication requires content-addressed freeze bodies');
-	const entryId = current[0]?.id ?? newEntryId;
+	const entryId = current?.id ?? newEntryId;
 	const projectRelativeFile = `${entryId}/${String(project.revision)}-${projectSha256}.json`;
 	const projectRow = {
 		id: entryId,

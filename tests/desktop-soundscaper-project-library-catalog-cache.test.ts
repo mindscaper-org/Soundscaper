@@ -346,6 +346,12 @@ test('native Save and the first subsequent List share one validation of the exac
 			},
 		}), assertCurrent);
 	});
+	const filter = Array.prototype.filter;
+	let plannedVisits = 0;
+	Object.defineProperty(Array.prototype, 'filter', { value(this: unknown[], ...args: unknown[]): unknown[] {
+		if (this.length >= catalog.projects.length && new Error().stack?.includes('planSoundscaperDesktopProjectLibraryPublication')) plannedVisits += this.length;
+		return Reflect.apply(filter, this, args) as unknown[];
+	} });
 	try {
 		await session.beginPublication({ publicationId, expectedMetadataRevision: catalog.revision, expectedProject: null, project, bodies: [] });
 		const result = await session.finishPublication({ publicationId });
@@ -374,6 +380,7 @@ test('native Save and the first subsequent List share one validation of the exac
 		const edited = await session.finishPublication({ publicationId: renamePublication });
 		assert.equal(edited.document, JSON.stringify(renamed));
 		assert.deepEqual(await session.readProjectBundle(project.id), edited);
+		assert.equal(plannedVisits, 2 * catalog.projects.length + 1, 'Create and Rename each traverse the prior projects only to build the successor');
 		assert.equal(measureAdmission.mock.callCount(), 2);
 		assert.equal(predecessorVisits, 0, 'Save sizes below the native warning threshold never scan prior document sizes');
 		assert.equal(predecessorEncodes, 2,
@@ -405,6 +412,7 @@ test('native Save and the first subsequent List share one validation of the exac
 		assert.equal(committed.document, JSON.stringify(latest));
 		assert.deepEqual(await session.readProjectBundle(project.id), committed);
 	} finally {
+		Object.defineProperty(Array.prototype, 'filter', { value: filter });
 		measureSerialization.mock.restore();
 		measureEncoding.mock.restore();
 		measureAdmission.mock.restore();
