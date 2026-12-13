@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, unlinkSync, type BigIntStats } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { withProjectLibraryImmediateTransaction } from './project-library-immediate-transaction.ts';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
@@ -35,6 +35,7 @@ const MAXIMUM_CACHED_COMPLETED_INVENTORIES = 32;
 const MAXIMUM_CACHED_COMPLETED_INVENTORY_CHARACTERS = 4 * 1024 * 1024;
 const RECLAMATION_BATCH_SIZE = 16;
 const completedInventoryProofs = new WeakMap<DatabaseSync, ReadonlyMap<string, readonly string[]>>();
+const retainedRootStatements = new WeakMap<DatabaseSync, Map<string, StatementSync>>();
 
 export interface SoundscaperDesktopProjectLibraryReclamationResult {
 	readonly projectFiles: number;
@@ -236,10 +237,10 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 		}
 		for (const media of snapshot.media) bodies.add(media.id);
 	}
-	const retainedPublications = database.prepare(`
+	const retainedPublications = readRetainedRootRows(database, `
 		SELECT project_id AS projectId, project_revision AS projectRevision, bodies_json AS bodiesJson
 		FROM publication_journal WHERE state = 'complete'
-	`).iterate();
+	`);
 	const previousInventories = completedInventoryProofs.get(database);
 	const inventories = new Map<string, readonly string[]>();
 	let retainedInventoryCharacters = 0;
@@ -264,10 +265,10 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 			retainedInventoryCharacters += characters;
 		}
 	}
-	const ownership = database.prepare(`
+	const ownership = readRetainedRootRows(database, `
 		SELECT project_id AS projectId, project_revision AS projectRevision, body_id AS bodyId
 		FROM project_revision_bodies
-	`).iterate();
+	`);
 	for (const row of ownership) {
 		if (typeof row.projectId === 'string' && typeof row.projectRevision === 'number'
 			&& typeof row.bodyId === 'string'
@@ -278,7 +279,7 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 }
 
 function* retainedMetadata(database: DatabaseSync): Generator<Readonly<SoundscaperDesktopLibraryMetadata>> {
-	const rows = database.prepare(`
+	const rows = readRetainedRootRows(database, `
 		SELECT json, digest, revision, published_at_ms AS publishedAtMs, 1 AS currentRow FROM library_metadata
 		UNION ALL SELECT previous_json, previous_digest, NULL, NULL, 0 FROM metadata_journal
 			WHERE state IN ('prepared', 'committed')
@@ -288,7 +289,7 @@ function* retainedMetadata(database: DatabaseSync): Generator<Readonly<Soundscap
 			WHERE state IN ('prepared', 'materialized', 'committed')
 		UNION ALL SELECT next_metadata_json, next_metadata_digest, NULL, NULL, 0 FROM publication_journal
 			WHERE state IN ('prepared', 'materialized', 'committed')
-	`).iterate();
+	`);
 	for (const row of rows) {
 		if (row.currentRow === 1) {
 			yield readSoundscaperDesktopProjectLibraryMetadataSnapshotFromRow(database, row).metadata;
@@ -300,6 +301,26 @@ function* retainedMetadata(database: DatabaseSync): Generator<Readonly<Soundscap
 		}
 		yield parseSoundscaperDesktopLibraryMetadataJson(row.json);
 	}
+}
+
+function readRetainedRootRows(database: DatabaseSync, sql: string): ReturnType<StatementSync['iterate']> {
+	let statements = retainedRootStatements.get(database);
+	if (!statements) {
+		statements = new Map();
+		retainedRootStatements.set(database, statements);
+	}
+	const cached = statements.get(sql);
+	if (cached) {
+		try { return cached.iterate(); }
+		catch (error) {
+			// Reopening the same DatabaseSync object finalizes its old statement handles.
+			if (!(error instanceof Error && 'code' in error
+				&& error.code === 'ERR_INVALID_STATE' && error.message === 'statement has been finalized')) throw error;
+		}
+	}
+	const statement = database.prepare(sql);
+	statements.set(sql, statement);
+	return statement.iterate();
 }
 
 function retainedPublicationBodyIds(value: string): readonly string[] {

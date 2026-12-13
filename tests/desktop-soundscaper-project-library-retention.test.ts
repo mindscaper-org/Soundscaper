@@ -2,13 +2,14 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
 import {
+	createSoundscaperDesktopProjectLibraryHandshake,
 	createSoundscaperDesktopProjectLibraryPaths,
 } from '../desktop/soundscaper-project-library-contract.ts';
 import {
@@ -17,6 +18,7 @@ import {
 import {
 	freezeRelativeFileForSoundscaperDesktopLibraryBinding,
 } from '../desktop/soundscaper-project-library-media-binding.ts';
+import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import {
 	reclaimSoundscaperDesktopProjectLibraryStorage,
 	selectSoundscaperDesktopProjectLibraryCurrentMedia,
@@ -26,6 +28,75 @@ import {
 	type SoundscaperDesktopLibraryMedia,
 	type SoundscaperDesktopLibraryProject,
 } from '../desktop/soundscaper-project-library-metadata.ts';
+import type { SoundscaperDesktopProjectLibraryTransferBundle } from '../desktop/soundscaper-project-library-transfer-contract.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+
+test('native Save and reopen reuse retained-root queries on each live connection', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retained-root-queries-'));
+	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const start = () => SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath, handshake, onLeaseLost: () => undefined, testControl: null,
+		owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-retained-root-queries' },
+	});
+	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
+	const preparationCounts = () => {
+		const sql = prepare.mock.calls.map(({ arguments: [query] }) => query.trim());
+		return [
+			sql.filter(query => query.includes('UNION ALL SELECT previous_json, previous_digest')).length,
+			sql.filter(query => query.includes('bodies_json AS bodiesJson') && query.includes("FROM publication_journal WHERE state = 'complete'")).length,
+			sql.filter(query => query.endsWith('FROM project_revision_bodies') && query.includes('project_id AS projectId')).length,
+		];
+	};
+	let project = createSoundscaperProject({ id: 'retained-root-query-save', title: 'Untitled', metadata: { comments: '音形.wav · '.repeat(2_048) } });
+	let saved: Readonly<SoundscaperDesktopProjectLibraryTransferBundle> | null = null;
+	const main = await start();
+	try {
+		const session = main.openSession(handshake);
+		for (let index = 1; index <= 8; index += 1) {
+			if (saved) project = applySoundscaperProjectCommand(project, { type: 'project/rename', title: `Programme ${index}` });
+			const publicationId = index.toString(16).repeat(48);
+			await session.beginPublication({ publicationId, expectedMetadataRevision: saved?.metadataRevision ?? 0,
+				expectedProject: saved ? { projectRevision: saved.project.projectRevision, projectSha256: saved.project.sha256 } : null,
+				project, bodies: [] });
+			saved = await session.finishPublication({ publicationId });
+		}
+		assert.ok(saved);
+		assert.equal(saved.project.name, 'Programme 8');
+		assert.equal(saved.project.projectRevision, 7);
+		assert.deepEqual(await main.openSession(handshake).readProjectBundle(project.id), saved);
+		const { projectsRoot } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
+		assert.equal(await readFile(join(projectsRoot, saved.project.metadataFile), 'utf8'), saved.document);
+		assert.deepEqual(preparationCounts(), [1, 1, 1]);
+	} finally { await main.close(); }
+	const reopened = await start();
+	try {
+		assert.deepEqual(await reopened.openSession(handshake).readProjectBundle(project.id), saved);
+		assert.deepEqual(preparationCounts(), [2, 2, 2]);
+	} finally { await reopened.close(); }
+});
+
+test('native reclamation reads fresh ownership after reopening the same SQLite handle', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retained-root-reopen-'));
+	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
+	using database = new DatabaseSync(join(appDataPath, 'retained-roots.sqlite'));
+	initializeSoundscaperDesktopProjectLibraryDatabase(database);
+	const project = projectRow('live-entry', 'live-project', 'f'.repeat(64));
+	const body = mediaRow('f', '1');
+	insertRevision(database, project, body);
+	await writeManagedFile(paths.projectsRoot, project.metadataFile);
+	await writeManagedFile(paths.managedMediaRoot, body.relativeFile);
+	installMetadata(database, metadata(1, [project], [body]));
+	assert.deepEqual(await reclaimSoundscaperDesktopProjectLibraryStorage(database, paths), { projectFiles: 0, mediaFiles: 0 });
+	database.close();
+	database.open();
+	installMetadata(database, metadata(2, [], []));
+	assert.deepEqual(await reclaimSoundscaperDesktopProjectLibraryStorage(database, paths), { projectFiles: 1, mediaFiles: 1 });
+	await assert.rejects(access(join(paths.projectsRoot, project.metadataFile)), { code: 'ENOENT' });
+	await assert.rejects(access(join(paths.managedMediaRoot, body.relativeFile)), { code: 'ENOENT' });
+});
 
 test('Soundscaper reclamation retains journal snapshots then removes unreferenced revisions and PCM', async (context) => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retention-'));
