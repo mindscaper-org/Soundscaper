@@ -161,7 +161,7 @@ void checkFirAutomation(double sampleRate)
 	struct Block { int frames; double cutoff, gain; };
 	constexpr std::array blocks{
 		Block{17, 0.25, 0.75}, Block{32, 0.25, 0.50}, Block{128, 1.0, 0.50},
-		Block{31, 0.60, 0.60}, Block{64, 0.60, 0.60}, Block{89, 0.30, 0.40}, Block{42, 0.30, 0.40},
+		Block{31, 0.99, 0.60}, Block{64, 0.60, 0.60}, Block{89, 0.30, 0.40}, Block{42, 0.30, 0.40},
 	};
 	for (size_t block = 0u; block < blocks.size(); ++block) {
 		const auto &step = blocks[block];

@@ -101,7 +101,12 @@ public:
 private:
 	void configure(float value)
 	{
-		const double cutoff = std::min(static_cast<double>(value), rate * 0.45) / rate;
+		const double maximumCutoff = rate * 0.45;
+		if (value >= maximumCutoff && previousCutoff >= maximumCutoff) {
+			previousCutoff = value;
+			return;
+		}
+		const double cutoff = std::min(static_cast<double>(value), maximumCutoff) / rate;
 		auto *taps = dsp.state->getRawCoefficients();
 		// The constructor initializes the shared window before the first block.
 		static const auto window = []() {
