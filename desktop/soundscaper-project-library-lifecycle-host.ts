@@ -21,9 +21,10 @@ import {
 	type SoundscaperDesktopProjectLibraryExpectedProject,
 } from './soundscaper-project-library-lifecycle-contract.ts';
 import { resolveSoundscaperDesktopProjectLibraryMetadata } from './soundscaper-project-library-metadata-reader.ts';
-import type {
-	SoundscaperDesktopLibraryMetadata,
-	SoundscaperDesktopLibraryProject,
+import {
+	findSoundscaperDesktopLibraryProject,
+	type SoundscaperDesktopLibraryMetadata,
+	type SoundscaperDesktopLibraryProject,
 } from './soundscaper-project-library-metadata.ts';
 import {
 	SoundscaperDesktopProjectLibraryPublicationHost,
@@ -178,7 +179,7 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 		assertMetadataRevision(metadata, request.expectedMetadataRevision);
 		const sourceRow = exactProject(metadata, request.sourceProjectId);
 		assertExpectedProject(sourceRow, request.expectedSource, 'duplication source');
-		if (metadata.projects.some(({ projectId }) => projectId === request.copyProjectId)) {
+		if (findSoundscaperDesktopLibraryProject(metadata, request.copyProjectId)) {
 			throw new Error('Soundscaper desktop baseline project duplication destination already exists');
 		}
 		const sourceValue = await this.#host.readProjectBundle(request.sourceProjectId, signal);
@@ -268,9 +269,9 @@ function exactProject(
 	metadata: Readonly<SoundscaperDesktopLibraryMetadata>,
 	projectId: string,
 ): Readonly<SoundscaperDesktopLibraryProject> {
-	const matches = metadata.projects.filter((project) => project.projectId === projectId);
-	if (matches.length !== 1) throw new Error('Soundscaper desktop baseline current catalog project is unavailable');
-	return matches[0]!;
+	const project = findSoundscaperDesktopLibraryProject(metadata, projectId);
+	if (!project) throw new Error('Soundscaper desktop baseline current catalog project is unavailable');
+	return project;
 }
 
 function assertExpectedProject(
