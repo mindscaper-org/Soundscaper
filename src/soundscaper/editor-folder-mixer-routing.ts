@@ -84,11 +84,17 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 	const predecessors = new Map<string, string[]>();
 	const assignments = new Map<string, string[]>();
 	const successors = new Map<string, string[]>();
+	const silentOutputKeys = new Set<string>();
 	for (const edge of graph.edges) {
 		if (!edge.enabled) continue;
 		const source = mixerEndpointKeyV21(edge.source);
 		const destination = mixerEndpointKeyV21(edge.destination.kind === 'effect-sidechain' ? edge.destination.strip : edge.destination);
 		addConnection(successors, source, destination);
+		// Silent terminal assignments keep the output connected without offering an audio path.
+		if (edge.destination.kind === 'output' && edge.channelMap.length > 0 && edge.channelMap.every(channel => channel === -1)) {
+			silentOutputKeys.add(destination);
+			continue;
+		}
 		if (edge.kind !== 'sidechain') addConnection(predecessors, destination, source);
 		if (kind === 'group' && edge.kind === 'assignment') addConnection(assignments, destination, source);
 	}
@@ -132,7 +138,7 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 			visitRoutes([sourceKey], assignments, currentProgramme);
 		}
 		// Keep the declared terminal when Delete Contents removed every feeder.
-		if (!predecessors.has(key)) addAssignment(edges, indexes, MASTER, destination, masterChannels, output.channelCount, true);
+		if (!predecessors.has(key) && !silentOutputKeys.has(key)) addAssignment(edges, indexes, MASTER, destination, masterChannels, output.channelCount, true);
 	}
 	const masterDescendants = visitRoutes(['master'], successors);
 	const main = graph.outputs.find(output => output.role === 'main')!;
