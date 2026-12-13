@@ -8,6 +8,50 @@
 #include <stdexcept>
 
 void require(bool value, const char *message) { if (!value) throw std::runtime_error(message); }
+
+void checkWaveshaperDrive(const clap_plugin_factory_t &factory, const clap_host_t &host)
+{
+	const auto *plugin = factory.create_plugin(&factory, &host, "org.soundscaper.juce.waveshaper");
+	require(plugin && plugin->init(plugin) && plugin->activate(plugin, 48000, 1, 32)
+		&& plugin->start_processing(plugin), "activate Waveshaper");
+	struct Guard {
+		const clap_plugin_t *plugin;
+		~Guard() { plugin->stop_processing(plugin); plugin->deactivate(plugin); plugin->destroy(plugin); }
+	} guard{plugin};
+	std::array<float, 32> left, right;
+	float *planes[]{left.data(), right.data()};
+	clap_audio_buffer_t input{}, output{};
+	input.data32 = planes; output.data32 = planes; input.channel_count = output.channel_count = 2;
+	clap_process_t process{};
+	process.frames_count = left.size(); process.audio_inputs = &input; process.audio_outputs = &output;
+	process.audio_inputs_count = process.audio_outputs_count = 1;
+	const auto render = [&](const clap_input_events_t *events) {
+		left.fill(0.25F); right.fill(-0.25F);
+		left[0] = -0.0F; right[0] = 0.0F;
+		process.in_events = events;
+		require(plugin->process(plugin, &process) == CLAP_PROCESS_CONTINUE, "render Waveshaper");
+		require(std::signbit(left[0]) && !std::signbit(right[0]), "wet Waveshaper preserves signed zero");
+	};
+	render(nullptr);
+	const float initial = left[1];
+	require(initial > 0.7F && right[1] == -initial, "use the initial stereo drive");
+	clap_event_param_value_t event{};
+	event.header = {sizeof(event), 8, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0};
+	clap_input_events_t events{&event, [](const auto *) -> uint32_t { return 1; },
+		[](const clap_input_events_t *events, uint32_t) -> const clap_event_header_t * {
+			return &static_cast<const clap_event_param_value_t *>(events->ctx)->header;
+		}};
+	render(&events);
+	for (uint32_t frame = 1; frame < event.header.time; ++frame) {
+		require(left[frame] == initial && right[frame] == -initial, "drive automation preserves preceding samples");
+	}
+	require(left[8] < initial && left.back() < left[8], "drive ramps from the event offset");
+	plugin->reset(plugin);
+	render(nullptr);
+	require(std::abs(left[1] - std::tanh(0.25F)) < 1e-6F && right[1] == -left[1],
+		"reset keeps the zero-decibel drive");
+}
+
 int main(int argc, char **argv)
 {
 	try {
@@ -73,6 +117,7 @@ int main(int argc, char **argv)
 		for (int frame = 0; frame < 8; ++frame) require(std::abs(left[frame] - 1) < 1e-6f, "automation changed earlier samples");
 		require(left[8] < left[7] && left[16] < left[8], "gain smoothing starts at the event offset");
 		plugin->reset(plugin);
+		checkWaveshaperDrive(*factory, host);
 		std::cout << "CLAP sample-offset automation and in-place processing passed\n";
 		return 0;
 	} catch (const std::exception &e) { std::cerr << e.what() << '\n'; return 1; }

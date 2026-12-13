@@ -163,7 +163,8 @@ private:
 			}
 		}
 	}
-	juce::dsp::WaveShaper<float> shape{[](float value) { return std::tanh(value); }};
+	static constexpr auto tanhCurve = [](float value) { return std::tanh(value); };
+	static constexpr juce::dsp::WaveShaper<float, decltype(tanhCurve)> shape{tanhCurve};
 	juce::SmoothedValue<float> drive, mix;
 };
 }
