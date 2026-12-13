@@ -4,6 +4,7 @@
 #include <clap/clap.h>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
 
@@ -75,8 +76,20 @@ int main(int argc, char **argv)
 				clap_param_info_t info{}; double value = -1; std::array<char, 128> text{};
 				require(parameters->get_info(effect, id, &info) && parameters->get_value(effect, info.id, &value)
 					&& std::abs(value - info.default_value) < 1e-6 && parameters->value_to_text(effect, info.id, value, text.data(), text.size()), "parameter metadata and defaults");
+				double parsed = -1.0;
+				std::array<char, 128> parsedText{};
+				if (!parameters->text_to_value(effect, info.id, text.data(), &parsed)
+					|| !parameters->value_to_text(effect, info.id, parsed, parsedText.data(), parsedText.size())
+					|| std::strcmp(text.data(), parsedText.data()) != 0) {
+					std::cerr << descriptor->id << ' ' << info.name << " displayed '" << text.data()
+						<< "' and parsed " << parsed << " for value " << value << '\n';
+					require(false, "displayed parameter defaults round trip through text input");
+				}
 				if (spec.parameters[id].choiceCount > 1) {
 					require((info.flags & CLAP_PARAM_IS_STEPPED) && info.max_value == spec.parameters[id].choiceCount - 1, "enum metadata");
+					require(parameters->value_to_text(effect, info.id, info.max_value, text.data(), text.size())
+						&& parameters->text_to_value(effect, info.id, text.data(), &parsed) && parsed == info.max_value,
+						"displayed last choice round trips through text input");
 					clap_event_param_value_t change{};
 					change.header = {sizeof(change), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0};
 					change.param_id = info.id; change.value = info.max_value;
@@ -97,6 +110,17 @@ int main(int argc, char **argv)
 			const clap_plugin_t *plugin; const clap_plugin_entry_t *entry;
 			~Guard() { plugin->stop_processing(plugin); plugin->deactivate(plugin); plugin->destroy(plugin); entry->deinit(); }
 		} guard{plugin, entry};
+		const auto *gainParameters = static_cast<const clap_plugin_params_t *>(plugin->get_extension(plugin, CLAP_EXT_PARAMS));
+		double parsed = -99.0;
+		require(gainParameters->text_to_value(plugin, 0u, " +3 db ", &parsed) && parsed == 0.875,
+			"parse signed gain with units and whitespace");
+		require(gainParameters->text_to_value(plugin, 0u, "-60", &parsed) && parsed == 0.0,
+			"parse a bare gain endpoint");
+		for (const char *invalid : {"nan", "1oops", "+", "-61 dB", "+13 dB", "1e", "1.2.3dB", "dB"}) {
+			parsed = -99.0;
+			require(!gainParameters->text_to_value(plugin, 0u, invalid, &parsed) && parsed == -99.0,
+				"invalid text leaves the output value unchanged");
+		}
 		std::array<float, 17> left, right;
 		left.fill(1); right.fill(1);
 		float *planes[]{left.data(), right.data()};
@@ -104,7 +128,9 @@ int main(int argc, char **argv)
 		input.data32 = planes; output.data32 = planes; input.channel_count = output.channel_count = 2;
 		clap_event_param_value_t event{};
 		event.header = {sizeof(event), 8, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0};
-		event.param_id = 0; event.value = 0;
+		event.param_id = 0;
+		require(gainParameters->text_to_value(plugin, event.param_id, "-60 dB", &event.value),
+			"use the typed gain in a sample-offset automation event");
 		clap_input_events_t events{&event,
 			[](const clap_input_events_t *) -> uint32_t { return 1; },
 			[](const clap_input_events_t *events, uint32_t) -> const clap_event_header_t * {

@@ -5,6 +5,8 @@
 #include <clap/clap.h>
 #include <cmath>
 #include <cstring>
+#include <locale>
+#include <sstream>
 
 namespace {
 using namespace soundscaper::effects;
@@ -144,7 +146,35 @@ bool valueText(const clap_plugin_t *p, clap_id id, double value, char *text, uin
 		: juce::String(parameter.physical(static_cast<float>(value)), 2) + " " + parameter.unit;
 	label.copyToUTF8(text, size); return true;
 }
-bool textValue(const clap_plugin_t *, clap_id, const char *, double *) { return false; }
+bool textValue(const clap_plugin_t *p, clap_id id, const char *text, double *value)
+{
+	if (text == nullptr || value == nullptr || id >= parameterCount(p)) return false;
+	const auto &parameter = effectSpec(get(p).processor.kind).parameters[id];
+	try {
+		const auto entered = juce::String::fromUTF8(text).trim();
+		if (parameter.choiceCount > 1) {
+			for (uint32_t choice = 0u; choice < parameter.choiceCount; ++choice) {
+				if (entered.equalsIgnoreCase(parameter.choices[choice])) {
+					*value = choice;
+					return true;
+				}
+			}
+			return false;
+		}
+		const juce::String unit(parameter.unit);
+		const auto number = unit.isNotEmpty() && entered.endsWithIgnoreCase(unit)
+			? entered.dropLastCharacters(unit.length()).trimEnd() : entered;
+		std::istringstream input(number.toStdString());
+		input.imbue(std::locale::classic());
+		float physical = 0.0F;
+		if (!(input >> physical) || input.peek() != std::char_traits<char>::eof()
+			|| !std::isfinite(physical) || physical < parameter.minimum || physical > parameter.maximum) return false;
+		*value = parameter.normalized(physical);
+		return true;
+	} catch (...) {
+		return false;
+	}
+}
 void flush(const clap_plugin_t *p, const clap_input_events_t *in, const clap_output_events_t *) { applyEvents(get(p).processor, in); }
 
 bool save(const clap_plugin_t *p, const clap_ostream_t *stream)
