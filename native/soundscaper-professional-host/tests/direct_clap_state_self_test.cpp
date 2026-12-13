@@ -74,10 +74,12 @@ bool checkParameters(const char *path)
 	if (soundscaper::openDirectClap(path, "org.soundscaper.fixture.deterministic-gain",
 		48000.0, 256u, plugin) != SOUNDSCAPER_PRO_OK || plugin == nullptr) return false;
 	std::vector<soundscaper_pro_plugin_parameter> parameters;
-	if (plugin->describeParameters(parameters) != SOUNDSCAPER_PRO_OK || parameters.size() != 5u
+	soundscaper_pro_plugin_capability_report capabilities{};
+	if (plugin->capabilities(capabilities) != SOUNDSCAPER_PRO_OK || capabilities.parameter_count != 5u
+		|| plugin->describeParameters(parameters) != SOUNDSCAPER_PRO_OK || parameters.size() != 5u
 		|| std::string_view(parameters[0].name) != "Bipolar modulation"
 		|| std::string_view(parameters[2].id) != "2" || std::string_view(parameters[2].name) != "2") {
-		std::fputs("Direct CLAP inventory did not give its unnamed parameter a stable display name.\n", stderr);
+		std::fputs("Direct CLAP inventory changed visible controls or exposed a hidden control.\n", stderr);
 		return false;
 	}
 	double reported = -1.0;
@@ -112,7 +114,9 @@ bool checkParameters(const char *path)
 		&& plugin->writeParameter(4u, -0.01) == SOUNDSCAPER_PRO_FORMAT_REFUSED
 		&& plugin->writeParameter(4u, 1.01) == SOUNDSCAPER_PRO_FORMAT_REFUSED
 		&& plugin->writeParameter(4u, std::numeric_limits<double>::quiet_NaN()) == SOUNDSCAPER_PRO_FORMAT_REFUSED
-		&& plugin->writeParameter(5u, 1.0) == SOUNDSCAPER_PRO_FORMAT_REFUSED && renders(0x1p-60F);
+		&& plugin->writeParameter(5u, 1.0) == SOUNDSCAPER_PRO_FORMAT_REFUSED
+		&& plugin->readParameter(5u, reported) == SOUNDSCAPER_PRO_FORMAT_REFUSED
+		&& reported == 1.0 && renders(0x1p-60F);
 }
 
 } // namespace

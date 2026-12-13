@@ -35,6 +35,7 @@ struct Parameter {
 	double minimum;
 	double maximum;
 	bool stepped = false;
+	bool hidden = false;
 };
 
 constexpr std::array parameters{
@@ -43,6 +44,7 @@ constexpr std::array parameters{
 	Parameter{"", 0.0, 1.0}, // An unnamed control still has a stable parameter ID.
 	Parameter{"Signed zero", -0.0, 1.0},
 	Parameter{"Small positive maximum", -1.0, 0x1p-60},
+	Parameter{"Inactive filter mode", 0.0, 1.0, false, true},
 };
 
 struct Instance {
@@ -151,6 +153,7 @@ bool parameterInfo(const clap_plugin_t *, uint32_t index, clap_param_info_t *inf
 	info->id = index;
 	info->flags = CLAP_PARAM_IS_AUTOMATABLE;
 	if (parameter.stepped) info->flags |= CLAP_PARAM_IS_STEPPED;
+	if (parameter.hidden) info->flags |= CLAP_PARAM_IS_HIDDEN;
 	std::strncpy(info->name, parameter.name, sizeof(info->name) - 1u);
 	info->min_value = parameter.minimum;
 	info->max_value = parameter.maximum;

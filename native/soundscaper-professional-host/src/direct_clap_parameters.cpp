@@ -20,7 +20,8 @@ DirectClapParameters::DirectClapParameters(const clap_plugin_t *value) : plugin(
 			|| !ids.insert(info.id).second || !std::isfinite(info.min_value) || !std::isfinite(info.max_value)
 			|| !std::isfinite(info.default_value) || info.min_value > info.max_value
 			|| info.default_value < info.min_value || info.default_value > info.max_value) { valid_ = false; return; }
-		if ((info.flags & CLAP_PARAM_IS_READONLY) || !(info.flags & CLAP_PARAM_IS_AUTOMATABLE)) continue;
+		if ((info.flags & (CLAP_PARAM_IS_READONLY | CLAP_PARAM_IS_HIDDEN))
+			|| !(info.flags & CLAP_PARAM_IS_AUTOMATABLE)) continue;
 		if (info.min_value == info.max_value || !std::isfinite(info.max_value - info.min_value)) { valid_ = false; return; }
 		soundscaper_pro_plugin_parameter description{};
 		const auto id = std::to_string(info.id);
