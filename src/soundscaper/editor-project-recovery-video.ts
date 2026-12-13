@@ -4,7 +4,7 @@ import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { canonicalMediaContentBlob, digestMediaContent } from '../common/media/content-digest.ts';
 import { validateVideoSourceCharacteristicsV14 } from '../common/editor/source-characteristics-v14.ts';
 import { isMissingMediaAssetError } from '../common/editor/storage/media-asset-load-repository.ts';
-import { loadVideoTimingAsset } from '../common/editor/video-timing-storage.ts';
+import { normalizeVideoTimingAssetReference, validateVideoTimingAssetBytes, type VideoTimingAssetReference } from '../common/editor/video-timing-asset.ts';
 type DataRecord = Readonly<Record<string, unknown>>;
 const VIDEO_PREVIEW_STORAGE_KEYS = ['posterStorageKey', 'thumbnailStorageKey'] as const;
 
@@ -102,9 +102,17 @@ export async function soundscaperRecoveryVideoAvailable(
 	if (!blob.size || (typeof source.contentSha256 === 'string'
 		&& await verifiedVideoDigest(stored, blob, videoDigests) !== source.contentSha256)) return false;
 	if (source.timingAsset == null) return true;
-	const timing = await loadVideoTimingAsset({ loadMediaAsset }, source.timingAsset,
-		{ ...(typeof source.contentSha256 === 'string' ? { sourceSha256: source.contentSha256 } : {}) });
-	return timing.status === 'available';
+	let reference: Readonly<VideoTimingAssetReference>;
+	try { reference = normalizeVideoTimingAssetReference(source.timingAsset); } catch { return false; }
+	if (typeof source.contentSha256 === 'string' && source.contentSha256 !== reference.sourceSha256) return false;
+	const storedTiming = await loadMediaAsset(reference.storageKey);
+	if (!storedTiming) return false;
+	let timingBlob: Blob;
+	try { timingBlob = canonicalMediaContentBlob(storedTiming); } catch { return false; }
+	if (timingBlob.size !== reference.byteLength) return false;
+	// An interrupted file read cannot establish that the saved timing bytes are corrupt.
+	const timingBytes = new Uint8Array(await timingBlob.arrayBuffer());
+	try { validateVideoTimingAssetBytes(reference, timingBytes); return true; } catch { return false; }
 }
 
 async function verifiedVideoDigest(stored: unknown, blob: Blob, videoDigests?: WeakMap<Blob, string>): Promise<string> {

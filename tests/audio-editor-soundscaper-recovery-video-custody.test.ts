@@ -1,14 +1,19 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { openAsBlob } from 'node:fs';
+import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { createVideoSource } from '../src/common/editor/project-media-factory.ts';
+import { createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
 import { createVideoTimingAssetPublication } from '../src/common/editor/video-timing-asset.ts';
-import { digestMediaContent } from '../src/common/media/content-digest.ts';
+import { canonicalMediaContentBlob, digestMediaContent } from '../src/common/media/content-digest.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from '../src/soundscaper/editor-project-recovery-media.ts';
-import { inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createSoundscaperEphemeralProjectStore, createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-media.js';
 
 const CAMERA_RATE = { num: 30, den: 1 };
 
@@ -66,6 +71,64 @@ void test('retained reviews recheck the timing body when the original video is s
 	assert.deepEqual({ verified, deleted, corrupt, restored }, {
 		verified: available, deleted: new Set(), corrupt: new Set(), restored: available,
 	});
+});
+
+void test('a temporarily unreadable timing snapshot cannot authorize a pictureless Recover Copy', async context => {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-timing-'));
+	context.after(async () => { await rm(directory, { recursive: true }); });
+	const fixture = videoTimingProbeMedia[0]!;
+	const { nominalRate, timescale, presentationTicks, finalFrameDurationTicks, sourceSha256 } = fixture;
+	const timing = createVideoTimingAssetPublication(sourceSha256, { timescale, presentationTicks, finalFrameDurationTicks });
+	const path = join(directory, 'camera-timing');
+	await writeFile(path, timing.bytes);
+	let timingSnapshot = await openAsBlob(path);
+	const read = store.loadMediaAsset.bind(store);
+	store.loadMediaAsset = async (storageKey, options) => storageKey === timing.reference.storageKey
+		? timingSnapshot : await read(storageKey, options);
+
+	const source = createVideoSource({ id: fixture.id, name: fixture.file.name, mimeType: fixture.file.mimeType,
+		width: fixture.coded.width, height: fixture.coded.height, sampleRate: 48_000,
+		sampleFrameCount: Number(presentationTicks.at(-1)! + finalFrameDurationTicks) * 48_000 / timescale,
+		sourceFrameCount: presentationTicks.length, frameRate: nominalRate, contentSha256: sourceSha256,
+		timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: nominalRate },
+	});
+	const sequence = { id: 'camera-sequence', rate: nominalRate };
+	const clip = createVideoClip({ id: 'camera-clip', sourceId: source.id, sequenceId: sequence.id,
+		sequenceStartFrame: 0, sequenceFrameCount: 1, sourceInFrame: 0, sourceFrameCount: 1,
+	}, { source, sequence, projectSampleRate: 48_000 });
+	const track = createVideoTrack({ id: 'camera-track', clipIds: [clip.id] });
+	const project = createSoundscaperProject({ id: 'timing-read-custody', primarySequenceId: sequence.id, sources: [source],
+		clips: [clip], tracks: [track], sequences: [{ ...sequence, trackIds: [track.id] }] });
+	const original = Uint8Array.from(fixture.file.buffer);
+	await store.writeMediaAsset(source.storageKey, new Blob([original], { type: source.mimeType }));
+	await store.saveProject(project);
+	const healthy = await inspectSoundscaperProjectRecovery(store, project.id);
+	assert.deepEqual(healthy.candidates.map(({ status }) => status), ['usable', 'usable']);
+
+	// Lose the existing filesystem snapshot without changing the saved bytes or timing descriptor.
+	await utimes(path, new Date(1_000), new Date(1_000));
+	assert.equal(timingSnapshot.size, timing.reference.byteLength);
+	await assert.rejects(timingSnapshot.arrayBuffer(), { name: 'NotReadableError' });
+	const unreadable = await inspectSoundscaperProjectRecovery(store, project.id);
+	assert.deepEqual(unreadable.candidates.map(({ status, changes }) => [status, changes]),
+		[['unrecoverable', []], ['unrecoverable', []]]);
+	await assert.rejects(createSoundscaperProjectRecoveryCopy(store, unreadable, 0), /cannot be restored/u);
+	await assert.rejects(createSoundscaperProjectRecoveryCopy(store, healthy, 0), { name: 'NotReadableError' });
+	assert.deepEqual((await store.listProjectRecoverySummaries()).map(({ id }) => id), [project.id]);
+
+	timingSnapshot = await openAsBlob(path);
+	const refreshed = await inspectSoundscaperProjectRecovery(store, project.id);
+	assert.deepEqual(refreshed.candidates.map(({ status }) => status), ['usable', 'usable']);
+	const copy = await createSoundscaperProjectRecoveryCopy(store, refreshed, 0);
+	const reopened = await store.loadProject(copy.project.id);
+	assert.ok(reopened);
+	assert.deepEqual(reopened.sources, project.sources);
+	assert.deepEqual(reopened.clips, project.clips);
+	assert.deepEqual(reopened.tracks, project.tracks);
+	assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await store.loadMediaAsset(source.storageKey)).arrayBuffer()), original);
+	assert.deepEqual(new Uint8Array(await timingSnapshot.arrayBuffer()), timing.bytes);
 });
 
 void test('retained reviews revalidate the linked original behind an unchanged binding', async context => {
