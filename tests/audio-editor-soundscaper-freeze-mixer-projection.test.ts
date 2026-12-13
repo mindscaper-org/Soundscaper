@@ -6,6 +6,7 @@ import { createEffect } from '../src/common/editor/effects.js';
 import type { MixerEdgeV21 } from '../src/common/editor/mixer-graph-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperAudioFreezeActions } from '../src/soundscaper/editor-audio-track-freeze-actions.ts';
+import { createFreezeTrackClipSelector } from '../src/soundscaper/editor-audio-track-freeze-clips.ts';
 import { createSoundscaperAudioTrackFreezePlaybackService } from '../src/soundscaper/editor-audio-track-freeze-playback.ts';
 import { renderFreezeBody } from '../src/soundscaper/editor-audio-track-freeze-render.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
@@ -120,11 +121,18 @@ void test('reopened Freeze playback and delivery reserve only possible rendered-
 	finally { await freeze.dispose(); }
 	const frozen = clipboardProject(controller.project);
 	const add = Set.prototype.add;
+	const ownPropertyNames = Object.getOwnPropertyNames;
 	let unrelatedIds = 0;
+	let repeatedFieldInventories = 0;
 	const probe = context.mock.method(Set.prototype, 'add', function(this: Set<unknown>, value: unknown) {
 		if (typeof value === 'string' && /^(?:guide|bin)-\d+$/u.test(value)
 			&& new Error().stack?.includes('at projectVerifiedFreezes')) unrelatedIds += 1;
 		return add.call(this, value);
+	});
+	const enumerate = context.mock.method(Object, 'getOwnPropertyNames', (value: unknown) => {
+		if (value && typeof value === 'object' && 'kind' in value && value.kind === 'audio'
+			&& new Error().stack?.includes('at indexFreezeClips')) repeatedFieldInventories++;
+		return ownPropertyNames(value);
 	});
 	try {
 		for (const { project: projected, requiredAudioSourceIds } of [playback.projectForPlayback(frozen),
@@ -139,10 +147,23 @@ void test('reopened Freeze playback and delivery reserve only possible rendered-
 			assert.deepEqual(projected.clips.slice(0, -1), original.clips.slice(1));
 			assert.deepEqual(projected.projectBin, original.projectBin);
 		}
-	} finally { probe.mock.restore(); }
+	} finally { enumerate.mock.restore(); probe.mock.restore(); }
 	assertPcmChannelsEqual(await readCustodyPcm(store, source), [pcm], 'untouched signed-zero source');
 	context.diagnostic(`${String(unrelatedIds)} unrelated clip IDs reserved across three Freeze projections`);
 	assert.equal(unrelatedIds, 0);
+	assert.equal(repeatedFieldInventories, 0, 'Freeze playback should check each clip field directly');
+});
+
+void test('the Freeze clip index still refuses accessor and symbol fields in unrelated clips', () => {
+	const selected = createAudioClip({ id: 'selection', sourceId: 'voice', durationFrames: 32 });
+	const unrelated = createAudioClip({ id: 'guide', sourceId: 'voice', durationFrames: 32 });
+	const track = createAudioTrack({ id: 'voice', clipIds: [selected.id] });
+	let reads = 0;
+	const accessor = Object.defineProperty({ ...unrelated }, 'gain', { enumerable: true, get() { reads++; return 0; } });
+	assert.throws(() => createFreezeTrackClipSelector([selected, accessor])(track), /gain must be an enumerable own data property/u);
+	assert.equal(reads, 0);
+	const symbol = { ...unrelated, [Symbol('extra')]: true };
+	assert.throws(() => createFreezeTrackClipSelector([selected, symbol])(track), /unsupported field/u);
 });
 
 async function freezeFixture(context: TestContext, sidechains: readonly MixerEdgeV21[]) {

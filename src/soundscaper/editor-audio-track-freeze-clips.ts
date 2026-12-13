@@ -2,7 +2,7 @@
 
 import type { AudioTrackFreezeV1 } from '../common/editor/audio-track-freeze-v21.ts';
 import {
-	readClosedDomainArray, readClosedDomainField, readClosedDomainRecord, type ClosedDomainRecord,
+	readClosedDomainArray, readClosedDomainField, type ClosedDomainRecord,
 } from '../common/foundation/closed-domain-value.ts';
 
 // Match the V1 freeze digest's timeline collection bound.
@@ -46,7 +46,15 @@ function indexFreezeClips(timeline: readonly ClosedDomainRecord[]): ReadonlyMap<
 	for (const [position, value] of clips.entries()) {
 		const label = `audio track freeze clips[${String(position)}]`;
 		if (typeof value !== 'object' || value === null) throw new TypeError(`${label} must be a plain record.`);
-		const clip = readClosedDomainRecord(value, label, Object.getOwnPropertyNames(value), []);
+		const prototype: unknown = Object.getPrototypeOf(value);
+		if (Array.isArray(value) || (prototype !== Object.prototype && prototype !== null)) {
+			throw new TypeError(`${label} must be a plain object.`);
+		}
+		const clip = value as ClosedDomainRecord;
+		for (const key of Reflect.ownKeys(clip)) {
+			if (typeof key !== 'string') throw new TypeError(`${label} contains an unsupported field.`);
+			readClosedDomainField(clip, key, label);
+		}
 		const id = readClosedDomainField(clip, 'id', label);
 		if (typeof id !== 'string' || !id) throw new TypeError(`${label}.id must be nonempty.`);
 		if (index.has(id)) throw new RangeError(`The freeze digest clips contain duplicate ID ${id}.`);
