@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createHash } from 'node:crypto';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
 import {
 	type SoundscaperDesktopProjectLibraryOwner,
@@ -17,6 +18,7 @@ const LEASE_FIELDS = [
 const LEASE_ID_PATTERN = /^[a-f0-9]{48}$/u;
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/u;
 const JOURNAL_STATES = Object.freeze(['prepared', 'committed', 'complete', 'recovered'] as const);
+const leaseReads = new WeakMap<DatabaseSync, StatementSync>();
 
 export interface SoundscaperDesktopProjectLibraryLease {
 	readonly leaseId: string;
@@ -41,6 +43,28 @@ export interface SoundscaperDesktopProjectLibraryJournalRow {
 	readonly next: Omit<SoundscaperDesktopProjectLibraryMetadataRow, 'publishedAtMs'>;
 	readonly leaseId: string;
 	readonly fencingToken: number;
+}
+
+/** Read the live lease through one statement per open project library connection. */
+export function readSoundscaperDesktopProjectLibraryLeaseRow(database: DatabaseSync) {
+	let statement = leaseReads.get(database);
+	if (statement) {
+		try { return statement.get(); }
+		catch (error) {
+			// Closing and reopening the same database object finalizes its old statement.
+			if (!(error instanceof Error && 'code' in error
+				&& error.code === 'ERR_INVALID_STATE' && error.message === 'statement has been finalized')) throw error;
+		}
+	}
+	statement = database.prepare(`
+		SELECT active, lease_id AS leaseId, fencing_token AS fencingToken,
+			owner_product AS ownerProduct, owner_process_id AS ownerProcessId,
+			owner_instance_id AS ownerInstanceId, acquired_at_ms AS acquiredAtMs,
+			expires_at_ms AS expiresAtMs, took_over AS tookOver
+		FROM library_lease WHERE singleton = 1
+	`);
+	leaseReads.set(database, statement);
+	return statement.get();
 }
 
 export function encodeSoundscaperDesktopProjectLibraryMetadataRow(

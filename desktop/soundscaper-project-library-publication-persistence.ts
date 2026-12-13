@@ -21,6 +21,7 @@ import {
 import { createSoundscaperDesktopProjectLibraryMetadataReader } from './soundscaper-project-library-metadata-reader.ts';
 import {
 	encodeSoundscaperDesktopProjectLibraryMetadataRow,
+	readSoundscaperDesktopProjectLibraryLeaseRow,
 	sameSoundscaperDesktopProjectLibraryLease,
 	type SoundscaperDesktopProjectLibraryLease,
 	type SoundscaperDesktopProjectLibraryMetadataRow,
@@ -84,13 +85,7 @@ export function assertSoundscaperDesktopProjectLibraryPublicationLease(
 	now: number,
 ): SoundscaperDesktopProjectLibraryLease {
 	const lease = validateSoundscaperDesktopProjectLibraryLeaseToken(value);
-	const row = database.prepare(`
-		SELECT active, lease_id AS leaseId, fencing_token AS fencingToken,
-			owner_product AS ownerProduct, owner_process_id AS ownerProcessId,
-			owner_instance_id AS ownerInstanceId, acquired_at_ms AS acquiredAtMs,
-			expires_at_ms AS expiresAtMs, took_over AS tookOver
-		FROM library_lease WHERE singleton = 1
-	`).get() as Record<string, unknown> | undefined;
+	const row = readSoundscaperDesktopProjectLibraryLeaseRow(database);
 	if (!row || row.active !== 1) throw leaseLost();
 	const current = validateSoundscaperDesktopProjectLibraryLeaseToken({
 		leaseId: row.leaseId,

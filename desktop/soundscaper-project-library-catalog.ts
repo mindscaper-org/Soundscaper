@@ -22,6 +22,7 @@ import {
 import {
 	encodeSoundscaperDesktopProjectLibraryMetadataRow as encodeMetadataRow,
 	freezeSoundscaperDesktopProjectLibraryLease as freezeLease,
+	readSoundscaperDesktopProjectLibraryLeaseRow,
 	sameSoundscaperDesktopProjectLibraryLease as sameLease,
 	sameSoundscaperDesktopProjectLibraryMetadataSnapshot as sameMetadataSnapshot,
 	type SoundscaperDesktopProjectLibraryJournalRow as JournalRow,
@@ -373,13 +374,7 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 	}
 
 	#leaseRow(): PersistedLeaseRow {
-		const raw = this.#database.prepare(`
-			SELECT active, lease_id AS leaseId, fencing_token AS fencingToken,
-				owner_product AS ownerProduct, owner_process_id AS ownerProcessId,
-				owner_instance_id AS ownerInstanceId, acquired_at_ms AS acquiredAtMs,
-				expires_at_ms AS expiresAtMs, took_over AS tookOver
-			FROM library_lease WHERE singleton = 1
-		`).get();
+		const raw = readSoundscaperDesktopProjectLibraryLeaseRow(this.#database);
 		if (!raw) throw new Error('Soundscaper desktop baseline lease row is missing');
 		const active = booleanInteger(raw.active, 'persisted baseline lease active');
 		const fencingToken = nonNegativeInteger(raw.fencingToken, 'persisted baseline fencing token');
