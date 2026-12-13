@@ -24,6 +24,14 @@ test('duplicate native state writes admit exact BLOBs without materializing pers
 		testControl: null,
 	});
 	try {
+		const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
+		const stateWriteStatements = () => prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
+		const insertState = /INSERT OR IGNORE INTO native_plugin_state_bodies/u;
+		const compareState = /SELECT 1 FROM native_plugin_state_bodies\s+WHERE body_id = \? AND sha256 = \? AND byte_length = \? AND bytes = \?/u;
+		const preparationCounts = () => ({
+			insertions: stateWriteStatements().filter(sql => insertState.test(sql)).length,
+			comparisons: stateWriteStatements().filter(sql => compareState.test(sql)).length,
+		});
 		const bytes = new Uint8Array(8 * 1024 * 1024).fill(93);
 		bytes[0] = 45;
 		bytes[bytes.length - 1] = 89;
@@ -39,6 +47,7 @@ test('duplicate native state writes admit exact BLOBs without materializing pers
 
 		const empty = new Uint8Array();
 		const emptyReceipt = main.persistNativePluginState(empty);
+		assert.equal(stateWriteStatements().some(sql => compareState.test(sql)), false, 'fresh bodies need no comparison query');
 		const get: (this: StatementSync, ...parameters: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
 		let bytesReturned = 0;
 		const observe = context.mock.method(StatementSync.prototype, 'get', function (
@@ -68,5 +77,14 @@ test('duplicate native state writes admit exact BLOBs without materializing pers
 		assert.throws(() => main.readNativePluginState(receipt.bodyId), /failed its content digest/u);
 		update.run(bytes, receipt.bodyId);
 		assert.deepEqual(main.persistNativePluginState(bytes), receipt);
+		const afterLargeBodies = preparationCounts();
+		assert.deepEqual(afterLargeBodies, { insertions: 8, comparisons: 7 }, 'large SQLite bindings should stay short-lived');
+		for (let index = 0; index < 16; index++) {
+			const state = Uint8Array.of(index, 2, 3, 4);
+			const captured = main.persistNativePluginState(state);
+			assert.deepEqual(main.persistNativePluginState(state), captured);
+			assert.deepEqual(main.readNativePluginState(captured.bodyId), { ...captured, bytes: state });
+		}
+		assert.deepEqual(preparationCounts(), afterLargeBodies, 'small captures reuse both live write statements');
 	} finally { await main.close(); }
 });

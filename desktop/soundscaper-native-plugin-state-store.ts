@@ -10,6 +10,17 @@ import {
 } from './soundscaper-project-library-current-project.ts'
 
 export const SOUNDSCAPER_NATIVE_PLUGIN_STATE_BODY_MAXIMUM_BYTES = 16 * 1024 * 1024
+// SQLite statement handles can retain their last bound BLOBs until finalized.
+const MAXIMUM_CACHED_WRITE_BODY_BYTES = 256 * 1024
+const INSERT_BODY = `
+	INSERT OR IGNORE INTO native_plugin_state_bodies
+	(body_id, sha256, byte_length, bytes, created_at_ms)
+	VALUES (?, ?, ?, ?, ?)
+`
+const SELECT_EXACT_BODY = `
+	SELECT 1 FROM native_plugin_state_bodies
+	WHERE body_id = ? AND sha256 = ? AND byte_length = ? AND bytes = ?
+`
 
 export interface SoundscaperNativePluginStateBodyDescriptor {
 	readonly kind: 'native-plugin-state'
@@ -26,6 +37,8 @@ export interface SoundscaperNativePluginStateBodyRecord extends
 /** Content-addressed opaque-state custody owned by desktop library V11. */
 export class SoundscaperNativePluginStateStore {
 	readonly #database: DatabaseSync
+	#insertBody: StatementSync | undefined
+	#selectExactBody: StatementSync | undefined
 	#selectBody: StatementSync | undefined
 
 	constructor(database: DatabaseSync) {
@@ -36,17 +49,15 @@ export class SoundscaperNativePluginStateStore {
 		const bytes = ordinaryBytes(value)
 		const sha256 = createHash('sha256').update(bytes).digest('hex')
 		const descriptor = descriptorFor(sha256, bytes.byteLength)
-		const inserted = this.#database.prepare(`
-			INSERT OR IGNORE INTO native_plugin_state_bodies
-			(body_id, sha256, byte_length, bytes, created_at_ms)
-			VALUES (?, ?, ?, ?, ?)
-		`).run(descriptor.bodyId, sha256, bytes.byteLength, bytes, timestamp(now))
-		if (inserted.changes === 1) return descriptor
-		const exact = this.#database.prepare(`
-			SELECT 1 FROM native_plugin_state_bodies
-			WHERE body_id = ? AND sha256 = ? AND byte_length = ? AND bytes = ?
-		`).get(descriptor.bodyId, sha256, bytes.byteLength, bytes)
-		if (exact === undefined) {
+		const cacheStatements = bytes.byteLength <= MAXIMUM_CACHED_WRITE_BODY_BYTES
+		const insert = cacheStatements
+			? (this.#insertBody ??= this.#database.prepare(INSERT_BODY))
+			: this.#database.prepare(INSERT_BODY)
+		if (insert.run(descriptor.bodyId, sha256, bytes.byteLength, bytes, timestamp(now)).changes === 1) return descriptor
+		const selectExact = cacheStatements
+			? (this.#selectExactBody ??= this.#database.prepare(SELECT_EXACT_BODY))
+			: this.#database.prepare(SELECT_EXACT_BODY)
+		if (selectExact.get(descriptor.bodyId, sha256, bytes.byteLength, bytes) === undefined) {
 			throw new Error('The native plug-in state body collides with different persisted bytes.')
 		}
 		return descriptor
