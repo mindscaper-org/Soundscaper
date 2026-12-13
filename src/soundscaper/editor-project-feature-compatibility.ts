@@ -34,12 +34,18 @@ Readonly<SoundscaperProjectFeatureCompatibilityService> {
 	const availableFeatureIds = new Set(capability.registrations
 		.filter(({ available }) => available)
 		.map(({ featureId }) => featureId))
+	let emptyReport: ProjectFeatureRequirementsReport | undefined
 	return Object.freeze({ evaluate })
 
 	function evaluate(project: unknown): ProjectFeatureRequirementsReport | null {
 		if (!isCurrentProjectSchemaIdentity(project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return null
 		validateSoundscaperProject(project)
 		const exact = project as SoundscaperProject
+		if (exact.featureRequirements.requirements.length === 0) {
+			return emptyReport ??= evaluateProjectFeatureRequirements(exact.featureRequirements, {
+				knownFeatureIds, availableFeatureIds, sources: [],
+			})
+		}
 		const native = exact.nativePluginStates.length === 0 ? null : nativePluginCapabilitySets(exact)
 		// Only rendered fallbacks refer to media in the already admitted document.
 		const fallbackMedia = exact.featureRequirements.requirements.some(({ fallback }) => fallback !== null)
