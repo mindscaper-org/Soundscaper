@@ -19,15 +19,19 @@ export function repairSoundscaperRecoveryAnnotation(annotation: DataRecord): Rea
 		fields.opaqueExtensions = {};
 		changes.push({ field: 'opaqueExtensions', reason: 'Restored the empty annotation extension record.' });
 	}
-	if (annotation.anchor === 'sample' && !Object.hasOwn(annotation, 'kind')) {
-		const hasPoint = Object.hasOwn(annotation, 'positionFrame');
-		const hasStart = Object.hasOwn(annotation, 'startFrame');
-		const hasEnd = Object.hasOwn(annotation, 'endFrame');
+	const { anchor } = annotation;
+	if ((anchor === 'sample' || anchor === 'musical') && !Object.hasOwn(annotation, 'kind')) {
+		const [point, start, end] = anchor === 'sample'
+			? ['positionFrame', 'startFrame', 'endFrame'] as const : ['positionBeat', 'startBeat', 'endBeat'] as const;
+		const hasPoint = Object.hasOwn(annotation, point);
+		const hasStart = Object.hasOwn(annotation, start);
+		const hasEnd = Object.hasOwn(annotation, end);
 		const marker = hasPoint && !hasStart && !hasEnd;
 		const region = !hasPoint && hasStart && hasEnd;
 		if (marker || region) {
 			fields.kind = marker ? 'marker' : 'region';
-			changes.push({ field: 'kind', reason: 'Restored the missing annotation kind from its saved sample coordinates.' });
+			const domain = anchor === 'sample' ? 'sample' : 'beat';
+			changes.push({ field: 'kind', reason: `Restored the missing annotation kind from its saved ${domain} coordinates.` });
 		}
 	}
 	return changes.length ? { annotation: { ...annotation, ...fields }, changes } : null;

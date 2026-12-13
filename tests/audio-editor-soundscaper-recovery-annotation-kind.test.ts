@@ -6,6 +6,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import type { ProjectRecoveryChange } from '../src/common/editor/project-recovery-reason.ts';
 import { resolveRuntimeTimelineAnnotationsProjection } from '../src/common/editor/runtime-timeline-annotation-projection.ts';
 import { nextTimelineAnnotation } from '../src/common/editor/timeline-annotation-navigation.ts';
+import { normalizeRational } from '../src/common/editor/timeline-time.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
@@ -15,10 +16,11 @@ import { readRiffChunks } from './helpers/read-riff-chunks.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
 const sampleRate = 48_000;
+const damages = ['region-kind-missing', 'marker-kind-missing', 'explicit-invalid-kind',
+	'competing-coordinates', 'wrong-domain-coordinates', 'invalid-span', 'duplicate-id'] as const;
 
-for (const damage of ['region-kind-missing', 'marker-kind-missing', 'explicit-invalid-kind',
-	'competing-coordinates', 'invalid-span', 'duplicate-id'] as const) {
-	void test(`A real Recover Copy restores exact sample annotation kinds after ${damage}`, async context => {
+for (const { anchor, damage } of (['sample', 'musical'] as const).flatMap(anchor => damages.map(damage => ({ anchor, damage })))) {
+	void test(`A real Recover Copy restores exact ${anchor} annotation kinds after ${damage}`, async context => {
 		const { archive, controller, open, store } = await audioRenderCustody(context);
 		const donor = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await donor.close(); });
@@ -28,13 +30,18 @@ for (const damage of ['region-kind-missing', 'marker-kind-missing', 'explicit-in
 		const clip = createAudioClip({ id: 'performance', sourceId: source.id, durationFrames: pcm.length });
 		const track = createAudioTrack({ id: 'programme', clipIds: [clip.id] });
 		const sequenceId = 'running-order';
-		const region = { id: 'opening-act', name: 'Opening', startFrame: 16, endFrame: 48, kind: 'region', sequenceId,
-			anchor: 'sample', color: 'green', batchId: 'original-acts', opaqueExtensions: { edition: 'Original' } };
-		const closing = { ...region, id: 'closing-act', name: 'Closing', startFrame: 72, endFrame: 104 };
-		const marker = { id: 'entry-marker', name: 'Entry', positionFrame: 7, kind: 'marker', sequenceId, anchor: 'sample',
+		const beat = (frame: number) => normalizeRational({ num: frame, den: sampleRate / 2 });
+		const span = (startFrame: number, endFrame: number) => anchor === 'sample' ? { startFrame, endFrame }
+			: { startBeat: beat(startFrame), endBeat: beat(endFrame) };
+		const region = { id: 'opening-act', name: 'Opening', ...span(16, 48), kind: 'region', sequenceId,
+			anchor, color: 'green', batchId: 'original-acts', opaqueExtensions: { edition: 'Original' } };
+		const closing = { ...region, id: 'closing-act', name: 'Closing', ...span(72, 104) };
+		const marker = { id: 'entry-marker', name: 'Entry', kind: 'marker', sequenceId, anchor,
+			...(anchor === 'sample' ? { positionFrame: 7 } : { positionBeat: beat(7) }),
 			color: 'orange', batchId: null, opaqueExtensions: {} };
 		const project = createSoundscaperProject({ id: 'saved-annotation-kind', sampleRate, masterChannels: 1,
 			sources: [source], clips: [clip], tracks: [track], primarySequenceId: sequenceId, sequences: [{ id: sequenceId, trackIds: [track.id] }],
+			...(anchor === 'musical' ? { tempoMap: { mode: 'musical', events: [{ id: 'opening-tempo', beat: beat(0), bpm: 120 }] } } : {}),
 			timelineAnnotations: [region, closing, marker], selection: { annotationIds: [region.id] },
 			masteringSequences: [{ id: 'ordered-master', sequenceId, name: 'Authored order', entries: [
 				{ id: 'finale', annotationId: closing.id, gapBeforeFrames: 5 }, { id: 'opening', annotationId: region.id, gapBeforeFrames: 13 },
@@ -65,9 +72,10 @@ for (const damage of ['region-kind-missing', 'marker-kind-missing', 'explicit-in
 			const annotation = raw.timelineAnnotations[candidate]!;
 			if (damage === 'explicit-invalid-kind') annotation.kind = 'future-annotation';
 			else delete annotation.kind;
-			if (damage === 'competing-coordinates') annotation.positionFrame = 20;
-			if (damage === 'invalid-span') annotation.endFrame = 10;
-			if (damage === 'duplicate-id') raw.timelineAnnotations.push({ ...region, name: 'Competing opening', startFrame: 8 });
+			if (damage === 'competing-coordinates') Object.assign(annotation, anchor === 'sample' ? { positionFrame: 20 } : { positionBeat: beat(20) });
+			if (damage === 'wrong-domain-coordinates') Object.assign(annotation, anchor === 'sample' ? { positionBeat: beat(20) } : { positionFrame: 20 });
+			if (damage === 'invalid-span') Object.assign(annotation, span(16, 10));
+			if (damage === 'duplicate-id') raw.timelineAnnotations.push({ ...region, name: 'Competing opening', ...span(8, 48) });
 		});
 		const recovery: unknown = await controller.actions.project.openScapeFile(new File([damaged], 'Programme.sscape'), ({ kind }) => {
 			assert.equal(kind, 'recovery');
