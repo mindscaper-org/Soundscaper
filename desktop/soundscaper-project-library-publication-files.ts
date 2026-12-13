@@ -68,7 +68,8 @@ export async function admitSoundscaperDesktopProjectLibraryPublicationBodies(
 	reusedBodies: ReadonlyMap<number, AdmittedPublicationBody>;
 }>> {
 	throwIfAborted(signal);
-	await ensureScopedRoots(paths);
+	// Document staging checks these directories even when there are no media files to admit.
+	if (bodies.length > 0) await ensureScopedRoots(paths);
 	const required: number[] = [];
 	const reusedBodies = new Map<number, AdmittedPublicationBody>();
 	for (const [index, body] of bodies.entries()) {
