@@ -90,13 +90,27 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 		return project;
 	}
 
-	await context.test('File Open keeps archive source metadata without rejecting the compact shadow', async () => {
-		const opened = await portableProject('archive-unused-source', false);
+	await context.test('File Open keeps archive source metadata without cloning the newly decoded native document', async child => {
+		const opened = await portableProject('archive-unused-source', false, '卓音é'.repeat(46_592));
 		assert.equal(opened.sources.length, 2);
 		assert.equal((await loadShadow(opened.id)).sources.length, 1);
-		assert.deepEqual(await adapter.loadProject(opened.id), opened);
+		let decodedClones = 0;
+		const clone = globalThis.structuredClone;
+		const copies = child.mock.method(globalThis, 'structuredClone', function (value: unknown, options?: StructuredSerializeOptions): unknown {
+			if (value !== null && typeof value === 'object' && 'id' in value && value.id === opened.id
+				&& new Error().stack?.includes('validateSoundscaperDesktopBundle')) decodedClones++;
+			return clone(value, options);
+		});
+		try {
+			const first = await renderer.readProject(opened.id);
+			assert.deepEqual(first, opened);
+			assert.ok(first && Reflect.set(first.metadata, 'comments', 'Edit the returned draft'));
+			assert.deepEqual(await adapter.loadProject(opened.id), opened);
+		} finally { copies.mock.restore(); }
+		assert.equal(decodedClones, 0);
 		const native = await session.readProjectBundle(opened.id);
 		assert.ok(native);
+		child.diagnostic(`Reopened two exact ${String(native.project.byteLength)}-byte documents`);
 		assert.deepEqual(JSON.parse(native.document) as unknown, opened);
 		const pcmChunks = [];
 		for await (const chunk of adapter.readSourceChunks(String(opened.sources[0]?.storageKey))) pcmChunks.push(chunk.channels);

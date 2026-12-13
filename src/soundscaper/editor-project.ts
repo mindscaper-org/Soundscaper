@@ -118,8 +118,13 @@ export function admitSoundscaperScapeInspectionDocument(project: unknown): Reado
 	readonly project: SoundscaperProject
 	readonly readOnly: false
 }> {
+	return Object.freeze({ project: admitOwnedSoundscaperProjectDocument(project), readOnly: false })
+}
+
+/** Validate and normalize a freshly decoded document which the caller owns exclusively. */
+export function admitOwnedSoundscaperProjectDocument(project: unknown): SoundscaperProject {
 	validateSoundscaperProject(project)
-	return Object.freeze({ project: normalizeSoundscaperProjectDraft(project as Record<string, unknown>), readOnly: false })
+	return normalizeSoundscaperProjectDraft(project as Record<string, unknown>)
 }
 
 function normalizeSoundscaperProjectDraft(draft: Record<string, unknown>): SoundscaperProject {

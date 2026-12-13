@@ -136,7 +136,7 @@ test('startup retires only uncommitted freeze stages after an interrupted render
 	} finally { await restarted.close(); }
 });
 
-test('content-addressed readers retain legacy freeze bodies with one authenticated project clone', context => {
+test('content-addressed readers retain legacy freeze bodies using the detached decoded project', context => {
 	const project = frozenProject();
 	const document = JSON.stringify(project);
 	const projectSha256 = documentDigest(project);
@@ -208,7 +208,7 @@ test('content-addressed readers retain legacy freeze bodies with one authenticat
 		'a legacy body still authenticates its distinct binding');
 	assert.equal(cloning.mock.calls.filter(({ arguments: [value] }) => (
 		typeof value === 'object' && value !== null && 'id' in value && value.id === project.id
-	)).length, 1, 'the validated bundle provides the project for both descriptor versions');
+	)).length, 0, 'the decoded project supplies both descriptor versions without another clone');
 });
 
 test('a repeated offset cannot enter while its prior publication chunk awaits acknowledgement', async (context) => {

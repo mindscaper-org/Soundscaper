@@ -27,9 +27,8 @@ import {
 	assertSoundscaperProjectProfile,
 	soundscaperProjectClone,
 } from './editor-project-profile.ts';
-import type {
-	SoundscaperProject,
-} from './editor-project-validation.ts';
+import type { SoundscaperProject } from './editor-project-validation.ts';
+import { admitOwnedSoundscaperProjectDocument } from './editor-project.ts';
 
 export const SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES = 4 * 1024 * 1024;
 export const SOUNDSCAPER_DESKTOP_FREEZE_ENCODING = 'audio-f32le-chunks-v1' as const;
@@ -274,7 +273,7 @@ export function validateSoundscaperDesktopBundle(
 	if (!documentBytes || documentBytes.byteLength !== row.byteLength || digestBytes(documentBytes) !== row.sha256) {
 		throw new Error('The Soundscaper desktop  project document changed bytes or digest.');
 	}
-	const project = soundscaperProjectClone(profile, parseScapeProjectDocument(document));
+	const project = admitOwnedSoundscaperProjectDocument(parseScapeProjectDocument(document));
 	if (String(project.id) !== row.projectId || String(project.title) !== row.name
 		|| Number(project.revision) !== row.projectRevision
 		|| project.schemaFamily !== row.schemaFamily
