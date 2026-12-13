@@ -492,8 +492,15 @@ function repairClips(value: unknown, path: 'clips' | 'projectBin.clips', availab
 	});
 }
 function report(original: RecordValue, project: SoundscaperProject, changes: SoundscaperProjectRecoveryChange[]): SoundscaperProjectRepair {
+	const reported = new Set<string>();
+	for (const { path } of changes) {
+		reported.add(path);
+		for (let bracket = path.indexOf('['); bracket !== -1; bracket = path.indexOf('[', bracket + 1)) {
+			reported.add(path.slice(0, bracket));
+		}
+	}
 	for (const key of new Set([...Object.keys(original), ...Object.keys(project)])) {
-		if (!sameProjectSnapshot(original[key], project[key]) && !changes.some(({ path }) => path === key || path.startsWith(`${key}[`))) {
+		if (!reported.has(key) && !sameProjectSnapshot(original[key], project[key])) {
 			changes.push({ path: key, reason: 'Rebuilt or reset damaged data and references.', reasonCode: 'references-reset' });
 		}
 	}

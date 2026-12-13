@@ -3,10 +3,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import type { ProjectRecoveryChange } from '../src/common/editor/project-recovery-reason.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from '../src/soundscaper/editor-project-recovery-media.ts';
 import { repairSoundscaperProject } from '../src/soundscaper/editor-project-recovery-repair.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
-import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
+import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
 void test('recovery reports damaged sources and clips by their original document positions', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
@@ -48,4 +53,54 @@ void test('recovery reports damaged sources and clips by their original document
 			id: `${prefix}-${String(index)}`, sourceId: source.id, durationFrames: 2, timelineStartFrame: index * 2,
 		}));
 	}
+});
+
+void test('Recover Copy skips source comparisons when its report already identifies the repaired source', async context => {
+	const sender = createSoundscaperEphemeralProjectStore();
+	const recipient = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { try { await sender.close(); } finally { await recipient.close(); } });
+	const samples = Float32Array.of(-0, 0.125, -0.5, 0.375);
+	const sources = Array.from({ length: 96 }, (_, index) => createAudioSource({ id: `reported-source-${String(index)}`,
+		name: `Voice ${String(index)}`, frameCount: samples.length, channelCount: 1 }));
+	const clips = sources.map((source, index) => createAudioClip({ id: `voice-${String(index)}`, sourceId: source.id,
+		durationFrames: samples.length, timelineStartFrame: index * samples.length }));
+	const intended = createSoundscaperProject({ id: 'recovery-source-report', sources, clips,
+		tracks: [createAudioTrack({ id: 'voice', clipIds: clips.map(({ id }) => id) })] });
+	for (const source of sources) {
+		const writer = await sender.beginSourceWrite(source.storageKey, source);
+		await writer.write([samples]);
+		await writer.commit();
+	}
+	const runtime = createSoundscaperScapeNativeRuntime();
+	const saved = await runtime.exportScapeProject(intended, sender);
+	assert.ok(saved.blob);
+	const damaged = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
+		const raw = document as { sources: { name: unknown }[] };
+		raw.sources.at(-1)!.name = null;
+	});
+
+	let sourceComparisons = 0;
+	const ownKeys = Reflect.ownKeys;
+	const measured = context.mock.method(Reflect, 'ownKeys', (target: object) => {
+		const keys = ownKeys(target);
+		if (keys.includes('storageKey') && keys.includes('name')) {
+			const stack = new Error().stack;
+			if (stack?.includes('at sameSnapshotValue') && stack.includes('at report')) sourceComparisons += 1;
+		}
+		return keys;
+	});
+	let recovered;
+	try { recovered = await runtime.importScapeProject(damaged, recipient, { recover: true }); }
+	finally { measured.mock.restore(); }
+	const reopened: unknown = await recipient.loadProject(recovered.project.id);
+	assert.ok(validateSoundscaperProject(reopened));
+	const original = sources.at(-1)!;
+	assert.deepEqual(reopened.sources, [...intended.sources.slice(0, -1), { ...original, name: original.id }]);
+	assert.deepEqual(reopened.clips, intended.clips);
+	for (const source of [sources[0]!, original]) assertPcmChannelsEqual(await readCustodyPcm(recipient, source), [samples], source.id);
+	const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
+	assert.deepEqual(changes.filter(({ path }) => path.startsWith('sources')).map(({ path, reasonCode }) => [path, reasonCode]),
+		[[`sources[${String(sources.length - 1)}].name`, 'media-name-reset']]);
+	context.diagnostic(`${String(sourceComparisons)} source record enumerations while constructing the recovery report`);
+	assert.equal(sourceComparisons, 0);
 });
