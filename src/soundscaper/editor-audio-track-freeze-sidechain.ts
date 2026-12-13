@@ -5,22 +5,21 @@ import type { EngineProject, EngineTrack } from '../common/editor/engine/types.t
 import { dataArray, dataRecord, type DataRecord } from './editor-audio-track-freeze-values.ts';
 
 function hasTrackSidechain(
-	project: DataRecord, track: DataRecord, loadRoutes?: () => ReadonlyMap<unknown, readonly DataRecord[]>,
+	project: DataRecord, track: DataRecord, loadRoutes?: () => ReadonlyMap<unknown, ReadonlySet<unknown>>,
 ): boolean {
 	if (track.effectsActive === false) return false;
 	const active = new Set(dataArray(track.effects, 'audio freeze track.effects')
 		.filter(effect => effect.enabled !== false && effect.bypassed !== true).map(effect => effect.id));
 	if (active.size === 0) return false;
-	const belongsToTrack = (destination: DataRecord): boolean => {
-		const strip = dataRecord(destination.strip, 'sidechain destination strip');
-		return strip.kind === 'track' && strip.id === track.id;
-	};
 	if (loadRoutes) {
-		const routes = loadRoutes();
-		for (const effectId of active) if (routes.get(effectId)?.some(belongsToTrack)) return true;
+		const targets = loadRoutes().get(track.id);
+		if (!targets) return false;
+		for (const effectId of active) if (targets.has(effectId)) return true;
 	} else {
 		for (const destination of enabledMixerSidechains(project)) {
-			if (active.has(destination.effectId) && belongsToTrack(destination)) return true;
+			if (!active.has(destination.effectId)) continue;
+			const strip = dataRecord(destination.strip, 'sidechain destination strip');
+			if (strip.kind === 'track' && strip.id === track.id) return true;
 		}
 	}
 	return false;
@@ -35,15 +34,16 @@ function* enabledMixerSidechains(project: DataRecord): Generator<DataRecord> {
 	}
 }
 
-function indexMixerSidechains(project: DataRecord): ReadonlyMap<unknown, readonly DataRecord[]> {
-	const byEffect = new Map<unknown, DataRecord[]>();
+function indexMixerSidechains(project: DataRecord): ReadonlyMap<unknown, ReadonlySet<unknown>> {
+	const byTrack = new Map<unknown, Set<unknown>>();
 	for (const destination of enabledMixerSidechains(project)) {
-		const key = destination.effectId;
-		const group = byEffect.get(key);
-		if (group) group.push(destination);
-		else byEffect.set(key, [destination]);
+		const strip = dataRecord(destination.strip, 'sidechain destination strip');
+		if (strip.kind !== 'track') continue;
+		const effects = byTrack.get(strip.id);
+		if (effects) effects.add(destination.effectId);
+		else byTrack.set(strip.id, new Set([destination.effectId]));
 	}
-	return byEffect;
+	return byTrack;
 }
 
 /** A post-insert freeze can neither render nor replace another clip's pre-insert detector signal. */
