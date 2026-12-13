@@ -130,7 +130,7 @@ export class SoundscaperDeliveryPublication {
 		const row = operation.row;
 		sealedRow(row);
 		const description = soundscaperDeliveryDescription(row);
-		const root = this.#roots.require(description.destinationGrantId);
+		let root = this.#roots.require(description.destinationGrantId);
 		try {
 			const inspected = await write.inspectSealed();
 			if (inspected.byteLength !== row.staged_byte_length
@@ -155,9 +155,20 @@ export class SoundscaperDeliveryPublication {
 			throw error;
 		}
 		const result = resultFor(row, description, report);
-		const rootCurrent = await this.#roots.revalidate(root);
+		let rootCurrent = await this.#roots.revalidate(root);
 		this.#assertActiveClaim(operation);
-		if (!rootCurrent || this.#roots.require(root.grantId).revokedAtMs !== null) {
+		let currentRoot = this.#roots.require(root.grantId);
+		if (!rootCurrent && currentRoot.revokedAtMs === null && currentRoot.authorizedAtMs !== root.authorizedAtMs) {
+			// The initial miss predates a live reauthorization of the sealed destination.
+			root = currentRoot;
+			rootCurrent = await this.#roots.revalidate(root);
+			this.#assertActiveClaim(operation);
+			currentRoot = this.#roots.require(root.grantId);
+			if (!rootCurrent && currentRoot.revokedAtMs === null && currentRoot.authorizedAtMs !== root.authorizedAtMs) {
+				throw new Error('The delivery destination authorization changed again during publication.');
+			}
+		}
+		if (!rootCurrent || currentRoot.revokedAtMs !== null) {
 			this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
 			throw new Error('The delivery destination needs authorization before publication.');
 		}
