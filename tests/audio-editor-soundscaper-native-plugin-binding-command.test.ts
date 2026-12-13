@@ -15,6 +15,10 @@ import type { SoundscaperNativePluginBindingCommand } from '../src/soundscaper/e
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts'
 import { createSoundscaperNativePluginProjectBinding } from '../src/common/editor/ui/soundscaper-native-plugin-project-binding.ts'
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts'
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts'
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts'
+import { audioRenderCustody } from './helpers/audio-render-custody.ts'
+import { clipboardProject } from './helpers/clipboard-source-custody.ts'
 
 const NOW = '2026-08-24T00:00:00.000Z'
 
@@ -65,6 +69,53 @@ test('the product binding action dispatches exactly one playback-visible canonic
 	assert.equal(result.effectId, 'native-effect-1')
 	assert.deepEqual(nativeEffects(history.present), [effect()])
 	assert.deepEqual(history.present.nativePluginStates, [state()])
+})
+
+void test('authoring a plug-in after Scape Open reuses the detached rack edit without cloning the project again', async context => {
+	const fixture = await audioRenderCustody(context)
+	const pcm = Float32Array.of(0.125, -0, -0.5, 0.375)
+	const source = createAudioSource({ id: 'dialogue', frameCount: pcm.length, channelCount: 1 })
+	const clip = createAudioClip({ id: 'line', sourceId: source.id, durationFrames: pcm.length })
+	const initial = createSoundscaperProject({ id: 'binding-reopened', sources: [source], clips: [clip],
+		tracks: [createAudioTrack({ id: 'track-1' }), createAudioTrack({ id: 'voice', clipIds: [clip.id] })] })
+	const authored = createSoundscaperProject({ ...initial,
+		metadata: { ...initial.metadata, comments: 'Session notes Ω 🎙 '.repeat(2_048) } })
+	await fixture.open(authored, new Map([[source.id, [pcm]]]))
+	const before = clipboardProject(fixture.controller.project)
+	const exactMix = await fixture.render(pcm.length)
+	const addedEffect = effect({ bypassed: true })
+	const addedState = state({ bypassed: true, continuity: 'bypass' })
+	const actions = createSoundscaperNativePluginActions({
+		get project() { return fixture.controller.project },
+		actions: { edit: { commit(command, selection, options) {
+			return fixture.controller.actions.edit.commit(command as AudioEditorCommand, selection, options)
+		} } },
+	})
+	const clone = structuredClone
+	let wholeProjects = 0
+	const probe = context.mock.method(globalThis, 'structuredClone', (value: unknown, options?: StructuredSerializeOptions) => {
+		if (value && typeof value === 'object' && 'id' in value && value.id === authored.id
+			&& new Error().stack?.includes('at applyNativePluginBindingCommand')) wholeProjects += 1
+		return clone(value, options)
+	})
+	try {
+		actions.commitBinding({ operation: 'author', trackId: 'track-1', effect: { ...addedEffect }, state: addedState })
+	} finally { probe.mock.restore() }
+	const edited = clipboardProject(fixture.controller.project)
+	assert.equal(edited.revision, before.revision + 1)
+	assert.deepEqual(nativeEffects(before), [])
+	assert.deepEqual(nativeEffects(edited), [addedEffect])
+	assert.deepEqual(edited.nativePluginStates, [addedState])
+	assert.deepEqual(edited.metadata, before.metadata)
+	assert.notStrictEqual(edited.metadata, before.metadata)
+	assert.deepEqual(edited.clips, before.clips)
+	assertPcmChannelsEqual(await fixture.render(pcm.length), exactMix, 'independent dialogue after binding')
+	await fixture.controller.actions.edit.undo()
+	assert.deepEqual(nativeEffects(clipboardProject(fixture.controller.project)), [])
+	await fixture.controller.actions.edit.redo()
+	assert.deepEqual(nativeEffects(clipboardProject(fixture.controller.project)), [addedEffect])
+	context.diagnostic(`${String(wholeProjects)} full-document clones in native rack binding`)
+	assert.equal(wholeProjects, 1)
 })
 
 test('undoing a hosted plug-in bypass restores the rack and saved state in one step', () => {

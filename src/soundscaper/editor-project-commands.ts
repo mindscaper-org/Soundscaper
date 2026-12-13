@@ -231,10 +231,11 @@ function applyNativePluginBindingCommand(
 		rackCommand as AudioEditorCommand,
 		options,
 	);
-	const draft = structuredClone(applied) as unknown as Record<string, unknown>;
-	const mutation = nextNativePluginStateMutation(draft.nativePluginStates, { type: 'native-plugin-state/upsert', state });
+	const mutation = nextNativePluginStateMutation(applied.nativePluginStates, { type: 'native-plugin-state/upsert', state });
+	if (applied === project && JSON.stringify(project.nativePluginStates) === JSON.stringify(mutation.states)) return project;
+	// A changed rack edit already owns a detached document. A state-only edit still needs its own draft.
+	const draft = (applied === project ? structuredClone(project) : applied) as unknown as Record<string, unknown>;
 	applyNativePluginStateTree(draft, project, mutation);
-	if (JSON.stringify(draft) === JSON.stringify(project)) return project;
 	if (applied === project) return finalize(draft, project, options);
 	draft.featureRequirements = reconcileProjectOwnedFeatureRequirements(
 		draft,
