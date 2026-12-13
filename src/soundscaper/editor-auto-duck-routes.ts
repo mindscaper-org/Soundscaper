@@ -24,7 +24,7 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 	projectValue: Readonly<Record<string, unknown>>, graph: MixerGraphV21,
 	widths: ReadonlyMap<string, number>, audioTrackIds: ReadonlySet<string>): MixerGraphV21 {
 	const project = projectValue as unknown as SoundscaperProject;
-	const effects = racks(project, graph, widths).flatMap(({ strip, width, effects }) => effects
+	const effects = [...racks(project, graph)].flatMap(({ strip, width, effects }) => effects
 		.filter(effect => effect.type === 'audacity-auto-duck').map(effect => ({ strip, width, effect, key: effectKey(strip, effect.id) })));
 	if (!effects.length) return graph;
 	const detectorsByStrip = new Map<string, Set<string>>();
@@ -58,7 +58,7 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		if (assigned) assigned.push(edge);
 		else assignedByEffect.set(key, [edge]);
 	}
-	for (const { strip, width, effect, key } of effects) {
+	for (const { strip, width: declaredWidth, effect, key } of effects) {
 		const control = effect.context?.controlTrackId;
 		const assigned = assignedByEffect.get(key) ?? [];
 		const previousControl = previousControls.get(key);
@@ -78,6 +78,7 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		if (assigned.length > 0 && !changedControl) continue;
 		if (assigned.length === 1 && assigned[0]!.source.kind === 'track' && assigned[0]!.source.id === control) continue;
 		const existing = assigned[0];
+		const width = strip.kind === 'track' ? widths.get(strip.id) ?? declaredWidth : declaredWidth;
 		const sourceWidth = widths.get(control) ?? project.masterChannels;
 		const retainedMap = existing && (existing.channelMap.length === 0 || existing.channelMap.length === width
 			&& existing.channelMap.every(channel => channel >= -1 && channel < sourceWidth));
@@ -98,17 +99,20 @@ function effectKey(strip: StripRef, effectId: string): string {
 	return JSON.stringify([mixerEndpointKeyV21(strip), effectId]);
 }
 
-function racks(project: SoundscaperProject, graph: MixerGraphV21, widths?: ReadonlyMap<string, number>): readonly Rack[] {
-	return [
-		{ strip: { kind: 'master' }, width: project.masterChannels, effects: project.master.effects },
-		...project.tracks.filter(track => track.type === 'audio').map(track => ({
-			strip: { kind: 'track' as const, id: track.id }, width: widths?.get(track.id) ?? project.masterChannels,
-			effects: track.effects ?? [],
-		})),
-		...[...graph.groups, ...graph.sends, ...graph.cues].map(bus => ({
-			strip: { kind: 'mixer-node' as const, id: bus.id }, width: bus.channelCount,
-			effects: bus.effects.filter((effect): effect is Readonly<Record<string, unknown>> & Effect =>
-				typeof effect.id === 'string' && typeof effect.type === 'string'),
-		})),
-	];
+function* racks(project: SoundscaperProject, graph: MixerGraphV21): Iterable<Rack> {
+	if (project.master.effects.length) {
+		yield { strip: { kind: 'master' }, width: project.masterChannels, effects: project.master.effects };
+	}
+	for (const track of project.tracks) {
+		if (track.type === 'audio' && track.effects?.length) {
+			yield { strip: { kind: 'track', id: track.id }, width: project.masterChannels, effects: track.effects };
+		}
+	}
+	for (const buses of [graph.groups, graph.sends, graph.cues]) {
+		for (const bus of buses) {
+			const effects = bus.effects.filter((effect): effect is Readonly<Record<string, unknown>> & Effect =>
+				typeof effect.id === 'string' && typeof effect.type === 'string');
+			if (effects.length) yield { strip: { kind: 'mixer-node', id: bus.id }, width: bus.channelCount, effects };
+		}
+	}
 }
