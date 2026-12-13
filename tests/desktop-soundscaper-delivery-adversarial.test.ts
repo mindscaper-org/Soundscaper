@@ -103,12 +103,15 @@ test('authenticated native cleanup never interprets or unlinks a foreign destina
 
 test('transient project-authority read failure is never recorded as permanent staleness', async (context) => {
 	const fixture = await createFixture(context);
-	let reads = 0;
+	const failure = new Error('transient authority read failure');
+	let failNextRead = false;
 	const service = await fixture.start({
-		readProjectIdentity: async () => {
-			reads += 1;
-			if (reads === 3) throw new Error('transient authority read failure');
-			return description().projectIdentity;
+		readProjectIdentity: () => {
+			if (failNextRead) {
+				failNextRead = false;
+				return Promise.reject(failure);
+			}
+			return Promise.resolve(description().projectIdentity);
 		},
 	});
 	const grant = await service.authorizeRoot(fixture.outputRoot);
@@ -118,12 +121,14 @@ test('transient project-authority read failure is never recorded as permanent st
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'transient.wav', size: 4 });
 	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
 	await service.finishWrite(writer.writeId);
+	failNextRead = true;
 	await assert.rejects(service.complete({
 		claimId: claim!.claimId,
 		report: result(claim!.description, 4, undefined, 'transient.wav').report,
 		currentAuthority: authority(queuedDescription),
 		revalidateAuthority: () => authority(queuedDescription),
-	}), /transient authority read failure/u);
+	}), (error: unknown) => error === failure);
+	await assert.rejects(readFile(join(fixture.outputRoot, 'transient.wav')), { code: 'ENOENT' });
 	assert.equal(service.list().entries[0]?.state, 'running');
 	await service.fail(claim!.claimId, 'authority-read-failed');
 	assert.equal(service.list().entries[0]?.state, 'failed');
