@@ -22,10 +22,12 @@ export async function startSoundscaperDeliveryRegistration(options) {
 		throw new Error('Soundscaper persistent delivery requires the exact project-library authority.');
 	}
 	const readProjectAuthority = async (projectId) => {
-		const project = await authority.readProjectAuthority(projectId);
-		if (!project) return null;
 		const projectSha256 = await options.projectFiles.deliveryDigest(projectId);
-		return projectSha256 ? { ...project, projectIdentity: { ...project.projectIdentity, projectSha256 } } : null;
+		if (!projectSha256) return null;
+		const project = await authority.readProjectAuthority(projectId);
+		// File Save can replace the associated archive while the library read is waiting.
+		if (!project || await options.projectFiles.deliveryDigest(projectId) !== projectSha256) return null;
+		return { ...project, projectIdentity: { ...project.projectIdentity, projectSha256 } };
 	};
 	const filesystem = await deliveryFilesystem(options);
 	const service = await SoundscaperDeliveryService.start({
