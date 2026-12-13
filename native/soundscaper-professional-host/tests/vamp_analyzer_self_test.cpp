@@ -321,6 +321,46 @@ bool preservesProgramAfterRejectedConfiguration(const std::filesystem::path &pat
 	return true;
 }
 
+bool preservesFeatureLabels(const std::filesystem::path &path)
+{
+	using namespace soundscaper::vamp;
+	constexpr char sustained[] = "Sustained harmonic event on E\xe2\x99\xad" "4 with an upward pitch contour";
+	std::array pcm{0.25F, 0.125F, -0.0F, -0.125F, 0.5F};
+	const float *const planes[]{pcm.data()};
+	Configuration configuration;
+	configuration.sampleRate = 48000.0;
+	configuration.channelCount = 1u;
+	configuration.stepSize = 2u;
+	configuration.blockSize = 2u;
+	configuration.frameCount = pcm.size();
+	configuration.program = "Labelled";
+	std::string detail;
+	std::unique_ptr<ExactVampAnalyzer> analyzer;
+	std::vector<OutputDescriptor> outputs;
+	std::vector<Feature> features;
+	const auto open = [&] {
+		return ExactVampAnalyzer::openExactLibrary(path, "org.soundscaper.fixture.amplitude",
+			configuration.sampleRate, analyzer, detail) == Status::ok
+			&& analyzer->configure(configuration, outputs, detail) == Status::ok;
+	};
+	const auto process = [&] { return analyzer->processPcm(0u, planes, 1u, pcm.size(), features, detail); };
+	if (!open() || process() != Status::ok || features.size() != 2u
+		|| features[0].label != sustained || features[1].label != "Quiet"
+		|| features[0].values != std::vector<float>{0.25F} || features[1].values.size() != 1u
+		|| std::bit_cast<std::uint32_t>(features[1].values[0]) != std::bit_cast<std::uint32_t>(-0.0F)
+		|| !features[1].timestamp || features[1].timestamp->seconds != 0
+		|| features[1].timestamp->nanoseconds != 41667) return false;
+	if (analyzer->finish(features, detail) != Status::ok || features.size() != 2u
+		|| features[0].label != sustained || features[1].label != "Quiet"
+		|| features[0].values != std::vector<float>{0.5F} || features[1].values != std::vector<float>{0.0F}
+		|| !features[0].timestamp || features[0].timestamp->seconds != 0
+		|| features[0].timestamp->nanoseconds != 83333) return false;
+	pcm[2] = 0.875F;
+	return open() && process() == Status::limitExceeded
+		&& detail == "The Vamp analyzer feature batch exceeds its limits."
+		&& features.size() == 1u && features[0].label == sustained;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -403,5 +443,6 @@ int main(int argc, char **argv)
 	if (!normalizesPreRollTimestamps(path)) return 20;
 	if (!rejectsNonFiniteFeature(path, true)) return 21;
 	if (!preservesProgramAfterRejectedConfiguration(path)) return 22;
+	if (!preservesFeatureLabels(path)) return 23;
 	return 0;
 }

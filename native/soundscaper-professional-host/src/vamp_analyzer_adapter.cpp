@@ -248,17 +248,18 @@ bool appendFeatures(
 				detail = "The Vamp analyzer feature batch exceeds its limits.";
 				return false;
 			}
-			Feature feature;
-			feature.outputId = output.identifier;
-			if (sourceFeature.hasTimestamp) feature.timestamp = featureTime(sourceFeature.timestamp);
-			if (sourceFeature.hasDuration) feature.duration = featureTime(sourceFeature.duration);
 			for (const float value : sourceFeature.values) {
 				if (finite(value)) continue;
 				detail = "The Vamp analyzer returned a non-finite feature value.";
 				return false;
 			}
-			feature.values = std::move(sourceFeature.values);
-			feature.label = sourceFeature.label;
+			Feature feature{
+				.outputId = output.identifier,
+				.timestamp = sourceFeature.hasTimestamp ? std::optional{featureTime(sourceFeature.timestamp)} : std::nullopt,
+				.duration = sourceFeature.hasDuration ? std::optional{featureTime(sourceFeature.duration)} : std::nullopt,
+				.values = std::move(sourceFeature.values),
+				.label = std::move(sourceFeature.label),
+			};
 			valueCount += feature.values.size();
 			target.push_back(std::move(feature));
 		}

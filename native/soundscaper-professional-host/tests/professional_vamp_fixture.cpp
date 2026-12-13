@@ -3,6 +3,7 @@
 #include <vamp/vamp.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <new>
 
@@ -19,8 +20,11 @@ constexpr unsigned int denseBins = 4096u;
 constexpr unsigned int tailProgram = 3u;
 constexpr unsigned int preRollProgram = 4u;
 constexpr unsigned int denseLastBinProgram = 5u;
+constexpr unsigned int labelledProgram = 6u;
 constexpr unsigned int maximumFixtureChannels = 64u;
 constexpr unsigned int tailBlockFrames = 16u;
+char sustainedLabel[] = "Sustained harmonic event on E\xe2\x99\xad" "4 with an upward pitch contour";
+char shortLabel[] = "Quiet";
 
 struct Instance {
 	float gain = 1.0F;
@@ -131,6 +135,16 @@ bool setFeature(VampFeatureList &list, const Instance &instance, const float *co
 	unions[0].v1.valueCount = bins;
 	unions[0].v1.values = values;
 	unions[0].v1.label = nullptr;
+	if (instance.program == labelledProgram) {
+		static auto overlong = [] {
+			std::array<char, 4098u> label;
+			label.fill('x');
+			label.back() = '\0';
+			return label;
+		}();
+		const float sample = inputs == nullptr ? 0.0F : inputs[0][0];
+		unions[0].v1.label = sample > 0.75F ? overlong.data() : sample > 0.0F ? sustainedLabel : shortLabel;
+	}
 	unions[1].v2.hasDuration = centered;
 	unions[1].v2.durationNsec = centered ? 125000000 : 0;
 	list.featureCount = 1u;
@@ -169,7 +183,9 @@ VampFeatureList *process(VampPluginHandle handle, const float *const *inputs, in
 VampFeatureList *remaining(VampPluginHandle handle)
 {
 	const auto *instance = static_cast<Instance *>(handle);
-	if (instance != nullptr && instance->program == denseProgram) return process(handle, nullptr, 0, 0);
+	if (instance != nullptr && (instance->program == denseProgram || instance->program == labelledProgram)) {
+		return process(handle, nullptr, 0, 0);
+	}
 	return new (std::nothrow) VampFeatureList[2]{};
 }
 
@@ -178,12 +194,12 @@ const VampParameterDescriptor gain{
 	"gain", "Gain", "Analysis gain", "", 0.0F, 2.0F, 1.0F, 1, 1.0F, valueNames,
 };
 const VampParameterDescriptor *parameters[] = { &gain };
-const char *programs[] = { "Default", "Sensitive", "Dense", "Tail", "Pre-roll", "Dense Last Bin" };
+const char *programs[] = { "Default", "Sensitive", "Dense", "Tail", "Pre-roll", "Dense Last Bin", "Labelled" };
 const VampPluginDescriptor descriptor{
 	VAMP_API_VERSION,
 	"org.soundscaper.fixture.amplitude", "Soundscaper amplitude fixture",
 	"Exact-library Vamp host fixture", "Soundscaper", 1, "AGPL-3.0-only",
-	1u, parameters, 6u, programs, vampTimeDomain,
+	1u, parameters, static_cast<unsigned int>(std::size(programs)), programs, vampTimeDomain,
 	instantiate, cleanup, initialise, reset, getParameter, setParameter,
 	currentProgram, selectProgram, preferredStep, preferredBlock,
 	minimumChannels, maximumChannels, outputCount, outputDescriptor,
