@@ -4,9 +4,60 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 
+import { normalizeAudioTrackFreezeV1 } from '../src/common/editor/audio-track-freeze-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { SOURCE_CHUNK_FRAMES } from '../src/common/editor/source-pcm-contract.ts';
+import { createSoundscaperAudioFreezeActions } from '../src/soundscaper/editor-audio-track-freeze-actions.ts';
 import { hashFreezeBody, renderFreezeBody, stageFreezeSource, type FreezeStore } from '../src/soundscaper/editor-audio-track-freeze-render.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
+import { audioRenderCustody } from './helpers/audio-render-custody.ts';
+import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+
+test('Track Freeze hashes native stereo output without intermediate Float32 chunk views', async context => {
+	const { controller, store, playback, native, open } = await audioRenderCustody(context);
+	const frameCount = SOURCE_CHUNK_FRAMES * 3 + 13;
+	const left = Float32Array.from({ length: frameCount }, (_, frame) => (frame % 23 - 11) / 16);
+	const right = Float32Array.from({ length: frameCount }, (_, frame) => frame % 2 === 0 ? -0 : 0.125);
+	const source = createAudioSource({ id: 'stereo-voice', sampleRate: 48_000, frameCount, channelCount: 2 });
+	const clip = createAudioClip({ id: 'voice-clip', sourceId: source.id, durationFrames: frameCount });
+	const track = createAudioTrack({ id: 'voice', clipIds: [clip.id] });
+	const project = createSoundscaperProject({ id: 'freeze-hash-chunks', sources: [source], clips: [clip], tracks: [track] });
+	await open(project, new Map([[source.id, [left, right]]]));
+	const reference = await renderFreezeBody(store, controller, native.createEngine, {
+		project: clipboardProject(controller.project), trackId: track.id, sampleRate: 48_000, renderStartFrame: 0, renderFrameCount: frameCount,
+	});
+	const expected = createHash('sha256');
+	for (let start = 0; start < frameCount; start += SOURCE_CHUNK_FRAMES) {
+		const frames = Math.min(SOURCE_CHUNK_FRAMES, frameCount - start);
+		const bytes = Buffer.alloc(4 + 8 * frames);
+		bytes.writeUInt32LE(frames, 0);
+		for (const [channel, samples] of reference.body.channels.entries()) {
+			for (let frame = 0; frame < frames; frame++) bytes.writeFloatLE(samples[start + frame]!, 4 + 4 * (channel * frames + frame));
+		}
+		expected.update(bytes);
+	}
+	const subarray = Float32Array.prototype.subarray;
+	let hashViews = 0;
+	const observe = context.mock.method(Float32Array.prototype, 'subarray', function (this: Float32Array, start?: number, end?: number) {
+		if (this.length === frameCount && new Error().stack?.includes('at hashFreezeBody')) hashViews += 1;
+		return subarray.call(this, start, end);
+	});
+	const freeze = createSoundscaperAudioFreezeActions({ store, playback }, controller, { createRenderEngine: native.createEngine });
+	try { await freeze.actions.freeze(track.id); }
+	finally { observe.mock.restore(); await freeze.dispose(); }
+	const frozen = clipboardProject(controller.project);
+	const frozenTrack = frozen.tracks.find(({ id }) => id === track.id);
+	assert.ok(frozenTrack?.type === 'audio' && frozenTrack.audioFreeze);
+	const frozenState = normalizeAudioTrackFreezeV1(frozenTrack.audioFreeze);
+	const rendered = frozen.sources.find(({ id }) => id === frozenState.derivedSourceId);
+	assert.ok(rendered?.kind === 'audio');
+	assert.equal(rendered.contentSha256, expected.digest('hex'));
+	assertPcmChannelsEqual(await readCustodyPcm(store, rendered), reference.body.channels, 'four persisted stereo chunks');
+	assertPcmChannelsEqual(await readCustodyPcm(store, source), [left, right], 'untouched source PCM');
+	assert.equal(hashViews, 0);
+});
 
 test('a late freeze render gives cancellation precedence over returning PCM', async () => {
 	const source = createAudioSource({ id: 'late-source', frameCount: 8, channelCount: 1, sampleRate: 48_000 });

@@ -314,17 +314,20 @@ export function hashFreezeBody(body: FreezeBody, signal?: AbortSignal): string {
 		const end = Math.min(body.frameCount, start + SOURCE_CHUNK_FRAMES);
 		headerView.setUint32(0, end - start, true);
 		digestWriter.update(header);
-		for (const channel of body.channels) digestWriter.update(float32LittleEndian(channel.subarray(start, end)));
+		for (const channel of body.channels) digestWriter.update(float32LittleEndian(channel, start, end));
 	}
 	return bytesToHex(digestWriter.digest());
 }
 
-function float32LittleEndian(values: Float32Array): Uint8Array {
-	if (LITTLE_ENDIAN_PCM) return new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
-	const bytes = new Uint8Array(values.byteLength);
-	const source = new DataView(values.buffer, values.byteOffset, values.byteLength);
+function float32LittleEndian(values: Float32Array, start: number, end: number): Uint8Array {
+	const firstFrame = Math.min(start, values.length);
+	const byteOffset = values.byteOffset + firstFrame * Float32Array.BYTES_PER_ELEMENT;
+	const byteLength = (Math.min(Math.trunc(end), values.length) - firstFrame) * Float32Array.BYTES_PER_ELEMENT;
+	if (LITTLE_ENDIAN_PCM) return new Uint8Array(values.buffer, byteOffset, byteLength);
+	const bytes = new Uint8Array(byteLength);
+	const source = new DataView(values.buffer, byteOffset, byteLength);
 	const output = new DataView(bytes.buffer);
-	for (let offset = 0; offset < values.byteLength; offset += 4) output.setUint32(offset, source.getUint32(offset), true);
+	for (let offset = 0; offset < byteLength; offset += 4) output.setUint32(offset, source.getUint32(offset), true);
 	return bytes;
 }
 
