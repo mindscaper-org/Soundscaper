@@ -16,6 +16,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cstdint>
 #include <cmath>
@@ -155,6 +156,33 @@ bool writeAll(HANDLE output, const BYTE *bytes, DWORD length)
 	return true;
 }
 
+class PcmOutput {
+public:
+	explicit PcmOutput(HANDLE handle) : file(handle) {}
+
+	bool append(const BYTE *bytes, DWORD length)
+	{
+		if (length == 0u) return true;
+		if (length > buffer.size() - filled && !flush()) return false;
+		if (length >= buffer.size()) return writeAll(file, bytes, length);
+		std::memcpy(buffer.data() + filled, bytes, length);
+		filled += length;
+		return true;
+	}
+
+	bool flush()
+	{
+		if (!writeAll(file, buffer.data(), filled)) return false;
+		filled = 0u;
+		return true;
+	}
+
+private:
+	HANDLE file;
+	std::array<BYTE, 64u * 1024u> buffer;
+	DWORD filled = 0u;
+};
+
 bool finiteFloatFrames(const BYTE *bytes, DWORD length)
 {
 	if (length % sizeof(float) != 0u) return false;
@@ -254,6 +282,7 @@ soundscaper_pro_os_mp3_decode_result decodeOperatingSystemAudio(
 		FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
 	if (output == INVALID_HANDLE_VALUE) return finish(answer(SOUNDSCAPER_PRO_OS_CODEC_IO_FAILED, true));
 	ownsOutput = true;
+	PcmOutput pcm(output);
 	uint64_t outputBytes = 0u;
 	uint64_t frameCount = 0u;
 	soundscaper_pro_os_codec_status terminal = SOUNDSCAPER_PRO_OS_CODEC_OK;
@@ -287,7 +316,7 @@ soundscaper_pro_os_mp3_decode_result decodeOperatingSystemAudio(
 			const uint32_t bytesPerFrame = channelCount * static_cast<uint32_t>(sizeof(float));
 			const bool valid = next >= outputBytes && next <= request->maximum_output_bytes
 				&& length % bytesPerFrame == 0u && finiteFloatFrames(data, length);
-			const bool written = valid && writeAll(output, data, length);
+			const bool written = valid && pcm.append(data, length);
 			buffer->Unlock();
 			if (!valid) { terminal = SOUNDSCAPER_PRO_OS_CODEC_OUTPUT_LIMIT; break; }
 			if (!written) { terminal = SOUNDSCAPER_PRO_OS_CODEC_IO_FAILED; break; }
@@ -295,6 +324,9 @@ soundscaper_pro_os_mp3_decode_result decodeOperatingSystemAudio(
 			frameCount += length / bytesPerFrame;
 		}
 		if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) != 0u) break;
+	}
+	if (terminal == SOUNDSCAPER_PRO_OS_CODEC_OK && !pcm.flush()) {
+		terminal = SOUNDSCAPER_PRO_OS_CODEC_IO_FAILED;
 	}
 	const bool flushed = FlushFileBuffers(output) != 0;
 	const bool closed = CloseHandle(output) != 0;
