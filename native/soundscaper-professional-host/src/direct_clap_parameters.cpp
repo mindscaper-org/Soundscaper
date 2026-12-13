@@ -32,7 +32,8 @@ DirectClapParameters::DirectClapParameters(const clap_plugin_t *value) : plugin(
 		description.minimum_value = 0; description.maximum_value = 1;
 		description.flags = SOUNDSCAPER_PRO_PARAMETER_AUTOMATABLE;
 		if (info.flags & CLAP_PARAM_IS_STEPPED) description.flags |= SOUNDSCAPER_PRO_PARAMETER_INTEGER;
-		infos.push_back(info); descriptions.push_back(description);
+		infos.push_back({info.id, info.flags, info.cookie, info.min_value, info.max_value});
+		descriptions.push_back(description);
 	}
 }
 soundscaper_pro_status DirectClapParameters::describe(std::vector<soundscaper_pro_plugin_parameter> &out) const
@@ -45,8 +46,8 @@ soundscaper_pro_status DirectClapParameters::read(uint32_t index, double &out) c
 	if (!valid_ || index >= infos.size()) return SOUNDSCAPER_PRO_FORMAT_REFUSED;
 	const auto &info = infos[index]; double value = 0;
 	if (!extension->get_value(plugin, info.id, &value) || !std::isfinite(value)
-		|| value < info.min_value || value > info.max_value) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
-	out = (value - info.min_value) / (info.max_value - info.min_value); return SOUNDSCAPER_PRO_OK;
+		|| value < info.minimum || value > info.maximum) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
+	out = (value - info.minimum) / (info.maximum - info.minimum); return SOUNDSCAPER_PRO_OK;
 }
 soundscaper_pro_status DirectClapParameters::write(uint32_t index, double value)
 {
@@ -58,9 +59,9 @@ soundscaper_pro_status DirectClapParameters::write(uint32_t index, double value)
 	event.param_id = info.id; event.cookie = info.cookie;
 	event.note_id = -1; event.port_index = -1; event.channel = -1; event.key = -1;
 	// Arithmetic with the range can round past the declared endpoint.
-	if (value == 0.0) event.value = info.min_value;
-	else if (value == 1.0) event.value = info.max_value;
-	else event.value = info.min_value + value * (info.max_value - info.min_value);
+	if (value == 0.0) event.value = info.minimum;
+	else if (value == 1.0) event.value = info.maximum;
+	else event.value = info.minimum + value * (info.maximum - info.minimum);
 	if (info.flags & CLAP_PARAM_IS_STEPPED) event.value = std::round(event.value);
 	clap_input_events_t input{&event,
 		[](const clap_input_events_t *) -> uint32_t { return 1; },
