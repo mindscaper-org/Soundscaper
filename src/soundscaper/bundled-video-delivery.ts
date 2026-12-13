@@ -9,6 +9,7 @@ import type { WavPcmDescriptor } from '../common/editor/wav-pcm-chunk-reader.ts'
 import { VIDEO_KEYFRAME_VIDEO_MAXIMUM_OUTPUT_BYTES } from '../common/editor/video-keyframe-video-output.ts';
 import type { VideoKeyframeExportPlanV7 } from '../common/editor/video-keyframe-export-plan-v7.ts';
 import type { VideoKeyframeVideoEncoderResult } from '../common/editor/video-keyframe-video-encoder.ts';
+import { aggregateScapeErrors } from '../common/scape/abort.ts';
 import { muxSoundscaperVideoAudio, VIDEO_BUNDLED_AUDIO_SAMPLE_RATE } from './bundled-video-audio-mux.ts';
 
 export async function encodeBundledVideoDelivery(
@@ -43,6 +44,7 @@ export async function encodeBundledVideoDelivery(
 	const picture = await encodePicture();
 	if (picture.format !== 'mp4') throw new Error('The picture encoder did not produce the admitted AVC delivery.');
 	let audio: DesktopAudioStreamFileResult | null = null;
+	let result: VideoKeyframeVideoEncoderResult;
 	try {
 		audio = await prepared.encode(async (write) => {
 			const { createSampleRateConverter, SAMPLE_RATE_CONVERTER_BLOCK_FRAMES } = await import('../common/editor/sample-rate/converter.ts');
@@ -78,9 +80,15 @@ export async function encodeBundledVideoDelivery(
 			channelCount, frameCount, signal, assertCurrent, confirmFileSizeWarning: request.confirmFileSizeWarning,
 			maximumOutputBytes: typeof request.maximumOutputBytes === 'number' ? request.maximumOutputBytes : VIDEO_KEYFRAME_VIDEO_MAXIMUM_OUTPUT_BYTES,
 		});
-		return Object.freeze({ ...picture, format, bytes, byteLength: bytes.byteLength,
+		result = Object.freeze({ ...picture, format, bytes, byteLength: bytes.byteLength,
 			extension: format === 'mp4' ? '.mp4' as const : '.mov' as const, mimeType: plan.mimeType });
-	} finally { await audio?.cleanup(); }
+	} catch (error) {
+		try { await audio?.cleanup(); }
+		catch (cleanup) { throw aggregateScapeErrors(error, [cleanup], 'Bundled video delivery and audio cleanup failed.'); }
+		throw error;
+	}
+	await audio.cleanup();
+	return result;
 }
 
 function bundledAacVideoBitrate(channelCount: number): number | undefined {

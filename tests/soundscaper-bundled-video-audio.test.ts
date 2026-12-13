@@ -278,7 +278,13 @@ test('bundled video opens the direct sink only after its complete AVC and AAC mu
 	});
 	const picture = await encodeFixturePicture();
 	const cause = new Error('Picture encoding became unavailable.');
+	const cleanupError = new Error('The scratch directory could not be retired.');
+	const deliveryAbort = new AbortController();
+	const cancellation = new DOMException('The delivery was cancelled.', 'AbortError');
 	let pictureFailed = false;
+	let audioClockChanged = false;
+	let cleanupFails = false;
+	let abortAfterAudio = false;
 	let cleanups = 0;
 	const strategy = createSoundscaperVideoExportStrategy(createSoundscaperProjectRuntimeSelection(), {
 		async encodeOffline(request) {
@@ -307,12 +313,17 @@ test('bundled video opens the direct sink only after its complete AVC and AAC mu
 						let frames = 0;
 						await produce(async channels => { frames += channels[0]?.length ?? 0; });
 						assert.equal(frames, 1_600);
-						return { blob: new Blob([audio]), bytes: null, extension: '.m4a', mimeType: 'audio/mp4', async cleanup() { cleanups++; } };
+						if (abortAfterAudio) deliveryAbort.abort(cancellation);
+						const encoded = audioClockChanged ? Uint8Array.from(aacLcM4a44_100Fixture()) : audio;
+						return { blob: new Blob([encoded]), bytes: null, extension: '.m4a', mimeType: 'audio/mp4', async cleanup() {
+							cleanups++;
+							if (cleanupFails) throw cleanupError;
+						} };
 					},
 				};
 			},
 		},
-		webCodecs: null, signal: new AbortController().signal, assertCurrent() {}, maximumOutputBytes: 64_000,
+		webCodecs: null, signal: deliveryAbort.signal, assertCurrent() { deliveryAbort.signal.throwIfAborted(); }, maximumOutputBytes: 64_000,
 	};
 	const chunks: Uint8Array[] = [];
 	const mutations: unknown[] = [];
@@ -331,6 +342,35 @@ test('bundled video opens the direct sink only after its complete AVC and AAC mu
 	pictureFailed = true;
 	await assert.rejects(strategy.encodeToSink(request, sink), error => error === cause);
 	assert.deepEqual(mutations, [result.byteLength, cause]);
+
+	pictureFailed = false;
+	audioClockChanged = true;
+	cleanupFails = true;
+	await assert.rejects(strategy.encodeToSink(request, sink), (error: unknown) => {
+		assert.ok(error instanceof AggregateError);
+		const [primary, cleanup]: unknown[] = error.errors;
+		assert.ok(primary instanceof Error);
+		assert.match(primary.message, /did not produce the admitted video audio track/u);
+		assert.equal(cleanup, cleanupError);
+		assert.equal(mutations.at(-1), error);
+		return true;
+	});
+	assert.equal(cleanups, 2);
+	audioClockChanged = false;
+	await assert.rejects(strategy.encodeToSink(request, sink), error => error === cleanupError);
+	assert.equal(cleanups, 3);
+	assert.equal(mutations.at(-1), cleanupError);
+
+	abortAfterAudio = true;
+	await assert.rejects(strategy.encodeToSink(request, sink), (error: unknown) => {
+		assert.ok(error instanceof AggregateError);
+		assert.equal(error.name, 'AbortError');
+		assert.deepEqual(error.errors, [cancellation, cleanupError]);
+		assert.equal(mutations.at(-1), error);
+		return true;
+	});
+	assert.equal(cleanups, 4);
+	assert.equal(chunks.length, 1);
 });
 
 function aacPacketBytes(bytes: Uint8Array): Promise<Uint8Array[]> {
