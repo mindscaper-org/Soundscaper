@@ -165,6 +165,37 @@ static void deinterleave_stereo(const float *samples, float *left, float *right,
 	}
 }
 
+static inline void interleave_surround(float *samples, const float *const *source,
+	uint32_t first, uint32_t end, uint32_t channels)
+{
+	for (uint32_t frame = first; frame < end; ++frame) {
+		for (uint32_t channel = 0u; channel < channels; ++channel) {
+			samples[channel] = source[channel][frame];
+		}
+		samples += channels;
+	}
+}
+
+static inline void push_surround(soundscaper_sample_ring *ring, uint32_t write,
+	const float *const *source, uint32_t frames, uint32_t channels)
+{
+	const uint32_t offset = write & ring->mask;
+	const uint32_t contiguous = ring->capacity - offset;
+	uint32_t first = contiguous / channels;
+	if (first > frames) first = frames;
+	interleave_surround(ring->samples + offset, source, 0u, first, channels);
+	if (first == frames) return;
+	uint32_t next = write + first * channels;
+	// Only the frame split by the ring boundary needs per-sample wrapping.
+	if ((next & ring->mask) != 0u) {
+		for (uint32_t channel = 0u; channel < channels; ++channel) {
+			ring->samples[next++ & ring->mask] = source[channel][first];
+		}
+		++first;
+	}
+	interleave_surround(ring->samples + (next & ring->mask), source, first, frames, channels);
+}
+
 uint32_t soundscaper_ring_push_planar(soundscaper_sample_ring *ring,
 	const float *const *source, uint32_t frames)
 {
@@ -183,6 +214,12 @@ uint32_t soundscaper_ring_push_planar(soundscaper_sample_ring *ring,
 			interleave_stereo(ring->samples, source[0] + first, source[1] + first, moved - first);
 		}
 		write += 2u * moved;
+	} else if (channels == 6u && moved != 0u) {
+		push_surround(ring, write, source, moved, 6u);
+		write += 6u * moved;
+	} else if (channels == 8u && moved != 0u) {
+		push_surround(ring, write, source, moved, 8u);
+		write += 8u * moved;
 	} else {
 		for (uint32_t frame = 0u; frame < moved; ++frame) {
 			for (uint32_t channel = 0u; channel < channels; ++channel) {

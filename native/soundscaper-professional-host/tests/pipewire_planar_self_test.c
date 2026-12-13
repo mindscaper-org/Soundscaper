@@ -96,8 +96,47 @@ static int checkStereoPlanarTransfers(uint32_t start)
 	return 0;
 }
 
+static int checkSurroundPlayback(uint32_t channels, uint32_t start)
+{
+	enum { maxChannels = 8, maxFrames = 44 };
+	soundscaper_sample_ring ring;
+	REQUIRE(soundscaper_ring_init(&ring, 1u, channels));
+	const uint32_t frames = ring.capacity / channels;
+	REQUIRE(frames + 1u <= maxFrames);
+	atomic_store(&ring.read, start);
+	atomic_store(&ring.write, start);
+	float input[maxChannels][maxFrames], output[maxChannels * maxFrames];
+	const float *source[maxChannels];
+	for (uint32_t channel = 0u; channel < channels; ++channel) {
+		source[channel] = input[channel];
+		for (uint32_t frame = 0u; frame <= frames; ++frame) {
+			input[channel][frame] = (float)(frame * channels + channel) / 256.0f;
+		}
+		input[channel][0] = -0.0f;
+	}
+	// An overlapping pair of input planes still interleaves in channel order.
+	source[channels - 1u] = input[0] + 1u;
+	REQUIRE(soundscaper_ring_push_planar(&ring, NULL, 0u) == 0u);
+	REQUIRE(soundscaper_ring_push_planar(&ring, source, frames + 1u) == frames);
+	REQUIRE(soundscaper_ring_push_planar(&ring, NULL, 1u) == 0u);
+	const uint32_t samples = frames * channels;
+	output[samples] = -1.0f;
+	REQUIRE(soundscaper_ring_pop(&ring, output, samples + channels) == samples && output[samples] == -1.0f);
+	for (uint32_t frame = 0u; frame < frames; ++frame) {
+		for (uint32_t channel = 0u; channel < channels; ++channel) {
+			REQUIRE(memcmp(&output[frame * channels + channel], &source[channel][frame], sizeof(float)) == 0);
+		}
+	}
+	REQUIRE(atomic_load(&ring.write) == start + samples && atomic_load(&ring.read) == start + samples);
+	soundscaper_ring_release(&ring);
+	return 0;
+}
+
 int main(void)
 {
+	REQUIRE(checkSurroundPlayback(6u, UINT32_MAX - 21u) == 0);
+	REQUIRE(checkSurroundPlayback(8u, UINT32_MAX - 7u) == 0);
+	REQUIRE(checkSurroundPlayback(8u, UINT32_MAX - 1u) == 0);
 	enum { channels = 3, frames = 44, preludeFrames = 41, capacityFrames = 42 };
 	soundscaper_sample_ring ring;
 	REQUIRE(soundscaper_ring_init(&ring, 1u, channels));
