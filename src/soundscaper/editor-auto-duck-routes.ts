@@ -64,6 +64,9 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		const previousControl = previousControls.get(key);
 		if (control === null || control === undefined || control === '') {
 			if (typeof previousControl === 'string' && previousControl && assigned.length) {
+				// Track deletion clears the selector independently of surviving authored detectors.
+				if (!audioTrackIds.has(previousControl)
+					&& previous.tracks.some(track => track.type === 'audio' && track.id === previousControl)) continue;
 				const edited = editableEdges();
 				for (const edge of assigned) edited.delete(edge.id);
 			}

@@ -1,0 +1,92 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createEffect } from '../src/common/editor/effects.js';
+import type { MixerEdgeV21, MixerStripV21 } from '../src/common/editor/mixer-graph-v21.ts';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { audioRenderCustody } from './helpers/audio-render-custody.ts';
+import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+
+const RATE = 48_000;
+const FRAMES = 8_192;
+
+void test('removing an obsolete Auto Duck selector track keeps its live bus detector after Scape reopen', async context => {
+	const fixture = await audioRenderCustody(context);
+	const { controller, store } = fixture;
+	const programme = createAudioSource({ id: 'programme-pcm', frameCount: FRAMES, sampleRate: RATE, channelCount: 1 });
+	const detector = createAudioSource({ id: 'detector-pcm', frameCount: FRAMES, sampleRate: RATE, channelCount: 1 });
+	const guide = createAudioSource({ id: 'guide-pcm', frameCount: FRAMES, sampleRate: RATE, channelCount: 1 });
+	const programmeClip = createAudioClip({ id: 'programme-clip', sourceId: programme.id, durationFrames: FRAMES });
+	const detectorClip = createAudioClip({ id: 'detector-clip', sourceId: detector.id, durationFrames: FRAMES });
+	const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: FRAMES, durationFrames: FRAMES });
+	const oldSelectorTrack = createAudioTrack({ id: 'old-selector' });
+	const actualKey = createAudioTrack({ id: 'actual-key', clipIds: [detectorClip.id] });
+	const unaffectedGuide = createAudioTrack({ id: 'guide', clipIds: [guideClip.id] });
+	const duck = createEffect('audacity-auto-duck', { id: 'duck', context: { controlTrackId: oldSelectorTrack.id },
+		params: { duckAmountDb: -12, thresholdDb: -24, maximumPause: 0, outerFadeDown: 0, outerFadeUp: 0 } });
+	const voice = createAudioTrack({ id: 'programme', clipIds: [programmeClip.id], effectsActive: true, effects: [duck] });
+	const base = createSoundscaperProject({ id: 'retired-duck-selector', sampleRate: RATE,
+		sources: [programme, detector, guide], clips: [programmeClip, detectorClip, guideClip],
+		tracks: [voice, oldSelectorTrack, actualKey, unaffectedGuide],
+	});
+	const bus: MixerStripV21 = { id: 'control-bus', name: 'Control bus', color: '#808080', channelCount: 1,
+		gain: 1, pan: 0, mute: false, solo: false, collapsed: false, effectsActive: true, effects: [] };
+	const busRef = { kind: 'mixer-node', id: bus.id } as const;
+	const busDetector: MixerEdgeV21 = { id: 'authored-bus-detector', kind: 'sidechain', source: busRef,
+		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: voice.id }, effectId: duck.id },
+		position: 'pre-fader', level: 0.75, enabled: true, channelMap: [0] };
+	const project = createSoundscaperProject({ ...base,
+		mixer: { ...base.mixer, groups: [bus], edges: [...base.mixer.edges.map(edge => edge.source.kind === 'track' && edge.source.id === actualKey.id
+			? { ...edge, destination: busRef, channelMap: [0] } : edge),
+		{ id: 'silent-control-return', kind: 'assignment', source: busRef, destination: { kind: 'master' }, position: 'post-fader',
+			level: 0, enabled: true, channelMap: [0, 0] }, busDetector] },
+		automationLanes: [{ id: 'bus-detector-level', timebase: 'absolute-samples',
+			address: { kind: 'edge', edgeId: busDetector.id, parameterId: 'level' },
+			points: [{ id: 'detector-opening', position: 0, value: 0.75 }], segments: [] }],
+	});
+	const programmePcm = [new Float32Array(FRAMES).fill(0.125)];
+	const detectorPcm = [new Float32Array(FRAMES).fill(0.5)];
+	const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
+	await fixture.open(project, new Map([[programme.id, programmePcm], [detector.id, detectorPcm], [guide.id, guidePcm]]));
+	const opening = clipboardProject(controller.project);
+	const beforeRender = await fixture.render(FRAMES * 2);
+	const attenuated = Math.abs(beforeRender[0]![FRAMES / 2]!);
+	assert.ok(attenuated > 0.01 && attenuated < 0.04, 'the authored bus detector attenuates the programme');
+	await controller.actions.track.remove(oldSelectorTrack.id);
+	const edited = clipboardProject(controller.project);
+	assert.ok(!edited.tracks.some(track => track.id === oldSelectorTrack.id));
+	const target = edited.tracks.find(track => track.id === voice.id);
+	assert.ok(target?.type === 'audio');
+	const selector = target.effects[0]?.context;
+	assert.ok(selector && typeof selector === 'object' && 'controlTrackId' in selector);
+	assert.equal(selector.controlTrackId, null);
+	assert.equal(target.effects[0]?.enabled, true);
+	assertPcmChannelsEqual(await fixture.render(FRAMES * 2), beforeRender, 'surviving bus detector and independent guide');
+	assert.deepEqual(edited.mixer.edges, opening.mixer.edges.filter(edge => edge.source.kind !== 'track' || edge.source.id !== oldSelectorTrack.id));
+	assert.deepEqual(edited.automationLanes, opening.automationLanes);
+	assertPcmChannelsEqual(await readCustodyPcm(store, programme), programmePcm, 'original programme PCM');
+	assertPcmChannelsEqual(await readCustodyPcm(store, detector), detectorPcm, 'original detector PCM');
+	assertPcmChannelsEqual(await readCustodyPcm(store, guide), guidePcm, 'original signed-zero guide PCM');
+	await controller.actions.edit.undo();
+	assert.deepEqual(clipboardProject(controller.project).mixer, opening.mixer);
+	await controller.actions.edit.redo();
+	assert.deepEqual(clipboardProject(controller.project).mixer, edited.mixer);
+
+	await controller.actions.effects.update('track', voice.id, duck.id, { context: { controlTrackId: actualKey.id } });
+	const rebound = clipboardProject(controller.project);
+	assert.deepEqual(rebound.mixer.edges.find(edge => edge.id === busDetector.id), { ...busDetector, source: { kind: 'track', id: actualKey.id } });
+	await controller.actions.track.remove(actualKey.id);
+	const withoutDetector = clipboardProject(controller.project);
+	const dryTarget = withoutDetector.tracks.find(track => track.id === voice.id);
+	assert.ok(dryTarget?.type === 'audio');
+	assert.equal(dryTarget.effects[0]?.enabled, false);
+	assert.ok(!withoutDetector.mixer.edges.some(edge => edge.id === busDetector.id));
+	assert.deepEqual(withoutDetector.automationLanes, []);
+	const dryRender = await fixture.render(FRAMES * 2);
+	assert.ok(Math.abs(dryRender[0]![FRAMES / 2]!) > 3 * attenuated);
+	assertPcmChannelsEqual(dryRender.map(channel => channel.subarray(FRAMES)), beforeRender.map(channel => channel.subarray(FRAMES)), 'guide after detector removal');
+});
