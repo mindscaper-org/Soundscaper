@@ -11,6 +11,7 @@ type GroupOmission = Readonly<{
 	retained: DataRecord; witness: DataRecord; omitted: readonly number[]; collection: 'takes' | 'compRegions'; reason: string;
 }>;
 type MissingTakeLane = Readonly<{ index: number; laneId: string; lane: DataRecord; take: DataRecord }>;
+type SavedGroupSlot = Readonly<{ slot: number; value: unknown }>;
 type DeferredGroup = Readonly<{ slot: number; group: DataRecord }> &
 	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ omission: GroupOmission }> | Readonly<{ sourceStartSlot: number }>
 		| Readonly<{ takeLane: MissingTakeLane }>);
@@ -49,6 +50,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 	const groups = values(value);
 	if (groups.length > 1 && attempt('takeGroups', draft => { draft.takeGroups = groups; }, false, false)) return;
 	const admitted: number[] = [];
+	const ordinary: SavedGroupSlot[] = [];
 	const pending: DeferredGroup[] = [];
 	const insert = (slot: number, position: number, group: unknown, report: boolean, witness?: DataRecord): boolean => attempt(`takeGroups[${String(slot)}]`, draft => {
 		const current = values(draft.takeGroups);
@@ -87,8 +89,9 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 			pending.push({ slot, group, takeLane });
 			continue;
 		}
-		if (insert(slot, admitted.length, value, true)) admitted.push(slot);
+		ordinary.push({ slot, value });
 	}
+	restoreOrdinary(ordinary, ordinary.length !== groups.length);
 	if (!pending.length) return;
 	const byId = exactRecordIdIndex(groups.map(record).filter(group => group !== null));
 	const savedGroups = values(saved);
@@ -147,6 +150,23 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 			}
 		}
 		insert(slot, position, group, true);
+	}
+
+	function restoreOrdinary(range: readonly SavedGroupSlot[], tryBatch = true): void {
+		if (range.length <= 8) {
+			for (const { slot, value } of range) if (insert(slot, admitted.length, value, true)) admitted.push(slot);
+			return;
+		}
+		if (tryBatch && attempt('takeGroups', draft => {
+			draft.takeGroups = [...values(draft.takeGroups), ...range.map(({ value }) => value)];
+		}, false, false)) {
+			for (const { slot } of range) admitted.push(slot);
+			return;
+		}
+		// Admit the earlier prefix first so conflicting later records cannot displace it.
+		const middle = Math.floor(range.length / 2);
+		restoreOrdinary(range.slice(0, middle));
+		restoreOrdinary(range.slice(middle));
 	}
 }
 
