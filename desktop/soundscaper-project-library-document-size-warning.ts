@@ -19,8 +19,9 @@ export class SoundscaperDesktopDocumentSizeAdmission {
 	async admit(project: Readonly<ProjectDocument>, previous: readonly Readonly<ProjectDocument>[], assertCurrent: () => void): Promise<void> {
 		assertCurrent();
 		if (!Number.isSafeInteger(project.byteLength) || project.byteLength < 1) throw new RangeError('Project document bytes must be a positive safe integer.');
+		if (project.byteLength <= DOCUMENT_SIZE_WARNING_BYTES) return;
 		const prior = previous.find((row) => row.projectId === project.projectId)?.byteLength ?? 0;
-		if (project.byteLength <= Math.max(DOCUMENT_SIZE_WARNING_BYTES, prior, this.#admitted.get(project.projectId) ?? 0)) return;
+		if (project.byteLength <= Math.max(prior, this.#admitted.get(project.projectId) ?? 0)) return;
 		await confirmDesktopFileSizeWarning({ fileName: project.name, byteLength: project.byteLength,
 			thresholdBytes: DOCUMENT_SIZE_WARNING_BYTES }, this.confirm, assertCurrent);
 		this.#admitted.set(project.projectId, project.byteLength);

@@ -14,12 +14,14 @@ import {
 	createSoundscaperDesktopProjectLibraryPaths,
 } from '../desktop/soundscaper-project-library-contract.ts';
 import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
+import { SoundscaperDesktopDocumentSizeAdmission } from '../desktop/soundscaper-project-library-document-size-warning.ts';
 import { SoundscaperDesktopProjectLibraryLifecycleHost } from '../desktop/soundscaper-project-library-lifecycle-host.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { freezeRelativeFileForSoundscaperDesktopLibraryBinding } from '../desktop/soundscaper-project-library-media-binding.ts';
 import type { SoundscaperDesktopLibraryMetadata } from '../desktop/soundscaper-project-library-metadata.ts';
 import { SoundscaperDesktopProjectLibraryPublicationHost } from '../desktop/soundscaper-project-library-publication-host.ts';
 import { readSoundscaperDesktopProjectLibraryMetadataSnapshot } from '../desktop/soundscaper-project-library-publication-persistence.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 test('twenty native project listings parse the same SQLite metadata row once', async (context) => {
@@ -305,6 +307,18 @@ test('native Save and the first subsequent List share one validation of the exac
 		if (value === committedJson) exactParses++;
 		return parse(value, reviver);
 	});
+	const admit = SoundscaperDesktopDocumentSizeAdmission.prototype.admit;
+	let predecessorVisits = 0;
+	const measureAdmission = context.mock.method(SoundscaperDesktopDocumentSizeAdmission.prototype, 'admit', function (
+		this: SoundscaperDesktopDocumentSizeAdmission, ...[document, previous, assertCurrent]: Parameters<typeof admit>
+	) {
+		return admit.call(this, document, new Proxy(previous, {
+			get(target, key, receiver): unknown {
+				if (typeof key === 'string' && /^\d+$/u.test(key)) predecessorVisits++;
+				return Reflect.get(target, key, receiver);
+			},
+		}), assertCurrent);
+	});
 	try {
 		await session.beginPublication({ publicationId, expectedMetadataRevision: catalog.revision, expectedProject: null, project, bodies: [] });
 		const result = await session.finishPublication({ publicationId });
@@ -324,7 +338,21 @@ test('native Save and the first subsequent List share one validation of the exac
 		try { await assert.rejects(session.listProjects(), /digest and revision integrity/u); }
 		finally { write.run(result.metadataRevision, json, sha256(json)); }
 		assert.deepEqual(await session.readProjectBundle(project.id), result);
-	} finally { observer.mock.restore(); }
+
+		const renamed = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'Reclamation copy renamed' });
+		const renamePublication = 'e'.repeat(48);
+		await session.beginPublication({ publicationId: renamePublication, expectedMetadataRevision: result.metadataRevision,
+			expectedProject: { projectRevision: result.project.projectRevision, projectSha256: result.project.sha256 },
+			project: renamed, bodies: [] });
+		const edited = await session.finishPublication({ publicationId: renamePublication });
+		assert.equal(edited.document, JSON.stringify(renamed));
+		assert.deepEqual(await session.readProjectBundle(project.id), edited);
+		assert.equal(measureAdmission.mock.callCount(), 2);
+		assert.equal(predecessorVisits, 0, 'Save sizes below the native warning threshold never scan prior document sizes');
+	} finally {
+		measureAdmission.mock.restore();
+		observer.mock.restore();
+	}
 });
 
 test('native Recovery looks up the current revision without visiting unrelated catalog projects', async context => {
