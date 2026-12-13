@@ -48,6 +48,7 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 	options: FileSizeWarningOptions = {},
 ): Promise<SoundscaperDesktopFreezeAcquisition> {
 	signal ??= options.signal ?? undefined
+	throwIfScapeAborted(signal)
 	const assertCurrent = (): void => {
 		throwIfScapeAborted(signal)
 		options.assertCurrent?.()

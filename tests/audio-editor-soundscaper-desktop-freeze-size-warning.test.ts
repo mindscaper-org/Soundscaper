@@ -20,6 +20,34 @@ import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js
 
 const THRESHOLD = SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes;
 
+void test('an already cancelled desktop Freeze open skips the body inventory and size decision', async () => {
+	const fixture = freezeFixture();
+	const original = fixture.project.sources[0]!;
+	let sourceReads = 0;
+	let storeReads = 0;
+	let prompts = 0;
+	const project = { ...fixture.project, sources: Array.from({ length: 128 }, (_, index) => {
+		const source = index === 0 ? original : { ...original, id: 'unrelated-' + String(index) };
+		return new Proxy(source, { get(target, property, receiver): unknown {
+			if (property === 'id') sourceReads += 1;
+			return Reflect.get(target, property, receiver);
+		} });
+	}) };
+	const store = { getSourceMetadata() { storeReads += 1; return null; } } as unknown as SoundscaperDesktopFreezeStore;
+	const bridge = {} as Pick<SoundscaperDesktopRendererBridge, 'readBodyChunk'>;
+	const reason = new DOMException('The project open was cancelled.', 'AbortError');
+	const signal = AbortSignal.abort(reason);
+	for (const viaOptions of [false, true]) {
+		await assert.rejects(acquireSoundscaperDesktopFreezeBodies({ ...fixture, project }, bridge, store,
+			viaOptions ? undefined : signal, { ...(viaOptions ? { signal } : {}),
+				confirmFileSizeWarning: async () => { prompts += 1; return true; } }),
+		error => error === reason);
+	}
+	assert.equal(sourceReads, 0);
+	assert.equal(storeReads, 0);
+	assert.equal(prompts, 0);
+});
+
 test('large Soundscaper freeze inventory confirms before any body acquisition', async () => {
 	const fixture = freezeFixture();
 	const reached = new Error('acquisition reached');
