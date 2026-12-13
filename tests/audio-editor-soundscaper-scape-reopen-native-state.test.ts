@@ -11,6 +11,7 @@ import { NATIVE_PLUGIN_CONTROL } from '../src/common/editor/native-plugin-realti
 import { acceptNativePluginPortOffer, createNativePluginEffectNode, registerNativePluginRuntimeIdentity, releaseNativePluginRuntime }
 	from '../src/common/editor/native-plugin-realtime-node.js';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { readSessionSnapshots } from '../src/common/editor/session-snapshots.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
@@ -20,6 +21,60 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 
 const PCM = Float32Array.of(0.125, -0, -0.5, 0.75);
 const STATE = Uint8Array.of(0x01, 0x7f, 0x80, 0xff);
+
+void test('Scape Open indexes native bodies once per archive admission phase', async context => {
+	const sender = openStore(context);
+	const recipient = openStore(context);
+	const source = createAudioSource({ id: 'performance-original', sampleRate: 48_000, frameCount: PCM.length, channelCount: 1 });
+	const writer = await sender.local.beginSourceWrite(source.storageKey, source);
+	await writer.write([PCM]);
+	await writer.commit();
+	const clip = createAudioClip({ id: 'performance-clip', sourceId: source.id, durationFrames: PCM.length });
+	const inputs = Array.from({ length: 32 }, (_, index) => {
+		const bytes = Uint8Array.from({ length: 4_096 }, (_value, offset) => (index + offset) & 0xff);
+		const stateBody = sender.bodies.put(bytes);
+		return { bytes, stateBody, instanceId: `archive-native-${String(index)}` };
+	});
+	const states = inputs.map(({ instanceId, stateBody }) => ({ instanceId, stateBody, format: 'clap', stablePluginId: 'fixture.effect',
+		binarySha256: '99'.repeat(32), enabled: true, bypassed: false, continuity: 'live', latencySamples: 0 }));
+	const project = createSoundscaperProject({ id: 'archive-native-inventory', sources: [source], clips: [clip],
+		tracks: [createAudioTrack({ id: 'performance-track', clipIds: [clip.id] })],
+		nativePluginStates: [...states, { ...states[0]!, instanceId: 'aliased-state' }] });
+	const saved = applySoundscaperProjectCommand(
+		applySoundscaperProjectCommand(project, { type: 'project/snapshot-create', id: 'snapshot', name: 'Before editing',
+			createdAt: '2026-11-17T10:00:00Z' }),
+		{ type: 'native-plugin-state/remove', instanceId: inputs.at(-1)!.instanceId },
+	);
+	await sender.local.saveProject(saved);
+	const runtime = createSoundscaperScapeNativeRuntime();
+	const archive = await runtime.exportScapeProject(saved, sender.project);
+	assert.ok(archive.blob);
+	assert.equal(archive.manifest.assets.filter(({ kind }) => kind === 'native-plugin-state').length, inputs.length);
+	const set = Map.prototype.set;
+	let repeatedBodyInserts = 0;
+	const observe = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+		if (typeof key === 'string' && key.startsWith('native-plugin-state:') && value && typeof value === 'object'
+			&& 'bodyId' in value && value.bodyId === key) {
+			const stack = new Error().stack;
+			if (stack && (stack.includes('at validateImportAssets') || stack.includes('at stageImportAssets'))
+				&& !stack.includes('at uniqueProjectBodies')) repeatedBodyInserts++;
+		}
+		return set.call(this, key, value);
+	});
+	let imported: Awaited<ReturnType<typeof runtime.importScapeProject>>;
+	try { imported = await runtime.importScapeProject(archive.blob, recipient.project, { recover: false }); }
+	finally { observe.mock.restore(); }
+	const reopened: unknown = await recipient.local.loadProject(imported.project.id);
+	assert.ok(validateSoundscaperProject(reopened));
+	assert.deepEqual(reopened.nativePluginStates, saved.nativePluginStates);
+	assert.deepEqual(readSessionSnapshots(reopened), readSessionSnapshots(saved).map(snapshot => ({ ...snapshot, sourceBindings: {} })));
+	assert.equal(recipient.publications, inputs.length);
+	for (const { stateBody, bytes } of inputs) assert.deepEqual(recipient.bodies.read(stateBody.bodyId)?.bytes, bytes);
+	const importedSource = reopened.sources[0];
+	assert.ok(importedSource?.kind === 'audio');
+	assertPcmChannelsEqual(await readCustodyPcm(recipient.local, importedSource), [PCM], 'exact signed-zero source');
+	assert.equal(repeatedBodyInserts, 0, 'each archive phase needs only the already verified body map');
+});
 
 for (const damage of ['missing-live-body', 'missing-snapshot-body', 'tampered-body', 'permission-failure', 'cancelled-read'] as const) {
 	void test(`Ordinary Scape open rechecks working plug-in custody after ${damage}`, async context => {

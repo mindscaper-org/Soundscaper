@@ -56,11 +56,11 @@ export function createSoundscaperNativePluginStateScapeExtension():
 			throwIfScapeAborted(signal)
 			const bodies = uniqueProjectBodies(project)
 			const stateStore = store as SoundscaperScapeNativePluginStateStore
-			if (bodies.length && typeof stateStore.getNativePluginStateBodyMetadata !== 'function') {
+			if (bodies.size && typeof stateStore.getNativePluginStateBodyMetadata !== 'function') {
 				throw new TypeError('Native plug-in state export requires body metadata authority.')
 			}
 			const reads = nativeExportBodyReads.get(store)
-			const mediaKeys = reads && bodies.length ? new Set<string>() : null
+			const mediaKeys = reads && bodies.size ? new Set<string>() : null
 			if (mediaKeys) {
 				for (const { storageKey } of (project as SoundscaperProject).sources) {
 					if (typeof storageKey === 'string' && storageKey.startsWith(NATIVE_STATE_KEY_PREFIX)) mediaKeys.add(storageKey)
@@ -69,7 +69,7 @@ export function createSoundscaperNativePluginStateScapeExtension():
 			let sourceIds: ReadonlySet<string> | undefined
 			const assets: PlannedScapeExportAsset[] = []
 			let nextAlias = 0
-			for (const body of bodies) {
+			for (const body of bodies.values()) {
 				const metadata = await awaitScapeReadOperation(() => stateStore.getNativePluginStateBodyMetadata!(body.bodyId), signal)
 				if (!metadata || metadata.byteLength !== body.byteLength || metadata.sha256 !== body.sha256) {
 					throw new Error(`Native plug-in state ${body.bodyId} is unavailable or changed.`)
@@ -194,7 +194,7 @@ function exportAsset(body: Readonly<SoundscaperNativePluginStateBody>, storageKe
 }
 
 function validateImportAssets(project: unknown, manifest: ScapeManifest): NativeStateValidation {
-	const expected = new Map(uniqueProjectBodies(project).map((body) => [body.bodyId, body]))
+	const expected = uniqueProjectBodies(project)
 	const descriptors = manifest.assets.filter(
 		({ kind }) => kind === SOUNDSCAPER_SCAPE_NATIVE_PLUGIN_STATE_KIND,
 	)
@@ -223,7 +223,7 @@ async function stageImportAssets(request: Readonly<ScapeProjectAssetExtensionImp
 	if (typeof store.persistNativePluginStateBody !== 'function') {
 		throw new TypeError('Native plug-in state import requires body persistence authority.')
 	}
-	const bodies = new Map(uniqueProjectBodies(request.project).map((body) => [body.bodyId, body]))
+	const bodies = uniqueProjectBodies(request.project)
 	const bodyIdFor = soundscaperScapeNativeBodyIds(request.archiveProject)
 	for (const descriptor of validation.descriptors) {
 		throwIfScapeAborted(request.signal)
@@ -258,8 +258,7 @@ async function stageImportAssets(request: Readonly<ScapeProjectAssetExtensionImp
 	}
 }
 
-function uniqueProjectBodies(project: SoundscaperProject | unknown):
-	readonly Readonly<SoundscaperNativePluginStateBody>[] {
+function uniqueProjectBodies(project: unknown): Map<string, Readonly<SoundscaperNativePluginStateBody>> {
 	validateSoundscaperProject(project)
 	const exactProject = project as SoundscaperProject
 	const unique = new Map<string, Readonly<SoundscaperNativePluginStateBody>>()
@@ -276,7 +275,7 @@ function uniqueProjectBodies(project: SoundscaperProject | unknown):
 			unique.set(bodyId, Object.freeze({ kind: stateBody.kind, bodyId, byteLength, sha256: stateBody.sha256 }))
 		}
 	}
-	return Object.freeze([...unique.values()])
+	return unique
 }
 
 function blobFromBytes(value: unknown): Blob {
