@@ -2,6 +2,8 @@
 
 #include "addon_napi.h"
 
+#include <string.h>
+
 napi_value throw_type_error(napi_env env, const char *message)
 {
 	napi_throw_type_error(env, "SOUNDSCAPER_ADDON_INVALID_ARGUMENT", message);
@@ -88,7 +90,7 @@ int read_utf8(napi_env env, napi_value value, char *buffer, size_t capacity)
 	if (napi_get_value_string_utf8(env, value, NULL, 0, &length) != napi_ok) return 0;
 	if (length == 0 || length + 1u > capacity) return 0;
 	if (napi_get_value_string_utf8(env, value, buffer, capacity, &written) != napi_ok) return 0;
-	return written == length;
+	return written == length && memchr(buffer, '\0', written) == NULL;
 }
 
 napi_value set_string(napi_env env, napi_value target, const char *key, const char *value)

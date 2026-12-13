@@ -49,8 +49,8 @@
 		},
 		{
 			"path": "addon_napi.c",
-			"byteLength": 3646,
-			"sha256": "0cb67e03474cc5653b97b423c41700417e068f727e26880184d349d6e3141bf7"
+			"byteLength": 3708,
+			"sha256": "5401e80208a59502ca84b4da50197f528182c972a41ebeb9037d600f087b5dc8"
 		},
 		{
 			"path": "addon_napi.h",
