@@ -30,6 +30,7 @@ import {
 	applySoundscaperProjectFoundationCommand,
 	type SoundscaperProjectCommandOptions as SoundscaperProjectFoundationCommandOptions,
 } from './editor-project-command-foundation.ts';
+import { shareableInheritedCommand } from './editor-inherited-command-preparation.ts';
 import { normalizeSoundscaperNativePluginStates } from './editor-native-plugin-state.ts';
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
 import {
@@ -342,6 +343,10 @@ function applyInheritedCommand(
 	const applied = options.microfadeNewClips === true
 		? withSoundscaperDefaultMicrofades(project, inherited) : inherited;
 	if (applied === project) return project;
+	if (shareableInheritedCommand(command)) {
+		assertNoNewSidechainsIntoFrozenRacks(project, applied);
+		return applied;
+	}
 	const after = indexNativePluginRack(applied);
 	const hasNativeState = applied.nativePluginStates.length > 0;
 	const before = after.slots.size > 0 || hasNativeState ? indexNativePluginRack(project) : null;
