@@ -129,7 +129,7 @@ export class SoundscaperDeliveryPublication {
 	): Promise<SoundscaperDeliverySummary> {
 		const row = operation.row;
 		sealedRow(row);
-		const description = soundscaperDeliveryDescription(row);
+		const description = soundscaperDeliveryDescription(row, this.#repository);
 		let root = this.#roots.require(description.destinationGrantId);
 		try {
 			const inspected = await write.inspectSealed();
@@ -207,7 +207,7 @@ export class SoundscaperDeliveryPublication {
 			if (this.#repository.row(row.job_id).state !== 'completed') throw error;
 		}
 		return soundscaperDeliverySummary(
-			this.#repository.row(row.job_id), null, this.#repository.attemptReports(row.job_id),
+			this.#repository.row(row.job_id), null, this.#repository.attemptReports(row.job_id), this.#repository,
 		);
 	}
 

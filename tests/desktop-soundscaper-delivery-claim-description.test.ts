@@ -50,8 +50,25 @@ test('a native delivery claim reuses its exact verified description from the que
 	assert.deepEqual(claimed.description, description);
 	assert.deepEqual(claimed.plan, JSON.parse(description.planPayload) as unknown);
 	await sealDelivery(service, claimed.claimId);
-	assert.equal((await completeDelivery(service, claimed)).state, 'completed');
+	replace.run(substituted, queued.jobId);
+	try {
+		await assert.rejects(completeDelivery(service, claimed), /plan payload and fingerprint disagree/u);
+		assert.equal(database.prepare('SELECT state FROM delivery_queue WHERE job_id = ?').get(queued.jobId)?.state, 'running');
+		await assert.rejects(readFile(join(outputRoot, 'preflight.wav')), { code: 'ENOENT' });
+	} finally { replace.run(original, queued.jobId); }
+
+	const completion = { description: 0, plan: 0 };
+	const observeCompletion = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (value === original) completion.description++;
+		if (value === description.planPayload) completion.plan++;
+		return parse(value, reviver) as unknown;
+	});
+	const finished = await completeDelivery(service, claimed).finally(() => { observeCompletion.mock.restore(); });
+	assert.equal(finished.state, 'completed');
+	assert.equal(finished.planFingerprint, description.planFingerprint);
 	assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, 'preflight.wav'))), Uint8Array.of(1, 2, 3, 4));
 	context.diagnostic(`Parsed claim bytes: ${String(counts.description * Buffer.byteLength(original) + counts.plan * Buffer.byteLength(description.planPayload))}`);
 	assert.deepEqual(counts, { description: 0, plan: 3 });
+	context.diagnostic(`Delivery completion parsed ${String(completion.description)} descriptions and ${String(completion.plan)} plans`);
+	assert.deepEqual(completion, { description: 0, plan: 4 });
 });
