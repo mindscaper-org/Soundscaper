@@ -26,6 +26,7 @@ import {
 	restoreSoundscaperRecoveryProjectBin, restoreSoundscaperRecoverySequences,
 } from './editor-project-recovery-sections.ts';
 import { repairSoundscaperRecoveryTakeMedia, restoreSoundscaperRecoveryTakeGroups } from './editor-project-recovery-takes.ts';
+import { repairSoundscaperRecoverySequenceNames } from './editor-project-recovery-timing.ts';
 import {
 	repairSoundscaperRecoveryFolderPresentation, repairSoundscaperRecoveryTrackTypes, restoreSoundscaperRecoveryTracks,
 } from './editor-project-recovery-tracks.ts';
@@ -124,6 +125,11 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		validateSoundscaperProject(raw);
 		return report(original, raw as unknown as SoundscaperProject, changes);
 	} catch { /* Rebuild damaged sections independently from a valid empty authority. */ }
+	const repairedSequenceNames = repairSoundscaperRecoverySequenceNames(original, available);
+	if (repairedSequenceNames) {
+		for (const index of repairedSequenceNames.slots) note(`sequences[${String(index)}].name`, 'Restored a missing sequence name from its stable ID.');
+		return report(original, repairedSequenceNames.project, changes);
+	}
 	const hasVerifiedAudio = (id: string): boolean => available.has(id) && (archiveEvidence?.hasVerifiedAudioOriginal(id) ?? true);
 	const repairedFreeze = repairSoundscaperRecoveryFreezeMetadata(original, available, hasVerifiedAudio);
 	if (repairedFreeze) {

@@ -2,12 +2,33 @@
 
 import { AUDIO_EDITOR_COORDINATE_MAXIMUM_DENOMINATOR, AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS } from '../common/editor/project-foundation-validation.ts';
 import { compareRationals, normalizeRational, type Rational } from '../common/editor/timeline-time.ts';
+import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
 
 type DataRecord = Record<string, unknown>;
 type TimingMapRepair = Readonly<{
 	withHeldEvents: DataRecord; retained: DataRecord; omitted: readonly number[]; normalized?: readonly number[];
 	omittedNumerators?: ReadonlySet<number>; reordered?: true;
 }>;
+
+/** Use stable IDs as missing display names while retaining the complete saved sequence authority. */
+export function repairSoundscaperRecoverySequenceNames(saved: DataRecord, available: ReadonlySet<string>):
+	Readonly<{ project: SoundscaperProject; slots: readonly number[] }> | null {
+	if (!Array.isArray(saved.sequences)) return null;
+	const sequences: readonly unknown[] = saved.sequences;
+	let repaired: unknown[] | undefined;
+	const slots: number[] = [];
+	for (const [index, value] of sequences.entries()) {
+		const sequence = record(value);
+		if (typeof sequence?.id !== 'string' || Object.hasOwn(sequence, 'name')) continue;
+		(repaired ??= sequences.slice())[index] = { ...sequence, name: sequence.id };
+		slots.push(index);
+	}
+	if (!repaired) return null;
+	const project = { ...saved, sequences: repaired };
+	try {
+		return validateSoundscaperProject(project) && project.sources.every(({ id }) => available.has(id)) ? { project, slots } : null;
+	} catch { return null; }
+}
 
 export function repairTempoEvents(value: unknown): TimingMapRepair | null {
 	const map = record(value);
