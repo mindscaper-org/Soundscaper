@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <memory>
+#include <span>
 #include <string>
 #include <vector>
 namespace soundscaper::professional::codec {
@@ -25,21 +27,50 @@ inline void encode32(uint8_t *bytes, uint32_t value)
 	for (uint32_t index = 0u; index < 4u; ++index) bytes[index] = static_cast<uint8_t>(value >> (index * 8u));
 }
 
-inline FrameReadStatus readFrame(std::FILE *input, std::vector<uint8_t> &body)
-{
-	uint8_t header[peerFrameHeaderBytes];
-	const auto headerBytes = std::fread(header, 1u, sizeof(header), input);
-	if (headerBytes == 0u) {
-		return std::feof(input) ? FrameReadStatus::cleanEof : FrameReadStatus::malformed;
+class FrameBuffer {
+public:
+	explicit FrameBuffer(size_t retainedBytes = maximumFrameBytes)
+		: retainedBytes_(std::min(retainedBytes, maximumFrameBytes)) {}
+
+	FrameReadStatus read(std::FILE *input)
+	{
+		uint8_t header[peerFrameHeaderBytes];
+		const auto headerBytes = std::fread(header, 1u, sizeof(header), input);
+		if (headerBytes == 0u) {
+			return std::feof(input) ? FrameReadStatus::cleanEof : FrameReadStatus::malformed;
+		}
+		if (headerBytes != sizeof(header)
+			|| !std::equal(peerFrameMagic.begin(), peerFrameMagic.end(), header)) return FrameReadStatus::malformed;
+		const size_t length = decode32(header + peerFrameMagic.size());
+		if (length < 2u || length > maximumFrameBytes) return FrameReadStatus::malformed;
+		if (length > capacity_) {
+			const size_t capacity = std::max(length, std::min(capacity_ * 2u, retainedBytes_));
+			storage_ = std::make_unique_for_overwrite<uint8_t[]>(capacity);
+			capacity_ = capacity;
+		}
+		// A partial read must never expose uninitialized bytes to the dispatcher.
+		size_ = 0u;
+		if (std::fread(storage_.get(), 1u, length, input) != length) return FrameReadStatus::malformed;
+		size_ = length;
+		return FrameReadStatus::ready;
 	}
-	if (headerBytes != sizeof(header)
-		|| !std::equal(peerFrameMagic.begin(), peerFrameMagic.end(), header)) return FrameReadStatus::malformed;
-	const uint32_t length = decode32(header + peerFrameMagic.size());
-	if (length < 2u || length > maximumFrameBytes) return FrameReadStatus::malformed;
-	body.resize(length);
-	return std::fread(body.data(), 1u, body.size(), input) == body.size()
-		? FrameReadStatus::ready : FrameReadStatus::malformed;
-}
+
+	std::span<const uint8_t> bytes() const { return {storage_.get(), size_}; }
+
+	void reset()
+	{
+		size_ = 0u;
+		if (capacity_ <= retainedBytes_) return;
+		storage_.reset();
+		capacity_ = 0u;
+	}
+
+private:
+	std::unique_ptr<uint8_t[]> storage_;
+	const size_t retainedBytes_;
+	size_t capacity_ = 0u;
+	size_t size_ = 0u;
+};
 
 template <size_t HeaderBytes>
 inline bool writeFramedPayload(std::FILE *output, std::array<uint8_t, HeaderBytes> &header,
@@ -75,7 +106,7 @@ inline bool writeReplyFrame(std::FILE *output, uint8_t version, uint8_t operatio
 
 class Reader {
 public:
-	explicit Reader(const std::vector<uint8_t> &bytes) : bytes_(bytes) {}
+	explicit Reader(std::span<const uint8_t> bytes) : bytes_(bytes) {}
 	bool byte(uint8_t &value) { return take(&value, 1u); }
 	bool unsigned32(uint32_t &value)
 	{
@@ -129,7 +160,7 @@ private:
 		return true;
 	}
 	size_t remaining() const { return bytes_.size() - offset_; }
-	const std::vector<uint8_t> &bytes_;
+	const std::span<const uint8_t> bytes_;
 	size_t offset_ = 0u;
 };
 

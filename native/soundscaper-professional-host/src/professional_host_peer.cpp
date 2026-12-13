@@ -34,8 +34,8 @@
 
 namespace {
 
+using soundscaper::professional::codec::FrameBuffer;
 using soundscaper::professional::codec::FrameReadStatus;
-using soundscaper::professional::codec::readFrame;
 using soundscaper::professional::codec::writeReplyFrame;
 using soundscaper::professional::maximumPeerPluginStateBytes;
 constexpr uint8_t protocolVersion = 2u;
@@ -63,7 +63,7 @@ class Peer {
 public:
 	~Peer() { close(); }
 	bool finished() const { return finished_; }
-	bool dispatch(const std::vector<uint8_t> &request, FILE *output, Writer &payload)
+	bool dispatch(std::span<const uint8_t> request, FILE *output, Writer &payload)
 	{
 		Reader reader(request);
 		uint8_t version = 0u, rawOperation = 0u;
@@ -276,14 +276,14 @@ constexpr size_t maximumRetainedReplyBytes = 2u * sizeof(uint32_t) + maximumReta
 int runFramedPeer(FILE *output)
 {
 	Peer peer;
-	std::vector<uint8_t> request;
+	FrameBuffer request(maximumRetainedRequestBytes);
 	Writer payload;
 	for (;;) {
-		const FrameReadStatus status = readFrame(stdin, request);
+		const FrameReadStatus status = request.read(stdin);
 		if (status != FrameReadStatus::ready) return status == FrameReadStatus::cleanEof ? 0 : 125;
-		if (!peer.dispatch(request, output, payload)) return 125;
+		if (!peer.dispatch(request.bytes(), output, payload)) return 125;
 		payload.reset(maximumRetainedReplyBytes);
-		if (request.capacity() > maximumRetainedRequestBytes) std::vector<uint8_t>{}.swap(request);
+		request.reset();
 		if (peer.finished()) {
 #if !defined(__APPLE__)
 			soundscaper::shutdownJuceMessageDispatcher();
