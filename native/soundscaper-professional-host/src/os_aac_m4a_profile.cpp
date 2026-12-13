@@ -8,8 +8,8 @@
 #include <cstdint>
 #include <fstream>
 #include <limits>
+#include <memory>
 #include <span>
-#include <vector>
 
 namespace soundscaper::os_audio {
 namespace {
@@ -497,12 +497,14 @@ bool exactAacLcM4aFile(
 		return false;
 	}
 	std::ifstream file(path, std::ios::binary);
-	std::vector<uint8_t> bytes(static_cast<size_t>(expectedBytes));
-	if (!file.read(reinterpret_cast<char *>(bytes.data()),
-		static_cast<std::streamsize>(bytes.size()))) return false;
+	if (!file) return false;
+	const auto length = static_cast<size_t>(expectedBytes);
+	const auto bytes = std::make_unique_for_overwrite<uint8_t[]>(length);
+	if (!file.read(reinterpret_cast<char *>(bytes.get()),
+		static_cast<std::streamsize>(length))) return false;
 	// A longer file is a different file than the one whose length was authenticated.
 	if (file.peek() != std::char_traits<char>::eof()) return false;
-	return exactAacLcM4a(bytes, sampleRate, channelCount, refusal);
+	return exactAacLcM4a({bytes.get(), length}, sampleRate, channelCount, refusal);
 }
 
 bool exactAacLcM4aFile(
