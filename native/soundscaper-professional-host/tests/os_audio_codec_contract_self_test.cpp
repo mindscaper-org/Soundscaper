@@ -2,6 +2,7 @@
 
 #include "os_audio_codec_contract.h"
 
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <limits>
@@ -55,6 +56,13 @@ int main()
 	for (int32_t sample = -32768; sample <= 32767; ++sample) {
 		if (!quantizeFloat32Pcm16(static_cast<float>(sample) / 32768.0f, quantized)
 			|| quantized != sample) return 7;
+		const float tie = (static_cast<float>(sample) + 0.5f) / 32768.0f;
+		const auto upper = std::min<int32_t>(sample + 1, 32767);
+		if (!quantizeFloat32Pcm16(std::nextafter(tie, -std::numeric_limits<float>::infinity()), quantized)
+			|| quantized != sample
+			|| !quantizeFloat32Pcm16(tie, quantized) || quantized != (sample < 0 ? sample : upper)
+			|| !quantizeFloat32Pcm16(std::nextafter(tie, std::numeric_limits<float>::infinity()), quantized)
+			|| quantized != upper) return 7;
 	}
 	if (!quantizeFloat32Pcm16(1.0f, quantized) || quantized != 32767
 		|| !quantizeFloat32Pcm16(std::numeric_limits<float>::max(), quantized) || quantized != 32767

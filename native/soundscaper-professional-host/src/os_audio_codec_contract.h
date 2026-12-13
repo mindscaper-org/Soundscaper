@@ -48,8 +48,10 @@ inline bool quantizeFloat32Pcm16(float sample, int16_t &result)
 {
 	if (!std::isfinite(sample)) return false;
 	// Float32 PCM maps the signed 16-bit grid with a 2^15 scale in both directions.
-	const long rounded = std::lround(std::clamp(sample, -1.0f, 1.0f) * 32768.0f);
-	result = static_cast<int16_t>(rounded > 32767L ? 32767L : rounded);
+	const double scaled = static_cast<double>(std::min(std::abs(sample), 1.0f)) * 32768.0;
+	// Widen before adding the bias so neighboring Float32 samples remain on either side of a tie.
+	const auto magnitude = static_cast<int32_t>(scaled + 0.5);
+	result = static_cast<int16_t>(sample < 0.0f ? -magnitude : std::min<int32_t>(magnitude, 32767));
 	return true;
 }
 
