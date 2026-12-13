@@ -35,7 +35,7 @@ export function preserveGlobalAutomationAfterReplacementBatch(
 	if (!commanded.automationLanes.length) return commanded;
 	const commands = replacementBatchLeaves(command);
 	if (!commands) return commanded;
-	const addressedTrackId = createAddressedTrackSelector(previous);
+	const addressedTrackId = createAddressedTrackSelector(previous, commanded.automationLanes);
 	const programmeLanes = commanded.automationLanes.filter(lane => addressedTrackId(lane) === null);
 	if (!programmeLanes.length) return commanded;
 	if (command.commands.some(child => child.type === 'batch')) {
@@ -109,7 +109,7 @@ export function preserveAutomationLanesAfterInheritedCommand(
 	if (!lanes.length) return lanes;
 	const plan = planAutomationEdits(previous, commanded, command);
 	if (plan.byTrackId.size === 0 && plan.global?.length === 0) return lanes;
-	const addressedTrackId = createAddressedTrackSelector(previous);
+	const addressedTrackId = createAddressedTrackSelector(previous, lanes);
 	if (plan.global === null && lanes.some((lane) => addressedTrackId(lane) === null)) {
 		throw new RangeError('All-track automation cannot reconcile distinct sequence interval maps.');
 	}
@@ -375,14 +375,25 @@ function commonEditSeries(
 	return first;
 }
 
-function createAddressedTrackSelector(project: SoundscaperProject): (lane: AutomationLaneV21) => string | null {
+function createAddressedTrackSelector(project: SoundscaperProject, lanes: readonly AutomationLaneV21[]): (lane: AutomationLaneV21) => string | null {
 	let edgeTracks: ReadonlyMap<string, string> | undefined;
 	return ({ address }) => {
 		if (address.kind !== 'edge') return address.strip.kind === 'track' ? address.strip.id : null;
-		edgeTracks ??= new Map(project.mixer.edges.flatMap(edge => edge.source.kind === 'track'
-			? [[edge.id, edge.source.id] as const] : []));
+		edgeTracks ??= addressedEdgeTracks(project, lanes);
 		return edgeTracks.get(address.edgeId) ?? null;
 	};
+}
+
+function addressedEdgeTracks(project: SoundscaperProject, lanes: readonly AutomationLaneV21[]): ReadonlyMap<string, string> {
+	const pending = new Set<string>();
+	for (const { address } of lanes) if (address.kind === 'edge') pending.add(address.edgeId);
+	const tracks = new Map<string, string>();
+	for (const { id, source } of project.mixer.edges) {
+		if (!pending.delete(id)) continue;
+		if (source.kind === 'track') tracks.set(id, source.id);
+		if (pending.size === 0) break;
+	}
+	return tracks;
 }
 
 function trackPlan(
