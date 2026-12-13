@@ -209,6 +209,38 @@ test('committing a freeze drops lanes addressed to the sidechain edges it remove
 	assert.equal(committed.automationLanes.some(({ id }) => id === 'sidechain-level'), false);
 });
 
+void test('editing a frozen project does not serialize unrelated mixer assignments for the sidechain guard', context => {
+	const { project, freeze, derivedSource, sourceContentIdentities } = fixture();
+	const guideIds = new Set(Array.from({ length: 96 }, (_, index) => `guide-${String(index)}`));
+	const enlarged = applySoundscaperProjectCommand(project, { type: 'batch', commands: Array.from(guideIds, id => ({
+		type: 'track/add', track: createAudioTrack({ id, clipIds: [] }),
+	})) }, { now: NOW });
+	const installed = applySoundscaperProjectCommand(enlarged, {
+		type: 'audio-freeze/install',
+		trackId: 'voice', expectedFreeze: null, replacementFreeze: freeze, derivedSource, sourceContentIdentities,
+	}, { now: NOW });
+	const guideEdges = new Set(installed.mixer.edges
+		.filter(edge => edge.source.kind === 'track' && guideIds.has(edge.source.id))
+		.map(({ id }) => id));
+	assert.equal(guideEdges.size, guideIds.size);
+	let serialized = 0;
+	const stringify = JSON.stringify;
+	context.mock.method(JSON, 'stringify', function (...args: Parameters<typeof JSON.stringify>): string | undefined {
+		const value = args[0] as unknown;
+		const id = value && typeof value === 'object' ? (value as { id?: unknown }).id : undefined;
+		if (typeof id === 'string' && guideEdges.has(id)
+			&& new Error().stack?.includes('at assertNoNewSidechainsIntoFrozenRacks')) serialized += 1;
+		return Reflect.apply(stringify, JSON, args) as string | undefined;
+	});
+
+	const renamed = applySoundscaperProjectCommand(installed, { type: 'project/rename', title: 'Reviewed while frozen' }, { now: NOW });
+	assert.equal(renamed.title, 'Reviewed while frozen');
+	assert.deepEqual(renamed.mixer, installed.mixer);
+	assert.deepEqual(track(renamed).audioFreeze, freeze);
+	assert.deepEqual(freezeRequirements(renamed), freezeRequirements(installed));
+	assert.equal(serialized, 0);
+});
+
 test('an enabled sidechain cannot be authored into an already frozen rack', () => {
 	const { project, freeze, derivedSource, sourceContentIdentities } = fixture();
 	const installed = applySoundscaperProjectCommand(project, {

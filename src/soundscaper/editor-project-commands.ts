@@ -372,12 +372,13 @@ function assertNoNewSidechainsIntoFrozenRacks(
 		.filter((track) => track.type === 'audio' && track.audioFreeze !== undefined)
 		.map(({ id }) => id));
 	if (frozenTrackIds.size === 0) return;
-	const previousEdges = new Map(previous.mixer.edges.map((edge) => [edge.id, JSON.stringify(edge)]));
+	let previousEdges: Map<string, SoundscaperProject['mixer']['edges'][number]> | undefined;
 	for (const edge of next.mixer.edges) {
-		if (!edge.enabled || edge.destination.kind !== 'effect-sidechain'
-			|| previousEdges.get(edge.id) === JSON.stringify(edge)) continue;
+		if (!edge.enabled || edge.destination.kind !== 'effect-sidechain') continue;
 		const strip = edge.destination.strip;
-		if (strip.kind === 'track' && frozenTrackIds.has(strip.id)) {
+		if (strip.kind !== 'track' || !frozenTrackIds.has(strip.id)) continue;
+		const prior = (previousEdges ??= new Map(previous.mixer.edges.map(edge => [edge.id, edge]))).get(edge.id);
+		if (JSON.stringify(prior) !== JSON.stringify(edge)) {
 			throw new RangeError(`Cannot route a sidechain into frozen track ${strip.id}.`);
 		}
 	}
