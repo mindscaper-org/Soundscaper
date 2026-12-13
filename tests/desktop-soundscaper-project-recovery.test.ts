@@ -168,6 +168,50 @@ test('one historical Recovery selection respects the same bounded revision order
 	assert.throws(() => select(4), /main is closed/u);
 });
 
+test('desktop Recovery isolates SQLite revisions outside the exact selection range', async context => {
+	const { main, appDataPath, handshake, handlers, owner } = await recoveryIpcFixture(context);
+	await handlers.get(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.handshake)!(owner, handshake);
+	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
+	const insert = database.prepare(`INSERT INTO project_revisions
+		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 0)`);
+	const project = createSoundscaperProject({ id: 'retained-bounded-history', title: 'Recovery history' });
+	const unrelated = createSoundscaperProject({ id: 'healthy-project', title: 'Unrelated healthy project' });
+	const highest = Number.MAX_SAFE_INTEGER;
+	const beyond = BigInt(highest) + 1n;
+	const retain = (source: typeof project, revision: number | bigint) => {
+		const document = JSON.stringify({ ...source, revision: typeof revision === 'number' ? revision : null });
+		const id = `${source.id}-${String(revision)}`;
+		insert.run(source.id, revision, createHash('sha256').update(document).digest('hex'), id, `${id}.json`,
+			Buffer.byteLength(document), document);
+	};
+	for (let index = 0; index < 34; index++) retain(project, 2 * index);
+	retain(project, highest);
+	retain(project, beyond);
+	retain(project, beyond + 1n);
+	retain(unrelated, 0);
+	retain({ ...unrelated, id: 'damaged-only-project' }, beyond);
+	const list = () => handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.list)!(owner);
+	const select = (revision: number) => handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.readCandidate)!(owner, { projectId: project.id, revision });
+	await context.test('lists the latest addressable snapshot beside unrelated healthy projects', () => {
+		assert.deepEqual(list(), [
+			{ id: unrelated.id, title: unrelated.title, revision: 0 },
+			{ id: project.id, title: project.title, revision: highest },
+		]);
+	});
+	await context.test('inspects the newest 32 exact revisions', () => {
+		const candidates = main.readProjectRecoveryCandidates(project.id);
+		assert.deepEqual(candidates.map(({ revision }) => revision), [highest, ...Array.from({ length: 31 }, (_, index) => 66 - 2 * index)]);
+		assert.deepEqual(candidates[0]?.project, { ...project, revision: highest });
+	});
+	await context.test('selects the same history and retains unaddressable rows', () => {
+		assert.ok(select(6), 'the newest 32 addressable snapshots include revision 6');
+		assert.equal(select(4), null);
+		assert.throws(() => select(Number(beyond)), /candidate revision is invalid/u);
+		assert.equal(database.prepare('SELECT COUNT(*) AS count FROM project_revisions').get()?.count, 39);
+	});
+});
+
 test('desktop Recovery inspects exact retained revisions when the catalog is damaged', async context => {
 	const { main, appDataPath, handshake, handlers, owner } = await recoveryIpcFixture(context);
 	await handlers.get(SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.handshake)!(owner, handshake);

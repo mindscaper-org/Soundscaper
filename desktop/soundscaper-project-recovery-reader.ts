@@ -10,6 +10,8 @@ import type { SoundscaperDesktopLibraryProject } from './soundscaper-project-lib
 import { validateSoundscaperDesktopProjectLibraryProjectId } from './soundscaper-project-library-transfer-contract.ts';
 
 const MAXIMUM_DOCUMENT_BYTES = 256 * 1024 * 1024;
+// SQLite's integer range is wider than the revision numbers the Recovery bridge can select.
+const MAXIMUM_RECOVERY_REVISION = Number.MAX_SAFE_INTEGER;
 const MAXIMUM_RECOVERY_REVISIONS = 32;
 const MAXIMUM_RECOVERY_PROJECTS = 4_096;
 const MAXIMUM_CACHED_TITLES = 128;
@@ -43,8 +45,8 @@ export function readSoundscaperDesktopProjectRecoveryCandidates(
 ): readonly ProjectRecoveryCandidate[] {
 	const projectId = validateSoundscaperDesktopProjectLibraryProjectId(projectIdValue);
 	const rows = database.prepare(`SELECT project_revision, document_json, project_sha256
-		FROM project_revisions WHERE project_id = ? ORDER BY project_revision DESC LIMIT ?`)
-		.all(projectId, MAXIMUM_RECOVERY_REVISIONS);
+		FROM project_revisions WHERE project_id = ? AND project_revision BETWEEN 0 AND ?
+		ORDER BY project_revision DESC LIMIT ?`).all(projectId, MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
 	return rows.map(row => recoveryCandidate(row, projectId, current));
 }
 
@@ -56,8 +58,9 @@ export function readSoundscaperDesktopProjectRecoveryCandidate(
 	const row = database.prepare(`SELECT project_revision, document_json, project_sha256
 		FROM project_revisions WHERE project_id = ? AND project_revision = ?
 		AND project_revision IN (
-			SELECT project_revision FROM project_revisions WHERE project_id = ? ORDER BY project_revision DESC LIMIT ?
-		)`).get(projectId, revision, projectId, MAXIMUM_RECOVERY_REVISIONS);
+			SELECT project_revision FROM project_revisions WHERE project_id = ? AND project_revision BETWEEN 0 AND ?
+			ORDER BY project_revision DESC LIMIT ?
+		)`).get(projectId, revision, projectId, MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
 	return row ? recoveryCandidate(row, projectId, current) : null;
 }
 
@@ -86,7 +89,8 @@ function recoveryCandidate(
 
 export function listSoundscaperDesktopProjectRecoverySummaries(database: DatabaseSync): readonly ProjectRecoverySummary[] {
 	const rows = database.prepare(`SELECT project_id, MAX(project_revision) AS revision
-		FROM project_revisions GROUP BY project_id ORDER BY project_id`).iterate();
+		FROM project_revisions WHERE project_revision BETWEEN 0 AND ?
+		GROUP BY project_id ORDER BY project_id`).iterate(MAXIMUM_RECOVERY_REVISION);
 	const latest = database.prepare('SELECT document_json FROM project_revisions WHERE project_id = ? AND project_revision = ?');
 	const previous = recoveryTitles.get(database);
 	const titles = new Map<string, RecoveryTitle>();
