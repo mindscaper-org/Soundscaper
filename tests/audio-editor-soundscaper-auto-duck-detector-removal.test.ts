@@ -29,9 +29,13 @@ void test('removing an obsolete Auto Duck selector track keeps its live bus dete
 	const duck = createEffect('audacity-auto-duck', { id: 'duck', context: { controlTrackId: oldSelectorTrack.id },
 		params: { duckAmountDb: -12, thresholdDb: -24, maximumPause: 0, outerFadeDown: 0, outerFadeUp: 0 } });
 	const voice = createAudioTrack({ id: 'programme', clipIds: [programmeClip.id], effectsActive: true, effects: [duck] });
+	const otherRacks = Array.from({ length: 24 }, (_, index) => createAudioTrack({
+		id: `background-duck-${index}`, effectsActive: false, effects: [{ ...duck, id: `duck-${index}` }],
+	}));
+	const unrelatedTracks = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `unrelated-${index}` }));
 	const base = createSoundscaperProject({ id: 'retired-duck-selector', sampleRate: RATE,
 		sources: [programme, detector, guide], clips: [programmeClip, detectorClip, guideClip],
-		tracks: [voice, oldSelectorTrack, actualKey, unaffectedGuide],
+		tracks: [voice, ...otherRacks, ...unrelatedTracks, oldSelectorTrack, actualKey, unaffectedGuide],
 	});
 	const bus: MixerStripV21 = { id: 'control-bus', name: 'Control bus', color: '#808080', channelCount: 1,
 		gain: 1, pan: 0, mute: false, solo: false, collapsed: false, effectsActive: true, effects: [] };
@@ -39,11 +43,13 @@ void test('removing an obsolete Auto Duck selector track keeps its live bus dete
 	const busDetector: MixerEdgeV21 = { id: 'authored-bus-detector', kind: 'sidechain', source: busRef,
 		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: voice.id }, effectId: duck.id },
 		position: 'pre-fader', level: 0.75, enabled: true, channelMap: [0] };
+	const otherDetectors: MixerEdgeV21[] = otherRacks.map(({ id }, index) => ({ ...busDetector, id: `detector:${id}`,
+		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id }, effectId: `duck-${index}` } }));
 	const project = createSoundscaperProject({ ...base,
 		mixer: { ...base.mixer, groups: [bus], edges: [...base.mixer.edges.map(edge => edge.source.kind === 'track' && edge.source.id === actualKey.id
 			? { ...edge, destination: busRef, channelMap: [0] } : edge),
 		{ id: 'silent-control-return', kind: 'assignment', source: busRef, destination: { kind: 'master' }, position: 'post-fader',
-			level: 0, enabled: true, channelMap: [0, 0] }, busDetector] },
+			level: 0, enabled: true, channelMap: [0, 0] }, busDetector, ...otherDetectors] },
 		automationLanes: [{ id: 'bus-detector-level', timebase: 'absolute-samples',
 			address: { kind: 'edge', edgeId: busDetector.id, parameterId: 'level' },
 			points: [{ id: 'detector-opening', position: 0, value: 0.75 }], segments: [] }],
@@ -56,7 +62,19 @@ void test('removing an obsolete Auto Duck selector track keeps its live bus dete
 	const beforeRender = await fixture.render(FRAMES * 2);
 	const attenuated = Math.abs(beforeRender[0]![FRAMES / 2]!);
 	assert.ok(attenuated > 0.01 && attenuated < 0.04, 'the authored bus detector attenuates the programme');
-	await controller.actions.track.remove(oldSelectorTrack.id);
+	const some = Array.prototype.some;
+	let inspectedTracks = 0;
+	Array.prototype.some = function <Value>(this: Value[],
+		predicate: (value: Value, index: number, array: Value[]) => unknown, thisArg?: unknown): boolean {
+		if (this.length !== opening.tracks.length || !new Error().stack?.includes('at reconcileAutoDuckControlRoutes')) {
+			return some.call(this, predicate, thisArg);
+		}
+		return some.call(this, (value, index, array) => {
+			inspectedTracks += 1;
+			return predicate.call(thisArg, value, index, array);
+		});
+	};
+	try { await controller.actions.track.remove(oldSelectorTrack.id); } finally { Array.prototype.some = some; }
 	const edited = clipboardProject(controller.project);
 	assert.ok(!edited.tracks.some(track => track.id === oldSelectorTrack.id));
 	const target = edited.tracks.find(track => track.id === voice.id);
@@ -65,6 +83,13 @@ void test('removing an obsolete Auto Duck selector track keeps its live bus dete
 	assert.ok(selector && typeof selector === 'object' && 'controlTrackId' in selector);
 	assert.equal(selector.controlTrackId, null);
 	assert.equal(target.effects[0]?.enabled, true);
+	for (const { id } of otherRacks) {
+		const rack = edited.tracks.find(track => track.id === id);
+		assert.ok(rack?.type === 'audio');
+		const control = rack.effects[0]?.context;
+		assert.ok(control && typeof control === 'object' && 'controlTrackId' in control);
+		assert.equal(control.controlTrackId, null);
+	}
 	assertPcmChannelsEqual(await fixture.render(FRAMES * 2), beforeRender, 'surviving bus detector and independent guide');
 	assert.deepEqual(edited.mixer.edges, opening.mixer.edges.filter(edge => edge.source.kind !== 'track' || edge.source.id !== oldSelectorTrack.id));
 	assert.deepEqual(edited.automationLanes, opening.automationLanes);
@@ -89,4 +114,6 @@ void test('removing an obsolete Auto Duck selector track keeps its live bus dete
 	const dryRender = await fixture.render(FRAMES * 2);
 	assert.ok(Math.abs(dryRender[0]![FRAMES / 2]!) > 3 * attenuated);
 	assertPcmChannelsEqual(dryRender.map(channel => channel.subarray(FRAMES)), beforeRender.map(channel => channel.subarray(FRAMES)), 'guide after detector removal');
+	context.diagnostic(`${inspectedTracks} prior track records inspected to retire a shared selector`);
+	assert.equal(inspectedTracks, 1 + opening.tracks.findIndex(track => track.id === oldSelectorTrack.id));
 });

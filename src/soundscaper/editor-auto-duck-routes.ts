@@ -64,6 +64,7 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		if (assigned) assigned.push(edge);
 		else assignedByEffect.set(key, [edge]);
 	}
+	let removedControls: Map<string, boolean> | undefined;
 	for (const { strip, width: declaredWidth, effect, key } of effects) {
 		const control = effect.context?.controlTrackId;
 		const assigned = assignedByEffect.get(key) ?? [];
@@ -71,8 +72,13 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		if (control === null || control === undefined || control === '') {
 			if (typeof previousControl === 'string' && previousControl && assigned.length) {
 				// Track deletion clears the selector independently of surviving authored detectors.
-				if (!audioTrackIds.has(previousControl)
-					&& previous.tracks.some(track => track.type === 'audio' && track.id === previousControl)) continue;
+				if (!audioTrackIds.has(previousControl)) {
+					removedControls ??= new Map();
+					const removed = removedControls.get(previousControl)
+						?? previous.tracks.some(track => track.type === 'audio' && track.id === previousControl);
+					removedControls.set(previousControl, removed);
+					if (removed) continue;
+				}
 				const edited = editableEdges();
 				for (const edge of assigned) edited.delete(edge.id);
 			}
