@@ -335,11 +335,9 @@ function stripRecord(project: SoundscaperProject, strip: StripRef): DataRecord |
 	if (strip.kind === 'track') {
 		return record(project.tracks.find(({ id }) => id === strip.id));
 	}
-	return record([
-		...project.mixer.groups,
-		...project.mixer.sends,
-		...project.mixer.cues,
-	].find(({ id }) => id === strip.id));
+	const { groups, sends, cues } = project.mixer;
+	const matches = ({ id }: Readonly<{ id: string }>): boolean => id === strip.id;
+	return record(groups.find(matches) ?? sends.find(matches) ?? cues.find(matches));
 }
 
 function effectForStrip(
