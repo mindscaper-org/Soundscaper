@@ -90,9 +90,14 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 			clips.push(...alternateClips);
 			tracks.push(createVideoTrack({ id: 'alternate-track', clipIds: alternateClips.map(({ id }) => id), solo: variant === 'soloed-secondary' }));
 		}
+		const folders = [
+			{ id: 'programme-folder', name: 'Selected picture' },
+			...Array.from({ length: 31 }, (_, index) => ({ id: `review-folder-${String(index)}`, name: `Review ${String(index + 1)}` })),
+		];
 		const hierarchy = sequences.map(sequence => sequence.id === main.id ? { ...sequence, trackNodes: [
 			{ kind: 'folder' as const, id: 'programme-folder', parentFolderId: null },
 			{ kind: 'track' as const, id: 'programme-track', parentFolderId: 'programme-folder' },
+			...folders.slice(1).map(({ id }) => ({ kind: 'folder' as const, id, parentFolderId: null })),
 			...(guide ? [{ kind: 'track' as const, id: 'guides', parentFolderId: null }] : []),
 		] } : sequence);
 		if (variant === 'soloed-secondary') {
@@ -100,7 +105,7 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 			tracks.reverse();
 		}
 		const project = createSoundscaperProject({ id: 'export-selected-sequence', sampleRate: SAMPLE_RATE,
-			primarySequenceId: main.id, sources, clips, tracks, trackFolders: [{ id: 'programme-folder', name: 'Selected picture' }],
+			primarySequenceId: main.id, sources, clips, tracks, trackFolders: folders,
 			sequences: hierarchy,
 		});
 		const archive = createSoundscaperScapeNativeRuntime();
@@ -133,6 +138,18 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		const planRequest = { canonicalProject: reopened, exportProject, format: 'webm', range: 'project', includeAudio: false, canvas: undefined } as const;
 		let planClipFreezes = 0;
 		let coordinateReprojections = 0;
+		let folderProjectionReads = 0;
+		const folderIds = new Set(folders.map(({ id }) => id));
+		const descriptor = Object.getOwnPropertyDescriptor;
+		const observedFolders = context.mock.method(Object, 'getOwnPropertyDescriptor', (target: object, key: PropertyKey) => {
+			if (key === 'name' && folderIds.has((target as { id?: string }).id ?? '')) {
+				const stack = new Error().stack ?? '';
+				if (stack.includes('at mediaProjectionLineage') && stack.includes('at projectTrackFolderMediaStateV12')) {
+					folderProjectionReads += 1;
+				}
+			}
+			return descriptor(target, key);
+		});
 		const clipIds = new Set(clips.map(({ id }) => id));
 		const observedClips = new WeakSet<object>();
 		const freeze = Object.freeze;
@@ -150,7 +167,7 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		});
 		let plan: ReturnType<typeof strategy.createPlan>;
 		try { plan = strategy.createPlan(planRequest); }
-		finally { observedFreeze.mock.restore(); }
+		finally { observedFreeze.mock.restore(); observedFolders.mock.restore(); }
 		assert.ok(plan);
 		assertVideoKeyframeExportPlanV7(plan);
 		const reads: string[] = [];
@@ -217,5 +234,6 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		}
 		assert.equal(planClipFreezes, 0, `${String(clips.length)} fresh plan clips need no second freeze pass`);
 		assert.equal(coordinateReprojections, 0, 'the freshly resolved coordinates should be reused through the plan');
+		assert.equal(folderProjectionReads, folders.length, 'canonical proof and plan share one folder projection');
 	});
 }

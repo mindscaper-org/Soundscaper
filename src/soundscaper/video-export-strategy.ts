@@ -117,7 +117,7 @@ export function createSoundscaperVideoExportStrategy(
 				...(request.bundledAudioCodec ? { bundledAudioCodec: request.bundledAudioCodec } : {}),
 				...(request.audioLayout === undefined ? {} : { audioLayout: request.audioLayout }),
 				...(request.captions === undefined ? {} : { captions: request.captions }),
-			});
+			}, canonicalProjection);
 			planAuthorities.set(plan, Object.freeze({
 				canonicalProject: request.canonicalProject, exportProject: request.exportProject,
 			}));

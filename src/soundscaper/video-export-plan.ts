@@ -51,13 +51,15 @@ export function createSoundscaperVideoKeyframeExportPlan(
 export function planSoundscaperVideoRuntimeProjection(
 	runtimeProject: Readonly<Record<string, unknown>>,
 	request: SoundscaperVideoKeyframeExportPlanRequest,
+	folderProjection?: Readonly<Record<string, unknown>>,
 ): VideoKeyframeExportPlanV7 {
-	return buildSoundscaperVideoKeyframeExportPlan(request, () => runtimeProject);
+	return buildSoundscaperVideoKeyframeExportPlan(request, () => runtimeProject, folderProjection);
 }
 
 function buildSoundscaperVideoKeyframeExportPlan(
 	request: SoundscaperVideoKeyframeExportPlanRequest,
 	projectForPlan: () => Readonly<Record<string, unknown>>,
+	folderProjection?: Readonly<Record<string, unknown>>,
 ): VideoKeyframeExportPlanV7 {
 	if (request.captions != null) {
 		throw new RangeError('The Soundscaper keyed desktop video path cannot deliver captions.');
@@ -68,7 +70,7 @@ function buildSoundscaperVideoKeyframeExportPlan(
 	let runtimeProject = projectForPlan();
 	const needsSequenceScope = Array.isArray(runtimeProject.sequences) && runtimeProject.sequences.length > 1;
 	if (needsSequenceScope || (Array.isArray(runtimeProject.trackFolders) && runtimeProject.trackFolders.length > 0)) {
-		const mediaProject = projectTrackFolderMediaStateV12(runtimeProject);
+		const mediaProject = folderProjection ?? projectTrackFolderMediaStateV12(runtimeProject);
 		const selected = needsSequenceScope
 			? inheritTrackFolderMediaStateProjectionV12(mediaProject, exportSequenceProject(mediaProject)) : mediaProject;
 		runtimeProject = selected !== runtimeProject && isRuntimeProjectProjection(runtimeProject)
