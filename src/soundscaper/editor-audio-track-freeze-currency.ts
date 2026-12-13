@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { audioTrackFreezeRenderFingerprintV1 } from '../common/editor/audio-track-freeze-v21.ts';
+import { isImmutableDataTree } from '../common/editor/immutable-data-tree.ts';
 import type { SoundscaperProject } from './editor-project.ts';
 import type { EditorProjectToken } from '../common/editor/controller/shared/lifecycle.ts';
 import { createFreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
@@ -21,6 +22,8 @@ export interface SoundscaperFreezeTicket {
 	readonly fingerprint: string;
 	readonly generation?: EditorProjectToken;
 }
+
+const matchedSnapshots = new WeakMap<SoundscaperFreezeTicket, SoundscaperProject>();
 
 /** Content edits can preserve a render; closing and reopening its document cannot. */
 export function captureSoundscaperFreezeProject(
@@ -49,13 +52,18 @@ export function assertCurrentSoundscaperFreezeProject(
 	ticket: SoundscaperFreezeTicket,
 ): void {
 	if (ticket.generation) controller.assertProjectGeneration?.(ticket.generation);
-	if (controller.project === ticket.project) return;
 	const current = controller.project as SoundscaperProject | undefined;
+	if (current === ticket.project) return;
 	if (current?.id !== ticket.project.id) {
 		throw new DOMException('The audio freeze project changed.', 'AbortError');
 	}
+	if (matchedSnapshots.get(ticket) === current) return;
 	if (currentFingerprint(current, ticket) !== ticket.fingerprint) {
 		throw new DOMException('The audio freeze project changed.', 'AbortError');
+	}
+	// Each source and publication step may present the same immutable successor.
+	if (Object.isFrozen(ticket) && Object.isFrozen(current) && isImmutableDataTree(current)) {
+		matchedSnapshots.set(ticket, current);
 	}
 }
 
