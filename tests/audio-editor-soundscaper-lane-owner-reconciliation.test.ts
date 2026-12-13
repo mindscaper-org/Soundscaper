@@ -15,7 +15,7 @@ const RATE = 48_000;
 const FRAMES = 256;
 const MASTER = { kind: 'master' } as const;
 
-void test('reopened clip rename with Master automation skips unrelated mixer routes in lane reconciliation', async context => {
+void test('reopened clip rename with Master automation skips unrelated lane owner work', async context => {
 	const fixture = await audioRenderCustody(context);
 	const { controller, store } = fixture;
 	const voice = createAudioSource({ id: 'dialogue-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 2 });
@@ -44,8 +44,23 @@ void test('reopened clip rename with Master automation skips unrelated mixer rou
 	const mix = await fixture.render(FRAMES * 2);
 	assert.deepEqual(mix.map(channel => channel[FRAMES / 2]), [0.125, -0.0625]);
 	const returnIds = new Set(returns.map(({ id }) => id));
+	const ownerIds = new Set([dialogueTrack.id, guideTrack.id, ...groups.map(({ id }) => id), ...opening.mixer.edges.map(({ id }) => id)]);
 	const freeze = Object.freeze;
+	const mapSet = Map.prototype.set;
+	const setAdd = Set.prototype.add;
 	let unrelatedRouteCopies = 0;
+	let validationOwnerEntries = 0;
+	const recordOwner = (id: unknown): void => {
+		if (typeof id === 'string' && ownerIds.has(id) && new Error().stack?.includes('at validateAutomationLanes')) validationOwnerEntries += 1;
+	};
+	const indexedMap = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, owner: unknown) {
+		recordOwner(id);
+		return mapSet.call(this, id, owner);
+	});
+	const indexedSet = context.mock.method(Set.prototype, 'add', function (this: Set<unknown>, id: unknown) {
+		recordOwner(id);
+		return setAdd.call(this, id);
+	});
 	const observed = context.mock.method(Object, 'freeze', (value: unknown) => {
 		if (value && typeof value === 'object' && 'id' in value && typeof value.id === 'string' && returnIds.has(value.id)) {
 			const stack = new Error().stack;
@@ -54,7 +69,7 @@ void test('reopened clip rename with Master automation skips unrelated mixer rou
 		return freeze(value);
 	});
 	try { await controller.actions.clip.update(scene.id, { title: 'Dialogue pickup' }); }
-	finally { observed.mock.restore(); }
+	finally { observed.mock.restore(); indexedSet.mock.restore(); indexedMap.mock.restore(); }
 	const renamed = clipboardProject(controller.project);
 	assert.deepEqual(renamed.clips, opening.clips.map(clip => clip.id === scene.id ? { ...clip, title: 'Dialogue pickup' } : clip));
 	assert.deepEqual(renamed.mixer, opening.mixer);
@@ -75,6 +90,8 @@ void test('reopened clip rename with Master automation skips unrelated mixer rou
 	assert.deepEqual(edited.mixer.edges, opening.mixer.edges.filter(edge => edge.id !== retiredReturn.id));
 	assertPcmChannelsEqual(await fixture.render(FRAMES * 2), mix, 'exact automated mix with unrelated bus retired');
 	assert.equal(unrelatedRouteCopies, 0);
+	context.diagnostic(`${String(validationOwnerEntries)} unrelated owner index entries during production lane validation`);
+	assert.equal(validationOwnerEntries, 0);
 });
 
 function lane(id: string, address: AutomationLaneV21['address']): AutomationLaneV21 {

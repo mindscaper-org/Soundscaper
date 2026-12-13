@@ -238,13 +238,14 @@ function validateAutomationLanes(project: Record<string, unknown>, graph: MixerG
 	if (laneValues.length === 0) return
 	const lanes = laneValues.map((lane) => prepareAutomationLaneForSchedulingV21(lane))
 	assertAutomationLaneIdentitiesUniqueV21(lanes)
-	const tracks = new Map(recordArray(project.tracks, 'project.tracks').map((track) => [String(track.id), track]))
-	const nodes = new Map([...graph.groups, ...graph.sends, ...graph.cues].map((node) => [node.id, node]))
-	const edges = new Set(graph.edges.map((edge) => edge.id))
+	let tracks: ReadonlyMap<string, Readonly<Record<string, unknown>>> | undefined
+	let nodes: ReadonlyMap<string, MixerGraphV21['groups'][number]> | undefined
+	let edges: ReadonlySet<string> | undefined
 	const effectRacks = new Map<object, Map<unknown, Readonly<Record<string, unknown>>>>()
 	const descriptorInventories = new Map<string, ReadonlyMap<string, ParameterDescriptor>>()
 	for (const lane of lanes) {
 		if (lane.address.kind === 'edge') {
+			edges ??= new Set(graph.edges.map((edge) => edge.id))
 			if (!edges.has(lane.address.edgeId)) {
 				throw new ReferenceError(`Automation lane ${lane.id} references missing mixer edge ${lane.address.edgeId}`)
 			}
@@ -255,8 +256,8 @@ function validateAutomationLanes(project: Record<string, unknown>, graph: MixerG
 		const owner = strip.kind === 'master'
 			? dataRecord(project.master, 'project.master')
 			: strip.kind === 'track'
-				? tracks.get(strip.id)
-				: nodes.get(strip.id)
+				? (tracks ??= new Map(recordArray(project.tracks, 'project.tracks').map((track) => [String(track.id), track]))).get(strip.id)
+				: (nodes ??= new Map([...graph.groups, ...graph.sends, ...graph.cues].map((node) => [node.id, node]))).get(strip.id)
 		if (!owner) throw new ReferenceError(`Automation lane ${lane.id} references missing ${strip.kind}`)
 		if (lane.address.kind !== 'effect') {
 			validateLaneDescriptor(lane, stripParameterDescriptor(lane.address))
