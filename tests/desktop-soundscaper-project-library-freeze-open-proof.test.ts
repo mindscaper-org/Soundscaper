@@ -10,6 +10,7 @@ import test from 'node:test';
 
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import { SoundscaperDesktopProjectLibraryManagedBodies } from '../desktop/soundscaper-project-library-managed-bodies.ts';
 import { createSoundscaperDesktopProjectLibraryContentAddressedBodies } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
@@ -59,6 +60,14 @@ test('warm native Freeze Opens reuse the validated document with the same live o
 			if (key === 'encoding' && 'kind' in value && value.kind === 'audio-freeze') descriptorChecks += 1;
 			return getDescriptor(value, key);
 		});
+		const inventories = context.mock.method(SoundscaperDesktopProjectLibraryManagedBodies.prototype, 'readRevisionDescriptors');
+		const bodyIds = new Set(bodies.map(({ bindingId }) => bindingId));
+		let indexedDescriptors = 0;
+		const set = Map.prototype.set;
+		const descriptorCache = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, value: unknown) {
+			if (typeof id === 'string' && bodyIds.has(id) && value && typeof value === 'object' && 'json' in value) indexedDescriptors++;
+			return set.call(this, id, value);
+		});
 		let exactDocumentParses: number;
 		let newAuthorityParses: number;
 		let exactOpenDescriptorChecks: number;
@@ -82,7 +91,14 @@ test('warm native Freeze Opens reuse the validated document with the same live o
 			assert.deepEqual(await session.readBodyChunk({ projectId: project.id, metadataRevision: other.metadataRevision,
 				projectRevision: saved.project.projectRevision, projectSha256: saved.project.sha256,
 				body: first, offset: 0, length: pcm.byteLength }), pcm);
-		} finally { observedDescriptors.mock.restore(); observedParse.mock.restore(); digest.mock.restore(); }
+		} finally {
+			observedDescriptors.mock.restore(); observedParse.mock.restore(); digest.mock.restore();
+			inventories.mock.restore(); descriptorCache.mock.restore();
+		}
+		const openInventories = inventories.mock.calls.filter(({ arguments: [id] }) => id === project.id);
+		assert.equal(openInventories.length, 8);
+		assert.deepEqual({ lists: new Set(openInventories.map(({ result }) => result)).size, indexedDescriptors },
+			{ lists: 1, indexedDescriptors: FREEZE_BODIES + 1 });
 
 		const { databasePath, projectsRoot } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 		using database = new DatabaseSync(databasePath);

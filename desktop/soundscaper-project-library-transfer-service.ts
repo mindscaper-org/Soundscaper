@@ -191,8 +191,8 @@ function validateTransferBundle(value: unknown, projectId: string, verifiedBundl
 	if (evidence) {
 		const previous = verifiedBundles?.get(evidence.document);
 		if (previous?.evidence.metadata === evidence.metadata && previous.transfer.bundle.project.projectId === projectId
-			&& previous.evidence.bodies.length === evidence.bodies.length
-			&& previous.evidence.bodies.every((body, index) => body === evidence.bodies[index])) return previous.transfer;
+			&& (previous.evidence.bodies === evidence.bodies || (previous.evidence.bodies.length === evidence.bodies.length
+				&& previous.evidence.bodies.every((body, index) => body === evidence.bodies[index])))) return previous.transfer;
 	}
 	const bundle = validateSoundscaperDesktopProjectLibraryHostBundle(
 		value, projectId, resolveSoundscaperDesktopProjectLibraryDocument, resolveSoundscaperDesktopProjectLibraryMetadata,

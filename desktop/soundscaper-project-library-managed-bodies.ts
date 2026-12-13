@@ -26,6 +26,7 @@ interface CachedDescriptor {
 export class SoundscaperDesktopProjectLibraryManagedBodies {
 	readonly #database: DatabaseSync;
 	readonly #descriptors = new Map<string, CachedDescriptor>();
+	#lastRevisionBodies: readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[] | undefined;
 	#selectPublished: StatementSync | undefined;
 	#selectRevisionBodies: StatementSync | undefined;
 
@@ -42,10 +43,20 @@ export class SoundscaperDesktopProjectLibraryManagedBodies {
 			ORDER BY ownership.ordinal
 		`);
 		const rows = select.all(projectId, revision);
+		const lastBodies = this.#lastRevisionBodies;
+		// A list can be reused only while each live ordinal still matches its cached exact row.
+		if (lastBodies?.length === rows.length && rows.every(({ bodyId, descriptor }, index) => {
+			const body = lastBodies[index]!;
+			const cached = this.#descriptors.get(body.bindingId);
+			return bodyId === body.bindingId && cached?.body === body && cached.json === descriptor;
+		})) return lastBodies;
 		// A large ordered scan can evict an exact cached descriptor before reaching its ordinal.
 		const previous = rows.length > MAXIMUM_CACHED_DESCRIPTORS ? new Map(this.#descriptors) : undefined;
 		const bodies = Object.freeze(rows.map(({ bodyId, descriptor }) => this.#readPersistedDescriptor(bodyId, descriptor, previous)));
-		if (bodies.length <= MAXIMUM_CACHED_DESCRIPTORS) verifiedDescriptorLists.set(bodies, bodies);
+		if (bodies.length <= MAXIMUM_CACHED_DESCRIPTORS) {
+			this.#lastRevisionBodies = bodies;
+			verifiedDescriptorLists.set(bodies, bodies);
+		}
 		return bodies;
 	}
 
