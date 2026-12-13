@@ -49,7 +49,8 @@ const MAXIMUM_EXTERNAL_DESCRIPTOR_BYTES = 64 * 1024;
 const mediaKinds = new Set(['audio', 'video', 'video-timing']);
 type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
 type SourceFieldRepair = Readonly<{
-	field: 'kind' | 'contentSha256' | 'frameCount' | 'frameRate' | 'sourceFrameCount' | 'timingAsset.finalFrameDurationTicks' | 'timingAsset.timescale';
+	field: 'kind' | 'contentSha256' | 'frameCount' | 'frameRate' | 'sourceFrameCount'
+		| 'timingAsset.finalFrameDurationTicks' | 'timingAsset.timescale' | 'timingDecision.rate';
 	reason: string;
 }>;
 type SourceRepair = Readonly<{ source: Readonly<Record<string, unknown>>; changes: readonly SourceFieldRepair[] }>;
@@ -312,6 +313,8 @@ function inferMissingAudioFrameCount(source: Readonly<Record<string, unknown>>, 
 function matchesRecoveredVideo(source: Readonly<Record<string, unknown>>, original: ScapeAssetDescriptor,
 	verifiedAssets: ReadonlyMap<string, ScapeAssetDescriptor>, verifiedTiming: ReadonlyMap<string, TimingSummary>): boolean {
 	if (!Object.hasOwn(source, 'frameRate')) return false;
+	const decision = record(source.timingDecision);
+	if (original.encoding === 'original' && decision?.mode === 'exact' && !Object.hasOwn(decision, 'rate')) return false;
 	if (original.encoding !== EXTERNAL_MEDIA_ENCODING && source.contentSha256 !== undefined
 		&& original.sha256 !== source.contentSha256) return false;
 	if (source.timingAsset == null) return true;
@@ -363,9 +366,15 @@ function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, or
 		repaired.sourceFrameCount = summary.frameCount;
 		changes.push({ field: 'sourceFrameCount', reason: 'Restored the missing picture frame count from the verified timing asset.' });
 	}
-	if (!Object.hasOwn(source, 'frameRate') && Object.hasOwn(decision, 'rate')) {
+	const missingFrameRate = !Object.hasOwn(source, 'frameRate');
+	const missingDecisionRate = !Object.hasOwn(decision, 'rate');
+	if (missingFrameRate && !missingDecisionRate) {
 		repaired.frameRate = decision.rate;
 		changes.push({ field: 'frameRate', reason: 'Restored the missing picture frame rate from its saved exact timing decision.' });
+	}
+	if (missingDecisionRate && !missingFrameRate) {
+		repaired.timingDecision = { ...decision, rate: source.frameRate };
+		changes.push({ field: 'timingDecision.rate', reason: 'Restored the missing exact timing decision rate from the saved picture frame rate.' });
 	}
 	return changes.length && matchesRecoveredVideo(repaired, original, verifiedAssets, verifiedTiming)
 		? { source: repaired, changes } : null;
