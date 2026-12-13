@@ -69,3 +69,51 @@ for (const { reversed, cut, enabled } of [
 		assertPcmChannelsEqual(await render(frames), played, 'Redo PCM');
 	});
 }
+
+for (const { reversed, phase, duration, retainsClosing } of [
+	{ reversed: false, phase: 150, duration: 1_536, retainsClosing: true },
+	{ reversed: true, phase: 150, duration: 1_536, retainsClosing: true },
+	{ reversed: false, phase: 60, duration: 1_536, retainsClosing: false },
+	{ reversed: false, phase: 150, duration: 1_300, retainsClosing: false },
+] as const) {
+	void test(`loop period closing trim retains only an exact fade window (reverse ${String(reversed)}, phase ${String(phase)}, length ${String(duration)})`, async context => {
+		const { controller, open, render, store } = await audioRenderCustody(context);
+		const source = createAudioSource({ id: 'loop-source', frameCount: PERIOD, sampleRate: SAMPLE_RATE, channelCount: 1 });
+		const clip = createAudioClip({ id: 'loop', sourceId: source.id, timelineStartFrame: START, durationFrames: duration,
+			sourceDurationFrames: PERIOD, reversed, fadeInFrames: 19, fadeInShape: 2,
+			opaqueExtensions: withClipLoop({}, { periodFrames: PERIOD, offsetFrames: phase }) });
+		const project = createSoundscaperProject({ id: 'closing-period-trim', sampleRate: SAMPLE_RATE, sources: [source], clips: [clip],
+			tracks: [createAudioTrack({ id: 'loop-track', clipIds: [clip.id] })] });
+		const samples = [Float32Array.from({ length: PERIOD }, (_, frame) => frame === 5 ? -0 : (32 + frame % 23) / 128)];
+		await open(project, new Map([[source.id, samples]]));
+		await controller.actions.preferences.update({ editing: { applyMicrofadesToNewClips: true } });
+		const opening = clipboardProject(controller.project);
+		const end = START + duration;
+		const original = await render(end);
+		assert.ok(original[0]![end - 1]! > 0.1);
+		const cut = 128;
+		await controller.actions.clip.trim(clip.id, { durationFrames: duration - cut });
+		const edited = clipboardProject(controller.project);
+		const retained = edited.clips[0];
+		assert.ok(retained?.kind === 'audio');
+		assert.deepEqual(readClipLoop(retained), { periodFrames: PERIOD - cut, offsetFrames: phase });
+		assert.deepEqual([retained.timelineStartFrame, retained.durationFrames, retained.sourceStartFrame, retained.sourceDurationFrames],
+			[START, duration, reversed ? cut : 0, PERIOD - cut]);
+		assert.deepEqual([retained.fadeInFrames, retained.fadeInShape], [19, 2]);
+		const after = await render(end);
+		assert.notDeepEqual(after.map(channel => channel.subarray(START + 380, START + 512)),
+			original.map(channel => channel.subarray(START + 380, START + 512)), 'the repeat period really changed');
+		if (retainsClosing) {
+			assertPcmChannelsEqual(after.map(channel => channel.subarray(end - 96)),
+				original.map(channel => channel.subarray(end - 96)), 'unchanged closing sample window');
+		} else assert.ok(Math.abs(after[0]![end - 1]!) < 0.005, 'newly exposed closing samples still fade');
+		assert.equal(retained.fadeOutFrames, retainsClosing ? 0 : 96);
+		assertPcmChannelsEqual(await readCustodyPcm(store, source), samples, 'original signed-zero source');
+		await controller.actions.edit.undo();
+		assert.deepEqual(clipboardProject(controller.project).clips, opening.clips);
+		assertPcmChannelsEqual(await render(end), original, 'Undo PCM');
+		await controller.actions.edit.redo();
+		assert.deepEqual(clipboardProject(controller.project).clips, edited.clips);
+		assertPcmChannelsEqual(await render(end), after, 'Redo PCM');
+	});
+}

@@ -43,14 +43,25 @@ export function withSoundscaperDefaultMicrofades(
 		audioClipProjection(after, exposed, reversedIds, loopOffsets, 'after'),
 	);
 	if (changes.size === 0) return after;
+	let changed = false;
 	const clips = after.clips.map((clip) => {
 		const update = changes.get(clip.id);
-		if (!update) return clip;
-		if (!retainedLoopOpenings.has(clip.id)) return { ...clip, ...update };
-		const { fadeInFrames: _frames, fadeInShape: _shape, ...closing } = update;
-		return closing.fadeOutFrames === undefined ? clip : { ...clip, ...closing };
+		if (!update || clip.kind !== 'audio') return clip;
+		const keepsOpening = retainedLoopOpenings.has(clip.id);
+		const old = update.fadeOutFrames !== undefined && before.sampleRate === after.sampleRate ? previousById.get(clip.id) : undefined;
+		const keepsClosing = old && update.fadeOutFrames !== undefined && preservesLoopClosingWindow(old, clip, update.fadeOutFrames);
+		let remaining = update;
+		if (keepsOpening || keepsClosing) {
+			const preserved = { ...update };
+			if (keepsOpening) { delete preserved.fadeInFrames; delete preserved.fadeInShape; }
+			if (keepsClosing) { delete preserved.fadeOutFrames; delete preserved.fadeOutShape; }
+			remaining = preserved;
+		}
+		if (remaining.fadeInFrames === undefined && remaining.fadeOutFrames === undefined) return clip;
+		changed = true;
+		return { ...clip, ...remaining };
 	});
-	if (retainedLoopOpenings.size && clips.every((clip, index) => clip === after.clips[index])) return after;
+	if (!changed) return after;
 	const draft = { ...after, clips };
 	if (!validateSoundscaperProject(draft)) throw new TypeError('Invalid Soundscaper microfade result.');
 	return draft;
@@ -58,10 +69,7 @@ export function withSoundscaperDefaultMicrofades(
 
 /** Editing the first period boundary can retain the complete audible lead-in of a phased repeat. */
 function preservesLoopPeriodOpening(before: AudioClip, after: AudioClip): boolean {
-	if (!clipCanLoop(before) || !clipCanLoop(after) || before.sourceId !== after.sourceId || before.reversed !== after.reversed
-		|| before.timelineStartFrame !== after.timelineStartFrame || before.durationFrames !== after.durationFrames
-		|| before.speedRatio !== 1 || after.speedRatio !== 1 || before.pitchCents !== 0 || after.pitchCents !== 0
-		|| before.stretchToTempo || after.stretchToTempo) return false;
+	if (!comparableLoopEdges(before, after)) return false;
 	const oldLoop = readClipLoop(before);
 	const newLoop = readClipLoop(after);
 	if (!oldLoop || !newLoop || oldLoop.periodFrames !== before.sourceDurationFrames || newLoop.periodFrames !== after.sourceDurationFrames) return false;
@@ -70,6 +78,31 @@ function preservesLoopPeriodOpening(before: AudioClip, after: AudioClip): boolea
 	// The unchanged opposite boundary and matched phase carry the same initial source segment.
 	return before.reversed ? before.sourceStartFrame === after.sourceStartFrame
 		: before.sourceStartFrame + before.sourceDurationFrames === after.sourceStartFrame + after.sourceDurationFrames;
+}
+
+function preservesLoopClosingWindow(before: AudioClip, after: AudioClip, frames: number): boolean {
+	if (!comparableLoopEdges(before, after) || after.durationFrames === undefined) return false;
+	const oldLoop = readClipLoop(before);
+	const newLoop = readClipLoop(after);
+	if (!oldLoop || !newLoop || oldLoop.periodFrames !== before.sourceDurationFrames || newLoop.periodFrames !== after.sourceDurationFrames) return false;
+	const lastFrame = after.durationFrames - 1;
+	const oldElapsed = lastFrame + oldLoop.offsetFrames;
+	const newElapsed = lastFrame + newLoop.offsetFrames;
+	if (!Number.isSafeInteger(oldElapsed) || !Number.isSafeInteger(newElapsed)) return false;
+	const oldOffset = oldElapsed % oldLoop.periodFrames;
+	const newOffset = newElapsed % newLoop.periodFrames;
+	// The entire fade window must stay within the same contiguous source samples.
+	if (Math.min(oldOffset, newOffset) + 1 < frames) return false;
+	return before.reversed
+		? before.sourceStartFrame + before.sourceDurationFrames - oldOffset === after.sourceStartFrame + after.sourceDurationFrames - newOffset
+		: before.sourceStartFrame + oldOffset === after.sourceStartFrame + newOffset;
+}
+
+function comparableLoopEdges(before: AudioClip, after: AudioClip): boolean {
+	return clipCanLoop(before) && clipCanLoop(after) && before.sourceId === after.sourceId && before.reversed === after.reversed
+		&& before.timelineStartFrame === after.timelineStartFrame && before.durationFrames === after.durationFrames
+		&& before.speedRatio === 1 && after.speedRatio === 1 && before.pitchCents === 0 && after.pitchCents === 0
+		&& !before.stretchToTempo && !after.stretchToTempo;
 }
 
 function retainedLoopSegmentOffset(before: AudioClip, after: AudioClip): number | null {
