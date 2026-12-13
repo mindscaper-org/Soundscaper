@@ -52,8 +52,8 @@ export class DeliveryFilesystemFrameReader {
 
 	async read(): Promise<DeliveryFilesystemFrame> {
 		while (this.#bufferedBytes < DELIVERY_FILESYSTEM_HEADER_BYTES) await this.#more();
-		const header = this.#buffer.subarray(0, DELIVERY_FILESYSTEM_HEADER_BYTES);
-		if (!header.subarray(0, 4).equals(DELIVERY_FILESYSTEM_MAGIC)
+		const header = this.#buffer;
+		if (header.compare(DELIVERY_FILESYSTEM_MAGIC, 0, DELIVERY_FILESYSTEM_MAGIC.byteLength, 0, DELIVERY_FILESYSTEM_MAGIC.byteLength) !== 0
 			|| header[4] !== DELIVERY_FILESYSTEM_VERSION || header[6] !== 0 || header[7] !== 0) {
 			throw new Error('Soundscaper delivery helper returned a malformed frame header.');
 		}
@@ -61,18 +61,15 @@ export class DeliveryFilesystemFrameReader {
 		if (length > DELIVERY_FILESYSTEM_MAXIMUM_CONTROL_BYTES) {
 			throw new Error('Soundscaper delivery helper response is too large.');
 		}
+		const opcode = header[5]!;
+		const requestId = header.readUInt32BE(8);
 		const frameBytes = DELIVERY_FILESYSTEM_HEADER_BYTES + length;
 		while (this.#bufferedBytes < frameBytes) await this.#more();
-		const frame = Object.freeze({
-			opcode: header[5]!, requestId: header.readUInt32BE(8),
-			payload: Buffer.from(this.#buffer.subarray(
-				DELIVERY_FILESYSTEM_HEADER_BYTES,
-				frameBytes,
-			)),
-		});
+		const payload = Buffer.allocUnsafe(length);
+		this.#buffer.copy(payload, 0, DELIVERY_FILESYSTEM_HEADER_BYTES, frameBytes);
 		this.#buffer.copyWithin(0, frameBytes, this.#bufferedBytes);
 		this.#bufferedBytes -= frameBytes;
-		return frame;
+		return Object.freeze({ opcode, requestId, payload });
 	}
 
 	async #more(): Promise<void> {

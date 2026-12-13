@@ -85,11 +85,17 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		});
 		context.after(async () => { await raw.abandon(); });
 		const frameCounts = { staged: 0, raw: 0 };
+		let acknowledgementViews = 0;
 		let source: keyof typeof frameCounts = 'staged';
 		const allocate = Buffer.allocUnsafe;
 		const allocations = context.mock.method(Buffer, 'allocUnsafe', (size: number) => {
 			if (size === chunkBytes + DELIVERY_FILESYSTEM_HEADER_BYTES) frameCounts[source]++;
 			return allocate(size);
+		});
+		const subarray = Buffer.prototype.subarray;
+		const views = context.mock.method(Buffer.prototype, 'subarray', function (this: Buffer, start?: number, end?: number) {
+			if (new Error().stack?.includes('at DeliveryFilesystemFrameReader.read')) acknowledgementViews++;
+			return subarray.call(this, start, end);
 		});
 		try {
 			for (let index = 0; index < chunkCount; index++) {
@@ -108,7 +114,7 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 			const rawWrite = raw.write(0, callerBytes);
 			callerBytes.fill(254);
 			assert.equal(await rawWrite, chunkBytes);
-		} finally { allocations.mock.restore(); }
+		} finally { allocations.mock.restore(); views.mock.restore(); }
 		const streamedSeal = await streamed.finish();
 		assert.equal(streamedSeal.sha256, createHash('sha256').update(expected).digest('hex'));
 		await streamed.publish('34'.repeat(24), () => Promise.resolve(), () => undefined);
@@ -119,6 +125,7 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, 'raw.wav'))), payload);
 		assert.equal(frameCounts.raw, 1, 'direct caller bytes still need a native frame snapshot');
 		assert.equal(frameCounts.staged, 0, 'detached Main stage bytes need no second full frame allocation');
+		assert.equal(acknowledgementViews, 0, 'DATA and PATCH replies copy their exact payload without intermediate views');
 
 		const tampered = await authority.open({
 			root,
