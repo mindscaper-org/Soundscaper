@@ -121,13 +121,10 @@ export function projectNativePluginPlayback<Project extends object>(
 			if (affected.has(instanceId)) frozen.add(instanceId)
 		}
 	}
-	const tracks = dataArray(record.tracks).map((track) => {
-		if (track.type !== 'audio') return track
-		const projected = projectRack(track, affected)
-		return projected
-	})
+	const bypassRack = (rack: DataRecord) => projectRack(rack, affected)
+	const tracks = projectRackCollection(record.tracks, track => track.type === 'audio' ? bypassRack(track) : track)
 	const clips = projectAudioClipRacks(record.clips, affected)
-	const projectedMixer = projectMixerRacks(record.mixer, affected)
+	const projectedMixer = projectMixerRacks(record.mixer, bypassRack)
 	const projectedStates = states.map((state) => {
 		if (!affected.has(state.instanceId)) return state
 		return Object.freeze({
@@ -139,9 +136,9 @@ export function projectNativePluginPlayback<Project extends object>(
 	return Object.freeze({
 		...record,
 		...(clips ? { clips } : {}),
-		tracks: Object.freeze(tracks),
+		tracks,
 		mixer: projectedMixer,
-		master: projectRack(dataRecord(record.master) ?? {}, affected),
+		master: bypassRack(dataRecord(record.master) ?? {}),
 		nativePluginStates: Object.freeze(projectedStates),
 	}) as Project
 }
@@ -176,22 +173,22 @@ function projectAudioClipRacks(value: unknown, affected: ReadonlySet<string>): r
 	return projected && Object.freeze(projected)
 }
 
-function projectMixerRacks(value: unknown, affected: ReadonlySet<string>): unknown {
+function projectMixerRacks(value: unknown, bypassRack: (rack: DataRecord) => DataRecord): unknown {
 	const mixer = dataRecord(value)
 	if (!mixer) return value
-	const groups = projectMixerRackCollection(mixer.groups, affected)
-	const sends = projectMixerRackCollection(mixer.sends, affected)
-	const cues = projectMixerRackCollection(mixer.cues, affected)
+	const groups = projectRackCollection(mixer.groups, bypassRack)
+	const sends = projectRackCollection(mixer.sends, bypassRack)
+	const cues = projectRackCollection(mixer.cues, bypassRack)
 	return groups === mixer.groups && sends === mixer.sends && cues === mixer.cues && Object.isFrozen(mixer)
 		? mixer : Object.freeze({ ...mixer, groups, sends, cues })
 }
 
-function projectMixerRackCollection(value: unknown, affected: ReadonlySet<string>): readonly DataRecord[] {
+function projectRackCollection(value: unknown, project: (rack: DataRecord) => DataRecord): readonly DataRecord[] {
 	const owners: readonly unknown[] = Array.isArray(value) ? value : []
 	let projected: DataRecord[] | undefined
 	for (const [index, candidate] of owners.entries()) {
 		const owner = dataRecord(candidate)
-		const updated = owner && projectRack(owner, affected)
+		const updated = owner && project(owner)
 		if (!owner || updated !== owner) {
 			// Every earlier entry was already checked and kept as-is.
 			projected ??= owners.slice(0, index) as DataRecord[]

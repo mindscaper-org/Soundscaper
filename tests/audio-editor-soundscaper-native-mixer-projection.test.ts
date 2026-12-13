@@ -39,8 +39,9 @@ for (const scope of ['track', 'send'] as const) {
 		const reference = createAudioClip({ id: 'guide', sourceId: guide.id, timelineStartFrame: FRAMES, durationFrames: FRAMES });
 		const programme = createAudioTrack({ id: 'programme', clipIds: [speech.id], effects: scope === 'track' ? [insert] : [] });
 		const control = createAudioTrack({ id: 'reference', clipIds: [reference.id] });
+		const otherTracks = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `other-${index}` }));
 		const base = createSoundscaperProject({ id: `native-mixer-${scope}`, sampleRate: RATE, sources: [voice, guide],
-			clips: [speech, reference], tracks: [programme, control], nativePluginStates: [state] });
+			clips: [speech, reference], tracks: [programme, control, ...otherTracks], nativePluginStates: [state] });
 		const groups = mixerStrips('group'), sends = mixerStrips('send'), cues = mixerStrips('cue');
 		if (scope === 'send') sends[0] = { ...sends[0]!, effects: [insert] };
 		const send = { kind: 'mixer-node', id: sends[0]!.id } as const;
@@ -90,9 +91,22 @@ for (const scope of ['track', 'send'] as const) {
 		}
 		const collectionsRecreated: number[] = [];
 		const mixerRecreated: boolean[] = [];
+		let trackRecordsCopied = 0;
+		let temporaryTrackRecords = 0;
+		const savedTracks = new Set<unknown>(reopened.tracks);
+		const originalPush = Array.prototype.push;
+		const observedPush = new Proxy(originalPush, { apply(target, receiver: unknown, args: unknown[]) {
+			if (savedTracks.has(args[0])) {
+				const stack = new Error().stack;
+				if (stack?.includes('at dataArray') && stack.includes('at projectNativePluginPlayback')) temporaryTrackRecords += 1;
+			}
+			return Reflect.apply(target, receiver, args) as unknown;
+		} });
 		for (const projector of [playback.projectForPlayback, playback.projectForAudioRenderedFallbackDelivery,
 			playback.projectForVideoRenderedFallbackDelivery]) {
-			const result: Pick<PlaybackProjectProjection<SoundscaperProject>, 'project' | 'featureRequirementsReport'> = projector(reopened);
+			let result: Pick<PlaybackProjectProjection<SoundscaperProject>, 'project' | 'featureRequirementsReport'>;
+			Array.prototype.push = observedPush;
+			try { result = projector(reopened); } finally { Array.prototype.push = originalPush; }
 			assert.equal(result.featureRequirementsReport?.items.find(item =>
 				item.requirementId === soundscaperNativePluginRequirementId(state.instanceId))?.disposition, 'bypassed');
 			assert.deepEqual(result.project.nativePluginStates, [{ ...state, bypassed: true, continuity: 'bypass' }]);
@@ -111,15 +125,26 @@ for (const scope of ['track', 'send'] as const) {
 				assert.notEqual(result.project.mixer.sends, mixer.sends);
 				assert.strictEqual(result.project.mixer.sends[1], mixer.sends[1]);
 			}
+			if (result.project.tracks !== reopened.tracks) trackRecordsCopied += reopened.tracks.length;
+			assert.strictEqual(result.project.tracks[1], reopened.tracks[1]);
 			mixerRecreated.push(result.project.mixer !== mixer);
 		}
 		assert.deepEqual(collectionsRecreated, scope === 'track' ? [0, 0, 0] : [1, 1, 1]);
 		assert.deepEqual(mixerRecreated, [scope === 'send', scope === 'send', scope === 'send']);
+		context.diagnostic(`${temporaryTrackRecords} temporary and ${trackRecordsCopied} published track records across three native ${scope} bypass projections`);
+		assert.equal(temporaryTrackRecords, 0);
+		assert.equal(trackRecordsCopied, scope === 'send' && Object.isFrozen(reopened.tracks) ? 0 : reopened.tracks.length * 3);
 		assert.deepEqual(reopened.nativePluginStates, [state]);
 		assert.deepEqual(reopened.mixer, project.mixer);
+		if (scope === 'send') {
+			const readOnly = { ...reopened, tracks: Object.freeze([...reopened.tracks]) };
+			assert.strictEqual(playback.projectForPlayback(readOnly).project.tracks, readOnly.tracks);
+		}
 
 		const mutable = structuredClone(reopened);
 		const projected = playback.projectForPlayback(mutable).project;
+		assert.ok(Object.isFrozen(projected.tracks));
+		assert.notEqual(projected.tracks, mutable.tracks);
 		assert.ok(Object.isFrozen(projected.mixer));
 		for (const kind of ['groups', 'sends', 'cues'] as const) {
 			assert.ok(Object.isFrozen(projected.mixer[kind]));
