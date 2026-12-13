@@ -28,12 +28,16 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-an
 		const body = new Blob([bytes], { type: 'video/webm' });
 		const timing = createVideoTimingAssetPublication(digest, { timescale: 4, presentationTicks: [0n, 1n, 2n, 3n], finalFrameDurationTicks: 1n });
 		const rate = { num: 4, den: 1 };
+		const audioStreams = damage === 'start-timecode' ? Array.from({ length: 64 }, (_, index) => ({
+			index, codec: 'opus', channelCount: 2, sampleRate: 48_000, language: 'eng',
+		})) : null;
 		const makeSource = (id: string, exact: boolean) => createVideoSource({
 			id, name: `${id}.webm`, sampleRate: 48_000, mimeType: 'video/webm', width: 1280, height: 720,
 			sampleFrameCount: 48_000, sourceFrameCount: 4, frameRate: rate, videoCodec: 'vp9', contentSha256: digest,
 			characteristics: { backend: 'ffmpeg', codedWidth: 1280, codedHeight: 720, videoCodec: 'vp9',
 				colour: { primaries: 'bt709', transfer: 'iec61966-2-1', matrix: 'smpte170m', range: 'limited' },
-				startTimecode: { negative: false, hours: 2, minutes: 0, seconds: 1, frames: 3, dropFrame: false } },
+				startTimecode: { negative: false, hours: 2, minutes: 0, seconds: 1, frames: 3, dropFrame: false },
+				audioStreams: exact ? null : audioStreams },
 			...(exact ? { timingAsset: timing.reference, timingDecision: { mode: 'exact', rate } } : {}),
 		});
 		const main = makeSource('camera-a', true);
@@ -67,9 +71,19 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-an
 		assert.deepEqual(await readSoundscaperRecoveryAvailableMediaSources(store, damaged), new Set(damage === 'timing-body'
 			? [sibling.id] : sources.map(({ id }) => id)));
 		const recovery = createSoundscaperProjectRecoveryActions(store);
-		const inspected = await recovery.inspect(project.id);
-		assert.equal(inspected.candidates[0]?.status, 'repairable');
-		const result = await recovery.recover(inspected, 0);
+		let reportedStreamsRead = 0;
+		const freeze = Object.freeze;
+		const observed = context.mock.method(Object, 'freeze', (value: unknown) => {
+			if (value && typeof value === 'object' && 'codec' in value && value.codec === 'opus' && 'language' in value
+				&& new Error().stack?.includes('at repairSoundscaperRecoveryVideoTimecode')) reportedStreamsRead += 1;
+			return freeze(value);
+		});
+		let result: Awaited<ReturnType<typeof recovery.recover>>;
+		try {
+			const inspected = await recovery.inspect(project.id);
+			assert.equal(inspected.candidates[0]?.status, 'repairable');
+			result = await recovery.recover(inspected, 0);
+		} finally { observed.mock.restore(); }
 		const reopened: unknown = await store.loadProject(result.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
@@ -110,6 +124,10 @@ for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-an
 		if (damage === 'start-timecode-and-preview') expectedFields.push('thumbnailStorageKey');
 		assert.deepEqual(sourceReports.map(({ path, reasonCode }) => [path, reasonCode]),
 			expectedFields.map(field => [`sources[0].${field}`, 'data-reset']));
+		if (audioStreams) {
+			context.diagnostic(`${reportedStreamsRead} reported audio streams normalized while checking the healthy timecodes`);
+			assert.equal(reportedStreamsRead, 0);
+		}
 	});
 }
 

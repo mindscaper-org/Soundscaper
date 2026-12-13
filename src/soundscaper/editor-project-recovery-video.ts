@@ -2,8 +2,11 @@
 
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { canonicalMediaContentBlob, digestMediaContent } from '../common/media/content-digest.ts';
+import { normalizeSourceFrameRate } from '../common/editor/sequence-timecode.ts';
+import { sourceCharacteristicsCanonicallyEqual } from '../common/editor/source-characteristics-canonical-equivalence.ts';
 import { validateVideoSourceCharacteristicsV14 } from '../common/editor/source-characteristics-v14.ts';
 import { isMissingMediaAssetError } from '../common/editor/storage/media-asset-load-repository.ts';
+import { normalizeVideoSourceCharacteristics } from '../common/editor/video-source-characteristics.ts';
 import { normalizeVideoTimingAssetReference, validateVideoTimingAssetBytes, type VideoTimingAssetReference } from '../common/editor/video-timing-asset.ts';
 type DataRecord = Readonly<Record<string, unknown>>;
 const VIDEO_PREVIEW_STORAGE_KEYS = ['posterStorageKey', 'thumbnailStorageKey'] as const;
@@ -63,8 +66,12 @@ export function repairSoundscaperRecoveryVideoTimecode(source: Readonly<Record<s
 	const characteristics = source.characteristics;
 	if (source.kind !== 'video' || !characteristics || typeof characteristics !== 'object' || Array.isArray(characteristics)
 		|| !('startTimecode' in characteristics) || characteristics.startTimecode == null) return null;
-	try { validateVideoSourceCharacteristicsV14({ sources: [source] }); return null; }
-	catch { /* Check whether the timecode is the only damage to the reported characteristics. */ }
+	const { startTimecode } = characteristics;
+	try {
+		const rate = normalizeSourceFrameRate(source.frameRate);
+		const normalized = normalizeVideoSourceCharacteristics({ startTimecode }, { rate });
+		if (sourceCharacteristicsCanonicallyEqual(startTimecode, normalized.startTimecode)) return null;
+	} catch { /* The full repaired record below still has to pass source admission. */ }
 	const repaired = { ...source, characteristics: { ...characteristics, startTimecode: null } };
 	try { validateVideoSourceCharacteristicsV14({ sources: [repaired] }); return repaired; }
 	catch { return null; }
