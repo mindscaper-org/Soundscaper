@@ -5,6 +5,7 @@ import {
 	prepareAutomationLaneForSchedulingV21,
 	type AutomationLaneV21,
 } from '../common/editor/automation-lane-v21.ts';
+import { isCurrentAssertion, type EditorProjectToken } from '../common/editor/controller/shared/lifecycle.ts';
 import {
 	effectParameterInventory,
 	stripParameterDescriptor,
@@ -47,7 +48,10 @@ export interface SoundscaperAutomationControllerHost {
 		readonly readOnly?: boolean;
 		readonly lockReadOnly?: boolean;
 		readonly transportState?: string;
+		readonly projectActivationPending?: boolean;
 	}>;
+	captureProjectGeneration?(projectId: string): EditorProjectToken;
+	assertProjectGeneration?(token: EditorProjectToken): void;
 	subscribe(listener: () => void): () => boolean | void;
 }
 
@@ -122,6 +126,27 @@ export function createSoundscaperAutomationControllerBinding(
 		if (disposed) return;
 		coordinator.synchronize();
 	};
+	let activatingFrom: EditorProjectToken | null | undefined;
+	const synchronizeDocument = (): void => {
+		if (disposed) return;
+		if (host.captureProjectGeneration && host.assertProjectGeneration) {
+			const { projectActivationPending } = host.getSnapshot();
+			if (projectActivationPending && activatingFrom === undefined) {
+				const projectId = text(own(record(host.project), 'id'));
+				activatingFrom = projectId ? host.captureProjectGeneration(projectId) : null;
+			} else if (!projectActivationPending && activatingFrom !== undefined) {
+				const previous = activatingFrom;
+				activatingFrom = undefined;
+				// Replacing a Scape document can adopt a new generation of the same project ID.
+				if (previous && text(own(record(host.project), 'id')) === previous.projectId
+					&& !isCurrentAssertion(() => host.assertProjectGeneration?.(previous))) {
+					coordinator.resetProject();
+					return;
+				}
+			}
+		}
+		coordinator.synchronize();
+	};
 	const subscriptions = ['document', 'position', 'state', 'playhead'] as const;
 	const subscriptionReleases: Record<typeof subscriptions[number], SubscriptionRelease | null> = {
 		document: null,
@@ -148,7 +173,7 @@ export function createSoundscaperAutomationControllerBinding(
 		return failures;
 	};
 	try {
-		subscriptionReleases.document = subscriptionRelease(host.subscribe(synchronize), 'document');
+		subscriptionReleases.document = subscriptionRelease(host.subscribe(synchronizeDocument), 'document');
 		subscriptionReleases.position = subscriptionRelease(
 			host.engine.subscribePosition(() => { if (!disposed) coordinator.synchronizePosition(); }),
 			'position',

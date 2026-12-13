@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 
 import type { SoundscaperPersistentDeliveryRendererBridge } from
 	'../src/common/editor/controller/export/internal/delivery/soundscaper-persistent-delivery-ui-service.ts';
@@ -104,14 +104,7 @@ test('closing a background project tab preserves the current project automation'
 });
 
 void test('selecting the already active reopened tab preserves its armed automation', async context => {
-	createNodeWebAudioEngineFactory(context);
-	const NativeAudioContext = globalThis.AudioContext;
-	Object.defineProperty(globalThis, 'AudioContext', { value: class extends NativeAudioContext {
-		constructor(options?: AudioContextOptions) {
-			const silentOptions = { ...options, sinkId: { type: 'none' } };
-			super(silentOptions);
-		}
-	} });
+	useSilentNativeAudio(context);
 	const environment = await createEnvironment();
 	const sender = createSoundscaperEphemeralProjectStore();
 	const controller = createSoundscaperAudioEditorController(environment);
@@ -160,6 +153,76 @@ void test('selecting the already active reopened tab preserves its armed automat
 		assert.equal(automation.getSnapshot().mode, 'read');
 		await switched;
 		assert.equal(controller.project?.id, otherTab);
+	} finally {
+		await controller.dispose();
+		await environment.close();
+		await sender.close();
+	}
+});
+
+void test('Replace in the Scape Open dialog disarms automation owned by the earlier active revision', async context => {
+	useSilentNativeAudio(context);
+	const environment = await createEnvironment();
+	const sender = createSoundscaperEphemeralProjectStore();
+	const controller = createSoundscaperAudioEditorController(environment);
+	const samples = Float32Array.of(0.125, -0, -0.5, 0.25);
+	const source = createAudioSource({ id: 'replace-voice', sampleRate: 48_000, frameCount: samples.length, channelCount: 1 });
+	const clip = createAudioClip({ id: 'replace-dialogue', sourceId: source.id, durationFrames: samples.length });
+	const lane = { id: 'voice-gain', address: { kind: 'strip', strip: { kind: 'track', id: 'voice' }, parameterId: 'gain' },
+		timebase: 'absolute-samples', points: [{ id: 'initial', position: 0, value: 0.5 }], segments: [] };
+	const opening = createSoundscaperProject({ id: 'replace-active-scape', title: 'Working dialogue',
+		sources: [source], clips: [clip], tracks: [createAudioTrack({ id: 'voice', clipIds: [clip.id] })], automationLanes: [lane],
+	});
+	const replacement = createSoundscaperProject({ ...opening, title: 'Archived dialogue', revision: opening.revision + 1,
+		automationLanes: [{ ...lane, points: [{ id: 'replacement', position: 0, value: 0.25 }] }],
+	});
+	try {
+		await controller.ready;
+		const writer = await sender.beginSourceWrite(source.storageKey, source);
+		await writer.write([samples]);
+		await writer.commit();
+		const runtime = createSoundscaperScapeNativeRuntime();
+		const original = await runtime.exportScapeProject(opening, sender);
+		assert.ok(original.blob);
+		await controller.actions.project.openScapeFile(new File([original.blob], 'Original.sscape'), () => 'copy');
+		await controller.actions.project.save();
+		const current = clipboardProject(controller.project);
+		const exact = await runtime.exportScapeProject(current, environment.controllerStore);
+		assert.ok(exact.blob);
+		const archived = await runtime.exportScapeProject(replacement, sender);
+		assert.ok(archived.blob);
+		const incoming = new File([archived.blob], 'Archived.sscape');
+		const automation = controller.actions.audioAutomation;
+		const armed = automation.setMode('touch', 'voice-gain');
+		const originalGeneration = controller.captureProjectGeneration(current.id);
+		assert.deepEqual(await controller.actions.project.openScapeFile(incoming, request => {
+			assert.equal(request.kind, 'collision');
+			return 'cancel';
+		}), { cancelled: true });
+		assert.deepEqual(automation.getSnapshot(), armed);
+		assert.deepEqual(controller.captureProjectGeneration(current.id), originalGeneration);
+		await controller.actions.project.openScapeFile(new File([exact.blob], 'Exact.sscape'), () => assert.fail('Exact reopen should reuse the active tab.'));
+		assert.deepEqual(automation.getSnapshot(), armed);
+		assert.deepEqual(controller.captureProjectGeneration(current.id), originalGeneration);
+		await controller.actions.project.rename('Locally edited dialogue');
+		const local = clipboardProject(controller.project);
+		assert.equal(local.revision, replacement.revision);
+		assert.deepEqual(automation.getSnapshot(), armed);
+		assert.deepEqual(controller.captureProjectGeneration(current.id), originalGeneration);
+
+		await controller.actions.project.openScapeFile(incoming, request => {
+			assert.equal(request.kind, 'collision');
+			return 'replace';
+		});
+		const adopted = clipboardProject(controller.project);
+		assert.equal(adopted.id, current.id);
+		assert.equal(adopted.revision, local.revision);
+		assert.equal(adopted.title, replacement.title);
+		assert.deepEqual(adopted.automationLanes, replacement.automationLanes);
+		assert.notDeepEqual(controller.captureProjectGeneration(current.id), originalGeneration);
+		assertPcmChannelsEqual(await readCustodyPcm(environment.controllerStore, source), [samples], 'retained signed-zero PCM');
+		assert.equal(automation.getSnapshot().mode, 'read');
+		assert.equal(automation.getSnapshot().laneId, null);
 	} finally {
 		await controller.dispose();
 		await environment.close();
@@ -296,6 +359,17 @@ test('desktop queue reads remain available after its native mutation authority c
 		await controller.dispose().catch(() => undefined);
 	}
 });
+
+function useSilentNativeAudio(context: TestContext): void {
+	createNodeWebAudioEngineFactory(context);
+	const NativeAudioContext = globalThis.AudioContext;
+	Object.defineProperty(globalThis, 'AudioContext', { value: class extends NativeAudioContext {
+		constructor(options?: AudioContextOptions) {
+			const silentOptions = { ...options, sinkId: { type: 'none' } };
+			super(silentOptions);
+		}
+	} });
+}
 
 function createEnvironment() {
 	return createSoundscaperEditorProjectEnvironment({
