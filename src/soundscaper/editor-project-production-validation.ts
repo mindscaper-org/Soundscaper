@@ -134,16 +134,17 @@ export function validateSoundscaperProductionProject(
 		readClosedDomainField(candidate, 'takeGroups', revision.label),
 		candidate,
 	)
-	validateTrackFieldInventories(candidate)
-	validateAutomationLanes(candidate, graph, revision.label)
-	validateAudioFreezeRelationships(candidate)
+	const tracks = recordArray(candidate.tracks, 'project.tracks')
+	validateTrackFieldInventories(tracks)
+	validateAutomationLanes(candidate, graph, tracks, revision.label)
+	validateAudioFreezeRelationships(candidate, tracks)
 	revision.validateAdditions?.(candidate)
 	revision.validateFeatureRequirements(candidate)
 	return true
 }
 
-function validateTrackFieldInventories(project: Record<string, unknown>): void {
-	for (const [index, track] of recordArray(project.tracks, 'project.tracks').entries()) {
+function validateTrackFieldInventories(tracks: readonly Readonly<Record<string, unknown>>[]): void {
+	for (const [index, track] of tracks.entries()) {
 		const allowed = track.type === 'audio' ? AUDIO_TRACK_FIELDS
 			: track.type === 'video' ? VIDEO_TRACK_FIELDS
 				: track.type === 'label' ? LABEL_TRACK_FIELDS : null
@@ -156,8 +157,7 @@ function validateTrackFieldInventories(project: Record<string, unknown>): void {
 	}
 }
 
-function validateAudioFreezeRelationships(project: Record<string, unknown>): void {
-	const tracks = recordArray(project.tracks, 'project.tracks')
+function validateAudioFreezeRelationships(project: Record<string, unknown>, tracks: readonly Readonly<Record<string, unknown>>[]): void {
 	const derivedSourceIds = new Set<string>()
 	let sourcesById: ReadonlyMap<unknown, Readonly<Record<string, unknown>> | null> | undefined
 	let clipSourceIds: Set<unknown> | undefined
@@ -228,7 +228,8 @@ function assertNoDocumentMediaBody(value: unknown, name: string): void {
 	}
 }
 
-function validateAutomationLanes(project: Record<string, unknown>, graph: MixerGraphV21, label: string): void {
+function validateAutomationLanes(project: Record<string, unknown>, graph: MixerGraphV21,
+	trackRecords: readonly Readonly<Record<string, unknown>>[], label: string): void {
 	const laneValues = readClosedDomainArray(
 		readClosedDomainField(project, 'automationLanes', label),
 		'project.automationLanes',
@@ -256,7 +257,7 @@ function validateAutomationLanes(project: Record<string, unknown>, graph: MixerG
 		const owner = strip.kind === 'master'
 			? dataRecord(project.master, 'project.master')
 			: strip.kind === 'track'
-				? (tracks ??= new Map(recordArray(project.tracks, 'project.tracks').map((track) => [String(track.id), track]))).get(strip.id)
+				? (tracks ??= new Map(trackRecords.map((track) => [String(track.id), track]))).get(strip.id)
 				: (nodes ??= new Map([...graph.groups, ...graph.sends, ...graph.cues].map((node) => [node.id, node]))).get(strip.id)
 		if (!owner) throw new ReferenceError(`Automation lane ${lane.id} references missing ${strip.kind}`)
 		if (lane.address.kind !== 'effect') {

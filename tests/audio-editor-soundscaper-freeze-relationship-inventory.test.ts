@@ -26,7 +26,12 @@ void test('renaming a clip in a reopened unfrozen project skips Freeze media inv
 		title: `Bin ${String(index)}`, durationFrames: FRAMES }));
 	const tracks = clips.map(({ id }, index) => createAudioTrack({ id: `track-${String(index)}`, clipIds: [id] }));
 	const project = createSoundscaperProject({ id: 'plain-edit-freeze-relationships',
-		sampleRate: RATE, sources, clips, tracks, projectBin: { clips: binClips } });
+		sampleRate: RATE, sources, clips, tracks, projectBin: { clips: binClips },
+		automationLanes: [{
+			id: 'guide-gain', address: { kind: 'strip', strip: { kind: 'track', id: tracks[1]!.id }, parameterId: 'gain' },
+			timebase: 'absolute-samples', points: [{ id: 'start', position: 0, value: 0.5 }], segments: [],
+		}],
+	});
 	const samples = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 	await fixture.open(project, new Map(sources.map(source => [source.id, samples])));
 	const opening = clipboardProject(controller.project);
@@ -56,6 +61,7 @@ void test('renaming a clip in a reopened unfrozen project skips Freeze media inv
 	assert.deepEqual(edited.projectBin, opening.projectBin);
 	assert.deepEqual(edited.sources, opening.sources);
 	assert.deepEqual(edited.mixer, opening.mixer);
+	assert.deepEqual(edited.automationLanes, opening.automationLanes);
 	assertPcmChannelsEqual(await fixture.render(FRAMES * 2), mix, 'exact programme through the normal clip rename');
 	assertPcmChannelsEqual(await readCustodyPcm(store, sources[0]!), samples, 'original signed-zero source PCM');
 
@@ -67,11 +73,27 @@ void test('renaming a clip in a reopened unfrozen project skips Freeze media inv
 	const owned = frozen.tracks.find(({ id }) => id === track.id);
 	assert.ok(owned?.type === 'audio');
 	const rendered = normalizeAudioTrackFreezeV1(owned.audioFreeze);
-	assert.ok(validateSoundscaperProject(frozen));
+	let trackInventoryRows = 0;
+	Array.prototype.map = new Proxy(map, {
+		apply(target, receiver: unknown, args) {
+			const first = Array.isArray(receiver) ? receiver[0] as { id?: string } | undefined : undefined;
+			if (Array.isArray(receiver) && first?.id === track.id) {
+				const stack = new Error().stack;
+				if (stack?.split('\n').some(line => line.includes('at recordArray')
+					&& line.includes('editor-project-production-validation.ts'))) {
+					trackInventoryRows += receiver.length;
+				}
+			}
+			return Reflect.apply(target, receiver, args) as unknown;
+		},
+	});
+	try { assert.ok(validateSoundscaperProject(frozen)); }
+	finally { Array.prototype.map = map; }
 	assertPcmChannelsEqual(await fixture.render(FRAMES * 2), mix, 'exact programme with admitted frozen media');
 	const unauthorized = createAudioClip({ id: 'forged-bin-item', binItemId: 'forged-bin-item',
 		sourceId: rendered.derivedSourceId, durationFrames: rendered.renderFrameCount });
 	assert.throws(() => validateSoundscaperProject({ ...frozen, projectBin: { ...frozen.projectBin,
 		clips: [...frozen.projectBin.clips, unauthorized] } }), /freeze derived source cannot replace retained editable clips/u);
+	assert.equal(trackInventoryRows, tracks.length, 'Freeze and automation checks reuse the admitted track records');
 	assert.deepEqual(copied, { sources: 0, timelineClips: 0, binClips: 0 });
 });
