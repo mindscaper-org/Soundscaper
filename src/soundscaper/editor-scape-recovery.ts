@@ -48,11 +48,11 @@ const AUDIO_ENCODING = 'audio-f32le-chunks-v1';
 const MAXIMUM_EXTERNAL_DESCRIPTOR_BYTES = 64 * 1024;
 const mediaKinds = new Set(['audio', 'video', 'video-timing']);
 type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
-type SourceRepair = Readonly<{
-	source: Readonly<Record<string, unknown>>;
+type SourceFieldRepair = Readonly<{
 	field: 'kind' | 'contentSha256' | 'frameCount' | 'frameRate' | 'sourceFrameCount' | 'timingAsset.finalFrameDurationTicks' | 'timingAsset.timescale';
 	reason: string;
 }>;
+type SourceRepair = Readonly<{ source: Readonly<Record<string, unknown>>; changes: readonly SourceFieldRepair[] }>;
 type InvalidExtensionBody = Readonly<{ asset: ScapeAssetDescriptor; digest: string; size: number }>;
 interface RecoveredArchiveOptions {
 	readonly archiveReaderFactory: ScapeArchiveReaderFactory;
@@ -119,7 +119,9 @@ export async function recoverSoundscaperScape<Result>(
 					&& !Object.hasOwn(source, 'kind') && source.contentSha256 === asset.sha256;
 				if (managedAudio && source && (source.kind === 'audio' || missingAudioKind)) {
 					// The manifest digest becomes canonical PCM evidence only after the framed body verifies.
-					const missingFrameCount = prepareMissingAudioFrameCount(source, asset);
+					const audio = missingAudioKind ? { ...source, kind: 'audio' } : source;
+					const frameCount = inferMissingAudioFrameCount(audio, asset);
+					const descriptor = frameCount === null ? audio : { ...audio, frameCount };
 					const needsWaveProof = typeof source.contentSha256 === 'string' && source.contentSha256 !== asset.sha256;
 					const bitDepth = needsWaveProof ? legacyBitDepthFor(source) : null;
 					const legacyWave = bitDepth === null ? null
@@ -127,13 +129,17 @@ export async function recoverSoundscaperScape<Result>(
 					const extracted = await extractScapeAudio(entry, { write(channels) {
 						legacyWave?.write(channels);
 						return Promise.resolve();
-					} }, (missingFrameCount?.source ?? source) as unknown as ScapeAudioSource, signal,
+					} }, descriptor as unknown as ScapeAudioSource, signal,
 						{ consume: consumeBytes }, { consume: bounded((id: string) => { audioChunkBudget.consume(id); }) });
 					verifyScapeExtractedAsset(asset, extracted.digest, extracted.size, asset.entry);
 					if (needsWaveProof && !legacyWave?.matches()) continue;
-					if (missingAudioKind) repairedSources.set(asset.sourceId, { source: { ...source, kind: 'audio' }, field: 'kind',
-						reason: 'Restored the missing audio source kind from verified PCM.' });
-					if (missingFrameCount) repairedSources.set(asset.sourceId, missingFrameCount);
+					if (descriptor !== source) {
+						const changes: SourceFieldRepair[] = [];
+						if (missingAudioKind) changes.push({ field: 'kind', reason: 'Restored the missing audio source kind from verified PCM.' });
+						if (frameCount !== null) changes.push({ field: 'frameCount',
+							reason: 'Restored the missing audio frame count from verified PCM packets.' });
+						repairedSources.set(asset.sourceId, { source: descriptor, changes });
+					}
 				} else {
 					const timing = asset.kind === 'video-timing';
 					const external = (asset.kind === 'audio' || asset.kind === 'video') && asset.encoding === EXTERNAL_MEDIA_ENCODING;
@@ -222,8 +228,8 @@ export async function recoverSoundscaperScape<Result>(
 		});
 		const retained = new Set(repaired.project.sources.map(({ id }) => id));
 		const sourceChanges: ProjectRecoveryChange[] = [];
-		for (const [id, change] of verifiedSourceGraph?.changesBySource ?? []) {
-			if (retained.has(id)) sourceChanges.push(change);
+		for (const [id, repairs] of verifiedSourceGraph?.changesBySource ?? []) {
+			if (retained.has(id)) sourceChanges.push(...repairs);
 		}
 		const changes = speech || sourceChanges.length ? Object.freeze([
 			...(speech?.retainedChanges(repaired.project) ?? []), ...sourceChanges, ...repaired.changes,
@@ -288,7 +294,7 @@ function matchesRecoveredExternalSource(source: Readonly<Record<string, unknown>
 }
 
 /** Propose the only frame count the managed PCM layout can encode at this byte length. */
-function prepareMissingAudioFrameCount(source: Readonly<Record<string, unknown>>, asset: ScapeAssetDescriptor): SourceRepair | null {
+function inferMissingAudioFrameCount(source: Readonly<Record<string, unknown>>, asset: ScapeAssetDescriptor): number | null {
 	if (source.kind !== 'audio' || Object.hasOwn(source, 'frameCount') || source.contentSha256 !== asset.sha256
 		|| typeof source.chunkFrames !== 'number' || typeof source.channelCount !== 'number') return null;
 	const { chunkFrames, channelCount } = source;
@@ -300,8 +306,7 @@ function prepareMissingAudioFrameCount(source: Readonly<Record<string, unknown>>
 	const frameBytes = BigInt(channelCount * Float32Array.BYTES_PER_ELEMENT);
 	if (pcmBytes <= 0n || pcmBytes % frameBytes !== 0n) return null;
 	const frameCount = Number(pcmBytes / frameBytes);
-	if (!Number.isSafeInteger(frameCount)) return null;
-	return { source: { ...source, frameCount }, field: 'frameCount', reason: 'Restored the missing audio frame count from verified PCM packets.' };
+	return Number.isSafeInteger(frameCount) ? frameCount : null;
 }
 
 function matchesRecoveredVideo(source: Readonly<Record<string, unknown>>, original: ScapeAssetDescriptor,
@@ -335,42 +340,46 @@ function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, or
 	let repair: SourceRepair;
 	if (!Object.hasOwn(source, 'kind')) {
 		if (original.sha256 !== source.contentSha256) return null;
-		repair = { source: { ...source, kind: 'video' }, field: 'kind',
-			reason: 'Restored the missing picture source kind from the verified original and its timing asset.' };
+		repair = repairSourceField({ ...source, kind: 'video' }, 'kind',
+			'Restored the missing picture source kind from the verified original and its timing asset.');
 	} else if (!Object.hasOwn(source, 'contentSha256') && reference.sourceSha256 === original.sha256) {
-		repair = { source: { ...source, contentSha256: original.sha256 }, field: 'contentSha256',
-			reason: 'Restored the original picture digest from the verified media and its timing asset.' };
+		repair = repairSourceField({ ...source, contentSha256: original.sha256 }, 'contentSha256',
+			'Restored the original picture digest from the verified media and its timing asset.');
 	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(reference, 'finalFrameDurationTicks')) {
-		repair = { source: { ...source, timingAsset: { ...reference, finalFrameDurationTicks: String(summary.finalFrameDurationTicks) } },
-			field: 'timingAsset.finalFrameDurationTicks', reason: 'Restored the missing final picture duration from the verified timing asset.' };
+		repair = repairSourceField({ ...source, timingAsset: { ...reference, finalFrameDurationTicks: String(summary.finalFrameDurationTicks) } },
+			'timingAsset.finalFrameDurationTicks', 'Restored the missing final picture duration from the verified timing asset.');
 	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(reference, 'timescale')) {
-		repair = { source: { ...source, timingAsset: { ...reference, timescale: summary.timescale } },
-			field: 'timingAsset.timescale', reason: 'Restored the missing picture timescale from the verified timing asset.' };
+		repair = repairSourceField({ ...source, timingAsset: { ...reference, timescale: summary.timescale } },
+			'timingAsset.timescale', 'Restored the missing picture timescale from the verified timing asset.');
 	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(source, 'sourceFrameCount')) {
-		repair = { source: { ...source, sourceFrameCount: summary.frameCount }, field: 'sourceFrameCount',
-			reason: 'Restored the missing picture frame count from the verified timing asset.' };
+		repair = repairSourceField({ ...source, sourceFrameCount: summary.frameCount }, 'sourceFrameCount',
+			'Restored the missing picture frame count from the verified timing asset.');
 	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(source, 'frameRate') && Object.hasOwn(decision, 'rate')) {
-		repair = { source: { ...source, frameRate: decision.rate }, field: 'frameRate',
-			reason: 'Restored the missing picture frame rate from its saved exact timing decision.' };
+		repair = repairSourceField({ ...source, frameRate: decision.rate }, 'frameRate',
+			'Restored the missing picture frame rate from its saved exact timing decision.');
 	} else return null;
 	return matchesRecoveredVideo(repair.source, original, verifiedAssets, verifiedTiming) ? repair : null;
+}
+
+function repairSourceField(source: SourceRepair['source'], field: SourceFieldRepair['field'], reason: string): SourceRepair {
+	return { source, changes: [{ field, reason }] };
 }
 
 /** Prove the complete saved source and clip graph before omitting unrelated bodies that did not verify. */
 function validateRepairedSources(original: Readonly<Record<string, unknown>>, sources: readonly unknown[],
 	repairs: ReadonlyMap<string, SourceRepair>,
-): Readonly<{ project: SoundscaperProject; changesBySource: ReadonlyMap<string, ProjectRecoveryChange> }> | null {
+): Readonly<{ project: SoundscaperProject; changesBySource: ReadonlyMap<string, readonly ProjectRecoveryChange[]> }> | null {
 	if (!repairs.size) return null;
 	const admitted: Readonly<Record<string, unknown>>[] = [];
-	const changesBySource = new Map<string, ProjectRecoveryChange>();
+	const changesBySource = new Map<string, readonly ProjectRecoveryChange[]>();
 	for (const [index, value] of sources.entries()) {
 		const source = record(value);
 		if (typeof source?.id !== 'string') return null;
 		const repair = repairs.get(source.id);
 		admitted.push(repair?.source ?? source);
-		if (repair) changesBySource.set(source.id, Object.freeze({
-			path: `sources[${String(index)}].${repair.field}`, reasonCode: 'data-reset', reason: repair.reason,
-		}));
+		if (repair) changesBySource.set(source.id, repair.changes.map(({ field, reason }) => Object.freeze({
+			path: `sources[${String(index)}].${field}`, reasonCode: 'data-reset', reason,
+		})));
 	}
 	const project = { ...original, sources: admitted };
 	try { return validateSoundscaperProject(project) ? { project, changesBySource } : null; }

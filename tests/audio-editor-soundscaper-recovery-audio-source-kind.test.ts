@@ -20,24 +20,27 @@ const CHUNK_FRAMES = 32;
 const VOICE = Float32Array.from({ length: 96 }, (_, frame) => frame === 0 ? -0 : 0.5);
 const GUIDE = Float32Array.from({ length: 96 }, (_, frame) => frame === 0 ? -0 : 0.25);
 
-for (const damage of ['unrelated-metadata', 'missing-kind', 'explicit-kind', 'missing-digest', 'wrong-digest',
-	'bad-pcm', 'bad-framing', 'wrong-geometry', 'duplicate-source', 'competing-owner', 'external-descriptor-only'] as const) {
+for (const damage of ['unrelated-metadata', 'missing-kind', 'missing-kind-and-frame-count', 'explicit-kind',
+	'missing-digest', 'wrong-digest', 'bad-pcm', 'bad-framing', 'missing-kind-and-frame-count-with-bad-framing',
+	'wrong-geometry', 'null-frame-count', 'duplicate-source', 'competing-owner', 'external-descriptor-only'] as const) {
 	void test(`A real Recover Copy keeps the verified audio source after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); });
 		const { archive, store, controller, render } = await audioRenderCustody(context);
-		const originalVoice = source('dialogue', VOICE);
+		const missingFrameCount = damage === 'missing-kind-and-frame-count' || damage === 'missing-kind-and-frame-count-with-bad-framing';
+		const voicePcm = missingFrameCount ? Float32Array.of(...VOICE, -0, -0.75, 0.125) : VOICE;
+		const originalVoice = source('dialogue', voicePcm);
 		const external = damage === 'external-descriptor-only';
-		const wav = external ? encodeWav([VOICE], { sampleRate: SAMPLE_RATE, float: true, bitDepth: 32, dither: false }) : null;
+		const wav = external ? encodeWav([voicePcm], { sampleRate: SAMPLE_RATE, float: true, bitDepth: 32, dither: false }) : null;
 		const voice = wav ? attachExternalMedia(originalVoice, { reference: 'camera-dialogue.wav', byteLength: wav.byteLength,
 			sha256: digestBytes(wav), decodeSampleRate: SAMPLE_RATE }, 'audio') : originalVoice;
 		const guide = source('guide', GUIDE);
-		for (const [media, pcm] of [[voice, VOICE], [guide, GUIDE]] as const) {
+		for (const [media, pcm] of [[voice, voicePcm], [guide, GUIDE]] as const) {
 			const writer = await sender.beginSourceWrite(media.storageKey, media);
 			for (let start = 0; start < pcm.length; start += CHUNK_FRAMES) await writer.write([pcm.subarray(start, start + CHUNK_FRAMES)]);
 			await writer.commit();
 		}
-		const dialogueClip = createAudioClip({ id: 'dialogue-clip', sourceId: voice.id, durationFrames: VOICE.length });
+		const dialogueClip = createAudioClip({ id: 'dialogue-clip', sourceId: voice.id, durationFrames: voicePcm.length });
 		const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: 128, durationFrames: GUIDE.length });
 		const project = createSoundscaperProject({ id: 'recover-missing-audio-source-kind', sampleRate: SAMPLE_RATE,
 			sources: [voice, guide], clips: [dialogueClip, guideClip], tracks: [
@@ -49,13 +52,14 @@ for (const damage of ['unrelated-metadata', 'missing-kind', 'explicit-kind', 'mi
 		const voiceAsset = exported.manifest.assets.find(asset => asset.sourceId === voice.id);
 		assert.ok(voiceAsset);
 		assert.equal(voiceAsset.encoding, external ? 'external-file-v1' : 'audio-f32le-chunks-v1');
-		const damagedPcm = damage === 'bad-pcm' || damage === 'bad-framing'
+		const badFraming = damage === 'bad-framing' || damage === 'missing-kind-and-frame-count-with-bad-framing';
+		const damagedPcm = damage === 'bad-pcm' || badFraming
 			? unzipSync(new Uint8Array(await exported.blob.arrayBuffer()))[voiceAsset.entry] : undefined;
 		if (damagedPcm) {
-			if (damage === 'bad-framing') new DataView(damagedPcm.buffer, damagedPcm.byteOffset).setUint32(0, CHUNK_FRAMES - 1, true);
+			if (badFraming) new DataView(damagedPcm.buffer, damagedPcm.byteOffset).setUint32(0, CHUNK_FRAMES - 1, true);
 			else damagedPcm[4] = damagedPcm[4]! ^ 1;
 		}
-		const changedDigest = damage === 'bad-framing' && damagedPcm ? digestBytes(damagedPcm) : null;
+		const changedDigest = badFraming && damagedPcm ? digestBytes(damagedPcm) : null;
 		let input = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { sources: Record<string, unknown>[]; metadata: Record<string, unknown>; tracks: { clipIds: string[] }[] };
 			const saved = raw.sources[0]!;
@@ -63,6 +67,8 @@ for (const damage of ['unrelated-metadata', 'missing-kind', 'explicit-kind', 'mi
 			else if (damage === 'explicit-kind') saved.kind = 'video';
 			else {
 				delete saved.kind;
+				if (missingFrameCount) delete saved.frameCount;
+				if (damage === 'null-frame-count') saved.frameCount = null;
 				if (damage === 'missing-digest') delete saved.contentSha256;
 				if (damage === 'wrong-digest') saved.contentSha256 = guide.contentSha256;
 				if (damage === 'wrong-geometry') saved.frameCount = VOICE.length + 1;
@@ -85,18 +91,21 @@ for (const damage of ['unrelated-metadata', 'missing-kind', 'explicit-kind', 'mi
 		const reopened: unknown = await store.loadProject(result.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
-		const keepsVoice = damage === 'unrelated-metadata' || damage === 'missing-kind';
+		const keepsVoice = damage === 'unrelated-metadata' || damage === 'missing-kind' || damage === 'missing-kind-and-frame-count';
 		assert.deepEqual(reopened.sources, keepsVoice ? project.sources : [guide]);
 		assert.deepEqual(reopened.clips, keepsVoice ? project.clips : [guideClip]);
 		assert.deepEqual(reopened.tracks[1], project.tracks[1]);
 		assertPcmChannelsEqual(await readCustodyPcm(store, guide), [GUIDE], 'the independent source');
 		if (keepsVoice) {
 			assert.deepEqual(reopened.tracks, project.tracks);
-			assertPcmChannelsEqual(await readCustodyPcm(store, originalVoice), [VOICE], 'the recovered signed-zero source');
+			assertPcmChannelsEqual(await readCustodyPcm(store, originalVoice), [voicePcm], 'the recovered signed-zero source');
 		}
 		const repairs = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(change => change.path.endsWith('.kind')) ?? [];
-		assert.deepEqual(repairs.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'missing-kind' ? [['sources[0].kind', 'data-reset']] : []);
+			?.filter(change => /\.(kind|frameCount)$/u.test(change.path)) ?? [];
+		const expectedRepairs = [];
+		if (damage === 'missing-kind' || damage === 'missing-kind-and-frame-count') expectedRepairs.push(['sources[0].kind', 'data-reset']);
+		if (damage === 'missing-kind-and-frame-count') expectedRepairs.push(['sources[0].frameCount', 'data-reset']);
+		assert.deepEqual(repairs.map(({ path, reasonCode }) => [path, reasonCode]), expectedRepairs);
 		await controller.actions.project.open(reopened);
 		const output = await render(224);
 		for (const channel of output) {
