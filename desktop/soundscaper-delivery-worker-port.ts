@@ -295,23 +295,23 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 
 	async function closeSession(session: Session, refusal?: 'claim-refused'): Promise<void> {
 		if (session.closing) return session.closing;
-		session.closing = (async () => {
-			session.closed = true;
-			const activeOperation = session.activeOperation;
-			if (activeOperation) await activeOperation.catch(() => undefined);
-			sessions.delete(session);
-			session.port.removeListener('message', session.onMessage);
-			session.port.removeListener('close', session.onClose);
-			if (!refusal) safeClose(session.port);
+		session.closed = true;
+		const activeOperation = session.activeOperation;
+		session.closing = Promise.resolve().then(async () => {
 			try {
+				if (activeOperation) await activeOperation.catch(() => undefined);
+				session.port.removeListener('message', session.onMessage);
+				session.port.removeListener('close', session.onClose);
+				if (!refusal) safeClose(session.port);
 				if (!session.settled) {
 					await abortWrites(session);
 					await Promise.resolve(options.service.releaseClaim(session.claimId)).catch(() => undefined);
 				}
 			} finally {
+				sessions.delete(session);
 				if (refusal) safeClosed(session.port, refusal);
 			}
-		})();
+		});
 		return session.closing;
 	}
 
