@@ -130,12 +130,12 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		for (const { index, field, reason } of repairedFreeze.edits) note(`tracks[${String(index)}].audioFreeze.${field}`, reason);
 		return report(original, repairedFreeze.project, changes);
 	}
-	const repairedTrackTypes = repairSoundscaperRecoveryTrackTypes(original, available, hasVerifiedAudio);
+	const repairedTrackTypes = repairSoundscaperRecoveryTrackTypes(original, available, hasVerifiedAudio, archiveEvidence?.verifiedVideoOriginals);
 	if (repairedTrackTypes) {
 		for (const { index, type } of repairedTrackTypes.edits) {
-			note(`tracks[${String(index)}].type`, type === 'audio'
-				? 'Restored the missing audio track type from its saved clips.'
-				: 'Restored the missing label track type from its saved labels.');
+			note(`tracks[${String(index)}].type`, type === 'label'
+				? 'Restored the missing label track type from its saved labels.'
+				: `Restored the missing ${type} track type from its saved clips.`);
 		}
 		return report(original, repairedTrackTypes.project, changes);
 	}

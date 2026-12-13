@@ -11,20 +11,32 @@ type Admission = (path: string, update: (draft: DataRecord) => void, relationshi
 type LabelAnchor = 'sample' | 'musical';
 type LabelRepair = Readonly<{ anchor: LabelAnchor; value: DataRecord; restoredAnchor: boolean; restoredColor: boolean }>;
 type FolderPresentationReset = Readonly<{ index: number; field: 'height' | 'collapsed'; reason: string }>;
-type TrackTypeRepair = Readonly<{ index: number; type: 'audio' | 'label' }>;
+type TrackTypeRepair = Readonly<{ index: number; type: 'audio' | 'label' | 'video' }>;
 
 /** Recover absent track discriminators from authored content and the exact saved graph. */
 export function repairSoundscaperRecoveryTrackTypes(
 	saved: DataRecord, available: ReadonlySet<string>, hasVerifiedAudio: (id: string) => boolean,
+	verifiedVideoOriginals?: ReadonlySet<string>,
 ): Readonly<{ project: SoundscaperProject; edits: readonly TrackTypeRepair[] }> | null {
 	const edits: TrackTypeRepair[] = [];
+	let clipsById: ReadonlyMap<unknown, DataRecord | null> | undefined;
 	const tracks = values(saved.tracks).map((value, index) => {
 		const track = record(value);
 		if (!track || Object.hasOwn(track, 'type')) return value;
-		let type: TrackTypeRepair['type'];
-		if (hasSavedLabels(track)) type = 'label';
-		else if (values(track.clipIds).length && !Object.hasOwn(track, 'labels')) type = 'audio';
-		else return value;
+		if (hasSavedLabels(track)) {
+			edits.push({ index, type: 'label' });
+			return { ...track, type: 'label' };
+		}
+		const clipIds = values(track.clipIds);
+		if (!clipIds.length || Object.hasOwn(track, 'labels')) return value;
+		const clips = clipsById ??= exactRecordIdIndex(values(saved.clips).map(record).filter(clip => clip !== null));
+		const type = clips.get(clipIds[0])?.kind;
+		if (type !== 'audio' && type !== 'video') return value;
+		if (!clipIds.every(clipId => {
+			const clip = clips.get(clipId);
+			return clip?.kind === type && typeof clip.sourceId === 'string'
+				&& (type === 'audio' ? hasVerifiedAudio(clip.sourceId) : verifiedVideoOriginals?.has(clip.sourceId) === true);
+		})) return value;
 		edits.push({ index, type });
 		return { ...track, type };
 	});
@@ -32,16 +44,6 @@ export function repairSoundscaperRecoveryTrackTypes(
 		const source = record(value);
 		return typeof source?.id === 'string' && available.has(source.id);
 	})) return null;
-	let clipsById: ReadonlyMap<unknown, DataRecord | null> | undefined;
-	for (const { index, type } of edits) {
-		if (type !== 'audio') continue;
-		const clips = clipsById ??= exactRecordIdIndex(values(saved.clips).map(record).filter(clip => clip !== null));
-		const track = record(tracks[index])!;
-		if (!values(track.clipIds).every(clipId => {
-			const clip = clips.get(clipId);
-			return clip?.kind === 'audio' && typeof clip.sourceId === 'string' && hasVerifiedAudio(clip.sourceId);
-		})) return null;
-	}
 	const candidate = { ...saved, tracks };
 	try { return validateSoundscaperProject(candidate) ? { project: candidate, edits } : null; }
 	catch { return null; }
