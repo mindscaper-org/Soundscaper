@@ -25,7 +25,9 @@ test('native Duplicate checks the exact source and destination without walking u
 	});
 	try {
 		const session = main.openSession(handshake);
-		const source = createSoundscaperProject({ id: 'real-duplicate-source', title: 'The exact native source' });
+		const source = createSoundscaperProject({ id: 'real-duplicate-source', title: 'The exact native source',
+			metadata: { comments: '卓 音é '.repeat(60_000) } });
+		const unrelatedSource = { ...source, metadata: { ...source.metadata, comments: '' } };
 		const publicationId = 'c'.repeat(48);
 		await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project: source, bodies: [] });
 		const saved = await session.finishPublication({ publicationId });
@@ -38,7 +40,7 @@ test('native Duplicate checks the exact source and destination without walking u
 		const unrelated = Array.from({ length: 4_095 }, (_, index) => {
 			const id = `unrelated-entry-${index}`;
 			const projectId = `unrelated-project-${index}`;
-			const document = JSON.stringify({ ...source, id: projectId });
+			const document = JSON.stringify({ ...unrelatedSource, id: projectId });
 			const sha256 = createHash('sha256').update(document).digest('hex');
 			const byteLength = Buffer.byteLength(document);
 			const metadataFile = `${id}/${saved.project.projectRevision}-${sha256}.json`;
@@ -57,7 +59,20 @@ test('native Duplicate checks the exact source and destination without walking u
 			expectedSource: { projectRevision: saved.project.projectRevision, projectSha256: saved.project.sha256 },
 		};
 		try {
-			const copy = await session.duplicateProject(request);
+			let validations = 0;
+			const ownKeys = Reflect.ownKeys;
+			const inspect = context.mock.method(Reflect, 'ownKeys', (value: object) => {
+				if ('id' in value && value.id === request.copyProjectId
+					&& /at readClosedDomainRecord[^\n]*\n\s+at validateSoundscaperProductionProject\b/u.test(new Error().stack ?? '')) validations++;
+				return ownKeys(value);
+			});
+			const copy = await session.duplicateProject(request).finally(() => { inspect.mock.restore(); });
+			assert.deepEqual(JSON.parse(copy.document) as unknown, { ...source, id: request.copyProjectId,
+				title: request.title, createdAt: request.timestamp, updatedAt: request.timestamp });
+			assert.equal(createHash('sha256').update(copy.document).digest('hex'), copy.project.sha256);
+			assert.equal(Buffer.byteLength(copy.document), copy.project.byteLength);
+			assert.equal(validations, 5);
+			context.diagnostic(`${String(copy.project.byteLength)} exact copy bytes with ${String(validations)} document validations`);
 			assert.equal(copy.project.projectId, request.copyProjectId);
 			assert.equal(copy.project.name, request.title);
 			assert.notEqual(copy.project.id, saved.project.id);

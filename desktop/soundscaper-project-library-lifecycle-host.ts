@@ -29,6 +29,7 @@ import {
 import {
 	SoundscaperDesktopProjectLibraryPublicationHost,
 } from './soundscaper-project-library-publication-host.ts';
+import { SoundscaperDesktopAdmittedPublicationProject } from './soundscaper-project-library-publication-transport.ts';
 import {
 	validateSoundscaperDesktopProjectLibraryLeaseToken,
 	type SoundscaperDesktopProjectLibraryLease,
@@ -197,7 +198,8 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 			|| source.project.sha256 !== request.expectedSource.projectSha256) {
 			throw new Error('Soundscaper desktop baseline project duplication source changed before publication');
 		}
-		const project = duplicateProjectDocument(source.document, request);
+		const admittedProject = new SoundscaperDesktopAdmittedPublicationProject(duplicateProjectDocument(source.document, request));
+		const project = admittedProject.project;
 		const bodies = createSoundscaperDesktopProjectLibraryContentAddressedBodies(project);
 		const sourceBodies = matchSourceBodies(source.bodies, bodies);
 		throwIfAborted(signal);
@@ -217,6 +219,7 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 			project,
 			bodies: publicationBodies,
 		}, signal, undefined, reused, {
+			admittedProject,
 			onProjectEntryId: entryId => {
 				duplicateReceipts.set(signal, { operationId: request.duplicateOperationId, copyProjectId: request.copyProjectId, entryId });
 			},
@@ -240,9 +243,9 @@ function duplicateProjectDocument(
 	request: Readonly<SoundscaperDesktopProjectLibraryDuplicateRequest>,
 ) {
 	const source = validateSoundscaperDesktopCurrentProject(JSON.parse(document) as unknown);
-	return validateSoundscaperDesktopCurrentProject(createProjectCopyDocument(source, {
+	return createProjectCopyDocument(source, {
 		id: request.copyProjectId, title: request.title, timestamp: request.timestamp,
-	}));
+	});
 }
 
 function matchSourceBodies(
