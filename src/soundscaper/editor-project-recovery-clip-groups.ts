@@ -35,18 +35,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 	evidence?: SavedClipRecoveryEvidence,
 ): void {
 	const tracks = records(raw.tracks).filter(track => acceptedTracks.has(String(track.id)));
-	const groups = new Map<string, DataRecord[]>();
-	for (const track of tracks) {
-		if (typeof track.laneGroupId !== 'string' || !track.laneGroupId) continue;
-		const members = groups.get(track.laneGroupId) ?? [];
-		members.push(track); groups.set(track.laneGroupId, members);
-	}
-	for (const [id, members] of groups) {
-		const ids = new Set(members.map(track => track.id));
-		attempt(`tracks.laneGroupId[${id}]`, draft => {
-			draft.tracks = records(draft.tracks).map(track => ids.has(track.id) ? { ...track, laneGroupId: id } : track);
-		}, true);
-	}
+	restoreRecoveryLaneGroupAssignments(tracks, attempt);
 	const ownerByClipId = new Map<unknown, unknown>();
 	const ambiguousOwners = new Set<unknown>();
 	for (const track of tracks) for (const id of values(track.clipIds)) {
@@ -187,6 +176,36 @@ export function restoreSoundscaperRecoveryClipGroups(
 			}
 		}
 		return accepted;
+	}
+}
+
+function restoreRecoveryLaneGroupAssignments(tracks: readonly DataRecord[], attempt: Admission): void {
+	const groups = new Map<string, unknown[]>();
+	for (const track of tracks) {
+		if (typeof track.laneGroupId !== 'string' || !track.laneGroupId) continue;
+		const members = groups.get(track.laneGroupId) ?? [];
+		members.push(track.id);
+		groups.set(track.laneGroupId, members);
+	}
+	const pairs = [...groups].filter(([, members]) => members.length === 2);
+	let paired = false;
+	// A repeated saved track can join competing groups. Preserve sequential ownership for it.
+	if (pairs.length > 1 && new Set(tracks.map(track => track.id)).size === tracks.length) {
+		const assignments = new Map<unknown, string>();
+		for (const [group, members] of pairs) for (const id of members) assignments.set(id, group);
+		paired = attempt('tracks.laneGroupId', draft => assign(draft, assignments), true, false);
+	}
+	for (const [group, members] of groups) {
+		if (paired && members.length === 2) continue;
+		const assignments = new Map(members.map(id => [id, group]));
+		attempt(`tracks.laneGroupId[${group}]`, draft => assign(draft, assignments), true);
+	}
+
+	function assign(draft: DataRecord, assignments: ReadonlyMap<unknown, string>): void {
+		draft.tracks = records(draft.tracks).map(track => {
+			const laneGroupId = assignments.get(track.id);
+			return laneGroupId === undefined ? track : { ...track, laneGroupId };
+		});
 	}
 }
 
