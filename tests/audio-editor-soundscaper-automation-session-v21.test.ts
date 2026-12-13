@@ -436,6 +436,28 @@ test('a failed automation commit restores readback exactly once and preserves th
 	assert.equal(fixture.restores, 1);
 });
 
+test('a failed automation commit retains a simultaneous readback failure', () => {
+	const commitFailure = new Error('automation commit lost authority');
+	const restoreFailure = new Error('automation readback could not restore the audition');
+	const fixture = createFixture({ commitFailure, restoreFailure });
+	const token = armWritingGesture(fixture, 'touch');
+	fixture.authority.positionFrame = 20;
+	fixture.coordinator.previewGesture(token, 0.25);
+	fixture.authority.positionFrame = 30;
+
+	assert.throws(() => fixture.coordinator.releaseGesture(token, 0.25), (error: unknown) => {
+		assert.ok(error instanceof AggregateError);
+		assert.strictEqual(error.cause, commitFailure);
+		assert.deepEqual(error.errors, [commitFailure, restoreFailure]);
+		return true;
+	});
+	assert.equal(fixture.commits.length, 1);
+	assert.equal(fixture.restores, 1);
+	assert.equal(fixture.coordinator.getSnapshot().active, false);
+	fixture.coordinator.dispose();
+	assert.equal(fixture.restores, 1);
+});
+
 test('every writing mode cancels on each authority loss without entering history', () => {
 	const causes = [
 		'cancel', 'read-only', 'lock', 'target-removal', 'project-change',

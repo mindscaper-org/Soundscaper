@@ -402,6 +402,9 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 			try { known = authority(ports.captureAuthority()); } catch (error) { cleanupFailures.push(error); }
 		}
 		try { ports.restoreReadback?.(completed.lane, completed.projectId); } catch (error) { cleanupFailures.push(error); }
+		if (failed && cleanupFailures.length) {
+			throw new AggregateError([failure, ...cleanupFailures], 'Automation commit and readback cleanup failed.', { cause: failure });
+		}
 		if (failed) throw failure;
 		if (cleanupFailures.length === 1) throw cleanupFailures[0];
 		if (cleanupFailures.length > 1) {
