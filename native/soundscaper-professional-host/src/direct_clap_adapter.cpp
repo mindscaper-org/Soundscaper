@@ -14,6 +14,7 @@
 #include <cstring>
 #include <memory>
 #include <set>
+#include <string_view>
 #include <vector>
 
 #if defined(_WIN32)
@@ -142,6 +143,42 @@ std::unique_ptr<LoadedClap> load(const std::string &path)
 	if (loaded->factory == nullptr) return nullptr;
 	return loaded;
 }
+
+class DescriptorIds {
+public:
+	explicit DescriptorIds(uint32_t count) : capacity(count * SOUNDSCAPER_PRO_MAX_TEXT) {}
+	DescriptorIds(DescriptorIds &&) = delete;
+	DescriptorIds &operator=(DescriptorIds &&) = delete;
+
+	bool insert(const clap_plugin_descriptor_t *descriptor)
+	{
+		if (descriptor == nullptr || descriptor->id == nullptr) return false;
+		const std::string_view id(descriptor->id);
+		if (id.empty() || id.size() >= SOUNDSCAPER_PRO_MAX_TEXT) return false;
+		const auto position = ids.lower_bound(id);
+		if (position != ids.end() && *position == id) return false;
+		if (id.size() > remaining) {
+			// One fallback allocation holds even the maximum length for every descriptor.
+			// Earlier keys continue to refer to the inline buffer.
+			storage = std::make_unique_for_overwrite<char[]>(capacity);
+			next = storage.get();
+			remaining = capacity;
+		}
+		std::memcpy(next, id.data(), id.size());
+		ids.emplace_hint(position, next, id.size());
+		next += id.size();
+		remaining -= id.size();
+		return true;
+	}
+
+private:
+	char buffer[4096];
+	const size_t capacity;
+	std::unique_ptr<char[]> storage;
+	char *next = buffer;
+	size_t remaining = sizeof(buffer);
+	std::set<std::string_view> ids;
+};
 
 void text(char *destination, const char *value)
 {
@@ -345,12 +382,10 @@ soundscaper_pro_status scanDirectClap(
 	if (loaded == nullptr) return SOUNDSCAPER_PRO_PLUGIN_UNREADABLE;
 	const uint32_t count = loaded->factory->get_plugin_count(loaded->factory);
 	if (count == 0u || count > SOUNDSCAPER_PRO_MAX_PLUGIN_DESCRIPTORS) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
-	std::set<std::string> stableIds;
+	DescriptorIds stableIds(count);
 	for (uint32_t index = 0u; index < count; ++index) {
 		const auto *descriptor = loaded->factory->get_plugin_descriptor(loaded->factory, index);
-		if (descriptor == nullptr || descriptor->id == nullptr || descriptor->id[0] == '\0'
-			|| std::strlen(descriptor->id) >= SOUNDSCAPER_PRO_MAX_TEXT
-			|| !stableIds.insert(descriptor->id).second) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
+		if (!stableIds.insert(descriptor)) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 		soundscaper_pro_plugin_description description{};
 		description.status = SOUNDSCAPER_PRO_OK;
 		std::strncpy(description.format, "clap", sizeof(description.format) - 1u);
@@ -391,12 +426,10 @@ soundscaper_pro_status openDirectClap(
 	const uint32_t count = loaded->factory->get_plugin_count(loaded->factory);
 	if (count == 0u || count > SOUNDSCAPER_PRO_MAX_PLUGIN_DESCRIPTORS) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 	const clap_plugin_descriptor_t *descriptor = nullptr;
-	std::set<std::string> stableIds;
+	DescriptorIds stableIds(count);
 	for (uint32_t index = 0u; index < count; ++index) {
 		const auto *candidate = loaded->factory->get_plugin_descriptor(loaded->factory, index);
-		if (candidate == nullptr || candidate->id == nullptr || candidate->id[0] == '\0'
-			|| std::strlen(candidate->id) >= SOUNDSCAPER_PRO_MAX_TEXT
-			|| !stableIds.insert(candidate->id).second) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
+		if (!stableIds.insert(candidate)) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
 		if (stableId == candidate->id) descriptor = candidate;
 	}
 	if (descriptor == nullptr || isInstrument(*descriptor)) return SOUNDSCAPER_PRO_PLUGIN_MALFORMED;
