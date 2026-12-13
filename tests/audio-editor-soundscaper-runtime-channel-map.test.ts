@@ -96,7 +96,7 @@ void test('stereo playback setup after Scape reopen and delivery skip terminal i
 	assert.deepEqual([entriesAfterOpen, terminalBusEntries - entriesAfterOpen], [0, 0]);
 });
 
-void test('reopened playback and delivery scope route width to the only multichannel track', async context => {
+for (const multiple of [false, true]) void test(`reopened playback and delivery scope route widths with ${multiple ? 'two custom track maps' : 'one custom track map'}`, async context => {
 	const fixture = await audioRenderCustody(context);
 	const { controller, store } = fixture;
 	const voice = createAudioSource({ id: 'dialogue-stereo', frameCount: FRAMES, channelCount: 2, sampleRate: SAMPLE_RATE });
@@ -111,15 +111,19 @@ void test('reopened playback and delivery scope route width to the only multicha
 			...guideClips.map((clip, index) => createAudioTrack({ id: `guide-track-${String(index)}`, clipIds: [clip.id] })),
 		],
 	});
+	const mapped = new Set(multiple ? ['voice', 'guide-track-0'] : ['voice']);
 	const project = createSoundscaperProject({ ...base, mixer: { ...base.mixer, edges: base.mixer.edges.map(edge => (
-		edge.source.kind === 'track' && edge.source.id === 'voice' ? { ...edge, channelMap: [1, 0] } : edge
+		edge.source.kind === 'track' && mapped.has(edge.source.id) ? { ...edge, channelMap: [1, 0] } : edge
 	)) } });
+	const projectedMixer = multiple ? { ...project.mixer, edges: project.mixer.edges.map(edge => (
+		edge.source.kind === 'track' && edge.source.id === 'guide-track-0' ? { ...edge, channelMap: [-1, 0] } : edge
+	)) } : project.mixer;
 	const voicePcm = [new Float32Array(FRAMES).fill(0.125), new Float32Array(FRAMES).fill(0.375)];
 	const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
 	const set = Map.prototype.set;
 	let guideWidths = 0;
 	const observe = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, value: unknown) {
-		if (typeof id === 'string' && id.startsWith('guide-track-') && typeof value === 'number') {
+		if (typeof id === 'string' && id.startsWith('guide-track-') && !mapped.has(id) && typeof value === 'number') {
 			const stack = new Error().stack ?? '';
 			if (stack.includes('at resolveTerminalChannelWidths') && stack.includes('at projectSoundscaperMixerChannelMaps')) guideWidths++;
 		}
@@ -131,18 +135,21 @@ void test('reopened playback and delivery scope route width to the only multicha
 		await controller.actions.transport.playPause();
 		assert.equal(controller.engine.getState().state, 'playing');
 		const service = createSoundscaperPlaybackProjectService();
-		assert.deepEqual(service.projectForAudioRenderedFallbackDelivery(reopened).project.mixer, project.mixer);
-		assert.deepEqual(service.projectForVideoRenderedFallbackDelivery(reopened).project.mixer, project.mixer);
+		assert.deepEqual(service.projectForAudioRenderedFallbackDelivery(reopened).project.mixer, projectedMixer);
+		assert.deepEqual(service.projectForVideoRenderedFallbackDelivery(reopened).project.mixer, projectedMixer);
 	} finally {
 		observe.mock.restore();
 		await controller.actions.transport.stop();
 	}
 	const render = await fixture.render(FRAMES * 2);
 	assert.deepEqual(render.map(channel => channel[FRAMES / 2]), [0.375, 0.125]);
-	assert.ok(Math.abs(render[0]![FRAMES + 1]!) > 0.05, 'the independent mono guide reaches Main');
-	assert.equal(render[0]![FRAMES + 1], render[1]![FRAMES + 1]);
+	assert.ok(Math.abs(render[1]![FRAMES + 1]!) > 0.05, 'the independent mono guide reaches Main');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), guidePcm, 'the signed-zero guide retains PCM');
 	const reopened = clipboardProject(controller.project);
+	if (multiple) {
+		const delivery = createSoundscaperPlaybackProjectService().projectForAudioRenderedFallbackDelivery(reopened).project;
+		assert.deepEqual(await renderVoice(delivery, [0.5], false, 'guide-track-0'), [0, 0.5]);
+	}
 	const secondMap = reopened.mixer.edges.find(edge => edge.source.kind === 'track' && edge.source.id === 'guide-track-1');
 	assert.ok(secondMap);
 	const multipleMappedTracks = createSoundscaperProject({ ...reopened, mixer: { ...reopened.mixer, edges: reopened.mixer.edges.map(edge => (
@@ -150,6 +157,7 @@ void test('reopened playback and delivery scope route width to the only multicha
 	)) } });
 	const secondProjection = createSoundscaperPlaybackProjectService().projectForPlayback(multipleMappedTracks).project;
 	assert.deepEqual(secondProjection.mixer.edges.find(({ id }) => id === secondMap.id)?.channelMap, [-1, 0]);
+	context.diagnostic(`${String(guideWidths)} unrelated track widths computed while opening, playing and planning both deliveries`);
 	assert.equal(guideWidths, 0, 'single-channel maps keep unrelated guides out of width projection');
 });
 
@@ -236,11 +244,11 @@ function idleSends() {
 	}));
 }
 
-async function renderVoice(project: SoundscaperProject, values: readonly number[], includeTrackPan = true): Promise<number[]> {
+async function renderVoice(project: SoundscaperProject, values: readonly number[], includeTrackPan = true, trackId = 'voice'): Promise<number[]> {
 	const context = new OfflineAudioContext(project.masterChannels, FRAMES, SAMPLE_RATE);
 	const graph = buildProjectGraphV21(context as unknown as BaseAudioContext, context.destination as unknown as AudioNode,
 		project as unknown as EngineProject, { metering: false, includeTrackPan });
-	const input = graph.trackInputs.get('voice');
+	const input = graph.trackInputs.get(trackId);
 	assert.ok(input);
 	const source = context.createBufferSource();
 	const buffer = context.createBuffer(values.length, FRAMES, SAMPLE_RATE);

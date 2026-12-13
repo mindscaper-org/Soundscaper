@@ -45,16 +45,38 @@ export function projectSoundscaperMixerChannelMaps<Project extends object>(proje
 
 function resolvePlaybackTrackWidths(project: TerminalWidthProject & { readonly masterChannels: number; readonly mixer: MixerGraphV21 }, trackId: string) {
 	const { mixer, tracks, clips, sources, masterChannels } = project;
-	// An additional mapped track can use the complete width index shared by all routes.
-	if (!tracks || tracks.length < 2 || mixer.edges.some(edge => (
-		edge.source.kind === 'track' && edge.source.id !== trackId && needsSourceWidth(edge)
-	))) return resolveTerminalChannelWidths({ tracks, clips, sources }, masterChannels).tracks;
-	const track = tracks.find(({ id }) => id === trackId);
-	const clipIds = new Set(track?.clipIds);
+	if (!tracks || tracks.length < 2) return resolveTerminalChannelWidths({ tracks, clips, sources }, masterChannels).tracks;
+	let secondTrackId: string | undefined;
+	for (const edge of mixer.edges) {
+		const { source } = edge;
+		if (source.kind !== 'track' || source.id === trackId || source.id === secondTrackId || !needsSourceWidth(edge)) continue;
+		// Keep the route scan short in dense sessions that use the full width index.
+		if (secondTrackId !== undefined || tracks.length === 2) {
+			return resolveTerminalChannelWidths({ tracks, clips, sources }, masterChannels).tracks;
+		}
+		secondTrackId = source.id;
+	}
+	const firstTrack = tracks.find(({ id }) => id === trackId);
+	const secondTrack = secondTrackId === undefined ? undefined : tracks.find(({ id }) => id === secondTrackId);
+	const mappedTracks = firstTrack ? [firstTrack] : [];
+	if (secondTrack) mappedTracks.push(secondTrack);
+	return resolveSoundscaperSelectedTrackWidths(project, mappedTracks);
+}
+
+/** Resolve track widths from just the media contributing to the selected tracks. */
+export function resolveSoundscaperSelectedTrackWidths(
+	project: TerminalWidthProject & { readonly masterChannels: number },
+	tracks: NonNullable<TerminalWidthProject['tracks']>,
+): ReadonlyMap<string, number> {
+	const { clips, sources, masterChannels } = project;
+	const clipIds = new Set(tracks[0]?.clipIds);
+	for (let index = 1; index < tracks.length; index += 1) {
+		for (const id of tracks[index]?.clipIds ?? []) clipIds.add(id);
+	}
 	const mappedClips = clips?.filter(({ id }) => clipIds.has(id));
 	const sourceIds = new Set(mappedClips?.map(({ sourceId }) => sourceId));
 	const mappedSources = sources?.filter(({ id }) => sourceIds.has(id));
-	return resolveTerminalChannelWidths({ tracks: track ? [track] : [], clips: mappedClips, sources: mappedSources }, masterChannels).tracks;
+	return resolveTerminalChannelWidths({ tracks, clips: mappedClips, sources: mappedSources }, masterChannels).tracks;
 }
 
 function needsSourceWidth(edge: MixerEdgeV21): boolean {
