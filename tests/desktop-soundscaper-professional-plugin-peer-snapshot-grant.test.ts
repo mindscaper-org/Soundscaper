@@ -110,6 +110,26 @@ for (const refused of [true, false]) {
 		});
 		const instance = await peer.openPluginInstance(candidate.path, 48_000, 32, 'clap', 'test.effect',
 			contextFor(candidate, await stat(candidate.path)));
+		if (!refused) await context.test('normal Process replies only need the enclosed payload view', async child => {
+			const frames = 32;
+			const plane = (values: Uint32Array) => new Float32Array(values.buffer, 4, frames);
+			const input = [Uint32Array.from({ length: frames + 2 }, (_, index) => index % 2 ? 0x80000000 : 1),
+				Uint32Array.from({ length: frames + 2 }, (_, index) => index % 2 ? 0xbe800000 : 0x3f000000)];
+			const output = input.map(() => Uint32Array.from({ length: frames + 2 }, () => 0x55));
+			const subarray = Buffer.prototype.subarray;
+			let replyViews = 0;
+			const views = child.mock.method(Buffer.prototype, 'subarray', function (this: Buffer, start?: number, end?: number) {
+				if (new Error().stack?.includes('BinaryReader')) replyViews++;
+				return subarray.call(this, start, end);
+			});
+			try {
+				for (let block = 0; block < 32; block++) {
+					assert.equal(await peer.processPluginBlock(instance, frames, input.map(plane), output.map(plane)), frames);
+				}
+			} finally { views.mock.restore(); }
+			assert.deepEqual(output, input.map(pcm => Uint32Array.of(0x55, ...pcm.subarray(1, -1), 0x55)));
+			assert.equal(replyViews, 32);
+		});
 		const { grantedPath } = owned;
 		assert.ok(grantedPath);
 		assert.notEqual(grantedPath, candidate.path);
@@ -148,8 +168,24 @@ process.stdin.on('data', chunk => {
 	while (pending.length >= 8 && pending.length >= 8 + pending.readUInt32LE(4)) {
 		const length = pending.readUInt32LE(4);
 		const operation = pending[9];
+		const body = pending.subarray(8, 8 + length);
 		pending = pending.subarray(8 + length);
 		if (operation === 2) process.stdout.write(Buffer.from(opened, 'hex'));
+		if (operation === 3) {
+			const frames = body.readUInt32LE(2);
+			const channels = body.readUInt32LE(6);
+			const pcmBytes = frames * channels * 4;
+			if (frames !== 32 || channels !== 2 || length !== 14 + pcmBytes || body.readUInt32LE(10 + pcmBytes) !== 2) process.exit(3);
+			const reply = Buffer.alloc(26 + pcmBytes);
+			reply.write('M5F2');
+			reply.writeUInt32LE(18 + pcmBytes, 4);
+			reply[8] = 2;
+			reply[9] = 3;
+			reply.writeUInt32LE(8 + pcmBytes, 14);
+			reply.writeUInt32LE(2, 22);
+			body.copy(reply, 26, 10, 10 + pcmBytes);
+			process.stdout.write(reply);
+		}
 		if (operation === 7) {
 			process.stdout.write(Buffer.from(closed, 'hex'), () => { if (refused === 'false') process.exit(0); });
 		}

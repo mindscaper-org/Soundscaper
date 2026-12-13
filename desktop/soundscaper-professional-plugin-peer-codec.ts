@@ -122,11 +122,11 @@ export class BinaryReader {
 	#offset = 0;
 
 	constructor(value: Uint8Array) { this.#bytes = Buffer.from(value.buffer, value.byteOffset, value.byteLength); }
-	byte(): number { return this.#take(1).readUInt8(0); }
-	unsigned32(): number { return this.#take(4).readUInt32LE(0); }
+	byte(): number { return this.#bytes.readUInt8(this.#advance(1)); }
+	unsigned32(): number { return this.#bytes.readUInt32LE(this.#advance(4)); }
 
 	number(): number {
-		const value = this.#take(8).readDoubleLE(0);
+		const value = this.#bytes.readDoubleLE(this.#advance(8));
 		if (!Number.isFinite(value)) throw new Error('The peer returned a non-finite number.');
 		return value;
 	}
@@ -141,14 +141,14 @@ export class BinaryReader {
 	payload(maximum: number): BinaryReader { return new BinaryReader(this.#takeBlob(maximum)); }
 
 	floats(output: Float32Array): void {
-		const bytes = this.#take(output.byteLength);
+		const start = this.#advance(output.byteLength);
 		const target = Buffer.from(output.buffer, output.byteOffset, output.byteLength);
 		if (LITTLE_ENDIAN_PCM) {
-			bytes.copy(target);
+			this.#bytes.copy(target, 0, start, start + target.byteLength);
 			return;
 		}
-		for (let offset = 0; offset < bytes.length; offset += 4) {
-			target.writeUInt32BE(bytes.readUInt32LE(offset), offset);
+		for (let offset = 0; offset < target.byteLength; offset += 4) {
+			target.writeUInt32BE(this.#bytes.readUInt32LE(start + offset), offset);
 		}
 	}
 
@@ -163,10 +163,15 @@ export class BinaryReader {
 	}
 
 	#take(length: number): Buffer {
+		const start = this.#advance(length);
+		return this.#bytes.subarray(start, this.#offset);
+	}
+
+	#advance(length: number): number {
 		if (length > this.#bytes.byteLength - this.#offset) throw new Error('The peer response ended early.');
-		const value = this.#bytes.subarray(this.#offset, this.#offset + length);
+		const start = this.#offset;
 		this.#offset += length;
-		return value;
+		return start;
 	}
 }
 

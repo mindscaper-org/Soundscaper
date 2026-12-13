@@ -150,3 +150,15 @@ test('professional peer PCM reads preserve Float32 bits in output subviews', () 
 	reader.done();
 	assert.deepEqual([...output], [0xab, 0x7f800123, 0x80000000, 0xcd]);
 });
+
+test('truncated peer scalars and planes leave the unread bytes and output intact', () => {
+	const reader = new BinaryReader(Uint8Array.of(1, 2, 3));
+	const output = Float32Array.of(-0);
+	assert.throws(() => reader.unsigned32(), /response ended early/u);
+	assert.throws(() => reader.number(), /response ended early/u);
+	assert.throws(() => reader.floats(output), /response ended early/u);
+	assert.deepEqual(output, Float32Array.of(-0));
+	assert.deepEqual([reader.byte(), reader.byte(), reader.byte()], [1, 2, 3]);
+	assert.throws(() => reader.byte(), /response ended early/u);
+	reader.done();
+});
