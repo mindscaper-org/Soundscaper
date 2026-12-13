@@ -91,6 +91,8 @@ export async function encodeBundledVideoDelivery(
 		throw error;
 	}
 	await audio.cleanup();
+	signal?.throwIfAborted();
+	assertCurrent();
 	return result;
 }
 

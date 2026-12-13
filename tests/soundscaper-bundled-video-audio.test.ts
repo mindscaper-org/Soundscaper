@@ -20,6 +20,7 @@ import {
 	createSoundscaperVideoExportStrategy,
 	type SoundscaperVideoExportStrategyDependencies,
 } from '../src/soundscaper/video-export-strategy.ts';
+import { deferred } from './helpers/async-test-control.ts';
 import { nativeDolbyFixture } from './helpers/dolby-native-audio-fixture.ts';
 import { aacLcM4a44_100Fixture, aacLcM4a48_000Fixture } from './helpers/os-audio-codec-fixtures.ts';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
@@ -331,6 +332,9 @@ test('bundled video opens the direct sink only after its complete AVC and AAC mu
 	let audioClockChanged = false;
 	let cleanupFails = false;
 	let abortAfterAudio = false;
+	let holdCleanup = false;
+	const cleanupEntered = deferred<void>();
+	const releaseCleanup = deferred<void>();
 	let cleanups = 0;
 	const strategy = createSoundscaperVideoExportStrategy(createSoundscaperProjectRuntimeSelection(), {
 		async encodeOffline(request) {
@@ -363,6 +367,10 @@ test('bundled video opens the direct sink only after its complete AVC and AAC mu
 						const encoded = audioClockChanged ? Uint8Array.from(aacLcM4a44_100Fixture()) : audio;
 						return { blob: new Blob([encoded]), bytes: null, extension: '.m4a', mimeType: 'audio/mp4', async cleanup() {
 							cleanups++;
+							if (holdCleanup) {
+								cleanupEntered.resolve();
+								await releaseCleanup.promise;
+							}
 							if (cleanupFails) throw cleanupError;
 						} };
 					},
@@ -417,6 +425,19 @@ test('bundled video opens the direct sink only after its complete AVC and AAC mu
 	});
 	assert.equal(cleanups, 4);
 	assert.equal(chunks.length, 1);
+
+	cleanupFails = false;
+	abortAfterAudio = false;
+	holdCleanup = true;
+	const lateAbort = new AbortController();
+	const lateReason = new DOMException('Cancel while retiring the complete native audio result.', 'AbortError');
+	const pending = strategy.encode({ ...request, signal: lateAbort.signal, assertCurrent() {} });
+	const rejected = assert.rejects(pending, error => error === lateReason);
+	await cleanupEntered.promise;
+	lateAbort.abort(lateReason);
+	releaseCleanup.resolve();
+	await rejected;
+	assert.equal(cleanups, 5);
 });
 
 function aacPacketBytes(bytes: Uint8Array): Promise<Uint8Array[]> {
