@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 #include "processor.h"
 #include "standard_processors.h"
+#include <array>
 #include <cmath>
 
 namespace soundscaper::effects {
@@ -66,15 +67,10 @@ public:
 			convolution->process(juce::dsp::ProcessContextReplacing<float>(block));
 			wet.setTargetValue(values[0]);
 			predelay.setTargetValue(values[1] * sampleRate);
-			for (int frame = 0; frame < frames; ++frame) {
-				const float amount = wet.getNextValue();
-				const float delayFrames = predelay.getNextValue();
-				delay.setDelay(delayFrames);
-				for (int channel = 0; channel < 2; ++channel) {
-					delay.pushSample(channel, audio.getSample(channel, frame));
-					const float delayed = delay.popSample(channel);
-					audio.setSample(channel, frame, dry.getSample(channel, frame) * (1 - amount) + delayed * amount);
-				}
+			if (predelay.isSmoothing()) applyConvolutionPreDelay<true>(audio, frames);
+			else {
+				delay.setDelay(predelay.getTargetValue());
+				applyConvolutionPreDelay<false>(audio, frames);
 			}
 		}
 		gain.setGainDecibels(outputDecibels(kind, values));
@@ -93,6 +89,22 @@ public:
 	}
 
 private:
+	template <bool movingTap>
+	void applyConvolutionPreDelay(juce::AudioBuffer<float> &audio, int frames)
+	{
+		const std::array output{audio.getWritePointer(0), audio.getWritePointer(1)};
+		const std::array input{dry.getReadPointer(0), dry.getReadPointer(1)};
+		for (int frame = 0; frame < frames; ++frame) {
+			const float amount = wet.getNextValue();
+			if constexpr (movingTap) delay.setDelay(predelay.getNextValue());
+			for (int channel = 0; channel < 2; ++channel) {
+				delay.pushSample(channel, output[channel][frame]);
+				const float delayed = delay.popSample(channel);
+				output[channel][frame] = input[channel][frame] * (1 - amount) + delayed * amount;
+			}
+		}
+	}
+
 	Kind kind;
 	bool hasImpulse;
 	float sampleRate = 48000;
