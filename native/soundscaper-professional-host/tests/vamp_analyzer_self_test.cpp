@@ -361,6 +361,43 @@ bool preservesFeatureLabels(const std::filesystem::path &path)
 		&& features.size() == 1u && features[0].label == sustained;
 }
 
+bool preservesNamedBinMetadata(const std::filesystem::path &path)
+{
+	using namespace soundscaper::vamp;
+	constexpr std::size_t bins = 4096u;
+	constexpr std::array labels{ "Low", "Spectrum analysis band with a sustained peak label",
+		"Harmonic band E\xe2\x99\xad" "4 with a rising peak" };
+	Configuration configuration;
+	configuration.sampleRate = 48000.0;
+	configuration.channelCount = 1u;
+	configuration.stepSize = configuration.blockSize = configuration.frameCount = bins;
+	configuration.program = "Named bins";
+	std::string detail;
+	std::unique_ptr<ExactVampAnalyzer> analyzer;
+	std::vector<OutputDescriptor> outputs;
+	const auto open = [&] {
+		return ExactVampAnalyzer::openExactLibrary(path, "org.soundscaper.fixture.amplitude",
+			configuration.sampleRate, analyzer, detail) == Status::ok;
+	};
+	if (!open() || analyzer->configure(configuration, outputs, detail) != Status::ok || outputs.size() != 1u
+		|| outputs[0].binCount != bins || outputs[0].binNames.size() != bins) return false;
+	for (std::size_t bin = 0u; bin < bins; ++bin) {
+		if (outputs[0].binNames[bin] != labels[bin % labels.size()]) return false;
+	}
+	outputs.clear();
+	std::array<float, bins> pcm{};
+	pcm[0] = -0.0f;
+	const float *const planes[] = { pcm.data() };
+	std::vector<Feature> features;
+	if (analyzer->processPcm(0u, planes, 1u, pcm.size(), features, detail) != Status::ok
+		|| features.size() != 1u || features[0].outputId != "amplitude" || features[0].values.size() != bins
+		|| !std::all_of(features[0].values.begin(), features[0].values.end(), [](float value) {
+			return std::bit_cast<std::uint32_t>(value) == std::bit_cast<std::uint32_t>(-0.0f);
+		}) || analyzer->finish(features, detail) != Status::ok || !features.empty()) return false;
+	configuration.parameters.emplace_back("gain", 2.0F);
+	return open() && analyzer->configure(configuration, outputs, detail) == Status::libraryMalformed && outputs.empty();
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -444,5 +481,6 @@ int main(int argc, char **argv)
 	if (!rejectsNonFiniteFeature(path, true)) return 21;
 	if (!preservesProgramAfterRejectedConfiguration(path)) return 22;
 	if (!preservesFeatureLabels(path)) return 23;
+	if (!preservesNamedBinMetadata(path)) return 24;
 	return 0;
 }

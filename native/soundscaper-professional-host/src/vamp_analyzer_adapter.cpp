@@ -100,7 +100,7 @@ bool copyParameter(
 	return true;
 }
 
-bool copyOutput(const Vamp::Plugin::OutputDescriptor &source, OutputDescriptor &target)
+bool admitOutput(Vamp::Plugin::OutputDescriptor &source, OutputDescriptor &target)
 {
 	if (!identifier(source.identifier) || !boundedText(source.name)
 		|| !boundedText(source.description) || !boundedText(source.unit)
@@ -113,10 +113,7 @@ bool copyOutput(const Vamp::Plugin::OutputDescriptor &source, OutputDescriptor &
 	if (!source.binNames.empty() && (!source.hasFixedBinCount || source.binNames.size() != source.binCount)) {
 		return false;
 	}
-	for (const auto &name : source.binNames) {
-		if (!boundedText(name)) return false;
-		target.binNames.push_back(name);
-	}
+	for (const auto &name : source.binNames) if (!boundedText(name)) return false;
 	if (source.hasKnownExtents) {
 		if (!finite(source.minValue) || !finite(source.maxValue) || source.minValue > source.maxValue) return false;
 		target.extents = std::make_pair(source.minValue, source.maxValue);
@@ -140,6 +137,7 @@ bool copyOutput(const Vamp::Plugin::OutputDescriptor &source, OutputDescriptor &
 		default: return false;
 	}
 	target.hasDuration = source.hasDuration;
+	target.binNames = std::move(source.binNames);
 	return true;
 }
 
@@ -178,7 +176,7 @@ bool describe(Vamp::Plugin &plugin, AnalyzerDescriptor &target, std::string &det
 	}
 	const auto parameters = plugin.getParameterDescriptors();
 	const auto programs = plugin.getPrograms();
-	const auto outputs = plugin.getOutputDescriptors();
+	auto outputs = plugin.getOutputDescriptors();
 	if (parameters.size() > maximumParameters || programs.size() > maximumPrograms
 		|| outputs.empty() || outputs.size() > maximumOutputs) {
 		detail = "The Vamp analyzer descriptor exceeds collection limits.";
@@ -202,9 +200,9 @@ bool describe(Vamp::Plugin &plugin, AnalyzerDescriptor &target, std::string &det
 		target.programs.push_back(program);
 	}
 	std::set<std::string> outputIds;
-	for (const auto &source : outputs) {
+	for (auto &source : outputs) {
 		OutputDescriptor output;
-		if (!copyOutput(source, output) || !outputIds.insert(output.identifier).second) {
+		if (!admitOutput(source, output) || !outputIds.insert(output.identifier).second) {
 			detail = "The Vamp analyzer reported a malformed output descriptor.";
 			return false;
 		}
@@ -425,12 +423,12 @@ Status ExactVampAnalyzer::configure(
 			detail = "The Vamp analyzer refused its stream configuration.";
 			return Status::configurationRefused;
 		}
-		const auto nativeOutputs = impl_->plugin->getOutputDescriptors();
+		auto nativeOutputs = impl_->plugin->getOutputDescriptors();
 		if (nativeOutputs.size() > maximumOutputs) return Status::limitExceeded;
 		std::set<std::string> identifiers;
-		for (const auto &nativeOutput : nativeOutputs) {
+		for (auto &nativeOutput : nativeOutputs) {
 			OutputDescriptor output;
-			if (!copyOutput(nativeOutput, output) || !identifiers.insert(output.identifier).second) {
+			if (!admitOutput(nativeOutput, output) || !identifiers.insert(output.identifier).second) {
 				return Status::libraryMalformed;
 			}
 			outputs.push_back(std::move(output));

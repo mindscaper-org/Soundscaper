@@ -21,6 +21,7 @@ constexpr unsigned int tailProgram = 3u;
 constexpr unsigned int preRollProgram = 4u;
 constexpr unsigned int denseLastBinProgram = 5u;
 constexpr unsigned int labelledProgram = 6u;
+constexpr unsigned int namedBinsProgram = 7u;
 constexpr unsigned int maximumFixtureChannels = 64u;
 constexpr unsigned int tailBlockFrames = 16u;
 char sustainedLabel[] = "Sustained harmonic event on E\xe2\x99\xad" "4 with an upward pitch contour";
@@ -30,11 +31,13 @@ struct Instance {
 	float gain = 1.0F;
 	unsigned int program = 0u;
 	unsigned int channels = 0u;
+	unsigned int blockSize = 0u;
 };
 
 unsigned int featureBins(const Instance &instance)
 {
 	if (instance.program == denseProgram || instance.program == denseLastBinProgram) return denseBins;
+	if (instance.program == namedBinsProgram) return instance.blockSize;
 	return instance.program == tailProgram ? instance.channels * tailBlockFrames : 1u;
 }
 
@@ -50,12 +53,14 @@ int initialise(VampPluginHandle handle, unsigned int channels, unsigned int, uns
 	auto *instance = static_cast<Instance *>(handle);
 	if (instance == nullptr) return 0;
 	if (instance->program == denseLastBinProgram && blockSize < 2u) return 0;
+	if (instance->program == namedBinsProgram && blockSize > denseBins) return 0;
 	if (instance->program == tailProgram) {
 		if (channels == 0u || channels > maximumFixtureChannels || blockSize != tailBlockFrames) return 0;
 	} else if (channels != 1u) {
 		return 0;
 	}
 	instance->channels = channels;
+	instance->blockSize = blockSize;
 	return 1;
 }
 
@@ -88,6 +93,28 @@ unsigned int outputCount(VampPluginHandle handle)
 	return static_cast<Instance *>(handle)->program == preRollProgram ? 2u : 1u;
 }
 
+const char **namedBinLabels(bool overlong)
+{
+	static auto names = [] {
+		constexpr std::array labels{ "Low", "Spectrum analysis band with a sustained peak label",
+			"Harmonic band E\xe2\x99\xad" "4 with a rising peak" };
+		std::array<const char *, denseBins> bins;
+		for (std::size_t bin = 0u; bin < bins.size(); ++bin) bins[bin] = labels[bin % labels.size()];
+		return bins;
+	}();
+	static const auto oversized = [] {
+		std::array<char, 514u> text;
+		text.fill('x'); text.back() = '\0';
+		return text;
+	}();
+	static auto invalid = [] {
+		auto bins = names;
+		bins.back() = oversized.data();
+		return bins;
+	}();
+	return overlong ? invalid.data() : names.data();
+}
+
 VampOutputDescriptor *outputDescriptor(VampPluginHandle handle, unsigned int index)
 {
 	const auto *instance = static_cast<Instance *>(handle);
@@ -100,6 +127,7 @@ VampOutputDescriptor *outputDescriptor(VampPluginHandle handle, unsigned int ind
 	value->unit = "";
 	value->hasFixedBinCount = 1;
 	value->binCount = featureBins(*instance);
+	if (instance->program == namedBinsProgram) value->binNames = namedBinLabels(instance->gain == 2.0F);
 	value->hasKnownExtents = 1;
 	value->minValue = -2.0F;
 	value->maxValue = 2.0F;
@@ -194,7 +222,7 @@ const VampParameterDescriptor gain{
 	"gain", "Gain", "Analysis gain", "", 0.0F, 2.0F, 1.0F, 1, 1.0F, valueNames,
 };
 const VampParameterDescriptor *parameters[] = { &gain };
-const char *programs[] = { "Default", "Sensitive", "Dense", "Tail", "Pre-roll", "Dense Last Bin", "Labelled" };
+const char *programs[] = { "Default", "Sensitive", "Dense", "Tail", "Pre-roll", "Dense Last Bin", "Labelled", "Named bins" };
 const VampPluginDescriptor descriptor{
 	VAMP_API_VERSION,
 	"org.soundscaper.fixture.amplitude", "Soundscaper amplitude fixture",
