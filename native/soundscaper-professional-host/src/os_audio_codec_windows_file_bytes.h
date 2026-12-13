@@ -85,7 +85,12 @@ inline BoundedFileRead boundedFileBytes(
 		CloseHandle(input);
 		return size > maximumBytes ? BoundedFileRead::overLimit : BoundedFileRead::unreadable;
 	}
-	bytes.assign(static_cast<size_t>(size), 0u);
+	try {
+		bytes.assign(static_cast<size_t>(size), 0u);
+	} catch (const std::bad_alloc &) {
+		CloseHandle(input);
+		return BoundedFileRead::unreadable;
+	}
 	const bool read = readAllBytes(input, bytes.data(), bytes.size());
 	const bool closed = CloseHandle(input) != 0;
 	return read && closed ? BoundedFileRead::read : BoundedFileRead::unreadable;
