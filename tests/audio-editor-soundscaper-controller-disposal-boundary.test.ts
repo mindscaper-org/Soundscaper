@@ -15,6 +15,7 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
 
 const assetLoader = `
 	export async function resolve(specifier, context, nextResolve) {
@@ -99,6 +100,70 @@ test('closing a background project tab preserves the current project automation'
 	} finally {
 		await controller.dispose();
 		await environment.close();
+	}
+});
+
+void test('selecting the already active reopened tab preserves its armed automation', async context => {
+	createNodeWebAudioEngineFactory(context);
+	const NativeAudioContext = globalThis.AudioContext;
+	Object.defineProperty(globalThis, 'AudioContext', { value: class extends NativeAudioContext {
+		constructor(options?: AudioContextOptions) {
+			const silentOptions = { ...options, sinkId: { type: 'none' } };
+			super(silentOptions);
+		}
+	} });
+	const environment = await createEnvironment();
+	const sender = createSoundscaperEphemeralProjectStore();
+	const controller = createSoundscaperAudioEditorController(environment);
+	const samples = Float32Array.of(0.125, -0, -0.5, 0.25);
+	const source = createAudioSource({ id: 'tab-voice', sampleRate: 48_000, frameCount: samples.length, channelCount: 1 });
+	const clip = createAudioClip({ id: 'tab-dialogue', sourceId: source.id, durationFrames: samples.length });
+	const project = createSoundscaperProject({ id: 'tab-automation', title: 'Dialogue',
+		sources: [source], clips: [clip], tracks: [createAudioTrack({ id: 'voice', clipIds: [clip.id] })],
+		automationLanes: [{
+			id: 'voice-gain', address: { kind: 'strip', strip: { kind: 'track', id: 'voice' }, parameterId: 'gain' },
+			timebase: 'absolute-samples', points: [{ id: 'initial', position: 0, value: 0.5 }], segments: [],
+		}],
+	});
+	try {
+		await controller.ready;
+		const otherTab = await controller.actions.project.create({ title: 'Another project' });
+		const writer = await sender.beginSourceWrite(source.storageKey, source);
+		await writer.write([samples]);
+		await writer.commit();
+		const archive = await createSoundscaperScapeNativeRuntime().exportScapeProject(project, sender);
+		assert.ok(archive.blob);
+		await controller.actions.project.openScapeFile(new File([archive.blob], 'Dialogue.sscape'), () => 'copy');
+		const opening = controller.project;
+		assert.ok(opening);
+		const automation = controller.actions.audioAutomation;
+		for (const mode of ['touch', 'write'] as const) {
+			const armed = automation.setMode(mode, 'voice-gain');
+			assert.equal(armed.active, false);
+			const reopened = controller.actions.project.openById(opening.id);
+			assert.equal(controller.getSnapshot().projectActivationPending, false);
+			await reopened;
+			assert.deepEqual(automation.getSnapshot(), armed, mode);
+			assert.equal(controller.project, opening, 'the active tab should retain the same document');
+		}
+		assertPcmChannelsEqual(await readCustodyPcm(environment.controllerStore, source), [samples], 'retained signed-zero PCM');
+
+		const adopt = controller.actions.project.openById(opening.id, { adoptSessionRevision: true });
+		assert.equal(controller.getSnapshot().projectActivationPending, true);
+		assert.equal(automation.getSnapshot().mode, 'read');
+		await adopt;
+		assert.equal(controller.project?.id, opening.id);
+
+		automation.setMode('touch', 'voice-gain');
+		const switched = controller.actions.project.openById(otherTab);
+		assert.equal(controller.getSnapshot().projectActivationPending, true);
+		assert.equal(automation.getSnapshot().mode, 'read');
+		await switched;
+		assert.equal(controller.project?.id, otherTab);
+	} finally {
+		await controller.dispose();
+		await environment.close();
+		await sender.close();
 	}
 });
 

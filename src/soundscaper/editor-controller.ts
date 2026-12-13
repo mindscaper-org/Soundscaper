@@ -219,10 +219,29 @@ function decorateActions(
 	const descriptors = Object.getOwnPropertyDescriptors(actions);
 	if (batch) descriptors.macros = replacementDescriptor(descriptors.macros,
 		Object.freeze({ ...actionsValue.macros, applyToFiles: (request: Parameters<DesktopMacroFileBatchAction>[0]) => { assertActive(); return batch.applyToFiles(request); } }), 'macro actions');
+	const openById = (...args: Parameters<typeof actionsValue.project.openById>) => {
+		assertActive();
+		const [projectId, options] = args;
+		if (projectId !== delegate.project?.id || options?.adoptSessionRevision === true
+			|| delegate.getSnapshot().projectActivationPending) {
+			automation.actions.resetProject();
+			return actionsValue.project.openById(...args);
+		}
+		// An ordinary click on the active tab may leave activation and automation untouched.
+		const opening = actionsValue.project.openById(...args);
+		if (!delegate.getSnapshot().projectActivationPending) return opening;
+		try { automation.actions.resetProject(); }
+		catch (error) {
+			return opening.then(() => { throw error; }, (openError: unknown) => {
+				throw new AggregateError([error, openError], 'Project activation and automation reset failed.');
+			});
+		}
+		return opening;
+	};
 	descriptors.project = replacementDescriptor(
 		descriptors.project,
 		Object.freeze({ ...lifecycleActions(actions.project, [
-			'create', 'open', 'openRecent', 'openById', 'close',
+			'create', 'open', 'openRecent', 'close',
 		], (name, [projectId, closeOptions]) => {
 			assertActive();
 			if (name === 'close') {
@@ -233,7 +252,7 @@ function decorateActions(
 				if (!discard && !active && !gestureActive) return;
 			}
 			automation.actions.resetProject();
-		}), recovery: guardProductActions(recovery, assertActive) }),
+		}), openById, recovery: guardProductActions(recovery, assertActive) }),
 		'project actions',
 	);
 	descriptors.edit = replacementDescriptor(
