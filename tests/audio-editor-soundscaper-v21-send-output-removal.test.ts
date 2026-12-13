@@ -13,6 +13,37 @@ const SEND_ROUTE: MixerEdgeV21 = {
 	channelMap: [1, 0, -1],
 };
 
+void test('removing an unused mixer bus skips route repair and keeps the existing assignments', context => {
+	const tracks = Array.from({ length: 64 }, (_, index) => ({ id: `programme-${String(index)}`, type: 'audio' as const }));
+	const project = createSoundscaperProject({ id: 'unused-mixer-buses', tracks });
+	const addedSend = applySoundscaperProjectCommand(project, {
+		type: 'mixer/bus-add', busType: 'send', bus: { id: 'unused-send', name: 'Unused send' },
+	});
+	const addedGroup = applySoundscaperProjectCommand(addedSend, {
+		type: 'mixer/bus-add', busType: 'group', bus: { id: 'unused-group', name: 'Unused group' },
+	});
+	const observedTrackIds = new Set(tracks.map(({ id }) => id));
+	const originalSet = Map.prototype.set;
+	let inspected = 0;
+	context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+		if (typeof key === 'string' && observedTrackIds.has(key)) {
+			const stack = new Error().stack?.split('\n') ?? [];
+			const widthFrame = stack.findIndex(frame => frame.includes('at resolveTerminalChannelWidths'));
+			if (widthFrame >= 0 && stack[widthFrame + 1]?.includes('at applySoundscaperMixerSurfaceCommand')) inspected += 1;
+		}
+		return Reflect.apply(originalSet, this, [key, value]) as Map<unknown, unknown>;
+	});
+	const removedSend = applySoundscaperProjectCommand(addedGroup, {
+		type: 'mixer/bus-remove', busType: 'send', busId: 'unused-send',
+	});
+	const removed = applySoundscaperProjectCommand(removedSend, {
+		type: 'mixer/bus-remove', busType: 'group', busId: 'unused-group',
+	});
+	assert.deepEqual(removed.mixer, project.mixer);
+	assert.deepEqual(removed.tracks, project.tracks);
+	assert.equal(inspected, 0);
+});
+
 for (const remaining of ['none', 'disabled', 'enabled'] as const) {
 	const routing = remaining === 'none' ? 'without another route' : `with the other route ${remaining}`;
 	test(`removing a Send keeps the Alternate output ${routing}`, () => {

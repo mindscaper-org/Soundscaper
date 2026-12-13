@@ -18,10 +18,16 @@ export function applySoundscaperMixerSurfaceCommand(
 	const retainedEdges = graph.edges.filter(edge => !edge.enabled || priorEdges.has(edge.id));
 	const retainedGraph = retainedEdges.length === graph.edges.length ? graph
 		: Object.freeze({ ...graph, edges: Object.freeze(retainedEdges) });
+	const { busId } = command;
+	const needsRouteRepair = project.mixer.edges.some(edge => edge.enabled && edge.kind !== 'sidechain' && (
+		edge.destination.kind === 'mixer-node' && edge.destination.id === busId
+		|| edge.source.kind === 'mixer-node' && edge.source.id === busId && edge.destination.kind === 'output'
+	));
+	if (!needsRouteRepair) return retainedGraph;
 	const { masterChannels } = project;
 	const { tracks } = resolveTerminalChannelWidths(project as TerminalWidthProject, masterChannels);
 	if (command.busType === 'send') {
-		return restoreRemovedMixerSendRoutes(project.mixer, retainedGraph, tracks, masterChannels, command.busId);
+		return restoreRemovedMixerSendRoutes(project.mixer, retainedGraph, tracks, masterChannels, busId);
 	}
 	return restoreRemovedMixerGroupRoutes(project.mixer, retainedGraph, tracks, masterChannels);
 }
