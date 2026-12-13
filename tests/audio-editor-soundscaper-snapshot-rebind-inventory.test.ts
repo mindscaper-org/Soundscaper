@@ -105,12 +105,23 @@ void test('Scape Open only rebinds saved arrangements affected by a source colli
 	const iteratorDescriptor = Object.getOwnPropertyDescriptor(Map.prototype, Symbol.iterator);
 	assert.ok(iteratorDescriptor);
 	const nativeIterator = Map.prototype[Symbol.iterator];
+	const archiveMaps = new WeakSet<object>();
+	let archiveLookups = 0;
+	const get = Map.prototype.get;
+	const probe = context.mock.method(Map.prototype, 'get', function(this: Map<unknown, unknown>, id: unknown) {
+		if (archiveMaps.has(this) && new Error().stack?.includes('at rebindSessionSnapshotSourceIdentities')) archiveLookups += 1;
+		return get.call(this, id);
+	});
 	const visited: number[] = [];
 	Object.defineProperty(Map.prototype, Symbol.iterator, {
 		...iteratorDescriptor,
 		value(this: Map<unknown, unknown>) {
 			const iterator = nativeIterator.call(this);
-			if (this.size >= untouchedIds.length && this.has(ids[1]!) && new Error().stack?.includes('at rebindSoundscaperFreezeSourceIdentities')) {
+			if (this.size < untouchedIds.length || !this.has(ids[1]!)) return iterator;
+			const stack = new Error().stack;
+			if (this.size === ids.length && stack?.includes('at rebindSessionSnapshotSourceIdentities')
+				&& !stack.includes('at rebindSoundscaperFreezeSourceIdentities')) archiveMaps.add(this);
+			if (stack?.includes('at rebindSoundscaperFreezeSourceIdentities')) {
 				const index = visited.push(0) - 1;
 				const advance = iterator.next.bind(iterator);
 				Object.defineProperty(iterator, 'next', { value() {
@@ -129,6 +140,7 @@ void test('Scape Open only rebinds saved arrangements affected by a source colli
 			sessionSnapshots: snapshots.map(snapshot => ({ ...snapshot, sourceBindings: {} })),
 		} });
 		const cleanScans = visited.splice(0);
+		assert.equal(archiveLookups, 0, 'an unchanged arrangement needs no source identity lookups');
 		const imported = await runtime.importScapeProject(archive.blob, occupied, { recover: false });
 		const loaded: unknown = await occupied.loadProject(imported.project.id);
 		assert.ok(validateSoundscaperProject(loaded));
@@ -149,7 +161,12 @@ void test('Scape Open only rebinds saved arrangements affected by a source colli
 		assert.deepEqual(recalled.clips.map(({ sourceId }) => sourceId), untouchedIds);
 		assert.deepEqual(cleanScans, [ids.length], 'an exact Open checks source identities only for its root project');
 		assert.deepEqual(visited, Array<number>(snapshots.length).fill(1), 'the unaffected arrangement needs no Freeze rebinding');
-	} finally { Object.defineProperty(Map.prototype, Symbol.iterator, iteratorDescriptor); }
+		context.diagnostic(`${String(archiveLookups)} shared archive source lookups across eight remapped snapshots`);
+		assert.equal(archiveLookups, ids.length * 8);
+	} finally {
+		probe.mock.restore();
+		Object.defineProperty(Map.prototype, Symbol.iterator, iteratorDescriptor);
+	}
 });
 
 void test('an unchanged snapshot source ID still refreshes its ADM storage key after Scape Open', async context => {

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { readSessionSnapshots, sessionSnapshotSourceIdMap } from '../common/editor/session-snapshots.ts';
+import { readSessionSnapshots, sessionSnapshotLogicalSourceId } from '../common/editor/session-snapshots.ts';
 import { remapProjectSourceReferences } from '../common/editor/project-source-reference-remap.ts';
 import { remapProjectFeatureRequirementSourceIds, type ProjectFeatureRequirementsManifest } from '../common/editor/project-feature-requirements.ts';
 
@@ -28,11 +28,14 @@ export function rebindSessionSnapshotSourceIdentities(
 			(snapshot as unknown as Record<string, unknown>).sourceBindings = {};
 			return [];
 		}
-		return [{
-			snapshot,
-			inventory: new Set(snapshot.sourceIds.map(id => sourceIdMap.get(id) ?? id)),
-			sources: [] as SourceRecord[],
-		}];
+		const inventory = new Set<string>();
+		const mapping = new Map<string, string>();
+		for (const id of snapshot.sourceIds) {
+			const imported = sourceIdMap.get(id) ?? id;
+			inventory.add(imported);
+			mapping.set(sessionSnapshotLogicalSourceId(snapshot, id), imported);
+		}
+		return [{ snapshot, inventory, mapping, sources: [] as SourceRecord[] }];
 	});
 	if (!plans.length) return;
 	const sources = project.sources as SourceRecord[];
@@ -55,8 +58,7 @@ export function rebindSessionSnapshotSourceIdentities(
 			for (const destination of destinations) destination.push(source);
 		}
 	}
-	for (const { snapshot, inventory, sources: snapshotSources } of plans) {
-		const mapping = sessionSnapshotSourceIdMap(snapshot, sourceIdMap);
+	for (const { snapshot, inventory, mapping, sources: snapshotSources } of plans) {
 		const view: Record<string, unknown> = { ...snapshot.state, id: project.id, title: project.title,
 			revision: project.revision, createdAt: project.createdAt, updatedAt: project.updatedAt,
 			sources: snapshotSources };
