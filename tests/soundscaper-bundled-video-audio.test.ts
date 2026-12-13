@@ -221,8 +221,23 @@ test('bundled video reads exact consecutive AC-3 blocks and keeps all coded pack
 		frameRate: { num: 30, den: 1 }, videoFrameCount: 1, channelCount: frame.channelCount,
 		frameCount: frameCount * AC3_FRAME_SAMPLES - AC3_ENCODER_DELAY, maximumOutputBytes: 2 * 1024 * 1024,
 	} as const;
-	const bytes = await muxSoundscaperVideoAudio(request);
-	observation.mock.restore();
+	const blob = globalThis.Blob;
+	let copiedMovieBytes = 0;
+	globalThis.Blob = new Proxy(blob, {
+		construct(target, argumentsList, newTarget) {
+			const parts: unknown = argumentsList[0];
+			if (Array.isArray(parts)) for (const part of parts as readonly unknown[]) {
+				if (!ArrayBuffer.isView(part) || part.byteLength < 8) continue;
+				const view = new DataView(part.buffer, part.byteOffset, part.byteLength);
+				if (view.getUint32(4) === 0x66747970) copiedMovieBytes += part.byteLength;
+			}
+			return Reflect.construct(target, argumentsList, newTarget) as Blob;
+		},
+	});
+	const bytes = await muxSoundscaperVideoAudio(request).finally(() => {
+		globalThis.Blob = blob;
+		observation.mock.restore();
+	});
 	const packets = await audioPacketBytes(bytes, 'ac-3');
 	assert.equal(packets.length, frameCount);
 	assert.deepEqual(Buffer.concat(packets), Buffer.from(await audio.arrayBuffer()));
@@ -235,7 +250,17 @@ test('bundled video reads exact consecutive AC-3 blocks and keeps all coded pack
 	}
 	assert.equal(next, audio.size);
 	assert.ok(slices.length > 2);
+	const abort = new AbortController();
+	const cancellation = new DOMException('Cancel after movie finalization.', 'AbortError');
+	const finalize = Output.prototype.finalize;
+	const cancelAtFinalization = context.mock.method(Output.prototype, 'finalize', async function (this: Output) {
+		await finalize.call(this);
+		abort.abort(cancellation);
+	});
+	try { await assert.rejects(muxSoundscaperVideoAudio({ ...request, signal: abort.signal }), error => error === cancellation); }
+	finally { cancelAtFinalization.mock.restore(); }
 	await assert.rejects(muxSoundscaperVideoAudio({ ...request, audio: audio.slice(0, -1) }), /AC-3 packets do not match/u);
+	assert.equal(copiedMovieBytes, 0, 'writing the audio presentation edit should not copy the finished movie');
 });
 
 test('bundled video opens the direct sink only after its complete AVC and AAC mux', async () => {

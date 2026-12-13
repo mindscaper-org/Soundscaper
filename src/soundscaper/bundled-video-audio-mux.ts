@@ -148,14 +148,15 @@ async function* ac3Packets(request: BundledVideoMuxRequest, assertCurrent: () =>
 
 /** Preserve the complete coded sample table, and bound the audio track's presented interval. */
 async function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: BundledVideoMuxRequest, delay: number): Promise<void> {
-	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-	const reader = createIsoBoxReader(new Blob([bytes]), request.signal);
+	const metadata = finalizedMovieBytes(bytes, request.signal);
+	const view = new DataView(metadata.buffer, metadata.byteOffset, metadata.byteLength);
+	const reader = createIsoBoxReader(new Blob([metadata]), request.signal);
 	const child = async (parent: IsoBox, type: string): Promise<IsoBox> => {
 		const box = (await reader.boxes(parent.start, parent.end)).find(candidate => candidate.type === type);
 		if (!box) throw new Error(`Video output is missing ${type}.`);
 		return box;
 	};
-	const movie = await child({ type: '', start: 0, offset: 0, end: bytes.byteLength }, 'moov');
+	const movie = await child({ type: '', start: 0, offset: 0, end: metadata.byteLength }, 'moov');
 	const movieHeader = await child(movie, 'mvhd');
 	const tracks = (await reader.boxes(movie.start, movie.end)).filter(box => box.type === 'trak');
 	if (tracks.length !== 2) throw new Error('Video output requires one picture track and one audio track.');
@@ -191,4 +192,17 @@ async function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: Bu
 		if (wide) view.setBigUint64(offset, BigInt(value));
 		else view.setUint32(offset, value);
 	}
+}
+
+/** Locate movie metadata in the muxer's already validated top-level box layout. */
+function finalizedMovieBytes(bytes: Uint8Array<ArrayBuffer>, signal: AbortSignal | undefined): Uint8Array<ArrayBuffer> {
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	for (let offset = 0; offset < bytes.byteLength;) {
+		signal?.throwIfAborted();
+		const size = view.getUint32(offset);
+		const end = size === 0 ? bytes.byteLength : offset + (size === 1 ? Number(view.getBigUint64(offset + 8)) : size);
+		if (view.getUint32(offset + 4) === 0x6d6f6f76) return bytes.subarray(offset, end);
+		offset = end;
+	}
+	throw new Error('Video output is missing moov.');
 }
