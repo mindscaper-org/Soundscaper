@@ -14,7 +14,7 @@ import {
 import { soundscaperProjectStoreAuthority } from './editor-project-store.ts'
 import type { SoundscaperProject } from './editor-project-validation.ts'
 import {
-	soundscaperDesktopBodiesForProject,
+	soundscaperDesktopFreezeBodiesFromSnapshot,
 	resolveSoundscaperDesktopRendererBridge,
 	validateSoundscaperDesktopAbort,
 	validateSoundscaperDesktopAcknowledgement,
@@ -366,9 +366,9 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 		await admitSoundscaperDesktopPublication(request)
 		throwIfScapeAborted(request.signal)
 		const projectId = validateSoundscaperDesktopProjectId(String(request.project.id))
-		const planned = soundscaperDesktopBodiesForProject(this.#profile, request.project, request.documentSha256)
+		const bodies = soundscaperDesktopFreezeBodiesFromSnapshot(request.project, request.documentSha256)
 		const mediaOptions = this.#mediaAdmission.options(projectId, witness.kind === 'current' ? witness.entryId : undefined, soundscaperDesktopMediaWarningOptions(request))
-		const upload = prepareSoundscaperDesktopFreezeUpload(request.project, planned.bodies)
+		const upload = prepareSoundscaperDesktopFreezeUpload(request.project, bodies)
 		await confirmFileSizeWarning(upload.byteLength,
 			SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes, 'Desktop project media', mediaOptions)
 		const currentValue = await this.#store.loadProject(projectId, request.signal ? { signal: request.signal } : {})
@@ -384,18 +384,18 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 				expectedMetadataRevision: request.expectedMetadataRevision,
 				expectedProject: request.expectedProject,
 				project: request.project,
-				bodies: planned.bodies,
+				bodies,
 				...(request.writeFence ? {
 					writeFence: request.writeFence, expectedDocument: request.expectedDocument,
 				} : {}),
-			}), request.signal), planned.bodies.length)
+			}), request.signal), bodies.length)
 			mediaOptions.assertCurrentEntry(admission.projectEntryId)
 			if (admission.publicationId !== publicationId) {
 				throw new Error('The desktop  publication admission changed its renderer operation id.')
 			}
 			for (const bodyIndex of admission.requiredBodyIndexes) {
 				assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
-				await this.#uploadBody(publicationId, bodyIndex, planned.bodies[bodyIndex]!, upload.stream, request.signal)
+				await this.#uploadBody(publicationId, bodyIndex, bodies[bodyIndex]!, upload.stream, request.signal)
 			}
 			assertSoundscaperDesktopMediaPublicationCurrent(mediaOptions)
 			finishEntryId = admission.projectEntryId

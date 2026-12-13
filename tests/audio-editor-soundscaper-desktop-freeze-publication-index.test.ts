@@ -87,6 +87,20 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 	assert.ok(renderer);
 	const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: renderer });
 
+	const projectCopies: number[] = [];
+	const copyProject = globalThis.structuredClone;
+	const observeSave = async <Result>(save: () => PromiseLike<Result>): Promise<Result> => {
+		let copies = 0;
+		const observed = context.mock.method(globalThis, 'structuredClone', function trackProjectCopies<Value>(
+			value: Value, options?: Parameters<typeof copyProject>[1],
+		) {
+			if (value && typeof value === 'object' && 'id' in value && value.id === project.id
+				&& 'sources' in value && Array.isArray(value.sources) && value.sources.length === project.sources.length) copies += 1;
+			return copyProject(value, options);
+		});
+		try { return await save(); }
+		finally { observed.mock.restore(); projectCopies.push(copies); }
+	};
 	const marker = 'bin-source-767';
 	const descriptor = Object.getOwnPropertyDescriptor(Map.prototype, 'set')!;
 	const set = Map.prototype.set;
@@ -97,7 +111,7 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 		return set.call(this, key, value);
 	} });
 	try {
-		assert.deepEqual(await adapter.createScapeProjectIfAbsent(mutableInput), project);
+		assert.deepEqual(await observeSave(() => adapter.createScapeProjectIfAbsent(mutableInput)), project);
 		assert.deepEqual(requiredBodies, [24]);
 		assert.equal(chunkWrites, 48);
 		const visible = await session.readProjectBundle(project.id);
@@ -109,13 +123,16 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 		}), bytes);
 
 		const edited = { ...project, revision: project.revision + 1, title: 'Edited title only' };
-		assert.deepEqual(await adapter.saveProjectIfCurrent(project, edited), edited);
+		assert.deepEqual(await observeSave(() => adapter.saveProjectIfCurrent(project, edited)), edited);
 		assert.deepEqual(requiredBodies, [24, 0]);
 		assert.equal(chunkWrites, 48);
 		const saved = await session.readProjectBundle(project.id);
 		assert.ok(saved);
 		assert.deepEqual(JSON.parse(saved.document) as unknown, edited);
 		assert.equal(indexesDuringUpload, 0, 'every admitted Freeze reuses the already indexed source inventory');
+		context.diagnostic(`Complete project clones during Create and Save: ${projectCopies.join(', ')}`);
+		assert.ok(projectCopies[0]! <= 9 && projectCopies[1]! <= 30,
+			'Freeze planning uses the exact project already detached by publication admission');
 
 		await context.test('warm desktop Reopen uses the already compared shadow while retaining independent refusal', async child => {
 			const shadow = await store.loadProject(edited.id);

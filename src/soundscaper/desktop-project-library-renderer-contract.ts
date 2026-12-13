@@ -281,13 +281,13 @@ export function validateSoundscaperDesktopBundle(
 		|| project.schemaVersion !== row.schemaVersion) {
 		throw new Error('The Soundscaper desktop  project disagrees with its metadata.');
 	}
-	const expectedBodies = bodiesForProject(project, row.sha256, false);
-	let legacyBodies: ReturnType<typeof bodiesForProject> | undefined;
+	const expectedBodies = soundscaperDesktopFreezeBodiesFromSnapshot(project, row.sha256);
+	let legacyBodies: typeof expectedBodies | undefined;
 	const bodies = denseArray(bundle.bodies, 'Soundscaper desktop  freeze bodies', MAXIMUM_BODIES)
 		.map(bodyDescriptor);
 	if (bodies.length !== expectedBodies.length || bodies.some((body, index) => {
 		if (sameFreezeBody(body, expectedBodies[index])) return false;
-		return !sameFreezeBody(body, (legacyBodies ??= bodiesForProject(project, row.sha256, true))[index]);
+		return !sameFreezeBody(body, (legacyBodies ??= soundscaperDesktopFreezeBodiesFromSnapshot(project, row.sha256, true))[index]);
 	})) {
 		throw new Error('The Soundscaper desktop  freeze body set is incomplete or changed.');
 	}
@@ -318,13 +318,14 @@ export function soundscaperDesktopBodiesForProject(
 	projectSha256: string,
 ): Readonly<{ readonly bodies: readonly Readonly<SoundscaperDesktopBody>[] }> {
 	const project = soundscaperProjectClone(profile, projectValue);
-	return Object.freeze({ bodies: bodiesForProject(project, digest(projectSha256, 'project'), false) });
+	return Object.freeze({ bodies: soundscaperDesktopFreezeBodiesFromSnapshot(project, digest(projectSha256, 'project')) });
 }
 
-function bodiesForProject(
+/** Compute body descriptors from an already validated, detached project. */
+export function soundscaperDesktopFreezeBodiesFromSnapshot(
 	project: SoundscaperProject,
 	projectDigest: string,
-	legacy: boolean,
+	legacy = false,
 ): readonly Readonly<SoundscaperDesktopBody>[] {
 	const bodies = [project, ...sessionSnapshotProjects(project)].flatMap(view => {
 		const sources = view.sources as readonly Readonly<Record<string, unknown>>[];
