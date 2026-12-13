@@ -19,7 +19,8 @@ const GUIDE_START = 2_048;
 const PCM = Float32Array.from({ length: 64 }, (_, frame) => frame === 5 ? -0 : frame % 2 === 0 ? 0.5 : -0.25);
 const GUIDE = Float32Array.from({ length: 64 }, (_, frame) => frame === 5 ? -0 : frame % 2 === 0 ? -0.5 : 0.125);
 
-for (const damage of ['unrelated-metadata', 'tempo-order', 'duplicate-beat', 'duplicate-id', 'displaced-origin', 'sample-locked-order'] as const) {
+for (const damage of ['unrelated-metadata', 'tempo-order', 'tempo-order-and-equivalent-rate', 'duplicate-beat',
+	'duplicate-beat-and-equivalent-rate', 'duplicate-id', 'displaced-origin', 'sample-locked-order'] as const) {
 	void test(`Scape Recover Copy restores only unambiguous musical tempo order after ${damage}`, async context => {
 		const fixture = await audioRenderCustody(context);
 		const { archive, controller, store } = fixture;
@@ -64,8 +65,11 @@ for (const damage of ['unrelated-metadata', 'tempo-order', 'duplicate-beat', 'du
 			const [origin, first, last] = raw.tempoMap.events;
 			assert.ok(origin && first && last);
 			if (damage === 'duplicate-id') first.id = last.id;
+			if (damage === 'tempo-order-and-equivalent-rate' || damage === 'duplicate-beat-and-equivalent-rate') first.bpm = { num: 180, den: 2 };
 			raw.tempoMap.events = damage === 'displaced-origin' ? [first, origin, last] : [origin, last, first];
-			if (damage === 'duplicate-beat') raw.tempoMap.events.push({ ...first, id: 'competing-change', bpm: last.bpm });
+			if (damage === 'duplicate-beat' || damage === 'duplicate-beat-and-equivalent-rate') {
+				raw.tempoMap.events.push({ ...first, id: 'competing-change', bpm: last.bpm });
+			}
 		});
 		const recovery = await controller.actions.project.openScapeFile(new File([damaged], 'Programme.sscape'), ({ kind }) => {
 			assert.equal(kind, 'recovery');
@@ -79,7 +83,8 @@ for (const damage of ['unrelated-metadata', 'tempo-order', 'duplicate-beat', 'du
 		assert.deepEqual(clipboardProject(await store.loadProject(recovered.id)), recovered);
 		assert.deepEqual(recovered.clips, project.clips);
 		assert.deepEqual(recovered.signatureMap, project.signatureMap);
-		const preserved = damage === 'tempo-order' || damage === 'unrelated-metadata';
+		const reordered = damage === 'tempo-order' || damage === 'tempo-order-and-equivalent-rate';
+		const preserved = reordered || damage === 'unrelated-metadata';
 		const expected = preserved ? [560, 1_392, GUIDE_START] : [480, 1_200, GUIDE_START];
 		assert.deepEqual(starts(recovered), expected);
 		assert.deepEqual(runtimeTimelineAnnotationContentRange(recovered), { startFrame: expected[0], endFrame: expected[0] });
@@ -87,9 +92,12 @@ for (const damage of ['unrelated-metadata', 'tempo-order', 'duplicate-beat', 'du
 			assert.deepEqual(recovered.tempoMap, project.tempoMap);
 			assert.deepEqual(recovered.tempo, project.tempo);
 		}
-		const orderReports = (recoveryChanges as readonly ProjectRecoveryChange[]).filter(({ path }) => path === 'tempoMap.events');
-		assert.deepEqual(orderReports.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'tempo-order'
-			? [['tempoMap.events', 'data-reset']] : []);
+		const reports = (recoveryChanges as readonly ProjectRecoveryChange[]).filter(({ path }) => path.startsWith('tempoMap.events'));
+		const expectedReports = reordered ? [
+			...(damage === 'tempo-order-and-equivalent-rate' ? [['tempoMap.events[2].bpm', 'data-reset']] : []),
+			['tempoMap.events', 'data-reset'],
+		] : [];
+		assert.deepEqual(reports.map(({ path, reasonCode }) => [path, reasonCode]), expectedReports);
 		assertPcmChannelsEqual(await readCustodyPcm(store, music), [PCM], 'original signed-zero music');
 		assertPcmChannelsEqual(await readCustodyPcm(store, guide), [GUIDE], 'original signed-zero fixed guide');
 		const mixed = await fixture.render(GUIDE_START + GUIDE.length);

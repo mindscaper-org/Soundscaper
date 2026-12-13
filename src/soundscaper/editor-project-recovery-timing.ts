@@ -60,10 +60,13 @@ export function repairTempoEvents(value: unknown): TimingMapRepair | null {
 		checked.push({ ...event, bpm: precedingRate });
 		omitted.push(slot);
 	}
+	// An omitted rate depends on its preceding event. Exact rates can also be reordered.
+	const reordered = omitted.length === 0 ? repairTempoEventOrder(map, checked) : null;
+	if (reordered) return { ...reordered, normalized };
 	if (omitted.length || normalized.length) {
 		return { withHeldEvents: { ...map, events: checked }, retained: { ...map, events: retained }, omitted, normalized };
 	}
-	return repairTempoEventOrder(map, checked);
+	return null;
 }
 
 /** Use the saved beat authority with an intact origin. The complete map must still pass admission. */
