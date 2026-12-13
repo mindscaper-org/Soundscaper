@@ -98,7 +98,7 @@ export class SoundscaperDeliveryService {
 		this.#writeAdmission = new SoundscaperDeliveryWriteAdmission({
 			repository: this.#repository, roots: this.#roots, filesystem: options.filesystem,
 			confirmFileSizeWarning: options.confirmFileSizeWarning,
-			claim: claimId => this.#claim(claimId), assertWriter: () => this.#assertWriter(),
+			assertWriter: () => this.#assertWriter(),
 			fileFence: operation => this.#fileFence(operation), makeStagingName: randomId,
 			admit: write => { this.#writes.set(write.writeId, write); },
 		});

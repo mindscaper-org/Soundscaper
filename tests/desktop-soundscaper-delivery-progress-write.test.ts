@@ -73,7 +73,7 @@ test('ordinary native progress uses one prepared write and keeps the monotonic e
 	}
 });
 
-test('native write-finish checks its running claim on both sides of sealing without loading the plan', async context => {
+test('native write admission and sealing check the live claim without loading the plan', async context => {
 	const { service, grantId, outputRoot } = await deliveryClaimFixture(context, 0);
 	const description = createSoundscaperDeliveryDescriptionV1({
 		label: 'Programme mix', projectIdentity: PROJECT, destinationGrantId: grantId,
@@ -90,26 +90,30 @@ test('native write-finish checks its running claim on both sides of sealing with
 		sampleRate: 48_000, bitDepth: 24, dither: 'none',
 	}));
 	const fileName = 'sealed-programme.wav';
-	const { writeId } = await service.beginWrite({ claimId: claim.claimId, fileName, size: wave.byteLength });
-	await service.writeChunk({ writeId, offset: 0, bytes: wave });
 	const get = StatementSync.prototype.get;
-	let claimReads = 0;
-	let descriptionBytes = 0;
+	const observed = { begin: { reads: 0, descriptionBytes: 0 }, seal: { reads: 0, descriptionBytes: 0 } };
+	let phase: keyof typeof observed | null = 'begin';
 	const observe = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: Parameters<typeof get>) {
 		const row = get.call(this, ...args);
-		if (this.sourceSQL.includes("claim_id = ? AND state = 'running'")) {
-			claimReads++;
-			if (typeof row?.description_json === 'string') descriptionBytes += Buffer.byteLength(row.description_json);
+		if (phase && this.sourceSQL.includes("claim_id = ? AND state = 'running'")) {
+			const phaseReads = observed[phase];
+			phaseReads.reads++;
+			if (typeof row?.description_json === 'string') phaseReads.descriptionBytes += Buffer.byteLength(row.description_json);
 		}
 		return row;
 	});
-	try { assert.deepEqual(await service.finishWrite(writeId), { byteLength: wave.byteLength }); }
-	finally { observe.mock.restore(); }
+	try {
+		const { writeId } = await service.beginWrite({ claimId: claim.claimId, fileName, size: wave.byteLength });
+		phase = null;
+		await service.writeChunk({ writeId, offset: 0, bytes: wave });
+		phase = 'seal';
+		assert.deepEqual(await service.finishWrite(writeId), { byteLength: wave.byteLength });
+	} finally { observe.mock.restore(); }
 	const reported = result(description, wave.byteLength, undefined, fileName).report;
 	assert.equal((await service.complete({ claimId: claim.claimId, report: reported,
 		currentAuthority: current, revalidateAuthority: () => current })).state, 'completed');
 	assert.deepEqual(await readFile(join(outputRoot, fileName)), wave);
-	assert.deepEqual({ claimReads, descriptionBytes }, { claimReads: 2, descriptionBytes: 0 });
+	assert.deepEqual(observed, { begin: { reads: 4, descriptionBytes: 0 }, seal: { reads: 2, descriptionBytes: 0 } });
 });
 
 test('delivery progress still reports a missing job without appending an event', () => {

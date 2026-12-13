@@ -3,9 +3,7 @@
 import type { SoundscaperDeliveryFilesystemAuthority } from './soundscaper-delivery-filesystem-authority.ts';
 import type { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
 import { SoundscaperDeliveryWrite, type SoundscaperDeliveryRootStore } from './soundscaper-delivery-root.ts';
-import type {
-	SoundscaperDeliveryQueueRow, SoundscaperDeliveryStartOptions,
-} from './soundscaper-delivery-service-contract.ts';
+import type { SoundscaperDeliveryStartOptions } from './soundscaper-delivery-service-contract.ts';
 
 export interface SoundscaperDeliveryBeginWriteRequest {
 	readonly claimId: string;
@@ -20,7 +18,6 @@ interface WriteAdmissionRuntime {
 	readonly roots: SoundscaperDeliveryRootStore;
 	readonly filesystem: SoundscaperDeliveryFilesystemAuthority;
 	readonly confirmFileSizeWarning: SoundscaperDeliveryStartOptions['confirmFileSizeWarning'];
-	readonly claim: (claimId: string) => SoundscaperDeliveryQueueRow;
 	readonly assertWriter: () => void;
 	readonly fileFence: (operation: string) => void;
 	readonly makeStagingName: () => string;
@@ -42,18 +39,18 @@ export class SoundscaperDeliveryWriteAdmission {
 
 	async begin(request: SoundscaperDeliveryBeginWriteRequest): Promise<Readonly<{ writeId: string; chunkSize: number }>> {
 		this.#assertOpen();
-		const { claim, roots, repository } = this.#runtime;
-		let root = roots.require(claim(request.claimId).destination_grant_id);
+		const { roots, repository } = this.#runtime;
+		let root = roots.require(this.#claim(request.claimId).destination_grant_id);
 		let validRoot = await roots.revalidate(root);
 		this.#assertOpen();
-		let row = claim(request.claimId);
+		let row = this.#claim(request.claimId);
 		let current = roots.require(root.grantId);
 		if (!validRoot && current.revokedAtMs === null && current.authorizedAtMs !== root.authorizedAtMs) {
 			// A failed observation from before reauthorization cannot demote the live claim.
 			root = current;
 			validRoot = await roots.revalidate(root);
 			this.#assertOpen();
-			row = claim(request.claimId);
+			row = this.#claim(request.claimId);
 			current = roots.require(root.grantId);
 		}
 		if (row.staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
@@ -134,8 +131,14 @@ export class SoundscaperDeliveryWriteAdmission {
 
 	#assertAdmissible(claimId: string, grantId: string): void {
 		this.#assertOpen();
-		if (this.#runtime.claim(claimId).staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
+		if (this.#claim(claimId).staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
 		if (this.#runtime.roots.require(grantId).revokedAtMs !== null) throw new Error('The delivery root is revoked.');
+	}
+
+	#claim(claimId: string) {
+		const row = this.#runtime.repository.requireRunningClaimForWrite(claimId);
+		this.#runtime.assertWriter();
+		return row;
 	}
 
 	#assertOpen(): void {

@@ -43,6 +43,7 @@ export class SoundscaperDeliveryQueueRepository {
 	#selectPauseState: StatementSync | undefined;
 	#selectClaimEligibility: StatementSync | undefined;
 	#selectRunningClaimIdentity: StatementSync | undefined;
+	#selectRunningWriteClaim: StatementSync | undefined;
 	#writeClaim: StatementSync | undefined;
 	#writeProgress: StatementSync | undefined;
 
@@ -131,7 +132,19 @@ export class SoundscaperDeliveryQueueRepository {
 		const select = projection === 'job-id'
 			? (this.#selectRunningClaimIdentity ??= this.#database.prepare(`SELECT job_id FROM delivery_queue WHERE ${RUNNING_CLAIM_FILTER}`))
 			: this.#database.prepare(`SELECT * FROM delivery_queue WHERE ${RUNNING_CLAIM_FILTER}`);
-		const row = select.get(id) as Pick<SoundscaperDeliveryQueueRow, 'job_id'> | undefined;
+		return this.#readRunningClaim(select, id) as Pick<SoundscaperDeliveryQueueRow, 'job_id'>;
+	}
+
+	requireRunningClaimForWrite(claimId: unknown): Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'destination_grant_id' | 'staging_name'> {
+		const id = soundscaperDeliveryId(claimId, 'claim');
+		const select = this.#selectRunningWriteClaim ??= this.#database.prepare(`
+			SELECT job_id, destination_grant_id, staging_name FROM delivery_queue WHERE ${RUNNING_CLAIM_FILTER}
+		`);
+		return this.#readRunningClaim(select, id) as Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'destination_grant_id' | 'staging_name'>;
+	}
+
+	#readRunningClaim(select: StatementSync, id: string) {
+		const row = select.get(id);
 		if (!row) throw new Error('The Soundscaper delivery claim is stale or unknown.');
 		return row;
 	}
