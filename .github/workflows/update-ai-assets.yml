@@ -1,0 +1,30 @@
+name: Update AI assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: Runtime targets or publishing mode
+        type: choice
+        default: snapshots-only
+        options: [snapshots-only, all, windows, win-x64, models-only]
+      publish_basic_pitch:
+        description: Publish Basic Pitch and prepare its catalog update
+        type: boolean
+        default: false
+      publish_voicefixer:
+        description: Publish VoiceFixer and prepare its catalog update
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    uses: mindscaper-org/common/.github/workflows/update-ai-assets.yml@d11c0151241f8f5adc7d6139a1e7bf06c8af6822
+    with:
+      targets: ${{ inputs.targets }}
+      publish_basic_pitch: ${{ inputs.publish_basic_pitch }}
+      publish_voicefixer: ${{ inputs.publish_voicefixer }}
+    secrets: inherit
