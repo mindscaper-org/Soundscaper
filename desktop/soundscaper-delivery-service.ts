@@ -6,7 +6,6 @@ import type { DatabaseSync } from 'node:sqlite';
 import { openLocalDesktopDatabase } from './desktop-database.ts';
 import {
 	assertSoundscaperDeliveryCurrentV1,
-	parseSoundscaperDeliveryPlanV1,
 	sealSoundscaperDeliveryReportV1,
 	SoundscaperDeliveryContractError,
 	validateSoundscaperDeliveryDescriptionV1,
@@ -35,7 +34,7 @@ import { SoundscaperDeliveryWriteAdmission, type SoundscaperDeliveryBeginWriteRe
 import {
 	sameSoundscaperDeliveryProject as sameProject,
 	admitSoundscaperDeliverySavedAdmission as savedAdmission,
-	assertSoundscaperDeliveryBatchPlan as assertBatchPlan,
+	admitSoundscaperDeliveryBatchPlan as admitBatchPlan,
 	soundscaperDeliveryFailureCode as safeFailureCode,
 	soundscaperDeliveryId as id,
 	soundscaperDeliveryNonNegativeInteger as nonNegativeInteger,
@@ -204,9 +203,7 @@ export class SoundscaperDeliveryService {
 		}
 		const items = request.items.map(({ description: value, batch }, index) => {
 			const description = validateSoundscaperDeliveryDescriptionV1(value);
-			const plan = validateSoundscaperPersistentAudioDeliveryPlanV1(
-				parseSoundscaperDeliveryPlanV1(description),
-			);
+			const plan = validateSoundscaperPersistentAudioDeliveryPlanV1(JSON.parse(description.planPayload) as unknown);
 			const currentAuthority = Object.freeze({
 				projectIdentity: admission.projectIdentity,
 				planFingerprint: admission.planFingerprints[index]!,
@@ -215,10 +212,9 @@ export class SoundscaperDeliveryService {
 			if ((plan.batch === null) !== (batch === null)) {
 				throw new Error('Persistent delivery batch authority and exact plan batch must match, including null.');
 			}
-			if (batch) assertBatchPlan(description, batch);
-			return { description, batch, currentAuthority, jobId: randomId() };
+			return { description, batch: batch ? admitBatchPlan(description.label, plan, batch) : null, jobId: randomId() };
 		});
-		await this.#assertCurrent(items[0]!.description, items[0]!.currentAuthority);
+		await this.#assertSavedProject(items[0]!.description.projectIdentity);
 		if (items.some(({ description }) => !sameProject(
 			description.projectIdentity, items[0]!.description.projectIdentity,
 		))) throw new Error('One persistent delivery batch must belong to one exact project revision.');

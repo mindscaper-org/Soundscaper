@@ -16,6 +16,7 @@ import {
 	createSoundscaperDeliveryDescriptionV1,
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
+import { deferred } from './helpers/async-test-control.ts';
 import { description, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
@@ -44,6 +45,75 @@ test('batch enqueue reuses destination and insert results for its fresh summarie
 	assert.equal(queries.filter((sql) => sql.includes('SELECT * FROM delivery_roots')).length, 1);
 	assert.equal(queries.filter((sql) => sql.includes('SELECT * FROM delivery_queue WHERE job_id')).length, 0);
 	assert.equal(queries.filter((sql) => sql.includes('FROM delivery_attempt_reports')).length, 0);
+});
+
+test('persistent audio batch admission reuses the admitted plan and preserves its member before saving', { timeout: 10_000 }, async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-enqueue-plan-'));
+	const databasePath = join(root, 'delivery.sqlite');
+	const projectIdentity = description().projectIdentity;
+	const checkingProject = deferred<void>();
+	const releaseProject = deferred<void>();
+	let holdProject = false;
+	const service = await SoundscaperDeliveryService.start({
+		databasePath, filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private')),
+		readProjectIdentity: async () => {
+			if (holdProject) { checkingProject.resolve(); await releaseProject.promise; }
+			return projectIdentity;
+		},
+	}).catch(async (error: unknown) => { await rm(root, { recursive: true, force: true }); throw error; });
+	context.after(async () => {
+		try { await service.close(); } finally { await rm(root, { recursive: true, force: true }); }
+	});
+	const { grantId } = await service.authorizeRoot(root);
+	const items = Array.from({ length: 24 }, (_, index) => {
+		const batchId = 'album-masters';
+		const memberId = `track-${String(index)}`;
+		const presetId = 'wave-master';
+		const label = `Track ${String(index + 1)}`;
+		const target = { kind: 'project' } as const;
+		const mode = 'mix' as const;
+		const settings = { format: 'wav', programmeNotes: `${memberId} checked ${'x'.repeat(32 * 1_024)}` };
+		return {
+			description: createSoundscaperDeliveryDescriptionV1({ label, projectIdentity, destinationGrantId: grantId,
+				plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+					settings, batch: { batchId, memberId, presetId, target, mode },
+					exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+				}),
+			}),
+			batch: { batchId, member: { memberId, presetId, label, target, mode, settings } },
+		};
+	});
+	const first = items[0]!;
+	const expected = items.map(({ batch }) => structuredClone(batch));
+	const admission = { projectIdentity, planFingerprints: items.map(item => item.description.planFingerprint),
+		saved: true as const, clean: true as const, named: true as const };
+	await assert.rejects(service.enqueueBatch({ items: [{ ...first, batch: { ...first.batch, batchId: 'other' } }, ...items.slice(1)], admission }),
+		/batch authority must be sealed/u);
+	const changedPlan = first.description.planPayload.replace('checked', 'ignored');
+	await assert.rejects(service.enqueueBatch({
+		items: [{ ...first, description: { ...first.description, planPayload: changedPlan } }, ...items.slice(1)], admission,
+	}), /plan payload and fingerprint disagree/u);
+	assert.deepEqual(service.list().entries, []);
+
+	const plans = new Set(items.map(item => item.description.planPayload));
+	const parse = JSON.parse;
+	let planParses = 0;
+	const observe = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (plans.has(value)) planParses++;
+		return parse(value, reviver);
+	});
+	holdProject = true;
+	const enqueued = service.enqueueBatch({ items, admission });
+	try {
+		await Promise.race([checkingProject.promise, enqueued]);
+		first.batch.batchId = 'changed-after-admission';
+		first.batch.member.settings.programmeNotes = 'changed after admission';
+	} finally { releaseProject.resolve(); }
+	const summaries = await enqueued.finally(() => { observe.mock.restore(); });
+	assert.equal(planParses, 5 * items.length);
+	assert.deepEqual(summaries.map(({ batchId, batchMember }) => ({ batchId, member: batchMember })), expected);
+	const persisted = service.list({ currentProjectIdentity: projectIdentity }).entries;
+	assert.deepEqual(persisted, summaries.map(summary => ({ ...summary, state: 'queued' })));
 });
 
 test('validated success and failure reports survive service restart independently of results', async (context) => {

@@ -6,10 +6,10 @@ import type {
 	SoundscaperDeliveryResultV1,
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
-import { parseSoundscaperDeliveryPlanV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { fingerprintSoundscaperDeliveryPlanV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import {
 	validateSoundscaperPersistentDeliveryBatchMemberV1,
+	type SoundscaperPersistentAudioDeliveryPlanV1,
 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import type { SoundscaperDeliveryRootObservation } from './soundscaper-delivery-root.ts';
 import type { SoundscaperDeliveryFilesystemAuthority } from './soundscaper-delivery-filesystem-authority.ts';
@@ -183,28 +183,24 @@ export function admitSoundscaperDeliverySavedAdmission(
 	return admission as SoundscaperDeliverySavedAdmission;
 }
 
-export function assertSoundscaperDeliveryBatchPlan(
-	description: SoundscaperDeliveryDescriptionV1,
+export function admitSoundscaperDeliveryBatchPlan(
+	label: string,
+	plan: SoundscaperPersistentAudioDeliveryPlanV1,
 	batch: Readonly<{ batchId: string; member: Readonly<Record<string, unknown>> }>,
-): void {
-	const plan = parseSoundscaperDeliveryPlanV1(description) as Readonly<{
-		settings?: unknown;
-		batch?: Readonly<{
-			batchId?: unknown; memberId?: unknown; presetId?: unknown;
-			target?: unknown; mode?: unknown;
-		}>;
-	}>;
+) {
+	const { batchId } = batch;
 	const member = validateSoundscaperPersistentDeliveryBatchMemberV1(batch.member);
-	if (typeof batch.batchId !== 'string' || !batch.batchId
-		|| plan.batch?.batchId !== batch.batchId
+	if (typeof batchId !== 'string' || !batchId
+		|| plan.batch?.batchId !== batchId
 		|| plan.batch.memberId !== member.memberId
 		|| plan.batch.presetId !== member.presetId
 		|| plan.batch.mode !== member.mode
-		|| description.label !== member.label
+		|| label !== member.label
 		|| canonical(plan.batch.target) !== canonical(member.target)
 		|| canonical(plan.settings) !== canonical(member.settings)) {
 		throw new Error('Persistent delivery batch authority must be sealed inside each member plan.');
 	}
+	return Object.freeze({ batchId, member: member as unknown as Readonly<Record<string, unknown>> });
 }
 
 function canonical(value: unknown): string {
