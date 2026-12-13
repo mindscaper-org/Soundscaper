@@ -50,7 +50,7 @@ if(BUILD_TESTING)
 	add_dependencies(soundscaper_juce_effect_clap_test soundscaper_juce_effects)
 	add_test(NAME soundscaper_juce_effect_clap_test COMMAND soundscaper_juce_effect_clap_test
 		$<TARGET_FILE:soundscaper_juce_effects>)
-	add_executable(soundscaper_juce_effect_processor_test tests/processor_test.cpp)
+	add_executable(soundscaper_juce_effect_processor_test tests/processor_test.cpp tests/convolution_replacement_test.cpp)
 	target_link_libraries(soundscaper_juce_effect_processor_test PRIVATE soundscaper_juce_effect_core)
 	add_test(NAME soundscaper_juce_effect_processor_test COMMAND soundscaper_juce_effect_processor_test)
 	if(TARGET soundscaper_professional_plugin)

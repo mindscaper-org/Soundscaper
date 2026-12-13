@@ -188,10 +188,13 @@ bool Processor::process(juce::AudioBuffer<float> &audio)
 {
 	if (audio.getNumChannels() != 2 || audio.getNumSamples() < 1
 		|| static_cast<uint32_t>(audio.getNumSamples()) > ceiling) return false;
-	if (auto *replacement = pending.exchange(nullptr, std::memory_order_acquire)) {
-		retire(fading); fading = processed ? current : nullptr;
-		if (!processed) retire(current);
-		current = replacement; fadePosition = 0;
+	// Keep both engines through the active fade. publish() coalesces queued replacements.
+	if (fading == nullptr) {
+		if (auto *replacement = pending.exchange(nullptr, std::memory_order_acquire)) {
+			fading = processed ? current : nullptr;
+			if (!processed) retire(current);
+			current = replacement; fadePosition = 0;
+		}
 	}
 	if (current == nullptr) return false;
 	juce::ScopedNoDenormals noDenormals;

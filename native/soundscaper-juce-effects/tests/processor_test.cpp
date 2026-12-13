@@ -29,6 +29,8 @@ void operator delete[](void *memory, std::size_t) noexcept { std::free(memory); 
 
 using namespace soundscaper::effects;
 
+void checkConvolutionReplacement();
+
 void require(bool value, const char *message)
 {
 	if (!value) throw std::runtime_error(message);
@@ -467,6 +469,7 @@ int main()
 		checkImpulseStateEncoding();
 		checkStereoDelay();
 		checkConvolutionPreDelay();
+		checkConvolutionReplacement();
 
 		Processor reverb(Kind::convolution);
 		require(reverb.setParameter(0, 1.0), "wet mix");
