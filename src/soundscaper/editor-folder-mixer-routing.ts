@@ -65,7 +65,7 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 	const cutOutputIds = new Set<string>();
 	const formerInputs = new Map<string, string[]>();
 	const priorAssignments = new Map<string, string[]>();
-	const silentFormerReturns = kind === 'group' ? mixerNodesSilencedByChannelMaps(previous) : undefined;
+	const silentFormerReturns = mixerNodesSilencedByChannelMaps(previous);
 	for (const edge of previous.edges) {
 		if (!edge.enabled || edge.kind === 'sidechain' || edge.destination.kind === 'effect-sidechain') continue;
 		const source = mixerEndpointKeyV21(edge.source);
@@ -73,7 +73,7 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 		const cutOutput = edge.destination.kind === 'output' && edge.source.kind === 'mixer-node' && retired.has(edge.source.id)
 			? edge.destination.id : null;
 		if (cutOutput !== null) cutOutputIds.add(cutOutput);
-		if (kind === 'group' && !mixerChannelMapCarriesSignalV21(edge.channelMap)) continue;
+		if (!mixerChannelMapCarriesSignalV21(edge.channelMap)) continue;
 		if (kind === 'group' && edge.kind === 'assignment') {
 			addConnection(priorAssignments, destination, source);
 		}
@@ -97,7 +97,7 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 		const destination = mixerEndpointKeyV21(edge.destination.kind === 'effect-sidechain' ? edge.destination.strip : edge.destination);
 		addConnection(successors, source, destination);
 		// Keep structural routes for cycle checks. Signal paths exclude fully silent maps.
-		if ((kind === 'group' || edge.destination.kind === 'output') && !mixerChannelMapCarriesSignalV21(edge.channelMap)) {
+		if (!mixerChannelMapCarriesSignalV21(edge.channelMap)) {
 			if (edge.destination.kind === 'output') silentOutputKeys.add(destination);
 			continue;
 		}
@@ -161,8 +161,7 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 		const masterReachesOutput = priorProgramme.has(key) ? programme.has('master') : reachesOutput.has('master');
 		const viaMaster = masterReachesOutput && !masterDescendants.has(key);
 		const destination: Destination = viaMaster ? MASTER : { kind: 'output', id: main.id };
-		addAssignment(edges, indexes, source, destination, widths.get(key)!, viaMaster ? masterChannels : main.channelCount,
-			kind === 'group' ? 'audible' : 'assignment');
+		addAssignment(edges, indexes, source, destination, widths.get(key)!, viaMaster ? masterChannels : main.channelCount, 'audible');
 		rememberAssignment(mixerEndpointKeyV21(destination), key);
 	}
 	const restored = normalizeMixerGraphV21({ ...graph, edges });
