@@ -6,6 +6,7 @@ import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacket, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from 'mediabunny';
 import { createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
 import { createVideoTimingAssetPublication } from '../src/common/editor/video-timing-asset.ts';
 import { canonicalMediaContentBlob, digestMediaContent } from '../src/common/media/content-digest.ts';
@@ -14,6 +15,7 @@ import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery
 import { createSoundscaperEphemeralProjectStore, createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-media.js';
+import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
 
 const CAMERA_RATE = { num: 30, den: 1 };
 
@@ -204,6 +206,93 @@ void test('unchanged immutable video bodies reuse their digest after each fresh 
 		assert.deepEqual({ lookups, hashes }, { lookups: 3, hashes: 1 });
 	} finally { mock.mock.restore(); }
 });
+
+void test('File Recover Project rechecks every timing body without decoding the same admitted clock repeatedly', async context => {
+	const frames = 512;
+	const body = await cameraWithFrames(frames);
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const contentSha256 = await digestMediaContent(body);
+	const timing = createVideoTimingAssetPublication(contentSha256, { timescale: 30_000,
+		presentationTicks: Array.from({ length: frames }, (_, index) => BigInt(index) * 1_000n), finalFrameDurationTicks: 1_000n });
+	const source = createVideoSource({ id: 'camera', mimeType: 'video/mp4', videoCodec: 'avc', width: 64, height: 32,
+		sampleFrameCount: frames * 1_600, sourceFrameCount: frames, frameRate: CAMERA_RATE, contentSha256,
+		timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: CAMERA_RATE } });
+	const sequence = { id: 'programme', rate: CAMERA_RATE, trackIds: ['picture-track'] };
+	const clip = createVideoClip({ id: 'picture', sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: 0,
+		sequenceFrameCount: frames, sourceInFrame: 0, sourceFrameCount: frames,
+	}, { source, sequence, projectSampleRate: 48_000 });
+	const project = createSoundscaperProject({ id: 'retained-timing-revisions', sources: [source], clips: [clip],
+		tracks: [createVideoTrack({ id: 'picture-track', clipIds: [clip.id] })], primarySequenceId: sequence.id, sequences: [sequence] });
+	const timingBytes = Uint8Array.from(timing.bytes);
+	await store.writeMediaAsset(source.storageKey, body);
+	await store.writeMediaAsset(timing.reference.storageKey, new Blob([timingBytes]));
+	const canonicalSource = project.sources[0];
+	assert.ok(canonicalSource?.kind === 'video');
+	for (let revision = 0; revision < 8; revision++) {
+		const sources = revision === 3 ? [{ ...canonicalSource, timingAsset: { ...timing.reference, finalFrameDurationTicks: '1001' } }] : project.sources;
+		await store.saveProject({ ...project, revision, title: `Cut ${revision}`, sources });
+	}
+	let reads = 0;
+	let decodedClocks = 0;
+	const arrayBuffer = Blob.prototype.arrayBuffer;
+	const read = context.mock.method(Blob.prototype, 'arrayBuffer', function (this: Blob) {
+		if (this.size === timingBytes.byteLength) reads++;
+		return arrayBuffer.call(this);
+	});
+	const uint = DataView.prototype.getBigUint64;
+	const decode = context.mock.method(DataView.prototype, 'getBigUint64', function (this: DataView, offset: number, littleEndian?: boolean) {
+		if (this.byteLength === timingBytes.byteLength && offset === 24 && new Error().stack?.includes('at decodeVideoTimingAsset')) decodedClocks++;
+		return uint.call(this, offset, littleEndian);
+	});
+	const inspection = await inspectSoundscaperProjectRecovery(store, project.id).finally(() => { decode.mock.restore(); read.mock.restore(); });
+	assert.ok(inspection.candidates.length >= 8);
+	for (const candidate of inspection.candidates) assert.equal(candidate.status, candidate.revision === 3 ? 'repairable' : 'usable');
+	assert.equal(reads, inspection.candidates.length);
+	const copy = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+	const reopened = await store.loadProject(copy.project.id);
+	assert.ok(reopened);
+	assert.deepEqual(reopened.sources, project.sources);
+	assert.deepEqual(reopened.clips, project.clips);
+	assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await store.loadMediaAsset(source.storageKey)).arrayBuffer()),
+		new Uint8Array(await body.arrayBuffer()));
+	assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await store.loadMediaAsset(timing.reference.storageKey)).arrayBuffer()), timingBytes);
+	const load = store.loadMediaAsset.bind(store);
+	let timingLookups = 0;
+	const replace = context.mock.method(store, 'loadMediaAsset', async (...args: Parameters<typeof load>) => (
+		args[0] === timing.reference.storageKey && ++timingLookups === 2
+			? new Blob([new Uint8Array(timingBytes.byteLength)]) : await load(...args)
+	));
+	const withReplacement = await inspectSoundscaperProjectRecovery(store, project.id).finally(() => { replace.mock.restore(); });
+	assert.deepEqual(withReplacement.candidates.slice(0, 3).map(({ status }) => status), ['usable', 'repairable', 'usable']);
+	assert.ok(withReplacement.candidates[1]?.changes.some(({ path, reasonCode }) => path === 'sources[0]' && reasonCode === 'media-unavailable'));
+	context.diagnostic(`${String(decodedClocks)} timing indices decoded from ${String(reads)} fresh historical body reads`);
+	assert.equal(decodedClocks, 2);
+});
+
+async function cameraWithFrames(frames: number): Promise<Blob> {
+	const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(unequalAvPreviewFixture(2)) });
+	try {
+		const track = await input.getPrimaryVideoTrack();
+		assert.ok(track);
+		const packet = await new EncodedPacketSink(track).getFirstPacket();
+		const decoderConfig = await track.getDecoderConfig();
+		assert.ok(packet && decoderConfig);
+		const target = new BufferTarget();
+		const output = new Output({ target, format: new Mp4OutputFormat() });
+		const encoder = new EncodedVideoPacketSource('avc');
+		output.addVideoTrack(encoder, { frameRate: CAMERA_RATE.num });
+		await output.start();
+		for (let index = 0; index < frames; index++) {
+			await encoder.add(new EncodedPacket(packet.data, 'key', index / CAMERA_RATE.num, 1 / CAMERA_RATE.num, index),
+				index === 0 ? { decoderConfig } : undefined);
+		}
+		encoder.close();
+		await output.finalize();
+		assert.ok(target.buffer);
+		return new Blob([target.buffer], { type: 'video/mp4' });
+	} finally { input.dispose(); }
+}
 
 async function camera() {
 	const body = new Blob(['original video body'], { type: 'video/mp4' });

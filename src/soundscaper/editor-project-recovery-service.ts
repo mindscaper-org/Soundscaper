@@ -10,6 +10,7 @@ import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } fro
 import { cloneSoundscaperProject, validateSoundscaperProject } from './editor-project.ts';
 import { repairSoundscaperProject, type SoundscaperProjectRepair } from './editor-project-recovery-repair.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from './editor-project-recovery-media.ts';
+import type { SoundscaperRecoveryVideoEvidence } from './editor-project-recovery-video.ts';
 import {
 	isSoundscaperRecoveryBlockedFailure,
 	SoundscaperDesktopProjectLibraryCommittedError,
@@ -52,7 +53,7 @@ export async function inspectSoundscaperProjectRecovery(
 	if (rows.length === 0) throw new Error('No saved project or retained revision is available for recovery.');
 	const candidates = [];
 	const availability = new Map<string, boolean>();
-	const videoDigests = new WeakMap<Blob, string>();
+	const videoEvidence: SoundscaperRecoveryVideoEvidence = { originalDigests: new WeakMap(), timingReferences: new Map() };
 	const preparedSnapshots = new Map<number, PreparedSnapshot>();
 	let title: string | undefined;
 	for (const row of rows) {
@@ -63,7 +64,7 @@ export async function inspectSoundscaperProjectRecovery(
 				const savedTitle: unknown = Object.getOwnPropertyDescriptor(project, 'title')?.value;
 				if (typeof savedTitle === 'string' && savedTitle.trim()) title = savedTitle;
 			}
-			const available = await readCandidateMedia(store, row, availability, videoDigests);
+			const available = await readCandidateMedia(store, row, availability, videoEvidence);
 			const previous = row.revision === null ? undefined : preparedSnapshots.get(row.revision);
 			// Equal documents share a repair only when their independently observed media agree.
 			const sameDocument = previous && sameProjectSnapshot(previous.project, row.project);
@@ -189,11 +190,11 @@ export function createSoundscaperProjectRecoveryActions(store: SoundscaperProjec
 }
 
 function readCandidateMedia(store: SoundscaperProjectRecoveryStore, row: ProjectRecoveryCandidate,
-	availability?: Map<string, boolean>, videoDigests?: WeakMap<Blob, string>): Promise<ReadonlySet<string>> {
+	availability?: Map<string, boolean>, videoEvidence?: SoundscaperRecoveryVideoEvidence): Promise<ReadonlySet<string>> {
 	if (!isCurrentProjectSchemaIdentity(row.project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) {
 		throw new Error('Recovery supports only the current Soundscaper project schema.');
 	}
-	return readSoundscaperRecoveryAvailableMediaSources(store, row.project, availability, videoDigests);
+	return readSoundscaperRecoveryAvailableMediaSources(store, row.project, availability, videoEvidence);
 }
 function sameAvailableMedia(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
 	if (left.size !== right.size) return false;

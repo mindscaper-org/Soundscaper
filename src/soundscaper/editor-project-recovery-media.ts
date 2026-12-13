@@ -13,6 +13,7 @@ import { createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier } 
 
 import {
 	repairSoundscaperRecoveryVideoPreviewKeys, repairSoundscaperRecoveryVideoTimecode, soundscaperRecoveryVideoAvailable,
+	type SoundscaperRecoveryVideoEvidence,
 	type SoundscaperRecoveryVideoStore,
 } from './editor-project-recovery-video.ts';
 
@@ -72,7 +73,7 @@ export function restoreSoundscaperRecoverySources(sources: readonly unknown[], s
 
 /** Read canonical PCM and original video. Only confirmed missing/corrupt media may be omitted. */
 export async function readSoundscaperRecoveryAvailableMediaSources(
-	store: MediaReadStore, project: unknown, availability = new Map<string, boolean>(), videoDigests?: WeakMap<Blob, string>,
+	store: MediaReadStore, project: unknown, availability = new Map<string, boolean>(), videoEvidence?: SoundscaperRecoveryVideoEvidence,
 ): Promise<ReadonlySet<string>> {
 	serializeScapeProjectDocument(project);
 	const available = new Set<string>();
@@ -87,7 +88,7 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 		let cacheKey: string | null = null;
 		try {
 			if (source.kind === 'video') {
-				if (await soundscaperRecoveryVideoAvailable(store, document, source, videoDigests)) available.add(source.id);
+				if (await soundscaperRecoveryVideoAvailable(store, document, source, videoEvidence)) available.add(source.id);
 				continue;
 			}
 			const legacyWaveBitDepth = legacyBitDepthFor(source);

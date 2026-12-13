@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+import { digestBytes } from '../common/media/bytes.ts';
 import { canonicalMediaContentBlob, digestMediaContent } from '../common/media/content-digest.ts';
 import { normalizeSourceFrameRate } from '../common/editor/sequence-timecode.ts';
 import { sourceCharacteristicsCanonicallyEqual } from '../common/editor/source-characteristics-canonical-equivalence.ts';
 import { validateVideoSourceCharacteristicsV14 } from '../common/editor/source-characteristics-v14.ts';
 import { isMissingMediaAssetError } from '../common/editor/storage/media-asset-load-repository.ts';
+import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { normalizeVideoSourceCharacteristics } from '../common/editor/video-source-characteristics.ts';
 import { normalizeVideoTimingAssetReference, validateVideoTimingAssetBytes, type VideoTimingAssetReference } from '../common/editor/video-timing-asset.ts';
 type DataRecord = Readonly<Record<string, unknown>>;
@@ -15,6 +17,11 @@ export interface SoundscaperRecoveryVideoStore {
 	loadMediaAsset?(storageKey: string): PromiseLike<unknown>;
 	getLinkedOriginalBinding?(projectId: string, sourceId: string): PromiseLike<unknown>;
 	resolveLinkedVideoOriginal?(projectId: string, source: unknown): PromiseLike<Readonly<{ blob?: unknown }> | null>;
+}
+
+export interface SoundscaperRecoveryVideoEvidence {
+	readonly originalDigests: WeakMap<Blob, string>;
+	readonly timingReferences: Map<string, Readonly<VideoTimingAssetReference>>;
 }
 
 /** Restore absent picture fields from the verified original and exact saved hierarchy. */
@@ -95,7 +102,7 @@ export async function soundscaperRecoveryVideoAvailable(
 	store: SoundscaperRecoveryVideoStore,
 	project: Readonly<Record<string, unknown>>,
 	source: Readonly<Record<string, unknown>>,
-	videoDigests?: WeakMap<Blob, string>,
+	evidence?: SoundscaperRecoveryVideoEvidence,
 ): Promise<boolean> {
 	const load = store.loadMediaAsset;
 	if (!load) throw new Error('Video recovery media reads are unavailable.');
@@ -117,7 +124,7 @@ export async function soundscaperRecoveryVideoAvailable(
 	let blob: Blob;
 	try { blob = canonicalMediaContentBlob(value); } catch { return false; }
 	if (!blob.size || (typeof source.contentSha256 === 'string'
-		&& await verifiedVideoDigest(stored, blob, videoDigests) !== source.contentSha256)) return false;
+		&& await verifiedVideoDigest(stored, blob, evidence?.originalDigests) !== source.contentSha256)) return false;
 	if (source.timingAsset == null) return true;
 	let reference: Readonly<VideoTimingAssetReference>;
 	try { reference = normalizeVideoTimingAssetReference(source.timingAsset); } catch { return false; }
@@ -129,7 +136,16 @@ export async function soundscaperRecoveryVideoAvailable(
 	if (timingBlob.size !== reference.byteLength) return false;
 	// An interrupted file read cannot establish that the saved timing bytes are corrupt.
 	const timingBytes = new Uint8Array(await timingBlob.arrayBuffer());
-	try { validateVideoTimingAssetBytes(reference, timingBytes); return true; } catch { return false; }
+	const prior = evidence?.timingReferences.get(reference.storageKey);
+	try {
+		// Each body is read and hashed again. An exact previously admitted reference needs no second timing index.
+		if (prior && sameProjectSnapshot(prior, reference)) {
+			return timingBytes.byteLength === reference.byteLength && digestBytes(timingBytes) === reference.sha256;
+		}
+		validateVideoTimingAssetBytes(reference, timingBytes);
+		evidence?.timingReferences.set(reference.storageKey, reference);
+		return true;
+	} catch { return false; }
 }
 
 async function verifiedVideoDigest(stored: unknown, blob: Blob, videoDigests?: WeakMap<Blob, string>): Promise<string> {
