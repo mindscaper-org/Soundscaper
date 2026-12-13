@@ -13,12 +13,29 @@ export function rebindSessionSnapshotSourceIdentities(
 ): void {
 	const snapshots = readSessionSnapshots(project);
 	if (snapshots.length === 0) return;
+	const changed = new Set<string>();
+	for (const [sourceId, replacement] of sourceIdMap) {
+		if (sourceId !== replacement) changed.add(sourceId);
+	}
+	const plans = snapshots.flatMap(snapshot => {
+		const metadata = snapshot.state.metadata as Readonly<Record<string, unknown>>;
+		const assistanceAssets = snapshot.state.assistanceAssets;
+		// ADM uses storage keys as well as IDs. Leave those snapshots and assistance normalization on the full path.
+		const unchanged = metadata.adm == null && Array.isArray(assistanceAssets) && !assistanceAssets.length
+			&& !Object.keys(snapshot.sourceBindings ?? {}).length
+			&& (!changed.size || !snapshot.sourceIds.some(id => changed.has(id)));
+		if (unchanged) {
+			(snapshot as unknown as Record<string, unknown>).sourceBindings = {};
+			return [];
+		}
+		return [{
+			snapshot,
+			inventory: new Set(snapshot.sourceIds.map(id => sourceIdMap.get(id) ?? id)),
+			sources: [] as SourceRecord[],
+		}];
+	});
+	if (!plans.length) return;
 	const sources = project.sources as SourceRecord[];
-	const plans = snapshots.map(snapshot => ({
-		snapshot,
-		inventory: new Set(snapshot.sourceIds.map(id => sourceIdMap.get(id) ?? id)),
-		sources: [] as SourceRecord[],
-	}));
 	if (plans.length === 1) {
 		const plan = plans[0]!;
 		plan.sources = sources.filter(source => plan.inventory.has(String(source.id)));
