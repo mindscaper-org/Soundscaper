@@ -336,11 +336,11 @@ export class SoundscaperDeliveryService {
 
 	async finishWrite(writeId: string): Promise<Readonly<{ byteLength: number }>> {
 		const write = this.#write(writeId);
-		const row = this.#claim(write.claimId);
+		const row = this.#claim(write.claimId, 'job-id');
 		try {
 			const staged = await write.finish();
 			this.#write(writeId);
-			this.#claim(write.claimId);
+			this.#claim(write.claimId, 'job-id');
 			this.#repository.sealWrite(row.job_id, staged.byteLength, staged.sha256);
 			this.#writes.delete(writeId);
 			this.#sealedWrites.set(row.job_id, write);

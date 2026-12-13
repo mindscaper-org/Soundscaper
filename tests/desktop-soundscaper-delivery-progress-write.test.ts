@@ -3,16 +3,18 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync } from 'node:sqlite';
 import test from 'node:test';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { acquireSoundscaperDeliveryWriterLease, initializeSoundscaperDeliveryDatabase } from '../desktop/soundscaper-delivery-database.ts';
 import { SOUNDSCAPER_DELIVERY_WORKER_PORT_CHANNEL } from '../desktop/soundscaper-delivery-main-channels.ts';
 import { SoundscaperDeliveryQueueRepository } from '../desktop/soundscaper-delivery-queue-repository.ts';
 import { registerSoundscaperDeliveryWorkerPort } from '../desktop/soundscaper-delivery-worker-port.ts';
+import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
+import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
-import { result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
-import { authority, deliveryClaimFixture, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { admission, authority, deliveryClaimFixture, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
 
 test('ordinary native progress uses one prepared write and keeps the monotonic event journal', async context => {
 	const fixture = await deliveryClaimFixture(context, 0);
@@ -69,6 +71,45 @@ test('ordinary native progress uses one prepared write and keeps the monotonic e
 		channel.port2.close();
 		await registration.dispose();
 	}
+});
+
+test('native write-finish checks its running claim on both sides of sealing without loading the plan', async context => {
+	const { service, grantId, outputRoot } = await deliveryClaimFixture(context, 0);
+	const description = createSoundscaperDeliveryDescriptionV1({
+		label: 'Programme mix', projectIdentity: PROJECT, destinationGrantId: grantId,
+		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+			settings: { format: 'wav', programmeNotes: '卓 音 '.repeat(7_168) },
+			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+		}),
+	});
+	const queued = await service.enqueue(description, null, admission(description));
+	const current = authority(description);
+	const claim = await service.claimNext(current, queued.jobId);
+	assert.ok(claim);
+	const wave = Buffer.from(encodeWav([Float32Array.of(0.5, 0.125), Float32Array.of(-0.5, -0.25)], {
+		sampleRate: 48_000, bitDepth: 24, dither: 'none',
+	}));
+	const fileName = 'sealed-programme.wav';
+	const { writeId } = await service.beginWrite({ claimId: claim.claimId, fileName, size: wave.byteLength });
+	await service.writeChunk({ writeId, offset: 0, bytes: wave });
+	const get = StatementSync.prototype.get;
+	let claimReads = 0;
+	let descriptionBytes = 0;
+	const observe = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: Parameters<typeof get>) {
+		const row = get.call(this, ...args);
+		if (this.sourceSQL.includes("claim_id = ? AND state = 'running'")) {
+			claimReads++;
+			if (typeof row?.description_json === 'string') descriptionBytes += Buffer.byteLength(row.description_json);
+		}
+		return row;
+	});
+	try { assert.deepEqual(await service.finishWrite(writeId), { byteLength: wave.byteLength }); }
+	finally { observe.mock.restore(); }
+	const reported = result(description, wave.byteLength, undefined, fileName).report;
+	assert.equal((await service.complete({ claimId: claim.claimId, report: reported,
+		currentAuthority: current, revalidateAuthority: () => current })).state, 'completed');
+	assert.deepEqual(await readFile(join(outputRoot, fileName)), wave);
+	assert.deepEqual({ claimReads, descriptionBytes }, { claimReads: 2, descriptionBytes: 0 });
 });
 
 test('delivery progress still reports a missing job without appending an event', () => {
