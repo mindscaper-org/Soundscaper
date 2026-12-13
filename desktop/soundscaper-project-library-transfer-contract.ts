@@ -231,12 +231,13 @@ function createTransferBodies(
 	project: ReturnType<typeof validateSoundscaperDesktopCurrentProject>,
 	legacyProjectSha256?: string,
 ): readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[] {
-	const bodies = [project, ...sessionSnapshotProjects(project)].flatMap(view => {
+	const bodies = new Map<string, Readonly<SoundscaperDesktopProjectLibraryTransferBody>>();
+	for (const view of [project, ...sessionSnapshotProjects(project)]) {
 		const sources = view.sources as readonly Readonly<Record<string, unknown>>[];
 		let sourcesById: ReadonlyMap<unknown, (typeof sources)[number] | null> | undefined;
-		return view.tracks.flatMap((trackValue) => {
+		for (const trackValue of view.tracks) {
 			const track = trackValue as Readonly<Record<string, unknown>>;
-			if (!Object.hasOwn(track, 'audioFreeze')) return [];
+			if (!Object.hasOwn(track, 'audioFreeze')) continue;
 			const freeze = normalizeAudioTrackFreezeV1(track.audioFreeze);
 			const source = (sourcesById ??= exactRecordIdIndex(sources)).get(freeze.derivedSourceId);
 			if (!source) throw new Error('Soundscaper freeze body source is missing or ambiguous');
@@ -257,7 +258,7 @@ function createTransferBodies(
 					byteLength,
 					sha256,
 				);
-			return [Object.freeze({
+			bodies.set(binding.id, Object.freeze({
 				kind: 'audio-freeze' as const,
 				encoding: SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_ENCODING,
 				bindingId: binding.id,
@@ -266,10 +267,10 @@ function createTransferBodies(
 				mimeType: SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_MIME_TYPE,
 				byteLength,
 				sha256,
-			})];
-		});
-	});
-	return Object.freeze([...new Map(bodies.map(body => [body.bindingId, body])).values()]);
+			}));
+		}
+	}
+	return Object.freeze([...bodies.values()]);
 }
 
 function authenticateDocument(

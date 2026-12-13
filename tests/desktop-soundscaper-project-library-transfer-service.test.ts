@@ -128,7 +128,7 @@ test('native PCM ranges return their freshly read buffers while preserving range
 				bytes.writeFloatLE(offset / bytes.byteLength, offset + 4);
 			}
 			const sha256 = createHash('sha256').update(bytes).digest('hex');
-			const project = frozenTransferProject(1, { frameCount, chunkFrames, sha256 });
+			const project = frozenTransferProject(1, { frameCount, chunkFrames, sha256, dryTrackCount: 128 });
 			const publicationId = 'c'.repeat(48);
 			const { bodies } = transferHostBundle(project);
 			await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies });
@@ -136,7 +136,20 @@ test('native PCM ranges return their freshly read buffers while preserving range
 			const saved = await session.finishPublication({ publicationId });
 			const body = saved.bodies[0]!;
 			const request = { ...firstBodyRequest(transferHostBundle(project)), metadataRevision: saved.metadataRevision, length, body };
-			assert.deepEqual(await session.readProjectBundle(project.id), saved);
+			const trackProjection = context.mock.fn(Array.prototype.flatMap);
+			const originalFlatMap = Object.getOwnPropertyDescriptor(Array.prototype, 'flatMap')!;
+			Object.defineProperty(Array.prototype, 'flatMap', { ...originalFlatMap, value: trackProjection });
+			try {
+				for (let openIndex = 0; openIndex < 4; openIndex++) {
+					assert.deepEqual(await session.readProjectBundle(project.id), saved);
+				}
+			} finally { Object.defineProperty(Array.prototype, 'flatMap', originalFlatMap); }
+			const unrelatedTrackProjections = trackProjection.mock.calls.reduce((count, { this: tracks }) => {
+				const last: unknown = Array.isArray(tracks) ? tracks.at(-1) : null;
+				return last !== null && typeof last === 'object' && 'id' in last && last.id === 'dry-track-127'
+					? count + 128 : count;
+			}, 0);
+			assert.equal(unrelatedTrackProjections, 4 * 128);
 			await session.readBodyChunk(request);
 			const { libraryRoot } = createSoundscaperDesktopProjectLibraryPaths(root);
 			const probe = await open(join(libraryRoot, 'media', freezeRelativeFileForSoundscaperDesktopLibraryBinding(body.bindingId)), 'r');
@@ -387,7 +400,9 @@ test('body chunks compare the addressed freeze descriptor without serializing it
 	}), /body descriptor changed/iu);
 });
 
-function frozenTransferProject(trackCount: number, { frameCount = 4, chunkFrames = 65_536, sha256 = 'b'.repeat(64) } = {}) {
+function frozenTransferProject(trackCount: number, {
+	frameCount = 4, chunkFrames = 65_536, sha256 = 'b'.repeat(64), dryTrackCount = 0,
+} = {}) {
 	const freezes = Array.from({ length: trackCount }, (_, index) => {
 		const makeSource = (id: string) => createAudioSource({
 			id, storageKey: id, contentSha256: sha256, frameCount, channelCount: 2,
@@ -410,12 +425,16 @@ function frozenTransferProject(trackCount: number, { frameCount = 4, chunkFrames
 		});
 		return { live, freeze, clip, track };
 	});
+	const tracks = [
+		...freezes.map(({ track }) => track),
+		...Array.from({ length: dryTrackCount }, (_, index) => createAudioTrack({ id: `dry-track-${index}`, name: `Dry ${index}` })),
+	];
 	return createSoundscaperProject({
 		id: 'transfer-frozen-project', title: 'Frozen project',
 		sources: freezes.flatMap(({ live, freeze }) => [live, freeze]),
 		clips: freezes.map(({ clip }) => clip),
-		tracks: freezes.map(({ track }) => track),
-		sequences: [{ id: 'main-sequence', trackIds: freezes.map(({ track }) => track.id) }],
+		tracks,
+		sequences: [{ id: 'main-sequence', trackIds: tracks.map(track => track.id) }],
 		primarySequenceId: 'main-sequence',
 	});
 }
