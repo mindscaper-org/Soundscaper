@@ -32,11 +32,13 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 	'missing-kind-competing-track', 'missing-kind-wrong-source', 'missing-kind-no-sequence', 'missing-kind-external-body',
 	'missing-kind-no-sequence-competing-track', 'missing-kind-no-sequence-external-body',
 	'mixed-missing-sequence', 'mixed-missing-kind', 'mixed-missing-both', 'mixed-competing-track', 'mixed-duplicate-clip',
-	'missing-ownership-and-metadata', 'missing-ownership-with-damaged-clock', 'scaled-missing-kind'] as const) {
+	'missing-ownership-and-metadata', 'missing-ownership-with-damaged-clock', 'scaled-missing-kind',
+	'missing-picture-title', 'missing-picture-title-competing-track', 'missing-picture-title-invalid-extent',
+	'missing-picture-title-bad-digest', 'missing-picture-title-external-body', 'invalid-picture-title'] as const) {
 	void test(`A real Recover Copy retains an exact secondary-picture group after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const granular = damage === 'missing-ownership-and-metadata' || damage === 'missing-ownership-with-damaged-clock';
-		const controllerFixture = granular ? await audioRenderCustody(context) : null;
+		const controllerFixture = granular || damage === 'missing-picture-title' ? await audioRenderCustody(context) : null;
 		const recipient = controllerFixture?.store ?? createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); if (!controllerFixture) await recipient.close(); });
 		const external = damage.endsWith('external-body') || damage === 'external-descriptor-only';
@@ -61,6 +63,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			const sequence = sequences[index]!;
 			const clip = createVideoClip({ id: `${source.id}-clip`, sourceId: source.id, sequenceId: sequence.id,
 				sequenceStartFrame: index, sequenceFrameCount: 1, sourceInFrame: index, sourceFrameCount: 1,
+				...(damage.includes('picture-title') ? { title: fixture.file.name } : {}),
 				avLinkId: index === 1 ? 'alternate-sync' : null,
 			}, { source, sequence, projectSampleRate: SAMPLE_RATE });
 			const track = createVideoTrack({ id: `${source.id}-track`, clipIds: [clip.id], laneGroupId: index === 1 ? 'alternate-av' : null });
@@ -107,6 +110,8 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			const picture = raw.clips[guides.length + 1]!;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (granular) { raw.metadata.year = 2026; delete picture.kind; delete picture.sequenceId; }
+			else if (damage === 'invalid-picture-title') picture.title = 0;
+			else if (damage.startsWith('missing-picture-title')) delete picture.title;
 			else if (damage === 'explicit-other-kind') picture.kind = 'audio';
 			else if (damage.startsWith('missing-kind') || damage === 'mixed-missing-kind' || damage === 'mixed-missing-both' || scaled) delete picture.kind;
 			else if (damage === 'explicit-other-sequence') picture.sequenceId = sequences[0]!.id;
@@ -118,8 +123,8 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			if (damage.startsWith('missing-kind-no-sequence') || damage === 'mixed-missing-both') delete picture.sequenceId;
 			if (damage === 'competing-sequence') raw.sequences[0]!.trackIds.push(alternate.track.id);
 			if (damage === 'damaged-clock' || damage === 'missing-ownership-with-damaged-clock') raw.sequences[1]!.rate = { num: 4, den: 0 };
-			if (damage === 'invalid-picture-extent') picture.sourceInFrame = alternate.timing.reference.frameCount;
-			if (damage === 'bad-original-digest') raw.sources[1]!.contentSha256 = 'f'.repeat(64);
+			if (damage === 'invalid-picture-extent' || damage === 'missing-picture-title-invalid-extent') picture.sourceInFrame = alternate.timing.reference.frameCount;
+			if (damage === 'bad-original-digest' || damage === 'missing-picture-title-bad-digest') raw.sources[1]!.contentSha256 = 'f'.repeat(64);
 		});
 		let archive = edited;
 		if (mixed) {
@@ -159,7 +164,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		assert.notEqual(reopened.id, project.id);
 		const retainsPicture = damage === 'unrelated-metadata' || damage === 'missing-sequence' || damage === 'missing-kind'
 			|| damage === 'mixed-missing-sequence' || damage === 'mixed-missing-kind' || damage === 'missing-kind-no-sequence'
-			|| damage === 'mixed-missing-both' || damage === 'missing-ownership-and-metadata' || scaled;
+			|| damage === 'mixed-missing-both' || damage === 'missing-ownership-and-metadata' || damage === 'missing-picture-title' || scaled;
 		assert.deepEqual(reopened.clips.find(({ id }) => id === primary.clip.id), primary.clip);
 		assertPcmChannelsEqual(await readCustodyPcm(recipient, speech), [PCM], 'reopened synchronized dialogue');
 		const visuals = createProjectVisualService({ getProject: () => reopened, captureProject: () => reopened,
@@ -186,10 +191,10 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			assert.deepEqual(readSessionSnapshots(reopened), readSessionSnapshots(project).map(snapshot => ({ ...snapshot, sourceBindings: {} })));
 			assert.ok(changes.some(({ path, reasonCode }) => path === 'metadata.year' && reasonCode === 'data-reset'));
 		}
-		const reports = changes.filter(({ path }) => path === `${picturePath}.sequenceId` || path === `${picturePath}.kind`);
+		const reports = changes.filter(({ path }) => path === `${picturePath}.sequenceId` || path === `${picturePath}.kind` || path === `${picturePath}.title`);
 		const repairedFields = damage === 'missing-kind-no-sequence' || damage === 'mixed-missing-both'
 			|| damage === 'missing-ownership-and-metadata' ? ['kind', 'sequenceId']
-			: damage === 'missing-sequence' || damage === 'mixed-missing-sequence' ? ['sequenceId']
+			: damage === 'missing-picture-title' ? ['title'] : damage === 'missing-sequence' || damage === 'mixed-missing-sequence' ? ['sequenceId']
 				: damage === 'missing-kind' || damage === 'mixed-missing-kind' || scaled ? ['kind'] : [];
 		assert.deepEqual(reports.map(({ path, reasonCode }) => [path, reasonCode]),
 			repairedFields.map(field => [`${picturePath}.${field}`, 'data-reset']));

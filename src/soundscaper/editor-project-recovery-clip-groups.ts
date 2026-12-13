@@ -57,14 +57,16 @@ export function restoreSoundscaperRecoveryClipGroups(
 		const missingSourceStart = clip.kind === 'audio' && !Object.hasOwn(clip, 'sourceStartFrame');
 		const missingAudioAnchor = clip.kind === 'audio' && !Object.hasOwn(clip, 'anchor');
 		const missingBinMarker = !Object.hasOwn(clip, 'binItemId');
-		const missingAudioTitle = clip.kind === 'audio' && !Object.hasOwn(clip, 'title');
-		const original = evidence && (missingSourceStart || missingAudioAnchor || missingBinMarker || missingAudioTitle)
+		const missingTitle = !Object.hasOwn(clip, 'title');
+		const original = evidence && (missingSourceStart || missingAudioAnchor || missingBinMarker || missingTitle)
 			? (savedClipEvidence ??= createSavedTimelineClipEvidence(evidence.saved))(clip, index, ownerByClipId.get(clip.id)) : null;
-		const verifiedAudio = original && (missingSourceStart || original.missingAnchor || original.missingTitle)
+		const verifiedAudio = clip.kind === 'audio' && original && (missingSourceStart || original.missingAnchor || original.missingTitle)
 			&& evidence?.hasVerifiedAudio(original.sourceId);
 		const sourceStart = original && missingSourceStart && verifiedAudio
 			? recoverSourceStart(original.clip, original.source) : null;
-		const title = original?.missingTitle && missingAudioTitle && verifiedAudio && typeof original.source.name === 'string'
+		const title = original?.missingTitle && missingTitle && typeof original.source.name === 'string'
+			&& (verifiedAudio || (clip.kind === 'video' && evidence?.sampleRate === evidence?.saved.sampleRate
+				&& canRetitleRetainedPicture(original.source)))
 			? original.source.name : null;
 		const restoreTimelineBinMarker = original?.missingBinMarker === true;
 		const proposedAnchor = original?.missingAnchor && missingAudioAnchor && verifiedAudio
@@ -163,12 +165,13 @@ export function restoreSoundscaperRecoveryClipGroups(
 				return { ...track, clipIds: orderedByTrack.get(track.id)?.filter(id => admitted.has(id)) ?? [] };
 			});
 		}, true, reportFailure);
-		if (accepted) for (const { index, restoredLinearFadeIn, restoredSourceStart, restoredTimelineBinMarker, restoredAnchor, restoredTitle, omittedEnvelopeTail } of block) {
+		if (accepted) for (const { clip, index, restoredLinearFadeIn, restoredSourceStart, restoredTimelineBinMarker, restoredAnchor, restoredTitle, omittedEnvelopeTail } of block) {
 			if (restoredLinearFadeIn) note(`clips[${String(index)}].fadeInShape`, 'Restored the linear incoming fade after finding an invalid shape.');
 			if (restoredSourceStart) note(`clips[${String(index)}].sourceStartFrame`, 'Restored the missing source start from exact audio trim bounds.');
 			if (restoredTimelineBinMarker) note(`clips[${String(index)}].binItemId`, 'Restored the missing Project Bin field to its timeline value.');
 			if (restoredAnchor) note(`clips[${String(index)}].anchor`, 'Restored the missing audio clip anchor from its saved timing coordinates.');
-			if (restoredTitle) note(`clips[${String(index)}].title`, 'Restored the missing audio clip title from its verified source name.');
+			if (restoredTitle) note(`clips[${String(index)}].title`,
+				`Restored the missing ${clip.kind === 'video' ? 'picture' : 'audio'} clip title from its verified source name.`);
 			if (omittedEnvelopeTail) {
 				const { firstSlot, lastSlot } = omittedEnvelopeTail;
 				const slots = firstSlot === lastSlot ? String(firstSlot) : `${String(firstSlot)}..${String(lastSlot)}`;
@@ -280,13 +283,19 @@ function createSavedTimelineClipEvidence(saved: DataRecord) {
 			|| source?.kind !== clip.kind) return null;
 		const missingBinMarker = !Object.hasOwn(savedClip, 'binItemId');
 		const missingAnchor = clip.kind === 'audio' && !Object.hasOwn(savedClip, 'anchor');
-		const missingTitle = clip.kind === 'audio' && !Object.hasOwn(savedClip, 'title');
+		const missingTitle = !Object.hasOwn(savedClip, 'title');
 		const uniqueTimelineId = (missingBinMarker || missingAnchor || missingTitle)
 			&& !(binIds ??= new Set(records(record(saved.projectBin)?.clips).map(item => item.id))).has(clip.id);
 		return { clip: savedClip, source, sourceId: clip.sourceId,
 			missingBinMarker: missingBinMarker && uniqueTimelineId, missingAnchor: missingAnchor && uniqueTimelineId,
 			missingTitle: missingTitle && uniqueTimelineId };
 	};
+}
+
+/** A descriptor-only external picture cannot supply a title before its original bytes are acquired. */
+function canRetitleRetainedPicture(source: DataRecord): boolean {
+	if (typeof source.contentSha256 !== 'string') return false;
+	try { return externalMediaForSource(source) === null; } catch { return false; }
 }
 
 function savedAudioClipAnchor(clip: DataRecord): 'sample' | 'musical' | null {
