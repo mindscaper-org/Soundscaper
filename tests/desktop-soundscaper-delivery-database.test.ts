@@ -19,6 +19,7 @@ import {
 	renewSoundscaperDeliveryWriterLease,
 } from '../desktop/soundscaper-delivery-database.ts';
 import { SoundscaperDeliveryQueueRepository } from '../desktop/soundscaper-delivery-queue-repository.ts';
+import { encodeWav } from '../src/common/editor/wav.js';
 import { result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { authority, deliveryClaimFixture } from './helpers/soundscaper-delivery-claim-fixture.ts';
 
@@ -185,6 +186,44 @@ test('desktop queue refresh reuses page, pause, and attempt history statements w
 		assert.deepEqual(joinedPage.entries.map(row => row.reportHistory[0]?.failureCode), ['encode-failed', 'native-session-lost']);
 		assert.deepEqual(preparationCounts(), { pages: 1, paused: 1, history: 1 });
 	} finally { observed.mock.restore(); }
+});
+
+test('ordinary dispatch reuses SQLite claim statements with live pause and running checks', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const { service, outputRoot } = fixture;
+	const jobIds = [...fixture.jobs];
+	for (let index = 0; index < 6; index++) jobIds.push((await fixture.enqueue()).jobId);
+	const wave = Buffer.from(encodeWav([Float32Array.of(0.5, 0.125), Float32Array.of(-0.5, -0.25)], {
+		sampleRate: 48_000, bitDepth: 24, dither: 'none',
+	}));
+	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
+	try {
+		for (const [index, jobId] of jobIds.entries()) {
+			service.pause();
+			assert.equal(await fixture.claim(), null);
+			service.resume();
+			const claim = await fixture.claim();
+			assert.ok(claim);
+			assert.equal(claim.jobId, jobId);
+			assert.equal(await fixture.claim(), null);
+			const fileName = `dispatch-${String(index)}.wav`;
+			const { writeId } = await service.beginWrite({ claimId: claim.claimId, fileName, size: wave.byteLength });
+			await service.writeChunk({ writeId, offset: 0, bytes: wave });
+			await service.finishWrite(writeId);
+			const current = authority(claim.description);
+			const report = result(claim.description, wave.byteLength, undefined, fileName).report;
+			const complete = await service.complete({ claimId: claim.claimId, report,
+				currentAuthority: current, revalidateAuthority: () => current });
+			assert.deepEqual([complete.state, complete.attempt, complete.report], ['completed', 1, report]);
+			assert.deepEqual(await readFile(join(outputRoot, fileName)), wave);
+		}
+	} finally { prepare.mock.restore(); }
+	assert.deepEqual(service.events({ limit: 1_000 }).events.filter(({ type }) => type === 'claimed').map(({ jobId }) => jobId), jobIds);
+	const sql = prepare.mock.calls.map(({ arguments: [query] }) => String(query).replace(/\s+/gu, ' ').trim());
+	assert.deepEqual({
+		eligibility: sql.filter(query => query.includes("NOT EXISTS (SELECT 1 FROM delivery_queue WHERE state = 'running')")).length,
+		claim: sql.filter(query => query.startsWith("UPDATE delivery_queue SET state = 'running', claim_id = ?, attempt = attempt + 1")).length,
+	}, { eligibility: 1, claim: 1 });
 });
 
 test('writer lease assertions reprepare after reopening the same SQLite owner', () => {

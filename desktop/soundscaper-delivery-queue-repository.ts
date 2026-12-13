@@ -41,7 +41,9 @@ export class SoundscaperDeliveryQueueRepository {
 	#selectPage: StatementSync | undefined;
 	#selectPageReports: StatementSync | undefined;
 	#selectPauseState: StatementSync | undefined;
+	#selectClaimEligibility: StatementSync | undefined;
 	#selectRunningClaimIdentity: StatementSync | undefined;
+	#writeClaim: StatementSync | undefined;
 	#writeProgress: StatementSync | undefined;
 
 	constructor(
@@ -159,10 +161,11 @@ export class SoundscaperDeliveryQueueRepository {
 	}
 
 	canClaim(): boolean {
-		return this.#database.prepare(`
+		const select = this.#selectClaimEligibility ??= this.#database.prepare(`
 			SELECT 1 FROM delivery_queue_state WHERE singleton = 1 AND paused = 0
 				AND NOT EXISTS (SELECT 1 FROM delivery_queue WHERE state = 'running')
-		`).get() !== undefined;
+		`);
+		return select.get() !== undefined;
 	}
 
 	events(after: number, limit: number): Readonly<{ rows: readonly SoundscaperDeliveryEvent[]; hasMore: boolean }> {
@@ -206,12 +209,12 @@ export class SoundscaperDeliveryQueueRepository {
 	claim(jobId: string, claimId: string): boolean {
 		try {
 			this.mutation('claimed', jobId, 'running', () => {
-				const claimed = this.#database.prepare(`
-				UPDATE delivery_queue SET state = 'running', claim_id = ?, attempt = attempt + 1,
-					progress = 0, last_failure_code = NULL,
-					updated_at_ms = MAX(updated_at_ms, ?) WHERE job_id = ? AND state = 'queued'
-				`).run(claimId, this.#now(), jobId).changes;
-				if (claimed !== 1) throw new SoundscaperDeliveryClaimRaceError();
+				const update = this.#writeClaim ??= this.#database.prepare(`
+					UPDATE delivery_queue SET state = 'running', claim_id = ?, attempt = attempt + 1,
+						progress = 0, last_failure_code = NULL,
+						updated_at_ms = MAX(updated_at_ms, ?) WHERE job_id = ? AND state = 'queued'
+				`);
+				if (update.run(claimId, this.#now(), jobId).changes !== 1) throw new SoundscaperDeliveryClaimRaceError();
 			});
 			return true;
 		} catch (error) {
