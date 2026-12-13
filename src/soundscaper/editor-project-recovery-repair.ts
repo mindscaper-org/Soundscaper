@@ -18,7 +18,7 @@ import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperP
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
 import { restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
 import { createSoundscaperRecoveryAutomationRepair } from './editor-project-recovery-automation.ts';
-import { repairSoundscaperRecoveryFreezeRenderCounts } from './editor-project-recovery-freeze.ts';
+import { repairSoundscaperRecoveryFreezeMetadata } from './editor-project-recovery-freeze.ts';
 import {
 	restoreRecoveryCollection, restoreRecoveryLoop, restoreRecoveryRecord, restoreRecoveryTiming,
 	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoveryAnnotations, restoreSoundscaperRecoveryMastering,
@@ -126,12 +126,14 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		return report(original, raw as unknown as SoundscaperProject, changes);
 	} catch { /* Rebuild damaged sections independently from a valid empty authority. */ }
 	const hasVerifiedAudio = (id: string): boolean => available.has(id) && (archiveEvidence?.hasVerifiedAudioOriginal(id) ?? true);
-	const repairedFreezeCounts = repairSoundscaperRecoveryFreezeRenderCounts(original, available, hasVerifiedAudio);
-	if (repairedFreezeCounts) {
-		for (const index of repairedFreezeCounts.slots) {
-			note(`tracks[${String(index)}].audioFreeze.renderFrameCount`, 'Restored the missing Freeze frame count from its verified audio render.');
+	const repairedFreeze = repairSoundscaperRecoveryFreezeMetadata(original, available, hasVerifiedAudio);
+	if (repairedFreeze) {
+		for (const { index, field } of repairedFreeze.edits) {
+			note(`tracks[${String(index)}].audioFreeze.${field}`, field === 'renderFrameCount'
+				? 'Restored the missing Freeze frame count from its verified audio render.'
+				: 'Restored the missing Freeze capture position from its verified version 1 render.');
 		}
-		return report(original, repairedFreezeCounts.project, changes);
+		return report(original, repairedFreeze.project, changes);
 	}
 	const repairedTrackTypes = repairSoundscaperRecoveryAudioTrackTypes(original, available, hasVerifiedAudio);
 	if (repairedTrackTypes) {

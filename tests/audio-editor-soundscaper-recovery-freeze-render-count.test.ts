@@ -15,7 +15,8 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
-for (const damage of ['unrelated-metadata', 'missing-render-count', 'explicit-wrong-range', 'contradictory-render-owner',
+for (const damage of ['unrelated-metadata', 'missing-render-count', 'missing-capture-position', 'missing-both-fields',
+	'explicit-wrong-position', 'explicit-wrong-range', 'contradictory-render-owner',
 	'changed-editable-rack', 'changed-automation', 'changed-render-origin', 'absent-fallback-authority', 'unverified-render', 'unverified-input'] as const) {
 	void test(`A real recovered copy reopens the exact verified Freeze after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
@@ -65,7 +66,12 @@ for (const damage of ['unrelated-metadata', 'missing-render-count', 'explicit-wr
 			const target = raw.tracks[0]!;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-wrong-range') target.audioFreeze.renderFrameCount = frames - 1;
-			else {
+			else if (damage === 'explicit-wrong-position') target.audioFreeze.capturePosition = 'post-strip';
+			else if (damage === 'missing-capture-position') delete target.audioFreeze.capturePosition;
+			else if (damage === 'missing-both-fields') {
+				delete target.audioFreeze.renderFrameCount;
+				delete target.audioFreeze.capturePosition;
+			} else {
 				delete target.audioFreeze.renderFrameCount;
 				if (damage === 'contradictory-render-owner') target.audioFreeze.derivedSourceId = sibling.id;
 				if (damage === 'changed-editable-rack') target.effects = [createEffect('lowpass', { id: effect.id, params: { frequency: 2_000 } })];
@@ -91,18 +97,20 @@ for (const damage of ['unrelated-metadata', 'missing-render-count', 'explicit-wr
 		assert.deepEqual(reopened.clips, damage === 'unverified-input' ? project.clips.slice(1) : project.clips);
 		assert.deepEqual(await readPcm(recipient, sibling.storageKey), [...music]);
 		if (damage !== 'unverified-input') assert.deepEqual(await readPcm(recipient, source.storageKey), [...live]);
-		const countRepairs = (imported.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(({ path }) => path.endsWith('.audioFreeze.renderFrameCount')) ?? [];
+		const freezeRepairs = (imported.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
+			?.filter(({ path }) => /\.audioFreeze\.(?:renderFrameCount|capturePosition)$/u.test(path)) ?? [];
+		const recoverable = damage === 'unrelated-metadata' || damage === 'missing-render-count'
+			|| damage === 'missing-capture-position' || damage === 'missing-both-fields';
 		await playback.prepareProjectForActivation?.(reopened);
 		const projection = playback.projectForPlayback(reopened);
 		const { clips } = projection.project as { readonly clips: readonly { readonly id: string; readonly sourceId: string }[] };
 		assert.equal(clips.find(clip => clip.id === second.id)?.sourceId, sibling.id);
-		if (damage !== 'unrelated-metadata' && damage !== 'missing-render-count') {
+		if (!recoverable) {
 			assert.equal(playback.getFreezeStatus(reopened, 'dialogue-track'), 'none');
 			assert.equal(reopened.tracks[0]?.audioFreeze, undefined);
 			assert.ok(!projection.requiredAudioSourceIds.includes(derived.id));
 			assert.equal(clips.find(clip => clip.id === first.id)?.sourceId, damage === 'unverified-input' ? undefined : source.id);
-			assert.deepEqual(countRepairs, []);
+			assert.deepEqual(freezeRepairs, []);
 			return;
 		}
 		assert.equal(playback.getFreezeStatus(reopened, 'dialogue-track'), 'fresh');
@@ -113,8 +121,10 @@ for (const damage of ['unrelated-metadata', 'missing-render-count', 'explicit-wr
 		assert.deepEqual(reopened.automationLanes, project.automationLanes);
 		assert.deepEqual(reopened.mixer, project.mixer);
 		assert.deepEqual(reopened.featureRequirements, project.featureRequirements);
-		assert.deepEqual(countRepairs.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'missing-render-count'
-			? [['tracks[0].audioFreeze.renderFrameCount', 'data-reset']] : []);
+		const expectedRepairs = [];
+		if (damage === 'missing-render-count' || damage === 'missing-both-fields') expectedRepairs.push(['tracks[0].audioFreeze.renderFrameCount', 'data-reset']);
+		if (damage === 'missing-capture-position' || damage === 'missing-both-fields') expectedRepairs.push(['tracks[0].audioFreeze.capturePosition', 'data-reset']);
+		assert.deepEqual(freezeRepairs.map(({ path, reasonCode }) => [path, reasonCode]), expectedRepairs);
 		const reexported = await runtime.exportScapeProject(reopened, recipient);
 		assert.deepEqual(reexported.manifest.assets.find(({ sourceId }) => sourceId === derived.id),
 			exported.manifest.assets.find(({ sourceId }) => sourceId === derived.id));
