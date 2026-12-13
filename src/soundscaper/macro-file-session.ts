@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { raceAbortablePromise } from '../common/foundation/abort-race.ts';
+import { aggregateScapeErrors } from '../common/scape/abort.ts';
 import { createSoundscaperEditorCore } from './editor-core.ts';
 import type { ControllerOptions } from '../common/editor/controller/composition/controller-options.ts';
 import type { MacroFileBatchSession } from '../common/editor/controller/effects/macro-file-batch-service.ts';
@@ -37,9 +38,20 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 		void Promise.resolve(controller.actions.export.cancel()).catch(() => undefined);
 	};
 	options.signal.addEventListener('abort', cancel, { once: true });
-	const dispose = async (): Promise<void> => {
+	const retire = async (): Promise<readonly unknown[]> => {
 		options.signal.removeEventListener('abort', cancel);
-		try { await controller.dispose(); } finally { await store.close(); }
+		const failures: unknown[] = [];
+		try { await controller.dispose(); } catch (error) { failures.push(error); }
+		if (store.getStatus().state !== 'closed') {
+			try { await store.close(); } catch (error) { failures.push(error); }
+		}
+		return failures;
+	};
+	const dispose = async (): Promise<void> => {
+		const failures = await retire();
+		if (failures.length) {
+			throw aggregateScapeErrors(failures[0], failures.slice(1), 'The temporary macro session could not close.');
+		}
 	};
 	try {
 		await raceAbortablePromise(controller.ready, options.signal);
@@ -84,5 +96,7 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 			},
 			dispose,
 		};
-	} catch (error) { await dispose(); throw error; }
+	} catch (error) {
+		throw aggregateScapeErrors(error, await retire(), 'Opening the macro input and closing its temporary session failed.');
+	}
 }

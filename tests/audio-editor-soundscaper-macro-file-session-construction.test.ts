@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AudioEditorProjectStore } from '../src/common/editor/storage.js';
+import { createSoundscaperEditorCore } from '../src/soundscaper/editor-core.ts';
 import { createSoundscaperMacroFileSession } from '../src/soundscaper/macro-file-session.ts';
+import { COPY, createMemoryEngine } from './helpers/audio-editor-controller-harness.js';
 
 type SessionOptions = Parameters<typeof createSoundscaperMacroFileSession>[1];
 
@@ -44,3 +46,53 @@ void test('macro controller construction preserves a separate store cleanup fail
 		return true;
 	});
 });
+
+for (const fault of ['input-only', 'controller-close', 'both-close', 'cancellation'] as const) {
+	void test(`opening an isolated macro input preserves its primary failure with ${fault}`, async context => {
+		const failure = fault === 'cancellation' ? new DOMException('The input selection was cancelled.', 'AbortError')
+			: new Error('The imported WAV could not be read.');
+		const controllerError = new Error('Temporary controller teardown reported an error.');
+		const storeError = new Error('Temporary store teardown reported an error.');
+		const created: { store?: AudioEditorProjectStore } = {};
+		const order: string[] = [];
+		const controllerFails = fault !== 'input-only';
+		const storeFails = fault === 'both-close';
+		await assert.rejects(createSoundscaperMacroFileSession({ id: 'input-id', name: 'Voice.wav' }, {
+			createController(options) {
+				const store = options.store;
+				assert.ok(store);
+				created.store = store;
+				const close = store.close.bind(store);
+				const closeMock = context.mock.method(store, 'close', async () => {
+					order.push('store');
+					await close();
+					if (storeFails) throw storeError;
+				});
+				const engine = createMemoryEngine() as unknown as typeof options.engine;
+				const controller = createSoundscaperEditorCore({ ...options, engine });
+				if (storeFails) context.after(async () => { closeMock.mock.restore(); await controller.dispose(); });
+				return { ...controller, async dispose() {
+					order.push('controller');
+					if (!storeFails) await controller.dispose();
+					if (controllerFails) throw controllerError;
+				} };
+			},
+			fileService: {
+				async withReadDescriptors() {
+					order.push('read');
+					throw failure;
+				},
+			} as unknown as SessionOptions['fileService'],
+			copy: COPY, locale: 'en', savedMacros: [], signal: new AbortController().signal,
+		}), error => {
+			if (!controllerFails) return error === failure;
+			assert.ok(error instanceof AggregateError);
+			assert.deepEqual(error.errors, storeFails ? [failure, controllerError, storeError] : [failure, controllerError]);
+			if (fault === 'cancellation') assert.equal(error.name, 'AbortError');
+			return true;
+		});
+		assert.ok(created.store);
+		assert.equal(created.store.getStatus().state, 'closed');
+		assert.deepEqual(order, ['read', 'controller', 'store']);
+	});
+}
