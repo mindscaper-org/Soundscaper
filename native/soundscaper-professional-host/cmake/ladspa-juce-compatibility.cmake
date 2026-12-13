@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# Apply the opened stream rate and normalize literal control defaults in the
+# Apply the opened stream rate and normalize control defaults in the
 # build copy of the authenticated JUCE 9.0.1 module.
 function(soundscaper_write_juce_ladspa_module source_module build_module)
 	set(backend format_types/juce_LADSPAPluginFormatHeadless.cpp)
@@ -41,13 +41,25 @@ function(soundscaper_write_juce_ladspa_module source_module build_module)
                     : 1.0f;
                     const auto lower = hint.LowerBound * scale;
                     const auto upper = hint.UpperBound * scale;
+
+                    if (LADSPA_IS_HINT_BOUNDED_BELOW (desc) && LADSPA_IS_HINT_DEFAULT_MINIMUM (desc))   return { lower, 0.0f };
+                    if (LADSPA_IS_HINT_BOUNDED_ABOVE (desc) && LADSPA_IS_HINT_DEFAULT_MAXIMUM (desc))   return { upper, 1.0f };
+
+                    if (LADSPA_IS_HINT_BOUNDED_BELOW (desc))
+                    {
+                        auto useLog = LADSPA_IS_HINT_LOGARITHMIC (desc);
+
+                        if (LADSPA_IS_HINT_DEFAULT_LOW    (desc))  return { scaledValue (lower, upper, 0.25f, useLog), 0.25f };
+                        if (LADSPA_IS_HINT_DEFAULT_MIDDLE (desc))  return { scaledValue (lower, upper, 0.50f, useLog), 0.50f };
+                        if (LADSPA_IS_HINT_DEFAULT_HIGH   (desc))  return { scaledValue (lower, upper, 0.75f, useLog), 0.75f };
+                    }
 ]=])
 	set(new_defaults [=[
                     const auto scale = LADSPA_IS_HINT_SAMPLE_RATE (desc) ? (float) pluginInstance.getSampleRate()
                     : 1.0f;
 
-                    // Literal defaults are physical values. The saved control uses the host's normalized range.
-                    const auto literalDefault = [&] (float physical, float fallback) -> ParameterValue
+                    // Keep the physical default reachable through the saved normalized control.
+                    const auto normalizedDefault = [&] (float physical, float fallback) -> ParameterValue
                     {
                         if (LADSPA_IS_HINT_TOGGLED (desc)
                             || ! LADSPA_IS_HINT_BOUNDED_BELOW (desc) || ! LADSPA_IS_HINT_BOUNDED_ABOVE (desc))
@@ -68,17 +80,39 @@ function(soundscaper_write_juce_ladspa_module source_module build_module)
                         // JUCE truncates integer controls. Use the interior of the step if the inverse rounds outside it.
                         if (LADSPA_IS_HINT_INTEGER (desc)
                             && ! exactlyEqual (std::trunc (scaledValue (lower, upper, position, logarithmic)), physical))
-                            position = normalized (std::min ((double) upper, (double) physical + 0.5));
+                            position = normalized (std::clamp ((double) physical + std::copysign (0.5, (double) physical),
+                                                               (double) lower, (double) upper));
                         return { physical, position };
                     };
 
-                    if (LADSPA_IS_HINT_DEFAULT_0 (desc))    return literalDefault (0.0f, 0.0f);
-                    if (LADSPA_IS_HINT_DEFAULT_1 (desc))    return literalDefault (1.0f, 1.0f);
-                    if (LADSPA_IS_HINT_DEFAULT_100 (desc))  return literalDefault (100.0f, 0.5f);
-                    if (LADSPA_IS_HINT_DEFAULT_440 (desc))  return literalDefault (440.0f, 0.5f);
+                    if (LADSPA_IS_HINT_DEFAULT_0 (desc))    return normalizedDefault (0.0f, 0.0f);
+                    if (LADSPA_IS_HINT_DEFAULT_1 (desc))    return normalizedDefault (1.0f, 1.0f);
+                    if (LADSPA_IS_HINT_DEFAULT_100 (desc))  return normalizedDefault (100.0f, 0.5f);
+                    if (LADSPA_IS_HINT_DEFAULT_440 (desc))  return normalizedDefault (440.0f, 0.5f);
 
                     const auto lower = hint.LowerBound * scale;
                     const auto upper = hint.UpperBound * scale;
+                    const auto useLog = LADSPA_IS_HINT_LOGARITHMIC (desc);
+                    const auto rangedDefault = [&] (float physical, float position) -> ParameterValue
+                    {
+                        // LADSPA requires integer defaults to be rounded. Existing automation still uses JUCE's mapping.
+                        if (! LADSPA_IS_HINT_INTEGER (desc))
+                            return { physical, position };
+                        const auto rounded = std::round (physical);
+                        if (exactlyEqual (std::trunc (scaledValue (lower, upper, position, useLog)), rounded))
+                            return { rounded, position };
+                        return normalizedDefault (rounded, position);
+                    };
+
+                    if (LADSPA_IS_HINT_BOUNDED_BELOW (desc) && LADSPA_IS_HINT_DEFAULT_MINIMUM (desc))   return rangedDefault (lower, 0.0f);
+                    if (LADSPA_IS_HINT_BOUNDED_ABOVE (desc) && LADSPA_IS_HINT_DEFAULT_MAXIMUM (desc))   return rangedDefault (upper, 1.0f);
+
+                    if (LADSPA_IS_HINT_BOUNDED_BELOW (desc))
+                    {
+                        if (LADSPA_IS_HINT_DEFAULT_LOW    (desc))  return rangedDefault (scaledValue (lower, upper, 0.25f, useLog), 0.25f);
+                        if (LADSPA_IS_HINT_DEFAULT_MIDDLE (desc))  return rangedDefault (scaledValue (lower, upper, 0.50f, useLog), 0.50f);
+                        if (LADSPA_IS_HINT_DEFAULT_HIGH   (desc))  return rangedDefault (scaledValue (lower, upper, 0.75f, useLog), 0.75f);
+                    }
 ]=])
 	string(FIND "${code}" "${old_defaults}" position)
 	if(position LESS 0)

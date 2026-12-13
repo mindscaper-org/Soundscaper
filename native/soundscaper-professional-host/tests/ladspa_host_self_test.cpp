@@ -106,7 +106,7 @@ int main(int argc, char **argv)
 	if (status != SOUNDSCAPER_PRO_OK
 		|| std::memcmp(outputLeft.data(), left.data(), sizeof(left)) != 0
 		|| std::memcmp(outputRight.data(), right.data(), sizeof(right)) != 0) {
-		std::cerr << "LADSPA Default 1 should preserve unity gain (first output " << outputLeft[0] << ").\n";
+		std::cerr << "LADSPA rounded integer default should preserve unity gain (first output " << outputLeft[0] << ").\n";
 		return 1;
 	}
 
@@ -139,6 +139,7 @@ int main(int argc, char **argv)
 		|| enabled->flags != (SOUNDSCAPER_PRO_PARAMETER_BOOLEAN | SOUNDSCAPER_PRO_PARAMETER_AUTOMATABLE)
 		|| !near(enabled->default_value, 1.0)
 		|| (steps->flags & SOUNDSCAPER_PRO_PARAMETER_INTEGER) == 0u
+		|| !near(steps->default_value, 0.5)
 		|| !near(frequency->default_value, frequencyDefault)
 		|| (frequency->flags & SOUNDSCAPER_PRO_PARAMETER_LOGARITHMIC) == 0u) {
 		return fail("The LADSPA parameter metadata is wrong.");
