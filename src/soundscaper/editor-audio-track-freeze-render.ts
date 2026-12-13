@@ -85,8 +85,7 @@ export function planFreezeRange(project: SoundscaperProject, trackId: string) {
 	assertFreezeRackWidth(runtime, track, clips, freezeSources(runtime.sources, clips));
 	assertSoundscaperFreezeSidechainBoundary(project, track);
 	if (clips.length === 0) throw new RangeError('An empty audio track cannot be frozen.');
-	const renderStartFrame = Math.min(...clips.map((clip) => nonNegativeInteger(clip.timelineStartFrame, 'clip start')));
-	const laneEndFrame = freezeLaneEndFrame(clips);
+	const { renderStartFrame, laneEndFrame } = freezeLaneBounds(clips);
 	const sampleRate = positiveInteger(project.sampleRate, 'project sample rate');
 	const tailFrames = soundscaperFreezeTailFrames(track, clips, sampleRate, runtime.automationLanes, laneEndFrame);
 	return Object.freeze({
@@ -95,14 +94,16 @@ export function planFreezeRange(project: SoundscaperProject, trackId: string) {
 	});
 }
 
-function freezeLaneEndFrame(clips: readonly DataRecord[]): number {
-	let end = 0;
-	for (const clip of clips) end = Math.max(end, safeAdd(
-		nonNegativeInteger(clip.timelineStartFrame, 'clip start'),
-		positiveInteger(clip.durationFrames, 'clip duration'),
-		'clip range',
-	));
-	return end;
+function freezeLaneBounds(clips: readonly DataRecord[]) {
+	let renderStartFrame = Number.POSITIVE_INFINITY;
+	let laneEndFrame = 0;
+	for (const clip of clips) {
+		const start = nonNegativeInteger(clip.timelineStartFrame, 'clip start');
+		const end = safeAdd(start, positiveInteger(clip.durationFrames, 'clip duration'), 'clip range');
+		renderStartFrame = Math.min(renderStartFrame, start);
+		laneEndFrame = Math.max(laneEndFrame, end);
+	}
+	return { renderStartFrame, laneEndFrame };
 }
 
 export async function renderFreezeBody(
@@ -142,7 +143,7 @@ export async function renderFreezeBody(
 		}
 		const latency = compileProjectPathPdcPlanV21(request.project, { sampleRate: request.sampleRate })
 			.freezeLatencyFramesByTrack.get(request.trackId) ?? 0;
-		const laneEndFrame = freezeLaneEndFrame(clips);
+		const { laneEndFrame } = freezeLaneBounds(clips);
 		const renderProject = freezeRenderProject(runtime, track, clips, sources, trackWidth);
 		if (options.prepareTimePitchCaches) {
 			await options.prepareTimePitchCaches(renderProject, request.signal);

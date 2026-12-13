@@ -19,7 +19,9 @@ void test('the Track Freeze range planner indexes only clips owned by the select
 			createAudioTrack({ id: 'voice', clipIds: voice.map(({ id }) => id).reverse() })],
 	});
 	const set = Map.prototype.set;
+	const min = Math.min;
 	let guideInsertions = 0;
+	let spreadFrameCoordinates = 0;
 	const measured = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
 		if (typeof key === 'string' && key.startsWith('guide-')) {
 			const stack = new Error().stack?.split('\n') ?? [];
@@ -28,9 +30,14 @@ void test('the Track Freeze range planner indexes only clips owned by the select
 		}
 		return set.call(this, key, value);
 	});
+	const observedRange = context.mock.method(Math, 'min', (...values: number[]) => {
+		if (values.length > 2 && new Error().stack?.includes('at planFreezeRange')) spreadFrameCoordinates += values.length;
+		return min(...values);
+	});
 	try {
 		assert.deepEqual(planFreezeRange(project, 'voice'), { renderStartFrame: 512, renderFrameCount: 88 });
-	} finally { measured.mock.restore(); }
-	assert.equal(guideInsertions, 0);
-	assert.deepEqual(planFreezeRange(project, 'guide'), { renderStartFrame: 0, renderFrameCount: 127 * 64 + 32 });
+		assert.equal(guideInsertions, 0);
+		assert.deepEqual(planFreezeRange(project, 'guide'), { renderStartFrame: 0, renderFrameCount: 127 * 64 + 32 });
+	} finally { measured.mock.restore(); observedRange.mock.restore(); }
+	assert.equal(spreadFrameCoordinates, 0);
 });
