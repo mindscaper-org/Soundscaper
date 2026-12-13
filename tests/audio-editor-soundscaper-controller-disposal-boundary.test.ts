@@ -103,7 +103,7 @@ test('closing a background project tab preserves the current project automation'
 	}
 });
 
-void test('selecting the already active reopened tab preserves its armed automation', async context => {
+void test('the active tab and Open Recent preserve armed automation on the same reopened project', async context => {
 	useSilentNativeAudio(context);
 	const environment = await createEnvironment();
 	const sender = createSoundscaperEphemeralProjectStore();
@@ -138,6 +138,11 @@ void test('selecting the already active reopened tab preserves its armed automat
 			await reopened;
 			assert.deepEqual(automation.getSnapshot(), armed, mode);
 			assert.equal(controller.project, opening, 'the active tab should retain the same document');
+			await controller.actions.project.openRecent(opening.id);
+			assert.equal(controller.project, opening, 'the active recent entry should retain the same document');
+			assert.deepEqual(automation.getSnapshot(), armed, `Open Recent keeps ${mode} armed`);
+			assert.deepEqual(await controller.actions.project.openRecent(), controller.getSnapshot().recentProjects);
+			assert.deepEqual(automation.getSnapshot(), armed, 'listing recent projects keeps automation armed');
 		}
 		assertPcmChannelsEqual(await readCustodyPcm(environment.controllerStore, source), [samples], 'retained signed-zero PCM');
 
@@ -148,7 +153,7 @@ void test('selecting the already active reopened tab preserves its armed automat
 		assert.equal(controller.project?.id, opening.id);
 
 		automation.setMode('touch', 'voice-gain');
-		const switched = controller.actions.project.openById(otherTab);
+		const switched = controller.actions.project.openRecent(otherTab);
 		assert.equal(controller.getSnapshot().projectActivationPending, true);
 		assert.equal(automation.getSnapshot().mode, 'read');
 		await switched;

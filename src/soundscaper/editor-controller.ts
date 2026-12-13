@@ -219,16 +219,20 @@ function decorateActions(
 	const descriptors = Object.getOwnPropertyDescriptors(actions);
 	if (batch) descriptors.macros = replacementDescriptor(descriptors.macros,
 		Object.freeze({ ...actionsValue.macros, applyToFiles: (request: Parameters<DesktopMacroFileBatchAction>[0]) => { assertActive(); return batch.applyToFiles(request); } }), 'macro actions');
-	const openById = (...args: Parameters<typeof actionsValue.project.openById>) => {
+	const openStoredProject = (
+		projectId: string | null,
+		open: () => Promise<unknown>,
+		options?: Parameters<typeof actionsValue.project.openById>[1],
+	) => {
 		assertActive();
-		const [projectId, options] = args;
+		if (projectId === null) return open();
 		if (projectId !== delegate.project?.id || options?.adoptSessionRevision === true
 			|| delegate.getSnapshot().projectActivationPending) {
 			automation.actions.resetProject();
-			return actionsValue.project.openById(...args);
+			return open();
 		}
-		// An ordinary click on the active tab may leave activation and automation untouched.
-		const opening = actionsValue.project.openById(...args);
+		// Selecting the active project can leave its document and automation untouched.
+		const opening = open();
 		if (!delegate.getSnapshot().projectActivationPending) return opening;
 		try { automation.actions.resetProject(); }
 		catch (error) {
@@ -238,10 +242,14 @@ function decorateActions(
 		}
 		return opening;
 	};
+	const openById = (...args: Parameters<typeof actionsValue.project.openById>) =>
+		openStoredProject(args[0], () => actionsValue.project.openById(...args), args[1]);
+	const openRecent = (projectId: string | null = null) =>
+		openStoredProject(projectId, () => actionsValue.project.openRecent(projectId));
 	descriptors.project = replacementDescriptor(
 		descriptors.project,
 		Object.freeze({ ...lifecycleActions(actions.project, [
-			'create', 'open', 'openRecent', 'close',
+			'create', 'open', 'close',
 		], (name, [projectId, closeOptions]) => {
 			assertActive();
 			if (name === 'close') {
@@ -252,7 +260,7 @@ function decorateActions(
 				if (!discard && !active && !gestureActive) return;
 			}
 			automation.actions.resetProject();
-		}), openById, recovery: guardProductActions(recovery, assertActive) }),
+		}), openById, openRecent, recovery: guardProductActions(recovery, assertActive) }),
 		'project actions',
 	);
 	descriptors.edit = replacementDescriptor(
