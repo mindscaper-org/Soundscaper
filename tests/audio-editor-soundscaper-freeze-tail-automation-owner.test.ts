@@ -17,9 +17,10 @@ void test('Freeze tail honors a filter lane only on the filter owner', () => {
 	const clipFrames = 48;
 	const source = createAudioSource({ id: 'editorial-source', frameCount: clipFrames, sampleRate: 48_000, channelCount: 1 });
 	const effect = { id: 'shared-local-filter-id', type: 'highpass', enabled: true, params: { frequency: 1_000, q: 1 } };
+	const disabledDelay = createEffect('delay', { id: 'disabled-voice-delay', enabled: false });
 	const voice = createAudioClip({ id: 'voice-line', sourceId: source.id, durationFrames: clipFrames });
 	const guide = createAudioClip({ id: 'guide-line', sourceId: source.id, durationFrames: clipFrames });
-	const tracks = [createAudioTrack({ id: 'voice', clipIds: [voice.id], effects: [effect] }),
+	const tracks = [createAudioTrack({ id: 'voice', clipIds: [voice.id], effects: [disabledDelay, effect] }),
 		createAudioTrack({ id: 'guide', clipIds: [guide.id], effects: [effect] })];
 	const project = createSoundscaperProject({ id: 'freeze-tail-automation-owner',
 		sampleRate: 48_000, tracks, clips: [voice, guide], sources: [source] });
@@ -52,7 +53,7 @@ void test('Freeze tail honors a filter lane only on the filter owner', () => {
 	});
 });
 
-for (const rack of ['empty', 'bypassed'] as const) {
+for (const rack of ['empty', 'bypassed', 'disabled-insert'] as const) {
 	void test(`freezing a reopened clip retains its echo and skips unused automation when the track rack is ${rack}`, async context => {
 		const fixture = await audioRenderCustody(context);
 		const { controller, store, playback, native } = fixture;
@@ -63,8 +64,10 @@ for (const rack of ['empty', 'bypassed'] as const) {
 			effects: [createEffect('delay', { params: { time: 0.05, feedback: 0, mix: 1 } })],
 		});
 		const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: 8_192, durationFrames: guide.frameCount });
-		const track = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id], effectsActive: rack === 'empty',
-			effects: rack === 'bypassed' ? [createEffect('delay', { params: { time: 0.025, feedback: 0, mix: 1 } })] : [],
+		const track = createAudioTrack({ id: 'voice', clipIds: [voiceClip.id], effectsActive: rack !== 'bypassed',
+			effects: rack === 'empty' ? [] : [createEffect('delay', {
+				enabled: rack !== 'disabled-insert', params: { time: 0.025, feedback: 0, mix: 1 },
+			})],
 		});
 		const guides = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `guide-track-${String(index)}`,
 			clipIds: index === 0 ? [guideClip.id] : [],

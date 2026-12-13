@@ -9,12 +9,15 @@ export function soundscaperFreezeTailFrames(track: Readonly<Record<string, unkno
 	const maximumTailSeconds = 10;
 	const maximumTailFrames = sampleRate * maximumTailSeconds;
 	const lanes = dataArray(automationLanes, 'freeze automation lanes');
-	const clipAutomation: readonly unknown[] = [];
+	const noAutomation: readonly unknown[] = [];
 	const tail = (owner: Readonly<Record<string, unknown>>, loadAutomation?: () => readonly unknown[]): number => {
 		if (owner.effectsActive === false) return 0;
 		const effects = owner.effects;
 		if (effects == null || (Array.isArray(effects) && effects.length === 0)) return 0;
-		return rackTailFrames(effects, sampleRate, maximumTailSeconds, loadAutomation?.() ?? clipAutomation);
+		const automation = loadAutomation && (!Array.isArray(effects)
+			|| effects.some((effect: Readonly<{ enabled?: unknown }> | null) => effect?.enabled !== false))
+			? loadAutomation() : noAutomation;
+		return rackTailFrames(effects, sampleRate, maximumTailSeconds, automation);
 	};
 	let clipTail = 0;
 	for (const clip of clips) {
