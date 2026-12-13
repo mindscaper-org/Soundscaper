@@ -49,7 +49,7 @@ const MAXIMUM_EXTERNAL_DESCRIPTOR_BYTES = 64 * 1024;
 const mediaKinds = new Set(['audio', 'video', 'video-timing']);
 type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
 type SourceFieldRepair = Readonly<{
-	field: 'kind' | 'contentSha256' | 'frameCount' | 'frameRate' | 'sourceFrameCount'
+	field: 'kind' | 'contentSha256' | 'frameCount' | 'frameRate' | 'sourceFrameCount' | 'videoCodec'
 		| 'timingAsset.finalFrameDurationTicks' | 'timingAsset.timescale' | 'timingDecision.rate';
 	reason: string;
 }>;
@@ -315,6 +315,8 @@ function matchesRecoveredVideo(source: Readonly<Record<string, unknown>>, origin
 	if (!Object.hasOwn(source, 'frameRate')) return false;
 	const decision = record(source.timingDecision);
 	if (original.encoding === 'original' && decision?.mode === 'exact' && !Object.hasOwn(decision, 'rate')) return false;
+	if (original.encoding === 'original' && !Object.hasOwn(source, 'videoCodec')
+		&& typeof record(source.characteristics)?.videoCodec === 'string') return false;
 	if (original.encoding !== EXTERNAL_MEDIA_ENCODING && source.contentSha256 !== undefined
 		&& original.sha256 !== source.contentSha256) return false;
 	if (source.timingAsset == null) return true;
@@ -347,6 +349,11 @@ function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, or
 	if (!Object.hasOwn(source, 'kind')) {
 		repaired.kind = 'video';
 		changes.push({ field: 'kind', reason: 'Restored the missing picture source kind from the verified original and its timing asset.' });
+	}
+	const reportedCodec = record(source.characteristics)?.videoCodec;
+	if (!Object.hasOwn(source, 'videoCodec') && typeof reportedCodec === 'string') {
+		repaired.videoCodec = reportedCodec;
+		changes.push({ field: 'videoCodec', reason: 'Restored the missing picture codec from its saved source characteristics.' });
 	}
 	if (missingDigest) {
 		repaired.contentSha256 = original.sha256;
