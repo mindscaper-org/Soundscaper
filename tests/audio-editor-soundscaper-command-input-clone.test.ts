@@ -7,6 +7,10 @@ import { applySoundscaperProjectFoundationCommand } from '../src/soundscaper/edi
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { validateSoundscaperProject } from '../src/soundscaper/editor-project-validation.ts';
 import type { AudioEditorCommand } from '../src/common/editor/commands/protocol.ts';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { audioRenderCustody } from './helpers/audio-render-custody.ts';
+import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 
 test('inherited commands clone their mutation draft without cloning the untouched input authority', () => {
 	for (const command of [
@@ -82,4 +86,41 @@ test('empty nested batches preserve the untouched input even when it is frozen',
 		{ type: 'batch', commands: [{ type: 'batch', commands: [] }] });
 	assert.equal(result, project);
 	assert.equal(project.featureRequirements, features);
+});
+
+void test('renaming a reopened project skips serializing the old and new copies just to detect a change', async context => {
+	const fixture = await audioRenderCustody(context);
+	const pcm = Float32Array.of(0.125, -0, -0.5, 0.375);
+	const source = createAudioSource({ id: 'voice', frameCount: pcm.length, channelCount: 1 });
+	const clip = createAudioClip({ id: 'line', sourceId: source.id, durationFrames: pcm.length });
+	const authored = createSoundscaperProject({ id: 'rename-reopened', title: 'Voice session', sources: [source], clips: [clip],
+		tracks: [createAudioTrack({ id: 'dialogue', clipIds: [clip.id] })] });
+	const project = createSoundscaperProject({ ...authored, metadata: { ...authored.metadata, comments: 'Cue notes Ω 🎙 '.repeat(2_048) } });
+	await fixture.open(project, new Map([[source.id, [pcm]]]));
+	const original = clipboardProject(fixture.controller.project);
+	const expected = await fixture.render(pcm.length);
+
+	const stringify = JSON.stringify;
+	let serialized = 0;
+	let bytes = 0;
+	const probe = context.mock.method(JSON, 'stringify', (value: unknown, ...options: unknown[]): unknown => {
+		const result: unknown = Reflect.apply(stringify, JSON, [value, ...options]);
+		if (typeof result === 'string' && value && typeof value === 'object' && 'id' in value && value.id === project.id
+			&& new Error().stack?.includes('at applyPreparedSoundscaperProjectFoundationCommand')) {
+			serialized += 1;
+			bytes += Buffer.byteLength(result);
+		}
+		return result;
+	});
+	try { await fixture.controller.actions.project.rename('Dialogue précis'); }
+	finally { probe.mock.restore(); }
+	const edited = clipboardProject(fixture.controller.project);
+	assert.equal(edited.title, 'Dialogue précis');
+	assert.equal(edited.revision, original.revision + 1);
+	assert.deepEqual(edited.metadata, original.metadata);
+	assert.deepEqual(edited.clips, original.clips);
+	assertPcmChannelsEqual(await fixture.render(pcm.length), expected, 'mix after project rename');
+	assert.strictEqual(applySoundscaperProjectCommand(edited, { type: 'project/rename', title: edited.title }), edited);
+	context.diagnostic(`${String(serialized)} serialized documents and ${String(bytes)} bytes for a project title edit`);
+	assert.deepEqual({ serialized, bytes }, { serialized: 0, bytes: 0 });
 });

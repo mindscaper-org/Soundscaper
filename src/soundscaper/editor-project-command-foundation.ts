@@ -83,7 +83,9 @@ export function applyPreparedSoundscaperProjectFoundationCommand(
 		projectForCommandConsumers(project as unknown as Record<string, unknown>),
 	);
 	const applied = applyCommandTreeWithAdmCleanup(project, command, options, transaction, applyCommandTree);
-	if (JSON.stringify(applied) === JSON.stringify(project)) return project;
+	if (applied === project || (applied.title === project.title && JSON.stringify(applied) === JSON.stringify(project))) {
+		return project;
+	}
 	const draft = structuredClone(applied) as Record<string, unknown>;
 	const revision = Number(project.revision) + 1;
 	if (!Number.isSafeInteger(revision)) {
