@@ -149,7 +149,17 @@ export function createSoundscaperProfessionalVampPeer(options: Readonly<{
 			};
 			instances.add(instance);
 			return instance;
-		} catch (error) { await session.close(); throw error; }
+		} catch (error) {
+			try { await session.close(); }
+			catch (closeError) {
+				const failure = vampPeerAggregateError([error, closeError], 'Vamp analyzer open and peer shutdown both failed.');
+				if (!('code' in failure) && error instanceof Error && 'code' in error && typeof error.code === 'string') {
+					Object.assign(failure, { code: error.code });
+				}
+				throw failure;
+			}
+			throw error;
+		}
 	};
 
 	return Object.freeze({
@@ -291,12 +301,18 @@ async function openSession(
 	const close = async () => {
 		if (closed) return;
 		const failures: unknown[] = [];
+		let terminated = false;
 		try { const answer = await request(VAMP_PEER_OPERATION.close); answer.done(); }
-		catch (error) { failures.push(error); }
+		catch (error) {
+			failures.push(error);
+			try { terminated = launch.kill('SIGKILL'); }
+			catch (terminationError) { failures.push(terminationError); }
+		}
 		closed = true;
 		try {
 			const completion = await launch.completion;
-			if (completion.exitCode !== 0) failures.push(vampPeerChildCrash(
+			const forcedExit = terminated && completion.signal === 'SIGKILL';
+			if (completion.exitCode !== 0 && !forcedExit) failures.push(vampPeerChildCrash(
 				`The Vamp analyzer peer exited ${String(completion.exitCode)} (${completion.signal ?? 'no signal'}).`,
 			));
 		} catch (error) {

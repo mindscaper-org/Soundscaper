@@ -9,13 +9,18 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 
-import type { NativeChildIsolationArtifactDescriptor } from '../desktop/native-child-isolation-launcher.ts';
+import {
+	createNativeChildIsolationLauncher,
+	type NativeChildIsolationArtifactDescriptor,
+	type NativeChildIsolationLaunch,
+} from '../desktop/native-child-isolation-launcher.ts';
 import {
 	VAMP_PEER_CHILD_CRASH_CODE,
 	createSoundscaperProfessionalVampPeer,
 	type ProfessionalVampPeerLauncher,
 } from '../desktop/soundscaper-professional-vamp-peer.ts';
 import { VAMP_PEER_OPERATION, VAMP_PEER_VERSION, VampPeerWriter } from '../desktop/vamp-analyzer-peer-codec.ts';
+import { deferred } from './helpers/async-test-control.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -60,6 +65,107 @@ function nativeVampFrame(body: Uint8Array): Buffer {
 	header.write('M5A1');
 	header.writeUInt32LE(body.byteLength, 4);
 	return Buffer.concat([header, body]);
+}
+
+test('a failed Vamp Open retires its child and preserves the refusal when Close also fails', {
+	skip: process.platform !== 'linux' || process.arch !== 'x64', timeout: 10_000,
+}, async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-vamp-close-'));
+	context.after(() => rm(root, { recursive: true, force: true }));
+	const nativeRoot = resolve(import.meta.dirname, '../native');
+	const isolationRoot = join(nativeRoot, 'milestone-5-native-isolation-launcher');
+	const fixture = join(nativeRoot, 'soundscaper-professional-host/tests/vamp_peer_close_fixture.c');
+	const launcherPath = join(root, 'launcher');
+	const peerPath = join(root, 'peer');
+	const libraryPath = join(root, 'reviewed.so');
+	const cc = ['-std=c17', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror'];
+	await Promise.all([
+		execFileAsync('cc', [...cc, join(isolationRoot, 'src/linux_launcher.c'), '-o', launcherPath]),
+		execFileAsync('cc', [...cc, '-static', fixture, '-o', peerPath]),
+		writeFile(libraryPath, 'reviewed Vamp fixture'),
+	]);
+	const [launcher, peerExecutable, sandboxProfile, brokerPolicy, library] = await Promise.all([
+		descriptor(launcherPath), descriptor(peerPath), descriptor(join(isolationRoot, 'profiles/linux-v1.json')),
+		descriptor(join(isolationRoot, 'profiles/linux-broker-v1.json')), descriptor(libraryPath),
+	]);
+	const native = createNativeChildIsolationLauncher({
+		target: 'linux-x64', machineWorkload: { kind: 'soundscaper', payloads: [peerExecutable], runtimeClosure: [] },
+		artifacts: { launcher, sandboxProfile, brokerPolicy },
+	});
+	const { dev, ino } = library.identity;
+	assert.ok(typeof dev === 'number' && typeof ino === 'number');
+	const scenarios = [
+		{ identifier: 'healthy', title: 'acknowledged shutdown' },
+		{ identifier: 'blocked', title: 'refused shutdown' },
+		{ identifier: 'crashed', title: 'unexpected peer exit' },
+	];
+	for (const { identifier, title } of scenarios) {
+		await context.test(title, async () => {
+			const waitingForExit = deferred<void>();
+			const signals: (NodeJS.Signals | undefined)[] = [];
+			const owned: { launch?: NativeChildIsolationLaunch; snapshotPath?: string } = {};
+			const peer = createSoundscaperProfessionalVampPeer({
+				peerExecutable, runtimeReadExecute: [], launcher: { launch: async request => {
+					const snapshot = request.readExecute[0];
+					assert.ok(snapshot);
+					owned.snapshotPath = snapshot.path;
+					const child = await native.launch(request);
+					owned.launch = child;
+					return {
+						...child,
+						get completion() { waitingForExit.resolve(); return child.completion; },
+						kill(signal?: NodeJS.Signals) { signals.push(signal); return child.kill(signal); },
+					};
+				} },
+			});
+			const outcome = peer.openExactAnalyzer(library.path, identifier, 48_000, {
+				byteLength: library.byteLength, sha256: library.sha256, identity: { dev, ino },
+				resourcePolicy: {
+					maximumInputBytes: library.byteLength, maximumJobDurationMs: 30_000,
+					maximumRssBytes: 128 * 1_024 ** 2, allowNetwork: false, allowChildProcesses: false, allowOutputFiles: false,
+				},
+			}).then(() => assert.fail('the fixture must refuse Open'), (error: unknown) => error);
+			try {
+				await Promise.race([waitingForExit.promise, outcome]);
+				if (identifier === 'blocked') assert.deepEqual(signals, ['SIGKILL']);
+				if (identifier === 'healthy') assert.deepEqual(signals, []);
+				const error = await outcome;
+				if (identifier === 'healthy') {
+					assertVampOpenRefusal(error);
+				} else {
+					assert.ok(error instanceof AggregateError);
+					const [open, close]: unknown[] = error.errors;
+					assert.equal(error.cause, open);
+					assertVampOpenRefusal(open);
+					assert.ok(close instanceof Error && 'code' in close);
+					if (identifier === 'blocked') {
+						assert.equal('code' in error && error.code, 'analyzer-not-found');
+						assert.equal(close.code, 'configuration-refused');
+						assert.equal(close.message, 'Fixture close was refused.');
+					} else {
+						assert.equal('code' in error && error.code, VAMP_PEER_CHILD_CRASH_CODE);
+						assert.equal(close.code, VAMP_PEER_CHILD_CRASH_CODE);
+					}
+				}
+				assert.ok(owned.snapshotPath && owned.launch);
+				assert.notEqual(owned.snapshotPath, library.path);
+				await assert.rejects(stat(owned.snapshotPath), { code: 'ENOENT' });
+				assert.equal(await readFile(library.path, 'utf8'), 'reviewed Vamp fixture');
+				const completion = await owned.launch.completion;
+				assert.equal(completion.signal, identifier === 'blocked' ? 'SIGKILL' : null);
+				if (identifier === 'crashed') assert.equal(completion.exitCode, 7);
+			} finally {
+				owned.launch?.kill('SIGKILL');
+				await outcome.catch(() => undefined);
+			}
+		});
+	}
+});
+
+function assertVampOpenRefusal(error: unknown): void {
+	assert.ok(error instanceof Error && 'code' in error);
+	assert.equal(error.code, 'analyzer-not-found');
+	assert.equal(error.message, 'Fixture analyzer was not found.');
 }
 
 test('the Vamp peer snapshots one exact library and launches M5A1 on the authenticated peer artifact', async (context) => {
