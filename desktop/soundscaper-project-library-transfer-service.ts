@@ -20,6 +20,7 @@ import {
 } from './soundscaper-project-library-transfer-contract.ts';
 
 const CREATE_FIELDS = ['host'] as const;
+const NATIVE_BUNDLE_FIELDS = ['metadata', 'document', 'bodies'] as const;
 const MAXIMUM_ACTIVE_READS = 4;
 const MAXIMUM_CACHED_PROJECTS = 16;
 
@@ -54,6 +55,11 @@ interface TransferBundle {
 	readonly snapshot: TransferSnapshot;
 }
 
+interface VerifiedPlainBundle {
+	readonly metadata: object;
+	readonly transfer: TransferBundle;
+}
+
 interface BundleRead {
 	readonly requested: TransferIdentity | undefined;
 	readonly signal: AbortSignal | undefined;
@@ -64,6 +70,7 @@ interface BundleRead {
 export class SoundscaperDesktopProjectLibraryTransferService {
 	readonly localHandshake: Readonly<SoundscaperDesktopProjectLibraryHandshake>;
 	readonly #hostValue: unknown;
+	readonly #plainBundles = new WeakMap<object, VerifiedPlainBundle>();
 
 	private constructor(host: unknown) {
 		this.#hostValue = host;
@@ -96,22 +103,14 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 					if (latestReads.get(projectId) === read) snapshots.delete(projectId);
 					return null;
 				}
-				const bundle = validateSoundscaperDesktopProjectLibraryHostBundle(
-					value, projectId, resolveSoundscaperDesktopProjectLibraryDocument, resolveSoundscaperDesktopProjectLibraryMetadata,
-				);
-				const snapshot: TransferSnapshot = {
-					metadataRevision: bundle.metadataRevision,
-					projectRevision: bundle.project.projectRevision,
-					projectSha256: bundle.project.sha256,
-					bodies: new Map(bundle.bodies.map(body => [body.bindingId, body])),
-				};
+				const transfer = validateTransferBundle(value, projectId, ownedBodyReader ? this.#plainBundles : undefined);
 				if (latestReads.get(projectId) === read) {
 					snapshots.delete(projectId);
-					snapshots.set(projectId, snapshot);
+					snapshots.set(projectId, transfer.snapshot);
 					const oldest = snapshots.keys().next().value;
 					if (snapshots.size > MAXIMUM_CACHED_PROJECTS && oldest !== undefined) snapshots.delete(oldest);
 				}
-				return { bundle, snapshot };
+				return transfer;
 			} finally {
 				if (latestReads.get(projectId) === read) latestReads.delete(projectId);
 			}
@@ -177,6 +176,36 @@ export class SoundscaperDesktopProjectLibraryTransferService {
 			},
 		});
 	}
+}
+
+function validateTransferBundle(value: unknown, projectId: string, plainBundles?: WeakMap<object, VerifiedPlainBundle>): TransferBundle {
+	const evidence = plainBundles && readPlainBundleEvidence(value);
+	const previous = evidence && plainBundles?.get(evidence.document);
+	if (previous && previous.metadata === evidence?.metadata && previous.transfer.bundle.project.projectId === projectId) {
+		return previous.transfer;
+	}
+	const bundle = validateSoundscaperDesktopProjectLibraryHostBundle(
+		value, projectId, resolveSoundscaperDesktopProjectLibraryDocument, resolveSoundscaperDesktopProjectLibraryMetadata,
+	);
+	const transfer: TransferBundle = { bundle, snapshot: {
+		metadataRevision: bundle.metadataRevision,
+		projectRevision: bundle.project.projectRevision,
+		projectSha256: bundle.project.sha256,
+		bodies: new Map(bundle.bodies.map(body => [body.bindingId, body])),
+	} };
+	// An object document can pass initial validation only with the native file proof.
+	// Weak keys follow the file reader's bounded proof lifetime.
+	if (evidence) plainBundles?.set(evidence.document, { metadata: evidence.metadata, transfer });
+	return transfer;
+}
+
+function readPlainBundleEvidence(value: unknown): Readonly<{ metadata: object; document: object }> | undefined {
+	const record = snapshotClosedRecord(value, NATIVE_BUNDLE_FIELDS, 'Soundscaper desktop baseline host bundle');
+	const { bodies, document } = record;
+	if (document === null || typeof document !== 'object' || !Array.isArray(bodies) || bodies.length !== 0
+		|| !Object.isFrozen(bodies) || Object.getPrototypeOf(bodies) !== Array.prototype || Reflect.ownKeys(bodies).length !== 1) return;
+	const metadata = resolveSoundscaperDesktopProjectLibraryMetadata(record.metadata);
+	return metadata ? { metadata, document } : undefined;
 }
 
 function sameSnapshot(
