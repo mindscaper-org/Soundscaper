@@ -26,7 +26,8 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 		try { await main.close(); } finally { await rm(appDataPath, { recursive: true, force: true }); }
 	});
 	const session = main.openSession(handshake);
-	const original = createSoundscaperProject({ id: 'real-native-recovery-project', title: 'First native title' });
+	const original = createSoundscaperProject({ id: 'real-native-recovery-project', title: 'First native title',
+		metadata: { comments: 'opening dialogue guide '.repeat(8_192) } });
 	const starting = '1'.repeat(48);
 	await session.beginPublication({ publicationId: starting, expectedMetadataRevision: 0, expectedProject: null,
 		project: original, bodies: [] });
@@ -76,4 +77,28 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 	database.close();
 	database.open();
 	assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), changedSummary);
+
+	const replaceDocument = database.prepare('UPDATE project_revisions SET document_json = ? WHERE project_id = ? AND project_revision = ?');
+	const unreadable = `${damaged.slice(0, -1)}]`;
+	assert.equal(Buffer.byteLength(unreadable), Buffer.byteLength(second.document));
+	replaceDocument.run(unreadable, current.id, current.revision);
+	const parse = JSON.parse;
+	let malformedParses = 0;
+	const observed = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]) => {
+		if (value === unreadable) malformedParses += 1;
+		return parse(value, reviver) as unknown;
+	});
+	try {
+		for (let refresh = 0; refresh < 6; refresh++) {
+			assert.deepEqual(main.listProjectRecoverySummaries(), [{ id: current.id, title: 'Damaged project', revision: 1 }]);
+		}
+	} finally { observed.mock.restore(); }
+	const unavailable = main.readProjectRecoveryCandidate(currentSelection);
+	assert.equal(unavailable?.project, null);
+	assert.ok(unavailable?.diagnostic);
+	replaceDocument.run(second.document, current.id, current.revision);
+	assert.deepEqual(main.listProjectRecoverySummaries(), summary);
+	assert.deepEqual(main.readProjectRecoveryCandidate(currentSelection)?.project, current);
+	context.diagnostic(`${String(malformedParses)} parses of ${String(Buffer.byteLength(unreadable))} unchanged damaged document bytes`);
+	assert.equal(malformedParses, 1);
 });

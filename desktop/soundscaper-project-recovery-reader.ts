@@ -21,7 +21,7 @@ const SELECTION_FIELDS = ['projectId', 'revision'] as const;
 interface RecoveryTitle {
 	readonly revision: number;
 	readonly document: string;
-	readonly title: string;
+	readonly title: string | null;
 }
 
 interface RecoveryStatements {
@@ -124,7 +124,7 @@ function readRecoverySummaries(database: DatabaseSync, statements: RecoveryState
 		const cached = previous?.get(id);
 		const title = cached && cached.revision === revision && cached.document === document
 			? cached.title : readRecoveryTitle(document, id, revision);
-		if (title !== null && typeof document === 'string' && titles.size < MAXIMUM_CACHED_TITLES
+		if (typeof document === 'string' && titles.size < MAXIMUM_CACHED_TITLES
 			&& retainedCharacters + document.length <= MAXIMUM_CACHED_TITLE_DOCUMENT_CHARACTERS) {
 			titles.set(id, { revision, document, title });
 			retainedCharacters += document.length;
