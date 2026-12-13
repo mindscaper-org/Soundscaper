@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { parseScapeProjectDocument } from '../src/common/editor/scape-project-document.ts';
 import type { ProjectRecoveryCandidate, ProjectRecoverySummary } from '../src/common/editor/storage/project-recovery-repository.ts';
@@ -24,8 +24,16 @@ interface RecoveryTitle {
 	readonly title: string;
 }
 
+interface RecoveryStatements {
+	history?: StatementSync;
+	selected?: StatementSync;
+	projects?: StatementSync;
+	latest?: StatementSync;
+}
+
 type CurrentRecoveryProject = Pick<SoundscaperDesktopLibraryProject, 'projectRevision' | 'sha256'>;
 
+const recoveryStatements = new WeakMap<DatabaseSync, RecoveryStatements>();
 const recoveryTitles = new WeakMap<DatabaseSync, ReadonlyMap<string, RecoveryTitle>>();
 
 export function validateSoundscaperDesktopRecoveryCandidateSelection(value: unknown): Readonly<{ projectId: string; revision: number }> {
@@ -44,9 +52,12 @@ export function readSoundscaperDesktopProjectRecoveryCandidates(
 	database: DatabaseSync, projectIdValue: string, current: CurrentRecoveryProject | null = null,
 ): readonly ProjectRecoveryCandidate[] {
 	const projectId = validateSoundscaperDesktopProjectLibraryProjectId(projectIdValue);
-	const rows = database.prepare(`SELECT project_revision, document_json, project_sha256
-		FROM project_revisions WHERE project_id = ? AND project_revision BETWEEN 0 AND ?
-		ORDER BY project_revision DESC LIMIT ?`).all(projectId, MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
+	const rows = readWithRecoveryStatements(database, statements => {
+		const history = statements.history ??= database.prepare(`SELECT project_revision, document_json, project_sha256
+			FROM project_revisions WHERE project_id = ? AND project_revision BETWEEN 0 AND ?
+			ORDER BY project_revision DESC LIMIT ?`);
+		return history.all(projectId, MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
+	});
 	return rows.map(row => recoveryCandidate(row, projectId, current));
 }
 
@@ -55,12 +66,15 @@ export function readSoundscaperDesktopProjectRecoveryCandidate(
 	database: DatabaseSync, selection: ReturnType<typeof validateSoundscaperDesktopRecoveryCandidateSelection>, current: CurrentRecoveryProject | null,
 ): ProjectRecoveryCandidate | null {
 	const { projectId, revision } = selection;
-	const row = database.prepare(`SELECT project_revision, document_json, project_sha256
-		FROM project_revisions WHERE project_id = ? AND project_revision = ?
-		AND project_revision IN (
-			SELECT project_revision FROM project_revisions WHERE project_id = ? AND project_revision BETWEEN 0 AND ?
-			ORDER BY project_revision DESC LIMIT ?
-		)`).get(projectId, revision, projectId, MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
+	const row = readWithRecoveryStatements(database, statements => {
+		const selected = statements.selected ??= database.prepare(`SELECT project_revision, document_json, project_sha256
+			FROM project_revisions WHERE project_id = ? AND project_revision = ?
+			AND project_revision IN (
+				SELECT project_revision FROM project_revisions WHERE project_id = ? AND project_revision BETWEEN 0 AND ?
+				ORDER BY project_revision DESC LIMIT ?
+			)`);
+		return selected.get(projectId, revision, projectId, MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
+	});
 	return row ? recoveryCandidate(row, projectId, current) : null;
 }
 
@@ -88,10 +102,15 @@ function recoveryCandidate(
 }
 
 export function listSoundscaperDesktopProjectRecoverySummaries(database: DatabaseSync): readonly ProjectRecoverySummary[] {
-	const rows = database.prepare(`SELECT project_id, MAX(project_revision) AS revision
+	return readWithRecoveryStatements(database, statements => readRecoverySummaries(database, statements));
+}
+
+function readRecoverySummaries(database: DatabaseSync, statements: RecoveryStatements): readonly ProjectRecoverySummary[] {
+	const projects = statements.projects ??= database.prepare(`SELECT project_id, MAX(project_revision) AS revision
 		FROM project_revisions WHERE project_revision BETWEEN 0 AND ?
-		GROUP BY project_id ORDER BY project_id`).iterate(MAXIMUM_RECOVERY_REVISION);
-	const latest = database.prepare('SELECT document_json FROM project_revisions WHERE project_id = ? AND project_revision = ?');
+		GROUP BY project_id ORDER BY project_id`);
+	const latest = statements.latest ??= database.prepare('SELECT document_json FROM project_revisions WHERE project_id = ? AND project_revision = ?');
+	const rows = projects.iterate(MAXIMUM_RECOVERY_REVISION);
 	const previous = recoveryTitles.get(database);
 	const titles = new Map<string, RecoveryTitle>();
 	let retainedCharacters = 0;
@@ -115,6 +134,21 @@ export function listSoundscaperDesktopProjectRecoverySummaries(database: Databas
 	}
 	recoveryTitles.set(database, titles);
 	return summaries;
+}
+
+function readWithRecoveryStatements<Result>(database: DatabaseSync, read: (statements: RecoveryStatements) => Result): Result {
+	const existing = recoveryStatements.get(database);
+	if (existing) {
+		try { return read(existing); }
+		catch (error) {
+			// Closing a connection finalizes its statements even if this DatabaseSync is reopened.
+			if (!(error instanceof Error && 'code' in error && error.code === 'ERR_INVALID_STATE'
+				&& error.message === 'statement has been finalized')) throw error;
+		}
+	}
+	const statements: RecoveryStatements = {};
+	recoveryStatements.set(database, statements);
+	return read(statements);
 }
 
 function addressableRecoveryProjectId(value: unknown): string | null {
