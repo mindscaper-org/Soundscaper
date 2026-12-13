@@ -12,8 +12,9 @@ import { isSequenceDropFrameRate } from '../common/editor/sequence-timecode.ts';
 import { SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT, sessionSnapshotName } from '../common/editor/session-snapshots.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { SUBPROJECT_LIMIT } from '../common/editor/subprojects.ts';
-import { AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS, AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS } from '../common/editor/timeline-annotation.ts';
+import { AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS } from '../common/editor/timeline-annotation.ts';
 import { TRACK_PLAYLIST_LIMIT } from '../common/editor/track-playlist-records.ts';
+import { repairSoundscaperRecoveryAnnotation } from './editor-project-recovery-annotations.ts';
 import { repairRecoveryPlaylistName, restoreRecoveryDormantPlaylists } from './editor-project-recovery-dormant-playlists.ts';
 import { repairTempoEvents, repairTrailingSignatureEvents } from './editor-project-recovery-timing.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
@@ -311,7 +312,7 @@ function recoverableBinPairs(saved: readonly unknown[], availableSlots: Readonly
 	return repairs;
 }
 
-/** Restore annotation defaults only when the saved identity and batch owner agree. */
+/** Repair annotations only when their saved identity and batch owner agree. */
 export function restoreSoundscaperRecoveryAnnotations(value: unknown, attempt: Admission, note: (path: string, reason: string) => void): void {
 	if (!Array.isArray(value)) return;
 	const annotations: readonly unknown[] = value;
@@ -319,17 +320,13 @@ export function restoreSoundscaperRecoveryAnnotations(value: unknown, attempt: A
 	restoreRecoveryCollection('timelineAnnotations', annotations, attempt, (item, path, admit) => {
 		const annotation = record(item);
 		if (typeof annotation?.id !== 'string' || annotations.length > AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS.maximumAnnotations) return false;
-		const resetColor = !AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS.some(color => color === annotation.color);
-		const restoreExtensions = !Object.hasOwn(annotation, 'opaqueExtensions');
-		if (!resetColor && !restoreExtensions) return false;
+		const repair = repairSoundscaperRecoveryAnnotation(annotation);
+		if (!repair) return false;
 		authority ??= recoveryAnnotationAuthority(annotations);
 		if (authority.byId.get(annotation.id) !== annotation || (typeof annotation.batchId === 'string'
 			&& authority.batchOwners.get(annotation.batchId) !== annotation.sequenceId)) return false;
-		if (!admit({
-			...annotation, ...(resetColor ? { color: 'auto' } : {}), ...(restoreExtensions ? { opaqueExtensions: {} } : {}),
-		})) return false;
-		if (resetColor) note(`${path}.color`, 'Reset an invalid annotation color to automatic.');
-		if (restoreExtensions) note(`${path}.opaqueExtensions`, 'Restored the empty annotation extension record.');
+		if (!admit(repair.annotation)) return false;
+		for (const { field, reason } of repair.changes) note(`${path}.${field}`, reason);
 		return true;
 	});
 }
