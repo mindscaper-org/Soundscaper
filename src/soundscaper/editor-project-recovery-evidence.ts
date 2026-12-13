@@ -13,14 +13,15 @@ const BODY_IPC_ERROR = "Error invoking remote method 'soundscaper:v1:project-lib
 /** A retained snapshot alone does not establish that a failed operation encountered corruption. */
 export function hasSoundscaperProjectRecoveryEvidence(rows: readonly ProjectRecoveryCandidate[], error: unknown): boolean {
 	if (!rows.length || isSoundscaperRecoveryBlockedFailure(error)) return false;
+	if (error instanceof Error && (error.name === 'MissingStartupProjectError' || error.name === 'MissingProjectError'
+		|| error.message === NATIVE_REVISION_MISMATCH || error.message === BUNDLE_IPC_ERROR + NATIVE_REVISION_MISMATCH
+		|| error.message === NATIVE_IMMUTABLE_FILE_MISSING || error.message === BUNDLE_IPC_ERROR + NATIVE_IMMUTABLE_FILE_MISSING
+		|| error.message === BODY_IPC_ERROR + NATIVE_IMMUTABLE_FILE_MISSING
+		|| /Soundscaper desktop baseline immutable file (?:byte length changed|ended during verification|failed SHA-256 snapshot verification)/u.test(error.message))) return true;
 	const current = rows.find((row) => row.kind === 'current');
 	if (current) {
 		try { validateSoundscaperProject(current.project); }
 		catch { return true; }
 	}
-	return error instanceof Error && (error.name === 'MissingStartupProjectError' || error.name === 'MissingProjectError'
-		|| error.message === NATIVE_REVISION_MISMATCH || error.message === BUNDLE_IPC_ERROR + NATIVE_REVISION_MISMATCH
-		|| error.message === NATIVE_IMMUTABLE_FILE_MISSING || error.message === BUNDLE_IPC_ERROR + NATIVE_IMMUTABLE_FILE_MISSING
-		|| error.message === BODY_IPC_ERROR + NATIVE_IMMUTABLE_FILE_MISSING
-		|| /Soundscaper desktop baseline immutable file (?:byte length changed|ended during verification|failed SHA-256 snapshot verification)/u.test(error.message));
+	return false;
 }

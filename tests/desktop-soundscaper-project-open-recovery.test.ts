@@ -73,10 +73,14 @@ for (const failure of ['revision-row-size', 'immutable-file-size', 'immutable-fi
 		});
 		assert.deepEqual(await readBody(), Uint8Array.from(bytes));
 		let candidateReads = 0;
+		let candidateProjectReads = 0;
 		const store = {
 			readProjectRecoveryCandidates: (projectId: string) => {
 				candidateReads += 1;
-				return Promise.resolve(main.readProjectRecoveryCandidates(projectId));
+				return Promise.resolve(main.readProjectRecoveryCandidates(projectId).map(candidate => ({
+					...candidate,
+					get project() { candidateProjectReads += 1; return candidate.project; },
+				})));
 			},
 			getSourceMetadata: shadow.getSourceMetadata.bind(shadow), readSourceChunks: shadow.readSourceChunks.bind(shadow),
 		};
@@ -134,17 +138,20 @@ for (const failure of ['revision-row-size', 'immutable-file-size', 'immutable-fi
 		else if (failure === 'immutable-file-missing' || failure === 'immutable-body-missing') assert.equal(error.message, IMMUTABLE_FILE_MISSING);
 		else assert.match(error.message, failure === 'immutable-file-size' ? /immutable file byte length changed/u : /main session is closed/u);
 		assert.deepEqual(main.readProjectRecoveryCandidates(original.id).map(({ kind, project }) => [kind, project]), [['current', original]]);
+		const beforeNotice = candidateProjectReads;
 		assert.equal(await offerProjectOpenRecovery(runtime, original.id, error), failure !== 'closed-session');
 		if (failure === 'closed-session') {
 			assert.equal(runtime.state.projectRecovery, undefined);
 			return;
 		}
+		assert.equal(candidateProjectReads, beforeNotice, 'the native failure already establishes recovery evidence');
 		assert.deepEqual(runtime.state.projectRecovery, { projectId: original.id, message: error.message, requestId: 1 });
 		if (failure === 'immutable-file-size') return;
 
 		const channel = failure === 'immutable-body-missing' ? CHANNELS.readBodyChunk : CHANNELS.readProjectBundle;
 		const wrapped = new Error(`Error invoking remote method '${channel}': ${String(error)}`);
 		assert.equal(await offerProjectOpenRecovery(runtime, original.id, wrapped), true);
+		assert.equal(candidateProjectReads, beforeNotice, 'the matching transport reply also establishes recovery evidence');
 		assert.deepEqual(runtime.state.projectRecovery, { projectId: original.id, message: wrapped.message, requestId: 2 });
 		const denied = new DOMException(error.message, 'NotAllowedError');
 		const beforeDenied = candidateReads;
