@@ -257,7 +257,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			append(item);
 		}
 	}
-	restoreSoundscaperRecoveryMastering(raw.masteringSequences, attempt, note);
+	restoreSoundscaperRecoveryMastering(raw.masteringSequences, project, attempt, note);
 	// Folders and their buses are one graph invariant. Restore them together before
 	// admitting automation, whose addresses may point at those mixer nodes.
 	const savedSequences = new Map<unknown, RecordValue>();

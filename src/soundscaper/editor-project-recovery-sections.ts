@@ -6,6 +6,7 @@ import { normalizeCartMetadata } from '../common/editor/cart-metadata.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { normalizeIxmlMetadata, parseIxmlPayload } from '../common/editor/ixml.ts';
 import { createMasteringSequenceV23, MASTERING_SEQUENCE_LIMITS, type MasteringSequenceV23 } from '../common/editor/mastering-sequence.ts';
+import { validateProjectMasteringSequence } from '../common/editor/mastering-sequence-regions.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { isSequenceDropFrameRate } from '../common/editor/sequence-timecode.ts';
 import { SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT, sessionSnapshotName } from '../common/editor/session-snapshots.ts';
@@ -304,8 +305,10 @@ function recoveryAnnotationAuthority(items: readonly unknown[]) {
 	return { byId: exactRecordIdIndex(rows), batchOwners };
 }
 
-/** Recover malformed gaps while retaining the authored mastering order and region references. */
-export function restoreSoundscaperRecoveryMastering(value: unknown, attempt: Admission, note: (path: string, reason: string) => void): void {
+/** Recover malformed gaps and cue titles while retaining the authored order and region references. */
+export function restoreSoundscaperRecoveryMastering(value: unknown, project: SoundscaperProject, attempt: Admission,
+	note: (path: string, reason: string) => void,
+): void {
 	if (!Array.isArray(value) || !value.length) return;
 	const sequences: readonly unknown[] = value;
 	let byId: ReadonlyMap<unknown, DataRecord | null> | undefined;
@@ -314,26 +317,39 @@ export function restoreSoundscaperRecoveryMastering(value: unknown, attempt: Adm
 		if (typeof sequence?.id !== 'string' || !Array.isArray(sequence.entries)
 			|| sequence.entries.length > MASTERING_SEQUENCE_LIMITS.maximumEntries) return false;
 		const entries: readonly unknown[] = sequence.entries;
-		const reset: number[] = [];
+		const resetGaps: number[] = [];
+		const resetTitles: number[] = [];
 		const repaired = entries.map((value, index) => {
 			const entry = record(value);
-			const gap = entry?.gapBeforeFrames;
-			if (gap == null || (typeof gap === 'number' && Number.isSafeInteger(gap)
-				&& gap >= 0 && gap <= MASTERING_SEQUENCE_LIMITS.maximumGapFrames)) return value;
-			reset.push(index);
-			return { ...entry, gapBeforeFrames: undefined };
+			if (!entry) return value;
+			const gap = entry.gapBeforeFrames;
+			let repairedEntry = entry;
+			if (gap != null && !(typeof gap === 'number' && Number.isSafeInteger(gap)
+				&& gap >= 0 && gap <= MASTERING_SEQUENCE_LIMITS.maximumGapFrames)) {
+				resetGaps.push(index);
+				repairedEntry = { ...repairedEntry, gapBeforeFrames: undefined };
+			}
+			if (entry.title != null && typeof entry.title !== 'string') {
+				resetTitles.push(index);
+				repairedEntry = { ...repairedEntry, title: undefined };
+			}
+			return repairedEntry;
 		});
-		if (!reset.length) return false;
+		if (!resetGaps.length && !resetTitles.length) return false;
 		byId ??= exactRecordIdIndex(sequences.map(record).filter(candidate => candidate !== null));
 		if (byId.get(sequence.id) !== sequence) return false;
 		let canonical: MasteringSequenceV23;
-		try { canonical = createMasteringSequenceV23({ ...sequence, entries: repaired }); }
-		catch { return false; }
-		for (const index of reset) {
+		try {
+			canonical = createMasteringSequenceV23({ ...sequence, entries: repaired });
+			if (resetTitles.length && !validateProjectMasteringSequence(project, canonical).valid) return false;
+		} catch { return false; }
+		for (const index of resetGaps) {
 			repaired[index] = { ...record(repaired[index]), gapBeforeFrames: canonical.entries[index]!.gapBeforeFrames };
 		}
+		for (const index of resetTitles) repaired[index] = { ...record(repaired[index]), title: canonical.entries[index]!.title };
 		if (!admit({ ...sequence, entries: repaired })) return false;
-		for (const index of reset) note(`${path}.entries[${String(index)}].gapBeforeFrames`, 'Reset an invalid mastering gap to its default.');
+		for (const index of resetGaps) note(`${path}.entries[${String(index)}].gapBeforeFrames`, 'Reset an invalid mastering gap to its default.');
+		for (const index of resetTitles) note(`${path}.entries[${String(index)}].title`, 'Cleared an invalid mastering cue title so it uses the region name.');
 		return true;
 	});
 }
