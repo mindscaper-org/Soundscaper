@@ -182,16 +182,16 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 		}
 	}
 	async function recoveryCandidates(projectId: string, selection?: SoundscaperProjectRecoverySelection) {
-		const local = await localStore.readProjectRecoveryCandidates?.(projectId) ?? [];
 		const bridge = resolveSoundscaperDesktopProjectRecoveryBridge();
 		const revision = selection?.revision;
-		let native: readonly ProjectRecoveryCandidate[];
 		if (typeof bridge?.readProjectRecoveryCandidate === 'function'
 			&& typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0
 			&& selection?.key === soundscaperDesktopRecoveryCandidateKey(projectId, revision)) {
 			const current = await bridge.readProjectRecoveryCandidate(projectId, revision);
-			native = current ? [current] : [];
-		} else native = await bridge?.readProjectRecoveryCandidates(projectId) ?? [];
+			return current ? [current] : [];
+		}
+		const local = await localStore.readProjectRecoveryCandidates?.(projectId) ?? [];
+		const native = await bridge?.readProjectRecoveryCandidates(projectId) ?? [];
 		return [...native, ...local].sort((left, right) => (right.revision ?? -1) - (left.revision ?? -1));
 	}
 	const overrides = Object.freeze({

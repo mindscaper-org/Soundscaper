@@ -120,6 +120,19 @@ void test('desktop recovery verifies publication against the live native authori
 			assert.ok(selectedIndex >= 0);
 			assert.equal(inspection.candidates.length, revisionCount);
 			assert.ok(inspection.candidates.every(candidate => candidate.status === 'usable'));
+			for (let revision = 0; revision < 8; revision++) {
+				await store.saveProject({ ...history, revision, title: `Local shadow ${String(revision)}`,
+					metadata: { ...history.metadata, comments: `${history.metadata.comments}local ${String(revision)}` } });
+			}
+			const readShadow = store.readProjectRecoveryCandidates.bind(store);
+			const shadowHistory = await readShadow(history.id);
+			assert.ok(shadowHistory.length >= 8);
+			let shadowRows = 0;
+			const shadowObserver = selectedContext.mock.method(store, 'readProjectRecoveryCandidates', async (projectId: string) => {
+				const rows = await readShadow(projectId);
+				if (projectId === history.id) shadowRows += rows.length;
+				return rows;
+			});
 
 			const oldBridge = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectRecoveryDesktop')!;
 			const reread: number[] = [];
@@ -159,9 +172,12 @@ void test('desktop recovery verifies publication against the live native authori
 				assert.equal((await connection.readProjectBundle(history.id))?.document, previous.document);
 				assert.deepEqual(reread, [selectedRevision]);
 				assert.deepEqual({ fullReads, selectionReads }, { fullReads: 0, selectionReads: 1 });
+				assert.equal(shadowRows, 0);
 
 				const staleInspection = await recovery.inspect(history.id);
-				const staleIndex = staleInspection.candidates.findIndex(candidate => candidate.revision === selectedRevision && candidate.kind === 'revision');
+				assert.equal(shadowRows, shadowHistory.length);
+				const selectedKey = inspection.candidates[selectedIndex]?.key;
+				const staleIndex = staleInspection.candidates.findIndex(candidate => candidate.key === selectedKey);
 				const selectedDocument = [...documents.entries()].find(([, revision]) => revision === selectedRevision)?.[0];
 				assert.ok(staleIndex >= 0 && selectedDocument);
 				using writer = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
@@ -171,8 +187,18 @@ void test('desktop recovery verifies publication against the live native authori
 					.run(changedDocument, createHash('sha256').update(changedDocument).digest('hex'), history.id, selectedRevision);
 				const projectCount = (await connection.listProjects()).projects.length;
 				await assert.rejects(recovery.recover(staleInspection, staleIndex), /candidate changed/u);
+				assert.equal(shadowRows, shadowHistory.length);
 				assert.equal((await connection.listProjects()).projects.length, projectCount);
+
+				const localKey = shadowHistory.find(candidate => candidate.revision === selectedRevision && candidate.kind === 'revision')?.key;
+				const localIndex = staleInspection.candidates.findIndex(candidate => candidate.key === localKey);
+				assert.ok(localIndex >= 0);
+				const { project: localCopy } = await recovery.recover(staleInspection, localIndex);
+				assert.equal(localCopy.metadata.comments, `${history.metadata.comments}local ${String(selectedRevision)}`);
+				assert.equal(shadowRows, shadowHistory.length * 2);
+				assert.equal((await connection.readProjectBundle(history.id))?.document, previous.document);
 			} finally {
+				shadowObserver.mock.restore();
 				observer.mock.restore();
 				Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', oldBridge);
 			}
