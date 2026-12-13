@@ -97,6 +97,19 @@ int main(int argc, char **argv)
 	if (status != SOUNDSCAPER_PRO_OK || instance == nullptr) return fail("LADSPA open failed.");
 	InstanceGuard instanceGuard{ instance };
 
+	const std::array<float, 4> left{ 1.0F, -2.0F, 3.0F, -0.0F };
+	const std::array<float, 4> right{ 0.5F, 1.0F, -0.5F, -1.0F };
+	std::array<float, 4> outputLeft{}, outputRight{};
+	const float *inputs[]{ left.data(), right.data() };
+	float *outputs[]{ outputLeft.data(), outputRight.data() };
+	status = soundscaper_pro_plugin_process(instance, inputs, 2u, outputs, 2u, 4u);
+	if (status != SOUNDSCAPER_PRO_OK
+		|| std::memcmp(outputLeft.data(), left.data(), sizeof(left)) != 0
+		|| std::memcmp(outputRight.data(), right.data(), sizeof(right)) != 0) {
+		std::cerr << "LADSPA Default 1 should preserve unity gain (first output " << outputLeft[0] << ").\n";
+		return 1;
+	}
+
 	soundscaper_pro_plugin_capability_report capabilities{};
 	status = soundscaper_pro_plugin_get_capabilities(instance, &capabilities);
 	if (status != SOUNDSCAPER_PRO_OK || capabilities.parameter_count != 4u
@@ -120,19 +133,34 @@ int main(int argc, char **argv)
 	const auto *enabled = named(parameters, "Enabled");
 	const auto *steps = named(parameters, "Steps");
 	const auto *frequency = named(parameters, "Frequency");
+	const double frequencyDefault = std::log(440.0 / 48.0) / std::log(4800.0 / 48.0);
 	if (gain == nullptr || enabled == nullptr || steps == nullptr || frequency == nullptr
-		|| !near(gain->default_value, 1.0) || gain->minimum_value != 0.0 || gain->maximum_value != 1.0
+		|| !near(gain->default_value, 0.5) || gain->minimum_value != 0.0 || gain->maximum_value != 1.0
 		|| enabled->flags != (SOUNDSCAPER_PRO_PARAMETER_BOOLEAN | SOUNDSCAPER_PRO_PARAMETER_AUTOMATABLE)
+		|| !near(enabled->default_value, 1.0)
 		|| (steps->flags & SOUNDSCAPER_PRO_PARAMETER_INTEGER) == 0u
+		|| !near(frequency->default_value, frequencyDefault)
 		|| (frequency->flags & SOUNDSCAPER_PRO_PARAMETER_LOGARITHMIC) == 0u) {
 		return fail("The LADSPA parameter metadata is wrong.");
 	}
 
 	const uint32_t gainIndex = indexOf(parameters, gain);
+	const uint32_t stepsIndex = indexOf(parameters, steps);
+	double currentGain = 0.0;
+	if (soundscaper_pro_plugin_read_parameter(instance, gainIndex, &currentGain) != SOUNDSCAPER_PRO_OK
+		|| !near(currentGain, gain->default_value)) return fail("LADSPA opened with the wrong normalized gain.");
+	if (soundscaper_pro_plugin_write_parameter(instance, stepsIndex, 1.0) != SOUNDSCAPER_PRO_OK
+		|| soundscaper_pro_plugin_process(instance, inputs, 2u, outputs, 2u, 4u) != SOUNDSCAPER_PRO_OK
+		|| outputLeft[0] != 3.0f
+		|| soundscaper_pro_plugin_write_parameter(instance, stepsIndex, steps->default_value) != SOUNDSCAPER_PRO_OK
+		|| soundscaper_pro_plugin_process(instance, inputs, 2u, outputs, 2u, 4u) != SOUNDSCAPER_PRO_OK
+		|| std::memcmp(outputLeft.data(), left.data(), sizeof(left)) != 0
+		|| std::memcmp(outputRight.data(), right.data(), sizeof(right)) != 0) {
+		return fail("LADSPA integer reset did not preserve the physical default.");
+	}
 	if (soundscaper_pro_plugin_write_parameter(instance, gainIndex, 0.25) != SOUNDSCAPER_PRO_OK) {
 		return fail("The LADSPA gain write failed.");
 	}
-	double currentGain = 0.0;
 	if (soundscaper_pro_plugin_read_parameter(instance, gainIndex, &currentGain) != SOUNDSCAPER_PRO_OK
 		|| !near(currentGain, 0.25)) return fail("The LADSPA gain read failed.");
 	if (soundscaper_pro_plugin_write_parameter(instance, gainIndex,
@@ -140,12 +168,6 @@ int main(int argc, char **argv)
 		return fail("A non-finite LADSPA parameter write was accepted.");
 	}
 
-	std::array<float, 4> left{ 1.0F, -2.0F, 3.0F, -4.0F };
-	std::array<float, 4> right{ 0.5F, 1.0F, -0.5F, -1.0F };
-	std::array<float, 4> outputLeft{};
-	std::array<float, 4> outputRight{};
-	const float *inputs[]{ left.data(), right.data() };
-	float *outputs[]{ outputLeft.data(), outputRight.data() };
 	status = soundscaper_pro_plugin_process(instance, inputs, 2u, outputs, 2u, 4u);
 	if (status != SOUNDSCAPER_PRO_OK || !near(outputLeft[0], 0.5) || !near(outputRight[1], 0.5)) {
 		return fail("The LADSPA process path ignored its gain.");
@@ -159,8 +181,15 @@ int main(int argc, char **argv)
 	std::vector<uint8_t> state(stateLength);
 	status = soundscaper_pro_plugin_save_state(instance, state.data(), state.size(), &stateLength);
 	if (status != SOUNDSCAPER_PRO_OK) return fail("The LADSPA host-owned state was not saved.");
-	if (soundscaper_pro_plugin_write_parameter(instance, gainIndex, 1.0) != SOUNDSCAPER_PRO_OK
-		|| soundscaper_pro_plugin_load_state(instance, state.data(), state.size()) != SOUNDSCAPER_PRO_OK
+	auto maximumState = state;
+	constexpr std::array<uint8_t, 4> normalizedMaximum{ 0x00u, 0x00u, 0x80u, 0x3fu };
+	std::copy(normalizedMaximum.begin(), normalizedMaximum.end(), maximumState.begin() + 12u + gainIndex * sizeof(float));
+	if (soundscaper_pro_plugin_load_state(instance, maximumState.data(), maximumState.size()) != SOUNDSCAPER_PRO_OK
+		|| soundscaper_pro_plugin_process(instance, inputs, 2u, outputs, 2u, 4u) != SOUNDSCAPER_PRO_OK
+		|| !near(outputLeft[0], 2.0) || !near(outputRight[1], 2.0)) {
+		return fail("LADSPA changed the meaning of an archived maximum gain.");
+	}
+	if (soundscaper_pro_plugin_load_state(instance, state.data(), state.size()) != SOUNDSCAPER_PRO_OK
 		|| soundscaper_pro_plugin_read_parameter(instance, gainIndex, &currentGain) != SOUNDSCAPER_PRO_OK
 		|| !near(currentGain, 0.25)) return fail("The LADSPA host-owned state did not restore parameters.");
 

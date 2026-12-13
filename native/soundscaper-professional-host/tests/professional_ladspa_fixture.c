@@ -40,7 +40,7 @@ static void connect_port(LADSPA_Handle handle, unsigned long port, LADSPA_Data *
 static void run(LADSPA_Handle handle, unsigned long frames)
 {
 	fixture_instance *instance = (fixture_instance *)handle;
-	const LADSPA_Data gain = *instance->ports[FIXTURE_GAIN];
+	const LADSPA_Data gain = *instance->ports[FIXTURE_GAIN] * *instance->ports[FIXTURE_STEPS];
 	const LADSPA_Data enabled = *instance->ports[FIXTURE_ENABLED];
 	unsigned long channel;
 	for (channel = 0u; channel < 2u; ++channel) {
@@ -85,9 +85,9 @@ static const LADSPA_PortRangeHint port_hints[FIXTURE_PORT_COUNT] = {
 	{ LADSPA_HINT_BOUNDED_BELOW | LADSPA_HINT_BOUNDED_ABOVE | LADSPA_HINT_DEFAULT_1, 0.0f, 2.0f },
 	{ LADSPA_HINT_TOGGLED | LADSPA_HINT_DEFAULT_1, 0.0f, 1.0f },
 	{ LADSPA_HINT_BOUNDED_BELOW | LADSPA_HINT_BOUNDED_ABOVE
-		| LADSPA_HINT_INTEGER | LADSPA_HINT_DEFAULT_MINIMUM, 1.0f, 4.0f },
+		| LADSPA_HINT_INTEGER | LADSPA_HINT_DEFAULT_1, -1.0f, 3.2f },
 	{ LADSPA_HINT_BOUNDED_BELOW | LADSPA_HINT_BOUNDED_ABOVE
-		| LADSPA_HINT_LOGARITHMIC | LADSPA_HINT_DEFAULT_MIDDLE, 20.0f, 20000.0f },
+		| LADSPA_HINT_LOGARITHMIC | LADSPA_HINT_SAMPLE_RATE | LADSPA_HINT_DEFAULT_440, 0.001f, 0.1f },
 };
 
 static const LADSPA_Descriptor descriptor = {
