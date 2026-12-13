@@ -29,13 +29,11 @@ export function projectSoundscaperMixerChannelMaps<Project extends object>(proje
 	const { mixer, masterChannels } = input;
 	let tracks: ReadonlyMap<string, number> | undefined;
 	const widths = soundscaperMixerWidths(Math.min(masterChannels, 32), {
-		get: id => (tracks ??= resolveTerminalChannelWidths({
-			sources: input.sources, clips: input.clips, tracks: input.tracks,
-		}, masterChannels).tracks).get(id),
+		get: id => (tracks ??= resolvePlaybackTrackWidths(input, id)).get(id),
 	}, mixer);
 	let edges: MixerEdgeV21[] | undefined;
 	for (const [index, edge] of mixer.edges.entries()) {
-		if (!edge.enabled || !edge.channelMap.some(channel => channel > 0)) continue;
+		if (!needsSourceWidth(edge)) continue;
 		const sourceWidth = endpointWidth(edge.source, widths);
 		if (!edge.channelMap.some(channel => channel >= sourceWidth)) continue;
 		edges ??= [...mixer.edges];
@@ -43,6 +41,24 @@ export function projectSoundscaperMixerChannelMaps<Project extends object>(proje
 		edges[index] = Object.freeze({ ...edge, channelMap });
 	}
 	return edges ? Object.freeze({ ...project, mixer: Object.freeze({ ...mixer, edges: Object.freeze(edges) }) }) : project;
+}
+
+function resolvePlaybackTrackWidths(project: TerminalWidthProject & { readonly masterChannels: number; readonly mixer: MixerGraphV21 }, trackId: string) {
+	const { mixer, tracks, clips, sources, masterChannels } = project;
+	// An additional mapped track can use the complete width index shared by all routes.
+	if (!tracks || tracks.length < 2 || mixer.edges.some(edge => (
+		edge.source.kind === 'track' && edge.source.id !== trackId && needsSourceWidth(edge)
+	))) return resolveTerminalChannelWidths({ tracks, clips, sources }, masterChannels).tracks;
+	const track = tracks.find(({ id }) => id === trackId);
+	const clipIds = new Set(track?.clipIds);
+	const mappedClips = clips?.filter(({ id }) => clipIds.has(id));
+	const sourceIds = new Set(mappedClips?.map(({ sourceId }) => sourceId));
+	const mappedSources = sources?.filter(({ id }) => sourceIds.has(id));
+	return resolveTerminalChannelWidths({ tracks: track ? [track] : [], clips: mappedClips, sources: mappedSources }, masterChannels).tracks;
+}
+
+function needsSourceWidth(edge: MixerEdgeV21): boolean {
+	return edge.enabled && edge.channelMap.some(channel => channel > 0);
 }
 
 /** Restate defaults and keep usable channel choices on edited routes. */
