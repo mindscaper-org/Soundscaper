@@ -141,7 +141,12 @@ export function createSoundscaperVideoExportStrategy(
 				const bytes = encoded.bytes;
 				const result = await streamFfmpegOutputFile({
 					async statFile() { return { size: bytes.byteLength }; },
-					async readFileRange(_name, offset, maximumBytes) { return bytes.slice(offset, offset + maximumBytes); },
+					async readFileRange(_name, offset, maximumBytes) {
+						// The mux owns this whole buffer. A single write can consume it without exposing any later chunk.
+						if (offset === 0 && maximumBytes === bytes.byteLength && bytes.byteOffset === 0
+							&& bytes.buffer.byteLength === bytes.byteLength) return bytes;
+						return bytes.slice(offset, offset + maximumBytes);
+					},
 				}, 'bundled-video', sink, { signal: request.signal, assertCurrent: request.assertCurrent });
 				return projectVideoExportSinkResult({
 					...encoded, output: result.output, byteLength: result.byteLength, outputChunkCount: result.chunkCount,
