@@ -17,7 +17,6 @@
 #include <cstring>
 #include <memory>
 #include <string>
-#include <sstream>
 #include <vector>
 
 #if defined(_WIN32) && defined(SOUNDSCAPER_PRO_AUDIO_ONLY)
@@ -147,18 +146,23 @@ soundscaper_pro_status enumerateLinuxAudio(const std::string &name, std::string 
 		if (inventory.status == SOUNDSCAPER_BACKEND_SERVER_ABSENT) return SOUNDSCAPER_PRO_SERVER_ABSENT;
 		return SOUNDSCAPER_PRO_BACKEND_ABSENT;
 	}
-	std::ostringstream output;
-	output << "[";
+	constexpr size_t entryOverhead = sizeof(R"({"handle":"","label":"","direction":"duplex"},)") - 1u;
+	serialized.clear();
+	serialized.reserve(2u + inventory.device_count * entryOverhead);
+	serialized.push_back('[');
 	for (uint32_t index = 0; index < inventory.device_count; ++index) {
 		const auto &device = inventory.devices[index];
-		if (index > 0u) output << ",";
-		const char *direction = device.direction == SOUNDSCAPER_DEVICE_INPUT ? "input"
-			: device.direction == SOUNDSCAPER_DEVICE_OUTPUT ? "output" : "duplex";
-		output << "{\"handle\":\"" << soundscaper::escapeAudioDeviceJson(device.handle) << "\",\"label\":\""
-			<< soundscaper::escapeAudioDeviceJson(device.label) << "\",\"direction\":\"" << direction << "\"}";
+		if (index > 0u) serialized.push_back(',');
+		serialized.append("{\"handle\":\"");
+		soundscaper::appendEscapedAudioDeviceJson(serialized, device.handle);
+		serialized.append("\",\"label\":\"");
+		soundscaper::appendEscapedAudioDeviceJson(serialized, device.label);
+		serialized.append("\",\"direction\":\"");
+		serialized.append(device.direction == SOUNDSCAPER_DEVICE_INPUT ? "input"
+			: device.direction == SOUNDSCAPER_DEVICE_OUTPUT ? "output" : "duplex");
+		serialized.append("\"}");
 	}
-	output << "]";
-	serialized = output.str();
+	serialized.push_back(']');
 	return SOUNDSCAPER_PRO_OK;
 }
 

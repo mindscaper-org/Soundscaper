@@ -15,11 +15,9 @@ namespace juce { class AudioIODevice; }
 
 namespace soundscaper {
 
-inline std::string escapeAudioDeviceJson(std::string_view value)
+inline void appendEscapedAudioDeviceJson(std::string &output, std::string_view value)
 {
 	constexpr char hex[] = "0123456789abcdef";
-	std::string output;
-	output.reserve(value.size() + 2u);
 	for (const char character : value) {
 		const auto byte = static_cast<unsigned char>(character);
 		if (byte < 0x20u) {
@@ -31,6 +29,13 @@ inline std::string escapeAudioDeviceJson(std::string_view value)
 		if (character == '"' || character == '\\') output.push_back('\\');
 		output.push_back(character);
 	}
+}
+
+inline std::string escapeAudioDeviceJson(std::string_view value)
+{
+	std::string output;
+	output.reserve(value.size() + 2u);
+	appendEscapedAudioDeviceJson(output, value);
 	return output;
 }
 
