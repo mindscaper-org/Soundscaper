@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { readClipLoop } from '../common/editor/audio-clip-loop.ts';
+import { clipLoopSegmentFields, readClipLoop } from '../common/editor/audio-clip-loop.ts';
 import { defaultClipMicrofadeChanges } from '../common/editor/commands/default-microfades.ts';
 import { resolveRuntimeProjectProjection } from '../common/editor/runtime-clip-projection.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
@@ -27,7 +27,7 @@ export function withSoundscaperDefaultMicrofades(
 		const old = previousById.get(clip.id);
 		// Audio source windows use stored samples even when their timeline placement follows beats.
 		if (old && old.sourceStartFrame === clip.sourceStartFrame && old.sourceDurationFrames === clip.sourceDurationFrames) {
-			const offset = clip.fadeOutFrames === 0 ? shortenedLoopOffset(old, clip) : null;
+			const offset = retainedLoopSegmentOffset(old, clip);
 			if (offset === null) return false;
 			loopOffsets.set(clip.id, offset);
 		}
@@ -37,7 +37,8 @@ export function withSoundscaperDefaultMicrofades(
 	if (exposed.length === 0) return after;
 	const reversedIds = new Set(exposed.filter(({ reversed }) => reversed).map(({ id }) => id));
 	const changes = defaultClipMicrofadeChanges(
-		audioClipProjection(before, previous, reversedIds, loopOffsets), audioClipProjection(after, exposed, reversedIds, loopOffsets),
+		audioClipProjection(before, previous, reversedIds, loopOffsets, 'before'),
+		audioClipProjection(after, exposed, reversedIds, loopOffsets, 'after'),
 	);
 	if (changes.size === 0) return after;
 	const clips = after.clips.map((clip) => {
@@ -49,18 +50,22 @@ export function withSoundscaperDefaultMicrofades(
 	return draft;
 }
 
-function shortenedLoopOffset(before: AudioClip, after: AudioClip): number | null {
+function retainedLoopSegmentOffset(before: AudioClip, after: AudioClip): number | null {
 	if (before.durationFrames === undefined || after.durationFrames === undefined || before.durationFrames <= after.durationFrames
 		|| before.sourceId !== after.sourceId || before.reversed !== after.reversed || before.anchor !== 'sample' || after.anchor !== 'sample') return null;
-	const previous = readClipLoop(before);
 	const current = readClipLoop(after);
-	return previous && current && previous.periodFrames === current.periodFrames && previous.offsetFrames === current.offsetFrames
-		&& after.durationFrames > current.periodFrames - current.offsetFrames && before.timelineStartFrame === after.timelineStartFrame
-		? current.offsetFrames : null;
+	if (!current || before.timelineStartFrame === undefined || after.timelineStartFrame === undefined) return null;
+	const offset = after.timelineStartFrame - before.timelineStartFrame;
+	if (offset < 0 || offset > before.durationFrames - after.durationFrames) return null;
+	const segment = clipLoopSegmentFields({ ...before, durationFrames: before.durationFrames }, offset, after.durationFrames);
+	const expected = segment && readClipLoop(segment);
+	return expected && expected.periodFrames === current.periodFrames && expected.offsetFrames === current.offsetFrames
+		&& segment?.sourceStartFrame === after.sourceStartFrame && segment?.sourceDurationFrames === after.sourceDurationFrames
+		? offset : null;
 }
 
 function audioClipProjection(project: SoundscaperProject, clips: readonly AudioClip[], reversedIds: ReadonlySet<string>,
-	loopOffsets: ReadonlyMap<string, number>,
+	loopOffsets: ReadonlyMap<string, number>, side: 'before' | 'after',
 ) {
 	const projection = resolveRuntimeProjectProjection({
 		sampleRate: project.sampleRate,
@@ -71,9 +76,9 @@ function audioClipProjection(project: SoundscaperProject, clips: readonly AudioC
 	return {
 		sampleRate: projection.sampleRate,
 		clips: projection.clips.map(clip => {
-			// The loop's playback span changes even when its stored source window stays the same.
+			// Use distance from the original playback start even when the phase wraps.
 			const offset = loopOffsets.get(clip.id);
-			if (offset !== undefined) return { ...clip, sourceStartFrame: offset, sourceDurationFrames: clip.durationFrames };
+			if (offset !== undefined) return { ...clip, sourceStartFrame: side === 'before' ? 0 : offset, sourceDurationFrames: clip.durationFrames };
 			// Reflect a reversed source window into its playback direction.
 			return reversedIds.has(clip.id) ? { ...clip, sourceStartFrame: -clip.sourceEndFrame } : clip;
 		}),
