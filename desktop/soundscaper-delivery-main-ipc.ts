@@ -106,7 +106,7 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 		await worker.bindOwnerProject(owner, project);
 		return current() ? project : null;
 	});
-	register(CHANNELS.enqueueBatch, async (owner, value) => {
+	register(CHANNELS.enqueueBatch, async (owner, value, event) => {
 		const request = record(value, ['items', 'admission'], 'queue admission');
 		const items = denseArray(request.items, 1_000, 'delivery items').map((item) => {
 			const row = record(item, ['description', 'batch'], 'delivery item');
@@ -121,8 +121,16 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 			return Object.freeze({ description, batch: admittedBatch });
 		});
 		const admission = savedAdmission(request.admission, items);
+		const assertOwnerCurrent = () => {
+			const bound = openProjects.get(owner);
+			if (disposed || !bound || !sameSoundscaperDeliveryProject(bound, admission.projectIdentity)
+				|| options.ownerFor(event) !== owner) {
+				throw new SoundscaperDeliveryContractError('stale-project', 'The delivery queue renderer no longer owns the open project.');
+			}
+		};
 		await admittedOwnerProject(options, worker, openProjects, owner, admission.projectIdentity);
-		return options.service.enqueueBatch({ items, admission });
+		assertOwnerCurrent();
+		return options.service.enqueueBatch({ items, admission }, assertOwnerCurrent);
 	});
 	register(CHANNELS.list, async (owner, value) => {
 		const request = optionalRecord(value, ['currentProjectIdentity', 'limit', 'cursor'], 'queue list');

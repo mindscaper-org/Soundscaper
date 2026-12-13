@@ -11,6 +11,7 @@ import { SOUNDSCAPER_DELIVERY_MAIN_CHANNELS as CHANNELS } from '../desktop/sound
 import { registerSoundscaperDeliveryMainIpc } from '../desktop/soundscaper-delivery-main-ipc.ts';
 import { observeSoundscaperDeliveryRoot } from '../desktop/soundscaper-delivery-root.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
+import { SoundscaperDeliveryContractError } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { deferred } from './helpers/async-test-control.ts';
 import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, completeDelivery, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
@@ -70,6 +71,40 @@ test('a replaced renderer cannot reauthorize a persisted job during directory ob
 	assert.deepEqual(await readFile(join(fixture.output, 'preflight.wav')), Buffer.from([1, 2, 3, 4]));
 });
 
+for (const retirement of ['renderer replacement', 'project close'] as const) {
+	test(`enqueue refuses ${retirement} during the saved-project read`, { timeout: 5000 }, async context => {
+		const fixture = await destinationFixture(context);
+		const { grantId } = await fixture.chooseRoot();
+		const request = deliveryDescription(grantId);
+		const batch = { items: [{ description: request, batch: null }], admission: admission(request) };
+		const bind = () => fixture.invoke(CHANNELS.projectIdentity, { projectId: PROJECT.projectId });
+		assert.deepEqual(await bind(), PROJECT);
+		const before = fixture.service.events();
+		const savedRead = fixture.holdSavedProjectRead();
+		const pending = fixture.invoke(CHANNELS.enqueueBatch, batch).then(() => null, (error: unknown) => error);
+		try {
+			await savedRead.entered;
+			if (retirement === 'renderer replacement') await fixture.replaceOwner(2);
+			else assert.equal(await fixture.invoke(CHANNELS.projectIdentity, { projectId: null }), null);
+		} finally { savedRead.release(); }
+		const failure = await pending;
+		assert.deepEqual(fixture.service.list({ currentProjectIdentity: PROJECT }).entries, []);
+		assert.deepEqual(fixture.service.events(), before);
+		assert.ok(failure instanceof SoundscaperDeliveryContractError);
+		assert.equal(failure.code, 'stale-project');
+
+		assert.deepEqual(await bind(), PROJECT);
+		await fixture.invoke(CHANNELS.enqueueBatch, batch);
+		const entries = fixture.service.list({ currentProjectIdentity: PROJECT }).entries;
+		assert.equal(entries.length, 1);
+		const claim = await fixture.service.claimNext(authority(request), entries[0]!.jobId);
+		assert.ok(claim);
+		await sealDelivery(fixture.service, claim.claimId);
+		assert.equal((await completeDelivery(fixture.service, claim)).state, 'completed');
+		assert.deepEqual(await readFile(join(fixture.output, 'preflight.wav')), Buffer.from([1, 2, 3, 4]));
+	});
+}
+
 async function destinationFixture(context: TestContext) {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-destination-owner-'));
 	const databasePath = join(root, 'delivery.sqlite');
@@ -77,6 +112,7 @@ async function destinationFixture(context: TestContext) {
 	const filesystem = createSoundscaperDeliveryFilesystemFixture(join(root, 'staging'));
 	const picker = pauseOnce();
 	const observation = pauseOnce();
+	const savedProjectRead = pauseOnce();
 	let observations = 0;
 	let canceled = false;
 	const cleanup: { service?: SoundscaperDeliveryService; registration?: ReturnType<typeof registerSoundscaperDeliveryMainIpc> } = {};
@@ -88,7 +124,10 @@ async function destinationFixture(context: TestContext) {
 	await mkdir(output);
 	const activeService = await SoundscaperDeliveryService.start({
 		databasePath, filesystem,
-		readProjectIdentity: async (projectId) => projectId === PROJECT.projectId ? PROJECT : null,
+		readProjectIdentity: async (projectId) => {
+			await savedProjectRead.wait();
+			return projectId === PROJECT.projectId ? PROJECT : null;
+		},
 		observeRoot: async (path) => {
 			observations += 1;
 			const observed = await observeSoundscaperDeliveryRoot(path);
@@ -122,6 +161,7 @@ async function destinationFixture(context: TestContext) {
 	return {
 		service: activeService, output, invoke,
 		holdPicker: picker.hold, holdObservation: observation.hold,
+		holdSavedProjectRead: savedProjectRead.hold,
 		observations: () => observations,
 		cancelNextPicker: () => { canceled = true; },
 		async replaceOwner(frameId = event.frameId) {

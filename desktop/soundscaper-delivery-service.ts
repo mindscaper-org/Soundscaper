@@ -195,7 +195,7 @@ export class SoundscaperDeliveryService {
 			batch: Readonly<{ batchId: string; member: Readonly<Record<string, unknown>> }> | null;
 		}>[];
 		admission?: SoundscaperDeliverySavedAdmission;
-	}>): Promise<readonly SoundscaperDeliverySummary[]> {
+	}>, assertOwnerCurrent?: () => void): Promise<readonly SoundscaperDeliverySummary[]> {
 		const admission = savedAdmission(request?.admission);
 		if (!Array.isArray(request?.items) || request.items.length < 1 || request.items.length > 1_000) {
 			throw new RangeError('A Soundscaper delivery batch must contain 1 through 1000 members.');
@@ -217,11 +217,11 @@ export class SoundscaperDeliveryService {
 			return { description, batch: batch ? admitBatchPlan(description.label, plan, batch) : null, jobId: randomId() };
 		});
 		await this.#assertSavedProject(items[0]!.description.projectIdentity);
+		assertOwnerCurrent?.();
 		if (items.some(({ description }) => !sameProject(
 			description.projectIdentity, items[0]!.description.projectIdentity,
 		))) throw new Error('One persistent delivery batch must belong to one exact project revision.');
-		const grantIds = new Set(items.map(({ description }) => description.destinationGrantId));
-		for (const grantId of grantIds) {
+		for (const grantId of new Set(items.map(({ description }) => description.destinationGrantId))) {
 			if (this.#roots.require(grantId).revokedAtMs !== null) {
 				throw new Error('The selected delivery root needs authorization.');
 			}
