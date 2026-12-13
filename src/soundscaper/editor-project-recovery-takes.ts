@@ -11,10 +11,11 @@ type GroupOmission = Readonly<{
 	retained: DataRecord; witness: DataRecord; omitted: readonly number[]; collection: 'takes' | 'compRegions'; reason: string;
 }>;
 type MissingTakeLane = Readonly<{ index: number; laneId: string; lane: DataRecord; take: DataRecord }>;
+type MissingCompRegionTake = Readonly<{ index: number; region: DataRecord; take: DataRecord }>;
 type SavedGroupSlot = Readonly<{ slot: number; value: unknown }>;
 type DeferredGroup = Readonly<{ slot: number; group: DataRecord }> &
 	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ omission: GroupOmission }> | Readonly<{ sourceStartSlots: readonly number[] }>
-		| Readonly<{ takeLane: MissingTakeLane }> | Readonly<{ reorderTakes: true }>);
+		| Readonly<{ takeLane: MissingTakeLane }> | Readonly<{ regionTake: MissingCompRegionTake }> | Readonly<{ reorderTakes: true }>);
 
 /** Omit unreadable takes and remove only the lane and comp references they leave dangling. */
 export function repairSoundscaperRecoveryTakeMedia(
@@ -92,6 +93,11 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 			pending.push({ slot, group, takeLane });
 			continue;
 		}
+		const regionTake = group && missingCompRegionTake(group);
+		if (group && regionTake) {
+			pending.push({ slot, group, regionTake });
+			continue;
+		}
 		if (typeof group?.id === 'string' && takeRowsOutOfOrder(group)) {
 			pending.push({ slot, group, reorderTakes: true });
 			continue;
@@ -148,6 +154,25 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 					}, false, false)) {
 					admitted.splice(position, 0, slot);
 					note(`${path}.takes[${String(index)}].laneId`, 'Restored the missing take lane from its sole saved lane.');
+					continue;
+				}
+			} else if ('regionTake' in candidate) {
+				const { index, region, take } = candidate.regionTake;
+				// Prove uniqueness against the full saved group, including any subsequently unavailable take.
+				if (originalById?.get(group.id) === group
+					&& (savedIdentities ??= exactSavedTakeIdentities(savedGroups)).get(region.id) === region
+					&& savedIdentities.get(take.id) === take && attempt(path, draft => {
+						if (!isVerifiedTakeSource(findTakeSource(take.sourceId, draft.sources))) {
+							throw new RangeError('The comp region has no verified audio source.');
+						}
+						const compRegions = values(group.compRegions).slice();
+						compRegions[index] = { ...region, takeId: take.id };
+						const current = values(draft.takeGroups);
+						current.splice(position, 0, { ...group, compRegions });
+						draft.takeGroups = current;
+					}, false, false)) {
+					admitted.splice(position, 0, slot);
+					note(`${path}.compRegions[${String(index)}].takeId`, 'Restored the missing comp take from the only saved take covering the region.');
 					continue;
 				}
 			} else if ('reorderTakes' in candidate) {
@@ -226,6 +251,29 @@ function missingSingleLaneTake(group: DataRecord): MissingTakeLane | null {
 	});
 	const take = record(takes[index]);
 	return typeof take?.id === 'string' ? { index, laneId: lane.id, lane, take } : null;
+}
+
+function missingCompRegionTake(group: DataRecord): MissingCompRegionTake | null {
+	const regions = values(group.compRegions);
+	const takes = values(group.takes);
+	if (regions.length > TAKE_COMP_MAXIMUM_ENTITIES || takes.length > TAKE_COMP_MAXIMUM_ENTITIES) return null;
+	const index = regions.findIndex(value => {
+		const region = record(value);
+		return region !== null && !Object.hasOwn(region, 'takeId');
+	});
+	const region = record(regions[index]);
+	if (typeof region?.id !== 'string' || !sampleFrame(region.startSample)
+		|| !sampleFrame(region.endSample) || region.endSample <= region.startSample) return null;
+	let coveringTake: DataRecord | null = null;
+	for (const value of takes) {
+		const take = record(value);
+		if (typeof take?.id !== 'string' || !sampleFrame(take.startSample)
+			|| !sampleFrame(take.endSample) || take.endSample <= take.startSample) return null;
+		if (take.startSample > region.startSample || take.endSample < region.endSample) continue;
+		if (coveringTake) return null;
+		coveringTake = take;
+	}
+	return coveringTake ? { index, region, take: coveringTake } : null;
 }
 
 /** An omitted group still contributes every identity claimed by its original records. */
