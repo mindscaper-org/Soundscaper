@@ -64,6 +64,23 @@ bool checkReply()
 		&& actual == expected && std::fgetc(file.get()) == EOF;
 }
 
+bool checkReplyStorage()
+{
+	soundscaper::professional::codec::Writer reply;
+	reply.reserveAdditional(64u);
+	if (!reply.unsigned32(5u)) return false;
+	const auto retainedBytes = reply.bytes().capacity();
+	const auto *storage = reply.bytes().data();
+	reply.reset(retainedBytes);
+	if (!reply.bytes().empty() || !reply.byte(2u) || reply.bytes().data() != storage
+		|| reply.bytes() != std::vector<uint8_t>{2u}) return false;
+
+	reply.reserveAdditional(retainedBytes);
+	reply.reset(retainedBytes);
+	return reply.bytes().empty() && reply.bytes().capacity() == 0u
+		&& reply.unsigned32(3u) && reply.bytes() == std::vector<uint8_t>{3u, 0u, 0u, 0u};
+}
+
 bool checkPluginReply()
 {
 	const std::unique_ptr<std::FILE, int (*)(std::FILE *)> file(std::tmpfile(), std::fclose);
@@ -99,7 +116,7 @@ bool checkPluginReplyBoundary()
 
 int main()
 {
-	if (checkReply() && checkRequestBuffer() && checkRejectedRequests()
+	if (checkReply() && checkReplyStorage() && checkRequestBuffer() && checkRejectedRequests()
 		&& checkPluginReply() && checkPluginReplyBoundary()) return 0;
 	std::fputs("Professional peer framing or storage ownership check failed.\n", stderr);
 	return 1;

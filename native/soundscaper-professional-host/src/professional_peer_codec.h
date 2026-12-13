@@ -134,6 +134,11 @@ private:
 
 class Writer {
 public:
+	void reset(size_t maximumRetainedBytes)
+	{
+		if (bytes_.capacity() > maximumRetainedBytes) std::vector<uint8_t>{}.swap(bytes_);
+		else bytes_.clear();
+	}
 	void reserveAdditional(size_t length)
 	{
 		if (length <= maximumFrameBytes - bytes_.size()) bytes_.reserve(bytes_.size() + length);

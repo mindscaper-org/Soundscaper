@@ -63,7 +63,7 @@ class Peer {
 public:
 	~Peer() { close(); }
 	bool finished() const { return finished_; }
-	bool dispatch(const std::vector<uint8_t> &request, FILE *output)
+	bool dispatch(const std::vector<uint8_t> &request, FILE *output, Writer &payload)
 	{
 		Reader reader(request);
 		uint8_t version = 0u, rawOperation = 0u;
@@ -71,7 +71,6 @@ public:
 			|| rawOperation < static_cast<uint8_t>(Operation::scan)
 			|| rawOperation > static_cast<uint8_t>(Operation::midi)) return false;
 		const auto operation = static_cast<Operation>(rawOperation);
-		Writer payload;
 		const auto status = execute(operation, reader, payload);
 		if (!reader.done()) return false;
 		if (status == SOUNDSCAPER_PRO_OK) {
@@ -269,18 +268,21 @@ private:
 	bool finished_ = false;
 };
 
-// Retain up to one stereo PCM request at the peer's audio block limit.
-constexpr size_t maximumRetainedRequestBytes = 2u + 3u * sizeof(uint32_t)
-	+ 2u * soundscaper::professional::maximumAudioBlockFrames * sizeof(float);
+// Retain storage up to one stereo PCM block in each direction.
+constexpr size_t maximumRetainedPcmBytes = 2u * soundscaper::professional::maximumAudioBlockFrames * sizeof(float);
+constexpr size_t maximumRetainedRequestBytes = 2u + 3u * sizeof(uint32_t) + maximumRetainedPcmBytes;
+constexpr size_t maximumRetainedReplyBytes = 2u * sizeof(uint32_t) + maximumRetainedPcmBytes;
 
 int runFramedPeer(FILE *output)
 {
 	Peer peer;
 	std::vector<uint8_t> request;
+	Writer payload;
 	for (;;) {
 		const FrameReadStatus status = readFrame(stdin, request);
 		if (status != FrameReadStatus::ready) return status == FrameReadStatus::cleanEof ? 0 : 125;
-		if (!peer.dispatch(request, output)) return 125;
+		if (!peer.dispatch(request, output, payload)) return 125;
+		payload.reset(maximumRetainedReplyBytes);
 		if (request.capacity() > maximumRetainedRequestBytes) std::vector<uint8_t>{}.swap(request);
 		if (peer.finished()) {
 #if !defined(__APPLE__)
