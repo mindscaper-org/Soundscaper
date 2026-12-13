@@ -56,8 +56,12 @@ export function restoreSoundscaperRecoverySources(sources: readonly unknown[], s
 			&& (verifiedVideoOriginals?.has(candidate.id) ?? typeof candidate.contentSha256 === 'string');
 		const timecode = verified ? repairSoundscaperRecoveryVideoTimecode(candidate) : null;
 		const preview = verified ? repairSoundscaperRecoveryVideoPreviewKeys(timecode ?? candidate) : null;
-		const repaired = preview?.source ?? timecode;
+		const withPreview = preview?.source ?? timecode;
+		// Both recovery readers use the source ID for an original that lacks a saved storage key.
+		const restoreStorageKey = verified && !Object.hasOwn(candidate, 'storageKey') && typeof candidate.contentSha256 === 'string';
+		const repaired = restoreStorageKey ? { ...(withPreview ?? candidate), storageKey: candidate.id } : withPreview;
 		if (repaired && append(path, [repaired], false)) {
+			if (restoreStorageKey) note(`${path}.storageKey`, 'Restored the missing storage key for verified video.');
 			if (timecode) note(`${path}.characteristics.startTimecode`, 'Cleared an invalid source start timecode.');
 			for (const key of preview?.cleared ?? []) note(`${path}.${key}`, 'Cleared a missing or invalid video preview storage key.');
 			return;

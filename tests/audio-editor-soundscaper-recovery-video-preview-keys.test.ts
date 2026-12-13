@@ -24,14 +24,18 @@ import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js'
 const siblingFixture = videoTimingProbeMedia.find(({ id }) => id === 'vfr-irregular-webm-v1')!;
 
 for (const damage of ['unrelated-metadata', 'missing-poster-key', 'invalid-thumbnail-key', 'both-keys',
-	'bad-timing-body', 'bad-picture-body', 'invalid-geometry', 'duplicate-source', 'external-descriptor-only'] as const) {
+	'bad-timing-body', 'bad-picture-body', 'invalid-geometry', 'duplicate-source', 'external-descriptor-only',
+	'missing-storage-key', 'native-missing-storage-key', 'missing-storage-key-and-preview', 'invalid-storage-key',
+	'missing-storage-key-bad-timing', 'missing-storage-key-bad-picture', 'missing-storage-key-duplicate', 'missing-storage-key-external'] as const) {
 	void test(`A real Recover Copy preserves original picture and placement after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { try { await sender.close(); } finally { await recipient.close(); } });
 		const sequence = { id: 'programme', rate: { num: 80, den: 3 } };
 		const sampleRate = 48_000;
-		const external = damage === 'external-descriptor-only';
+		const external = damage === 'external-descriptor-only' || damage === 'missing-storage-key-external';
+		const nativeRecovery = damage === 'native-missing-storage-key';
+		const destination = nativeRecovery ? sender : recipient;
 		const entries = await Promise.all([endEditedMp4TimingProbeMedia, siblingFixture].map(async (fixture, index) => {
 			const bytes = Uint8Array.from(fixture.file.buffer);
 			const body = new Blob([bytes], { type: fixture.file.mimeType });
@@ -72,37 +76,45 @@ for (const damage of ['unrelated-metadata', 'missing-poster-key', 'invalid-thumb
 			const raw = document as { sources: Record<string, unknown>[]; metadata: Record<string, unknown> };
 			const source = raw.sources[0]!;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
-			else {
+			else if (damage === 'invalid-storage-key') source.storageKey = 12;
+			else if (damage.startsWith('missing-storage-key')) {
+				delete source.storageKey;
+				if (damage === 'missing-storage-key-and-preview') source.thumbnailStorageKey = 12;
+				if (damage === 'missing-storage-key-duplicate') raw.sources.push({ ...source, name: 'Conflicting camera record' });
+			} else {
 				if (damage === 'missing-poster-key' || damage === 'both-keys') delete source.posterStorageKey;
 				if (damage !== 'missing-poster-key') source.thumbnailStorageKey = 12;
 				if (damage === 'invalid-geometry') source.width = 0;
 				if (damage === 'duplicate-source') raw.sources.push({ ...source, name: 'Conflicting camera record' });
 			}
 		});
-		if (damage === 'bad-timing-body' || damage === 'bad-picture-body') {
+		const badTiming = damage === 'bad-timing-body' || damage === 'missing-storage-key-bad-timing';
+		if (badTiming || damage === 'bad-picture-body' || damage === 'missing-storage-key-bad-picture') {
 			const archiveEntries = unzipSync(new Uint8Array(await damaged.arrayBuffer()));
-			const media = archiveEntries[(damage === 'bad-timing-body' ? mainTiming : mainVideo).entry];
+			const media = archiveEntries[(badTiming ? mainTiming : mainVideo).entry];
 			assert.ok(media?.length);
 			media[0] = media[0]! ^ 1;
 			damaged = new Blob([Uint8Array.from(zipSync(archiveEntries, { level: 0 }))]);
 		}
-		const result = await runtime.importScapeProject(damaged, recipient, { recover: true,
+		const result = nativeRecovery ? await recoverLocalStorageKey() : await runtime.importScapeProject(damaged, destination, { recover: true,
 			resolveExternalMedia: () => assert.fail('A descriptor alone cannot establish the damaged camera original.') });
-		const reopened: unknown = await recipient.loadProject(result.project.id);
+		const reopened: unknown = await destination.loadProject(result.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
 		const fields = damage === 'missing-poster-key' ? ['posterStorageKey'] : damage === 'invalid-thumbnail-key' ? ['thumbnailStorageKey']
-			: damage === 'both-keys' ? ['posterStorageKey', 'thumbnailStorageKey'] : [];
+			: damage === 'both-keys' ? ['posterStorageKey', 'thumbnailStorageKey']
+				: damage === 'missing-storage-key-and-preview' ? ['storageKey', 'thumbnailStorageKey']
+					: damage === 'missing-storage-key' || nativeRecovery ? ['storageKey'] : [];
 		const keepsMain = damage === 'unrelated-metadata' || fields.length > 0;
 		assert.deepEqual(reopened.sources, keepsMain ? project.sources : project.sources.slice(1));
 		assert.deepEqual(reopened.clips, keepsMain ? project.clips : project.clips.slice(1));
 		assert.equal(reopened.tracks[0]?.locked, true);
 		const changes = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(({ path }) => /\.(posterStorageKey|thumbnailStorageKey)$/u.test(path)) ?? [];
+			?.filter(({ path }) => /\.(storageKey|posterStorageKey|thumbnailStorageKey)$/u.test(path)) ?? [];
 		assert.deepEqual(changes.map(({ path, reasonCode }) => [path, reasonCode]), fields.map(field => [`sources[0].${field}`, 'data-reset']));
 		const visuals = createProjectVisualService({ getProject: () => reopened, captureProject: () => reopened,
 			assertProject: value => assert.equal(value, reopened), missingSourceIds: new Set(),
-			sourceBuffers: new Map(), sourcePeaks: new Map(), waveformPcmWindows: new Map(), store: recipient,
+			sourceBuffers: new Map(), sourcePeaks: new Map(), waveformPcmWindows: new Map(), store: destination,
 			projectDurationFrames: () => 96_000, url: URL,
 		});
 		context.after(async () => { await visuals.dispose(); });
@@ -113,7 +125,7 @@ for (const damage of ['unrelated-metadata', 'missing-poster-key', 'invalid-thumb
 			const preview = await visuals.activateVideoSource(source);
 			assert.ok(preview?.mediaUrl);
 			assert.deepEqual(new Uint8Array(await (await fetch(preview.mediaUrl)).arrayBuffer()), authored.bytes);
-			const timing = canonicalMediaContentBlob(await recipient.loadMediaAsset(source.timingAsset.storageKey));
+			const timing = canonicalMediaContentBlob(await destination.loadMediaAsset(source.timingAsset.storageKey));
 			assert.deepEqual(new Uint8Array(await timing.arrayBuffer()), authored.timing.bytes);
 			assert.ok(visuals.getClipVisualData(authored.clip.id)?.available);
 		}
@@ -138,6 +150,17 @@ for (const damage of ['unrelated-metadata', 'missing-poster-key', 'invalid-thumb
 			assert.deepEqual(local.clips, original.clips);
 			assert.deepEqual(repaired.changes.filter(({ path }) => /StorageKey$/u.test(path)).map(({ path }) => path),
 				['sources[0].thumbnailStorageKey']);
+		}
+
+		async function recoverLocalStorageKey() {
+			await sender.saveProject(project);
+			const source: Record<string, unknown> = { ...main!.source };
+			delete source.storageKey;
+			sender.memory.projects.set(project.id, { ...project, sources: [source, sibling!.source] });
+			const recovery = createSoundscaperProjectRecoveryActions(sender);
+			const inspection = await recovery.inspect(project.id);
+			const recovered = await recovery.recover(inspection, 0);
+			return { project: recovered.project, recoveryChanges: recovered.changes };
 		}
 	});
 }
