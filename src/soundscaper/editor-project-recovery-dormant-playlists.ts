@@ -3,6 +3,8 @@
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { projectSafeInteger } from '../common/editor/project-validation-primitives.ts';
+import { AUDIO_EDITOR_COORDINATE_MAXIMUM_DENOMINATOR } from '../common/editor/timeline-coordinate-limits.ts';
+import { normalizeRational } from '../common/editor/timeline-time.ts';
 import { record, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
 import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
@@ -79,10 +81,15 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlySet<str
 			omissions.push({ path: clipPath, reason: 'Removed a playlist clip whose media is unavailable.', reasonCode: 'clip-media-unavailable' });
 			return false;
 		}
-		// A beat extent has no saved frame duration, and a duplicate ID cannot identify a clip to omit.
-		if (clip?.kind !== 'audio' || typeof clip.id !== 'string' || !clip.id || clipById.get(clip.id) !== clip
-			|| (clip.anchor !== 'sample' && (clip.anchor !== 'musical' || clip.musicalExtent !== 'fixedSamples'))) return true;
-		try { projectSafeInteger(clip.durationFrames, 1, `${clipPath}.durationFrames`); }
+		// A duplicate ID cannot identify which saved clip to omit.
+		if (clip?.kind !== 'audio' || typeof clip.id !== 'string' || !clip.id || clipById.get(clip.id) !== clip) return true;
+		try {
+			if (clip.anchor === 'musical' && clip.musicalExtent === 'beat') {
+				assertDormantBeatExtent(clip.musicalDurationBeats, `${clipPath}.musicalDurationBeats`);
+			} else if (clip.anchor === 'sample' || (clip.anchor === 'musical' && clip.musicalExtent === 'fixedSamples')) {
+				projectSafeInteger(clip.durationFrames, 1, `${clipPath}.durationFrames`);
+			}
+		}
 		catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			omissions.push({ path: clipPath, reason: `Removed an invalid playlist clip: ${message}`, reasonCode: 'data-reset' });
@@ -94,4 +101,12 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlySet<str
 		(path, reason, reasonCode) => { omissions.push({ path, reason, reasonCode }); });
 	if (!omissions.length || (!clips.length && !takeGroups.length)) return null;
 	return { playlist: { ...playlist, state: { ...state, clips, takeGroups } }, omissions };
+}
+
+function assertDormantBeatExtent(value: unknown, path: string): void {
+	const duration = record(value);
+	const num = projectSafeInteger(duration?.num, 1, `${path}.num`);
+	const den = projectSafeInteger(duration?.den, 1, `${path}.den`);
+	const reduced = normalizeRational({ num, den }, { maximumDenominator: AUDIO_EDITOR_COORDINATE_MAXIMUM_DENOMINATOR });
+	if (reduced.num !== num || reduced.den !== den) throw new RangeError(`${path} must be canonically reduced.`);
 }
