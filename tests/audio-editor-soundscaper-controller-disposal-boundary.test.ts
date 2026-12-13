@@ -7,7 +7,13 @@ import test from 'node:test';
 import type { SoundscaperPersistentDeliveryRendererBridge } from
 	'../src/common/editor/controller/export/internal/delivery/soundscaper-persistent-delivery-ui-service.ts';
 import { createAudioEditorFileService } from '../src/common/editor/file-service.js';
+import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 
 const assetLoader = `
@@ -93,6 +99,57 @@ test('closing a background project tab preserves the current project automation'
 	} finally {
 		await controller.dispose();
 		await environment.close();
+	}
+});
+
+void test('Cancel on desktop Close preserves the armed automation lane in a reopened project', async () => {
+	const environment = await createEnvironment();
+	const sender = createSoundscaperEphemeralProjectStore();
+	const decisions = ['cancel', 'discard'] as const;
+	let prompts = 0;
+	const fileService = createAudioEditorFileService({ bridge: {
+		restoreProjectFile: async () => null,
+		confirmProjectSave: async () => decisions[prompts++] ?? 'cancel',
+	} });
+	const controller = createSoundscaperAudioEditorController(environment, { fileService });
+	const samples = Float32Array.of(0.125, -0, -0.5, 0.25);
+	const source = createAudioSource({ id: 'real-voice', sampleRate: 48_000, frameCount: samples.length, channelCount: 1 });
+	const clip = createAudioClip({ id: 'dialogue', sourceId: source.id, durationFrames: samples.length });
+	const project = createSoundscaperProject({ id: 'close-cancel-automation', title: 'Saved Dialogue',
+		sources: [source], clips: [clip], tracks: [createAudioTrack({ id: 'voice', clipIds: [clip.id] })],
+		automationLanes: [{
+			id: 'voice-gain', address: { kind: 'strip', strip: { kind: 'track', id: 'voice' }, parameterId: 'gain' },
+			timebase: 'absolute-samples', points: [{ id: 'initial', position: 0, value: 0.5 }], segments: [],
+		}],
+	});
+	try {
+		await controller.ready;
+		const writer = await sender.beginSourceWrite(source.storageKey, source);
+		await writer.write([samples]);
+		await writer.commit();
+		const archive = await createSoundscaperScapeNativeRuntime().exportScapeProject(project, sender);
+		assert.ok(archive.blob);
+		await controller.actions.project.openScapeFile(new File([archive.blob], 'Dialogue.sscape'), () => 'copy');
+		await controller.actions.project.rename('Edited dialogue');
+		const opening = clipboardProject(controller.project);
+		const automation = controller.actions.audioAutomation;
+		const armed = automation.setMode('touch', 'voice-gain');
+		assert.equal(armed.active, false);
+
+		assert.deepEqual(await controller.actions.project.close(opening.id), { closed: false });
+		const afterCancel = automation.getSnapshot();
+		assert.equal(prompts, 1);
+		assert.deepEqual(clipboardProject(controller.project), opening);
+		assertPcmChannelsEqual(await readCustodyPcm(environment.controllerStore, source), [samples], 'retained signed-zero PCM');
+		assert.equal((await controller.actions.project.close(opening.id)).closed, true);
+		assert.equal(prompts, 2);
+		assert.notEqual(controller.project?.id, opening.id);
+		assert.equal(automation.getSnapshot().mode, 'read');
+		assert.deepEqual(afterCancel, armed);
+	} finally {
+		await controller.dispose();
+		await environment.close();
+		await sender.close();
 	}
 });
 

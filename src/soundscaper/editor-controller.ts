@@ -223,9 +223,16 @@ function decorateActions(
 		descriptors.project,
 		Object.freeze({ ...lifecycleActions(actions.project, [
 			'create', 'open', 'openRecent', 'openById', 'close',
-		], (name, [projectId]) => {
+		], (name, [projectId, closeOptions]) => {
 			assertActive();
-			if (name !== 'close' || projectId === undefined || projectId === delegate.project?.id) automation.actions.resetProject();
+			if (name === 'close') {
+				if (projectId !== undefined && projectId !== delegate.project?.id) return;
+				const discard = (closeOptions as Parameters<typeof actionsValue.project.close>[1])?.discard;
+				const { active, gestureActive } = automation.actions.getSnapshot();
+				// A prompt can leave the tab open. An idle arm resets when the active tab actually changes.
+				if (!discard && !active && !gestureActive) return;
+			}
+			automation.actions.resetProject();
 		}), recovery: guardProductActions(recovery, assertActive) }),
 		'project actions',
 	);
