@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createEffect } from '../src/common/editor/effects.js';
 import { projectForRuntimeConsumers } from '../src/common/editor/project-current-runtime.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import type { ProjectRecoveryChange } from '../src/common/editor/project-recovery-reason.ts';
@@ -14,7 +15,7 @@ import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
 for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-invalid-type', 'contradictory-audio-fields',
-	'conflicting-clip-owner', 'unverified-pcm'] as const) {
+	'conflicting-clip-owner', 'unverified-pcm', 'empty-audio-type', 'empty-competing-label-shape'] as const) {
 	void test(`A real recovered archive renders exact tracks after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
@@ -35,9 +36,17 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 			await writer.commit();
 			return { pcm, source, clip, track };
 		}));
+		const emptyCase = damage === 'empty-audio-type' || damage === 'empty-competing-label-shape';
+		const empty = createAudioTrack({ id: 'next-take', name: 'Next take', gain: 0.625, clipIds: [],
+			effects: [createEffect('highpass', { id: 'narration-filter', params: { frequency: 120, q: 1 } })] });
 		const project = createSoundscaperProject({ id: 'recover-missing-audio-type', sampleRate, masterChannels: 1,
-			sources: entries.map(({ source }) => source), clips: entries.map(({ clip }) => clip), tracks: entries.map(({ track }) => track),
-			selection: { startFrame: 16, endFrame: 64, trackIds: ['dialogue'], clipIds: ['dialogue-clip'] },
+			sources: entries.map(({ source }) => source), clips: entries.map(({ clip }) => clip),
+			tracks: [...entries.map(({ track }) => track), ...(emptyCase ? [empty] : [])],
+			automationLanes: emptyCase ? [{ id: 'planned-take-gain', timebase: 'absolute-samples',
+				address: { kind: 'strip', strip: { kind: 'track', id: empty.id }, parameterId: 'gain' },
+				points: [{ id: 'recording-level', position: 0, value: 0.625 }], segments: [],
+			}] : [],
+			selection: { startFrame: 16, endFrame: 64, trackIds: emptyCase ? ['dialogue', empty.id] : ['dialogue'], clipIds: ['dialogue-clip'] },
 		});
 		const engine = createNodeWebAudioEngineFactory(context).createEngine();
 		const render = async (value: SoundscaperProject, store: typeof sender) => {
@@ -62,7 +71,10 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 		assert.ok(archive.blob);
 		const damagedDocument = await rewriteScapeProjectDocument(archive.blob, (document: unknown) => {
 			const raw = document as { tracks: Record<string, unknown>[]; metadata: Record<string, unknown> };
-			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
+			if (emptyCase) {
+				delete raw.tracks[2]!.type;
+				if (damage === 'empty-competing-label-shape') raw.tracks[2]!.labels = [];
+			} else if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-invalid-type') raw.tracks[0]!.type = 'opaque-future';
 			else {
 				delete raw.tracks[0]!.type;
@@ -99,13 +111,21 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 		}
 		assert.equal(actual[30], expected[30], `dialogue after ${damage}`);
 		assert.deepEqual(actual, expected);
+		if (damage === 'empty-competing-label-shape') {
+			assert.deepEqual(reopened.tracks, project.tracks.slice(0, 2));
+			assert.deepEqual(reopened.automationLanes, []);
+			assert.deepEqual(typeRepairs, []);
+			return;
+		}
 		assert.deepEqual(reopened.sources, project.sources);
 		assert.deepEqual(reopened.tracks, project.tracks);
 		assert.deepEqual(reopened.clips, project.clips);
 		assert.deepEqual(reopened.sequences, project.sequences);
 		assert.deepEqual(reopened.selection, project.selection);
 		assert.deepEqual(reopened.mixer, project.mixer);
-		assert.deepEqual(typeRepairs.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'absent-audio-type'
-			? [['tracks[0].type', 'data-reset']] : []);
+		assert.deepEqual(reopened.automationLanes, project.automationLanes);
+		const repairedType = damage === 'absent-audio-type' ? 'tracks[0].type' : damage === 'empty-audio-type' ? 'tracks[2].type' : null;
+		assert.deepEqual(typeRepairs.map(({ path, reasonCode }) => [path, reasonCode]), repairedType ? [[repairedType, 'data-reset']] : []);
+		if (emptyCase) assert.match(typeRepairs[0]!.reason, /saved insert rack and controls/u);
 	});
 }

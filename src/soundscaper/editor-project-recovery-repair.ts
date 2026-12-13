@@ -138,11 +138,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	}
 	const repairedTrackTypes = repairSoundscaperRecoveryTrackTypes(original, available, hasVerifiedAudio, archiveEvidence?.verifiedVideoOriginals);
 	if (repairedTrackTypes) {
-		for (const { index, type } of repairedTrackTypes.edits) {
-			note(`tracks[${String(index)}].type`, type === 'label'
-				? 'Restored the missing label track type from its saved labels.'
-				: `Restored the missing ${type} track type from its saved clips.`);
-		}
+		for (const { index, reason } of repairedTrackTypes.edits) note(`tracks[${String(index)}].type`, reason);
 		return report(original, repairedTrackTypes.project, changes);
 	}
 	const repairedLanes = repairSoundscaperRecoveryMediaLanes(original, raw.sources, hasVerifiedAudio);

@@ -11,7 +11,7 @@ type Admission = (path: string, update: (draft: DataRecord) => void, relationshi
 type LabelAnchor = 'sample' | 'musical';
 type LabelRepair = Readonly<{ anchor: LabelAnchor; value: DataRecord; restoredAnchor: boolean; restoredColor: boolean }>;
 type FolderPresentationReset = Readonly<{ index: number; field: 'height' | 'collapsed'; reason: string }>;
-type TrackTypeRepair = Readonly<{ index: number; type: 'audio' | 'label' | 'video' }>;
+type TrackTypeRepair = Readonly<{ index: number; reason: string }>;
 
 /** Recover absent track discriminators from authored content and the exact saved graph. */
 export function repairSoundscaperRecoveryTrackTypes(
@@ -24,11 +24,16 @@ export function repairSoundscaperRecoveryTrackTypes(
 		const track = record(value);
 		if (!track || Object.hasOwn(track, 'type')) return value;
 		if (hasSavedLabels(track)) {
-			edits.push({ index, type: 'label' });
+			edits.push({ index, reason: 'Restored the missing label track type from its saved labels.' });
 			return { ...track, type: 'label' };
 		}
+		if (Object.hasOwn(track, 'labels')) return value;
 		const clipIds = values(track.clipIds);
-		if (!clipIds.length || Object.hasOwn(track, 'labels')) return value;
+		if (!clipIds.length) {
+			if (!Array.isArray(track.clipIds) || !Array.isArray(track.effects) || typeof track.effectsActive !== 'boolean') return value;
+			edits.push({ index, reason: 'Restored the missing audio track type from its saved insert rack and controls.' });
+			return { ...track, type: 'audio' };
+		}
 		const clips = clipsById ??= exactRecordIdIndex(values(saved.clips).map(record).filter(clip => clip !== null));
 		const type = clips.get(clipIds[0])?.kind;
 		if (type !== 'audio' && type !== 'video') return value;
@@ -37,7 +42,7 @@ export function repairSoundscaperRecoveryTrackTypes(
 			return clip?.kind === type && typeof clip.sourceId === 'string'
 				&& (type === 'audio' ? hasVerifiedAudio(clip.sourceId) : verifiedVideoOriginals?.has(clip.sourceId) === true);
 		})) return value;
-		edits.push({ index, type });
+		edits.push({ index, reason: `Restored the missing ${type} track type from its saved clips.` });
 		return { ...track, type };
 	});
 	if (!edits.length || !values(saved.sources).every(value => {
