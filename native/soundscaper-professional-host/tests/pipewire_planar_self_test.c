@@ -132,11 +132,55 @@ static int checkSurroundPlayback(uint32_t channels, uint32_t start)
 	return 0;
 }
 
+static int checkSurroundCapture(uint32_t channels, uint32_t start)
+{
+	enum { maxChannels = 8, maxFrames = 44 };
+	soundscaper_sample_ring ring;
+	REQUIRE(soundscaper_ring_init(&ring, 1u, channels));
+	const uint32_t frames = ring.capacity / channels;
+	REQUIRE(frames + 1u <= maxFrames);
+	atomic_store(&ring.read, start);
+	atomic_store(&ring.write, start);
+	float input[maxChannels * maxFrames];
+	float output[maxChannels][maxFrames], expected[maxChannels][maxFrames];
+	float *destination[maxChannels], *expectedPlanes[maxChannels];
+	for (uint32_t channel = 0u; channel < maxChannels; ++channel) {
+		destination[channel] = output[channel];
+		expectedPlanes[channel] = expected[channel];
+		for (uint32_t frame = 0u; frame < maxFrames; ++frame) output[channel][frame] = expected[channel][frame] = -1.0f;
+	}
+	// Frame-major writes matter when the last output overlaps the first output by one frame.
+	destination[channels - 1u] = output[0] + 1u;
+	expectedPlanes[channels - 1u] = expected[0] + 1u;
+	for (uint32_t frame = 0u; frame < frames; ++frame) {
+		for (uint32_t channel = 0u; channel < channels; ++channel) {
+			input[frame * channels + channel] = frame == 0u ? -0.0f : (float)(frame * channels + channel) / 256.0f;
+		}
+	}
+	REQUIRE(soundscaper_ring_push_interleaved(&ring, input, frames, channels * sizeof(float)) == frames);
+	REQUIRE(soundscaper_ring_pop_planar(&ring, NULL, 0u) == 0u);
+	REQUIRE(soundscaper_ring_pop_planar(&ring, destination, frames + 1u) == 0u);
+	REQUIRE(memcmp(output, expected, sizeof(output)) == 0 && atomic_load(&ring.read) == start);
+	for (uint32_t frame = 0u; frame < frames; ++frame) {
+		for (uint32_t channel = 0u; channel < channels; ++channel) {
+			expectedPlanes[channel][frame] = input[frame * channels + channel];
+		}
+	}
+	REQUIRE(soundscaper_ring_pop_planar(&ring, destination, frames) == frames);
+	REQUIRE(memcmp(output, expected, sizeof(output)) == 0);
+	REQUIRE(atomic_load(&ring.read) == start + frames * channels && soundscaper_ring_available(&ring) == 0u);
+	soundscaper_ring_release(&ring);
+	return 0;
+}
+
 int main(void)
 {
 	REQUIRE(checkSurroundPlayback(6u, UINT32_MAX - 21u) == 0);
 	REQUIRE(checkSurroundPlayback(8u, UINT32_MAX - 7u) == 0);
 	REQUIRE(checkSurroundPlayback(8u, UINT32_MAX - 1u) == 0);
+	REQUIRE(checkSurroundCapture(6u, UINT32_MAX - 21u) == 0);
+	REQUIRE(checkSurroundCapture(8u, UINT32_MAX - 7u) == 0);
+	REQUIRE(checkSurroundCapture(8u, UINT32_MAX - 1u) == 0);
 	enum { channels = 3, frames = 44, preludeFrames = 41, capacityFrames = 42 };
 	soundscaper_sample_ring ring;
 	REQUIRE(soundscaper_ring_init(&ring, 1u, channels));

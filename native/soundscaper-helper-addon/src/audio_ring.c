@@ -241,6 +241,37 @@ static void read_ring_samples(const soundscaper_sample_ring *ring, uint32_t read
 	if (count > first) memcpy(destination + first, ring->samples, (size_t)(count - first) * sizeof(float));
 }
 
+static inline void deinterleave_surround(const float *samples, float *const *destination,
+	uint32_t first, uint32_t end, uint32_t channels)
+{
+	for (uint32_t frame = first; frame < end; ++frame) {
+		for (uint32_t channel = 0u; channel < channels; ++channel) {
+			destination[channel][frame] = samples[channel];
+		}
+		samples += channels;
+	}
+}
+
+static inline void pop_surround(const soundscaper_sample_ring *ring, uint32_t read,
+	float *const *destination, uint32_t frames, uint32_t channels)
+{
+	const uint32_t offset = read & ring->mask;
+	const uint32_t contiguous = ring->capacity - offset;
+	uint32_t first = contiguous / channels;
+	if (first > frames) first = frames;
+	deinterleave_surround(ring->samples + offset, destination, 0u, first, channels);
+	if (first == frames) return;
+	uint32_t next = read + first * channels;
+	// Only the frame split by the ring boundary needs per-sample wrapping.
+	if ((next & ring->mask) != 0u) {
+		for (uint32_t channel = 0u; channel < channels; ++channel) {
+			destination[channel][first] = ring->samples[next++ & ring->mask];
+		}
+		++first;
+	}
+	deinterleave_surround(ring->samples + (next & ring->mask), destination, first, frames, channels);
+}
+
 uint32_t soundscaper_ring_pop_planar(soundscaper_sample_ring *ring,
 	float *const *destination, uint32_t frames)
 {
@@ -259,6 +290,12 @@ uint32_t soundscaper_ring_pop_planar(soundscaper_sample_ring *ring,
 			deinterleave_stereo(ring->samples, destination[0] + first, destination[1] + first, frames - first);
 		}
 		read += 2u * frames;
+	} else if (channels == 6u && frames != 0u) {
+		pop_surround(ring, read, destination, frames, 6u);
+		read += 6u * frames;
+	} else if (channels == 8u && frames != 0u) {
+		pop_surround(ring, read, destination, frames, 8u);
+		read += 8u * frames;
 	} else {
 		for (uint32_t frame = 0u; frame < frames; ++frame) {
 			for (uint32_t channel = 0u; channel < channels; ++channel) {

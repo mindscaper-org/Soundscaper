@@ -99,8 +99,8 @@
 		},
 		{
 			"path": "audio_ring.c",
-			"byteLength": 11546,
-			"sha256": "c258b75adac9b91e3220f97e76478d709ba4bf813396581e2178daaf8014a8db"
+			"byteLength": 12972,
+			"sha256": "088a7d9e935a2d61060218e60a82219f80fb5c1a06d887584601ba506dffe1c1"
 		},
 		{
 			"path": "audio_ring.h",
