@@ -25,13 +25,13 @@ export function withSoundscaperDefaultMicrofades(
 	const loopOffsets = new Map<string, number>();
 	const exposed = candidates.filter(clip => {
 		const old = previousById.get(clip.id);
+		if (!old) return true;
+		// A loop reduced to one partial repeat can preserve an edge while moving the stored source window.
+		const offset = retainedLoopSegmentOffset(old, clip);
 		// Audio source windows use stored samples even when their timeline placement follows beats.
-		if (old && old.sourceStartFrame === clip.sourceStartFrame && old.sourceDurationFrames === clip.sourceDurationFrames) {
-			const offset = retainedLoopSegmentOffset(old, clip);
-			if (offset === null) return false;
-			loopOffsets.set(clip.id, offset);
-		}
-		if (old) previous.push(old);
+		if (offset !== null) loopOffsets.set(clip.id, offset);
+		else if (old.sourceStartFrame === clip.sourceStartFrame && old.sourceDurationFrames === clip.sourceDurationFrames) return false;
+		previous.push(old);
 		return true;
 	});
 	if (exposed.length === 0) return after;
@@ -53,15 +53,14 @@ export function withSoundscaperDefaultMicrofades(
 function retainedLoopSegmentOffset(before: AudioClip, after: AudioClip): number | null {
 	if (before.durationFrames === undefined || after.durationFrames === undefined || before.durationFrames <= after.durationFrames
 		|| before.sourceId !== after.sourceId || before.reversed !== after.reversed || before.anchor !== 'sample' || after.anchor !== 'sample') return null;
-	const current = readClipLoop(after);
-	if (!current || before.timelineStartFrame === undefined || after.timelineStartFrame === undefined) return null;
+	if (before.timelineStartFrame === undefined || after.timelineStartFrame === undefined || !readClipLoop(before)) return null;
 	const offset = after.timelineStartFrame - before.timelineStartFrame;
 	if (offset < 0 || offset > before.durationFrames - after.durationFrames) return null;
 	const segment = clipLoopSegmentFields({ ...before, durationFrames: before.durationFrames }, offset, after.durationFrames);
-	const expected = segment && readClipLoop(segment);
-	return expected && expected.periodFrames === current.periodFrames && expected.offsetFrames === current.offsetFrames
-		&& segment?.sourceStartFrame === after.sourceStartFrame && segment?.sourceDurationFrames === after.sourceDurationFrames
-		? offset : null;
+	if (!segment || segment.sourceStartFrame !== after.sourceStartFrame || segment.sourceDurationFrames !== after.sourceDurationFrames) return null;
+	const expected = readClipLoop(segment);
+	const current = readClipLoop(after);
+	return expected?.periodFrames === current?.periodFrames && expected?.offsetFrames === current?.offsetFrames ? offset : null;
 }
 
 function audioClipProjection(project: SoundscaperProject, clips: readonly AudioClip[], reversedIds: ReadonlySet<string>,

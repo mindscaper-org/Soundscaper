@@ -19,10 +19,14 @@ const ORIGINAL_FADE_OUT = 24;
 const GUIDE_START = 2_048;
 const GUIDE_FRAMES = 256;
 
-for (const { scenario, offset, end, reversed, enabled } of [
+for (const { scenario, offset, end, reversed, enabled, originalFadeOut = ORIGINAL_FADE_OUT } of [
 	{ scenario: 'both edges of a reversed loop', offset: 320, end: 1_344, reversed: true, enabled: true },
 	{ scenario: 'one whole period from the front', offset: PERIOD, end: DURATION, reversed: false, enabled: true },
 	{ scenario: 'both edges with microfades disabled', offset: 320, end: 1_344, reversed: false, enabled: false },
+	{ scenario: 'the ending of a forward loop down to its first partial repeat', offset: 0, end: 256, reversed: false, enabled: true },
+	{ scenario: 'the ending of a reversed loop down to its first partial repeat', offset: 0, end: 256, reversed: true, enabled: true },
+	{ scenario: 'the ending down to one partial repeat with microfades disabled', offset: 0, end: 256, reversed: false, enabled: false },
+	{ scenario: 'the beginning down to the final partial repeat', offset: 1_504, end: DURATION, reversed: false, enabled: true, originalFadeOut: 0 },
 ]) {
 	void test(`reopened Trim Outside Selection keeps exact loop phase while cutting ${scenario}`, async context => {
 		const fixture = await audioRenderCustody(context);
@@ -30,7 +34,7 @@ for (const { scenario, offset, end, reversed, enabled } of [
 		const source = createAudioSource({ id: 'loop-pcm', sampleRate: RATE, frameCount: PERIOD, channelCount: 1 });
 		const guide = createAudioSource({ id: 'guide-pcm', sampleRate: RATE, frameCount: GUIDE_FRAMES, channelCount: 1 });
 		const loop = createAudioClip({ id: 'loop', sourceId: source.id, timelineStartFrame: LOOP_START, durationFrames: DURATION,
-			sourceDurationFrames: PERIOD, reversed, fadeOutFrames: ORIGINAL_FADE_OUT,
+			sourceDurationFrames: PERIOD, reversed, fadeOutFrames: originalFadeOut,
 			opaqueExtensions: withClipLoop({}, { periodFrames: PERIOD, offsetFrames: PHASE }) });
 		const guideClip = createAudioClip({ id: 'guide', sourceId: guide.id, timelineStartFrame: GUIDE_START, durationFrames: GUIDE_FRAMES });
 		const loopTrack = createAudioTrack({ id: 'repeated-voice', clipIds: [loop.id] });
@@ -52,26 +56,31 @@ for (const { scenario, offset, end, reversed, enabled } of [
 		const result = clipboardProject(controller.project);
 		const retained = result.clips.find(clip => clip.id === loop.id);
 		assert.ok(retained?.kind === 'audio');
+		const duration = endFrame - startFrame;
+		const phase = (PHASE + offset) % PERIOD;
+		const repeats = phase + duration > PERIOD;
+		const sourceStart = repeats ? 0 : reversed ? PERIOD - phase - duration : phase;
 		assert.deepEqual([retained.timelineStartFrame, retained.durationFrames, retained.sourceStartFrame, retained.sourceDurationFrames],
-			[startFrame, endFrame - startFrame, 0, PERIOD]);
-		assert.deepEqual(readClipLoop(retained), { periodFrames: PERIOD, offsetFrames: (PHASE + offset) % PERIOD });
+			[startFrame, duration, sourceStart, repeats ? PERIOD : duration]);
+		assert.deepEqual(readClipLoop(retained), repeats ? { periodFrames: PERIOD, offsetFrames: phase } : null);
 		assert.equal(retained.reversed, reversed);
 		const after = await fixture.render(frames);
 		assert.equal(after[0]![startFrame - 1], 0);
-		const fadeIn = enabled ? 96 : 0;
-		const fadeOut = end < DURATION ? (enabled ? 96 : 0) : ORIGINAL_FADE_OUT;
+		const automaticFade = enabled ? Math.min(96, Math.floor(duration / 2)) : 0;
+		const fadeIn = offset > 0 ? automaticFade : 0;
+		const fadeOut = end < DURATION ? automaticFade : originalFadeOut;
 		assertPcmChannelsEqual(after.map(channel => channel.subarray(startFrame + fadeIn, endFrame - fadeOut)),
 			before.map(channel => channel.subarray(startFrame + fadeIn, endFrame - fadeOut)), 'exact retained loop interior');
 		assertPcmChannelsEqual(after.map(channel => channel.subarray(GUIDE_START)),
 			before.map(channel => channel.subarray(GUIDE_START)), 'independent guide rendering');
 		assertPcmChannelsEqual(await readCustodyPcm(store, source), [loopPcm], 'original loop source PCM');
 		assertPcmChannelsEqual(await readCustodyPcm(store, guide), [guidePcm], 'signed-zero guide source PCM');
-		if (enabled) assert.ok(Math.abs(after[0]![startFrame]!) < 0.004, `the new start tapers, got ${String(after[0]![startFrame])}`);
+		if (fadeIn > 0) assert.ok(Math.abs(after[0]![startFrame]!) < 0.004, `the new start tapers, got ${String(after[0]![startFrame])}`);
 		else assert.equal(after[0]![startFrame], before[0]![startFrame]);
 		if (enabled && end < DURATION) assert.ok(Math.abs(after[0]![endFrame - 1]!) < 0.004,
 			`the new ending tapers, got ${String(after[0]![endFrame - 1])}`);
-		if (end === DURATION) assertPcmChannelsEqual(after.map(channel => channel.subarray(endFrame - ORIGINAL_FADE_OUT, endFrame)),
-			before.map(channel => channel.subarray(endFrame - ORIGINAL_FADE_OUT, endFrame)), 'exact authored fade at unchanged end');
+		if (end === DURATION && originalFadeOut > 0) assertPcmChannelsEqual(after.map(channel => channel.subarray(endFrame - originalFadeOut, endFrame)),
+			before.map(channel => channel.subarray(endFrame - originalFadeOut, endFrame)), 'exact authored fade at unchanged end');
 		assert.deepEqual([retained.fadeInFrames, retained.fadeOutFrames], [fadeIn, fadeOut]);
 		await controller.actions.edit.undo();
 		assert.deepEqual(clipboardProject(controller.project).clips, opening.clips);
