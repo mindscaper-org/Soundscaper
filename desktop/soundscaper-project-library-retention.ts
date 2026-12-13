@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createHash } from 'node:crypto';
-import { lstatSync, unlinkSync } from 'node:fs';
+import { lstatSync, unlinkSync, type BigIntStats } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { withProjectLibraryImmediateTransaction } from './project-library-immediate-transaction.ts';
@@ -146,31 +146,34 @@ async function reclaimStorage(
 	const removed: ReclamationRow[] = [];
 	const failures: unknown[] = [];
 	for (let offset = 0; offset < queued.length; offset += RECLAMATION_BATCH_SIZE) {
-		const inspected: { readonly row: ReclamationRow; readonly path: string; readonly present: boolean }[] = [];
+		const inspected: { readonly row: ReclamationRow; readonly path: string; readonly observed: BigIntStats | null }[] = [];
 		for (const row of queued.slice(offset, offset + RECLAMATION_BATCH_SIZE)) {
 			try {
 				const path = reclamationPath(paths, row);
-				inspected.push({ row, path, present: await inspectReclamationFile(paths, path) });
+				inspected.push({ row, path, observed: await inspectReclamationFile(paths, path) });
 			} catch (error) { failures.push(error); }
 		}
 		if (inspected.length === 0) continue;
 		transaction(database, () => {
 			// Publication can link a new file before its committed ownership rows exist.
 			if (pendingPublication.get()) return;
-			for (const { row, path, present } of inspected) {
+			for (const { row, path, observed } of inspected) {
 				if (!unownedReceipt.get(row.relativeFile, row.role)) continue;
+				let reclaimed = true;
 				try {
-					const entry = lstatSync(path, { throwIfNoEntry: false });
+					const entry = lstatSync(path, { bigint: true, throwIfNoEntry: false });
 					if (entry) {
-						if (!present) continue;
 						assertReclamationFile(entry);
-						unlinkSync(path);
+						reclaimed = observed !== null && entry.dev === observed.dev && entry.ino === observed.ino
+							&& entry.size === observed.size && entry.mtimeNs === observed.mtimeNs && entry.ctimeNs === observed.ctimeNs;
+						if (reclaimed) unlinkSync(path);
 					}
 				} catch (error) {
 					if (errorCode(error) !== 'ENOENT') { failures.push(error); continue; }
 				}
+				// A replaced file cannot inherit a deletion receipt from the preceding file.
 				retireReceipt.run(row.relativeFile, row.role);
-				removed.push(row);
+				if (reclaimed) removed.push(row);
 			}
 		});
 	}
@@ -189,7 +192,7 @@ function reportReclamationError(error: unknown): void {
 async function inspectReclamationFile(
 	paths: Readonly<SoundscaperDesktopProjectLibraryPaths>,
 	path: string,
-): Promise<boolean> {
+): Promise<BigIntStats | null> {
 	const root = resolve(paths.libraryRoot);
 	const parts = relative(root, path).split(sep);
 	let parent = root;
@@ -205,10 +208,11 @@ async function inspectReclamationFile(
 				throw new TypeError('Soundscaper desktop baseline reclamation scope contains a non-directory');
 			}
 		}
-		assertReclamationFile(await lstat(path));
-		return true;
+		const entry = await lstat(path, { bigint: true });
+		assertReclamationFile(entry);
+		return entry;
 	} catch (error) {
-		if (errorCode(error) === 'ENOENT') return false;
+		if (errorCode(error) === 'ENOENT') return null;
 		throw error;
 	}
 }
