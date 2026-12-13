@@ -9,6 +9,7 @@ import {
 	type SoundscaperDeliveryProjectIdentityV1,
 	type SoundscaperDeliveryResultV1,
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
+import { deepFreezeExactRenderValue } from '../src/common/editor/unified-exact-render-plan-primitives.ts';
 import {
 	sameSoundscaperDeliveryProject,
 	soundscaperDeliveryCursor,
@@ -37,7 +38,9 @@ interface DeliveryValueCache<Value> {
 	readonly byText: Map<string, Value>;
 	characters: number;
 }
-interface DeliveryCompletionCache {
+type DeliveryBatchMember = NonNullable<SoundscaperDeliverySummary['batchMember']>;
+interface DeliverySummaryCache {
+	readonly batchMembers: DeliveryValueCache<DeliveryBatchMember>;
 	readonly reports: DeliveryValueCache<DeliveryReport>;
 	readonly results: DeliveryValueCache<SoundscaperDeliveryResultV1>;
 }
@@ -45,10 +48,10 @@ interface DeliveryCompletionCache {
 const MAXIMUM_CACHED_DESCRIPTIONS = 128;
 // Account for both the SQLite text and the validated description's copy of its plan.
 const MAXIMUM_CACHED_DESCRIPTION_CHARACTERS = 4 * 1024 * 1024;
-const MAXIMUM_CACHED_COMPLETION_VALUES = 128;
-const MAXIMUM_CACHED_COMPLETION_CHARACTERS = 1024 * 1024;
+const MAXIMUM_CACHED_VALUES = 128;
+const MAXIMUM_CACHED_VALUE_CHARACTERS = 1024 * 1024;
 const verifiedQueueDescriptions = new WeakMap<DeliveryViewRepository, DeliveryDescriptionCache>();
-const verifiedQueueCompletions = new WeakMap<DeliveryViewRepository, DeliveryCompletionCache>();
+const verifiedQueueValues = new WeakMap<DeliveryViewRepository, DeliverySummaryCache>();
 
 export function listSoundscaperDeliverySummaries(
 	repository: DeliveryViewRepository,
@@ -59,15 +62,16 @@ export function listSoundscaperDeliverySummaries(
 	const { rows: page, hasMore } = repository.page(after, limit);
 	const reports = repository.attemptReportsForJobs(page.map(({ job_id }) => job_id));
 	const descriptions: DeliveryDescriptionCache = verifiedQueueDescriptions.get(repository) ?? { byText: new Map(), characters: 0 };
-	const completionCache: DeliveryCompletionCache = verifiedQueueCompletions.get(repository) ?? {
+	const summaryCache: DeliverySummaryCache = verifiedQueueValues.get(repository) ?? {
+		batchMembers: { byText: new Map(), characters: 0 },
 		reports: { byText: new Map(), characters: 0 }, results: { byText: new Map(), characters: 0 },
 	};
 	verifiedQueueDescriptions.set(repository, descriptions);
-	verifiedQueueCompletions.set(repository, completionCache);
+	verifiedQueueValues.set(repository, summaryCache);
 	return Object.freeze({
 		entries: Object.freeze(page.map((row) => summaryFromDescription(
 			row, request.currentProjectIdentity ?? null, reports.get(row.job_id) ?? [],
-			readCachedDescription(descriptions, row), completionCache,
+			readCachedDescription(descriptions, row), summaryCache,
 		))),
 		paused: repository.paused(),
 		nextCursor: hasMore ? String(page.at(-1)!.position) : null,
@@ -115,9 +119,9 @@ function summaryFromDescription(
 	current: SoundscaperDeliveryProjectIdentityV1 | null,
 	reportRows: readonly SoundscaperDeliveryAttemptReportRow[],
 	description: SoundscaperDeliveryDescriptionV1,
-	completionCache?: DeliveryCompletionCache,
+	summaryCache?: DeliverySummaryCache,
 ): SoundscaperDeliverySummary {
-	const report = row.report_json === null ? null : readPersistedReport(row.report_json, completionCache?.reports);
+	const report = row.report_json === null ? null : readPersistedReport(row.report_json, summaryCache?.reports);
 	return Object.freeze({
 		jobId: row.job_id,
 		label: String(row.label),
@@ -129,8 +133,7 @@ function summaryFromDescription(
 		planFingerprint: description.planFingerprint,
 		destinationGrantId: description.destinationGrantId,
 		batchId: row.batch_id === null ? null : String(row.batch_id),
-		batchMember: row.batch_member_json === null ? null
-			: Object.freeze(JSON.parse(String(row.batch_member_json)) as Record<string, unknown>),
+		batchMember: row.batch_member_json === null ? null : readPersistedBatchMember(row.batch_member_json, summaryCache?.batchMembers),
 		report,
 		reportHistory: Object.freeze(reportRows.map((entry) => {
 			const attempt = soundscaperDeliveryNonNegativeInteger(entry.attempt, 'report attempt');
@@ -142,11 +145,22 @@ function summaryFromDescription(
 				failureCode: entry.failure_code === null ? null
 					: soundscaperDeliveryFailureCode(entry.failure_code),
 				report: report !== null && entry.report_json === row.report_json
-					? report : readPersistedReport(entry.report_json, completionCache?.reports),
+					? report : readPersistedReport(entry.report_json, summaryCache?.reports),
 			});
 		})),
-		result: readPersistedResult(row.result_json, description, completionCache?.results),
+		result: readPersistedResult(row.result_json, description, summaryCache?.results),
 	});
+}
+
+function readPersistedBatchMember(text: string, cache?: DeliveryValueCache<DeliveryBatchMember>): DeliveryBatchMember {
+	const json = String(text);
+	const cached = cache?.byText.get(json);
+	if (cached !== undefined) return cached;
+	const member = JSON.parse(json) as DeliveryBatchMember;
+	if (!cache || json.length > MAXIMUM_CACHED_VALUE_CHARACTERS) return Object.freeze(member);
+	deepFreezeExactRenderValue(member);
+	rememberPersistedValue(cache, json, member);
+	return member;
 }
 
 function readPersistedReport(text: string, cache?: DeliveryValueCache<DeliveryReport>): DeliveryReport {
@@ -154,14 +168,14 @@ function readPersistedReport(text: string, cache?: DeliveryValueCache<DeliveryRe
 	const cached = cache?.byText.get(json);
 	if (cached) return cached;
 	const report = sealSoundscaperDeliveryReportV1(JSON.parse(json));
-	rememberCompletionValue(cache, json, report);
+	rememberPersistedValue(cache, json, report);
 	return report;
 }
 
-function rememberCompletionValue<Value>(cache: DeliveryValueCache<Value> | undefined, text: string, value: Value): void {
-	if (!cache || text.length > MAXIMUM_CACHED_COMPLETION_CHARACTERS) return;
-	while (cache.byText.size >= MAXIMUM_CACHED_COMPLETION_VALUES
-		|| cache.characters + text.length > MAXIMUM_CACHED_COMPLETION_CHARACTERS) {
+function rememberPersistedValue<Value>(cache: DeliveryValueCache<Value> | undefined, text: string, value: Value): void {
+	if (!cache || text.length > MAXIMUM_CACHED_VALUE_CHARACTERS) return;
+	while (cache.byText.size >= MAXIMUM_CACHED_VALUES
+		|| cache.characters + text.length > MAXIMUM_CACHED_VALUE_CHARACTERS) {
 		const oldest = cache.byText.keys().next().value!;
 		cache.byText.delete(oldest);
 		cache.characters -= oldest.length;
@@ -182,6 +196,6 @@ function readPersistedResult(
 		|| result.planFingerprint !== description.planFingerprint) {
 		return validateSoundscaperDeliveryResultV1(value, description);
 	}
-	if (!cached) rememberCompletionValue(cache, text, result);
+	if (!cached) rememberPersistedValue(cache, text, result);
 	return result;
 }

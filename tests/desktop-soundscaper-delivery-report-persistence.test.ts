@@ -112,8 +112,46 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 	const summaries = await enqueued.finally(() => { observe.mock.restore(); });
 	assert.equal(planParses, 5 * items.length);
 	assert.deepEqual(summaries.map(({ batchId, batchMember }) => ({ batchId, member: batchMember })), expected);
-	const persisted = service.list({ currentProjectIdentity: projectIdentity }).entries;
-	assert.deepEqual(persisted, summaries.map(summary => ({ ...summary, state: 'queued' })));
+	const list = () => service.list({ currentProjectIdentity: projectIdentity }).entries;
+	const queued = summaries.map(summary => ({ ...summary, state: 'queued' }));
+	assert.deepEqual(list(), queued);
+
+	using database = new DatabaseSync(databasePath);
+	const texts = new Set(database.prepare('SELECT batch_member_json AS text FROM delivery_queue').all()
+		.map(({ text }) => text));
+	assert.equal(texts.size, items.length);
+	let memberParses = 0;
+	let parsedBytes = 0;
+	const memberObserver = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (texts.has(value)) { memberParses++; parsedBytes += Buffer.byteLength(value); }
+		return parse(value, reviver);
+	});
+	try {
+		for (let refresh = 0; refresh < 6; refresh++) assert.deepEqual(list(), queued);
+	} finally { memberObserver.mock.restore(); }
+	assert.equal(memberParses, 0, `warm queue refreshes reparsed ${String(parsedBytes)} batch member bytes`);
+
+	const firstJob = summaries[0]!;
+	const settings = list()[0]?.batchMember?.settings;
+	assert.ok(settings && typeof settings === 'object');
+	Reflect.set(settings, 'programmeNotes', 'changed by a summary caller');
+	assert.deepEqual(list(), queued);
+	const original = database.prepare('SELECT batch_member_json AS text FROM delivery_queue WHERE job_id = ?').get(firstJob.jobId)?.text;
+	assert.ok(typeof original === 'string');
+	const write = database.prepare('UPDATE delivery_queue SET batch_member_json = ? WHERE job_id = ?');
+	const changed = original.replace('checked', 'updated');
+	assert.notEqual(changed, original);
+	assert.equal(Buffer.byteLength(changed), Buffer.byteLength(original));
+	write.run(changed, firstJob.jobId);
+	try {
+		const member = expected[0]!.member;
+		assert.deepEqual(list()[0]?.batchMember, {
+			...member, settings: { ...member.settings, programmeNotes: member.settings.programmeNotes.replace('checked', 'updated') },
+		});
+		write.run(`!${changed.slice(1)}`, firstJob.jobId);
+		assert.throws(list, SyntaxError);
+	} finally { write.run(original, firstJob.jobId); }
+	assert.deepEqual(list(), queued);
 });
 
 test('validated success and failure reports survive service restart independently of results', async (context) => {
