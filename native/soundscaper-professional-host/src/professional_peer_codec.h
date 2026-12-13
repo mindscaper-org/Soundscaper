@@ -28,10 +28,11 @@ inline void encode32(uint8_t *bytes, uint32_t value)
 inline FrameReadStatus readFrame(std::FILE *input, std::vector<uint8_t> &body)
 {
 	uint8_t header[peerFrameHeaderBytes];
-	if (std::fread(header, 1u, 1u, input) == 0u) {
+	const auto headerBytes = std::fread(header, 1u, sizeof(header), input);
+	if (headerBytes == 0u) {
 		return std::feof(input) ? FrameReadStatus::cleanEof : FrameReadStatus::malformed;
 	}
-	if (std::fread(header + 1u, 1u, sizeof(header) - 1u, input) != sizeof(header) - 1u
+	if (headerBytes != sizeof(header)
 		|| !std::equal(peerFrameMagic.begin(), peerFrameMagic.end(), header)) return FrameReadStatus::malformed;
 	const uint32_t length = decode32(header + peerFrameMagic.size());
 	if (length < 2u || length > maximumFrameBytes) return FrameReadStatus::malformed;

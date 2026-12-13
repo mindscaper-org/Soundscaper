@@ -42,11 +42,16 @@ bool checkRejectedRequests()
 {
 	using soundscaper::professional::codec::encode32;
 	using soundscaper::professional::codec::maximumFrameBytes;
-	std::vector<uint8_t> body{2u, 4u};
+	const std::vector<uint8_t> existing{2u, 4u};
+	std::vector<uint8_t> body = existing;
+	std::vector<uint8_t> prefix{'M', '5', 'F', '2', 2u, 0u, 0u, 0u};
+	while (prefix.size() > 1u) {
+		prefix.pop_back();
+		if (!rejectsMalformedFrame(prefix, body) || body != existing) return false;
+	}
 	std::vector<uint8_t> oversized{'M', '5', 'F', '2', 0u, 0u, 0u, 0u};
 	encode32(oversized.data() + 4u, static_cast<uint32_t>(maximumFrameBytes + 1u));
-	return rejectsMalformedFrame(oversized, body) && body == std::vector<uint8_t>{2u, 4u}
-		&& rejectsMalformedFrame({'M', '5', 'F', '2', 2u, 0u, 0u}, body)
+	return rejectsMalformedFrame(oversized, body) && body == existing
 		&& rejectsMalformedFrame({'M', '5', 'F', '2', 2u, 0u, 0u, 0u, 2u}, body);
 }
 
