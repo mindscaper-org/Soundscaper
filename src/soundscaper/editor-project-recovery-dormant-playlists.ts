@@ -84,6 +84,8 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlySet<str
 		// A duplicate ID cannot identify which saved clip to omit.
 		if (clip?.kind !== 'audio' || typeof clip.id !== 'string' || !clip.id || clipById.get(clip.id) !== clip) return true;
 		try {
+			projectSafeInteger(clip.sourceStartFrame, 0, `${clipPath}.sourceStartFrame`);
+			projectSafeInteger(clip.sourceDurationFrames, 1, `${clipPath}.sourceDurationFrames`);
 			if (clip.anchor === 'musical' && clip.musicalExtent === 'beat') {
 				assertDormantBeatExtent(clip.musicalDurationBeats, `${clipPath}.musicalDurationBeats`);
 			} else if (clip.anchor === 'sample' || (clip.anchor === 'musical' && clip.musicalExtent === 'fixedSamples')) {
