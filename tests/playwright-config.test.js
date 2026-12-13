@@ -274,7 +274,7 @@ test('each site-verifying workflow publishes and consumes a verified Framescaper
 test('desktop verification gates Electron packaging on static checks and Node tests', async () => {
 	const workflow = await readFile(new URL('../.github/workflows/desktop-preview.yml', import.meta.url), 'utf8');
 	assert.match(extractJob(workflow, 'package'),
-		/needs: \[quality, tests, publish-assistance-runtime-handoff, professional-native-build\]/u);
+		/needs: \[quality, tests, professional-native-build\]/u);
 	assert.doesNotMatch(workflow, /^ {2}project-library-handoff:/mu);
 });
 

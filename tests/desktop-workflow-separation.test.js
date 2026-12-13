@@ -47,7 +47,7 @@ test('desktop preview leaves browser testing and combined coverage to Quality', 
 			assert.ok(jobs.has(dependency), `missing prerequisite ${dependency}`);
 		}
 	}
-	for (const jobName of ['publish-assistance-runtime-handoff', 'package']) {
+	for (const jobName of ['package', 'package-linux']) {
 		assert.match(extractJob(preview, jobName), /needs: \[quality, tests(?:,|\])/u);
 	}
 });
@@ -62,7 +62,10 @@ test('desktop preview packages and tests Soundscaper alone', async () => {
 	assert.match(tests, /shard: \[soundscaper\]/u);
 	assert.match(tests, /--node-\$TEST_SHARD_KIND=\$\{\{ matrix\.shard \}\}/u);
 	assert.match(extractJob(preview, 'package'), /publish-assistance-runtime-assets\.mjs --verify/u);
-	assert.match(extractJob(preview, 'publish-assistance-runtime-handoff'),
-		/scripts\/publish-assistance-runtime-handoff\.ts/u);
-	assert.doesNotMatch(extractJob(preview, 'package'), /R2_MODELS_ACCESS_KEY_ID/u);
+	assert.match(extractJob(preview, 'package'), /stage-desktop-test-runtime-snapshot\.mjs/u);
+	assert.doesNotMatch(preview, /R2_MODELS_|publish-assistance-runtime-handoff/u);
+	const update = await readWorkflow('update-ai-assets.yml');
+	assert.match(update, /on:\s+workflow_dispatch:/u);
+	assert.doesNotMatch(update, /^\s+(?:push|schedule|workflow_run):/mu);
+	assert.match(extractJob(update, 'publish'), /uses: mindscaper-org\/common\/\.github\/workflows\/update-ai-assets\.yml@[a-f\d]{40}/u);
 });
