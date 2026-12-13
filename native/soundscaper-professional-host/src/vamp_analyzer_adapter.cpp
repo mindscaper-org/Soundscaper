@@ -401,11 +401,9 @@ Status ExactVampAnalyzer::configure(
 		return Status::invalidArgument;
 	}
 	try {
-		if (configuration.program.has_value()) {
-			if (std::find(impl_->descriptor.programs.begin(), impl_->descriptor.programs.end(),
+		if (configuration.program.has_value()
+			&& std::find(impl_->descriptor.programs.begin(), impl_->descriptor.programs.end(),
 				*configuration.program) == impl_->descriptor.programs.end()) return Status::configurationRefused;
-			impl_->plugin->selectProgram(*configuration.program);
-		}
 		std::set<std::string> seen;
 		for (const auto &[parameterId, value] : configuration.parameters) {
 			const auto found = std::find_if(impl_->descriptor.parameters.begin(), impl_->descriptor.parameters.end(),
@@ -414,10 +412,13 @@ Status ExactVampAnalyzer::configure(
 				|| !finite(value) || value < found->minimumValue || value > found->maximumValue) {
 				return Status::configurationRefused;
 			}
-			impl_->plugin->setParameter(parameterId, value);
 		}
 		if (!configuration.program.has_value()
 			&& seen.size() != impl_->descriptor.parameters.size()) return Status::configurationRefused;
+		if (configuration.program.has_value()) impl_->plugin->selectProgram(*configuration.program);
+		for (const auto &[parameterId, value] : configuration.parameters) {
+			impl_->plugin->setParameter(parameterId, value);
+		}
 		if (!impl_->plugin->initialise(configuration.channelCount,
 			configuration.stepSize, configuration.blockSize)) {
 			detail = "The Vamp analyzer refused its stream configuration.";

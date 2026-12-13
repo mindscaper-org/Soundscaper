@@ -288,6 +288,39 @@ bool normalizesPreRollTimestamps(const std::filesystem::path &path)
 	return analyzer->finish(features, detail) == Status::ok && features.empty();
 }
 
+bool preservesProgramAfterRejectedConfiguration(const std::filesystem::path &path)
+{
+	using namespace soundscaper::vamp;
+	constexpr std::array pcm{0.25F, 0.5F, -0.75F, 0.0F, -0.0F, 0.75F, -0.5F, 0.25F};
+	const float *const planes[]{pcm.data()};
+	for (const auto *invalid : {"gain", "stale-control"}) {
+		std::unique_ptr<ExactVampAnalyzer> analyzer;
+		std::string detail;
+		Configuration configuration;
+		configuration.sampleRate = 48000.0;
+		configuration.channelCount = 1u;
+		configuration.stepSize = 4u;
+		configuration.blockSize = 4u;
+		configuration.frameCount = pcm.size();
+		configuration.program = "Sensitive";
+		configuration.parameters = {{"gain", 2.0F}, {invalid, 1.0F}};
+		std::vector<OutputDescriptor> outputs;
+		if (ExactVampAnalyzer::openExactLibrary(path, "org.soundscaper.fixture.amplitude",
+			configuration.sampleRate, analyzer, detail) != Status::ok
+			|| analyzer->configure(configuration, outputs, detail) != Status::configurationRefused
+			|| !outputs.empty()) return false;
+		configuration.parameters.clear();
+		std::vector<Feature> features;
+		if (analyzer->configure(configuration, outputs, detail) != Status::ok || outputs.size() != 1u
+			|| analyzer->processPcm(0u, planes, 1u, pcm.size(), features, detail) != Status::ok
+			|| features.size() != 2u || features[0].values != std::vector<float>{0.125F}
+			|| features[1].values.size() != 1u
+			|| std::bit_cast<std::uint32_t>(features[1].values[0]) != std::bit_cast<std::uint32_t>(-0.0F)
+			|| analyzer->finish(features, detail) != Status::ok || !features.empty()) return false;
+	}
+	return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -369,5 +402,6 @@ int main(int argc, char **argv)
 	if (!rejectsNonFiniteFeature(path, false)) return 19;
 	if (!normalizesPreRollTimestamps(path)) return 20;
 	if (!rejectsNonFiniteFeature(path, true)) return 21;
+	if (!preservesProgramAfterRejectedConfiguration(path)) return 22;
 	return 0;
 }

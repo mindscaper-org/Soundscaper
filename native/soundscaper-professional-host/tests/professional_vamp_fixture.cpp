@@ -71,6 +71,7 @@ unsigned int currentProgram(VampPluginHandle handle) { return static_cast<Instan
 void selectProgram(VampPluginHandle handle, unsigned int program)
 {
 	auto *instance = static_cast<Instance *>(handle);
+	if (instance->program == program) return;
 	instance->program = program;
 	instance->gain = program == 1u ? 0.5F : 1.0F;
 }
