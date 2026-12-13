@@ -203,6 +203,50 @@ void test('desktop recovery verifies publication against the live native authori
 				Object.defineProperty(globalThis, 'soundscaperProjectRecoveryDesktop', oldBridge);
 			}
 		});
+		await context.test('Recovery list merges persisted shadow and native summaries without staging row pairs', async () => {
+			const prefix = 'recovery-list-mix-';
+			const identity = (index: number) => `${prefix}${String(index).padStart(3, '0')}`;
+			for (let index = 0; index < 64; index++) {
+				const project = createSoundscaperProject({ id: identity(index), title: `Shadow take ${String(index)}` });
+				assert.deepEqual(await store.createProjectIfAbsent(project), project);
+			}
+			using writer = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
+			const insert = writer.prepare(`INSERT INTO project_revisions
+				(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
+				VALUES (?, 2, ?, ?, ?, ?, ?, 1)`);
+			for (let index = 32; index < 96; index++) {
+				const id = identity(index);
+				const project = createSoundscaperProject({ id, title: `Native take ${String(index)}`, revision: 2 });
+				const document = JSON.stringify(project);
+				insert.run(id, createHash('sha256').update(document).digest('hex'), `entry-${id}`,
+					`${id}/2.json`, Buffer.byteLength(document), document);
+			}
+			const local = await store.listProjectRecoverySummaries();
+			const retained = native.listProjectRecoverySummaries();
+			const byNativeId = new Map(retained.map(row => [row.id, row]));
+			const localIds = new Set(local.map(({ id }) => id));
+			const expected = local.map(row => byNativeId.get(row.id) ?? row).concat(retained.filter(({ id }) => !localIds.has(id)));
+			const map = Array.prototype.map;
+			let stagedPairs = 0;
+			Object.defineProperty(Array.prototype, 'map', { value(this: readonly unknown[], ...args: unknown[]): unknown[] {
+				const result = Reflect.apply(map, this, args) as unknown[];
+				if (this.length === local.length + retained.length && new Error().stack?.includes('at Proxy.listProjectRecoverySummaries')) {
+					stagedPairs += result.length;
+				}
+				return result;
+			} });
+			try {
+				for (let refresh = 0; refresh < 4; refresh++) assert.deepEqual(await adapter.listProjectRecoverySummaries(), expected);
+			} finally { Object.defineProperty(Array.prototype, 'map', { value: map }); }
+			assert.equal(stagedPairs, 0, 'summary merging inserts rows directly without allocating pairs');
+			assert.equal(expected.find(({ id }) => id === identity(32))?.title, 'Native take 32');
+			assert.equal(expected.find(({ id }) => id === identity(0))?.title, 'Shadow take 0');
+			const changedDocument = JSON.stringify(createSoundscaperProject({ id: identity(32), title: 'Edited take 32', revision: 2 }));
+			writer.prepare('UPDATE project_revisions SET document_json = ?, project_sha256 = ? WHERE project_id = ? AND project_revision = 2')
+				.run(changedDocument, createHash('sha256').update(changedDocument).digest('hex'), identity(32));
+			assert.deepEqual(await adapter.listProjectRecoverySummaries(),
+				expected.map(row => row.id === identity(32) ? { ...row, title: 'Edited take 32' } : row));
+		});
 		assert.deepEqual(await adapter.loadProject(original.id), original);
 	} finally {
 		if (libraryBefore) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', libraryBefore);

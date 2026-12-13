@@ -11,7 +11,7 @@ import {
 } from '../common/editor/storage/project-duplication.ts';
 import { projectPublicationWarningOptions } from '../common/editor/storage/project-publication-options.ts';
 import type { ProjectDocument } from '../common/editor/storage/project-repository.ts';
-import type { ProjectRecoveryCandidate } from '../common/editor/storage/project-recovery-repository.ts';
+import type { ProjectRecoveryCandidate, ProjectRecoverySummary } from '../common/editor/storage/project-recovery-repository.ts';
 import {
 	createProjectStoreId,
 	reportDesktopProjectLocalCleanupError,
@@ -52,7 +52,7 @@ export interface SoundscaperDesktopProjectStoreLocal {
 	readonly backend: unknown;
 	readonly maximumProjectDocumentBytes?: number;
 	readProjectRecoveryCandidates?(projectId: string): PromiseLike<readonly ProjectRecoveryCandidate[]>;
-	listProjectRecoverySummaries?(): PromiseLike<readonly import('../common/editor/storage/project-recovery-repository.ts').ProjectRecoverySummary[]>;
+	listProjectRecoverySummaries?(): PromiseLike<readonly ProjectRecoverySummary[]>;
 	ready(): PromiseLike<unknown>;
 	estimateStorage(): PromiseLike<unknown>;
 	loadProject(projectId: string, options?: Readonly<{ revision?: number; signal?: AbortSignal }> | unknown):
@@ -209,7 +209,10 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 		listProjectRecoverySummaries: async () => {
 			const local = await localStore.listProjectRecoverySummaries?.() ?? [];
 			const native = await resolveSoundscaperDesktopProjectRecoveryBridge()?.listProjectRecoverySummaries() ?? [];
-			return [...new Map([...local, ...native].map((row) => [row.id, row])).values()];
+			const summaries = new Map<string, ProjectRecoverySummary>();
+			for (const row of local) summaries.set(row.id, row);
+			for (const row of native) summaries.set(row.id, row);
+			return [...summaries.values()];
 		},
 		loadProject: async (projectId: string, optionsValue: unknown = {}) => {
 			const options = loadOptions(optionsValue);
