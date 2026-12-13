@@ -43,12 +43,24 @@ export class SoundscaperDeliveryWriteAdmission {
 	async begin(request: SoundscaperDeliveryBeginWriteRequest): Promise<Readonly<{ writeId: string; chunkSize: number }>> {
 		this.#assertOpen();
 		const { claim, roots, repository } = this.#runtime;
-		const root = roots.require(claim(request.claimId).destination_grant_id);
-		const validRoot = await roots.revalidate(root);
+		let root = roots.require(claim(request.claimId).destination_grant_id);
+		let validRoot = await roots.revalidate(root);
 		this.#assertOpen();
-		const row = claim(request.claimId);
+		let row = claim(request.claimId);
+		let current = roots.require(root.grantId);
+		if (!validRoot && current.revokedAtMs === null && current.authorizedAtMs !== root.authorizedAtMs) {
+			// A failed observation from before reauthorization cannot demote the live claim.
+			root = current;
+			validRoot = await roots.revalidate(root);
+			this.#assertOpen();
+			row = claim(request.claimId);
+			current = roots.require(root.grantId);
+		}
 		if (row.staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
-		if (!validRoot || roots.require(root.grantId).revokedAtMs !== null) {
+		if (!validRoot && current.revokedAtMs === null && current.authorizedAtMs !== root.authorizedAtMs) {
+			throw new Error('The delivery destination authorization changed again during staging admission.');
+		}
+		if (!validRoot || current.revokedAtMs !== null) {
 			repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
 			throw new Error('The delivery destination needs authorization.');
 		}
