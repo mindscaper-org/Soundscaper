@@ -266,8 +266,8 @@ for (const damage of ['document digest', 'byte length'] as const) {
 	});
 }
 
-test('native bundle reads hash Unicode project documents once and refuse same-length file changes', async context => {
-	const { session, projectsRoot, databasePath } = await openPublicationFixture(context);
+test('native bundle reads hash Unicode project documents once and refuse same-length file changes', { timeout: 15_000 }, async context => {
+	const { main, session, projectsRoot, databasePath } = await openPublicationFixture(context);
 	const readLimit = 1024 * 1024;
 	const scalar = '🎵';
 	const template = createSoundscaperProject({ id: 'native-bundle-hash', metadata: { comments: scalar } });
@@ -287,8 +287,17 @@ test('native bundle reads hash Unicode project documents once and refuse same-le
 	};
 	await handle.close();
 	const readOriginal = readPrototype.read;
+	const heldBuffer = deferred<Uint8Array>();
+	const resumeRead = deferred<void>();
+	context.after(() => resumeRead.resolve());
+	let holdNextRead = false;
 	const read = context.mock.method(readPrototype, 'read', function (this: unknown, buffer: Uint8Array, offset: number, length: number, position: number) {
 		const requested = position < readLimit ? Math.min(length, readLimit - position) : length;
+		if (holdNextRead) {
+			holdNextRead = false;
+			heldBuffer.resolve(buffer);
+			return resumeRead.promise.then(() => readOriginal.call(this, buffer, offset, requested, position));
+		}
 		return readOriginal.call(this, buffer, offset, requested, position);
 	});
 	const decode = context.mock.method(TextDecoder.prototype, 'decode');
@@ -297,8 +306,8 @@ test('native bundle reads hash Unicode project documents once and refuse same-le
 	const encode = context.mock.method(TextEncoder.prototype, 'encode');
 	for (let index = 0; index < 6; index += 1) assert.deepEqual(await session.readProjectBundle(project.id), committed);
 	const targets = new Set(read.mock.calls.map(({ arguments: [buffer] }) => buffer));
-	assert.equal(targets.size, 6);
-	assert.ok([...targets].every(buffer => buffer.byteLength <= readLimit), 'reuse one bounded file buffer per read');
+	assert.equal(targets.size, 1);
+	assert.ok([...targets].every(buffer => buffer.byteLength <= readLimit), 'reuse one bounded buffer across reads');
 	assert.ok(read.mock.calls.some(({ arguments: [, , , position] }) => position === readLimit));
 	const decoderInputs = decode.mock.calls.flatMap(({ arguments: [input] }) => ArrayBuffer.isView(input) ? [input] : []);
 	assert.ok(decoderInputs.length >= 2);
@@ -309,6 +318,20 @@ test('native bundle reads hash Unicode project documents once and refuse same-le
 
 	assert.deepEqual(validateSoundscaperDesktopProjectLibraryTransferBundle(committed, project.id), committed);
 	assert.equal(digest.mock.calls.filter(({ result }) => result === committed.project.sha256).length, 7);
+
+	holdNextRead = true;
+	const first = session.readProjectBundle(project.id);
+	const other = main.openSession(createSoundscaperDesktopProjectLibraryHandshake());
+	try {
+		const occupied = await Promise.race([heldBuffer.promise, first.then(() => assert.fail('Expected a pending file read.'))]);
+		const previousReadCalls = read.mock.callCount();
+		assert.deepEqual(await other.readProjectBundle(project.id), committed);
+		const concurrentBuffers = new Set(read.mock.calls.slice(previousReadCalls).map(({ arguments: [buffer] }) => buffer));
+		assert.equal(concurrentBuffers.size, 1);
+		assert.equal(concurrentBuffers.has(occupied), false);
+	} finally { resumeRead.resolve(); }
+	assert.deepEqual(await first, committed);
+
 	const changed = committed.document.replace('αβγδ', 'χβγδ');
 	assert.equal(Buffer.byteLength(changed), committed.project.byteLength);
 	assert.throws(() => validateSoundscaperDesktopProjectLibraryTransferBundle({ ...committed, document: changed }, project.id),

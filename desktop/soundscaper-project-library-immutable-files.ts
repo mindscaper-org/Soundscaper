@@ -8,6 +8,7 @@ import { setTimeout } from 'node:timers/promises';
 
 const READ_CHUNK_BYTES = 1024 * 1024;
 const MAXIMUM_VERIFIED_RANGE_FILES = 256;
+let idleVerificationBuffer: Uint8Array | undefined;
 
 interface VerifiedProjectDocument {
 	readonly text: string;
@@ -264,6 +265,7 @@ async function inspectSoundscaperDesktopProjectLibraryFile(
 	{ collect = false, entry, previous, onChunk }: FileInspectionOptions,
 ) {
 	const handle = await openRegular(path, signal, entry);
+	let scratch: Uint8Array | undefined;
 	try {
 		const before = await handle.stat();
 		if (!before.isFile() || before.size !== byteLength) {
@@ -278,7 +280,14 @@ async function inspectSoundscaperDesktopProjectLibraryFile(
 			return { snapshot: previous, collected: null };
 		}
 		const hash = createHash('sha256');
-		const bytes = new Uint8Array(collect ? byteLength : Math.min(READ_CHUNK_BYTES, byteLength));
+		if (!collect) {
+			const capacity = Math.min(READ_CHUNK_BYTES, byteLength);
+			if (idleVerificationBuffer && idleVerificationBuffer.byteLength >= capacity) {
+				scratch = idleVerificationBuffer;
+				idleVerificationBuffer = undefined;
+			} else scratch = new Uint8Array(capacity);
+		}
+		const bytes = scratch ?? new Uint8Array(byteLength);
 		let offset = 0;
 		while (offset < byteLength) {
 			signal?.throwIfAborted();
@@ -302,6 +311,7 @@ async function inspectSoundscaperDesktopProjectLibraryFile(
 		signal?.throwIfAborted();
 		return { snapshot: fileSnapshot(after, byteLength, sha256), collected: collect ? bytes : null };
 	} finally {
+		if (scratch && scratch.byteLength > (idleVerificationBuffer?.byteLength ?? 0)) idleVerificationBuffer = scratch;
 		await handle.close();
 	}
 }
