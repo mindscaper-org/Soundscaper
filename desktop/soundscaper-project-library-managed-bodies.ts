@@ -36,7 +36,9 @@ export class SoundscaperDesktopProjectLibraryManagedBodies {
 			ORDER BY ownership.ordinal
 		`);
 		const rows = select.all(projectId, revision);
-		return Object.freeze(rows.map(({ bodyId, descriptor }) => this.readPersistedDescriptor(bodyId, descriptor)));
+		// A large ordered scan can evict an exact cached descriptor before reaching its ordinal.
+		const previous = rows.length > MAXIMUM_CACHED_DESCRIPTORS ? new Map(this.#descriptors) : undefined;
+		return Object.freeze(rows.map(({ bodyId, descriptor }) => this.#readPersistedDescriptor(bodyId, descriptor, previous)));
 	}
 
 	requireRelativeFile(body: Readonly<SoundscaperDesktopProjectLibraryTransferBody>): string {
@@ -55,19 +57,20 @@ export class SoundscaperDesktopProjectLibraryManagedBodies {
 		if (row.relativeFile !== relativeFile || row.byteLength !== body.byteLength || row.sha256 !== body.sha256) {
 			throw new Error('Soundscaper desktop baseline managed body identity changed');
 		}
-		this.readPersistedDescriptor(bodyId, row.descriptor, body);
+		this.#readPersistedDescriptor(bodyId, row.descriptor, undefined, body);
 		return relativeFile;
 	}
 
-	readPersistedDescriptor(
+	#readPersistedDescriptor(
 		bodyId: unknown,
 		json: unknown,
+		cached?: ReadonlyMap<string, CachedDescriptor>,
 		expected?: Readonly<SoundscaperDesktopProjectLibraryTransferBody>,
 	): Readonly<SoundscaperDesktopProjectLibraryTransferBody> {
 		if (typeof bodyId !== 'string' || typeof json !== 'string') {
 			throw new TypeError('Soundscaper desktop baseline body descriptor is invalid');
 		}
-		const previous = this.#descriptors.get(bodyId);
+		const previous = this.#descriptors.get(bodyId) ?? cached?.get(bodyId);
 		const descriptor = previous?.json === json ? previous : {
 			json,
 			body: validateSoundscaperDesktopProjectLibraryTransferBody(JSON.parse(json) as unknown),

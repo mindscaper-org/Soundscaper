@@ -98,29 +98,32 @@ void test('native Duplicate matches many Freeze bodies without rescanning the so
 	assert.equal(comparisons, 0);
 });
 
-void test('native Open and PCM ranges reuse exact persisted Freeze descriptors', async context => {
-	const bodyCount = 48;
-	const { session, source, paths, bytes } = await publishedFixture(context, bodyCount);
-	using database = new DatabaseSync(paths.databasePath);
-	const descriptors = new Set(database.prepare('SELECT descriptor_json AS document FROM managed_bodies')
-		.all().map(({ document }) => document));
-	assert.equal(descriptors.size, bodyCount);
-	const parse = JSON.parse;
-	let parses = 0;
-	context.mock.method(JSON, 'parse', (document: string, reviver?: Parameters<typeof parse>[1]): unknown => {
-		if (descriptors.has(document)) parses += 1;
-		return parse(document, reviver) as unknown;
+for (const bodyCount of [48, 80]) {
+	void test(`native Open and PCM ranges reuse exact persisted Freeze descriptors with ${String(bodyCount)} bodies`, async context => {
+		const { session, source, paths, bytes } = await publishedFixture(context, bodyCount);
+		using database = new DatabaseSync(paths.databasePath);
+		const descriptors = new Set(database.prepare('SELECT descriptor_json AS document FROM managed_bodies')
+			.all().map(({ document }) => document));
+		assert.equal(descriptors.size, bodyCount);
+		const parse = JSON.parse;
+		let parses = 0;
+		context.mock.method(JSON, 'parse', (document: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+			if (descriptors.has(document)) parses += 1;
+			return parse(document, reviver) as unknown;
+		});
+		for (let index = 0; index < 6; index += 1) {
+			assert.deepEqual(await session.readProjectBundle(source.project.projectId), source);
+		}
+		const body = source.bodies.at(-1);
+		assert.ok(body);
+		const range = await session.readBodyChunk({
+			projectId: source.project.projectId, metadataRevision: source.metadataRevision, projectRevision: source.project.projectRevision,
+			projectSha256: source.project.sha256, body, offset: 0, length: 4,
+		});
+		assert.deepEqual(Buffer.from(range), bytes.subarray(0, 4));
+		assert.equal(parses, bodyCount + 5 * Math.max(0, bodyCount - 64));
 	});
-	for (let index = 0; index < 6; index += 1) {
-		assert.deepEqual(await session.readProjectBundle(source.project.projectId), source);
-	}
-	const range = await session.readBodyChunk({
-		projectId: source.project.projectId, metadataRevision: source.metadataRevision, projectRevision: source.project.projectRevision,
-		projectSha256: source.project.sha256, body: source.bodies[0], offset: 0, length: 4,
-	});
-	assert.deepEqual(Buffer.from(range), bytes.subarray(0, 4));
-	assert.equal(parses, bodyCount);
-});
+}
 
 void test('native Open reuses both live revision queries for plain and frozen projects', async context => {
 	const { session, source, paths } = await publishedFixture(context, 2);
