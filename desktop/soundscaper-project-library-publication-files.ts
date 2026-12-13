@@ -332,6 +332,7 @@ async function writeExactly(
 	while (offset < bytes.byteLength) {
 		throwIfAborted(signal);
 		const result = await handle.write(bytes, offset, bytes.byteLength - offset, position + offset);
+		throwIfAborted(signal);
 		if (result.bytesWritten <= 0) throw new Error('Soundscaper desktop baseline stage write made no progress');
 		offset += result.bytesWritten;
 	}
