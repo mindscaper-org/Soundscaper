@@ -29,6 +29,15 @@ import {
 	type SoundscaperDesktopDuplicateOptions,
 	type SoundscaperDesktopWitnessLedger,
 } from './desktop-project-library-renderer-lifecycle.ts';
+import {
+	SoundscaperDesktopProjectLibraryCommittedError,
+	SoundscaperDesktopProjectLibraryIndeterminateError,
+} from './editor-project-recovery-evidence.ts';
+
+export {
+	SoundscaperDesktopProjectLibraryCommittedError,
+	SoundscaperDesktopProjectLibraryIndeterminateError,
+};
 
 type ProjectReadAuthority = Pick<FileSizeWarningOptions, 'signal' | 'assertCurrent'>;
 type ReconcileProject = (snapshot: Readonly<SoundscaperDesktopBundleSnapshot>, options?: ProjectReadAuthority) => Promise<SoundscaperProject>;
@@ -44,43 +53,6 @@ export interface SoundscaperDesktopDuplicateAdmission {
 	readonly source: SoundscaperProject;
 	readonly signal?: AbortSignal | null;
 	readonly assertCurrent?: () => void;
-}
-
-export class SoundscaperDesktopProjectLibraryCommittedError extends Error {
-	readonly committed = true;
-	readonly operation: 'delete' | 'duplicate' | 'publication';
-	readonly projectId: string;
-
-	constructor(
-		operation: 'delete' | 'duplicate' | 'publication',
-		projectId: string,
-		cause: unknown,
-	) {
-		super(`The Soundscaper desktop  ${operation} committed, but renderer reconciliation failed.`, { cause });
-		this.name = 'SoundscaperDesktopProjectLibraryCommittedError';
-		this.operation = operation;
-		this.projectId = projectId;
-	}
-}
-
-export class SoundscaperDesktopProjectLibraryIndeterminateError extends Error {
-	readonly outcome = 'indeterminate';
-	readonly operation: 'delete' | 'duplicate' | 'publication';
-	readonly projectId: string;
-
-	constructor(
-		operation: 'delete' | 'duplicate' | 'publication',
-		projectId: string,
-		primary: unknown,
-		recovery: unknown,
-	) {
-		super(`The Soundscaper desktop  ${operation} outcome is indeterminate.`, {
-			cause: new AggregateError([primary, recovery], 'Main acknowledgement recovery was inconclusive.'),
-		});
-		this.name = 'SoundscaperDesktopProjectLibraryIndeterminateError';
-		this.operation = operation;
-		this.projectId = projectId;
-	}
 }
 
 /** Exact main-catalog lifecycle over private renderer witnesses and a raw production shadow repository. */

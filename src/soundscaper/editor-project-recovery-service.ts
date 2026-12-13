@@ -7,11 +7,14 @@ import type { ProjectRecoveryCandidate } from '../common/editor/storage/project-
 import { ProjectCommittedMaintenanceError } from '../common/editor/storage/project-committed-maintenance-error.ts';
 import { ProjectDuplicationIndeterminateError } from '../common/editor/storage/project-duplication.ts';
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
-import { SoundscaperDesktopProjectLibraryCommittedError, SoundscaperDesktopProjectLibraryIndeterminateError } from './desktop-project-library-renderer-catalog.ts';
 import { cloneSoundscaperProject, validateSoundscaperProject } from './editor-project.ts';
 import { repairSoundscaperProject, type SoundscaperProjectRepair } from './editor-project-recovery-repair.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from './editor-project-recovery-media.ts';
-import { isSoundscaperRecoveryBlockedFailure } from './editor-project-recovery-evidence.ts';
+import {
+	isSoundscaperRecoveryBlockedFailure,
+	SoundscaperDesktopProjectLibraryCommittedError,
+	SoundscaperDesktopProjectLibraryIndeterminateError,
+} from './editor-project-recovery-evidence.ts';
 import { soundscaperRecoveryTitle } from './editor-project-copy-title.ts';
 import type {
 	SoundscaperProjectRecoveryActions, SoundscaperProjectRecoveryInspection,
