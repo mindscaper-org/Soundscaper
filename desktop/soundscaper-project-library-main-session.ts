@@ -23,6 +23,7 @@ import {
 	validateSoundscaperDesktopProjectLibraryPublicationCompletionRequest,
 	type SoundscaperDesktopAdmittedPublicationProject,
 	type SoundscaperDesktopAdmittedPublicationChunk,
+	type SoundscaperDesktopPublicationChunkSource,
 	type SoundscaperDesktopProjectLibraryPublicationAdmission,
 	type SoundscaperDesktopProjectLibraryPublicationBeginRequest,
 	type SoundscaperDesktopProjectLibraryPublicationChunkAcknowledgement,
@@ -429,7 +430,7 @@ class PublicationUpload {
 		this.#admitted = true;
 	}
 
-	async write(bodyIndex: number, offset: number, chunk: SoundscaperDesktopAdmittedPublicationChunk) {
+	async write(bodyIndex: number, offset: number, chunk: SoundscaperDesktopPublicationChunkSource) {
 		if (!this.#admitted) throw new Error('Soundscaper desktop baseline publication has not been admitted');
 		if (this.#writePending) throw new Error('Soundscaper desktop baseline publication chunk write is already pending');
 		const nextIndex = this.#requiredBodyIndexes[this.#requiredPosition];
@@ -443,7 +444,7 @@ class PublicationUpload {
 		this.#writePending = true;
 		const stream = this.#streams.get(bodyIndex)!;
 		try {
-			await stream.offer(chunk);
+			await stream.offer(chunk.capture());
 			this.#offset += chunk.byteLength;
 			const complete = this.#offset === descriptor.byteLength;
 			const nextOffset = this.#offset;

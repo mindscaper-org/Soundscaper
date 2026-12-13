@@ -39,6 +39,11 @@ export interface SoundscaperDesktopAdmittedPublicationChunk {
 	readonly byteLength: number;
 }
 
+export interface SoundscaperDesktopPublicationChunkSource {
+	readonly byteLength: number;
+	capture(): SoundscaperDesktopAdmittedPublicationChunk;
+}
+
 export type SoundscaperDesktopPublicationChunk = Uint8Array | SoundscaperDesktopAdmittedPublicationChunk;
 
 export interface SoundscaperDesktopProjectLibraryPublicationChunkRequest<Chunk extends SoundscaperDesktopPublicationChunk = Uint8Array> {
@@ -234,13 +239,17 @@ export function validateSoundscaperDesktopProjectLibraryPublicationChunkRequest(
 	return readPublicationChunkRequest(value, bytes => bytes.slice());
 }
 
+/** Main may borrow the view only through its synchronous upload admission checks. */
 export function prepareSoundscaperDesktopProjectLibraryPublicationChunkRequest(value: unknown) {
-	return readPublicationChunkRequest(value, bytes => {
-		const snapshot = bytes.slice();
-		const chunk: SoundscaperDesktopAdmittedPublicationChunk = Object.freeze({ byteLength: snapshot.byteLength });
-		admittedPublicationChunks.set(chunk, snapshot);
-		return chunk;
-	});
+	return readPublicationChunkRequest(value, bytes => Object.freeze({
+		byteLength: bytes.byteLength,
+		capture(): SoundscaperDesktopAdmittedPublicationChunk {
+			const snapshot = bytes.slice();
+			const chunk = Object.freeze({ byteLength: snapshot.byteLength });
+			admittedPublicationChunks.set(chunk, snapshot);
+			return chunk;
+		},
+	}));
 }
 
 /** Resolve only the detached Main snapshot represented by the admitted chunk. */
