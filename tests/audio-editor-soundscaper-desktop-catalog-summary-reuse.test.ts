@@ -11,6 +11,7 @@ import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDeskt
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { connectSoundscaperDesktopProjectLibraryRenderer, type SoundscaperDesktopProjectLibraryShadowStore } from '../src/soundscaper/desktop-project-library-renderer.ts';
 import { validateSoundscaperDesktopCatalogSnapshot } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
+import { createSoundscaperDesktopProjectStoreAdapter } from '../src/soundscaper/desktop-project-library-store-adapter.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
@@ -75,6 +76,7 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 	const first = await renderer.listProjects();
 	assert.equal(first.length, count);
 	assert.equal(first[0]?.id, projects.at(-1)?.projectId);
+	const fresh = createSoundscaperProject({ id: 'new-desktop-field-session', title: 'Field recording 🎵' });
 	let timestamps = 0;
 	let encodedTitles = 0;
 	const titleValues = new Set(projects.map(({ name }) => name));
@@ -88,7 +90,10 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 		if (value !== undefined && titleValues.has(value)) encodedTitles++;
 		return encode.call(this, value);
 	});
-	try { for (let repeat = 0; repeat < 4; repeat++) assert.deepEqual(await renderer.listProjects(), first); }
+	try {
+		for (let repeat = 0; repeat < 4; repeat++) assert.deepEqual(await renderer.listProjects(), first);
+		for (let repeat = 0; repeat < 2; repeat++) assert.equal(await renderer.readProject(fresh.id), null);
+	}
 	finally { dates.mock.restore(); strings.mock.restore(); }
 	assert.deepEqual({ timestamps, encodedTitles }, { timestamps: 0, encodedTitles: 0 });
 	const alterRow = (change: object) => (snapshot: Snapshot) => ({ ...snapshot,
@@ -104,8 +109,23 @@ test('Desktop List reuses exact summary fields while checking every fresh Main r
 	assert.throws(() => validateSoundscaperDesktopCatalogSnapshot(forged, forged), /Timestamp is invalid/u);
 	transform = alterRow({ id: first[1]?.id });
 	await assert.rejects(renderer.listProjects(), /duplicate project identities/u);
+	await assert.rejects(renderer.readProject(fresh.id), /duplicate project identities/u);
 	transform = undefined;
 	assert.deepEqual(await renderer.listProjects(), first);
+	const coldRenderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
+		{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+	assert.ok(coldRenderer);
+	const adapter = createSoundscaperDesktopProjectStoreAdapter(PROFILE, { localStore: store, desktopProjectLibrary: coldRenderer });
+	let creationTitleEncodes = 0;
+	const creation = context.mock.method(TextEncoder.prototype, 'encode', function (this: TextEncoder, value?: string) {
+		if (value !== undefined && titleValues.has(value) && new Error().stack?.includes('at projectSummary')) creationTitleEncodes++;
+		return encode.call(this, value);
+	});
+	try { assert.deepEqual(await adapter.createProjectIfAbsent(fresh), fresh); }
+	finally { creation.mock.restore(); }
+	assert.equal(creationTitleEncodes, count, 'a cold create shares one summary admission across the absence and publication checks');
+	assert.equal((await session.readProjectBundle(fresh.id))?.document, JSON.stringify(fresh));
+	assert.equal(await adapter.createProjectIfAbsent(fresh), null);
 });
 
 function hash(value: string): string {

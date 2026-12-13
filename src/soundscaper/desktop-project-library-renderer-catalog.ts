@@ -91,9 +91,14 @@ export class SoundscaperDesktopRendererCatalog {
 		assertSoundscaperDesktopMediaPublicationCurrent(options);
 		const raw = await raceAbortableRead(() => this.#bridge.listProjects(), options.signal ?? undefined, 'immediate');
 		assertSoundscaperDesktopMediaPublicationCurrent(options);
+		const snapshot = this.#admitCatalog(raw);
+		this.#ledger.observeCatalog(snapshot);
+		return snapshot;
+	}
+
+	#admitCatalog(raw: unknown) {
 		const snapshot = validateSoundscaperDesktopCatalogSnapshot(raw, this.#lastCatalog);
 		this.#lastCatalog = snapshot;
-		this.#ledger.observeCatalog(snapshot);
 		return snapshot;
 	}
 
@@ -108,7 +113,7 @@ export class SoundscaperDesktopRendererCatalog {
 		if (raw === null) {
 			const catalogReply = await raceAbortablePromise(this.#bridge.listProjects(), signal, scapeAbortReason);
 			assertCurrent();
-			const catalog = validateSoundscaperDesktopCatalogSnapshot(catalogReply);
+			const catalog = this.#admitCatalog(catalogReply);
 			if (!catalog.projects.some(({ id }) => id === projectId)) {
 				this.#ledger.rememberAbsent(projectId, catalog.metadataRevision);
 				return null;

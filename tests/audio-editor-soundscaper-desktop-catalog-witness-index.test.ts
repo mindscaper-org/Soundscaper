@@ -117,7 +117,7 @@ void test('desktop Project List uses only the catalog rows needed for renderer s
 	const shortTitles = new Set(projects.slice(limitTitles.length).map(({ title }) => title));
 	assert.equal(encoding.mock.calls.filter(({ arguments: [title] }) => typeof title === 'string' && shortTitles.has(title)).length, 0);
 	assert.equal(encoding.mock.calls.filter(({ arguments: [title] }) => typeof title === 'string' && limitTitles.includes(title)).length,
-		2 * limitTitles.length);
+		limitTitles.length, 'the absence check reuses the already admitted maximum-length summaries');
 	const catalogTitle = (title: string) => validateSoundscaperDesktopCatalogSnapshot({
 		...originalNativeList, projects: [{ ...originalNativeList.projects[0], title }],
 	}).projects[0]?.title;
