@@ -3,6 +3,7 @@
 import { audioTrackFreezeRenderFingerprintV1 } from '../common/editor/audio-track-freeze-v21.ts';
 import type { SoundscaperProject } from './editor-project.ts';
 import type { EditorProjectToken } from '../common/editor/controller/shared/lifecycle.ts';
+import { createFreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
 import { soundscaperFreezeNativeStateDigest } from './editor-audio-track-freeze-native-state.ts';
 import { soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
 
@@ -90,6 +91,7 @@ export function soundscaperFreezeRenderFingerprint(
 		if (typeof id === 'string' && sourceIds.has(id)) sources.set(id, source);
 	}
 	const orderedSourceIds = [...sourceIds].sort();
+	const rackAutomation = createFreezeRackAutomationSelector(records(document.automationLanes))(trackId);
 	const fingerprint = audioTrackFreezeRenderFingerprintV1({
 		sampleRate: Number(document.sampleRate),
 		track,
@@ -98,7 +100,7 @@ export function soundscaperFreezeRenderFingerprint(
 			sourceId,
 			contentSha256: persistedContentDigest(sources.get(sourceId)),
 		})),
-		automationLanes: records(document.automationLanes),
+		automationLanes: rackAutomation,
 		tempoMap: document.tempoMap ?? null,
 	});
 	const bindings = orderedSourceIds.map(id => {
