@@ -19,7 +19,9 @@ import {
 	type SoundscaperDesktopLibraryMedia,
 	type SoundscaperDesktopLibraryMetadata,
 } from './soundscaper-project-library-metadata.ts';
-import { readSoundscaperDesktopProjectLibraryMetadataSnapshotFromRow } from './soundscaper-project-library-metadata-reader.ts';
+import {
+	readSoundscaperDesktopProjectLibraryMetadataSnapshotFromRow, resolveSoundscaperDesktopProjectLibraryMetadata,
+} from './soundscaper-project-library-metadata-reader.ts';
 import type { SoundscaperDesktopProjectLibraryLease } from './soundscaper-project-library-persistence-codecs.ts';
 import {
 	assertSoundscaperDesktopProjectLibraryPublicationLease,
@@ -78,7 +80,8 @@ export function selectSoundscaperDesktopProjectLibraryCurrentMedia(
 	excludedProjectId?: string,
 ): readonly Readonly<SoundscaperDesktopLibraryMedia>[] {
 	assertSoundscaperDesktopProjectLibraryDatabaseIdentity(database);
-	const metadata = validateSoundscaperDesktopLibraryMetadata(metadataValue);
+	const metadata = resolveSoundscaperDesktopProjectLibraryMetadata(metadataValue)
+		?? validateSoundscaperDesktopLibraryMetadata(metadataValue);
 	const expected = metadata.projects.filter(({ projectId }) => projectId !== excludedProjectId)
 		.map(({ projectId, projectRevision }) => [projectId, projectRevision] as const);
 	if (expected.length === 0) return Object.freeze([]);

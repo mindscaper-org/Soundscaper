@@ -22,6 +22,7 @@ import {
 	type SoundscaperDesktopLibraryMedia,
 	type SoundscaperDesktopLibraryMetadata,
 } from './soundscaper-project-library-metadata.ts';
+import { resolveSoundscaperDesktopProjectLibraryMetadata } from './soundscaper-project-library-metadata-reader.ts';
 import {
 	validateSoundscaperDesktopProjectLibraryLeaseToken,
 	type SoundscaperDesktopProjectLibraryLease,
@@ -157,7 +158,8 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 		: SoundscaperDesktopAdmittedPublicationProject.forProject(admittedProject, request.project);
 	const bodyInputs = denseArray(request.bodies, 'Soundscaper desktop baseline publication bodies', MAXIMUM_BODIES)
 		.map(normalizeBodyInput);
-	const currentMetadata = validateSoundscaperDesktopLibraryMetadata(currentMetadataValue);
+	const currentMetadata = resolveSoundscaperDesktopProjectLibraryMetadata(currentMetadataValue)
+		?? validateSoundscaperDesktopLibraryMetadata(currentMetadataValue);
 	const retainedMedia = validateSoundscaperDesktopLibraryMetadata({
 		...currentMetadata,
 		media: retainedMediaValue,

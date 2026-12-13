@@ -299,6 +299,7 @@ test('native Save and the first subsequent List share one validation of the exac
 	const select = database.prepare('SELECT json FROM library_metadata WHERE singleton = 1');
 	committedCatalog.readJson = () => select.get()?.json;
 	const session = main.openSession(handshake);
+	assert.equal((await session.listProjects()).projects.length, catalog.projects.length);
 	const project = createSoundscaperProject({ id: 'real-reclaim-catalog-project', title: 'Reclamation copy control' });
 	const publicationId = 'c'.repeat(48);
 	const parse = JSON.parse;
@@ -306,6 +307,14 @@ test('native Save and the first subsequent List share one validation of the exac
 	const observer = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
 		if (value === committedJson) exactParses++;
 		return parse(value, reviver);
+	});
+	const encode = TextEncoder.prototype.encode;
+	let predecessorEncodes = 0;
+	const measureEncoding = context.mock.method(TextEncoder.prototype, 'encode', function (
+		this: TextEncoder, ...args: Parameters<typeof encode>
+	) {
+		if (args[0] === initialJson) predecessorEncodes++;
+		return encode.call(this, ...args);
 	});
 	const admit = SoundscaperDesktopDocumentSizeAdmission.prototype.admit;
 	let predecessorVisits = 0;
@@ -349,7 +358,10 @@ test('native Save and the first subsequent List share one validation of the exac
 		assert.deepEqual(await session.readProjectBundle(project.id), edited);
 		assert.equal(measureAdmission.mock.callCount(), 2);
 		assert.equal(predecessorVisits, 0, 'Save sizes below the native warning threshold never scan prior document sizes');
+		assert.equal(predecessorEncodes, 3,
+			`Save reuses its admitted ${String(Buffer.byteLength(initialJson))}-byte catalog while preparing publication`);
 	} finally {
+		measureEncoding.mock.restore();
 		measureAdmission.mock.restore();
 		observer.mock.restore();
 	}
