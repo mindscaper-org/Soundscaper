@@ -135,7 +135,12 @@ function validateFreezeRequirements(
 	const context = projectContext(project);
 	const manifest = normalizeProjectFeatureRequirements(project.featureRequirements, context);
 	const observed = reconcileNative(manifest);
-	const reconciled = reconcileNative(reconcileFreezeRequirements(project, manifest, label, loadExpected, context));
+	const expected = loadExpected(project);
+	if (manifest.requirements.length === 0 && observed.requirements.length === 0 && expected.length === 0) {
+		// Normalization already checked the full context and neither owned inventory adds a requirement.
+		return { context, reconciled: observed };
+	}
+	const reconciled = reconcileNative(reconcileFreezeRequirements(project, manifest, label, () => expected, context));
 	if (JSON.stringify(observed) !== JSON.stringify(reconciled)) {
 		throw new RangeError(`${label} audio-freeze requirements are not in exact reconciled form.`);
 	}
