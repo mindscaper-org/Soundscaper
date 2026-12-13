@@ -165,16 +165,19 @@ export class SoundscaperDeliveryQueueRepository {
 		`).get() !== undefined;
 	}
 
-	events(after: number, limit: number): readonly SoundscaperDeliveryEvent[] {
+	events(after: number, limit: number): Readonly<{ rows: readonly SoundscaperDeliveryEvent[]; hasMore: boolean }> {
 		const select = this.#selectEvents ??= this.#database.prepare(`
 			SELECT sequence, event_json, created_at_ms FROM delivery_events
 			WHERE sequence > ? ORDER BY sequence LIMIT ?
 		`);
 		const rows = select.all(after, limit + 1) as Record<string, unknown>[];
-		return Object.freeze(rows.map((row) => {
+		const hasMore = rows.length > limit;
+		if (hasMore) rows.pop();
+		const events = rows.map((row) => {
 			const event = JSON.parse(String(row.event_json)) as Omit<SoundscaperDeliveryEvent, 'sequence' | 'createdAtMs'>;
 			return Object.freeze({ ...event, sequence: Number(row.sequence), createdAtMs: Number(row.created_at_ms) });
-		}));
+		});
+		return { rows: Object.freeze(events), hasMore };
 	}
 
 	attemptReports(jobId: string): readonly SoundscaperDeliveryAttemptReportRow[] {

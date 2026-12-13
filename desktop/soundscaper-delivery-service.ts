@@ -239,12 +239,11 @@ export class SoundscaperDeliveryService {
 		this.#assertOpen();
 		const after = nonNegativeInteger(request.afterSequence ?? 0, 'event cursor');
 		const limit = boundedLimit(request.limit ?? 100);
-		const rows = this.#repository.events(after, limit);
-		const page = rows.slice(0, limit);
+		const { rows: page, hasMore } = this.#repository.events(after, limit);
 		return Object.freeze({
-			events: Object.freeze(page),
+			events: page,
 			nextSequence: page.at(-1)?.sequence ?? after,
-			hasMore: rows.length > limit,
+			hasMore,
 		});
 	}
 

@@ -75,7 +75,7 @@ test('delivery mutations retain their last timestamp when the wall clock moves b
 	assert.equal(repository.attemptReports(JOB).length, 2);
 	assertTimestamp(fixture.database, JOB, 1_001);
 	assertTimestamp(fixture.database, SECOND_JOB, 1_000);
-	const events = repository.events(0, 100);
+	const { rows: events } = repository.events(0, 100);
 	assert.ok(events.length > 10);
 	assert.deepEqual(events.map(({ sequence }) => sequence), events.map((_, index) => index + 1));
 	assert.equal(events.at(-1)?.createdAtMs, 999, 'lease/event clocks retain actual wall time');
@@ -127,7 +127,7 @@ test('delivery progress reuses journal statements and retains the exact sequence
 	for (let step = 1; step <= 32; step += 1) repository.progress(JOB, step / 32);
 
 	assert.equal(repository.row(JOB).progress, 1);
-	assert.deepEqual(repository.events(0, 100).map(({ sequence, type, jobId }) => ({ sequence, type, jobId })),
+	assert.deepEqual(repository.events(0, 100).rows.map(({ sequence, type, jobId }) => ({ sequence, type, jobId })),
 		Array.from({ length: 32 }, (_, index) => ({ sequence: 9999 + index, type: 'progress', jobId: JOB })));
 	assert.equal(journalPreparations, 3);
 });

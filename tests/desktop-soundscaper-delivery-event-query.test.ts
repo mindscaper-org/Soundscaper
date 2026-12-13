@@ -75,3 +75,29 @@ test('native Delivery Queue polling reuses its event query and observes live cur
 	assert.deepEqual(observedReads, expectedReads);
 	assert.equal(prepare.mock.calls.filter(({ arguments: [sql] }) => query.test(String(sql))).length, 1);
 });
+
+test('native Delivery Queue keeps a valid event page readable before a damaged later row', async context => {
+	const { service, outputRoot } = await deliveryClaimFixture(context, 0);
+	const original = service.events({ limit: 3 });
+	const [, second, lookahead] = original.events;
+	assert.ok(second && lookahead);
+	using database = new DatabaseSync(join(outputRoot, '..', 'delivery.sqlite'));
+	const read = database.prepare('SELECT event_json FROM delivery_events WHERE sequence = ?');
+	const text = read.get(lookahead.sequence)?.event_json;
+	assert.ok(typeof text === 'string');
+	const write = database.prepare('UPDATE delivery_events SET event_json = ? WHERE sequence = ?');
+	write.run('{"type":', lookahead.sequence);
+	try {
+		const parse = context.mock.method(JSON, 'parse');
+		let page: ReturnType<typeof service.events>;
+		try { page = service.events({ limit: 2 }); }
+		finally { parse.mock.restore(); }
+		assert.deepEqual(page, { events: original.events.slice(0, 2), nextSequence: second.sequence, hasMore: true });
+		context.diagnostic(`${String(parse.mock.callCount())} decoded events for a two-event page with a later row`);
+		assert.equal(parse.mock.callCount(), 2);
+		assert.throws(() => service.events({ afterSequence: page.nextSequence, limit: 2 }), SyntaxError);
+	} finally { write.run(text, lookahead.sequence); }
+
+	assert.deepEqual(service.events({ afterSequence: second.sequence, limit: 2 }),
+		{ events: [lookahead], nextSequence: lookahead.sequence, hasMore: false });
+});

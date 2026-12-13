@@ -79,7 +79,7 @@ test('delivery progress still reports a missing job without appending an event',
 	});
 	const repository = new SoundscaperDeliveryQueueRepository(database, () => lease, () => 1_000);
 	assert.throws(() => repository.progress('a'.repeat(48), 0.5), /job does not exist/u);
-	assert.deepEqual(repository.events(0, 100), []);
+	assert.deepEqual(repository.events(0, 100), { rows: [], hasMore: false });
 });
 
 async function request(port: MessagePort, sequence: number, operation: string, payload: unknown, ok = true): Promise<unknown> {
