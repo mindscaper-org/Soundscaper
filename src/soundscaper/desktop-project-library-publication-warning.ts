@@ -5,6 +5,7 @@ import { MAXIMUM_PROJECT_PUBLICATION_DOCUMENT_BYTES } from '../common/editor/pro
 import type { EditorProjectRuntimeProfile } from '../common/editor/project-runtime-profile.ts';
 import type { ProjectPublicationStore } from '../common/editor/storage/project-publication-options.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
+import { soundscaperProjectClone } from './editor-project-profile.ts';
 import { snapshotSoundscaperDesktopProject } from './desktop-project-library-renderer-contract.ts';
 import { allowedRecord, abortSignal } from './desktop-project-library-renderer-validation.ts';
 import { snapshotSoundscaperDesktopStorePublication } from './desktop-project-library-store-publication.ts';
@@ -25,6 +26,7 @@ const DOCUMENT_APPROVALS = new WeakMap<NonNullable<FileSizeWarningOptions['confi
 }>>();
 const PREPARED_PUBLICATIONS = new WeakMap<object, Readonly<{
 	profile: EditorProjectRuntimeProfile; store: object; request: Readonly<SoundscaperDesktopRendererPublication>;
+	expectedProject: SoundscaperProject | undefined;
 }>>();
 
 export async function admitSoundscaperDesktopStorePublication(
@@ -37,13 +39,26 @@ export async function admitSoundscaperDesktopStorePublication(
 /** Holds the admitted snapshot privately until its renderer queues it. */
 export async function prepareSoundscaperDesktopStorePublication(
 	store: ProjectPublicationStore, profile: EditorProjectRuntimeProfile, project: unknown, optionsValue: unknown = {},
+	conditional?: Readonly<{ expectedProject: unknown }>,
 ): Promise<object> {
+	const expectedProject = conditional ? soundscaperProjectClone(profile, conditional.expectedProject) : undefined;
 	const { snapshot, options } = await snapshotSoundscaperDesktopStorePublication(store, profile, project, optionsValue);
 	const token = Object.freeze({});
 	const approved = createSoundscaperDesktopDocumentApproval(profile, snapshot, options);
 	const request = publicationFromSnapshot(snapshot, validatedOptions({ ...approved }));
-	PREPARED_PUBLICATIONS.set(token, { profile, store, request });
+	PREPARED_PUBLICATIONS.set(token, { profile, store, request, expectedProject });
 	return token;
+}
+
+/** A conditional store save may supply its detached predecessor through the same publication token. */
+export function snapshotSoundscaperDesktopExpectedProject(
+	profile: EditorProjectRuntimeProfile, store: object, expectedValue: unknown, projectValue: unknown,
+): SoundscaperProject {
+	if (expectedValue === undefined && projectValue && typeof projectValue === 'object') {
+		const prepared = PREPARED_PUBLICATIONS.get(projectValue);
+		if (prepared?.profile === profile && prepared.store === store && prepared.expectedProject) return prepared.expectedProject;
+	}
+	return soundscaperProjectClone(profile, expectedValue);
 }
 
 export function soundscaperDesktopPublicationWarningOptions(value: unknown = {}): FileSizeWarningOptions {

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { confirmFileSizeWarning, type FileSizeWarningConfirmation, type FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts'
-import { admitSoundscaperDesktopPublication, rendererPublicationRequest, soundscaperDesktopMediaWarningOptions, soundscaperDesktopPublicationWarningOptions, type SoundscaperDesktopRendererPublication as RendererPublication } from './desktop-project-library-publication-warning.ts'
+import { admitSoundscaperDesktopPublication, rendererPublicationRequest, snapshotSoundscaperDesktopExpectedProject, soundscaperDesktopMediaWarningOptions, soundscaperDesktopPublicationWarningOptions, type SoundscaperDesktopRendererPublication as RendererPublication } from './desktop-project-library-publication-warning.ts'
 import { SoundscaperDesktopFreezeSizeAdmission, assertSoundscaperDesktopMediaPublicationCurrent } from './desktop-project-library-freeze-size-warning.ts'
 import { raceAbortablePromise } from '../common/foundation/abort-race.ts'
 import { SCAPE_ARCHIVE_LIMITS } from '../common/scape/archive-limits.ts';
@@ -240,7 +240,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 	}
 
 	publishProjectIfCurrent(expectedValue: unknown, projectValue: unknown, options: FileSizeWarningOptions = {}): Promise<SoundscaperProject | null> {
-		const expected = soundscaperProjectClone(this.#profile, expectedValue)
+		const expected = snapshotSoundscaperDesktopExpectedProject(this.#profile, this.#store, expectedValue, projectValue)
 		const request = rendererPublicationRequest(this.#profile, { project: projectValue, ...soundscaperDesktopPublicationWarningOptions(options) }, this.#store)
 		const projectId = validateSoundscaperDesktopProjectId(String(expected.id))
 		if (String(request.project.id) !== projectId) {
@@ -255,7 +255,7 @@ class Renderer implements SoundscaperDesktopProjectLibraryRenderer {
 	publishProjectIfCurrentWithWriteFence(
 		expectedValue: unknown, projectValue: unknown, token: string, options: FileSizeWarningOptions = {},
 	): Promise<SoundscaperProject | null> {
-		const expected = soundscaperProjectClone(this.#profile, expectedValue)
+		const expected = snapshotSoundscaperDesktopExpectedProject(this.#profile, this.#store, expectedValue, projectValue)
 		const request = rendererPublicationRequest(this.#profile, { project: projectValue, ...soundscaperDesktopPublicationWarningOptions(options) }, this.#store)
 		const projectId = validateSoundscaperDesktopProjectId(String(expected.id))
 		if (String(request.project.id) !== projectId || typeof token !== 'string'

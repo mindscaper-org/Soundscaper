@@ -232,18 +232,16 @@ function proxyHandler<Store extends SoundscaperDesktopProjectStoreLocal>(
 			optionsValue: unknown = {},
 		) => {
 			const options = saveOptions(optionsValue);
-			const expected = soundscaperProjectClone(profile, expectedValue);
-			const project = await prepareSoundscaperDesktopStorePublication(localStore, profile, projectValue, options);
-			return renderer.publishProjectIfCurrent(expected, project);
+			const project = await prepareSoundscaperDesktopStorePublication(localStore, profile, projectValue, options, { expectedProject: expectedValue });
+			return renderer.publishProjectIfCurrent(undefined, project);
 		},
 		claimProjectWriteFence: (projectId: string) => renderer.claimProjectWriteFence(projectId),
 		saveProjectIfCurrentWithWriteFence: async (
 			expectedValue: unknown, projectValue: unknown, token: string, optionsValue: unknown = {},
 		) => {
 			const options = saveOptions(optionsValue);
-			const expected = soundscaperProjectClone(profile, expectedValue);
-			const project = await prepareSoundscaperDesktopStorePublication(localStore, profile, projectValue, options);
-			return renderer.publishProjectIfCurrentWithWriteFence(expected, project, token);
+			const project = await prepareSoundscaperDesktopStorePublication(localStore, profile, projectValue, options, { expectedProject: expectedValue });
+			return renderer.publishProjectIfCurrentWithWriteFence(undefined, project, token);
 		},
 		// Desktop main cannot be rewound through its shadow-only repository,
 		// so rollback is conservatively refused.
