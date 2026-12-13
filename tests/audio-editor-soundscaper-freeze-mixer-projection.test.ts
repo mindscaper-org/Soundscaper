@@ -54,6 +54,48 @@ void test('Freeze projection removes only sidechains whose target rack was repla
 	assert.ok(Object.isFrozen(project.mixer.edges));
 });
 
+void test('reopened Playback and delivery skip copying tracks when no Freeze render has been admitted', async context => {
+	const fixture = await audioRenderCustody(context);
+	const { controller, playback, store } = fixture;
+	const frames = 128;
+	const pcm = [new Float32Array(frames).fill(0.125), new Float32Array(frames).fill(0.375)];
+	pcm[0]![0] = -0;
+	const source = createAudioSource({ id: 'plain-dialogue', frameCount: frames, channelCount: 2 });
+	const clip = createAudioClip({ id: 'plain-selection', sourceId: source.id, durationFrames: frames });
+	const tracks = [createAudioTrack({ id: 'unfrozen-voice', clipIds: [clip.id] }),
+		...Array.from({ length: 64 }, (_, position) => createAudioTrack({ id: `unfrozen-guide-${String(position)}` }))];
+	const project = createSoundscaperProject({ id: 'plain-playback', sources: [source], clips: [clip], tracks });
+	const map = Array.prototype.map;
+	let inspectedTracks = 0;
+	Array.prototype.map = new Proxy(map, {
+		apply(target, receiver: unknown, args: unknown[]) {
+			const first: unknown = Array.isArray(receiver) ? receiver[0] : null;
+			if (Array.isArray(receiver) && first && typeof first === 'object' && 'id' in first && first.id === tracks[0]?.id
+				&& new Error().stack?.includes('at selectFreshAdmissions')) inspectedTracks += receiver.length;
+			return Reflect.apply(target, receiver, args) as unknown;
+		},
+	});
+	try {
+		await fixture.open(project, new Map([[source.id, pcm]]));
+		const reopened = clipboardProject(controller.project);
+		await controller.actions.transport.playPause();
+		assert.equal(controller.engine.getState().state, 'playing');
+		assert.equal(playback.getFreezeStatus(reopened, tracks[0]!.id), 'none');
+		for (const delivery of [playback.projectForAudioRenderedFallbackDelivery(reopened),
+			playback.projectForVideoRenderedFallbackDelivery(reopened)]) {
+			assert.deepEqual(delivery.requiredAudioSourceIds, []);
+			assert.deepEqual(delivery.project.tracks, project.tracks);
+		}
+	} finally {
+		Array.prototype.map = map;
+		await controller.actions.transport.stop();
+	}
+	assert.deepEqual((await fixture.render(frames)).map(channel => channel[frames - 1]), [0.125, 0.375]);
+	assertPcmChannelsEqual(await readCustodyPcm(store, source), pcm, 'the signed-zero source');
+	context.diagnostic(`${String(inspectedTracks)} tracks copied to check for admitted freezes`);
+	assert.equal(inspectedTracks, 0);
+});
+
 void test('reopened Freeze playback and delivery reserve only possible rendered-clip ID collisions', async context => {
 	const { controller, store, playback, native, open } = await audioRenderCustody(context);
 	const pcm = Float32Array.from({ length: 64 }, (_, position) => position === 0 ? -0 : (position % 9 - 4) / 8);

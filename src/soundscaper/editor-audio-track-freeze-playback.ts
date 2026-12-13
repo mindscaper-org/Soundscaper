@@ -285,7 +285,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 
 	function selectFreshAdmissions(projectValue: object): readonly FreezeAdmission[] {
 		const project = dataRecord(projectValue, 'freeze playback project');
-		if (!isCurrentProjectSchemaIdentity(project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return Object.freeze([]);
+		if (!admissions.size || !isCurrentProjectSchemaIdentity(project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return Object.freeze([]);
 		const tracks = dataArray(project.tracks, 'project.tracks').filter(track => Object.hasOwn(track, 'audioFreeze'));
 		if (!tracks.length) return Object.freeze([]);
 		const projectId = stableId(project.id, 'freeze playback project');
