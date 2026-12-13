@@ -260,7 +260,7 @@ export class SoundscaperDeliveryService {
 			? this.#repository.rows("state = 'queued' AND project_id = ? ORDER BY position", project.projectId)
 			: [this.#repository.row(expectedJobId)].filter((row) => row.state === 'queued' && row.project_id === project.projectId);
 		for (const row of candidates) {
-			const description = soundscaperDeliveryDescription(row);
+			const description = soundscaperDeliveryDescription(row, this.#repository);
 			try { assertSoundscaperDeliveryCurrentV1(description, authority); }
 			catch (error) {
 				if (!(error instanceof SoundscaperDeliveryContractError)

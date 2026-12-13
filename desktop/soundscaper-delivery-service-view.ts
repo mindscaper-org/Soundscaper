@@ -101,9 +101,11 @@ function readCachedDescription(cache: DeliveryDescriptionCache, row: Soundscaper
 }
 
 export function soundscaperDeliveryDescription(
-	row: SoundscaperDeliveryQueueRow,
+	row: SoundscaperDeliveryQueueRow, repository?: DeliveryViewRepository,
 ): SoundscaperDeliveryDescriptionV1 {
-	return validateSoundscaperDeliveryDescriptionV1(JSON.parse(String(row.description_json)));
+	const text = String(row.description_json);
+	const previouslyVerified = repository && verifiedQueueDescriptions.get(repository)?.byText.get(text);
+	return previouslyVerified ?? validateSoundscaperDeliveryDescriptionV1(JSON.parse(text));
 }
 
 export function soundscaperDeliverySummary(
