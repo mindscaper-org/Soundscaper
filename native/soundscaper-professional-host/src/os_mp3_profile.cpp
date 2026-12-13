@@ -52,23 +52,26 @@ bool exactMp3(
 		|| expectedChannelCount < 1u || expectedChannelCount > 2u
 		|| expectedBitrateKbps == 0u) return false;
 	size_t offset = 0u;
-	if (!id3v2Offset(bytes, offset)) return false;
-	// Sample rate and bitrate stay fixed across the admitted chain. Padding is per frame.
+	if (!id3v2Offset(bytes, offset) || bytes.size() - offset < 4u) return false;
+	// Verify the first header's MPEG version, layer and requested CBR tuple.
+	constexpr uint32_t mpegMask = 0xfffe0000u;
+	constexpr uint32_t mpeg1Layer3 = 0xffe00000u | (3u << 19u) | (1u << 17u);
+	const uint32_t first = bigEndian32(bytes.data() + offset);
+	const uint32_t bitrateIndex = first >> 12u & 0x0fu;
+	const uint32_t rateIndex = first >> 10u & 0x03u;
+	if ((first & mpegMask) != mpeg1Layer3 || rateIndex >= mpeg1SampleRates.size()
+		|| mpeg1Layer3BitratesKbps[bitrateIndex] != expectedBitrateKbps
+		|| mpeg1SampleRates[rateIndex] != expectedSampleRate) return false;
+	// Later headers must match the verified geometry. Padding remains per frame.
+	constexpr uint32_t profileMask = mpegMask | (0xfu << 12u) | (3u << 10u);
+	const uint32_t profile = first & profileMask;
+	const bool mono = expectedChannelCount == 1u;
 	const uint64_t unpaddedFrameBytes = 144000ull * expectedBitrateKbps / expectedSampleRate;
 	uint32_t frameCount = 0u;
 	while (offset <= bytes.size() && bytes.size() - offset >= 4u) {
 		const uint32_t header = bigEndian32(bytes.data() + offset);
-		const uint32_t version = header >> 19u & 0x03u;
-		const uint32_t layer = header >> 17u & 0x03u;
-		const uint32_t bitrateIndex = header >> 12u & 0x0fu;
-		const uint32_t sampleRateIndex = header >> 10u & 0x03u;
-		if (header >> 21u != 0x7ffu || version != 3u || layer != 1u
-			|| bitrateIndex == 0u || bitrateIndex == 0x0fu || sampleRateIndex == 3u) break;
-		const uint32_t bitrateKbps = mpeg1Layer3BitratesKbps[bitrateIndex];
-		const uint32_t sampleRate = mpeg1SampleRates[sampleRateIndex];
-		const uint32_t channelCount = (header >> 6u & 0x03u) == 3u ? 1u : 2u;
-		if (bitrateKbps != expectedBitrateKbps || sampleRate != expectedSampleRate
-			|| channelCount != expectedChannelCount) return false;
+		if ((header & profileMask) != profile) break;
+		if (((header & 0xc0u) == 0xc0u) != mono) return false;
 		const uint32_t padding = header >> 9u & 0x01u;
 		const uint64_t frameBytes = unpaddedFrameBytes + padding;
 		if (frameBytes < 4u || frameBytes > bytes.size() - offset) return false;
