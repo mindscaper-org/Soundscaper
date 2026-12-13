@@ -105,13 +105,20 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 	const descriptor = Object.getOwnPropertyDescriptor(Map.prototype, 'set')!;
 	const set = Map.prototype.set;
 	let indexesDuringUpload = 0;
+	let wholePacketViews = 0;
 	Object.defineProperty(Map.prototype, 'set', { ...descriptor, value: function observedSet(this: Map<unknown, unknown>, key: unknown, value: unknown) {
 		if (streaming && key === marker && value !== null && typeof value === 'object'
 			&& (value as { storageKey?: unknown }).storageKey === marker) indexesDuringUpload++;
 		return set.call(this, key, value);
 	} });
 	try {
-		assert.deepEqual(await observeSave(() => adapter.createScapeProjectIfAbsent(mutableInput)), project);
+		const subarray = Uint8Array.prototype.subarray;
+		const views = context.mock.method(Uint8Array.prototype, 'subarray', function (this: Uint8Array, start?: number, end?: number) {
+			if (streaming && start === 0 && end === this.byteLength && new Error().stack?.includes('streamFreezeBody')) wholePacketViews++;
+			return subarray.call(this, start, end);
+		});
+		try { assert.deepEqual(await observeSave(() => adapter.createScapeProjectIfAbsent(mutableInput)), project); }
+		finally { views.mock.restore(); }
 		assert.deepEqual(requiredBodies, [24]);
 		assert.equal(chunkWrites, 48);
 		const visible = await session.readProjectBundle(project.id);
@@ -121,6 +128,7 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 			projectId: project.id, metadataRevision: visible.metadataRevision, projectRevision: visible.project.projectRevision,
 			projectSha256: visible.project.sha256, body, offset: 0, length: bytes.byteLength,
 		}), bytes);
+		assert.equal(wholePacketViews, 0);
 
 		const edited = { ...project, revision: project.revision + 1, title: 'Edited title only' };
 		assert.deepEqual(await observeSave(() => adapter.saveProjectIfCurrent(project, edited)), edited);
@@ -205,7 +213,7 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 });
 
 function frozenProject() {
-	const pcm = Float32Array.of(0.25, -0.5);
+	const pcm = Float32Array.from({ length: 4_096 }, (_, index) => index === 0 ? -0 : (index % 127 - 63) / 128);
 	const bytes = new Uint8Array(4 + pcm.byteLength);
 	const encoded = new DataView(bytes.buffer);
 	encoded.setUint32(0, pcm.length, true);

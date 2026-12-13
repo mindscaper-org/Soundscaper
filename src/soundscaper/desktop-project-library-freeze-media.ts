@@ -160,7 +160,7 @@ async function streamFreezeBody(
 					SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES,
 					next.value.byteLength - offset,
 				)
-				const bytes = next.value.subarray(offset, offset + length)
+				const bytes = length === next.value.byteLength ? next.value : next.value.subarray(offset, offset + length)
 				if (delivered + bytes.byteLength > body.byteLength) {
 					throw new Error('The local freeze body exceeded its exact desktop descriptor.')
 				}
