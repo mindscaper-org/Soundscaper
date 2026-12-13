@@ -130,6 +130,20 @@ for (const refused of [true, false]) {
 			assert.deepEqual(output, input.map(pcm => Uint32Array.of(0x55, ...pcm.subarray(1, -1), 0x55)));
 			assert.equal(replyViews, 32);
 		});
+		if (!refused) await context.test('parameter enumeration decodes exact text from the enclosed payload', async child => {
+			const subarray = Buffer.prototype.subarray;
+			let replyViews = 0;
+			const views = child.mock.method(Buffer.prototype, 'subarray', function (this: Buffer, start?: number, end?: number) {
+				if (new Error().stack?.includes('BinaryReader')) replyViews++;
+				return subarray.call(this, start, end);
+			});
+			try { assert.deepEqual(await peer.describePluginParameters(instance), PARAMETERS); }
+			finally { views.mock.restore(); }
+			assert.equal(replyViews, 1, 'only the complete parameter payload needs a subview');
+			await assert.rejects(peer.describePluginParameters(instance), /oversized blob/u);
+			await assert.rejects(peer.describePluginParameters(instance), /invalid text/u);
+			assert.deepEqual(await peer.describePluginParameters(instance), PARAMETERS);
+		});
 		const { grantedPath } = owned;
 		assert.ok(grantedPath);
 		assert.notEqual(grantedPath, candidate.path);
@@ -159,10 +173,11 @@ for (const refused of [true, false]) {
 
 const CLOSING_PEER = `
 const { closeSync, writeSync } = require('node:fs');
-const [opened, closed, refused] = process.argv.slice(1);
+const [opened, closed, refused, ...parameterReplies] = process.argv.slice(1);
 writeSync(3, 'M5_NATIVE_PLUGIN_PROCESS_SUPERVISED_V1\\n');
 closeSync(3);
 let pending = Buffer.alloc(0);
+let parameterReply = 0;
 process.stdin.on('data', chunk => {
 	pending = Buffer.concat([pending, chunk]);
 	while (pending.length >= 8 && pending.length >= 8 + pending.readUInt32LE(4)) {
@@ -189,6 +204,9 @@ process.stdin.on('data', chunk => {
 		if (operation === 7) {
 			process.stdout.write(Buffer.from(closed, 'hex'), () => { if (refused === 'false') process.exit(0); });
 		}
+		if (operation === 10) {
+			process.stdout.write(Buffer.from(parameterReplies[parameterReply++ % parameterReplies.length], 'hex'));
+		}
 	}
 });`;
 
@@ -202,7 +220,28 @@ function closingPeerFrames(refused: boolean): readonly string[] {
 	closed.byte(2); closed.byte(7); closed.unsigned32(refused ? 9 : 0);
 	if (refused) closed.text('Fixture close was refused.');
 	else closed.blob(new Uint8Array());
-	return [nativeFrameHex(opened.value()), nativeFrameHex(closed.value()), String(refused)];
+	return [nativeFrameHex(opened.value()), nativeFrameHex(closed.value()), String(refused),
+		parameterFrame(PARAMETERS), parameterFrame([{ ...PARAMETERS[0]!, name: `${'🎚'.repeat(128)}x` }]),
+		parameterFrame([{ ...PARAMETERS[0]!, label: 'dB\u0000' }])];
+}
+
+const PARAMETERS = Array.from({ length: 96 }, (_, index) => ({
+	index, id: `effect-control-${String(index)}`,
+	name: index === 0 ? '🎚'.repeat(128) : `音形 ${String(index)} · Égalisation`,
+	label: index % 2 === 0 ? '' : 'Δ dB', defaultValue: index / 128, minimumValue: 0, maximumValue: 1, flags: index % 16,
+}));
+
+function parameterFrame(parameters: readonly (typeof PARAMETERS)[number][]): string {
+	const body = new BinaryWriter();
+	body.unsigned32(parameters.length);
+	for (const parameter of parameters) {
+		body.text(parameter.id); body.text(parameter.name); body.blob(Buffer.from(parameter.label, 'utf8'));
+		body.number(parameter.defaultValue); body.number(parameter.minimumValue); body.number(parameter.maximumValue);
+		body.unsigned32(parameter.flags);
+	}
+	const envelope = new BinaryWriter();
+	envelope.byte(2); envelope.byte(10); envelope.unsigned32(0); envelope.blob(body.value());
+	return nativeFrameHex(envelope.value());
 }
 
 function nativeFrameHex(body: Uint8Array): string {

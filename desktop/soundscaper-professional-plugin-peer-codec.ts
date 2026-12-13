@@ -132,7 +132,8 @@ export class BinaryReader {
 	}
 
 	text(maximum: number, allowEmpty = false): string {
-		const value = this.#takeBlob(maximum).toString('utf8');
+		const start = this.#advanceBlob(maximum);
+		const value = this.#bytes.toString('utf8', start, this.#offset);
 		if ((!allowEmpty && !value) || value.includes('\0')) throw new Error('The peer returned invalid text.');
 		return value;
 	}
@@ -157,14 +158,14 @@ export class BinaryReader {
 	}
 
 	#takeBlob(maximum: number): Buffer {
-		const length = this.unsigned32();
-		if (length > maximum) throw new Error('The peer returned an oversized blob.');
-		return this.#take(length);
+		const start = this.#advanceBlob(maximum);
+		return this.#bytes.subarray(start, this.#offset);
 	}
 
-	#take(length: number): Buffer {
-		const start = this.#advance(length);
-		return this.#bytes.subarray(start, this.#offset);
+	#advanceBlob(maximum: number): number {
+		const length = this.unsigned32();
+		if (length > maximum) throw new Error('The peer returned an oversized blob.');
+		return this.#advance(length);
 	}
 
 	#advance(length: number): number {
