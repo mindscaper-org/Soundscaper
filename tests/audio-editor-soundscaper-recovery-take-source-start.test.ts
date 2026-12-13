@@ -3,13 +3,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { unzipSync, zipSync } from 'fflate';
+import { createAudioClip, createAudioSource } from '../src/common/editor/project-media-factory.ts';
 import type { ProjectRecoveryChange } from '../src/common/editor/project-recovery-reason.ts';
 import { packPlanarFloat32 } from '../src/common/editor/wavpack/pcm.js';
 import { createDigest, hex } from '../src/common/media/bytes.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual, assertPcmSamplesEqual } from './helpers/assert-pcm-samples.ts';
-import { audioRenderCustody } from './helpers/audio-render-custody.ts';
+import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { createCycleProducedTakeFixture, type CycleProducedPcm } from './helpers/cycle-produced-take-fixture.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
@@ -31,9 +32,20 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-
 			compRegions: [{ id: 'independent-selection', takeId: 'independent-take', startSample: 112, endSample: 120 }],
 		};
 		const { id, sampleRate, tracks, sequences, primarySequenceId } = cycle.project;
-		const sources = cycle.pcm.map(pcm => ({ ...pcm.source, contentSha256: framedPcmDigest(pcm) }));
+		const guideSamples = Float32Array.of(0.125, -0, -0.5, 0.375);
+		const guides = damage === 'absent-both-source-starts' ? Array.from({ length: 64 }, (_, position) =>
+			createAudioSource({ id: `guide-${String(position)}`, sampleRate, frameCount: guideSamples.length, channelCount: 1,
+				contentSha256: independentlyHashPcm([guideSamples]) })) : [];
+		for (const guide of guides) {
+			const writer = await cycle.store.beginSourceWrite(guide.storageKey, guide);
+			await writer.write([guideSamples]);
+			await writer.commit();
+		}
+		const sources = [...guides, ...cycle.pcm.map(pcm => ({ ...pcm.source, contentSha256: framedPcmDigest(pcm) }))];
 		const project = createSoundscaperProject({ id, sampleRate, sources, tracks, sequences,
-			primarySequenceId, takeGroups: [authored, sibling] });
+			primarySequenceId, takeGroups: [authored, sibling], projectBin: { clips: guides.map(source => createAudioClip({
+				id: `${source.id}-clip`, sourceId: source.id, durationFrames: guideSamples.length,
+			})) } });
 		const saved = await archive.exportScapeProject(project, cycle.store);
 		assert.ok(saved.blob);
 		const edited = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
@@ -63,7 +75,24 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-
 			payload[4] = payload[4]! ^ 0xff;
 			input = new Blob([Uint8Array.from(zipSync(entries, { level: 0 }))], { type: edited.type });
 		}
-		const result = await archive.importScapeProject(input, store, { recover: true });
+		const originalFind = Array.prototype.find;
+		let takeSourceVisits = 0;
+		if (guides.length) Array.prototype.find = new Proxy(originalFind, {
+			apply(target, receiver: unknown, args: unknown[]) {
+				const [predicate, thisArg] = args;
+				if (Array.isArray(receiver) && receiver.length === sources.length && typeof predicate === 'function'
+					&& new Error().stack?.includes('at restoreWholeSourceTakeStarts')) {
+					return Reflect.apply(target, receiver, [(...values: unknown[]) => {
+						takeSourceVisits += 1;
+						return Reflect.apply(predicate, thisArg, values);
+					}]) as unknown;
+				}
+				return Reflect.apply(target, receiver, args) as unknown;
+			},
+		});
+		const result = await archive.importScapeProject(input, store, { recover: true }).finally(() => {
+			Array.prototype.find = originalFind;
+		});
 		const reopened: unknown = await store.loadProject(result.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
@@ -96,6 +125,13 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-
 		assert.ok(output && expected);
 		const samples = output.map(sample => Math.abs(sample) <= Number.EPSILON ? 0 : sample);
 		assertPcmSamplesEqual(samples, Float32Array.from(expected), 'Flatten output from the recovered take');
+		if (guides.length) {
+			const first = reopened.sources.find(source => source.id === guides[0]?.id);
+			assert.ok(first?.kind === 'audio');
+			assertPcmChannelsEqual(await readCustodyPcm(store, first), [guideSamples], 'independent guide PCM');
+			context.diagnostic(`${String(takeSourceVisits)} repeated source visits while restoring whole-source take starts`);
+			assert.equal(takeSourceVisits, 0);
+		}
 	});
 }
 

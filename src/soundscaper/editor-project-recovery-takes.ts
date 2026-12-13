@@ -133,7 +133,9 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 				if (originalById?.get(group.id) === group
 					&& (savedIdentities ??= exactSavedTakeIdentities(savedGroups)).get(laneId) === lane
 					&& savedIdentities.get(take.id) === take && attempt(path, draft => {
-						if (!admittedTakeSource(take.sourceId, draft.sources)) throw new RangeError('The take has no verified audio source.');
+						if (!isVerifiedTakeSource(findTakeSource(take.sourceId, draft.sources))) {
+							throw new RangeError('The take has no verified audio source.');
+						}
 						const takes = values(group.takes).slice();
 						takes[index] = { ...take, laneId };
 						const current = values(draft.takeGroups);
@@ -212,17 +214,30 @@ function exactSavedTakeIdentities(saved: readonly unknown[]): ReadonlyMap<unknow
 	return exactRecordIdIndex(identities);
 }
 
-function admittedTakeSource(id: unknown, sources: unknown): DataRecord | null {
-	const source = record(values(sources).find(value => record(value)?.id === id));
-	return source?.kind === 'audio' && typeof source.contentSha256 === 'string' && !externalMediaForSource(source) ? source : null;
+function findTakeSource(id: unknown, sources: unknown): DataRecord | null {
+	return record(values(sources).find(value => record(value)?.id === id));
+}
+
+function isVerifiedTakeSource(source: DataRecord | null | undefined): source is DataRecord {
+	return source?.kind === 'audio' && typeof source.contentSha256 === 'string' && !externalMediaForSource(source);
 }
 
 function restoreWholeSourceTakeStarts(group: DataRecord, slots: readonly number[], sources: unknown): DataRecord {
 	const takes = values(group.takes).slice();
+	let sourceIndex: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	if (slots.length > 1) {
+		const required = new Set(slots.map(slot => record(takes[slot])!.sourceId));
+		const candidates: DataRecord[] = [];
+		for (const value of values(sources)) {
+			const source = record(value);
+			if (source && required.has(source.id)) candidates.push(source);
+		}
+		sourceIndex = exactRecordIdIndex(candidates);
+	}
 	for (const slot of slots) {
 		const take = record(takes[slot])!;
-		const source = admittedTakeSource(take.sourceId, sources);
-		if (!source
+		const source = sourceIndex ? sourceIndex.get(take.sourceId) : findTakeSource(take.sourceId, sources);
+		if (!isVerifiedTakeSource(source)
 			|| !sampleFrame(take.startSample) || !sampleFrame(take.endSample) || take.endSample <= take.startSample
 			|| source.frameCount !== take.endSample - take.startSample) {
 			throw new RangeError('The retained audio source does not establish a unique start for this take.');
