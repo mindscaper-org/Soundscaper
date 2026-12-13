@@ -39,11 +39,11 @@ export async function runHeadlessMacroBatch(bridge: HeadlessMacroBridge): Promis
 		const { name, source, format } = await bridge.claim();
 		signal.throwIfAborted();
 		const inputs = await fileService.chooseFiles({ purpose: 'audio', multiple: true });
-		if (!inputs.length) throw new Error('No input audio files were admitted.');
 		let folderId: string | undefined;
 		let success = false;
 		try {
 			signal.throwIfAborted();
+			if (!inputs.length) throw new Error('No input audio files were admitted.');
 			folderId = outputDirectory(await fileService.chooseBatchSaveDirectory()).id;
 			signal.throwIfAborted();
 			const names = inputs.map(input => macroFileBatchOutputName(input.name, format));

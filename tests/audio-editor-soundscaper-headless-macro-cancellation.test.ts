@@ -11,6 +11,47 @@ import { runHeadlessMacroBatch } from '../src/soundscaper/headless-macro-batch.t
 import { deferred } from './helpers/async-test-control.ts';
 import { floatWave } from './helpers/float32-wave-fixture.ts';
 
+for (const cancelled of [true, false]) {
+	void test(`an empty headless input picker reports its ${cancelled ? 'cancellation' : 'empty selection'}`, async context => {
+		const desktop = Object.getOwnPropertyDescriptor(globalThis, 'scapeDesktop');
+		context.after(() => {
+			if (desktop) Object.defineProperty(globalThis, 'scapeDesktop', desktop);
+			else Reflect.deleteProperty(globalThis, 'scapeDesktop');
+		});
+		const awaitingFiles = deferred<void>();
+		const files = deferred<readonly never[]>();
+		let cancel: (() => void) | undefined;
+		let subscribed = false;
+		Object.defineProperty(globalThis, 'scapeDesktop', { configurable: true, value: { v1: {
+			chooseFiles() {
+				awaitingFiles.resolve();
+				return files.promise;
+			},
+			chooseBatchSaveDirectory() { assert.fail('an empty input selection cannot authorize output'); },
+			releaseRead() { assert.fail('no input grant was created'); },
+		} } });
+		const operation = runHeadlessMacroBatch({
+			claim: async () => ({ name: 'Trim', source: 'await sound.select.all();', format: 'wav' }),
+			onCancel(listener) {
+				cancel = listener;
+				subscribed = true;
+				return () => { subscribed = false; };
+			},
+			row() { assert.fail('an empty input selection cannot report a file'); },
+			finish() { assert.fail('the entry point reports the rejection'); },
+		});
+		const rejection = assert.rejects(operation, (error: unknown) => cancelled
+			? error instanceof DOMException && error.name === 'AbortError'
+			: error instanceof Error && error.message === 'No input audio files were admitted.');
+		await Promise.race([awaitingFiles.promise, rejection.then(() => assert.fail('the input picker must be entered'))]);
+		assert.ok(cancel && subscribed);
+		if (cancelled) cancel();
+		files.resolve([]);
+		await rejection;
+		assert.equal(subscribed, false);
+	});
+}
+
 void test('cancelling while headless macro output authorization is pending releases the grant before planning', async context => {
 	const desktop = Object.getOwnPropertyDescriptor(globalThis, 'scapeDesktop');
 	context.after(() => {
