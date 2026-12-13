@@ -11,9 +11,9 @@ namespace soundscaper::vamp::detail {
 class VampPcmBatch {
 public:
 	VampPcmBatch(std::vector<std::vector<float>> &history, const float *const *planes,
-		std::size_t frames, std::size_t blockSize)
+		std::size_t frames, std::size_t blockSize, std::size_t maximumHistoryFrames)
 		: buffers(history), input(history.front().empty() && frames >= blockSize ? planes : nullptr),
-		inputFrames(frames)
+		inputFrames(frames), historyCapacity(maximumHistoryFrames)
 	{
 		if (input == nullptr) append(planes, 0u);
 	}
@@ -43,6 +43,10 @@ public:
 private:
 	void append(const float *const *planes, std::size_t offset)
 	{
+		// Only samples retained across batches need owned history storage.
+		if (buffers.front().capacity() == 0u) {
+			for (auto &buffer : buffers) buffer.reserve(historyCapacity);
+		}
 		for (std::size_t channel = 0u; channel < buffers.size(); ++channel) {
 			auto &buffer = buffers[channel];
 			buffer.insert(buffer.end(), planes[channel] + offset, planes[channel] + inputFrames);
@@ -52,6 +56,7 @@ private:
 	std::vector<std::vector<float>> &buffers;
 	const float *const *const input;
 	const std::size_t inputFrames;
+	const std::size_t historyCapacity;
 };
 
 } // namespace soundscaper::vamp::detail

@@ -443,7 +443,6 @@ Status ExactVampAnalyzer::configure(
 		impl_->frameCount = configuration.frameCount;
 		impl_->featureOutputs = std::move(featureOutputs);
 		impl_->buffers.assign(configuration.channelCount, {});
-		for (auto &buffer : impl_->buffers) buffer.reserve(configuration.blockSize + maximumChunkFrames);
 		impl_->configured = true;
 		return Status::ok;
 	} catch (...) {
@@ -473,7 +472,9 @@ Status ExactVampAnalyzer::processPcm(
 				if (!finite(channels[channel][frame])) return Status::invalidArgument;
 			}
 		}
-		detail::VampPcmBatch batch(impl_->buffers, channels, frameCount, impl_->blockSize);
+		const auto historyCapacity = static_cast<std::size_t>(
+			std::min<std::uint64_t>(impl_->frameCount, impl_->blockSize + maximumChunkFrames));
+		detail::VampPcmBatch batch(impl_->buffers, channels, frameCount, impl_->blockSize, historyCapacity);
 		impl_->receivedFrames += frameCount;
 		std::size_t consumed = 0u;
 		std::size_t featureValueCount = 0u;
