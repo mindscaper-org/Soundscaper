@@ -161,15 +161,18 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 			onClose() { void closeSession(session); },
 		};
 		sessions.add(session);
-		port.on('message', session.onMessage);
-		port.on('close', session.onClose);
-		assertPathless(Object.freeze({ ...claim, plan }), 'claim');
-		port.postMessage(Object.freeze({
-			protocolVersion: PROTOCOL_VERSION,
-			type: 'claimed',
-			maximumChunkBytes: MAXIMUM_CHUNK_BYTES,
-			claim: Object.freeze({ ...claim, plan }),
-		}));
+		try {
+			port.on('message', session.onMessage);
+			port.on('close', session.onClose);
+			const offered = Object.freeze({ ...claim, plan });
+			assertPathless(offered, 'claim');
+			port.postMessage(Object.freeze({
+				protocolVersion: PROTOCOL_VERSION, type: 'claimed', maximumChunkBytes: MAXIMUM_CHUNK_BYTES, claim: offered,
+			}));
+		} catch {
+			// A failed handoff can lose its close notification. Release its claim before replying.
+			await closeSession(session, 'claim-refused');
+		}
 	}
 
 	async function dispatch(session: Session, value: unknown): Promise<void> {
@@ -290,7 +293,7 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 		await closeSession(session);
 	}
 
-	async function closeSession(session: Session): Promise<void> {
+	async function closeSession(session: Session, refusal?: 'claim-refused'): Promise<void> {
 		if (session.closing) return session.closing;
 		session.closing = (async () => {
 			session.closed = true;
@@ -299,10 +302,14 @@ export function registerSoundscaperDeliveryWorkerPort(options: SoundscaperDelive
 			sessions.delete(session);
 			session.port.removeListener('message', session.onMessage);
 			session.port.removeListener('close', session.onClose);
-			safeClose(session.port);
-			if (!session.settled) {
-				await abortWrites(session);
-				await Promise.resolve(options.service.releaseClaim(session.claimId)).catch(() => undefined);
+			if (!refusal) safeClose(session.port);
+			try {
+				if (!session.settled) {
+					await abortWrites(session);
+					await Promise.resolve(options.service.releaseClaim(session.claimId)).catch(() => undefined);
+				}
+			} finally {
+				if (refusal) safeClosed(session.port, refusal);
 			}
 		})();
 		return session.closing;
