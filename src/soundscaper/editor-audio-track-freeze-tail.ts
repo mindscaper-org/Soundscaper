@@ -10,11 +10,11 @@ export function soundscaperFreezeTailFrames(track: Readonly<Record<string, unkno
 	const maximumTailFrames = sampleRate * maximumTailSeconds;
 	const lanes = dataArray(automationLanes, 'freeze automation lanes');
 	const clipAutomation: readonly unknown[] = [];
-	const tail = (owner: Readonly<Record<string, unknown>>, rackAutomation: readonly unknown[]): number => {
+	const tail = (owner: Readonly<Record<string, unknown>>, loadAutomation?: () => readonly unknown[]): number => {
 		if (owner.effectsActive === false) return 0;
 		const effects = owner.effects;
 		if (effects == null || (Array.isArray(effects) && effects.length === 0)) return 0;
-		return rackTailFrames(effects, sampleRate, maximumTailSeconds, rackAutomation);
+		return rackTailFrames(effects, sampleRate, maximumTailSeconds, loadAutomation?.() ?? clipAutomation);
 	};
 	let clipTail = 0;
 	for (const clip of clips) {
@@ -22,12 +22,12 @@ export function soundscaperFreezeTailFrames(track: Readonly<Record<string, unkno
 			positiveInteger(clip.durationFrames, 'clip duration'), 'clip range');
 		const gap = laneEndFrame - clipEnd;
 		if (gap >= maximumTailFrames) continue;
-		clipTail = Math.max(clipTail, tail(clip, clipAutomation) - gap);
+		clipTail = Math.max(clipTail, tail(clip) - gap);
 	}
 	const trackId = stableId(track.id, 'freeze tail track');
-	const trackAutomation = lanes.filter(lane => {
+	const trackTail = tail(track, () => lanes.filter(lane => {
 		const address = normalizeParameterAddress(lane.address);
 		return address.kind === 'effect' && address.strip.kind === 'track' && address.strip.id === trackId;
-	});
-	return Math.min(maximumTailFrames, clipTail + tail(track, trackAutomation));
+	}));
+	return Math.min(maximumTailFrames, clipTail + trackTail);
 }
