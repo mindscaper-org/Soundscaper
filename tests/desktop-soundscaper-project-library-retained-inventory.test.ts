@@ -14,7 +14,7 @@ import { createSoundscaperDesktopProjectLibraryTransferBodies } from '../desktop
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
-test('ordinary Freeze saves verify identical completed body inventories once per retention pass', async context => {
+test('ordinary Freeze saves reuse verified completed body inventories across retention passes', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retained-inventory-'));
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
@@ -73,9 +73,16 @@ test('ordinary Freeze saves verify identical completed body inventories once per
 		if (text === inventory && new Error().stack?.includes('retainedPublicationBodyIds')) verifiedBytes += Buffer.byteLength(text);
 		return parse(text, reviver) as unknown;
 	});
-	try { await publish(6); } finally { observe.mock.restore(); }
+	let warmVerifiedBytes: number;
+	try {
+		for (let revision = 6; revision < 9; revision++) await publish(revision);
+		warmVerifiedBytes = verifiedBytes;
+		verifiedBytes = 0;
+		assert.deepEqual(await reclaimSoundscaperDesktopProjectLibraryStorage(database, paths), { projectFiles: 0, mediaFiles: 0 });
+		assert.equal(verifiedBytes, Buffer.byteLength(inventory), 'the independent SQLite owner verifies its exact completed inventory');
+	} finally { observe.mock.restore(); }
 	assert.deepEqual(await session.readProjectBundle(project.id), saved.at(-1));
-	assert.deepEqual(main.readProjectRecoveryCandidates(project.id).map(({ revision }) => revision), [6, 5, 4, 3, 2, 1, 0]);
+	assert.deepEqual(main.readProjectRecoveryCandidates(project.id).map(({ revision }) => revision), [8, 7, 6, 5, 4, 3, 2, 1, 0]);
 	const latest = saved.at(-1)!;
 	const body = latest.bodies[0]!;
 	assert.deepEqual(Buffer.from(await session.readBodyChunk({ projectId: project.id, metadataRevision: latest.metadataRevision,
@@ -91,5 +98,5 @@ test('ordinary Freeze saves verify identical completed body inventories once per
 		assert.equal(database.prepare('SELECT COUNT(*) AS count FROM managed_bodies').get()?.count, bodies.length);
 	} finally { update.run(inventory); }
 	assert.deepEqual(await reclaimSoundscaperDesktopProjectLibraryStorage(database, paths), { projectFiles: 0, mediaFiles: 0 });
-	assert.equal(verifiedBytes, Buffer.byteLength(inventory), 'the seven exact completed inventories need one validation');
+	assert.equal(warmVerifiedBytes, 0, 'later saves can reuse the verified exact completed inventory');
 });

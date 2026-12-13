@@ -34,6 +34,7 @@ import {
 const MAXIMUM_CACHED_COMPLETED_INVENTORIES = 32;
 const MAXIMUM_CACHED_COMPLETED_INVENTORY_CHARACTERS = 4 * 1024 * 1024;
 const RECLAMATION_BATCH_SIZE = 16;
+const completedInventoryProofs = new WeakMap<DatabaseSync, ReadonlyMap<string, readonly string[]>>();
 
 export interface SoundscaperDesktopProjectLibraryReclamationResult {
 	readonly projectFiles: number;
@@ -235,7 +236,8 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 		SELECT project_id AS projectId, project_revision AS projectRevision, bodies_json AS bodiesJson
 		FROM publication_journal WHERE state = 'complete'
 	`).iterate();
-	const inventories = new Set<string>();
+	const previousInventories = completedInventoryProofs.get(database);
+	const inventories = new Map<string, readonly string[]>();
 	let retainedInventoryCharacters = 0;
 	for (const publication of retainedPublications) {
 		if (typeof publication.projectId !== 'string' || typeof publication.projectRevision !== 'number') {
@@ -245,11 +247,17 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 		const inventory = publication.bodiesJson;
 		if (typeof inventory !== 'string') throw new TypeError('Soundscaper desktop baseline retained publication body inventory is invalid');
 		if (inventories.has(inventory)) continue;
-		for (const bodyId of retainedPublicationBodyIds(inventory)) bodies.add(bodyId);
+		// Reuse validation only after reading the exact completed inventory from SQLite.
+		const bodyIds = previousInventories?.get(inventory) ?? retainedPublicationBodyIds(inventory);
+		let characters = inventory.length;
+		for (const bodyId of bodyIds) {
+			bodies.add(bodyId);
+			characters += bodyId.length;
+		}
 		if (inventories.size < MAXIMUM_CACHED_COMPLETED_INVENTORIES
-			&& retainedInventoryCharacters + inventory.length <= MAXIMUM_CACHED_COMPLETED_INVENTORY_CHARACTERS) {
-			inventories.add(inventory);
-			retainedInventoryCharacters += inventory.length;
+			&& retainedInventoryCharacters + characters <= MAXIMUM_CACHED_COMPLETED_INVENTORY_CHARACTERS) {
+			inventories.set(inventory, bodyIds);
+			retainedInventoryCharacters += characters;
 		}
 	}
 	const ownership = database.prepare(`
@@ -261,6 +269,7 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 			&& typeof row.bodyId === 'string'
 			&& revisions.has(revisionKey(row.projectId, row.projectRevision))) bodies.add(row.bodyId);
 	}
+	completedInventoryProofs.set(database, inventories);
 	return Object.freeze({ revisions, bodies });
 }
 
