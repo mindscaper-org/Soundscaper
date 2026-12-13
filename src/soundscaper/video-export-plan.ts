@@ -81,7 +81,7 @@ function buildSoundscaperVideoKeyframeExportPlan(
 		project: runtimeProject, startFrame: range.startFrame, endFrame: range.endFrame,
 	});
 	const options = { ...canvasRequest(request.canvas), range };
-	const canvasProject = singlePictureCanvasProject(runtimeProject, inventory, options);
+	const canvasProject = activePictureCanvasProject(runtimeProject, inventory, options);
 	const canvas = resolveExactVideoExportCanvas(canvasProject, options) as ExactCanvas;
 	assertSoundscaperVideoKeyframeExportCanvasAuthority(canvas, inventory);
 	return createVideoKeyframeExportPlanV7({
@@ -105,25 +105,34 @@ function buildSoundscaperVideoKeyframeExportPlan(
 	});
 }
 
-function singlePictureCanvasProject(
+function activePictureCanvasProject(
 	project: Readonly<Record<string, unknown>>,
 	inventory: VideoKeyframeExportInventory,
 	options: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> {
-	if (!isRuntimeProjectProjection(project) || inventory.activeClipIds.length !== 1
-		|| typeof options.isTrackVisible === 'function'
+	if (!isRuntimeProjectProjection(project) || typeof options.isTrackVisible === 'function'
 		|| (Array.isArray(project.trackFolders) && project.trackFolders.length > 0)) return project;
-	if (project.clips.length === 1 && Array.isArray(project.sources) && project.sources.length === 1) return project;
-	const clipId = inventory.activeClipIds[0]!;
-	const owner = project.tracks.find(track => {
+	if (project.clips.length === inventory.activeClipIds.length && Array.isArray(project.sources)
+		&& project.sources.length === inventory.activeSourceIds.length) return project;
+	const remaining = new Set(inventory.activeClipIds);
+	const tracks: Readonly<Record<string, unknown>>[] = [];
+	for (const track of project.tracks) {
 		const candidate = track as Readonly<Record<string, unknown>>;
-		return candidate.type === 'video' && Array.isArray(candidate.clipIds) && candidate.clipIds.includes(clipId);
-	});
-	if (!owner) return project;
-	// The range and visible picture are already admitted. Canvas options still use the common resolver.
+		if (candidate.type !== 'video' || !Array.isArray(candidate.clipIds)) continue;
+		let clipIds: string[] | undefined;
+		for (const id of candidate.clipIds as readonly unknown[]) {
+			if (typeof id !== 'string' || !remaining.delete(id)) continue;
+			(clipIds ??= []).push(id);
+			if (remaining.size === 0) break;
+		}
+		if (clipIds) tracks.push({ ...candidate, clipIds });
+		if (remaining.size === 0) break;
+	}
+	if (remaining.size > 0) return project;
+	// Retain the admitted picture tracks in their authored order for canvas reference selection.
 	const { timelineAnnotations: _timelineAnnotations, ...canvasFields } = project;
 	return brandRuntimeProjectProjection({
-		...canvasFields, ...inventory.project, tracks: [{ ...owner, clipIds: [clipId] }], projectBin: { clips: [] },
+		...canvasFields, ...inventory.project, tracks, projectBin: { clips: [] },
 	});
 }
 

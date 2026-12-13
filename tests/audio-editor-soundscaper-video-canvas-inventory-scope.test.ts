@@ -28,17 +28,18 @@ const RATE = { num: 4, den: 1 };
 const EXPORT_RANGE = { startFrame: SAMPLE_RATE, endFrame: 2 * SAMPLE_RATE };
 type ControllerOptions = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
 
-void test('keyed selection export derives its canvas from the only active picture', async context => {
+for (const multiplePictures of [false, true]) void test(`keyed selection export scopes its canvas to ${multiplePictures ? 'multiple pictures' : 'one picture'}`, async context => {
 	context.after(installWebCodecsSupport());
 	const original = Uint8Array.from(await readFile(new URL('./browser/fixtures/corridorkey/cfr-colors.webm', import.meta.url)));
-	const pictureBodies = ['active-camera', 'earlier-camera', 'hidden-camera'].map(id => createVideoSource({
+	const pictureBodies = ['active-camera', 'earlier-camera', 'hidden-camera', ...(multiplePictures ? ['overlay-camera'] : [])].map(id => createVideoSource({
 		id, sampleFrameCount: SAMPLE_RATE, sourceFrameCount: 4, frameRate: RATE, width: 1280, height: 720,
 		mimeType: 'video/webm', videoCodec: 'vp9', contentSha256: digestBytes(original),
 		timingDecision: { mode: 'conform-cfr-at-ingest', rate: RATE },
 	}));
 	const [camera, earlierCamera, hiddenCamera] = pictureBodies;
 	assert.ok(camera && earlierCamera && hiddenCamera);
-	const sequence = { id: 'programme', rate: RATE, trackIds: ['picture-track', 'hidden-track', 'guide-track'] };
+	const sequence = { id: 'programme', rate: RATE,
+		trackIds: ['picture-track', ...(multiplePictures ? ['overlay-track'] : []), 'hidden-track', 'guide-track'] };
 	const pictureClip = (id: string, source: typeof camera, sequenceStartFrame: number) => createVideoClip({
 		id, sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame, sequenceFrameCount: 4, sourceInFrame: 0,
 		sourceFrameCount: 4,
@@ -46,6 +47,11 @@ void test('keyed selection export derives its canvas from the only active pictur
 	const picture = pictureClip('active-picture', camera, 4);
 	const earlier = pictureClip('earlier-picture', earlierCamera, 0);
 	const hidden = pictureClip('hidden-picture', hiddenCamera, 4);
+	// An equal start on another track retains track priority, even with a lexically earlier clip ID.
+	const overlayCamera = pictureBodies[3];
+	const overlay = overlayCamera ? pictureClip('a-overlay-picture', overlayCamera, 4) : null;
+	const activeClipIds = overlay ? [picture.id, overlay.id] : [picture.id];
+	const activeSourceIds = overlayCamera ? [camera.id, overlayCamera.id] : [camera.id];
 	const guides = Array.from({ length: 32 }, (_, index) => {
 		const source = createAudioSource({ id: `guide-source-${String(index)}`, sampleRate: SAMPLE_RATE, channelCount: 1, frameCount: 32 });
 		const clip = createAudioClip({ id: `guide-clip-${String(index)}`, sourceId: source.id, durationFrames: 32,
@@ -55,8 +61,9 @@ void test('keyed selection export derives its canvas from the only active pictur
 	const project = createSoundscaperProject({
 		id: 'selection-canvas-custody', sampleRate: SAMPLE_RATE,
 		sources: [...pictureBodies, ...guides.map(({ source }) => source)],
-		clips: [earlier, picture, hidden, ...guides.map(({ clip }) => clip)],
+		clips: [earlier, picture, ...(overlay ? [overlay] : []), hidden, ...guides.map(({ clip }) => clip)],
 		tracks: [createVideoTrack({ id: 'picture-track', clipIds: [earlier.id, picture.id] }),
+			...(overlay ? [createVideoTrack({ id: 'overlay-track', clipIds: [overlay.id] })] : []),
 			createVideoTrack({ id: 'hidden-track', hidden: true, clipIds: [hidden.id] }),
 			createAudioTrack({ id: 'guide-track', clipIds: guides.map(({ clip }) => clip.id) })],
 		primarySequenceId: sequence.id, sequences: [sequence],
@@ -77,9 +84,12 @@ void test('keyed selection export derives its canvas from the only active pictur
 	const strategy = createSoundscaperVideoExportStrategy(runtime, {
 		async encodeOffline(request: VideoKeyframeOfflineVideoExportRequest) {
 			assert.deepEqual([request.startFrame, request.endFrame], [EXPORT_RANGE.startFrame, EXPORT_RANGE.endFrame]);
-			assert.deepEqual(request.sources.map(({ sourceId }) => sourceId), [camera.id]);
-			const bytes = new Uint8Array(await request.sources[0]!.blob.arrayBuffer());
+			assert.deepEqual(request.sources.map(({ sourceId }) => sourceId), activeSourceIds);
+			const [primary, ...additional] = request.sources;
+			assert.ok(primary);
+			const bytes = new Uint8Array(await primary.blob.arrayBuffer());
 			assert.deepEqual(bytes, original);
+			for (const source of additional) assert.deepEqual(new Uint8Array(await source.blob.arrayBuffer()), original);
 			return { bytes, byteLength: bytes.byteLength, format: 'webm', extension: '.webm', mimeType: 'video/webm',
 				videoEncoder: 'webcodecs', frameCount: 4, rgbaChunkCount: 0, outputChunkCount: 1 };
 		},
@@ -90,8 +100,8 @@ void test('keyed selection export derives its canvas from the only active pictur
 		createPlan(request) {
 			const plan = strategy.createPlan(request);
 			assertVideoKeyframeExportPlanV7(plan);
-			assert.deepEqual(plan.activeClipIds, [picture.id]);
-			assert.deepEqual(plan.activeSourceIds, [camera.id]);
+			assert.deepEqual(plan.activeClipIds, activeClipIds);
+			assert.deepEqual(plan.activeSourceIds, activeSourceIds);
 			assert.deepEqual([plan.canvas.width, plan.canvas.height, plan.canvas.frameRate], [1280, 720, RATE]);
 			assert.deepEqual([plan.canvas.referenceClipId, plan.canvas.referenceSourceId], [picture.id, camera.id]);
 			return plan;
@@ -149,6 +159,17 @@ void test('keyed selection export derives its canvas from the only active pictur
 	assert.throws(() => createSoundscaperVideoKeyframeExportPlan(runtime, project, {
 		...request, canvas: { isTrackVisible: () => false },
 	}), /active canvas reference/u);
-	context.diagnostic(`Unrelated records indexed for the single-picture canvas: ${String(unrelated)}`);
+	if (overlay && overlayCamera) {
+		const requested = createSoundscaperVideoKeyframeExportPlan(runtime, project, {
+			...request, canvas: { isTrackVisible: (track: unknown) => Boolean(track && typeof track === 'object' && 'id' in track && track.id === 'overlay-track') },
+		});
+		assert.deepEqual([requested.canvas.referenceClipId, requested.canvas.referenceSourceId], [overlay.id, overlayCamera.id]);
+		const solo = createSoundscaperVideoKeyframeExportPlan(runtime, { ...project,
+			tracks: project.tracks.map(track => track.id === 'overlay-track' ? { ...track, solo: true, hidden: true } : track),
+		}, request);
+		assert.deepEqual(solo.activeClipIds, [overlay.id]);
+		assert.deepEqual([solo.canvas.referenceClipId, solo.canvas.referenceSourceId], [overlay.id, overlayCamera.id]);
+	}
+	context.diagnostic(`Unrelated records indexed for the canvas: ${String(unrelated)}`);
 	assert.equal(unrelated, 0);
 });
