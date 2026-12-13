@@ -6,6 +6,7 @@ import { compareRationals, normalizeRational, type Rational } from '../common/ed
 type DataRecord = Record<string, unknown>;
 type TimingMapRepair = Readonly<{
 	withHeldEvents: DataRecord; retained: DataRecord; omitted: readonly number[]; normalized?: readonly number[];
+	omittedNumerators?: ReadonlySet<number>;
 }>;
 
 export function repairTempoEventRates(value: unknown): TimingMapRepair | null {
@@ -53,29 +54,34 @@ function recoveryTempoRate(bpm: DataRecord | null): Rational | null {
 }
 
 /** Preserve the valid prefix only when no later authored meter depends on a damaged one. */
-export function repairTrailingSignatureDenominators(value: unknown): TimingMapRepair | null {
+export function repairTrailingSignatureEvents(value: unknown): TimingMapRepair | null {
 	const map = record(value);
 	if (!Array.isArray(map?.events) || map.events.length > AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS) return null;
 	const events: readonly unknown[] = map.events;
 	const checked: DataRecord[] = [];
 	const omitted: number[] = [];
-	let precedingDenominator: number | null = null;
+	const omittedNumerators = new Set<number>();
+	let preceding: Readonly<{ numerator: number; denominator: number }> | null = null;
 	for (const [slot, value] of events.entries()) {
 		const event = record(value);
 		if (!event) return null;
-		const denominator = event.denominator;
-		if (validSignatureDenominator(denominator)) {
+		const { numerator, denominator } = event;
+		const validNumerator = typeof numerator === 'number' && Number.isSafeInteger(numerator) && numerator >= 1 && numerator <= 1_000;
+		const validDenominator = validSignatureDenominator(denominator);
+		if (validNumerator && validDenominator) {
 			if (omitted.length) return null;
-			precedingDenominator = denominator;
+			preceding = { numerator, denominator };
 			checked.push(event);
 			continue;
 		}
-		if (precedingDenominator === null) return null;
-		checked.push({ ...event, denominator: precedingDenominator });
+		if (!preceding || (!validNumerator && !validDenominator)) return null;
+		const field = validDenominator ? 'numerator' : 'denominator';
+		checked.push({ ...event, [field]: preceding[field] });
+		if (field === 'numerator') omittedNumerators.add(slot);
 		omitted.push(slot);
 	}
 	return omitted.length ? {
-		withHeldEvents: { ...map, events: checked }, retained: { ...map, events: events.slice(0, omitted[0]) }, omitted,
+		withHeldEvents: { ...map, events: checked }, retained: { ...map, events: events.slice(0, omitted[0]) }, omitted, omittedNumerators,
 	} : null;
 }
 

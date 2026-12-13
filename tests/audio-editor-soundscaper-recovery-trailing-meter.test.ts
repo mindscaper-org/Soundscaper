@@ -13,7 +13,7 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
-for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-tail-meters', 'invalid-first-meter', 'invalid-interior-meter',
+for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-final-numerator', 'invalid-tail-meters', 'invalid-first-meter', 'invalid-interior-meter',
 	'duplicate-bar', 'duplicate-id', 'out-of-order-tail', 'invalid-tail-numerator'] as const) {
 	void test(`A real recovered archive keeps the established Bar grid after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
@@ -55,9 +55,9 @@ for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-tail
 			else {
 				const index = damage === 'invalid-first-meter' ? 0 : damage === 'invalid-interior-meter' ? 2 : 3;
 				const event = raw.signatureMap.events[index]!;
-				event.denominator = 3;
+				if (damage !== 'invalid-final-numerator') event.denominator = 3;
 				if (damage === 'invalid-tail-meters') raw.signatureMap.events[2]!.denominator = 3;
-				if (damage === 'invalid-tail-numerator') event.numerator = 0;
+				if (damage === 'invalid-tail-numerator' || damage === 'invalid-final-numerator') event.numerator = 0;
 				if (damage === 'duplicate-id') event.id = 'verse';
 				if (damage === 'duplicate-bar') event.bar = 4;
 				if (damage === 'out-of-order-tail') event.bar = 3;
@@ -75,7 +75,7 @@ for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-tail
 		for await (const chunk of recipient.readSourceChunks(source.storageKey)) samples.push(...chunk.channels[0]!);
 		assert.deepEqual(samples, [...pcm]);
 		const actual = snapAudioEditorFrameWithProject(reopened.selection.startFrame, reopened);
-		const slots = damage === 'invalid-final-meter' ? [3] : damage === 'invalid-tail-meters' ? [2, 3] : [];
+		const slots = damage === 'invalid-final-meter' || damage === 'invalid-final-numerator' ? [3] : damage === 'invalid-tail-meters' ? [2, 3] : [];
 		const removedMeters = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.startsWith('signatureMap.events[')) ?? [];
 		if (damage !== 'unrelated-metadata' && !slots.length) {
@@ -88,8 +88,9 @@ for (const damage of ['unrelated-metadata', 'invalid-final-meter', 'invalid-tail
 		assert.deepEqual(reopened.signatureMap.events, orig.slice(0, orig.length - slots.length));
 		assert.deepEqual(midiProjectTiming(reopened).signatures, originalSignatures.slice(0, originalSignatures.length - slots.length));
 		assert.equal(stepAudioEditorSnappedFrame(588_000, 'right', reopened.snap, reopened),
-			damage === 'invalid-final-meter' ? 708_000 : damage === 'invalid-tail-meters' ? 684_000 : 648_000);
+			slots.length === 1 ? 708_000 : slots.length === 2 ? 684_000 : 648_000);
+		const damagedField = damage === 'invalid-final-numerator' ? 'numerator' : 'denominator';
 		assert.deepEqual(removedMeters.map(({ path, reasonCode }) => [path, reasonCode]), slots.map(slot =>
-			[`signatureMap.events[${String(slot)}].denominator`, 'data-reset']));
+			[`signatureMap.events[${String(slot)}].${damagedField}`, 'data-reset']));
 	});
 }

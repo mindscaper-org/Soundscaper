@@ -15,7 +15,7 @@ import { SUBPROJECT_LIMIT } from '../common/editor/subprojects.ts';
 import { AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS, AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS } from '../common/editor/timeline-annotation.ts';
 import { TRACK_PLAYLIST_LIMIT } from '../common/editor/track-playlist-records.ts';
 import { repairRecoveryPlaylistName, restoreRecoveryDormantPlaylists } from './editor-project-recovery-dormant-playlists.ts';
-import { repairTempoEventRates, repairTrailingSignatureDenominators } from './editor-project-recovery-timing.ts';
+import { repairTempoEventRates, repairTrailingSignatureEvents } from './editor-project-recovery-timing.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Record<string, unknown>;
@@ -155,7 +155,7 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note:
 			projectLegacyTiming(draft);
 		};
 		if (attempt(field, restoreField, false, false)) continue;
-		const repaired = field === 'tempoMap' ? repairTempoEventRates(raw.tempoMap) : repairTrailingSignatureDenominators(raw.signatureMap);
+		const repaired = field === 'tempoMap' ? repairTempoEventRates(raw.tempoMap) : repairTrailingSignatureEvents(raw.signatureMap);
 		if (repaired && attempt(field, draft => {
 			// Check the original positions, IDs and other fields before omitting any events.
 			draft[field] = repaired.withHeldEvents;
@@ -163,10 +163,12 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note:
 			validateSoundscaperProject({ ...proof, [field]: repaired.withHeldEvents });
 			draft[field] = repaired.retained;
 		}, false, false)) {
-			const property = field === 'tempoMap' ? 'bpm' : 'denominator';
-			const reason = field === 'tempoMap' ? 'Omitted a tempo event with an invalid BPM and held the previous tempo.'
-				: 'Omitted a trailing signature event with an invalid denominator and held the previous meter.';
-			for (const slot of repaired.omitted) note(`${field}.events[${String(slot)}].${property}`, reason);
+			for (const slot of repaired.omitted) {
+				const property = field === 'tempoMap' ? 'bpm' : repaired.omittedNumerators?.has(slot) ? 'numerator' : 'denominator';
+				const reason = field === 'tempoMap' ? 'Omitted a tempo event with an invalid BPM and held the previous tempo.'
+					: `Omitted a trailing signature event with an invalid ${property} and held the previous meter.`;
+				note(`${field}.events[${String(slot)}].${property}`, reason);
+			}
 			for (const slot of repaired.normalized ?? []) {
 				note(`tempoMap.events[${String(slot)}].bpm`, 'Reduced an equivalent tempo fraction without changing its BPM.');
 			}
