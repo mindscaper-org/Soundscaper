@@ -158,12 +158,8 @@ function validateTrackFieldInventories(project: Record<string, unknown>): void {
 
 function validateAudioFreezeRelationships(project: Record<string, unknown>): void {
 	const tracks = recordArray(project.tracks, 'project.tracks')
-	const sources = recordArray(project.sources, 'project.sources')
-	const clips = recordArray(project.clips, 'project.clips')
-	const projectBin = dataRecord(project.projectBin, 'project.projectBin')
-	const binClips = recordArray(projectBin.clips, 'project.projectBin.clips')
 	const derivedSourceIds = new Set<string>()
-	let sourcesById: ReadonlyMap<unknown, (typeof sources)[number] | null> | undefined
+	let sourcesById: ReadonlyMap<unknown, Readonly<Record<string, unknown>> | null> | undefined
 	let clipSourceIds: Set<unknown> | undefined
 	for (const [index, track] of tracks.entries()) {
 		if (!Object.hasOwn(track, 'audioFreeze')) continue
@@ -180,7 +176,7 @@ function validateAudioFreezeRelationships(project: Record<string, unknown>): voi
 		if (!Array.isArray(track.clipIds) || track.clipIds.length === 0) {
 			throw new RangeError(`Frozen audio track ${String(track.id)} must retain editable clips`)
 		}
-		const source = (sourcesById ??= exactRecordIdIndex(sources)).get(freeze.derivedSourceId)
+		const source = (sourcesById ??= exactRecordIdIndex(recordArray(project.sources, 'project.sources'))).get(freeze.derivedSourceId)
 		if (!source) {
 			throw new ReferenceError(`Frozen audio track ${String(track.id)} requires exactly one derived source`)
 		}
@@ -193,8 +189,9 @@ function validateAudioFreezeRelationships(project: Record<string, unknown>): voi
 		}
 		if (!clipSourceIds) {
 			clipSourceIds = new Set<unknown>()
-			for (const clip of clips) clipSourceIds.add(clip.sourceId)
-			for (const clip of binClips) clipSourceIds.add(clip.sourceId)
+			const projectBin = dataRecord(project.projectBin, 'project.projectBin')
+			for (const clip of recordArray(project.clips, 'project.clips')) clipSourceIds.add(clip.sourceId)
+			for (const clip of recordArray(projectBin.clips, 'project.projectBin.clips')) clipSourceIds.add(clip.sourceId)
 		}
 		if (clipSourceIds.has(freeze.derivedSourceId)) {
 			throw new RangeError('A freeze derived source cannot replace retained editable clips in canonical state')
