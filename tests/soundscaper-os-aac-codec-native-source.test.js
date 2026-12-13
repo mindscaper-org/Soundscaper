@@ -64,7 +64,7 @@ test('Windows AAC PCM blocks locally pin the admitted stereo layout', async () =
 	);
 	assert.match(
 		encode,
-		/std::memcpy\(destination, pcm\.data\(\) \+ frameOffset \* pcmChannelCount, bufferBytes\);/u,
+		/std::memcpy\(destination, pcm\.get\(\) \+ frameOffset \* pcmChannelCount, bufferBytes\);/u,
 	);
 });
 
