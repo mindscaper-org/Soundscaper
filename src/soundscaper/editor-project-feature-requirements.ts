@@ -135,7 +135,14 @@ export function rebindSoundscaperFreezeSourceIdentities(
 	projectValue: Record<string, unknown>,
 	sourceIdMap: ReadonlyMap<string, string>,
 ): void {
-	if (![...sourceIdMap].some(([sourceId, replacement]) => sourceId !== replacement)) return;
+	let sourcesChanged = false;
+	for (const [sourceId, replacement] of sourceIdMap) {
+		if (sourceId !== replacement) {
+			sourcesChanged = true;
+			break;
+		}
+	}
+	if (!sourcesChanged) return;
 	const project = dataRecord(projectValue, 'Soundscaper project');
 	const manifest = dataRecord(project.featureRequirements, 'project.featureRequirements');
 	const requirements = dataArray(manifest.requirements, 'project.featureRequirements.requirements');

@@ -5,7 +5,10 @@ import test from 'node:test';
 import { captureSessionSnapshot, readSessionSnapshots } from '../src/common/editor/session-snapshots.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { rebindSessionSnapshotSourceIdentities } from '../src/soundscaper/editor-session-snapshot-rebind.ts';
-import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 
 void test('snapshot source rebinding scans the shared archive media once in original source order', () => {
 	const now = '2026-12-01T10:00:00.000Z';
@@ -45,4 +48,88 @@ void test('snapshot source rebinding scans the shared archive media once in orig
 	assert.deepEqual(importedSnapshots.map(snapshot =>
 		(snapshot.state.clips as readonly { sourceId: string }[]).map(clip => clip.sourceId)), expectedSourceIds);
 	assert.equal(spareIdReads, 1);
+});
+
+void test('Scape Open stops checking source replacements at the first collision in each saved arrangement', async context => {
+	const now = '2026-12-13T10:00:00.000Z';
+	const sender = createSoundscaperEphemeralProjectStore();
+	const clean = createSoundscaperEphemeralProjectStore();
+	const occupied = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await Promise.all([sender.close(), clean.close(), occupied.close()]); });
+	const pcm = Float32Array.of(0.125, -0, -0.5, 0.75);
+	const held = Float32Array.of(0.5, -0.25, 0, 0.25);
+	const sources = Array.from({ length: 64 }, (_, index) => createAudioSource({
+		id: `archive-source-${String(index)}`, sampleRate: 48_000, frameCount: pcm.length, channelCount: 1,
+	}));
+	const clips = sources.map(({ id }, index) => createAudioClip({
+		id: `clip-${id}`, sourceId: id, durationFrames: pcm.length, timelineStartFrame: index * pcm.length,
+	}));
+	const project = createSoundscaperProject({ id: 'archive-collision-rebind', now, sources, clips,
+		tracks: [createAudioTrack({ id: 'voice', clipIds: clips.map(({ id }) => id) })] });
+	const ids = sources.map(({ id }) => id);
+	let saved = project;
+	for (let index = 0; index < 8; index += 1) {
+		saved = applySoundscaperProjectCommand(saved, {
+			type: 'project/snapshot-create',
+			id: `archive-snapshot-${String(index)}`, name: `Take ${String(index)}`, createdAt: now,
+		}, { now });
+	}
+	const snapshots = readSessionSnapshots(saved);
+	assert.equal(snapshots.length, 8);
+	for (const source of sources) {
+		const writer = await sender.beginSourceWrite(source.storageKey, source);
+		await writer.write([pcm]);
+		await writer.commit();
+	}
+	const first = sources[0]!;
+	const competitor = await occupied.beginSourceWrite(first.storageKey, first);
+	await competitor.write([held]);
+	await competitor.commit();
+	const runtime = createSoundscaperScapeNativeRuntime();
+	const archive = await runtime.exportScapeProject(saved, sender);
+	assert.ok(archive.blob);
+
+	const iteratorDescriptor = Object.getOwnPropertyDescriptor(Map.prototype, Symbol.iterator);
+	assert.ok(iteratorDescriptor);
+	const nativeIterator = Map.prototype[Symbol.iterator];
+	const visited: number[] = [];
+	Object.defineProperty(Map.prototype, Symbol.iterator, {
+		...iteratorDescriptor,
+		value(this: Map<unknown, unknown>) {
+			const iterator = nativeIterator.call(this);
+			if (this.size === ids.length && this.has(first.id) && new Error().stack?.includes('at rebindSoundscaperFreezeSourceIdentities')) {
+				const index = visited.push(0) - 1;
+				const advance = iterator.next.bind(iterator);
+				Object.defineProperty(iterator, 'next', { value() {
+					const result = advance();
+					if (!result.done) visited[index] = (visited[index] ?? 0) + 1;
+					return result;
+				} });
+			}
+			return iterator;
+		},
+	});
+
+	try {
+		const reopened = await runtime.importScapeProject(archive.blob, clean, { recover: false });
+		assert.deepEqual(reopened.project, { ...saved, metadata: { ...saved.metadata,
+			sessionSnapshots: snapshots.map(snapshot => ({ ...snapshot, sourceBindings: {} })),
+		} });
+		assert.deepEqual(visited.splice(0), Array<number>(snapshots.length + 1).fill(ids.length));
+		const imported = await runtime.importScapeProject(archive.blob, occupied, { recover: false });
+		const loaded: unknown = await occupied.loadProject(imported.project.id);
+		assert.ok(validateSoundscaperProject(loaded));
+		const remapped = loaded.sources[0];
+		assert.ok(remapped && remapped.id !== first.id);
+		const expectedIds = [remapped.id, ...ids.slice(1)];
+		assert.deepEqual(loaded.sources.map(({ id }) => id), expectedIds);
+		assert.deepEqual(loaded.clips.map(({ sourceId }) => sourceId), expectedIds);
+		for (const snapshot of readSessionSnapshots(loaded)) {
+			assert.deepEqual(snapshot.sourceIds, expectedIds);
+			assert.deepEqual((snapshot.state.clips as readonly { sourceId: string }[]).map(({ sourceId }) => sourceId), expectedIds);
+		}
+		assert.deepEqual((await occupied.readSourceChunk(remapped.storageKey, 0))?.channels, [pcm]);
+		assert.deepEqual((await occupied.readSourceChunk(first.storageKey, 0))?.channels, [held]);
+		assert.deepEqual(visited, Array<number>(snapshots.length + 1).fill(1));
+	} finally { Object.defineProperty(Map.prototype, Symbol.iterator, iteratorDescriptor); }
 });
