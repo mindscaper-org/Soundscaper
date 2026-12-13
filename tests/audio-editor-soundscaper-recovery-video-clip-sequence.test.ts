@@ -8,17 +8,20 @@ import { attachExternalMedia } from '../src/common/editor/desktop-external-media
 import { createAudioClip, createAudioSource, createAudioTrack, createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
 import type { ProjectRecoveryChange } from '../src/common/editor/project-recovery-reason.ts';
 import { resolveRuntimeClipProjection } from '../src/common/editor/runtime-clip-projection.ts';
+import { readSessionSnapshots } from '../src/common/editor/session-snapshots.ts';
 import { createVideoExportPlan } from '../src/common/editor/video-export.js';
 import { createVideoTimingAssetPublication } from '../src/common/editor/video-timing-asset.ts';
 import { createContainerVideoTimingProbe } from '../src/common/editor/video-timing-demux.ts';
 import { probeVideoTiming } from '../src/common/editor/video-timing-probe.ts';
 import { canonicalMediaContentBlob } from '../src/common/media/content-digest.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-media.js';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
 const SAMPLE_RATE = 48_000;
@@ -28,11 +31,14 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 	'damaged-clock', 'invalid-picture-extent', 'bad-original-digest', 'external-descriptor-only', 'missing-kind', 'explicit-other-kind',
 	'missing-kind-competing-track', 'missing-kind-wrong-source', 'missing-kind-no-sequence', 'missing-kind-external-body',
 	'missing-kind-no-sequence-competing-track', 'missing-kind-no-sequence-external-body',
-	'mixed-missing-sequence', 'mixed-missing-kind', 'mixed-missing-both', 'mixed-competing-track', 'mixed-duplicate-clip', 'scaled-missing-kind'] as const) {
+	'mixed-missing-sequence', 'mixed-missing-kind', 'mixed-missing-both', 'mixed-competing-track', 'mixed-duplicate-clip',
+	'missing-ownership-and-metadata', 'missing-ownership-with-damaged-clock', 'scaled-missing-kind'] as const) {
 	void test(`A real Recover Copy retains an exact secondary-picture group after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
-		const recipient = createSoundscaperEphemeralProjectStore();
-		context.after(async () => { await sender.close(); await recipient.close(); });
+		const granular = damage === 'missing-ownership-and-metadata' || damage === 'missing-ownership-with-damaged-clock';
+		const controllerFixture = granular ? await audioRenderCustody(context) : null;
+		const recipient = controllerFixture?.store ?? createSoundscaperEphemeralProjectStore();
+		context.after(async () => { await sender.close(); if (!controllerFixture) await recipient.close(); });
 		const external = damage.endsWith('external-body') || damage === 'external-descriptor-only';
 		const mixed = damage.startsWith('mixed-');
 		const scaled = damage === 'scaled-missing-kind';
@@ -82,12 +88,15 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			await guideWriter.write([guidePcm]);
 			await guideWriter.commit();
 		}
-		const project = createSoundscaperProject({ id: 'missing-secondary-picture-sequence', sampleRate: SAMPLE_RATE,
+		let project = createSoundscaperProject({ id: 'missing-secondary-picture-sequence', sampleRate: SAMPLE_RATE, metadata: { artist: 'Dialogue archive' },
 			primarySequenceId: sequences[0]!.id, sources: [...(guides.length ? [guide] : []), primary.source, alternate.source, speech],
 			clips: [...guides.map(({ clip }) => clip), primary.clip, alternate.clip, dialogue],
 			tracks: [...guides.map(({ track }) => track), primary.track, alternate.track, audio],
 			sequences: [{ ...sequences[0], trackIds: [...guides.map(({ track }) => track.id), primary.track.id] },
 				{ ...sequences[1], trackIds: [alternate.track.id, audio.id] }],
+		});
+		if (damage === 'missing-ownership-and-metadata') project = applySoundscaperProjectCommand(project, {
+			type: 'project/snapshot-create', id: 'intact-arrangement', name: 'Intact arrangement', createdAt: '2026-03-05T00:00:00.000Z',
 		});
 		const runtime = createSoundscaperScapeNativeRuntime();
 		const exported = await runtime.exportScapeProject(project, sender, { externalMedia: external });
@@ -97,6 +106,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 				sequences: { trackIds: string[]; rate: unknown }[]; tracks: { clipIds: string[] }[]; sources: Record<string, unknown>[] };
 			const picture = raw.clips[guides.length + 1]!;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
+			else if (granular) { raw.metadata.year = 2026; delete picture.kind; delete picture.sequenceId; }
 			else if (damage === 'explicit-other-kind') picture.kind = 'audio';
 			else if (damage.startsWith('missing-kind') || damage === 'mixed-missing-kind' || damage === 'mixed-missing-both' || scaled) delete picture.kind;
 			else if (damage === 'explicit-other-sequence') picture.sequenceId = sequences[0]!.id;
@@ -107,7 +117,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			if (damage === 'missing-kind-wrong-source') picture.sourceId = speech.id;
 			if (damage.startsWith('missing-kind-no-sequence') || damage === 'mixed-missing-both') delete picture.sequenceId;
 			if (damage === 'competing-sequence') raw.sequences[0]!.trackIds.push(alternate.track.id);
-			if (damage === 'damaged-clock') raw.sequences[1]!.rate = { num: 4, den: 0 };
+			if (damage === 'damaged-clock' || damage === 'missing-ownership-with-damaged-clock') raw.sequences[1]!.rate = { num: 4, den: 0 };
 			if (damage === 'invalid-picture-extent') picture.sourceInFrame = alternate.timing.reference.frameCount;
 			if (damage === 'bad-original-digest') raw.sources[1]!.contentSha256 = 'f'.repeat(64);
 		});
@@ -130,20 +140,26 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			}
 			return set.call(this, key, value);
 		}) : null;
-		const recovered = await runtime.importScapeProject(archive, recipient, { recover: true,
+		const open = controllerFixture ? controllerFixture.controller.actions.project.openScapeFile(
+			new File([archive], 'Two Sequences.sscape'), ({ kind }) => {
+				assert.equal(kind, 'recovery');
+				return 'copy';
+			}, { recoverOnly: true }) : runtime.importScapeProject(archive, recipient, { recover: true,
 			resolveExternalMedia: () => {
 				assert.ok(external);
 				resolutions += 1;
 				return Promise.resolve(new Blob([alternate.bytes], { type: alternate.source.mimeType }));
 			},
-		}).finally(() => { measure?.mock.restore(); });
+		});
+		const recovered = await open.finally(() => { measure?.mock.restore(); });
+		assert.ok(recovered && 'project' in recovered);
 		assert.equal(resolutions, external ? 1 : 0);
 		const reopened: unknown = await recipient.loadProject(recovered.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
 		const retainsPicture = damage === 'unrelated-metadata' || damage === 'missing-sequence' || damage === 'missing-kind'
 			|| damage === 'mixed-missing-sequence' || damage === 'mixed-missing-kind' || damage === 'missing-kind-no-sequence'
-			|| damage === 'mixed-missing-both' || scaled;
+			|| damage === 'mixed-missing-both' || damage === 'missing-ownership-and-metadata' || scaled;
 		assert.deepEqual(reopened.clips.find(({ id }) => id === primary.clip.id), primary.clip);
 		assertPcmChannelsEqual(await readCustodyPcm(recipient, speech), [PCM], 'reopened synchronized dialogue');
 		const visuals = createProjectVisualService({ getProject: () => reopened, captureProject: () => reopened,
@@ -165,8 +181,14 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			(retainsPicture ? pictures : [primary]).map(({ source }) => source.id));
 		const picturePath = `clips[${String(guides.length + 1)}]`;
 		const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
+		assert.equal(reopened.metadata.artist, project.metadata.artist);
+		if (damage === 'missing-ownership-and-metadata') {
+			assert.deepEqual(readSessionSnapshots(reopened), readSessionSnapshots(project).map(snapshot => ({ ...snapshot, sourceBindings: {} })));
+			assert.ok(changes.some(({ path, reasonCode }) => path === 'metadata.year' && reasonCode === 'data-reset'));
+		}
 		const reports = changes.filter(({ path }) => path === `${picturePath}.sequenceId` || path === `${picturePath}.kind`);
-		const repairedFields = damage === 'missing-kind-no-sequence' || damage === 'mixed-missing-both' ? ['kind', 'sequenceId']
+		const repairedFields = damage === 'missing-kind-no-sequence' || damage === 'mixed-missing-both'
+			|| damage === 'missing-ownership-and-metadata' ? ['kind', 'sequenceId']
 			: damage === 'missing-sequence' || damage === 'mixed-missing-sequence' ? ['sequenceId']
 				: damage === 'missing-kind' || damage === 'mixed-missing-kind' || scaled ? ['kind'] : [];
 		assert.deepEqual(reports.map(({ path, reasonCode }) => [path, reasonCode]),

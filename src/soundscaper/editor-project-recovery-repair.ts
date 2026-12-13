@@ -146,17 +146,21 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	}
 	const repairedVideoClips = archiveEvidence?.verifiedVideoOriginals.size
 		? repairSoundscaperRecoveryVideoClipOwnership(original, raw, clipSlots, archiveEvidence.verifiedVideoOriginals) : null;
-	if (repairedVideoClips) {
-		const candidate = repairedVideoClips.project;
+	const noteRepairedVideoOwnership = (): void => {
+		for (const { index, field } of repairedVideoClips?.edits ?? []) note(`clips[${String(index)}].${field}`, field === 'kind'
+			? 'Restored the missing picture kind from its verified original and saved video track.'
+			: 'Restored the missing picture sequence from its saved track ownership.');
+	};
+	const admitRepairedVideo = (candidate: RecordValue): SoundscaperProject | null => {
 		try {
 			reconcileRequirements(candidate);
-			if (validateSoundscaperProject(candidate)) {
-				for (const { index, field } of repairedVideoClips.edits) note(`clips[${String(index)}].${field}`, field === 'kind'
-					? 'Restored the missing picture kind from its verified original and saved video track.'
-					: 'Restored the missing picture sequence from its saved track ownership.');
-				return report(original, candidate, changes);
-			}
-		} catch { /* Continue individual repair when the retained project still fails validation. */ }
+			return validateSoundscaperProject(candidate) ? candidate : null;
+		} catch { return null; }
+	};
+	const completeVideoRepair = repairedVideoClips && admitRepairedVideo(repairedVideoClips.project);
+	if (completeVideoRepair) {
+		noteRepairedVideoOwnership();
+		return report(original, completeVideoRepair, changes);
 	}
 	const repairedAdm = repairAuthoredAdmWidth(raw);
 	if (repairedAdm) {
@@ -183,6 +187,16 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			return false;
 		}
 	};
+	// Prove the complete picture and its authored relationships before recovering metadata separately.
+	const videoRepairWithDefaultMetadata = repairedVideoClips && record(raw.metadata)
+		? admitRepairedVideo({ ...repairedVideoClips.project, metadata: project.metadata }) : null;
+	if (videoRepairWithDefaultMetadata) {
+		project = videoRepairWithDefaultMetadata;
+		restoreRecoveryRecord('metadata', raw.metadata, attempt, note);
+		restoreSoundscaperRecoveryAlternatives(raw.metadata, project.sources, attempt, note);
+		noteRepairedVideoOwnership();
+		return report(original, project, changes);
+	}
 	for (const field of ['revision', 'createdAt', 'updatedAt', 'snap', 'timeDisplay'] as const) {
 		attempt(field, draft => { draft[field] = raw[field]; });
 	}
