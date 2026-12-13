@@ -1,15 +1,15 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS } from '../common/editor/project-foundation-validation.ts';
+import { AUDIO_EDITOR_COORDINATE_MAXIMUM_DENOMINATOR, AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS } from '../common/editor/project-foundation-validation.ts';
 import { compareRationals, normalizeRational, type Rational } from '../common/editor/timeline-time.ts';
 
 type DataRecord = Record<string, unknown>;
 type TimingMapRepair = Readonly<{
 	withHeldEvents: DataRecord; retained: DataRecord; omitted: readonly number[]; normalized?: readonly number[];
-	omittedNumerators?: ReadonlySet<number>;
+	omittedNumerators?: ReadonlySet<number>; reordered?: true;
 }>;
 
-export function repairTempoEventRates(value: unknown): TimingMapRepair | null {
+export function repairTempoEvents(value: unknown): TimingMapRepair | null {
 	const map = record(value);
 	if (map?.mode !== 'musical' && map?.mode !== 'sampleLocked') return null;
 	if (!Array.isArray(map.events) || map.events.length > AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS) return null;
@@ -39,8 +39,31 @@ export function repairTempoEventRates(value: unknown): TimingMapRepair | null {
 		checked.push({ ...event, bpm: precedingRate });
 		omitted.push(slot);
 	}
-	return omitted.length || normalized.length
-		? { withHeldEvents: { ...map, events: checked }, retained: { ...map, events: retained }, omitted, normalized } : null;
+	if (omitted.length || normalized.length) {
+		return { withHeldEvents: { ...map, events: checked }, retained: { ...map, events: retained }, omitted, normalized };
+	}
+	return repairTempoEventOrder(map, checked);
+}
+
+/** Use the saved beat authority with an intact origin. The complete map must still pass admission. */
+function repairTempoEventOrder(map: DataRecord, events: readonly DataRecord[]): TimingMapRepair | null {
+	if (map.mode !== 'musical' || events.length < 3) return null;
+	const timed: { event: DataRecord; beat: Rational }[] = [];
+	try {
+		for (const [index, event] of events.entries()) {
+			const position = record(event.beat);
+			if (typeof position?.num !== 'number' || typeof position.den !== 'number') return null;
+			const beat = normalizeRational({ num: position.num, den: position.den }, {
+				maximumDenominator: AUDIO_EDITOR_COORDINATE_MAXIMUM_DENOMINATOR,
+			});
+			if (beat.num !== position.num || beat.den !== position.den || (index === 0 ? beat.num !== 0 : beat.num <= 0)) return null;
+			timed.push({ event, beat });
+		}
+	} catch { return null; }
+	const ordered = [...timed].sort((left, right) => compareRationals(left.beat, right.beat));
+	if (ordered.every((entry, index) => entry === timed[index])) return null;
+	const repaired = { ...map, events: ordered.map(({ event }) => event) };
+	return { withHeldEvents: repaired, retained: repaired, omitted: [], reordered: true };
 }
 
 function recoveryTempoRate(bpm: DataRecord | null): Rational | null {

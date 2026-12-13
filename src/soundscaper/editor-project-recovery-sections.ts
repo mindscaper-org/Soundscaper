@@ -15,7 +15,7 @@ import { SUBPROJECT_LIMIT } from '../common/editor/subprojects.ts';
 import { AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS, AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS } from '../common/editor/timeline-annotation.ts';
 import { TRACK_PLAYLIST_LIMIT } from '../common/editor/track-playlist-records.ts';
 import { repairRecoveryPlaylistName, restoreRecoveryDormantPlaylists } from './editor-project-recovery-dormant-playlists.ts';
-import { repairTempoEventRates, repairTrailingSignatureEvents } from './editor-project-recovery-timing.ts';
+import { repairTempoEvents, repairTrailingSignatureEvents } from './editor-project-recovery-timing.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Record<string, unknown>;
@@ -155,7 +155,7 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note:
 			projectLegacyTiming(draft);
 		};
 		if (attempt(field, restoreField, false, false)) continue;
-		const repaired = field === 'tempoMap' ? repairTempoEventRates(raw.tempoMap) : repairTrailingSignatureEvents(raw.signatureMap);
+		const repaired = field === 'tempoMap' ? repairTempoEvents(raw.tempoMap) : repairTrailingSignatureEvents(raw.signatureMap);
 		if (repaired && attempt(field, draft => {
 			// Check the original positions, IDs and other fields before omitting any events.
 			draft[field] = repaired.withHeldEvents;
@@ -172,6 +172,7 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note:
 			for (const slot of repaired.normalized ?? []) {
 				note(`tempoMap.events[${String(slot)}].bpm`, 'Reduced an equivalent tempo fraction without changing its BPM.');
 			}
+			if (repaired.reordered) note('tempoMap.events', 'Restored the original order of tempo events from their saved beat positions.');
 			continue;
 		}
 		attempt(field, restoreField);
