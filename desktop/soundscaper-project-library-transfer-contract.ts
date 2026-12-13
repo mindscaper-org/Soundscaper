@@ -392,7 +392,7 @@ function denseArray(value: unknown, name: string, maximum: number): readonly unk
 
 function bodyIdentity(value: unknown, label: string): string {
 	if (typeof value !== 'string' || !value.trim()
-		|| new TextEncoder().encode(value).byteLength > MAXIMUM_BODY_IDENTITY_BYTES) {
+		|| Buffer.byteLength(value, 'utf8') > MAXIMUM_BODY_IDENTITY_BYTES) {
 		throw new TypeError(`Soundscaper desktop baseline ${label} is invalid`);
 	}
 	return value;

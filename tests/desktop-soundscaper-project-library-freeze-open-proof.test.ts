@@ -11,7 +11,8 @@ import test from 'node:test';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
 import { SoundscaperDesktopProjectLibraryManagedBodies } from '../desktop/soundscaper-project-library-managed-bodies.ts';
-import { createSoundscaperDesktopProjectLibraryContentAddressedBodies } from '../desktop/soundscaper-project-library-transfer-contract.ts';
+import { createSoundscaperDesktopLibraryFreezeMediaBinding } from '../desktop/soundscaper-project-library-media-binding.ts';
+import { createSoundscaperDesktopProjectLibraryContentAddressedBodies, validateSoundscaperDesktopProjectLibraryTransferBody } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -33,6 +34,13 @@ test('warm native Freeze Opens reuse the validated document with the same live o
 		samples.setFloat32(4, -0, true);
 		samples.setFloat32(8, 0.125, true);
 		const project = frozenProject(createHash('sha256').update(pcm).digest('hex'));
+		const identities = new Set(project.sources.flatMap(({ id, storageKey }) => [id, storageKey]));
+		const utf8 = TextEncoder.prototype.encode;
+		let identityEncodes = 0;
+		const observedIdentityBytes = context.mock.method(TextEncoder.prototype, 'encode', function (this: TextEncoder, value?: string) {
+			if (value !== undefined && identities.has(value) && /boundedIdentity|bodyIdentity/u.test(new Error().stack ?? '')) identityEncodes++;
+			return utf8.call(this, value);
+		});
 		const bodies = createSoundscaperDesktopProjectLibraryContentAddressedBodies(project);
 		const first = bodies[0];
 		assert.ok(first);
@@ -43,9 +51,10 @@ test('warm native Freeze Opens reuse the validated document with the same live o
 		for (let bodyIndex = 0; bodyIndex < bodies.length; bodyIndex++) {
 			await session.writePublicationChunk({ publicationId, bodyIndex, offset: 0, bytes: pcm });
 		}
-		const saved = await session.finishPublication({ publicationId });
+		const saved = await session.finishPublication({ publicationId }).finally(() => { observedIdentityBytes.mock.restore(); });
 		assert.equal(saved.document, JSON.stringify(project));
 		assert.deepEqual(saved.bodies, bodies);
+		assert.equal(identityEncodes, 0);
 		const open = () => session.readProjectBundle(project.id);
 		const parse = JSON.parse;
 		let opensParsed = 0;
@@ -147,6 +156,27 @@ test('warm native Freeze Opens reuse the validated document with the same live o
 		assert.ok(exactOpenDescriptorChecks <= FREEZE_BODIES);
 		assert.equal(changedCatalogDescriptorChecks, 0);
 	} finally { await main.close(); }
+});
+
+test('native Freeze identity bounds count exact UTF-8 bytes at each admitted boundary', () => {
+	const digest = '2'.repeat(64);
+	const kind = 'audio-freeze';
+	const encoding = 'audio-f32le-chunks-v1';
+	const mimeType = 'application/vnd.soundscaper.audio-f32le-chunks';
+	const byteLength = 20;
+	const storageKey = '🎙'.repeat(1_024);
+	for (const sourceId of [`${'音'.repeat(1_365)}a`, `${'\uD800'.repeat(1_365)}a`]) {
+		assert.equal(new TextEncoder().encode(sourceId).byteLength, 4_096);
+		const binding = createSoundscaperDesktopLibraryFreezeMediaBinding(sourceId, storageKey, byteLength, digest);
+		const bindingId = `f${createHash('sha256').update(JSON.stringify([encoding, sourceId, storageKey, byteLength, digest])).digest('hex')}`;
+		const descriptor = { kind, encoding, mimeType, byteLength, sourceId, storageKey, bindingId, sha256: digest };
+		assert.equal(binding.id, bindingId);
+		assert.deepEqual(validateSoundscaperDesktopProjectLibraryTransferBody(descriptor), descriptor);
+		for (const [invalidSource, invalidKey] of [[`${sourceId}x`, storageKey], [sourceId, `${storageKey}x`]] as const) {
+			assert.throws(() => createSoundscaperDesktopLibraryFreezeMediaBinding(invalidSource, invalidKey, byteLength, digest), /byte limit/u);
+			assert.throws(() => validateSoundscaperDesktopProjectLibraryTransferBody({ ...descriptor, sourceId: invalidSource, storageKey: invalidKey }), /invalid/u);
+		}
+	}
 });
 
 function frozenProject(sha: string) {
