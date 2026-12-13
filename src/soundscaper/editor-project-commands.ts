@@ -132,28 +132,33 @@ function applyNativePluginStateCommand(
 	command: SoundscaperNativePluginStateMutationCommand,
 	options: SoundscaperProjectCommandOptions,
 ): SoundscaperProject {
+	const mutation = nextNativePluginStateMutation(project.nativePluginStates, command);
+	if (JSON.stringify(project.nativePluginStates) === JSON.stringify(mutation.states)) return project;
 	const draft = structuredClone(project) as unknown as Record<string, unknown>;
-	applyNativePluginStateTree(draft, project, command);
-	if (JSON.stringify(draft) === JSON.stringify(project)) return project;
+	applyNativePluginStateTree(draft, project, mutation);
 	return finalize(draft, project, options);
+}
+
+function nextNativePluginStateMutation(value: unknown, command: SoundscaperNativePluginStateMutationCommand) {
+	const values = normalizeSoundscaperNativePluginStates(value);
+	if (command.type === 'native-plugin-state/upsert') {
+		const state = nativePluginState(command.state);
+		const exists = values.some(entry => entry.instanceId === state.instanceId);
+		const states = normalizeSoundscaperNativePluginStates(exists
+			? values.map(entry => entry.instanceId === state.instanceId ? state : entry) : [...values, state]);
+		return { states, instanceId: state.instanceId };
+	}
+	const states = normalizeSoundscaperNativePluginStates(values.filter(entry => entry.instanceId !== command.instanceId));
+	return { states, instanceId: command.instanceId };
 }
 
 function applyNativePluginStateTree(
 	draft: Record<string, unknown>,
 	previous: SoundscaperProject,
-	command: SoundscaperNativePluginStateMutationCommand,
+	{ states, instanceId }: ReturnType<typeof nextNativePluginStateMutation>,
 ): void {
-	const values = normalizeSoundscaperNativePluginStates(draft.nativePluginStates);
-	if (command.type === 'native-plugin-state/upsert') {
-		const state = nativePluginState(command.state);
-		const exists = values.some(entry => entry.instanceId === state.instanceId);
-		draft.nativePluginStates = normalizeSoundscaperNativePluginStates(exists
-			? values.map(entry => entry.instanceId === state.instanceId ? state : entry) : [...values, state]);
-		preserveLegacySoundscaperFreezeNativeState(draft, previous, state.instanceId);
-	} else {
-		draft.nativePluginStates = normalizeSoundscaperNativePluginStates(values.filter(entry => entry.instanceId !== command.instanceId));
-		preserveLegacySoundscaperFreezeNativeState(draft, previous, command.instanceId);
-	}
+	draft.nativePluginStates = states;
+	preserveLegacySoundscaperFreezeNativeState(draft, previous, instanceId);
 }
 
 function snapshotNativePluginStateCommand(
@@ -226,7 +231,8 @@ function applyNativePluginBindingCommand(
 		options,
 	);
 	const draft = structuredClone(applied) as unknown as Record<string, unknown>;
-	applyNativePluginStateTree(draft, project, { type: 'native-plugin-state/upsert', state });
+	const mutation = nextNativePluginStateMutation(draft.nativePluginStates, { type: 'native-plugin-state/upsert', state });
+	applyNativePluginStateTree(draft, project, mutation);
 	if (JSON.stringify(draft) === JSON.stringify(project)) return project;
 	if (applied === project) return finalize(draft, project, options);
 	draft.featureRequirements = reconcileProjectOwnedFeatureRequirements(
