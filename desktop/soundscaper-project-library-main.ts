@@ -40,6 +40,7 @@ import {
 	SoundscaperDesktopProjectLibraryLifecycleHost,
 } from './soundscaper-project-library-lifecycle-host.ts';
 import { isSoundscaperDesktopProjectLibraryMetadataDamage } from './soundscaper-project-library-metadata-reader.ts';
+import { findSoundscaperDesktopLibraryProject } from './soundscaper-project-library-metadata.ts';
 import {
 	SoundscaperDesktopProjectLibraryPublicationHost,
 } from './soundscaper-project-library-publication-host.ts';
@@ -348,7 +349,7 @@ export class SoundscaperDesktopProjectLibraryMain {
 
 	#recoveryCurrentProject(projectId: string) {
 		try {
-			return this.#catalog.readMetadata().projects.find((project) => project.projectId === projectId) ?? null;
+			return findSoundscaperDesktopLibraryProject(this.#catalog.readMetadata(), projectId) ?? null;
 		} catch (error) {
 			// A damaged catalog cannot name the current revision, but retained documents can still be inspected.
 			if (!isSoundscaperDesktopProjectLibraryMetadataDamage(error)) throw error;

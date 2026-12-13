@@ -327,6 +327,70 @@ test('native Save and the first subsequent List share one validation of the exac
 	} finally { observer.mock.restore(); }
 });
 
+test('native Recovery looks up the current revision without visiting unrelated catalog projects', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-recovery-index-'));
+	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-recovery-catalog' },
+		onLeaseLost: () => undefined, testControl: null,
+	});
+	try {
+		const session = main.openSession(handshake);
+		const project = createSoundscaperProject({ id: 'real-recovery-index-project', title: 'The current recovered project' });
+		const publicationId = 'c'.repeat(48);
+		await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [] });
+		const committed = await session.finishPublication({ publicationId });
+		using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
+		const { metadata } = readSoundscaperDesktopProjectLibraryMetadataSnapshot(database);
+		const otherProjects = catalogMetadata(4_095).projects;
+		const projects = [...otherProjects, committed.project];
+		const json = JSON.stringify({ ...metadata, projects });
+		const writeCatalog = database.prepare('UPDATE library_metadata SET json = ?, digest = ? WHERE singleton = 1');
+		writeCatalog.run(json, sha256(json));
+		const selection = { projectId: project.id, revision: committed.project.projectRevision };
+		const [expected] = main.readProjectRecoveryCandidates(project.id);
+		assert.ok(expected);
+		assert.equal(expected.kind, 'current');
+		assert.equal(expected.diagnostic, undefined);
+		assert.deepEqual(expected.project, project);
+		type ProjectPredicate = (row: unknown, index: number, rows: readonly unknown[]) => unknown;
+		const find: (this: readonly unknown[], predicate: ProjectPredicate, receiver?: unknown) => unknown = Array.prototype.find;
+		const original = Object.getOwnPropertyDescriptor(Array.prototype, 'find');
+		assert.ok(original);
+		let catalogVisits = 0;
+		Object.defineProperty(Array.prototype, 'find', {
+			...original,
+			value(this: readonly unknown[], predicate: ProjectPredicate, receiver?: unknown): unknown {
+				if (this.length !== projects.length) return find.call(this, predicate, receiver);
+				return find.call(this, (row, index, rows) => {
+					catalogVisits++;
+					return predicate.call(receiver, row, index, rows);
+				});
+			},
+		});
+		try {
+			for (let index = 0; index < 4; index += 1) {
+				assert.deepEqual(main.readProjectRecoveryCandidates(project.id), [expected]);
+				assert.deepEqual(main.readProjectRecoveryCandidate(selection), expected);
+			}
+		} finally { Object.defineProperty(Array.prototype, 'find', original); }
+		assert.equal(catalogVisits, 0);
+
+		const sha = 'f'.repeat(64);
+		const changedProject = { ...committed.project, sha256: sha,
+			metadataFile: committed.project.metadataFile.replace(committed.project.sha256, sha) };
+		const changed = JSON.stringify({ ...metadata, projects: [...otherProjects, changedProject] });
+		writeCatalog.run(changed, sha256(changed));
+		assert.match(main.readProjectRecoveryCandidate(selection)?.diagnostic ?? '', /differs from the current catalog checksum/u);
+		writeCatalog.run(json, '0'.repeat(64));
+		assert.deepEqual(main.readProjectRecoveryCandidate(selection), { ...expected, kind: 'revision' });
+		writeCatalog.run(json, sha256(json));
+		assert.deepEqual(main.readProjectRecoveryCandidate(selection), expected);
+		assert.equal(main.readProjectRecoveryCandidate({ ...selection, revision: selection.revision + 1 }), null);
+	} finally { await main.close(); }
+});
+
 async function openCatalog(context: test.TestContext) {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-catalog-cache-'));
 	const connections: DatabaseSync[] = [];
