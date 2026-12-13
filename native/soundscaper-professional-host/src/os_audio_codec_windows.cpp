@@ -186,10 +186,19 @@ private:
 bool finiteFloatFrames(const BYTE *bytes, DWORD length)
 {
 	if (length % sizeof(float) != 0u) return false;
-	for (DWORD offset = 0u; offset < length; offset += sizeof(float)) {
-		float sample = 0.0f;
+	constexpr uint32_t exponentMask = 0x7f800000u; // An all-ones Float32 exponent marks infinity or NaN.
+	DWORD offset = 0u;
+	std::array<uint32_t, 8u> samples;
+	for (; length - offset >= sizeof(samples); offset += sizeof(samples)) {
+		std::memcpy(samples.data(), bytes + offset, sizeof(samples));
+		bool nonfinite = false;
+		for (const uint32_t sample : samples) nonfinite |= (sample & exponentMask) == exponentMask;
+		if (nonfinite) return false;
+	}
+	for (; offset < length; offset += sizeof(float)) {
+		uint32_t sample;
 		std::memcpy(&sample, bytes + offset, sizeof(sample));
-		if (!std::isfinite(sample)) return false;
+		if ((sample & exponentMask) == exponentMask) return false;
 	}
 	return true;
 }
