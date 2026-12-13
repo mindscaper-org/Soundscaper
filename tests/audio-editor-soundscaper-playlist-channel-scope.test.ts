@@ -168,3 +168,51 @@ function sidechain(id: string, from: string, to: string, effectId: string, chann
 		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: to }, effectId },
 		position: 'pre-fader', level: 1, enabled: true, channelMap };
 }
+
+void test('Scape playlist recall leaves an implicit channel map to the playback graph', async context => {
+	const { controller, open, render, store } = await audioRenderCustody(context);
+	const source = createAudioSource({ id: 'implicit-original', sampleRate: SAMPLE_RATE, frameCount: FRAMES, channelCount: 2 });
+	const mono = createAudioSource({ id: 'implicit-mono', sampleRate: SAMPLE_RATE, frameCount: FRAMES, channelCount: 1 });
+	const guide = createAudioSource({ id: 'implicit-guide', sampleRate: SAMPLE_RATE, frameCount: FRAMES, channelCount: 2 });
+	const original = createAudioClip({ id: 'original-voice', sourceId: source.id, durationFrames: FRAMES });
+	const alternate = createAudioClip({ id: 'alternate-voice', sourceId: mono.id, durationFrames: FRAMES });
+	const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, timelineStartFrame: FRAMES, durationFrames: FRAMES });
+	const voiceTrack = createAudioTrack({ id: 'voice', clipIds: [original.id] });
+	const guideTrack = createAudioTrack({ id: 'guide', clipIds: [guideClip.id] });
+	const base = createSoundscaperProject({ id: 'playlist-implicit-route', sampleRate: SAMPLE_RATE,
+		sources: [source, mono, guide], clips: [original, guideClip], tracks: [voiceTrack, guideTrack] });
+	const routed = createSoundscaperProject({ ...base,
+		mixer: { ...base.mixer, edges: base.mixer.edges.map(edge => edge.source.kind !== 'track' ? edge
+			: { ...edge, channelMap: edge.source.id === voiceTrack.id ? [] : [1, 0] }) },
+	});
+	const project = { ...routed,
+		metadata: { ...routed.metadata, trackPlaylists: [{ trackId: voiceTrack.id, activeId: 'live', playlists: [
+			{ id: 'live', name: 'Live', state: null },
+			{ id: 'alternate', name: 'Mono take', state: { clips: [alternate], takeGroups: [] } },
+		] }] },
+	};
+	await open(project, new Map([[source.id, STEREO], [mono.id, [AUDIO]], [guide.id, STEREO]]));
+	const opening = clipboardProject(controller.project);
+	const before = await render(FRAMES * 2);
+	let ownWidthEntries = 0;
+	const set = Map.prototype.set;
+	const probe = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, value: unknown) {
+		if (id === voiceTrack.id && new Error().stack?.includes('resolveSoundscaperSelectedTrackWidths')) ownWidthEntries++;
+		return set.call(this, id, value);
+	});
+	try { await controller.actions.trackPlaylists.activate(voiceTrack.id, 'alternate'); }
+	finally { probe.mock.restore(); }
+	const recalled = clipboardProject(controller.project);
+	assert.deepEqual(recalled.mixer, opening.mixer);
+	assert.deepEqual(recalled.clips.find(({ id }) => id === alternate.id), alternate);
+	const after = await render(FRAMES * 2);
+	const centre = Math.fround(AUDIO[15]! * Math.SQRT1_2);
+	assert.deepEqual(after.map(channel => channel[15]), [centre, centre]);
+	assertPcmChannelsEqual(after.map(channel => channel.subarray(FRAMES)), before.map(channel => channel.subarray(FRAMES)), 'exact independent routed guide');
+	assertPcmChannelsEqual(await readCustodyPcm(store, mono), [AUDIO], 'original signed-zero mono take');
+	await controller.actions.edit.undo();
+	assertPcmChannelsEqual(await render(FRAMES * 2), before, 'restored original stereo take');
+	await controller.actions.edit.redo();
+	assertPcmChannelsEqual(await render(FRAMES * 2), after, 'restored implicit mono route');
+	assert.equal(ownWidthEntries, 0, 'there is no authored channel map to restate');
+});

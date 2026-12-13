@@ -45,6 +45,7 @@ export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, comm
 		const affectedTrackIds = new Set([trackId]);
 		// Only incident routes can change. A sidechain can still need its other track's exact width.
 		for (const edge of mixer.edges) {
+			if (edge.channelMap.length === 0) continue;
 			const sourceTrackId = edge.source.kind === 'track' ? edge.source.id : null;
 			const destination = edge.destination;
 			const destinationTrackId = destination.kind === 'effect-sidechain' && destination.strip.kind === 'track'
@@ -54,15 +55,17 @@ export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, comm
 			if (sourceTrackId !== null) affectedTrackIds.add(sourceTrackId);
 			if (destinationTrackId !== null) affectedTrackIds.add(destinationTrackId);
 		}
-		const previousTracks = resolveSoundscaperSelectedTrackWidths(project, project.tracks.filter(({ id }) => affectedTrackIds.has(id)));
-		const replacementWidth = resolveSoundscaperSelectedTrackWidths(next, next.tracks.filter(({ id }) => id === trackId)).get(trackId);
-		if (replacementWidth !== previousTracks.get(trackId)) {
-			const previousWidths = soundscaperMixerWidths(masterChannels, previousTracks, mixer);
-			const widths = soundscaperMixerWidths(masterChannels, {
-				get: id => id === trackId ? replacementWidth : previousTracks.get(id),
-			}, mixer);
-			draft.mixer = { ...mixer, edges: mixer.edges.map(edge => affectedEdges.has(edge)
-				? restateSoundscaperMixerChannelMap(edge, previousWidths, widths) : edge) };
+		if (affectedEdges.size > 0) {
+			const previousTracks = resolveSoundscaperSelectedTrackWidths(project, project.tracks.filter(({ id }) => affectedTrackIds.has(id)));
+			const replacementWidth = resolveSoundscaperSelectedTrackWidths(next, next.tracks.filter(({ id }) => id === trackId)).get(trackId);
+			if (replacementWidth !== previousTracks.get(trackId)) {
+				const previousWidths = soundscaperMixerWidths(masterChannels, previousTracks, mixer);
+				const widths = soundscaperMixerWidths(masterChannels, {
+					get: id => id === trackId ? replacementWidth : previousTracks.get(id),
+				}, mixer);
+				draft.mixer = { ...mixer, edges: mixer.edges.map(edge => affectedEdges.has(edge)
+					? restateSoundscaperMixerChannelMap(edge, previousWidths, widths) : edge) };
+			}
 		}
 	}
 	for (const admission of admissions) admission.assertPersistedResult(draft);
