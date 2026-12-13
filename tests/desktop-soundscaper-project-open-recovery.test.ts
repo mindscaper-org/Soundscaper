@@ -47,12 +47,14 @@ for (const failure of ['revision-row-size', 'immutable-file-size', 'immutable-fi
 		PCM.forEach((value, index) => bytes.writeFloatLE(value, 4 + 4 * index));
 		const digest = createHash('sha256').update(bytes).digest('hex');
 		const frozen = createAudioSource({ ...source, id: 'frozen-voice', storageKey: 'saved-freeze-body', chunkFrames: PCM.length, contentSha256: digest });
+		const inactiveTracks = failure === 'unrelated-file-missing'
+			? Array.from({ length: 96 }, (_, index) => createAudioTrack({ id: `inactive-${String(index)}`, clipIds: [] })) : [];
 		const original = createSoundscaperProject({ id: 'native-open-recovery', title: 'Saved programme',
 			sources: [source, frozen], clips: [clip], tracks: [{ ...track, audioFreeze: {
 				schemaVersion: 1, capturePosition: 'post-insert-pre-strip', derivedSourceId: frozen.id, renderStartFrame: 0,
 				renderFrameCount: PCM.length, inputDigestSha256: digest, rackDigestSha256: digest, automationDigestSha256: digest,
 				freshnessDigestSha256: digest,
-			} }],
+			} }, ...inactiveTracks],
 		});
 		for (const media of [source, frozen]) {
 			await shadow.writeAudioBuffer(media.storageKey, {
@@ -88,6 +90,8 @@ for (const failure of ['revision-row-size', 'immutable-file-size', 'immutable-fi
 			onProjectOpenFailure: (projectId, error) => hasSoundscaperProjectOpenRecovery(store, projectId, error),
 		};
 		assert.equal(await offerProjectOpenRecovery(runtime, original.id, new Error('Unrelated failure with fully present media.')), false);
+		assert.equal(candidateReads, 1);
+		assert.equal(candidateProjectReads, 1, 'one native current snapshot admission is sufficient before reading media');
 		if (failure === 'unrelated-file-missing') {
 			const originalBytes = await readFile(projectFile);
 			const missing = await readFile(join(root, 'unrelated-app-settings.json')).then(

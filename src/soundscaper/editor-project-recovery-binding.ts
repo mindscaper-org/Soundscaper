@@ -4,9 +4,8 @@ import { createSoundscaperProjectRecoveryActions } from './editor-project-recove
 import { copyOrdinaryRecordingRecoveryToProject, type RecordingRecoveryJournalCopyPort } from '../common/editor/storage/recording-recovery-journal-copy.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import type { SoundscaperProjectRecoveryInspection, SoundscaperProjectRecoveryResult, SoundscaperProjectRecoveryStore } from './editor-project-recovery-types.ts';
-import { hasSoundscaperProjectRecoveryEvidence, isSoundscaperRecoveryBlockedFailure } from './editor-project-recovery-evidence.ts';
+import { isSoundscaperRecoveryBlockedFailure, readSoundscaperProjectRecoveryEvidence } from './editor-project-recovery-evidence.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from './editor-project-recovery-media.ts';
-import { validateSoundscaperProject } from './editor-project-validation.ts';
 import { EditorProjectChangedError, type EditorProjectToken } from '../common/editor/controller/shared/lifecycle.ts';
 
 interface RecoveryWorkspace {
@@ -90,11 +89,9 @@ export async function hasSoundscaperProjectOpenRecovery(
 ): Promise<boolean> {
 	if (isSoundscaperRecoveryBlockedFailure(error)) return false;
 	const rows = await store.readProjectRecoveryCandidates(projectId);
-	if (hasSoundscaperProjectRecoveryEvidence(rows, error)) return true;
-	const current = rows.find((row) => row.kind === 'current');
-	if (!current || !store.readSourceChunks || !store.getSourceMetadata) return false;
-	const project = current.project;
-	if (!validateSoundscaperProject(project)) return false;
+	const project = readSoundscaperProjectRecoveryEvidence(rows, error);
+	if (project === true) return true;
+	if (!project || !store.readSourceChunks || !store.getSourceMetadata) return false;
 	const available = await readSoundscaperRecoveryAvailableMediaSources({ readSourceChunks: store.readSourceChunks.bind(store),
 		getSourceMetadata: store.getSourceMetadata.bind(store),
 		loadMediaAsset: store.loadMediaAsset?.bind(store), resolveLinkedVideoOriginal: store.resolveLinkedVideoOriginal?.bind(store),
