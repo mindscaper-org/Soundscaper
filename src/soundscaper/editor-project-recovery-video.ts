@@ -14,40 +14,48 @@ export interface SoundscaperRecoveryVideoStore {
 	resolveLinkedVideoOriginal?(projectId: string, source: unknown): PromiseLike<Readonly<{ blob?: unknown }> | null>;
 }
 
-/** Restore one absent picture field from the verified original and exact saved hierarchy. */
+/** Restore absent picture fields from the verified original and exact saved hierarchy. */
 export function repairSoundscaperRecoveryVideoClipOwnership(
 	saved: DataRecord, retained: DataRecord, clipSlots: readonly number[], verifiedOriginals: ReadonlySet<string>,
 ): Readonly<{ project: Record<string, unknown>; edits: readonly Readonly<{ index: number; field: 'kind' | 'sequenceId' }>[] }> | null {
 	const clips = values(retained.clips);
-	const edits: { index: number; field: 'kind' | 'sequenceId' }[] = [];
+	const candidates: { index: number; clip: DataRecord; missingKind: boolean; missingSequence: boolean }[] = [];
 	for (const [index, value] of clips.entries()) {
 		const clip = record(value);
 		if (!clip || typeof clip.sourceId !== 'string' || !verifiedOriginals.has(clip.sourceId)) continue;
-		if (clip.kind === 'video' && !Object.hasOwn(clip, 'sequenceId')) edits.push({ index, field: 'sequenceId' });
-		else if (!Object.hasOwn(clip, 'kind') && typeof clip.sequenceId === 'string') edits.push({ index, field: 'kind' });
+		const missingKind = !Object.hasOwn(clip, 'kind');
+		const missingSequence = !Object.hasOwn(clip, 'sequenceId');
+		if ((missingKind && (missingSequence || typeof clip.sequenceId === 'string')) || (clip.kind === 'video' && missingSequence)) {
+			candidates.push({ index, clip, missingKind, missingSequence });
+		}
 	}
-	if (!edits.length) return null;
+	if (!candidates.length) return null;
 	const savedClips = values(saved.clips);
-	const clipIds = new Set(edits.map(({ index }) => record(clips[index])!.id));
+	const clipIds = new Set(candidates.map(({ clip }) => clip.id));
 	const clipsById = indexSavedCandidates(savedClips, clipIds);
 	const tracks = values(saved.tracks);
 	const tracksByClip = savedOwnersByMember(tracks, 'clipIds', clipIds);
 	const trackIds = new Set(Array.from(tracksByClip.values(), owner => owner?.ownerId));
 	const sequencesByTrack = savedOwnersByMember(saved.sequences, 'trackIds', trackIds);
-	const tracksById = edits.some(({ field }) => field === 'kind')
+	const tracksById = candidates.some(({ missingKind }) => missingKind)
 		? indexSavedCandidates(tracks, trackIds) : null;
 	const repairedClips = clips.slice();
-	for (const { index, field } of edits) {
-		const clip = record(clips[index])!;
+	const edits: { index: number; field: 'kind' | 'sequenceId' }[] = [];
+	for (const { index, clip, missingKind, missingSequence } of candidates) {
+		const savedIndex = clipSlots[index]!;
 		// A lost body may remove a competing clip from the retained project.
-		if (clipsById.get(clip.id) !== savedClips[clipSlots[index]!]) return null;
+		if (clipsById.get(clip.id) !== savedClips[savedIndex]) return null;
 		const trackId = tracksByClip.get(clip.id)?.ownerId;
 		const sequenceId = sequencesByTrack.get(trackId)?.ownerId;
 		if (typeof sequenceId !== 'string') return null;
-		if (field === 'kind' && (tracksById?.get(trackId)?.type !== 'video' || clip.sequenceId !== sequenceId)) return null;
-		repairedClips[index] = { ...clip, [field]: field === 'kind' ? 'video' : sequenceId };
+		if (missingKind) {
+			if (tracksById?.get(trackId)?.type !== 'video' || (!missingSequence && clip.sequenceId !== sequenceId)) return null;
+			edits.push({ index: savedIndex, field: 'kind' });
+		}
+		if (missingSequence) edits.push({ index: savedIndex, field: 'sequenceId' });
+		repairedClips[index] = { ...clip, ...(missingKind ? { kind: 'video' } : {}), ...(missingSequence ? { sequenceId } : {}) };
 	}
-	return { project: { ...retained, clips: repairedClips }, edits: edits.map(({ index, field }) => ({ index: clipSlots[index]!, field })) };
+	return { project: { ...retained, clips: repairedClips }, edits };
 }
 
 /** Use the existing unreported timecode value when the other source characteristics admit unchanged. */
