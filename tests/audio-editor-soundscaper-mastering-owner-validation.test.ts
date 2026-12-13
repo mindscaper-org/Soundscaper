@@ -34,12 +34,23 @@ void test('repeated WAV delivery keeps the mastering order without indexing unre
 		title: `Master ${String(index + 1)}`, gapBeforeFrames: 2,
 		metadata: { recordingCode: `SOUND-${String(index + 1)}`, producer: 'Programme' },
 	}));
-	const project = createSoundscaperProject({ id: 'album-structure', sampleRate: SAMPLE_RATE, masterChannels: 1,
-		sources: [source], clips: [clip], tracks: [track], timelineAnnotations, primarySequenceId: sequenceId,
-		sequences: [{ id: sequenceId, trackIds: [track.id] }, ...alternateTimelines], masteringSequences: [{
-			id: 'album-order', sequenceId, name: 'Album order', entries, opaqueExtensions: { edition: 'Original' },
-		}],
+	const add = Set.prototype.add;
+	let normalizedEntryIds = 0;
+	const expectedEntryIds = new Set(entries.map(({ id }) => id));
+	const admission = context.mock.method(Set.prototype, 'add', function (this: Set<unknown>, value: unknown) {
+		if (typeof value === 'string' && expectedEntryIds.has(value)
+			&& new Error().stack?.includes('normalizeSoundscaperMasteringSequences')) normalizedEntryIds++;
+		return add.call(this, value);
 	});
+	let project: ReturnType<typeof createSoundscaperProject>;
+	try {
+		project = createSoundscaperProject({ id: 'album-structure', sampleRate: SAMPLE_RATE, masterChannels: 1,
+			sources: [source], clips: [clip], tracks: [track], timelineAnnotations, primarySequenceId: sequenceId,
+			sequences: [{ id: sequenceId, trackIds: [track.id] }, ...alternateTimelines], masteringSequences: [{
+				id: 'album-order', sequenceId, name: 'Album order', entries, opaqueExtensions: { edition: 'Original' },
+			}],
+		});
+	} finally { admission.mock.restore(); }
 	await open(project, new Map([[source.id, [pcm]]]));
 	const reopened: unknown = controller.project;
 	assert.ok(validateSoundscaperProject(reopened));
@@ -54,7 +65,6 @@ void test('repeated WAV delivery keeps the mastering order without indexing unre
 			return new Uint8Array(await response.arrayBuffer());
 		} finally { URL.revokeObjectURL(result.url); }
 	};
-	const add = Set.prototype.add;
 	let unrelatedIndexEntries = 0;
 	const observed = context.mock.method(Set.prototype, 'add', function observeMasteringOwners(this: Set<unknown>, value: unknown) {
 		if (typeof value === 'string' && unrelatedTimelineIds.has(value)
@@ -83,6 +93,7 @@ void test('repeated WAV delivery keeps the mastering order without indexing unre
 	assertPcmChannelsEqual(await readCustodyPcm(store, source), [pcm], 'stored signed-zero programme');
 	context.diagnostic(`${String(unrelatedIndexEntries)} unrelated timeline index entries across two mastering WAV deliveries`);
 	assert.equal(unrelatedIndexEntries, 0);
+	assert.equal(normalizedEntryIds, ORDER_ENTRIES, 'initial project validation reuses the newly admitted immutable mastering order');
 });
 
 void test('mastering validation still checks live sequence ownership and mutable extension data', () => {

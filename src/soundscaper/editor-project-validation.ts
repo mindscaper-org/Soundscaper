@@ -75,9 +75,12 @@ export function validateSoundscaperProject(project: unknown): project is Soundsc
 	return true;
 }
 
+const admittedMasteringOrders = new WeakSet<readonly unknown[]>();
+
 /** Normalize the persisted mastering collection and its stable wire. */
 export function normalizeSoundscaperMasteringSequences(value: unknown): readonly MasteringSequenceV23[] {
 	if (!Array.isArray(value)) throw new TypeError('project.masteringSequences must be an array');
+	if (admittedMasteringOrders.has(value)) return value as readonly MasteringSequenceV23[];
 	if (value.length > MASTERING_SEQUENCE_LIMITS.maximumEntries) {
 		throw new RangeError('project.masteringSequences exceeds its maximum count');
 	}
@@ -89,7 +92,13 @@ export function normalizeSoundscaperMasteringSequences(value: unknown): readonly
 		}
 		seen.add(sequence.id);
 	}
-	return Object.freeze(sequences);
+	Object.freeze(sequences);
+	// Canonical entries are immutable. Opaque extension descendants can stay mutable.
+	if (sequences.every(({ opaqueExtensions }) => Object.values(opaqueExtensions)
+		.every(extension => extension === null || typeof extension !== 'object'))) {
+		admittedMasteringOrders.add(sequences);
+	}
+	return sequences;
 }
 
 function validateAdditions(project: Record<string, unknown>): void {
