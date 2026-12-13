@@ -2,6 +2,7 @@
 
 import { deferredArchiveRuntime } from '../common/editor/controller/document/deferred-archive-runtime.ts';
 import { withProjectOpenRecovery } from '../common/editor/controller/document/project-open-recovery.ts';
+import { EXTERNAL_MEDIA_ENCODING } from '../common/editor/desktop-external-media.ts';
 import type { ProjectRecoveryChange } from '../common/editor/project-recovery-reason.ts';
 import type { SoundscaperScapeRecoveryOptions } from './editor-scape-recovery.ts';
 import {
@@ -23,6 +24,7 @@ import { createSoundscaperProjectFeatureCompatibilityService } from
 	'./editor-project-feature-compatibility.ts';
 import { rebindSoundscaperProjectSourceIdentities } from './editor-project-feature-requirements.ts';
 import {
+	admitOwnedSoundscaperProjectDocument,
 	admitSoundscaperScapeInspectionDocument,
 	cloneSoundscaperProject,
 	loadSoundscaperProject,
@@ -109,7 +111,16 @@ export function createSoundscaperScapeNativeRuntime() {
 			}));
 			if (result.readOnly) return result;
 			if (result.collision === 'reuse') await verifyReusedNativePluginState(result.project, result.manifest, store, options);
-			try { return Object.freeze({ ...result, project: cloneSoundscaperProject(result.project) }); }
+			// Document-only reads and managed-media staging keep the decoded document private.
+			// External and extension writers can receive nested source or body descriptors.
+			const ownsDocument = result.collision === null && result.publicationCommitted !== true
+				&& (!result.closeStagedRead || result.manifest.assets.every(({ kind, encoding }: ScapeManifest['assets'][number]) => (
+					encoding !== EXTERNAL_MEDIA_ENCODING && (kind === 'audio' || kind === 'video' || kind === 'video-timing')
+				)));
+			try {
+				const project = ownsDocument ? admitOwnedSoundscaperProjectDocument(result.project) : cloneSoundscaperProject(result.project);
+				return Object.freeze({ ...result, project });
+			}
 			catch (error) {
 				await result.closeStagedRead?.();
 				throw error;
