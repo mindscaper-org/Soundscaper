@@ -411,6 +411,20 @@ int main()
 	};
 	if (!validDecode(soundscaper_pro_os_aac_m4a_decode(&encodedDecodeRequest), encodeDecodePath))
 		return fail(11, "the encoder's own M4A did not decode back exactly");
+#if defined(_WIN32)
+	const auto limitedPath = root / "limited-decode.f32le";
+	const std::string limitedPathText = limitedPath.string();
+	auto limitedRequest = encodedDecodeRequest;
+	limitedRequest.output_path_utf8 = limitedPathText.c_str();
+	limitedRequest.maximum_output_bytes = std::filesystem::file_size(encodeDecodePath) / 2u;
+	const auto limited = soundscaper_pro_os_aac_m4a_decode(&limitedRequest);
+	if (limited.status != SOUNDSCAPER_PRO_OS_CODEC_OUTPUT_LIMIT || limited.native_api_reached != 1u
+		|| limited.exact_tuple_passed != 0u || limited.output_bytes != 0u || limited.frame_count != 0u
+		|| std::filesystem::exists(limitedPath)) {
+		reportDecode(limited, limitedPath);
+		return fail(16, "a bounded Windows decode did not discard its partial output");
+	}
+#endif
 	const std::string unsupportedEncodeText = unsupportedEncodePath.string();
 	auto unsupportedEncodeRequest = encodeRequest;
 	unsupportedEncodeRequest.output_path_utf8 = unsupportedEncodeText.c_str();

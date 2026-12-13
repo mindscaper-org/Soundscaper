@@ -337,7 +337,8 @@ soundscaper_pro_os_mp3_decode_result decodeOperatingSystemAudio(
 	if (terminal == SOUNDSCAPER_PRO_OS_CODEC_OK && !pcm.flush()) {
 		terminal = SOUNDSCAPER_PRO_OS_CODEC_IO_FAILED;
 	}
-	const bool flushed = FlushFileBuffers(output) != 0;
+	// A refused decode deletes its temporary file after close.
+	const bool flushed = terminal != SOUNDSCAPER_PRO_OS_CODEC_OK || FlushFileBuffers(output) != 0;
 	const bool closed = CloseHandle(output) != 0;
 	if (!flushed || !closed) terminal = SOUNDSCAPER_PRO_OS_CODEC_IO_FAILED;
 	if (terminal != SOUNDSCAPER_PRO_OS_CODEC_OK || outputBytes == 0u || frameCount == 0u) {
