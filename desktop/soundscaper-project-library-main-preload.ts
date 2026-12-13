@@ -48,6 +48,8 @@ import {
 
 const OPTION_FIELDS = ['invoke'] as const;
 
+type PreloadPublication = Readonly<{ projectId: string }>;
+
 export type SoundscaperDesktopProjectLibraryMainPreloadHandshakeState =
 	| 'pending'
 	| 'admitted'
@@ -86,7 +88,11 @@ export function createSoundscaperDesktopProjectLibraryMainPreloadBridge(
 	}
 	const invoke = options.invoke as (channel: string, value?: unknown) => Promise<unknown>;
 	const local = createSoundscaperDesktopProjectLibraryHandshake();
-	const publications = new Map<string, string>();
+	const publications = new Map<string, PreloadPublication>();
+	const forgetPublication = (publicationId: string, publication: PreloadPublication | undefined): void => {
+		// A delayed reply may belong to a retired upload whose ID has since been reused.
+		if (publication && publications.get(publicationId) === publication) publications.delete(publicationId);
+	};
 	let state: SoundscaperDesktopProjectLibraryMainPreloadHandshakeState = 'pending';
 	let connection: Promise<Readonly<SoundscaperDesktopProjectLibraryHandshake>> | null = null;
 	const assertOperational = (): void => {
@@ -170,10 +176,8 @@ export function createSoundscaperDesktopProjectLibraryMainPreloadBridge(
 			if (publications.has(request.publicationId)) {
 				throw new Error('Soundscaper desktop baseline preload received a duplicate publication id');
 			}
-			publications.set(
-				request.publicationId,
-				String((request.project as { readonly id: unknown }).id),
-			);
+			const publication = { projectId: String((request.project as { readonly id: unknown }).id) };
+			publications.set(request.publicationId, publication);
 			try {
 				const result = validateSoundscaperDesktopProjectLibraryPublicationAdmission(
 					await invoke(
@@ -187,7 +191,7 @@ export function createSoundscaperDesktopProjectLibraryMainPreloadBridge(
 				}
 				return result;
 			} catch (error) {
-				publications.delete(request.publicationId);
+				forgetPublication(request.publicationId, publication);
 				throw error;
 			}
 		},
@@ -208,30 +212,30 @@ export function createSoundscaperDesktopProjectLibraryMainPreloadBridge(
 		async finishPublication(value: unknown) {
 			assertOperational();
 			const request = validateSoundscaperDesktopProjectLibraryPublicationCompletionRequest(value);
-			const projectId = publications.get(request.publicationId);
-			if (!projectId) throw new Error('Soundscaper desktop baseline preload publication is not active');
+			const publication = publications.get(request.publicationId);
+			if (!publication) throw new Error('Soundscaper desktop baseline preload publication is not active');
 			const result = validateSoundscaperDesktopProjectLibraryPublicationResult(
 				await invoke(
 					SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.finishPublication,
 					request,
 				),
-				projectId,
+				publication.projectId,
 			);
-			publications.delete(request.publicationId);
+			forgetPublication(request.publicationId, publication);
 			return result;
 		},
 		async abortPublication(value: unknown): Promise<boolean> {
 			assertOperational();
 			const request = validateSoundscaperDesktopProjectLibraryPublicationCompletionRequest(value);
 			// A failed Begin reply can leave an upload owned by this main session.
-			const tracked = publications.has(request.publicationId);
+			const publication = publications.get(request.publicationId);
 			const result = validateSoundscaperDesktopProjectLibraryPublicationAbortResult(
 				await invoke(
 					SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.abortPublication,
 					request,
 				),
 			);
-			if (tracked) publications.delete(request.publicationId);
+			forgetPublication(request.publicationId, publication);
 			return result;
 		},
 		async deleteProject(value: unknown) {
