@@ -11,12 +11,14 @@ const MASTER = { kind: 'master' } as const;
 
 export function restoreMissingTrackAssignments(edges: MixerEdgeV21[], trackIds: ReadonlySet<string>,
 	trackWidths: ReadonlyMap<string, number>, masterChannels: number): void {
-	const assigned = new Set(edges.flatMap(edge => edge.source.kind === 'track' && edge.enabled && edge.kind !== 'sidechain'
-		? [edge.source.id] : []));
-	if (assigned.size === trackIds.size) return;
+	if (trackIds.size === 0) return;
+	const unassigned = new Set(trackIds);
+	for (const { source, enabled, kind } of edges) {
+		if (source.kind === 'track' && enabled && kind !== 'sidechain') unassigned.delete(source.id);
+		if (unassigned.size === 0) return;
+	}
 	const indexes = indexRoutes(edges);
-	for (const id of trackIds) {
-		if (assigned.has(id)) continue;
+	for (const id of unassigned) {
 		addAssignment(edges, indexes, { kind: 'track', id }, MASTER, trackWidths.get(id) ?? masterChannels, masterChannels);
 	}
 }
