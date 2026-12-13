@@ -376,9 +376,9 @@ test('native Save and the first subsequent List share one validation of the exac
 		assert.deepEqual(await session.readProjectBundle(project.id), edited);
 		assert.equal(measureAdmission.mock.callCount(), 2);
 		assert.equal(predecessorVisits, 0, 'Save sizes below the native warning threshold never scan prior document sizes');
-		assert.equal(predecessorEncodes, 3,
-			`Save reuses its admitted ${String(Buffer.byteLength(initialJson))}-byte catalog while preparing publication`);
-		assert.equal(predecessorSerializations, 4, 'journal preparation does not serialize the same admitted catalog twice');
+		assert.equal(predecessorEncodes, 2,
+			`Save reuses its admitted ${String(Buffer.byteLength(initialJson))}-byte catalog when retention keeps the whole media inventory`);
+		assert.equal(predecessorSerializations, 3, 'Save does not reserialize the complete catalog to admit unchanged retained media');
 
 		const currentJson = committedJson;
 		assert.ok(typeof currentJson === 'string');

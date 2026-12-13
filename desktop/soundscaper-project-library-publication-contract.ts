@@ -160,13 +160,14 @@ export function planSoundscaperDesktopProjectLibraryPublication(
 		.map(normalizeBodyInput);
 	const currentMetadata = resolveSoundscaperDesktopProjectLibraryMetadata(currentMetadataValue)
 		?? validateSoundscaperDesktopLibraryMetadata(currentMetadataValue);
-	const retainedMedia = validateSoundscaperDesktopLibraryMetadata({
-		...currentMetadata,
-		media: retainedMediaValue,
-	}).media;
-	const currentMediaById = new Map(currentMetadata.media.map((row) => [row.id, row]));
-	if (retainedMedia.some((candidate) => !sameMedia(currentMediaById.get(candidate.id), candidate))) {
-		throw new Error('Soundscaper desktop baseline retained media is outside current metadata');
+	// Retention can return this exact immutable array when every catalog body still has live ownership.
+	const retainedMedia = retainedMediaValue === currentMetadata.media ? currentMetadata.media
+		: validateSoundscaperDesktopLibraryMetadata({ ...currentMetadata, media: retainedMediaValue }).media;
+	if (retainedMedia !== currentMetadata.media) {
+		const currentMediaById = new Map(currentMetadata.media.map((row) => [row.id, row]));
+		if (retainedMedia.some((candidate) => !sameMedia(currentMediaById.get(candidate.id), candidate))) {
+			throw new Error('Soundscaper desktop baseline retained media is outside current metadata');
+		}
 	}
 	if (currentMetadata.revision !== expectedMetadataRevision) {
 		throw new SoundscaperDesktopProjectLibraryPublicationRefusal(

@@ -86,7 +86,7 @@ export function selectSoundscaperDesktopProjectLibraryCurrentMedia(
 		?? validateSoundscaperDesktopLibraryMetadata(metadataValue);
 	const expected = metadata.projects.filter(({ projectId }) => projectId !== excludedProjectId)
 		.map(({ projectId, projectRevision }) => [projectId, projectRevision] as const);
-	if (expected.length === 0) return Object.freeze([]);
+	if (expected.length === 0) return metadata.media.length === 0 ? metadata.media : Object.freeze([]);
 	const rows = database.prepare(`
 		SELECT revision.project_id IS NOT NULL AS present, ownership.body_id AS bodyId
 		FROM json_each(?) AS expected
@@ -106,6 +106,9 @@ export function selectSoundscaperDesktopProjectLibraryCurrentMedia(
 			throw new TypeError('Soundscaper desktop baseline retained body identity is invalid');
 		}
 		bodyIds.add(bodyId);
+	}
+	if (bodyIds.size === metadata.media.length && metadata.media.every(({ id }) => bodyIds.has(id))) {
+		return metadata.media;
 	}
 	const selected = metadata.media.filter(({ id }) => bodyIds.has(id));
 	if (selected.length !== bodyIds.size) {
