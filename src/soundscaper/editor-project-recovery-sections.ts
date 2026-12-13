@@ -222,16 +222,22 @@ export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], 
 	};
 	if (clips.length > 1 && attempt('projectBin.clips', draft => { setClips(draft, clips); }, false, false)) return;
 	const repairs = recoverableBinPairs(saved, new Set(slots));
+	const append = (draft: DataRecord, additions: readonly unknown[]): void => {
+		const current = record(draft.projectBin)?.clips as readonly unknown[];
+		setClips(draft, [...current, ...additions]);
+	};
+	const admitRange = (start: number, end: number, reportFailure: boolean): boolean =>
+		attempt(`projectBin.clips[${String(slots[start])}]`, draft => { append(draft, clips.slice(start, end)); }, false, reportFailure);
+	if (repairs.size === 0) {
+		restoreRange(0, clips.length);
+		return;
+	}
 	const paired = new Set<number>();
 	const admittedSlots: number[] = [];
 	for (const [position, clip] of clips.entries()) {
 		const slot = slots[position]!;
 		if (paired.has(slot)) continue;
 		const path = `projectBin.clips[${String(slot)}]`;
-		const append = (draft: DataRecord, additions: readonly unknown[]): void => {
-			const current = record(draft.projectBin)?.clips as readonly unknown[];
-			setClips(draft, [...current, ...additions]);
-		};
 		const pair = repairs.get(slot);
 		if (pair && attempt(path, draft => { append(draft, pair.map(member => member.clip)); }, false, false)) {
 			for (const { index, restoredLink } of pair) {
@@ -249,6 +255,16 @@ export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], 
 		const current = record(draft.projectBin)?.clips as readonly unknown[];
 		setClips(draft, originalOrder.map(({ position }) => current[position]));
 	});
+
+	function restoreRange(start: number, end: number): void {
+		if (end - start <= 8) {
+			for (let index = start; index < end; index += 1) admitRange(index, index + 1, true);
+			return;
+		}
+		const middle = start + Math.floor((end - start) / 2);
+		if (!admitRange(start, middle, false)) restoreRange(start, middle);
+		if (!admitRange(middle, end, false)) restoreRange(middle, end);
+	}
 }
 
 function recoverableBinPairs(saved: readonly unknown[], availableSlots: ReadonlySet<number>): ReadonlyMap<number, readonly BinPairMember[]> {
