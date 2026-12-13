@@ -18,7 +18,7 @@ import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperP
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
 import { repairSoundscaperRecoveryMediaLanes, restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
 import { createSoundscaperRecoveryAutomationRepair } from './editor-project-recovery-automation.ts';
-import { repairSoundscaperRecoveryFreezeMetadata } from './editor-project-recovery-freeze.ts';
+import { repairSoundscaperRecoveryFreezeMetadata, restoreSoundscaperRecoveryFreezes } from './editor-project-recovery-freeze.ts';
 import { restoreSoundscaperRecoverySources } from './editor-project-recovery-media.ts';
 import {
 	restoreRecoveryCollection, restoreRecoveryLoop, restoreRecoveryRecord, restoreRecoveryTiming,
@@ -289,16 +289,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	}
 	restoreRecoveryCollection('automationLanes', raw.automationLanes, attempt,
 		createSoundscaperRecoveryAutomationRepair(raw.automationLanes, project, note));
-	for (const [index, value] of values(raw.tracks).entries()) {
-		const track = record(value);
-		if (!track || !Object.hasOwn(track, 'audioFreeze') || !acceptedTracks.has(String(track.id))) continue;
-		attempt(`tracks[${String(index)}].audioFreeze`, (draft) => {
-			draft.tracks = values(draft.tracks).map((value) => {
-				const current = record(value)!;
-				return current.id === track.id ? { ...current, audioFreeze: track.audioFreeze } : current;
-			});
-		});
-	}
+	restoreSoundscaperRecoveryFreezes(raw.tracks, acceptedTracks, attempt);
 	const selection = repairSelection(raw.selection, acceptedTracks, ids(project.clips), ids(project.timelineAnnotations));
 	const spectral = record(selection)?.frequencyRange != null;
 	const restoredSelection = attempt('selection', draft => { draft.selection = selection; }, false, !spectral);

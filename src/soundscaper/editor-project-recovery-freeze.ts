@@ -8,6 +8,7 @@ import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-featu
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
 
 type DataRecord = Record<string, unknown>;
+type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
 const FREEZE_METADATA_FIELDS = ['renderFrameCount', 'capturePosition', 'renderStartFrame'] as const;
 type FreezeMetadataField = typeof FREEZE_METADATA_FIELDS[number];
 const FREEZE_REPAIR_REASONS: Readonly<Record<FreezeMetadataField, string>> = {
@@ -16,6 +17,41 @@ const FREEZE_REPAIR_REASONS: Readonly<Record<FreezeMetadataField, string>> = {
 	renderStartFrame: 'Restored the missing Freeze start from its verified track timing.',
 };
 type FreezeMetadataRepair = Readonly<{ index: number; field: FreezeMetadataField; reason: string }>;
+
+/** Admit independent saved Freeze descriptors together while keeping the original order of refusals. */
+export function restoreSoundscaperRecoveryFreezes(saved: unknown, acceptedTracks: ReadonlySet<string>, attempt: Admission): void {
+	const tracks: readonly unknown[] = Array.isArray(saved) ? saved : [];
+	const freezes = tracks.flatMap((value, index) => {
+		const track = record(value);
+		return track && Object.hasOwn(track, 'audioFreeze') && acceptedTracks.has(String(track.id))
+			? [{ id: track.id, value: track.audioFreeze, index }] : [];
+	});
+	// Repeated identities still follow the original per-slot ownership checks.
+	const independent = new Set(freezes.map(({ id }) => id)).size === freezes.length;
+	restoreRange(0, freezes.length);
+
+	function restoreRange(start: number, end: number): void {
+		if (!independent || end - start <= 4) {
+			for (let index = start; index < end; index += 1) admit(index, index + 1, true);
+			return;
+		}
+		if (admit(start, end, false)) return;
+		const middle = start + Math.floor((end - start) / 2);
+		restoreRange(start, middle);
+		restoreRange(middle, end);
+	}
+
+	function admit(start: number, end: number, reportFailure: boolean): boolean {
+		const selected = freezes.slice(start, end);
+		const byTrack = new Map(selected.map(freeze => [freeze.id, freeze]));
+		return attempt(`tracks[${String(selected[0]!.index)}].audioFreeze`, draft => {
+			draft.tracks = records(draft.tracks).map(track => {
+				const freeze = byTrack.get(track.id);
+				return freeze ? { ...track, audioFreeze: freeze.value } : track;
+			});
+		}, false, reportFailure);
+	}
+}
 
 /** Recover missing metadata from a verified version 1 render only while its saved Freeze remains current. */
 export function repairSoundscaperRecoveryFreezeMetadata(saved: DataRecord, available: ReadonlySet<string>,
