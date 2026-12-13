@@ -65,7 +65,7 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 	const cutOutputIds = new Set<string>();
 	const formerInputs = new Map<string, string[]>();
 	const priorAssignments = new Map<string, string[]>();
-	const silentFormerReturns = mixerNodesSilencedByChannelMaps(previous);
+	let silentFormerReturns: ReadonlySet<string> | null | undefined;
 	for (const edge of previous.edges) {
 		if (!edge.enabled || edge.kind === 'sidechain' || edge.destination.kind === 'effect-sidechain') continue;
 		const source = mixerEndpointKeyV21(edge.source);
@@ -78,6 +78,8 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 			addConnection(priorAssignments, destination, source);
 		}
 		if (edge.destination.kind === 'mixer-node' && retired.has(edge.destination.id)) {
+			// A retired bus without a signal-bearing input cannot promote a silent return.
+			if (silentFormerReturns === undefined) silentFormerReturns = mixerNodesSilencedByChannelMaps(previous) ?? null;
 			if (silentFormerReturns?.has(destination)) continue;
 			addConnection(formerInputs, destination, source);
 			if (widths.has(source)) cutSources.set(source, edge.source);
