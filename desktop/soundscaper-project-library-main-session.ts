@@ -427,6 +427,7 @@ class PublicationUpload {
 		});
 		const first = this.#streams.get(this.#requiredBodyIndexes[0]!);
 		await Promise.race([first?.waitUntilRead() ?? this.#staged.promise, this.#result.then(() => undefined)]);
+		this.#controller.signal.throwIfAborted();
 		this.#admitted = true;
 	}
 
