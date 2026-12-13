@@ -47,10 +47,10 @@ const externalDescriptorDecoder = new TextDecoder('utf-8', { fatal: true });
 const AUDIO_ENCODING = 'audio-f32le-chunks-v1';
 const MAXIMUM_EXTERNAL_DESCRIPTOR_BYTES = 64 * 1024;
 const mediaKinds = new Set(['audio', 'video', 'video-timing']);
-type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
+type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'> & Readonly<{ byteLength: number }>;
 type SourceFieldRepair = Readonly<{
 	field: 'kind' | 'contentSha256' | 'frameCount' | 'frameRate' | 'sourceFrameCount' | 'videoCodec'
-		| 'timingAsset.finalFrameDurationTicks' | 'timingAsset.timescale' | 'timingDecision.rate';
+		| 'timingAsset.byteLength' | 'timingAsset.finalFrameDurationTicks' | 'timingAsset.timescale' | 'timingDecision.rate';
 	reason: string;
 }>;
 type SourceRepair = Readonly<{ source: Readonly<Record<string, unknown>>; changes: readonly SourceFieldRepair[] }>;
@@ -164,7 +164,7 @@ export async function recoverSoundscaperScape<Result>(
 					if (external && !matchesRecoveredExternalSource(source, body)) continue;
 					if (timing && body) {
 						const { frameCount, timescale, finalFrameDurationTicks } = decodeVideoTimingAsset(body);
-						verifiedTiming.set(asset.sourceId, { frameCount, timescale, finalFrameDurationTicks });
+						verifiedTiming.set(asset.sourceId, { frameCount, timescale, finalFrameDurationTicks, byteLength: size });
 					}
 					if (captureScript && body) await ttsSourceDigests?.authenticateBody(asset, body, signal);
 				}
@@ -358,6 +358,11 @@ function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, or
 	if (missingDigest) {
 		repaired.contentSha256 = original.sha256;
 		changes.push({ field: 'contentSha256', reason: 'Restored the original picture digest from the verified media and its timing asset.' });
+	}
+	if (!Object.hasOwn(reference, 'byteLength')) {
+		timing.byteLength = summary.byteLength;
+		repaired.timingAsset = timing;
+		changes.push({ field: 'timingAsset.byteLength', reason: 'Restored the missing picture timing length from the verified timing asset.' });
 	}
 	if (!Object.hasOwn(reference, 'finalFrameDurationTicks')) {
 		timing.finalFrameDurationTicks = String(summary.finalFrameDurationTicks);
