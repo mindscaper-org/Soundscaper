@@ -36,6 +36,9 @@ export class SoundscaperDeliveryQueueRepository {
 	readonly #lease: () => SoundscaperDeliveryWriterLease;
 	readonly #now: () => number;
 	#eventWrites: Readonly<{ advance: StatementSync; insert: StatementSync; prune: StatementSync }> | undefined;
+	#selectPage: StatementSync | undefined;
+	#selectPageReports: StatementSync | undefined;
+	#selectPauseState: StatementSync | undefined;
 	#selectRunningClaimIdentity: StatementSync | undefined;
 	#writeProgress: StatementSync | undefined;
 
@@ -123,19 +126,21 @@ export class SoundscaperDeliveryQueueRepository {
 	}
 
 	page(after: number, limit: number): Readonly<{ rows: readonly SoundscaperDeliveryQueueRow[]; hasMore: boolean }> {
-		const rows = this.#database.prepare(`
+		const select = this.#selectPage ??= this.#database.prepare(`
 			SELECT *, EXISTS (
 				SELECT 1 FROM delivery_queue WHERE position > ? LIMIT 1 OFFSET ?
 			) AS has_more
 			FROM delivery_queue WHERE position > ? ORDER BY position, created_at_ms LIMIT ?
-		`).all(after, limit, after, limit) as Array<SoundscaperDeliveryQueueRow & { has_more: number }>;
+		`);
+		const rows = select.all(after, limit, after, limit) as Array<SoundscaperDeliveryQueueRow & { has_more: number }>;
 		return { rows, hasMore: rows[0]?.has_more === 1 };
 	}
 
 	paused(): boolean {
-		const row = this.#database.prepare(
+		const select = this.#selectPauseState ??= this.#database.prepare(
 			'SELECT paused FROM delivery_queue_state WHERE singleton = 1',
-		).get() as Record<string, unknown>;
+		);
+		const row = select.get() as Record<string, unknown>;
 		return Number(row.paused) === 1;
 	}
 
@@ -167,10 +172,11 @@ export class SoundscaperDeliveryQueueRepository {
 	attemptReportsForJobs(jobIds: readonly string[]): ReadonlyMap<string, readonly SoundscaperDeliveryAttemptReportRow[]> {
 		const byJob = new Map<string, SoundscaperDeliveryAttemptReportRow[]>();
 		if (jobIds.length === 0) return byJob;
-		const rows = this.#database.prepare(`
+		const select = this.#selectPageReports ??= this.#database.prepare(`
 			SELECT job_id, attempt, outcome, failure_code, report_json FROM delivery_attempt_reports
 			WHERE job_id IN (SELECT value FROM json_each(?)) ORDER BY job_id, attempt
-		`).all(JSON.stringify(jobIds)) as Array<SoundscaperDeliveryAttemptReportRow & { job_id: string }>;
+		`);
+		const rows = select.all(JSON.stringify(jobIds)) as Array<SoundscaperDeliveryAttemptReportRow & { job_id: string }>;
 		for (const row of rows) {
 			const reports = byJob.get(row.job_id);
 			if (reports) reports.push(row);

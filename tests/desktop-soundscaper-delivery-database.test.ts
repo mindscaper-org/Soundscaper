@@ -137,6 +137,56 @@ test('ordinary delivery PCM writes and progress reuse the live writer lease stat
 	assert.deepEqual({ liveChecks, packetPreparations, preparations }, { liveChecks: 5 * packets, packetPreparations: 0, preparations: 1 });
 });
 
+test('desktop queue refresh reuses page, pause, and attempt history statements while reading live values', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const { service, jobs: [firstId, secondId] } = fixture;
+	const first = await fixture.claim(firstId);
+	assert.ok(first);
+	const report = result(first.description).report;
+	await service.fail(first.claimId, 'encode-failed', report);
+	const second = await fixture.claim(secondId);
+	assert.ok(second);
+	const projectIdentity = second.description.projectIdentity;
+	const observed = context.mock.method(DatabaseSync.prototype, 'prepare');
+	const preparationCounts = () => {
+		const sql = observed.mock.calls.map(({ arguments: [query] }) => String(query));
+		return {
+			pages: sql.filter(query => query.includes('AS has_more')).length,
+			paused: sql.filter(query => query.includes('SELECT paused FROM delivery_queue_state')).length,
+			history: sql.filter(query => query.includes('FROM delivery_attempt_reports') && query.includes('json_each')).length,
+		};
+	};
+	try {
+		assert.deepEqual(service.list({ cursor: '99', limit: 1, currentProjectIdentity: projectIdentity }), {
+			entries: [], paused: false, nextCursor: null,
+		});
+		assert.deepEqual(preparationCounts(), { pages: 1, paused: 1, history: 0 });
+		for (let refresh = 0; refresh < 12; refresh++) {
+			const progress = refresh / 12;
+			service.updateProgress(second.claimId, progress);
+			const paused = refresh % 2 === 0;
+			if (paused) service.pause(); else service.resume();
+			const page = service.list({ limit: 1, currentProjectIdentity: projectIdentity });
+			assert.equal(page.paused, paused);
+			assert.equal(page.nextCursor, '0');
+			assert.equal(page.entries[0]?.jobId, firstId);
+			assert.equal(page.entries[0]?.state, 'failed');
+			assert.deepEqual(page.entries[0]?.reportHistory, [{ attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report }]);
+			const next = service.list({ cursor: page.nextCursor, limit: 1, currentProjectIdentity: projectIdentity });
+			assert.equal(next.paused, paused);
+			assert.equal(next.nextCursor, null);
+			assert.equal(next.entries[0]?.jobId, secondId);
+			assert.equal(next.entries[0]?.progress, progress);
+			assert.deepEqual(next.entries[0]?.reportHistory, []);
+		}
+		assert.deepEqual(preparationCounts(), { pages: 1, paused: 1, history: 1 });
+		await service.fail(second.claimId, 'native-session-lost', report);
+		const joinedPage = service.list({ limit: 2, currentProjectIdentity: projectIdentity });
+		assert.deepEqual(joinedPage.entries.map(row => row.reportHistory[0]?.failureCode), ['encode-failed', 'native-session-lost']);
+		assert.deepEqual(preparationCounts(), { pages: 1, paused: 1, history: 1 });
+	} finally { observed.mock.restore(); }
+});
+
 test('writer lease assertions reprepare after reopening the same SQLite owner', () => {
 	using database = open();
 	const first = acquireSoundscaperDeliveryWriterLease(database, {
