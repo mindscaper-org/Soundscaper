@@ -71,6 +71,15 @@ for (const ripple of [false, true]) {
 
 		const freeze = Object.freeze;
 		const projected = new Set<string>();
+		const owners: string[] = [];
+		const set = Map.prototype.set;
+		const measuredOwners = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+			if (typeof key === 'string' && typeof value === 'string') {
+				const stack = new Error().stack ?? '';
+				if (stack.includes('at trackOwnership') && stack.includes('at removedClipPlan')) owners.push(key);
+			}
+			return set.call(this, key, value);
+		});
 		const measured = context.mock.method(Object, 'freeze', (value: unknown) => {
 			if (value !== null && typeof value === 'object' && 'coordinateDomain' in value && value.coordinateDomain === 'resolved-samples'
 				&& 'id' in value && typeof value.id === 'string' && new Error().stack?.includes('at removedClipPlan')) projected.add(value.id);
@@ -79,7 +88,7 @@ for (const ripple of [false, true]) {
 		try {
 			if (ripple) controller.actions.edit.deletePerTrackRipple();
 			else controller.actions.edit.deleteLeaveGap();
-		} finally { measured.mock.restore(); }
+		} finally { measured.mock.restore(); measuredOwners.mock.restore(); }
 
 		const result: unknown = controller.project;
 		assert.ok(validateSoundscaperProject(result));
@@ -100,6 +109,9 @@ for (const ripple of [false, true]) {
 		controller.actions.edit.redo();
 		assert.deepEqual(controller.project?.clips, result.clips);
 		assert.deepEqual(controller.project?.automationLanes, result.automationLanes);
-		assert.deepEqual([...projected].sort(), ripple ? ['first', 'picture-0'] : []);
+		const removedIds = ripple ? ['first', 'picture-0'] : [];
+		assert.deepEqual([...projected].sort(), removedIds);
+		assert.equal(owners.length, removedIds.length, 'ripple automation indexes only owners of removed clips');
+		assert.deepEqual(owners.sort(), removedIds);
 	});
 }

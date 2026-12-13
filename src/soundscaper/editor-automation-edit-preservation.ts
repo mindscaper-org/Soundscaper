@@ -290,7 +290,7 @@ function removedClipPlan(
 	// The admitted result identifies the removed group, including any linked companions.
 	const removed = previous.clips.filter(({ id }) => !surviving.has(id));
 	if (removed.length === 0) return emptyPlan();
-	const trackByClipId = trackOwnership(previous);
+	const trackByClipId = trackOwnership(previous, new Set(removed.map(({ id }) => id)));
 	const byTrackId = new Map<string, AutomationLaneTimelineReplacementV21[]>();
 	for (const clip of resolveAutomationClips(previous, removed)) {
 		const id = String(clip.id);
@@ -417,13 +417,13 @@ function mediaTrackIds(project: SoundscaperProject): string[] {
 	return project.tracks.filter((track) => Array.isArray(track.clipIds)).map(({ id }) => String(id));
 }
 
-function trackOwnership(project: SoundscaperProject, clipIds?: ReadonlySet<string>): ReadonlyMap<string, string> {
+function trackOwnership(project: SoundscaperProject, clipIds: ReadonlySet<string>): ReadonlyMap<string, string> {
 	const result = new Map<string, string>();
 	for (const track of project.tracks) {
 		if (!Array.isArray(track.clipIds)) continue;
 		for (const clipId of track.clipIds) {
 			const id = String(clipId);
-			if (clipIds === undefined || clipIds.has(id)) result.set(id, String(track.id));
+			if (clipIds.has(id)) result.set(id, String(track.id));
 		}
 	}
 	return result;
