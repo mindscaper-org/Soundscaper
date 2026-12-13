@@ -13,7 +13,7 @@ type GroupOmission = Readonly<{
 type MissingTakeLane = Readonly<{ index: number; laneId: string; lane: DataRecord; take: DataRecord }>;
 type SavedGroupSlot = Readonly<{ slot: number; value: unknown }>;
 type DeferredGroup = Readonly<{ slot: number; group: DataRecord }> &
-	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ omission: GroupOmission }> | Readonly<{ sourceStartSlot: number }>
+	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ omission: GroupOmission }> | Readonly<{ sourceStartSlots: readonly number[] }>
 		| Readonly<{ takeLane: MissingTakeLane }>);
 
 /** Omit unreadable takes and remove only the lane and comp references they leave dangling. */
@@ -76,12 +76,15 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 			continue;
 		}
 		const takes = values(group?.takes);
-		const sourceStartSlot = takes.length <= TAKE_COMP_MAXIMUM_ENTITIES ? takes.findIndex(value => {
-			const take = record(value);
-			return take !== null && !Object.hasOwn(take, 'sourceStartSample');
-		}) : -1;
-		if (group && sourceStartSlot >= 0) {
-			pending.push({ slot, group, sourceStartSlot });
+		let sourceStartSlots: number[] | undefined;
+		if (takes.length <= TAKE_COMP_MAXIMUM_ENTITIES) {
+			for (const [index, value] of takes.entries()) {
+				const take = record(value);
+				if (take && !Object.hasOwn(take, 'sourceStartSample')) (sourceStartSlots ??= []).push(index);
+			}
+		}
+		if (group && sourceStartSlots) {
+			pending.push({ slot, group, sourceStartSlots });
 			continue;
 		}
 		const takeLane = group && missingSingleLaneTake(group);
@@ -112,15 +115,17 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 					note(`${path}.laneOrder`, 'Rebuilt the missing take lane order from the saved lanes.');
 					continue;
 				}
-			} else if ('sourceStartSlot' in candidate) {
-				const { sourceStartSlot } = candidate;
+			} else if ('sourceStartSlots' in candidate) {
+				const { sourceStartSlots } = candidate;
 				if (originalById?.get(group.id) === group && attempt(path, draft => {
 					const current = values(draft.takeGroups);
-					current.splice(position, 0, restoreWholeSourceTakeStart(group, sourceStartSlot, draft.sources));
+					current.splice(position, 0, restoreWholeSourceTakeStarts(group, sourceStartSlots, draft.sources));
 					draft.takeGroups = current;
 				}, false, false)) {
 					admitted.splice(position, 0, slot);
-					note(`${path}.takes[${String(sourceStartSlot)}].sourceStartSample`, 'Restored the missing start of a take that spans its verified audio source.');
+					for (const index of sourceStartSlots) {
+						note(`${path}.takes[${String(index)}].sourceStartSample`, 'Restored the missing start of a take that spans its verified audio source.');
+					}
 					continue;
 				}
 			} else if ('takeLane' in candidate) {
@@ -212,16 +217,18 @@ function admittedTakeSource(id: unknown, sources: unknown): DataRecord | null {
 	return source?.kind === 'audio' && typeof source.contentSha256 === 'string' && !externalMediaForSource(source) ? source : null;
 }
 
-function restoreWholeSourceTakeStart(group: DataRecord, slot: number, sources: unknown): DataRecord {
+function restoreWholeSourceTakeStarts(group: DataRecord, slots: readonly number[], sources: unknown): DataRecord {
 	const takes = values(group.takes).slice();
-	const take = record(takes[slot])!;
-	const source = admittedTakeSource(take.sourceId, sources);
-	if (!source
-		|| !sampleFrame(take.startSample) || !sampleFrame(take.endSample) || take.endSample <= take.startSample
-		|| source.frameCount !== take.endSample - take.startSample) {
-		throw new RangeError('The retained audio source does not establish a unique start for this take.');
+	for (const slot of slots) {
+		const take = record(takes[slot])!;
+		const source = admittedTakeSource(take.sourceId, sources);
+		if (!source
+			|| !sampleFrame(take.startSample) || !sampleFrame(take.endSample) || take.endSample <= take.startSample
+			|| source.frameCount !== take.endSample - take.startSample) {
+			throw new RangeError('The retained audio source does not establish a unique start for this take.');
+		}
+		takes[slot] = { ...take, sourceStartSample: 0 };
 	}
-	takes[slot] = { ...take, sourceStartSample: 0 };
 	return { ...group, takes };
 }
 

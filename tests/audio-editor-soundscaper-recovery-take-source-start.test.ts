@@ -14,7 +14,7 @@ import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { createCycleProducedTakeFixture, type CycleProducedPcm } from './helpers/cycle-produced-take-fixture.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
-for (const damage of ['unrelated-metadata', 'absent-source-start', 'ambiguous-source-start', 'explicit-invalid-source-start',
+for (const damage of ['unrelated-metadata', 'absent-source-start', 'absent-both-source-starts', 'ambiguous-source-start', 'ambiguous-second-source-start', 'explicit-invalid-source-start',
 	'duplicate-take-owner', 'corrupt-selected-body'] as const) {
 	void test(`Recover Copy reopens a captured comp with exact take PCM after ${damage}`, async context => {
 		const cycle = await createCycleProducedTakeFixture();
@@ -45,10 +45,12 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'ambiguous-so
 			const take = group.takes[0]!;
 			if (damage === 'explicit-invalid-source-start') take.sourceStartSample = -1;
 			else delete take.sourceStartSample;
+			if (damage === 'absent-both-source-starts' || damage === 'ambiguous-second-source-start') delete group.takes[1]!.sourceStartSample;
 			if (damage === 'ambiguous-source-start') {
 				take.endSample = 103;
 				group.compRegions[0]!.endSample = 103;
 			}
+			if (damage === 'ambiguous-second-source-start') group.takes[1]!.endSample = 103;
 			if (damage === 'duplicate-take-owner') group.takes[1]!.id = take.id;
 		});
 		let input = edited;
@@ -65,8 +67,8 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'ambiguous-so
 		const reopened: unknown = await store.loadProject(result.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
-		const repaired = damage === 'absent-source-start';
-		const keepsSelected = repaired || damage === 'unrelated-metadata';
+		const restoredSlots = damage === 'absent-both-source-starts' ? [0, 1] : damage === 'absent-source-start' ? [0] : [];
+		const keepsSelected = restoredSlots.length > 0 || damage === 'unrelated-metadata';
 		assert.deepEqual(reopened.takeGroups, keepsSelected ? project.takeGroups
 			: damage === 'corrupt-selected-body' ? [{ ...authored, laneOrder: [other.laneId],
 				lanes: [{ id: other.laneId }], takes: [other], compRegions: [] }, sibling] : [sibling]);
@@ -78,7 +80,7 @@ for (const damage of ['unrelated-metadata', 'absent-source-start', 'ambiguous-so
 		}
 		const changes = result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined;
 		assert.deepEqual(changes?.filter(({ path }) => path.endsWith('.sourceStartSample')).map(({ path, reasonCode }) => [path, reasonCode]),
-			repaired ? [['takeGroups[0].takes[0].sourceStartSample', 'data-reset']] : []);
+			restoredSlots.map(slot => [`takeGroups[0].takes[${String(slot)}].sourceStartSample`, 'data-reset']));
 		if (!keepsSelected) return;
 		await controller.actions.project.open(reopened);
 		await controller.actions.takeComp.flatten(authored.id);
