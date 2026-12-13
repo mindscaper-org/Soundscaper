@@ -96,15 +96,7 @@ function validateAdditions(project: Record<string, unknown>): void {
 	const masteringSequences = normalizeSoundscaperMasteringSequences(
 		readClosedDomainField(project, 'masteringSequences', 'Soundscaper project'),
 	);
-	const timelineSequenceIds = new Set(
-		recordArray(project.sequences, 'project.sequences').map((sequence) => String(sequence.id)),
-	);
-	for (const sequence of masteringSequences) {
-		if (timelineSequenceIds.has(sequence.sequenceId)) continue;
-		throw new ReferenceError(
-			`Mastering sequence ${sequence.id} references missing timeline sequence ${sequence.sequenceId}`,
-		);
-	}
+	validateMasteringTimelineOwners(masteringSequences, project.sequences as SoundscaperProject['sequences']);
 	normalizeSoundscaperNativePluginStates(
 		readClosedDomainField(project, 'nativePluginStates', 'Soundscaper project'),
 	);
@@ -117,12 +109,15 @@ function validateAdditions(project: Record<string, unknown>): void {
 	validateSessionSnapshots(project, validateSoundscaperProject);
 }
 
-function recordArray(value: unknown, name: string): readonly Readonly<Record<string, unknown>>[] {
-	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array`);
-	return value.map((candidate, index) => {
-		if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
-			throw new TypeError(`${name}[${String(index)}] must be an object`);
-		}
-		return candidate as Readonly<Record<string, unknown>>;
-	});
+function validateMasteringTimelineOwners(mastering: readonly MasteringSequenceV23[], timelines: SoundscaperProject['sequences']): void {
+	if (mastering.length === 0) return;
+	const owners = new Set<string>();
+	for (const { sequenceId } of mastering) owners.add(sequenceId);
+	// The hierarchy has already validated each timeline. Stop when all referenced owners are present.
+	for (const { id } of timelines) {
+		owners.delete(id);
+		if (owners.size === 0) return;
+	}
+	const missing = mastering.find(({ sequenceId }) => owners.has(sequenceId))!;
+	throw new ReferenceError(`Mastering sequence ${missing.id} references missing timeline sequence ${missing.sequenceId}`);
 }
