@@ -11,7 +11,8 @@ import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
-for (const damage of ['unrelated-metadata', 'missing-sample-color', 'missing-musical-color', 'explicit-null', 'invalid-range',
+for (const damage of ['unrelated-metadata', 'missing-sample-color', 'missing-musical-color', 'missing-sample-anchor-and-color',
+	'missing-musical-anchor-and-color', 'explicit-null', 'invalid-range',
 	'duplicate-label', 'competing-track-owner', 'changed-tempo'] as const) {
 	void test(`A real Recover Copy preserves admitted label output after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
@@ -24,7 +25,8 @@ for (const damage of ['unrelated-metadata', 'missing-sample-color', 'missing-mus
 		await writer.commit();
 		const clip = createAudioClip({ id: 'dialogue-clip', sourceId: source.id, durationFrames: pcm.length });
 		const audio = createAudioTrack({ id: 'dialogue-track', clipIds: [clip.id] });
-		const musical = damage === 'missing-musical-color' || damage === 'changed-tempo';
+		const musical = damage === 'missing-musical-color' || damage === 'missing-musical-anchor-and-color' || damage === 'changed-tempo';
+		const missingAnchor = damage === 'missing-sample-anchor-and-color' || damage === 'missing-musical-anchor-and-color';
 		const labelTrack = createLabelTrack({ id: 'cue-track', name: 'Captions', labels: [
 			{ id: 'prior', title: 'Prior', color: 'blue', startFrame: 0, endFrame: 24_000 },
 			{ id: 'authored', title: 'Épisode <two> & dialogue', color: 'red', ...(musical
@@ -53,6 +55,7 @@ for (const damage of ['unrelated-metadata', 'missing-sample-color', 'missing-mus
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-null') target.color = null;
 			else delete target.color;
+			if (missingAnchor) delete target.anchor;
 			if (damage === 'invalid-range') target.endFrame = 12_000;
 			if (damage === 'duplicate-label') labels.push({ ...target, title: 'Conflicting caption identity' });
 			if (damage === 'competing-track-owner') raw.sequences[1]!.trackIds.push(labelTrack.id);
@@ -62,7 +65,7 @@ for (const damage of ['unrelated-metadata', 'missing-sample-color', 'missing-mus
 		const reopened: unknown = await store.loadProject(imported.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, saved.id);
-		const repaired = damage === 'missing-sample-color' || damage === 'missing-musical-color';
+		const repaired = missingAnchor || damage === 'missing-sample-color' || damage === 'missing-musical-color';
 		const keepsTarget = repaired || damage === 'unrelated-metadata';
 		const savedTrack = saved.tracks.find(track => track.id === labelTrack.id);
 		const reopenedTrack = reopened.tracks.find(track => track.id === labelTrack.id);
@@ -77,6 +80,8 @@ for (const damage of ['unrelated-metadata', 'missing-sample-color', 'missing-mus
 		const changes = imported.recoveryChanges as readonly ProjectRecoveryChange[] | undefined;
 		assert.deepEqual(changes?.filter(({ path }) => path.endsWith('.color')).map(({ path, reasonCode }) => [path, reasonCode]),
 			repaired ? [['tracks[0].labels[1].color', 'data-reset']] : []);
+		assert.deepEqual(changes?.filter(({ path }) => path.endsWith('.anchor')).map(({ path, reasonCode }) => [path, reasonCode]),
+			missingAnchor ? [['tracks[0].labels[1].anchor', 'data-reset']] : []);
 		await controller.actions.project.open(reopened);
 		const captions = await controller.actions.labels.export({ format: 'vtt', download: false, trackIds: [labelTrack.id] });
 		const span = musical ? '00:00:01.500 --> 00:00:03.000' : '00:00:01.000 --> 00:00:01.250';

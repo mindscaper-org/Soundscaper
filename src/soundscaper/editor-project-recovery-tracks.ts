@@ -9,7 +9,7 @@ import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperP
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
 type LabelAnchor = 'sample' | 'musical';
-type LabelRepair = Readonly<{ anchor: LabelAnchor; field: 'anchor' | 'color'; value: DataRecord; reason: string }>;
+type LabelRepair = Readonly<{ anchor: LabelAnchor; value: DataRecord; restoredAnchor: boolean; restoredColor: boolean }>;
 type FolderPresentationReset = Readonly<{ index: number; field: 'height' | 'collapsed'; reason: string }>;
 
 /** Recover an absent audio discriminator only when the exact saved graph and playable clips agree. */
@@ -141,7 +141,8 @@ function restoreTrackLabels(saved: readonly unknown[], trackId: string, trackPat
 		if (label && repair && typeof label.id === 'string' && admitsClock(repair.anchor)) {
 			byId ??= exactRecordIdIndex(saved.map(record).filter(candidate => candidate !== null));
 			if (byId.get(label.id) === label && append([repair.value], false)) {
-				note(`${path}.${repair.field}`, repair.reason);
+				if (repair.restoredAnchor) note(`${path}.anchor`, 'Restored a missing label anchor from its saved timing coordinates.');
+				if (repair.restoredColor) note(`${path}.color`, 'Restored the automatic color for a label with no saved color.');
 				return;
 			}
 		}
@@ -154,12 +155,12 @@ function restoreTrackLabels(saved: readonly unknown[], trackId: string, trackPat
 
 function repairSavedLabel(label: DataRecord): LabelRepair | null {
 	const inferredAnchor = savedLabelAnchor(label);
-	if (inferredAnchor) return { anchor: inferredAnchor, field: 'anchor', value: { ...label, anchor: inferredAnchor },
-		reason: 'Restored a missing label anchor from its saved timing coordinates.' };
-	const { anchor } = label;
-	if (Object.hasOwn(label, 'color') || (anchor !== 'sample' && anchor !== 'musical')) return null;
-	return { anchor, field: 'color', value: { ...label, color: 'auto' },
-		reason: 'Restored the automatic color for a label with no saved color.' };
+	const anchor = inferredAnchor ?? label.anchor;
+	if (anchor !== 'sample' && anchor !== 'musical') return null;
+	const restoredColor = !Object.hasOwn(label, 'color');
+	if (!inferredAnchor && !restoredColor) return null;
+	const value = { ...label, anchor, ...(restoredColor ? { color: 'auto' } : {}) };
+	return { anchor, value, restoredAnchor: inferredAnchor !== null, restoredColor };
 }
 
 function savedLabelAnchor(label: DataRecord): LabelAnchor | null {
