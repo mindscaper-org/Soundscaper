@@ -209,7 +209,8 @@ function elevateInheritedCommandResult(
 	delete master.envelope;
 	commanded.master = master;
 	const commandMixer = dataRecord(commanded.mixer, 'project.mixer');
-	commanded.mixer = reconcileGraphAfterInheritedCommand(previous, commandMixer, commanded);
+	// Commands that can share this draft also leave its media geometry intact.
+	commanded.mixer = reconcileGraphAfterInheritedCommand(previous, commandMixer, commanded, shareableInheritedCommand(command));
 	commanded.automationLanes = preserveAutomationLanesAfterInheritedCommand(
 		previous,
 		commanded,
@@ -238,6 +239,7 @@ function reconcileGraphAfterInheritedCommand(
 	previousProject: SoundscaperProject,
 	commandMixer: Record<string, unknown>,
 	project: Record<string, unknown>,
+	retainsTrackWidths = false,
 ): MixerGraphV21 {
 	const previous = previousProject.mixer;
 	const commandedStripById = new Map(
@@ -265,7 +267,7 @@ function reconcileGraphAfterInheritedCommand(
 		: output);
 	const trackWidths = resolveTerminalChannelWidths(project as never, masterChannels).tracks;
 	const previousMasterChannels = Number(previousProject.masterChannels);
-	const previousTrackWidths = resolveTerminalChannelWidths(
+	const previousTrackWidths = retainsTrackWidths ? trackWidths : resolveTerminalChannelWidths(
 		previousProject as never,
 		previousMasterChannels,
 	).tracks;
