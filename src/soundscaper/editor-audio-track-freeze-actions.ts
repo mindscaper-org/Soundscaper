@@ -82,6 +82,7 @@ export function createSoundscaperAudioFreezeActions(
 	const validateProject = options.validateProject ?? validateSoundscaperProject;
 	const createId = options.createId ?? defaultId;
 	const createRenderEngine = options.createRenderEngine ?? createAudioEditorEngine;
+	const captureTickets = new WeakMap<AbortSignal, ProjectTicket>();
 	const coordinator = createAudioTrackFreezeCoordinatorV21<
 		SoundscaperProject, ProjectTicket, FreezeBody, FreezeStage
 	>({
@@ -92,10 +93,9 @@ export function createSoundscaperAudioFreezeActions(
 				const track = exactRecordById(project.tracks, trackId, 'audio freeze track');
 				if (track.type !== 'audio') throw new RangeError(`Track ${trackId} is not audio.`);
 				if (track.locked === true) throw new Error(`Audio track ${trackId} is locked.`);
-				return Object.freeze({
-					project,
-					ticket: captureSoundscaperFreezeProject(controller, project, trackId),
-				});
+				const ticket = captureSoundscaperFreezeProject(controller, project, trackId);
+				if (signal) captureTickets.set(signal, ticket);
+				return Object.freeze({ project, ticket });
 			},
 			assertCurrent: (ticket) => assertCurrent(controller, ticket),
 			executeIfCurrent: (ticket, command, { signal }) => {
@@ -116,6 +116,7 @@ export function createSoundscaperAudioFreezeActions(
 		),
 		render: async (request) => renderFreezeBody(
 			environment.store, controller, createRenderEngine, request, options,
+			request.signal ? captureTickets.get(request.signal) : undefined,
 		),
 		hashRenderedBody: ({ body, signal }) => Promise.resolve(hashFreezeBody(body, signal)),
 		stageDerivedSource: async (request) => stageFreezeSource(environment.store, request),
@@ -180,7 +181,10 @@ export function createSoundscaperAudioFreezeActions(
 		const entry = Object.freeze({ trackId, abort, promise, assertOwner });
 		active = entry;
 		previous?.abort.abort(new DOMException('A newer audio freeze operation replaced this task.', 'AbortError'));
-		void promise.finally(() => { if (active === entry) active = null; }).catch(() => undefined);
+		void promise.finally(() => {
+			captureTickets.delete(abort.signal);
+			if (active === entry) active = null;
+		}).catch(() => undefined);
 		return promise;
 	};
 	const freeze = (trackId: string) => run(trackId, async (signal, assertOwner) => {

@@ -4,7 +4,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
 	assertCurrentSoundscaperFreezeProject, captureSoundscaperFreezeProject,
-	type SoundscaperFreezeCurrencyController,
+	type SoundscaperFreezeCurrencyController, type SoundscaperFreezeTicket,
 } from './editor-audio-track-freeze-currency.ts';
 import { prepareAutomationLaneForSchedulingV21 } from '../common/editor/automation-lane-v21.ts';
 import { clipNeedsTimePitchRender } from '../common/editor/clip-time-pitch-cache.js';
@@ -128,8 +128,12 @@ export async function renderFreezeBody(
 		readonly signal?: AbortSignal;
 	}>,
 	options: FreezeTimePitchRenderOptions = {},
+	capturedTicket?: SoundscaperFreezeTicket,
 ): Promise<Readonly<{ readonly body: FreezeBody; readonly frameCount: number; readonly sampleRate: number; readonly channelCount: number }>> {
-	const ticket = captureSoundscaperFreezeProject(controller, request.project, request.trackId);
+	if (capturedTicket && (capturedTicket.project !== request.project || capturedTicket.trackId !== request.trackId)) {
+		throw new RangeError('The audio freeze render must match its captured project and track.');
+	}
+	const ticket = capturedTicket ?? captureSoundscaperFreezeProject(controller, request.project, request.trackId);
 	const { runtime, track } = freezeTimelineProjection(request.project, request.trackId, 'audio freeze render track');
 	const clips = dataArray(runtime.clips, 'runtime project.clips');
 	const sources = freezeSources(dataArray(runtime.sources, 'runtime project.sources'), clips);

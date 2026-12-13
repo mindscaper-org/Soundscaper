@@ -64,6 +64,13 @@ void test('reopened Track Freeze avoids projecting musical labels and cues outsi
 	});
 	let labelProjections = 0;
 	let cueProjections = 0;
+	let currencyCaptures = 0;
+	const freezeObject = Object.freeze;
+	const measuredCurrency = context.mock.method(Object, 'freeze', (value: unknown) => {
+		if (value !== null && typeof value === 'object' && 'trackId' in value && value.trackId === voiceTrack.id
+			&& 'fingerprint' in value && new Error().stack?.includes('at captureSoundscaperFreezeProject')) currencyCaptures++;
+		return freezeObject(value);
+	});
 	const map = Array.prototype.map;
 	Array.prototype.map = new Proxy(map, {
 		apply(target, receiver: unknown, args) {
@@ -81,7 +88,7 @@ void test('reopened Track Freeze avoids projecting musical labels and cues outsi
 		},
 	});
 	try { await freeze.actions.freeze(voiceTrack.id); }
-	finally { Array.prototype.map = map; await freeze.dispose(); }
+	finally { Array.prototype.map = map; measuredCurrency.mock.restore(); await freeze.dispose(); }
 
 	const frozen = clipboardProject(controller.project);
 	assert.deepEqual(frozen.clips, original.clips);
@@ -104,4 +111,5 @@ void test('reopened Track Freeze avoids projecting musical labels and cues outsi
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), [guidePcm], 'unchanged signed-zero guide source');
 	context.diagnostic(`Timeline metadata projected inside Track Freeze: ${String(labelProjections)} labels, ${String(cueProjections)} cues`);
 	assert.deepEqual([labelProjections, cueProjections], [0, 0]);
+	assert.equal(currencyCaptures, 1, 'one Freeze operation captures one input fingerprint and project generation');
 });
