@@ -439,7 +439,7 @@ export class SoundscaperDeliveryService {
 
 	async #retireRow(row: QueueRow, settle: () => void): Promise<void> {
 		if (!await this.#abortRowWrite(row) || !await this.#removePartial(row)) return;
-		if (this.#repository.currentAttempt(row)) settle();
+		if (this.#repository.matchesCurrentAttempt(row)) settle();
 	}
 
 	async #abortRowWrite(row: QueueRow): Promise<boolean> {
@@ -448,7 +448,7 @@ export class SoundscaperDeliveryService {
 		const opening = this.#writeAdmission.retire(row.job_id);
 		if (opening) {
 			await opening;
-			if (!this.#repository.currentAttempt(row)) return false;
+			if (!this.#repository.matchesCurrentAttempt(row)) return false;
 		}
 		const write = [...this.#writes.values()].find((candidate) => candidate.jobId === row.job_id)
 			?? this.#sealedWrites.get(row.job_id);

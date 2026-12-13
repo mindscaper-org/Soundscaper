@@ -286,7 +286,7 @@ export class SoundscaperDeliveryPublication {
 		const root = this.#roots.require(row.destination_grant_id);
 		if (root.revokedAtMs === null
 			&& (row.state !== 'running' || !await this.removeCurrentPartial(row, root, undefined))) return;
-		if (!this.#repository.currentAttempt(row)) return;
+		if (!this.#repository.matchesCurrentAttempt(row)) return;
 		if (this.#roots.require(root.grantId).revokedAtMs !== null) {
 			this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
 		} else {
@@ -295,7 +295,7 @@ export class SoundscaperDeliveryPublication {
 	}
 
 	requeueAuthorized(row: SoundscaperDeliveryQueueRow): void {
-		if (this.#roots.require(row.destination_grant_id).revokedAtMs === null && this.#repository.currentAttempt(row)) {
+		if (this.#roots.require(row.destination_grant_id).revokedAtMs === null && this.#repository.matchesCurrentAttempt(row)) {
 			this.#repository.setState(row.job_id, 'queued', null, true);
 		}
 	}
@@ -311,7 +311,7 @@ export class SoundscaperDeliveryPublication {
 			await this.removeRecordedPartial(current, root, write);
 			return true;
 		} catch {
-			if (this.#repository.currentAttempt(row)) this.#repository.setState(row.job_id, 'failed', 'staging-ownership-lost');
+			if (this.#repository.matchesCurrentAttempt(row)) this.#repository.setState(row.job_id, 'failed', 'staging-ownership-lost');
 			return false;
 		}
 	}

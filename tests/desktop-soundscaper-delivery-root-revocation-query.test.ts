@@ -54,6 +54,8 @@ test('revoking a native destination reads only jobs it can still change', async 
 	await service.cancel(cancelled.jobId);
 	const stale = await enqueue();
 	assert.equal(await service.claimNext({ ...current, planFingerprint: '0'.repeat(64) }, stale.jobId), null);
+	const affected = [...jobs];
+	for (let index = 0; index < 16; index += 1) affected.push((await enqueue()).jobId);
 	const unrelatedOutput = join(dirname(outputRoot), 'independent-destination');
 	await mkdir(unrelatedOutput);
 	const unrelatedGrant = await service.authorizeRoot(unrelatedOutput);
@@ -70,6 +72,17 @@ test('revoking a native destination reads only jobs it can still change', async 
 
 	const selected: unknown[] = [];
 	let terminalBytes = 0;
+	let attemptChecks = 0;
+	let attemptPlanBytes = 0;
+	const get = StatementSync.prototype.get;
+	const attempts = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: Parameters<typeof get>) {
+		const row = get.call(this, ...args);
+		if (this.sourceSQL.includes('FROM delivery_queue WHERE job_id = ?')) {
+			attemptChecks++;
+			if (typeof row?.description_json === 'string') attemptPlanBytes += Buffer.byteLength(row.description_json);
+		}
+		return row;
+	});
 	const all: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['all']> = StatementSync.prototype.all;
 	const selection = context.mock.method(StatementSync.prototype, 'all', function (this: StatementSync, ...args: SQLInputValue[]) {
 		const rows = all.call(this, ...args);
@@ -88,20 +101,22 @@ test('revoking a native destination reads only jobs it can still change', async 
 	try {
 		assert.equal(await service.revokeRoot(grantId), true);
 		assert.equal(await service.revokeRoot(grantId), false);
-	} finally { selection.mock.restore(); }
+	} finally { selection.mock.restore(); attempts.mock.restore(); }
 	context.diagnostic(`Terminal payload bytes returned during revocation: ${String(terminalBytes)}`);
 	assert.equal(terminalBytes, 0);
-	assert.deepEqual(new Set(selected), new Set(jobs));
-	assert.equal(selected.length, jobs.length);
+	assert.deepEqual(new Set(selected), new Set(affected));
+	assert.equal(selected.length, affected.length);
+	assert.deepEqual({ attemptChecks, attemptPlanBytes }, { attemptChecks: affected.length, attemptPlanBytes: 0 });
 	const after = view();
 	assert.deepEqual(after.filter(row => terminalIds.has(row.jobId)), terminalBefore);
-	for (const jobId of jobs) assert.equal(after.find(row => row.jobId === jobId)?.state, 'needs-authorization');
+	for (const jobId of affected) assert.equal(after.find(row => row.jobId === jobId)?.state, 'needs-authorization');
 	assert.equal(after.find(row => row.jobId === unrelated.jobId)?.state, 'queued');
 	assert.deepEqual(await readdir(privateStagingRoot), []);
 	for (const { fileName, bytes } of completed) {
 		assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, fileName))), bytes);
 	}
 	assert.deepEqual(await service.reauthorizeRoot(grantId, outputRoot), { grantId });
-	for (const jobId of jobs) assert.equal(view().find(row => row.jobId === jobId)?.state, 'queued');
-	assert.deepEqual(view().filter(row => terminalIds.has(row.jobId)), terminalBefore);
+	const reauthorized = view();
+	for (const jobId of affected) assert.equal(reauthorized.find(row => row.jobId === jobId)?.state, 'queued');
+	assert.deepEqual(reauthorized.filter(row => terminalIds.has(row.jobId)), terminalBefore);
 });

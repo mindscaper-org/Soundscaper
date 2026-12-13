@@ -37,6 +37,7 @@ export class SoundscaperDeliveryQueueRepository {
 	readonly #now: () => number;
 	#eventWrites: Readonly<{ advance: StatementSync; insert: StatementSync; prune: StatementSync }> | undefined;
 	#selectEvents: StatementSync | undefined;
+	#selectCurrentAttempt: StatementSync | undefined;
 	#selectPublicationClaim: StatementSync | undefined;
 	#selectPage: StatementSync | undefined;
 	#selectPageReports: StatementSync | undefined;
@@ -114,6 +115,16 @@ export class SoundscaperDeliveryQueueRepository {
 		const current = this.row(previous.job_id);
 		return current.attempt === previous.attempt && current.claim_id === previous.claim_id
 			&& current.state === previous.state ? current : null;
+	}
+
+	matchesCurrentAttempt(previous: SoundscaperDeliveryQueueRow): boolean {
+		const select = this.#selectCurrentAttempt ??= this.#database.prepare(`
+			SELECT state = ? AND attempt = ? AND claim_id IS ? AS active
+			FROM delivery_queue WHERE job_id = ?
+		`);
+		const row = select.get(previous.state, previous.attempt, previous.claim_id, soundscaperDeliveryId(previous.job_id, 'job'));
+		if (!row) throw new Error('The Soundscaper delivery job does not exist.');
+		return row.active === 1;
 	}
 
 	matchesActivePublicationClaim(expected: Pick<SoundscaperDeliveryQueueRow,
