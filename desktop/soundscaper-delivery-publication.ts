@@ -267,16 +267,11 @@ export class SoundscaperDeliveryPublication {
 	async #recoverPublication(journal: Record<string, unknown>): Promise<void> {
 		const row = this.#repository.row(String(journal.job_id));
 		const root = this.#roots.require(row.destination_grant_id);
-		const validRoot = await this.#roots.revalidate(root);
-		this.#assertWriter();
-		if (!validRoot) {
-			this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
-			return;
-		}
+		if (!await this.#revalidateRecoveryRoot(row, root)) return;
 		let published;
 		try { published = await this.#filesystem.inspectFinal(root, String(journal.final_name), this.#fileFence); }
 		catch {
-			await this.#failRecovery(row, root, 'publication-conflict');
+			if (await this.#revalidateRecoveryRoot(row, root)) await this.#failRecovery(row, root, 'publication-conflict');
 			return;
 		}
 		if (published && exactJournalArtifact(published, journal)
@@ -297,6 +292,13 @@ export class SoundscaperDeliveryPublication {
 		);
 	}
 
+	async #revalidateRecoveryRoot(row: SoundscaperDeliveryQueueRow, root: SoundscaperDeliveryRoot): Promise<boolean> {
+		const valid = await this.#roots.revalidate(root);
+		this.#assertWriter();
+		if (!valid) this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
+		return valid;
+	}
+
 	async #failRecovery(
 		row: SoundscaperDeliveryQueueRow,
 		root: SoundscaperDeliveryRoot,
@@ -315,10 +317,11 @@ export class SoundscaperDeliveryPublication {
 	): Promise<boolean> {
 		try { await this.removeRecordedPartial(row, root); return true; }
 		catch {
-			this.#assertWriter();
-			this.#repository.discardJournalAndSetState(
-				row.job_id, 'failed', 'staging-ownership-lost', report,
-			);
+			if (await this.#revalidateRecoveryRoot(row, root)) {
+				this.#repository.discardJournalAndSetState(
+					row.job_id, 'failed', 'staging-ownership-lost', report,
+				);
+			}
 			return false;
 		}
 	}

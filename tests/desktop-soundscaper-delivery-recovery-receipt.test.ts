@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -15,17 +15,38 @@ import { result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
-test('desktop startup preserves an authenticated final when the saved delivery receipt disagrees', async () => {
+test('desktop startup preserves an authenticated final through receipt disagreement and destination loss', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-recovery-receipt-'));
 	const output = join(root, 'outputs');
+	const detachedOutput = join(root, 'detached-outputs');
 	const staging = join(root, 'private');
 	const databasePath = join(root, 'delivery.sqlite');
 	const session: { active?: SoundscaperDeliveryService; recovered?: SoundscaperDeliveryService } = {};
 	try {
 		await mkdir(output);
 		let now = 1_000;
+		type RecoveryPhase = 'final-inspection' | 'stage-cleanup';
+		let detachDuring: RecoveryPhase | null = null;
+		const detachOutput = async (phase: RecoveryPhase) => {
+			if (detachDuring !== phase) return;
+			detachDuring = null;
+			await rename(output, detachedOutput);
+		};
+		const filesystem = createSoundscaperDeliveryFilesystemFixture(staging);
 		const start = (beforeFileFence?: (operation: string) => void) => SoundscaperDeliveryService.start({
-			databasePath, now: () => now, filesystem: createSoundscaperDeliveryFilesystemFixture(staging),
+			databasePath, now: () => now,
+			filesystem: {
+				...filesystem,
+				async inspectFinal(...args) {
+					await detachOutput('final-inspection');
+					return filesystem.inspectFinal(...args);
+				},
+				async removeRecovered(...args) {
+					await detachOutput('stage-cleanup');
+					await stat(args[0].rootPath);
+					return filesystem.removeRecovered(...args);
+				},
+			},
 			readProjectIdentity: () => request.projectIdentity,
 			...(beforeFileFence === undefined ? {} : { beforeFileFence }),
 		});
@@ -87,6 +108,26 @@ test('desktop startup preserves an authenticated final when the saved delivery r
 			assert.deepEqual(new Uint8Array(await readFile(file)), audio);
 		}
 		update.run(exactText, queued.jobId);
+		for (const phase of ['final-inspection', 'stage-cleanup'] as const) {
+			detachDuring = phase;
+			const unavailable = await start();
+			try {
+				const blocked = unavailable.list().entries[0];
+				assert.equal(blocked?.state, 'needs-authorization', phase);
+				assert.equal(blocked?.lastFailureCode, 'authorization-required');
+				assert.deepEqual(blocked?.reportHistory, []);
+				assert.deepEqual({ ...selectJournal.get(queued.jobId) }, {
+					...exactJournal, phase: phase === 'final-inspection' ? 'prepared' : 'published',
+				});
+				assert.deepEqual(await readdir(staging), staged);
+				const detachedFile = join(detachedOutput, fileName);
+				assert.equal((await stat(detachedFile, { bigint: true })).ino, identity.ino);
+				assert.deepEqual(new Uint8Array(await readFile(detachedFile)), audio);
+			} finally {
+				await unavailable.close();
+				await rename(detachedOutput, output);
+			}
+		}
 		const recovered = await start();
 		session.recovered = recovered;
 		const completed = recovered.list().entries[0];
