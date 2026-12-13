@@ -14,7 +14,7 @@ import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 const RATE = 48_000;
 const FRAMES = 8_192;
 
-void test('reopened clip rename skips Auto Duck widths while retargeting resolves only the changed detector', async context => {
+void test('reopened clip edits index only Auto Duck detector routes and resolve widths only on retarget', async context => {
 	const fixture = await audioRenderCustody(context);
 	const { controller, store } = fixture;
 	const programme = createAudioSource({ id: 'programme-pcm', frameCount: FRAMES, sampleRate: RATE, channelCount: 2 });
@@ -31,14 +31,16 @@ void test('reopened clip rename skips Auto Duck widths while retargeting resolve
 		params: { duckAmountDb: -12, thresholdDb: -24, maximumPause: 0, outerFadeDown: 0, outerFadeUp: 0 } });
 	const voice = createAudioTrack({ id: 'voice', clipIds: [programmeClip.id], effectsActive: true, effects: [duck] });
 	const guides = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `guide-track-${String(index)}`,
-		clipIds: index === 0 ? [guideClip.id] : [] }));
+		clipIds: index === 0 ? [guideClip.id] : [], effectsActive: false, effects: [createEffect('gate', { id: duck.id })] }));
 	const base = createSoundscaperProject({ id: 'auto-duck-route-widths', sampleRate: RATE,
 		sources: [programme, detector, quiet, guide], clips: [programmeClip, detectorClip, quietClip, guideClip],
 		tracks: [voice, key, alternate, ...guides] });
 	const route: MixerEdgeV21 = { id: 'authored-detector', kind: 'sidechain', source: { kind: 'track', id: key.id },
 		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: voice.id }, effectId: duck.id },
 		position: 'pre-fader', level: 0.75, enabled: true, channelMap: [1, 0] };
-	const project = createSoundscaperProject({ ...base, mixer: { ...base.mixer, edges: [...base.mixer.edges, route] },
+	const guideRoutes: MixerEdgeV21[] = guides.map(({ id }) => ({ ...route, id: `detector-${id}`,
+		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id }, effectId: duck.id } }));
+	const project = createSoundscaperProject({ ...base, mixer: { ...base.mixer, edges: [...base.mixer.edges, route, ...guideRoutes] },
 		automationLanes: [{ id: 'detector-level', timebase: 'absolute-samples',
 			address: { kind: 'edge', edgeId: route.id, parameterId: 'level' },
 			points: [{ id: 'detector-opening', position: 0, value: 0.75 }], segments: [] }] });
@@ -52,6 +54,14 @@ void test('reopened clip rename skips Auto Duck widths while retargeting resolve
 	const attenuated = Math.abs(before[0]![FRAMES / 2]!);
 	assert.ok(attenuated > 0.01 && attenuated < 0.04, 'the authored stereo key attenuates the programme');
 	const audioTrackIds = new Set(base.tracks.map(({ id }) => id));
+	const stringify = JSON.stringify;
+	let guideDetectorKeys = 0;
+	const keyObservation = context.mock.method(JSON, 'stringify', function (this: typeof JSON, ...args: Parameters<typeof stringify>) {
+		const value: unknown = args[0];
+		if (Array.isArray(value) && typeof value[0] === 'string' && value[0].startsWith('track:guide-track-')
+			&& value[1] === duck.id && new Error().stack?.includes('at reconcileAutoDuckControlRoutes')) guideDetectorKeys++;
+		return Reflect.apply(stringify, this, args) as ReturnType<typeof stringify>;
+	});
 	const get = Map.prototype.get;
 	const widthReads: string[] = [];
 	const observation = context.mock.method(Map.prototype, 'get', function (this: Map<unknown, unknown>, id: unknown) {
@@ -72,10 +82,14 @@ void test('reopened clip rename skips Auto Duck widths while retargeting resolve
 		assertPcmChannelsEqual(await fixture.render(FRAMES * 2), before, 'identical programme and guide after rename');
 		await controller.actions.effects.update('track', voice.id, duck.id, { context: { controlTrackId: alternate.id } });
 		retargetWidthReads = widthReads.splice(0);
-	} finally { observation.mock.restore(); }
+	} finally {
+		observation.mock.restore();
+		keyObservation.mock.restore();
+	}
 	const retargeted = clipboardProject(controller.project);
 	assert.deepEqual(retargeted.mixer.edges.find(edge => edge.id === route.id),
 		{ ...route, source: { kind: 'track', id: alternate.id }, channelMap: [0, 0] });
+	assert.deepEqual(retargeted.mixer.edges.filter(edge => edge.id.startsWith('detector-guide-track-')), guideRoutes);
 	assert.deepEqual(retargeted.automationLanes, opening.automationLanes);
 	const after = await fixture.render(FRAMES * 2);
 	assert.ok(Math.abs(after[0]![FRAMES / 2]!) > 3 * attenuated, 'the silent mono key restores the programme');
@@ -83,4 +97,5 @@ void test('reopened clip rename skips Auto Duck widths while retargeting resolve
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), guidePcm, 'original signed-zero guide PCM');
 	assert.equal(renameWidthReads.length, 0, 'unrelated rename should read no Auto Duck track widths');
 	assert.deepEqual(retargetWidthReads.sort(), [alternate.id, voice.id].sort(), 'retarget resolves just its new source and destination');
+	assert.equal(guideDetectorKeys, 0, 'unrelated gates can share an effect ID without entering the Auto Duck detector index');
 });

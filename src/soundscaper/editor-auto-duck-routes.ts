@@ -30,22 +30,28 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 	projectValue: Readonly<Record<string, unknown>>, graph: MixerGraphV21,
 	widths: ReadonlyMap<string, number>, audioTrackIds: ReadonlySet<string>): MixerGraphV21 {
 	const project = projectValue as unknown as SoundscaperProject;
-	const effects = [...racks(project, graph)].flatMap(({ strip, width, effects }) => effects
-		.filter(effect => effect.type === 'audacity-auto-duck').map(effect => ({ strip, width, effect, key: effectKey(strip, effect.id) })));
-	if (!effects.length) return graph;
-	const detectorsByStrip = new Map<string, Set<string>>();
-	for (const { strip, effect } of effects) {
+	const detectorsByStrip = new Map<string, Map<string, string>>();
+	const activeDetectors: { strip: StripRef; width: number; effect: Effect; key: string }[] = [];
+	for (const { strip, width, effects } of racks(project, graph)) {
+		const detectors = effects.filter(effect => effect.type === 'audacity-auto-duck');
+		if (!detectors.length) continue;
 		const stripKey = mixerEndpointKeyV21(strip);
-		const ids = detectorsByStrip.get(stripKey);
-		if (ids) ids.add(effect.id);
-		else detectorsByStrip.set(stripKey, new Set([effect.id]));
+		const keys = new Map<string, string>();
+		detectorsByStrip.set(stripKey, keys);
+		for (const effect of detectors) {
+			const key = JSON.stringify([stripKey, effect.id]);
+			keys.set(effect.id, key);
+			activeDetectors.push({ strip, width, effect, key });
+		}
 	}
+	if (!activeDetectors.length) return graph;
 	const previousControls = new Map<string, unknown>();
 	for (const rack of racks(previous, previous.mixer)) {
-		const ids = detectorsByStrip.get(mixerEndpointKeyV21(rack.strip));
-		if (!ids) continue;
+		const keys = detectorsByStrip.get(mixerEndpointKeyV21(rack.strip));
+		if (!keys) continue;
 		for (const effect of rack.effects) {
-			if (ids.has(effect.id)) previousControls.set(effectKey(rack.strip, effect.id), effect.context?.controlTrackId);
+			const key = keys.get(effect.id);
+			if (key !== undefined) previousControls.set(key, effect.context?.controlTrackId);
 		}
 	}
 	let edits: Map<string, MixerEdgeV21> | undefined;
@@ -59,13 +65,14 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 	for (const edge of graph.edges) {
 		const destination = edge.destination;
 		if (destination.kind !== 'effect-sidechain') continue;
-		const key = effectKey(destination.strip, destination.effectId);
+		const key = detectorsByStrip.get(mixerEndpointKeyV21(destination.strip))?.get(destination.effectId);
+		if (key === undefined) continue;
 		const assigned = assignedByEffect.get(key);
 		if (assigned) assigned.push(edge);
 		else assignedByEffect.set(key, [edge]);
 	}
 	let removedControls: Map<string, boolean> | undefined;
-	for (const { strip, width: declaredWidth, effect, key } of effects) {
+	for (const { strip, width: declaredWidth, effect, key } of activeDetectors) {
 		const control = effect.context?.controlTrackId;
 		const assigned = assignedByEffect.get(key) ?? [];
 		const previousControl = previousControls.get(key);
@@ -118,10 +125,6 @@ function nextDetectorEdgeId(edges: ReadonlyMap<string, MixerEdgeV21>, effectId: 
 	let suffix = 0;
 	while (edges.has(id)) id = `${compact}:${++suffix}`;
 	return id;
-}
-
-function effectKey(strip: StripRef, effectId: string): string {
-	return JSON.stringify([mixerEndpointKeyV21(strip), effectId]);
 }
 
 function* racks(project: SoundscaperProject, graph: MixerGraphV21): Iterable<Rack> {
