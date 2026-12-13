@@ -10,7 +10,6 @@ import {
 	validateSoundscaperDesktopCurrentProject,
 } from './soundscaper-project-library-current-project.ts';
 import {
-	validateSoundscaperDesktopProjectLibraryCatalogSnapshot,
 	validateSoundscaperDesktopProjectLibraryDeleteRequest,
 	validateSoundscaperDesktopProjectLibraryDeleteResult,
 	validateSoundscaperDesktopProjectLibraryDuplicateReadRequest,
@@ -135,9 +134,9 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 			revision: project.projectRevision,
 			updatedAt: new Date(project.updatedAtMs).toISOString(),
 		}));
-		const snapshot = validateSoundscaperDesktopProjectLibraryCatalogSnapshot({
+		const snapshot = Object.freeze({
 			metadataRevision: metadata.revision,
-			projects,
+			projects: Object.freeze(projects),
 		});
 		this.#catalogSnapshot = { metadata, snapshot };
 		return snapshot;

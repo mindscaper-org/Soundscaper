@@ -87,7 +87,14 @@ test('native List ranks saved timestamps numerically before formatting project s
 			if (this.endsWith('Z') && args[0].endsWith('Z')) dateComparisons += 1;
 			return compare.call(this, ...args);
 		});
-		const list = await session.listProjects().finally(() => { observed.mock.restore(); });
+		const formatted = context.mock.method(Date.prototype, 'toISOString');
+		const parsed = context.mock.method(Date, 'parse');
+		const list = await session.listProjects().finally(() => {
+			observed.mock.restore(); formatted.mock.restore(); parsed.mock.restore();
+		});
+		context.diagnostic(`First native List formatted ${String(formatted.mock.callCount())} dates and parsed ${String(parsed.mock.callCount())}`);
+		assert.equal(formatted.mock.callCount(), projects.length);
+		assert.equal(parsed.mock.callCount(), 0);
 		assert.equal(list.metadataRevision, 1);
 		assert.equal(list.projects.length, projects.length);
 		assert.deepEqual(list.projects.slice(0, 3).map(({ id }) => id), projects.slice(0, 3).map(({ projectId }) => projectId));
@@ -105,6 +112,10 @@ test('native List ranks saved timestamps numerically before formatting project s
 		assert.equal(await session.listProjects(), list);
 		writeCatalog.run(json, '0'.repeat(64));
 		await assert.rejects(session.listProjects(), /digest and revision integrity/u);
+
+		const invalidDate = JSON.stringify({ ...catalog, projects: [{ ...projects[0], updatedAtMs: Number.MAX_SAFE_INTEGER }] });
+		writeCatalog.run(invalidDate, sha256(invalidDate));
+		await assert.rejects(session.listProjects(), /Invalid time value/u);
 	} finally { await main.close(); }
 });
 
