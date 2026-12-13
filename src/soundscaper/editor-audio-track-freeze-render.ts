@@ -75,9 +75,11 @@ function freezeTimelineProjection(project: SoundscaperProject, trackId: string, 
 	const track = exactRecordById(project.tracks, trackId, trackLabel);
 	const clipIds = arrayValue(track.clipIds, `${trackLabel}.clipIds`).map(String);
 	const owned = new Set(clipIds);
-	// Track capture uses only this track's timeline clips and no Project Bin media.
+	// Only the selected track's clips contribute audio to this capture.
 	const clips = project.clips.filter(({ id }) => owned.has(id));
-	const runtime = resolveRuntimeProjectProjection({ ...project, clips, projectBin: { clips: [] } });
+	const runtime = resolveRuntimeProjectProjection({
+		...project, tracks: [track], clips, projectBin: { clips: [] }, timelineAnnotations: [],
+	});
 	return { runtime, track, clipIds };
 }
 
