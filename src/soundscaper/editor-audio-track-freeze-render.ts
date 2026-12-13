@@ -73,11 +73,8 @@ export interface FreezeTimePitchRenderOptions {
 
 export function planFreezeRange(project: SoundscaperProject, trackId: string) {
 	const runtime = resolveRuntimeProjectProjection(project);
-	assertFreezeRackWidth(runtime, trackId);
 	const track = exactRecordById(runtime.tracks, trackId, 'audio freeze track');
-	assertSoundscaperFreezeSidechainBoundary(project, track);
 	const clipIds = arrayValue(track.clipIds, 'audio freeze track.clipIds').map(String);
-	if (clipIds.length === 0) throw new RangeError('An empty audio track cannot be frozen.');
 	const owned = new Set(clipIds);
 	const clipsById = exactRecordIdIndex(runtime.clips.filter(({ id }) => typeof id === 'string' && owned.has(id)));
 	const clips = clipIds.map(id => {
@@ -85,6 +82,9 @@ export function planFreezeRange(project: SoundscaperProject, trackId: string) {
 		if (!clip) throw new ReferenceError(`audio freeze clip ${id} must exist exactly once.`);
 		return clip;
 	});
+	assertFreezeRackWidth(runtime, track, clips, freezeSources(runtime.sources, clips));
+	assertSoundscaperFreezeSidechainBoundary(project, track);
+	if (clips.length === 0) throw new RangeError('An empty audio track cannot be frozen.');
 	const renderStartFrame = Math.min(...clips.map((clip) => nonNegativeInteger(clip.timelineStartFrame, 'clip start')));
 	const laneEndFrame = freezeLaneEndFrame(clips);
 	const sampleRate = positiveInteger(project.sampleRate, 'project sample rate');
@@ -121,15 +121,13 @@ export async function renderFreezeBody(
 ): Promise<Readonly<{ readonly body: FreezeBody; readonly frameCount: number; readonly sampleRate: number; readonly channelCount: number }>> {
 	const ticket = captureSoundscaperFreezeProject(controller, request.project, request.trackId);
 	const runtime = resolveRuntimeProjectProjection(request.project);
-	assertFreezeRackWidth(runtime, request.trackId);
 	const track = exactRecordById(runtime.tracks, request.trackId, 'audio freeze render track');
-	assertSoundscaperFreezeSidechainBoundary(request.project, track);
 	const ownedIds = new Set(arrayValue(track.clipIds, 'audio freeze render track.clipIds').map(String));
 	const runtimeClips = dataArray(runtime.clips, 'runtime project.clips');
 	const clips = runtimeClips.filter((clip) => ownedIds.has(String(clip.id)));
-	const sourceIds = new Set(clips.map((clip) => String(clip.sourceId)));
-	const sources = dataArray(runtime.sources, 'runtime project.sources')
-		.filter((source) => sourceIds.has(String(source.id)));
+	const sources = freezeSources(dataArray(runtime.sources, 'runtime project.sources'), clips);
+	const trackWidth = assertFreezeRackWidth(runtime, track, clips, sources);
+	assertSoundscaperFreezeSidechainBoundary(request.project, track);
 	const providers = new Map<string, ReturnType<typeof createStoredChunkProvider>>();
 	const engine = createEngine();
 	let failure: unknown = null;
@@ -145,7 +143,7 @@ export async function renderFreezeBody(
 		const latency = compileProjectPathPdcPlanV21(request.project, { sampleRate: request.sampleRate })
 			.freezeLatencyFramesByTrack.get(request.trackId) ?? 0;
 		const laneEndFrame = freezeLaneEndFrame(clips);
-		const renderProject = freezeRenderProject(runtime, track, clips, sources);
+		const renderProject = freezeRenderProject(runtime, track, clips, sources, trackWidth);
 		if (options.prepareTimePitchCaches) {
 			await options.prepareTimePitchCaches(renderProject, request.signal);
 			throwIfAborted(request.signal);
@@ -194,11 +192,21 @@ export async function renderFreezeBody(
 	}
 }
 
-function assertFreezeRackWidth(project: DataRecord, trackId: string): void {
-	const declared = resolveTerminalChannelWidths(project as never, Number(project.masterChannels)).tracks.get(trackId);
-	if (declared !== undefined && rackEffectChannelCount(project as never, 'track', trackId) !== declared) {
+function freezeSources(sources: readonly DataRecord[], clips: readonly DataRecord[]): DataRecord[] {
+	const sourceIds = new Set(clips.map(({ sourceId }) => String(sourceId)));
+	return sources.filter(({ id }) => sourceIds.has(String(id)));
+}
+
+function assertFreezeRackWidth(project: DataRecord, track: DataRecord, clips: readonly DataRecord[],
+	sources: readonly DataRecord[]): number {
+	const trackId = String(track.id);
+	const masterChannels = Number(project.masterChannels);
+	const selected = { ...project, tracks: [track], clips, sources };
+	const declared = resolveTerminalChannelWidths(selected as never, masterChannels).tracks.get(trackId);
+	if (declared !== undefined && rackEffectChannelCount(selected as never, 'track', trackId) !== declared) {
 		throw new RangeError('Freeze requires matching track and effect channel widths. Render to a matching-width track first.');
 	}
+	return declared ?? masterChannels;
 }
 
 function freezeRenderProject(
@@ -206,6 +214,7 @@ function freezeRenderProject(
 	track: DataRecord,
 	clips: readonly DataRecord[],
 	sources: readonly DataRecord[],
+	trackWidth: number,
 ): DataRecord {
 	const trackId = stableId(track.id, 'freeze render track');
 	const effectIds = new Set(dataArray(track.effects, 'freeze render track.effects').map(({ id }) => String(id)));
@@ -214,13 +223,6 @@ function freezeRenderProject(
 		return lane.address.kind === 'effect' && lane.address.strip.kind === 'track'
 			&& lane.address.strip.id === trackId && effectIds.has(lane.address.effectId);
 	});
-	const masterChannels = Number(project.masterChannels);
-	const trackWidth = resolveTerminalChannelWidths({
-		...project,
-		tracks: [track],
-		clips,
-		sources,
-	} as never, masterChannels).tracks.get(trackId) ?? masterChannels;
 	return Object.freeze({
 		...project,
 		// Programme bed/object mapping belongs after the frozen source strip.
