@@ -165,6 +165,13 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 		options.service.retry(id(request.jobId, 'job'));
 		return true;
 	});
+	const removeHandlers = (channels: readonly string[]): unknown[] => {
+		const failures: unknown[] = [];
+		for (const channel of channels) {
+			try { options.removeHandler(channel); } catch (error) { failures.push(error); }
+		}
+		return failures;
+	};
 	try {
 		for (const [channel, handler] of handlers) {
 			options.handle(channel, handler);
@@ -190,10 +197,7 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 		});
 	} catch (primary) {
 		disposed = true;
-		const failures: unknown[] = [];
-		for (const channel of installed.reverse()) {
-			try { options.removeHandler(channel); } catch (error) { failures.push(error); }
-		}
+		const failures = removeHandlers(installed.reverse());
 		if (failures.length > 0) {
 			throw new AggregateError([primary, ...failures], 'Persistent delivery IPC registration rollback failed.', { cause: primary });
 		}
@@ -210,8 +214,12 @@ export function registerSoundscaperDeliveryMainIpc(options: SoundscaperDeliveryM
 			if (disposal) return disposal;
 			disposed = true;
 			disposal = Promise.resolve().then(async () => {
-				for (const channel of installed) options.removeHandler(channel);
-				await worker.dispose();
+				const failures = removeHandlers(installed);
+				try { await worker.dispose(); } catch (error) { failures.push(error); }
+				if (failures.length === 1) throw failures[0];
+				if (failures.length > 1) {
+					throw new AggregateError(failures, 'Persistent delivery IPC disposal failed.', { cause: failures[0] });
+				}
 			});
 			return disposal;
 		},

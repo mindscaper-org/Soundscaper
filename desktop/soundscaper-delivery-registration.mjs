@@ -50,7 +50,15 @@ export async function startSoundscaperDeliveryRegistration(options) {
 		});
 		return Object.freeze({
 			revokeOwner: (owner) => ipc.revokeOwner(owner),
-			async dispose() { await ipc.dispose(); await service.close(); },
+			async dispose() {
+				const failures = [];
+				try { await ipc.dispose(); } catch (error) { failures.push(error); }
+				try { await service.close(); } catch (error) { failures.push(error); }
+				if (failures.length === 1) throw failures[0];
+				if (failures.length > 1) {
+					throw new AggregateError(failures, 'Persistent delivery shutdown failed.', { cause: failures[0] });
+				}
+			},
 		});
 	} catch (error) {
 		await service.close();

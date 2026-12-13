@@ -2,15 +2,20 @@
 
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { SOUNDSCAPER_DELIVERY_DATABASE_FILE_NAME } from '../desktop/soundscaper-delivery-database.ts';
 import {
 	SOUNDSCAPER_DELIVERY_MAIN_CHANNELS as CHANNELS, SOUNDSCAPER_DELIVERY_WORKER_PORT_CHANNEL,
 } from '../desktop/soundscaper-delivery-main-channels.ts';
 import { registerSoundscaperDeliveryMainIpc, type SoundscaperDeliveryMainIpcOptions } from '../desktop/soundscaper-delivery-main-ipc.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
+import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { admission, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 test('a failed delivery registration removes its installed handlers so retry can open the same native queue', async context => {
@@ -73,6 +78,82 @@ test('a failed delivery registration removes its installed handlers so retry can
 		assert.equal(listeners.size, 1);
 		assert.deepEqual(await handlers.get(CHANNELS.list)?.(owner), { entries: [], paused: false, nextCursor: null });
 	} finally { await registration.dispose(); }
+	assert.equal(handlers.size, 0);
+	assert.equal(listeners.size, 0);
+});
+
+test('a delivery teardown failure still retires IPC and releases the persisted queue', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-teardown-'));
+	const services = new Set<SoundscaperDeliveryService>();
+	context.after(async () => {
+		try { await Promise.all([...services].map(service => service.close())); }
+		finally { await rm(appDataPath, { recursive: true, force: true }); }
+	});
+	const registrationUrl = new URL('../desktop/soundscaper-delivery-registration.mjs', import.meta.url).href;
+	const compiledPrefix = './project-library-runtime/desktop/';
+	const hooks = registerHooks({ resolve(specifier, options, nextResolve) {
+		if (options.parentURL === registrationUrl && specifier.startsWith(compiledPrefix)) {
+			return nextResolve(`./${specifier.slice(compiledPrefix.length).replace(/\.js$/u, '.ts')}`, options);
+		}
+		return nextResolve(specifier, options);
+	} });
+	const { startSoundscaperDeliveryRegistration } = await import('../desktop/soundscaper-delivery-registration.mjs')
+		.finally(() => { hooks.deregister(); });
+	const startService = SoundscaperDeliveryService.start;
+	context.mock.method(SoundscaperDeliveryService, 'start', async (options: Parameters<typeof startService>[0]) => {
+		const service = await startService(options);
+		services.add(service);
+		return service;
+	});
+	const owner = {};
+	const handlers = new Map<string, Parameters<SoundscaperDeliveryMainIpcOptions['handle']>[1]>();
+	const listeners = new Set<Parameters<SoundscaperDeliveryMainIpcOptions['on']>[1]>();
+	const removalError = new Error('test delivery handler removal failed');
+	let failRemoval = true;
+	const options = {
+		productId: 'soundscaper', releaseChannel: 'preview', userDataPath: appDataPath,
+		instanceId: 'delivery-teardown', processId: process.pid,
+		nativePayloadLocation: { applicationRoot: appDataPath },
+		projectLibraryRuntime: { soundscaperDeliveryProjectAuthority: () => ({
+			readProjectAuthority: () => ({ projectIdentity: PROJECT, projectName: 'Album master' }),
+		}) },
+		projectFiles: { deliveryDigest: () => Promise.resolve(PROJECT.projectSha256) },
+		ownerFor: () => owner, windowFor: () => ({}),
+		dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [appDataPath] }) },
+		handle(channel: string, handler: Parameters<SoundscaperDeliveryMainIpcOptions['handle']>[1]) {
+			assert.equal(handlers.has(channel), false);
+			handlers.set(channel, handler);
+		},
+		removeHandler(channel: string) {
+			if (failRemoval && channel === CHANNELS.projectIdentity) throw removalError;
+			handlers.delete(channel);
+		},
+		on(_channel: string, listener: Parameters<SoundscaperDeliveryMainIpcOptions['on']>[1]) { listeners.add(listener); },
+		removeListener(_channel: string, listener: Parameters<SoundscaperDeliveryMainIpcOptions['on']>[1]) { listeners.delete(listener); },
+	};
+	const registration = await startSoundscaperDeliveryRegistration(options);
+	assert.ok(registration);
+	await handlers.get(CHANNELS.projectIdentity)!(owner, { projectId: PROJECT.projectId });
+	const grant = await handlers.get(CHANNELS.selectRoot)!(owner) as { grantId: string };
+	const description = deliveryDescription(grant.grantId);
+	await handlers.get(CHANNELS.enqueueBatch)!(owner, { items: [{ description, batch: null }], admission: admission(description) });
+	const original = await handlers.get(CHANNELS.list)!(owner);
+	assert.equal(listeners.size, 1);
+	await assert.rejects(registration.dispose(), error => error === removalError);
+	using database = new DatabaseSync(join(appDataPath, SOUNDSCAPER_DELIVERY_DATABASE_FILE_NAME));
+	assert.equal(database.prepare('SELECT active FROM delivery_writer_lease WHERE singleton = 1').get()?.active, 0);
+	assert.deepEqual([...handlers.keys()], [CHANNELS.projectIdentity]);
+	assert.equal(listeners.size, 0);
+	await assert.rejects(handlers.get(CHANNELS.projectIdentity)!(owner) as Promise<unknown>, /IPC is disposed/u);
+
+	failRemoval = false;
+	options.removeHandler(CHANNELS.projectIdentity);
+	const reopened = await startSoundscaperDeliveryRegistration({ ...options, instanceId: 'delivery-teardown-reopened' });
+	assert.ok(reopened);
+	try {
+		await handlers.get(CHANNELS.projectIdentity)!(owner, { projectId: PROJECT.projectId });
+		assert.deepEqual(await handlers.get(CHANNELS.list)!(owner), original);
+	} finally { await reopened.dispose(); }
 	assert.equal(handlers.size, 0);
 	assert.equal(listeners.size, 0);
 });
