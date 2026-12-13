@@ -92,6 +92,7 @@ export interface SoundscaperAutomationSession<Result> {
 	isInterruptedGesture(token: SoundscaperAutomationGestureToken): boolean;
 	interruptCapture(): void;
 	synchronize(): Result | null;
+	synchronizePosition(): void;
 	resetProject(): void;
 	dispose(): void;
 }

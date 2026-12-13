@@ -150,7 +150,7 @@ export function createSoundscaperAutomationControllerBinding(
 	try {
 		subscriptionReleases.document = subscriptionRelease(host.subscribe(synchronize), 'document');
 		subscriptionReleases.position = subscriptionRelease(
-			host.engine.subscribePosition(synchronize),
+			host.engine.subscribePosition(() => { if (!disposed) coordinator.synchronizePosition(); }),
 			'position',
 		);
 		subscriptionReleases.state = subscriptionRelease(host.engine.subscribeState(synchronize), 'state');

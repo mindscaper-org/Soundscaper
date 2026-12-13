@@ -483,6 +483,10 @@ export function createSoundscaperAutomationSession<Result = unknown>(
 		isInterruptedGesture,
 		interruptCapture,
 		synchronize,
+		synchronizePosition() {
+			// Unarmed Read leaves the engine's schedule in charge without sampling its clock.
+			if (mode !== 'read' || laneId !== null || session !== null) synchronize();
+		},
 		resetProject,
 		dispose,
 	});
