@@ -24,11 +24,13 @@ export function desktopFreezeSnapshotProjects(project: SoundscaperProject) {
 		: { ...project, metadata: { ...project.metadata, sessionSnapshots: selected } });
 }
 
-/** Freeze descriptors use the source ID visible inside each saved snapshot. */
-export function createDesktopFreezeSourceReader(project: SoundscaperProject): DesktopFreezeSourceReader {
+/** Freeze descriptors use the source ID visible inside each saved snapshot. An exact body inventory scopes the index. */
+export function createDesktopFreezeSourceReader(
+	project: SoundscaperProject, bodies?: readonly Readonly<SoundscaperDesktopBody>[],
+): DesktopFreezeSourceReader {
 	let index: ReturnType<typeof indexFreezeSources> | undefined;
 	return (body) => {
-		index ??= indexFreezeSources(project);
+		index ??= indexFreezeSources(project, bodies);
 		const physicalIds = index.aliases.get(body.sourceId);
 		let source: DesktopFreezeSource | undefined;
 		let known = false;
@@ -52,17 +54,21 @@ export function createDesktopFreezeSourceReader(project: SoundscaperProject): De
 	};
 }
 
-function indexFreezeSources(project: SoundscaperProject) {
-	const byId = exactRecordIdIndex(project.sources);
+function indexFreezeSources(project: SoundscaperProject, bodies?: readonly Readonly<SoundscaperDesktopBody>[]) {
+	const logicalIds = bodies && new Set(bodies.map(({ sourceId }) => sourceId));
+	const candidateIds = logicalIds && new Set(logicalIds);
 	const aliases = new Map<string, Set<string>>();
 	for (const snapshot of readSessionSnapshots(project)) {
 		for (const [sourceId, logicalId] of Object.entries(snapshot.sourceBindings ?? {})) {
-			if (sourceId === logicalId) continue;
+			if (sourceId === logicalId || (logicalIds && !logicalIds.has(logicalId))) continue;
 			const physical = aliases.get(logicalId) ?? new Set<string>();
 			physical.add(sourceId);
 			aliases.set(logicalId, physical);
+			candidateIds?.add(sourceId);
 		}
 	}
+	const byId = exactRecordIdIndex(candidateIds
+		? project.sources.filter(({ id }) => candidateIds.has(id)) : project.sources);
 	return { byId, aliases };
 }
 

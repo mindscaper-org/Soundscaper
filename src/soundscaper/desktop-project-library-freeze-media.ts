@@ -53,7 +53,7 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 		throwIfScapeAborted(signal)
 		options.assertCurrent?.()
 	}
-	const sourceFor = createDesktopFreezeSourceReader(snapshot.project)
+	const sourceFor = createDesktopFreezeSourceReader(snapshot.project, snapshot.bundle.bodies)
 	await confirmFileSizeWarning(freezeBodyBytes(snapshot.bundle.bodies, sourceFor),
 		SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes, 'Desktop project media', { ...options, signal })
 	const sharedStorageKeys = repeatedFreezeStorageKeys(snapshot.bundle.bodies)

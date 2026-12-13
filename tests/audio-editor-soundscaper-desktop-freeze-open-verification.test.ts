@@ -67,12 +67,16 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 	const digest = createHash('sha256').update(framed).digest('hex');
 	const input = createAudioSource({ id: 'performance-original', frameCount: FRAMES, channelCount: 2, sampleRate: RATE, chunkFrames: CHUNK_FRAMES });
 	const frozen = createAudioSource({ ...input, id: 'frozen-cue', storageKey: 'rendered:frozen-cue', contentSha256: digest });
+	const guides = Array.from({ length: 128 }, (_, index) => createAudioSource({
+		id: `unrelated-guide-${String(index)}`, frameCount: 96, channelCount: 1, sampleRate: RATE,
+	}));
+	const guideIds = new Set(guides.map(({ id }) => id));
 	const clip = createAudioClip({ id: 'opening-clip', sourceId: input.id, durationFrames: FRAMES });
 	const track = createAudioTrack({ id: 'opening-track', clipIds: [clip.id], audioFreeze: {
 		schemaVersion: 1, capturePosition: 'post-insert-pre-strip', derivedSourceId: frozen.id, renderStartFrame: 0, renderFrameCount: FRAMES,
 		inputDigestSha256: digest, rackDigestSha256: digest, automationDigestSha256: digest, freshnessDigestSha256: digest,
 	} });
-	const original = createSoundscaperProject({ id: 'freeze-open-proof', sources: [input, frozen], clips: [clip], tracks: [track] });
+	const original = createSoundscaperProject({ id: 'freeze-open-proof', sources: [input, frozen, ...guides], clips: [clip], tracks: [track] });
 	const alias = 'frozen-cue-in-snapshot';
 	const savedTrack = original.tracks[0];
 	assert.ok(savedTrack?.type === 'audio');
@@ -146,8 +150,15 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 		if (verify && pcmBuffers.has(this.buffer)) copiedBytes += result.byteLength;
 		return result;
 	});
+	let unrelatedIndexEntries = 0;
+	const set = Map.prototype.set;
+	const inserts = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+		if (typeof key === 'string' && guideIds.has(key) && new Error().stack?.includes('indexFreezeSources')) unrelatedIndexEntries += 1;
+		return set.call(this, key, value);
+	});
 	try { assert.deepEqual(await renderer.readProject(project.id), project); }
-	finally { verify = false; copies.mock.restore(); }
+	finally { verify = false; copies.mock.restore(); inserts.mock.restore(); }
+	assert.equal(unrelatedIndexEntries, 0);
 	context.diagnostic(`${String(verifiedBytes)} PCM plane bytes read across two bindings`);
 	assert.equal(verifiedBytes, FRAMES * 2 * Float32Array.BYTES_PER_ELEMENT);
 	assert.equal(closedCursors, 1);
