@@ -15,6 +15,7 @@ import {
 	type SoundscaperNativePluginState,
 } from './editor-native-plugin-state.ts'
 import {
+	admitOwnedSoundscaperProjectDocument,
 	cloneSoundscaperProject,
 } from './editor-project.ts'
 import {
@@ -129,7 +130,7 @@ export async function recoverSoundscaperNativePluginStatesFromAup4(
 	const project = normalizeAup4CarrierProject(projectValue)
 	const extensions = dataRecord(project.opaqueExtensions, 'project.opaqueExtensions')
 	const candidates = extensionEntries(extensions.aup4UnknownNodes).filter(isOwnedExtension)
-	if (candidates.length === 0) return cloneSoundscaperProject(project)
+	if (candidates.length === 0) return admitOwnedSoundscaperProjectDocument(project)
 	if (candidates.length !== 1) {
 		throw new Error('AUP4 native plug-in-state custody is ambiguous.')
 	}

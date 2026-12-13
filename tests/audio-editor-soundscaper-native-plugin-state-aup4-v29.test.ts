@@ -343,3 +343,59 @@ function nativeAup4CarrierBytes(value: unknown, projectId: string): number {
 	}
 	return [...buffers].reduce((sum, buffer) => sum + buffer.byteLength, 0)
 }
+
+void test('ordinary AUP4 Open normalizes its already detached carrier without copying it again', async context => {
+	const pcm = Float32Array.of(0.125, -0, -0.5, 0.75)
+	const opaque = new Uint8Array(256 * 1024).fill(0xa6)
+	opaque[0] = 0xff
+	const source = createAudioSource({ id: 'plain-aup4-pcm', sampleRate: 48_000, channelCount: 1, frameCount: pcm.length })
+	const clip = createAudioClip({ id: 'plain-aup4-clip', sourceId: source.id, durationFrames: pcm.length })
+	const project = createSoundscaperProject({ id: 'plain-aup4-copy-count', sampleRate: 48_000, sources: [source], clips: [clip],
+		tracks: [createAudioTrack({ id: 'plain-aup4-track', clipIds: [clip.id] })] })
+	const database = new SQL.Database()
+	context.after(() => { database.close() })
+	initializeAup4Database(database)
+	const blockId = insertAup4SampleBlock(database, createAup4SampleBlock(pcm))
+	const tree = createAup4ProjectTree(project, new Map([[`${source.id}:0`, [{ blockId, start: 0, sampleCount: pcm.length }]]]))
+	tree.content.push({ kind: 'node', node: createAudacityXmlNode('ordinary-retained-data', [], [{ kind: 'blob', name: 'data', value: opaque }]) })
+	writeAup4Document(database, encodeAudacityBinaryXml(tree), { autosave: false, journal: false })
+	const saved = readAup4Document(database)
+	assert.ok(saved)
+	const root = decodeAudacityBinaryXml(saved.dictionary, saved.document).root
+	const decoded = await decodeAup4ProjectTree(root, (id: number) => readAup4SampleBlock(database, id))
+	const [decodedSource] = decoded.sources
+	assert.ok(decodedSource && 'channels' in decodedSource)
+	assert.deepEqual(decodedSource.channels, [pcm])
+	const imported = importSoundscaperAudacityProject(decoded.project)
+	let carrierCopies = 0
+	const copy = globalThis.structuredClone
+	const clone = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+		if (value && typeof value === 'object' && 'id' in value && value.id === imported.id
+			&& 'opaqueExtensions' in value && 'tracks' in value) carrierCopies++
+		return copy(value, options)
+	})
+	const restored = await recoverSoundscaperNativePluginStatesFromAup4(imported, {
+		persistNativePluginStateBody: () => assert.fail('an ordinary project must not persist a native plug-in body'),
+	}).finally(() => { clone.mock.restore() })
+	assert.deepEqual(restored, imported)
+	assert.notEqual(restored, imported)
+	const originalNodes = xmlChildren(createAup4ProjectTree(imported), 'ordinary-retained-data')
+	const restoredNodes = xmlChildren(createAup4ProjectTree(restored), 'ordinary-retained-data')
+	assert.equal(restoredNodes.length, 1)
+	assert.deepEqual(restoredNodes, originalNodes)
+	const findPayload = (value: typeof restored) => {
+		const { aup4UnknownNodes } = value.opaqueExtensions as {
+			aup4UnknownNodes: readonly { node: { name: string; content: readonly { kind: string; value: unknown }[] } }[]
+		}
+		const payload = aup4UnknownNodes.find(({ node }) => node.name === 'ordinary-retained-data')?.node.content
+			.find(({ kind }) => kind === 'blob')?.value
+		assert.ok(payload instanceof Uint8Array)
+		return payload
+	}
+	const payload = findPayload(restored)
+	assert.deepEqual(payload, opaque)
+	assert.notEqual(payload.buffer, findPayload(imported).buffer)
+	payload[0] = 0
+	assert.deepEqual(findPayload(imported), opaque)
+	assert.equal(carrierCopies, 1, 'the normalized plain AUP4 carrier was detached once')
+})
