@@ -198,12 +198,15 @@ export class SoundscaperDesktopProjectLibraryMainSessionService {
 		return Promise.resolve(this.#lifecycle.listProjects());
 	}
 
-	delete(session: MainSession, value: unknown) {
+	delete(session: MainSession, value: unknown, signal: AbortSignal) {
 		this.#assertSession(session);
-		const projectId = validateSoundscaperDesktopProjectLibraryDeleteRequest(value).projectId;
+		const request = validateSoundscaperDesktopProjectLibraryDeleteRequest(value);
 		this.#admitLifecycle();
-		return Promise.resolve().then(() => this.#lifecycle.deleteProject(value)).then((result) => {
-			this.#writeFences.revoke(projectId);
+		return Promise.resolve().then(() => {
+			signal.throwIfAborted();
+			return this.#lifecycle.deleteProject(request);
+		}).then((result) => {
+			this.#writeFences.revoke(request.projectId);
 			return result;
 		}).finally(() => {
 			this.#lifecycleActive = false;
@@ -309,7 +312,7 @@ class MainSession implements SoundscaperDesktopProjectLibraryMainSession {
 	}
 
 	deleteProject(value: unknown) {
-		return this.#admit(() => this.#service.delete(this, value));
+		return this.#admit(() => this.#service.delete(this, value, this.#controller.signal));
 	}
 
 	duplicateProject(value: unknown) {
