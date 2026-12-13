@@ -430,7 +430,8 @@ soundscaper_pro_os_aac_m4a_encode_result encodeOperatingSystemAacM4a(
 	if (FAILED(writer->BeginWriting())) {
 		return finish(encodeAnswer(SOUNDSCAPER_PRO_OS_CODEC_ENCODE_FAILED, true));
 	}
-	constexpr uint64_t blockFrames = 1024u;
+	// Submit eight AAC-LC frames of PCM in one Media Foundation sample.
+	constexpr uint64_t blockFrames = 8u * 1024u;
 	for (uint64_t frameOffset = 0u; frameOffset < frameCount;) {
 		const uint64_t frames = std::min(blockFrames, frameCount - frameOffset);
 		const uint64_t bufferBytes64 = frames * pcmBlockAlignment;
