@@ -61,7 +61,7 @@ Readonly<SoundscaperProjectFeatureCompatibilityService> {
 			: { sources: [] }
 		return evaluateProjectFeatureRequirements(exact.featureRequirements, {
 			knownFeatureIds: native ? new Set([...knownFeatureIds, ...native.known]) : knownFeatureIds,
-			availableFeatureIds: native ? new Set([...availableFeatureIds, ...native.available]) : availableFeatureIds,
+			availableFeatureIds: native?.available.size ? new Set([...availableFeatureIds, ...native.available]) : availableFeatureIds,
 			...fallbackMedia,
 		})
 	}

@@ -10,6 +10,7 @@ import {
 	releaseNativePluginRuntime,
 	waitForNativePluginRuntime,
 } from '../src/common/editor/native-plugin-realtime-node.js';
+import { PROJECT_FEATURE_CAPABILITY_IDS } from '../src/common/editor/project-feature-capabilities.ts';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
@@ -60,6 +61,16 @@ test('native playback and export reuse admitted instance identities while checki
 		if (typeof key === 'string' && lookup.has(key) && new Error().stack?.includes('at projectNativePluginPlayback')) transientStateRows++;
 		return set.call(this, key, value);
 	});
+	const add = Set.prototype.add;
+	let baseCapabilityWrites = 0;
+	const baseCapabilityCounts: number[] = [];
+	const capabilityProbe = context.mock.method(Set.prototype, 'add', function (this: Set<unknown>, value: unknown) {
+		if (value === PROJECT_FEATURE_CAPABILITY_IDS.audioAutomation
+			&& new Error().stack?.split('\n').slice(0, 5).some(line => line.includes('editor-project-feature-compatibility.ts'))) {
+			baseCapabilityWrites++;
+		}
+		return add.call(this, value);
+	});
 	let temporaryAvailabilityRows = 0;
 	const originalFlatMap = Array.prototype.flatMap;
 	Array.prototype.flatMap = new Proxy(originalFlatMap, {
@@ -71,6 +82,7 @@ test('native playback and export reuse admitted instance identities while checki
 		},
 	});
 	const exactAvailability = (available: boolean) => {
+		const previousCapabilityWrites = baseCapabilityWrites;
 		for (const projectFor of projectors) {
 			const projection = projectFor(project);
 			const report = projection.featureRequirementsReport;
@@ -87,6 +99,7 @@ test('native playback and export reuse admitted instance identities while checki
 			});
 			assert.deepEqual(bypasses, instanceIds.map((_, index) => !available || index !== 0));
 		}
+		baseCapabilityCounts.push(baseCapabilityWrites - previousCapabilityWrites);
 	};
 	class WorkletFixture {
 		readonly port = {
@@ -112,6 +125,7 @@ test('native playback and export reuse admitted instance identities while checki
 		releaseNativePluginRuntime(instanceId);
 		exactAvailability(false);
 	} finally {
+		capabilityProbe.mock.restore();
 		Array.prototype.flatMap = originalFlatMap;
 		stateIndex.mock.restore();
 		probe.mock.restore();
@@ -122,4 +136,5 @@ test('native playback and export reuse admitted instance identities while checki
 	assert.deepEqual(project, saved);
 	assert.deepEqual({ encodingCount, encodedBytes, transientStateRows }, { encodingCount: 0, encodedBytes: 0, transientStateRows: 0 });
 	assert.equal(temporaryAvailabilityRows, 0, 'playback and delivery admit native availability rows without temporary lists');
+	assert.deepEqual(baseCapabilityCounts, [3, 6, 3], 'only a live plug-in requires merging native availability into the base profile');
 });
