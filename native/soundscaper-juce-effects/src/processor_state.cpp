@@ -7,6 +7,7 @@
 namespace soundscaper::effects {
 namespace {
 constexpr int magic = 0x534a4531; // SJE1, little endian, version 1
+constexpr size_t fixedStateBytes = 5 * sizeof(uint32_t) + sizeof(uint64_t);
 constexpr bool nativeFloatMatchesStateFormat = std::endian::native == std::endian::little
 	&& sizeof(float) == sizeof(uint32_t);
 bool validImpulse(const juce::AudioBuffer<float> &samples, double rate)
@@ -59,31 +60,37 @@ bool Processor::loadImpulseFile(const juce::File &file, juce::String &error)
 juce::MemoryBlock Processor::saveState() const
 {
 	std::lock_guard lock(controlMutex);
-	juce::MemoryOutputStream out;
+	const auto channels = impulse.samples.getNumChannels();
+	const auto frames = impulse.samples.getNumSamples();
+	const auto planeBytes = static_cast<size_t>(frames) * sizeof(uint32_t);
+	const auto nameBytes = impulse.name.getNumBytesAsUTF8();
+	const auto size = fixedStateBytes + parameterCount() * sizeof(uint32_t) + nameBytes + channels * planeBytes;
+	juce::MemoryBlock bytes(size, false);
+	juce::MemoryOutputStream out(bytes.getData(), bytes.getSize());
 	out.writeInt(magic); out.writeInt(static_cast<int>(kind));
 	for (uint32_t index = 0; index < parameterCount(); ++index) out.writeFloat(static_cast<float>(parameter(index)));
 	out.writeDouble(impulse.sampleRate);
-	out.writeInt(impulse.samples.getNumChannels()); out.writeInt(impulse.samples.getNumSamples());
+	out.writeInt(channels); out.writeInt(frames);
 	const auto name = impulse.name.toUTF8();
-	out.writeInt(static_cast<int>(impulse.name.getNumBytesAsUTF8()));
-	out.write(name.getAddress(), impulse.name.getNumBytesAsUTF8());
-	for (int channel = 0; channel < impulse.samples.getNumChannels(); ++channel) {
+	out.writeInt(static_cast<int>(nameBytes));
+	out.write(name.getAddress(), nameBytes);
+	for (int channel = 0; channel < channels; ++channel) {
 		// SJE1 stores little-endian 32-bit samples in channel order.
 		if constexpr (nativeFloatMatchesStateFormat) {
-			out.write(impulse.samples.getReadPointer(channel),
-				static_cast<size_t>(impulse.samples.getNumSamples()) * sizeof(float));
+			out.write(impulse.samples.getReadPointer(channel), planeBytes);
 		} else {
-			for (int frame = 0; frame < impulse.samples.getNumSamples(); ++frame)
+			for (int frame = 0; frame < frames; ++frame)
 				out.writeFloat(impulse.samples.getSample(channel, frame));
 		}
 	}
-	return out.getMemoryBlock();
+	if (out.getDataSize() != bytes.getSize()) return {};
+	return bytes;
 }
 
 bool Processor::loadState(const void *bytes, size_t length)
 {
 	std::lock_guard lock(controlMutex);
-	const size_t minimum = 28 + parameterCount() * sizeof(float);
+	const size_t minimum = fixedStateBytes + parameterCount() * sizeof(float);
 	if (bytes == nullptr || length < minimum || length > maximumImpulseBytes + 2048) return false;
 	juce::MemoryInputStream in(bytes, length, false);
 	if (in.readInt() != magic || in.readInt() != static_cast<int>(kind)) return false;
