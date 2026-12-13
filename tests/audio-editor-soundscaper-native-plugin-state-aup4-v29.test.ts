@@ -226,9 +226,24 @@ void test('native AUP4 Open copies its owned carrier once and keeps exact origin
 		id: 'native-aup4-open-carrier', sampleRate: 48_000, sources: [source], clips: [clip], tracks: [track],
 		nativePluginStates: [state('one', body(first)), state('shared', body(first)), state('two', body(second))],
 	})
-	const portable = await embedSoundscaperNativePluginStatesInAup4(project, {
-		loadNativePluginStateBody: id => originals.get(id) ?? null,
-	})
+	await assert.rejects(embedSoundscaperNativePluginStatesInAup4({ ...project, schemaVersion: project.schemaVersion + 1 }, {
+		loadNativePluginStateBody: () => assert.fail('an unsupported project must not request state bytes'),
+	}), /exact Soundscaper project schema identity/u)
+	const caller = structuredClone(project)
+	const loadedStateIds: string[] = []
+	const exportFields = context.mock.method(Reflect, 'ownKeys')
+	const portable = await embedSoundscaperNativePluginStatesInAup4(caller, {
+		async loadNativePluginStateBody(id) {
+			await Promise.resolve()
+			loadedStateIds.push(id)
+			Object.assign(caller, { title: 'Edited while state is loading' })
+			Object.assign(caller.nativePluginStates[2]!, { stablePluginId: 'caller-only.plugin' })
+			return originals.get(id) ?? null
+		},
+	}).finally(() => { exportFields.mock.restore() })
+	assert.deepEqual(loadedStateIds, [...originals.keys()])
+	assert.equal(portable.title, project.title)
+	assert.deepEqual(portable.nativePluginStates, project.nativePluginStates)
 	const database = new SQL.Database()
 	context.after(() => { database.close() })
 	initializeAup4Database(database)
@@ -291,6 +306,8 @@ void test('native AUP4 Open copies its owned carrier once and keeps exact origin
 			? [bytes.byteLength] : []
 	))
 	assert.deepEqual(copiedBodyLengths, [first.byteLength, second.byteLength])
+	const exportValidations = exportFields.mock.calls.filter(({ arguments: [record] }) => record === caller)
+	assert.equal(exportValidations.length, 2, 'one complete validation enumerates the caller schema twice')
 
 	const [ownedNode] = xmlChildren(root, SOUNDSCAPER_AUP4_NATIVE_PLUGIN_STATE_NODE)
 	const [bodyNode] = xmlChildren(ownedNode, 'body')

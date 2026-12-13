@@ -76,17 +76,16 @@ export async function embedSoundscaperNativePluginStatesInAup4(
 	projectValue: SoundscaperProject | unknown,
 	store: SoundscaperAup4NativePluginStateStore,
 ): Promise<SoundscaperProject> {
-	validateSoundscaperProject(projectValue)
-	const project = projectValue as SoundscaperProject
-	const states = normalizeSoundscaperNativePluginStates(project.nativePluginStates)
-	const draft = cloneSoundscaperProject(project) as unknown as Record<string, unknown>
+	const project = cloneSoundscaperProject(projectValue)
+	const states = project.nativePluginStates
+	const draft = project as unknown as Record<string, unknown>
 	const extensions = dataRecord(draft.opaqueExtensions, 'project.opaqueExtensions')
 	if (states.length === 0) {
 		if (typeof store?.loadNativePluginStateBody !== 'function'
-			&& typeof store?.persistNativePluginStateBody !== 'function') return draft as unknown as SoundscaperProject
+			&& typeof store?.persistNativePluginStateBody !== 'function') return project
 		draft.opaqueExtensions = replaceNativeStateExtension(extensions)
-		validateSoundscaperProject(draft)
-		return draft as unknown as SoundscaperProject
+		validateSoundscaperProject(project)
+		return project
 	}
 	if (typeof store?.loadNativePluginStateBody !== 'function') {
 		throw new TypeError('AUP4 native plug-in-state export requires body read authority.')
@@ -118,8 +117,8 @@ export async function embedSoundscaperNativePluginStatesInAup4(
 		bodies.push(Object.freeze({ descriptor, bytes }))
 	}
 	draft.opaqueExtensions = replaceNativeStateExtension(extensions, createExtensionNode(states, bodies, totalBytes))
-	validateSoundscaperProject(draft)
-	return draft as unknown as SoundscaperProject
+	validateSoundscaperProject(project)
+	return project
 }
 
 /** Recover and persist the extension; malformed custody fails closed. */
