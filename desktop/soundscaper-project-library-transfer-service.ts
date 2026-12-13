@@ -196,6 +196,7 @@ function validateTransferBundle(value: unknown, projectId: string, verifiedBundl
 	}
 	const bundle = validateSoundscaperDesktopProjectLibraryHostBundle(
 		value, projectId, resolveSoundscaperDesktopProjectLibraryDocument, resolveSoundscaperDesktopProjectLibraryMetadata,
+		verifiedBundles ? resolveSoundscaperDesktopManagedBodyDescriptors : undefined,
 	);
 	const transfer: TransferBundle = { bundle, snapshot: {
 		metadataRevision: bundle.metadataRevision,

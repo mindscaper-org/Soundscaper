@@ -15,6 +15,8 @@ import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soun
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
+const FREEZE_BODIES = 32;
+
 test('warm native Freeze Opens reuse the validated document with the same live ordered body descriptors', { timeout: 15_000 }, async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-freeze-transfer-proof-'));
 	context.after(() => rm(appDataPath, { recursive: true, force: true }));
@@ -36,7 +38,7 @@ test('warm native Freeze Opens reuse the validated document with the same live o
 		const session = main.openSession(handshake);
 		const publicationId = 'c'.repeat(48);
 		assert.deepEqual((await session.beginPublication({ publicationId, expectedMetadataRevision: 0,
-			expectedProject: null, project, bodies })).requiredBodyIndexes, [0, 1]);
+			expectedProject: null, project, bodies })).requiredBodyIndexes, bodies.map((_, index) => index));
 		for (let bodyIndex = 0; bodyIndex < bodies.length; bodyIndex++) {
 			await session.writePublicationChunk({ publicationId, bodyIndex, offset: 0, bytes: pcm });
 		}
@@ -51,11 +53,20 @@ test('warm native Freeze Opens reuse the validated document with the same live o
 			return parse(text, reviver) as unknown;
 		});
 		const digest = context.mock.method(Hash.prototype, 'digest');
+		const getDescriptor = Object.getOwnPropertyDescriptor;
+		let descriptorChecks = 0;
+		const observedDescriptors = context.mock.method(Object, 'getOwnPropertyDescriptor', (value: object, key: PropertyKey) => {
+			if (key === 'encoding' && 'kind' in value && value.kind === 'audio-freeze') descriptorChecks += 1;
+			return getDescriptor(value, key);
+		});
 		let exactDocumentParses: number;
 		let newAuthorityParses: number;
+		let exactOpenDescriptorChecks: number;
+		let changedCatalogDescriptorChecks: number;
 		try {
 			for (let index = 0; index < 6; index++) assert.deepEqual(await open(), saved);
 			exactDocumentParses = opensParsed;
+			exactOpenDescriptorChecks = descriptorChecks;
 			assert.equal(digest.mock.calls.filter(({ result }) => result === saved.project.sha256).length, 6);
 			const secondId = 'd'.repeat(48);
 			await session.beginPublication({ publicationId: secondId, expectedMetadataRevision: saved.metadataRevision,
@@ -63,13 +74,15 @@ test('warm native Freeze Opens reuse the validated document with the same live o
 			const other = await session.finishPublication({ publicationId: secondId });
 			const refreshed = { ...saved, metadataRevision: other.metadataRevision };
 			const before = opensParsed;
+			const beforeDescriptors = descriptorChecks;
 			assert.deepEqual(await open(), refreshed);
 			assert.deepEqual(await open(), refreshed);
 			newAuthorityParses = opensParsed - before;
+			changedCatalogDescriptorChecks = descriptorChecks - beforeDescriptors;
 			assert.deepEqual(await session.readBodyChunk({ projectId: project.id, metadataRevision: other.metadataRevision,
 				projectRevision: saved.project.projectRevision, projectSha256: saved.project.sha256,
 				body: first, offset: 0, length: pcm.byteLength }), pcm);
-		} finally { observedParse.mock.restore(); digest.mock.restore(); }
+		} finally { observedDescriptors.mock.restore(); observedParse.mock.restore(); digest.mock.restore(); }
 
 		const { databasePath, projectsRoot } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 		using database = new DatabaseSync(databasePath);
@@ -84,7 +97,9 @@ test('warm native Freeze Opens reuse the validated document with the same live o
 		assert.deepEqual((await open())?.bodies, bodies);
 		const setOrdinal = database.prepare('UPDATE project_revision_bodies SET ordinal = ? WHERE project_id = ? AND project_revision = ? AND ordinal = ?');
 		const swapOrdinals = () => {
-			for (const [next, previous] of [[2, 0], [0, 1], [1, 2]] as const) setOrdinal.run(next, project.id, project.revision, previous);
+			for (const [next, previous] of [[FREEZE_BODIES, 0], [0, 1], [1, FREEZE_BODIES]] as const) {
+				setOrdinal.run(next, project.id, project.revision, previous);
+			}
 		};
 		swapOrdinals();
 		await assert.rejects(open(), /freeze body set.*conflicts with the document/u);
@@ -111,13 +126,16 @@ test('warm native Freeze Opens reuse the validated document with the same live o
 		rawBodies = Object.freeze([Object.freeze({ ...first, extraField: true }), ...bodies.slice(1)]);
 		await assert.rejects(raw.readProjectBundle(project.id), /freeze body descriptor has missing or unsupported fields/u);
 		context.diagnostic(`Document bytes parsed over six exact native Opens: ${String(exactDocumentParses * saved.project.byteLength)}`);
+		context.diagnostic(`Freeze descriptor checks in native Opens: ${String(exactOpenDescriptorChecks)} initial session, ${String(changedCatalogDescriptorChecks)} after another Save`);
 		assert.deepEqual({ exactDocumentParses, newAuthorityParses }, { exactDocumentParses: 1, newAuthorityParses: 1 });
+		assert.ok(exactOpenDescriptorChecks <= FREEZE_BODIES);
+		assert.equal(changedCatalogDescriptorChecks, 0);
 	} finally { await main.close(); }
 });
 
 function frozenProject(sha: string) {
 	const input = createAudioSource({ id: 'input', frameCount: 4, channelCount: 1 });
-	const frozen = [0, 1].map(index => {
+	const frozen = Array.from({ length: FREEZE_BODIES }, (_, index) => {
 		const source = createAudioSource({ ...input, id: `freeze-source-${String(index)}`,
 			storageKey: `freeze-storage-${String(index)}`, chunkFrames: 4, contentSha256: sha });
 		const clip = createAudioClip({ id: `clip-${String(index)}`, sourceId: input.id, durationFrames: 4 });

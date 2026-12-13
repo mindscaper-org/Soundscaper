@@ -82,6 +82,7 @@ export function validateSoundscaperDesktopProjectLibraryHostBundle(
 	expectedProjectId: string,
 	readVerifiedDocument?: (value: unknown, byteLength: number, sha256: string) => string | undefined,
 	readVerifiedMetadata?: (value: unknown) => Readonly<SoundscaperDesktopLibraryMetadata> | undefined,
+	readVerifiedBodies?: (value: unknown) => readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[] | undefined,
 ): Readonly<SoundscaperDesktopProjectLibraryTransferBundle> {
 	const projectId = validateSoundscaperDesktopProjectLibraryProjectId(expectedProjectId);
 	const record = snapshotClosedRecord(value, HOST_BUNDLE_FIELDS, 'Soundscaper desktop baseline host bundle');
@@ -90,7 +91,7 @@ export function validateSoundscaperDesktopProjectLibraryHostBundle(
 	if (!project) throw new Error('Soundscaper desktop baseline metadata has no unique requested project');
 	const document = readVerifiedDocument?.(record.document, project.byteLength, project.sha256)
 		?? authenticateDocument(project, record.document);
-	return validatedBundle(metadata.revision, project, document, record.bodies, metadata);
+	return validatedBundle(metadata.revision, project, document, record.bodies, metadata, readVerifiedBodies?.(record.bodies));
 }
 
 export function validateSoundscaperDesktopProjectLibraryTransferBundle(
@@ -308,6 +309,7 @@ function validatedBundle(
 	documentValue: string,
 	bodiesValue: unknown,
 	metadata: Readonly<SoundscaperDesktopLibraryMetadata> | null,
+	verifiedBodies?: readonly Readonly<SoundscaperDesktopProjectLibraryTransferBody>[],
 ): Readonly<SoundscaperDesktopProjectLibraryTransferBundle> {
 	const current = validateSoundscaperDesktopCurrentProject(parseScapeProjectDocument(documentValue));
 	if (current.id !== project.projectId || current.title !== project.name
@@ -319,7 +321,7 @@ function validatedBundle(
 	}
 	const expected = createTransferBodies(current);
 	let legacy: ReturnType<typeof createTransferBodies> | undefined;
-	const bodies = denseArray(bodiesValue, 'Soundscaper desktop baseline freeze bodies', MAXIMUM_BODY_DESCRIPTORS)
+	const bodies = verifiedBodies ?? denseArray(bodiesValue, 'Soundscaper desktop baseline freeze bodies', MAXIMUM_BODY_DESCRIPTORS)
 		.map(validateSoundscaperDesktopProjectLibraryTransferBody);
 	if (bodies.length !== expected.length || bodies.some((body, index) => {
 		if (sameSoundscaperDesktopProjectLibraryTransferBody(body, expected[index]!)) return false;
