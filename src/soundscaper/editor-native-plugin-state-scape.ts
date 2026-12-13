@@ -2,7 +2,7 @@
 
 import type { ScapeAssetDescriptor } from '../common/scape/archive-envelope.ts';
 import { readSessionSnapshots } from '../common/editor/session-snapshots.ts';
-import { normalizeSoundscaperNativePluginStates, type SoundscaperNativePluginStateBody } from './editor-native-plugin-state.ts';
+import type { SoundscaperNativePluginStateBody } from './editor-native-plugin-state.ts';
 import type { ScapeManifest } from '../common/editor/scape-archive-envelope.ts';
 import { canonicalMediaContentBlob, digestMediaContent } from '../common/media/content-digest.ts';
 import { verifyScapeExtractedAsset } from '../common/scape/asset-bytes.ts';
@@ -263,14 +263,17 @@ function uniqueProjectBodies(project: SoundscaperProject | unknown):
 	validateSoundscaperProject(project)
 	const exactProject = project as SoundscaperProject
 	const unique = new Map<string, Readonly<SoundscaperNativePluginStateBody>>()
-	const statesBySnapshot = readSessionSnapshots(project).map(({ state }) => state.nativePluginStates)
+	// Project validation applies the native state validator to every saved snapshot as well.
+	const statesBySnapshot = readSessionSnapshots(project).map(({ state }) => state.nativePluginStates as SoundscaperProject['nativePluginStates'])
 	for (const states of [exactProject.nativePluginStates, ...statesBySnapshot]) {
-		for (const { stateBody } of normalizeSoundscaperNativePluginStates(states)) {
-			const previous = unique.get(stateBody.bodyId)
-			if (previous && previous.byteLength !== stateBody.byteLength) {
-				throw new Error(`Native plug-in state instances disagree on byte length for ${stateBody.bodyId}.`)
+		for (const { stateBody } of states) {
+			const { bodyId, byteLength } = stateBody
+			const previous = unique.get(bodyId)
+			if (previous) {
+				if (previous.byteLength !== byteLength) throw new Error(`Native plug-in state instances disagree on byte length for ${bodyId}.`)
+				continue
 			}
-			unique.set(stateBody.bodyId, stateBody)
+			unique.set(bodyId, Object.freeze({ kind: stateBody.kind, bodyId, byteLength, sha256: stateBody.sha256 }))
 		}
 	}
 	return Object.freeze([...unique.values()])

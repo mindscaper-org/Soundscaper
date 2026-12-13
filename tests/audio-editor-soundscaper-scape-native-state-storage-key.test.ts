@@ -8,10 +8,13 @@ import { SoundscaperNativePluginStateStore } from '../desktop/soundscaper-native
 import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
 import { createAudioClip, createAudioSource, createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
 import type { ScapeManifest } from '../src/common/editor/scape-archive-envelope.ts';
+import { readSessionSnapshots } from '../src/common/editor/session-snapshots.ts';
 import { createContainerVideoTimingProbe } from '../src/common/editor/video-timing-demux.ts';
 import { probeVideoTiming } from '../src/common/editor/video-timing-probe.ts';
 import { createVideoTimingAssetPublication } from '../src/common/editor/video-timing-asset.ts';
 import { canonicalMediaContentBlob } from '../src/common/media/content-digest.ts';
+import { createSoundscaperNativePluginStateScapeExtension } from '../src/soundscaper/editor-native-plugin-state-scape.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperScapeNativeRuntime, type SoundscaperScapeNativeStore } from '../src/soundscaper/editor-scape-native.ts';
@@ -305,6 +308,99 @@ void test('Scape admission still refuses incomplete or unreferenced native state
 		assert.equal(await recipient.local.loadProject(plain.id), null);
 		assert.equal(recipient.bodies.read(stateBody.bodyId), null);
 	}
+});
+
+void test('Scape Save and Open collect admitted native bodies without normalizing every saved state twice', async context => {
+	const sender = openStore(context);
+	const recipient = openStore(context);
+	const runtime = createSoundscaperScapeNativeRuntime();
+	const historicalBytes = Uint8Array.of(0, 0x80, 0xfe, 0xff);
+	const currentBytes = Uint8Array.of(0x24, 0x8f, 0, 0xb7);
+	const historicalBody = sender.bodies.put(historicalBytes);
+	const currentBody = sender.bodies.put(currentBytes);
+	const pcm = Float32Array.of(0.125, -0, -0.5, 0.75);
+	const source = createAudioSource({ id: historicalBody.bodyId, sampleRate: 48_000, frameCount: pcm.length, channelCount: 1 });
+	const clip = createAudioClip({ id: 'snapshot-voice', sourceId: source.id, durationFrames: pcm.length });
+	const state = { instanceId: 'snapshot-tone-owner', format: 'clap', stablePluginId: 'fixture.snapshot-tone', binarySha256: '34'.repeat(32),
+		stateBody: historicalBody, enabled: true, bypassed: false, continuity: 'live', latencySamples: 0 } as const;
+	let project = createSoundscaperProject({ id: 'scaped-plugin-state', sources: [source],
+		projectBin: { clips: [clip] }, nativePluginStates: [state],
+	});
+	for (let index = 0; index < 12; index += 1) {
+		project = applySoundscaperProjectCommand(project, { type: 'project/snapshot-create', id: `take-${String(index)}`,
+			name: `Saved Take ${String(index)}`, createdAt: '2026-12-01T10:00:00.000Z' });
+	}
+	project = applySoundscaperProjectCommand(project, { type: 'native-plugin-state/upsert', state: { ...state, stateBody: currentBody } });
+	const writer = await sender.local.beginSourceWrite(source.storageKey, source);
+	await writer.write([pcm]);
+	await writer.commit();
+	await sender.local.saveProject(project);
+	const saved: unknown = await sender.local.loadProject(project.id);
+	assert.ok(validateSoundscaperProject(saved));
+	const keys = Reflect.ownKeys;
+	let collecting = 0;
+	let validation = 0;
+	const observe = context.mock.method(Reflect, 'ownKeys', (value: object) => {
+		if (Object.getOwnPropertyDescriptor(value, 'instanceId')?.value === state.instanceId && Object.hasOwn(value, 'stateBody')) {
+			const stack = new Error().stack?.split('\n') ?? [];
+			const normalize = stack.findIndex(frame => frame.includes('at normalizeSoundscaperNativePluginStates'));
+			if (normalize >= 0 && stack[normalize + 1]?.includes('at uniqueProjectBodies')) collecting++;
+			if (normalize >= 0 && stack[normalize + 1]?.includes('validateAdditions')) validation++;
+		}
+		return keys(value);
+	});
+	const { archive, collectedOnSave, collectedOnOpen } = await (async () => {
+		try {
+			const archive = await runtime.exportScapeProject(saved, sender.project);
+			assert.ok(archive.blob);
+			const collectedOnSave = collecting;
+			await runtime.importScapeProject(archive.blob, recipient.project, { recover: false });
+			return { archive, collectedOnSave, collectedOnOpen: collecting - collectedOnSave };
+		} finally { observe.mock.restore(); }
+	})();
+	assert.ok(archive.blob);
+	const assets = unzipSync(new Uint8Array(await archive.blob.arrayBuffer()));
+	assert.deepEqual(archive.manifest.assets.filter(asset => asset.kind === 'native-plugin-state').map(asset => asset.sourceId),
+		[currentBody.bodyId, `${historicalBody.bodyId}:archive:0`]);
+	for (const [body, bytes] of [[historicalBody, historicalBytes], [currentBody, currentBytes]] as const) {
+		assert.deepEqual(assets[`native-plugin-state/${body.sha256}.bin`], bytes);
+		assert.deepEqual(recipient.bodies.read(body.bodyId)?.bytes, bytes);
+	}
+	const reopened: unknown = await recipient.local.loadProject(project.id);
+	assert.ok(validateSoundscaperProject(reopened));
+	assert.deepEqual(reopened.nativePluginStates, saved.nativePluginStates);
+	assert.deepEqual(readSessionSnapshots(reopened).map(({ state }) => state.nativePluginStates),
+		readSessionSnapshots(saved).map(({ state }) => state.nativePluginStates));
+	assert.deepEqual(await readCustodyPcm(recipient.local, source), [pcm]);
+
+	const conflicting = await rewriteScapeProjectDocument(archive.blob, (value: unknown) => {
+		const snapshot = (value as { metadata: { sessionSnapshots: { state: { nativePluginStates: { stateBody: { byteLength: number } }[] } }[] } })
+			.metadata.sessionSnapshots[1];
+		assert.ok(snapshot?.state.nativePluginStates[0]);
+		snapshot.state.nativePluginStates[0].stateBody.byteLength += 1;
+	});
+	const refused = openStore(context);
+	await assert.rejects(runtime.importScapeProject(conflicting, refused.project, { recover: false }), /disagree on byte length/u);
+	assert.equal(await refused.local.loadProject(project.id), null);
+	assert.equal(refused.bodies.read(historicalBody.bodyId), null);
+	assert.ok(validation > 0, 'the owning document still validates native state');
+	assert.deepEqual([collectedOnSave, collectedOnOpen], [0, 0], 'extra whole native state normalizations in the archive collector');
+
+	const mutable = structuredClone(saved);
+	const storedStates = readSessionSnapshots(mutable)[0]?.state.nativePluginStates as { stateBody: { byteLength: number } }[];
+	const mutableBody = storedStates[0]?.stateBody;
+	assert.ok(mutableBody);
+	const extension = createSoundscaperNativePluginStateScapeExtension();
+	const mutatingStore = {
+		getMediaAssetMetadata: () => null,
+		getNativePluginStateBodyMetadata: (id: string) => Promise.resolve().then(() => {
+			mutableBody.byteLength = historicalBody.byteLength + 1;
+			return sender.bodies.read(id);
+		}),
+	};
+	const plan = await extension.planExportAssets({ project: mutable, store: mutatingStore });
+	assert.deepEqual(plan.map(asset => [asset.expectedSha256, asset.size]),
+		[[currentBody.sha256, currentBody.byteLength], [historicalBody.sha256, historicalBody.byteLength]]);
 });
 
 function openStore(context: TestContext) {
