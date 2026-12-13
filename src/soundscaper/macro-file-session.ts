@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { raceAbortablePromise } from '../common/foundation/abort-race.ts';
 import { createSoundscaperEditorCore } from './editor-core.ts';
 import type { ControllerOptions } from '../common/editor/controller/composition/controller-options.ts';
 import type { MacroFileBatchSession } from '../common/editor/controller/effects/macro-file-batch-service.ts';
@@ -41,7 +42,8 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 		try { await controller.dispose(); } finally { await store.close(); }
 	};
 	try {
-		await controller.ready; options.signal.throwIfAborted();
+		await raceAbortablePromise(controller.ready, options.signal);
+		options.signal.throwIfAborted();
 		// The batch owns input reads; temporary projects receive no original-file write grant.
 		await options.fileService.withReadDescriptors([{ ...input, originalFile: undefined }], { signal: options.signal, retainReads: true }, async (files: readonly File[]) => {
 			await controller.actions.project.importFiles(files, { signal: options.signal });

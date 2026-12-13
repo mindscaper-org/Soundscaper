@@ -9,8 +9,11 @@ import { AtomicSaveManager, SaveTargetStore } from '../desktop/save-targets.js';
 import { createAudioEditorFileService } from '../src/common/editor/file-service.js';
 import { encodeWav } from '../src/common/editor/wav.js';
 import { createDesktopMacroFileBatchBinding } from '../src/soundscaper/desktop-macro-file-batch.ts';
+import { createSoundscaperEditorCore } from '../src/soundscaper/editor-core.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import type { createSoundscaperMacroFileSession } from '../src/soundscaper/macro-file-session.ts';
+import { deferred, settle } from './helpers/async-test-control.ts';
+import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
 
 type BindingParent = Parameters<typeof createDesktopMacroFileBatchBinding>[0];
 type SessionOptions = Parameters<typeof createSoundscaperMacroFileSession>[1];
@@ -31,6 +34,53 @@ void test('an already cancelled desktop macro batch skips the saved library snap
 	}), error => error === cancellation);
 	assert.equal(libraryReads, 0);
 	await binding.drain();
+});
+
+void test('cancelling the desktop batch retires a temporary controller during its startup read', async context => {
+	const factory = createNodeWebAudioEngineFactory(context);
+	const cancellation = new AbortController();
+	const entered = deferred<void>();
+	const release = deferred<void>();
+	const parent = { actions: { macros: { library: { list: () => [] } } } } as unknown as BindingParent;
+	let disposed = 0;
+	let inputReads = 0;
+	const fileService = { isDesktop: true, withReadDescriptors() { inputReads++; } } as unknown as SessionOptions['fileService'];
+	const temporary: { store?: NonNullable<Parameters<typeof createSoundscaperEditorCore>[0]['store']> } = {};
+	const options = { fileService, createController(options: Parameters<typeof createSoundscaperEditorCore>[0]) {
+		const store = options.store;
+		assert.ok(store);
+		temporary.store = store;
+		const ready = store.ready.bind(store);
+		context.mock.method(store, 'ready', () => {
+			entered.resolve();
+			return release.promise.then(ready);
+		});
+		const controller = createSoundscaperEditorCore({ ...options, engineFactory: factory.createEngine });
+		const dispose = controller.dispose.bind(controller);
+		context.mock.method(controller, 'dispose', () => { disposed++; return dispose(); });
+		return controller;
+	} };
+	const binding = createDesktopMacroFileBatchBinding(parent, options);
+	assert.ok(binding);
+	const operation = binding.applyToFiles({
+		macro: { kind: 'script', name: 'Batch WAV', source: 'await sound.select.all();' },
+		items: ['First.wav', 'Second.wav'].map((name, index) => ({ input: { id: String(index), name }, target: { batchId: 'batch', index, name } })),
+		format: 'wav', signal: cancellation.signal,
+	});
+	try {
+		await Promise.race([entered.promise, operation.then(() => assert.fail('The read must be held during startup.'))]);
+		const reason = new DOMException('The batch was cancelled during startup.', 'AbortError');
+		cancellation.abort(reason);
+		await settle();
+		assert.equal(disposed, 1, 'the temporary controller must retire before the held read returns');
+		assert.deepEqual(await operation, [{ name: 'First.wav', status: 'cancelled', message: reason.message },
+			{ name: 'Second.wav', status: 'skipped' }]);
+		assert.equal(temporary.store?.getStatus().state, 'closed');
+		assert.equal(inputReads, 0);
+	} finally {
+		release.resolve();
+		await binding.drain();
+	}
 });
 
 void test('a desktop macro batch keeps the saved macros it started with across every input', async () => {
