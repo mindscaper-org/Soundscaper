@@ -19,10 +19,11 @@ export function hasTrackPlaylistCommand(command: Readonly<{ type: string }>): co
 
 export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, command: TrackPlaylistCommand): Record<string, unknown> | null {
 	const renaming = command.type === 'track/playlist-rename';
+	const duplicating = command.type === 'track/playlist-create' && command.mode === 'duplicate';
 	const reselecting = command.type === 'track/playlist-activate' && records(project.metadata.trackPlaylists)
 		.some(({ trackId, activeId }) => trackId === command.trackId && activeId === command.id);
-	// These commands write only playlist metadata. Capture the detached project after the update.
-	const metadataOnly = renaming || reselecting || command.type === 'track/playlist-remove';
+	// Duplicating banks the current arrangement without reinstalling its clips.
+	const metadataOnly = duplicating || renaming || reselecting || command.type === 'track/playlist-remove';
 	const admissions = metadataOnly ? [] : [createRackWidthTopologyAdmission(project), createClipControlTopologyAdmission(project)];
 	for (const admission of admissions) admission.beforeCommand(project, command);
 	const next = metadataOnly ? { ...project, metadata: { ...project.metadata } } : structuredClone(project);
