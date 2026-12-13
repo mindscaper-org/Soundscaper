@@ -1,0 +1,85 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+	ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, InputAudioTrack, Mp4OutputFormat, Output,
+} from 'mediabunny';
+import { muxSoundscaperVideoAudio } from '../src/soundscaper/bundled-video-audio-mux.ts';
+import { aacLcM4a48_000Fixture } from './helpers/os-audio-codec-fixtures.ts';
+import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
+
+for (const phase of ['AAC inspection', 'mux startup'] as const) {
+	void test(`retirement during ${phase} skips subsequent bundled video mux work`, async context => {
+		const { picture, originalPacket } = await pictureOnly();
+		const audio = new Blob([Uint8Array.from(aacLcM4a48_000Fixture())], { type: 'audio/mp4' });
+		const request = {
+			format: 'mp4', codec: 'aac', picture, audio, width: 64, height: 32, frameRate: { num: 30, den: 1 },
+			videoFrameCount: 1, frameCount: 1_600, channelCount: 2, maximumOutputBytes: 64_000,
+		} as const;
+		const retirement = new AbortController();
+		const reason = new DOMException('The delivery was retired.', 'AbortError');
+		const start = Output.prototype.start;
+		const metadata = InputAudioTrack.prototype.getDecoderConfig;
+		const inspectAudio = context.mock.method(InputAudioTrack.prototype, 'getDecoderConfig', async function (this: InputAudioTrack) {
+			const config = await metadata.call(this);
+			assert.ok(config);
+			if (phase === 'AAC inspection') retirement.abort(reason);
+			return config;
+		});
+		const startOutput = context.mock.method(Output.prototype, 'start', async function (this: Output) {
+			await start.call(this);
+			if (phase === 'mux startup') retirement.abort(reason);
+		});
+		const packets = context.mock.method(EncodedPacketSink.prototype, 'packets');
+		const cancel = context.mock.method(Output.prototype, 'cancel');
+		const dispose = context.mock.method(Input.prototype, 'dispose');
+		try {
+			await assert.rejects(muxSoundscaperVideoAudio({ ...request, signal: retirement.signal }), error => error === reason);
+		} finally {
+			dispose.mock.restore();
+			cancel.mock.restore();
+			packets.mock.restore();
+			startOutput.mock.restore();
+			inspectAudio.mock.restore();
+		}
+		assert.equal(inspectAudio.mock.callCount(), 1);
+		assert.equal(cancel.mock.callCount(), 1);
+		assert.equal(dispose.mock.callCount(), 2);
+		assert.equal(startOutput.mock.callCount(), phase === 'AAC inspection' ? 0 : 1);
+		assert.equal(packets.mock.callCount(), 0, 'retirement must stop the picture packet reader');
+
+		const output = await muxSoundscaperVideoAudio(request);
+		const reopened = new Input({ formats: ALL_FORMATS, source: new BlobSource(new Blob([output])) });
+		try {
+			const video = await reopened.getPrimaryVideoTrack();
+			const sound = await reopened.getPrimaryAudioTrack();
+			assert.ok(video && sound);
+			const packet = await new EncodedPacketSink(video).getFirstPacket();
+			const soundConfig = await sound.getDecoderConfig();
+			assert.deepEqual(packet?.data, originalPacket);
+			assert.deepEqual([soundConfig?.codec, soundConfig?.sampleRate, soundConfig?.numberOfChannels], ['mp4a.40.2', 48_000, 2]);
+		} finally { reopened.dispose(); }
+	});
+}
+
+async function pictureOnly() {
+	const source = new Input({ formats: ALL_FORMATS, source: new BlobSource(unequalAvPreviewFixture(2)) });
+	try {
+		const video = await source.getPrimaryVideoTrack();
+		assert.ok(video);
+		const packet = await new EncodedPacketSink(video).getFirstPacket();
+		const decoderConfig = await video.getDecoderConfig();
+		assert.ok(packet && decoderConfig);
+		const target = new BufferTarget();
+		const output = new Output({ target, format: new Mp4OutputFormat() });
+		const stream = new EncodedVideoPacketSource('avc');
+		output.addVideoTrack(stream, { frameRate: 30 });
+		await output.start();
+		await stream.add(packet, { decoderConfig });
+		stream.close();
+		await output.finalize();
+		assert.ok(target.buffer);
+		return { picture: new Blob([target.buffer]), originalPacket: packet.data };
+	} finally { source.dispose(); }
+}

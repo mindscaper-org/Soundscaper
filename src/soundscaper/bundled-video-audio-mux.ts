@@ -58,11 +58,13 @@ export async function muxSoundscaperVideoAudio(request: BundledVideoMuxRequest):
 		const aacTrack = await aac?.getPrimaryAudioTrack();
 		const audioConfig: AudioDecoderConfig | null | undefined = aac ? await aacTrack?.getDecoderConfig()
 			: { codec: 'ac-3', sampleRate: VIDEO_BUNDLED_AUDIO_SAMPLE_RATE, numberOfChannels: request.channelCount };
+		assertCurrent();
 		if (!audioConfig || audioConfig.codec !== (aac ? 'mp4a.40.2' : 'ac-3') || (aac && !aacTrack)
 			|| audioConfig.sampleRate !== VIDEO_BUNDLED_AUDIO_SAMPLE_RATE || audioConfig.numberOfChannels !== request.channelCount) {
 			throw new Error('The bundled encoder did not produce the admitted video audio track.');
 		}
 		await output.start();
+		assertCurrent();
 		let videoPackets = 0;
 		let pictureEnd = 0;
 		for await (const packet of new EncodedPacketSink(video).packets()) {
