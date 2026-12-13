@@ -375,12 +375,12 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			throw new Error('Soundscaper desktop baseline current project revision is missing or inconsistent');
 		}
 		const document = await readSoundscaperDesktopProjectLibraryDocument(
-			this.paths.libraryRoot,
-			`projects/${project.metadataFile}`,
+			this.paths.libraryRoot, `projects/${project.metadataFile}`,
 			{ text: revision.document, byteLength: project.byteLength, sha256: project.sha256 },
 			signal,
 			this.#readDocuments.get(project.sha256),
 		);
+		signal?.throwIfAborted();
 		const bodies = this.#managedBodies.readRevisionDescriptors(projectId, project.projectRevision);
 		this.#readDocuments.remember(document);
 		return Object.freeze({ metadata: current.metadata, document, bodies });
