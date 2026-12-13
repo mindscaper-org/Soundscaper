@@ -11,11 +11,69 @@ import { OWNED_SOURCE_PCM_MAXIMUM_DEPENDENCY_COUNT } from '../common/editor/stor
 import { SAMPLE_BLOCK_SOURCE_STORAGE } from '../common/editor/storage/sample-block-source.ts';
 import { createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier } from './editor-project-recovery-model-wave.ts';
 
-import { soundscaperRecoveryVideoAvailable } from './editor-project-recovery-video.ts';
-import type { SoundscaperRecoveryVideoStore } from './editor-project-recovery-video.ts';
+import {
+	repairSoundscaperRecoveryVideoPreviewKeys, repairSoundscaperRecoveryVideoTimecode, soundscaperRecoveryVideoAvailable,
+	type SoundscaperRecoveryVideoStore,
+} from './editor-project-recovery-video.ts';
 
 type MediaReadStore = Pick<SoundscaperProjectRecoveryStore, 'readSourceChunks' | 'getSourceMetadata'> & SoundscaperRecoveryVideoStore;
+type SourceAdmission = (path: string, update: (draft: Record<string, unknown>) => void, relationships: false, reportFailure: boolean) => boolean;
 const NATIVE_LITTLE_ENDIAN = new Uint8Array(Uint32Array.of(1).buffer)[0] === 1;
+
+/** Restore verified source rows in saved order, splitting damaged PCM runs before trying individual repairs. */
+export function restoreSoundscaperRecoverySources(sources: readonly unknown[], slots: readonly number[], attempt: SourceAdmission,
+	note: (path: string, reason: string) => void, hasVerifiedAudio: (id: string) => boolean, verifiedVideoOriginals?: ReadonlySet<string>,
+): void {
+	if (sources.length > 1 && attempt('sources', draft => { draft.sources = sources; }, false, false)) return;
+	const append = (path: string, additions: readonly unknown[], reportFailure: boolean): boolean => attempt(path, draft => {
+		draft.sources = [...draft.sources as readonly unknown[], ...additions];
+	}, false, reportFailure);
+	let start = 0;
+	for (const [index, value] of sources.entries()) {
+		if (record(value)?.kind === 'audio') continue;
+		restoreAudioRange(start, index);
+		restoreSource(index);
+		start = index + 1;
+	}
+	restoreAudioRange(start, sources.length, start > 0);
+
+	function restoreAudioRange(start: number, end: number, tryBatch = true): void {
+		if (end - start <= 8) {
+			for (let index = start; index < end; index += 1) restoreSource(index);
+			return;
+		}
+		if (tryBatch && append('sources', sources.slice(start, end), false)) return;
+		const middle = start + Math.floor((end - start) / 2);
+		restoreAudioRange(start, middle);
+		restoreAudioRange(middle, end);
+	}
+
+	function restoreSource(index: number): void {
+		const source = sources[index];
+		const path = `sources[${String(slots[index])}]`;
+		const candidate = record(source);
+		// Library reads and archive import use the source ID for verified audio without a saved key.
+		if (candidate?.kind === 'audio' && typeof candidate.id === 'string' && !Object.hasOwn(candidate, 'storageKey')
+			&& typeof candidate.contentSha256 === 'string' && hasVerifiedAudio(candidate.id)
+			&& append(path, [{ ...candidate, storageKey: candidate.id }], false)) {
+			note(`${path}.storageKey`, 'Restored the missing storage key for verified audio.');
+			return;
+		}
+		const verified = candidate?.kind === 'video' && typeof candidate.id === 'string'
+			&& (verifiedVideoOriginals?.has(candidate.id) ?? typeof candidate.contentSha256 === 'string');
+		const repaired = verified ? repairSoundscaperRecoveryVideoTimecode(candidate) : null;
+		if (repaired && append(path, [repaired], false)) {
+			note(`${path}.characteristics.startTimecode`, 'Cleared an invalid source start timecode.');
+			return;
+		}
+		const preview = verified ? repairSoundscaperRecoveryVideoPreviewKeys(candidate) : null;
+		if (preview && append(path, [preview.source], false)) {
+			for (const key of preview.cleared) note(`${path}.${key}`, 'Cleared a missing or invalid video preview storage key.');
+			return;
+		}
+		append(path, [source], true);
+	}
+}
 
 /** Read canonical PCM and original video. Only confirmed missing/corrupt media may be omitted. */
 export async function readSoundscaperRecoveryAvailableMediaSources(

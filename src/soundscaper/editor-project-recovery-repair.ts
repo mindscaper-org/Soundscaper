@@ -19,6 +19,7 @@ import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } fro
 import { restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
 import { createSoundscaperRecoveryAutomationRepair } from './editor-project-recovery-automation.ts';
 import { repairSoundscaperRecoveryFreezeMetadata } from './editor-project-recovery-freeze.ts';
+import { restoreSoundscaperRecoverySources } from './editor-project-recovery-media.ts';
 import {
 	restoreRecoveryCollection, restoreRecoveryLoop, restoreRecoveryRecord, restoreRecoveryTiming,
 	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoveryAnnotations, restoreSoundscaperRecoveryMastering,
@@ -29,9 +30,7 @@ import {
 	repairSoundscaperRecoveryAudioTrackTypes, repairSoundscaperRecoveryFolderPresentation, restoreSoundscaperRecoveryTracks,
 } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
-import {
-	repairSoundscaperRecoveryVideoClipOwnership, repairSoundscaperRecoveryVideoPreviewKeys, repairSoundscaperRecoveryVideoTimecode,
-} from './editor-project-recovery-video.ts';
+import { repairSoundscaperRecoveryVideoClipOwnership } from './editor-project-recovery-video.ts';
 
 type RecordValue = Record<string, unknown>;
 interface RecoveryArchiveEvidence {
@@ -187,38 +186,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreRecoveryTiming(raw, attempt, note);
 	restoreRecoveryRecord('metadata', raw.metadata, attempt, note);
 	restoreRecoveryRecord('master', raw.master, attempt, note);
-	const recoveredSources = values(raw.sources);
-	const acceptedSources = recoveredSources.length > 1
-		&& attempt('sources', (draft) => { draft.sources = recoveredSources; }, false, false);
-	if (!acceptedSources) {
-		for (const [index, source] of recoveredSources.entries()) {
-			const path = `sources[${String(sourceSlots[index])}]`;
-			const append = (value: unknown, reportFailure = true): boolean => attempt(path, draft => {
-				draft.sources = [...values(draft.sources), value];
-			}, false, reportFailure);
-			const candidate = record(source);
-			// Library reads use the source ID for an absent key. Archive import stores verified PCM by source ID.
-			if (candidate?.kind === 'audio' && typeof candidate.id === 'string' && !Object.hasOwn(candidate, 'storageKey')
-				&& typeof candidate.contentSha256 === 'string' && hasVerifiedAudio(candidate.id)
-				&& append({ ...candidate, storageKey: candidate.id }, false)) {
-				note(`${path}.storageKey`, 'Restored the missing storage key for verified audio.');
-				continue;
-			}
-			const verified = typeof candidate?.id === 'string'
-				&& (archiveEvidence?.verifiedVideoOriginals.has(candidate.id) ?? typeof candidate.contentSha256 === 'string');
-			const repaired = verified ? repairSoundscaperRecoveryVideoTimecode(candidate) : null;
-			if (repaired && append(repaired, false)) {
-				note(`${path}.characteristics.startTimecode`, 'Cleared an invalid source start timecode.');
-				continue;
-			}
-			const preview = verified ? repairSoundscaperRecoveryVideoPreviewKeys(candidate) : null;
-			if (preview && append(preview.source, false)) {
-				for (const key of preview.cleared) note(`${path}.${key}`, 'Cleared a missing or invalid video preview storage key.');
-				continue;
-			}
-			append(source);
-		}
-	}
+	restoreSoundscaperRecoverySources(values(raw.sources), sourceSlots, attempt, note, hasVerifiedAudio, archiveEvidence?.verifiedVideoOriginals);
 	// Recover sequence clocks first; hierarchy and ownership are rebuilt as tracks are admitted.
 	restoreSoundscaperRecoverySequences(raw, attempt, note);
 	restoreSoundscaperRecoveryTracks(raw, project, attempt, note);
