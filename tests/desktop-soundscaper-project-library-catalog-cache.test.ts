@@ -383,9 +383,9 @@ test('native Save and the first subsequent List share one validation of the exac
 		assert.equal(plannedVisits, 2 * catalog.projects.length + 1, 'Create and Rename each traverse the prior projects only to build the successor');
 		assert.equal(measureAdmission.mock.callCount(), 2);
 		assert.equal(predecessorVisits, 0, 'Save sizes below the native warning threshold never scan prior document sizes');
-		assert.equal(predecessorEncodes, 2,
-			`Save reuses its admitted ${String(Buffer.byteLength(initialJson))}-byte catalog when retention keeps the whole media inventory`);
-		assert.equal(predecessorSerializations, 3, 'Save does not reserialize the complete catalog to admit unchanged retained media');
+		assert.equal(predecessorEncodes, 0,
+			`Finish reuses exact admission for its ${String(Buffer.byteLength(initialJson))}-byte predecessor catalog`);
+		assert.equal(predecessorSerializations, 0, 'Save retains exact predecessor admission through journal commit');
 
 		const currentJson = committedJson;
 		assert.ok(typeof currentJson === 'string');

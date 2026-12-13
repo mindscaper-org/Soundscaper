@@ -30,6 +30,15 @@ export function resolveSoundscaperDesktopProjectLibraryMetadata(
 	return value !== null && typeof value === 'object' ? verifiedMetadata.get(value) : undefined;
 }
 
+/** Prove a journal's previous catalog against the exact row already admitted on this connection. */
+export function findCachedSoundscaperDesktopLibraryMetadata(
+	database: DatabaseSync, revision: number, json: string, digest: string,
+): Readonly<SoundscaperDesktopLibraryMetadata> | undefined {
+	const snapshot = snapshots.get(database);
+	return snapshot?.row.revision === revision && snapshot.row.json === json && snapshot.row.digest === digest
+		? snapshot.metadata : undefined;
+}
+
 export function createSoundscaperDesktopProjectLibraryMetadataReader(
 	database: DatabaseSync,
 ): () => ValidatedMetadataSnapshot {

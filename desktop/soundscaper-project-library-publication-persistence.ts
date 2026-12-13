@@ -18,7 +18,7 @@ import {
 	parseSoundscaperDesktopLibraryMetadataJson,
 	type SoundscaperDesktopLibraryMetadata,
 } from './soundscaper-project-library-metadata.ts';
-import { createSoundscaperDesktopProjectLibraryMetadataReader } from './soundscaper-project-library-metadata-reader.ts';
+import { createSoundscaperDesktopProjectLibraryMetadataReader, findCachedSoundscaperDesktopLibraryMetadata } from './soundscaper-project-library-metadata-reader.ts';
 import {
 	encodeSoundscaperDesktopProjectLibraryMetadataRow,
 	readSoundscaperDesktopProjectLibraryLeaseRow,
@@ -281,21 +281,20 @@ export function readSoundscaperDesktopProjectLibraryPendingPublication(
 		ORDER BY created_at_ms, transaction_id LIMIT 2
 	`).all() as Record<string, unknown>[];
 	if (rows.length > 1) throw new Error('Soundscaper desktop baseline has conflicting pending publications');
-	return rows.length === 0 ? null : parsePublicationRow(rows[0]!);
+	return rows.length === 0 ? null : parsePublicationRow(database, rows[0]!);
 }
 
 export function readSoundscaperDesktopProjectLibraryPublicationById(
 	database: DatabaseSync,
 	transactionId: string,
 ): Readonly<SoundscaperDesktopProjectLibraryPersistedPublication> {
-	const row = database.prepare('SELECT * FROM publication_journal WHERE transaction_id = ?')
-		.get(transactionId) as Record<string, unknown> | undefined;
+	const row = database.prepare('SELECT * FROM publication_journal WHERE transaction_id = ?').get(transactionId);
 	if (!row) throw new Error('Soundscaper desktop baseline publication journal is missing');
-	return parsePublicationRow(row);
+	return parsePublicationRow(database, row);
 }
 
 function parsePublicationRow(
-	row: Record<string, unknown>,
+	database: DatabaseSync, row: Record<string, unknown>,
 ): Readonly<SoundscaperDesktopProjectLibraryPersistedPublication> {
 	const transactionId = stringValue(row.transaction_id, 'publication transaction id');
 	if (!TRANSACTION_ID.test(transactionId)) throw new TypeError('Soundscaper desktop baseline publication id is invalid');
@@ -306,7 +305,8 @@ function parsePublicationRow(
 	);
 	const previousJson = stringValue(row.previous_metadata_json, 'previous metadata JSON');
 	const previousDigest = digest(row.previous_metadata_digest, 'previous metadata');
-	if (createHash('sha256').update(previousJson, 'utf8').digest('hex') !== previousDigest) {
+	const previous = findCachedSoundscaperDesktopLibraryMetadata(database, expectedMetadataRevision, previousJson, previousDigest);
+	if (!previous && createHash('sha256').update(previousJson, 'utf8').digest('hex') !== previousDigest) {
 		throw new Error('Soundscaper desktop baseline previous metadata journal digest is invalid');
 	}
 	const nextJson = stringValue(row.next_metadata_json, 'next metadata JSON');
@@ -314,7 +314,7 @@ function parsePublicationRow(
 	if (createHash('sha256').update(nextJson, 'utf8').digest('hex') !== nextDigest) {
 		throw new Error('Soundscaper desktop baseline next metadata journal digest is invalid');
 	}
-	const previousMetadata = parseSoundscaperDesktopLibraryMetadataJson(previousJson);
+	const previousMetadata = previous ?? parseSoundscaperDesktopLibraryMetadataJson(previousJson);
 	const nextMetadata = parseSoundscaperDesktopLibraryMetadataJson(nextJson);
 	if (previousMetadata.revision !== expectedMetadataRevision
 		|| nextMetadata.revision !== expectedMetadataRevision + 1) {

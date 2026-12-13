@@ -111,6 +111,36 @@ test('recovery cannot commit after its lease expires at materialization', async 
 	assert.equal(fixture.database.prepare('SELECT state FROM publication_journal').get()?.state, 'materialized');
 });
 
+for (const damage of ['JSON', 'digest'] as const) {
+	test(`Finish still authenticates changed predecessor journal ${damage}`, async context => {
+		const fixture = await clockedPublication(context);
+		const read = fixture.database.prepare(`SELECT previous_metadata_json AS json, previous_metadata_digest AS digest
+			FROM publication_journal WHERE state = 'materialized'`);
+		const write = fixture.database.prepare(`UPDATE publication_journal SET previous_metadata_json = ?, previous_metadata_digest = ?
+			WHERE state = 'materialized'`);
+		const journal: { restore?: () => void } = {};
+		fixture.atCheckpoint(phase => {
+			if (phase !== 'materialized') return;
+			const row = read.get();
+			assert.ok(typeof row?.json === 'string' && typeof row.digest === 'string');
+			const { json, digest } = row;
+			const changedJson = json.replace('"schemaVersion":1', '"schemaVersion":2');
+			assert.notEqual(changedJson, json);
+			assert.equal(Buffer.byteLength(changedJson), Buffer.byteLength(json));
+			journal.restore = () => { assert.equal(write.run(json, digest).changes, 1); };
+			assert.equal(write.run(damage === 'JSON' ? changedJson : json, damage === 'digest' ? '0'.repeat(64) : digest).changes, 1);
+		});
+		await assert.rejects(fixture.host.publish(fixture.request), /previous metadata journal digest is invalid/u);
+		assert.equal(fixture.database.prepare('SELECT revision FROM library_metadata').get()?.revision, 0);
+		assert.ok(journal.restore);
+		journal.restore();
+		fixture.atCheckpoint(() => undefined);
+		assert.equal((await fixture.host.recover({ lease: fixture.request.lease })).outcome, 'committed');
+		assert.equal(fixture.database.prepare('SELECT document_json FROM project_revisions').get()?.document_json,
+			JSON.stringify(fixture.request.project));
+	});
+}
+
 test('a clock rollback cannot make completed recovery predate journal preparation', async (context) => {
 	const fixture = await clockedPublication(context);
 	fixture.setTime(300);
