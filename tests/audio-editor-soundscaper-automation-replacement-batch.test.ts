@@ -44,7 +44,7 @@ void test('programme automation projects the edited clips once for a large repla
 		return Reflect.get(target, property, receiver);
 	} });
 	const programme = preserveGlobalAutomationAfterReplacementBatch(project, observed, batch);
-	assert.equal(clipReads, 4);
+	assert.equal(clipReads, 2, 'only the replacement query and final copy need the clip inventory');
 	assert.deepEqual(programme.clips, fullEdit.clips);
 	assert.deepEqual(fullEdit.automationLanes[0]?.points.map(({ position }) => position), [0, 20, 40, 80]);
 	assert.deepEqual(programme.automationLanes, fullEdit.automationLanes);

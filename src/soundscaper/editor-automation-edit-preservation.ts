@@ -43,9 +43,14 @@ export function preserveGlobalAutomationAfterReplacementBatch(
 		const openingLanes = new Map(previous.automationLanes.map(lane => [lane.id, lane]));
 		if (programmeLanes.some(lane => !sameProjectSnapshot(openingLanes.get(lane.id), lane))) return commanded;
 	}
-	const replacement = commands.find(child => child.type === 'range/replace');
-	const sharesReplacementClips = replacement && commands.some(child => child !== replacement && child.type === 'range/replace');
-	const replacementClips = sharesReplacementClips ? firstById(resolveRuntimeProjectProjection(commanded).clips) : undefined;
+	const replacements = commands.filter(child => child.type === 'range/replace');
+	const replacement = replacements[0];
+	let replacementClips: ReadonlyMap<string, DataRecord> | undefined;
+	if (replacements.length > 1) {
+		const replacementIds = new Set(replacements.map(({ clipId }) => clipId));
+		const clips = commanded.clips.filter(({ id }) => replacementIds.has(id));
+		replacementClips = firstById(resolveAutomationClips(commanded, clips));
+	}
 	const firstReplacementPlan = replacement ? planAutomationEdits(previous, commanded, replacement, replacementClips) : undefined;
 	const replacementEdit = firstReplacementPlan && [...firstReplacementPlan.byTrackId.values()][0]?.[0];
 	const byTrackId = new Map<string, readonly AutomationLaneTimelineReplacementV21[]>();
@@ -134,7 +139,7 @@ function planAutomationEdits(
 	}
 	if (command.type === 'range/replace') {
 		const replacement = replacementClips ? replacementClips.get(command.clipId)
-			: resolvedClipRecords(commanded).find((clip) => clip.id === command.clipId);
+			: resolvedRangeReplacementClip(commanded, command.clipId);
 		if (!replacement) throw new RangeError('A range replacement did not publish its replacement clip.');
 		return trackPlan(command.trackId, {
 			startFrame: command.startFrame,
@@ -200,9 +205,9 @@ function binReplacementPlan(
 	return { byTrackId, global: [] };
 }
 
-function resolveAutomationClips(
+function resolveAutomationClips<Clip extends DataRecord>(
 	{ schemaFamily, schemaVersion, sampleRate, tempoMap, primarySequenceId, sequences }: RuntimeClipProject,
-	clips: readonly DataRecord[],
+	clips: readonly Clip[],
 ) {
 	return resolveRuntimeProjectProjection({ schemaFamily, schemaVersion, sampleRate, tempoMap, primarySequenceId, sequences, clips }).clips;
 }
@@ -408,9 +413,9 @@ function clipStart(clip: DataRecord): number {
 	return nonNegativeSafeInteger(clip.timelineStartFrame, `clip ${String(clip.id)}.timelineStartFrame`);
 }
 
-/** Persisted musical clips carry beats; interval planning always reads resolved samples. */
-function resolvedClipRecords(project: Readonly<Record<string, unknown>>): DataRecord[] {
-	return recordArray(resolveRuntimeProjectProjection(project).clips, 'resolved project.clips');
+function resolvedRangeReplacementClip(project: RuntimeClipProject, clipId: string): DataRecord | undefined {
+	const clip = recordArray(project.clips, 'project.clips').find(({ id }) => id === clipId);
+	return clip && resolveAutomationClips(project, [clip])[0];
 }
 
 function clipEnd(clip: DataRecord): number {
