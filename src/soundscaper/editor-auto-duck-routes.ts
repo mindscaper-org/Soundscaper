@@ -33,14 +33,15 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 	const detectorsByStrip = new Map<string, Map<string, string>>();
 	const activeDetectors: { strip: StripRef; width: number; effect: Effect; key: string }[] = [];
 	for (const { strip, width, effects } of racks(project, graph)) {
-		const detectors = effects.filter(effect => effect.type === 'audacity-auto-duck');
-		if (!detectors.length) continue;
-		const stripKey = mixerEndpointKeyV21(strip);
-		const keys = new Map<string, string>();
-		detectorsByStrip.set(stripKey, keys);
-		for (const effect of detectors) {
-			const key = JSON.stringify([stripKey, effect.id]);
-			keys.set(effect.id, key);
+		let detectorStrip: { key: string; effects: Map<string, string> } | undefined;
+		for (const effect of effects) {
+			if (effect.type !== 'audacity-auto-duck') continue;
+			if (!detectorStrip) {
+				detectorStrip = { key: mixerEndpointKeyV21(strip), effects: new Map() };
+				detectorsByStrip.set(detectorStrip.key, detectorStrip.effects);
+			}
+			const key = JSON.stringify([detectorStrip.key, effect.id]);
+			detectorStrip.effects.set(effect.id, key);
 			activeDetectors.push({ strip, width, effect, key });
 		}
 	}

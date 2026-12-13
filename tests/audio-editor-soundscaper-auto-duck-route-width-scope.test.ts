@@ -72,6 +72,16 @@ void test('reopened clip edits index only Auto Duck detector routes and resolve 
 	});
 	let renameWidthReads: string[];
 	let retargetWidthReads: string[];
+	let guideRackCopies = 0;
+	const filter = Array.prototype.filter;
+	Array.prototype.filter = new Proxy(filter, {
+		apply(target, receiver: unknown, args) {
+			const first = Array.isArray(receiver) ? receiver[0] as { type?: string; id?: string } | undefined : undefined;
+			if (first?.type === 'gate' && first.id === duck.id
+				&& new Error().stack?.includes('at reconcileAutoDuckControlRoutes')) guideRackCopies++;
+			return Reflect.apply(target, receiver, args) as unknown;
+		},
+	});
 	try {
 		await controller.actions.clip.update(programmeClip.id, { title: 'Dialogue pickup' });
 		renameWidthReads = widthReads.splice(0);
@@ -83,6 +93,7 @@ void test('reopened clip edits index only Auto Duck detector routes and resolve 
 		await controller.actions.effects.update('track', voice.id, duck.id, { context: { controlTrackId: alternate.id } });
 		retargetWidthReads = widthReads.splice(0);
 	} finally {
+		Array.prototype.filter = filter;
 		observation.mock.restore();
 		keyObservation.mock.restore();
 	}
@@ -98,4 +109,5 @@ void test('reopened clip edits index only Auto Duck detector routes and resolve 
 	assert.equal(renameWidthReads.length, 0, 'unrelated rename should read no Auto Duck track widths');
 	assert.deepEqual(retargetWidthReads.sort(), [alternate.id, voice.id].sort(), 'retarget resolves just its new source and destination');
 	assert.equal(guideDetectorKeys, 0, 'unrelated gates can share an effect ID without entering the Auto Duck detector index');
+	assert.equal(guideRackCopies, 0, 'detecting Auto Duck must not allocate a temporary list for unrelated racks');
 });
