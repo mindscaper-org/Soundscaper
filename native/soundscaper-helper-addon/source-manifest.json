@@ -79,8 +79,8 @@
 		},
 		{
 			"path": "audio_backends.c",
-			"byteLength": 7546,
-			"sha256": "ba299e586e4402089d51cd02bfd29de53114b76e3079153a16584094b58dd0a7"
+			"byteLength": 8447,
+			"sha256": "3bf8fed7ca0096172290ae25824d431bbbbb4a8f87fb9cf4ed585fec68820f29"
 		},
 		{
 			"path": "audio_backends.h",

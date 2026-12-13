@@ -127,7 +127,11 @@ static void enumerate_alsa(soundscaper_backend_inventory *inventory)
 typedef void *(*jack_client_open_fn)(const char *, int, int *, ...);
 typedef int (*jack_client_close_fn)(void *);
 typedef const char **(*jack_get_ports_fn)(void *, const char *, const char *, unsigned long);
+typedef void *(*jack_port_by_name_fn)(void *, const char *);
+typedef int (*jack_port_flags_fn)(const void *);
 typedef void (*jack_free_fn)(void *);
+
+enum { JACK_PORT_IS_INPUT = 0x01, JACK_PORT_IS_OUTPUT = 0x02 };
 
 static void enumerate_jack(soundscaper_backend_inventory *inventory)
 {
@@ -141,8 +145,10 @@ static void enumerate_jack(soundscaper_backend_inventory *inventory)
 	jack_client_open_fn client_open = (jack_client_open_fn)dlsym(library, "jack_client_open");
 	jack_client_close_fn client_close = (jack_client_close_fn)dlsym(library, "jack_client_close");
 	jack_get_ports_fn get_ports = (jack_get_ports_fn)dlsym(library, "jack_get_ports");
+	jack_port_by_name_fn port_by_name = (jack_port_by_name_fn)dlsym(library, "jack_port_by_name");
+	jack_port_flags_fn port_flags = (jack_port_flags_fn)dlsym(library, "jack_port_flags");
 	jack_free_fn jack_free_symbol = (jack_free_fn)dlsym(library, "jack_free");
-	if (client_open == NULL || client_close == NULL || get_ports == NULL) {
+	if (client_open == NULL || client_close == NULL || get_ports == NULL || port_by_name == NULL || port_flags == NULL) {
 		inventory->status = SOUNDSCAPER_BACKEND_SYMBOLS_ABSENT;
 		set_detail(inventory, "libjack is present but does not export its client interface.");
 		dlclose(library);
@@ -158,14 +164,20 @@ static void enumerate_jack(soundscaper_backend_inventory *inventory)
 		dlclose(library);
 		return;
 	}
-	const char **ports = get_ports(client, NULL, NULL, 0);
+	/* Match JACK_DEFAULT_AUDIO_TYPE. MIDI ports are not audio devices. */
+	const char **ports = get_ports(client, NULL, "^32 bit float mono audio$", 0);
 	if (ports != NULL) {
 		for (const char **port = ports; *port != NULL && inventory->device_count < SOUNDSCAPER_AUDIO_MAX_DEVICES; port += 1) {
+			const void *registered = port_by_name(client, *port);
+			if (registered == NULL) continue;
+			const int direction = port_flags(registered) & (JACK_PORT_IS_INPUT | JACK_PORT_IS_OUTPUT);
+			if (direction != JACK_PORT_IS_INPUT && direction != JACK_PORT_IS_OUTPUT) continue;
 			soundscaper_audio_device *device = &inventory->devices[inventory->device_count];
 			memset(device, 0, sizeof(*device));
 			if (!copy_bounded(device->handle, *port)) continue;
 			copy_bounded(device->label, *port);
-			device->direction = SOUNDSCAPER_DEVICE_DUPLEX;
+			/* A JACK output is a source that Soundscaper can capture. */
+			device->direction = direction == JACK_PORT_IS_OUTPUT ? SOUNDSCAPER_DEVICE_INPUT : SOUNDSCAPER_DEVICE_OUTPUT;
 			inventory->device_count += 1u;
 		}
 		if (jack_free_symbol != NULL) jack_free_symbol((void *)ports);
