@@ -28,9 +28,9 @@
 #include <limits>
 #include <memory>
 #include <new>
+#include <span>
 #include <string>
 #include <utility>
-#include <vector>
 
 namespace soundscaper::os_audio {
 
@@ -67,11 +67,18 @@ enum class BoundedFileRead {
 	overLimit,
 };
 
+struct EncodedFileBytes {
+	std::unique_ptr<uint8_t[]> storage;
+	size_t length = 0u;
+
+	std::span<const uint8_t> view() const { return {storage.get(), length}; }
+};
+
 /** Reads the whole regular file at path when it is at most maximumBytes long. */
 inline BoundedFileRead boundedFileBytes(
 	const std::wstring &path,
 	uint64_t maximumBytes,
-	std::vector<uint8_t> &bytes)
+	EncodedFileBytes &bytes)
 {
 	HANDLE input = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
 		FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
@@ -85,15 +92,14 @@ inline BoundedFileRead boundedFileBytes(
 		CloseHandle(input);
 		return size > maximumBytes ? BoundedFileRead::overLimit : BoundedFileRead::unreadable;
 	}
-	try {
-		bytes.assign(static_cast<size_t>(size), 0u);
-	} catch (const std::bad_alloc &) {
-		CloseHandle(input);
-		return BoundedFileRead::unreadable;
-	}
-	const bool read = readAllBytes(input, bytes.data(), bytes.size());
+	const auto length = static_cast<size_t>(size);
+	// Win32 fills these bytes before the buffer is published to the profile parser.
+	std::unique_ptr<uint8_t[]> storage(new (std::nothrow) uint8_t[length]);
+	const bool read = storage && readAllBytes(input, storage.get(), length);
 	const bool closed = CloseHandle(input) != 0;
-	return read && closed ? BoundedFileRead::read : BoundedFileRead::unreadable;
+	if (!read || !closed) return BoundedFileRead::unreadable;
+	bytes = {std::move(storage), length};
+	return BoundedFileRead::read;
 }
 
 /** Read exact interleaved stereo Float32 and apply the reviewed PCM16 rounding. */
@@ -159,14 +165,14 @@ inline EncodedOutputInspection inspectEncodedOutput(
 	uint64_t &outputBytes,
 	AacLcM4aRefusal &refusal)
 {
-	std::vector<uint8_t> bytes;
+	EncodedFileBytes bytes;
 	const BoundedFileRead outcome = boundedFileBytes(path, maximumBytes, bytes);
 	if (outcome == BoundedFileRead::overLimit) return EncodedOutputInspection::overLimit;
 	if (outcome != BoundedFileRead::read) return EncodedOutputInspection::invalid;
-	if (!exactAacLcM4a(bytes, 48000u, 2u, refusal)) {
+	if (!exactAacLcM4a(bytes.view(), 48000u, 2u, refusal)) {
 		return EncodedOutputInspection::notExact;
 	}
-	outputBytes = bytes.size();
+	outputBytes = bytes.length;
 	return EncodedOutputInspection::exact;
 }
 
@@ -182,12 +188,12 @@ inline bool exactAacLcInput(
 	uint32_t channelCount,
 	AacLcM4aRefusal &refusal)
 {
-	std::vector<uint8_t> bytes;
+	EncodedFileBytes bytes;
 	refusal = AacLcM4aRefusal::bounds;
 	if (expectedBytes == 0u || expectedBytes > 32u * 1024u * 1024u
 		|| boundedFileBytes(path, expectedBytes, bytes) != BoundedFileRead::read
-		|| bytes.size() != expectedBytes) return false;
-	return exactAacLcM4a(bytes, sampleRate, channelCount, refusal);
+		|| bytes.length != expectedBytes) return false;
+	return exactAacLcM4a(bytes.view(), sampleRate, channelCount, refusal);
 }
 
 } // namespace soundscaper::os_audio
