@@ -41,16 +41,22 @@ Readonly<SoundscaperProjectFeatureCompatibilityService> {
 		validateSoundscaperProject(project)
 		const exact = project as SoundscaperProject
 		const native = exact.nativePluginStates.length === 0 ? null : nativePluginCapabilitySets(exact)
+		// Only rendered fallbacks refer to media in the already admitted document.
+		const fallbackMedia = exact.featureRequirements.requirements.some(({ fallback }) => fallback !== null)
+			? {
+				sources: exact.sources,
+				clips: exact.clips,
+				tracks: exact.tracks,
+				schemaVersion: exact.schemaVersion,
+				sampleRate: exact.sampleRate,
+				sequences: exact.sequences,
+				primarySequenceId: exact.primarySequenceId,
+			}
+			: { sources: [] }
 		return evaluateProjectFeatureRequirements(exact.featureRequirements, {
 			knownFeatureIds: native ? new Set([...knownFeatureIds, ...native.known]) : knownFeatureIds,
 			availableFeatureIds: native ? new Set([...availableFeatureIds, ...native.available]) : availableFeatureIds,
-			sources: exact.sources,
-			clips: exact.clips,
-			tracks: exact.tracks,
-			schemaVersion: exact.schemaVersion,
-			sampleRate: exact.sampleRate,
-			sequences: exact.sequences,
-			primarySequenceId: exact.primarySequenceId,
+			...fallbackMedia,
 		})
 	}
 }
