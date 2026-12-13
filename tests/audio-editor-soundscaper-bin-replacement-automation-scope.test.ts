@@ -46,8 +46,11 @@ for (const mode of ['contract-gaps', 'keep-spacing'] as const) void test(`Projec
 	const replacement = await controller.actions.projectBin.prepareReplacement('bin', new File([bytes], 'Short.wav', { type: 'audio/wav' }));
 	assert.ok(replacement); assert.equal(replacement.requiresChoice, true);
 	const freeze = Object.freeze;
+	const set = Map.prototype.set;
 	let guideProjections = 0;
 	let voiceProjections = 0;
+	let guideOwners = 0;
+	let voiceOwners = 0;
 	const measured = context.mock.method(Object, 'freeze', (value: unknown) => {
 		if (value && typeof value === 'object' && 'coordinateDomain' in value && value.coordinateDomain === 'resolved-samples'
 			&& 'id' in value && typeof value.id === 'string') {
@@ -59,8 +62,18 @@ for (const mode of ['contract-gaps', 'keep-spacing'] as const) void test(`Projec
 		}
 		return freeze(value);
 	});
+	const owners = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+		if (typeof key === 'string' && (key.startsWith('guide-') || key === 'first' || key === 'later')) {
+			const stack = new Error().stack ?? '';
+			if (stack.includes('at trackOwnership') && stack.includes('at binReplacementPlan')) {
+				if (key.startsWith('guide-')) ++guideOwners;
+				else ++voiceOwners;
+			}
+		}
+		return set.call(this, key, value);
+	});
 	try { controller.actions.projectBin.applyReplacement(replacement.token, mode); }
-	finally { measured.mock.restore(); }
+	finally { owners.mock.restore(); measured.mock.restore(); }
 	const result: unknown = controller.project; assert.ok(validateSoundscaperProject(result));
 	const expectedFrame = mode === 'contract-gaps' ? 168_000 : 192_000;
 	assert.equal(result.clips.find(clip => clip.id === 'later')?.timelineStartFrame, expectedFrame);
@@ -82,4 +95,7 @@ for (const mode of ['contract-gaps', 'keep-spacing'] as const) void test(`Projec
 	assert.deepEqual(controller.project?.automationLanes, result.automationLanes);
 	assert.equal(voiceProjections, mode === 'contract-gaps' ? 4 : 0);
 	assert.equal(guideProjections, 0, 'replacement automation should resolve only the edited media');
+	context.diagnostic(`Clip ownership records indexed by replacement automation: ${String(voiceOwners)} affected, ${String(guideOwners)} unrelated`);
+	assert.equal(voiceOwners, mode === 'contract-gaps' ? 2 : 0);
+	assert.equal(guideOwners, 0, 'replacement automation indexes only owners of the affected media');
 });

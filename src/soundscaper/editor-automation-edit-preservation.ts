@@ -185,7 +185,7 @@ function binReplacementPlan(
 	const affectedIds = new Set(affectedClips.map(({ id }) => id));
 	const replacementClips = recordArray(commanded.clips, 'project.clips').filter(clip => affectedIds.has(String(clip.id)));
 	const nextById = new Map(resolveAutomationClips(commanded, replacementClips).map(clip => [String(clip.id), clip]));
-	const owners = trackOwnership(previous);
+	const owners = trackOwnership(previous, affectedIds);
 	const byTrackId = new Map<string, AutomationLaneTimelineReplacementV21[]>();
 	for (const clip of resolveAutomationClips(previous, affectedClips)) {
 		const trackId = owners.get(String(clip.id));
@@ -417,11 +417,14 @@ function mediaTrackIds(project: SoundscaperProject): string[] {
 	return project.tracks.filter((track) => Array.isArray(track.clipIds)).map(({ id }) => String(id));
 }
 
-function trackOwnership(project: SoundscaperProject): ReadonlyMap<string, string> {
+function trackOwnership(project: SoundscaperProject, clipIds?: ReadonlySet<string>): ReadonlyMap<string, string> {
 	const result = new Map<string, string>();
 	for (const track of project.tracks) {
 		if (!Array.isArray(track.clipIds)) continue;
-		for (const clipId of track.clipIds) result.set(String(clipId), String(track.id));
+		for (const clipId of track.clipIds) {
+			const id = String(clipId);
+			if (clipIds === undefined || clipIds.has(id)) result.set(id, String(track.id));
+		}
 	}
 	return result;
 }
