@@ -57,6 +57,7 @@ test('ordinary queue refresh reuses verified plans and still reads live progress
 			const list = async () => await handlers.get(CHANNELS.list)!(owner, { currentProjectIdentity: PROJECT }) as { entries: readonly SoundscaperDeliverySummary[] };
 			const initial = await list();
 			assert.deepEqual(initial.entries.map(({ jobId }) => jobId), enqueued.map(({ jobId }) => jobId));
+			const emptyHistories = new Set([...enqueued, ...initial.entries].map(({ reportHistory }) => reportHistory));
 			const plans = new Set(descriptions.map(({ planPayload }) => planPayload));
 			let repeatedPlanParses = 0;
 			const parse = JSON.parse;
@@ -70,11 +71,18 @@ test('ordinary queue refresh reuses verified plans and still reads live progress
 					const refreshed = await list();
 					assert.deepEqual(refreshed.entries[0], { ...initial.entries[0], progress });
 					assert.deepEqual(refreshed.entries.slice(1), initial.entries.slice(1));
+					for (const { reportHistory } of refreshed.entries) emptyHistories.add(reportHistory);
 				}
 			} finally { observation.mock.restore(); }
+			assert.equal(emptyHistories.size, 1, 'jobs with no reports share one immutable history across refreshed pages');
+			const [emptyHistory] = emptyHistories;
+			assert.ok(emptyHistory && Object.isFrozen(emptyHistory));
+			assert.deepEqual(emptyHistory, []);
 			const report = result(first).report;
 			await service.fail(claim.claimId, 'encode-failed', report);
-			assert.deepEqual((await list()).entries[0]?.reportHistory, [{ attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report }]);
+			const failed = await list();
+			assert.deepEqual(failed.entries[0]?.reportHistory, [{ attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report }]);
+			assert.ok(failed.entries.slice(1).every(({ reportHistory }) => reportHistory === emptyHistory));
 
 			using database = new DatabaseSync(databasePath);
 			const update = database.prepare('UPDATE delivery_queue SET description_json = ? WHERE job_id = ?');

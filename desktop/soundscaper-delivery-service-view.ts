@@ -50,6 +50,7 @@ const MAXIMUM_CACHED_DESCRIPTIONS = 128;
 const MAXIMUM_CACHED_DESCRIPTION_CHARACTERS = 4 * 1024 * 1024;
 const MAXIMUM_CACHED_VALUES = 128;
 const MAXIMUM_CACHED_VALUE_CHARACTERS = 1024 * 1024;
+const EMPTY_REPORT_HISTORY = Object.freeze([]);
 const verifiedQueueDescriptions = new WeakMap<DeliveryViewRepository, DeliveryDescriptionCache>();
 const verifiedQueueValues = new WeakMap<DeliveryViewRepository, DeliverySummaryCache>();
 
@@ -70,7 +71,7 @@ export function listSoundscaperDeliverySummaries(
 	verifiedQueueValues.set(repository, summaryCache);
 	return Object.freeze({
 		entries: Object.freeze(page.map((row) => summaryFromDescription(
-			row, request.currentProjectIdentity ?? null, reports.get(row.job_id) ?? [],
+			row, request.currentProjectIdentity ?? null, reports.get(row.job_id) ?? EMPTY_REPORT_HISTORY,
 			readCachedDescription(descriptions, row), summaryCache,
 		))),
 		paused: repository.paused(),
@@ -111,7 +112,7 @@ export function soundscaperDeliveryDescription(
 export function soundscaperDeliverySummary(
 	row: SoundscaperDeliveryQueueRow,
 	current: SoundscaperDeliveryProjectIdentityV1 | null,
-	reportRows: readonly SoundscaperDeliveryAttemptReportRow[] = [],
+	reportRows: readonly SoundscaperDeliveryAttemptReportRow[] = EMPTY_REPORT_HISTORY,
 	repository?: DeliveryViewRepository,
 ): SoundscaperDeliverySummary {
 	return summaryFromDescription(row, current, reportRows, soundscaperDeliveryDescription(row, repository));
@@ -120,7 +121,7 @@ export function soundscaperDeliverySummary(
 export function soundscaperDeliveryEnqueuedSummary(
 	row: SoundscaperDeliveryQueueRow, description: SoundscaperDeliveryDescriptionV1,
 ): SoundscaperDeliverySummary {
-	return summaryFromDescription(row, null, [], description);
+	return summaryFromDescription(row, null, EMPTY_REPORT_HISTORY, description);
 }
 
 function summaryFromDescription(
@@ -144,7 +145,7 @@ function summaryFromDescription(
 		batchId: row.batch_id === null ? null : String(row.batch_id),
 		batchMember: row.batch_member_json === null ? null : readPersistedBatchMember(row.batch_member_json, summaryCache?.batchMembers),
 		report,
-		reportHistory: Object.freeze(reportRows.map((entry) => {
+		reportHistory: reportRows.length === 0 ? EMPTY_REPORT_HISTORY : Object.freeze(reportRows.map((entry) => {
 			const attempt = soundscaperDeliveryNonNegativeInteger(entry.attempt, 'report attempt');
 			if (attempt < 1 || (entry.outcome !== 'completed' && entry.outcome !== 'failed')) {
 				throw new TypeError('The persisted Soundscaper delivery attempt report is invalid.');
