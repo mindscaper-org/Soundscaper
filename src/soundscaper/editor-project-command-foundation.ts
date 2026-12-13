@@ -286,6 +286,7 @@ function reconcileGraphAfterInheritedCommand(
 	const cues = previous.cues.map(updateStrip);
 	let tracksById: Map<string, Record<string, unknown>> | undefined;
 	let effectsByTrack: Map<string, Set<string>> | undefined;
+	let nodesById: Map<string, MixerStripV21> | undefined;
 	let nodeEffects: Map<string, Set<string>> | undefined;
 	let masterEffects: Set<string> | undefined;
 	let lostTrackOutputs: Set<string> | undefined;
@@ -313,10 +314,16 @@ function reconcileGraphAfterInheritedCommand(
 			return effects.has(effectId);
 		}
 		if (strip.kind === 'mixer-node') {
-			nodeEffects ??= new Map([...groups, ...sends, ...cues].map(node => [
-				node.id, new Set(node.effects.map(effect => String(effect.id))),
-			]));
-			return nodeEffects.get(strip.id)?.has(effectId) ?? false;
+			const rackIndex = nodeEffects ??= new Map();
+			let effects = rackIndex.get(strip.id);
+			if (!effects) {
+				nodesById ??= new Map([...groups, ...sends, ...cues].map(node => [node.id, node]));
+				const owner = nodesById.get(strip.id);
+				if (!owner) return false;
+				effects = new Set(owner.effects.map(effect => String(effect.id)));
+				rackIndex.set(strip.id, effects);
+			}
+			return effects.has(effectId);
 		}
 		masterEffects ??= new Set(recordArray(dataRecord(project.master, 'project.master').effects, 'project.master.effects')
 			.map(effect => String(effect.id)));
