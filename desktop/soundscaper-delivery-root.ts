@@ -7,7 +7,7 @@ import {
 	type FileHandle,
 } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
 import {
 	snapshotSoundscaperDeliveryFilesystemBytes,
@@ -71,6 +71,7 @@ export interface SoundscaperDeliveryFileIdentity {
 export class SoundscaperDeliveryRootStore {
 	readonly #database: DatabaseSync;
 	readonly #observe: (path: unknown) => Promise<SoundscaperDeliveryRootObservation>;
+	#selectGrant: StatementSync | undefined;
 
 	constructor(
 		database: DatabaseSync,
@@ -105,9 +106,8 @@ export class SoundscaperDeliveryRootStore {
 	}
 
 	read(grantId: unknown): SoundscaperDeliveryRoot | null {
-		const row = this.#database.prepare(
-			'SELECT * FROM delivery_roots WHERE grant_id = ?',
-		).get(id(grantId, 'root grant')) as Record<string, unknown> | undefined;
+		const select = this.#selectGrant ??= this.#database.prepare('SELECT * FROM delivery_roots WHERE grant_id = ?');
+		const row = select.get(id(grantId, 'root grant'));
 		return row ? decodeRoot(row) : null;
 	}
 
