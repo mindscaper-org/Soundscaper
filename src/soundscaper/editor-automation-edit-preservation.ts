@@ -15,7 +15,7 @@ import {
 	type RangeSampleSpan,
 } from '../common/editor/commands/range-sequence-geometry.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
-import { resolveRuntimeProjectProjection } from '../common/editor/runtime-clip-projection.ts';
+import { resolveRuntimeProjectProjection, type RuntimeClipProject } from '../common/editor/runtime-clip-projection.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 
 interface PlannedAutomationEditsV21 {
@@ -171,15 +171,18 @@ function planAutomationEdits(
 /** Replacement closes only the removed source tails, independently on each track. */
 function binReplacementPlan(
 	previous: SoundscaperProject,
-	commanded: Readonly<Record<string, unknown>>,
+	commanded: RuntimeClipProject,
 	command: Extract<AudioEditorCommand, { type: 'project-bin/replace-media' }>,
 ): PlannedAutomationEditsV21 {
 	const affectedSources = new Set(command.replacements.map(({ oldSourceId }) => oldSourceId));
-	const nextById = new Map(resolvedClipRecords(commanded).map(clip => [String(clip.id), clip]));
+	const affectedClips = previous.clips.filter(clip => affectedSources.has(clip.sourceId));
+	if (!affectedClips.length) return emptyPlan();
+	const affectedIds = new Set(affectedClips.map(({ id }) => id));
+	const replacementClips = recordArray(commanded.clips, 'project.clips').filter(clip => affectedIds.has(String(clip.id)));
+	const nextById = new Map(resolveBinAutomationClips(commanded, replacementClips).map(clip => [String(clip.id), clip]));
 	const owners = trackOwnership(previous);
 	const byTrackId = new Map<string, AutomationLaneTimelineReplacementV21[]>();
-	for (const clip of resolvedClipRecords(previous)) {
-		if (!affectedSources.has(String(clip.sourceId))) continue;
+	for (const clip of resolveBinAutomationClips(previous, affectedClips)) {
 		const trackId = owners.get(String(clip.id));
 		if (!trackId) continue;
 		const next = nextById.get(String(clip.id));
@@ -195,6 +198,13 @@ function binReplacementPlan(
 		startFrame: range.startFrame, endFrame: range.endFrame, insertedDurationFrames: 0,
 	})));
 	return { byTrackId, global: [] };
+}
+
+function resolveBinAutomationClips(
+	{ schemaFamily, schemaVersion, sampleRate, tempoMap, primarySequenceId, sequences }: RuntimeClipProject,
+	clips: readonly DataRecord[],
+) {
+	return resolveRuntimeProjectProjection({ schemaFamily, schemaVersion, sampleRate, tempoMap, primarySequenceId, sequences, clips }).clips;
 }
 
 function rangePlan(
