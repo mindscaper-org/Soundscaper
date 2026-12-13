@@ -71,8 +71,13 @@ export interface FreezeTimePitchRenderOptions {
 	readonly prepareTimePitchCaches?: (project: DataRecord, signal?: AbortSignal) => Promise<unknown>;
 }
 
+function freezeTimelineProjection(project: SoundscaperProject) {
+	// The temporary track capture has no Project Bin media.
+	return resolveRuntimeProjectProjection({ ...project, projectBin: { clips: [] } });
+}
+
 export function planFreezeRange(project: SoundscaperProject, trackId: string) {
-	const runtime = resolveRuntimeProjectProjection(project);
+	const runtime = freezeTimelineProjection(project);
 	const track = exactRecordById(runtime.tracks, trackId, 'audio freeze track');
 	const clipIds = arrayValue(track.clipIds, 'audio freeze track.clipIds').map(String);
 	const owned = new Set(clipIds);
@@ -121,7 +126,7 @@ export async function renderFreezeBody(
 	options: FreezeTimePitchRenderOptions = {},
 ): Promise<Readonly<{ readonly body: FreezeBody; readonly frameCount: number; readonly sampleRate: number; readonly channelCount: number }>> {
 	const ticket = captureSoundscaperFreezeProject(controller, request.project, request.trackId);
-	const runtime = resolveRuntimeProjectProjection(request.project);
+	const runtime = freezeTimelineProjection(request.project);
 	const track = exactRecordById(runtime.tracks, request.trackId, 'audio freeze render track');
 	const ownedIds = new Set(arrayValue(track.clipIds, 'audio freeze render track.clipIds').map(String));
 	const runtimeClips = dataArray(runtime.clips, 'runtime project.clips');
