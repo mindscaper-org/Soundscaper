@@ -13,7 +13,7 @@ namespace {
 constexpr size_t maximumArchiveBytes = SOUNDSCAPER_PRO_MAX_STATE_BYTES - 64u;
 using SourceConverter = juce::ARAHostModel::ConversionFunctions<AraClipData *, ARA::ARAAudioSourceHostRef>;
 class AudioAccess final : public ARA::Host::AudioAccessControllerInterface {
-	struct Reader { AraClipData *source; bool use64Bit; };
+	struct Reader { const AraClipData *source; bool use64Bit; };
 	using Converter = juce::ARAHostModel::ConversionFunctions<Reader *, ARA::ARAAudioReaderHostRef>;
 	std::mutex mutex;
 	std::map<Reader *, std::unique_ptr<Reader>> readers;
@@ -31,9 +31,15 @@ public:
 	bool readAudioSamples(ARA::ARAAudioReaderHostRef ref, ARA::ARASamplePosition start,
 		ARA::ARASampleCount count, void *const *buffers) noexcept override
 	{
-		std::lock_guard lock(mutex);
-		const auto found = readers.find(Converter::fromHostRef(ref));
-		return found != readers.end() && found->second->source->read(start, count, buffers, found->second->use64Bit);
+		Reader reader{};
+		{
+			std::lock_guard lock(mutex);
+			const auto found = readers.find(Converter::fromHostRef(ref));
+			if (found == readers.end()) return false;
+			reader = *found->second;
+		}
+		// The bound document keeps its sample data immutable for every reader.
+		return reader.source->read(start, count, buffers, reader.use64Bit);
 	}
 	void destroyAudioReader(ARA::ARAAudioReaderHostRef ref) noexcept override
 	{
