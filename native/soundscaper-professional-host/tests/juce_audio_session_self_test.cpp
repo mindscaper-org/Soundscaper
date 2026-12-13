@@ -133,7 +133,7 @@ bool capturesConsecutiveCallbacks()
 	request.sample_rate = 48'000u;
 	request.direction = 0u;
 	const auto session = soundscaper::createJuceAudioSession(std::move(device), request, 4u, true);
-	std::jthread driver([&] {
+	std::thread driver([&] {
 		captureStarted.acquire();
 		fixture.capture({ 1, 2, 3, 4 });
 		fixture.capture({ 5, 6, 7, 8 });
