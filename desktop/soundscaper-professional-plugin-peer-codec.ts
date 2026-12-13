@@ -39,8 +39,9 @@ export function readProfessionalPluginDescription(
 	const instrument = reader.unsigned32();
 	if (instrument > 1) throw new Error('The isolated peer returned an invalid plug-in classification.');
 	const reportedLatencyFrames = reader.unsigned32();
-	const usable = outputChannels > 0;
-	if (requireAudioOutput && !usable) throw new Error('The isolated peer opened a plug-in without audio outputs.');
+	if (requireAudioOutput && outputChannels === 0) throw new Error('The isolated peer opened a plug-in without audio outputs.');
+	// Successful VST3 moduleinfo discovery can leave both bus counts unobserved until Open.
+	const usable = outputChannels > 0 || (!requireAudioOutput && expectedFormat === 'vst3' && inputChannels === 0);
 	return Object.freeze({
 		status: usable ? 'ok' : 'no-entry', stableId, name, vendor, version,
 		classification: instrument === 1 ? 'instrument' : 'effect', inputChannels, outputChannels,
