@@ -8,10 +8,11 @@
 
 namespace {
 
-void writeHeader(std::vector<uint8_t> &bytes, size_t offset, uint32_t bitrateIndex)
+void writeHeader(std::vector<uint8_t> &bytes, size_t offset, uint32_t bitrateIndex,
+	uint32_t sampleRateIndex = 1u, bool padded = false)
 {
 	const uint32_t header = 0xffe00000u | 3u << 19u | 1u << 17u | 1u << 16u
-		| bitrateIndex << 12u | 1u << 10u;
+		| bitrateIndex << 12u | sampleRateIndex << 10u | static_cast<uint32_t>(padded) << 9u;
 	bytes[offset] = static_cast<uint8_t>(header >> 24u);
 	bytes[offset + 1u] = static_cast<uint8_t>(header >> 16u);
 	bytes[offset + 2u] = static_cast<uint8_t>(header >> 8u);
@@ -47,5 +48,16 @@ int main()
 	std::vector<uint8_t> mixed(firstFrameBytes + 480u);
 	writeHeader(mixed, 0u, 11u);
 	writeHeader(mixed, firstFrameBytes, 10u);
-	return soundscaper::os_audio::exactMp3(mixed, 48000u, 2u, 192u) ? 3 : 0;
+	if (soundscaper::os_audio::exactMp3(mixed, 48000u, 2u, 192u)) return 3;
+	constexpr size_t unpaddedBytes = 626u;
+	constexpr size_t taggedAudioBytes = 2u * unpaddedBytes + 1u;
+	std::vector<uint8_t> padded(taggedAudioBytes + 128u);
+	writeHeader(padded, 0u, 11u, 0u, true);
+	writeHeader(padded, unpaddedBytes + 1u, 11u, 0u);
+	padded[taggedAudioBytes] = 'T';
+	padded[taggedAudioBytes + 1u] = 'A';
+	padded[taggedAudioBytes + 2u] = 'G';
+	if (!soundscaper::os_audio::exactMp3(padded, 44100u, 2u, 192u)) return 4;
+	writeHeader(padded, unpaddedBytes + 1u, 11u);
+	return soundscaper::os_audio::exactMp3(padded, 44100u, 2u, 192u) ? 5 : 0;
 }

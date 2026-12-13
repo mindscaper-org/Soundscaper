@@ -53,6 +53,8 @@ bool exactMp3(
 		|| expectedBitrateKbps == 0u) return false;
 	size_t offset = 0u;
 	if (!id3v2Offset(bytes, offset)) return false;
+	// Sample rate and bitrate stay fixed across the admitted chain. Padding is per frame.
+	const uint64_t unpaddedFrameBytes = 144000ull * expectedBitrateKbps / expectedSampleRate;
 	uint32_t frameCount = 0u;
 	while (offset <= bytes.size() && bytes.size() - offset >= 4u) {
 		const uint32_t header = bigEndian32(bytes.data() + offset);
@@ -68,9 +70,9 @@ bool exactMp3(
 		if (bitrateKbps != expectedBitrateKbps || sampleRate != expectedSampleRate
 			|| channelCount != expectedChannelCount) return false;
 		const uint32_t padding = header >> 9u & 0x01u;
-		const size_t frameBytes = 144000u * bitrateKbps / sampleRate + padding;
+		const uint64_t frameBytes = unpaddedFrameBytes + padding;
 		if (frameBytes < 4u || frameBytes > bytes.size() - offset) return false;
-		offset += frameBytes;
+		offset += static_cast<size_t>(frameBytes);
 		frameCount += 1u;
 	}
 	const bool id3v1 = bytes.size() - offset == 128u
