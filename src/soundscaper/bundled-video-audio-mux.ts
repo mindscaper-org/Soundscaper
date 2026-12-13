@@ -34,6 +34,7 @@ export async function muxSoundscaperVideoAudio(request: BundledVideoMuxRequest):
 	const assertCurrent = () => { request.signal?.throwIfAborted(); request.assertCurrent?.(); };
 	assertCurrent();
 	await confirmFileSizeWarning(request.picture.size + request.audio.size, request.maximumOutputBytes, 'Video export', request);
+	assertCurrent();
 	const picture = new Input({ formats: ALL_FORMATS, source: new BlobSource(request.picture) });
 	const aac = request.codec === 'aac' ? new Input({ formats: ALL_FORMATS, source: new BlobSource(request.audio) }) : null;
 	const format = request.format === 'mp4' ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new MovOutputFormat({ fastStart: 'in-memory' });

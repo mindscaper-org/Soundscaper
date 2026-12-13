@@ -124,6 +124,44 @@ test('the mux rejects picture geometry and packets that disagree with the delive
 	}
 });
 
+void test('bundled video mux rechecks delivery authority before reading an approved picture', async context => {
+	const fixture = await encodeFixturePicture();
+	const picture = new Blob([fixture.bytes]);
+	const aac = Uint8Array.from(aacLcM4a48_000Fixture());
+	const audio = new Blob([aac]);
+	const approval = deferred<boolean>();
+	const waiting = deferred<void>();
+	const cancellation = new AbortController();
+	const reason = new DOMException('The delivery closed before reading the approved picture.', 'AbortError');
+	const request = {
+		format: 'mp4', codec: 'aac', picture, audio, width: 64, height: 32, frameRate: { num: 30, den: 1 },
+		videoFrameCount: 1, channelCount: 2, frameCount: 1600, maximumOutputBytes: 1,
+	} as const;
+	let pictureReads = 0;
+	const slice = picture.slice.bind(picture);
+	const observed = context.mock.method(picture, 'slice', (...bounds: Parameters<Blob['slice']>) => {
+		pictureReads += 1;
+		return slice(...bounds);
+	});
+	const pending = muxSoundscaperVideoAudio({ ...request, signal: cancellation.signal, confirmFileSizeWarning(warning) {
+		assert.equal(warning.byteLength, picture.size + audio.size);
+		waiting.resolve();
+		return approval.promise;
+	} });
+	const rejected = assert.rejects(pending, error => error === reason);
+	await waiting.promise;
+	approval.resolve(true);
+	// Retire the delivery after the warning accepts and before the mux resumes.
+	queueMicrotask(() => cancellation.abort(reason));
+	try { await rejected; } finally { observed.mock.restore(); }
+	context.diagnostic(`${String(pictureReads)} picture reads after cancellation`);
+	assert.equal(pictureReads, 0);
+
+	const retry = await muxSoundscaperVideoAudio({ ...request, confirmFileSizeWarning: async () => true });
+	assert.deepEqual(await aacPacketBytes(retry), await aacPacketBytes(aac));
+	assert.deepEqual((await firstPicturePacket(retry)).data, (await firstPicturePacket(fixture.bytes)).data);
+});
+
 test('bundled audio muxing preserves the planned fractional picture endpoint and rejects different video timing', async () => {
 	const frameRate = { num: 30_000, den: 1001 };
 	const expectedEnd = frameRate.den / frameRate.num;
