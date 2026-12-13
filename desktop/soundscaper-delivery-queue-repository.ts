@@ -36,6 +36,7 @@ export class SoundscaperDeliveryQueueRepository {
 	readonly #lease: () => SoundscaperDeliveryWriterLease;
 	readonly #now: () => number;
 	#eventWrites: Readonly<{ advance: StatementSync; insert: StatementSync; prune: StatementSync }> | undefined;
+	#selectPublicationClaim: StatementSync | undefined;
 	#selectPage: StatementSync | undefined;
 	#selectPageReports: StatementSync | undefined;
 	#selectPauseState: StatementSync | undefined;
@@ -108,6 +109,18 @@ export class SoundscaperDeliveryQueueRepository {
 		const current = this.row(previous.job_id);
 		return current.attempt === previous.attempt && current.claim_id === previous.claim_id
 			&& current.state === previous.state ? current : null;
+	}
+
+	matchesActivePublicationClaim(expected: Pick<SoundscaperDeliveryQueueRow,
+		'job_id' | 'claim_id' | 'staging_name' | 'staging_recovery_token'>): boolean {
+		const select = this.#selectPublicationClaim ??= this.#database.prepare(`
+			SELECT state = 'running' AND claim_id IS ? AND staging_name IS ? AND staging_recovery_token IS ? AS active
+			FROM delivery_queue WHERE job_id = ?
+		`);
+		const row = select.get(expected.claim_id, expected.staging_name, expected.staging_recovery_token,
+			soundscaperDeliveryId(expected.job_id, 'job'));
+		if (!row) throw new Error('The Soundscaper delivery job does not exist.');
+		return row.active === 1;
 	}
 
 	requireRunningClaim(claimId: unknown, projection?: 'job-id'): Pick<SoundscaperDeliveryQueueRow, 'job_id'> {

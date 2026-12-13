@@ -203,9 +203,7 @@ export class SoundscaperDeliveryPublication {
 	#assertActiveClaim({ row: expected, phase }: PublicationOperation): void {
 		if (phase === 'retired') throw new Error('The Soundscaper delivery claim changed before publication.');
 		this.#assertWriter();
-		const current = this.#repository.row(expected.job_id);
-		if (current.state !== 'running' || current.claim_id !== expected.claim_id
-			|| current.staging_name !== expected.staging_name || current.staging_recovery_token !== expected.staging_recovery_token) {
+		if (!this.#repository.matchesActivePublicationClaim(expected)) {
 			throw new Error('The Soundscaper delivery claim changed before publication.');
 		}
 	}
