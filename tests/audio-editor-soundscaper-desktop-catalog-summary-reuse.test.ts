@@ -1,0 +1,113 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
+import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import { connectSoundscaperDesktopProjectLibraryRenderer, type SoundscaperDesktopProjectLibraryShadowStore } from '../src/soundscaper/desktop-project-library-renderer.ts';
+import { validateSoundscaperDesktopCatalogSnapshot } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
+import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
+import { createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
+import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
+import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
+
+test('Desktop List reuses exact summary fields while checking every fresh Main reply', async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-renderer-catalog-'));
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+	const main = await SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath: root, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'native-renderer-catalog' },
+		onLeaseLost: () => undefined, testControl: null,
+	}).catch(async (error: unknown) => { await rm(root, { recursive: true, force: true }); throw error; });
+	const original = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
+	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
+		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }),
+			persisted: async () => true, persist: async () => true } as unknown as StorageManager,
+	});
+	context.after(async () => {
+		if (original) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', original);
+		else Reflect.deleteProperty(globalThis, 'soundscaperProjectLibraryDesktop');
+		try { await store.close(); }
+		finally { try { await main.close(); } finally { await rm(root, { recursive: true, force: true }); } }
+	});
+	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(root).databasePath);
+	const project = createSoundscaperProject({ id: 'template', title: 'Template' });
+	const count = 512;
+	const writeRevision = database.prepare(`INSERT INTO project_revisions
+		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
+		VALUES (?, 0, ?, ?, ?, ?, ?, ?)`);
+	database.exec('BEGIN IMMEDIATE');
+	const projects = Array.from({ length: count }, (_, index) => {
+		const projectId = `project-${String(index)}`;
+		const id = `catalog-entry-${String(index)}`;
+		const name = `Field recording ${String(index)} ${'é'.repeat(380)}`;
+		const updatedAtMs = 1_700_000_000_000 + index;
+		const document = JSON.stringify({ ...project, id: projectId, title: name });
+		const sha256 = hash(document);
+		const metadataFile = `${id}/0-${sha256}.json`;
+		const byteLength = Buffer.byteLength(document);
+		writeRevision.run(projectId, sha256, id, metadataFile, byteLength, document, updatedAtMs);
+		return { id, projectId, name, metadataFile, preferredProduct: 'soundscaper', updatedAtMs,
+			schemaFamily: 'soundscaper', schemaVersion: 1, projectRevision: 0, byteLength, sha256 };
+	});
+	const json = JSON.stringify({ schemaVersion: 1, revision: 1, projects, media: [] });
+	database.prepare('UPDATE library_metadata SET revision = 1, json = ?, digest = ? WHERE singleton = 1').run(json, hash(json));
+	database.exec('COMMIT');
+	const session = main.openSession(handshake);
+	type Snapshot = Awaited<ReturnType<typeof session.listProjects>>;
+	let transform: ((snapshot: Snapshot) => unknown) | undefined;
+	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', { configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze({
+		...soundscaperBridge(main, session, handshake, {}),
+		async listProjects() {
+			const snapshot = structuredClone(await session.listProjects());
+			return transform ? transform(snapshot) : snapshot;
+		},
+	}) }) });
+	await store.ready();
+	const renderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
+		{ store: store as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+	assert.ok(renderer);
+	const first = await renderer.listProjects();
+	assert.equal(first.length, count);
+	assert.equal(first[0]?.id, projects.at(-1)?.projectId);
+	let timestamps = 0;
+	let encodedTitles = 0;
+	const titleValues = new Set(projects.map(({ name }) => name));
+	const iso = Date.prototype.toISOString;
+	const dates = context.mock.method(Date.prototype, 'toISOString', function (this: Date) {
+		timestamps++;
+		return iso.call(this);
+	});
+	const encode = TextEncoder.prototype.encode;
+	const strings = context.mock.method(TextEncoder.prototype, 'encode', function (this: TextEncoder, value?: string) {
+		if (value !== undefined && titleValues.has(value)) encodedTitles++;
+		return encode.call(this, value);
+	});
+	try { for (let repeat = 0; repeat < 4; repeat++) assert.deepEqual(await renderer.listProjects(), first); }
+	finally { dates.mock.restore(); strings.mock.restore(); }
+	assert.deepEqual({ timestamps, encodedTitles }, { timestamps: 0, encodedTitles: 0 });
+	const alterRow = (change: object) => (snapshot: Snapshot) => ({ ...snapshot,
+		projects: [{ ...snapshot.projects[0], ...change }, ...snapshot.projects.slice(1)] });
+	transform = alterRow({ title: 'Live changed title' });
+	assert.equal((await renderer.listProjects())[0]?.title, 'Live changed title');
+	transform = alterRow({ unsupported: true });
+	await assert.rejects(renderer.listProjects(), /missing or unsupported fields/u);
+	transform = alterRow({ updatedAt: '2024-02-31T12:00:00.000Z' });
+	await assert.rejects(renderer.listProjects(), /Timestamp is invalid/u);
+	const forged = Object.freeze({ metadataRevision: 1,
+		projects: Object.freeze([Object.freeze({ ...first[0]!, updatedAt: '2024-02-31T12:00:00.000Z' })]) });
+	assert.throws(() => validateSoundscaperDesktopCatalogSnapshot(forged, forged), /Timestamp is invalid/u);
+	transform = alterRow({ id: first[1]?.id });
+	await assert.rejects(renderer.listProjects(), /duplicate project identities/u);
+	transform = undefined;
+	assert.deepEqual(await renderer.listProjects(), first);
+});
+
+function hash(value: string): string {
+	return createHash('sha256').update(value).digest('hex');
+}

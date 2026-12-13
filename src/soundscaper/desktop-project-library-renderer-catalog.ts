@@ -17,6 +17,7 @@ import {
 	validateSoundscaperDesktopDeleteResult,
 	validateSoundscaperDesktopProjectId,
 	type SoundscaperDesktopBundleSnapshot,
+	type SoundscaperDesktopCatalogSnapshot,
 	type SoundscaperDesktopProjectSummary,
 	type SoundscaperDesktopRendererBridge,
 } from './desktop-project-library-renderer-contract.ts';
@@ -64,6 +65,7 @@ export class SoundscaperDesktopRendererCatalog {
 	readonly #intents: SoundscaperDesktopDeleteIntents;
 	readonly #tombstones = new Map<string, SoundscaperDesktopDeleteIntent>();
 	readonly #reconcile: ReconcileProject;
+	#lastCatalog: Readonly<SoundscaperDesktopCatalogSnapshot> | undefined;
 
 	constructor(options: Readonly<{
 		profile: EditorProjectRuntimeProfile;
@@ -89,7 +91,8 @@ export class SoundscaperDesktopRendererCatalog {
 		assertSoundscaperDesktopMediaPublicationCurrent(options);
 		const raw = await raceAbortableRead(() => this.#bridge.listProjects(), options.signal ?? undefined, 'immediate');
 		assertSoundscaperDesktopMediaPublicationCurrent(options);
-		const snapshot = validateSoundscaperDesktopCatalogSnapshot(raw);
+		const snapshot = validateSoundscaperDesktopCatalogSnapshot(raw, this.#lastCatalog);
+		this.#lastCatalog = snapshot;
 		this.#ledger.observeCatalog(snapshot);
 		return snapshot;
 	}

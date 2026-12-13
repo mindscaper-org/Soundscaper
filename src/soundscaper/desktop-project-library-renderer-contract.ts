@@ -133,6 +133,7 @@ const ENTRY_ID = /^[A-Za-z0-9_-]{8,128}$/u;
 const MAXIMUM_BODIES = 4_094;
 const MAXIMUM_PROJECTS = 10_000;
 const MAXIMUM_TITLE_BYTES = 1_024;
+const admittedCatalogs = new WeakSet<Readonly<SoundscaperDesktopCatalogSnapshot>>();
 
 export function resolveSoundscaperDesktopRendererBridge(): SoundscaperDesktopRendererBridge | null {
 	const descriptor = Object.getOwnPropertyDescriptor(globalThis, GLOBAL_NAME);
@@ -232,15 +233,18 @@ export function validateSoundscaperDesktopRendererHandshake(
 }
 
 export function validateSoundscaperDesktopCatalogSnapshot(
-	value: unknown,
+	value: unknown, previous?: Readonly<SoundscaperDesktopCatalogSnapshot>,
 ): Readonly<SoundscaperDesktopCatalogSnapshot> {
 	const raw = exactRecord(value, CATALOG_FIELDS, 'Soundscaper desktop  catalog');
+	const known = previous && admittedCatalogs.has(previous) ? previous.projects : undefined;
 	const projects = denseArray(raw.projects, 'Soundscaper desktop  project summaries', MAXIMUM_PROJECTS)
-		.map(projectSummary);
+		.map((summary, index) => projectSummary(summary, known?.[index]));
 	if (new Set(projects.map(({ id }) => id)).size !== projects.length) {
 		throw new TypeError('The Soundscaper desktop  catalog contains duplicate project identities.');
 	}
-	return Object.freeze({ metadataRevision: nonNegative(raw.metadataRevision, 'metadata revision'), projects: Object.freeze(projects) });
+	const snapshot = Object.freeze({ metadataRevision: nonNegative(raw.metadataRevision, 'metadata revision'), projects: Object.freeze(projects) });
+	admittedCatalogs.add(snapshot);
+	return snapshot;
 }
 
 export function validateSoundscaperDesktopDeleteResult(
@@ -422,23 +426,22 @@ function projectRow(
 	});
 }
 
-function projectSummary(value: unknown): Readonly<SoundscaperDesktopProjectSummary> {
+function projectSummary(value: unknown, previous?: SoundscaperDesktopProjectSummary): Readonly<SoundscaperDesktopProjectSummary> {
 	const raw = exactRecord(value, SUMMARY_FIELDS, 'Soundscaper desktop  project summary');
-	if (raw.schemaFamily !== SOUNDSCAPER_PROJECT_SCHEMA_FAMILY
-		|| raw.schemaVersion !== PROJECT_SCHEMA_VERSION) {
+	if (previous && SUMMARY_FIELDS.every(field => Object.is(raw[field], previous[field]))) return previous;
+	const { schemaFamily, schemaVersion, title, updatedAt } = raw;
+	if (schemaFamily !== SOUNDSCAPER_PROJECT_SCHEMA_FAMILY || schemaVersion !== PROJECT_SCHEMA_VERSION) {
 		throw new TypeError('The Soundscaper desktop project summary identity is unsupported.');
 	}
 	// Each UTF-16 code unit contributes between one and three UTF-8 bytes.
-	if (typeof raw.title !== 'string' || raw.title.length > MAXIMUM_TITLE_BYTES || !raw.title.trim()
-		|| (raw.title.length * 3 > MAXIMUM_TITLE_BYTES && new TextEncoder().encode(raw.title).byteLength > MAXIMUM_TITLE_BYTES)) {
+	if (typeof title !== 'string' || title.length > MAXIMUM_TITLE_BYTES || !title.trim()
+		|| (title.length * 3 > MAXIMUM_TITLE_BYTES && new TextEncoder().encode(title).byteLength > MAXIMUM_TITLE_BYTES)) {
 		throw new TypeError('The Soundscaper desktop  project title is invalid.');
 	}
-	return Object.freeze({
-		schemaFamily: SOUNDSCAPER_PROJECT_SCHEMA_FAMILY,
-		schemaVersion: PROJECT_SCHEMA_VERSION,
-		id: validateSoundscaperDesktopProjectId(raw.id), title: raw.title,
-		revision: nonNegative(raw.revision, 'project revision'), updatedAt: canonicalTimestamp(raw.updatedAt),
-	});
+	const id = validateSoundscaperDesktopProjectId(raw.id);
+	const revision = nonNegative(raw.revision, 'project revision');
+	if (typeof updatedAt !== 'string' || new Date(updatedAt).toISOString() !== updatedAt) throw new TypeError('Timestamp is invalid.');
+	return Object.freeze({ schemaFamily, schemaVersion, id, title, revision, updatedAt });
 }
 
 function bodyDescriptor(value: unknown): Readonly<SoundscaperDesktopBody> {
@@ -515,11 +518,6 @@ function exactTuple(value: unknown, expected: readonly unknown[], name: string):
 	if (actual.length !== expected.length || actual.some((item, index) => item !== expected[index])) {
 		throw new TypeError(`${name} changed.`);
 	}
-}
-
-function canonicalTimestamp(value: unknown): string {
-	if (typeof value !== 'string' || new Date(value).toISOString() !== value) throw new TypeError('Timestamp is invalid.');
-	return value;
 }
 
 function identity(value: unknown, label: string): string {
