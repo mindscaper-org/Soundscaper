@@ -179,14 +179,21 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note:
 }
 
 /** Restore valid runs in order. These collections reference already admitted owners. */
-export function restoreRecoveryCollection(field: 'timelineAnnotations' | 'automationLanes' | 'masteringSequences', value: unknown, attempt: Admission,
+export function restoreRecoveryCollection(
+	field: 'timelineAnnotations' | 'automationLanes' | 'masteringSequences' | 'metadata.sessionSnapshots', value: unknown, attempt: Admission,
 	repairItem?: RepairCollectionItem,
 ): void {
 	if (!Array.isArray(value) || !value.length) return;
 	const items: readonly unknown[] = value;
+	const append = (draft: DataRecord, additions: readonly unknown[]): void => {
+		if (field === 'metadata.sessionSnapshots') {
+			const metadata = record(draft.metadata);
+			const current: readonly unknown[] = Array.isArray(metadata?.sessionSnapshots) ? metadata.sessionSnapshots : [];
+			draft.metadata = { ...metadata, sessionSnapshots: [...current, ...additions] };
+		} else draft[field] = [...draft[field] as readonly unknown[], ...additions];
+	};
 	const admit = (start: number, end: number, reportFailure: boolean): boolean => attempt(`${field}[${String(start)}]`, draft => {
-		const current = draft[field] as readonly unknown[];
-		draft[field] = [...current, ...items.slice(start, end)];
+		append(draft, items.slice(start, end));
 	}, false, reportFailure);
 	if (items.length === 1) { restoreItem(0); return; }
 	if (admit(0, items.length, false)) return;
@@ -197,7 +204,7 @@ export function restoreRecoveryCollection(field: 'timelineAnnotations' | 'automa
 			if (admit(index, index + 1, false)) return;
 			const path = `${field}[${String(index)}]`;
 			if (repairItem(items[index], path, candidate => attempt(path, draft => {
-				draft[field] = [...draft[field] as readonly unknown[], candidate];
+				append(draft, [candidate]);
 			}, false, false))) return;
 		}
 		admit(index, index + 1, true);
@@ -385,9 +392,21 @@ export function restoreSoundscaperRecoveryAlternatives(
 		const entries = saved[key];
 		const path = `metadata.${key}`;
 		const install = (draft: DataRecord, value: unknown): void => { draft.metadata = { ...record(draft.metadata), [key]: value }; };
+		if (key === 'sessionSnapshots' && Array.isArray(entries) && entries.length) {
+			let snapshotsById: ReadonlyMap<unknown, DataRecord | null> | undefined;
+			restoreRecoveryCollection('metadata.sessionSnapshots', entries, attempt, (item, itemPath, admit) => {
+				const snapshot = record(item);
+				if (!snapshot || entries.length > SESSION_SNAPSHOT_LIMIT) return false;
+				snapshotsById ??= exactRecordIdIndex(entries.map(record).filter(row => row !== null));
+				if (snapshotsById.get(snapshot.id) !== snapshot) return false;
+				const renamed = repairSessionSnapshotName(snapshot);
+				if (!renamed || !admit(renamed)) return false;
+				note(`${itemPath}.name`, 'Reset an invalid session snapshot name.', 'data-reset');
+				return true;
+			});
+			continue;
+		}
 		if (attempt(path, draft => { install(draft, entries); }, false, !Array.isArray(entries)) || !Array.isArray(entries)) continue;
-		const snapshotsById = key === 'sessionSnapshots' && entries.length <= SESSION_SNAPSHOT_LIMIT
-			? exactRecordIdIndex(entries.map(record).filter(snapshot => snapshot !== null)) : null;
 		const recoverSubprojectTitle = key === 'subprojects' && entries.length <= SUBPROJECT_LIMIT
 			? createSubprojectTitleRecovery(entries, sources) : null;
 		const playlistOwners = key === 'trackPlaylists'
@@ -402,14 +421,6 @@ export function restoreSoundscaperRecoveryAlternatives(
 			if (retitled && attempt(entryPath, draft => { append(draft, retitled); }, false, false)) {
 				note(`${entryPath}.title`, 'Restored the missing subproject title from the verified audio source.', 'data-reset');
 				continue;
-			}
-			const snapshot = snapshotsById ? record(entry) : null;
-			if (snapshot && snapshotsById?.get(snapshot.id) === snapshot) {
-				const renamed = repairSessionSnapshotName(snapshot);
-				if (renamed && attempt(entryPath, draft => { append(draft, renamed); }, false, false)) {
-					note(`${entryPath}.name`, 'Reset an invalid session snapshot name.', 'data-reset');
-					continue;
-				}
 			}
 			const collection = key === 'trackPlaylists' ? record(entry) : null;
 			const playlists: readonly unknown[] | null = Array.isArray(collection?.playlists) ? collection.playlists : null;
