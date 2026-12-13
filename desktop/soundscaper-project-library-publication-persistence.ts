@@ -479,7 +479,7 @@ function assertMetadataSnapshot(
 	right: Readonly<SoundscaperDesktopLibraryMetadata>,
 	message: string,
 ): void {
-	if (JSON.stringify(left) !== JSON.stringify(right)) {
+	if (left !== right && JSON.stringify(left) !== JSON.stringify(right)) {
 		throw new Error(`Soundscaper desktop baseline metadata ${message}`);
 	}
 }

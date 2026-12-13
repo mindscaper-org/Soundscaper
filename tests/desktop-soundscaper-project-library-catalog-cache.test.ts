@@ -316,6 +316,13 @@ test('native Save and the first subsequent List share one validation of the exac
 		if (args[0] === initialJson) predecessorEncodes++;
 		return encode.call(this, ...args);
 	});
+	const stringify = JSON.stringify;
+	let predecessorSerializations = 0;
+	const measureSerialization = context.mock.method(JSON, 'stringify', (...args: unknown[]) => {
+		const serialized = Reflect.apply(stringify, JSON, args) as string | undefined;
+		if (serialized === initialJson) predecessorSerializations++;
+		return serialized;
+	});
 	const admit = SoundscaperDesktopDocumentSizeAdmission.prototype.admit;
 	let predecessorVisits = 0;
 	const measureAdmission = context.mock.method(SoundscaperDesktopDocumentSizeAdmission.prototype, 'admit', function (
@@ -360,7 +367,34 @@ test('native Save and the first subsequent List share one validation of the exac
 		assert.equal(predecessorVisits, 0, 'Save sizes below the native warning threshold never scan prior document sizes');
 		assert.equal(predecessorEncodes, 3,
 			`Save reuses its admitted ${String(Buffer.byteLength(initialJson))}-byte catalog while preparing publication`);
+		assert.equal(predecessorSerializations, 4, 'journal preparation does not serialize the same admitted catalog twice');
+
+		const currentJson = committedJson;
+		assert.ok(typeof currentJson === 'string');
+		const otherCatalog = currentJson.replace('atmosphere and field recording session', 'atmosphere and voice recording session');
+		assert.notEqual(otherCatalog, currentJson);
+		assert.equal(Buffer.byteLength(otherCatalog), Buffer.byteLength(currentJson));
+		const latest = applySoundscaperProjectCommand(renamed, { type: 'project/rename', title: 'Reclamation copy final edit' });
+		const next = { expectedMetadataRevision: edited.metadataRevision, project: latest, bodies: [],
+			expectedProject: { projectRevision: edited.project.projectRevision, projectSha256: edited.project.sha256 } };
+		const conflicting = 'a'.repeat(48);
+		await session.beginPublication({ ...next, publicationId: conflicting });
+		write.run(edited.metadataRevision, otherCatalog, sha256(otherCatalog));
+		try { await assert.rejects(session.finishPublication({ publicationId: conflicting }), /changed before journal preparation/u); }
+		finally { write.run(edited.metadataRevision, currentJson, sha256(currentJson)); }
+		assert.deepEqual(await session.readProjectBundle(project.id), edited);
+
+		const reordered = Object.entries(JSON.parse(currentJson) as Record<string, unknown>).reverse();
+		const equivalent = JSON.stringify(Object.fromEntries(reordered));
+		assert.notEqual(equivalent, currentJson);
+		const retrying = 'b'.repeat(48);
+		await session.beginPublication({ ...next, publicationId: retrying });
+		write.run(edited.metadataRevision, equivalent, sha256(equivalent));
+		const committed = await session.finishPublication({ publicationId: retrying });
+		assert.equal(committed.document, JSON.stringify(latest));
+		assert.deepEqual(await session.readProjectBundle(project.id), committed);
 	} finally {
+		measureSerialization.mock.restore();
 		measureEncoding.mock.restore();
 		measureAdmission.mock.restore();
 		observer.mock.restore();
