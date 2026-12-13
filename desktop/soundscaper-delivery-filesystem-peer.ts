@@ -19,6 +19,7 @@ import {
 
 export const MAXIMUM_CHUNK_BYTES = 4 * 1024 * 1024;
 const ERROR = 0xff;
+const HELPER_SHUTDOWN_WAIT_MS = 2_000;
 
 export const OP = Object.freeze({
 	init: 0x01, data: 0x02, seal: 0x03, publish: 0x04, abort: 0x05, patch: 0x06, recover: 0x07,
@@ -114,18 +115,24 @@ export class FramedPeer {
 		// A failed request already signaled the helper. A spawned process still owns its handles until exit.
 		if (this.#failed && this.#child.pid === undefined) return;
 		if (this.#child.exitCode === null && this.#child.signalCode === null) {
-			await new Promise<void>((resolve) => {
-				const finish = () => {
+			await new Promise<void>((resolve, reject) => {
+				const finish = (error?: Error) => {
 					clearTimeout(timer);
-					this.#child.off('exit', finish);
-					resolve();
+					this.#child.off('exit', onExit);
+					if (error) reject(error);
+					else resolve();
 				};
-				const timer = setTimeout(() => {
-					try { this.#child.kill(this.#failed ? 'SIGKILL' : undefined); }
-					finally { finish(); }
-				}, 2_000);
+				const onExit = () => { finish(); };
+				let timer = setTimeout(() => {
+					timer = setTimeout(() => {
+						finish(new Error('Soundscaper delivery filesystem helper did not exit after forced termination.'));
+					}, HELPER_SHUTDOWN_WAIT_MS);
+					timer.unref?.();
+					try { this.#child.kill('SIGKILL'); }
+					catch (error) { finish(new Error('Soundscaper delivery filesystem helper could not be terminated.', { cause: error })); }
+				}, HELPER_SHUTDOWN_WAIT_MS);
 				timer.unref?.();
-				this.#child.once('exit', finish);
+				this.#child.once('exit', onExit);
 			});
 		}
 	}
