@@ -74,8 +74,7 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 		const session = connections.get(target);
 		if (!session) return Promise.resolve();
 		connections.delete(target);
-		const retired = Promise.resolve().then(() => session.close());
-		retiring.set(target, retired);
+		const retired = startTrackedCleanup(pending => { retiring.set(target, pending); }, () => session.close());
 		const forget = () => { retiring.delete(target); };
 		void retired.then(forget, forget);
 		return retired;
@@ -152,19 +151,28 @@ export function registerSoundscaperDesktopProjectLibraryMainIpc(
 	return Object.freeze({
 		dispose(): Promise<void> {
 			if (disposal) return disposal;
-			const closures = [...retiring.values(), ...Array.from(connections.keys(), revokeOwner)];
-			disposal = Promise.resolve().then(async () => {
-				const failures = removeHandlers();
+			return startTrackedCleanup(pending => { disposal = pending; }, async () => {
+				const owners = [...connections.keys()];
+				const closures = [...retiring.values(), ...owners.map(revokeOwner)];
+				const failures = await Promise.resolve().then(removeHandlers);
 				for (const result of await Promise.allSettled(closures)) {
 					if (result.status === 'rejected') failures.push(result.reason);
 				}
 				if (failures.length === 1) throw failures[0];
 				if (failures.length > 1) throw new AggregateError(failures, 'Soundscaper desktop baseline IPC cleanup failed');
 			});
-			return disposal;
 		},
 		revokeOwner,
 	});
+}
+
+/** Record the completion before session closure can synchronously re-enter the registry. */
+function startTrackedCleanup(retain: (completion: Promise<void>) => void, close: () => Promise<void>): Promise<void> {
+	let complete!: (result: PromiseLike<void>) => void;
+	const completion = new Promise<void>(resolve => { complete = resolve; });
+	retain(completion);
+	complete((async () => { await close(); })());
+	return completion;
 }
 
 function objectReference(value: unknown): object {

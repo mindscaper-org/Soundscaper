@@ -34,11 +34,13 @@ test('repeated renderer revocation and IPC disposal wait for the in-flight sessi
 	const blocked = new Promise<void>((resolve) => { unblock = resolve; });
 	const open = SoundscaperDesktopProjectLibraryMain.prototype.openSession;
 	let closedSessions = 0;
+	let reentrant: Promise<void> | undefined;
 	const mocked = context.mock.method(SoundscaperDesktopProjectLibraryMain.prototype, 'openSession',
 		function (this: SoundscaperDesktopProjectLibraryMain, handshake: unknown) {
 			const session = open.call(this, handshake);
 			return {
 				async close() {
+					reentrant = fixture.registration.revokeOwner(renderer);
 					closeStarted();
 					await blocked;
 					await session.close();
@@ -48,14 +50,40 @@ test('repeated renderer revocation and IPC disposal wait for the in-flight sessi
 		});
 	fixture.connect(renderer);
 	mocked.mock.restore();
-	const first = fixture.registration.revokeOwner(renderer).then(() => closedSessions);
+	const retiring = fixture.registration.revokeOwner(renderer);
 	await closing;
+	assert.equal(reentrant, retiring);
+	const first = retiring.then(() => closedSessions);
 	const second = fixture.registration.revokeOwner(renderer).then(() => closedSessions);
 	const dispose = fixture.registration.dispose().then(() => closedSessions);
 	const repeated = fixture.registration.dispose().then(() => closedSessions);
 	await Promise.resolve();
 	unblock();
 	assert.deepEqual(await Promise.all([first, second, dispose, repeated]), [1, 1, 1, 1]);
+	assert.equal(fixture.main.snapshot().activeSessions, 0);
+});
+
+test('IPC disposal is installed before a session can re-enter the registry during close', async context => {
+	const fixture = await ipcFixture(context);
+	const open = SoundscaperDesktopProjectLibraryMain.prototype.openSession;
+	let reentrant: Promise<void> | undefined;
+	const mocked = context.mock.method(SoundscaperDesktopProjectLibraryMain.prototype, 'openSession', function (
+		this: SoundscaperDesktopProjectLibraryMain, handshake: unknown,
+	) {
+		const session = open.call(this, handshake);
+		return {
+			close() {
+				reentrant = fixture.registration.dispose();
+				assert.throws(() => fixture.connect({}), /main IPC is disposed/u);
+				return session.close();
+			},
+		};
+	});
+	fixture.connect({});
+	mocked.mock.restore();
+	const disposal = fixture.registration.dispose();
+	await disposal;
+	assert.equal(reentrant, disposal);
 	assert.equal(fixture.main.snapshot().activeSessions, 0);
 });
 
@@ -117,45 +145,50 @@ test('native library close joins the real file read of an already retiring rende
 	finally { await reopened.close(); }
 });
 
-test('Main shutdown retires a deferred Delete before its SQLite transaction starts', async context => {
-	const { appDataPath, main, handlers, connect } = await ipcFixture(context);
-	const renderer = {};
-	connect(renderer);
-	const project = createSoundscaperProject({ id: 'preserved-before-desktop-shutdown', title: 'The exact saved project' });
-	const publicationId = 'c'.repeat(48);
-	await handlers.get(CHANNELS.beginPublication)!(renderer, {
-		publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [],
-	});
-	const saved = await handlers.get(CHANNELS.finishPublication)!(renderer, { publicationId }) as SoundscaperDesktopProjectLibraryTransferBundle;
-	const request = {
-		projectId: project.id, expectedMetadataRevision: saved.metadataRevision,
-		expectedProject: { projectRevision: saved.project.projectRevision, projectSha256: saved.project.sha256 },
-	};
-	const pending = Promise.resolve(handlers.get(CHANNELS.deleteProject)!(renderer, request))
-		.then(() => null, (error: unknown) => error);
-	await main.close();
-	const failure = await pending;
-
-	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
-	const deletionCount = database.prepare('SELECT COUNT(*) AS count FROM metadata_journal');
-	assert.equal(deletionCount.get()?.count, 0);
-	assert.ok(failure instanceof Error);
-	assert.match(failure.message, /main service is closed/u);
-	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
-	const reopened = await SoundscaperDesktopProjectLibraryMain.start({
-		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'delete-successor' },
-		onLeaseLost: () => undefined, testControl: null,
-	});
-	try {
-		const successor = reopened.openSession(handshake);
-		assert.deepEqual(await successor.readProjectBundle(project.id), saved);
-		assert.deepEqual(await successor.deleteProject(request), {
-			projectId: project.id, metadataRevision: saved.metadataRevision + 1, deleted: true,
+for (const retirement of ['Main shutdown', 'renderer revocation', 'IPC disposal'] as const) {
+	test(`${retirement} retires a deferred Delete before its SQLite transaction starts`, async context => {
+		const { appDataPath, main, registration, handlers, connect } = await ipcFixture(context);
+		const renderer = {};
+		connect(renderer);
+		const project = createSoundscaperProject({ id: 'preserved-before-desktop-shutdown', title: 'The exact saved project' });
+		const publicationId = 'c'.repeat(48);
+		await handlers.get(CHANNELS.beginPublication)!(renderer, {
+			publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [],
 		});
-		assert.equal(await successor.readProjectBundle(project.id), null);
-		assert.equal(deletionCount.get()?.count, 1);
-	} finally { await reopened.close(); }
-});
+		const saved = await handlers.get(CHANNELS.finishPublication)!(renderer, { publicationId }) as SoundscaperDesktopProjectLibraryTransferBundle;
+		const request = {
+			projectId: project.id, expectedMetadataRevision: saved.metadataRevision,
+			expectedProject: { projectRevision: saved.project.projectRevision, projectSha256: saved.project.sha256 },
+		};
+		const pending = Promise.resolve(handlers.get(CHANNELS.deleteProject)!(renderer, request))
+			.then(() => null, (error: unknown) => error);
+		if (retirement === 'renderer revocation') await registration.revokeOwner(renderer);
+		else if (retirement === 'IPC disposal') await registration.dispose();
+		else await main.close();
+		const failure = await pending;
+		await main.close();
+
+		using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
+		const deletionCount = database.prepare('SELECT COUNT(*) AS count FROM metadata_journal');
+		assert.equal(deletionCount.get()?.count, 0);
+		assert.ok(failure instanceof Error);
+		assert.match(failure.message, /main (?:session|service) is closed/u);
+		const handshake = createSoundscaperDesktopProjectLibraryHandshake();
+		const reopened = await SoundscaperDesktopProjectLibraryMain.start({
+			appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'delete-successor' },
+			onLeaseLost: () => undefined, testControl: null,
+		});
+		try {
+			const successor = reopened.openSession(handshake);
+			assert.deepEqual(await successor.readProjectBundle(project.id), saved);
+			assert.deepEqual(await successor.deleteProject(request), {
+				projectId: project.id, metadataRevision: saved.metadataRevision + 1, deleted: true,
+			});
+			assert.equal(await successor.readProjectBundle(project.id), null);
+			assert.equal(deletionCount.get()?.count, 1);
+		} finally { await reopened.close(); }
+	});
+}
 
 test('an IPC handler removal failure still retires all sessions and the remaining handlers', async (context) => {
 	const failure = new Error('test handler removal failed');
