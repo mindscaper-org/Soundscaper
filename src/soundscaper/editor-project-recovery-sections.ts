@@ -4,18 +4,17 @@ import { normalizeLoudness } from '../common/editor/broadcast-wave-normalization
 import type { BextLoudnessField } from '../common/editor/broadcast-wave.ts';
 import { normalizeCartMetadata } from '../common/editor/cart-metadata.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
-import { normalizeIxmlMetadata, parseIxmlPayload } from '../common/editor/ixml.ts';
 import { createMasteringSequenceV23, MASTERING_SEQUENCE_LIMITS, type MasteringSequenceV23 } from '../common/editor/mastering-sequence.ts';
 import { validateProjectMasteringSequence } from '../common/editor/mastering-sequence-regions.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { isSequenceDropFrameRate } from '../common/editor/sequence-timecode.ts';
 import { SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT, sessionSnapshotName } from '../common/editor/session-snapshots.ts';
-import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { SUBPROJECT_LIMIT } from '../common/editor/subprojects.ts';
 import { AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS } from '../common/editor/timeline-annotation.ts';
 import { TRACK_PLAYLIST_LIMIT } from '../common/editor/track-playlist-records.ts';
 import { repairSoundscaperRecoveryAnnotation } from './editor-project-recovery-annotations.ts';
 import { repairRecoveryPlaylistName, restoreRecoveryDormantPlaylists } from './editor-project-recovery-dormant-playlists.ts';
+import { repairRecoveryIxmlSyncPoints } from './editor-project-recovery-ixml.ts';
 import { repairSignatureEvents, repairTempoEvents } from './editor-project-recovery-timing.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 
@@ -42,9 +41,13 @@ export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', v
 			for (const measurement of repaired.cleared) note(`${path}.${measurement}`, 'Cleared an invalid Broadcast Wave loudness measurement.');
 			continue;
 		}
-		const ixml = section === 'metadata' && key === 'ixml' ? repairIxmlSyncPointCounts(field) : null;
-		if (ixml && attempt(path, draft => { restore(draft, ixml.value); }, false, false)) {
-			for (const index of ixml.slots) note(`${path}.syncPoints[${String(index)}].sampleCount`, 'Restored an invalid iXML sync point count from the saved recorder XML.');
+		const ixml = section === 'metadata' && key === 'ixml' ? repairRecoveryIxmlSyncPoints(field) : null;
+		if (ixml && attempt(path, draft => { restore(draft, ixml.metadata); }, false, false)) {
+			for (const { index, missing } of ixml.repairs) {
+				const point = `${path}.syncPoints[${String(index)}]`;
+				if (missing) note(point, 'Restored a missing iXML sync point from the saved recorder XML.');
+				else note(`${point}.sampleCount`, 'Restored an invalid iXML sync point count from the saved recorder XML.');
+			}
 			continue;
 		}
 		const cart = section === 'metadata' && key === 'cart' ? repairCartPostTimers(field) : null;
@@ -69,29 +72,6 @@ function canonicalBextLoudness(value: unknown, field: BextLoudnessField): boolea
 	if (typeof value !== 'number') return false;
 	try { return Object.is(value, normalizeLoudness(value, field)); }
 	catch { return false; }
-}
-
-/** Use the saved recorder XML when it agrees with every undamaged projected field. */
-function repairIxmlSyncPointCounts(value: unknown): Readonly<{ value: DataRecord; slots: readonly number[] }> | null {
-	const saved = record(value);
-	if (typeof saved?.rawXml !== 'string' || !saved.rawXml || !Array.isArray(saved.syncPoints)) return null;
-	const points: readonly unknown[] = saved.syncPoints;
-	const slots: number[] = [];
-	for (const [index, value] of points.entries()) {
-		const point = record(value);
-		if (!point) return null;
-		try { normalizeIxmlMetadata({ syncPoints: [{ sampleCount: point.sampleCount as string }] }); }
-		catch { slots.push(index); }
-	}
-	if (!slots.length) return null;
-	try {
-		const parsed = parseIxmlPayload(new TextEncoder().encode(saved.rawXml));
-		if (parsed.syncPoints.length !== points.length) return null;
-		const syncPoints = points.slice();
-		for (const index of slots) syncPoints[index] = { ...record(points[index]), sampleCount: parsed.syncPoints[index]!.sampleCount };
-		const repaired = { ...saved, syncPoints };
-		return sameProjectSnapshot(repaired, parsed) ? { value: repaired, slots } : null;
-	} catch { return null; }
 }
 
 /** Isolate malformed post timers within the original eight-slot CART inventory. */

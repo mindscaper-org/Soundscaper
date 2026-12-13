@@ -28,7 +28,8 @@ const rawXml = '<BWFXML><IXML_VERSION>1.5</IXML_VERSION><PROJECT>Drama</PROJECT>
 	+ '</SYNC_POINT_LIST><RECORDER_NOTE confidence="manual">Control &amp; proof</RECORDER_NOTE></BWFXML>';
 
 for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-invalid-counts', 'conflicting-sample-count', 'conflicting-track-name',
-	'missing-original-xml', 'malformed-original-xml', 'different-point-identity'] as const) {
+	'missing-original-xml', 'malformed-original-xml', 'different-point-identity', 'missing-point-row', 'missing-point-with-conflicting-count',
+	'missing-point-with-malformed-xml'] as const) {
 	void test(`A real recovered copy exports exact iXML sync points after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
@@ -79,17 +80,18 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 		assert.ok(exported.blob);
 		const archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { metadata: { year: unknown; ixml: {
-				rawXml: string; syncPoints: { sampleCount: string; function: string }[]; tracks: { name: string }[];
+				rawXml: string; syncPoints: ({ sampleCount: string; function: string } | null)[]; tracks: { name: string }[];
 			} } };
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else {
 				const saved = raw.metadata.ixml;
-				saved.syncPoints[0]!.sampleCount = '-1';
+				if (damage.startsWith('missing-point')) saved.syncPoints[0] = null;
+				else saved.syncPoints[0]!.sampleCount = '-1';
 				if (damage === 'multiple-invalid-counts') saved.syncPoints[1]!.sampleCount = 'unknown';
-				if (damage === 'conflicting-sample-count') saved.syncPoints[1]!.sampleCount = '700';
+				if (damage === 'conflicting-sample-count' || damage === 'missing-point-with-conflicting-count') saved.syncPoints[1]!.sampleCount = '700';
 				if (damage === 'conflicting-track-name') saved.tracks[0]!.name = 'An independently edited label';
 				if (damage === 'missing-original-xml') saved.rawXml = '';
-				if (damage === 'malformed-original-xml') saved.rawXml = '<BWFXML><NOTE>Unfinished';
+				if (damage === 'malformed-original-xml' || damage === 'missing-point-with-malformed-xml') saved.rawXml = '<BWFXML><NOTE>Unfinished';
 				if (damage === 'different-point-identity') saved.syncPoints[0]!.function = 'OTHER';
 			}
 		});
@@ -105,7 +107,7 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 		assert.deepEqual(delivered.get('bext'), original.get('bext'));
 		const syncRepairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.startsWith('metadata.ixml.syncPoints[')) ?? [];
-		const slots = damage === 'invalid-sample-count' ? [0] : damage === 'multiple-invalid-counts' ? [0, 1] : [];
+		const slots = damage === 'invalid-sample-count' || damage === 'missing-point-row' ? [0] : damage === 'multiple-invalid-counts' ? [0, 1] : [];
 		if (damage !== 'unrelated-metadata' && !slots.length) {
 			assert.equal(reopened.metadata.ixml, undefined);
 			assert.equal(delivered.get('iXML'), undefined);
@@ -116,6 +118,6 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 		assert.deepEqual(delivered.get('iXML'), originalXML);
 		assert.deepEqual(reopened.metadata.ixml, ixml);
 		assert.deepEqual(syncRepairs.map(({ path, reasonCode }) => [path, reasonCode]), slots.map(slot =>
-			[`metadata.ixml.syncPoints[${String(slot)}].sampleCount`, 'data-reset']));
+			[`metadata.ixml.syncPoints[${String(slot)}]${damage === 'missing-point-row' ? '' : '.sampleCount'}`, 'data-reset']));
 	});
 }
