@@ -15,6 +15,7 @@ export async function snapshotSoundscaperDesktopStorePublication(
 	optionsValue: unknown = {},
 ) {
 	const options = projectPublicationWarningOptions(optionsValue);
+	options.signal?.throwIfAborted(); options.assertCurrent?.();
 	const snapshot = snapshotSoundscaperDesktopProject(profile, project);
 	let needsNativeWarning = false;
 	if (snapshot.byteLength > MAXIMUM_PROJECT_PUBLICATION_DOCUMENT_BYTES) {

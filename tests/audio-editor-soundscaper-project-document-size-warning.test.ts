@@ -119,6 +119,22 @@ test('ordinary desktop saves carry one detached snapshot across asynchronous adm
 	assert.equal(encode.mock.calls.filter(({ result }) => result instanceof Uint8Array && result.byteLength >= documentBytes).length, 6);
 	assert.deepEqual({ begins, reads }, { begins: 0, reads: 0 });
 
+	const cancelled = new DOMException('Save cancelled before snapshot', 'AbortError');
+	const superseded = new Error('Save superseded before snapshot');
+	const retiredSnapshots = [];
+	for (const { reason, ...authority } of [{ reason: cancelled, signal: AbortSignal.abort(cancelled) },
+		{ reason: superseded, assertCurrent() { throw superseded; } }]) {
+		clone.mock.resetCalls();
+		encode.mock.resetCalls();
+		await assert.rejects(adapter.saveProject(saved, { ...authority,
+			admitProjectPublication() { assert.fail('A retired Save cannot request capacity admission.'); },
+		}), (error: unknown) => error === reason);
+		retiredSnapshots.push({ documentClones: clone.mock.calls.length, largeEncodings: encode.mock.calls.filter(({ result }) =>
+			result instanceof Uint8Array && result.byteLength >= documentBytes).length });
+	}
+	assert.deepEqual(retiredSnapshots, [{ documentClones: 0, largeEncodings: 0 }, { documentClones: 0, largeEncodings: 0 }]);
+	assert.deepEqual({ begins, reads }, { begins: 0, reads: 0 });
+
 	const caller = { ...saved };
 	const entered = deferred<void>(), release = deferred<void>();
 	const saving = adapter.saveProject(caller, { admitProjectPublication() { entered.resolve(); return release.promise; } });
