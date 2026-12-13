@@ -5,7 +5,10 @@ import test from 'node:test';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createAudioEditorProjectV17 } from '../src/common/editor/project-v17.ts';
 import { importSoundscaperAudacityProject } from '../src/soundscaper/editor-audacity-project-import.ts';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
+import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 
 void test('flat import admits width records once while preserving their first exact match', () => {
 	const groups = Array.from({ length: 12 }, (_, index) => ({ id: `group-${String(index)}` }));
@@ -78,4 +81,60 @@ void test('legacy flat mixer import skips normalizing default bus racks again', 
 	assert.equal(extraGraphAdmissions, 1, 'only the explicit mono width needs a second graph admission');
 	context.diagnostic(`${unrelatedParentRecords} unrelated folder parent records indexed during legacy mixer import`);
 	assert.equal(unrelatedParentRecords, 0);
+});
+
+void test('legacy foldered import discovers shared mixer ancestors once', async context => {
+	const frames = 64;
+	const dialogue = createAudioSource({ id: 'dialogue', frameCount: frames, channelCount: 2 });
+	const reference = createAudioSource({ id: 'reference', frameCount: frames, channelCount: 2 });
+	const dialogueClip = createAudioClip({ id: 'voice-edit', sourceId: dialogue.id, durationFrames: frames });
+	const referenceClip = createAudioClip({ id: 'guide-edit', sourceId: reference.id, durationFrames: frames, timelineStartFrame: frames });
+	const voice = createAudioTrack({ id: 'voice', clipIds: [dialogueClip.id] });
+	const guide = createAudioTrack({ id: 'guide', clipIds: [referenceClip.id] });
+	const peers = Array.from({ length: 63 }, (_, index) => createAudioTrack({ id: `nested-peer-${String(index)}` }));
+	const chain = Array.from({ length: 12 }, (_, index) => `mix-folder-${String(index)}`);
+	const branching = 'reference-folder';
+	const empty = 'empty-folder';
+	const known = new Set([...chain, branching]);
+	const decoded = createAudioEditorProjectV17({
+		id: 'legacy-nested-mix', sources: [dialogue, reference], clips: [dialogueClip, referenceClip],
+		tracks: [voice, ...peers, guide], trackFolders: [...chain, branching, empty].map(id => ({ id, name: id })),
+		sequences: [{ id: 'main-sequence', trackNodes: [
+			...chain.map((id, index) => ({ kind: 'folder' as const, id, parentFolderId: chain[index - 1] ?? null })),
+			...[voice, ...peers].map(({ id }) => ({ kind: 'track' as const, id, parentFolderId: chain.at(-1)! })),
+			{ kind: 'folder', id: branching, parentFolderId: chain[3]! },
+			{ kind: 'track', id: guide.id, parentFolderId: branching },
+			{ kind: 'folder', id: empty, parentFolderId: null },
+		] }],
+	});
+	const add = Set.prototype.add;
+	let ancestorVisits = 0;
+	const probe = context.mock.method(Set.prototype, 'add', function (this: Set<unknown>, value: unknown) {
+		if (typeof value === 'string' && known.has(value)
+			&& new Error().stack?.includes('createFolderAwareDefaultMixerGraph')) ancestorVisits++;
+		return add.call(this, value);
+	});
+	let imported: ReturnType<typeof importSoundscaperAudacityProject>;
+	try { imported = importSoundscaperAudacityProject(decoded); }
+	finally { probe.mock.restore(); }
+	assert.deepEqual(imported.mixer.groups.map(({ id }) => id), [...[...chain].reverse(), branching]);
+	const bySource = new Map(imported.mixer.edges.filter(edge => edge.source.kind !== 'master')
+		.map(edge => ['id' in edge.source ? edge.source.id : '', edge.destination]));
+	for (const [index, id] of chain.entries()) assert.deepEqual(bySource.get(id), index === 0
+		? { kind: 'master' } : { kind: 'mixer-node', id: chain[index - 1] });
+	for (const { id } of [voice, ...peers]) assert.deepEqual(bySource.get(id), { kind: 'mixer-node', id: chain.at(-1) });
+	assert.deepEqual(bySource.get(guide.id), { kind: 'mixer-node', id: branching });
+	assert.deepEqual(bySource.get(branching), { kind: 'mixer-node', id: chain[3] });
+	const samples = [new Float32Array(frames).fill(0.125), new Float32Array(frames).fill(-0.25)];
+	const guidePcm = [new Float32Array(frames).fill(0.375), new Float32Array(frames).fill(-0.5)];
+	samples[0]![0] = -0;
+	guidePcm[1]![0] = -0;
+	const fixture = await audioRenderCustody(context);
+	await fixture.open(imported, new Map([[dialogue.id, samples], [reference.id, guidePcm]]));
+	assert.deepEqual(clipboardProject(fixture.controller.project).mixer, imported.mixer);
+	const mix = await fixture.render(2 * frames);
+	assert.deepEqual(mix.map(channel => [channel[frames - 1], channel[2 * frames - 1]]), [[0.125, 0.375], [-0.25, -0.5]]);
+	assertPcmChannelsEqual(await readCustodyPcm(fixture.store, dialogue), samples, 'original signed-zero dialogue PCM');
+	assertPcmChannelsEqual(await readCustodyPcm(fixture.store, reference), guidePcm, 'original signed-zero guide PCM');
+	assert.equal(ancestorVisits, known.size);
 });

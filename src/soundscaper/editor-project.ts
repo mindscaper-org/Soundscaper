@@ -196,7 +196,8 @@ function createFolderAwareDefaultMixerGraph(project: Record<string, unknown>): M
 	const owning = new Set<string>()
 	for (const track of tracks) {
 		let parent = parentByTrack.get(String(track.id)) ?? null
-		while (parent !== null) {
+		// A visited folder already brought in its entire parent chain.
+		while (parent !== null && !owning.has(parent)) {
 			owning.add(parent)
 			parent = parentByFolder.get(parent) ?? null
 		}
