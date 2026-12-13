@@ -22,7 +22,7 @@ const SPAN = SAMPLE_RATE / 4;
 const GROUP = 'synchronized-lanes';
 const LINK = 'original-sync-link';
 
-for (const damage of ['unrelated-metadata', 'missing-audio-lane', 'missing-video-lane', 'conflicting-lane',
+for (const damage of ['unrelated-metadata', 'missing-audio-lane', 'missing-video-lane', 'missing-two-independent-lanes', 'conflicting-lane',
 	'no-saved-lane', 'missing-link-member', 'competing-link-member', 'misaligned-ranges', 'bad-picture-body', 'bad-audio-body',
 	'external-picture'] as const) {
 	void test(`A real Recover Copy preserves exact synchronized lanes only with complete evidence after ${damage}`, async context => {
@@ -59,9 +59,20 @@ for (const damage of ['unrelated-metadata', 'missing-audio-lane', 'missing-video
 			sequenceStartFrame: 1, sequenceFrameCount: 1, sourceInFrame: 1, sourceFrameCount: 1, avLinkId: LINK,
 		}, { source: picture, sequence, projectSampleRate: SAMPLE_RATE });
 		const video = createVideoTrack({ id: 'camera-track', clipIds: [camera.id], laneGroupId: GROUP });
+		const twoLanes = damage === 'missing-two-independent-lanes';
+		const roomLink = 'room-sync-link';
+		const roomGroup = 'room-synchronized-lanes';
+		const roomCamera = createVideoClip({ id: 'room-camera-clip', sourceId: picture.id, sequenceId: sequence.id,
+			sequenceStartFrame: 3, sequenceFrameCount: 1, sourceInFrame: 3, sourceFrameCount: 1, avLinkId: roomLink,
+		}, { source: picture, sequence, projectSampleRate: SAMPLE_RATE });
+		const roomVideo = createVideoTrack({ id: 'room-camera-track', clipIds: [roomCamera.id], laneGroupId: roomGroup });
+		const roomAudio = twoLanes ? createAudioClip({ ...roomTone.clip, avLinkId: roomLink }) : roomTone.clip;
+		const roomTrack = twoLanes ? createAudioTrack({ ...roomTone.track, laneGroupId: roomGroup }) : roomTone.track;
+		const tracks = [video, dialogue.track, ...(twoLanes ? [roomVideo] : []), roomTrack];
+		const clips = [camera, dialogue.clip, ...(twoLanes ? [roomCamera] : []), roomAudio];
 		const project = createSoundscaperProject({ id: 'recover-saved-lane-group', sampleRate: SAMPLE_RATE, primarySequenceId: sequence.id,
-			sequences: [{ ...sequence, trackIds: [video.id, dialogue.track.id, roomTone.track.id] }],
-			tracks: [video, dialogue.track, roomTone.track], clips: [camera, dialogue.clip, roomTone.clip],
+			sequences: [{ ...sequence, trackIds: tracks.map(({ id }) => id) }],
+			tracks, clips,
 			sources: [picture, dialogue.source, roomTone.source], selection: { startFrame: SPAN, endFrame: 2 * SPAN,
 				trackIds: [video.id, dialogue.track.id], clipIds: [camera.id, dialogue.clip.id] },
 		});
@@ -74,6 +85,7 @@ for (const damage of ['unrelated-metadata', 'missing-audio-lane', 'missing-video
 			else if (damage === 'missing-video-lane') delete saved.tracks[0]!.laneGroupId;
 			else if (damage === 'conflicting-lane') saved.tracks[1]!.laneGroupId = 'conflicting-lanes';
 			else delete saved.tracks[1]!.laneGroupId;
+			if (twoLanes) delete saved.tracks[2]!.laneGroupId;
 			if (damage === 'no-saved-lane') delete saved.tracks[0]!.laneGroupId;
 			if (damage === 'missing-link-member') saved.clips[1]!.avLinkId = null;
 			if (damage === 'competing-link-member') saved.clips[2]!.avLinkId = LINK;
@@ -98,7 +110,7 @@ for (const damage of ['unrelated-metadata', 'missing-audio-lane', 'missing-video
 		const reopened: unknown = await receiver.loadProject(recovered.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
-		assert.deepEqual(reopened.clips.find(({ id }) => id === roomTone.clip.id), project.clips[2]);
+		assert.deepEqual(reopened.clips.find(({ id }) => id === roomTone.clip.id), roomAudio);
 		for (const { source, pcm } of audio) {
 			if (source.id !== missingSource) assertPcmChannelsEqual(await readCustodyPcm(receiver, source), [pcm], source.id);
 		}
@@ -108,8 +120,8 @@ for (const damage of ['unrelated-metadata', 'missing-audio-lane', 'missing-video
 		}
 		const laneRepairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => /^tracks\[\d+\]\.laneGroupId$/u.test(path)) ?? [];
-		const restores = damage === 'missing-audio-lane' || damage === 'missing-video-lane';
-		if (!restores && damage !== 'unrelated-metadata') {
+		const restoredSlots = twoLanes ? [1, 2] : damage === 'missing-audio-lane' ? [1] : damage === 'missing-video-lane' ? [0] : [];
+		if (restoredSlots.length === 0 && damage !== 'unrelated-metadata') {
 			assert.ok(reopened.tracks.every(track => track.laneGroupId === null));
 			assert.ok(reopened.clips.every(clip => clip.avLinkId === null));
 			assert.deepEqual(laneRepairs, []);
@@ -122,9 +134,9 @@ for (const damage of ['unrelated-metadata', 'missing-audio-lane', 'missing-video
 			const { timelineStartFrame, timelineEndFrame } = resolveRuntimeClipProjection(reopened, clip);
 			return [timelineStartFrame, timelineEndFrame];
 		}), [[SPAN, 2 * SPAN], [SPAN, 2 * SPAN]]);
-		assert.deepEqual(laneRepairs.map(({ path, reasonCode }) => [path, reasonCode]), restores
-			? [[`tracks[${damage === 'missing-audio-lane' ? 1 : 0}].laneGroupId`, 'data-reset']] : []);
+		assert.deepEqual(laneRepairs.map(({ path, reasonCode }) => [path, reasonCode]),
+			restoredSlots.map(slot => [`tracks[${String(slot)}].laneGroupId`, 'data-reset']));
 		const edited = applySoundscaperProjectCommand(reopened, { type: 'clip/remove', clipId: camera.id });
-		assert.deepEqual(edited.clips, [project.clips[2]]);
+		assert.deepEqual(edited.clips, project.clips.slice(2));
 	});
 }

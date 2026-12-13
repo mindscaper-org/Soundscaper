@@ -16,7 +16,7 @@ import {
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
-import { restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
+import { repairSoundscaperRecoveryMediaLanes, restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
 import { createSoundscaperRecoveryAutomationRepair } from './editor-project-recovery-automation.ts';
 import { repairSoundscaperRecoveryFreezeMetadata } from './editor-project-recovery-freeze.ts';
 import { restoreSoundscaperRecoverySources } from './editor-project-recovery-media.ts';
@@ -138,6 +138,11 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	if (repairedTrackTypes) {
 		for (const index of repairedTrackTypes.slots) note(`tracks[${String(index)}].type`, 'Restored the missing audio track type from its saved clips.');
 		return report(original, repairedTrackTypes.project, changes);
+	}
+	const repairedLanes = repairSoundscaperRecoveryMediaLanes(original, raw.sources, hasVerifiedAudio);
+	if (repairedLanes) {
+		for (const index of repairedLanes.slots) note(`tracks[${String(index)}].laneGroupId`, 'Restored the missing media lane group from its verified linked clips.');
+		return report(original, repairedLanes.project, changes);
 	}
 	const repairedVideoClips = archiveEvidence?.verifiedVideoOriginals.size
 		? repairSoundscaperRecoveryVideoClipOwnership(original, raw, clipSlots, archiveEvidence.verifiedVideoOriginals) : null;

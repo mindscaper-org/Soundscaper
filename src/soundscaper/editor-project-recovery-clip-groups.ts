@@ -4,7 +4,7 @@ import { externalMediaForSource } from '../common/editor/desktop-external-media.
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { projectSafeInteger, validateProjectEnvelope } from '../common/editor/project-validation-primitives.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
-import { validateSoundscaperProject } from './editor-project-validation.ts';
+import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
 
 type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
@@ -25,13 +25,6 @@ interface SavedClipRecoveryEvidence {
 	readonly tempoMap: unknown;
 	hasVerifiedAudio(id: string): boolean;
 }
-interface SavedMediaLaneRepair {
-	readonly index: number;
-	readonly groupId: string;
-	readonly trackIds: ReadonlySet<unknown>;
-	readonly clipIds: readonly [string, string];
-}
-
 /** Rebuild relationships that cannot pass document validation one member at a time. */
 export function restoreSoundscaperRecoveryClipGroups(
 	raw: DataRecord,
@@ -42,8 +35,6 @@ export function restoreSoundscaperRecoveryClipGroups(
 	evidence?: SavedClipRecoveryEvidence,
 ): void {
 	const tracks = records(raw.tracks).filter(track => acceptedTracks.has(String(track.id)));
-	const laneRepair = evidence && tracks.some(track => !Object.hasOwn(track, 'laneGroupId'))
-		? recoverSavedMediaLane(evidence, raw, acceptedTracks) : null;
 	const groups = new Map<string, DataRecord[]>();
 	for (const track of tracks) {
 		if (typeof track.laneGroupId !== 'string' || !track.laneGroupId) continue;
@@ -51,7 +42,6 @@ export function restoreSoundscaperRecoveryClipGroups(
 		members.push(track); groups.set(track.laneGroupId, members);
 	}
 	for (const [id, members] of groups) {
-		if (id === laneRepair?.groupId) continue;
 		const ids = new Set(members.map(track => track.id));
 		attempt(`tracks.laneGroupId[${id}]`, draft => {
 			draft.tracks = records(draft.tracks).map(track => ids.has(track.id) ? { ...track, laneGroupId: id } : track);
@@ -166,7 +156,6 @@ export function restoreSoundscaperRecoveryClipGroups(
 	}
 
 	function admit(block: readonly OwnedClip[], detach: boolean, reportFailure = true): boolean {
-		const restoredLane = !detach && laneRepair?.clipIds.every(id => block.some(({ clip }) => clip.id === id)) ? laneRepair : null;
 		const accepted = attempt(`clips[${String(block[0]!.index)}]`, draft => {
 			const additions = block.map(({ clip }) => detach ? { ...clip, avLinkId: null } : clip);
 			draft.clips = [...values(draft.clips), ...additions];
@@ -182,11 +171,9 @@ export function restoreSoundscaperRecoveryClipGroups(
 				const added = additionsByTrack.get(track.id);
 				if (!added) return track;
 				const admitted = new Set([...values(track.clipIds), ...added]);
-				return { ...track, clipIds: orderedByTrack.get(track.id)?.filter(id => admitted.has(id)) ?? [],
-					...(restoredLane?.trackIds.has(track.id) ? { laneGroupId: restoredLane.groupId } : {}) };
+				return { ...track, clipIds: orderedByTrack.get(track.id)?.filter(id => admitted.has(id)) ?? [] };
 			});
 		}, true, reportFailure);
-		if (accepted && restoredLane) note(`tracks[${String(restoredLane.index)}].laneGroupId`, 'Restored the missing media lane group from its verified linked clips.');
 		if (accepted) for (const { index, restoredLinearFadeIn, restoredSourceStart, restoredTimelineBinMarker, restoredAnchor, restoredTitle, omittedEnvelopeTail } of block) {
 			if (restoredLinearFadeIn) note(`clips[${String(index)}].fadeInShape`, 'Restored the linear incoming fade after finding an invalid shape.');
 			if (restoredSourceStart) note(`clips[${String(index)}].sourceStartFrame`, 'Restored the missing source start from exact audio trim bounds.');
@@ -203,50 +190,48 @@ export function restoreSoundscaperRecoveryClipGroups(
 	}
 }
 
-/** Use the surviving adjacent lane's identity only when both saved clips still prove the relationship. */
-function recoverSavedMediaLane(evidence: SavedClipRecoveryEvidence, raw: DataRecord,
-	acceptedTracks: ReadonlySet<string>,
-): SavedMediaLaneRepair | null {
-	const saved = evidence.saved;
+/** Restore each missing lane identity only when verified linked clips establish the saved relationship. */
+export function repairSoundscaperRecoveryMediaLanes(saved: DataRecord, retainedSources: unknown,
+	hasVerifiedAudio: (id: string) => boolean,
+): Readonly<{ project: SoundscaperProject; slots: readonly number[] }> | null {
 	const tracks = values(saved.tracks).map(record);
 	const missing = tracks.flatMap((track, index) => track && (track.type === 'audio' || track.type === 'video')
 		&& !Object.hasOwn(track, 'laneGroupId') ? [{ track, index }] : []);
-	if (missing.length !== 1) return null;
-	const { track, index } = missing[0]!;
-	const partner = tracks[index + (track.type === 'video' ? 1 : -1)];
-	if (!partner || partner.type !== (track.type === 'video' ? 'audio' : 'video') || typeof partner.laneGroupId !== 'string'
-		|| typeof track.id !== 'string' || typeof partner.id !== 'string'
-		|| !acceptedTracks.has(track.id) || !acceptedTracks.has(partner.id)) return null;
-	const trackIds = new Set([track.id, partner.id]);
-	if (!records(saved.sequences).some(sequence => {
-		const owned = values(sequence.trackIds);
-		return owned.includes(track.id) && owned.includes(partner.id);
-	})) return null;
-	const sourcesById = exactRecordIdIndex(records(raw.sources));
+	if (!missing.length) return null;
+	const sourcesById = exactRecordIdIndex(records(retainedSources));
 	if (!records(saved.sources).every(source => sourcesById.get(source.id))) return null;
+	const sequences = records(saved.sequences);
 	const clipsById = exactRecordIdIndex(records(saved.clips));
-	const videoTrack = track.type === 'video' ? track : partner;
-	const audioTrack = track.type === 'audio' ? track : partner;
-	const audioByLink = exactRecordIdIndex(values(audioTrack.clipIds).flatMap(id => {
-		const clip = clipsById.get(id);
-		return clip?.kind === 'audio' && typeof clip.avLinkId === 'string' ? [{ id: clip.avLinkId, clip }] : [];
-	}));
-	for (const id of values(videoTrack.clipIds)) {
-		const picture = clipsById.get(id);
-		if (picture?.kind !== 'video' || typeof picture.id !== 'string' || typeof picture.avLinkId !== 'string') continue;
-		const audio = audioByLink.get(picture.avLinkId)?.clip;
-		const original = sourcesById.get(picture.sourceId);
-		if (typeof audio?.id !== 'string' || typeof audio.sourceId !== 'string' || !evidence.hasVerifiedAudio(audio.sourceId)
-			|| original?.kind !== 'video' || typeof original.contentSha256 !== 'string') continue;
-		try {
-			if (externalMediaForSource(original)) continue;
-			const repaired = tracks.slice();
+	const repaired = tracks.slice();
+	try {
+		for (const { track, index } of missing) {
+			const partner = tracks[index + (track.type === 'video' ? 1 : -1)];
+			if (!partner || partner.type !== (track.type === 'video' ? 'audio' : 'video') || typeof partner.laneGroupId !== 'string'
+				|| typeof track.id !== 'string' || typeof partner.id !== 'string') return null;
+			if (!sequences.some(sequence => {
+				const owners = values(sequence.trackIds);
+				return owners.includes(track.id) && owners.includes(partner.id);
+			})) return null;
+			const videoTrack = track.type === 'video' ? track : partner;
+			const audioTrack = track.type === 'audio' ? track : partner;
+			const audioByLink = exactRecordIdIndex(values(audioTrack.clipIds).flatMap(id => {
+				const clip = clipsById.get(id);
+				return clip?.kind === 'audio' && typeof clip.avLinkId === 'string' ? [{ id: clip.avLinkId, clip }] : [];
+			}));
+			const verifiedPair = values(videoTrack.clipIds).some(id => {
+				const picture = clipsById.get(id);
+				if (picture?.kind !== 'video' || typeof picture.id !== 'string' || typeof picture.avLinkId !== 'string') return false;
+				const audio = audioByLink.get(picture.avLinkId)?.clip;
+				const original = sourcesById.get(picture.sourceId);
+				return typeof audio?.id === 'string' && typeof audio.sourceId === 'string' && hasVerifiedAudio(audio.sourceId)
+					&& original?.kind === 'video' && typeof original.contentSha256 === 'string' && !externalMediaForSource(original);
+			});
+			if (!verifiedPair) return null;
 			repaired[index] = { ...track, laneGroupId: partner.laneGroupId };
-			validateSoundscaperProject({ ...saved, tracks: repaired });
-			return { index, groupId: partner.laneGroupId, trackIds, clipIds: [picture.id, audio.id] };
-		} catch { return null; }
-	}
-	return null;
+		}
+		const project = { ...saved, tracks: repaired };
+		return validateSoundscaperProject(project) ? { project, slots: missing.map(({ index }) => index) } : null;
+	} catch { return null; }
 }
 
 /** Use the saved clip and owners before recovery removes any conflicting rows. */
