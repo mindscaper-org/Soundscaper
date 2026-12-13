@@ -259,14 +259,15 @@ function resolveValidatedAutomationTarget(project: SoundscaperProject, laneId: s
 	const laneValue = project.automationLanes.find(({ id }) => id === laneId);
 	if (!laneValue) return null;
 	const address = laneValue.address;
-	const effect = address.kind === 'effect' ? effectForStrip(project, address.strip, address.effectId) : null;
+	const owner = address.kind === 'edge' ? null : stripRecord(project, address.strip);
+	const effect = address.kind === 'effect' ? effectForStrip(owner, address.effectId) : null;
 	const descriptor = parameterDescriptor(project, address, effect);
 	const lane = prepareAutomationLaneForSchedulingV21(laneValue, { descriptor });
 	return Object.freeze({
 		lane,
 		descriptor,
-		controlValue: parameterControlValue(project, descriptor, effect),
-		locked: addressLocked(project, descriptor.address),
+		controlValue: parameterControlValue(project, descriptor, owner, effect),
+		locked: address.kind !== 'edge' && address.strip.kind === 'track' && owner?.locked === true,
 	});
 }
 
@@ -310,6 +311,7 @@ function parameterDescriptor(
 function parameterControlValue(
 	project: SoundscaperProject,
 	descriptor: ParameterDescriptor,
+	owner: DataRecord | null,
 	effect: DataRecord | null,
 ): number {
 	const { address } = descriptor;
@@ -319,9 +321,8 @@ function parameterControlValue(
 		return edge.level;
 	}
 	if (address.kind === 'strip') {
-		const strip = stripRecord(project, address.strip);
-		if (!strip) throw new ReferenceError('Automation strip is unavailable.');
-		return numericParameter(own(strip, address.parameterId), descriptor);
+		if (!owner) throw new ReferenceError('Automation strip is unavailable.');
+		return numericParameter(own(owner, address.parameterId), descriptor);
 	}
 	if (!effect) throw new ReferenceError('Automation effect is unavailable.');
 	const params = record(own(effect, 'params'));
@@ -341,11 +342,9 @@ function stripRecord(project: SoundscaperProject, strip: StripRef): DataRecord |
 }
 
 function effectForStrip(
-	project: SoundscaperProject,
-	strip: StripRef,
+	owner: DataRecord | null,
 	effectId: string,
 ): DataRecord | null {
-	const owner = stripRecord(project, strip);
 	const effects = own(owner, 'effects');
 	if (!Array.isArray(effects)) return null;
 	return record(effects.find((effect) => own(record(effect), 'id') === effectId));
@@ -359,13 +358,6 @@ function effectElement(params: DataRecord | null, elementId: string): DataRecord
 		if (element) return record(element);
 	}
 	return null;
-}
-
-function addressLocked(project: SoundscaperProject, address: ParameterAddress): boolean {
-	if (address.kind === 'edge') return false;
-	if (address.strip.kind !== 'track') return false;
-	const trackId = address.strip.id;
-	return project.tracks.find(({ id }) => id === trackId)?.locked === true;
 }
 
 function numericParameter(value: unknown, descriptor: ParameterDescriptor): number {
