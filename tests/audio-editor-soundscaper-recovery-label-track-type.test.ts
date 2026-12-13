@@ -9,10 +9,11 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
-import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
 for (const damage of ['unrelated-metadata', 'missing-label-type', 'missing-label-and-audio-type', 'conflicting-sequence',
-	'explicit-type', 'contradictory-media-fields', 'invalid-label-extent'] as const) {
+	'explicit-type', 'contradictory-media-fields', 'invalid-label-extent', 'missing-label-and-bad-guide',
+	'conflicting-sequence-and-bad-guide'] as const) {
 	void test(`Recover Copy preserves verified caption tracks after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); });
@@ -24,14 +25,24 @@ for (const damage of ['unrelated-metadata', 'missing-label-type', 'missing-label
 		await writer.commit();
 		const clip = createAudioClip({ id: 'dialogue-clip', sourceId: source.id, durationFrames: pcm.length });
 		const audio = createAudioTrack({ id: 'dialogue', clipIds: [clip.id] });
+		const damagedGuide = damage.endsWith('bad-guide');
+		const guide = createAudioSource({ id: 'guide-source', sampleRate: 48_000, frameCount: pcm.length, channelCount: 1 });
+		const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, durationFrames: pcm.length });
+		const guideTrack = createAudioTrack({ id: 'guide', clipIds: [guideClip.id] });
+		if (damagedGuide) {
+			const guideWriter = await sender.beginSourceWrite(guide.storageKey, guide);
+			await guideWriter.write([new Float32Array(pcm.length).fill(0.75)]);
+			await guideWriter.commit();
+		}
 		const captions = createLabelTrack({ id: 'captions', color: 'blue', name: 'Dialogue captions', height: 108, labels: [
 			{ id: 'absolute', title: 'First <cue>', color: 'green', startFrame: 0, endFrame: 12_000 },
 			{ id: 'musical', title: 'Second & last', color: 'red', anchor: 'musical',
 				startBeat: { num: 3, den: 1 }, endBeat: { num: 5, den: 1 } },
 		] });
 		const project = createSoundscaperProject({ id: 'missing-caption-track-type', sampleRate: 48_000,
-			sources: [source], clips: [clip], tracks: [audio, captions], primarySequenceId: 'programme',
-			sequences: [{ id: 'programme', trackIds: [audio.id, captions.id] }, { id: 'alternate', trackIds: [] }],
+			sources: damagedGuide ? [source, guide] : [source], clips: damagedGuide ? [clip, guideClip] : [clip],
+			tracks: damagedGuide ? [audio, captions, guideTrack] : [audio, captions], primarySequenceId: 'programme',
+			sequences: [{ id: 'programme', trackIds: [audio.id, captions.id, ...(damagedGuide ? [guideTrack.id] : [])] }, { id: 'alternate', trackIds: [] }],
 			tempoMap: { mode: 'musical', events: [
 				{ id: 'initial-tempo', beat: { num: 0, den: 1 }, bpm: { num: 120, den: 1 } },
 				{ id: 'tempo-change', beat: { num: 4, den: 1 }, bpm: { num: 60, den: 1 } },
@@ -40,7 +51,7 @@ for (const damage of ['unrelated-metadata', 'missing-label-type', 'missing-label
 		await sender.saveProject(project);
 		const exported = await archive.exportScapeProject(project, sender);
 		assert.ok(exported.blob);
-		const damaged = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
+		const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { tracks: (Record<string, unknown> & { labels: Record<string, unknown>[] })[];
 				sequences: { trackIds: string[] }[]; metadata: Record<string, unknown> };
 			const captionTrack = raw.tracks[1]!;
@@ -51,23 +62,31 @@ for (const damage of ['unrelated-metadata', 'missing-label-type', 'missing-label
 			if (damage === 'explicit-type') captionTrack.type = null;
 			else delete captionTrack.type;
 			if (damage === 'missing-label-and-audio-type') delete raw.tracks[0]!.type;
-			if (damage === 'conflicting-sequence') raw.sequences[1]!.trackIds.push(captions.id);
+			if (damage.startsWith('conflicting-sequence')) raw.sequences[1]!.trackIds.push(captions.id);
 			if (damage === 'contradictory-media-fields') captionTrack.clipIds = [clip.id];
 			if (damage === 'invalid-label-extent') captionTrack.labels[0]!.endFrame = -1;
 		});
+		const damaged = damagedGuide ? await rewriteScapeManifest(edited, (manifest: unknown) => {
+			const { assets } = manifest as { assets: { sourceId: string; sha256: string }[] };
+			const asset = assets.find(({ sourceId }) => sourceId === guide.id);
+			assert.ok(asset);
+			asset.sha256 = 'f'.repeat(64);
+		}) : edited;
 		const recovered = await archive.importScapeProject(damaged, store, { recover: true });
 		const reopened: unknown = await store.loadProject(recovered.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
-		assert.deepEqual(reopened.clips, project.clips);
+		assert.deepEqual(reopened.clips, [clip]);
+		assert.deepEqual(reopened.sources, [source]);
 		const stored = reopened.sources[0];
 		assert.ok(stored?.kind === 'audio');
 		assertPcmChannelsEqual(await readCustodyPcm(store, stored), [pcm], 'stored dialogue');
 		const repairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.endsWith('.type')).map(({ path, reasonCode }) => [path, reasonCode]);
-		const inferredCaption = damage === 'missing-label-type' || damage === 'missing-label-and-audio-type';
+		const inferredCaption = damage === 'missing-label-type' || damage === 'missing-label-and-audio-type' || damage === 'missing-label-and-bad-guide';
 		const keepCaptions = damage === 'unrelated-metadata' || inferredCaption;
-		assert.deepEqual(reopened.tracks, keepCaptions ? project.tracks : project.tracks.slice(0, 1));
+		const retainedTracks = project.tracks.filter(({ id }) => keepCaptions || id !== captions.id);
+		assert.deepEqual(reopened.tracks, retainedTracks.map(track => track.id === guideTrack.id ? { ...track, clipIds: [] } : track));
 		assert.deepEqual(repairs, inferredCaption ? [
 			...(damage === 'missing-label-and-audio-type' ? [['tracks[0].type', 'data-reset']] : []),
 			['tracks[1].type', 'data-reset'],
