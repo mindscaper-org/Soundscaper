@@ -47,7 +47,9 @@ export async function runHeadlessMacroBatch(bridge: HeadlessMacroBridge): Promis
 			folderId = outputDirectory(await fileService.chooseBatchSaveDirectory()).id;
 			signal.throwIfAborted();
 			const names = inputs.map(input => macroFileBatchOutputName(input.name, format));
-			const planned = outputDirectory(await fileService.planBatchSaveOutputs(folderId, names));
+			const plan = await fileService.planBatchSaveOutputs(folderId, names);
+			signal.throwIfAborted();
+			const planned = outputDirectory(plan);
 			if (planned.id !== folderId || planned.files.length !== inputs.length) throw new Error('The output plan changed.');
 			let reported = 0;
 			const report = (rows: readonly MacroFileBatchRow[], _total?: number, current?: string | null): void => {
