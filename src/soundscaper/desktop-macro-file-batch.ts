@@ -10,6 +10,9 @@ export type DesktopMacroFileBatchRequest = MacroFileBatchRequest<MacroBatchInput
 export type DesktopMacroFileBatchAction = (request: DesktopMacroFileBatchRequest) => Promise<readonly MacroFileBatchRow[]>;
 type Parent = ReturnType<typeof createAudioEditorController>;
 
+const MAXIMUM_DECODE_CACHE_BYTES = 16 * 1024 * 1024;
+const MAXIMUM_DECODE_CACHE_ENTRIES = 4;
+
 /** Keep batch controller construction out of startup and bind its lifetime to the desktop editor. */
 export function createDesktopMacroFileBatchBinding(parent: Parent, options: Pick<ControllerOptions,
 	'fileService' | 'locale' | 'copy' | 'confirmFileSizeWarning' | 'confirmMonoConversion'>) {
@@ -32,16 +35,32 @@ export function createDesktopMacroFileBatchBinding(parent: Parent, options: Pick
 			const providedResolver = request.resolveAudioInput;
 			const inputResolver = providedResolver ?? createMacroAudioInputResolver(fileService,
 				(bytes, sampleRate) => parent.engine.decodeAudioData(bytes, { sampleRate }));
-			// Each script host admits its own copy. Keep only the most recent built-in decode for this batch.
-			let recent: Readonly<{ key: string; input: MacroAudioInput }> | undefined;
+			// Each script host admits its own copy. Bound all reusable built-in decodes to one input's byte limit.
+			const recent = new Map<string, Readonly<{ input: MacroAudioInput; bytes: number }>>();
+			let cachedBytes = 0;
 			const resolveAudioInput: typeof inputResolver = async (key, sampleRate, inputSignal) => {
 				try {
-					if (recent?.key === key && recent.input.sampleRate === sampleRate) {
-						inputSignal.throwIfAborted();
-						return recent.input;
+					if (providedResolver) return await inputResolver(key, sampleRate, inputSignal);
+					inputSignal.throwIfAborted();
+					const cacheKey = `${key}:${String(sampleRate)}`;
+					const cached = recent.get(cacheKey);
+					if (cached) {
+						recent.delete(cacheKey);
+						recent.set(cacheKey, cached);
+						return cached.input;
 					}
 					const input = await inputResolver(key, sampleRate, inputSignal);
-					if (!providedResolver) recent = { key, input };
+					const bytes = input.channels.reduce((sum, channel) => sum + channel.byteLength, 0);
+					if (bytes > MAXIMUM_DECODE_CACHE_BYTES) return input;
+					const previous = recent.get(cacheKey);
+					if (previous) { recent.delete(cacheKey); cachedBytes -= previous.bytes; }
+					for (const [oldest, entry] of recent) {
+						if (recent.size < MAXIMUM_DECODE_CACHE_ENTRIES && cachedBytes + bytes <= MAXIMUM_DECODE_CACHE_BYTES) break;
+						recent.delete(oldest);
+						cachedBytes -= entry.bytes;
+					}
+					recent.set(cacheKey, { input, bytes });
+					cachedBytes += bytes;
 					return input;
 				} catch (error) { if (error instanceof Error && error.name === 'AbortError') cancellation.abort(error); throw error; }
 			};
