@@ -19,6 +19,8 @@ import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE as PROFILE } from '../src/soundscap
 import { createSoundscaperEphemeralProjectStore, createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js';
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 
@@ -76,18 +78,41 @@ void test('desktop project copies persist bounded UTF-8 titles', async context =
 		assert.equal(Buffer.byteLength(LONG_TITLE), 1_024);
 
 		for (const [label, title, prefix] of [['long', LONG_TITLE, PREFIX], ['short', SHORT_TITLE, SHORT_TITLE]] as const) {
-			await context.test(`managed recovery publishes a copy with a ${label} title`, async () => {
-				const original = createSoundscaperProject({ id: `managed-${label}`, title });
+			await context.test(`managed recovery publishes a copy with a ${label} title`, async scenario => {
+				const pcm = Float32Array.of(0.125, -0, -0.5, 0.375);
+				const source = createAudioSource({ id: `${label}-dialogue`, frameCount: pcm.length, channelCount: 1 });
+				const clip = createAudioClip({ id: `${label}-opening`, sourceId: source.id, durationFrames: pcm.length });
+				const authored = createSoundscaperProject({ id: `managed-${label}`, title, sources: [source], clips: [clip],
+					tracks: [createAudioTrack({ id: 'dialogue', clipIds: [clip.id] })] });
+				const original = createSoundscaperProject({ ...authored,
+					metadata: { ...authored.metadata, comments: 'Session notes Ω 🎙 '.repeat(2_048) } });
+				const writer = await store.beginSourceWrite(source.storageKey, source);
+				await writer.write([pcm]);
+				await writer.commit();
 				assert.deepEqual(await adapter.createProjectIfAbsent(original), original);
 				const recovery = createSoundscaperProjectRecoveryActions(adapter);
 				const inspection = await recovery.inspect(original.id);
 				assert.equal(inspection.title, title);
 				const usable = inspection.candidates.findIndex(candidate => candidate.status === 'usable');
 				assert.ok(usable >= 0);
-				const { project: copy } = await recovery.recover(inspection, usable);
+				const clone = structuredClone;
+				let repeatedClones = 0;
+				const probe = scenario.mock.method(globalThis, 'structuredClone', (value: unknown, options?: StructuredSerializeOptions) => {
+					if (value && typeof value === 'object' && 'id' in value && value.id === original.id) {
+						const stack = new Error().stack;
+						if (stack?.includes('at cloneSoundscaperProject') && stack.includes('at publishRecoveryCopy')) repeatedClones += 1;
+					}
+					return clone(value, options);
+				});
+				const { project: copy } = await recovery.recover(inspection, usable).finally(() => probe.mock.restore());
 				assert.notEqual(copy.id, original.id);
 				await assertPersistedTitle(copy, `${prefix} (recovered)`);
 				assert.deepEqual(await adapter.loadProject(original.id), original);
+				assert.deepEqual(copy.clips, original.clips);
+				assert.deepEqual(copy.metadata, original.metadata);
+				assertPcmChannelsEqual(await readCustodyPcm(store, source), [pcm], 'untouched dialogue PCM');
+				scenario.diagnostic(`${String(repeatedClones)} repeated project clones before managed recovery copies the document`);
+				assert.equal(repeatedClones, 0);
 			});
 
 			await context.test(`archive recovery publishes a copy with a ${label} title`, async () => {

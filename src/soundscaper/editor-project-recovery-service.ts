@@ -124,12 +124,11 @@ async function publishRecoveryCopy(authority: InspectionAuthority, inspection: S
 	const repaired = repairSoundscaperProject(current.project, await readCandidateMedia(store, current));
 	if (!sameProjectSnapshot(repaired.changes, proposedChanges)) throw new Error('The saved recovery candidate changed; inspect the project again.');
 	const timestamp = new Date().toISOString();
-	const source = cloneSoundscaperProject(repaired.project) as unknown as Record<string, unknown>;
 	const copyProjectId = createProjectStoreId('project');
 	const title = soundscaperRecoveryTitle(inspection.title);
-	// The existing duplication lifecycle owns exact linked-original aliases and their rollback.
+	// Duplication copies the admitted repair and owns exact linked-original aliases and rollback.
 	const created = await store.linkedOriginalStoreService.duplicateProject({
-		loadProject: (projectId) => Promise.resolve(projectId === inspection.projectId ? source as ProjectDocument : null),
+		loadProject: (projectId) => Promise.resolve(projectId === inspection.projectId ? repaired.project : null),
 		listProjects: async () => {
 			const summaries = await store.listProjectRecoverySummaries();
 			return [{ id: inspection.projectId }, ...summaries.filter(({ id }) => id !== inspection.projectId).map(({ id }) => ({ id }))];
