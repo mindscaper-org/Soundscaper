@@ -28,6 +28,7 @@ import {
 } from '../desktop/soundscaper-project-library-publication-transport.ts';
 import { MAXIMUM_SOUNDSCAPER_TRANSFER_CHUNK_BYTES, validateSoundscaperDesktopProjectLibraryTransferBundle } from '../desktop/soundscaper-project-library-transfer-contract.ts';
 import { SoundscaperDesktopProjectLibraryTransferService } from '../desktop/soundscaper-project-library-transfer-service.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { deferred } from './helpers/async-test-control.ts';
 
@@ -91,13 +92,17 @@ test('Finish returns the already-authenticated publication document', async (con
 test('native Save plans the detached Begin document without serializing and cloning it again', async context => {
 	const { session } = await openPublicationFixture(context);
 	const previous = createSoundscaperProject({
-		id: 'native-planner-snapshot', title: 'Base', metadata: { comments: '音形.wav · '.repeat(65_536) },
+		id: 'native-planner-snapshot', title: 'Base', metadata: { comments: '音形.wav · '.repeat(4_096) },
 	});
 	const initialId = 'a'.repeat(48);
 	await session.beginPublication({ publicationId: initialId, expectedMetadataRevision: 0, expectedProject: null, project: previous, bodies: [] });
 	const initial = await session.finishPublication({ publicationId: initialId });
 	const writeFence = await session.claimProjectWriteFence(previous.id);
-	const updated = { ...previous, revision: previous.revision + 1, title: 'Changed' };
+	let updated = applySoundscaperProjectCommand(previous, { type: 'project/rename', title: 'Changed' });
+	for (let index = 0; index < 16; index += 1) {
+		updated = applySoundscaperProjectCommand(updated, { type: 'project/snapshot-create', id: `take-${String(index)}`,
+			name: `Saved Take ${String(index)}`, createdAt: '2026-12-01T10:00:00.000Z' });
+	}
 	const document = JSON.stringify(updated);
 	const stringify = JSON.stringify;
 	const parse = JSON.parse;
@@ -118,6 +123,16 @@ test('native Save plans the detached Begin document without serializing and clon
 		countDocument(value, parses);
 		return parse(value, reviver) as unknown;
 	});
+	const values = Object.values;
+	let copiedArrays = 0;
+	let copiedElements = 0;
+	const observed = context.mock.method(Object, 'values', (value: object): unknown[] => {
+		if (Array.isArray(value) && new Error().stack?.includes('at freezePublicationProject')) {
+			copiedArrays++;
+			copiedElements += value.length;
+		}
+		return values(value) as unknown[];
+	});
 	const publicationId = 'b'.repeat(48);
 	const callerProject = { ...updated, metadata: { ...updated.metadata } };
 	const beginning = session.beginPublication({ publicationId, expectedMetadataRevision: initial.metadataRevision,
@@ -126,24 +141,31 @@ test('native Save plans the detached Begin document without serializing and clon
 	});
 	callerProject.title = 'Mutation after Begin';
 	Object.assign(callerProject.metadata, { comments: 'Changed after async admission' });
-	await beginning;
+	await beginning.finally(() => observed.mock.restore());
 	const committed = await session.finishPublication({ publicationId });
 	assert.equal(committed.document, document);
 	assert.deepEqual(await session.readProjectBundle(previous.id), committed);
 	assert.deepEqual(serializations, { admission: 1, planning: 0 });
 	assert.deepEqual(parses, { admission: 1, planning: 1 });
+	assert.deepEqual({ copiedArrays, copiedElements }, { copiedArrays: 0, copiedElements: 0 });
 	const beforeUnchanged = await session.listProjects();
 	assert.equal(await session.checkProjectWriteFence({ projectId: previous.id, writeFence, expectedDocument: updated }), true);
 	assert.deepEqual(await session.listProjects(), beforeUnchanged);
 });
 
 test('native publication proof binds the immutable detached snapshot without changing the wire request', () => {
-	const project = createSoundscaperProject({ id: 'planner-proof', metadata: { comments: 'Exact' } });
+	const original = createSoundscaperProject({ id: 'planner-proof', metadata: { comments: 'Exact' } });
+	const project = applySoundscaperProjectCommand(original, { type: 'project/snapshot-create', id: 'take-1',
+		name: 'Saved Take', createdAt: '2026-12-01T10:00:00.000Z' });
 	const value = { publicationId: 'b'.repeat(48), expectedMetadataRevision: 0, expectedProject: null, project, bodies: [] };
 	const { request, projectSnapshot } = prepareSoundscaperDesktopProjectLibraryPublicationBeginRequest(value);
 	const wire = validateSoundscaperDesktopProjectLibraryPublicationBeginRequest(value);
 	assert.deepEqual(request, wire);
 	assert.notEqual(projectSnapshot.project, project);
+	const snapshots: unknown = projectSnapshot.project.metadata.sessionSnapshots;
+	assert.ok(Array.isArray(snapshots));
+	assert.equal(Reflect.set(snapshots, 'length', 0), false);
+	assert.equal(Reflect.set(snapshots[0] as object, 'name', 'Different'), false);
 	assert.equal(Reflect.set(projectSnapshot.project.metadata, 'comments', 'Different'), false);
 	assert.equal(SoundscaperDesktopAdmittedPublicationProject.forProject(projectSnapshot, request.project).document, JSON.stringify(project));
 	assert.throws(() => SoundscaperDesktopAdmittedPublicationProject.forProject(projectSnapshot, wire.project),

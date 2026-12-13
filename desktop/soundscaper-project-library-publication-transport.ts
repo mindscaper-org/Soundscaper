@@ -104,7 +104,9 @@ export function snapshotSoundscaperDesktopPublicationProject(value: unknown) {
 
 function freezePublicationProject(value: unknown): void {
 	if (value === null || typeof value !== 'object') return;
-	for (const child of Object.values(value as Record<string, unknown>)) freezePublicationProject(child);
+	// This tree came from JSON.parse, so arrays are dense and have no extra fields.
+	const children: readonly unknown[] = Array.isArray(value) ? value : Object.values(value);
+	for (const child of children) freezePublicationProject(child);
 	Object.freeze(value);
 }
 
