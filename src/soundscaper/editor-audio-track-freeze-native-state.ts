@@ -97,10 +97,11 @@ export function preserveLegacySoundscaperFreezeNativeState(
 		=== JSON.stringify(nativeStateIdentity(nativeStates(draft).find(state => state.instanceId === instanceId)))) return;
 	const affected = new Map<string, string>();
 	for (const track of tracks(previous)) {
-		if (!Object.hasOwn(track, 'audioFreeze') || !nativeInstanceIds(track, false).includes(instanceId)) continue;
+		if (!Object.hasOwn(track, 'audioFreeze')) continue;
 		const extensions = track.opaqueExtensions as DataRecord;
 		if (Object.hasOwn(extensions, STATE_DIGEST_KEY)
 			|| Object.hasOwn(legacyStateDigests(extensions) ?? {}, instanceId)) continue;
+		if (!nativeInstanceIds(track, false).includes(instanceId)) continue;
 		// The legacy digest is checked only when this insert is active. Account for
 		// a temporarily bypassed rack slot without making its new body authoritative.
 		const state = previousState && !activeNativeInstanceIds(track).includes(instanceId)

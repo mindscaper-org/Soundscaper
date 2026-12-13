@@ -5,9 +5,9 @@ import test from 'node:test';
 import { computeAudioTrackFreezeDigestsV1, type AudioTrackFreezeV1 } from '../src/common/editor/audio-track-freeze-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { captureSoundscaperFreezeProject } from '../src/soundscaper/editor-audio-track-freeze-currency.ts';
-import { preserveLegacySoundscaperFreezeNativeState, soundscaperFreezeNativeStateDigest } from
-	'../src/soundscaper/editor-audio-track-freeze-native-state.ts';
+import { soundscaperFreezeNativeStateDigest } from '../src/soundscaper/editor-audio-track-freeze-native-state.ts';
 import { createSoundscaperAudioTrackFreezePlaybackService } from '../src/soundscaper/editor-audio-track-freeze-playback.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperPlaybackProjectService } from '../src/soundscaper/editor-project-playback.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
@@ -128,12 +128,27 @@ void test('verified playback indexes native state once across frozen tracks', co
 	const modernEdit = createSoundscaperProject({ ...project, nativePluginStates: changedStates });
 	assert.deepEqual(playback.projectForPlayback(modernEdit).requiredAudioSourceIds, expectedRenders.slice(1));
 
-	const legacy = { ...project, tracks: project.tracks.map(track => track.id === firstTrack.id
-		? { ...track, opaqueExtensions: {} } : track) };
-	const legacyEdit = { ...legacy, nativePluginStates: changedStates };
-	preserveLegacySoundscaperFreezeNativeState(legacyEdit, legacy, firstState.instanceId);
-	assert.deepEqual(playback.projectForPlayback(createSoundscaperProject(legacyEdit)).requiredAudioSourceIds,
-		expectedRenders.slice(1));
+	const legacy = createSoundscaperProject({ ...project, tracks: project.tracks.map(track => track.id === firstTrack.id
+		? { ...track, opaqueExtensions: {} } : track) });
+	const flatMap = Array.prototype.flatMap;
+	let boundRackVisits = 0;
+	Array.prototype.flatMap = new Proxy(flatMap, {
+		apply(target, owner: unknown, args: unknown[]) {
+			const first: unknown = Array.isArray(owner) ? owner[0] : null;
+			if (first && typeof first === 'object' && 'id' in first && typeof first.id === 'string'
+				&& /^effect-[1-9]\d*$/u.test(first.id) && new Error().stack?.includes('at preserveLegacySoundscaperFreezeNativeState')) {
+				boundRackVisits++;
+			}
+			return Reflect.apply(target, owner, args) as unknown;
+		},
+	});
+	let legacyEdit: typeof legacy;
+	try { legacyEdit = applySoundscaperProjectCommand(legacy, { type: 'native-plugin-state/upsert', state: replacement }); }
+	finally { Array.prototype.flatMap = flatMap; }
+	assert.deepEqual(legacyEdit.nativePluginStates, changedStates);
+	assert.deepEqual(legacyEdit.tracks.slice(1), legacy.tracks.slice(1));
+	assert.deepEqual(playback.projectForPlayback(legacyEdit).requiredAudioSourceIds, expectedRenders.slice(1));
 	const legacyUndo = createSoundscaperProject({ ...legacyEdit, nativePluginStates: project.nativePluginStates });
 	assert.deepEqual(playback.projectForPlayback(legacyUndo).requiredAudioSourceIds, expectedRenders);
+	assert.equal(boundRackVisits, 0, 'a current exact receipt needs no legacy rack check');
 });
