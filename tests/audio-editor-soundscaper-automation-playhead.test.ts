@@ -183,6 +183,49 @@ void test('passive playback skips automation capture reads and armed Write still
 	}
 });
 
+for (const mode of ['touch', 'trim', 'latch'] as const) {
+	void test(`armed ${mode} skips clock reads until a gesture starts`, async () => {
+		const fixture = playbackFixture();
+		const { binding, engine, runtime, observe } = fixture;
+		try {
+			const opening = fixture.project.automationLanes[0];
+			await engine.play();
+			binding.actions.setMode(mode, 'voice-gain');
+			const before = fixture.authorityReads;
+			for (let frame = 10; frame < 74; ++frame) observe(frame);
+			const armedReads = fixture.authorityReads - before;
+			assert.equal(binding.actions.getSnapshot().active, false);
+			assert.equal(runtime.graph?.trackGainParams.get('voice')?.param.value, 0.5);
+			assert.equal(fixture.project.automationLanes[0], opening);
+			assert.equal(fixture.commits, 0);
+
+			const gesture = binding.actions.beginGesture('voice-gain', 0.5);
+			observe(96);
+			binding.actions.previewGesture(gesture, 0.25);
+			observe(112);
+			binding.actions.releaseGesture(gesture, 0.25);
+			assert.equal(fixture.commits, mode === 'latch' ? 0 : 1);
+			if (mode === 'latch') observe(144);
+			engine.stop();
+			assert.equal(fixture.commits, 1);
+			const captured = fixture.project.automationLanes[0];
+			assert.ok(captured);
+			assert.equal(captured.points.find(point => point.position === 73)?.value, 0.5);
+			assert.equal(captured.points.find(point => point.position === (mode === 'latch' ? 144 : 112))?.value, 0.25);
+
+			binding.actions.setMode(mode, 'voice-gain');
+			fixture.lockDocument();
+			assert.equal(binding.actions.getSnapshot().mode, 'read');
+			assert.equal(binding.actions.getSnapshot().laneId, null);
+			assert.equal(fixture.project.automationLanes[0], captured);
+			assert.equal(armedReads, 0, 'clock ticks while waiting for a gesture should skip authority reads');
+		} finally {
+			binding.dispose();
+			await engine.dispose();
+		}
+	});
+}
+
 function playbackFixture() {
 	let project = createSoundscaperProject({ id: 'touch-playhead', sampleRate: SAMPLE_RATE,
 		sources: [createAudioSource({ id: 'voice-pcm', sampleRate: SAMPLE_RATE, frameCount: SAMPLE_RATE, channelCount: 1 })],
@@ -197,6 +240,8 @@ function playbackFixture() {
 	const runtime = engine as unknown as EngineRuntimeHost;
 	let commits = 0;
 	let authorityReads = 0;
+	let lockReadOnly = false;
+	const documentListeners = new Set<() => void>();
 	const binding = createSoundscaperAutomationControllerBinding({
 		get project() { return project; },
 		engine,
@@ -205,12 +250,18 @@ function playbackFixture() {
 			project = applySoundscaperProjectCommand(project, command as AudioEditorCommand);
 			return project;
 		} } },
-		getSnapshot: () => { authorityReads++; return {}; },
-		subscribe: () => () => undefined,
+		getSnapshot: () => { authorityReads++; return { lockReadOnly }; },
+		subscribe(listener) {
+			documentListeners.add(listener);
+			return () => documentListeners.delete(listener);
+		},
 	});
 	engine.loadProject(project as unknown as EngineProject,
 		new Map([['voice-pcm', new MockAudioBuffer(1, SAMPLE_RATE, SAMPLE_RATE) as unknown as AudioBuffer]]));
-	return { binding, engine, runtime, get project() { return project; }, get commits() { return commits; }, get authorityReads() { return authorityReads; }, observe(frame: number) {
+	return { binding, engine, runtime, get project() { return project; }, get commits() { return commits; }, get authorityReads() { return authorityReads; }, lockDocument() {
+		lockReadOnly = true;
+		for (const listener of documentListeners) listener();
+	}, observe(frame: number) {
 		clock.currentTime = runtime.playbackStartTime + (frame + 0.25) / SAMPLE_RATE;
 		assert.equal(engine.getPositionFrames(), frame);
 		runtime[ENGINE_EMIT_POSITION]();
