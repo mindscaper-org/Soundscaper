@@ -50,7 +50,7 @@ const mediaKinds = new Set(['audio', 'video', 'video-timing']);
 type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
 type SourceRepair = Readonly<{
 	source: Readonly<Record<string, unknown>>;
-	field: 'kind' | 'contentSha256' | 'sourceFrameCount' | 'timingAsset.finalFrameDurationTicks';
+	field: 'kind' | 'contentSha256' | 'sourceFrameCount' | 'timingAsset.finalFrameDurationTicks' | 'timingAsset.timescale';
 	reason: string;
 }>;
 type InvalidExtensionBody = Readonly<{ asset: ScapeAssetDescriptor; digest: string; size: number }>;
@@ -316,6 +316,9 @@ function repairVerifiedVideoSource(source: Readonly<Record<string, unknown>>, or
 	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(reference, 'finalFrameDurationTicks')) {
 		repair = { source: { ...source, timingAsset: { ...reference, finalFrameDurationTicks: String(summary.finalFrameDurationTicks) } },
 			field: 'timingAsset.finalFrameDurationTicks', reason: 'Restored the missing final picture duration from the verified timing asset.' };
+	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(reference, 'timescale')) {
+		repair = { source: { ...source, timingAsset: { ...reference, timescale: summary.timescale } },
+			field: 'timingAsset.timescale', reason: 'Restored the missing picture timescale from the verified timing asset.' };
 	} else if (original.sha256 === source.contentSha256 && !Object.hasOwn(source, 'sourceFrameCount')) {
 		repair = { source: { ...source, sourceFrameCount: summary.frameCount }, field: 'sourceFrameCount',
 			reason: 'Restored the missing picture frame count from the verified timing asset.' };
