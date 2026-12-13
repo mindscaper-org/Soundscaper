@@ -19,7 +19,7 @@ import { createInstrumentedIndexedDB } from './helpers/instrumented-indexeddb.js
 import { soundscaperBridge } from './helpers/soundscaper-desktop-library-bridge.ts';
 
 const CHUNK_FRAMES = 16_384;
-const CHUNK_COUNT = 16;
+const CHUNK_COUNT = 32;
 const FRAMES = CHUNK_FRAMES * CHUNK_COUNT;
 const RATE = 48_000;
 
@@ -32,17 +32,24 @@ void test('warm desktop Open authenticates the exact stored Freeze PCM without c
 	}).catch(async (error: unknown) => { await rm(root, { recursive: true, force: true }); throw error; });
 	context.after(async () => { try { await main.close(); } finally { await rm(root, { recursive: true, force: true }); } });
 	const session = main.openSession(handshake);
-	const store = createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
+	const createStore = () => createSoundscaperProjectStore({ indexedDB: createInstrumentedIndexedDB(), preferOpfs: false,
 		storageManager: { estimate: async () => ({ usage: 0, quota: 1024 ** 3 }), persisted: async () => true,
 			persist: async () => true } as unknown as StorageManager,
 	});
+	const store = createStore();
 	context.after(() => store.close());
 	await store.ready();
 	let remoteReads = 0;
+	let beforeRemoteReturn: (() => void) | undefined;
 	const bridgeProperty = Object.getOwnPropertyDescriptor(globalThis, 'soundscaperProjectLibraryDesktop');
 	Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', { configurable: true, enumerable: true, value: Object.freeze({ v1: Object.freeze({
 		...soundscaperBridge(main, session, handshake, {}),
-		readBodyChunk(request: unknown) { remoteReads += 1; return session.readBodyChunk(request); },
+		async readBodyChunk(request: unknown) {
+			remoteReads += 1;
+			const bytes = await session.readBodyChunk(request);
+			beforeRemoteReturn?.();
+			return bytes;
+		},
 	}) }) });
 	context.after(() => {
 		if (bridgeProperty) Object.defineProperty(globalThis, 'soundscaperProjectLibraryDesktop', bridgeProperty);
@@ -153,6 +160,41 @@ void test('warm desktop Open authenticates the exact stored Freeze PCM without c
 	await assert.rejects(renderer.readProject(project.id), /changed canonical PCM bytes/u);
 	assert.equal(closedCursors, 5);
 	assert.equal(remoteReads, 0);
+	damage = null;
+
+	const stale = new Error('Another project open replaced this one');
+	let current = true;
+	const assertCurrent = () => { if (!current) throw stale; };
+	let localReads = 0;
+	stopAtRead = () => { localReads += 1; current = false; };
+	await assert.rejects(renderer.readProject(project.id, { assertCurrent }), (error: unknown) => error === stale);
+	assert.equal(closedCursors, 6);
+	stopAtRead = undefined;
+
+	const freshStore = createStore();
+	context.after(() => freshStore.close());
+	await freshStore.ready();
+	const freshRenderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
+		{ store: freshStore as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+	assert.ok(freshRenderer);
+	assert.ok(framed.byteLength > SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES);
+	current = true;
+	beforeRemoteReturn = () => { current = false; };
+	await assert.rejects(freshRenderer.readProject(project.id, { assertCurrent }), (error: unknown) => error === stale);
+	assert.equal(remoteReads, 1);
+	assert.equal(localReads, 1);
+	assert.equal(await freshStore.getSourceMetadata(frozen.storageKey), null);
+	assert.equal(await freshStore.loadProject(project.id), null);
+	current = true;
+	beforeRemoteReturn = undefined;
+	assert.deepEqual(await freshRenderer.readProject(project.id, { assertCurrent }), project);
+	assert.equal(remoteReads, 3);
+	let recoveredChunks = 0;
+	for await (const chunk of freshStore.readSourceChunks(frozen.storageKey)) {
+		assert.deepEqual(chunk.channels, [left, right]);
+		recoveredChunks += 1;
+	}
+	assert.equal(recoveredChunks, CHUNK_COUNT);
 	for (let offset = 0; offset < framed.length; offset += SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES) {
 		const length = Math.min(SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES, framed.length - offset);
 		const actual = await session.readBodyChunk({ projectId: project.id, metadataRevision: bundle.metadataRevision,

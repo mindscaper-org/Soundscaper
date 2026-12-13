@@ -83,10 +83,10 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 			const metadata = await store.getSourceMetadata(body.storageKey)
 			assertCurrent()
 			if (metadata !== null && metadata !== undefined) {
-				await assertStoredBody(source, body, metadata, store, signal)
+				await assertStoredBody(source, body, metadata, store, assertCurrent, signal)
 				continue
 			}
-			acquired.push(await acquireBody(snapshot, source, body, bridge, store, signal))
+			acquired.push(await acquireBody(snapshot, source, body, bridge, store, assertCurrent, signal))
 		}
 		assertCurrent()
 		return Object.freeze({
@@ -195,6 +195,7 @@ async function assertStoredBody(
 	body: Readonly<SoundscaperDesktopBody>,
 	metadataValue: unknown,
 	store: Pick<SoundscaperDesktopFreezeStore, 'readSourceChunks'>,
+	assertCurrent: () => void,
 	signal?: AbortSignal,
 ): Promise<void> {
 	const metadata = record(metadataValue, `stored freeze source ${body.storageKey}`)
@@ -205,7 +206,7 @@ async function assertStoredBody(
 		|| metadata.sampleRate !== source.sampleRate) {
 		throw new Error(`Recipient-local freeze source ${body.sourceId} conflicts with its desktop body.`)
 	}
-	throwIfScapeAborted(signal)
+	assertCurrent()
 	const layout = scapeAudioSourceLayout(source)
 	const chunkBudget = new ScapeAudioChunkBudget()
 	const digest = createScapeDigest()
@@ -215,9 +216,9 @@ async function assertStoredBody(
 	let frames = 0
 	try {
 		for (;;) {
-			throwIfScapeAborted(signal)
+			assertCurrent()
 			const chunk = await cursor.next()
-			throwIfScapeAborted(signal)
+			assertCurrent()
 			if (chunk.done) break
 			const channels = Array.isArray(chunk.value) ? chunk.value as readonly Float32Array[]
 				: (chunk.value as Readonly<{ channels?: readonly Float32Array[] }>).channels
@@ -273,6 +274,7 @@ async function acquireBody(
 	body: Readonly<SoundscaperDesktopBody>,
 	bridge: Pick<SoundscaperDesktopRendererBridge, 'readBodyChunk'>,
 	store: Pick<SoundscaperDesktopFreezeStore, 'beginSourceWrite'>,
+	assertCurrent: () => void,
 	signal?: AbortSignal,
 ): Promise<StorageRecord> {
 	const writer = await store.beginSourceWrite(body.storageKey, {
@@ -284,7 +286,7 @@ async function acquireBody(
 	})
 	try {
 		const extracted = await extractScapeAudio(
-			bodyEntry(snapshot, body, bridge), writer, source, signal,
+			bodyEntry(snapshot, body, bridge, assertCurrent), writer, source, signal,
 		)
 		verifyScapeExtractedAsset(
 			{ entry: body.bindingId, size: body.byteLength, sha256: body.sha256 },
@@ -292,6 +294,7 @@ async function acquireBody(
 			extracted.size,
 			`Soundscaper freeze source ${body.sourceId}`,
 		)
+		assertCurrent()
 		return await writer.commit({
 			sampleRate: source.sampleRate,
 			channelCount: source.channelCount,
@@ -313,6 +316,7 @@ function bodyEntry(
 	snapshot: Readonly<SoundscaperDesktopBundleSnapshot>,
 	body: Readonly<SoundscaperDesktopBody>,
 	bridge: Pick<SoundscaperDesktopRendererBridge, 'readBodyChunk'>,
+	assertCurrent: () => void,
 ): ScapeArchiveEntry {
 	return Object.freeze({
 		filename: body.bindingId,
@@ -321,19 +325,16 @@ function bodyEntry(
 		compressionMethod: 0,
 		compressedSize: body.byteLength,
 		uncompressedSize: body.byteLength,
-		async getData(
-			writable: WritableStream<Uint8Array>,
-			options?: Readonly<{ signal?: AbortSignal }>,
-		) {
+		async getData(writable: WritableStream<Uint8Array>) {
 			const writer = writable.getWriter()
 			try {
 				for (let offset = 0; offset < body.byteLength;) {
-					throwIfScapeAborted(options?.signal)
+					assertCurrent()
 					const length = Math.min(
 						SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES,
 						body.byteLength - offset,
 					)
-					const bytes = validateSoundscaperDesktopBodyChunk(await bridge.readBodyChunk({
+					const raw = await bridge.readBodyChunk({
 						projectId: snapshot.bundle.project.projectId,
 						metadataRevision: snapshot.bundle.metadataRevision,
 						projectRevision: snapshot.bundle.project.projectRevision,
@@ -341,7 +342,9 @@ function bodyEntry(
 						body,
 						offset,
 						length,
-					}), length)
+					})
+					assertCurrent()
+					const bytes = validateSoundscaperDesktopBodyChunk(raw, length)
 					await writer.write(bytes)
 					offset += bytes.byteLength
 				}
