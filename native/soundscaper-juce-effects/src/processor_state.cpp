@@ -135,6 +135,15 @@ bool Processor::loadState(const void *bytes, size_t length)
 double Processor::tailSeconds() const
 {
 	if (kind == Kind::reverb) return parameter(4) >= 0.5 ? std::numeric_limits<double>::infinity() : 20;
+	if (kind == Kind::chorus) {
+		const auto &spec = effectSpec(kind);
+		const double centreMs = spec.parameters[2].physical(static_cast<float>(parameter(2)));
+		const double feedback = std::abs(spec.parameters[3].physical(static_cast<float>(parameter(3))) / 100.0);
+		const double repeats = feedback > 0 ? std::ceil(std::log(0.001) / std::log(feedback)) : 1;
+		// Cover JUCE's full 10 ms modulation range, interpolation and the next-sample feedback path.
+		const double cycleSeconds = (centreMs + 10.0) / 1000.0 + 2.0 / std::max(rate, 8000.0);
+		return 0.05 + cycleSeconds * repeats; // Include JUCE's 50 ms feedback ramp.
+	}
 	if (kind == Kind::delay) {
 		const auto &spec = effectSpec(kind);
 		const double seconds = spec.parameters[0].physical(static_cast<float>(parameter(0))) / 1000;

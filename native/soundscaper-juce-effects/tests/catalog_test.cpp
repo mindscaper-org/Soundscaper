@@ -142,8 +142,55 @@ void biasAutomation()
 	reference.reset();
 	compare(19);
 }
+void chorusTail()
+{
+	constexpr int blockSize = 128;
+	struct Settings { double rate; float feedback; };
+	const Settings cases[] = {{8000, 0}, {48000, 0}, {192000, 0}, {48000, 75}, {48000, -75}};
+	for (const auto [rate, feedback] : cases) {
+		Processor chorus(Kind::chorus);
+		physical(chorus, 1, 0.0f);
+		physical(chorus, 2, 50.0f);
+		physical(chorus, 3, feedback);
+		physical(chorus, 4, 100.0f);
+		require(chorus.prepare(rate, blockSize), "prepare wet Chorus with a 50 ms delay");
+		juce::AudioBuffer<float> audio(2, blockSize);
+		audio.clear();
+		audio.setSample(0, blockSize - 1, 0.5f);
+		audio.setSample(1, blockSize - 1, -0.25f);
+		render(chorus, audio);
+		require(audio.getMagnitude(0, blockSize) == 0.0f, "wet Chorus waits for the delayed impulse");
+		int lastEcho = 0;
+		const int end = static_cast<int>(rate * (feedback == 0 ? 0.12 : 2.0));
+		for (int start = 1; start < end; start += blockSize) {
+			audio.clear();
+			render(chorus, audio);
+			for (int frame = 0; frame < blockSize; ++frame) {
+				const float left = audio.getSample(0, frame);
+				if (std::abs(left) > 0.0005f) {
+					require(audio.getSample(1, frame) == -0.5f * left, "Chorus tail preserves stereo channels");
+					lastEcho = start + frame;
+				}
+			}
+		}
+		if (feedback == 0) {
+			require(std::abs(lastEcho - rate * 0.05) <= 1.0, "Chorus emits the delayed impulse after input ends");
+		} else {
+			require(lastEcho > rate, "Chorus feedback keeps producing audible echoes after one second");
+		}
+		require(std::ceil(chorus.tailSeconds() * rate) >= lastEcho, "reported Chorus tail covers the delayed impulse");
+	}
+	Processor chorus(Kind::chorus), gain(Kind::gain);
+	const double withoutFeedback = chorus.tailSeconds();
+	physical(chorus, 3, 95.0f);
+	const double positiveFeedback = chorus.tailSeconds();
+	physical(chorus, 3, -95.0f);
+	require(positiveFeedback > withoutFeedback && chorus.tailSeconds() == positiveFeedback
+		&& std::isfinite(positiveFeedback), "signed Chorus feedback extends its finite tail equally");
+	require(gain.tailSeconds() == 0.0, "Gain has no tail");
+}
 int main()
 {
-	try { catalogue(); oracles(); biasAutomation(); std::cout << "Catalogue, realtime, state, reset and independent PCM oracles passed\n"; return 0; }
+	try { catalogue(); oracles(); biasAutomation(); chorusTail(); std::cout << "Catalogue, realtime, state, reset and independent PCM oracles passed\n"; return 0; }
 	catch (const std::exception &error) { std::cerr << error.what() << '\n'; return 1; }
 }
