@@ -31,8 +31,9 @@ export async function encodeBundledVideoDelivery(
 	const bitrate = codec === 'ac3' ? ac3EncodeBitrate(channelCount) : bundledAacVideoBitrate(channelCount);
 	if (bitrate === undefined) throw new RangeError('The selected video audio codec does not support this channel layout. Choose mono or stereo.');
 	const rate = VIDEO_BUNDLED_AUDIO_SAMPLE_RATE;
+	const mixFrames = ceilRatio(BigInt(descriptor.frameCount) * BigInt(rate), BigInt(descriptor.sampleRate));
 	const frameCount = Math.max(
-		ceilRatio(BigInt(descriptor.frameCount) * BigInt(rate), BigInt(descriptor.sampleRate)),
+		mixFrames,
 		ceilRatio(BigInt(plan.outputFrameCount) * BigInt(rate) * BigInt(plan.canvas.frameRate.den), BigInt(plan.canvas.frameRate.num)),
 	);
 	const prepared = await runtime.preparePcmStream({ frameCount, channelCount, sampleRate: rate }, codec === 'ac3' ? 'ac3' : 'aac-m4a', {
@@ -58,8 +59,10 @@ export async function encodeBundledVideoDelivery(
 						if (converted[0]?.length) await write(converted);
 					},
 				});
-				// With an unchanged sample clock, everything after the WAV is exact silence.
-				const finishFrames = descriptor.sampleRate === rate ? descriptor.frameCount : frameCount;
+				// The resampler can emit a final sample past the nominal extent due to its fractional phase.
+				// Allow one input frame at the destination clock before streaming silence.
+				const resamplerTail = descriptor.sampleRate === rate ? 0 : Math.ceil(rate / descriptor.sampleRate);
+				const finishFrames = mixFrames + Math.min(resamplerTail, frameCount - mixFrames);
 				const tail = resampler.finish(finishFrames);
 				if (tail[0]?.length) await write(tail);
 				if (finishFrames < frameCount) {

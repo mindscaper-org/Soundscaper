@@ -9,7 +9,7 @@ import type { DesktopAudioStreamFileResult } from '../src/common/editor/desktop-
 import { DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER } from '../src/common/editor/desktop-main-audio-codec-runtime-marker.ts';
 import type { FfmpegOutputSink } from '../src/common/editor/ffmpeg-output-stream.ts';
 import { createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
-import { SAMPLE_RATE_CONVERTER_BLOCK_FRAMES } from '../src/common/editor/sample-rate/converter.ts';
+import { createSampleRateConverter, SAMPLE_RATE_CONVERTER_BLOCK_FRAMES } from '../src/common/editor/sample-rate/converter.ts';
 import { createVideoKeyframeExportPlanV7 } from '../src/common/editor/video-keyframe-export-plan-v7.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
 import { muxSoundscaperVideoAudio } from '../src/soundscaper/bundled-video-audio-mux.ts';
@@ -147,11 +147,11 @@ test('bundled audio muxing preserves the planned fractional picture endpoint and
 		/picture presentation duration does not match the delivery plan/u);
 });
 
-void test('bundled 48 kHz video delivery pads a short mix in bounded PCM blocks', async () => {
+for (const inputRate of [48_000, 44_100, 96_000, 8_000]) void test(`bundled video delivery pads a short ${inputRate} Hz mix in bounded PCM blocks`, async () => {
 	const sampleRate = 48_000;
 	const rate = { num: 1, den: 1 };
 	const plan = createVideoKeyframeExportPlanV7({
-		format: 'mp4', sampleRate, range: { startFrame: 0, endFrame: sampleRate, durationFrames: sampleRate },
+		format: 'mp4', sampleRate: inputRate, range: { startFrame: 0, endFrame: inputRate, durationFrames: inputRate },
 		canvas: { width: 64, height: 32, frameRate: rate, fit: 'contain', pixelFormat: 'yuv420p',
 			backgroundColor: '#000000', referenceClipId: 'clip', referenceSourceId: 'source' },
 		activeClipIds: ['clip'], activeSourceIds: ['source'],
@@ -166,14 +166,32 @@ void test('bundled 48 kHz video delivery pads a short mix in bounded PCM blocks'
 	const encodedFrames = Math.ceil((sampleRate + AC3_ENCODER_DELAY) / AC3_FRAME_SAMPLES);
 	const ac3Frame = original.slice(0, packet.byteLength);
 	const audio = new Blob(Array.from({ length: encodedFrames }, () => ac3Frame));
-	const mix = [Float32Array.of(0.25, 0, -0.5, 0.125), Float32Array.of(-0.25, 0.5, 0, -0.125)];
+	const sourceFrames = inputRate === 8_000 ? 1 : inputRate === 96_000 ? 10_003 : 1_003;
+	const mix = [0.25, -0.5].map(gain => Float32Array.from({ length: sourceFrames }, (_, frame) => gain * Math.cos(frame / 31)));
+	const converter = createSampleRateConverter(inputRate, sampleRate, 2);
+	const reference = mix.map(() => new Float32Array(sampleRate));
+	let referenceOffset = 0;
+	function copyReference(planes: readonly Float32Array[]) {
+		reference.forEach((plane, channel) => plane.set(planes[channel]!, referenceOffset));
+		referenceOffset += planes[0]!.length;
+	}
+	for (let offset = 0; offset < sourceFrames; offset += SAMPLE_RATE_CONVERTER_BLOCK_FRAMES) {
+		copyReference(converter.push(mix.map(plane => plane.subarray(offset, offset + SAMPLE_RATE_CONVERTER_BLOCK_FRAMES))));
+	}
+	copyReference(converter.finish(sampleRate));
+	const mixFrames = Math.ceil(sourceFrames * sampleRate / inputRate);
+	assert.ok(reference.every(plane => plane.subarray(Math.max(0, mixFrames - 12), mixFrames).some(sample => sample !== 0)));
+	if (inputRate === 8_000) assert.notEqual(reference[0]![mixFrames], 0);
 	const writes: number[] = [];
 	const delivered = mix.map(() => new Float32Array(sampleRate));
+	const abort = new AbortController();
+	const cancellation = new DOMException('Canceled during picture-only padding', 'AbortError');
+	let cancelDuringPadding = false;
 	let currentFrame = 0;
 	let cleanups = 0;
-	const result = await encodeBundledVideoDelivery({
+	const request: Parameters<typeof encodeBundledVideoDelivery>[0] = {
 		canonicalProject: {}, exportProject: {}, plan, timingBySourceId: new Map(), videoBlobs: new Map(),
-		audioMix: new Blob([Uint8Array.from(encodeWav(mix, { sampleRate, float: true }))]),
+		audioMix: new Blob([Uint8Array.from(encodeWav(mix, { sampleRate: inputRate, float: true }))]),
 		editorFfmpeg: {
 			[DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER]: true,
 			async preparePcmStream(geometry: Parameters<DesktopAudioCodecRuntime['preparePcmStream']>[0]) {
@@ -184,21 +202,33 @@ void test('bundled 48 kHz video delivery pads a short mix in bounded PCM blocks'
 						assert.equal(channels[1]!.length, size);
 						writes.push(size);
 						delivered.forEach((plane, index) => plane.set(channels[index]!, currentFrame));
+						if (cancelDuringPadding && currentFrame >= mixFrames) abort.abort(cancellation);
 						currentFrame += size;
 					});
 					return { blob: audio, bytes: null, extension: '.ac3', mimeType: 'audio/ac3', async cleanup() { cleanups++; } };
 				} };
 			},
 		},
-		webCodecs: null, signal: new AbortController().signal, assertCurrent() {}, maximumOutputBytes: 64_000,
-	}, plan, () => Promise.resolve(picture));
+		webCodecs: null, signal: abort.signal, assertCurrent() { abort.signal.throwIfAborted(); }, maximumOutputBytes: 64_000,
+	};
+	const result = await encodeBundledVideoDelivery(request, plan, () => Promise.resolve(picture));
 	assert.equal(currentFrame, sampleRate);
 	assert.equal(cleanups, 1);
-	assert.deepEqual(delivered.map(plane => plane.slice(0, 4)), mix);
-	assert.ok(delivered.every(plane => plane.subarray(4).every(value => Object.is(value, 0))));
+	assert.deepEqual(delivered, reference);
 	assert.deepEqual(await audioPacketBytes(result.bytes, 'ac-3'), Array.from({ length: encodedFrames }, () => ac3Frame));
 	assert.equal((await firstPicturePacket(result.bytes)).duration, 1);
 	assert.ok(Math.max(...writes) <= SAMPLE_RATE_CONVERTER_BLOCK_FRAMES, `largest PCM block was ${String(Math.max(...writes))} frames`);
+	if (inputRate === 44_100) {
+		cancelDuringPadding = true;
+		currentFrame = 0;
+		writes.length = 0;
+		await assert.rejects(encodeBundledVideoDelivery(request, plan, () => Promise.resolve(picture)), error => error === cancellation);
+		assert.equal(writes.length, 2);
+		assert.ok(writes[0]! >= mixFrames && writes[0]! <= mixFrames + 2);
+		assert.equal(writes[1], SAMPLE_RATE_CONVERTER_BLOCK_FRAMES);
+		assert.equal(currentFrame, writes[0]! + writes[1]!);
+		assert.equal(cleanups, 1);
+	}
 });
 
 test('bundled video reads exact consecutive AC-3 blocks and keeps all coded packets', async context => {
