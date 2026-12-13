@@ -54,7 +54,7 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 			}
 			let frames = 0;
 			let nextIndex = 0;
-			const digest = typeof source.contentSha256 === 'string' ? createScapeDigest() : null;
+			const digest = typeof source.contentSha256 === 'string' ? createRecoveryPcmDigest() : null;
 			const legacyWave = legacyWaveBitDepth === null ? null : await createRecoveryModelWaveVerifier(source, legacyWaveBitDepth);
 			for await (const chunk of store.readSourceChunks(storageKey)) {
 				if (chunk.index !== nextIndex || chunk.frames < 1 || !Number.isSafeInteger(chunk.frames)
@@ -64,12 +64,12 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 				}
 				frames += chunk.frames;
 				if (frames > Number(source.frameCount)) throw new PcmStorageCorruptionError('Source PCM exceeds its saved extent.', 'PCM_RECORD_GEOMETRY');
-				if (digest) updateRecoveryPcmDigest(digest, chunk);
+				digest?.write(chunk);
 				legacyWave?.write(chunk.channels);
 				nextIndex += 1;
 			}
 			if (frames !== source.frameCount) throw new PcmStorageCorruptionError('Source PCM is incomplete.', 'PCM_RECORD_GEOMETRY');
-			if (digest && scapeHex(digest.digest()) !== source.contentSha256 && !legacyWave?.matches()) {
+			if (digest && digest.hex() !== source.contentSha256 && !legacyWave?.matches()) {
 				throw new PcmStorageCorruptionError('Source PCM does not match its saved digest.', 'PCM_RECORD_DIGEST');
 			}
 			available.add(source.id);
@@ -145,21 +145,28 @@ function recoveryAudioGeneration(metadata: Record<string, unknown> | null, stora
 }
 
 /** The canonical source identity hashes each little-endian packet header and planar sample bits. */
-function updateRecoveryPcmDigest(digest: ReturnType<typeof createScapeDigest>, chunk: SourcePcmChunk): void {
+function createRecoveryPcmDigest() {
+	const digest = createScapeDigest();
 	const header = new Uint8Array(4);
-	new DataView(header.buffer).setUint32(0, chunk.frames, true);
-	digest.update(header);
-	for (const channel of chunk.channels) {
-		if (NATIVE_LITTLE_ENDIAN) {
-			digest.update(new Uint8Array(channel.buffer, channel.byteOffset, channel.byteLength));
-			continue;
-		}
-		const bits = new Uint32Array(channel.buffer, channel.byteOffset, channel.length);
-		const bytes = new Uint8Array(channel.byteLength);
-		const view = new DataView(bytes.buffer);
-		for (const [index, value] of bits.entries()) view.setUint32(index * 4, value, true);
-		digest.update(bytes);
-	}
+	const headerView = new DataView(header.buffer);
+	return {
+		write(chunk: SourcePcmChunk) {
+			headerView.setUint32(0, chunk.frames, true);
+			digest.update(header);
+			for (const channel of chunk.channels) {
+				if (NATIVE_LITTLE_ENDIAN) {
+					digest.update(new Uint8Array(channel.buffer, channel.byteOffset, channel.byteLength));
+					continue;
+				}
+				const bits = new Uint32Array(channel.buffer, channel.byteOffset, channel.length);
+				const bytes = new Uint8Array(channel.byteLength);
+				const view = new DataView(bytes.buffer);
+				for (const [index, value] of bits.entries()) view.setUint32(index * 4, value, true);
+				digest.update(bytes);
+			}
+		},
+		hex: () => scapeHex(digest.digest()),
+	};
 }
 
 function isConfirmedMediaDamage(error: unknown): boolean {

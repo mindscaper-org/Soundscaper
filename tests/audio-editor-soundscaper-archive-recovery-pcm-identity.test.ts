@@ -20,12 +20,20 @@ for (const damage of ['unrelated-track', 'canonical-pcm', 'legacy-wave'] as cons
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); await recipient.close(); });
-		const samples = Float32Array.of(0.25, -0.5);
-		const sourceOptions = { frameCount: samples.length, sampleRate: 48_000, channelCount: 1, chunkFrames: samples.length };
-		const packet = new DataView(new ArrayBuffer(4 + samples.byteLength));
-		packet.setUint32(0, samples.length, true);
-		for (const [index, sample] of samples.entries()) packet.setFloat32(4 + index * 4, sample, true);
-		const pcmDigest = digestBytes(new Uint8Array(packet.buffer));
+		const fullPacket = Float32Array.of(-0, -0.5);
+		const packets = damage === 'unrelated-track'
+			? [...Array.from({ length: 64 }, () => fullPacket), Float32Array.of(0.25)]
+			: [fullPacket];
+		const samples = Float32Array.from(packets.flatMap(plane => Array.from(plane)));
+		const sourceOptions = { frameCount: samples.length, sampleRate: 48_000, channelCount: 1, chunkFrames: fullPacket.length };
+		const pcm = new DataView(new ArrayBuffer(packets.length * 4 + samples.byteLength));
+		let cursor = 0;
+		for (const plane of packets) {
+			pcm.setUint32(cursor, plane.length, true);
+			cursor += 4;
+			for (const sample of plane) { pcm.setFloat32(cursor, sample, true); cursor += 4; }
+		}
+		const pcmDigest = digestBytes(new Uint8Array(pcm.buffer));
 		const wav = encodeWav([samples], { sampleRate: sourceOptions.sampleRate, bitDepth: 32, float: true, dither: false });
 		const waveDigest = digestBytes(wav);
 		const sources = [
@@ -46,7 +54,7 @@ for (const damage of ['unrelated-track', 'canonical-pcm', 'legacy-wave'] as cons
 			tracks: [createAudioTrack({ id: 'track', clipIds: clips.map(({ id }) => id) })] });
 		for (const source of sources) {
 			const writer = await sender.beginSourceWrite(source.storageKey, source);
-			await writer.write([samples]);
+			for (const plane of packets) await writer.write([plane]);
 			await writer.commit();
 		}
 		const runtime = createSoundscaperScapeNativeRuntime();
@@ -79,11 +87,21 @@ for (const damage of ['unrelated-track', 'canonical-pcm', 'legacy-wave'] as cons
 		const expected = sources.filter(({ id }) => id !== damage);
 		assert.deepEqual(reopened.sources, expected);
 		assert.deepEqual(reopened.clips, clips.filter(({ sourceId }) => sourceId !== damage));
-		assert.deepEqual(await readSoundscaperRecoveryAvailableMediaSources(recipient, reopened), new Set(expected.map(({ id }) => id)));
+		const dataView = globalThis.DataView;
+		let packetHeaders = 0;
+		globalThis.DataView = new Proxy(dataView, {
+			construct(target, args, newTarget) {
+				if (args.length === 1 && args[0] instanceof ArrayBuffer && args[0].byteLength === 4) packetHeaders += 1;
+				return Reflect.construct(target, args, newTarget) as DataView;
+			},
+		});
+		try { assert.deepEqual(await readSoundscaperRecoveryAvailableMediaSources(recipient, reopened), new Set(expected.map(({ id }) => id))); }
+		finally { globalThis.DataView = dataView; }
+		if (damage === 'unrelated-track') assert.ok(packetHeaders <= 4, `${String(packetHeaders)} four-byte header views created`);
 		for (const source of expected) {
 			const chunks: (readonly Float32Array[])[] = [];
 			for await (const { channels } of recipient.readSourceChunks(source.storageKey)) chunks.push(channels);
-			assert.deepEqual(chunks, [[samples]]);
+			assert.deepEqual(chunks, packets.map(plane => [plane]));
 		}
 		const omissions = recovered.recoveryChanges?.filter(({ reasonCode }: ProjectRecoveryChange) =>
 			reasonCode === 'media-unavailable' || reasonCode === 'clip-media-unavailable');
