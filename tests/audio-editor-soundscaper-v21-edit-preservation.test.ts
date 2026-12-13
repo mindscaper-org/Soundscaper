@@ -121,7 +121,7 @@ test('nested range replacements move programme automation once and reuse the fir
 		return Reflect.get(target, property, receiver);
 	} });
 	const programme = preserveGlobalAutomationAfterReplacementBatch(project, observed, { type: 'batch', commands: replacements });
-	assert.equal(clipReads, 4);
+	assert.equal(clipReads, 2, 'only the replacement query and final copy need the clip inventory');
 	assert.deepEqual(positions(programme as typeof flat, 'master-gain'), positions(flat, 'master-gain'));
 });
 
