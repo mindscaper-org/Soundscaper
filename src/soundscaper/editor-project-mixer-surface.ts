@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { applyMixerSurfaceCommandV21, type LegacyMixerCommandV21 } from '../common/editor/mixer-graph-surface-v21.ts';
-import type { MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
+import { mixerEndpointKeyV21, type MixerEdgeV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import { SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
 import { resolveTerminalChannelWidths, type TerminalWidthProject } from '../common/editor/terminal-channel-widths.ts';
 import { restoreRemovedMixerGroupRoutes, restoreRemovedMixerSendRoutes } from './editor-folder-mixer-routing.ts';
@@ -15,10 +15,10 @@ export function applySoundscaperMixerSurfaceCommand(
 	}
 	const { busId } = command;
 	const trackIds = new Set<string>();
-	const priorEdges = new Set<string>();
+	const priorEdges = new Map<string, MixerEdgeV21>();
 	let needsRouteRepair = false;
 	for (const edge of project.mixer.edges) {
-		priorEdges.add(edge.id);
+		priorEdges.set(edge.id, edge);
 		if (edge.kind === 'sidechain') continue;
 		const incoming = edge.destination.kind === 'mixer-node' && edge.destination.id === busId;
 		// The shared surface also restates disabled assignments after removing their destination.
@@ -34,9 +34,16 @@ export function applySoundscaperMixerSurfaceCommand(
 	const sources = sourceIds.size === 0 ? [] : widthProject.sources?.filter(({ id }) => sourceIds.has(id));
 	const media = { tracks, clips, sources };
 	const graph = applyMixerSurfaceCommandV21({ ...project, ...media }, command);
-	// The shared surface eagerly adds Master assignments. Repair only lost paths
-	// against the surviving authored graph, retaining its disabled assignments.
-	const retainedEdges = graph.edges.filter(edge => !edge.enabled || priorEdges.has(edge.id));
+	// An added Master assignment can reuse the ID of an authored edge removed with the bus.
+	const retainedEdges = graph.edges.filter(edge => {
+		if (!edge.enabled) return true;
+		const prior = priorEdges.get(edge.id);
+		if (!prior) return false;
+		return edge.kind !== 'assignment' || edge.destination.kind !== 'master' || (
+			prior.kind === 'assignment' && prior.destination.kind === 'master'
+			&& mixerEndpointKeyV21(prior.source) === mixerEndpointKeyV21(edge.source)
+		);
+	});
 	const retainedGraph = retainedEdges.length === graph.edges.length ? graph
 		: Object.freeze({ ...graph, edges: Object.freeze(retainedEdges) });
 	if (!needsRouteRepair) return retainedGraph;
