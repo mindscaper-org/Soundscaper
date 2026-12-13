@@ -1,0 +1,106 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { unzipSync, zipSync } from 'fflate';
+import { createAudioSource } from '../src/common/editor/project-media-factory.ts';
+import type { ProjectRecoveryChange } from '../src/common/editor/project-recovery-reason.ts';
+import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
+import { assertPcmChannelsEqual, assertPcmSamplesEqual } from './helpers/assert-pcm-samples.ts';
+import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
+import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+import { createCycleProducedTakeFixture } from './helpers/cycle-produced-take-fixture.ts';
+import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+
+for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid-lane-id', 'ambiguous-lanes',
+	'wrong-lane-order', 'invalid-audio-extent', 'only-lane-after-media-loss', 'competing-lane-after-media-loss', 'bad-selected-body'] as const) {
+	void test(`A real Recover Copy can flatten the exact one-lane comp after ${damage}`, async context => {
+		const cycle = await createCycleProducedTakeFixture();
+		context.after(async () => { await cycle.store.close(); });
+		const { archive, store, controller } = await audioRenderCustody(context);
+		const recorded = cycle.project.takeGroups[0];
+		assert.ok(recorded);
+		const [selected, other] = recorded.takes;
+		assert.ok(selected && other);
+		const hasTwoLanes = damage === 'ambiguous-lanes' || damage === 'only-lane-after-media-loss';
+		const authored = { ...recorded, laneOrder: hasTwoLanes ? recorded.laneOrder : [selected.laneId],
+			lanes: hasTwoLanes ? recorded.lanes : [{ id: selected.laneId }], takes: hasTwoLanes ? recorded.takes : [selected],
+			compRegions: [{ id: 'authored-vocal', takeId: selected.id, startSample: 96, endSample: 104 }] };
+		const { id, sampleRate, tracks, sequences, primarySequenceId } = cycle.project;
+		const independentPcm = Float32Array.of(-0, 0.125, -0.5, 0.25, 0.5, -0.25, 1, -1);
+		const independent = createAudioSource({ id: 'separate-recording', frameCount: independentPcm.length, sampleRate,
+			channelCount: 1, contentSha256: independentlyHashPcm([independentPcm]) });
+		const writer = await cycle.store.beginSourceWrite(independent.storageKey, independent);
+		await writer.write([independentPcm]);
+		await writer.commit();
+		const sibling = { ...recorded, id: 'independent-group', startSample: 112, endSample: 120,
+			laneOrder: ['independent-lane'], lanes: [{ id: 'independent-lane' }],
+			takes: [{ ...other, id: 'independent-take', laneId: 'independent-lane', sourceId: independent.id, startSample: 112, endSample: 120 }],
+			compRegions: [{ id: 'independent-selection', takeId: 'independent-take', startSample: 112, endSample: 120 }],
+		};
+		const sources = [...cycle.pcm.map(({ source, channels }) => ({ ...source,
+			contentSha256: independentlyHashPcm(channels.map(channel => Float32Array.from(channel)), source.chunkFrames) })), independent];
+		const project = createSoundscaperProject({ id, sampleRate, sources, tracks, sequences, primarySequenceId, takeGroups: [authored, sibling] });
+		const saved = await archive.exportScapeProject(project, cycle.store);
+		assert.ok(saved.blob);
+		let input = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
+			const raw = document as { metadata: Record<string, unknown>;
+				takeGroups: (Record<string, unknown> & { takes: Record<string, unknown>[] })[] };
+			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
+			const group = raw.takeGroups[0]!;
+			const take = group.takes[0]!;
+			if (damage === 'explicit-invalid-lane-id') take.laneId = 'foreign-lane';
+			else delete take.laneId;
+			if (damage === 'wrong-lane-order') group.laneOrder = ['foreign-lane'];
+			if (damage === 'invalid-audio-extent') take.sourceStartSample = 1;
+			if (damage === 'competing-lane-after-media-loss') raw.takeGroups.push({ ...raw.takeGroups[1]!, id: 'lost-competing-group',
+				startSample: 128, endSample: 136, laneOrder: [selected.laneId], lanes: [{ id: selected.laneId }],
+				takes: [{ id: 'lost-competing-take', laneId: selected.laneId, sourceId: 'lost-media', startSample: 128, endSample: 136, sourceStartSample: 0 }],
+				compRegions: [],
+			});
+		});
+		const corruptSource = damage === 'bad-selected-body' ? selected.sourceId : damage === 'only-lane-after-media-loss' ? other.sourceId : null;
+		if (corruptSource !== null) {
+			const asset = saved.manifest.assets.find(({ sourceId }) => sourceId === corruptSource);
+			assert.ok(asset && typeof asset.entry === 'string');
+			const entries = unzipSync(new Uint8Array(await input.arrayBuffer()));
+			const payload = entries[asset.entry];
+			assert.ok(payload && payload.length > 4);
+			payload[4] = payload[4]! ^ 1;
+			input = new Blob([Uint8Array.from(zipSync(entries, { level: 0 }))], { type: input.type });
+		}
+		const recovered = await archive.importScapeProject(input, store, { recover: true });
+		const reopened: unknown = await store.loadProject(recovered.project.id);
+		assert.ok(validateSoundscaperProject(reopened));
+		assert.notEqual(reopened.id, project.id);
+		const keepsSelected = damage === 'missing-lane-id' || damage === 'unrelated-metadata';
+		assert.deepEqual(reopened.tracks, project.tracks);
+		assert.deepEqual(reopened.sequences, project.sequences);
+		assert.deepEqual(reopened.takeGroups, keepsSelected ? project.takeGroups : [project.takeGroups[1]]);
+		assertPcmChannelsEqual(await readCustodyPcm(store, independent), [independentPcm], 'independent take PCM');
+		if (corruptSource !== null) assert.equal(reopened.sources.some(source => source.id === corruptSource), false);
+		const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
+			?.filter(({ path }) => path.endsWith('.laneId')) ?? [];
+		assert.deepEqual(changes.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'missing-lane-id'
+			? [['takeGroups[0].takes[0].laneId', 'data-reset']] : []);
+		if (!keepsSelected) return;
+		const expected = cycle.pcm.find(item => item.source.id === selected.sourceId);
+		const savedSource = reopened.sources.find(source => source.id === selected.sourceId);
+		assert.ok(expected && savedSource?.kind === 'audio');
+		assertPcmChannelsEqual(await readCustodyPcm(store, savedSource), expected.channels.map(channel => Float32Array.from(channel)), 'selected original take');
+		await controller.actions.project.open(reopened);
+		await controller.actions.takeComp.flatten(authored.id);
+		const flattened = clipboardProject(controller.project);
+		assert.deepEqual(flattened.takeGroups, [project.takeGroups[1]]);
+		const clip = flattened.clips[0];
+		assert.ok(clip?.kind === 'audio');
+		assert.deepEqual([clip.timelineStartFrame, clip.durationFrames, clip.sourceStartFrame], [96, 8, 0]);
+		const source = flattened.sources.find(candidate => candidate.id === clip.sourceId);
+		assert.ok(source?.kind === 'audio');
+		const [output] = await readCustodyPcm(store, source);
+		assert.ok(output);
+		const samples = output.map(sample => Math.abs(sample) <= Number.EPSILON ? 0 : sample);
+		assertPcmSamplesEqual(samples, Float32Array.from(expected.channels[0]!), 'Flatten output from the recovered take');
+	});
+}

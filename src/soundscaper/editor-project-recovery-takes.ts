@@ -10,8 +10,10 @@ type Admission = (path: string, update: (draft: DataRecord) => void, relationshi
 type GroupOmission = Readonly<{
 	retained: DataRecord; witness: DataRecord; omitted: readonly number[]; collection: 'takes' | 'compRegions'; reason: string;
 }>;
+type MissingTakeLane = Readonly<{ index: number; laneId: string; lane: DataRecord; take: DataRecord }>;
 type DeferredGroup = Readonly<{ slot: number; group: DataRecord }> &
-	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ omission: GroupOmission }> | Readonly<{ sourceStartSlot: number }>);
+	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ omission: GroupOmission }> | Readonly<{ sourceStartSlot: number }>
+		| Readonly<{ takeLane: MissingTakeLane }>);
 
 /** Omit unreadable takes and remove only the lane and comp references they leave dangling. */
 export function repairSoundscaperRecoveryTakeMedia(
@@ -80,6 +82,11 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 			pending.push({ slot, group, sourceStartSlot });
 			continue;
 		}
+		const takeLane = group && missingSingleLaneTake(group);
+		if (group && takeLane) {
+			pending.push({ slot, group, takeLane });
+			continue;
+		}
 		if (insert(slot, admitted.length, value, true)) admitted.push(slot);
 	}
 	if (!pending.length) return;
@@ -88,6 +95,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 	const savedSlots = new Map(savedGroups.map((group, slot) => [group, slot]));
 	const originalById = pending.some(candidate => !('laneOrder' in candidate))
 		? exactRecordIdIndex(savedGroups.map(record).filter(group => group !== null)) : null;
+	let savedIdentities: ReturnType<typeof exactSavedTakeIdentities> | undefined;
 	let position = 0;
 	for (const candidate of pending) {
 		const { slot, group } = candidate;
@@ -112,6 +120,22 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 					note(`${path}.takes[${String(sourceStartSlot)}].sourceStartSample`, 'Restored the missing start of a take that spans its verified audio source.');
 					continue;
 				}
+			} else if ('takeLane' in candidate) {
+				const { index, laneId, lane, take } = candidate.takeLane;
+				if (originalById?.get(group.id) === group
+					&& (savedIdentities ??= exactSavedTakeIdentities(savedGroups)).get(laneId) === lane
+					&& savedIdentities.get(take.id) === take && attempt(path, draft => {
+						if (!admittedTakeSource(take.sourceId, draft.sources)) throw new RangeError('The take has no verified audio source.');
+						const takes = values(group.takes).slice();
+						takes[index] = { ...take, laneId };
+						const current = values(draft.takeGroups);
+						current.splice(position, 0, { ...group, takes });
+						draft.takeGroups = current;
+					}, false, false)) {
+					admitted.splice(position, 0, slot);
+					note(`${path}.takes[${String(index)}].laneId`, 'Restored the missing take lane from its sole saved lane.');
+					continue;
+				}
 			} else if (originalById?.get(group.id) === group
 				&& insert(slot, position, candidate.omission.retained, false, candidate.omission.witness)) {
 				admitted.splice(position, 0, slot);
@@ -126,11 +150,53 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 	}
 }
 
+function missingSingleLaneTake(group: DataRecord): MissingTakeLane | null {
+	const lanes = values(group.lanes);
+	const lane = record(lanes[0]);
+	const laneOrder = values(group.laneOrder);
+	const takes = values(group.takes);
+	if (lanes.length !== 1 || typeof lane?.id !== 'string' || laneOrder.length !== 1 || laneOrder[0] !== lane.id
+		|| takes.length > TAKE_COMP_MAXIMUM_ENTITIES) return null;
+	const index = takes.findIndex(value => {
+		const take = record(value);
+		return take !== null && !Object.hasOwn(take, 'laneId');
+	});
+	const take = record(takes[index]);
+	return typeof take?.id === 'string' ? { index, laneId: lane.id, lane, take } : null;
+}
+
+/** An omitted group still contributes every identity claimed by its original records. */
+function exactSavedTakeIdentities(saved: readonly unknown[]): ReadonlyMap<unknown, DataRecord | null> {
+	if (saved.length > TAKE_COMP_MAXIMUM_ENTITIES) return new Map();
+	const identities: DataRecord[] = [];
+	let remaining = TAKE_COMP_MAXIMUM_ENTITIES - saved.length;
+	for (const value of saved) {
+		const group = record(value);
+		if (!group) continue;
+		identities.push(group);
+		for (const collection of [group.lanes, group.takes, group.compRegions]) {
+			const entries = values(collection);
+			remaining -= entries.length;
+			if (remaining < 0) return new Map();
+			for (const item of entries) {
+				const entry = record(item);
+				if (entry) identities.push(entry);
+			}
+		}
+	}
+	return exactRecordIdIndex(identities);
+}
+
+function admittedTakeSource(id: unknown, sources: unknown): DataRecord | null {
+	const source = record(values(sources).find(value => record(value)?.id === id));
+	return source?.kind === 'audio' && typeof source.contentSha256 === 'string' && !externalMediaForSource(source) ? source : null;
+}
+
 function restoreWholeSourceTakeStart(group: DataRecord, slot: number, sources: unknown): DataRecord {
 	const takes = values(group.takes).slice();
 	const take = record(takes[slot])!;
-	const source = record(values(sources).find(value => record(value)?.id === take.sourceId));
-	if (source?.kind !== 'audio' || typeof source.contentSha256 !== 'string' || externalMediaForSource(source)
+	const source = admittedTakeSource(take.sourceId, sources);
+	if (!source
 		|| !sampleFrame(take.startSample) || !sampleFrame(take.endSample) || take.endSample <= take.startSample
 		|| source.frameCount !== take.endSample - take.startSample) {
 		throw new RangeError('The retained audio source does not establish a unique start for this take.');
