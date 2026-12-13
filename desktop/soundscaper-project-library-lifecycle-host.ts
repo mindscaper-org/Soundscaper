@@ -183,6 +183,7 @@ export class SoundscaperDesktopProjectLibraryLifecycleHost {
 			throw new Error('Soundscaper desktop baseline project duplication destination already exists');
 		}
 		const sourceValue = await this.#host.readProjectBundle(request.sourceProjectId, signal);
+		throwIfAborted(signal);
 		if (sourceValue === null) throw new Error('Soundscaper desktop baseline project duplication source is unavailable');
 		const source = validateSoundscaperDesktopProjectLibraryHostBundle(
 			sourceValue,
