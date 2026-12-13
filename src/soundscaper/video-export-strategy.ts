@@ -45,6 +45,7 @@ export interface SoundscaperVideoExportStrategyDependencies {
 }
 
 interface PlanAuthority {
+	readonly plan: VideoKeyframeExportPlanV7;
 	readonly canonicalProject: Readonly<Record<string, unknown>>;
 	readonly exportProject: Readonly<Record<string, unknown>>;
 }
@@ -119,7 +120,7 @@ export function createSoundscaperVideoExportStrategy(
 				...(request.captions === undefined ? {} : { captions: request.captions }),
 			}, canonicalProjection);
 			planAuthorities.set(plan, Object.freeze({
-				canonicalProject: request.canonicalProject, exportProject: request.exportProject,
+				plan, canonicalProject: request.canonicalProject, exportProject: request.exportProject,
 			}));
 			return plan;
 		},
@@ -171,13 +172,15 @@ function ownedPlan(
 	request: ProductVideoExportStrategyEncodeRequest,
 	authorities: WeakMap<object, PlanAuthority>,
 ): VideoKeyframeExportPlanV7 {
-	assertVideoKeyframeExportPlanV7(request.plan);
-	const authority = authorities.get(request.plan);
+	const plan = request.plan;
+	const authority = authorities.get(plan);
 	if (!authority || authority.canonicalProject !== request.canonicalProject
 		|| authority.exportProject !== request.exportProject) {
+		// Keep the full diagnostics for requests outside the factory's sealed authority.
+		assertVideoKeyframeExportPlanV7(plan);
 		throw new TypeError('The keyed export plan is not owned by this exact Soundscaper baseline snapshot.');
 	}
-	return request.plan;
+	return authority.plan;
 }
 
 function assertFallbackFreeDelivery(
