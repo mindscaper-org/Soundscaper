@@ -55,7 +55,9 @@ recovery_result inspect_relative_file(int root, const std::string& name) {
 	}
 	struct stat after {};
 	if (::fstat(file.get(), &after) < 0 || after.st_size != before.st_size
-		|| !same(regular_file_identity(after), identity)) {
+		|| !same(regular_file_identity(after), identity)
+		|| before.st_mtim.tv_sec != after.st_mtim.tv_sec || before.st_mtim.tv_nsec != after.st_mtim.tv_nsec
+		|| before.st_ctim.tv_sec != after.st_ctim.tv_sec || before.st_ctim.tv_nsec != after.st_ctim.tv_nsec) {
 		throw protocol_error("final-identity-mismatch", "inspect-final-stat", false,
 			"The final delivery file changed while it was inspected.");
 	}
