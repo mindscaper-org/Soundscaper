@@ -236,19 +236,26 @@ export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], 
 		const current = record(draft.projectBin)?.clips as readonly unknown[];
 		setClips(draft, [...current, ...additions]);
 	};
-	const admitRange = (start: number, end: number, reportFailure: boolean): boolean =>
-		attempt(`projectBin.clips[${String(slots[start])}]`, draft => { append(draft, clips.slice(start, end)); }, false, reportFailure);
+	const admittedSlots: number[] = [];
+	const admitRange = (start: number, end: number, reportFailure: boolean): boolean => {
+		if (!attempt(`projectBin.clips[${String(slots[start])}]`, draft => { append(draft, clips.slice(start, end)); }, false, reportFailure)) return false;
+		if (repairs.size) for (let index = start; index < end; index += 1) admittedSlots.push(slots[index]!);
+		return true;
+	};
 	if (repairs.size === 0) {
 		restoreRange(0, clips.length);
 		return;
 	}
 	const paired = new Set<number>();
-	const admittedSlots: number[] = [];
-	for (const [position, clip] of clips.entries()) {
+	let runStart = 0;
+	for (const [position] of clips.entries()) {
 		const slot = slots[position]!;
+		const pair = repairs.get(slot);
+		if (!pair && !paired.has(slot)) continue;
+		restoreRange(runStart, position, true);
+		runStart = position + 1;
 		if (paired.has(slot)) continue;
 		const path = `projectBin.clips[${String(slot)}]`;
-		const pair = repairs.get(slot);
 		if (pair && attempt(path, draft => { append(draft, pair.map(member => member.clip)); }, false, false)) {
 			for (const { index, restoredLink } of pair) {
 				paired.add(index);
@@ -257,8 +264,9 @@ export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], 
 			}
 			continue;
 		}
-		if (attempt(path, draft => { append(draft, [clip]); })) admittedSlots.push(slot);
+		admitRange(position, position + 1, true);
 	}
+	restoreRange(runStart, clips.length, true);
 	if (!admittedSlots.some((slot, position) => position > 0 && admittedSlots[position - 1]! > slot)) return;
 	const originalOrder = admittedSlots.map((slot, position) => ({ slot, position })).sort((left, right) => left.slot - right.slot);
 	attempt('projectBin.clips', draft => {
@@ -266,11 +274,12 @@ export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], 
 		setClips(draft, originalOrder.map(({ position }) => current[position]));
 	});
 
-	function restoreRange(start: number, end: number): void {
+	function restoreRange(start: number, end: number, tryWhole = false): void {
 		if (end - start <= 8) {
 			for (let index = start; index < end; index += 1) admitRange(index, index + 1, true);
 			return;
 		}
+		if (tryWhole && admitRange(start, end, false)) return;
 		const middle = start + Math.floor((end - start) / 2);
 		if (!admitRange(start, middle, false)) restoreRange(start, middle);
 		if (!admitRange(middle, end, false)) restoreRange(middle, end);

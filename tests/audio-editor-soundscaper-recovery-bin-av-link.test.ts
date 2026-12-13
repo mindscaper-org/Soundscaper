@@ -17,7 +17,7 @@ import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js'
 
 type ControllerOptions = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
 
-for (const damage of ['unrelated-metadata', 'missing-bin-link', 'unrelated-bin-damage', 'invalid-video-placement',
+for (const damage of ['unrelated-metadata', 'missing-bin-link', 'missing-link-many-independent', 'unrelated-bin-damage', 'invalid-video-placement',
 	'conflicting-item', 'duplicate-clip-id', 'incompatible-pair', 'bad-original'] as const) {
 	void test(`Archive Recovery preserves synchronized Project Bin placement after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
@@ -27,7 +27,8 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'unrelated-bin-d
 		const video = createVideoSource({ id: 'camera', mimeType: 'video/webm', width: 1280, height: 720,
 			contentSha256: digestBytes(videoBytes), sampleFrameCount: 48_000, sourceFrameCount: 4, frameRate: { num: 4, den: 1 }, videoCodec: 'vp9' });
 		await sender.writeMediaAsset(video.storageKey, new Blob([videoBytes], { type: 'video/webm' }));
-		const pcmFor = (index: number) => Float32Array.from({ length: 12_000 }, (_, frame) => ((frame * (index + 3)) % 97 - 48) / 64);
+		const pcmFor = (index: number) => Float32Array.from({ length: 12_000 }, (_, frame) =>
+			frame === 0 ? -0 : ((frame * (index + 3)) % 97 - 48) / 64);
 		const audio = await Promise.all(['dialogue', 'room-tone'].map(async (id, index) => {
 			const pcm = pcmFor(index);
 			const source = createAudioSource({ id, sampleRate: 48_000, channelCount: 1, frameCount: pcm.length });
@@ -43,8 +44,11 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'unrelated-bin-d
 		const binAudio = audio.map((source, index) => createAudioClip({ id: `bin-${source.id}`, sourceId: source.id,
 			binItemId: index === 0 ? 'synchronized-cut' : 'ambient-bed', title: index === 0 ? 'Prepared camera cut' : 'Ambient bed',
 			durationFrames: source.frameCount }));
+		const guides = damage === 'missing-link-many-independent' ? Array.from({ length: 64 }, (_, position) =>
+			createAudioClip({ id: `guide-${String(position)}`, sourceId: audio[1]!.id, durationFrames: 128,
+				sourceStartFrame: position * 128 })) : [];
 		const project = createSoundscaperProject({ id: 'recover-bin-av-slot', primarySequenceId: sequence.id, sequences: [sequence],
-			sources: [video, ...audio], projectBin: { clips: [visual, binAudio[1]!, binAudio[0]!] } });
+			sources: [video, ...audio], projectBin: { clips: [visual, binAudio[1]!, binAudio[0]!, ...guides] } });
 		assert.equal(project.projectBin.clips[0]?.avLinkId, null);
 		const native = createSoundscaperScapeNativeRuntime();
 		const exported = await native.exportScapeProject(project, sender);
@@ -72,10 +76,17 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'unrelated-bin-d
 		});
 		context.after(async () => { await controller.dispose(); });
 		await controller.ready;
+		const clone = structuredClone;
+		let binDrafts = 0;
+		const probe = guides.length ? context.mock.method(globalThis, 'structuredClone', (value: unknown, options?: StructuredSerializeOptions) => {
+			if (value && typeof value === 'object' && 'id' in value && value.id === project.id
+				&& new Error().stack?.includes('at restoreSoundscaperRecoveryProjectBin')) binDrafts += 1;
+			return clone(value, options);
+		}) : undefined;
 		const result = await controller.actions.project.openScapeFile(new File([archive], 'Reusable cut.sscape'), request => {
 			assert.equal(request.kind, 'recovery');
 			return 'copy';
-		});
+		}).finally(() => { probe?.mock.restore(); });
 		assert.ok(result && typeof result === 'object' && 'project' in result);
 		const changes: unknown = Reflect.get(result, 'recoveryChanges');
 		assert.ok(Array.isArray(changes));
@@ -119,7 +130,8 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'unrelated-bin-d
 		} else {
 			assert.deepEqual(reopened.projectBin, project.projectBin);
 		}
-		assert.deepEqual(linkReports.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'missing-bin-link' || damage === 'unrelated-bin-damage'
+		assert.deepEqual(linkReports.map(({ path, reasonCode }) => [path, reasonCode]),
+			damage === 'missing-bin-link' || damage === 'unrelated-bin-damage' || damage === 'missing-link-many-independent'
 			? [['projectBin.clips[0].avLinkId', 'data-reset']] : []);
 		assert.equal(view?.videoClip?.id, 'bin-video');
 		assert.ok(view?.mediaUrl);
@@ -127,5 +139,9 @@ for (const damage of ['unrelated-metadata', 'missing-bin-link', 'unrelated-bin-d
 		const source = reopened.sources.find(entry => entry.id === video.id);
 		assert.ok(source?.kind === 'video');
 		assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await recipient.loadMediaAsset(source.storageKey)).arrayBuffer()), videoBytes);
+		if (guides.length) {
+			context.diagnostic(`${String(binDrafts)} cloned Project Bin drafts while recovering one linked pair and 64 guides`);
+			assert.ok(binDrafts <= 14, `cloned ${String(binDrafts)} Project Bin drafts`);
+		}
 	});
 }
