@@ -11,6 +11,7 @@
 #include <array>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -212,7 +213,8 @@ napi_value openAudioDevice(napi_env env, napi_callback_info info)
 	}
 	napi_value attempts;
 	CHECK(napi_create_array(env, &attempts));
-	soundscaper_pro_audio_session *opened = nullptr;
+	std::unique_ptr<soundscaper_pro_audio_session, decltype(&soundscaper_pro_audio_close)> opened(
+		nullptr, soundscaper_pro_audio_close);
 	soundscaper_pro_audio_result outcome{};
 	std::string requestedBackend;
 	for (uint32_t index = 0u; index < candidateCount; ++index) {
@@ -225,7 +227,9 @@ napi_value openAudioDevice(napi_env env, napi_callback_info info)
 		const soundscaper_pro_audio_request request{
 			backend.c_str(), device.c_str(), direction, exclusive, sampleRate, periodFrames, channelCount,
 		};
-		outcome = soundscaper_pro_audio_open(&request, &opened);
+		soundscaper_pro_audio_session *session = nullptr;
+		outcome = soundscaper_pro_audio_open(&request, &session);
+		opened.reset(session);
 		napi_value attempt;
 		CHECK(napi_create_object(env, &attempt));
 		if (!setText(env, attempt, "backend", backend.c_str()) || !setText(env, attempt, "deviceHandle", device.c_str())
@@ -240,7 +244,7 @@ napi_value openAudioDevice(napi_env env, napi_callback_info info)
 		|| !setText(env, result, "requestedBackend", requestedBackend.c_str())
 		|| !setText(env, result, "detail", outcome.detail) || !set(env, result, "attempts", attempts)) return nullptr;
 	if (outcome.status != SOUNDSCAPER_PRO_OK || opened == nullptr) return result;
-	auto *handle = new AudioHandle{ opened, outcome.channel_count, false };
+	auto *handle = new AudioHandle{ opened.release(), outcome.channel_count, false };
 	napi_value external;
 	if (napi_create_external(env, handle, finalizeAudio, nullptr, &external) != napi_ok) {
 		finalizeAudio(env, handle, nullptr);
@@ -252,7 +256,10 @@ napi_value openAudioDevice(napi_env env, napi_callback_info info)
 		|| !setNumber(env, result, "grantedSampleRate", outcome.sample_rate)
 		|| !setNumber(env, result, "grantedPeriodFrames", outcome.period_frames)
 		|| !setNumber(env, result, "grantedChannelCount", outcome.channel_count)
-		|| !set(env, result, "session", external)) return nullptr;
+		|| !set(env, result, "session", external)) {
+		closeAudio(handle);
+		return nullptr;
+	}
 	return result;
 }
 
