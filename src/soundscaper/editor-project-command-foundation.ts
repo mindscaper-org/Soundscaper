@@ -212,9 +212,13 @@ function elevateInheritedCommandResult(
 	const master = { ...dataRecord(commanded.master, 'project.master') };
 	delete master.envelope;
 	commanded.master = master;
-	const commandMixer = dataRecord(commanded.mixer, 'project.mixer');
-	// Commands that can share this draft also leave its media geometry intact.
-	commanded.mixer = reconcileGraphAfterInheritedCommand(previous, commandMixer, commanded, shareableInheritedCommand(command));
+	// An annotation addition may also select that annotation. Preserve the authored mixer order.
+	const addsAnnotations = command.type === 'timeline-annotation/add' || (command.type === 'batch'
+		&& command.commands.some(child => child.type === 'timeline-annotation/add')
+		&& command.commands.every(child => child.type === 'timeline-annotation/add' || child.type === 'selection/set'));
+	commanded.mixer = addsAnnotations ? previous.mixer : reconcileGraphAfterInheritedCommand(
+		previous, dataRecord(commanded.mixer, 'project.mixer'), commanded, shareableInheritedCommand(command),
+	);
 	commanded.automationLanes = preserveAutomationLanesAfterInheritedCommand(
 		previous,
 		commanded,
