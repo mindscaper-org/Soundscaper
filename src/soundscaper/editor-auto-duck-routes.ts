@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { defaultMixerChannelMapV21, mixerEndpointKeyV21, type MixerEdgeV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import type { StripRef } from '../common/editor/parameter-address.ts';
 import type { SoundscaperProject } from './editor-project.ts';
@@ -14,6 +16,10 @@ interface Rack {
 	readonly width: number;
 	readonly effects: readonly Effect[];
 }
+
+const DETECTOR_EDGE_PREFIX = 'sidechain:auto-duck:';
+const MAXIMUM_MIXER_EDGE_ID_LENGTH = 256;
+const encoder = new TextEncoder();
 
 /**
  * The rack's Control Track selector authors the production graph. Reconcile it
@@ -83,8 +89,7 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		const retainedMap = existing && (existing.channelMap.length === 0 || existing.channelMap.length === width
 			&& existing.channelMap.every(channel => channel >= -1 && channel < sourceWidth));
 		const edges = editableEdges();
-		let id = existing?.id ?? `sidechain:auto-duck:${effect.id}`;
-		while (!existing && edges.has(id)) id += ':';
+		const id = existing?.id ?? nextDetectorEdgeId(edges, effect.id, key);
 		const route: MixerEdgeV21 = { id, kind: 'sidechain', source: { kind: 'track', id: control },
 			destination: { kind: 'effect-sidechain', strip, effectId: effect.id },
 			position: existing?.position ?? 'pre-fader', level: existing?.level ?? 1, enabled: existing?.enabled ?? true,
@@ -93,6 +98,20 @@ export function reconcileAutoDuckControlRoutes(previous: SoundscaperProject,
 		edges.set(id, route);
 	}
 	return edits ? { ...graph, edges: [...edits.values()] } : graph;
+}
+
+function nextDetectorEdgeId(edges: ReadonlyMap<string, MixerEdgeV21>, effectId: string, key: string): string {
+	let id = `${DETECTOR_EDGE_PREFIX}${effectId}`;
+	while (id.length <= MAXIMUM_MIXER_EDGE_ID_LENGTH) {
+		if (!edges.has(id)) return id;
+		id += ':';
+	}
+	// The destination key distinguishes the same effect ID on separate strips.
+	const compact = `${DETECTOR_EDGE_PREFIX}${bytesToHex(sha256(encoder.encode(key)))}`;
+	id = compact;
+	let suffix = 0;
+	while (edges.has(id)) id = `${compact}:${++suffix}`;
+	return id;
 }
 
 function effectKey(strip: StripRef, effectId: string): string {
