@@ -156,22 +156,25 @@ async function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: Bu
 	const metadata = finalizedMovieBytes(bytes, request.signal);
 	const view = new DataView(metadata.buffer, metadata.byteOffset, metadata.byteLength);
 	const reader = createIsoBoxReader(new Blob([metadata]), request.signal);
-	const child = async (parent: IsoBox, type: string): Promise<IsoBox> => {
-		const box = (await reader.boxes(parent.start, parent.end)).find(candidate => candidate.type === type);
+	const children = ({ start, end }: IsoBox) => reader.boxes(start, end);
+	const child = (boxes: readonly IsoBox[], type: string): IsoBox => {
+		const box = boxes.find(candidate => candidate.type === type);
 		if (!box) throw new Error(`Video output is missing ${type}.`);
 		return box;
 	};
-	const movie = await child({ type: '', start: 0, offset: 0, end: metadata.byteLength }, 'moov');
-	const movieHeader = await child(movie, 'mvhd');
-	const tracks = (await reader.boxes(movie.start, movie.end)).filter(box => box.type === 'trak');
+	const movie = await children(child(await reader.boxes(0, metadata.byteLength), 'moov'));
+	const movieHeader = child(movie, 'mvhd');
+	const tracks = movie.filter(box => box.type === 'trak');
 	if (tracks.length !== 2) throw new Error('Video output requires one picture track and one audio track.');
-	const videoHeader = await child(tracks[0]!, 'tkhd');
-	const audio = tracks[1]!;
-	const audioHeader = await child(audio, 'tkhd');
-	const media = await child(audio, 'mdia');
-	const handler = await child(media, 'hdlr');
-	const edits = await child(await child(audio, 'edts'), 'elst');
-	const sampleDescription = (await reader.trackSampleTable(audio)).find(box => box.type === 'stsd');
+	const videoHeader = child(await children(tracks[0]!), 'tkhd');
+	const audio = await children(tracks[1]!);
+	const audioHeader = child(audio, 'tkhd');
+	const media = await children(child(audio, 'mdia'));
+	const handler = child(media, 'hdlr');
+	const edits = child(await children(child(audio, 'edts')), 'elst');
+	const mediaInfo = media.find(box => box.type === 'minf');
+	const sampleTable = mediaInfo && (await children(mediaInfo)).find(box => box.type === 'stbl');
+	const sampleDescription = sampleTable && (await children(sampleTable)).find(box => box.type === 'stsd');
 	const audioTag = request.codec === 'ac3' ? 0x61632d33 : 0x6d703461;
 	if (!sampleDescription || view.getUint32(sampleDescription.start + 4) !== 1
 		|| view.getUint32(sampleDescription.start + 12) !== audioTag || view.getUint32(handler.start + 8) !== 0x736f756e) {

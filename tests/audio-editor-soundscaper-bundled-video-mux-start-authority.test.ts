@@ -63,6 +63,61 @@ for (const phase of ['AAC inspection', 'mux startup'] as const) {
 	});
 }
 
+void test('bundled video reads finalized movie metadata headers once', async context => {
+	const { picture, originalPacket } = await pictureOnly();
+	const audio = new Blob([Uint8Array.from(aacLcM4a48_000Fixture())], { type: 'audio/mp4' });
+	const metadata = new WeakSet<Blob>();
+	const visited = new Set<number>();
+	let repeated = 0;
+	const BlobConstructor = globalThis.Blob;
+	const slice = BlobConstructor.prototype.slice;
+	const observation = context.mock.method(BlobConstructor.prototype, 'slice', function (this: Blob, start?: number, end?: number, type?: string) {
+		if (start !== undefined && metadata.has(this)) {
+			if (visited.has(start)) ++repeated;
+			visited.add(start);
+		}
+		return slice.call(this, start, end, type);
+	});
+	globalThis.Blob = new Proxy(BlobConstructor, {
+		construct(target, args, newTarget) {
+			const created = Reflect.construct(target, args, newTarget) as Blob;
+			const parts: unknown = args[0];
+			const bytes: unknown = Array.isArray(parts) ? parts[0] : undefined;
+			if (bytes instanceof Uint8Array && bytes.byteLength >= 8
+				&& new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4) === 0x6d6f6f76) metadata.add(created);
+			return created;
+		},
+	});
+	const delivered = await muxSoundscaperVideoAudio({
+		format: 'mp4', codec: 'aac', picture, audio, width: 64, height: 32, frameRate: { num: 30, den: 1 },
+		videoFrameCount: 1, frameCount: 1_600, channelCount: 2, maximumOutputBytes: 64_000,
+	}).finally(() => { globalThis.Blob = BlobConstructor; observation.mock.restore(); });
+	const movie = Buffer.from(delivered);
+	const edit = movie.indexOf('elst');
+	assert.ok(edit >= 0);
+	assert.equal(movie.readUInt32BE(edit + 12), 1_920);
+	assert.equal(movie.readInt32BE(edit + 16), 2_048);
+	const original = new Input({ formats: ALL_FORMATS, source: new BlobSource(audio) });
+	const reopened = new Input({ formats: ALL_FORMATS, source: new BlobSource(new Blob([delivered])) });
+	try {
+		const video = await reopened.getPrimaryVideoTrack();
+		assert.ok(video);
+		assert.deepEqual((await new EncodedPacketSink(video).getFirstPacket())?.data, originalPacket);
+		assert.deepEqual(await audioPackets(reopened), await audioPackets(original));
+	} finally { reopened.dispose(); original.dispose(); }
+	assert.ok(visited.size > 20);
+	context.diagnostic(`${String(visited.size)} unique movie header reads and ${String(repeated)} repeated reads`);
+	assert.equal(repeated, 0);
+});
+
+async function audioPackets(input: Input) {
+	const track = await input.getPrimaryAudioTrack();
+	assert.ok(track);
+	const packets: Uint8Array[] = [];
+	for await (const packet of new EncodedPacketSink(track).packets()) packets.push(packet.data);
+	return packets;
+}
+
 async function pictureOnly() {
 	const source = new Input({ formats: ALL_FORMATS, source: new BlobSource(unequalAvPreviewFixture(2)) });
 	try {
