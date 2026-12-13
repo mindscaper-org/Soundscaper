@@ -26,7 +26,7 @@ import {
 } from './editor-project-recovery-sections.ts';
 import { repairSoundscaperRecoveryTakeMedia, restoreSoundscaperRecoveryTakeGroups } from './editor-project-recovery-takes.ts';
 import {
-	repairSoundscaperRecoveryAudioTrackTypes, repairSoundscaperRecoveryFolderHeights, restoreSoundscaperRecoveryTracks,
+	repairSoundscaperRecoveryAudioTrackTypes, repairSoundscaperRecoveryFolderPresentation, restoreSoundscaperRecoveryTracks,
 } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 import {
@@ -291,10 +291,10 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	}, false, false);
 	let admittedHierarchy = admitHierarchy(raw.trackFolders);
 	if (!admittedHierarchy) {
-		const repairedFolders = repairSoundscaperRecoveryFolderHeights(raw.trackFolders);
+		const repairedFolders = repairSoundscaperRecoveryFolderPresentation(raw.trackFolders);
 		if (repairedFolders && admitHierarchy(repairedFolders.folders)) {
 			admittedHierarchy = true;
-			for (const index of repairedFolders.resetSlots) note(`trackFolders[${String(index)}].height`, 'Reset an invalid track folder height to its default.');
+			for (const { index, field, reason } of repairedFolders.resets) note(`trackFolders[${String(index)}].${field}`, reason);
 		}
 	}
 	if (!admittedHierarchy) {

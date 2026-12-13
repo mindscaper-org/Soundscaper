@@ -12,7 +12,8 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
 
-for (const damage of ['unrelated-metadata', 'folder-height', 'duplicate-folder-id', 'missing-parent', 'mixer-owner'] as const) {
+for (const damage of ['unrelated-metadata', 'folder-height', 'missing-collapse', 'invalid-collapse', 'invalid-collapse-and-mute',
+	'duplicate-folder-id', 'missing-parent', 'mixer-owner'] as const) {
 	void test(`A reopened Recover Copy respects a muted folder after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await store.close(); });
@@ -55,7 +56,12 @@ for (const damage of ['unrelated-metadata', 'folder-height', 'duplicate-folder-i
 		assert.ok(expected.slice(0, 64).every(sample => sample === 0));
 		assert.ok(expected[140]! < -0.1);
 		const folder = project.trackFolders[0]!;
-		const broken = { ...project, trackFolders: [{ ...folder, height: 1 },
+		const invalidCollapse = damage === 'invalid-collapse' || damage === 'invalid-collapse-and-mute';
+		const corruptedFolder: Record<string, unknown> = invalidCollapse ? { ...folder, collapsed: 'expanded' }
+			: damage === 'missing-collapse' ? { ...folder } : { ...folder, height: 1 };
+		if (damage === 'missing-collapse') delete corruptedFolder.collapsed;
+		if (damage === 'invalid-collapse-and-mute') corruptedFolder.mute = 'mute unknown';
+		const broken = { ...project, trackFolders: [corruptedFolder,
 			...(damage === 'duplicate-folder-id' ? [{ ...folder, name: 'Another voice folder', mute: false }] : [])] };
 		const damaged = damage === 'unrelated-metadata' ? { ...project, metadata: { damaged: true } } : {
 			...broken,
@@ -81,19 +87,21 @@ for (const damage of ['unrelated-metadata', 'folder-height', 'duplicate-folder-i
 		assert.deepEqual(reopened.clips, project.clips);
 		const rendered = await render(reopened);
 		assert.deepEqual(rendered.slice(128, 192), expected.slice(128, 192));
-		const heightReports = copy.changes.filter(({ path }) => path.endsWith('.height'));
-		if (damage === 'duplicate-folder-id' || damage === 'missing-parent' || damage === 'mixer-owner') {
+		const presentationReports = copy.changes.filter(({ path }) => path.endsWith('.height') || path.endsWith('.collapsed'));
+		if (damage === 'duplicate-folder-id' || damage === 'missing-parent' || damage === 'mixer-owner' || damage === 'invalid-collapse-and-mute') {
 			assert.deepEqual(reopened.trackFolders, []);
-			assert.deepEqual(heightReports, []);
+			assert.deepEqual(presentationReports, []);
 			return;
 		}
 		assert.equal(rendered[30], expected[30], `Scratch voice frame 30 after recovery was ${String(rendered[30])}, expected ${String(expected[30])}`);
 		assert.deepEqual(rendered, expected);
-		assert.deepEqual(reopened.trackFolders, [{ ...folder, height: damage === 'folder-height' ? TRACK_FOLDER_V12_DEFAULTS.height : folder.height }]);
+		const repairs = damage === 'folder-height' ? { height: TRACK_FOLDER_V12_DEFAULTS.height }
+			: damage === 'missing-collapse' || damage === 'invalid-collapse' ? { collapsed: TRACK_FOLDER_V12_DEFAULTS.collapsed } : {};
+		assert.deepEqual(reopened.trackFolders, [{ ...folder, ...repairs }]);
 		assert.deepEqual(reopened.mixer, project.mixer);
 		assert.deepEqual(reopened.automationLanes, project.automationLanes);
 		assert.deepEqual(reopened.sequences, project.sequences);
-		assert.deepEqual(heightReports.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'folder-height'
-			? [['trackFolders[0].height', 'data-reset']] : []);
+		assert.deepEqual(presentationReports.map(({ path, reasonCode }) => [path, reasonCode]),
+			Object.keys(repairs).map(field => [`trackFolders[0].${field}`, 'data-reset']));
 	});
 }

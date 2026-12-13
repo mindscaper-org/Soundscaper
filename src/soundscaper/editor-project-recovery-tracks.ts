@@ -10,6 +10,7 @@ type DataRecord = Record<string, unknown>;
 type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
 type LabelAnchor = 'sample' | 'musical';
 type LabelRepair = Readonly<{ anchor: LabelAnchor; field: 'anchor' | 'color'; value: DataRecord; reason: string }>;
+type FolderPresentationReset = Readonly<{ index: number; field: 'height' | 'collapsed'; reason: string }>;
 
 /** Recover an absent audio discriminator only when the exact saved graph and playable clips agree. */
 export function repairSoundscaperRecoveryAudioTrackTypes(
@@ -186,22 +187,29 @@ function savedTrackSequenceClaims(value: unknown): ReadonlyMap<string, string | 
 }
 
 /** Prepare a display-only repair for joint admission with the saved hierarchy and mixer. */
-export function repairSoundscaperRecoveryFolderHeights(value: unknown): Readonly<{
+export function repairSoundscaperRecoveryFolderPresentation(value: unknown): Readonly<{
 	folders: readonly unknown[];
-	resetSlots: readonly number[];
+	resets: readonly FolderPresentationReset[];
 }> | null {
 	if (!Array.isArray(value) || value.length > TRACK_FOLDER_V12_LIMITS.maximumFolders) return null;
-	const resetSlots: number[] = [];
+	const resets: FolderPresentationReset[] = [];
 	const { minimumHeight, maximumHeight } = TRACK_FOLDER_V12_LIMITS;
 	const folders = values(value).map((item, index) => {
 		const folder = record(item);
 		if (!folder) return item;
 		const height = folder.height;
-		if (typeof height === 'number' && Number.isSafeInteger(height) && height >= minimumHeight && height <= maximumHeight) return item;
-		resetSlots.push(index);
-		return { ...folder, height: TRACK_FOLDER_V12_DEFAULTS.height };
+		let repaired = folder;
+		if (!(typeof height === 'number' && Number.isSafeInteger(height) && height >= minimumHeight && height <= maximumHeight)) {
+			resets.push({ index, field: 'height', reason: 'Reset an invalid track folder height to its default.' });
+			repaired = { ...repaired, height: TRACK_FOLDER_V12_DEFAULTS.height };
+		}
+		if (typeof folder.collapsed !== 'boolean') {
+			resets.push({ index, field: 'collapsed', reason: 'Reset an invalid track folder collapse flag to expanded.' });
+			repaired = { ...repaired, collapsed: TRACK_FOLDER_V12_DEFAULTS.collapsed };
+		}
+		return repaired;
 	});
-	return resetSlots.length ? { folders, resetSlots } : null;
+	return resets.length ? { folders, resets } : null;
 }
 
 function trackWithoutRelationships(track: DataRecord): DataRecord {
