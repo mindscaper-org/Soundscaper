@@ -21,14 +21,24 @@ bool validImpulse(const juce::AudioBuffer<float> &samples, double rate)
 			if (!std::isfinite(samples.getSample(channel, frame))) return false;
 	return true;
 }
+
+bool validNamedImpulse(Kind kind, const juce::AudioBuffer<float> &samples, double rate, const juce::String &name)
+{
+	return kind == Kind::convolution && name.getNumBytesAsUTF8() <= 1024 && validImpulse(samples, rate);
+}
 }
 
 bool Processor::setImpulse(const juce::AudioBuffer<float> &samples, double sampleRate, const juce::String &name)
 {
 	std::lock_guard lock(controlMutex);
-	if (kind != Kind::convolution || name.getNumBytesAsUTF8() > 1024 || !validImpulse(samples, sampleRate)) return false;
+	if (!validNamedImpulse(kind, samples, sampleRate, name)) return false;
 	Impulse next;
 	next.samples.makeCopyOf(samples); next.sampleRate = sampleRate; next.name = name;
+	return installImpulse(std::move(next));
+}
+
+bool Processor::installImpulse(Impulse &&next)
+{
 	if (!publish(next)) return false;
 	impulse = std::move(next);
 	impulseDuration.store(impulse.samples.getNumSamples() / impulse.sampleRate);
@@ -49,9 +59,13 @@ bool Processor::loadImpulseFile(const juce::File &file, juce::String &error)
 		|| static_cast<uint64_t>(reader->lengthInSamples) > maximumImpulseBytes / (reader->numChannels * sizeof(float))) {
 		error = "Choose a mono or stereo WAV/AIFF impulse response with at most 8 MiB of decoded audio."; return false;
 	}
-	juce::AudioBuffer<float> samples(static_cast<int>(reader->numChannels), static_cast<int>(reader->lengthInSamples));
-	if (!reader->read(&samples, 0, samples.getNumSamples(), 0, true, true)
-		|| !setImpulse(samples, reader->sampleRate, file.getFileName())) {
+	Impulse next{
+		juce::AudioBuffer<float>(static_cast<int>(reader->numChannels), static_cast<int>(reader->lengthInSamples)),
+		reader->sampleRate, file.getFileName(),
+	};
+	const bool decoded = reader->read(&next.samples, 0, next.samples.getNumSamples(), 0, true, true);
+	const std::lock_guard lock(controlMutex);
+	if (!decoded || !validNamedImpulse(kind, next.samples, next.sampleRate, next.name) || !installImpulse(std::move(next))) {
 		error = "The impulse response could not be prepared."; return false;
 	}
 	error.clear(); return true;

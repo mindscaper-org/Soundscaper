@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 #include "processor.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <algorithm>
+#include <array>
+#include <limits>
 #include <cmath>
 #include <cstdio>
 
@@ -10,6 +13,35 @@ extern thread_local bool processing;
 extern thread_local std::size_t realtimeAllocations;
 
 namespace {
+
+void checkFileImpulseOwnership()
+{
+	using namespace soundscaper::effects;
+	const juce::TemporaryFile temporary(".wav");
+	const auto &file = temporary.getFile();
+	std::array<float, 3> left{-0.0F, 0.25F, std::numeric_limits<float>::denorm_min()};
+	std::array<float, 3> right{0.125F, -0.5F, 0.75F};
+	float *planes[]{left.data(), right.data()};
+	juce::AudioBuffer<float> borrowed(planes, 2, static_cast<int>(left.size()));
+	juce::WavAudioFormat wav;
+	std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream>(file);
+	auto writer = wav.createWriterFor(stream, juce::AudioFormatWriterOptions()
+		.withSampleRate(48000).withNumChannels(2).withBitsPerSample(32)
+		.withSampleFormat(juce::AudioFormatWriterOptions::SampleFormat::floatingPoint));
+	require(writer && writer->writeFromAudioSampleBuffer(borrowed, 0, borrowed.getNumSamples()), "write stereo Float32 impulse");
+	writer.reset();
+
+	Processor original(Kind::convolution), imported(Kind::convolution);
+	require(original.setImpulse(borrowed, 48000, file.getFileName()), "retain borrowed stereo impulse");
+	const auto expected = original.saveState();
+	left.fill(0.0F); right.fill(0.0F);
+	require(original.saveState() == expected, "borrowed impulse owns a copy");
+	juce::String error;
+	require(imported.prepare(48000, 128) && imported.loadImpulseFile(file, error) && error.isEmpty(), "import owned stereo impulse");
+	require(file.deleteFile() && imported.saveState() == expected, "embedded file matches exact borrowed PCM and metadata");
+	require(!imported.loadImpulseFile(file, error) && error.isNotEmpty() && imported.saveState() == expected,
+		"refused file replacement preserves the previous impulse");
+}
 
 void checkReplacementForBlockSize(int blockSize)
 {
@@ -70,6 +102,7 @@ void checkReplacementForBlockSize(int blockSize)
 
 void checkConvolutionReplacement()
 {
+	checkFileImpulseOwnership();
 	checkReplacementForBlockSize(256);
 	checkReplacementForBlockSize(257);
 }

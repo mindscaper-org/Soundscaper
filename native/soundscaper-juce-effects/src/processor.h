@@ -42,6 +42,7 @@ public:
 
 private:
 	bool publish(const Impulse &);
+	bool installImpulse(Impulse &&); // Called with controlMutex held.
 	void retire(PreparedEngine *);
 	ParameterValues normalizedParameters() const;
 	std::array<std::atomic<float>, maximumParameters> parameters;
