@@ -17,7 +17,9 @@ struct ParameterSpec {
 	uint32_t choiceCount = 0;
 	float physical(float value) const
 	{
-		return logarithmic ? minimum * std::pow(maximum / minimum, value) : minimum + value * (maximum - minimum);
+		if (logarithmic) return minimum * std::pow(maximum / minimum, value);
+		// Preserve the exact catalog default when the compiler fuses the multiply-add.
+		return value == normalized(initial) ? initial : minimum + value * (maximum - minimum);
 	}
 	float normalized(float value) const
 	{
