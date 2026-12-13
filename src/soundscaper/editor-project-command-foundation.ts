@@ -220,7 +220,7 @@ function elevateInheritedCommandResult(
 		commanded,
 		command,
 		reconcileLanesAfterInheritedCommand(previous.automationLanes, commanded,
-			command.type === 'effect/update' ? command.effectId : undefined),
+			command.type === 'effect/update' ? command : undefined),
 	);
 	return finalizeIntermediate(commanded, validateResult);
 }
@@ -350,7 +350,7 @@ function reconcileGraphAfterInheritedCommand(
 function reconcileLanesAfterInheritedCommand(
 	lanes: readonly AutomationLaneV21[],
 	project: Record<string, unknown>,
-	changedEffect?: string | true,
+	changedEffect?: Extract<AudioEditorCommand, { readonly type: 'effect/update' }> | true,
 ): readonly AutomationLaneV21[] {
 	if (lanes.length === 0) return lanes;
 	let graph: MixerGraphV21 | undefined;
@@ -393,7 +393,9 @@ function reconcileLanesAfterInheritedCommand(
 		}
 		const effect = effects.get(effectId);
 		if (!effect) return false;
-		if (changedEffect !== effectId && (changedEffect !== true || strip.kind !== 'mixer-node')) return true;
+		const changed = changedEffect === true ? strip.kind === 'mixer-node'
+			: changedEffect?.effectId === effectId && effectUpdateTargetsStrip(changedEffect, strip);
+		if (!changed) return true;
 		let keys = automatedParameters.get(effect);
 		if (!keys) {
 			const { descriptors } = effectParameterInventory(strip, effect, { sampleRate: Number(project.sampleRate) });
@@ -402,6 +404,19 @@ function reconcileLanesAfterInheritedCommand(
 		}
 		return keys.has(canonicalParameterAddressKey(lane.address));
 	});
+}
+
+function effectUpdateTargetsStrip(
+	command: Extract<AudioEditorCommand, { readonly type: 'effect/update' }>,
+	strip: StripRef,
+): boolean {
+	switch (command.scope) {
+		case 'clip': return false;
+		case 'master': return strip.kind === 'master';
+		case 'track': return strip.kind === 'track' && strip.id === command.trackId;
+		case 'group':
+		case 'send': return strip.kind === 'mixer-node' && strip.id === (command.busId || command.trackId);
+	}
 }
 
 function duplicateTrackAutomation(
