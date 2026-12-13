@@ -4,17 +4,21 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { DesktopProjectWriteFences } from '../desktop/project-library-write-fence.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from
 	'../desktop/soundscaper-project-library-contract.ts';
+import { initializeSoundscaperDesktopProjectLibraryDatabase } from '../desktop/soundscaper-project-library-database.ts';
 import { SoundscaperDesktopProjectLibraryMain } from
 	'../desktop/soundscaper-project-library-main.ts';
 import { registerSoundscaperDesktopProjectLibraryMainIpc } from
 	'../desktop/soundscaper-project-library-main-ipc.ts';
 import { createSoundscaperDesktopProjectLibraryMainPreloadBridge } from
 	'../desktop/soundscaper-project-library-main-preload.ts';
+import { assertSoundscaperDesktopFencedPublication, assertSoundscaperDesktopPublicationPreflight } from
+	'../desktop/soundscaper-project-library-write-fence.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 test('Soundscaper preload and main enforce exact and semantic fenced document checks', async context => {
@@ -130,7 +134,7 @@ test('Soundscaper preload and main enforce exact and semantic fenced document ch
 	}
 });
 
-test('ordinary native Save checks all live preflight blockers with one SQLite probe', async context => {
+test('ordinary native Saves reuse their SQLite statements while checking live blockers and predecessors', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-save-preflight-'));
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
@@ -141,13 +145,26 @@ test('ordinary native Save checks all live preflight blockers with one SQLite pr
 		try { await main.close(); } finally { await rm(appDataPath, { recursive: true, force: true }); }
 	});
 	const session = main.openSession(handshake);
-	let preflightStatements = 0;
+	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
+	const statements = Object.getPrototypeOf(database.prepare('SELECT 1')) as StatementSync;
 	const prepare = DatabaseSync.prototype.prepare;
-	const observe = context.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
-		if (new Error().stack?.includes('assertSoundscaperDesktopPublicationPreflight')) preflightStatements++;
+	const get = statements.get;
+	const reads = { preflight: 0, predecessor: 0 };
+	const preparations = { preflight: 0, predecessor: 0 };
+	const count = (counts: typeof reads, sql: string) => {
+		if (sql.includes('END AS blocker')) counts.preflight++;
+		if (sql.includes('SELECT document_json FROM project_revisions')) counts.predecessor++;
+	};
+	const preparation = context.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+		count(preparations, sql);
 		return prepare.call(this, sql);
 	});
+	const reading = context.mock.method(statements, 'get', function(this: StatementSync, ...args: Parameters<typeof get>) {
+		count(reads, this.sourceSQL);
+		return get.call(this, ...args);
+	});
 	const base = createSoundscaperProject({ id: 'real-save-preflight', title: 'Revision 0' });
+	const writeFence = await session.claimProjectWriteFence(base.id);
 	let latest: Awaited<ReturnType<typeof session.finishPublication>> | undefined;
 	let document = base;
 	const save = async (revision: number) => {
@@ -156,15 +173,22 @@ test('ordinary native Save checks all live preflight blockers with one SQLite pr
 		await session.beginPublication({
 			publicationId, expectedMetadataRevision: latest?.metadataRevision ?? 0, project: next, bodies: [],
 			expectedProject: latest ? { projectRevision: latest.project.projectRevision, projectSha256: latest.project.sha256 } : null,
+			...(latest ? { writeFence, expectedDocument: document } : {}),
 		});
 		latest = await session.finishPublication({ publicationId });
 		document = next;
 		assert.equal(latest.document, JSON.stringify(next));
 	};
-	try { for (let revision = 0; revision < 6; revision++) await save(revision); }
-	finally { observe.mock.restore(); }
+	try {
+		for (let revision = 0; revision < 6; revision++) {
+			await save(revision);
+			assert.equal(await session.checkProjectWriteFence({ projectId: base.id, writeFence, expectedDocument: document }), true);
+		}
+	} finally {
+		reading.mock.restore();
+		preparation.mock.restore();
+	}
 	assert.deepEqual(await session.readProjectBundle(base.id), latest);
-	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
 	const blockBody = database.prepare('UPDATE publication_journal SET state = ? WHERE project_id = ? AND project_revision = 5');
 	const removeMetadata = database.prepare('DELETE FROM metadata_journal WHERE transaction_id = ?');
 	const removeOccupied = database.prepare('DELETE FROM project_revisions WHERE project_id = ? AND project_revision = 6');
@@ -193,7 +217,35 @@ test('ordinary native Save checks all live preflight blockers with one SQLite pr
 	}
 	await save(6);
 	assert.deepEqual(await session.readProjectBundle(base.id), latest);
-	assert.equal(preflightStatements, 6, 'six normal Saves each use one current preflight statement');
+	assert.deepEqual(reads, { preflight: 6, predecessor: 16 });
+	assert.deepEqual(preparations, { preflight: 1, predecessor: 1 });
+});
+
+test('native write-fence statements follow a reopened SQLite connection', () => {
+	using database = new DatabaseSync(':memory:');
+	const project = createSoundscaperProject({ id: 'reopened-fence', title: 'The exact predecessor' });
+	const serialized = JSON.stringify(project);
+	const fences = new DesktopProjectWriteFences();
+	const conditional = { fences, token: fences.claim(project.id), expectedDocument: { document: project, serialized } };
+	const insert = () => database.prepare(`INSERT INTO project_revisions
+		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
+		VALUES (?, 0, ?, 'fenced-entry', 'fenced-entry/0.json', ?, ?, 0)`).run(
+		project.id, 'a'.repeat(64), Buffer.byteLength(serialized), serialized,
+	);
+	const preflight = () => assertSoundscaperDesktopPublicationPreflight(database, project.id, 0);
+	const predecessor = () => assertSoundscaperDesktopFencedPublication(database, project.id, conditional, 0);
+	initializeSoundscaperDesktopProjectLibraryDatabase(database);
+	insert();
+	assert.throws(preflight, /revision is occupied/u);
+	predecessor();
+	database.close();
+	database.open();
+	initializeSoundscaperDesktopProjectLibraryDatabase(database);
+	preflight();
+	assert.throws(predecessor, /lost its expected document/u);
+	insert();
+	assert.throws(preflight, /revision is occupied/u);
+	predecessor();
 });
 
 async function beginFenced(

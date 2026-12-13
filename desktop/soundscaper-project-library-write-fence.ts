@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
 import {
 	assertDesktopExpectedProjectDocument,
@@ -15,6 +15,9 @@ import {
 import { readSoundscaperDesktopProjectLibraryMetadataSnapshot } from
 	'./soundscaper-project-library-publication-persistence.ts';
 import type { SoundscaperDesktopExpectedProjectDocument } from './soundscaper-project-library-publication-transport.ts';
+
+const predecessorStatements = new WeakMap<DatabaseSync, StatementSync>();
+const preflightStatements = new WeakMap<DatabaseSync, StatementSync>();
 
 export interface SoundscaperDesktopConditionalPublication {
 	readonly fences: DesktopProjectWriteFences;
@@ -31,10 +34,10 @@ export function assertSoundscaperDesktopFencedPublication(
 ): void {
 	try {
 		fences.assertCurrent(projectId, token);
-		const row = database.prepare(`
+		const row = readFenceQuery(database, predecessorStatements, `
 			SELECT document_json FROM project_revisions
 			WHERE project_id = ? AND project_revision = ?
-		`).get(projectId, expectedRevision) as { document_json?: unknown } | undefined;
+		`, projectId, expectedRevision);
 		if (typeof row?.document_json !== 'string') throw new DesktopProjectWriteFenceConflict();
 		if (row.document_json !== expectedDocument.serialized) {
 			assertDesktopExpectedProjectDocument(expectedDocument.document, row.document_json);
@@ -50,7 +53,7 @@ export function assertSoundscaperDesktopFencedPublication(
 export function assertSoundscaperDesktopPublicationPreflight(
 	database: DatabaseSync, projectId: string, projectRevision: number,
 ): void {
-	const row = database.prepare(`
+	const row = readFenceQuery(database, preflightStatements, `
 		SELECT CASE
 			WHEN EXISTS (SELECT 1 FROM publication_journal WHERE state IN ('prepared', 'materialized', 'committed'))
 				THEN 'publication'
@@ -59,12 +62,28 @@ export function assertSoundscaperDesktopPublicationPreflight(
 			WHEN EXISTS (SELECT 1 FROM project_revisions WHERE project_id = ? AND project_revision = ?)
 				THEN 'occupied'
 		END AS blocker
-	`).get(projectId, projectRevision);
+	`, projectId, projectRevision);
 	switch (row?.blocker) {
 		case 'publication': throw new Error('Soundscaper desktop baseline publication recovery is required');
 		case 'metadata': throw new Error('Soundscaper desktop baseline metadata recovery is required before body publication');
 		case 'occupied': throw new Error('Soundscaper desktop baseline next project revision is occupied');
 	}
+}
+
+function readFenceQuery(database: DatabaseSync, statements: WeakMap<DatabaseSync, StatementSync>,
+	sql: string, projectId: string, revision: number) {
+	const current = statements.get(database);
+	if (current) {
+		try { return current.get(projectId, revision); }
+		catch (error) {
+			// Closing and reopening SQLite finalizes the statement for the old connection.
+			if (!(error instanceof Error && 'code' in error
+				&& error.code === 'ERR_INVALID_STATE' && error.message === 'statement has been finalized')) throw error;
+		}
+	}
+	const select = database.prepare(sql);
+	statements.set(database, select);
+	return select.get(projectId, revision);
 }
 
 /** Synchronous read-only CAS for an idempotent save, linearized in main. */
