@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import {
-	ALL_FORMATS, BlobSource, BufferTarget, EncodedAudioPacketSource, EncodedPacket,
+	ALL_FORMATS, BlobSource, BufferSource, BufferTarget, EncodedAudioPacketSource, EncodedPacket,
 	EncodedPacketSink, EncodedVideoPacketSource, Input, MovOutputFormat, Mp4OutputFormat, Output,
 } from 'mediabunny';
 import { AC3_ENCODER_DELAY, AC3_FRAME_SAMPLES, ac3EncodeBitrate, readAc3Syncframe } from '../common/editor/ac3/ac3-syncframes.ts';
@@ -16,7 +16,7 @@ const AC3_READ_BYTES = 64 * 1024;
 interface BundledVideoMuxRequest extends FileSizeWarningOptions {
 	readonly format: 'mp4' | 'mov';
 	readonly codec: 'aac' | 'ac3';
-	readonly picture: Blob;
+	readonly picture: Blob | Uint8Array;
 	readonly audio: Blob;
 	readonly width: number;
 	readonly height: number;
@@ -31,11 +31,15 @@ interface BundledVideoMuxRequest extends FileSizeWarningOptions {
 
 /** Combine admitted H.264 picture and the exact independently encoded desktop audio. */
 export async function muxSoundscaperVideoAudio(request: BundledVideoMuxRequest): Promise<Uint8Array<ArrayBuffer>> {
+	// Snapshot mutable encoder output before size approval can yield to its owner.
+	const pictureInput = request.picture instanceof Uint8Array ? new Uint8Array(request.picture) : request.picture;
+	const pictureSize = pictureInput instanceof Uint8Array ? pictureInput.byteLength : pictureInput.size;
 	const assertCurrent = () => { request.signal?.throwIfAborted(); request.assertCurrent?.(); };
 	assertCurrent();
-	await confirmFileSizeWarning(request.picture.size + request.audio.size, request.maximumOutputBytes, 'Video export', request);
+	await confirmFileSizeWarning(pictureSize + request.audio.size, request.maximumOutputBytes, 'Video export', request);
 	assertCurrent();
-	const picture = new Input({ formats: ALL_FORMATS, source: new BlobSource(request.picture) });
+	const picture = new Input({ formats: ALL_FORMATS,
+		source: pictureInput instanceof Uint8Array ? new BufferSource(pictureInput) : new BlobSource(pictureInput) });
 	const aac = request.codec === 'aac' ? new Input({ formats: ALL_FORMATS, source: new BlobSource(request.audio) }) : null;
 	const format = request.format === 'mp4' ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new MovOutputFormat({ fastStart: 'in-memory' });
 	const target = new BufferTarget();
@@ -107,7 +111,7 @@ export async function muxSoundscaperVideoAudio(request: BundledVideoMuxRequest):
 		const bytes = new Uint8Array(target.buffer);
 		assertFiniteVideoKeyframeContainer(bytes, request.format);
 		await trimAudioPresentation(bytes, request, delay);
-		await confirmFileSizeWarning(bytes.byteLength, Math.max(request.maximumOutputBytes, request.picture.size + request.audio.size), 'Video export', request);
+		await confirmFileSizeWarning(bytes.byteLength, Math.max(request.maximumOutputBytes, pictureSize + request.audio.size), 'Video export', request);
 		assertCurrent();
 		return bytes;
 	} catch (error) {

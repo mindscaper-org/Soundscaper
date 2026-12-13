@@ -82,7 +82,7 @@ export async function encodeBundledVideoDelivery(
 		assertCurrent();
 		const bytes = await muxSoundscaperVideoAudio({
 			format, codec, width: plan.canvas.width, height: plan.canvas.height, frameRate: plan.canvas.frameRate,
-			videoFrameCount: plan.outputFrameCount, picture: new Blob([picture.bytes]), audio: audio.blob,
+			videoFrameCount: plan.outputFrameCount, picture: picture.bytes, audio: audio.blob,
 			channelCount, frameCount, signal, assertCurrent, confirmFileSizeWarning: request.confirmFileSizeWarning,
 			maximumOutputBytes: typeof request.maximumOutputBytes === 'number' ? request.maximumOutputBytes : VIDEO_KEYFRAME_VIDEO_MAXIMUM_OUTPUT_BYTES,
 		});
