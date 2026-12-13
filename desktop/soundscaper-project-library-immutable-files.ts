@@ -179,18 +179,25 @@ export async function readSoundscaperDesktopProjectLibraryDocument(
 	relativeFile: string,
 	expected: Readonly<VerifiedProjectDocument>,
 	signal?: AbortSignal,
+	previous?: object,
 ): Promise<object> {
 	const { text, byteLength, sha256 } = expected;
 	const path = scopedSoundscaperProjectLibraryPath(libraryRoot, relativeFile);
-	const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-	let offset = 0;
-	let matches = true;
-	let decodeError: unknown;
-	const compare = (decoded: string): void => {
-		matches &&= text.startsWith(decoded, offset);
-		offset += decoded.length;
-	};
 	try {
+		const proof = previous && projectDocuments.get(previous);
+		if (previous && proof?.byteLength === byteLength && proof.sha256 === sha256 && proof.text === text) {
+			// The same strictly decoded text still needs fresh verification of the on-disk bytes.
+			await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, {});
+			return previous;
+		}
+		const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+		let offset = 0;
+		let matches = true;
+		let decodeError: unknown;
+		const compare = (decoded: string): void => {
+			matches &&= text.startsWith(decoded, offset);
+			offset += decoded.length;
+		};
 		await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, {
 			onChunk(chunk) {
 				if (decodeError !== undefined) return;
@@ -198,18 +205,18 @@ export async function readSoundscaperDesktopProjectLibraryDocument(
 				catch (error) { decodeError = error; }
 			},
 		});
+		// Give file integrity failures priority over diagnostics from decoding its bytes.
+		if (decodeError !== undefined) throw decodeError;
+		compare(decoder.decode());
+		if (!matches || offset !== text.length) {
+			throw new Error('Soundscaper desktop baseline project file disagrees with its immutable revision');
+		}
+		const evidence = Object.freeze({});
+		projectDocuments.set(evidence, { text, byteLength, sha256 });
+		return evidence;
 	} catch (error) {
 		rethrowImmutableReadFailure(error, path, signal);
 	}
-	// Give file integrity failures priority over diagnostics from decoding its bytes.
-	if (decodeError !== undefined) throw decodeError;
-	compare(decoder.decode());
-	if (!matches || offset !== text.length) {
-		throw new Error('Soundscaper desktop baseline project file disagrees with its immutable revision');
-	}
-	const evidence = Object.freeze({});
-	projectDocuments.set(evidence, { text, byteLength, sha256 });
-	return evidence;
 }
 
 export function resolveSoundscaperDesktopProjectLibraryDocument(

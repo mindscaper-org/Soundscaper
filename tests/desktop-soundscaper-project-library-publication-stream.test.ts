@@ -301,7 +301,8 @@ test('native bundle reads hash Unicode project documents once and refuse same-le
 	assert.ok([...targets].every(buffer => buffer.byteLength <= readLimit), 'reuse one bounded file buffer per read');
 	assert.ok(read.mock.calls.some(({ arguments: [, , , position] }) => position === readLimit));
 	const decoderInputs = decode.mock.calls.flatMap(({ arguments: [input] }) => ArrayBuffer.isView(input) ? [input] : []);
-	assert.ok(decoderInputs.length >= 12);
+	assert.ok(decoderInputs.length >= 2);
+	assert.equal(decoderInputs.reduce((size, input) => size + input.byteLength, 0), committed.project.byteLength);
 	assert.ok(decoderInputs.every(input => input.byteLength <= readLimit), 'decode bounded byte segments');
 	assert.equal(digest.mock.calls.filter(({ result }) => result === committed.project.sha256).length, 6);
 	assert.equal(encode.mock.calls.filter(({ arguments: [value] }) => value === committed.document).length, 0);
@@ -313,6 +314,11 @@ test('native bundle reads hash Unicode project documents once and refuse same-le
 	assert.throws(() => validateSoundscaperDesktopProjectLibraryTransferBundle({ ...committed, document: changed }, project.id),
 		/document byte length or digest changed/u);
 	using database = new DatabaseSync(databasePath);
+	const updateText = database.prepare('UPDATE project_revisions SET document_json = ? WHERE project_id = ? AND project_revision = ?');
+	updateText.run(changed, project.id, committed.project.projectRevision);
+	await assert.rejects(session.readProjectBundle(project.id), /project file disagrees with its immutable revision/u);
+	updateText.run(committed.document, project.id, committed.project.projectRevision);
+	assert.deepEqual(await session.readProjectBundle(project.id), committed);
 	const { metadata } = readSoundscaperDesktopProjectLibraryMetadataSnapshot(database);
 	let document: unknown = { text: changed, byteLength: committed.project.byteLength, sha256: committed.project.sha256 };
 	const transfer = SoundscaperDesktopProjectLibraryTransferService.create({
