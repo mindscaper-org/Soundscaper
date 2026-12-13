@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   publish:
-    uses: mindscaper-org/common/.github/workflows/update-ai-assets.yml@e5508be0314852fa1a1ec6f52ab1269405ad0dcf
+    uses: mindscaper-org/common/.github/workflows/update-ai-assets.yml@eff279843ebf8041a5e6b3223eae923d5fca9b33
     with:
       targets: ${{ inputs.targets }}
       publish_basic_pitch: ${{ inputs.publish_basic_pitch }}
