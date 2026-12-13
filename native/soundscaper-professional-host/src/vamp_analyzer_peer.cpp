@@ -93,11 +93,16 @@ public:
 		offset_ += length;
 		return value.find('\0') == std::string::npos;
 	}
-	bool floats(std::vector<float> &value, std::uint32_t count)
+	bool planarFloats(std::vector<float> &value, std::uint32_t channels, std::uint32_t frames)
 	{
-		const std::size_t length = static_cast<std::size_t>(count) * sizeof(float);
-		if (count > maximumFrameBytes / sizeof(float) || remaining() < length) return false;
-		value.resize(count);
+		const std::size_t planeBytes = static_cast<std::size_t>(frames) * sizeof(float);
+		const std::size_t length = channels * planeBytes;
+		if (remaining() < length) {
+			// Consume complete planes so an incomplete plane still counts as trailing bytes.
+			offset_ += remaining() / planeBytes * planeBytes;
+			return false;
+		}
+		value.resize(length / sizeof(float));
 		std::memcpy(value.data(), bytes_.data() + offset_, length);
 		offset_ += length;
 		return true;
@@ -385,14 +390,14 @@ private:
 		if (analyzer_ == nullptr) return Status::invalidArgument;
 		std::uint64_t startFrame = 0u;
 		std::uint32_t channelCount = 0u, frameCount = 0u;
+		std::array<const float *, 64u> pointers;
 		if (!reader.unsigned64(startFrame) || !reader.unsigned32(channelCount)
-			|| !reader.unsigned32(frameCount) || channelCount < 1u || channelCount > 64u
+			|| !reader.unsigned32(frameCount) || channelCount < 1u || channelCount > pointers.size()
 			|| frameCount < 1u || frameCount > 65536u) return Status::invalidArgument;
-		std::vector<std::vector<float>> planes(channelCount);
-		std::vector<const float *> pointers(channelCount);
+		std::vector<float> pcm;
+		if (!reader.planarFloats(pcm, channelCount, frameCount)) return Status::invalidArgument;
 		for (std::uint32_t channel = 0u; channel < channelCount; ++channel) {
-			if (!reader.floats(planes[channel], frameCount)) return Status::invalidArgument;
-			pointers[channel] = planes[channel].data();
+			pointers[channel] = pcm.data() + static_cast<std::size_t>(channel) * frameCount;
 		}
 		std::vector<Feature> values;
 		const Status status = analyzer_->processPcm(
