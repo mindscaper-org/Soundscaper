@@ -8,7 +8,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createSoundscaperDesktopProjectLibraryHandshake } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
+import { normalizeAudioTrackFreezeV1 } from '../src/common/editor/audio-track-freeze-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
+import { captureSessionSnapshot } from '../src/common/editor/session-snapshots.ts';
 import { SOUNDSCAPER_DESKTOP_MAXIMUM_CHUNK_BYTES } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
 import { connectSoundscaperDesktopProjectLibraryRenderer, type SoundscaperDesktopProjectLibraryShadowStore } from '../src/soundscaper/desktop-project-library-renderer.ts';
 import { createSoundscaperDesktopProjectStoreAdapter } from '../src/soundscaper/desktop-project-library-store-adapter.ts';
@@ -23,7 +25,7 @@ const CHUNK_COUNT = 32;
 const FRAMES = CHUNK_FRAMES * CHUNK_COUNT;
 const RATE = 48_000;
 
-void test('warm desktop Open authenticates the exact stored Freeze PCM without copying its planes', async context => {
+void test('warm desktop Open authenticates shared versioned Freeze PCM once without copying its planes', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-open-frozen-pcm-'));
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
@@ -70,7 +72,17 @@ void test('warm desktop Open authenticates the exact stored Freeze PCM without c
 		schemaVersion: 1, capturePosition: 'post-insert-pre-strip', derivedSourceId: frozen.id, renderStartFrame: 0, renderFrameCount: FRAMES,
 		inputDigestSha256: digest, rackDigestSha256: digest, automationDigestSha256: digest, freshnessDigestSha256: digest,
 	} });
-	const project = createSoundscaperProject({ id: 'freeze-open-proof', sources: [input, frozen], clips: [clip], tracks: [track] });
+	const original = createSoundscaperProject({ id: 'freeze-open-proof', sources: [input, frozen], clips: [clip], tracks: [track] });
+	const alias = 'frozen-cue-in-snapshot';
+	const savedTrack = original.tracks[0];
+	assert.ok(savedTrack?.type === 'audio');
+	const archivedTrack = { ...savedTrack, audioFreeze: { ...normalizeAudioTrackFreezeV1(savedTrack.audioFreeze), derivedSourceId: alias } };
+	const saved = {
+		...captureSessionSnapshot({ ...original, tracks: [archivedTrack] },
+			{ id: 'saved-cue', name: 'Saved cue', createdAt: original.createdAt }, [input.id, frozen.id]),
+		sourceBindings: { [frozen.id]: alias },
+	};
+	const project = { ...original, metadata: { ...original.metadata, sessionSnapshots: [saved] } };
 	for (const source of [input, frozen]) {
 		const writer = await store.beginSourceWrite(source.storageKey, source);
 		for (let index = 0; index < CHUNK_COUNT; index++) await writer.write([left, right]);
@@ -84,6 +96,8 @@ void test('warm desktop Open authenticates the exact stored Freeze PCM without c
 	const bundle = await session.readProjectBundle(project.id);
 	const binding = bundle?.bodies[0];
 	assert.ok(bundle && binding);
+	assert.deepEqual(bundle.bodies.map(({ sourceId, storageKey, sha256 }) => [sourceId, storageKey, sha256]),
+		[[frozen.id, frozen.storageKey, digest], [alias, frozen.storageKey, digest]]);
 	assert.equal(binding.byteLength, framed.length);
 	const pcmBuffers = new WeakSet<ArrayBufferLike>();
 	const sourceReader = store.readSourceChunks.bind(store);
@@ -134,6 +148,7 @@ void test('warm desktop Open authenticates the exact stored Freeze PCM without c
 	});
 	try { assert.deepEqual(await renderer.readProject(project.id), project); }
 	finally { verify = false; copies.mock.restore(); }
+	context.diagnostic(`${String(verifiedBytes)} PCM plane bytes read across two bindings`);
 	assert.equal(verifiedBytes, FRAMES * 2 * Float32Array.BYTES_PER_ELEMENT);
 	assert.equal(closedCursors, 1);
 	assert.equal(remoteReads, 0);
@@ -202,4 +217,45 @@ void test('warm desktop Open authenticates the exact stored Freeze PCM without c
 		});
 		assert.deepEqual(Buffer.from(actual), framed.subarray(offset, offset + length));
 	}
+
+	const beforeUnversioned = closedCursors;
+	const readMetadata = store.getSourceMetadata.bind(store);
+	const unversioned = context.mock.method(store, 'getSourceMetadata', async (key: string) => {
+		const metadata = await readMetadata(key);
+		return key === frozen.storageKey && metadata ? { ...metadata, sourceToken: null } : metadata;
+	});
+	try { assert.deepEqual(await renderer.readProject(project.id), project); }
+	finally { unversioned.mock.restore(); }
+	assert.equal(closedCursors - beforeUnversioned, 2);
+
+	const replacingStore = createStore();
+	context.after(() => replacingStore.close());
+	await replacingStore.ready();
+	const originalWriter = await replacingStore.beginSourceWrite(frozen.storageKey, frozen);
+	for (let index = 0; index < CHUNK_COUNT; index++) await originalWriter.write([left, right]);
+	const { sourceToken: expectedSourceToken } = await originalWriter.commit({}, { ifAbsent: true });
+	assert.ok(typeof expectedSourceToken === 'string');
+	const replacement = await replacingStore.beginSourceWrite(frozen.storageKey, frozen);
+	const replacedLeft = left.slice();
+	replacedLeft[0] = 0;
+	await replacement.write([replacedLeft, right]);
+	for (let index = 1; index < CHUNK_COUNT; index++) await replacement.write([left, right]);
+	const replacingRenderer = await connectSoundscaperDesktopProjectLibraryRenderer(PROFILE,
+		{ store: replacingStore as unknown as SoundscaperDesktopProjectLibraryShadowStore });
+	assert.ok(replacingRenderer);
+	const readReplacingMetadata = replacingStore.getSourceMetadata.bind(replacingStore);
+	let metadataReads = 0;
+	const change = context.mock.method(replacingStore, 'getSourceMetadata', async (key: string) => {
+		// The first two reads bracket the original PCM verification. Change the
+		// generation during the next logical binding's live metadata lookup.
+		if (key === frozen.storageKey && ++metadataReads === 3) {
+			const current = await replacement.commit({}, { ifAbsent: false, expectedSourceToken });
+			assert.notEqual(current.sourceToken, expectedSourceToken);
+		}
+		return readReplacingMetadata(key);
+	});
+	try { await assert.rejects(replacingRenderer.readProject(project.id), /changed canonical PCM bytes/u); }
+	finally { change.mock.restore(); await replacement.abort(); }
+	assert.equal(await replacingStore.loadProject(project.id), null);
+	assert.equal(remoteReads, 3);
 });

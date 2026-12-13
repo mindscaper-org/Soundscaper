@@ -56,6 +56,8 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 	const sourceFor = createDesktopFreezeSourceReader(snapshot.project)
 	await confirmFileSizeWarning(freezeBodyBytes(snapshot.bundle.bodies, sourceFor),
 		SCAPE_ARCHIVE_LIMITS.maximumExpandedBytes, 'Desktop project media', { ...options, signal })
+	const sharedStorageKeys = repeatedFreezeStorageKeys(snapshot.bundle.bodies)
+	const verifiedStoredBodies = new Set<string>()
 	const acquired: StorageRecord[] = []
 	let committed = false
 	let cleanup: Promise<void> | null = null
@@ -83,7 +85,16 @@ export async function acquireSoundscaperDesktopFreezeBodies(
 			const metadata = await store.getSourceMetadata(body.storageKey)
 			assertCurrent()
 			if (metadata !== null && metadata !== undefined) {
-				await assertStoredBody(source, body, metadata, store, assertCurrent, signal)
+				assertStoredBodyGeometry(source, body, metadata)
+				const generation = sharedStorageKeys.has(body.storageKey) ? indexedFreezeGeneration(metadata) : null
+				const receipt = generation === null ? null : JSON.stringify([body.byteLength, body.sha256, generation])
+				if (receipt !== null && verifiedStoredBodies.has(receipt)) continue
+				await assertStoredBody(source, body, store, assertCurrent, signal)
+				if (receipt !== null) {
+					const current = await store.getSourceMetadata(body.storageKey)
+					assertCurrent()
+					if (indexedFreezeGeneration(current) === generation) verifiedStoredBodies.add(receipt)
+				}
 				continue
 			}
 			acquired.push(await acquireBody(snapshot, source, body, bridge, store, assertCurrent, signal))
@@ -190,14 +201,17 @@ function freezeBodyBytes(bodies: readonly Readonly<SoundscaperDesktopBody>[], so
 	return bytes.usedBytes
 }
 
-async function assertStoredBody(
-	source: DesktopFreezeSource,
-	body: Readonly<SoundscaperDesktopBody>,
-	metadataValue: unknown,
-	store: Pick<SoundscaperDesktopFreezeStore, 'readSourceChunks'>,
-	assertCurrent: () => void,
-	signal?: AbortSignal,
-): Promise<void> {
+function repeatedFreezeStorageKeys(bodies: readonly Readonly<SoundscaperDesktopBody>[]): ReadonlySet<string> {
+	const seen = new Set<string>()
+	const repeated = new Set<string>()
+	for (const { storageKey } of bodies) {
+		if (seen.has(storageKey)) repeated.add(storageKey)
+		else seen.add(storageKey)
+	}
+	return repeated
+}
+
+function assertStoredBodyGeometry(source: DesktopFreezeSource, body: Readonly<SoundscaperDesktopBody>, metadataValue: unknown): void {
 	const metadata = record(metadataValue, `stored freeze source ${body.storageKey}`)
 	if (metadata.id !== body.storageKey
 		|| metadata.frameCount !== source.frameCount
@@ -206,6 +220,25 @@ async function assertStoredBody(
 		|| metadata.sampleRate !== source.sampleRate) {
 		throw new Error(`Recipient-local freeze source ${body.sourceId} conflicts with its desktop body.`)
 	}
+}
+
+/** IndexedDB PCM chunks are immutable under their committed writer generation. */
+function indexedFreezeGeneration(value: unknown): string | null {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+	const metadata = value as Readonly<Record<string, unknown>>
+	if (metadata.storage !== 'indexeddb-chunks' || metadata.baseSourceId != null || metadata.path != null
+		|| metadata.pcmEncodingVersion !== 1 || typeof metadata.sourceToken !== 'string' || !metadata.sourceToken) return null
+	return JSON.stringify([metadata.id, metadata.sourceToken, metadata.frameCount, metadata.channelCount,
+		metadata.chunkFrames, metadata.chunkCount, metadata.sampleRate])
+}
+
+async function assertStoredBody(
+	source: DesktopFreezeSource,
+	body: Readonly<SoundscaperDesktopBody>,
+	store: Pick<SoundscaperDesktopFreezeStore, 'readSourceChunks'>,
+	assertCurrent: () => void,
+	signal?: AbortSignal,
+): Promise<void> {
 	assertCurrent()
 	const layout = scapeAudioSourceLayout(source)
 	const chunkBudget = new ScapeAudioChunkBudget()
