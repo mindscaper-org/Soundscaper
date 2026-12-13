@@ -37,12 +37,20 @@ void test('legacy flat mixer import skips normalizing default bus racks again', 
 	const source = createAudioSource({ id: 'legacy-dialogue', frameCount: frames, channelCount: 2 });
 	const clip = createAudioClip({ id: 'legacy-clip', sourceId: source.id, durationFrames: frames });
 	const track = createAudioTrack({ id: 'voice', clipIds: [clip.id] });
+	const otherTracks = Array.from({ length: 64 }, (_, index) => createAudioTrack({ id: `legacy-independent-${index}` }));
 	const groups = Array.from({ length: 24 }, (_, index) => ({ id: `group-${String(index)}`, gain: 0.5 }));
 	const sends = Array.from({ length: 24 }, (_, index) => ({ id: `send-${String(index)}` }));
-	const decoded = createAudioEditorProjectV17({ sources: [source], clips: [clip], tracks: [track],
+	const decoded = createAudioEditorProjectV17({ sources: [source], clips: [clip], tracks: [track, ...otherTracks],
 		mixer: { groups, sends, routes: { [track.id]: { groupId: 'group-0', sends: {} } } } });
 	const freeze = Object.freeze;
 	let extraGraphAdmissions = 0;
+	let unrelatedParentRecords = 0;
+	const set = Map.prototype.set;
+	const parentProbe = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, value: unknown) {
+		if (typeof id === 'string' && id.startsWith('legacy-independent-') && value === null
+			&& new Error().stack?.includes('at importSoundscaperAudacityMixer')) unrelatedParentRecords += 1;
+		return set.call(this, id, value);
+	});
 	const probe = context.mock.method(Object, 'freeze', (value: unknown) => {
 		if (value && typeof value === 'object' && 'groups' in value && 'edges' in value) {
 			const stack = new Error().stack;
@@ -54,7 +62,7 @@ void test('legacy flat mixer import skips normalizing default bus racks again', 
 	let imported: ReturnType<typeof importSoundscaperAudacityProject>;
 	try {
 		imported = importSoundscaperAudacityProject(decoded, { stripChannelCounts: [{ id: 'send-23', channelCount: 1 }], sendTaps: [] });
-	} finally { probe.mock.restore(); }
+	} finally { probe.mock.restore(); parentProbe.mock.restore(); }
 	assert.deepEqual(imported.mixer.groups.map(({ id, gain, channelCount }) => [id, gain, channelCount]),
 		groups.map(({ id, gain }) => [id, gain, 2]));
 	assert.deepEqual(imported.mixer.sends.map(({ id, channelCount }) => [id, channelCount]),
@@ -68,4 +76,6 @@ void test('legacy flat mixer import skips normalizing default bus racks again', 
 	assert.deepEqual((await fixture.render(frames)).map(channel => channel[frames - 1]), [0.0625, 0.1875]);
 	context.diagnostic(`${String(extraGraphAdmissions)} extra graph admissions across 48 imported buses`);
 	assert.equal(extraGraphAdmissions, 1, 'only the explicit mono width needs a second graph admission');
+	context.diagnostic(`${unrelatedParentRecords} unrelated folder parent records indexed during legacy mixer import`);
+	assert.equal(unrelatedParentRecords, 0);
 });
