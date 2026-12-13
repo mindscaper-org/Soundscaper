@@ -54,6 +54,7 @@ export async function muxSoundscaperVideoAudio(request: BundledVideoMuxRequest):
 			|| videoConfig.codedWidth !== request.width || videoConfig.codedHeight !== request.height) {
 			throw new Error('The picture encoder did not produce the admitted AVC track.');
 		}
+		assertCurrent();
 		const aacTrack = await aac?.getPrimaryAudioTrack();
 		const audioConfig: AudioDecoderConfig | null | undefined = aac ? await aacTrack?.getDecoderConfig()
 			: { codec: 'ac-3', sampleRate: VIDEO_BUNDLED_AUDIO_SAMPLE_RATE, numberOfChannels: request.channelCount };

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacket, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from 'mediabunny';
+import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacket, EncodedPacketSink, EncodedVideoPacketSource, Input, InputVideoTrack, Mp4OutputFormat, Output } from 'mediabunny';
 import { AC3_ENCODER_DELAY, AC3_FRAME_SAMPLES, readAc3Syncframe } from '../src/common/editor/ac3/ac3-syncframes.ts';
 import type { DesktopAudioCodecRuntime } from '../src/common/editor/desktop-audio-codec-runtime.ts';
 import type { DesktopPcmStreamProducer } from '../src/common/editor/desktop-audio-pcm-stream-write.ts';
@@ -124,7 +124,7 @@ test('the mux rejects picture geometry and packets that disagree with the delive
 	}
 });
 
-void test('bundled video mux rechecks delivery authority before reading an approved picture', async context => {
+void test('bundled video mux rechecks delivery authority before picture and audio reads', async context => {
 	const fixture = await encodeFixturePicture();
 	const picture = new Blob([fixture.bytes]);
 	const aac = Uint8Array.from(aacLcM4a48_000Fixture());
@@ -156,6 +156,23 @@ void test('bundled video mux rechecks delivery authority before reading an appro
 	try { await rejected; } finally { observed.mock.restore(); }
 	context.diagnostic(`${String(pictureReads)} picture reads after cancellation`);
 	assert.equal(pictureReads, 0);
+
+	const probing = new AbortController();
+	const probeReason = new DOMException('Cancel after inspecting the encoded picture.', 'AbortError');
+	const getPictureConfig = InputVideoTrack.prototype.getDecoderConfig;
+	const probe = context.mock.method(InputVideoTrack.prototype, 'getDecoderConfig', async function (this: InputVideoTrack) {
+		const config = await getPictureConfig.call(this);
+		assert.ok(config);
+		probing.abort(probeReason);
+		return config;
+	});
+	const audioReads = context.mock.method(audio, 'slice');
+	try {
+		await assert.rejects(muxSoundscaperVideoAudio({ ...request, signal: probing.signal, confirmFileSizeWarning: async () => true }),
+			error => error === probeReason);
+	} finally { probe.mock.restore(); audioReads.mock.restore(); }
+	context.diagnostic(`${String(audioReads.mock.callCount())} AAC reads after picture admission was cancelled`);
+	assert.equal(audioReads.mock.callCount(), 0);
 
 	const retry = await muxSoundscaperVideoAudio({ ...request, confirmFileSizeWarning: async () => true });
 	assert.deepEqual(await aacPacketBytes(retry), await aacPacketBytes(aac));
