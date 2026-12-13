@@ -179,10 +179,10 @@ function binReplacementPlan(
 	if (!affectedClips.length) return emptyPlan();
 	const affectedIds = new Set(affectedClips.map(({ id }) => id));
 	const replacementClips = recordArray(commanded.clips, 'project.clips').filter(clip => affectedIds.has(String(clip.id)));
-	const nextById = new Map(resolveBinAutomationClips(commanded, replacementClips).map(clip => [String(clip.id), clip]));
+	const nextById = new Map(resolveAutomationClips(commanded, replacementClips).map(clip => [String(clip.id), clip]));
 	const owners = trackOwnership(previous);
 	const byTrackId = new Map<string, AutomationLaneTimelineReplacementV21[]>();
-	for (const clip of resolveBinAutomationClips(previous, affectedClips)) {
+	for (const clip of resolveAutomationClips(previous, affectedClips)) {
 		const trackId = owners.get(String(clip.id));
 		if (!trackId) continue;
 		const next = nextById.get(String(clip.id));
@@ -200,7 +200,7 @@ function binReplacementPlan(
 	return { byTrackId, global: [] };
 }
 
-function resolveBinAutomationClips(
+function resolveAutomationClips(
 	{ schemaFamily, schemaVersion, sampleRate, tempoMap, primarySequenceId, sequences }: RuntimeClipProject,
 	clips: readonly DataRecord[],
 ) {
@@ -282,15 +282,13 @@ function removedClipPlan(
 	commanded: Readonly<Record<string, unknown>>,
 ): PlannedAutomationEditsV21 {
 	const surviving = new Set(recordArray(commanded.clips, 'commanded.clips').map(({ id }) => String(id)));
-	const trackByClipId = new Map<string, string>();
-	for (const track of recordArray(previous.tracks, 'previous.tracks')) {
-		if (!Array.isArray(track.clipIds)) continue;
-		for (const clipId of track.clipIds) trackByClipId.set(String(clipId), String(track.id));
-	}
+	// The admitted result identifies the removed group, including any linked companions.
+	const removed = previous.clips.filter(({ id }) => !surviving.has(id));
+	if (removed.length === 0) return emptyPlan();
+	const trackByClipId = trackOwnership(previous);
 	const byTrackId = new Map<string, AutomationLaneTimelineReplacementV21[]>();
-	for (const clip of resolvedClipRecords(previous)) {
+	for (const clip of resolveAutomationClips(previous, removed)) {
 		const id = String(clip.id);
-		if (surviving.has(id)) continue;
 		const trackId = trackByClipId.get(id);
 		if (!trackId) continue;
 		const startFrame = nonNegativeSafeInteger(clip.timelineStartFrame, `clip ${id}.timelineStartFrame`);
