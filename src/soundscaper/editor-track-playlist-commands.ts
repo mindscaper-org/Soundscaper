@@ -5,7 +5,7 @@ import { applyTrackPlaylistCommand } from '../common/editor/commands/track-playl
 import { TRACK_PLAYLIST_COMMAND_TYPES, type TrackPlaylistCommand } from '../common/editor/commands/track-playlist.ts';
 import { createRackWidthTopologyAdmission } from '../common/editor/commands/rack-width-topology-admission.ts';
 import { createClipControlTopologyAdmission } from '../common/editor/commands/clip-control-topology-admission.ts';
-import { readTrackPlaylists, records, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
+import { records, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
 import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts';
 import { restateSoundscaperMixerChannelMap, soundscaperMixerWidths } from './editor-mixer-channel-maps.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
@@ -30,9 +30,10 @@ export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, comm
 	applyTrackPlaylistCommand(draft, command);
 	if (next.metadata.trackPlaylists === playlists) return null;
 	if (renaming) {
-		const previous = readTrackPlaylists(project).find(({ trackId }) => trackId === command.trackId)
-			?.playlists.find(({ id }) => id === command.id);
-		if (previous?.name === trackPlaylistName(command.name)) return null;
+		// The shared command already admitted the opening playlist inventory.
+		const collection = records(project.metadata.trackPlaylists).find(({ trackId }) => trackId === command.trackId);
+		const previous = records(collection?.playlists).find(({ id }) => id === command.id);
+		if (previous && trackPlaylistName(previous.name) === trackPlaylistName(command.name)) return null;
 	}
 	if (command.type === 'track/playlist-activate' || (command.type === 'track/playlist-create' && command.mode === 'empty')) {
 		const { masterChannels, mixer } = next;
