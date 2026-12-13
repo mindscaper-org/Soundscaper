@@ -129,7 +129,7 @@ void test('plug-in-free playback uses the registered capability sets directly', 
 	assert.equal(nativeCapabilityScans, 0);
 });
 
-test('validating an unfrozen project skips the Freeze source index', () => {
+test('validating an unfrozen project skips Freeze-specific source admission', () => {
 	const project = createSoundscaperProject({
 		id: 'unfrozen-large-source-catalog',
 		sources: Array.from({ length: 128 }, (_, index) => createAudioSource({
@@ -144,8 +144,15 @@ test('validating an unfrozen project skips the Freeze source index', () => {
 			return Reflect.get(target, key, receiver);
 		},
 	})];
-	assert.equal(validateSoundscaperProjectFeatureRequirements({ ...project, sources }), true);
-	assert.equal(reads, 0);
+	let copies = 0;
+	const observedSources = new Proxy(sources, {
+		get(target, property, receiver) {
+			if (property === 'map' && new Error().stack?.includes('at freezeDocumentContext')) copies++;
+			return Reflect.get(target, property, receiver);
+		},
+	});
+	assert.equal(validateSoundscaperProject({ ...project, sources: observedSources }), true);
+	assert.deepEqual({ copies, reads }, { copies: 0, reads: 0 });
 	assert.throws(() => validateSoundscaperProjectFeatureRequirements({
 		...project, sources: [...project.sources, tracked],
 	}), /Duplicate project source ID/u);

@@ -307,12 +307,11 @@ interface FreezeDocumentContext {
 }
 
 function freezeDocumentContext(project: DataRecord): FreezeDocumentContext {
-	const sourceValues = dataArray(project.sources, 'project.sources');
 	let sources: FreezeDocumentContext['sources'] | undefined;
 	let selectClips: FreezeTrackClipSelector | undefined;
 	let selectAutomation: FreezeRackAutomationSelector | undefined;
 	return {
-		get sources() { return sources ??= exactRecordIdIndex(sourceValues); },
+		get sources() { return sources ??= exactRecordIdIndex(dataArray(project.sources, 'project.sources')); },
 		clipsForTrack: track => (selectClips ??= createFreezeTrackClipSelector(dataArray(project.clips, 'project.clips')))(track),
 		rackAutomationForTrack: trackId => (selectAutomation ??= createFreezeRackAutomationSelector(
 			dataArray(project.automationLanes, 'project.automationLanes'),
