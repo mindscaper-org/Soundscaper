@@ -12,7 +12,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { deferred } from './helpers/async-test-control.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 
-void test('Track Freeze checks an unrelated new snapshot once per ticket while reading its sources', async context => {
+void test('Track Freeze checks an unrelated new snapshot once across render and publication', async context => {
 	const { controller, open, native, playback, store } = await audioRenderCustody(context);
 	const frameCount = 64;
 	const pieces = Array.from({ length: 20 }, (_, index) => {
@@ -81,7 +81,7 @@ void test('Track Freeze checks an unrelated new snapshot once per ticket while r
 	assertPcmChannelsEqual(await readCustodyPcm(store, derived), expected, 'exact stitched Freeze output');
 	assertPcmChannelsEqual(await readCustodyPcm(store, pieces[0]!.source), pieces[0]!.pcm, 'untouched original PCM');
 	context.diagnostic(`${checks} checks of the same changed project during native Track Freeze`);
-	assert.equal(checks, 2, 'the render and publication tickets each check the unchanged inputs once');
+	assert.equal(checks, 1, 'render and publication reuse the operation ticket’s verified inputs');
 });
 
 void test('a shallow frozen Freeze snapshot still checks mutable render inputs at every boundary', () => {

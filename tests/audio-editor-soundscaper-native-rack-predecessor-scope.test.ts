@@ -11,7 +11,7 @@ import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 
-void test('renaming a reopened project with only first-party inserts skips the predecessor native rack scan', async context => {
+void test('renaming a reopened project with only first-party inserts skips native rack scans', async context => {
 	const fixture = await audioRenderCustody(context);
 	const { controller, store } = fixture;
 	const sampleRate = 48_000;
@@ -64,5 +64,5 @@ void test('renaming a reopened project with only first-party inserts skips the p
 		await controller.actions.edit.commit({ type: 'effect/add', scope: 'track', trackId: tracks[0]!.id, effect: { ...effect } });
 	}, /atomic native plug-in binding/iu);
 	assert.deepEqual(clipboardProject(controller.project), beforeRefusal);
-	assert.equal(rackReads, tracks.length, 'only the prospective rack must be inspected for native effects');
+	assert.equal(rackReads, 0, 'a rename preserves the existing native rack topology');
 });

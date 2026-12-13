@@ -90,7 +90,7 @@ test('trusted audio stays in Node while real plug-ins execute only through the i
 	assert.match(clapPorts, /audioPorts->count\(plugin, input\)/u);
 	assert.match(clapPorts, /audioPorts->get\(plugin, 0u, input, &info\)/u);
 	assert.doesNotMatch(clap, /get_plugin_count\(loaded->factory\) != 1/u);
-	assert.match(clap, /std::strlen\(descriptor->id\) >= SOUNDSCAPER_PRO_MAX_TEXT/u);
+	assert.match(clap, /const std::string_view id\(descriptor->id\);\s+if \(id\.empty\(\) \|\| id\.size\(\) >= SOUNDSCAPER_PRO_MAX_TEXT\) return false;/u);
 	assert.match(clap, /plugin->on_main_thread/u);
 	assert.match(clap, /postJuceMessageTask/u);
 	assert.match(dispatcher, /ScopedJuceInitialiser_GUI/u);
@@ -102,7 +102,9 @@ test('trusted audio stays in Node while real plug-ins execute only through the i
 		'teardown must stop JUCE\'s dispatch loop before joining its worker');
 	assert.match(dispatcher, /shutdownJuceMessageDispatcher[\s\S]*value->shutdown\(\)/u);
 	assert.match(peer,
-		/writeFrame\(output, answer\)[\s\S]*peer\.finished\(\)[\s\S]*shutdownJuceMessageDispatcher\(\)/u,
+		/if \(status == SOUNDSCAPER_PRO_OK\) \{\s+return writeReplyFrame\(output, protocolVersion, rawOperation, status,/u);
+	assert.match(peer,
+		/if \(!peer\.dispatch\(request\.bytes\(\), output, payload\)\) return 125;[\s\S]*peer\.finished\(\)[\s\S]*shutdownJuceMessageDispatcher\(\)/u,
 		'the successful close frame must precede explicit bounded-lifetime JUCE teardown');
 	assert.match(peer,
 		/int main\(int argc, char \*\*argv\)[\s\S]*_setmode\(_fileno\(stdout\), _O_BINARY\)[\s\S]*runVampAnalyzerPeer\(\)[\s\S]*professionalHostContainmentProbe\(argc, argv\)/u,

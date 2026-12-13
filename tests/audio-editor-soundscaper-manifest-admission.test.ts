@@ -34,7 +34,7 @@ void test('reopened Play and delivery reuse the admitted empty feature manifest'
 			assert.equal(result.project.sources.length, 128);
 		}
 	} finally { measured.mock.restore(); }
-	assert.equal(admissions, 9);
+	assert.equal(admissions, 6);
 	assert.deepEqual(reopened, project);
 	const { schemaVersion, requirements } = reopened.featureRequirements;
 	assert.throws(() => service.projectForPlayback({ ...reopened, featureRequirements: { requirements, schemaVersion } }),
