@@ -127,11 +127,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const hasVerifiedAudio = (id: string): boolean => available.has(id) && (archiveEvidence?.hasVerifiedAudioOriginal(id) ?? true);
 	const repairedFreeze = repairSoundscaperRecoveryFreezeMetadata(original, available, hasVerifiedAudio);
 	if (repairedFreeze) {
-		for (const { index, field } of repairedFreeze.edits) {
-			note(`tracks[${String(index)}].audioFreeze.${field}`, field === 'renderFrameCount'
-				? 'Restored the missing Freeze frame count from its verified audio render.'
-				: 'Restored the missing Freeze capture position from its verified version 1 render.');
-		}
+		for (const { index, field, reason } of repairedFreeze.edits) note(`tracks[${String(index)}].audioFreeze.${field}`, reason);
 		return report(original, repairedFreeze.project, changes);
 	}
 	const repairedTrackTypes = repairSoundscaperRecoveryAudioTrackTypes(original, available, hasVerifiedAudio);

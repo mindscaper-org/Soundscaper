@@ -2,13 +2,20 @@
 
 import { AUDIO_TRACK_FREEZE_CAPTURE_POSITION_V1 } from '../common/editor/audio-track-freeze-v21.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
+import { resolveRuntimeProjectProjection, type RuntimeClipProject } from '../common/editor/runtime-clip-projection.ts';
 import { createFreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
 import { soundscaperAudioTrackFreezeRequirementId } from './editor-project-feature-requirements.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
 
 type DataRecord = Record<string, unknown>;
-const FREEZE_METADATA_FIELDS = ['renderFrameCount', 'capturePosition'] as const;
-type FreezeMetadataRepair = Readonly<{ index: number; field: typeof FREEZE_METADATA_FIELDS[number] }>;
+const FREEZE_METADATA_FIELDS = ['renderFrameCount', 'capturePosition', 'renderStartFrame'] as const;
+type FreezeMetadataField = typeof FREEZE_METADATA_FIELDS[number];
+const FREEZE_REPAIR_REASONS: Readonly<Record<FreezeMetadataField, string>> = {
+	renderFrameCount: 'Restored the missing Freeze frame count from its verified audio render.',
+	capturePosition: 'Restored the missing Freeze capture position from its verified version 1 render.',
+	renderStartFrame: 'Restored the missing Freeze start from its verified track timing.',
+};
+type FreezeMetadataRepair = Readonly<{ index: number; field: FreezeMetadataField; reason: string }>;
 
 /** Recover missing metadata from a verified version 1 render only while its saved Freeze remains current. */
 export function repairSoundscaperRecoveryFreezeMetadata(saved: DataRecord, available: ReadonlySet<string>,
@@ -36,12 +43,17 @@ export function repairSoundscaperRecoveryFreezeMetadata(saved: DataRecord, avail
 			const source = sourcesById.get(freeze.derivedSourceId);
 			const requirement = requirementsById.get(soundscaperAudioTrackFreezeRequirementId(track.id));
 			if (source?.kind !== 'audio' || typeof source.id !== 'string' || typeof source.frameCount !== 'number'
-				|| !hasVerifiedAudio(source.id) || requirement?.disposition !== 'rendered-fallback'
-				|| !clipsForTrack(track).every(clip => clip.kind === 'audio' && typeof clip.sourceId === 'string' && hasVerifiedAudio(clip.sourceId))) return null;
+				|| !hasVerifiedAudio(source.id) || requirement?.disposition !== 'rendered-fallback') return null;
+			const clips = clipsForTrack(track);
+			if (!clips.every(clip => clip.kind === 'audio' && typeof clip.sourceId === 'string' && hasVerifiedAudio(clip.sourceId))) return null;
 			const audioFreeze = { ...freeze };
 			for (const field of fields) {
-				audioFreeze[field] = field === 'renderFrameCount' ? source.frameCount : AUDIO_TRACK_FREEZE_CAPTURE_POSITION_V1;
-				edits.push({ index, field });
+				switch (field) {
+					case 'renderFrameCount': audioFreeze[field] = source.frameCount; break;
+					case 'capturePosition': audioFreeze[field] = AUDIO_TRACK_FREEZE_CAPTURE_POSITION_V1; break;
+					case 'renderStartFrame': audioFreeze[field] = recoverFreezeStart(saved, clips); break;
+				}
+				edits.push({ index, field, reason: FREEZE_REPAIR_REASONS[field] });
 			}
 			repaired[index] = { ...track, audioFreeze };
 		}
@@ -49,6 +61,11 @@ export function repairSoundscaperRecoveryFreezeMetadata(saved: DataRecord, avail
 		const candidate = { ...saved, tracks: repaired };
 		return validateSoundscaperProject(candidate) ? { project: candidate, edits } : null;
 	} catch { return null; }
+}
+
+function recoverFreezeStart(saved: RuntimeClipProject, clips: readonly DataRecord[]): number {
+	const projected = resolveRuntimeProjectProjection({ sampleRate: saved.sampleRate, tempoMap: saved.tempoMap, clips });
+	return projected.clips.reduce((earliest, clip) => Math.min(earliest, clip.timelineStartFrame), Number.POSITIVE_INFINITY);
 }
 
 function record(value: unknown): DataRecord | null {
