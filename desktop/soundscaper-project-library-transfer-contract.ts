@@ -13,6 +13,7 @@ import {
 import {
 	createSoundscaperDesktopLibraryFreezeMediaBinding,
 	createLegacySoundscaperDesktopLibraryFreezeMediaBinding,
+	exceedsSoundscaperDesktopFreezeIdentityByteLimit,
 	isSoundscaperDesktopLibraryFreezeMediaBindingId,
 	SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_ENCODING,
 	SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_MIME_TYPE,
@@ -43,7 +44,6 @@ const READ_FIELDS_WITH_SIGNAL = [...READ_FIELDS, 'signal'] as const;
 const DIGEST = /^[a-f0-9]{64}$/u;
 const MAXIMUM_BODY_DESCRIPTORS = 4_094;
 const MAXIMUM_PROJECT_ID_BYTES = 4 * 1024;
-const MAXIMUM_BODY_IDENTITY_BYTES = 4 * 1024;
 
 export interface SoundscaperDesktopProjectLibraryFreezeBody {
 	readonly kind: 'audio-freeze';
@@ -391,8 +391,7 @@ function denseArray(value: unknown, name: string, maximum: number): readonly unk
 }
 
 function bodyIdentity(value: unknown, label: string): string {
-	if (typeof value !== 'string' || !value.trim()
-		|| Buffer.byteLength(value, 'utf8') > MAXIMUM_BODY_IDENTITY_BYTES) {
+	if (typeof value !== 'string' || !value.trim() || exceedsSoundscaperDesktopFreezeIdentityByteLimit(value)) {
 		throw new TypeError(`Soundscaper desktop baseline ${label} is invalid`);
 	}
 	return value;

@@ -102,11 +102,17 @@ export function freezeRelativeFileForSoundscaperDesktopLibraryBinding(
 	return `freeze/${value.slice(1, 3)}/${value}.scaf`;
 }
 
+export function exceedsSoundscaperDesktopFreezeIdentityByteLimit(value: string): boolean {
+	// Each UTF-16 code unit accounts for one to three UTF-8 bytes, including replacement characters.
+	return value.length > MAXIMUM_IDENTITY_BYTES
+		|| (value.length * 3 > MAXIMUM_IDENTITY_BYTES && new TextEncoder().encode(value).byteLength > MAXIMUM_IDENTITY_BYTES);
+}
+
 function boundedIdentity(value: unknown, name: string): string {
 	if (typeof value !== 'string' || value.length === 0 || !value.trim()) {
 		throw new TypeError(`${name} must be a non-empty string`);
 	}
-	if (Buffer.byteLength(value, 'utf8') > MAXIMUM_IDENTITY_BYTES) {
+	if (exceedsSoundscaperDesktopFreezeIdentityByteLimit(value)) {
 		throw new RangeError(`${name} exceeds its byte limit`);
 	}
 	return value;
