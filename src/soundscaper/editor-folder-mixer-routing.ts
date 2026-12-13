@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import {
-	defaultMixerChannelMapV21, mixerEndpointKeyV21, MIXER_GRAPH_V21_MAX_ITEMS, normalizeMixerGraphV21,
+	defaultMixerChannelMapV21, mixerChannelMapCarriesSignalV21, mixerEndpointKeyV21, MIXER_GRAPH_V21_MAX_ITEMS, normalizeMixerGraphV21,
 	type MixerEdgeV21, type MixerGraphV21,
 } from '../common/editor/mixer-graph-v21.ts';
 
@@ -33,7 +33,7 @@ export function restoreUnfedMixerOutputs(graph: MixerGraphV21, affectedOutputs: 
 	const indexes = indexRoutes(edges);
 	for (const output of graph.outputs) {
 		if (unfed.has(output.id)) {
-			addAssignment(edges, indexes, MASTER, { kind: 'output', id: output.id }, masterChannels, output.channelCount, true);
+			addAssignment(edges, indexes, MASTER, { kind: 'output', id: output.id }, masterChannels, output.channelCount, 'silent');
 		}
 	}
 	return normalizeMixerGraphV21({ ...graph, edges });
@@ -65,18 +65,24 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 	const cutOutputIds = new Set<string>();
 	const formerInputs = new Map<string, string[]>();
 	const priorAssignments = new Map<string, string[]>();
+	const silentFormerReturns = kind === 'group' ? mixerNodesSilencedByChannelMaps(previous) : undefined;
 	for (const edge of previous.edges) {
 		if (!edge.enabled || edge.kind === 'sidechain' || edge.destination.kind === 'effect-sidechain') continue;
 		const source = mixerEndpointKeyV21(edge.source);
+		const destination = mixerEndpointKeyV21(edge.destination);
+		const cutOutput = edge.destination.kind === 'output' && edge.source.kind === 'mixer-node' && retired.has(edge.source.id)
+			? edge.destination.id : null;
+		if (cutOutput !== null) cutOutputIds.add(cutOutput);
+		if (kind === 'group' && !mixerChannelMapCarriesSignalV21(edge.channelMap)) continue;
 		if (kind === 'group' && edge.kind === 'assignment') {
-			addConnection(priorAssignments, mixerEndpointKeyV21(edge.destination), source);
+			addConnection(priorAssignments, destination, source);
 		}
 		if (edge.destination.kind === 'mixer-node' && retired.has(edge.destination.id)) {
-			addConnection(formerInputs, mixerEndpointKeyV21(edge.destination), source);
+			if (silentFormerReturns?.has(destination)) continue;
+			addConnection(formerInputs, destination, source);
 			if (widths.has(source)) cutSources.set(source, edge.source);
-		} else if (edge.destination.kind === 'output' && edge.source.kind === 'mixer-node' && retired.has(edge.source.id)) {
-			addConnection(formerInputs, mixerEndpointKeyV21(edge.destination), source);
-			cutOutputIds.add(edge.destination.id);
+		} else if (cutOutput !== null) {
+			addConnection(formerInputs, destination, source);
 		}
 	}
 	if (!cutSources.size && !cutOutputIds.size) return graph;
@@ -90,9 +96,9 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 		const source = mixerEndpointKeyV21(edge.source);
 		const destination = mixerEndpointKeyV21(edge.destination.kind === 'effect-sidechain' ? edge.destination.strip : edge.destination);
 		addConnection(successors, source, destination);
-		// Silent terminal assignments keep the output connected without offering an audio path.
-		if (edge.destination.kind === 'output' && edge.channelMap.length > 0 && edge.channelMap.every(channel => channel === -1)) {
-			silentOutputKeys.add(destination);
+		// Keep structural routes for cycle checks. Signal paths exclude fully silent maps.
+		if ((kind === 'group' || edge.destination.kind === 'output') && !mixerChannelMapCarriesSignalV21(edge.channelMap)) {
+			if (edge.destination.kind === 'output') silentOutputKeys.add(destination);
 			continue;
 		}
 		if (edge.kind !== 'sidechain') addConnection(predecessors, destination, source);
@@ -132,13 +138,15 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 			const source = cutSources.get(sourceKey);
 			if (!source || !formerSources.has(sourceKey)) continue;
 			if (currentSources.has(sourceKey) && (!formerProgramme.has(sourceKey) || currentProgramme.has(sourceKey))) continue;
-			addAssignment(edges, indexes, source, destination, widths.get(sourceKey)!, output.channelCount);
+			addAssignment(edges, indexes, source, destination, widths.get(sourceKey)!, output.channelCount, 'audible');
 			rememberAssignment(key, sourceKey);
 			visitRoutes([sourceKey], predecessors, currentSources);
 			visitRoutes([sourceKey], assignments, currentProgramme);
 		}
 		// Keep the declared terminal when Delete Contents removed every feeder.
-		if (!predecessors.has(key) && !silentOutputKeys.has(key)) addAssignment(edges, indexes, MASTER, destination, masterChannels, output.channelCount, true);
+		if (!predecessors.has(key) && !silentOutputKeys.has(key)) {
+			addAssignment(edges, indexes, MASTER, destination, masterChannels, output.channelCount, 'silent');
+		}
 	}
 	const masterDescendants = visitRoutes(['master'], successors);
 	const main = graph.outputs.find(output => output.role === 'main')!;
@@ -153,12 +161,29 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 		const masterReachesOutput = priorProgramme.has(key) ? programme.has('master') : reachesOutput.has('master');
 		const viaMaster = masterReachesOutput && !masterDescendants.has(key);
 		const destination: Destination = viaMaster ? MASTER : { kind: 'output', id: main.id };
-		addAssignment(edges, indexes, source, destination,
-			widths.get(key)!, viaMaster ? masterChannels : main.channelCount);
+		addAssignment(edges, indexes, source, destination, widths.get(key)!, viaMaster ? masterChannels : main.channelCount,
+			kind === 'group' ? 'audible' : 'assignment');
 		rememberAssignment(mixerEndpointKeyV21(destination), key);
 	}
 	const restored = normalizeMixerGraphV21({ ...graph, edges });
 	return kind === 'send' && cutOutputIds.size ? restoreUnfedMixerOutputs(restored, cutOutputIds, masterChannels) : restored;
+}
+
+/** Find buses connected to an output exclusively through explicitly silent paths. */
+function mixerNodesSilencedByChannelMaps(graph: MixerGraphV21): ReadonlySet<string> | undefined {
+	if (!graph.edges.some(edge => edge.enabled && edge.kind !== 'sidechain' && !mixerChannelMapCarriesSignalV21(edge.channelMap))) return undefined;
+	const connections = new Map<string, string[]>();
+	const signalPaths = new Map<string, string[]>();
+	for (const edge of graph.edges) {
+		if (!edge.enabled || edge.kind === 'sidechain' || edge.destination.kind === 'effect-sidechain') continue;
+		const source = mixerEndpointKeyV21(edge.source);
+		const destination = mixerEndpointKeyV21(edge.destination);
+		addConnection(connections, destination, source);
+		if (mixerChannelMapCarriesSignalV21(edge.channelMap)) addConnection(signalPaths, destination, source);
+	}
+	const outputs = graph.outputs.map(output => `output:${output.id}`);
+	const carriesSignal = visitRoutes(outputs, signalPaths);
+	return new Set([...visitRoutes(outputs, connections)].filter(key => key.startsWith('mixer-node:') && !carriesSignal.has(key)));
 }
 
 function indexRoutes(edges: readonly MixerEdgeV21[]): Map<string, number> {
@@ -166,7 +191,8 @@ function indexRoutes(edges: readonly MixerEdgeV21[]): Map<string, number> {
 }
 
 function addAssignment(edges: MixerEdgeV21[], indexes: Map<string, number>, source: Source, destination: Destination,
-	sourceChannels: number, destinationChannels: number, silent = false): void {
+	sourceChannels: number, destinationChannels: number, mode: 'assignment' | 'audible' | 'silent' = 'assignment'): void {
+	const silent = mode === 'silent';
 	const sourceKey = mixerEndpointKeyV21(source);
 	const destinationKey = mixerEndpointKeyV21(destination);
 	const prefix = `assignment:${sourceKey}:${destinationKey}${silent ? ':silent' : ''}`;
@@ -177,6 +203,7 @@ function addAssignment(edges: MixerEdgeV21[], indexes: Map<string, number>, sour
 		const index = indexes.get(id)!;
 		const edge = edges[index]!;
 		if (!silent && edge.kind === 'assignment' && edge.destination.kind !== 'effect-sidechain'
+			&& (mode !== 'audible' || mixerChannelMapCarriesSignalV21(edge.channelMap))
 			&& mixerEndpointKeyV21(edge.source) === sourceKey && mixerEndpointKeyV21(edge.destination) === destinationKey) {
 			const channelMap = edge.channelMap.some(channel => channel >= sourceChannels) ? defaultMap : edge.channelMap;
 			edges[index] = { ...edge, enabled: true, channelMap };
