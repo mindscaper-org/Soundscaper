@@ -18,7 +18,8 @@ const SAMPLE_RATE = 48_000;
 const FRAMES = 64;
 const ISSUE_SLOT = 'metadata.trackPlaylists[0].playlists[0].state.clips[1]';
 
-for (const damage of ['unrelated-metadata', 'negative-source-start', 'nonpositive-source-duration', 'competing-clip'] as const) {
+for (const damage of ['unrelated-metadata', 'negative-source-start', 'nonpositive-source-duration', 'past-source-end',
+	'past-leading-handle', 'past-trailing-handle', 'competing-clip', 'competing-bounds'] as const) {
 	void test(`Recover Copy preserves playable dormant source windows after ${damage}`, async context => {
 		const { archive, controller, store, render } = await audioRenderCustody(context);
 		const sender = createSoundscaperEphemeralProjectStore();
@@ -37,7 +38,7 @@ for (const damage of ['unrelated-metadata', 'negative-source-start', 'nonpositiv
 		const savedTake = createAudioClip({ id: 'keep-take', sourceId: take.source.id, sourceStartFrame: 16,
 			sourceDurationFrames: FRAMES, timelineStartFrame: 64, durationFrames: FRAMES });
 		const savedPickup = createAudioClip({ id: 'pickup-take', sourceId: pickup.source.id, sourceStartFrame: 32,
-			sourceDurationFrames: FRAMES, timelineStartFrame: 192, durationFrames: FRAMES });
+			sourceDurationFrames: FRAMES, timelineStartFrame: 192, durationFrames: FRAMES, trimStartFrames: 32, trimEndFrames: 32 });
 		const guideClip = createAudioClip({ id: 'guide-line', sourceId: guide.source.id, sourceStartFrame: 16,
 			sourceDurationFrames: FRAMES, timelineStartFrame: 320, durationFrames: FRAMES });
 		const track = createAudioTrack({ id: 'programme', clipIds: [savedTake.id, savedPickup.id] });
@@ -56,8 +57,11 @@ for (const damage of ['unrelated-metadata', 'negative-source-start', 'nonpositiv
 			const clip = raw.metadata.trackPlaylists[0]?.playlists[0]?.state.clips[1];
 			assert.ok(clip);
 			if (damage === 'nonpositive-source-duration') clip.sourceDurationFrames = 0;
+			else if (damage === 'past-source-end' || damage === 'competing-bounds') clip.sourceStartFrame = 70;
+			else if (damage === 'past-leading-handle') clip.trimStartFrames = 33;
+			else if (damage === 'past-trailing-handle') clip.trimEndFrames = 33;
 			else clip.sourceStartFrame = -1;
-			if (damage === 'competing-clip') clip.id = savedTake.id;
+			if (damage === 'competing-clip' || damage === 'competing-bounds') clip.id = savedTake.id;
 		});
 		const recovery = await controller.actions.project.openScapeFile(new File([damaged], 'Programme.sscape'), ({ kind }) => {
 			assert.equal(kind, 'recovery');
@@ -73,7 +77,7 @@ for (const damage of ['unrelated-metadata', 'negative-source-start', 'nonpositiv
 		assertPcmChannelsEqual(await readCustodyPcm(store, guide.source), [guide.pcm], 'unchanged guide');
 		const dormant = readTrackPlaylists(reopened)[0]?.playlists.find(({ id }) => id === 'original');
 		const repairs = (recoveryChanges as readonly ProjectRecoveryChange[]).filter(({ path }) => path === ISSUE_SLOT);
-		if (damage === 'competing-clip') {
+		if (damage === 'competing-clip' || damage === 'competing-bounds') {
 			assert.equal(dormant, undefined);
 			assert.deepEqual(repairs, []);
 			return;

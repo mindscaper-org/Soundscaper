@@ -22,7 +22,7 @@ export function restoreRecoveryDormantPlaylists(options: Readonly<{
 	playlists: readonly unknown[];
 	active: number;
 	recoveredActive: DataRecord;
-	availableSources: ReadonlySet<string>;
+	availableSources: ReadonlyMap<string, number | null>;
 	ownsCollection: boolean;
 	path: string;
 	admit(path: string, playlists: readonly unknown[], reportFailure: boolean): boolean;
@@ -64,7 +64,7 @@ export function restoreRecoveryDormantPlaylists(options: Readonly<{
 	}
 }
 
-function repairDormantPlaylist(value: unknown, availableSources: ReadonlySet<string>, path: string):
+function repairDormantPlaylist(value: unknown, availableSources: ReadonlyMap<string, number | null>, path: string):
 	Readonly<{ playlist: DataRecord; changes: readonly PlaylistRecoveryChange[] }> | null {
 	const playlist = record(value);
 	const state = record(playlist?.state);
@@ -78,7 +78,8 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlySet<str
 		const clip = records[index];
 		const sourceId = clip?.sourceId;
 		const clipPath = `${path}.state.clips[${String(index)}]`;
-		if (typeof sourceId === 'string' && !availableSources.has(sourceId)) {
+		const sourceFrames = typeof sourceId === 'string' ? availableSources.get(sourceId) : undefined;
+		if (typeof sourceId === 'string' && sourceFrames === undefined) {
 			changes.push({ path: clipPath, reason: 'Removed a playlist clip whose media is unavailable.', reasonCode: 'clip-media-unavailable' });
 			return;
 		}
@@ -88,8 +89,16 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlySet<str
 			return;
 		}
 		try {
-			projectSafeInteger(clip.sourceStartFrame, 0, `${clipPath}.sourceStartFrame`);
-			projectSafeInteger(clip.sourceDurationFrames, 1, `${clipPath}.sourceDurationFrames`);
+			const start = projectSafeInteger(clip.sourceStartFrame, 0, `${clipPath}.sourceStartFrame`);
+			const duration = projectSafeInteger(clip.sourceDurationFrames, 1, `${clipPath}.sourceDurationFrames`);
+			if (typeof sourceFrames === 'number') {
+				const remaining = sourceFrames - start - duration;
+				if (remaining < 0) throw new RangeError('The clip exceeds its verified source bounds.');
+				if (projectSafeInteger(clip.trimStartFrames, 0, `${clipPath}.trimStartFrames`) > start
+					|| projectSafeInteger(clip.trimEndFrames, 0, `${clipPath}.trimEndFrames`) > remaining) {
+					throw new RangeError('The clip trim exceeds its verified source bounds.');
+				}
+			}
 			if (clip.anchor === 'musical' && clip.musicalExtent === 'beat') {
 				assertDormantBeatExtent(clip.musicalDurationBeats, `${clipPath}.musicalDurationBeats`);
 			} else if (clip.anchor === 'sample' || (clip.anchor === 'musical' && clip.musicalExtent === 'fixedSamples')) {

@@ -19,7 +19,7 @@ type DeferredGroup = Readonly<{ slot: number; group: DataRecord }> &
 
 /** Omit unreadable takes and remove only the lane and comp references they leave dangling. */
 export function repairSoundscaperRecoveryTakeMedia(
-	value: unknown, available: ReadonlySet<string>, path: string,
+	value: unknown, available: Pick<ReadonlySet<string>, 'has'>, path: string,
 	note: (path: string, reason: string, reasonCode: 'take-media-unavailable') => void,
 ): unknown[] {
 	return values(value).flatMap((value, groupIndex) => {

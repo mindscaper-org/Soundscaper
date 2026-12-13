@@ -400,7 +400,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 ): void {
 	const saved = record(value);
 	if (!saved) return;
-	const availableSources = new Set(sources.map(({ id }) => id));
+	const availableSources = new Map(sources.map(source => [source.id, source.kind === 'audio' ? source.frameCount : null]));
 	for (const key of ALTERNATIVES) {
 		if (!Object.hasOwn(saved, key)) continue;
 		const entries = saved[key];
