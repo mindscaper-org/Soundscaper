@@ -156,3 +156,33 @@ test('removing a Send uses Main directly when Master is the input track’s side
 			destination: { kind: 'output', id: ALTERNATE.id }, position: 'post-fader', level: 1, enabled: true, channelMap: [-1, -1, -1] },
 	]);
 });
+
+void test('removing a Send reconnects directly assigned tracks without walking upstream from each one', context => {
+	const tracks = Array.from({ length: 128 }, (_, index) => ({ id: `send-direct-${String(index)}` }));
+	const project = createSoundscaperProject({ id: 'large-direct-send', tracks });
+	const withSend = applySoundscaperProjectCommand(project, {
+		type: 'mixer/bus-add', busType: 'send', bus: { id: 'headphones', name: 'Headphones' },
+	});
+	const inputs = project.mixer.edges.filter(edge => edge.source.kind === 'track');
+	const sends = inputs.map((edge): MixerEdgeV21 => ({ ...edge, id: `headphones-${edge.id}`, kind: 'send',
+		destination: { kind: 'mixer-node', id: 'headphones' }, level: 0.8 }));
+	const routed = applySoundscaperProjectCommand(withSend, { type: 'mixer-graph/set', expected: { ...withSend.mixer },
+		mixer: { ...withSend.mixer, edges: [...withSend.mixer.edges.filter(edge => edge.source.kind !== 'track'), ...sends] } });
+	const add = Set.prototype.add;
+	let indirectTrackVisits = 0;
+	const observed = context.mock.method(Set.prototype, 'add', function (this: Set<unknown>, value: unknown) {
+		if (typeof value === 'string' && value.startsWith('track:send-direct-')) {
+			const stack = new Error().stack?.split('\n') ?? [];
+			const frame = stack.findIndex(line => line.includes('at visitRoutes'));
+			if (frame >= 0 && stack[frame + 1]?.includes('at restoreRemovedMixerRoutes')) indirectTrackVisits += 1;
+		}
+		return add.call(this, value);
+	});
+	try {
+		const removed = applySoundscaperProjectCommand(routed, { type: 'mixer/bus-remove', busType: 'send', busId: 'headphones' });
+		assert.deepEqual(removed.mixer.edges.filter(edge => edge.source.kind === 'track'), inputs);
+		assert.deepEqual(removed.mixer.outputs, project.mixer.outputs);
+		assert.deepEqual(removed.mixer.sends, []);
+	} finally { observed.mock.restore(); }
+	assert.equal(indirectTrackVisits, 0);
+});

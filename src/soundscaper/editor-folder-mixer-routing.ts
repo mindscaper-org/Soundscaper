@@ -139,7 +139,7 @@ function restoreRemovedMixerRoutes(previous: MixerGraphV21, graph: MixerGraphV21
 	for (const key of sourceOrder) {
 		const source = cutSources.get(key);
 		if (!source || preservesPath(key)) continue;
-		if (kind === 'send' && ![...visitRoutes([key], predecessors)].some(input => (
+		if (kind === 'send' && source.kind !== 'track' && ![...visitRoutes([key], predecessors)].some(input => (
 			input.startsWith('track:') && !reachesOutput.has(input)
 		))) continue;
 		// A custom graph may put this source downstream of Master. In that case
