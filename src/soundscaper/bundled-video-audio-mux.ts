@@ -133,7 +133,8 @@ async function* ac3Packets(request: BundledVideoMuxRequest, assertCurrent: () =>
 		assertCurrent();
 		if (offset === start + block.byteLength) {
 			start = offset;
-			block = new Uint8Array(await audio.slice(offset, offset + blockBytes).arrayBuffer());
+			try { block = new Uint8Array(await audio.slice(offset, offset + blockBytes).arrayBuffer()); }
+			finally { assertCurrent(); }
 		}
 		const local = offset - start;
 		const frame = readAc3Syncframe(block, local);

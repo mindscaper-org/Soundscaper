@@ -289,6 +289,22 @@ test('bundled video reads exact consecutive AC-3 blocks and keeps all coded pack
 	});
 	try { await assert.rejects(muxSoundscaperVideoAudio({ ...request, signal: abort.signal }), error => error === cancellation); }
 	finally { cancelAtFinalization.mock.restore(); }
+	const reading = new AbortController();
+	const cancelledRead = new DOMException('Cancel while reading the first encoded audio block.', 'AbortError');
+	const retiredAudio = context.mock.method(audio, 'slice', (start = 0, end = audio.size) => {
+		assert.equal(start, 0);
+		const chunk = readSlice(start, end);
+		const read = chunk.arrayBuffer.bind(chunk);
+		context.mock.method(chunk, 'arrayBuffer', async () => {
+			const bytes = await read();
+			reading.abort(cancelledRead);
+			new Uint8Array(bytes)[0] = 0;
+			return bytes;
+		});
+		return chunk;
+	});
+	try { await assert.rejects(muxSoundscaperVideoAudio({ ...request, signal: reading.signal }), error => error === cancelledRead); }
+	finally { retiredAudio.mock.restore(); }
 	await assert.rejects(muxSoundscaperVideoAudio({ ...request, audio: audio.slice(0, -1) }), /AC-3 packets do not match/u);
 	assert.equal(copiedMovieBytes, 0, 'writing the audio presentation edit should not copy the finished movie');
 });
