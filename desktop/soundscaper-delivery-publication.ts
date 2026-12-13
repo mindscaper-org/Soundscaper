@@ -278,7 +278,11 @@ export class SoundscaperDeliveryPublication {
 			&& sameDeliveryFileIdentity(published, rowIdentity(row))) {
 			const result = journalResult(journal, row);
 			if (journal.phase === 'prepared') {
-				await syncSoundscaperRecoveredDelivery(root, String(journal.final_name), published, this.#fileFence);
+				try { await syncSoundscaperRecoveredDelivery(root, String(journal.final_name), published, this.#fileFence); }
+				catch (error) {
+					if (await this.#revalidateRecoveryRoot(row, root)) throw error;
+					return;
+				}
 				this.#repository.markPublished(row.job_id);
 			}
 			if (!await this.#retireRecoveryStage(row, root, result.report)) return;

@@ -25,7 +25,7 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 	try {
 		await mkdir(output);
 		let now = 1_000;
-		type RecoveryPhase = 'final-inspection' | 'stage-cleanup';
+		type RecoveryPhase = 'final-inspection' | 'durability-sync' | 'stage-cleanup';
 		let detachDuring: RecoveryPhase | null = null;
 		const detachOutput = async (phase: RecoveryPhase) => {
 			if (detachDuring !== phase) return;
@@ -39,7 +39,10 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 				...filesystem,
 				async inspectFinal(...args) {
 					await detachOutput('final-inspection');
-					return filesystem.inspectFinal(...args);
+					const inspected = await filesystem.inspectFinal(...args);
+					if (detachDuring === 'durability-sync') assert.ok(inspected);
+					await detachOutput('durability-sync');
+					return inspected;
 				},
 				async removeRecovered(...args) {
 					await detachOutput('stage-cleanup');
@@ -108,7 +111,16 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 			assert.deepEqual(new Uint8Array(await readFile(file)), audio);
 		}
 		update.run(exactText, queued.jobId);
-		for (const phase of ['final-inspection', 'stage-cleanup'] as const) {
+		const barrierError = new Error('The active delivery root could not sync.');
+		await assert.rejects(async () => {
+			session.recovered = await start(operation => {
+				if (operation === 'directory-sync') throw barrierError;
+			});
+		}, (error: unknown) => error === barrierError);
+		assert.deepEqual(selectJournal.get(queued.jobId), exactJournal);
+		assert.deepEqual(selectQueue.get(queued.jobId), exactQueue);
+		assert.deepEqual(await readdir(staging), staged);
+		for (const phase of ['final-inspection', 'durability-sync', 'stage-cleanup'] as const) {
 			detachDuring = phase;
 			const unavailable = await start();
 			try {
@@ -117,7 +129,7 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 				assert.equal(blocked?.lastFailureCode, 'authorization-required');
 				assert.deepEqual(blocked?.reportHistory, []);
 				assert.deepEqual({ ...selectJournal.get(queued.jobId) }, {
-					...exactJournal, phase: phase === 'final-inspection' ? 'prepared' : 'published',
+					...exactJournal, phase: phase === 'stage-cleanup' ? 'published' : 'prepared',
 				});
 				assert.deepEqual(await readdir(staging), staged);
 				const detachedFile = join(detachedOutput, fileName);
@@ -136,6 +148,7 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 		assert.deepEqual(completed?.reportHistory, [{ attempt: 1, outcome: 'completed', failureCode: null, report: expected.report }]);
 		assert.equal(selectJournal.get(queued.jobId), undefined);
 		assert.deepEqual(await readdir(staging), []);
+		assert.equal((await stat(file, { bigint: true })).ino, identity.ino);
 		assert.deepEqual(new Uint8Array(await readFile(file)), audio);
 	} finally {
 		try { await session.recovered?.close(); }
