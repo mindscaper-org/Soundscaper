@@ -30,13 +30,29 @@ export function createAutomationCaptureFrames(
 	lane: AutomationLaneV21,
 	{ sampleRate, tempoMap }: SoundscaperAutomationAuthority,
 ) {
-	let position: (frame: number) => AutomationLanePositionV21 = frame => frame;
+	const options = { sampleRate, tempoMap };
 	if (lane.timebase === 'musical-beats') {
 		if (!tempoMap) throw new TypeError('Musical automation capture requires the authoritative tempo map.');
-		position = createSampleFrameBeatProjector(tempoMap, sampleRate);
+		return {
+			options,
+			position: reuseLastAutomationFrame(createSampleFrameBeatProjector(tempoMap, sampleRate)),
+			evaluate: reuseLastAutomationFrame(createAutomationLaneFrameEvaluatorV21(lane, options)),
+		};
 	}
-	const options = { sampleRate, tempoMap };
-	return { options, position, evaluate: createAutomationLaneFrameEvaluatorV21(lane, options) };
+	return { options, position: (frame: number): AutomationLanePositionV21 => frame,
+		evaluate: createAutomationLaneFrameEvaluatorV21(lane, options) };
+}
+
+function reuseLastAutomationFrame<Value>(readAtFrame: (frame: number) => Value): (frame: number) => Value {
+	let previousFrame: number | null = null;
+	let previousValue: Value;
+	return frame => {
+		if (previousFrame === frame) return previousValue;
+		const value = readAtFrame(frame);
+		previousFrame = frame;
+		previousValue = value;
+		return value;
+	};
 }
 
 export function compareAutomationCapturePositions(left: AutomationLanePositionV21, right: AutomationLanePositionV21): -1 | 0 | 1 {
