@@ -51,8 +51,7 @@ export function listSoundscaperDeliverySummaries(
 ): Readonly<{ entries: readonly SoundscaperDeliverySummary[]; paused: boolean; nextCursor: string | null }> {
 	const limit = soundscaperDeliveryPageLimit(request.limit ?? 1_000);
 	const after = request.cursor === undefined ? -1 : soundscaperDeliveryCursor(request.cursor);
-	const rows = repository.page(after, limit);
-	const page = rows.slice(0, limit);
+	const { rows: page, hasMore } = repository.page(after, limit);
 	const reports = repository.attemptReportsForJobs(page.map(({ job_id }) => job_id));
 	const descriptions: DeliveryDescriptionCache = verifiedQueueDescriptions.get(repository) ?? { byText: new Map(), characters: 0 };
 	const reportCache: DeliveryReportCache = verifiedQueueReports.get(repository) ?? { byText: new Map(), characters: 0 };
@@ -64,7 +63,7 @@ export function listSoundscaperDeliverySummaries(
 			readCachedDescription(descriptions, row), reportCache,
 		))),
 		paused: repository.paused(),
-		nextCursor: rows.length > limit ? String(page.at(-1)!.position) : null,
+		nextCursor: hasMore ? String(page.at(-1)!.position) : null,
 	});
 }
 

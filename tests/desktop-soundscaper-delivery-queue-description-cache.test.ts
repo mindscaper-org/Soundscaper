@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 import { SOUNDSCAPER_DELIVERY_MAIN_CHANNELS as CHANNELS } from '../desktop/soundscaper-delivery-main-channels.ts';
 import { registerSoundscaperDeliveryMainIpc } from '../desktop/soundscaper-delivery-main-ipc.ts';
@@ -14,6 +14,7 @@ import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-serv
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { admission, deliveryClaimFixture } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 test('ordinary queue refresh reuses verified plans and still reads live progress, reports, and changed descriptions', async context => {
@@ -91,4 +92,40 @@ test('ordinary queue refresh reuses verified plans and still reads live progress
 			assert.equal(repeatedPlanParses, 0, 'unchanged queue entries do not reparse or rehash their owned plan');
 		} finally { await registration.dispose(); }
 	} finally { await service.close(); }
+});
+
+test('native queue pagination does not transfer plan JSON for the next page', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const description = createSoundscaperDeliveryDescriptionV1({
+		label: 'Follow-up master', projectIdentity: PROJECT, destinationGrantId: fixture.grantId,
+		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+			settings: { format: 'wav', programmeNotes: 'a'.repeat(32 * 1_024) },
+			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+		}),
+	});
+	const extra = await fixture.service.enqueue(description, null, admission(description));
+	let extraPlanBytes = 0;
+	const all: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['all']> = StatementSync.prototype.all;
+	const observe = context.mock.method(StatementSync.prototype, 'all', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const rows = all.call(this, ...args);
+		for (const row of rows) {
+			if (row.job_id === extra.jobId && typeof row.description_json === 'string') {
+				extraPlanBytes += Buffer.byteLength(row.description_json);
+			}
+		}
+		return rows;
+	});
+	try {
+		const list = () => fixture.service.list({ limit: 2, currentProjectIdentity: PROJECT });
+		const initial = list();
+		assert.deepEqual(initial.entries.map(({ jobId }) => jobId), [...fixture.jobs]);
+		assert.ok(initial.nextCursor === '1');
+		assert.deepEqual(list(), initial);
+		assert.equal(extraPlanBytes, 0, 'only a scalar from the next row is needed to continue paging');
+		const next = fixture.service.list({ cursor: initial.nextCursor, limit: 2, currentProjectIdentity: PROJECT });
+		assert.deepEqual(next.entries, [{ ...extra, state: 'queued' }]);
+		assert.equal(next.nextCursor, null);
+		assert.ok(extraPlanBytes > 32 * 1_024);
+		assert.deepEqual(fixture.service.list({ cursor: '2', limit: 2 }), { entries: [], paused: false, nextCursor: null });
+	} finally { observe.mock.restore(); }
 });

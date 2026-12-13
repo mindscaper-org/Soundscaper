@@ -122,10 +122,14 @@ export class SoundscaperDeliveryQueueRepository {
 			.all(...parameters) as SoundscaperDeliveryQueueRow[];
 	}
 
-	page(after: number, limit: number): SoundscaperDeliveryQueueRow[] {
-		return this.#database.prepare(`
-			SELECT * FROM delivery_queue WHERE position > ? ORDER BY position, created_at_ms LIMIT ?
-		`).all(after, limit + 1) as SoundscaperDeliveryQueueRow[];
+	page(after: number, limit: number): Readonly<{ rows: readonly SoundscaperDeliveryQueueRow[]; hasMore: boolean }> {
+		const rows = this.#database.prepare(`
+			SELECT *, EXISTS (
+				SELECT 1 FROM delivery_queue WHERE position > ? LIMIT 1 OFFSET ?
+			) AS has_more
+			FROM delivery_queue WHERE position > ? ORDER BY position, created_at_ms LIMIT ?
+		`).all(after, limit, after, limit) as Array<SoundscaperDeliveryQueueRow & { has_more: number }>;
+		return { rows, hasMore: rows[0]?.has_more === 1 };
 	}
 
 	paused(): boolean {

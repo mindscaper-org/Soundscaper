@@ -219,10 +219,16 @@ test('a populated delivery database pages directly from its saved ordering', con
 		return prepare(sql);
 	});
 	const repository = new SoundscaperDeliveryQueueRepository(database, () => lease, () => 1);
-	assert.deepEqual(repository.page(1019, 2).map(row => row.position), [1020, 1021, 1022]);
+	const page = repository.page(1019, 2);
+	assert.deepEqual(page.rows.map(row => row.position), [1020, 1021]);
+	assert.equal(page.hasMore, true);
+	const lastPage = repository.page(1021, 2);
+	assert.deepEqual(lastPage.rows.map(row => row.position), [1022, 1023]);
+	assert.equal(lastPage.hasMore, false);
 	assert.ok(pageSql);
-	const plan = prepare(`EXPLAIN QUERY PLAN ${pageSql}`).all(1019, 3).map(row => row.detail).join('\n');
+	const plan = prepare(`EXPLAIN QUERY PLAN ${pageSql}`).all(1019, 2, 1019, 2).map(row => row.detail).join('\n');
 	assert.match(plan, /SEARCH delivery_queue USING INDEX delivery_queue_page/u);
+	assert.match(plan, /SEARCH delivery_queue USING COVERING INDEX delivery_queue_page/u);
 	assert.doesNotMatch(plan, /TEMP B-TREE/u);
 });
 
