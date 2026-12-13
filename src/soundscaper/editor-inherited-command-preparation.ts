@@ -54,8 +54,14 @@ export function prepareInheritedCommandDraft(project: SoundscaperProject, comman
 export function stripAudioFreezeRequirements(project: Data): void {
 	const manifest = dataRecord(project.featureRequirements, 'project.featureRequirements');
 	if (!Array.isArray(manifest.requirements)) throw new TypeError('project.featureRequirements.requirements must be an array.');
-	project.featureRequirements = { ...manifest, requirements: manifest.requirements.map((entry: unknown, index: number) =>
-		dataRecord(entry, `project.featureRequirements.requirements[${String(index)}]`)).filter(({ featureId }) => featureId !== PROJECT_FEATURE_CAPABILITY_IDS.audioTrackFreeze) };
+	const requirements: readonly unknown[] = manifest.requirements;
+	let retained: unknown[] | undefined;
+	for (const [index, entry] of requirements.entries()) {
+		const requirement = dataRecord(entry, `project.featureRequirements.requirements[${String(index)}]`);
+		if (requirement.featureId === PROJECT_FEATURE_CAPABILITY_IDS.audioTrackFreeze) retained ??= requirements.slice(0, index);
+		else retained?.push(requirement);
+	}
+	if (retained) project.featureRequirements = { ...manifest, requirements: retained };
 }
 
 function assertNoLegacyEnvelopeCommand(command: AudioEditorCommand): void {

@@ -46,11 +46,30 @@ void test('creating a marker on a reopened Scape skips unrelated native rack adm
 		}
 		return set.call(this, key, value);
 	});
+	let manifestCopies = 0;
+	const map = Array.prototype.map;
+	const filter = Array.prototype.filter;
+	Array.prototype.map = new Proxy(map, {
+		apply(target, receiver: unknown, args) {
+			if (new Error().stack?.includes('stripAudioFreezeRequirements')) manifestCopies++;
+			return Reflect.apply(target, receiver, args) as unknown;
+		},
+	});
+	Array.prototype.filter = new Proxy(filter, {
+		apply(target, receiver: unknown, args) {
+			if (new Error().stack?.includes('stripAudioFreezeRequirements')) manifestCopies++;
+			return Reflect.apply(target, receiver, args) as unknown;
+		},
+	});
 	try {
 		assert.equal(controller.actions.timelineAnnotations.createMarkerAtPlayhead({
 			id: 'entrance-cue', name: 'Dialogue entrance', positionFrame: 96,
 		}), 'entrance-cue');
-	} finally { observed.mock.restore(); }
+	} finally {
+		Array.prototype.map = map;
+		Array.prototype.filter = filter;
+		observed.mock.restore();
+	}
 
 	const edited = clipboardProject(controller.project);
 	assert.deepEqual(edited.timelineAnnotations, [{
@@ -73,4 +92,5 @@ void test('creating a marker on a reopened Scape skips unrelated native rack adm
 	assert.deepEqual(clipboardProject(controller.project).tracks, original.tracks);
 	context.diagnostic(`Unrelated native slots normalized while adding one marker: ${String(nativeRackAdmissions)}`);
 	assert.equal(nativeRackAdmissions, 0);
+	assert.equal(manifestCopies, 0, 'a command keeps manifests that have no Freeze requirements');
 });
