@@ -20,7 +20,7 @@ import type { ScapeProjectAssetExtension } from '../common/editor/scape-project-
 import {
 	ASSISTANCE_TRANSCRIPT_SCAPE_ENCODING_V1, ASSISTANCE_TRANSCRIPT_SCAPE_KIND_V1,
 } from '../common/editor/assistance/transcript-scape-asset-extension-v1.ts';
-import { extractScapeAudio, type ScapeAudioSource } from '../common/editor/scape-archive-media.ts';
+import { extractScapeAudio, scapeAudioSourceLayout, type ScapeAudioSource } from '../common/editor/scape-archive-media.ts';
 import { ScapeAudioChunkBudget } from '../common/editor/scape-expanded-byte-budget.ts';
 import { EXTERNAL_MEDIA_ENCODING, externalMediaForSource, normalizeExternalMedia } from '../common/editor/desktop-external-media.ts';
 import { decodeVideoTimingAsset, type VideoTimingIndex } from '../common/editor/video-timing-asset.ts';
@@ -50,7 +50,7 @@ const mediaKinds = new Set(['audio', 'video', 'video-timing']);
 type TimingSummary = Pick<VideoTimingIndex, 'frameCount' | 'timescale' | 'finalFrameDurationTicks'>;
 type SourceRepair = Readonly<{
 	source: Readonly<Record<string, unknown>>;
-	field: 'kind' | 'contentSha256' | 'sourceFrameCount' | 'timingAsset.finalFrameDurationTicks' | 'timingAsset.timescale';
+	field: 'kind' | 'contentSha256' | 'frameCount' | 'sourceFrameCount' | 'timingAsset.finalFrameDurationTicks' | 'timingAsset.timescale';
 	reason: string;
 }>;
 type InvalidExtensionBody = Readonly<{ asset: ScapeAssetDescriptor; digest: string; size: number }>;
@@ -119,6 +119,7 @@ export async function recoverSoundscaperScape<Result>(
 					&& !Object.hasOwn(source, 'kind') && source.contentSha256 === asset.sha256;
 				if (managedAudio && source && (source.kind === 'audio' || missingAudioKind)) {
 					// The manifest digest becomes canonical PCM evidence only after the framed body verifies.
+					const missingFrameCount = prepareMissingAudioFrameCount(source, asset);
 					const needsWaveProof = typeof source.contentSha256 === 'string' && source.contentSha256 !== asset.sha256;
 					const bitDepth = needsWaveProof ? legacyBitDepthFor(source) : null;
 					const legacyWave = bitDepth === null ? null
@@ -126,12 +127,13 @@ export async function recoverSoundscaperScape<Result>(
 					const extracted = await extractScapeAudio(entry, { write(channels) {
 						legacyWave?.write(channels);
 						return Promise.resolve();
-					} }, source as unknown as ScapeAudioSource, signal,
+					} }, (missingFrameCount?.source ?? source) as unknown as ScapeAudioSource, signal,
 						{ consume: consumeBytes }, { consume: bounded((id: string) => { audioChunkBudget.consume(id); }) });
 					verifyScapeExtractedAsset(asset, extracted.digest, extracted.size, asset.entry);
 					if (needsWaveProof && !legacyWave?.matches()) continue;
 					if (missingAudioKind) repairedSources.set(asset.sourceId, { source: { ...source, kind: 'audio' }, field: 'kind',
 						reason: 'Restored the missing audio source kind from verified PCM.' });
+					if (missingFrameCount) repairedSources.set(asset.sourceId, missingFrameCount);
 				} else {
 					const timing = asset.kind === 'video-timing';
 					const external = (asset.kind === 'audio' || asset.kind === 'video') && asset.encoding === EXTERNAL_MEDIA_ENCODING;
@@ -171,7 +173,7 @@ export async function recoverSoundscaperScape<Result>(
 		const verifiedVideoOriginals = new Set<string>();
 		for (const [id, source] of sourcesById) {
 			const asset = verifiedAssets.get(id);
-			if (!asset || asset.kind !== source.kind) continue;
+			if (!asset || asset.kind !== source.kind || repairedSources.has(id)) continue;
 			if ((source.kind === 'audio' && (asset.encoding === AUDIO_ENCODING || asset.encoding === EXTERNAL_MEDIA_ENCODING))
 				|| (source.kind === 'video' && matchesRecoveredVideo(source, asset, verifiedAssets, verifiedTiming))) {
 				available.add(id);
@@ -281,6 +283,23 @@ function matchesRecoveredExternalSource(source: Readonly<Record<string, unknown>
 	const expected = externalMediaForSource(source);
 	const actual = normalizeExternalMedia(JSON.parse(externalDescriptorDecoder.decode(body)) as unknown);
 	return expected !== null && JSON.stringify(expected) === JSON.stringify(actual);
+}
+
+/** Propose the only frame count the managed PCM layout can encode at this byte length. */
+function prepareMissingAudioFrameCount(source: Readonly<Record<string, unknown>>, asset: ScapeAssetDescriptor): SourceRepair | null {
+	if (source.kind !== 'audio' || Object.hasOwn(source, 'frameCount') || source.contentSha256 !== asset.sha256
+		|| typeof source.chunkFrames !== 'number' || typeof source.channelCount !== 'number') return null;
+	const { chunkFrames, channelCount } = source;
+	const full = scapeAudioSourceLayout({ id: asset.sourceId, frameCount: chunkFrames, chunkFrames, channelCount });
+	const fullPacketBytes = BigInt(full.archiveBytes);
+	const byteLength = BigInt(asset.size);
+	const packets = (byteLength + fullPacketBytes - 1n) / fullPacketBytes;
+	const pcmBytes = byteLength - packets * BigInt(full.archiveBytes - full.rawPcmBytes);
+	const frameBytes = BigInt(channelCount * Float32Array.BYTES_PER_ELEMENT);
+	if (pcmBytes <= 0n || pcmBytes % frameBytes !== 0n) return null;
+	const frameCount = Number(pcmBytes / frameBytes);
+	if (!Number.isSafeInteger(frameCount)) return null;
+	return { source: { ...source, frameCount }, field: 'frameCount', reason: 'Restored the missing audio frame count from verified PCM packets.' };
 }
 
 function matchesRecoveredVideo(source: Readonly<Record<string, unknown>>, original: ScapeAssetDescriptor,
