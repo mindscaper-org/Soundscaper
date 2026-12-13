@@ -27,7 +27,7 @@ import {
 } from './editor-project-recovery-sections.ts';
 import { repairSoundscaperRecoveryTakeMedia, restoreSoundscaperRecoveryTakeGroups } from './editor-project-recovery-takes.ts';
 import {
-	repairSoundscaperRecoveryAudioTrackTypes, repairSoundscaperRecoveryFolderPresentation, restoreSoundscaperRecoveryTracks,
+	repairSoundscaperRecoveryFolderPresentation, repairSoundscaperRecoveryTrackTypes, restoreSoundscaperRecoveryTracks,
 } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 import { repairSoundscaperRecoveryVideoClipOwnership } from './editor-project-recovery-video.ts';
@@ -130,9 +130,13 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		for (const { index, field, reason } of repairedFreeze.edits) note(`tracks[${String(index)}].audioFreeze.${field}`, reason);
 		return report(original, repairedFreeze.project, changes);
 	}
-	const repairedTrackTypes = repairSoundscaperRecoveryAudioTrackTypes(original, available, hasVerifiedAudio);
+	const repairedTrackTypes = repairSoundscaperRecoveryTrackTypes(original, available, hasVerifiedAudio);
 	if (repairedTrackTypes) {
-		for (const index of repairedTrackTypes.slots) note(`tracks[${String(index)}].type`, 'Restored the missing audio track type from its saved clips.');
+		for (const { index, type } of repairedTrackTypes.edits) {
+			note(`tracks[${String(index)}].type`, type === 'audio'
+				? 'Restored the missing audio track type from its saved clips.'
+				: 'Restored the missing label track type from its saved labels.');
+		}
 		return report(original, repairedTrackTypes.project, changes);
 	}
 	const repairedLanes = repairSoundscaperRecoveryMediaLanes(original, raw.sources, hasVerifiedAudio);

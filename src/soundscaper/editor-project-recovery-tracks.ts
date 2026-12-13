@@ -11,32 +11,39 @@ type Admission = (path: string, update: (draft: DataRecord) => void, relationshi
 type LabelAnchor = 'sample' | 'musical';
 type LabelRepair = Readonly<{ anchor: LabelAnchor; value: DataRecord; restoredAnchor: boolean; restoredColor: boolean }>;
 type FolderPresentationReset = Readonly<{ index: number; field: 'height' | 'collapsed'; reason: string }>;
+type TrackTypeRepair = Readonly<{ index: number; type: 'audio' | 'label' }>;
 
-/** Recover an absent audio discriminator only when the exact saved graph and playable clips agree. */
-export function repairSoundscaperRecoveryAudioTrackTypes(
+/** Recover absent track discriminators from authored content and the exact saved graph. */
+export function repairSoundscaperRecoveryTrackTypes(
 	saved: DataRecord, available: ReadonlySet<string>, hasVerifiedAudio: (id: string) => boolean,
-): Readonly<{ project: SoundscaperProject; slots: readonly number[] }> | null {
-	const slots: number[] = [];
+): Readonly<{ project: SoundscaperProject; edits: readonly TrackTypeRepair[] }> | null {
+	const edits: TrackTypeRepair[] = [];
 	const tracks = values(saved.tracks).map((value, index) => {
 		const track = record(value);
-		if (!track || !Array.isArray(track.clipIds) || !track.clipIds.length || Object.hasOwn(track, 'type')) return value;
-		slots.push(index);
-		return { ...track, type: 'audio' };
+		if (!track || Object.hasOwn(track, 'type')) return value;
+		let type: TrackTypeRepair['type'];
+		if (values(track.labels).length && !Object.hasOwn(track, 'clipIds')) type = 'label';
+		else if (values(track.clipIds).length && !Object.hasOwn(track, 'labels')) type = 'audio';
+		else return value;
+		edits.push({ index, type });
+		return { ...track, type };
 	});
-	if (!slots.length || !values(saved.sources).every(value => {
+	if (!edits.length || !values(saved.sources).every(value => {
 		const source = record(value);
 		return typeof source?.id === 'string' && available.has(source.id);
 	})) return null;
-	const clipsById = exactRecordIdIndex(values(saved.clips).map(record).filter(clip => clip !== null));
-	for (const index of slots) {
+	let clipsById: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	for (const { index, type } of edits) {
+		if (type !== 'audio') continue;
+		const clips = clipsById ??= exactRecordIdIndex(values(saved.clips).map(record).filter(clip => clip !== null));
 		const track = record(tracks[index])!;
 		if (!values(track.clipIds).every(clipId => {
-			const clip = clipsById.get(clipId);
+			const clip = clips.get(clipId);
 			return clip?.kind === 'audio' && typeof clip.sourceId === 'string' && hasVerifiedAudio(clip.sourceId);
 		})) return null;
 	}
 	const candidate = { ...saved, tracks };
-	try { return validateSoundscaperProject(candidate) ? { project: candidate, slots } : null; }
+	try { return validateSoundscaperProject(candidate) ? { project: candidate, edits } : null; }
 	catch { return null; }
 }
 
