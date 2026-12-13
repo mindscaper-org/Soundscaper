@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { readSessionSnapshots } from '../src/common/editor/session-snapshots.ts';
-import { normalizeSoundscaperNativePluginStates } from '../src/soundscaper/editor-native-plugin-state.ts';
 
 import { createHash } from 'node:crypto'
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
@@ -156,8 +155,10 @@ function referencedProjectStateBodyIds(database: DatabaseSync): ReadonlySet<stri
 		}
 		const project = validateSoundscaperDesktopCurrentProject(parsed)
 		for (const state of project.nativePluginStates) referenced.add(state.stateBody.bodyId)
-		for (const snapshot of readSessionSnapshots(project)) {
-			for (const state of normalizeSoundscaperNativePluginStates(snapshot.state.nativePluginStates)) referenced.add(state.stateBody.bodyId)
+		// Document validation has already checked each named snapshot's native state records.
+		for (const { state } of readSessionSnapshots(project)) {
+			const states = state.nativePluginStates as typeof project.nativePluginStates
+			for (const { stateBody } of states) referenced.add(stateBody.bodyId)
 		}
 	}
 	return referenced

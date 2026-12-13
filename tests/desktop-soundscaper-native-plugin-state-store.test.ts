@@ -44,6 +44,60 @@ test('native state referenced only by a named snapshot survives reclamation', (c
 	assert.equal(store.has(orphan.bodyId), false)
 })
 
+test('desktop startup reuses validated plug-in states when only named snapshots retain their bytes', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-snapshot-state-history-'))
+	context.after(() => rm(appDataPath, { recursive: true, force: true }))
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake()
+	const open = () => SoundscaperDesktopProjectLibraryMain.start({
+		appDataPath, handshake, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'snapshot-state-history' },
+		onLeaseLost: () => undefined, testControl: null,
+	})
+	let main = await open()
+	try {
+		const bytes = Uint8Array.of(0, 0x80, 0xff, 1)
+		const retained = main.persistNativePluginState(bytes)
+		const orphan = main.persistNativePluginState(Uint8Array.of(2))
+		const source = main.openSession(handshake)
+		let document = project('native-snapshot-history', 0, retained)
+		for (let index = 0; index < 16; index += 1) {
+			document = applySoundscaperProjectCommand(document, { type: 'project/snapshot-create', id: `take-${String(index)}`,
+				name: `Saved Take ${String(index)}`, createdAt: '2026-12-01T10:00:00.000Z' })
+		}
+		document = applySoundscaperProjectCommand(document, { type: 'native-plugin-state/remove', instanceId: 'native-instance-1' })
+		assert.deepEqual(document.nativePluginStates, [])
+		const publicationId = 'c'.repeat(48)
+		await source.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project: document, bodies: [] })
+		const saved = await source.finishPublication({ publicationId })
+		await main.close()
+
+		const keys = Reflect.ownKeys
+		let normalized = 0
+		const observe = context.mock.method(Reflect, 'ownKeys', (value: object) => {
+			if (Object.getOwnPropertyDescriptor(value, 'instanceId')?.value === 'native-instance-1'
+				&& new Error().stack?.includes('normalizeSoundscaperNativePluginStates')) normalized++
+			return keys(value)
+		})
+		main = await open().finally(() => observe.mock.restore())
+		assert.equal(normalized, 16, 'each saved state needs its document validation once')
+		assert.deepEqual(main.readNativePluginState(retained.bodyId)?.bytes, bytes)
+		assert.equal(main.readNativePluginState(orphan.bodyId), null)
+		assert.deepEqual(await main.openSession(handshake).readProjectBundle(document.id), saved)
+
+		const unverified = main.persistNativePluginState(Uint8Array.of(3))
+		await main.close()
+		using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath)
+		const invalid = saved.document.replace('"latencySamples":0', '"latencySamples":-1')
+		assert.notEqual(invalid, saved.document)
+		database.prepare('UPDATE project_revisions SET document_json = ? WHERE project_id = ?').run(invalid, document.id)
+		main = await open()
+		assert.deepEqual(main.readNativePluginState(unverified.bodyId)?.bytes, Uint8Array.of(3))
+		const state = new SoundscaperNativePluginStateStore(database)
+		assert.throws(() => state.reclaimUnreferencedProjectStateBodies(), /plug-in latency is outside its admitted bounds/u)
+		assert.deepEqual(state.read(retained.bodyId)?.bytes, bytes)
+		assert.equal(state.has(unverified.bodyId), true)
+	} finally { await main.close() }
+})
+
 test('native plug-in state reclamation preserves every retained project revision', (context) => {
 	const database = new DatabaseSync(':memory:')
 	context.after(() => { database.close() })
