@@ -27,13 +27,14 @@ const PCM = Float32Array.from({ length: 12_000 }, (_, index) => index === 0 ? -0
 for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-sequence', 'competing-track', 'competing-sequence',
 	'damaged-clock', 'invalid-picture-extent', 'bad-original-digest', 'external-descriptor-only', 'missing-kind', 'explicit-other-kind',
 	'missing-kind-competing-track', 'missing-kind-wrong-source', 'missing-kind-no-sequence', 'missing-kind-external-body',
-	'mixed-missing-sequence', 'mixed-missing-kind', 'mixed-competing-track', 'mixed-duplicate-clip'] as const) {
+	'mixed-missing-sequence', 'mixed-missing-kind', 'mixed-competing-track', 'mixed-duplicate-clip', 'scaled-missing-kind'] as const) {
 	void test(`A real Recover Copy retains an exact secondary-picture group after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); await recipient.close(); });
 		const external = damage === 'external-descriptor-only' || damage === 'missing-kind-external-body';
 		const mixed = damage.startsWith('mixed-');
+		const scaled = damage === 'scaled-missing-kind';
 		const sequences = [{ id: 'programme', rate: { num: 25, den: 1 } }, { id: 'alternate', rate: { num: 4, den: 1 } }];
 		const pictures = await Promise.all(videoTimingProbeMedia.map(async (fixture, index) => {
 			const bytes = Uint8Array.from(fixture.file.buffer);
@@ -70,18 +71,21 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			durationFrames: 12_000, avLinkId: 'alternate-sync' });
 		const audio = createAudioTrack({ id: 'dialogue-track', clipIds: [dialogue.id], laneGroupId: 'alternate-av' });
 		const guide = createAudioSource({ id: 'unrelated-guide', sampleRate: SAMPLE_RATE, frameCount: PCM.length, channelCount: 1 });
-		const guideClip = createAudioClip({ id: 'guide-clip', sourceId: guide.id, durationFrames: PCM.length });
-		const guideTrack = createAudioTrack({ id: 'guide-track', clipIds: [guideClip.id] });
-		if (mixed) {
+		const guides = Array.from({ length: scaled ? 96 : Number(mixed) }, (_, index) => {
+			const clip = createAudioClip({ id: `guide-clip-${String(index)}`, sourceId: guide.id, durationFrames: PCM.length });
+			return { clip, track: createAudioTrack({ id: `guide-track-${String(index)}`, clipIds: [clip.id] }) };
+		});
+		const guidePcm = PCM.map(sample => sample * -0.5);
+		if (guides.length) {
 			const guideWriter = await sender.beginSourceWrite(guide.storageKey, guide);
-			await guideWriter.write([PCM.map(sample => sample * -0.5)]);
+			await guideWriter.write([guidePcm]);
 			await guideWriter.commit();
 		}
 		const project = createSoundscaperProject({ id: 'missing-secondary-picture-sequence', sampleRate: SAMPLE_RATE,
-			primarySequenceId: sequences[0]!.id, sources: [...(mixed ? [guide] : []), primary.source, alternate.source, speech],
-			clips: [...(mixed ? [guideClip] : []), primary.clip, alternate.clip, dialogue],
-			tracks: [...(mixed ? [guideTrack] : []), primary.track, alternate.track, audio],
-			sequences: [{ ...sequences[0], trackIds: [...(mixed ? [guideTrack.id] : []), primary.track.id] },
+			primarySequenceId: sequences[0]!.id, sources: [...(guides.length ? [guide] : []), primary.source, alternate.source, speech],
+			clips: [...guides.map(({ clip }) => clip), primary.clip, alternate.clip, dialogue],
+			tracks: [...guides.map(({ track }) => track), primary.track, alternate.track, audio],
+			sequences: [{ ...sequences[0], trackIds: [...guides.map(({ track }) => track.id), primary.track.id] },
 				{ ...sequences[1], trackIds: [alternate.track.id, audio.id] }],
 		});
 		const runtime = createSoundscaperScapeNativeRuntime();
@@ -90,10 +94,10 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { clips: Record<string, unknown>[]; metadata: Record<string, unknown>;
 				sequences: { trackIds: string[]; rate: unknown }[]; tracks: { clipIds: string[] }[]; sources: Record<string, unknown>[] };
-			const picture = raw.clips[mixed ? 2 : 1]!;
+			const picture = raw.clips[guides.length + 1]!;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-other-kind') picture.kind = 'audio';
-			else if (damage.startsWith('missing-kind') || damage === 'mixed-missing-kind') delete picture.kind;
+			else if (damage.startsWith('missing-kind') || damage === 'mixed-missing-kind' || scaled) delete picture.kind;
 			else if (damage === 'explicit-other-sequence') picture.sequenceId = sequences[0]!.id;
 			else delete picture.sequenceId;
 			if (damage === 'competing-track' || damage === 'missing-kind-competing-track') raw.tracks[0]!.clipIds.push(alternate.clip.id);
@@ -117,19 +121,27 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			archive = new Blob([Uint8Array.from(zipSync(entries, { level: 0 }))], { type: edited.type });
 		}
 		let resolutions = 0;
+		let guideOwnershipEntries = 0;
+		const set = Map.prototype.set;
+		const measure = scaled ? context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+			if (typeof key === 'string' && key.startsWith('guide-') && new Error().stack?.includes('at repairSoundscaperRecoveryVideoClipOwnership')) {
+				guideOwnershipEntries += 1;
+			}
+			return set.call(this, key, value);
+		}) : null;
 		const recovered = await runtime.importScapeProject(archive, recipient, { recover: true,
 			resolveExternalMedia: () => {
 				assert.ok(external);
 				resolutions += 1;
 				return Promise.resolve(new Blob([alternate.bytes], { type: alternate.source.mimeType }));
 			},
-		});
+		}).finally(() => { measure?.mock.restore(); });
 		assert.equal(resolutions, external ? 1 : 0);
 		const reopened: unknown = await recipient.loadProject(recovered.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
 		const retainsPicture = damage === 'unrelated-metadata' || damage === 'missing-sequence' || damage === 'missing-kind'
-			|| damage === 'mixed-missing-sequence' || damage === 'mixed-missing-kind';
+			|| damage === 'mixed-missing-sequence' || damage === 'mixed-missing-kind' || scaled;
 		assert.deepEqual(reopened.clips.find(({ id }) => id === primary.clip.id), primary.clip);
 		assertPcmChannelsEqual(await readCustodyPcm(recipient, speech), [PCM], 'reopened synchronized dialogue');
 		const visuals = createProjectVisualService({ getProject: () => reopened, captureProject: () => reopened,
@@ -149,11 +161,11 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		const inputs: ReadonlyArray<{ kind: string; sourceId: string | null }> = createVideoExportPlan(reopened, { format: 'webm' }).inputs;
 		assert.deepEqual(inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId),
 			(retainsPicture ? pictures : [primary]).map(({ source }) => source.id));
-		const picturePath = `clips[${mixed ? 2 : 1}]`;
+		const picturePath = `clips[${String(guides.length + 1)}]`;
 		const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
 		const reports = changes.filter(({ path }) => path === `${picturePath}.sequenceId` || path === `${picturePath}.kind`);
 		const repairedField = damage === 'missing-sequence' || damage === 'mixed-missing-sequence' ? 'sequenceId'
-			: damage === 'missing-kind' || damage === 'mixed-missing-kind' ? 'kind' : null;
+			: damage === 'missing-kind' || damage === 'mixed-missing-kind' || scaled ? 'kind' : null;
 		assert.deepEqual(reports.map(({ path, reasonCode }) => [path, reasonCode]), repairedField
 			? [[`${picturePath}.${repairedField}`, 'data-reset']] : []);
 		if (mixed) {
@@ -162,8 +174,8 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			assert.ok(changes.some(({ path, reasonCode }) => path === 'clips[0]' && reasonCode === 'clip-media-unavailable'));
 		}
 		if (retainsPicture) {
-			assert.deepEqual(reopened.clips, project.clips.filter(({ id }) => !mixed || id !== guideClip.id));
-			assert.deepEqual(reopened.tracks, project.tracks.map(track => mixed && track.id === guideTrack.id ? { ...track, clipIds: [] } : track));
+			assert.deepEqual(reopened.clips, project.clips.filter(({ id }) => !mixed || id !== guides[0]!.clip.id));
+			assert.deepEqual(reopened.tracks, project.tracks.map(track => mixed && track.id === guides[0]!.track.id ? { ...track, clipIds: [] } : track));
 			assert.deepEqual(reopened.sequences, project.sequences);
 			assert.deepEqual(reopened.clips.filter(clip => clip.avLinkId === 'alternate-sync').map(clip => {
 				const { timelineStartFrame, timelineEndFrame } = resolveRuntimeClipProjection(reopened, clip);
@@ -172,6 +184,10 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		} else {
 			assert.equal(reopened.clips.some(({ id }) => id === alternate.clip.id), false);
 			assert.equal(reopened.clips.find(({ id }) => id === dialogue.id)?.avLinkId, null);
+		}
+		if (scaled) {
+			assertPcmChannelsEqual(await readCustodyPcm(recipient, guide), [guidePcm], 'independent guide PCM');
+			assert.equal(guideOwnershipEntries, 0, 'only candidate picture ownership needs to be indexed');
 		}
 	});
 }

@@ -28,12 +28,14 @@ export function repairSoundscaperRecoveryVideoClipOwnership(
 	}
 	if (!edits.length) return null;
 	const savedClips = values(saved.clips);
-	const clipsById = exactRecordIdIndex(savedClips.map(record).filter(clip => clip !== null));
+	const clipIds = new Set(edits.map(({ index }) => record(clips[index])!.id));
+	const clipsById = indexSavedCandidates(savedClips, clipIds);
 	const tracks = values(saved.tracks);
-	const tracksByClip = savedOwnersByMember(tracks, 'clipIds');
-	const sequencesByTrack = savedOwnersByMember(saved.sequences, 'trackIds');
+	const tracksByClip = savedOwnersByMember(tracks, 'clipIds', clipIds);
+	const trackIds = new Set(Array.from(tracksByClip.values(), owner => owner?.ownerId));
+	const sequencesByTrack = savedOwnersByMember(saved.sequences, 'trackIds', trackIds);
 	const tracksById = edits.some(({ field }) => field === 'kind')
-		? exactRecordIdIndex(tracks.map(record).filter(track => track !== null)) : null;
+		? indexSavedCandidates(tracks, trackIds) : null;
 	const repairedClips = clips.slice();
 	for (const { index, field } of edits) {
 		const clip = record(clips[index])!;
@@ -125,11 +127,24 @@ async function verifiedVideoDigest(stored: unknown, blob: Blob, videoDigests?: W
 	return digest;
 }
 
-function savedOwnersByMember(value: unknown, members: 'clipIds' | 'trackIds') {
-	return exactRecordIdIndex(values(value).flatMap(candidate => {
+function indexSavedCandidates(saved: readonly unknown[], candidateIds: ReadonlySet<unknown>) {
+	const matching: DataRecord[] = [];
+	for (const value of saved) {
+		const candidate = record(value);
+		if (candidate && candidateIds.has(candidate.id)) matching.push(candidate);
+	}
+	return exactRecordIdIndex(matching);
+}
+
+function savedOwnersByMember(value: unknown, members: 'clipIds' | 'trackIds', candidateIds: ReadonlySet<unknown>) {
+	const matching: { id: unknown; ownerId: unknown }[] = [];
+	for (const candidate of values(value)) {
 		const owner = record(candidate);
-		return values(owner?.[members]).map(id => ({ id, ownerId: owner?.id }));
-	}));
+		for (const id of values(owner?.[members])) {
+			if (candidateIds.has(id)) matching.push({ id, ownerId: owner?.id });
+		}
+	}
+	return exactRecordIdIndex(matching);
 }
 
 function values(value: unknown): readonly unknown[] { return Array.isArray(value) ? value : []; }
