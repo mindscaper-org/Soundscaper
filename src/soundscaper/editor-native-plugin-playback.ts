@@ -99,17 +99,20 @@ export function projectNativePluginPlayback<Project extends object>(
 	frozenTrackId: string | null = null,
 	canonicalProject: object = project,
 ): Project {
+	if (!report) return project
+	let unavailable: Set<string> | undefined
+	for (const item of report.items) {
+		if (item.featureId.startsWith(SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX)
+			&& item.availability !== 'available'
+			&& item.declaredDisposition === 'bypass'
+			&& item.disposition === 'bypassed') {
+			(unavailable ??= new Set()).add(item.requirementId)
+		}
+	}
+	if (!unavailable) return project
 	const record = project as DataRecord
 	const canonical = canonicalProject as DataRecord
 	const states = nativeStates(record)
-	const unavailable = new Set((report?.items ?? []).flatMap((item) => (
-		item.featureId.startsWith(SOUNDSCAPER_NATIVE_PLUGIN_FEATURE_PREFIX)
-			&& item.availability !== 'available'
-			&& item.declaredDisposition === 'bypass'
-			&& item.disposition === 'bypassed'
-			? [item.requirementId] : []
-	)))
-	if (unavailable.size === 0) return project
 	const affected = new Set<string>()
 	for (const { instanceId } of states) {
 		if (unavailable.has(soundscaperNativePluginRequirementId(instanceId))) affected.add(instanceId)

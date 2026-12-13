@@ -60,6 +60,16 @@ test('native playback and export reuse admitted instance identities while checki
 		if (typeof key === 'string' && lookup.has(key) && new Error().stack?.includes('at projectNativePluginPlayback')) transientStateRows++;
 		return set.call(this, key, value);
 	});
+	let temporaryAvailabilityRows = 0;
+	const originalFlatMap = Array.prototype.flatMap;
+	Array.prototype.flatMap = new Proxy(originalFlatMap, {
+		apply(target, receiver: unknown, args) {
+			const first = Array.isArray(receiver) ? receiver[0] as { requirementId?: string } | undefined : undefined;
+			if (Array.isArray(receiver) && first?.requirementId === expected[0]?.requirementId
+				&& new Error().stack?.includes('projectNativePluginPlayback')) temporaryAvailabilityRows += receiver.length;
+			return Reflect.apply(target, receiver, args) as unknown;
+		},
+	});
 	const exactAvailability = (available: boolean) => {
 		for (const projectFor of projectors) {
 			const projection = projectFor(project);
@@ -102,6 +112,7 @@ test('native playback and export reuse admitted instance identities while checki
 		releaseNativePluginRuntime(instanceId);
 		exactAvailability(false);
 	} finally {
+		Array.prototype.flatMap = originalFlatMap;
 		stateIndex.mock.restore();
 		probe.mock.restore();
 		releaseNativePluginRuntime(instanceId);
@@ -110,4 +121,5 @@ test('native playback and export reuse admitted instance identities while checki
 	}
 	assert.deepEqual(project, saved);
 	assert.deepEqual({ encodingCount, encodedBytes, transientStateRows }, { encodingCount: 0, encodedBytes: 0, transientStateRows: 0 });
+	assert.equal(temporaryAvailabilityRows, 0, 'playback and delivery admit native availability rows without temporary lists');
 });
