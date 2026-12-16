@@ -79,10 +79,9 @@ function buildSoundscaperVideoKeyframeExportPlan(
 	const range = resolveVideoExportRange(runtimeProject, (request.range ?? 'project') as never);
 	const inventory = createVideoKeyframeExportInventory({
 		project: runtimeProject, startFrame: range.startFrame, endFrame: range.endFrame,
-	});
+	}, { allowEmptyPicture: true });
 	const options = { ...canvasRequest(request.canvas), range };
-	const canvasProject = activePictureCanvasProject(runtimeProject, inventory, options);
-	const canvas = resolveExactVideoExportCanvas(canvasProject, options) as ExactCanvas;
+	const canvas = resolveSoundscaperCanvas(runtimeProject, inventory, options);
 	assertSoundscaperVideoKeyframeExportCanvasAuthority(canvas, inventory);
 	return createVideoKeyframeExportPlanV7({
 		format: request.format,
@@ -103,6 +102,20 @@ function buildSoundscaperVideoKeyframeExportPlan(
 			audioLayout: request.audioLayout as VideoDeliveryAudioLayout,
 		}),
 	});
+}
+
+function resolveSoundscaperCanvas(
+	project: Readonly<Record<string, unknown>>,
+	inventory: VideoKeyframeExportInventory,
+	options: Readonly<Record<string, unknown>>,
+): ExactCanvas {
+	if (inventory.activeClipIds.length === 0) {
+		// Derive the canvas from the sequence's picture geometry for a background-only range.
+		const canvas = resolveExactVideoExportCanvas(project, { ...options, range: undefined });
+		return { ...canvas, referenceClipId: null, referenceSourceId: null } as ExactCanvas;
+	}
+	const canvasProject = activePictureCanvasProject(project, inventory, options);
+	return resolveExactVideoExportCanvas(canvasProject, options) as ExactCanvas;
 }
 
 function activePictureCanvasProject(
@@ -141,6 +154,8 @@ export function assertSoundscaperVideoKeyframeExportCanvasAuthority(
 	canvas: ExactCanvas,
 	inventory: VideoKeyframeExportInventory,
 ): void {
+	if (inventory.activeClipIds.length === 0 && inventory.activeSourceIds.length === 0
+		&& canvas.referenceClipId === null && canvas.referenceSourceId === null) return;
 	if (canvas.referenceClipId === null || canvas.referenceSourceId === null
 		|| !inventory.activeClipIds.includes(canvas.referenceClipId)
 		|| !inventory.activeSourceIds.includes(canvas.referenceSourceId)) {

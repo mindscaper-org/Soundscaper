@@ -28,6 +28,40 @@ const RATE = { num: 4, den: 1 };
 const EXPORT_RANGE = { startFrame: SAMPLE_RATE, endFrame: 2 * SAMPLE_RATE };
 type ControllerOptions = NonNullable<Parameters<typeof createAudioEditorController>[1]>;
 
+void test('a range after picture retains the canvas geometry and needs no picture inputs', () => {
+	const sequence = { id: 'programme', rate: RATE, trackIds: ['picture-track', 'guide-track'] };
+	const source = createVideoSource({
+		id: 'camera', sampleFrameCount: SAMPLE_RATE, sourceFrameCount: 4, frameRate: RATE, width: 640, height: 360,
+		mimeType: 'video/webm', videoCodec: 'vp9', contentSha256: 'a'.repeat(64),
+		timingDecision: { mode: 'conform-cfr-at-ingest', rate: RATE },
+	});
+	const picture = createVideoClip({
+		id: 'picture', sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: 0,
+		sequenceFrameCount: 4, sourceInFrame: 0, sourceFrameCount: 4,
+	}, { source, sequence, projectSampleRate: SAMPLE_RATE });
+	const guide = createAudioSource({ id: 'guide', sampleRate: SAMPLE_RATE, channelCount: 1, frameCount: 2 * SAMPLE_RATE });
+	const audio = createAudioClip({ id: 'audio', sourceId: guide.id, durationFrames: guide.frameCount });
+	const project = createSoundscaperProject({
+		id: 'picture-gap', sampleRate: SAMPLE_RATE, sources: [source, guide], clips: [picture, audio],
+		tracks: [createVideoTrack({ id: 'picture-track', clipIds: [picture.id] }),
+			createAudioTrack({ id: 'guide-track', clipIds: [audio.id] })],
+		primarySequenceId: sequence.id, sequences: [sequence],
+	});
+	const plan = createSoundscaperVideoKeyframeExportPlan(createSoundscaperProjectRuntimeSelection(), project, {
+		format: 'webm', range: EXPORT_RANGE, includeAudio: true, canvas: { backgroundColor: '#336699' },
+	});
+	assertVideoKeyframeExportPlanV7(plan);
+	assert.deepEqual(plan.activeClipIds, []);
+	assert.deepEqual(plan.activeSourceIds, []);
+	assert.deepEqual(plan.inputs.map(({ kind }) => kind), ['staged-audio-mix']);
+	assert.deepEqual(plan.range, { ...EXPORT_RANGE, durationFrames: SAMPLE_RATE });
+	assert.equal(plan.outputFrameCount, 4);
+	assert.deepEqual(plan.canvas, {
+		width: 640, height: 360, frameRate: RATE, fit: 'contain', pixelFormat: 'yuv420p',
+		backgroundColor: '#336699', referenceClipId: null, referenceSourceId: null,
+	});
+});
+
 for (const multiplePictures of [false, true]) void test(`keyed selection export scopes its canvas to ${multiplePictures ? 'multiple pictures' : 'one picture'}`, async context => {
 	context.after(installWebCodecsSupport());
 	const original = Uint8Array.from(await readFile(new URL('./browser/fixtures/corridorkey/cfr-colors.webm', import.meta.url)));
