@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { createAudacityXmlNode } from '../src/common/editor/audacity-binary-xml.js';
+import { decodeAup4ProjectTree } from '../src/common/editor/aup4-conversion.js';
+import { parseScapeProjectDocument } from '../src/common/editor/scape-project-document.ts';
 import { DesktopProjectWriteFences } from '../desktop/project-library-write-fence.ts';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from
 	'../desktop/soundscaper-project-library-contract.ts';
@@ -20,6 +23,9 @@ import { createSoundscaperDesktopProjectLibraryMainPreloadBridge } from
 import { assertSoundscaperDesktopFencedPublication, assertSoundscaperDesktopPublicationPreflight } from
 	'../desktop/soundscaper-project-library-write-fence.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { importSoundscaperAudacityProject } from '../src/soundscaper/editor-audacity-project-import.ts';
+import { snapshotSoundscaperDesktopProject } from '../src/soundscaper/desktop-project-library-renderer-contract.ts';
+import { SOUNDSCAPER_PROJECT_RUNTIME_PROFILE } from '../src/soundscaper/editor-project-runtime-profile.ts';
 
 test('Soundscaper preload and main enforce exact and semantic fenced document checks', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-fence-ipc-'));
@@ -75,7 +81,7 @@ test('Soundscaper preload and main enforce exact and semantic fenced document ch
 		const parse = JSON.parse;
 		let persistedParses = 0;
 		context.mock.method(JSON, 'parse', function(text: string, reviver?: Parameters<typeof JSON.parse>[1]) {
-			if (text === document && new Error().stack?.includes('assertDesktopExpectedProjectDocument')) persistedParses += 1;
+			if (text === document && new Error().stack?.includes('assertExpectedSoundscaperDocument')) persistedParses += 1;
 			return parse(text, reviver) as unknown;
 		});
 		const oldFence = await bridge.claimProjectWriteFence(projectId);
@@ -126,6 +132,42 @@ test('Soundscaper preload and main enforce exact and semantic fenced document ch
 		assert.equal(await bridge.checkProjectWriteFence({
 			projectId, writeFence: replacementFence, expectedDocument: next,
 		}), false);
+
+		await context.test('an imported Audacity project with a large opaque record can pass the close save check', async () => {
+			const bytes = new Uint8Array(128 * 1024).fill(0xa5);
+			const tree = createAudacityXmlNode('project', [], [{ kind: 'blob', name: 'vendor-state', value: bytes }]);
+			const decoded = await decodeAup4ProjectTree(tree, async () => null);
+			const project = importSoundscaperAudacityProject(decoded.project);
+			const publicationId = '36'.repeat(24);
+			const writeFence = await bridge.claimProjectWriteFence(project.id);
+			const fenceCheck = { projectId: project.id, writeFence, expectedDocument: project };
+			assert.equal(await bridge.checkProjectWriteFence(fenceCheck), false, 'a valid expected document can reach main');
+			const snapshot = snapshotSoundscaperDesktopProject(SOUNDSCAPER_PROJECT_RUNTIME_PROFILE, project);
+			await bridge.beginPublication({ publicationId, expectedMetadataRevision: deleted.metadataRevision,
+				expectedProject: null, project: snapshot.project, bodies: [] });
+			const saved = await bridge.finishPublication({ publicationId });
+			assert.equal(saved.document, snapshot.document, 'renderer and main attest the same bytes');
+			const reopened = await bridge.readProjectBundle(project.id);
+			assert.ok(reopened);
+			assert.deepEqual(parseScapeProjectDocument(reopened.document), project, 'opaque bytes survive save and reopen');
+			assert.equal(await bridge.checkProjectWriteFence(fenceCheck), true);
+			const reordered = Object.fromEntries(Object.entries(project).reverse());
+			assert.equal(await bridge.checkProjectWriteFence({ ...fenceCheck, expectedDocument: reordered }), true);
+			const staleProject = { ...project, title: 'Different title' };
+			assert.equal(await bridge.checkProjectWriteFence({ ...fenceCheck, expectedDocument: staleProject }), false);
+			const edited = { ...project, title: 'Edited Audacity project', revision: 1 };
+			const saveId = '37'.repeat(24);
+			await beginFenced(bridge, saveId, reordered, edited, writeFence);
+			const updated = await bridge.finishPublication({ publicationId: saveId });
+			assert.deepEqual(parseScapeProjectDocument(updated.document), edited);
+			const copy = await bridge.duplicateProject({
+				sourceProjectId: project.id, copyProjectId: 'audacity-binary-copy', title: 'Copy',
+				timestamp: '2026-01-01T00:00:00.000Z', duplicateOperationId: '38'.repeat(24),
+				expectedMetadataRevision: updated.metadataRevision,
+				expectedSource: { projectRevision: updated.project.projectRevision, projectSha256: updated.project.sha256 },
+			});
+			assert.deepEqual((parseScapeProjectDocument(copy.document) as typeof project).opaqueExtensions, project.opaqueExtensions);
+		});
 	} finally {
 		await registration.dispose();
 		await rival.close();

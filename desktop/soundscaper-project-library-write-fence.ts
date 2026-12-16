@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import { isDeepStrictEqual } from 'node:util';
 
+import { parseScapeProjectDocument } from '../src/common/editor/scape-project-document.ts';
 import {
-	assertDesktopExpectedProjectDocument,
 	DesktopProjectWriteFenceConflict,
 	type DesktopProjectWriteFences,
 } from './project-library-write-fence.ts';
@@ -40,7 +41,7 @@ export function assertSoundscaperDesktopFencedPublication(
 		`, projectId, expectedRevision);
 		if (typeof row?.document_json !== 'string') throw new DesktopProjectWriteFenceConflict();
 		if (row.document_json !== expectedDocument.serialized) {
-			assertDesktopExpectedProjectDocument(expectedDocument.document, row.document_json);
+			assertExpectedSoundscaperDocument(expectedDocument.document, row.document_json);
 		}
 	} catch (error) {
 		if (!(error instanceof DesktopProjectWriteFenceConflict)) throw error;
@@ -48,6 +49,13 @@ export function assertSoundscaperDesktopFencedPublication(
 			'write-fence', 'Soundscaper desktop fenced publication lost its expected document or writer',
 		);
 	}
+}
+
+function assertExpectedSoundscaperDocument(expected: unknown, document: string): void {
+	let current: unknown;
+	try { current = parseScapeProjectDocument(document); }
+	catch { throw new DesktopProjectWriteFenceConflict(); }
+	if (!isDeepStrictEqual(current, expected)) throw new DesktopProjectWriteFenceConflict();
 }
 
 export function assertSoundscaperDesktopPublicationPreflight(

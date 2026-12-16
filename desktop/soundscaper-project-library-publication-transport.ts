@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { definePublishedBinaryProperty } from '../src/common/editor/published-project-binary.ts';
+import { parseScapeProjectDocument, serializeScapeProjectDocument } from '../src/common/editor/scape-project-document.ts';
 import {
 	validateSoundscaperDesktopCurrentProject,
 } from './soundscaper-project-library-current-project.ts';
@@ -95,19 +97,25 @@ export class SoundscaperDesktopAdmittedPublicationProject {
 }
 
 export function snapshotSoundscaperDesktopPublicationProject(value: unknown) {
-	const document = JSON.stringify(value);
-	if (typeof document !== 'string' || document.length === 0) {
-		throw new TypeError('Soundscaper desktop baseline publication project is not JSON serializable');
-	}
-	return Object.freeze({ document, project: validateSoundscaperDesktopCurrentProject(JSON.parse(document) as unknown) });
+	const document = serializeScapeProjectDocument(value);
+	return Object.freeze({ document, project: validateSoundscaperDesktopCurrentProject(parseScapeProjectDocument(document)) });
 }
 
 function freezePublicationProject(value: unknown): void {
 	if (value === null || typeof value !== 'object') return;
-	// This tree came from JSON.parse, so arrays are dense and have no extra fields.
-	const children: readonly unknown[] = Array.isArray(value) ? value : Object.values(value);
-	for (const child of children) freezePublicationProject(child);
+	// The decoder owns the detached tree. Expose binary leaves only through copies.
+	if (Array.isArray(value)) {
+		for (let index = 0; index < value.length; index += 1) freezePublicationChild(value, String(index), value[index]);
+	} else {
+		const record = value as Readonly<Record<string, unknown>>;
+		for (const key of Object.keys(record)) freezePublicationChild(record, key, record[key]);
+	}
 	Object.freeze(value);
+}
+
+function freezePublicationChild(parent: object, key: string, value: unknown): void {
+	if (value instanceof Uint8Array || value instanceof ArrayBuffer) definePublishedBinaryProperty(parent, key, value);
+	else freezePublicationProject(value);
 }
 
 const BEGIN_FIELDS = ['publicationId', 'expectedMetadataRevision', 'expectedProject', 'project', 'bodies'] as const;
@@ -197,10 +205,8 @@ export function prepareSoundscaperDesktopProjectWriteFenceCheckRequest(value: un
 }
 
 function snapshotExpectedDocument(value: unknown): SoundscaperDesktopExpectedProjectDocument {
-	const serialized = JSON.stringify(value);
-	if (typeof serialized !== 'string') throw new TypeError('Soundscaper desktop expected document is invalid');
-	const document = validateSoundscaperDesktopCurrentProject(JSON.parse(serialized) as unknown);
-	return Object.freeze({ document, serialized });
+	const { document, project } = snapshotSoundscaperDesktopPublicationProject(value);
+	return Object.freeze({ document: project, serialized: document });
 }
 
 export function validateSoundscaperDesktopProjectLibraryPublicationAdmission(

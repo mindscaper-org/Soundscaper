@@ -16,6 +16,7 @@ import {
 } from '../common/editor/storage/project-storage-profile.ts';
 import { scapeAudioSourceLayout, type ScapeAudioSource } from '../common/editor/scape-archive-media.ts';
 import { parseScapeProjectDocument } from '../common/editor/scape-project-document.ts';
+import { serializeSoundscaperDesktopProject } from './desktop-project-library-document.ts';
 import { normalizeAudioTrackFreezeV1 } from '../common/editor/audio-track-freeze-v21.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { createSoundscaperNativePluginStateReadBridgeV1 } from './desktop-native-plugin-state-transport-v1.ts';
@@ -310,7 +311,7 @@ export function snapshotSoundscaperDesktopProject(
 	project: SoundscaperProject; document: string; byteLength: number; sha256: string;
 }> {
 	const project = soundscaperProjectClone(profile, projectValue);
-	const document = JSON.stringify(project);
+	const document = serializeSoundscaperDesktopProject(project);
 	const bytes = new TextEncoder().encode(document);
 	return Object.freeze({ project, document, byteLength: bytes.byteLength, sha256: digestBytes(bytes) });
 }

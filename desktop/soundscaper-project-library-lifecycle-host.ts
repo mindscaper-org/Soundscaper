@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createProjectCopyDocument } from '../src/common/editor/storage/project-copy-document.ts';
+import { parseScapeProjectDocument } from '../src/common/editor/scape-project-document.ts';
 
 import {
 	SoundscaperDesktopProjectLibraryCatalog,
@@ -242,7 +243,7 @@ function duplicateProjectDocument(
 	document: string,
 	request: Readonly<SoundscaperDesktopProjectLibraryDuplicateRequest>,
 ) {
-	const source = validateSoundscaperDesktopCurrentProject(JSON.parse(document) as unknown);
+	const source = validateSoundscaperDesktopCurrentProject(parseScapeProjectDocument(document));
 	return createProjectCopyDocument(source, {
 		id: request.copyProjectId, title: request.title, timestamp: request.timestamp,
 	});
