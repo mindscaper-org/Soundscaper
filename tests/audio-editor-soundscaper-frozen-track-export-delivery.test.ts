@@ -10,9 +10,12 @@ import {
 import {
 	projectForAudioRenderedFallbackExport,
 } from '../src/common/editor/controller/export/internal/audio/audio-rendered-fallback-export.ts';
+import { admitAudioExportDelivery } from '../src/common/editor/controller/export/internal/audio/audio-export-delivery-admission.ts';
+import { normalizeEditorExportSettings } from '../src/common/editor/controller/export/export-settings.ts';
 import {
 	projectForVideoRenderedFallbackExport,
 } from '../src/common/editor/controller/export/internal/video/video-rendered-fallback-export.ts';
+import { resolveExportClips } from '../src/common/editor/export-clip-boundaries.ts';
 import {
 	createAudioClip,
 	createAudioSource,
@@ -59,6 +62,22 @@ test('a fresh freeze delivers its render to export instead of reading as a lost 
 	assert.deepEqual(video.requiredVideoSourceIds, []);
 });
 
+for (const fresh of [true, false]) test(`individual clip export uses editable clips with an ${fresh ? 'admitted' : 'unverified'} freeze`, () => {
+	const { project, playback } = frozenFixture(fresh);
+	const admission = admitAudioExportDelivery({
+		getProject: () => project,
+		playbackProjects: playback,
+		normalizeExportSettings: (settings: Readonly<Record<string, unknown>>) => normalizeEditorExportSettings(settings, project.sampleRate),
+		hasMissingTimelineSources: () => false,
+	}, { mode: 'clips', format: 'wav' });
+	assert.deepEqual(admission.delivery.requiredAudioSourceIds, []);
+	assert.deepEqual(resolveExportClips(admission.deliveredProject, { startFrame: 0, endFrame: 8 })
+		.map(({ clipId, durationFrames }) => [clipId, durationFrames]), [['voice-clip', 8], ['overlap-clip', 4]]);
+	assert.deepEqual(admission.canonicalProject.tracks[0].clipIds, ['voice-clip', 'overlap-clip']);
+	assert.ok(admission.canonicalProject.tracks[0].audioFreeze);
+	if (fresh) assert.equal(playback.getFreezeStatus(project, 'voice'), 'fresh');
+});
+
 for (const sourceId of ['voice-source', 'voice-freeze']) test(`a freeze loses authority when ${sourceId} changes storage without changing its digest`, () => {
 	const { project, playback } = frozenFixture();
 	const moved = {
@@ -95,7 +114,7 @@ test('the Soundscaper keyed video strategy exports the frozen render playback re
 	assert.equal(clip?.sourceId, 'voice-freeze', 'the export must render the frozen substitution');
 });
 
-function frozenFixture() {
+function frozenFixture(fresh = true) {
 	const source = createAudioSource({
 		id: 'voice-source', storageKey: 'pcm:voice', contentSha256: CONTENT_SHA256,
 		frameCount: 8, channelCount: 1, sampleRate: 48_000, originalSampleRate: 48_000,
@@ -105,6 +124,11 @@ function frozenFixture() {
 		id: 'voice-clip', sourceId: 'voice-source', title: 'Voice', timelineStartFrame: 0,
 		durationFrames: 8, sourceStartFrame: 0, sourceDurationFrames: 8,
 	});
+	const overlap = createAudioClip({
+		id: 'overlap-clip', sourceId: source.id, title: 'Overlap', timelineStartFrame: 2,
+		durationFrames: 4, sourceStartFrame: 1, sourceDurationFrames: 4,
+	});
+	const track = createAudioTrack({ id: 'voice', name: 'Voice', clipIds: [clip.id, overlap.id], effects: [] });
 	const derivedSource = createAudioSource({
 		id: 'voice-freeze', storageKey: 'derived:voice-freeze', contentSha256: DERIVED_SHA256,
 		frameCount: 8, channelCount: 1, sampleRate: 48_000, originalSampleRate: 48_000,
@@ -115,8 +139,7 @@ function frozenFixture() {
 		derivedSourceId: 'voice-freeze',
 		...computeAudioTrackFreezeDigestsV1({
 			sampleRate: 48_000, renderStartFrame: 0, renderFrameCount: 8,
-			track: createAudioTrack({ id: 'voice', name: 'Voice', clipIds: ['voice-clip'], effects: [] }),
-			clips: [clip],
+			track, clips: [clip, overlap],
 			sourceContentIdentities: [{ sourceId: 'voice-source', contentSha256: CONTENT_SHA256 }],
 			automationLanes: [], tempoMap: null,
 		}),
@@ -126,10 +149,8 @@ function frozenFixture() {
 	};
 	const project = createSoundscaperProject({
 		id: 'frozen-track-export', title: 'Frozen track export', now: NOW,
-		sources: [source, derivedSource], clips: [clip],
-		tracks: [createAudioTrack({
-			id: 'voice', name: 'Voice', clipIds: ['voice-clip'], effects: [], audioFreeze: freeze,
-		})],
+		sources: [source, derivedSource], clips: [clip, overlap],
+		tracks: [createAudioTrack({ ...track, audioFreeze: freeze })],
 		sequences: [{ id: 'main-sequence', trackIds: ['voice'] }],
 		primarySequenceId: 'main-sequence',
 	});
@@ -141,7 +162,7 @@ function frozenFixture() {
 			openSourceReadSession: () => null,
 		} as never,
 	);
-	playback.admitVerifiedFreeze({
+	if (fresh) playback.admitVerifiedFreeze({
 		project, trackId: 'voice', freeze, derivedSource,
 		sourceContentIdentities: [{ sourceId: 'voice-source', contentSha256: CONTENT_SHA256 }],
 	});

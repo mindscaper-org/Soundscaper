@@ -15,6 +15,13 @@ import {
 type DataRecord = Readonly<Record<string, unknown>>;
 type WaveDepthLookup = ReturnType<typeof createLegacyRecoveryModelWaveLookup>;
 
+export type FreezePcmSourceBinding = readonly [storageKey: unknown, sampleRate: unknown, frames: unknown,
+	channels: unknown, chunkFrames: unknown, legacyWaveBitDepth: LegacyModelWaveBitDepth | null];
+
+export function freezePcmSourceBinding(source: DataRecord, legacyWaveBitDepth: LegacyModelWaveBitDepth | null = null): FreezePcmSourceBinding {
+	return [source.storageKey ?? source.id, source.sampleRate, source.frameCount, source.channelCount, source.chunkFrames, legacyWaveBitDepth];
+}
+
 export interface FreezePcmAuthority extends StorageRecord {
 	readonly id: string;
 }

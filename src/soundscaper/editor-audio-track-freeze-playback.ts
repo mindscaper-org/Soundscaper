@@ -7,7 +7,7 @@ import {
 	sameAudioTrackFreezeV1,
 	type AudioTrackFreezeV1,
 } from '../common/editor/audio-track-freeze-v21.ts';
-import type { PlaybackProjectService } from '../common/editor/controller/source/playback-project-service.ts';
+import type { AudioDeliveryProjectionOptions, PlaybackProjectService } from '../common/editor/controller/source/playback-project-service.ts';
 import type { TransientAnalysisPcmStore } from '../common/editor/controller/analysis/transient-analysis-pcm-access.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { normalizeMixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
@@ -24,7 +24,10 @@ import { createFreezeNativeStateMatcher, soundscaperFreezeNativeStateMatches } f
 import { createFreezeSidechainCheck, soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
 import { createFreezeRackAutomationSelector, type FreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
 import { createFreezeTrackClipSelector, renderedFreezeClip, type FreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
-import { createSoundscaperFreezePcmAccess, type FreezePcmAuthority, type VerifiedFreezePcm } from './editor-audio-track-freeze-pcm.ts';
+import {
+	createSoundscaperFreezePcmAccess, freezePcmSourceBinding,
+	type FreezePcmAuthority, type FreezePcmSourceBinding, type VerifiedFreezePcm,
+} from './editor-audio-track-freeze-pcm.ts';
 import { createLegacyRecoveryModelWaveLookup, type LegacyModelWaveBitDepth } from './editor-project-recovery-model-wave.ts';
 
 type DataRecord = Readonly<Record<string, unknown>>;
@@ -62,7 +65,7 @@ interface FreezeAdmission {
 	readonly trackId: string;
 	readonly freeze: AudioTrackFreezeV1;
 	readonly derivedSourceContentSha256: string;
-	readonly sourceBindings: ReadonlyMap<string, SourceBinding>;
+	readonly sourceBindings: ReadonlyMap<string, FreezePcmSourceBinding>;
 	readonly sourceAuthorities: readonly FreezePcmAuthority[] | null;
 	readonly sourceContentIdentities: readonly Readonly<{
 		readonly sourceId: string;
@@ -79,8 +82,6 @@ interface PreparedFreeze {
 	readonly authorities: readonly FreezePcmAuthority[];
 }
 
-type SourceBinding = readonly [storageKey: unknown, sampleRate: unknown, frames: unknown,
-	channels: unknown, chunkFrames: unknown, legacyWaveBitDepth: LegacyModelWaveBitDepth | null];
 type SourceIndex = ReadonlyMap<unknown, DataRecord | null>;
 type WaveDepthLookup = ReturnType<typeof createLegacyRecoveryModelWaveLookup>;
 
@@ -224,8 +225,9 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		return addFreezeProjection(base.projectForPlayback(project), project);
 	}
 
-	function projectForAudioRenderedFallbackDelivery<Project extends object>(project: Project) {
-		return addFreezeProjection(base.projectForAudioRenderedFallbackDelivery(project), project);
+	function projectForAudioRenderedFallbackDelivery<Project extends object>(project: Project, options?: AudioDeliveryProjectionOptions) {
+		const delivery = base.projectForAudioRenderedFallbackDelivery(project, options);
+		return options?.useEditableClips ? delivery : addFreezeProjection(delivery, project);
 	}
 
 	function projectForVideoRenderedFallbackDelivery<Project extends object>(project: Project) {
@@ -271,9 +273,9 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		const sourceBindings = new Map(identities.map(({ sourceId }) => {
 			const source = exactRecordById(sources, sourceId, 'verified freeze input source');
 			const bitDepth = request.legacyWaveDepths ? request.legacyWaveDepths.get(sourceId) ?? null : bitDepthFor(source);
-			return [sourceId, sourceBinding(source, bitDepth)];
+			return [sourceId, freezePcmSourceBinding(source, bitDepth)];
 		}));
-		sourceBindings.set(freeze.derivedSourceId, sourceBinding(derivedSource));
+		sourceBindings.set(freeze.derivedSourceId, freezePcmSourceBinding(derivedSource));
 		const key = admissionKey(projectId, trackId, freeze.derivedSourceId);
 		const admission = Object.freeze({
 			projectId, trackId, freeze, derivedSourceContentSha256, sourceBindings, sourceAuthorities,
@@ -434,17 +436,13 @@ function identitiesMatchDescriptors(
 		const source = sources.get(sourceId);
 		if (!source) return false;
 		const bitDepth = binding[5] === null ? null : bitDepthFor(source);
-		if (!sourceBinding(source, bitDepth).every((value, index) => value === binding[index])) return false;
+		if (!freezePcmSourceBinding(source, bitDepth).every((value, index) => value === binding[index])) return false;
 	}
 	if (sources.get(admission.freeze.derivedSourceId)?.contentSha256 !== admission.derivedSourceContentSha256) return false;
 	return admission.sourceContentIdentities.every((identity) => {
 		const declared = sources.get(identity.sourceId)?.contentSha256;
 		return declared === undefined || declared === identity.contentSha256;
 	});
-}
-
-function sourceBinding(source: DataRecord, legacyWaveBitDepth: LegacyModelWaveBitDepth | null = null): SourceBinding {
-	return [source.storageKey ?? source.id, source.sampleRate, source.frameCount, source.channelCount, source.chunkFrames, legacyWaveBitDepth];
 }
 
 function createCurrentFreezeCheck(project: DataRecord, multiple: boolean) {
