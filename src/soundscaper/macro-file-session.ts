@@ -7,6 +7,7 @@ import type { MacroFileBatchSession } from '../common/editor/controller/effects/
 import { createSoundscaperProjectRuntimeSelection } from './editor-project-runtime-selection.ts';
 import { createSoundscaperEphemeralProjectStore } from './editor-project-store.ts';
 import type { MacroBatchInput, MacroBatchTarget } from './desktop-macro-file-batch.ts';
+import { audacity41ExportIsStereo, audacity41ExportSettings } from '../common/editor/audacity-41-export-step.ts';
 
 interface Options extends Pick<ControllerOptions, 'locale' | 'copy' | 'confirmFileSizeWarning' | 'confirmMonoConversion'> {
 	readonly createController?: typeof createSoundscaperEditorCore;
@@ -76,13 +77,17 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 				if (result === null) throw new Error('The macro could not run on this file.');
 				return result;
 			},
-			async export(destination, format, signal) {
+			async export(destination, format, signal, nativeStep) {
 				signal.throwIfAborted();
 				const target = await options.fileService.prepareBatchSaveTarget(destination.batchId, destination.index);
 				if (!target) throw new Error('The batch output destination is unavailable.');
 				try {
 					signal.throwIfAborted();
-					const result: unknown = await controller.actions.export.start({ format, mode: 'mix', range: 'project', bitDepth: 24,
+					const renderedProject = controller.project;
+					const settings = nativeStep && renderedProject ? audacity41ExportSettings(nativeStep, {
+						title: renderedProject.title, stereo: audacity41ExportIsStereo(renderedProject), sampleRate: renderedProject.sampleRate,
+					}) : { format, bitDepth: 24 };
+					const result: unknown = await controller.actions.export.start({ ...settings, mode: 'mix', range: 'project',
 						includeTail: false, saveToFile: true, saveTarget: target });
 					if (!result || typeof result !== 'object' || Reflect.get(result, 'cancelled')) {
 						signal.throwIfAborted();

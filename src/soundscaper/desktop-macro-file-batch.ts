@@ -64,7 +64,7 @@ export function createDesktopMacroFileBatchBinding(parent: Parent, options: Pick
 					return input;
 				} catch (error) { if (error instanceof Error && error.name === 'AbortError') cancellation.abort(error); throw error; }
 			};
-			return runMacroFileBatch({ createSession: (input, sessionSignal) => createSoundscaperMacroFileSession(input, {
+			return runMacroFileBatch({ listSavedMacros: () => savedMacros, createSession: (input, sessionSignal) => createSoundscaperMacroFileSession(input, {
 				...options, fileService, savedMacros, signal: sessionSignal,
 			}) }, { ...request, macro, signal, resolveAudioInput });
 		})();
