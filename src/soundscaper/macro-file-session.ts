@@ -70,10 +70,10 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 			{ trackIds: [track.id], clipIds: [], frequencyRange: null });
 		for (const macro of options.savedMacros) controller.actions.macros.library.save(macro);
 		return {
-			async run(macro, resolveAudioInput, signal) {
+			async run(macro, resolveAudioInput, signal, exportNativeStep) {
 				signal.throwIfAborted();
 				if (macro.kind === 'script') return controller.actions.macros.runScript({ name: macro.name, source: macro.source, resolveAudioInput });
-				const result = await controller.actions.macros.run({ name: macro.name, effects: macro.effects });
+				const result = await controller.actions.macros.run({ name: macro.name, effects: macro.effects, exportNativeStep });
 				if (result === null) throw new Error('The macro could not run on this file.');
 				return result;
 			},

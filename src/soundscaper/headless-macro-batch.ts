@@ -64,7 +64,7 @@ export async function runHeadlessMacroBatch(bridge: HeadlessMacroBridge): Promis
 				locale: 'en', copy, fileService, savedMacros: [], signal: sessionSignal,
 			}) }, {
 				macro: { kind: 'script', name, source }, format, signal,
-				items: inputs.map((input, index) => ({ input, target: { batchId: planned.id, index, name: planned.files[index]! } })),
+				items: inputs.map((input, index) => ({ input, targets: [{ batchId: planned.id, index, name: planned.files[index]! }] })),
 				resolveAudioInput: async () => { throw new Error('Reference audio selection requires the interactive Apply to files command.'); },
 				onProgress: report,
 			});
