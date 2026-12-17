@@ -202,7 +202,13 @@ for (const variant of ['single-sequence', 'overlapping-secondary', 'soloed-secon
 		assert.equal(plan.range.endFrame, SAMPLE_RATE);
 		assert.equal(plan.outputFrameCount, 4);
 		assert.deepEqual([plan.canvas.width, plan.canvas.height, plan.canvas.frameRate], [1280, 720, RATE]);
-		assert.throws(() => strategy.createPlan({ ...planRequest, range: { startFrame: SAMPLE_RATE, endFrame: 2 * SAMPLE_RATE } }), /no visible video clip/u);
+		const backgroundPlan = strategy.createPlan({ ...planRequest, range: { startFrame: SAMPLE_RATE, endFrame: 2 * SAMPLE_RATE } });
+		assertVideoKeyframeExportPlanV7(backgroundPlan);
+		assert.deepEqual(backgroundPlan.activeClipIds, []);
+		assert.deepEqual(backgroundPlan.activeSourceIds, []);
+		assert.deepEqual(backgroundPlan.inputs, []);
+		assert.equal(backgroundPlan.outputFrameCount, 4);
+		assert.deepEqual(backgroundPlan.canvas, { ...plan.canvas, referenceClipId: null, referenceSourceId: null });
 		if (variant === 'single-sequence') {
 			let projectedSource: object | undefined;
 			const adapter = createSoundscaperVideoExportStrategy({ ...runtime, projectForRuntimeConsumers(value) {

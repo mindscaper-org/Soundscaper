@@ -112,6 +112,9 @@ function resolveSoundscaperCanvas(
 	if (inventory.activeClipIds.length === 0) {
 		// Derive the canvas from the sequence's picture geometry for a background-only range.
 		const canvas = resolveExactVideoExportCanvas(project, { ...options, range: undefined });
+		if (canvas.referenceClipId === null || canvas.referenceSourceId === null) {
+			throw new RangeError('Video keyframe export range has no visible video clip.');
+		}
 		return { ...canvas, referenceClipId: null, referenceSourceId: null } as ExactCanvas;
 	}
 	const canvasProject = activePictureCanvasProject(project, inventory, options);
