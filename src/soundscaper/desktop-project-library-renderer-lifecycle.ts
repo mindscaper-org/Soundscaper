@@ -3,7 +3,7 @@
 import type { EditorProjectRuntimeProfile } from '../common/editor/project-runtime-profile.ts';
 import { isStrictlyHigherProjectRevision } from '../common/editor/project-revision-cas.ts';
 import { compactProjectSourceMetadata } from '../common/editor/retention.js';
-import { serializeScapeProjectDocument } from '../common/editor/scape-project-document.ts';
+import { sameSerializedScapeProjectDocument } from '../common/editor/scape-project-document.ts';
 import { createProjectCopyDocument } from '../common/editor/storage/project-copy-document.ts';
 import { soundscaperProjectClone } from './editor-project-profile.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
@@ -179,7 +179,7 @@ export function sameSoundscaperDesktopProject(
 	right: SoundscaperProject,
 ): boolean {
 	return left.id === right.id && left.revision === right.revision
-		&& serializeScapeProjectDocument(left) === serializeScapeProjectDocument(right);
+		&& sameSerializedScapeProjectDocument(left, right);
 }
 
 export function assertSoundscaperDesktopWitnessRevision(

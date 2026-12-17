@@ -144,7 +144,7 @@ test('desktop keeps an exact native document and its compact storage shadow in a
 		assert.equal(await adapter.saveProjectIfCurrentWithWriteFence(sameRevisionChange, sameRevisionChange, token), null);
 		assert.deepEqual(await session.readProjectBundle(opened.id), native);
 		assert.equal(stringified.mock.calls.filter(({ arguments: [value] }) => value !== null && typeof value === 'object'
-			&& Object.getPrototypeOf(value) === null && 'id' in value && value.id === opened.id).length, 7);
+			&& Object.getPrototypeOf(value) === null && 'id' in value && value.id === opened.id).length, 3);
 	});
 
 	await context.test('older exact native rows can reopen, save, and settle their compact delete after interruption', async child => {
