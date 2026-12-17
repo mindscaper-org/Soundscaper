@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { externalMediaForSource } from '../common/editor/desktop-external-media.ts';
+import { isClipFadeShape } from '../common/editor/clip-fade-shape.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { projectSafeInteger, validateProjectEnvelope } from '../common/editor/project-validation-primitives.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
@@ -52,7 +53,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 		if (!clip || !ownerByClipId.has(clip.id) || ambiguousOwners.has(clip.id)) return null;
 		const index = clipSlots?.[position] ?? position;
 		const shape = clip.fadeInShape;
-		const restoreLinearFadeIn = clip.kind === 'audio' && shape !== undefined && (typeof shape !== 'number' || !(shape >= 0.15 && shape <= 6));
+		const restoreLinearFadeIn = clip.kind === 'audio' && shape !== undefined && !isClipFadeShape(shape);
 		const envelope = clip.kind === 'audio' ? repairClipEnvelopeExtent(clip) : null;
 		const missingSourceStart = clip.kind === 'audio' && !Object.hasOwn(clip, 'sourceStartFrame');
 		const missingAudioAnchor = clip.kind === 'audio' && !Object.hasOwn(clip, 'anchor');

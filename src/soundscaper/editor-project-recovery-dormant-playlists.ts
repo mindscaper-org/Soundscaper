@@ -2,7 +2,8 @@
 
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
-import { projectFiniteInRange, projectSafeInteger } from '../common/editor/project-validation-primitives.ts';
+import { projectSafeInteger } from '../common/editor/project-validation-primitives.ts';
+import { requireClipFadeShape } from '../common/editor/clip-fade-shape.ts';
 import { AUDIO_EDITOR_COORDINATE_MAXIMUM_DENOMINATOR } from '../common/editor/timeline-coordinate-limits.ts';
 import { normalizeRational } from '../common/editor/timeline-time.ts';
 import { record, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
@@ -113,7 +114,7 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlyMap<str
 		let repaired = clip;
 		for (const field of ['fadeInShape', 'fadeOutShape'] as const) {
 			if (clip[field] === undefined) continue;
-			try { projectFiniteInRange(clip[field], 0.15, 6, field); }
+			try { requireClipFadeShape(clip[field], field); }
 			catch {
 				if (repaired === clip) repaired = { ...clip };
 				delete repaired[field];
