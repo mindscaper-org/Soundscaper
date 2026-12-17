@@ -3,6 +3,7 @@ import type { createAudioEditorController } from '../common/editor/app.js';
 import type { ControllerOptions } from '../common/editor/controller/composition/controller-options.ts';
 import type { MacroFileBatchRequest, MacroFileBatchRow } from '../common/editor/controller/effects/macro-file-batch-service.ts';
 import type { MacroAudioInput } from '../common/editor/macro-audio-input.ts';
+import { selectedAudioComServerUrl } from '../common/editor/advanced-preferences.ts';
 
 export interface MacroBatchInput { readonly id: string; readonly name: string }
 export interface MacroBatchTarget { readonly batchId: string; readonly index: number; readonly name: string }
@@ -66,6 +67,7 @@ export function createDesktopMacroFileBatchBinding(parent: Parent, options: Pick
 			};
 			return runMacroFileBatch({ listSavedMacros: () => savedMacros, createSession: (input, sessionSignal) => createSoundscaperMacroFileSession(input, {
 				...options, fileService, savedMacros, signal: sessionSignal,
+				getAudiocomOrigin: () => selectedAudioComServerUrl(parent.getSnapshot().preferences),
 			}) }, { ...request, macro, signal, resolveAudioInput });
 		})();
 		active.set(cancellation, operation);

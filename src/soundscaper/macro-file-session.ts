@@ -10,6 +10,7 @@ import type { MacroBatchInput, MacroBatchTarget } from './desktop-macro-file-bat
 import { audacity41ExportIsStereo, audacity41ExportSettings } from '../common/editor/audacity-41-export-step.ts';
 
 interface Options extends Pick<ControllerOptions, 'locale' | 'copy' | 'confirmFileSizeWarning' | 'confirmMonoConversion'> {
+	readonly getAudiocomOrigin?: () => string | undefined;
 	readonly createController?: typeof createSoundscaperEditorCore;
 	readonly fileService: NonNullable<ControllerOptions['fileService']>;
 	readonly savedMacros: readonly Readonly<{ id: string; name: string; effects: readonly Readonly<Record<string, unknown>>[] }>[];
