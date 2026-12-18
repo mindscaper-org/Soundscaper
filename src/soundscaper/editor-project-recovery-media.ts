@@ -7,6 +7,7 @@ import type { SoundscaperProjectRecoveryStore } from './editor-project-recovery-
 import { createDigest as createScapeDigest, hex as scapeHex } from '../common/media/bytes.ts';
 import type { SourcePcmChunk } from '../common/editor/storage/source-read-repository.ts';
 import { LinkedOriginalContentUnavailableError } from '../common/editor/storage/linked-original-content-unavailable-error.ts';
+import { LinkedOriginalRegistryUnavailableError } from '../common/editor/storage/linked-original-registry-unavailable.ts';
 import { OWNED_SOURCE_PCM_MAXIMUM_DEPENDENCY_COUNT } from '../common/editor/storage/owned-source-pcm-read-session.ts';
 import { SAMPLE_BLOCK_SOURCE_STORAGE } from '../common/editor/storage/sample-block-source.ts';
 import { createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier } from './editor-project-recovery-model-wave.ts';
@@ -237,7 +238,7 @@ function unavailableReadFailure(error: unknown): Error | null {
 	let current = error;
 	while (current instanceof Error && !seen.has(current)) {
 		seen.add(current);
-		if (isSoundscaperRecoveryBlockedFailure(current) || current.name === 'TimeoutError'
+		if (current instanceof LinkedOriginalRegistryUnavailableError || isSoundscaperRecoveryBlockedFailure(current) || current.name === 'TimeoutError'
 			|| /(?:storage|database|worker|codec client|PCM generation|OPFS file|PCM read view).*?(?:unavailable|closed|changed|released|failed|not initialized)/iu.test(current.message)) return current;
 		current = current.cause;
 	}
