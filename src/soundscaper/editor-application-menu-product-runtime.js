@@ -67,7 +67,10 @@ export function createApplicationMenuProductItems({
 		tools: Object.freeze([...workflows.tools, ...appendParallelStackProcessingMenu(nativeServices.tools,
 			actions.parallelStackProcessing ? { ...actions.parallelStackProcessing, productId, copy } : null,
 			(patch) => actions.parallelStackProcessing?.change(patch))]),
-		fileImport: EMPTY_ITEMS,
+		fileImport: actions.importLinkedAudio ? Object.freeze([{
+			id: 'import-linked-audio', label: copy.projectBinLinkAudio, preserveLabel: true,
+			disabled: editBlocked || readOnly, onClick: actions.importLinkedAudio,
+		}]) : EMPTY_ITEMS,
 		fileExport: EMPTY_ITEMS,
 		view: EMPTY_ITEMS,
 	});

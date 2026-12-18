@@ -1931,6 +1931,7 @@
 				"desktop/preload.mjs",
 				"desktop/main.mjs",
 				"desktop/linked-video-locator-ipc.js",
+				"desktop/linked-audio-locator-ipc.js",
 				"desktop/soundscaper-project-library-main-ipc.ts",
 				"desktop/desktop-video-codec-main-ipc.ts",
 				"desktop/soundscaper-project-library-contract.ts",
@@ -1958,6 +1959,10 @@
 				{
 					"kind": "implementation",
 					"path": "desktop/linked-video-locator-ipc.js"
+				},
+				{
+					"kind": "implementation",
+					"path": "desktop/linked-audio-locator-ipc.js"
 				},
 				{
 					"kind": "implementation",
@@ -7840,7 +7845,19 @@
 						},
 						{
 							"kind": "implementation",
-							"path": "desktop/linked-video-locator-ipc.js"
+							"path": "desktop/linked-audio-locator-ipc.js"
+						},
+						{
+							"kind": "implementation",
+							"path": "desktop/linked-audio-locator-runtime.js"
+						},
+						{
+							"kind": "implementation",
+							"path": "desktop/linked-original-locator-ipc-support.js"
+						},
+						{
+							"kind": "test",
+							"path": "tests/desktop-staged-typescript-guard.test.js"
 						},
 						{
 							"kind": "implementation",
