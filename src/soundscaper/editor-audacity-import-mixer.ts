@@ -4,13 +4,14 @@ import {
 	defaultMixerChannelMapV21, MIXER_GRAPH_V21_MAX_ITEMS, normalizeMixerGraphV21, type MixerEdgeV21, type MixerGraphV21,
 } from '../common/editor/mixer-graph-v21.ts';
 import type { DawprojectImportNodeRoute, DawprojectImportRoutingContext } from '../common/editor/dawproject-import-structure.ts';
+import { applyAudacityPostRackFaderStages, type FaderStage } from '../common/editor/aup4-post-rack-faders.ts';
 import type { AudioEditorProjectV17 } from '../common/editor/project-v17.ts';
 import { applySoundscaperMixerSurfaceCommand } from './editor-project-mixer-surface.ts';
 import type { SoundscaperProject } from './editor-project-validation.ts';
 
 /** Promote validated flat interchange buses and routes through the owning graph adapter. */
 export function importSoundscaperAudacityMixer(decoded: AudioEditorProjectV17, project: SoundscaperProject, context?: DawprojectImportRoutingContext,
-	postRackOutputLevels?: ReadonlyMap<string, number>): MixerGraphV21 {
+	postRackStages?: ReadonlyMap<string, FaderStage>): MixerGraphV21 {
 	if (context?.mixerGraph) return normalizeMixerGraphV21(context.mixerGraph);
 	const channelCounts = new Map<string, number>();
 	for (const { id, channelCount } of context?.stripChannelCounts ?? []) {
@@ -59,12 +60,7 @@ export function importSoundscaperAudacityMixer(decoded: AudioEditorProjectV17, p
 			type: 'mixer/route-update', trackId, changes: { groupId, sends: route.sends },
 		});
 	}
-	// Legacy Audacity carrier envelopes encode the extra static post-rack gain.
-	if (postRackOutputLevels?.size) mixer = normalizeMixerGraphV21({ ...mixer, edges: mixer.edges.map(edge => {
-		const level = edge.source.kind === 'mixer-node' && edge.kind === 'assignment' && edge.destination.kind === 'master'
-			? postRackOutputLevels.get(edge.source.id) : undefined;
-		return level === undefined ? edge : { ...edge, level };
-	}) });
+	if (postRackStages?.size) mixer = applyAudacityPostRackFaderStages(mixer, postRackStages);
 	if (context?.nodeRoutes?.length) mixer = applyImportedBusRoutes(mixer, context.nodeRoutes, project.masterChannels);
 	return context?.sendTaps.length ? applyImportedTrackSendTaps(mixer, context.sendTaps) : mixer;
 }
