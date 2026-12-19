@@ -126,6 +126,7 @@ export function createSoundscaperAudioEditorController(
 		productId: 'soundscaper',
 		bridge: persistentDeliveryBridge(presentation.fileService),
 		...(persistentDeliveryExportRuntime as SoundscaperPersistentDeliveryExportRuntime),
+		saveProjectFile: delegate.actions.project.saveFile,
 		subscribe: (listener) => delegate.subscribe(listener),
 	});
 	const automation = createSoundscaperAutomationControllerBinding(delegate, {

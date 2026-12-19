@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
+import type { DeliveryBatch } from '../src/common/editor/delivery-batch.ts';
 import {
 	createSoundscaperPersistentAudioDeliveryPlanV1,
 	validateSoundscaperPersistentDeliveryBatchMemberV1,
@@ -15,6 +16,7 @@ import {
 	createSoundscaperPersistentDeliveryControllerComposition,
 } from '../src/common/editor/controller/export/soundscaper-persistent-delivery-controller-composition.ts';
 import type {
+	SoundscaperPersistentDeliveryEnqueueRequest,
 	SoundscaperPersistentDeliverySummary,
 } from '../src/common/editor/controller/export/internal/delivery/soundscaper-persistent-delivery-ui-service.ts';
 
@@ -35,6 +37,10 @@ const PLAN = createSoundscaperPersistentAudioDeliveryPlanV1({
 const PLAN_SHA = fingerprintSoundscaperDeliveryPlanV1(PLAN).sha256;
 const JOB_ID = '11'.repeat(24);
 const CLAIM_ID = '22'.repeat(24);
+const BATCH: DeliveryBatch = Object.freeze({
+	batchId: 'batch-1', members: [queuedEntry().batchMember!],
+});
+
 
 test('browser composition preserves the session-only delivery queue', () => {
 	assert.equal(createSoundscaperPersistentDeliveryControllerComposition({
@@ -111,11 +117,107 @@ test('persistent delivery waits until the open project matches its saved Scape f
 	assert.ok(composition);
 	await composition.ready;
 	assert.ok(fixture.calls.openProjectBindings.every(id => id === null));
-	await assert.rejects(composition.queue.enqueueBatch({} as never), /save.*sscape/iu);
+	await assert.rejects(composition.queue.enqueueBatch(BATCH), /save.*sscape/iu);
 	fileCurrent = true;
 	await composition.queue.resume();
 	assert.equal(fixture.calls.openProjectBindings.at(-1), PROJECT_IDENTITY.projectId);
 	await composition.dispose();
+});
+
+for (const saved of [false, true]) {
+	test(`queueing saves the exact chosen project and submits its batch (library saved=${saved})`, async (context) => {
+		const fixture = compositionFixture({ entries: [], startWithoutSavedProject: !saved });
+		const operations: string[] = [];
+		let fileCurrent = false;
+		const composition = createSoundscaperPersistentDeliveryControllerComposition({
+			...fixture.runtime,
+			bridge: {
+				...fixture.runtime.bridge,
+				selectDestination: async () => { operations.push('select'); return { grantId: 'cd'.repeat(24) }; },
+				enqueueBatch: async (request: SoundscaperPersistentDeliveryEnqueueRequest) => {
+					operations.push('enqueue');
+					assert.deepEqual(request.admission.projectIdentity, PROJECT_IDENTITY);
+					assert.equal(request.items[0]?.batch.batchId, BATCH.batchId);
+					return [queuedEntry()];
+				},
+			},
+			hasCurrentScapeFile: async () => fileCurrent,
+			saveProjectFile: async () => {
+				operations.push('save');
+				fileCurrent = true;
+				fixture.setSaved(true);
+				fixture.publish();
+				return true;
+			},
+		});
+		assert.ok(composition);
+		context.after(() => composition.dispose());
+		await composition.ready;
+		assert.deepEqual(await composition.queue.enqueueBatch(BATCH), [JOB_ID]);
+		assert.deepEqual(operations, ['select', 'save', 'enqueue']);
+		assert.deepEqual(await composition.queue.enqueueBatch(BATCH), [JOB_ID]);
+		assert.deepEqual(operations, ['select', 'save', 'enqueue', 'enqueue']);
+	});
+}
+
+for (const canceled of ['destination', 'project save']) {
+	test(`dismissing the ${canceled} picker does not enqueue a delivery`, async (context) => {
+		const fixture = compositionFixture({ entries: [] });
+		let saves = 0;
+		const composition = createSoundscaperPersistentDeliveryControllerComposition({
+			...fixture.runtime,
+			bridge: {
+				...fixture.runtime.bridge,
+				selectDestination: async () => canceled === 'destination' ? null : { grantId: 'cd'.repeat(24) },
+				enqueueBatch: async () => assert.fail('A canceled request must not reach admission.'),
+			},
+			hasCurrentScapeFile: async () => false,
+			saveProjectFile: async () => { saves++; return false; },
+		});
+		assert.ok(composition);
+		context.after(() => composition.dispose());
+		await composition.ready;
+		assert.deepEqual(await composition.queue.enqueueBatch(BATCH), []);
+		assert.equal(saves, canceled === 'destination' ? 0 : 1);
+	});
+}
+
+test('saving cannot deliver a revision that changed while the Queue request was pending', async (context) => {
+	const fixture = compositionFixture({ entries: [] });
+	const composition = createSoundscaperPersistentDeliveryControllerComposition({
+		...fixture.runtime,
+		bridge: {
+			...fixture.runtime.bridge,
+			enqueueBatch: async () => assert.fail('A changed revision must not be queued.'),
+		},
+		hasCurrentScapeFile: async () => false,
+		saveProjectFile: async () => { fixture.project.revision += 1; return true; },
+	});
+	assert.ok(composition);
+	context.after(() => composition.dispose());
+	await composition.ready;
+	await assert.rejects(composition.queue.enqueueBatch(BATCH), { name: 'AbortError' });
+});
+
+test('switching project while the destination picker is open leaves the new project unsaved', async (context) => {
+	const fixture = compositionFixture({ entries: [] });
+	const composition = createSoundscaperPersistentDeliveryControllerComposition({
+		...fixture.runtime,
+		bridge: {
+			...fixture.runtime.bridge,
+			selectDestination: async () => {
+				fixture.project.id = 'other-project';
+				return { grantId: 'cd'.repeat(24) };
+			},
+			enqueueBatch: async () => assert.fail('A batch belongs to its original project.'),
+		},
+		hasCurrentScapeFile: async () => false,
+		saveProjectFile: async () => assert.fail('A different project must not be saved for this action.'),
+	});
+	assert.ok(composition);
+	context.after(() => composition.dispose());
+	await composition.ready;
+	await assert.rejects(composition.queue.enqueueBatch(BATCH), /Project generation changed/u);
 });
 
 test('an edited project cancels and releases its exact active claim', async () => {

@@ -51,5 +51,6 @@ test('production wiring selects persistence only inside the Soundscaper product 
 	assert.doesNotMatch(common, /cancelExport:\s*\(\)\s*=>\s*handleExportAction\('cancel'\)/u);
 	assert.match(soundscaper, /createSoundscaperPersistentDeliveryControllerComposition/u);
 	assert.match(soundscaper, /persistentDelivery/u);
+	assert.match(soundscaper, /saveProjectFile: delegate\.actions\.project\.saveFile/u);
 	assert.doesNotMatch(framescaper, /PersistentDelivery|persistentDelivery/u);
 });
