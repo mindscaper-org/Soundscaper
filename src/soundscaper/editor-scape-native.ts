@@ -12,7 +12,7 @@ import {
 import type { ScapeProjectInput } from '../common/editor/scape-project-input.ts';
 import type { ScapeProjectAssetExtension } from '../common/editor/scape-project-asset-extension.ts';
 import type { ScapeManifest } from '../common/editor/scape-archive-envelope.ts';
-import { ScapeProjectReopenConflictError } from '../common/editor/scape-project-canonical-inspection.ts';
+import { ScapeProjectReopenConflictError } from '../common/editor/scape-project-reopen.ts';
 import { awaitScapeReadOperation } from '../common/scape/abort.ts';
 import {
 	adaptSoundscaperScapeNativePluginStateStore,
