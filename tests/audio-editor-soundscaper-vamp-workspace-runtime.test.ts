@@ -86,6 +86,41 @@ test('Vamp label publication is one fenced editor command', async () => {
 	assert.equal(controller.commands.length, 1);
 });
 
+test('opening the Vamp catalog recovers from one rejected inventory read', async () => {
+	let reads = 0;
+	const controller = controllerFixture(projectFixture(), {
+		list: async () => {
+			if (++reads === 1) throw new Error('Temporary catalog read failure');
+			return [analyzerFixture()];
+		},
+		analyze: async (input) => resultFixture(input.request),
+	});
+	const session = createSoundscaperVampAnalyzerSession({ controller, durationFrames: 48_000 });
+	assert.ok(session);
+	const loading = session.loadCatalog();
+	assert.equal(session.loadCatalog(), loading);
+	assert.deepEqual(await loading, [analyzerFixture()]);
+	await session.publishLabels(resultFixture(requestFixture('master')), 'Recovered onsets');
+	assert.equal(controller.commands.length, 1);
+	assert.equal(reads, 2);
+});
+
+test('a later Vamp catalog read can recover after a failed retry', async () => {
+	let reads = 0;
+	const controller = controllerFixture(projectFixture(), {
+		list: async () => {
+			if (++reads < 3) throw new Error(`Catalog read ${String(reads)} failed`);
+			return [analyzerFixture()];
+		},
+		analyze: async (input) => resultFixture(input.request),
+	});
+	const session = createSoundscaperVampAnalyzerSession({ controller, durationFrames: 48_000 });
+	assert.ok(session);
+	await assert.rejects(session.loadCatalog(), /catalog read 2 failed/iu);
+	assert.deepEqual(await session.loadCatalog(), [analyzerFixture()]);
+	assert.equal(reads, 3);
+});
+
 test('the Vamp workspace seam rejects range drift and defaults to master for a non-audio track', async () => {
 	const project = {
 		...projectFixture(),
