@@ -15,6 +15,7 @@ import { canonicalParameterAddressKey } from '../common/editor/parameter-address
 import type { StripRef } from '../common/editor/parameter-address.ts';
 import { importSoundscaperAudacityMixer } from './editor-audacity-import-mixer.ts';
 import type { DawprojectImportRoutingContext } from '../common/editor/dawproject-import-structure.ts';
+import { planAudacityPostRackFaders } from '../common/editor/aup4-post-rack-faders.ts';
 
 /** Promote maintained Audacity decoder output into the baseline family. */
 export function importSoundscaperAudacityProject(value: unknown, context?: DawprojectImportRoutingContext): SoundscaperProject {
@@ -26,9 +27,10 @@ export function importSoundscaperAudacityProject(value: unknown, context?: Dawpr
 	delete foundation.schemaVersion;
 	const suppliedLanes = context?.automationLanes ?? [];
 	const suppliedAddresses = new Set(suppliedLanes.map(lane => canonicalParameterAddressKey(lane.address)));
+	const outputLevels = context === undefined ? planAudacityPostRackFaders(decoded)?.outputLevels : undefined;
 	const options = {
 		...foundation,
-		automationLanes: [...importedStripGainLanes(decoded, suppliedAddresses), ...suppliedLanes],
+		automationLanes: [...importedStripGainLanes(decoded, suppliedAddresses, outputLevels), ...suppliedLanes],
 		now: decoded.createdAt,
 	} as SoundscaperProjectOptions;
 	if (context?.mixerGraph) return createSoundscaperProject({ ...options, mixer: context.mixerGraph });
@@ -37,11 +39,12 @@ export function importSoundscaperAudacityProject(value: unknown, context?: Dawpr
 		&& !context?.sendTaps.length) return createSoundscaperProject(options);
 	// Establish imported bus identities before validating their gain lanes.
 	const imported = createSoundscaperProject({ ...options, automationLanes: [] });
-	return createSoundscaperProject({ ...options, mixer: importSoundscaperAudacityMixer(decoded, imported, context) });
+	return createSoundscaperProject({ ...options, mixer: importSoundscaperAudacityMixer(decoded, imported, context, outputLevels) });
 }
 
 /** Legacy strip envelopes multiply the fader; baseline gain lanes are absolute. */
-function importedStripGainLanes(project: AudioEditorProjectV17, suppliedAddresses: ReadonlySet<string>): readonly AutomationLaneV21[] {
+function importedStripGainLanes(project: AudioEditorProjectV17, suppliedAddresses: ReadonlySet<string>,
+	outputLevels: ReadonlyMap<string, number> | undefined): readonly AutomationLaneV21[] {
 	const lanes: AutomationLaneV21[] = [];
 	let envelopeCount = 0;
 	for (const track of project.tracks) {
@@ -49,7 +52,7 @@ function importedStripGainLanes(project: AudioEditorProjectV17, suppliedAddresse
 	}
 	add({ kind: 'master' }, project.master);
 	for (const bus of [...project.mixer.groups, ...project.mixer.sends]) {
-		add({ kind: 'mixer-node', id: bus.id }, bus);
+		if (!outputLevels?.has(bus.id)) add({ kind: 'mixer-node', id: bus.id }, bus);
 	}
 	return lanes;
 

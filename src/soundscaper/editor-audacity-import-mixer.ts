@@ -9,7 +9,8 @@ import { applySoundscaperMixerSurfaceCommand } from './editor-project-mixer-surf
 import type { SoundscaperProject } from './editor-project-validation.ts';
 
 /** Promote validated flat interchange buses and routes through the owning graph adapter. */
-export function importSoundscaperAudacityMixer(decoded: AudioEditorProjectV17, project: SoundscaperProject, context?: DawprojectImportRoutingContext): MixerGraphV21 {
+export function importSoundscaperAudacityMixer(decoded: AudioEditorProjectV17, project: SoundscaperProject, context?: DawprojectImportRoutingContext,
+	postRackOutputLevels?: ReadonlyMap<string, number>): MixerGraphV21 {
 	if (context?.mixerGraph) return normalizeMixerGraphV21(context.mixerGraph);
 	const channelCounts = new Map<string, number>();
 	for (const { id, channelCount } of context?.stripChannelCounts ?? []) {
@@ -58,6 +59,12 @@ export function importSoundscaperAudacityMixer(decoded: AudioEditorProjectV17, p
 			type: 'mixer/route-update', trackId, changes: { groupId, sends: route.sends },
 		});
 	}
+	// Legacy Audacity carrier envelopes encode the extra static post-rack gain.
+	if (postRackOutputLevels?.size) mixer = normalizeMixerGraphV21({ ...mixer, edges: mixer.edges.map(edge => {
+		const level = edge.source.kind === 'mixer-node' && edge.kind === 'assignment' && edge.destination.kind === 'master'
+			? postRackOutputLevels.get(edge.source.id) : undefined;
+		return level === undefined ? edge : { ...edge, level };
+	}) });
 	if (context?.nodeRoutes?.length) mixer = applyImportedBusRoutes(mixer, context.nodeRoutes, project.masterChannels);
 	return context?.sendTaps.length ? applyImportedTrackSendTaps(mixer, context.sendTaps) : mixer;
 }
