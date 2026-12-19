@@ -519,6 +519,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ env.SCAPE_MAC_SIGNING == 'true' && 'true' || 'false' }}
 
       - name: Verify Windows MSI install, repair and uninstall
+        id: windows-msi
         if: matrix.target.platform == 'win'
         shell: pwsh
         run: |
@@ -528,6 +529,15 @@ jobs:
           $installers = @(Get-ChildItem -LiteralPath 'release/desktop' -Filter '*-win-${{ matrix.target.arch }}.exe')
           if ($packages.Count -ne 1 -or $installers.Count -ne 1) { throw 'Expected one MSI and one EXE for this target' }
           ./scripts/test-windows-msi.ps1 -Artifact $packages[0].FullName -ExeArtifact $installers[0].FullName -ProductName Soundscaper
+
+      - name: Upload Windows MSI failure logs
+        if: failure() && steps.windows-msi.conclusion == 'failure'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-msi-logs-${{ matrix.product }}-${{ matrix.target.arch }}
+          path: ${{ runner.temp }}/scape-msi-test-*/*.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Package optional Windows AppX
         if: github.event_name == 'workflow_dispatch' && inputs.appx != 'none' && matrix.target.platform == 'win'
