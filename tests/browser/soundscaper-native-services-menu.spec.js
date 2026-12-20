@@ -22,11 +22,12 @@ test('Audio settings and Audio setup share host selection without native-helper 
 	await expect(host).toContainText('Electron');
 	await expect(host).toContainText('ALSA');
 	await expect(host).toContainText('PipeWire');
-	await expect(preferences.getByRole('button', { name: 'Enable microphones', exact: true })).toHaveCount(0);
+	await expect(preferences.getByRole('button', { name: 'Enable microphones', exact: true })).toBeVisible();
 	await expect(preferences.getByRole('button', { name: 'Native audio device', exact: true })).toHaveCount(0);
 	await expect(preferences.getByRole('button', { name: 'Native audio and latency', exact: true })).toHaveCount(0);
 	await expect(preferences.getByRole('checkbox', { name: 'Use Native Audio Helper', exact: true })).toHaveCount(0);
 	await host.selectOption('alsa');
+	await expect(preferences.getByRole('button', { name: 'Enable microphones', exact: true })).toHaveCount(0);
 	await expect(preferences.getByRole('combobox', { name: 'Microphone', exact: true })).toContainText('Studio interface');
 	await expect(preferences.getByRole('combobox', { name: 'Speakers', exact: true })).toContainText('Studio interface');
 	const sampleRate = preferences.getByRole('combobox', { name: 'Recording sample rate', exact: true });
@@ -69,7 +70,7 @@ test('switching audio hosts replaces devices and refresh preserves the chosen in
 	await host.selectOption('electron');
 	await expect(microphone).not.toContainText('PipeWire interface');
 	await expect(speakers).not.toContainText('PipeWire interface');
-	await expect(setup.getByRole('button', { name: 'Enable microphones', exact: true })).toHaveCount(0);
+	await expect(setup.getByRole('button', { name: 'Enable microphones', exact: true })).toBeVisible();
 	await expect(setup.getByRole('combobox', { name: 'Recording sample rate', exact: true })).toHaveCount(0);
 	await expect(page.locator('[data-soundscaper-native-services-dialog="true"]')).toHaveCount(0);
 });

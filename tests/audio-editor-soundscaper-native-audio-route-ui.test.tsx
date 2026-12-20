@@ -46,10 +46,11 @@ test('Audio setup and Audio settings share the host choices and native recording
 	}
 });
 
-test('Electron never offers microphone enable or release actions or an access prompt', () => {
+test('Electron offers explicit microphone access while no input is open', () => {
 	for (const access of [true, false]) for (const open of [true, false]) {
 		const markup = renderToStaticMarkup(<AudioDevicesFlyout {...setup('electron', access, open)} />);
-		assert.doesNotMatch(markup, /Enable microphones|Release inputs|Enable microphones to show/u);
+		assert.equal(markup.includes('>Enable microphones<'), !open);
+		assert.doesNotMatch(markup, /Release inputs|Enable microphones to show/u);
 		assert.doesNotMatch(markup, /aria-label="Recording sample rate"/u);
 	}
 });
