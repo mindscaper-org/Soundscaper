@@ -22,6 +22,9 @@ import {
 } from '../common/editor/assistance/transcript-scape-asset-extension-v1.ts';
 import { extractScapeAudio, scapeAudioSourceLayout, type ScapeAudioSource } from '../common/editor/scape-archive-media.ts';
 import { ScapeAudioChunkBudget } from '../common/editor/scape-expanded-byte-budget.ts';
+import {
+	SCAPE_OFFLINE_AUDIO_ENCODING, assertScapeOfflineAudioAsset, scapeOfflineAudioAsset, verifyScapeOfflineAudioAsset,
+} from '../common/editor/scape-offline-audio-asset.ts';
 import { EXTERNAL_MEDIA_ENCODING, externalMediaForSource, normalizeExternalMedia } from '../common/editor/desktop-external-media.ts';
 import { decodeVideoTimingAsset, type VideoTimingIndex } from '../common/editor/video-timing-asset.ts';
 import { normalizeVideoTimingAssetReference, VIDEO_TIMING_ASSET_MAXIMUM_BYTES } from '../common/editor/video-timing-asset-reference.ts';
@@ -89,6 +92,11 @@ export async function recoverSoundscaperScape<Result>(
 		}
 		const legacyBitDepthFor = createLegacyRecoveryModelWaveLookup(original);
 		const audioChunkBudget = new ScapeAudioChunkBudget();
+		const fallbackSourceIds = authoredFallbackSourceIds(original);
+		const physicalEntryNames = new Set(entries.map(({ filename }) => filename));
+		let originalGeometryAdmitted: boolean | undefined;
+		const verifiedOfflineSourceIds = new Set<string>();
+		const restoredOfflineBodies = new Map<string, ScapeArchiveEntry>();
 		const verifiedAssets = new Map<string, ScapeAssetDescriptor>();
 		const nativeBodies = new Map<string, { asset: ScapeAssetDescriptor; verified: boolean }>();
 		let nativeBodyIdFor: ReturnType<typeof soundscaperScapeNativeBodyIds> | undefined;
@@ -115,6 +123,23 @@ export async function recoverSoundscaperScape<Result>(
 			});
 			try {
 				const source = sourcesById.get(asset.sourceId);
+				if (asset.encoding === SCAPE_OFFLINE_AUDIO_ENCODING) {
+					if (source?.kind === 'audio' && !fallbackSourceIds.has(asset.sourceId)) {
+						if (physicalEntryNames.has(asset.entry)) {
+							await verifyScapeOfflineAudioAsset(source, asset, entry, { consume: consumeBytes }, signal);
+						} else {
+							// The envelope supplies a virtual missing entry for ownership and limit checks.
+							if (!(originalGeometryAdmitted ??= isValidRecoveryProject(original))) continue;
+							assertScapeOfflineAudioAsset(source, asset);
+							const { body } = scapeOfflineAudioAsset(source);
+							verifyScapeAssetBytes(body, asset, 'offline audio reference');
+							consumeBytes(body.byteLength, asset.entry);
+							restoredOfflineBodies.set(asset.sourceId, textEntry(asset.entry, body));
+						}
+						verifiedOfflineSourceIds.add(asset.sourceId);
+					}
+					continue;
+				}
 				const managedAudio = asset.kind === 'audio' && asset.encoding === AUDIO_ENCODING;
 				const missingAudioKind = managedAudio && source !== undefined && source.kind === undefined
 					&& !Object.hasOwn(source, 'kind') && source.contentSha256 === asset.sha256;
@@ -198,19 +223,21 @@ export async function recoverSoundscaperScape<Result>(
 		};
 		const hasVerifiedAudioOriginal = (id: string): boolean => verifiedAudioDigest(id) !== null;
 		const speech = ttsSourceDigests?.prepare(available, verifiedAudioDigest);
+		// A verified offline descriptor retains edit geometry without proving PCM custody.
+		const retainableSourceIds = new Set([...available, ...verifiedOfflineSourceIds]);
 		const repairInput = speech?.project ?? original;
 		const verifiedSourceGraph = validateRepairedSources(repairInput, speech?.project.sources ?? sources, repairedSources);
 		let admitted: SoundscaperProjectRepair | null = null;
 		if (verifiedSourceGraph) {
 			for (const id of verifiedSourceGraph.changesBySource.keys()) {
-				available.add(id);
+				retainableSourceIds.add(id);
 				if (repairedSources.get(id)?.source.kind === 'video') verifiedVideoOriginals.add(id);
 			}
-			if (verifiedSourceGraph.project.sources.every(({ id }) => available.has(id))) {
+			if (verifiedSourceGraph.project.sources.every(({ id }) => retainableSourceIds.has(id))) {
 				admitted = { project: verifiedSourceGraph.project, changes: [] };
 			}
 		} else admitted = speech?.admit() ?? null;
-		const repaired = admitted ?? repairSoundscaperProject(verifiedSourceGraph?.project ?? repairInput, available, {
+		const repaired = admitted ?? repairSoundscaperProject(verifiedSourceGraph?.project ?? repairInput, retainableSourceIds, {
 			verifiedVideoOriginals,
 			hasVerifiedAudioOriginal,
 			hasVerifiedAudioTranscript({ sourceId, body }) {
@@ -231,6 +258,12 @@ export async function recoverSoundscaperScape<Result>(
 		const sourceChanges: ProjectRecoveryChange[] = [];
 		for (const [id, repairs] of verifiedSourceGraph?.changesBySource ?? []) {
 			if (retained.has(id)) sourceChanges.push(...repairs);
+		}
+		for (const [index, source] of repaired.project.sources.entries()) {
+			if (restoredOfflineBodies.has(source.id)) sourceChanges.push(Object.freeze({
+				path: `sources[${String(index)}]`, reasonCode: 'data-reset',
+				reason: 'Restored the missing offline audio reference from verified project geometry.',
+			}));
 		}
 		const changes = speech || sourceChanges.length ? Object.freeze([
 			...(speech?.retainedChanges(repaired.project) ?? []), ...sourceChanges, ...repaired.changes,
@@ -271,6 +304,9 @@ export async function recoverSoundscaperScape<Result>(
 			project: { ...envelope.manifest.project, size: projectBytes.byteLength, sha256: digestBytes(projectBytes) } };
 		const names = new Set(assets.map(({ entry }) => entry));
 		const recoveredEntries = entries.filter(({ filename }) => names.has(filename));
+		for (const [id, entry] of restoredOfflineBodies) {
+			if (retained.has(id)) recoveredEntries.push(entry);
+		}
 		recoveredEntries.push(textEntry('project.json', projectBytes), textEntry('manifest.json', encoder.encode(JSON.stringify(manifest))));
 		const openRecoveredArchive = () => ({
 			async *getEntriesGenerator() { yield* recoveredEntries; return true; },
@@ -281,6 +317,18 @@ export async function recoverSoundscaperScape<Result>(
 			archiveByteSourceReaderFactory: openRecoveredArchive, collision: 'copy' });
 		return Object.freeze({ ...result, recoveryChanges: changes });
 	}, { blob: options.archiveReaderFactory, byteSource: options.archiveByteSourceReaderFactory });
+}
+
+function authoredFallbackSourceIds(project: Readonly<Record<string, unknown>>): ReadonlySet<string> {
+	const requirements = record(project.featureRequirements)?.requirements;
+	const sourceIds = new Set<string>();
+	if (!Array.isArray(requirements)) return sourceIds;
+	for (const value of requirements) {
+		const requirement = record(value);
+		const sourceId = record(requirement?.fallback)?.sourceId;
+		if (requirement?.disposition === 'rendered-fallback' && typeof sourceId === 'string') sourceIds.add(sourceId);
+	}
+	return sourceIds;
 }
 
 function verifyExtensionBody(body: InvalidExtensionBody | undefined): void {
@@ -409,8 +457,12 @@ function validateRepairedSources(original: Readonly<Record<string, unknown>>, so
 		})));
 	}
 	const project = { ...original, sources: admitted };
-	try { return validateSoundscaperProject(project) ? { project, changesBySource } : null; }
-	catch { return null; }
+	return isValidRecoveryProject(project) ? { project, changesBySource } : null;
+}
+
+function isValidRecoveryProject(project: unknown): project is SoundscaperProject {
+	try { return validateSoundscaperProject(project); }
+	catch { return false; }
 }
 
 function record(value: unknown): Readonly<Record<string, unknown>> | null {
