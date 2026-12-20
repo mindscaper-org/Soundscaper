@@ -3,7 +3,7 @@ import { raceAbortablePromise } from '../common/foundation/abort-race.ts';
 import { aggregateScapeErrors } from '../common/scape/abort.ts';
 import { createSoundscaperEditorCore } from './editor-core.ts';
 import type { ControllerOptions } from '../common/editor/controller/composition/controller-options.ts';
-import type { MacroFileBatchSession } from '../common/editor/controller/effects/macro-file-batch-service.ts';
+import { macroFileBatchIsDisabledPass, type MacroFileBatchSession } from '../common/editor/controller/effects/macro-file-batch-service.ts';
 import { createSoundscaperProjectRuntimeSelection } from './editor-project-runtime-selection.ts';
 import { createSoundscaperEphemeralProjectStore } from './editor-project-store.ts';
 import type { MacroBatchInput, MacroBatchTarget } from './desktop-macro-file-batch.ts';
@@ -74,6 +74,7 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 			async run(macro, resolveAudioInput, signal, exportNativeStep) {
 				signal.throwIfAborted();
 				if (macro.kind === 'script') return controller.actions.macros.runScript({ name: macro.name, source: macro.source, resolveAudioInput });
+				if (macroFileBatchIsDisabledPass(macro)) return;
 				const result = await controller.actions.macros.run({ name: macro.name, effects: macro.effects, exportNativeStep });
 				if (result === null) throw new Error('The macro could not run on this file.');
 				return result;
