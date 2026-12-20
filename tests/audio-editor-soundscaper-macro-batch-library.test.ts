@@ -101,7 +101,7 @@ void test('a desktop macro batch keeps the saved macros it started with across e
 	const createController = () => {
 		const macros = new Map<string, SavedMacro>();
 		return {
-			ready: Promise.resolve(), project, dispose() {},
+			ready: Promise.resolve(), project, dispose() {}, canCloseStore: () => true,
 			actions: {
 				project: { importFiles() {} }, timeline: { selectTrack() {}, setSelection() {} },
 				macros: {
@@ -185,7 +185,7 @@ void test('desktop macro batch reports committed WAVs and file conflicts despite
 		sources: [{ id: 'source', sampleRate: 48_000, frameCount: 4, channelCount: 1 }] });
 	const parent = { actions: { macros: { library: { list: () => [] } } } } as unknown as BindingParent;
 	const createController = () => ({
-		ready: Promise.resolve(), project, dispose() {},
+		ready: Promise.resolve(), project, dispose() {}, canCloseStore: () => true,
 		actions: {
 			project: { importFiles() {} }, timeline: { selectTrack() {}, setSelection() {} },
 			macros: { cancel() {}, library: { save() {} }, runScript() {} },
