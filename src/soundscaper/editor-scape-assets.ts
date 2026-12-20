@@ -19,9 +19,9 @@ export function createSoundscaperScapeProjectAssetExtension(): Readonly<ScapePro
 	return Object.freeze<ScapeProjectAssetExtension>({
 		...extension,
 		async stageImportAssets(request) {
-			const { rebindScapeAup4PreOriginClips } = await import('../common/editor/aup4-pre-origin.ts');
+			const { rebindScapeAup4BinClips } = await import('../common/editor/aup4-pre-origin.ts');
 			request.signal?.throwIfAborted();
-			rebindScapeAup4PreOriginClips(request.project, request.archiveProject, request.sourceIdMap);
+			rebindScapeAup4BinClips(request.project, request.archiveProject, request.sourceIdMap);
 			await extension.stageImportAssets(request);
 		},
 	});
