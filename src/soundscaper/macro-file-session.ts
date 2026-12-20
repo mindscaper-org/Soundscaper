@@ -3,11 +3,13 @@ import { raceAbortablePromise } from '../common/foundation/abort-race.ts';
 import { aggregateScapeErrors } from '../common/scape/abort.ts';
 import { createSoundscaperEditorCore } from './editor-core.ts';
 import type { ControllerOptions } from '../common/editor/controller/composition/controller-options.ts';
-import { macroFileBatchIsDisabledPass, type MacroFileBatchSession } from '../common/editor/controller/effects/macro-file-batch-service.ts';
+import type { MacroFileBatchSession } from '../common/editor/controller/effects/macro-file-batch-service.ts';
 import { createSoundscaperProjectRuntimeSelection } from './editor-project-runtime-selection.ts';
 import { createSoundscaperEphemeralProjectStore } from './editor-project-store.ts';
 import type { MacroBatchInput, MacroBatchTarget } from './desktop-macro-file-batch.ts';
 import { audacity41ExportIsStereo, audacity41ExportSettings } from '../common/editor/audacity-41-export-step.ts';
+
+const TEMPORARY_SESSION_CLOSE_FAILURE = 'The temporary macro session could not close.';
 
 interface Options extends Pick<ControllerOptions, 'locale' | 'copy' | 'confirmFileSizeWarning' | 'confirmMonoConversion'> {
 	readonly getAudiocomOrigin?: () => string | undefined;
@@ -45,6 +47,8 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 		const failures: unknown[] = [];
 		try { await controller.dispose(); } catch (error) { failures.push(error); }
 		if (store.getStatus().state !== 'closed') {
+			// A controller with live source readers must keep its store open.
+			if (!controller.canCloseStore()) return failures.length ? failures : [new Error(TEMPORARY_SESSION_CLOSE_FAILURE)];
 			try { await store.close(); } catch (error) { failures.push(error); }
 		}
 		return failures;
@@ -52,7 +56,7 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 	const dispose = async (): Promise<void> => {
 		const failures = await retire();
 		if (failures.length) {
-			throw aggregateScapeErrors(failures[0], failures.slice(1), 'The temporary macro session could not close.');
+			throw aggregateScapeErrors(failures[0], failures.slice(1), TEMPORARY_SESSION_CLOSE_FAILURE);
 		}
 	};
 	try {
@@ -74,7 +78,6 @@ export async function createSoundscaperMacroFileSession(input: MacroBatchInput, 
 			async run(macro, resolveAudioInput, signal, exportNativeStep) {
 				signal.throwIfAborted();
 				if (macro.kind === 'script') return controller.actions.macros.runScript({ name: macro.name, source: macro.source, resolveAudioInput });
-				if (macroFileBatchIsDisabledPass(macro)) return;
 				const result = await controller.actions.macros.run({ name: macro.name, effects: macro.effects, exportNativeStep });
 				if (result === null) throw new Error('The macro could not run on this file.');
 				return result;

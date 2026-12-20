@@ -69,7 +69,7 @@ export async function runHeadlessMacroBatch(bridge: HeadlessMacroBridge): Promis
 				onProgress: report,
 			});
 			report(rows);
-			success = rows.every(row => row.status === 'completed');
+			success = rows.every(row => row.status === 'completed' && row.cleanupMessage === undefined);
 		} finally {
 			await Promise.allSettled([
 				...inputs.map(input => Promise.resolve().then(() => fileService.releaseRead(input.id))),
