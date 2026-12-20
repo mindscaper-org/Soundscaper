@@ -210,6 +210,17 @@ test.describe('Soundscaper routing inspector', () => {
 		await stripInspector.getByRole('button', { name: 'Add connection', exact: true }).click();
 		await expect(edges).toHaveCount(edgeCount + 1);
 		await expect(graph.locator('.kw-routing-graph__status')).toContainText('Connection added');
+		await editor.locator('[data-mixer-panel]').getByRole('button', { name: 'Add send bus', exact: true }).click();
+		const send = graph.locator('[data-routing-node^="mixer-node:"]');
+		await expect(send).toHaveCount(1);
+		const sendId = (await send.getAttribute('data-routing-node')).slice('mixer-node:'.length);
+		await edge.click();
+		await expect(inspector.locator('select[name="kind"]')).toBeDisabled();
+		await inspector.locator('select[name="destination"]').selectOption(JSON.stringify({ kind: 'mixer-node', id: sendId }));
+		await inspector.getByRole('button', { name: 'Save connection', exact: true }).click();
+		await expect(graph.locator('.kw-routing-graph__status')).toContainText('Connection rewired');
+		await expect(edge).toHaveAttribute('aria-label', /send.*pre-fader.*Disabled/u);
+		await expect(inspector.getByLabel('Level (dB)', { exact: true })).toHaveValue('-6');
 		expect(clientErrors).toEqual([]);
 	});
 });
