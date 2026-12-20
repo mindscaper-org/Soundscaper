@@ -56,6 +56,7 @@ export async function inspectSoundscaperProjectRecovery(
 	const videoEvidence: SoundscaperRecoveryVideoEvidence = { originalDigests: new WeakMap(), timingReferences: new Map() };
 	const preparedSnapshots = new Map<number, PreparedSnapshot>();
 	let title: string | undefined;
+	let timeout: Error | undefined;
 	for (const row of rows) {
 		try {
 			const project = record(row.project);
@@ -77,11 +78,14 @@ export async function inspectSoundscaperProjectRecovery(
 				status: changes.length === 0 ? 'usable' as const : 'repairable' as const,
 				changes, error: row.diagnostic ?? null }));
 		} catch (error) {
-			if (isSoundscaperRecoveryBlockedFailure(error) || (error instanceof Error && error.name === 'TimeoutError')) throw error;
+			if (isSoundscaperRecoveryBlockedFailure(error)) throw error;
+			const timedOut = error instanceof Error && error.name === 'TimeoutError';
+			if (timedOut) timeout ??= error;
 			candidates.push(Object.freeze({ key: row.key, kind: row.kind, revision: row.revision,
-				status: 'unrecoverable' as const, changes: NO_RECOVERY_CHANGES, error: message(error) }));
+				status: timedOut ? 'unavailable' as const : 'unrecoverable' as const, changes: NO_RECOVERY_CHANGES, error: message(error) }));
 		}
 	}
+	if (timeout && !candidates.some(({ status }) => status === 'usable' || status === 'repairable')) throw timeout;
 	const inspection: SoundscaperProjectRecoveryInspection = Object.freeze({
 		projectId, title: title ?? 'Damaged project', candidates: Object.freeze(candidates),
 	});
@@ -98,7 +102,7 @@ export async function createSoundscaperProjectRecoveryCopy(
 	if (!Number.isSafeInteger(candidateIndex) || candidateIndex < 0) throw new Error('A recovery candidate is required.');
 	const row = authority.rows[candidateIndex];
 	const candidate = inspection.candidates[candidateIndex];
-	if (!row || !candidate || candidate.status === 'unrecoverable') throw new Error('This recovery candidate cannot be restored.');
+	if (!row || (candidate?.status !== 'usable' && candidate?.status !== 'repairable')) throw new Error('This recovery candidate cannot be restored.');
 	if (authority.operation) {
 		if (authority.operation.candidateIndex !== candidateIndex) throw new Error('A different recovery candidate is already being restored.');
 		return authority.operation.result;

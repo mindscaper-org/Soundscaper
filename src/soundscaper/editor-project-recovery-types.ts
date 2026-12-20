@@ -13,7 +13,7 @@ export interface SoundscaperProjectRecoveryCandidate {
 	readonly key: string;
 	readonly revision: number | null;
 	readonly kind: 'current' | 'revision';
-	readonly status: 'usable' | 'repairable' | 'unrecoverable';
+	readonly status: 'usable' | 'repairable' | 'unavailable' | 'unrecoverable';
 	readonly changes: readonly SoundscaperProjectRecoveryChange[];
 	readonly error: string | null;
 }
