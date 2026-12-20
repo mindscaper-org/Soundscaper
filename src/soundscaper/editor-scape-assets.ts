@@ -11,9 +11,18 @@ import { createSoundscaperNativePluginStateScapeExtension } from
 	'./editor-native-plugin-state-scape.ts';
 
 export function createSoundscaperScapeProjectAssetExtension(): Readonly<ScapeProjectAssetExtension> {
-	return composeScapeProjectAssetExtensions([
+	const extension = composeScapeProjectAssetExtensions([
 		createSoundscaperNativePluginStateScapeExtension(),
 		createAssistanceTranscriptScapeProjectAssetExtensionV1(),
 		createAssistanceTtsScriptScapeProjectAssetExtensionV1(),
 	]);
+	return Object.freeze<ScapeProjectAssetExtension>({
+		...extension,
+		async stageImportAssets(request) {
+			const { rebindScapeAup4PreOriginClips } = await import('../common/editor/aup4-pre-origin.ts');
+			request.signal?.throwIfAborted();
+			rebindScapeAup4PreOriginClips(request.project, request.archiveProject, request.sourceIdMap);
+			await extension.stageImportAssets(request);
+		},
+	});
 }
