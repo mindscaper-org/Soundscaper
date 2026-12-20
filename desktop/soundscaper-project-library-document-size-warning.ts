@@ -4,7 +4,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { confirmDesktopFileSizeWarning, type DesktopSaveSizeWarning } from './save-size-warning-dialog.ts';
 import { assertSoundscaperDesktopProjectLibraryPublicationLease, readSoundscaperDesktopProjectLibraryMetadataSnapshot } from './soundscaper-project-library-publication-persistence.ts';
 import { SoundscaperDesktopProjectLibraryPublicationRefusal, type SoundscaperDesktopProjectLibraryPublicationPlan } from './soundscaper-project-library-publication-contract.ts';
-import { assertSoundscaperDesktopFencedPublication, assertSoundscaperDesktopPublicationPreflight, type SoundscaperDesktopConditionalPublication } from './soundscaper-project-library-write-fence.ts';
+import { assertSoundscaperDesktopFencedPublication, assertSoundscaperDesktopPublicationPreflight, SoundscaperDesktopMetadataRecoveryRequired, type SoundscaperDesktopConditionalPublication } from './soundscaper-project-library-write-fence.ts';
+import type { SoundscaperDesktopMetadataSettlement } from './soundscaper-project-library-committed-metadata.ts';
 
 const DOCUMENT_SIZE_WARNING_BYTES = 256 * 1024 * 1024;
 export type SoundscaperDesktopDocumentSizeConfirmation = (warning: Readonly<DesktopSaveSizeWarning>) => Promise<boolean>;
@@ -30,12 +31,10 @@ export class SoundscaperDesktopDocumentSizeAdmission {
 
 /** Revalidate lease, exact predecessor, cancellation and fence around the native dialog. */
 export function soundscaperDocumentPublicationGuard(database: DatabaseSync, plan: Readonly<SoundscaperDesktopProjectLibraryPublicationPlan>,
-	now: () => number, signal?: AbortSignal, conditional?: SoundscaperDesktopConditionalPublication): () => void {
-	return () => {
-		signal?.throwIfAborted();
-		assertSoundscaperDesktopProjectLibraryPublicationLease(database, plan.lease, now());
-		const project = plan.bundle.project;
-		assertSoundscaperDesktopPublicationPreflight(database, project.projectId, project.projectRevision);
+	now: () => number, signal?: AbortSignal, conditional?: SoundscaperDesktopConditionalPublication,
+	settleCommittedMetadata?: SoundscaperDesktopMetadataSettlement): () => void {
+	const project = plan.bundle.project;
+	function assertSuccessor() {
 		if (readSoundscaperDesktopProjectLibraryMetadataSnapshot(database).metadata.revision !== plan.expectedMetadataRevision) {
 			throw new SoundscaperDesktopProjectLibraryPublicationRefusal('compare-and-swap', 'Project metadata changed during document size admission.');
 		}
@@ -43,5 +42,18 @@ export function soundscaperDocumentPublicationGuard(database: DatabaseSync, plan
 			if (!plan.expectedProject) throw new TypeError('Fenced publication requires an exact predecessor.');
 			assertSoundscaperDesktopFencedPublication(database, project.projectId, conditional, plan.expectedProject.projectRevision);
 		}
+	}
+	const preflight = () => assertSoundscaperDesktopPublicationPreflight(database, project.projectId, project.projectRevision);
+	return () => {
+		signal?.throwIfAborted();
+		assertSoundscaperDesktopProjectLibraryPublicationLease(database, plan.lease, now());
+		try { preflight(); }
+		catch (error) {
+			if (!(error instanceof SoundscaperDesktopMetadataRecoveryRequired) || !settleCommittedMetadata) throw error;
+			assertSuccessor();
+			if (!settleCommittedMetadata(plan.lease, plan.expectedMetadataRevision)) throw error;
+			preflight();
+		}
+		assertSuccessor();
 	};
 }

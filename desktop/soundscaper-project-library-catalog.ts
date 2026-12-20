@@ -19,6 +19,7 @@ import {
 import {
 	createSoundscaperDesktopProjectLibraryMetadataReader as createMetadataReader,
 } from './soundscaper-project-library-metadata-reader.ts';
+import { settleOwnedSoundscaperDesktopCommittedMetadata } from './soundscaper-project-library-committed-metadata.ts';
 import {
 	encodeSoundscaperDesktopProjectLibraryMetadataRow as encodeMetadataRow,
 	freezeSoundscaperDesktopProjectLibraryLease as freezeLease,
@@ -272,6 +273,11 @@ export class SoundscaperDesktopProjectLibraryCatalog {
 			}
 			throw new Error('Soundscaper desktop baseline metadata changed outside its recovery journal');
 		}));
+	}
+	settleCommittedMetadataForPublication(lease: SoundscaperDesktopProjectLibraryLease, expectedRevision: number): boolean {
+		this.#assertReady();
+		return settleOwnedSoundscaperDesktopCommittedMetadata(this.#database, lease, expectedRevision,
+			operation => this.#exclusiveMetadataOperation(() => this.#transaction(operation)), id => this.#settlePublication(id, lease));
 	}
 
 	#preparePublication(

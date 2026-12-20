@@ -26,6 +26,10 @@ export interface SoundscaperDesktopConditionalPublication {
 	readonly expectedDocument: SoundscaperDesktopExpectedProjectDocument;
 }
 
+export class SoundscaperDesktopMetadataRecoveryRequired extends Error {
+	constructor() { super('Soundscaper desktop baseline metadata recovery is required before body publication'); }
+}
+
 /** Called inside the same SQLite transaction that makes the revision current. */
 export function assertSoundscaperDesktopFencedPublication(
 	database: DatabaseSync,
@@ -73,7 +77,7 @@ export function assertSoundscaperDesktopPublicationPreflight(
 	`, projectId, projectRevision);
 	switch (row?.blocker) {
 		case 'publication': throw new Error('Soundscaper desktop baseline publication recovery is required');
-		case 'metadata': throw new Error('Soundscaper desktop baseline metadata recovery is required before body publication');
+		case 'metadata': throw new SoundscaperDesktopMetadataRecoveryRequired();
 		case 'occupied': throw new Error('Soundscaper desktop baseline next project revision is occupied');
 	}
 }

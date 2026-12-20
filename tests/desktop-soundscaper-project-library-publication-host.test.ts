@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { access, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { chmodSync } from 'node:fs';
+import { access, mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +18,229 @@ import type {
 } from '../desktop/soundscaper-project-library-publication-contract.ts';
 import type { SoundscaperDesktopProjectLibraryLease } from '../desktop/soundscaper-project-library-persistence-codecs.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+
+test('a live successor settles the same writer’s committed publication without replay', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-live-settlement-'));
+	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath), stageRoot = join(paths.libraryRoot, 'stage');
+	const canDenyUnlink = process.platform !== 'win32' && process.getuid?.() !== 0;
+	const interrupted = new Error('Stopped before committed stage retirement');
+	let interrupt = true;
+	const options = mainOptions(appDataPath, phase => {
+		if (phase !== 'committed' || !interrupt) return;
+		interrupt = false;
+		if (!canDenyUnlink) throw interrupted;
+		chmodSync(stageRoot, 0o500);
+	});
+	const main = await SoundscaperDesktopProjectLibraryMain.start(options);
+	const project = createSoundscaperProject({ id: 'live-settlement', title: 'First save' });
+	try {
+		const session = main.openSession(options.handshake);
+		const publicationId = '1'.repeat(48);
+		const admission = await session.beginPublication({ publicationId, expectedMetadataRevision: 0, expectedProject: null, project, bodies: [] });
+		if (canDenyUnlink) await assert.rejects(session.finishPublication({ publicationId }), { code: 'EACCES', syscall: 'unlink' });
+		else await assert.rejects(session.finishPublication({ publicationId }), error => error === interrupted);
+		const first = await session.readProjectBundle(project.id);
+		assert.ok(first);
+		assert.equal(first.project.id, admission.projectEntryId);
+		assert.equal(first.project.name, 'First save');
+		assert.equal(first.metadataRevision, 1);
+		const firstPath = join(paths.projectsRoot, first.project.metadataFile), firstBytes = await readFile(firstPath);
+		const stages = await readdir(stageRoot);
+		assert.equal(stages.length, 1);
+		assert.deepEqual(await readFile(join(stageRoot, stages[0]!)), firstBytes);
+
+		const next = { publicationId: '2'.repeat(48), expectedMetadataRevision: 1,
+			expectedProject: { projectRevision: first.project.projectRevision, projectSha256: first.project.sha256 },
+			project: applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'Second save' }), bodies: [] };
+		if (canDenyUnlink) {
+			await assert.rejects(session.beginPublication(next), { code: 'EACCES', syscall: 'unlink' });
+			assert.deepEqual(await session.readProjectBundle(project.id), first);
+			assert.deepEqual(await readdir(stageRoot), stages);
+			chmodSync(stageRoot, 0o700);
+		}
+		const starting = session.beginPublication(next);
+		const competing = session.beginPublication({ ...next, publicationId: '3'.repeat(48) });
+		await assert.rejects(competing, /publication capacity is exhausted/u);
+		const secondAdmission = await starting;
+		const second = await session.finishPublication({ publicationId: next.publicationId });
+		assert.equal(second.project.id, secondAdmission.projectEntryId);
+		assert.equal(second.project.name, 'Second save');
+		assert.equal(second.metadataRevision, 2);
+		assert.deepEqual(await session.readProjectBundle(project.id), second);
+		await assert.rejects(session.finishPublication({ publicationId }), /publication does not belong to this main session/u);
+		await assert.rejects(session.finishPublication({ publicationId: next.publicationId }), /publication does not belong to this main session/u);
+		assert.deepEqual(await readFile(firstPath), firstBytes);
+		assert.deepEqual(await readdir(stageRoot), []);
+		using database = new DatabaseSync(paths.databasePath, { readOnly: true });
+		assert.deepEqual(database.prepare('SELECT state FROM publication_journal ORDER BY expected_metadata_revision').all()
+			.map(row => row.state), ['complete', 'complete']);
+	} finally {
+		if (canDenyUnlink && !interrupt) chmodSync(stageRoot, 0o700);
+		await main.close();
+	}
+});
+
+test('a live successor does not complete an uncommitted publication', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-uncommitted-settlement-'));
+	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const interrupted = new Error('Stopped after preparing the journal');
+	let interrupt = true;
+	const options = mainOptions(appDataPath, phase => {
+		if (phase !== 'prepared' || !interrupt) return;
+		interrupt = false;
+		throw interrupted;
+	});
+	const main = await SoundscaperDesktopProjectLibraryMain.start(options);
+	try {
+		const session = main.openSession(options.handshake);
+		const project = createSoundscaperProject({ id: 'uncommitted-settlement', title: 'Prepared save' });
+		const request = { publicationId: 'a'.repeat(48), expectedMetadataRevision: 0, expectedProject: null, project, bodies: [] };
+		await session.beginPublication(request);
+		await assert.rejects(session.finishPublication({ publicationId: request.publicationId }), error => error === interrupted);
+		await assert.rejects(session.beginPublication({ ...request, publicationId: 'b'.repeat(48) }), /publication recovery is required/u);
+		assert.equal(await session.readProjectBundle(project.id), null);
+		using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath, { readOnly: true });
+		assert.equal(database.prepare('SELECT state FROM publication_journal').get()?.state, 'prepared');
+	} finally { await main.close(); }
+});
+
+test('a live successor cannot settle a committed publication from another lease', async context => {
+	const fixture = await clockedPublication(context);
+	const interrupted = new Error('Stopped after committing the journal');
+	fixture.atCheckpoint(phase => { if (phase === 'committed') throw interrupted; });
+	await assert.rejects(fixture.host.publish(fixture.request), error => error === interrupted);
+	fixture.atCheckpoint(() => undefined);
+	const next = { ...fixture.request, expectedMetadataRevision: 1,
+		project: createSoundscaperProject({ id: 'foreign-successor', title: 'Successor project' }) };
+	const stageRoot = join(fixture.host.paths.libraryRoot, 'stage');
+	const firstStages = await readdir(stageRoot);
+	assert.equal(firstStages.length, 1);
+
+	fixture.expire();
+	await assert.rejects(fixture.host.publish(next), /writer lease/u);
+	const takeover = catalog(fixture.database, 'foreign-writer', '2'.repeat(48), () => fixture.request.lease.expiresAtMs);
+	takeover.acceptHandshake(createSoundscaperDesktopProjectLibraryHandshake());
+	const lease = takeover.acquireLease({ ttlMs: 1_000 });
+	await assert.rejects(fixture.host.publish({ ...next, lease }), /publication recovery is required/u);
+	assert.deepEqual(await readdir(stageRoot), firstStages);
+	assert.equal(fixture.database.prepare('SELECT state FROM publication_journal').get()?.state, 'committed');
+
+	assert.equal((await fixture.host.recover({ lease })).projectId, fixture.request.project.id);
+	assert.equal((await fixture.host.publish({ ...next, lease })).metadataRevision, 2);
+});
+
+test('a live Save settles an owned committed Delete after metadata storage becomes writable', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-live-metadata-settlement-'));
+	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	let competingWriter: DatabaseSync | undefined, lockOnce = false;
+	const options = mainOptions(appDataPath, phase => {
+		if (phase !== 'committed' || !lockOnce) return;
+		lockOnce = false;
+		competingWriter?.exec('BEGIN IMMEDIATE');
+	});
+	const main = await SoundscaperDesktopProjectLibraryMain.start(options);
+	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
+	const removed = createSoundscaperProject({ id: 'to-delete', title: 'Closed project' });
+	const survivor = createSoundscaperProject({ id: 'to-retain', title: 'Remaining project' });
+	try {
+		competingWriter = new DatabaseSync(paths.databasePath);
+		const session = main.openSession(options.handshake);
+		const firstId = '1'.repeat(48), secondId = '2'.repeat(48);
+		await session.beginPublication({ publicationId: firstId, project: removed, expectedMetadataRevision: 0, expectedProject: null, bodies: [] });
+		const first = await session.finishPublication({ publicationId: firstId });
+		await session.beginPublication({ publicationId: secondId, project: survivor, expectedMetadataRevision: 1, expectedProject: null, bodies: [] });
+		const second = await session.finishPublication({ publicationId: secondId });
+		lockOnce = true;
+		await assert.rejects(session.deleteProject({ projectId: removed.id, expectedMetadataRevision: 2,
+			expectedProject: { projectRevision: first.project.projectRevision, projectSha256: first.project.sha256 } }), /database is locked/u);
+		const deletion = await session.listProjects();
+		assert.equal(deletion.metadataRevision, 3);
+		assert.deepEqual(deletion.projects.map(project => project.id), [survivor.id]);
+		assert.equal(await session.readProjectBundle(removed.id), null);
+		assert.deepEqual(await session.readProjectBundle(survivor.id), { ...second, metadataRevision: 3 });
+		assert.equal(competingWriter.prepare('SELECT state FROM metadata_journal').get()?.state, 'committed');
+
+		const next = { publicationId: '3'.repeat(48), expectedMetadataRevision: 3,
+			expectedProject: { projectRevision: second.project.projectRevision, projectSha256: second.project.sha256 },
+			project: applySoundscaperProjectCommand(survivor, { type: 'project/rename', title: 'Save after deletion' }), bodies: [] };
+		await assert.rejects(session.beginPublication(next), /database is locked/u);
+		assert.equal(competingWriter.prepare('SELECT state FROM metadata_journal').get()?.state, 'committed');
+		competingWriter.exec('ROLLBACK');
+		const staleFence = await session.claimProjectWriteFence(survivor.id);
+		const writeFence = await session.claimProjectWriteFence(survivor.id);
+		await assert.rejects(session.beginPublication({ ...next, writeFence: staleFence, expectedDocument: survivor }), /lost its expected document or writer/u);
+		assert.equal(competingWriter.prepare('SELECT state FROM metadata_journal').get()?.state, 'committed');
+		const starting = session.beginPublication({ ...next, writeFence, expectedDocument: survivor });
+		await assert.rejects(session.beginPublication({ ...next, publicationId: '4'.repeat(48) }), /publication capacity is exhausted/u);
+		const admitted = await starting;
+		const accepted = await session.finishPublication({ publicationId: next.publicationId });
+		assert.equal(accepted.metadataRevision, 4);
+		assert.equal(accepted.project.id, admitted.projectEntryId);
+		assert.equal(accepted.project.name, 'Save after deletion');
+		assert.deepEqual(await session.readProjectBundle(survivor.id), accepted);
+		assert.equal(await session.readProjectBundle(removed.id), null);
+		assert.equal(competingWriter.prepare('SELECT state FROM metadata_journal').get()?.state, 'complete');
+	} finally {
+		if (competingWriter?.isTransaction) competingWriter.exec('ROLLBACK');
+		competingWriter?.close();
+		await main.close();
+	}
+});
+
+test('a live Save does not settle a prepared metadata deletion', async context => {
+	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-prepared-metadata-settlement-'));
+	context.after(() => rm(appDataPath, { recursive: true, force: true }));
+	const stopped = new Error('Stopped before metadata commit');
+	let interruptOnce = false;
+	const options = mainOptions(appDataPath, phase => {
+		if (phase !== 'prepared' || !interruptOnce) return;
+		interruptOnce = false;
+		throw stopped;
+	});
+	const main = await SoundscaperDesktopProjectLibraryMain.start(options);
+	try {
+		const session = main.openSession(options.handshake);
+		const project = createSoundscaperProject({ id: 'prepared-delete', title: 'Still available' });
+		const publicationId = '1'.repeat(48);
+		await session.beginPublication({ publicationId, project, expectedMetadataRevision: 0, expectedProject: null, bodies: [] });
+		const saved = await session.finishPublication({ publicationId });
+		const expectedProject = { projectRevision: saved.project.projectRevision, projectSha256: saved.project.sha256 };
+		interruptOnce = true;
+		await assert.rejects(session.deleteProject({ projectId: project.id, expectedMetadataRevision: 1, expectedProject }), error => error === stopped);
+		const next = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'Still not deleted' });
+		await assert.rejects(session.beginPublication({ publicationId: '2'.repeat(48), project: next,
+			expectedMetadataRevision: 1, expectedProject, bodies: [] }), /metadata recovery is required before body publication/u);
+		assert.deepEqual(await session.readProjectBundle(project.id), saved);
+		using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath, { readOnly: true });
+		assert.equal(database.prepare('SELECT state FROM metadata_journal').get()?.state, 'prepared');
+	} finally { await main.close(); }
+});
+
+test('a live Save cannot settle committed metadata from a different or expired library lease', () => {
+	using database = new DatabaseSync(':memory:');
+	initializeSoundscaperDesktopProjectLibraryDatabase(database);
+	const handshake = createSoundscaperDesktopProjectLibraryHandshake(), stopped = new Error('Stopped after metadata commit');
+	let now = 0;
+	const first = SoundscaperDesktopProjectLibraryCatalog.create({ database,
+		owner: { product: 'soundscaper', processId: 1, instanceId: 'original-metadata-owner' },
+		now: () => now, checkpoint(phase: string) { if (phase === 'committed') throw stopped; } });
+	first.acceptHandshake(handshake);
+	const lease = first.acquireLease({ ttlMs: 1_000 });
+	assert.throws(() => first.publishMetadata({ expectedRevision: 0, lease,
+		metadata: { schemaVersion: 1, revision: 1, projects: [], media: [] } }), error => error === stopped);
+	assert.equal(first.settleCommittedMetadataForPublication(lease, 0), false);
+	assert.equal(database.prepare('SELECT state FROM metadata_journal').get()?.state, 'committed');
+	now = lease.expiresAtMs;
+	assert.throws(() => first.settleCommittedMetadataForPublication(lease, 1), /lease holder no longer owns the lease/u);
+	const foreign = catalog(database, 'different-metadata-owner', 'f'.repeat(48), () => now);
+	foreign.acceptHandshake(handshake);
+	const takeover = foreign.acquireLease({ ttlMs: 1_000 });
+	assert.equal(foreign.settleCommittedMetadataForPublication(takeover, 1), false);
+	assert.equal(database.prepare('SELECT state FROM metadata_journal').get()?.state, 'committed');
+	assert.equal(foreign.recoverMetadata({ lease: takeover }).outcome, 'committed');
+});
 
 test('lease loss preserves an aborted publication journal and stages for takeover recovery', async (context) => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-publication-lease-loss-'));

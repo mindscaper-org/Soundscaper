@@ -7,6 +7,8 @@ import { soundscaperDesktopProjectLibraryPublicationRefusalCode } from './sounds
 import { assertSoundscaperDesktopFencedPublication, matchesSoundscaperDesktopFencedCurrent, type SoundscaperDesktopConditionalPublication } from './soundscaper-project-library-write-fence.ts';
 import { SoundscaperDesktopDocumentSizeAdmission, soundscaperDocumentPublicationGuard, type SoundscaperDesktopDocumentSizeConfirmation } from './soundscaper-project-library-document-size-warning.ts';
 import { SoundscaperDesktopAdmittedPublicationProject } from './soundscaper-project-library-publication-transport.ts';
+import { SoundscaperDesktopCommittedPublication } from './soundscaper-project-library-committed-publication.ts';
+import type { SoundscaperDesktopMetadataSettlement } from './soundscaper-project-library-committed-metadata.ts';
 
 import {
 	createSoundscaperDesktopProjectLibraryPaths,
@@ -51,7 +53,6 @@ import {
 	readSoundscaperDesktopProjectLibraryMetadataSnapshot,
 	readSoundscaperDesktopProjectLibraryPendingPublication,
 	readSoundscaperDesktopProjectLibraryPublicationById,
-	settleSoundscaperDesktopProjectLibraryPublication,
 } from './soundscaper-project-library-publication-persistence.ts';
 import type { SoundscaperDesktopProjectLibraryLease } from './soundscaper-project-library-persistence-codecs.ts';
 import {
@@ -82,13 +83,14 @@ export interface SoundscaperDesktopProjectLibraryPublicationRecovery {
 	readonly metadataRevision: number | null;
 }
 
-const CREATE_FIELDS = ['database', 'appDataPath', 'checkpoint', 'now', 'randomId', 'confirmFileSizeWarning'] as const;
+const CREATE_FIELDS = ['database', 'appDataPath', 'checkpoint', 'now', 'randomId', 'confirmFileSizeWarning', 'settleCommittedMetadata'] as const;
 const RECOVER_FIELDS = ['lease'] as const;
 const READ_FIELDS = ['offset', 'length', 'signal'] as const;
 const ID = /^[a-f0-9]{48}$/u;
 
 interface CreateOptions {
 	readonly confirmFileSizeWarning?: SoundscaperDesktopDocumentSizeConfirmation;
+	readonly settleCommittedMetadata?: SoundscaperDesktopMetadataSettlement;
 	readonly database: DatabaseSync;
 	readonly appDataPath: string;
 	readonly checkpoint?: (phase: SoundscaperDesktopProjectLibraryPublicationCheckpoint) => void;
@@ -100,8 +102,10 @@ interface CreateOptions {
 export class SoundscaperDesktopProjectLibraryPublicationHost {
 	readonly paths: Readonly<SoundscaperDesktopProjectLibraryPaths>;
 	readonly #checkpoint: (phase: SoundscaperDesktopProjectLibraryPublicationCheckpoint) => void;
+	readonly #committedPublication: SoundscaperDesktopCommittedPublication;
 	readonly #database: DatabaseSync;
 	readonly #documentSizeAdmission: SoundscaperDesktopDocumentSizeAdmission;
+	readonly #settleCommittedMetadata: SoundscaperDesktopMetadataSettlement | undefined;
 	readonly #gate = createSoundscaperDesktopProjectLibraryHandshakeGate();
 	readonly #managedBodies: SoundscaperDesktopProjectLibraryManagedBodies;
 	readonly #now: () => number;
@@ -115,10 +119,13 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		this.#database = options.database;
 		this.#managedBodies = new SoundscaperDesktopProjectLibraryManagedBodies(options.database);
 		this.#documentSizeAdmission = new SoundscaperDesktopDocumentSizeAdmission(options.confirmFileSizeWarning);
+		this.#settleCommittedMetadata = options.settleCommittedMetadata;
 		this.paths = createSoundscaperDesktopProjectLibraryPaths(options.appDataPath);
 		this.#checkpoint = options.checkpoint ?? (() => {});
 		this.#now = options.now ?? Date.now;
 		this.#randomId = options.randomId ?? (() => randomBytes(24).toString('hex'));
+		this.#committedPublication = new SoundscaperDesktopCommittedPublication(this.#database, this.paths.libraryRoot,
+			() => this.#timestamp(), () => this.#checkpoint('complete'));
 	}
 
 	static create(value: unknown): SoundscaperDesktopProjectLibraryPublicationHost {
@@ -126,7 +133,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 		if (!(options.database instanceof DatabaseSync) || typeof options.appDataPath !== 'string') {
 			throw new TypeError('Soundscaper desktop baseline publication host requires database and appData path');
 		}
-		for (const field of ['checkpoint', 'now', 'randomId', 'confirmFileSizeWarning'] as const) {
+		for (const field of ['checkpoint', 'now', 'randomId', 'confirmFileSizeWarning', 'settleCommittedMetadata'] as const) {
 			if (options[field] !== undefined && typeof options[field] !== 'function') {
 				throw new TypeError(`Soundscaper desktop baseline publication host ${field} must be a function`);
 			}
@@ -135,6 +142,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 			database: options.database,
 			appDataPath: options.appDataPath,
 			confirmFileSizeWarning: options.confirmFileSizeWarning as CreateOptions['confirmFileSizeWarning'],
+			settleCommittedMetadata: options.settleCommittedMetadata as CreateOptions['settleCommittedMetadata'],
 			...(options.checkpoint === undefined ? {} : { checkpoint: options.checkpoint as CreateOptions['checkpoint'] }),
 			...(options.now === undefined ? {} : { now: options.now as CreateOptions['now'] }),
 			...(options.randomId === undefined ? {} : { randomId: options.randomId as CreateOptions['randomId'] }),
@@ -205,9 +213,10 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 				retainedMedia,
 				admittedProject,
 			);
+			await this.#committedPublication.settleBeforeAdmission(plan, signal, conditional);
 			onProjectEntryId?.(plan.entryId);
 			await this.#documentSizeAdmission.admit(plan.bundle.project, current.metadata.projects,
-				soundscaperDocumentPublicationGuard(this.#database, plan, () => this.#timestamp(), signal, conditional));
+				soundscaperDocumentPublicationGuard(this.#database, plan, () => this.#timestamp(), signal, conditional, this.#settleCommittedMetadata));
 			const transactionId = this.#newId();
 			const stages = await stageSoundscaperDesktopProjectLibraryPublication(
 				this.paths,
@@ -265,19 +274,9 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 					) : null,
 				);
 				committed = true;
+				this.#committedPublication.record(transactionId, plan.lease);
 				this.#checkpoint('committed');
-				await materializeSoundscaperDesktopProjectLibraryPublication(
-					this.paths.libraryRoot,
-					publication.stages,
-					{ previous: authenticated },
-				);
-				settleSoundscaperDesktopProjectLibraryPublication(
-					this.#database,
-					transactionId,
-					plan.lease,
-					this.#timestamp(),
-				);
-				this.#checkpoint('complete');
+				await this.#committedPublication.settle(publication, plan.lease, authenticated);
 				await this.reclaimStorage().catch(() => undefined);
 				return plan.bundle;
 			} catch (error) {
@@ -337,18 +336,7 @@ export class SoundscaperDesktopProjectLibraryPublicationHost {
 				);
 			}
 			if (publication.state === 'committed') {
-				await materializeSoundscaperDesktopProjectLibraryPublication(
-					this.paths.libraryRoot,
-					publication.stages,
-					{ previous: authenticated },
-				);
-				settleSoundscaperDesktopProjectLibraryPublication(
-					this.#database,
-					publication.transactionId,
-					lease,
-					this.#timestamp(),
-				);
-				this.#checkpoint('complete');
+				await this.#committedPublication.settle(publication, lease, authenticated);
 			}
 			await this.reclaimStorage().catch(() => undefined);
 			return freezeRecovery('committed', publication);

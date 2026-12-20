@@ -196,16 +196,18 @@ export class SoundscaperDesktopProjectLibraryMain {
 				...(options.testControl?.checkpoint ? { checkpoint: options.testControl.checkpoint } : {}),
 			});
 			catalog.acceptHandshake(options.handshake);
+			const readyCatalog = catalog;
 			const host = SoundscaperDesktopProjectLibraryPublicationHost.create({
 				database,
 				appDataPath: options.appDataPath,
 				confirmFileSizeWarning: options.confirmFileSizeWarning,
+				settleCommittedMetadata: (writer: SoundscaperDesktopProjectLibraryLease, revision: number) =>
+					readyCatalog.settleCommittedMetadataForPublication(writer, revision),
 				...(options.testControl?.checkpoint ? { checkpoint: options.testControl.checkpoint } : {}),
 			});
 			host.acceptHandshake(options.handshake);
 			// A crashed owner leaves its lease unexpired, so wait it out rather than
 			// failing startup before any window exists.
-			const readyCatalog = catalog;
 			lease = await acquireSoundscaperDesktopProjectLibraryLeaseWithWait(
 				() => readyCatalog.acquireLease({ ttlMs: leaseTtlMs }),
 				{ waitMs: leaseTtlMs + 1_000 },
