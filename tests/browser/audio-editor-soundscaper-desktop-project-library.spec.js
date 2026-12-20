@@ -12,7 +12,72 @@ import {
 	waitForProjectActivation,
 } from './audio-editor-test-helpers.js';
 import { SOUNDSCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
+import { installDesktopSpeedWarmupManifest } from './helpers/desktop-speed-warmup-fixture.js';
 import { SUBPROJECT_LIBRARY_SETTING } from '../../src/common/editor/subproject-library-setting.ts';
+import { createSoundscaperProject } from '../../src/soundscaper/editor-project.ts';
+import { createSoundscaperEphemeralProjectStore } from '../../src/soundscaper/editor-project-store.ts';
+import { createSoundscaperScapeNativeRuntime } from '../../src/soundscaper/editor-scape-native.ts';
+
+test('Desktop shell open uses the renewed read receipt for the selected Scape project', async ({ page }) => {
+	const title = 'Selected desktop project';
+	const project = createSoundscaperProject({
+		id: 'shell-open-selected-project', title,
+		sources: [{ id: 'shell-audio', frameCount: 4, channelCount: 1, sampleRate: 48_000 }],
+		clips: [{ id: 'shell-clip', sourceId: 'shell-audio', durationFrames: 4 }],
+		tracks: [{ id: 'shell-track', type: 'audio', clipIds: ['shell-clip'] }],
+	});
+	const sender = createSoundscaperEphemeralProjectStore();
+	let bytes;
+	try {
+		await sender.writeAudioBuffer('shell-audio', {
+			numberOfChannels: 1, sampleRate: 48_000, length: 4,
+			getChannelData: () => Float32Array.of(.125, -.25, .375, -.5),
+		}, project.sources[0]);
+		const archive = await createSoundscaperScapeNativeRuntime().exportScapeProject(project, sender);
+		bytes = Array.from(new Uint8Array(await archive.blob.arrayBuffer()));
+	} finally { await sender.close(); }
+	await installDesktopSpeedWarmupManifest(page);
+	await page.addInitScript(data => {
+		const bytes = Uint8Array.from(data);
+		const name = 'Selected.sscape', mimeType = 'application/vnd.soundscaper.scape+zip';
+		const descriptor = id => ({ id, name, mimeType, size: bytes.length, lastModified: 1, readProfile: 'scape-range-v1',
+			url: `soundscaper-app://bundle/_desktop/read/scape-range-v1/${id}/${name}` });
+		const expired = descriptor('a'.repeat(64));
+		const renewed = descriptor('b'.repeat(64));
+		const state = { reads: [], claims: 0, releases: [] };
+		globalThis.desktopShellOpenState = state;
+		globalThis.soundscaperDesktop = { v1: {
+			getEnvironment: async () => null, signalReady: () => undefined,
+			onOpenProject: listener => {
+				globalThis.deliverShellOpen = () => listener(expired, async () => { state.claims++; return renewed; });
+				return () => { globalThis.deliverShellOpen = null; };
+			},
+			onCloseRequested: () => () => undefined, onMenuCommand: () => () => undefined,
+			onWindowStateChanged: () => () => undefined,
+			releaseRead: async id => { state.releases.push(id); return true; },
+		} };
+		const fetch = globalThis.fetch.bind(globalThis);
+		globalThis.fetch = (input, options) => {
+			if (input === expired.url) { state.reads.push('expired'); return Promise.resolve(new Response(null, { status: 404 })); }
+			if (input !== renewed.url) return fetch(input, options);
+			state.reads.push('renewed');
+			const [, first, last] = /^bytes=(\d+)-(\d+)$/u.exec(new Headers(options?.headers).get('Range') || '');
+			const body = bytes.slice(Number(first), Number(last) + 1);
+			return Promise.resolve(new Response(body, { status: 206, headers: {
+				'Content-Range': `bytes ${first}-${last}/${bytes.length}`, 'Content-Length': String(body.length),
+			} }));
+		};
+	}, bytes);
+	const editor = await bootEditor(page, '/embed/en/');
+	await page.evaluate(() => globalThis.deliverShellOpen());
+	await expect(editor.getByRole('tab', { name: title, exact: true })).toHaveAttribute('aria-selected', 'true');
+	await expect(editor).toHaveAttribute('data-clip-count', '1');
+	await expect.poll(() => page.evaluate(() => globalThis.desktopShellOpenState.releases)).toEqual(['b'.repeat(64)]);
+	const receipt = await page.evaluate(() => globalThis.desktopShellOpenState);
+	expect(receipt.claims).toBe(1);
+	expect(receipt.reads.length).toBeGreaterThan(0);
+	expect(new Set(receipt.reads)).toEqual(new Set(['renewed']));
+});
 
 test('uses the desktop project library for create, edit, reopen, duplicate, and delete', async ({ page }) => {
 	test.setTimeout(90_000);
