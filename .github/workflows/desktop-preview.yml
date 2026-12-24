@@ -385,7 +385,7 @@ jobs:
             platform: win
             arch: arm64
             node_arch: arm64
-          - runner: macos-15
+          - runner: macos-26
             platform: mac
             arch: arm64
             node_arch: arm64
