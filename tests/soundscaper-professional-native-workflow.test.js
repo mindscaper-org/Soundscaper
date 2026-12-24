@@ -60,6 +60,7 @@ test('macOS verification consumes the sealed handoff on an independent runner be
 	const workflow = await readWorkflow('soundscaper-professional-native-build.yml');
 	const build = extractJob(workflow, 'build-macos');
 	const verify = extractJob(workflow, 'verify-macos');
+	const previewPackage = extractJob(await readWorkflow('desktop-preview.yml'), 'package');
 	assert.match(build, /runs-on: macos-26/u);
 	assert.match(build, /architecture: arm64/u);
 	assert.match(build, /MACOSX_DEPLOYMENT_TARGET: '15\.0'/u);
@@ -74,6 +75,7 @@ test('macOS verification consumes the sealed handoff on an independent runner be
 	assert.match(verify, /needs\.build-macos\.outputs\.handoff-name/u);
 	assert.match(verify, /shasum -a 256[\s\S]*?tar -xf[\s\S]*?--phase=verify-macos/u);
 	assert.match(verify, /stage-soundscaper-professional-native-build-result\.mjs[\s\S]*?await authenticateProfessionalNativeBuildOverlay\([\s\S]*?name: soundscaper-professional-native-build-result-mac-arm64/u);
+	assert.match(previewPackage, /name: Build the authenticated target-native OS audio codec host\n[^\n]*\n\s+env:\n\s+MACOSX_DEPLOYMENT_TARGET:.*'15\.0'/u);
 });
 
 test('regular quality checks run the GPU CMake preflight on both Windows architectures', async () => {

@@ -493,6 +493,8 @@ jobs:
 
       - name: Build the authenticated target-native OS audio codec host
         if: matrix.product == 'soundscaper' && matrix.target.platform != 'linux'
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ matrix.target.platform == 'mac' && '15.0' || '' }}
         run: >-
           node scripts/ci-build-os-audio-codec-host.mjs
           --desktop-platform=${{ matrix.target.platform }}

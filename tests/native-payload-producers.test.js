@@ -36,10 +36,15 @@ test('the native producer audit requires the macOS verifier and its authenticate
 	try {
 		const path = join(fixture, '.github/workflows/soundscaper-professional-native-build.yml');
 		const workflow = await readFile(path, 'utf8');
-		await writeFile(path, workflow.replace('needs.build-macos.outputs.handoff-sha256', "'unchecked'"));
-		const audit = auditNativePayloadProducers(fixture);
-		assert.equal(audit.status, 'failed');
-		assert.ok(audit.findings.some(finding => finding.includes('incomplete mac-arm64/macos-15 build and verification handoff')));
+		for (const broken of [
+			workflow.replace('needs.build-macos.outputs.handoff-sha256', "'unchecked'"),
+			workflow.replace('runs-on: macos-26', 'runs-on: macos-15'),
+		]) {
+			await writeFile(path, broken);
+			const audit = auditNativePayloadProducers(fixture);
+			assert.equal(audit.status, 'failed');
+			assert.ok(audit.findings.some(finding => finding.includes('incomplete mac-arm64/macos-26 build and verification handoff')));
+		}
 	} finally { await rm(fixture, { recursive: true, force: true }); }
 });
 
