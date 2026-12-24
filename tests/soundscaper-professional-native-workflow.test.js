@@ -60,13 +60,16 @@ test('macOS verification consumes the sealed handoff on an independent runner be
 	const workflow = await readWorkflow('soundscaper-professional-native-build.yml');
 	const build = extractJob(workflow, 'build-macos');
 	const verify = extractJob(workflow, 'verify-macos');
-	assert.match(build, /runs-on: macos-15/u);
+	assert.match(build, /runs-on: macos-26/u);
+	assert.match(build, /architecture: arm64/u);
+	assert.match(build, /MACOSX_DEPLOYMENT_TARGET: '15\.0'/u);
 	assert.match(build, /--phase=prepare-macos/u);
 	assert.match(build, /tar --format pax --options pax:hdrcharset=BINARY -cf[\s\S]*?shasum -a 256/u);
 	assert.match(build, /name=soundscaper-professional-macos-handoff-%s/u);
 	assert.doesNotMatch(build, /name: soundscaper-professional-native-build-result/u);
 	assert.match(verify, /needs: build-macos/u);
-	assert.match(verify, /runs-on: macos-15/u);
+	assert.match(verify, /runs-on: macos-26/u);
+	assert.match(verify, /architecture: arm64/u);
 	assert.match(verify, /needs\.build-macos\.outputs\.handoff-sha256/u);
 	assert.match(verify, /needs\.build-macos\.outputs\.handoff-name/u);
 	assert.match(verify, /shasum -a 256[\s\S]*?tar -xf[\s\S]*?--phase=verify-macos/u);

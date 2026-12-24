@@ -150,7 +150,7 @@ jobs:
 
   build-macos:
     name: Build and seal (mac-arm64)
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
     outputs:
       handoff-name: ${{ steps.handoff.outputs.name }}
@@ -184,6 +184,9 @@ jobs:
           arch: arm64
       - name: Build and ad-hoc seal the macOS payload
         shell: bash
+        env:
+          # Keep the deployment target used by the macOS 15 build artifacts.
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
         run: |
           set -euo pipefail
           node -e 'if (process.arch !== "arm64") process.exit(1)'
@@ -220,7 +223,7 @@ jobs:
   verify-macos:
     name: Self-test and verify (mac-arm64)
     needs: build-macos
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
