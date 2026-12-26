@@ -362,10 +362,14 @@ function queueUnreferenced(
 		SELECT project_id AS projectId, project_revision AS projectRevision,
 			relative_file AS relativeFile, published_at_ms AS publishedAtMs
 		FROM project_revisions
-	`).all() as {
+	`).iterate() as Iterable<{
 		projectId: string; projectRevision: number; relativeFile: string; publishedAtMs: number;
-	}[];
-	const unretainedRevisions = revisions.filter(row => !roots.revisions.has(revisionKey(row.projectId, row.projectRevision)));
+	}>;
+	// Consume the inventory before modifying its table in this transaction.
+	const unretainedRevisions = [];
+	for (const row of revisions) {
+		if (!roots.revisions.has(revisionKey(row.projectId, row.projectRevision))) unretainedRevisions.push(row);
+	}
 	if (unretainedRevisions.length > 0) {
 		const deleteOwnership = database.prepare(`
 			DELETE FROM project_revision_bodies WHERE project_id = ? AND project_revision = ?
@@ -382,8 +386,11 @@ function queueUnreferenced(
 	const bodies = database.prepare(`
 		SELECT body_id AS bodyId, relative_file AS relativeFile, published_at_ms AS publishedAtMs
 		FROM managed_bodies
-	`).all() as { bodyId: string; relativeFile: string; publishedAtMs: number }[];
-	const unretainedBodies = bodies.filter(row => !roots.bodies.has(row.bodyId));
+	`).iterate() as Iterable<{ bodyId: string; relativeFile: string; publishedAtMs: number }>;
+	const unretainedBodies = [];
+	for (const row of bodies) {
+		if (!roots.bodies.has(row.bodyId)) unretainedBodies.push(row);
+	}
 	if (unretainedBodies.length > 0) {
 		const ownership = database.prepare('SELECT DISTINCT body_id AS bodyId FROM project_revision_bodies');
 		const owned = new Set(ownership.all().map(({ bodyId }) => bodyId));

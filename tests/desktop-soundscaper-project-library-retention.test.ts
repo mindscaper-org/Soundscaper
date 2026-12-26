@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import filesystem, { access, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -238,6 +238,14 @@ test('Soundscaper reclamation batches ownership lookup and file inspection and r
 	}
 	installMetadata(database, metadata(1, [currentProject], [currentBody]));
 	const prepare = context.mock.method(database, 'prepare');
+	const all: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['all']> = StatementSync.prototype.all;
+	let bufferedRows = 0;
+	const transfers = context.mock.method(StatementSync.prototype, 'all', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const rows = all.call(this, ...args);
+		if (this.sourceSQL.includes('published_at_ms AS publishedAtMs')
+			&& /FROM (?:project_revisions|managed_bodies)\s*$/u.test(this.sourceSQL)) bufferedRows += rows.length;
+		return rows;
+	});
 	const stat = lstat;
 	let inspections = 0;
 	let activeInspections = 0;
@@ -255,7 +263,7 @@ test('Soundscaper reclamation batches ownership lookup and file inspection and r
 		assert.deepEqual(await reclaimSoundscaperDesktopProjectLibraryStorage(database, paths), {
 			projectFiles: retired.length, mediaFiles: retired.length,
 		});
-	} finally { probe.mock.restore(); syncBuiltinESMExports(); }
+	} finally { probe.mock.restore(); syncBuiltinESMExports(); transfers.mock.restore(); }
 	const statements = prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
 	prepare.mock.restore();
 	for (const [project, body] of retired) {
@@ -271,6 +279,7 @@ test('Soundscaper reclamation batches ownership lookup and file inspection and r
 	}
 	assert.equal(inspections, retired.length * 2);
 	assert.equal(peakInspections, 16, 'only one bounded batch of file inspections should be in flight');
+	assert.equal(bufferedRows, 0, 'retention planning must stream both inventories instead of buffering query results');
 });
 
 test('current media selection reads all exact retained revisions with one prepared lookup', (context) => {
