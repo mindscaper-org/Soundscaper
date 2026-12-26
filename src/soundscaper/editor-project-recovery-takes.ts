@@ -14,7 +14,8 @@ type MissingTakeLane = Readonly<{ index: number; laneId: string; lane: DataRecor
 type MissingCompRegionTake = Readonly<{ index: number; region: DataRecord; take: DataRecord }>;
 type SavedGroupSlot = Readonly<{ slot: number; value: unknown }>;
 type DeferredGroup = Readonly<{ slot: number; group: DataRecord }> &
-	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ omission: GroupOmission }> | Readonly<{ sourceStartSlots: readonly number[] }>
+	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ lanes: readonly { readonly id: string }[] }>
+		| Readonly<{ omission: GroupOmission }> | Readonly<{ sourceStartSlots: readonly number[] }>
 		| Readonly<{ takeLane: MissingTakeLane }> | Readonly<{ regionTake: MissingCompRegionTake }> | Readonly<{ reorderTakes: true }>);
 
 /** Omit unreadable takes and remove only the lane and comp references they leave dangling. */
@@ -71,6 +72,14 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 				continue;
 			}
 		}
+		if (typeof group?.id === 'string' && !Object.hasOwn(group, 'lanes')) {
+			const laneOrder = values(group.laneOrder);
+			if (laneOrder.length > 0 && laneOrder.length <= TAKE_COMP_MAXIMUM_ENTITIES
+				&& laneOrder.every((id): id is string => typeof id === 'string')) {
+				pending.push({ slot, group, lanes: laneOrder.map(id => ({ id })) });
+				continue;
+			}
+		}
 		const omission = group && (repairCompRegionEnds(group) ?? repairUnusedTakeOffsets(group));
 		if (omission) {
 			pending.push({ slot, group, omission });
@@ -112,6 +121,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 	const originalById = pending.some(candidate => !('laneOrder' in candidate))
 		? exactRecordIdIndex(savedGroups.map(record).filter(group => group !== null)) : null;
 	let savedIdentities: ReturnType<typeof exactSavedTakeIdentities> | undefined;
+	let savedLaneOwners: ReturnType<typeof exactSavedLaneOrderOwners> | undefined;
 	let position = 0;
 	for (const candidate of pending) {
 		const { slot, group } = candidate;
@@ -123,6 +133,17 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 				if (insert(slot, position, { ...group, laneOrder: candidate.laneOrder }, false)) {
 					admitted.splice(position, 0, slot);
 					note(`${path}.laneOrder`, 'Rebuilt the missing take lane order from the saved lanes.');
+					continue;
+				}
+			} else if ('lanes' in candidate) {
+				// The order must establish each lane without borrowing identities from discarded groups.
+				const identities = savedIdentities ??= exactSavedTakeIdentities(savedGroups);
+				const owners = savedLaneOwners ??= exactSavedLaneOrderOwners(savedGroups);
+				if (originalById?.get(group.id) === group && identities.get(group.id) === group
+					&& candidate.lanes.every(({ id }) => owners.get(id) === group && !identities.has(id))
+					&& insert(slot, position, { ...group, lanes: candidate.lanes }, false)) {
+					admitted.splice(position, 0, slot);
+					note(`${path}.lanes`, 'Rebuilt the missing take lanes from the saved lane order.');
 					continue;
 				}
 			} else if ('sourceStartSlots' in candidate) {
@@ -296,6 +317,20 @@ function exactSavedTakeIdentities(saved: readonly unknown[]): ReadonlyMap<unknow
 		}
 	}
 	return exactRecordIdIndex(identities);
+}
+
+function exactSavedLaneOrderOwners(saved: readonly unknown[]): ReadonlyMap<unknown, DataRecord | null> {
+	const owners = new Map<unknown, DataRecord | null>();
+	let remaining = TAKE_COMP_MAXIMUM_ENTITIES - saved.length;
+	for (const value of saved) {
+		const group = record(value);
+		if (!group) continue;
+		const order = values(group.laneOrder);
+		remaining -= order.length;
+		if (remaining < 0) return new Map();
+		for (const id of order) owners.set(id, owners.has(id) ? null : group);
+	}
+	return owners;
 }
 
 function findTakeSource(id: unknown, sources: unknown): DataRecord | null {
