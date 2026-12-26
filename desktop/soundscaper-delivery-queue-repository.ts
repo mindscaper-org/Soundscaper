@@ -18,10 +18,13 @@ import {
 	type SoundscaperDeliveryPersistedState,
 	type SoundscaperDeliveryQueueAttempt,
 	type SoundscaperDeliveryQueueRow,
+	type SoundscaperDeliveryStagingAttempt,
 } from './soundscaper-delivery-service-contract.ts';
 
 const RETAINED_EVENTS = 10_000;
 const RUNNING_CLAIM_FILTER = "claim_id = ? AND state = 'running'";
+const STAGING_ATTEMPT_COLUMNS = `job_id, attempt, state, claim_id, destination_grant_id, staging_name,
+	staging_volume_identity, staging_file_identity, staging_recovery_token, staged_byte_length, staged_sha256`;
 
 export interface SoundscaperDeliveryInsertItem {
 	readonly jobId: string;
@@ -39,6 +42,7 @@ export class SoundscaperDeliveryQueueRepository {
 	#eventWrites: Readonly<{ advance: StatementSync; insert: StatementSync; prune: StatementSync }> | undefined;
 	#selectEvents: StatementSync | undefined;
 	#selectCurrentAttempt: StatementSync | undefined;
+	#selectStagingAttempt: StatementSync | undefined;
 	#selectPublicationClaim: StatementSync | undefined;
 	#selectPage: StatementSync | undefined;
 	#selectPageReports: StatementSync | undefined;
@@ -113,8 +117,12 @@ export class SoundscaperDeliveryQueueRepository {
 		return row;
 	}
 
-	currentAttempt(previous: SoundscaperDeliveryQueueAttempt): SoundscaperDeliveryQueueRow | null {
-		const current = this.row(previous.job_id);
+	currentStagingAttempt(previous: SoundscaperDeliveryQueueAttempt): SoundscaperDeliveryStagingAttempt | null {
+		const select = this.#selectStagingAttempt ??= this.#database.prepare(`
+			SELECT ${STAGING_ATTEMPT_COLUMNS} FROM delivery_queue WHERE job_id = ?
+		`);
+		const current = select.get(soundscaperDeliveryId(previous.job_id, 'job')) as SoundscaperDeliveryStagingAttempt | undefined;
+		if (!current) throw new Error('The Soundscaper delivery job does not exist.');
 		return current.attempt === previous.attempt && current.claim_id === previous.claim_id
 			&& current.state === previous.state ? current : null;
 	}
@@ -174,6 +182,13 @@ export class SoundscaperDeliveryQueueRepository {
 			FROM delivery_queue WHERE destination_grant_id = ?
 				AND state IN ('queued', 'running', 'needs-authorization') ORDER BY position
 		`).all(grantId) as SoundscaperDeliveryQueueAttempt[];
+	}
+
+	reauthorizationCandidates(grantId: string): SoundscaperDeliveryStagingAttempt[] {
+		return this.#database.prepare(`
+			SELECT ${STAGING_ATTEMPT_COLUMNS} FROM delivery_queue WHERE destination_grant_id = ?
+				AND state = 'needs-authorization' ORDER BY position
+		`).all(grantId) as SoundscaperDeliveryStagingAttempt[];
 	}
 
 	*claimCandidates(projectId: string, expectedJobId?: string): Iterable<SoundscaperDeliveryQueueRow> {

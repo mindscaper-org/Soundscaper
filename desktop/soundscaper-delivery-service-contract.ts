@@ -122,6 +122,10 @@ export interface SoundscaperDeliveryQueueRow extends Record<string, unknown> {
 export type SoundscaperDeliveryQueueAttempt = Pick<SoundscaperDeliveryQueueRow,
 	'job_id' | 'attempt' | 'state' | 'claim_id' | 'destination_grant_id'>;
 
+export type SoundscaperDeliveryStagingAttempt = SoundscaperDeliveryQueueAttempt & Pick<SoundscaperDeliveryQueueRow,
+	'staging_name' | 'staging_volume_identity' | 'staging_file_identity' | 'staging_recovery_token'
+	| 'staged_byte_length' | 'staged_sha256'>;
+
 export function sameSoundscaperDeliveryProject(
 	left: SoundscaperDeliveryProjectIdentityV1,
 	right: SoundscaperDeliveryProjectIdentityV1,

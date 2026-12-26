@@ -22,6 +22,7 @@ import { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue
 import {
 	type SoundscaperDeliveryQueueAttempt,
 	type SoundscaperDeliveryQueueRow,
+	type SoundscaperDeliveryStagingAttempt,
 	type SoundscaperDeliverySummary,
 } from './soundscaper-delivery-service-contract.ts';
 import {
@@ -232,7 +233,7 @@ export class SoundscaperDeliveryPublication {
 	}
 
 	/** A retained publication journal needs exact recovery before this job can render again. */
-	async recoverAuthorized(row: SoundscaperDeliveryQueueRow, root: SoundscaperDeliveryRoot): Promise<boolean> {
+	async recoverAuthorized(row: SoundscaperDeliveryStagingAttempt, root: SoundscaperDeliveryRoot): Promise<boolean> {
 		let journal = this.#repository.journal(row.job_id);
 		if (!journal) return false;
 		const previous = this.#operations.get(row.job_id);
@@ -245,7 +246,7 @@ export class SoundscaperDeliveryPublication {
 		const receipt = journal;
 		const assertRecoveryOwner = () => {
 			const liveRoot = this.#roots.require(root.grantId);
-			const liveRow = this.#repository.currentAttempt(row);
+			const liveRow = this.#repository.currentStagingAttempt(row);
 			if (liveRoot.authorizedAtMs !== root.authorizedAtMs || liveRoot.revokedAtMs !== null
 				|| !liveRow || liveRow.destination_grant_id !== root.grantId || liveRow.staging_name !== row.staging_name
 				|| liveRow.staging_recovery_token !== row.staging_recovery_token
@@ -254,13 +255,13 @@ export class SoundscaperDeliveryPublication {
 			}
 		};
 		const recovery: PublicationRecovery = {
-			row, root,
+			row: this.#repository.row(row.job_id), root,
 			assertCurrent: () => { this.#assertWriter(); assertRecoveryOwner(); },
 			fileFence: operation => { this.#fileFence(operation); assertRecoveryOwner(); },
 		};
 		try {
 			recovery.assertCurrent();
-			await this.#trackOperation(row, 'settling', () => this.#recoverPublication(receipt, recovery));
+			await this.#trackOperation(recovery.row, 'settling', () => this.#recoverPublication(receipt, recovery));
 		} catch (error) {
 			if (!(error instanceof SoundscaperDeliveryRecoveryRetiredError)) throw error;
 		}
@@ -295,7 +296,7 @@ export class SoundscaperDeliveryPublication {
 		}
 	}
 
-	requeueAuthorized(row: SoundscaperDeliveryQueueRow): void {
+	requeueAuthorized(row: SoundscaperDeliveryQueueAttempt): void {
 		if (this.#roots.require(row.destination_grant_id).revokedAtMs === null && this.#repository.matchesCurrentAttempt(row)) {
 			this.#repository.setState(row.job_id, 'queued', null, true);
 		}
@@ -306,7 +307,7 @@ export class SoundscaperDeliveryPublication {
 		root: SoundscaperDeliveryRoot | undefined,
 		write: SoundscaperDeliveryWrite | undefined,
 	): Promise<boolean> {
-		const current = this.#repository.currentAttempt(row);
+		const current = this.#repository.currentStagingAttempt(row);
 		if (!current) return false;
 		try {
 			await this.removeRecordedPartial(current, root, write);
@@ -318,7 +319,7 @@ export class SoundscaperDeliveryPublication {
 	}
 
 	async removeRecordedPartial(
-		row: SoundscaperDeliveryQueueRow,
+		row: SoundscaperDeliveryStagingAttempt,
 		knownRoot?: SoundscaperDeliveryRoot,
 		write?: SoundscaperDeliveryWrite,
 		fileFence: SoundscaperDeliveryFilesystemFence = this.#fileFence,
@@ -452,14 +453,14 @@ function sealedRow(row: SoundscaperDeliveryQueueRow): void {
 	}
 }
 
-function recoveryToken(row: SoundscaperDeliveryQueueRow): string {
+function recoveryToken(row: SoundscaperDeliveryStagingAttempt): string {
 	if (typeof row.staging_recovery_token !== 'string' || row.staging_recovery_token.length < 8) {
 		throw new Error('The recorded Soundscaper delivery stage has no native recovery authority.');
 	}
 	return row.staging_recovery_token;
 }
 
-function rowIdentity(row: SoundscaperDeliveryQueueRow): Readonly<{
+function rowIdentity(row: SoundscaperDeliveryStagingAttempt): Readonly<{
 	volumeIdentity: string; fileIdentity: string;
 }> {
 	if (row.staging_volume_identity === null || row.staging_file_identity === null) {
@@ -472,7 +473,7 @@ function rowIdentity(row: SoundscaperDeliveryQueueRow): Readonly<{
 }
 
 function rowRecoveryExpectation(
-	row: SoundscaperDeliveryQueueRow,
+	row: SoundscaperDeliveryStagingAttempt,
 ): ReturnType<typeof rowIdentity> | SoundscaperDeliveryFileInspection {
 	const identity = rowIdentity(row);
 	if (row.staged_byte_length === null && row.staged_sha256 === null) return identity;

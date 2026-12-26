@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 
 import { observeSoundscaperDeliveryRoot } from '../desktop/soundscaper-delivery-root.ts';
@@ -12,7 +12,7 @@ import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-serv
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
-import { deliveryClaimFixture } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { admission, deliveryClaimFixture, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 test('a late native root reauthorization leaves the newest revocation in force', async context => {
@@ -106,4 +106,52 @@ test('repeating pause, resume, and destination revocation adds no queue events',
 	});
 	assert.deepEqual(service.list({ currentProjectIdentity: PROJECT }).entries.map(({ jobId, state }) => [jobId, state]),
 		jobs.map(jobId => [jobId, 'needs-authorization']));
+});
+
+test('reauthorizing unjournaled delivery attempts reads no saved plan or report payloads', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const { service, grantId, outputRoot, jobs } = fixture;
+	const description = createSoundscaperDeliveryDescriptionV1({
+		label: 'Programme', projectIdentity: PROJECT, destinationGrantId: grantId,
+		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+			settings: { format: 'wav', programmeNotes: '音形'.repeat(8_192) },
+			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+		}),
+	});
+	const bulk = await service.enqueueBatch({
+		items: Array.from({ length: 10 }, () => ({ description, batch: null })),
+		admission: { ...admission(description), planFingerprints: Array.from({ length: 10 }, () => description.planFingerprint) },
+	});
+	const claim = await fixture.claim(jobs[0]);
+	assert.ok(claim);
+	await sealDelivery(service, claim.claimId);
+	assert.equal(await service.revokeRoot(grantId), true);
+
+	const bytes = { candidates: 0, liveAttempts: 0 };
+	const payloadBytes = (row: Record<string, unknown> | undefined): number =>
+		[row?.description_json, row?.report_json, row?.result_json, row?.batch_member_json]
+			.reduce<number>((total, value) => typeof value === 'string' ? total + Buffer.byteLength(value) : total, 0);
+	const all: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['all']> = StatementSync.prototype.all;
+	const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
+	const candidates = context.mock.method(StatementSync.prototype, 'all', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const rows = all.call(this, ...args);
+		if (this.sourceSQL.includes('FROM delivery_queue WHERE destination_grant_id = ?')) {
+			for (const row of rows) bytes.candidates += payloadBytes(row);
+		}
+		return rows;
+	});
+	const attempts = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const row = get.call(this, ...args);
+		if (this.sourceSQL.includes('FROM delivery_queue WHERE job_id = ?')) bytes.liveAttempts += payloadBytes(row);
+		return row;
+	});
+	try { assert.deepEqual(await service.reauthorizeRoot(grantId, outputRoot), { grantId }); }
+	finally { attempts.mock.restore(); candidates.mock.restore(); }
+
+	const expected = [...jobs, ...bulk.map(row => row.jobId)].map((jobId, index) => [jobId, 'queued', index === 0 ? 1 : 0]);
+	assert.deepEqual(service.list({ currentProjectIdentity: PROJECT }).entries.map(({ jobId, state, attempt }) => [jobId, state, attempt]), expected);
+	assert.equal(fixture.recoveryRemovalCount(), 1);
+	assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
+	context.diagnostic(`Queued delivery payload bytes read during reauthorization: ${JSON.stringify(bytes)}`);
+	assert.deepEqual(bytes, { candidates: 0, liveAttempts: 0 });
 });

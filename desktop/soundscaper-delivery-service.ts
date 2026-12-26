@@ -181,7 +181,7 @@ export class SoundscaperDeliveryService {
 				assertOwnerCurrent?.();
 				return this.#roots.reauthorize(prepared, this.#now());
 			});
-			for (const row of this.#repository.rows("destination_grant_id = ? AND state = 'needs-authorization'", grantId)) {
+			for (const row of this.#repository.reauthorizationCandidates(grantId)) {
 				if (await this.#publication.recoverAuthorized(row, root)) continue;
 				if (await this.#removePartial(row, root)) this.#publication.requeueAuthorized(row);
 			}
@@ -487,7 +487,7 @@ export class SoundscaperDeliveryService {
 		finally { this.#abandoningWrites.delete(write.jobId); }
 	}
 
-	async #removePartial(row: QueueRow, root?: SoundscaperDeliveryRoot): Promise<boolean> {
+	async #removePartial(row: SoundscaperDeliveryQueueAttempt, root?: SoundscaperDeliveryRoot): Promise<boolean> {
 		const write = this.#sealedWrites.get(row.job_id);
 		const removed = await this.#publication.removeCurrentPartial(row, root, write);
 		if (removed && write?.settled && this.#sealedWrites.get(row.job_id) === write) this.#sealedWrites.delete(row.job_id);
