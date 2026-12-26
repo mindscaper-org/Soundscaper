@@ -3,13 +3,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-	ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, InputAudioTrack, Mp4OutputFormat, Output,
+	ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, InputAudioTrack, InputVideoTrack, Mp4OutputFormat, Output,
 } from 'mediabunny';
 import { muxSoundscaperVideoAudio } from '../src/soundscaper/bundled-video-audio-mux.ts';
 import { aacLcM4a48_000Fixture } from './helpers/os-audio-codec-fixtures.ts';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
 
-for (const phase of ['AAC inspection', 'mux startup'] as const) {
+for (const phase of ['picture track discovery', 'AAC inspection', 'mux startup', 'mux finalization'] as const) {
 	void test(`retirement during ${phase} skips subsequent bundled video mux work`, async context => {
 		const { picture, originalPacket } = await pictureOnly();
 		const audio = new Blob([Uint8Array.from(aacLcM4a48_000Fixture())], { type: 'audio/mp4' });
@@ -19,6 +19,14 @@ for (const phase of ['AAC inspection', 'mux startup'] as const) {
 		} as const;
 		const retirement = new AbortController();
 		const reason = new DOMException('The delivery was retired.', 'AbortError');
+		let stale = false;
+		const getPictureTrack = Input.prototype.getPrimaryVideoTrack;
+		const inspectPictureTrack = context.mock.method(Input.prototype, 'getPrimaryVideoTrack', async function (this: Input) {
+			const track = await getPictureTrack.call(this);
+			if (phase === 'picture track discovery') retirement.abort(reason);
+			return track;
+		});
+		const inspectPictureConfig = context.mock.method(InputVideoTrack.prototype, 'getDecoderConfig');
 		const start = Output.prototype.start;
 		const metadata = InputAudioTrack.prototype.getDecoderConfig;
 		const inspectAudio = context.mock.method(InputAudioTrack.prototype, 'getDecoderConfig', async function (this: InputAudioTrack) {
@@ -31,23 +39,42 @@ for (const phase of ['AAC inspection', 'mux startup'] as const) {
 			await start.call(this);
 			if (phase === 'mux startup') retirement.abort(reason);
 		});
+		const finalize = Output.prototype.finalize;
+		const finalizeOutput = context.mock.method(Output.prototype, 'finalize', async function (this: Output) {
+			await finalize.call(this);
+			if (phase === 'mux finalization') stale = true;
+		});
+		const slice = Blob.prototype.slice;
+		let retiredReads = 0;
+		const readMetadata = context.mock.method(Blob.prototype, 'slice', function (this: Blob, ...bounds: Parameters<Blob['slice']>) {
+			if (stale) retiredReads += 1;
+			return slice.call(this, ...bounds);
+		});
 		const packets = context.mock.method(EncodedPacketSink.prototype, 'packets');
 		const cancel = context.mock.method(Output.prototype, 'cancel');
 		const dispose = context.mock.method(Input.prototype, 'dispose');
 		try {
-			await assert.rejects(muxSoundscaperVideoAudio({ ...request, signal: retirement.signal }), error => error === reason);
+			await assert.rejects(muxSoundscaperVideoAudio({ ...request, signal: retirement.signal, assertCurrent() {
+				if (stale) throw reason;
+			} }), error => error === reason);
 		} finally {
 			dispose.mock.restore();
 			cancel.mock.restore();
 			packets.mock.restore();
+			readMetadata.mock.restore();
+			finalizeOutput.mock.restore();
 			startOutput.mock.restore();
 			inspectAudio.mock.restore();
+			inspectPictureConfig.mock.restore();
+			inspectPictureTrack.mock.restore();
 		}
-		assert.equal(inspectAudio.mock.callCount(), 1);
-		assert.equal(cancel.mock.callCount(), 1);
+		assert.equal(inspectPictureConfig.mock.callCount(), phase === 'picture track discovery' ? 0 : 1);
+		assert.equal(inspectAudio.mock.callCount(), phase === 'picture track discovery' ? 0 : 1);
+		assert.equal(retiredReads, 0);
+		assert.equal(cancel.mock.callCount(), phase === 'mux finalization' ? 0 : 1);
 		assert.equal(dispose.mock.callCount(), 2);
-		assert.equal(startOutput.mock.callCount(), phase === 'AAC inspection' ? 0 : 1);
-		assert.equal(packets.mock.callCount(), 0, 'retirement must stop the picture packet reader');
+		assert.equal(startOutput.mock.callCount(), phase === 'mux startup' || phase === 'mux finalization' ? 1 : 0);
+		assert.equal(packets.mock.callCount(), phase === 'mux finalization' ? 2 : 0);
 
 		const output = await muxSoundscaperVideoAudio(request);
 		const reopened = new Input({ formats: ALL_FORMATS, source: new BlobSource(new Blob([output])) });

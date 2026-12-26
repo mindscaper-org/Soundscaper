@@ -62,13 +62,19 @@ async function muxDetachedVideoAudio(pictureInput: Blob | Uint8Array, request: B
 	const packetFrames = aac ? AAC_PACKET_SAMPLES : AC3_FRAME_SAMPLES;
 	try {
 		const video = await picture.getPrimaryVideoTrack();
+		assertCurrent();
 		const videoConfig = await video?.getDecoderConfig();
-		if (!video || !videoConfig || await video.getCodec() !== 'avc' || (await picture.getTracks()).length !== 1
+		assertCurrent();
+		const videoCodec = video && videoConfig && await video.getCodec();
+		assertCurrent();
+		const trackCount = videoCodec === 'avc' ? (await picture.getTracks()).length : 0;
+		assertCurrent();
+		if (!video || !videoConfig || videoCodec !== 'avc' || trackCount !== 1
 			|| videoConfig.codedWidth !== request.width || videoConfig.codedHeight !== request.height) {
 			throw new Error('The picture encoder did not produce the admitted AVC track.');
 		}
-		assertCurrent();
 		const aacTrack = await aac?.getPrimaryAudioTrack();
+		assertCurrent();
 		const audioConfig: AudioDecoderConfig | null | undefined = aac ? await aacTrack?.getDecoderConfig()
 			: { codec: 'ac-3', sampleRate: VIDEO_BUNDLED_AUDIO_SAMPLE_RATE, numberOfChannels: request.channelCount };
 		assertCurrent();
@@ -116,6 +122,7 @@ async function muxDetachedVideoAudio(pictureInput: Blob | Uint8Array, request: B
 		audioOutput.close();
 		assertCurrent();
 		await output.finalize();
+		assertCurrent();
 		if (!target.buffer) throw new Error('The video muxer returned no output.');
 		const bytes = new Uint8Array(target.buffer);
 		assertFiniteVideoKeyframeContainer(bytes, request.format);
@@ -124,7 +131,7 @@ async function muxDetachedVideoAudio(pictureInput: Blob | Uint8Array, request: B
 		assertCurrent();
 		return bytes;
 	} catch (error) {
-		await output.cancel().catch(() => undefined);
+		if (output.state !== 'finalized') await output.cancel().catch(() => undefined);
 		throw error;
 	} finally {
 		picture.dispose();
