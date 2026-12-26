@@ -68,6 +68,7 @@ for (const confirmsExit of [true, false]) {
 			executablePath: process.execPath, spawnProcess: () => child, requestTimeoutMs: 2_000,
 		});
 		let aborting: Promise<'missing' | 'removed' | 'foreign'> | undefined;
+		let retirement: Promise<unknown> | undefined;
 		try {
 			const session = await authority.open({
 				root: { grantId: '1'.repeat(48), rootPath, volumeIdentity: 'volume', directoryIdentity: 'directory',
@@ -81,19 +82,31 @@ for (const confirmsExit of [true, false]) {
 			assert.equal(child.signalCode, null);
 			assert.equal(await remainsPending(aborting), true, 'retirement still owns the live subprocess after sending the signal');
 			assert.equal(signal, 'SIGKILL');
+			const duplicateAbort = session.abort();
+			const abandon = session.abandon();
+			const retired = Promise.allSettled([duplicateAbort, abandon]);
+			retirement = retired;
+			assert.equal(await remainsPending(duplicateAbort), true, 'a repeated abort must wait for subprocess exit');
+			assert.equal(await remainsPending(abandon), true, 'abandon must join subprocess retirement already underway');
 			if (confirmsExit) {
 				terminate('SIGKILL');
 				assert.equal(await aborting, 'removed');
+				assert.deepEqual(await retired, [{ status: 'fulfilled', value: 'missing' }, { status: 'fulfilled', value: undefined }]);
 				assert.ok(child.signalCode || child.exitCode !== null);
 			} else {
 				await assert.rejects(aborting, /did not exit after forced termination/u);
+				for (const result of await retired) {
+					assert.equal(result.status, 'rejected');
+					assert.ok(result.reason instanceof Error);
+					assert.match(result.reason.message, /did not exit after forced termination/u);
+				}
 				assert.equal(child.exitCode, null);
 				assert.equal(child.signalCode, null);
 			}
 		} finally {
 			kill.mock.restore();
 			terminate('SIGKILL');
-			await Promise.allSettled([exited, aborting]);
+			await Promise.allSettled([exited, aborting, retirement]);
 		}
 		assert.deepEqual(await readFile(existing), bytes);
 	});

@@ -36,7 +36,7 @@ export class FramedPeer {
 	readonly #requestTimeoutMs: number | null;
 	readonly #decodeProcessError: (payload: Buffer) => Error;
 	#requestId = 0;
-	#closed = false;
+	#closing: Promise<void> | undefined;
 	#failed = false;
 	#pending = false;
 	#requestFinished: { readonly promise: Promise<void>; readonly resolve: () => void } | undefined;
@@ -55,7 +55,7 @@ export class FramedPeer {
 	}
 
 	async request(opcode: number, payload: Uint8Array, expectedOpcode: number): Promise<unknown> {
-		if (this.#closed) throw new Error('Soundscaper delivery filesystem helper is closed.');
+		if (this.#closing) throw new Error('Soundscaper delivery filesystem helper is closed.');
 		if (this.#failed) throw new Error('Soundscaper delivery filesystem helper has failed.');
 		if (this.#pending) throw new Error('Soundscaper delivery filesystem helper already has a request in flight.');
 		if (payload.byteLength > (opcode === OP.data ? MAXIMUM_CHUNK_BYTES : MAXIMUM_CONTROL_BYTES)) {
@@ -108,9 +108,11 @@ export class FramedPeer {
 		try { this.#child.kill('SIGKILL'); } catch { /* process never spawned */ }
 	}
 
-	async close(): Promise<void> {
-		if (this.#closed) return;
-		this.#closed = true;
+	close(): Promise<void> {
+		return this.#closing ??= Promise.resolve().then(() => this.#close());
+	}
+
+	async #close(): Promise<void> {
 		this.#child.stdin.end();
 		// A failed request already signaled the helper. A spawned process still owns its handles until exit.
 		if (this.#failed && this.#child.pid === undefined) return;

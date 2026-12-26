@@ -314,6 +314,7 @@ test('SDF1 refuses an abort if the writer changes while a DATA acknowledgement i
 	assert.deepEqual(helper.opcodes, [0x01, 0x02]);
 	assert.equal(session.settled, true);
 	assert.equal(helper.exited, true);
+	await session.abandon();
 });
 
 test('SDF1 retires a helper whose acknowledgement has the wrong request id', async () => {

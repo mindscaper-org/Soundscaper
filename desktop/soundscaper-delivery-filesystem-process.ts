@@ -164,7 +164,7 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 	#byteLength = 0;
 	#patched = false;
 	#sealed: SoundscaperDeliveryFileInspection | null = null;
-	#settled = false;
+	#settlement: Promise<void> | undefined;
 
 	constructor(
 		peer: FramedPeer,
@@ -189,10 +189,10 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 		this.#fence = fence;
 	}
 
-	get settled(): boolean { return this.#settled; }
+	get settled(): boolean { return this.#settlement !== undefined; }
 
 	async write(offset: number, bytes: Uint8Array): Promise<number> {
-		if (this.#sealed || this.#settled || this.#patched || offset !== this.#byteLength
+		if (this.#sealed || this.settled || this.#patched || offset !== this.#byteLength
 			|| bytes.byteLength < 1 || bytes.byteLength > MAXIMUM_CHUNK_BYTES
 			|| bytes.byteLength > this.#maximumBytes - this.#byteLength) {
 			throw new RangeError('Soundscaper delivery native stream lost synchronization.');
@@ -213,7 +213,7 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 
 	async patch(offset: number, bytes: Uint8Array): Promise<number> {
 		if (offset !== 0 || this.#prefixBytes !== 32 || bytes.byteLength !== 32
-			|| this.#byteLength < 32 || this.#sealed || this.#settled || this.#patched) {
+			|| this.#byteLength < 32 || this.#sealed || this.settled || this.#patched) {
 			throw new Error('Soundscaper delivery native final prefix is not admissible.');
 		}
 		const response = exactRecord(
@@ -230,7 +230,7 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 	}
 
 	async seal(byteLength: number): Promise<SoundscaperDeliveryFileInspection> {
-		if (this.#sealed || this.#settled || byteLength !== this.#byteLength
+		if (this.#sealed || this.settled || byteLength !== this.#byteLength
 			|| (this.#prefixBytes === 32 && !this.#patched)) {
 			throw new Error('Soundscaper delivery native stream cannot be sealed.');
 		}
@@ -254,12 +254,12 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 	}
 
 	async inspect(): Promise<SoundscaperDeliveryFileInspection> {
-		if (!this.#sealed || this.#settled) throw new Error('Soundscaper delivery native stage is not inspectable.');
+		if (!this.#sealed || this.settled) throw new Error('Soundscaper delivery native stage is not inspectable.');
 		return this.#sealed;
 	}
 
 	async publish(finalName: string, journalId: string): Promise<SoundscaperDeliveryFileInspection> {
-		if (!this.#sealed || this.#settled || finalName !== this.#finalName) {
+		if (!this.#sealed || this.settled || finalName !== this.#finalName) {
 			throw new Error('Soundscaper delivery native stage cannot be published.');
 		}
 		const response = exactRecord(await this.#peer.request(OP.publish, json({
@@ -278,8 +278,9 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 			|| !sameDeliveryFileIdentity(inspection, this)) {
 			throw new Error('Soundscaper delivery helper published a different journal artifact.');
 		}
-		this.#settled = true;
-		await this.#peer.close();
+		const closing = this.#peer.close();
+		this.#settlement ??= closing;
+		await closing;
 		this.#fence('publication-link');
 		this.#fence('publication-retire');
 		this.#fence('directory-sync');
@@ -287,8 +288,16 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 	}
 
 	async abort(): Promise<'missing' | 'removed' | 'foreign'> {
-		if (this.#settled) return 'missing';
-		this.#settled = true;
+		if (this.#settlement) {
+			await this.#settlement;
+			return 'missing';
+		}
+		this.#settlement = this.#abort();
+		await this.#settlement;
+		return 'removed';
+	}
+
+	async #abort(): Promise<void> {
 		try {
 			await this.#peer.waitForCurrentRequest();
 			this.#fence('native-stage-abort-ready');
@@ -302,13 +311,14 @@ class ProcessSession implements SoundscaperDeliveryFilesystemSession {
 		}
 		finally { await this.#peer.close(); }
 		this.#fence('native-stage-abort');
-		return 'removed';
 	}
 
 	async abandon(): Promise<void> {
-		if (this.#settled) return;
-		this.#settled = true;
-		await this.#peer.close();
+		// Native exit must be confirmed even when the pending operation lost its staging authority.
+		if (this.#settlement) await this.#settlement.catch(() => undefined);
+		const closing = this.#peer.close();
+		this.#settlement ??= closing;
+		await closing;
 	}
 
 	#assertRootIdentity(value: unknown): void {
