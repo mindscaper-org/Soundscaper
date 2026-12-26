@@ -14,6 +14,7 @@ import { createContainerVideoTimingProbe } from '../src/common/editor/video-timi
 import { probeVideoTiming } from '../src/common/editor/video-timing-probe.ts';
 import { digestBytes } from '../src/common/media/bytes.ts';
 import { canonicalMediaContentBlob } from '../src/common/media/content-digest.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
@@ -21,6 +22,63 @@ import { endEditedMp4TimingProbeMedia, videoTimingProbeMedia } from './browser/f
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
 const siblingFixture = videoTimingProbeMedia.find(({ id }) => id === 'vfr-irregular-webm-v1')!;
+
+for (const damage of ['missing picture rate', 'missing decision rate', 'missing decision rate with damaged metadata', 'missing decision rate on an untimed source',
+	'both rates missing', 'missing decision rate with an invalid picture rate', 'missing decision rate with damaged timing'] as const) {
+	void test(`File Recover Project preserves exact local picture rates after ${damage}`, async context => {
+		const store = createSoundscaperEphemeralProjectStore();
+		context.after(async () => { await store.close(); });
+		const timed = damage !== 'missing decision rate on an untimed source';
+		const fixture = timed ? endEditedMp4TimingProbeMedia : videoTimingProbeMedia[0]!;
+		const body = new Blob([Uint8Array.from(fixture.file.buffer)], { type: fixture.file.mimeType });
+		const probe = await probeVideoTiming(body, { probes: [createContainerVideoTimingProbe()] });
+		assert.ok(probe.decision === 'timing-asset');
+		const timing = createVideoTimingAssetPublication(fixture.sourceSha256, probe.timing);
+		assert.equal(timing.reference.sha256, fixture.timingSha256);
+		const sampleRate = 48_000;
+		const source = createVideoSource({ id: 'camera', mimeType: fixture.file.mimeType, width: fixture.coded.width, height: fixture.coded.height,
+			sampleRate, sampleFrameCount: Number(probe.timing.endTicks) * sampleRate / probe.timing.timescale,
+			sourceFrameCount: probe.timing.frameCount, frameRate: probe.nominalRate, videoCodec: probe.characteristics.videoCodec,
+			contentSha256: fixture.sourceSha256,
+			...(timed ? { timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: probe.nominalRate } } : {}),
+			characteristics: probe.characteristics });
+		const sequence = { id: 'programme', rate: { num: 80, den: 3 }, trackIds: ['picture-track'] };
+		const clip = createVideoClip({ id: 'picture', sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: 16,
+			sequenceFrameCount: 8, sourceInFrame: 0, sourceFrameCount: 8 }, { source, sequence, projectSampleRate: sampleRate });
+		const project = createSoundscaperProject({ id: 'local-video-rate-recovery', sampleRate, sources: [source], clips: [clip],
+			tracks: [createVideoTrack({ id: 'picture-track', clipIds: [clip.id] })], primarySequenceId: sequence.id, sequences: [sequence] });
+		await store.writeMediaAsset(source.storageKey, body);
+		const timingBytes = damage === 'missing decision rate with damaged timing' ? new Uint8Array(timing.reference.byteLength) : Uint8Array.from(timing.bytes);
+		if (timed) await store.writeMediaAsset(timing.reference.storageKey, new Blob([timingBytes]));
+		await store.saveProject(project);
+		const saved = project.sources[0];
+		assert.ok(saved?.kind === 'video');
+		const raw = { ...saved, timingDecision: { ...saved.timingDecision } };
+		if (damage === 'missing picture rate' || damage === 'both rates missing') Reflect.deleteProperty(raw, 'frameRate');
+		if (damage !== 'missing picture rate') Reflect.deleteProperty(raw.timingDecision, 'rate');
+		if (damage === 'missing decision rate with an invalid picture rate') Object.assign(raw, { frameRate: { num: 30, den: 0 } });
+		const metadata = damage.endsWith('damaged metadata') ? { ...project.metadata, year: 2026 } : project.metadata;
+		const damaged = { ...project, sources: [raw], metadata };
+		store.memory.projects.set(project.id, damaged);
+		const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
+		assert.equal(inspection.candidates[0]?.status, 'repairable');
+		const recovered = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+		const reopened: unknown = await store.loadProject(recovered.project.id);
+		assert.ok(validateSoundscaperProject(reopened));
+		const retained = damage === 'missing picture rate' || damage === 'missing decision rate'
+			|| damage.endsWith('damaged metadata') || !timed;
+		assert.deepEqual(reopened.sources, retained ? project.sources : []);
+		assert.deepEqual(reopened.clips, retained ? project.clips : []);
+		const expectedPath = damage === 'missing picture rate' ? 'sources[0].frameRate' : 'sources[0].timingDecision.rate';
+		assert.deepEqual(recovered.changes.filter(({ path }) => /(?:\.frameRate|\.timingDecision\.rate)$/u.test(path))
+			.map(({ path, reasonCode }) => [path, reasonCode]), retained ? [[expectedPath, 'data-reset']] : []);
+		assert.deepEqual(store.memory.projects.get(project.id), damaged);
+		if (retained) {
+			assert.equal(digestBytes(new Uint8Array(await canonicalMediaContentBlob(await store.loadMediaAsset(source.storageKey)).arrayBuffer())), fixture.sourceSha256);
+			if (timed) assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await store.loadMediaAsset(timing.reference.storageKey)).arrayBuffer()), timing.bytes);
+		}
+	});
+}
 
 for (const damage of ['intact', 'missing rate', 'both rates missing', 'explicit invalid rate', 'explicit conflicting rate',
 	'bad timing receipt', 'bad picture body', 'external descriptor', 'competing source'] as const) {

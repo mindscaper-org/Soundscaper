@@ -8,6 +8,7 @@ import { sourceCharacteristicsCanonicallyEqual } from '../common/editor/source-c
 import { validateVideoSourceCharacteristicsV14 } from '../common/editor/source-characteristics-v14.ts';
 import { isMissingMediaAssetError } from '../common/editor/storage/media-asset-load-repository.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
+import { compareRationals, normalizeRational, type Rational } from '../common/editor/timeline-time.ts';
 import { normalizeVideoSourceCharacteristics } from '../common/editor/video-source-characteristics.ts';
 import { decodeVideoTimingAsset, validateVideoTimingAssetBytes } from '../common/editor/video-timing-asset.ts';
 import {
@@ -33,7 +34,10 @@ export interface SoundscaperRecoveryVideoEvidence {
 export interface SoundscaperRecoveryVideoSourceRepair {
 	readonly timing: Readonly<VideoTimingAssetReference> | null;
 	readonly videoCodec: string | null;
+	readonly rate: RecoveryVideoRateRepair | null;
 }
+
+type RecoveryVideoRateRepair = Readonly<{ field: 'frameRate' | 'timingDecision.rate'; value: Rational }>;
 
 export interface SoundscaperRecoveryVideoClipRepair {
 	readonly position: number;
@@ -167,10 +171,16 @@ export async function soundscaperRecoveryVideoAvailable(
 	try { blob = canonicalMediaContentBlob(value); } catch { return false; }
 	const savedDigest = typeof source.contentSha256 === 'string' ? source.contentSha256 : null;
 	if (!blob.size || (savedDigest !== null && await digestMediaContent(blob) !== savedDigest)) return false;
-	const videoCodec = recoverableReportedCodec(source);
+	const rate = recoverableVideoRate(source);
+	if (rate === null) return false;
+	const videoCodec = recoverableReportedCodec(rate?.field === 'frameRate' ? { ...source, frameRate: rate.value } : source);
 	if (source.timingAsset == null) {
-		if (savedDigest === null) await readLegacyVideoBody(blob);
-		else if (videoCodec && typeof source.id === 'string') evidence?.sourceRepairs?.set(source.id, { timing: null, videoCodec });
+		if (savedDigest === null) {
+			if (rate) return false;
+			await readLegacyVideoBody(blob);
+		} else if ((videoCodec || rate) && typeof source.id === 'string') {
+			evidence?.sourceRepairs?.set(source.id, { timing: null, videoCodec, rate: rate ?? null });
+		}
 		return true;
 	}
 	const timing = record(source.timingAsset);
@@ -186,10 +196,27 @@ export async function soundscaperRecoveryVideoAvailable(
 	const reference = await verifyRecoveryTiming(timing, missingSummary, loadMediaAsset, evidence?.timingReferences);
 	if (!reference || (!missingFrameCount && source.sourceFrameCount !== reference.frameCount)) return false;
 	const repairedTiming = savedDigest === null || missingKind || missingFrameCount || missingSummary ? reference : null;
-	if ((repairedTiming || videoCodec) && typeof source.id === 'string') {
-		evidence?.sourceRepairs?.set(source.id, { timing: repairedTiming, videoCodec });
+	if ((repairedTiming || videoCodec || rate) && typeof source.id === 'string') {
+		evidence?.sourceRepairs?.set(source.id, { timing: repairedTiming, videoCodec, rate: rate ?? null });
 	}
 	return true;
+}
+
+function recoverableVideoRate(source: DataRecord): RecoveryVideoRateRepair | null | undefined {
+	const decision = record(source.timingDecision);
+	if (!decision) return undefined;
+	const missingFrameRate = !Object.hasOwn(source, 'frameRate');
+	const missingDecisionRate = !Object.hasOwn(decision, 'rate');
+	if (!missingFrameRate && !missingDecisionRate) return undefined;
+	if ((missingFrameRate && missingDecisionRate) || (decision.mode !== 'exact' && decision.mode !== 'conform-cfr-at-ingest')) return null;
+	const saved = record(missingFrameRate ? decision.rate : source.frameRate);
+	const { sampleRate } = source;
+	if (typeof saved?.num !== 'number' || typeof saved.den !== 'number' || typeof sampleRate !== 'number') return null;
+	try {
+		const value = normalizeRational({ num: saved.num, den: saved.den });
+		if (value.num <= 0 || value.num !== saved.num || value.den !== saved.den || compareRationals(value, sampleRate) > 0) return null;
+		return { field: missingFrameRate ? 'frameRate' : 'timingDecision.rate', value };
+	} catch { return null; }
 }
 
 function recoverableReportedCodec(source: DataRecord): string | null {
@@ -251,10 +278,17 @@ function completeTimingReference(timing: DataRecord, summary: TimingSummary): Re
 export function restoreVerifiedRecoveryVideoSourceFields(source: Record<string, unknown>, repair: SoundscaperRecoveryVideoSourceRepair,
 	note: (field: string, reason: string) => void,
 ): void {
-	const { timing: reference, videoCodec } = repair;
+	const { timing: reference, videoCodec, rate } = repair;
 	if (videoCodec && !Object.hasOwn(source, 'videoCodec')) {
 		source.videoCodec = videoCodec;
 		note('videoCodec', 'Restored the missing picture codec from its saved source characteristics.');
+	}
+	if (rate?.field === 'frameRate') {
+		source.frameRate = rate.value;
+		note(rate.field, 'Restored the missing picture frame rate from its saved timing decision.');
+	} else if (rate) {
+		source.timingDecision = { ...record(source.timingDecision), rate: rate.value };
+		note(rate.field, 'Restored the missing timing decision rate from the saved picture frame rate.');
 	}
 	if (!reference) return;
 	if (!Object.hasOwn(source, 'kind')) {
