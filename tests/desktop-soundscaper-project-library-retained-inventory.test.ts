@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
@@ -78,8 +78,22 @@ test('ordinary Freeze saves reuse verified completed body inventories across ret
 		for (let revision = 6; revision < 9; revision++) await publish(revision);
 		warmVerifiedBytes = verifiedBytes;
 		verifiedBytes = 0;
-		assert.deepEqual(await reclaimSoundscaperDesktopProjectLibraryStorage(database, paths), { projectFiles: 0, mediaFiles: 0 });
+		const iterate: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['iterate']> = StatementSync.prototype.iterate;
+		let transferredBytes = 0;
+		const transfers = context.mock.method(StatementSync.prototype, 'iterate', function (this: StatementSync, ...args: SQLInputValue[]) {
+			const rows = iterate.call(this, ...args);
+			if (!this.sourceSQL.includes('AS bodiesJson') || !this.sourceSQL.includes("publication_journal WHERE state = 'complete'")) return rows;
+			return (function* () {
+				for (const row of rows) {
+					if (typeof row.bodiesJson === 'string') transferredBytes += Buffer.byteLength(row.bodiesJson);
+					yield row;
+				}
+			})();
+		});
+		try { assert.deepEqual(await reclaimSoundscaperDesktopProjectLibraryStorage(database, paths), { projectFiles: 0, mediaFiles: 0 }); }
+		finally { transfers.mock.restore(); }
 		assert.equal(verifiedBytes, Buffer.byteLength(inventory), 'the independent SQLite owner verifies its exact completed inventory');
+		assert.equal(transferredBytes, Buffer.byteLength(inventory), 'identical history entries transfer one completed body inventory');
 	} finally { observe.mock.restore(); }
 	assert.deepEqual(await session.readProjectBundle(project.id), saved.at(-1));
 	assert.deepEqual(main.readProjectRecoveryCandidates(project.id).map(({ revision }) => revision), [8, 7, 6, 5, 4, 3, 2, 1, 0]);

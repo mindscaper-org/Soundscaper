@@ -242,21 +242,24 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 		}
 		for (const media of snapshot.media) bodies.add(media.id);
 	}
-	const retainedPublications = iterateRetentionRows(database, `
-		SELECT project_id AS projectId, project_revision AS projectRevision, bodies_json AS bodiesJson
+	for (const publication of iterateRetentionRows(database, `
+		SELECT project_id AS projectId, project_revision AS projectRevision
+		FROM publication_journal WHERE state = 'complete'
+	`)) {
+		if (typeof publication.projectId !== 'string' || typeof publication.projectRevision !== 'number') {
+			throw new TypeError('Soundscaper desktop baseline retained publication identity is invalid');
+		}
+		revisions.add(revisionKey(publication.projectId, publication.projectRevision));
+	}
+	const retainedInventories = iterateRetentionRows(database, `
+		SELECT DISTINCT bodies_json COLLATE BINARY AS bodiesJson
 		FROM publication_journal WHERE state = 'complete'
 	`);
 	const previousInventories = completedInventoryProofs.get(database);
 	const inventories = new Map<string, readonly string[]>();
 	let retainedInventoryCharacters = 0;
-	for (const publication of retainedPublications) {
-		if (typeof publication.projectId !== 'string' || typeof publication.projectRevision !== 'number') {
-			throw new TypeError('Soundscaper desktop baseline retained publication identity is invalid');
-		}
-		revisions.add(revisionKey(publication.projectId, publication.projectRevision));
-		const inventory = publication.bodiesJson;
+	for (const { bodiesJson: inventory } of retainedInventories) {
 		if (typeof inventory !== 'string') throw new TypeError('Soundscaper desktop baseline retained publication body inventory is invalid');
-		if (inventories.has(inventory)) continue;
 		// Reuse validation only after reading the exact completed inventory from SQLite.
 		const bodyIds = previousInventories?.get(inventory) ?? retainedPublicationBodyIds(inventory);
 		let characters = inventory.length;

@@ -46,7 +46,7 @@ test('native Save and reopen reuse retention queries on each live connection', a
 		const sql = prepare.mock.calls.map(({ arguments: [query] }) => query.trim());
 		return [
 			sql.filter(query => query.includes('UNION ALL SELECT previous_json, previous_digest')).length,
-			sql.filter(query => query.includes('bodies_json AS bodiesJson') && query.includes("FROM publication_journal WHERE state = 'complete'")).length,
+			sql.filter(query => query.startsWith('SELECT ') && query.includes("FROM publication_journal WHERE state = 'complete'")).length,
 			sql.filter(query => query.endsWith('FROM project_revision_bodies') && query.includes('project_id AS projectId')).length,
 			sql.filter(query => query.includes('FROM json_each(?) AS expected')).length,
 			sql.filter(query => query.includes('published_at_ms AS publishedAtMs') && query.endsWith('FROM project_revisions')).length,
@@ -79,12 +79,12 @@ test('native Save and reopen reuse retention queries on each live connection', a
 		assert.deepEqual((await session.readProjectBundle(companion.id))?.project, retained.project);
 		const { projectsRoot } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 		assert.equal(await readFile(join(projectsRoot, saved.project.metadataFile), 'utf8'), saved.document);
-		assert.deepEqual(preparationCounts(), [1, 1, 1, 1, 1, 1, 1]);
+		assert.deepEqual(preparationCounts(), [1, 2, 1, 1, 1, 1, 1]);
 	} finally { await main.close(); }
 	const reopened = await start();
 	try {
 		assert.deepEqual(await reopened.openSession(handshake).readProjectBundle(project.id), saved);
-		assert.deepEqual(preparationCounts(), [2, 2, 2, 1, 2, 2, 2]);
+		assert.deepEqual(preparationCounts(), [2, 4, 2, 1, 2, 2, 2]);
 	} finally { await reopened.close(); }
 });
 
