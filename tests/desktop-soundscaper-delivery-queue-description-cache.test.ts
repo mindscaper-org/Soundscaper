@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
@@ -284,6 +284,52 @@ test('cancelling and retrying an unstarted delivery do not load its plan or prio
 	assert.deepEqual(completed.reportHistory.slice(0, 1), failed.reportHistory);
 	assert.equal(completed.reportHistory[1]?.attempt, 2);
 	assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, 'preflight.wav'))), Uint8Array.of(1, 2, 3, 4));
+});
+
+test('releasing and failing active claims do not load their delivery plans', async context => {
+	const { service, grantId, outputRoot, privateStagingRoot } = await deliveryClaimFixture(context, 0);
+	const description = createSoundscaperDeliveryDescriptionV1({
+		label: 'Programme', projectIdentity: PROJECT, destinationGrantId: grantId,
+		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+			settings: { format: 'wav', programmeNotes: '音形'.repeat(8_192) },
+			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+		}),
+	});
+	const queued = await service.enqueue(description, null, admission(description));
+	const current = authority(description);
+	const first = await service.claimNext(current, queued.jobId);
+	assert.ok(first);
+	await sealDelivery(service, first.claimId);
+	const bytes = { released: 0, failed: 0 };
+	let phase: keyof typeof bytes | null = 'released';
+	const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
+	const observation = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const row = get.call(this, ...args);
+		if (phase && row?.job_id === queued.jobId && typeof row.description_json === 'string') {
+			bytes[phase] += Buffer.byteLength(row.description_json);
+		}
+		return row;
+	});
+	const report = result(description).report;
+	try {
+		await service.releaseClaim(first.claimId);
+		phase = null;
+		assert.deepEqual(await readdir(privateStagingRoot), []);
+		const second = await service.claimNext(current, queued.jobId);
+		assert.ok(second);
+		assert.notEqual(second.claimId, first.claimId);
+		await sealDelivery(service, second.claimId);
+		phase = 'failed';
+		await service.fail(second.claimId, 'encode-failed', report);
+	} finally { observation.mock.restore(); }
+	const failed = service.list({ currentProjectIdentity: PROJECT }).entries.find(({ jobId }) => jobId === queued.jobId);
+	assert.ok(failed);
+	assert.equal(failed.state, 'failed');
+	assert.deepEqual(failed.reportHistory, [{ attempt: 2, outcome: 'failed', failureCode: 'encode-failed', report }]);
+	assert.deepEqual(await readdir(outputRoot), []);
+	assert.deepEqual(await readdir(privateStagingRoot), []);
+	context.diagnostic(`Delivery plan bytes read during claim retirement: ${JSON.stringify(bytes)}`);
+	assert.deepEqual(bytes, { released: 0, failed: 0 });
 });
 
 test('completed queue results parse once while exact persisted result and description changes remain live', async context => {

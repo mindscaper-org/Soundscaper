@@ -146,7 +146,7 @@ export class SoundscaperDeliveryWriteAdmission {
 	}
 
 	#claim(claimId: string) {
-		const row = this.#runtime.repository.requireRunningClaimForWrite(claimId);
+		const row = this.#runtime.repository.requireRunningAttempt(claimId);
 		this.#runtime.assertWriter();
 		return row;
 	}

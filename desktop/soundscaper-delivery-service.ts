@@ -379,13 +379,13 @@ export class SoundscaperDeliveryService {
 		finally { if (write.settled && this.#sealedWrites.get(row.job_id) === write) this.#sealedWrites.delete(row.job_id); }
 	}
 	async fail(claimId: string, failureCode = 'render-failed', reportValue: unknown = null): Promise<void> {
-		const row = this.#claim(claimId);
+		const row = this.#claim(claimId, 'attempt');
 		const report = reportValue === null ? null : sealSoundscaperDeliveryReportV1(reportValue);
 		await this.#retireRow(row, () => this.#repository.settleFailed(row.job_id, safeFailureCode(failureCode), report));
 	}
 	/** Renderer loss is atomic restart, never a rendered failure. */
 	async releaseClaim(claimId: string): Promise<void> {
-		const row = this.#claim(claimId);
+		const row = this.#claim(claimId, 'attempt');
 		await this.#retireRow(row, () => this.#repository.setState(row.job_id, 'queued', null, true));
 	}
 
@@ -505,8 +505,10 @@ export class SoundscaperDeliveryService {
 
 	#claim(claimId: unknown): QueueRow;
 	#claim(claimId: unknown, projection: 'job-id'): Pick<QueueRow, 'job_id'>;
-	#claim(claimId: unknown, projection?: 'job-id'): Pick<QueueRow, 'job_id'> {
-		const row = this.#repository.requireRunningClaim(claimId, projection);
+	#claim(claimId: unknown, projection: 'attempt'): SoundscaperDeliveryQueueAttempt;
+	#claim(claimId: unknown, projection?: 'job-id' | 'attempt'): Pick<QueueRow, 'job_id'> {
+		const row = projection === 'attempt'
+			? this.#repository.requireRunningAttempt(claimId) : this.#repository.requireRunningClaim(claimId, projection);
 		this.#assertWriter();
 		return row;
 	}

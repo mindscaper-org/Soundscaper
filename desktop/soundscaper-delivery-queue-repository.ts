@@ -49,7 +49,7 @@ export class SoundscaperDeliveryQueueRepository {
 	#selectPauseState: StatementSync | undefined;
 	#selectClaimEligibility: StatementSync | undefined;
 	#selectRunningClaimIdentity: StatementSync | undefined;
-	#selectRunningWriteClaim: StatementSync | undefined;
+	#selectRunningAttempt: StatementSync | undefined;
 	#selectStagingName: StatementSync | undefined;
 	#writeClaim: StatementSync | undefined;
 	#writeProgress: StatementSync | undefined;
@@ -162,12 +162,13 @@ export class SoundscaperDeliveryQueueRepository {
 		return this.#readRunningClaim(select, id) as Pick<SoundscaperDeliveryQueueRow, 'job_id'>;
 	}
 
-	requireRunningClaimForWrite(claimId: unknown): Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'destination_grant_id' | 'staging_name'> {
+	requireRunningAttempt(claimId: unknown): SoundscaperDeliveryQueueAttempt & Pick<SoundscaperDeliveryQueueRow, 'staging_name'> {
 		const id = soundscaperDeliveryId(claimId, 'claim');
-		const select = this.#selectRunningWriteClaim ??= this.#database.prepare(`
-			SELECT job_id, destination_grant_id, staging_name FROM delivery_queue WHERE ${RUNNING_CLAIM_FILTER}
+		const select = this.#selectRunningAttempt ??= this.#database.prepare(`
+			SELECT job_id, attempt, state, claim_id, destination_grant_id, staging_name
+			FROM delivery_queue WHERE ${RUNNING_CLAIM_FILTER}
 		`);
-		return this.#readRunningClaim(select, id) as Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'destination_grant_id' | 'staging_name'>;
+		return this.#readRunningClaim(select, id) as SoundscaperDeliveryQueueAttempt & Pick<SoundscaperDeliveryQueueRow, 'staging_name'>;
 	}
 
 	#readRunningClaim(select: StatementSync, id: string) {
