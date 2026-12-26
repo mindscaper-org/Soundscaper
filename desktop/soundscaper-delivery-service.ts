@@ -267,9 +267,10 @@ export class SoundscaperDeliveryService {
 		expectedJobId?: string,
 	): Promise<SoundscaperDeliveryClaim | null> {
 		this.#assertWriter();
+		if (this.#closing) return null;
 		const project = await this.#assertSavedProject(authority?.projectIdentity,
 			'The open project is not the exact committed Soundscaper project authority.');
-		if (!this.#repository.canClaim()) return null;
+		if (this.#closing || !this.#repository.canClaim()) return null;
 		for (const row of this.#repository.claimCandidates(project.projectId, expectedJobId)) {
 			const description = soundscaperDeliveryDescription(row, this.#repository);
 			try { assertSoundscaperDeliveryCurrentV1(description, authority); }
@@ -285,7 +286,7 @@ export class SoundscaperDeliveryService {
 			const root = this.#roots.require(description.destinationGrantId);
 			const validRoot = await this.#roots.revalidate(root);
 			await this.#assertSavedProject(description.projectIdentity);
-			if (!this.#repository.canClaim()) return null;
+			if (this.#closing || !this.#repository.canClaim()) return null;
 			const currentRoot = this.#roots.require(root.grantId);
 			if (currentRoot.authorizedAtMs !== root.authorizedAtMs || currentRoot.revokedAtMs !== root.revokedAtMs) continue;
 			if (!validRoot) {

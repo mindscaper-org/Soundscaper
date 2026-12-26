@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { readdir } from 'node:fs/promises';
+import { mkdir, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { settle } from './helpers/async-test-control.ts';
-import { deliveryClaimFixture, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { admission, authority, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 
 void test('delivery shutdown waits for an explicit write abort to clear its staging record', async context => {
 	const fixture = await deliveryClaimFixture(context, 1);
@@ -89,3 +89,43 @@ void test('delivery shutdown joins reauthorization through scoped partial cleanu
 	assert.equal(database.prepare('SELECT state FROM delivery_queue WHERE job_id = ?').get(job)?.state, 'queued');
 	assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
 });
+
+for (const observedBeforeClose of [false, true]) {
+	void test(`delivery does not claim another job during shutdown, observation already started=${String(observedBeforeClose)}`, async context => {
+		const fixture = await deliveryClaimFixture(context, 1);
+		const { service } = fixture;
+		const claim = await fixture.claim(fixture.jobs[0]);
+		assert.ok(claim);
+		await sealDelivery(service, claim.claimId);
+		await service.revokeRoot(fixture.grantId);
+
+		const otherRoot = join(dirname(fixture.outputRoot), 'independent-destination');
+		await mkdir(otherRoot);
+		const otherGrant = await service.authorizeRoot(otherRoot);
+		const other = deliveryDescription(otherGrant.grantId);
+		const queued = await service.enqueue(other, null, admission(other));
+		fixture.gateRemovalReceipt();
+		const authorizing = service.reauthorizeRoot(fixture.grantId, fixture.outputRoot);
+		await fixture.removed;
+
+		const claimOther = () => service.claimNext(authority(other), queued.jobId);
+		let claiming: ReturnType<typeof claimOther> | undefined;
+		if (observedBeforeClose) {
+			fixture.gateRevalidation();
+			claiming = claimOther();
+			await fixture.revalidating;
+		}
+		const closing = service.close();
+		try {
+			fixture.releaseRevalidation();
+			assert.equal(await (claiming ?? claimOther()), null);
+		} finally {
+			fixture.releaseRemovalReceipt();
+			await Promise.allSettled([authorizing, closing]);
+		}
+		await Promise.all([authorizing, closing]);
+		using database = new DatabaseSync(join(dirname(fixture.outputRoot), 'delivery.sqlite'), { readOnly: true });
+		const row = database.prepare('SELECT state, attempt, claim_id FROM delivery_queue WHERE job_id = ?').get(queued.jobId);
+		assert.deepEqual({ ...row }, { state: 'queued', attempt: 0, claim_id: null });
+	});
+}
