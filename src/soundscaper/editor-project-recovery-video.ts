@@ -201,7 +201,7 @@ async function verifyRecoveryTiming(timing: DataRecord, missingSummary: boolean,
 	try { blob = canonicalMediaContentBlob(stored); } catch { return null; }
 	if (blob.size > VIDEO_TIMING_ASSET_MAXIMUM_BYTES || (reference && blob.size !== reference.byteLength)) return null;
 	// A previously admitted clock needs a fresh digest without a full timing index.
-	if (prior && reference && sameProjectSnapshot(prior, reference)) {
+	if (prior && reference) {
 		return await digestMediaContent(blob) === sha256 ? reference : null;
 	}
 	// An interrupted file read leaves the existing recovery decision unresolved.

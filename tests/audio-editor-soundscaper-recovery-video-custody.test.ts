@@ -435,6 +435,62 @@ void test('recovery checks a previously decoded timing asset in bounded reads', 
 	assert.equal(lookups, 3);
 });
 
+void test('retained revisions reuse a verified clock shared by distinct managed pictures', async context => {
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const first = await cameraWithFrames(3);
+	const freeBox = Uint8Array.of(0, 0, 0, 8, 102, 114, 101, 101);
+	const bodies = [first, new Blob([first, freeBox], { type: 'video/mp4' })];
+	const projects = [];
+	for (const [revision, body] of bodies.entries()) {
+		const contentSha256 = await digestMediaContent(body);
+		const timing = createVideoTimingAssetPublication(contentSha256, {
+			timescale: 30_000, presentationTicks: [0n, 1_000n, 2_000n], finalFrameDurationTicks: 1_000n,
+		});
+		const source = createVideoSource({ id: `camera-${String(revision)}`, mimeType: 'video/mp4', videoCodec: 'avc', width: 64, height: 32,
+			sampleFrameCount: 4_800, sourceFrameCount: 3, frameRate: CAMERA_RATE, contentSha256,
+			timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: CAMERA_RATE } });
+		const sequence = { id: 'programme', rate: CAMERA_RATE, trackIds: ['picture-track'] };
+		const clip = createVideoClip({ id: 'picture', sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: 0,
+			sequenceFrameCount: 3, sourceInFrame: 0, sourceFrameCount: 3,
+		}, { source, sequence, projectSampleRate: 48_000 });
+		const project = createSoundscaperProject({ id: 'shared-local-timing-clock', revision, sources: [source], clips: [clip],
+			tracks: [createVideoTrack({ id: 'picture-track', clipIds: [clip.id] })], primarySequenceId: sequence.id, sequences: [sequence] });
+		await store.writeMediaAsset(source.storageKey, body);
+		if (revision === 0) await store.writeMediaAsset(timing.reference.storageKey, new Blob([Uint8Array.from(timing.bytes)]));
+		await store.saveProject(project);
+		projects.push({ project, source, timing });
+	}
+	const [earlier, later] = projects;
+	assert.ok(earlier && later);
+	assert.equal(earlier.timing.reference.storageKey, later.timing.reference.storageKey);
+	assert.notEqual(earlier.source.contentSha256, later.source.contentSha256);
+	let decoded = 0;
+	const readHeader = DataView.prototype.getBigUint64;
+	const decode = context.mock.method(DataView.prototype, 'getBigUint64', function (this: DataView, offset: number, littleEndian?: boolean) {
+		if (this.byteLength === earlier.timing.bytes.byteLength && offset === 24 && new Error().stack?.includes('at decodeVideoTimingAsset')) decoded++;
+		return readHeader.call(this, offset, littleEndian);
+	});
+	const inspection = await inspectSoundscaperProjectRecovery(store, earlier.project.id).finally(() => { decode.mock.restore(); });
+	assert.deepEqual(inspection.candidates.map(({ status }) => status), ['usable', 'usable', 'usable']);
+	assert.equal(decoded, 1);
+	const earlierIndex = inspection.candidates.findIndex(({ revision }) => revision === 0);
+	const recovered = await createSoundscaperProjectRecoveryCopy(store, inspection, earlierIndex);
+	assert.deepEqual(recovered.project.sources, earlier.project.sources);
+	assert.deepEqual(recovered.project.clips, earlier.project.clips);
+	assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await store.loadMediaAsset(earlier.source.storageKey)).arrayBuffer()),
+		new Uint8Array(await first.arrayBuffer()));
+	const load = store.loadMediaAsset.bind(store);
+	let timingReads = 0;
+	const changed = new Blob([new Uint8Array(earlier.timing.bytes.byteLength)]);
+	context.mock.method(store, 'loadMediaAsset', async (...args: Parameters<typeof load>) => {
+		if (args[0] === earlier.timing.reference.storageKey && ++timingReads === earlierIndex + 1) return changed;
+		return await load(...args);
+	});
+	const afterChange = await inspectSoundscaperProjectRecovery(store, earlier.project.id);
+	assert.deepEqual(afterChange.candidates.map(({ status }) => status), ['usable', 'usable', 'repairable']);
+});
+
 async function cameraWithFrames(frames: number): Promise<Blob> {
 	const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(unequalAvPreviewFixture(2)) });
 	try {
