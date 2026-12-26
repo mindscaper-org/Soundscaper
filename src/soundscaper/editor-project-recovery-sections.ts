@@ -59,6 +59,7 @@ export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', v
 		}
 		const cart = section === 'metadata' && key === 'cart' ? repairCartPostTimers(field) : null;
 		if (cart && attempt(path, draft => { restore(draft, cart.value); }, false, false)) {
+			if (cart.cleared) note(`${path}.postTimers`, 'Cleared an unreadable CART post timer inventory.');
 			for (const index of cart.omitted) note(`${path}.postTimers[${String(index)}]`, 'Omitted an invalid CART post timer.');
 			continue;
 		}
@@ -81,10 +82,12 @@ function canonicalBextLoudness(value: unknown, field: BextLoudnessField): boolea
 	catch { return false; }
 }
 
-/** Isolate malformed post timers within the original eight-slot CART inventory. */
-function repairCartPostTimers(value: unknown): Readonly<{ value: DataRecord; omitted: readonly number[] }> | null {
+/** Preserve the CART header when post timers are unreadable or individual slots are damaged. */
+function repairCartPostTimers(value: unknown): Readonly<{ value: DataRecord; omitted: readonly number[]; cleared?: true }> | null {
 	const cart = record(value);
-	if (!Array.isArray(cart?.postTimers) || cart.postTimers.length > 8) return null;
+	if (cart?.postTimers == null) return null;
+	if (!Array.isArray(cart.postTimers)) return { value: { ...cart, postTimers: [] }, omitted: [], cleared: true };
+	if (cart.postTimers.length > 8) return null;
 	const timers: readonly unknown[] = cart.postTimers;
 	const retained: DataRecord[] = [];
 	const omitted: number[] = [];

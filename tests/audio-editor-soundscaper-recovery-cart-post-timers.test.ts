@@ -18,7 +18,7 @@ import { readRiffChunks } from './helpers/read-riff-chunks.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
 for (const damage of ['unrelated-metadata', 'negative-timer-value', 'invalid-timer-usage', 'multiple-timer-slots',
-	'conflicting-header', 'excess-timers', 'invalid-timer-inventory', 'invalid-timer-row'] as const) {
+	'conflicting-header', 'excess-timers', 'invalid-timer-inventory', 'invalid-timer-inventory-with-conflicting-header', 'invalid-timer-row'] as const) {
 	void test(`A real recovered copy exports intact CART post timers after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
@@ -64,7 +64,8 @@ for (const damage of ['unrelated-metadata', 'negative-timer-value', 'invalid-tim
 		};
 		const removed = damage === 'multiple-timer-slots' ? [1, 2]
 			: damage === 'negative-timer-value' || damage === 'invalid-timer-usage' || damage === 'invalid-timer-row' ? [2] : [];
-		const retainedTimers = timers.filter((_, index) => !removed.includes(index));
+		const clearedInventory = damage === 'invalid-timer-inventory';
+		const retainedTimers = clearedInventory ? [] : timers.filter((_, index) => !removed.includes(index));
 		const expectedProject = createSoundscaperProject({ ...project, metadata: { ...project.metadata,
 			cart: { ...project.metadata.cart!, postTimers: retainedTimers },
 		} });
@@ -86,9 +87,9 @@ for (const damage of ['unrelated-metadata', 'negative-timer-value', 'invalid-tim
 				else if (damage === 'invalid-timer-usage') cart.postTimers[2]!.usage = 'INVALID';
 				else cart.postTimers[2]!.value = -1;
 				if (damage === 'multiple-timer-slots') cart.postTimers[1]!.usage = 'INVALID';
-				if (damage === 'conflicting-header') cart.levelReference = 2 ** 31;
+				if (damage.endsWith('conflicting-header')) cart.levelReference = 2 ** 31;
 				if (damage === 'excess-timers') cart.postTimers.push(...timers.slice(0, 4));
-				if (damage === 'invalid-timer-inventory') Object.assign(cart, { postTimers: { missing: true } });
+				if (damage.startsWith('invalid-timer-inventory')) Object.assign(cart, { postTimers: { missing: true } });
 			}
 		});
 		const recovered = await runtime.importScapeProject(archive, recipient, { recover: true });
@@ -102,17 +103,17 @@ for (const damage of ['unrelated-metadata', 'negative-timer-value', 'invalid-tim
 		assert.deepEqual(delivered.get('data'), golden.get('data'));
 		assert.deepEqual(delivered.get('bext'), golden.get('bext'));
 		const timerRepairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(({ path }) => path.startsWith('metadata.cart.postTimers[')) ?? [];
-		if (damage !== 'unrelated-metadata' && !removed.length) {
+			?.filter(({ path }) => path === 'metadata.cart.postTimers' || path.startsWith('metadata.cart.postTimers[')) ?? [];
+		if (damage !== 'unrelated-metadata' && !removed.length && !clearedInventory) {
 			assert.equal(reopened.metadata.cart, undefined);
 			assert.equal(delivered.get('cart'), undefined);
 			assert.deepEqual(timerRepairs, []);
 			return;
 		}
-		assert.ok(delivered.has('cart'), 'The BWF must still contain the verified CART metadata and good cues');
+		assert.ok(delivered.has('cart'), 'The BWF must still contain the verified CART metadata');
 		assert.deepEqual(delivered.get('cart'), goldenCart);
 		assert.deepEqual(reopened.metadata.cart, expectedProject.metadata.cart);
-		assert.deepEqual(timerRepairs.map(({ path, reasonCode }) => [path, reasonCode]), removed.map(slot =>
-			[`metadata.cart.postTimers[${String(slot)}]`, 'data-reset']));
+		const repairedPaths = clearedInventory ? ['metadata.cart.postTimers'] : removed.map(slot => `metadata.cart.postTimers[${String(slot)}]`);
+		assert.deepEqual(timerRepairs.map(({ path, reasonCode }) => [path, reasonCode]), repairedPaths.map(path => [path, 'data-reset']));
 	});
 }
