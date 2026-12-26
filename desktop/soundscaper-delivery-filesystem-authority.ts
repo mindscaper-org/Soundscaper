@@ -10,12 +10,34 @@ export type SoundscaperDeliveryFilesystemFence = (operation: string) => void;
 
 const stageSnapshots = new WeakSet<Uint8Array>();
 
-/** Detach Main stage input before lending it to asynchronous filesystem writes. */
-export function snapshotSoundscaperDeliveryFilesystemBytes(value: unknown): Uint8Array {
+export function snapshotSoundscaperDeliveryChunk(value: unknown, offset: unknown, bytesWritten: number, declaredBytes: number): Uint8Array {
+	return snapshotBytes(value, length => {
+		if (length === 0 || length > 4 * 1024 * 1024) {
+			throw new RangeError('A Soundscaper delivery chunk must be between 1 byte and 4 MiB.');
+		}
+		if (offset !== bytesWritten || length > declaredBytes - bytesWritten) {
+			throw new RangeError('The Soundscaper delivery stream lost synchronization or exceeded its declaration.');
+		}
+	});
+}
+
+export function snapshotSoundscaperDeliveryPrefix(value: unknown, expectedLength: number, ready: boolean): Uint8Array {
+	return snapshotBytes(value, length => {
+		if (!expectedLength || length !== expectedLength || !ready) {
+			throw new Error('The Soundscaper delivery final prefix is not admissible.');
+		}
+	});
+}
+
+/** Admit the byte range before detaching Main stage input for asynchronous filesystem writes. */
+function snapshotBytes(value: unknown, admitLength: (byteLength: number) => void): Uint8Array {
 	const source = value instanceof Uint8Array ? value
 		: value instanceof ArrayBuffer ? new Uint8Array(value) : null;
 	if (!source) throw new TypeError('Soundscaper delivery bytes must be binary data.');
+	const length = source.byteLength;
+	admitLength(length);
 	const bytes = Uint8Array.from(source);
+	if (bytes.byteLength !== length) admitLength(bytes.byteLength);
 	stageSnapshots.add(bytes);
 	return bytes;
 }

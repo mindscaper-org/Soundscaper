@@ -24,7 +24,7 @@ const DECLARATION = Object.freeze({
 	claimId: '2'.repeat(48), jobId: '3'.repeat(48), fileName: 'master.rf64', size: THRESHOLD + 1,
 });
 
-test('persistent delivery approves the actual file bound before opening native staging', async () => {
+test('persistent delivery approves the actual file bound before opening native staging', async context => {
 	const filesystem = createFilesystem();
 	const warnings: DesktopSaveSizeWarning[] = [];
 	const write = await SoundscaperDeliveryWrite.open(filesystem.authority, ROOT, {
@@ -39,7 +39,16 @@ test('persistent delivery approves the actual file bound before opening native s
 	assert.equal(filesystem.opened[0]?.maximumBytes, THRESHOLD + 1);
 	assert.equal(await write.write(0, new Uint8Array([1])), 1);
 	await assert.rejects(write.finish(), /declared|exact/u);
-	await assert.rejects(write.write(1, new Uint8Array(4 * 1024 ** 2 + 1)), /4 MiB/u);
+	const oversized = new Uint8Array(4 * 1024 ** 2 + 1);
+	const outOfOrder = Uint8Array.of(2);
+	const snapshot = context.mock.method(Uint8Array, 'from');
+	try {
+		await assert.rejects(write.write(1, oversized), /4 MiB/u);
+		await assert.rejects(write.write(0, outOfOrder), /lost synchronization/u);
+		await assert.rejects(write.patchFinalPrefix(oversized), /final prefix is not admissible/u);
+	} finally { snapshot.mock.restore(); }
+	assert.equal(snapshot.mock.calls.filter(({ arguments: [value] }) => value === oversized || value === outOfOrder).length, 0);
+	assert.equal(await write.write(1, outOfOrder), 2);
 	await write.abandon();
 });
 

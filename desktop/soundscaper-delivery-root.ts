@@ -10,7 +10,7 @@ import { basename, isAbsolute, join, resolve } from 'node:path';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
 import {
-	snapshotSoundscaperDeliveryFilesystemBytes,
+	snapshotSoundscaperDeliveryChunk, snapshotSoundscaperDeliveryPrefix,
 	type SoundscaperDeliveryFilesystemAuthority,
 	type SoundscaperDeliveryFilesystemSession,
 } from './soundscaper-delivery-filesystem-authority.ts';
@@ -255,13 +255,7 @@ export class SoundscaperDeliveryWrite {
 
 	async write(offset: unknown, value: unknown): Promise<number> {
 		this.#assertOpen();
-		const bytes = snapshotSoundscaperDeliveryFilesystemBytes(value);
-		if (bytes.byteLength === 0 || bytes.byteLength > 4 * 1024 * 1024) {
-			throw new RangeError('A Soundscaper delivery chunk must be between 1 byte and 4 MiB.');
-		}
-		if (offset !== this.#bytesWritten || bytes.byteLength > this.#declaredBytes - this.#bytesWritten) {
-			throw new RangeError('The Soundscaper delivery stream lost synchronization or exceeded its declaration.');
-		}
+		const bytes = snapshotSoundscaperDeliveryChunk(value, offset, this.#bytesWritten, this.#declaredBytes);
 		const accepted = await this.#session.write(this.#bytesWritten, bytes);
 		if (accepted !== bytes.byteLength) throw new Error('The delivery staging session accepted a short write.');
 		this.#bytesWritten += bytes.byteLength;
@@ -270,11 +264,8 @@ export class SoundscaperDeliveryWrite {
 
 	async patchFinalPrefix(value: unknown): Promise<number> {
 		this.#assertOpen();
-		const bytes = snapshotSoundscaperDeliveryFilesystemBytes(value);
-		if (!this.#finalPrefixByteLength || bytes.byteLength !== this.#finalPrefixByteLength
-			|| this.#bytesWritten !== this.#declaredBytes || this.#prefixPatched) {
-			throw new Error('The Soundscaper delivery final prefix is not admissible.');
-		}
+		const ready = this.#bytesWritten === this.#declaredBytes && !this.#prefixPatched;
+		const bytes = snapshotSoundscaperDeliveryPrefix(value, this.#finalPrefixByteLength, ready);
 		const accepted = await this.#session.patch(0, bytes);
 		if (accepted !== bytes.byteLength) throw new Error('The delivery final prefix accepted a short write.');
 		this.#prefixPatched = true;
