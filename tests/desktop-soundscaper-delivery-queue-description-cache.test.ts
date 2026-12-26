@@ -102,6 +102,46 @@ test('ordinary queue refresh reuses verified plans and still reads live progress
 	} finally { await service.close(); }
 });
 
+test('native claims reuse exact persisted descriptions without a queue refresh', async context => {
+	const { service, jobs, claim, outputRoot } = await deliveryClaimFixture(context, 0);
+	const [jobId] = jobs;
+	assert.ok(jobId);
+	using database = new DatabaseSync(join(dirname(outputRoot), 'delivery.sqlite'));
+	const stored = database.prepare('SELECT description_json FROM delivery_queue WHERE job_id = ?').get(jobId);
+	const text = stored?.description_json;
+	assert.ok(typeof text === 'string');
+	const description = JSON.parse(text) as { planFingerprint: string };
+	const parse = JSON.parse;
+	let descriptionParses = 0;
+	const observed = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (value === text) descriptionParses++;
+		return parse(value, reviver);
+	});
+	try {
+		for (let attempt = 0; attempt < 6; attempt++) {
+			const admitted = await claim(jobId);
+			assert.ok(admitted);
+			assert.equal(admitted.jobId, jobId);
+			assert.deepEqual(admitted.description, description);
+			await service.releaseClaim(admitted.claimId);
+		}
+	} finally { observed.mock.restore(); }
+	assert.equal(descriptionParses, 1, 'only the first claim validates the same persisted description');
+
+	const update = database.prepare('UPDATE delivery_queue SET description_json = ? WHERE job_id = ?');
+	const digest = description.planFingerprint;
+	const differentDigest = (digest.startsWith('a') ? 'b' : 'a') + digest.slice(1);
+	const changed = text.replace(digest, differentDigest);
+	assert.notEqual(changed, text);
+	update.run(changed, jobId);
+	await assert.rejects(() => claim(jobId), /plan payload and fingerprint disagree/u);
+	update.run(text, jobId);
+	const restored = await claim(jobId);
+	assert.ok(restored);
+	assert.deepEqual(restored.description, description);
+	await service.releaseClaim(restored.claimId);
+});
+
 test('native queue pagination does not transfer plan JSON for the next page', async context => {
 	const fixture = await deliveryClaimFixture(context, 0);
 	const description = createSoundscaperDeliveryDescriptionV1({

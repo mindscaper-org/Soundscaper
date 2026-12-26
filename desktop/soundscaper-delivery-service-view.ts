@@ -54,6 +54,14 @@ const EMPTY_REPORT_HISTORY = Object.freeze([]);
 const verifiedQueueDescriptions = new WeakMap<DeliveryViewRepository, DeliveryDescriptionCache>();
 const verifiedQueueValues = new WeakMap<DeliveryViewRepository, DeliverySummaryCache>();
 
+function queueDescriptionCache(repository: DeliveryViewRepository): DeliveryDescriptionCache {
+	const cached = verifiedQueueDescriptions.get(repository);
+	if (cached) return cached;
+	const cache: DeliveryDescriptionCache = { byText: new Map(), characters: 0 };
+	verifiedQueueDescriptions.set(repository, cache);
+	return cache;
+}
+
 export function listSoundscaperDeliverySummaries(
 	repository: DeliveryViewRepository,
 	request: SoundscaperDeliveryPageRequest,
@@ -62,12 +70,11 @@ export function listSoundscaperDeliverySummaries(
 	const after = request.cursor === undefined ? -1 : soundscaperDeliveryCursor(request.cursor);
 	const { rows: page, hasMore } = repository.page(after, limit);
 	const reports = repository.attemptReportsForJobs(page.map(({ job_id }) => job_id));
-	const descriptions: DeliveryDescriptionCache = verifiedQueueDescriptions.get(repository) ?? { byText: new Map(), characters: 0 };
+	const descriptions = queueDescriptionCache(repository);
 	const summaryCache: DeliverySummaryCache = verifiedQueueValues.get(repository) ?? {
 		batchMembers: { byText: new Map(), characters: 0 },
 		reports: { byText: new Map(), characters: 0 }, results: { byText: new Map(), characters: 0 },
 	};
-	verifiedQueueDescriptions.set(repository, descriptions);
 	verifiedQueueValues.set(repository, summaryCache);
 	return Object.freeze({
 		entries: Object.freeze(page.map((row) => summaryFromDescription(
@@ -87,7 +94,7 @@ function readCachedDescription(cache: DeliveryDescriptionCache, row: Soundscaper
 		cache.byText.set(text, cached);
 		return cached;
 	}
-	const description = soundscaperDeliveryDescription(row);
+	const description = validateSoundscaperDeliveryDescriptionV1(JSON.parse(text));
 	const characters = text.length + description.planPayload.length;
 	if (characters > MAXIMUM_CACHED_DESCRIPTION_CHARACTERS) return description;
 	while (cache.byText.size >= MAXIMUM_CACHED_DESCRIPTIONS
@@ -104,9 +111,9 @@ function readCachedDescription(cache: DeliveryDescriptionCache, row: Soundscaper
 export function soundscaperDeliveryDescription(
 	row: SoundscaperDeliveryQueueRow, repository?: DeliveryViewRepository,
 ): SoundscaperDeliveryDescriptionV1 {
-	const text = String(row.description_json);
-	const previouslyVerified = repository && verifiedQueueDescriptions.get(repository)?.byText.get(text);
-	return previouslyVerified ?? validateSoundscaperDeliveryDescriptionV1(JSON.parse(text));
+	return repository
+		? readCachedDescription(queueDescriptionCache(repository), row)
+		: validateSoundscaperDeliveryDescriptionV1(JSON.parse(String(row.description_json)));
 }
 
 export function soundscaperDeliverySummary(
