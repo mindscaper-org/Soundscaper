@@ -15,6 +15,23 @@ import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures
 import { admission, authority, completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
+void test('delivery shutdown rejects a new stage before observing its destination', async context => {
+	const fixture = await deliveryClaimFixture(context, 1);
+	const claim = await fixture.claim(fixture.jobs[0]);
+	assert.ok(claim);
+	fixture.gateRevalidation();
+	const closing = fixture.service.close();
+	const opening = assert.rejects(fixture.service.beginWrite({
+		claimId: claim.claimId, fileName: 'master.wav', size: 4,
+	}), /delivery service is closing/u);
+	const preflightReads = fixture.revalidationCount();
+	fixture.releaseRevalidation();
+	await Promise.all([opening, closing]);
+	assert.equal(preflightReads, 0);
+	await assert.rejects(readdir(fixture.privateStagingRoot), { code: 'ENOENT' });
+	assert.deepEqual(await readdir(fixture.outputRoot), []);
+});
+
 void test('delivery shutdown waits for an explicit write abort to clear its staging record', async context => {
 	const fixture = await deliveryClaimFixture(context, 1);
 	const claim = await fixture.claim(fixture.jobs[0]);

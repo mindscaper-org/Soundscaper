@@ -25,8 +25,7 @@ import {
 } from './soundscaper-delivery-database.ts';
 import {
 	SoundscaperDeliveryRootStore,
-	type SoundscaperDeliveryWrite,
-	type SoundscaperDeliveryRoot,
+	type SoundscaperDeliveryWrite, type SoundscaperDeliveryRoot,
 } from './soundscaper-delivery-root.ts';
 import { SoundscaperDeliveryPublication } from './soundscaper-delivery-publication.ts';
 import { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
@@ -314,7 +313,8 @@ export class SoundscaperDeliveryService {
 		this.#repository.progress(row.job_id, progress);
 	}
 
-	beginWrite(request: SoundscaperDeliveryBeginWriteRequest): Promise<Readonly<{ writeId: string; chunkSize: number }>> {
+	async beginWrite(request: SoundscaperDeliveryBeginWriteRequest): Promise<Readonly<{ writeId: string; chunkSize: number }>> {
+		this.#assertOpen('admission');
 		return this.#writeAdmission.begin(request);
 	}
 
