@@ -45,6 +45,7 @@ export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', v
 		if (ixml && attempt(path, draft => { restore(draft, ixml.metadata); }, false, false)) {
 			if (ixml.restoredSyncPoints) note(`${path}.syncPoints`, 'Restored the iXML sync point inventory from the saved recorder XML.');
 			if (ixml.restoredTracks) note(`${path}.tracks`, 'Restored the iXML track inventory from the saved recorder XML.');
+			for (const index of ixml.missingTrackSlots) note(`${path}.tracks[${String(index)}]`, 'Restored a missing iXML track from the saved recorder XML.');
 			for (const { index, missing } of ixml.repairs) {
 				const point = `${path}.syncPoints[${String(index)}]`;
 				if (missing) note(point, 'Restored a missing iXML sync point from the saved recorder XML.');
