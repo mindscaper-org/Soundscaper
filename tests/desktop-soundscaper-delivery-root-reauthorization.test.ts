@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
@@ -11,8 +11,9 @@ import { observeSoundscaperDeliveryRoot } from '../desktop/soundscaper-delivery-
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
+import { deferred } from './helpers/async-test-control.ts';
 import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
-import { admission, completeDelivery, deliveryClaimFixture, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { admission, authority, completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 test('a late native root reauthorization leaves the newest revocation in force', async context => {
@@ -177,3 +178,63 @@ test('destination reauthorization requeues other deliveries when one queue updat
 	assert.deepEqual(await service.reauthorizeRoot(grantId, outputRoot), { grantId });
 	assert.deepEqual(states(), [[jobs[0], 'queued'], [jobs[1], 'completed']]);
 });
+
+for (const oldCleanupFailed of [false, true]) {
+	test(`reauthorization keeps waiting for its own cleanup after an older receipt, failed=${String(oldCleanupFailed)}`, { timeout: 10_000 }, async context => {
+		const root = await mkdtemp(join(tmpdir(), 'soundscaper-overlapping-reauthorization-'));
+		const output = join(root, 'output');
+		await mkdir(output);
+		const filesystem = createSoundscaperDeliveryFilesystemFixture(join(root, 'private'));
+		const older = { entered: deferred<void>(), release: deferred<void>() };
+		const newer = { entered: deferred<void>(), release: deferred<void>() };
+		const gates = [older, newer];
+		const service = await SoundscaperDeliveryService.start({
+			databasePath: join(root, 'delivery.sqlite'), readProjectIdentity: () => PROJECT,
+			filesystem: {
+				...filesystem,
+				async removeRecovered(...args) {
+					const receipt = await filesystem.removeRecovered(...args);
+					const gate = gates.shift();
+					if (gate) {
+						gate.entered.resolve();
+						await gate.release.promise;
+					}
+					if (gate === older && oldCleanupFailed) throw new Error('The previous cleanup receipt was lost.');
+					return receipt;
+				},
+			},
+		});
+		context.after(async () => {
+			older.release.resolve();
+			newer.release.resolve();
+			try { await service.close(); } finally { await rm(root, { force: true, recursive: true }); }
+		});
+		const { grantId } = await service.authorizeRoot(output);
+		const description = deliveryDescription(grantId);
+		const job = await service.enqueue(description, null, admission(description));
+		const current = authority(description);
+		const claim = await service.claimNext(current, job.jobId);
+		assert.ok(claim);
+		await sealDelivery(service, claim.claimId);
+		assert.equal(await service.revokeRoot(grantId), true);
+
+		const state = () => service.list({ currentProjectIdentity: PROJECT }).entries[0]?.state;
+		const first = service.reauthorizeRoot(grantId, output);
+		let second: ReturnType<typeof service.reauthorizeRoot> | undefined;
+		try {
+			await Promise.race([older.entered.promise, first.then(() => assert.fail('The older cleanup did not wait for its receipt.'))]);
+			second = service.reauthorizeRoot(grantId, output);
+			await Promise.race([newer.entered.promise, second.then(() => assert.fail('The newer cleanup did not wait for its receipt.'))]);
+			older.release.resolve();
+			assert.deepEqual(await first, { grantId });
+			assert.equal(state(), 'needs-authorization');
+		} finally {
+			older.release.resolve();
+			newer.release.resolve();
+			await Promise.allSettled([first, second]);
+		}
+		assert.deepEqual(await second, { grantId });
+		assert.equal(state(), 'queued');
+		assert.deepEqual(service.events().events.filter(({ state: eventState }) => eventState === 'failed'), []);
+	});
+}

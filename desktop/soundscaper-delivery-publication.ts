@@ -239,7 +239,7 @@ export class SoundscaperDeliveryPublication {
 		for (const row of this.#repository.reauthorizationCandidates(root.grantId)) {
 			try {
 				if (await this.#recoverAuthorized(row, root)) continue;
-				if (await removePartial(row)) this.#requeueAuthorized(row);
+				if (await removePartial(row)) this.#requeueAuthorized(row, root);
 			} catch (error) {
 				firstFailure ??= { error };
 				try { this.#assertWriter(); } catch { break; }
@@ -261,9 +261,8 @@ export class SoundscaperDeliveryPublication {
 		if (!journal || this.#closing) return true;
 		const receipt = journal;
 		const assertRecoveryOwner = () => {
-			const liveRoot = this.#roots.require(root.grantId);
 			const liveRow = this.#repository.currentStagingAttempt(row);
-			if (liveRoot.authorizedAtMs !== root.authorizedAtMs || liveRoot.revokedAtMs !== null
+			if (!this.#isCurrentRootAuthorization(root)
 				|| !liveRow || liveRow.destination_grant_id !== root.grantId || liveRow.staging_name !== row.staging_name
 				|| liveRow.staging_recovery_token !== row.staging_recovery_token
 				|| liveRow.staging_volume_identity !== row.staging_volume_identity || liveRow.staging_file_identity !== row.staging_file_identity) {
@@ -312,8 +311,13 @@ export class SoundscaperDeliveryPublication {
 		}
 	}
 
-	#requeueAuthorized(row: SoundscaperDeliveryQueueAttempt): void {
-		if (this.#roots.require(row.destination_grant_id).revokedAtMs === null && this.#repository.matchesCurrentAttempt(row)) {
+	#isCurrentRootAuthorization(root: SoundscaperDeliveryRoot): boolean {
+		const live = this.#roots.require(root.grantId);
+		return live.revokedAtMs === null && live.authorizedAtMs === root.authorizedAtMs;
+	}
+
+	#requeueAuthorized(row: SoundscaperDeliveryQueueAttempt, root: SoundscaperDeliveryRoot): void {
+		if (this.#isCurrentRootAuthorization(root) && this.#repository.matchesCurrentAttempt(row)) {
 			this.#repository.setState(row.job_id, 'queued', null, true);
 		}
 	}
@@ -329,7 +333,9 @@ export class SoundscaperDeliveryPublication {
 			await this.removeRecordedPartial(current, root, write);
 			return true;
 		} catch {
-			if (this.#repository.matchesCurrentAttempt(row)) this.#repository.setState(row.job_id, 'failed', 'staging-ownership-lost');
+			if ((!root || this.#isCurrentRootAuthorization(root)) && this.#repository.matchesCurrentAttempt(row)) {
+				this.#repository.setState(row.job_id, 'failed', 'staging-ownership-lost');
+			}
 			return false;
 		}
 	}
