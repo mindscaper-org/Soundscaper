@@ -73,6 +73,7 @@ export class SoundscaperDeliveryService {
 	readonly #writes = new Map<string, SoundscaperDeliveryWrite>();
 	readonly #sealedWrites = new Map<string, SoundscaperDeliveryWrite>();
 	readonly #abandoningWrites = new Map<string, Promise<void>>();
+	readonly #writeAborts = new Set<Promise<void>>();
 	#closed = false;
 	#closing: Promise<void> | null = null;
 	#fenced = false;
@@ -357,8 +358,9 @@ export class SoundscaperDeliveryService {
 	async abortWrite(writeId: string): Promise<void> {
 		const write = this.#write(writeId);
 		this.#writes.delete(writeId);
-		await write.abort();
-		this.#repository.clearStaging(write.jobId, write.stagingName);
+		const abort = write.abort().then(() => { this.#repository.clearStaging(write.jobId, write.stagingName); });
+		this.#writeAborts.add(abort);
+		try { await abort; } finally { this.#writeAborts.delete(abort); }
 	}
 
 	async complete(request: Readonly<{
@@ -429,7 +431,7 @@ export class SoundscaperDeliveryService {
 				else await write.abandon().catch(() => undefined);
 			}
 			this.#sealedWrites.clear();
-			await Promise.allSettled(this.#abandoningWrites.values());
+			await Promise.allSettled([...this.#abandoningWrites.values(), ...this.#writeAborts]);
 			if (ownsLease) {
 				for (const row of this.#repository.rows("state = 'running'")) {
 					if (!this.#repository.journal(row.job_id)) await this.#publication.recoverInterrupted(row);
