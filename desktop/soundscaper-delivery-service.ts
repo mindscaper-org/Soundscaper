@@ -165,10 +165,12 @@ export class SoundscaperDeliveryService {
 			const changed = this.#repository.mutation('root-revoked', null, null,
 				() => this.#roots.revoke(grantId, this.#now()));
 			if (!changed) return false;
-			await Promise.all(this.#repository.revocationCandidates(grantId).map(async row => {
+			const settling = this.#repository.revocationCandidates(grantId).map(async row => {
 				if (row.state === 'running' && !await this.#abortRowWrite(row)) return;
 				await this.#publication.settleRootRevocation(row);
-			}));
+			});
+			try { await Promise.all(settling); }
+			catch (error) { await Promise.allSettled(settling); throw error; }
 			return true;
 		});
 	}

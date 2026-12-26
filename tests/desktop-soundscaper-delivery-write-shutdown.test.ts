@@ -90,6 +90,41 @@ void test('delivery shutdown joins reauthorization through scoped partial cleanu
 	assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
 });
 
+void test('shutdown joins destination revocation cleanup after another job fails to settle', { timeout: 10_000 }, async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const { service, jobs } = fixture;
+	const claim = await fixture.claim(jobs[0]);
+	assert.ok(claim);
+	fixture.gateAbortReceipt();
+	await sealDelivery(service, claim.claimId);
+	using database = new DatabaseSync(join(dirname(fixture.outputRoot), 'delivery.sqlite'));
+	database.exec(`
+		CREATE TRIGGER reject_queued_revocation BEFORE UPDATE OF state ON delivery_queue
+		WHEN OLD.state = 'queued' AND NEW.state = 'needs-authorization'
+		BEGIN SELECT RAISE(ABORT, 'queue state update failed'); END
+	`);
+	let revocationFinished = false;
+	const revocation = service.revokeRoot(fixture.grantId).then(
+		() => null, (error: unknown) => error,
+	).finally(() => { revocationFinished = true; });
+	await fixture.aborting;
+	let closed = false;
+	const closing = service.close().then(() => { closed = true; });
+	try {
+		await settle(2);
+		assert.deepEqual({ revocationFinished, closed }, { revocationFinished: false, closed: false });
+	} finally {
+		fixture.releaseAbortReceipt();
+		await Promise.allSettled([revocation, closing]);
+	}
+	await closing;
+	assert.match(String(await revocation), /queue state update failed/u);
+	const state = database.prepare('SELECT state FROM delivery_queue WHERE job_id = ?');
+	assert.equal(state.get(jobs[0])?.state, 'needs-authorization');
+	assert.equal(state.get(jobs[1])?.state, 'queued');
+	assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
+});
+
 for (const observedBeforeClose of [false, true]) {
 	void test(`delivery does not claim another job during shutdown, observation already started=${String(observedBeforeClose)}`, async context => {
 		const fixture = await deliveryClaimFixture(context, 1);
