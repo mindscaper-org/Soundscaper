@@ -431,7 +431,8 @@ function repairUnusedTakeOffsets(group: DataRecord): GroupOmission | null {
 function keepTakeLanes(group: DataRecord, takes: readonly unknown[], removedLanes: Set<string>): DataRecord {
 	for (const take of takes) removedLanes.delete(String(record(take)?.laneId));
 	return { ...group, takes, lanes: values(group.lanes).filter(lane => !removedLanes.has(String(record(lane)?.id))),
-		laneOrder: values(group.laneOrder).filter(laneId => !removedLanes.has(String(laneId))) };
+		...(Array.isArray(group.laneOrder) ? { laneOrder: values(group.laneOrder).filter(laneId => !removedLanes.has(String(laneId))) } : {}),
+	};
 }
 
 function negativeOffset(value: unknown): boolean {
