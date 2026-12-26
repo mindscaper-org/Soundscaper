@@ -69,9 +69,19 @@ export function repairTempoEvents(value: unknown): TimingMapRepair | null {
 	return null;
 }
 
-/** Use the saved beat authority with an intact origin. The complete map must still pass admission. */
+/** Use the saved clock authority with an intact origin. The complete map must still pass admission. */
 function repairTempoEventOrder(map: DataRecord, events: readonly DataRecord[]): TimingMapRepair | null {
-	if (map.mode !== 'musical' || events.length < 3) return null;
+	if (events.length < 3) return null;
+	if (map.mode === 'sampleLocked') {
+		const timed: { event: DataRecord; sample: number }[] = [];
+		for (const [index, event] of events.entries()) {
+			const sample = event.samplePosition;
+			if (typeof sample !== 'number' || !Number.isSafeInteger(sample) || (index === 0 ? sample !== 0 : sample <= 0)) return null;
+			timed.push({ event, sample });
+		}
+		timed.sort((left, right) => left.sample - right.sample);
+		return orderedTempoMap(map, events, timed.map(({ event }) => event), 'sample');
+	}
 	const timed: { event: DataRecord; beat: Rational }[] = [];
 	try {
 		for (const [index, event] of events.entries()) {
@@ -84,11 +94,15 @@ function repairTempoEventOrder(map: DataRecord, events: readonly DataRecord[]): 
 			timed.push({ event, beat });
 		}
 	} catch { return null; }
-	const ordered = [...timed].sort((left, right) => compareRationals(left.beat, right.beat));
-	if (ordered.every((entry, index) => entry === timed[index])) return null;
-	const repaired = { ...map, events: ordered.map(({ event }) => event) };
+	timed.sort((left, right) => compareRationals(left.beat, right.beat));
+	return orderedTempoMap(map, events, timed.map(({ event }) => event), 'beat');
+}
+
+function orderedTempoMap(map: DataRecord, events: readonly DataRecord[], ordered: readonly DataRecord[], clock: 'beat' | 'sample'): TimingMapRepair | null {
+	if (ordered.every((event, index) => event === events[index])) return null;
+	const repaired = { ...map, events: ordered };
 	return { withHeldEvents: repaired, retained: repaired, omitted: [],
-		orderRepairReason: 'Restored the original order of tempo events from their saved beat positions.' };
+		orderRepairReason: `Restored the original order of tempo events from their saved ${clock} positions.` };
 }
 
 function recoveryTempoRate(bpm: DataRecord | null): Rational | null {
