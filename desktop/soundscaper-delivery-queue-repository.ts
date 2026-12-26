@@ -391,11 +391,11 @@ export class SoundscaperDeliveryQueueRepository {
 	}
 
 	journal(jobId: string, projection?: 'exists' | 'final_name'): Record<string, unknown> | undefined {
-		const fields = projection === 'exists' ? '1' : projection ?? '*';
-		return this.#database.prepare(`SELECT ${fields} FROM delivery_publication_journal WHERE job_id = ?`)
-			.get(jobId) as Record<string, unknown> | undefined;
+		const sql = projection
+			? `SELECT ${projection === 'exists' ? '1' : projection} FROM delivery_publication_journal WHERE job_id = ?`
+			: 'SELECT j.*, q.description_json FROM delivery_publication_journal j JOIN delivery_queue q USING (job_id) WHERE job_id = ?';
+		return this.#database.prepare(sql).get(jobId) as Record<string, unknown> | undefined;
 	}
-
 	journalJobs(): { job_id: string }[] {
 		return this.#database.prepare('SELECT job_id FROM delivery_publication_journal ORDER BY created_at_ms').all() as { job_id: string }[];
 	}

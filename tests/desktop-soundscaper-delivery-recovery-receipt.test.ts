@@ -70,7 +70,7 @@ test('startup requeues a delivery interrupted before linking without loading its
 		const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
 		const probe = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
 			const row = get.call(this, ...args);
-			if (this.sourceSQL.includes('FROM delivery_publication_journal WHERE job_id = ?') && typeof row?.result_json === 'string') {
+			if (this.sourceSQL.includes('FROM delivery_publication_journal') && typeof row?.result_json === 'string') {
 				receiptBytes += Buffer.byteLength(row.result_json);
 			}
 			return row;
@@ -327,8 +327,6 @@ test('reauthorizing the same directory settles an already linked delivery withou
 		const request = deliveryDescription(grantId);
 		const queued = await service.enqueue(request, null, admission(request));
 		const current = authority(request);
-		const claim = await service.claimNext(current, queued.jobId);
-		assert.ok(claim);
 		const bytes = Uint8Array.of(1, 2, 3, 4);
 		const fileName = 'linked.wav';
 		const expectedResult = result(request, bytes.byteLength, undefined, fileName);
@@ -343,6 +341,16 @@ test('reauthorizing the same directory settles an already linked delivery withou
 				counts: { preserved: 192, missing: 0, converted: 0, omitted: 0 },
 			},
 		};
+		const previousReport = {
+			...expected.report,
+			items: expected.report.items.map(item => ({ ...item, code: 'first-attempt-source' })),
+		};
+		const first = await service.claimNext(current, queued.jobId);
+		assert.ok(first);
+		await service.fail(first.claimId, 'encode-failed', previousReport);
+		service.retry(queued.jobId);
+		const claim = await service.claimNext(current, queued.jobId);
+		assert.ok(claim);
 		const { writeId } = await service.beginWrite({ claimId: claim.claimId, fileName, size: bytes.byteLength });
 		await service.writeChunk({ writeId, offset: 0, bytes });
 		await service.finishWrite(writeId);
@@ -399,6 +407,12 @@ test('reauthorizing the same directory settles an already linked delivery withou
 
 		const settledInspection = createInspectionGate();
 		inspectionGate = settledInspection;
+		let priorReportBytes = 0;
+		const priorReportLookup = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
+			const row = get.call(this, ...args);
+			if (row?.job_id === queued.jobId && typeof row.report_json === 'string') priorReportBytes += Buffer.byteLength(row.report_json);
+			return row;
+		});
 		const authorization = service.reauthorizeRoot(grantId, output);
 		let cancellation: Promise<void> | undefined;
 		try {
@@ -408,17 +422,22 @@ test('reauthorizing the same directory settles an already linked delivery withou
 			await settle();
 			assert.equal(retired, false);
 		} finally { settledInspection.release.resolve(); }
-		assert.deepEqual(await authorization, { grantId });
+		assert.deepEqual(await authorization.finally(() => priorReportLookup.mock.restore()), { grantId });
 		await cancellation;
 
 		const completed = service.list({ currentProjectIdentity: current.projectIdentity }).entries[0];
 		assert.equal(completed?.state, 'completed');
-		assert.equal(completed?.attempt, 1);
+		assert.equal(completed?.attempt, 2);
 		assert.deepEqual(completed?.result, expected);
+		assert.deepEqual(completed?.reportHistory, [
+			{ attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report: previousReport },
+			{ attempt: 2, outcome: 'completed', failureCode: null, report: expected.report },
+		]);
 		assert.equal(journal.get(queued.jobId), undefined);
 		assert.equal(await service.claimNext(current, queued.jobId), null);
 		assert.deepEqual(await readdir(staging), []);
 		assert.deepEqual(new Uint8Array(await readFile(file)), bytes);
 		assert.equal((await stat(file, { bigint: true })).ino, inode);
+		assert.equal(priorReportBytes, 0, 'verifying a linked publication does not need the previous attempt report');
 	} finally { await service.close(); }
 });

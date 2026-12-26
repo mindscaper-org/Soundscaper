@@ -377,11 +377,8 @@ export class SoundscaperDeliveryPublication {
 			this.#repository.retirePublication(row, String(target.final_name));
 			return false;
 		}
-		const journal = published ? this.#repository.journal(row.job_id) : undefined;
-		if (published && journal?.final_name !== target.final_name) {
-			throw new Error('The saved Soundscaper delivery publication changed during recovery.');
-		}
-		const result = journal ? journalResult(journal, this.#repository.row(row.job_id)) : null;
+		const journal = published ? this.#publicationReceipt(row.job_id, target.final_name) : null;
+		const result = journal ? journalResult(journal) : null;
 		if (published && published !== 'conflict' && journal && result && exactJournalArtifact(published, journal)
 			&& sameDeliveryFileIdentity(published, rowIdentity(row))) {
 			if (journal.phase === 'prepared') {
@@ -439,17 +436,18 @@ export class SoundscaperDeliveryPublication {
 		write: SoundscaperDeliveryWrite,
 	): Promise<void> {
 		const jobId = operation.row.job_id;
-		const journal = this.#repository.journal(jobId);
-		if (!journal) return;
-		const published = await this.#filesystem.inspectFinal(root, String(journal.final_name), this.#fileFence)
+		const target = this.#repository.journal(jobId, 'final_name');
+		if (!target) return;
+		const published = await this.#filesystem.inspectFinal(root, String(target.final_name), this.#fileFence)
 			.catch((error: unknown) => error instanceof SoundscaperDeliveryForeignFinalError ? null : { error });
 		if (!published || 'error' in published) {
 			const assertCurrent = () => this.#assertActiveClaim(operation);
 			if (!await this.#revalidateRecoveryRoot({ row: operation.row, root, assertCurrent })) return write.abandon();
 			if (published) throw published.error;
 		}
-		const row = this.#repository.row(jobId);
-		const result = journalResult(journal, row);
+		const journal = this.#publicationReceipt(jobId, target.final_name);
+		const row = this.#repository.stagingAttempt(jobId);
+		const result = journalResult(journal);
 		if (published && exactJournalArtifact(published, journal)
 			&& sameDeliveryFileIdentity(published, rowIdentity(row))) {
 			if (journal.phase === 'prepared') {
@@ -465,6 +463,14 @@ export class SoundscaperDeliveryPublication {
 		this.#repository.discardJournalAndSetState(
 			jobId, 'failed', 'publication-conflict', result.report,
 		);
+	}
+
+	#publicationReceipt(jobId: string, finalName: unknown): Record<string, unknown> {
+		const journal = this.#repository.journal(jobId);
+		if (!journal || journal.final_name !== finalName) {
+			throw new Error('The saved Soundscaper delivery publication changed during recovery.');
+		}
+		return journal;
 	}
 }
 
