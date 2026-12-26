@@ -3,10 +3,8 @@
 import {
 	assertSoundscaperDeliveryCurrentV1,
 	SoundscaperDeliveryContractError,
-	validateSoundscaperDeliveryResultV1,
 	type SoundscaperDeliveryCurrentAuthorityV1,
 	type SoundscaperDeliveryDescriptionV1,
-	type SoundscaperDeliveryResultV1,
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
 import {
@@ -19,10 +17,10 @@ import {
 } from './soundscaper-delivery-root.ts';
 import { SoundscaperDeliveryForeignFinalError, type SoundscaperDeliveryFilesystemAuthority, type SoundscaperDeliveryFilesystemFence } from './soundscaper-delivery-filesystem-authority.ts';
 import { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
+import { exactJournalArtifact, journalResult, resultFor } from './soundscaper-delivery-publication-receipt.ts';
 import {
 	type SoundscaperDeliveryPublicationAttempt,
 	type SoundscaperDeliveryQueueAttempt,
-	type SoundscaperDeliveryQueueRow,
 	type SoundscaperDeliveryStagingAttempt,
 	type SoundscaperDeliverySummary,
 } from './soundscaper-delivery-service-contract.ts';
@@ -106,13 +104,20 @@ export class SoundscaperDeliveryPublication {
 		}
 	}
 
-	retire(row: SoundscaperDeliveryQueueAttempt, ownsWriter = true): Promise<void> | undefined {
+	/** A true result means publication settled the attempt or kept its journal for recovery. */
+	retire(row: SoundscaperDeliveryQueueAttempt, ownsWriter = true): Promise<boolean> | undefined {
 		const operation = this.#operations.get(row.job_id);
-		if (!operation || operation.row.claim_id !== row.claim_id) return;
-		if (operation.phase === 'settling') return operation.settled;
+		if (!operation) {
+			if (!ownsWriter || !this.#repository.journal(row.job_id, 'exists')) return;
+			const stage = this.#repository.currentStagingAttempt(row);
+			if (!stage) return Promise.resolve(true);
+			return this.#recoverAuthorized(stage, this.#roots.require(stage.destination_grant_id), true);
+		}
+		if (operation.row.claim_id !== row.claim_id) return;
+		if (operation.phase === 'settling') return operation.settled.then(() => this.retire(row, ownsWriter) ?? true);
 		if (operation.phase === 'prepared' && ownsWriter) {
 			this.#assertActiveClaim(operation);
-			this.#repository.retirePreparedPublication(operation.row);
+			this.#repository.retirePublication(operation.row);
 		}
 		operation.phase = 'retired';
 		this.#operations.delete(row.job_id);
@@ -206,7 +211,8 @@ export class SoundscaperDeliveryPublication {
 				this.#repository.discardJournalAndSetState(row.job_id, 'stale', authorityFailure);
 				throw error;
 			}
-			await this.#publicationFailure(operation, root, write);
+			try { await this.#publicationFailure(operation, root, write); }
+			catch (failure) { await write.abandon().catch(() => undefined); throw failure; }
 			if (this.#repository.stagingAttempt(row.job_id).state !== 'completed') throw error;
 		}
 		return soundscaperDeliverySummary(
@@ -250,14 +256,14 @@ export class SoundscaperDeliveryPublication {
 	}
 
 	/** A retained publication journal needs exact recovery before this job can render again. */
-	async #recoverAuthorized(row: SoundscaperDeliveryStagingAttempt, root: SoundscaperDeliveryRoot): Promise<boolean> {
+	async #recoverAuthorized(row: SoundscaperDeliveryStagingAttempt, root: SoundscaperDeliveryRoot, retireUnlinked = false): Promise<boolean> {
 		if (!this.#repository.journal(row.job_id, 'exists')) return false;
 		const previous = this.#operations.get(row.job_id);
 		if (previous) await previous.settled;
 		if (this.#closing || (previous && !this.#repository.journal(row.job_id, 'exists'))) return true;
 		const assertRecoveryOwner = () => {
 			const liveRow = this.#repository.currentStagingAttempt(row);
-			if (!this.#isCurrentRootAuthorization(root)
+			if (!this.#isCurrentRootAuthorization(root, true)
 				|| !liveRow || liveRow.destination_grant_id !== root.grantId || liveRow.staging_name !== row.staging_name
 				|| liveRow.staging_recovery_token !== row.staging_recovery_token
 				|| liveRow.staging_volume_identity !== row.staging_volume_identity || liveRow.staging_file_identity !== row.staging_file_identity) {
@@ -271,7 +277,7 @@ export class SoundscaperDeliveryPublication {
 		};
 		try {
 			recovery.assertCurrent();
-			await this.#trackOperation(row, 'settling', () => this.#recoverPublication(recovery));
+			return await this.#trackOperation(row, 'settling', () => this.#recoverPublication(recovery, retireUnlinked));
 		} catch (error) {
 			if (!(error instanceof SoundscaperDeliveryRecoveryRetiredError)) throw error;
 		}
@@ -306,9 +312,9 @@ export class SoundscaperDeliveryPublication {
 		}
 	}
 
-	#isCurrentRootAuthorization(root: SoundscaperDeliveryRoot): boolean {
+	#isCurrentRootAuthorization(root: SoundscaperDeliveryRoot, matchRevocation = false): boolean {
 		const live = this.#roots.require(root.grantId);
-		return live.revokedAtMs === null && live.authorizedAtMs === root.authorizedAtMs;
+		return live.revokedAtMs === (matchRevocation ? root.revokedAtMs : null) && live.authorizedAtMs === root.authorizedAtMs;
 	}
 
 	#requeueAuthorized(row: SoundscaperDeliveryQueueAttempt, root: SoundscaperDeliveryRoot): void {
@@ -352,19 +358,25 @@ export class SoundscaperDeliveryPublication {
 		}
 	}
 
-	async #recoverPublication(recovery: PublicationRecovery): Promise<void> {
+	async #recoverPublication(recovery: PublicationRecovery, retireUnlinked = false): Promise<boolean> {
 		const { row, root, assertCurrent, fileFence } = recovery;
-		if (!await this.#revalidateRecoveryRoot(recovery)) return;
+		if (!await this.#revalidateRecoveryRoot(recovery)) return true;
 		assertCurrent();
 		const target = this.#repository.journal(row.job_id, 'final_name');
-		if (!target) return;
+		if (!target) return true;
 		let published: SoundscaperDeliveryFileInspection | 'conflict' | null;
 		try { published = await this.#filesystem.inspectFinal(root, String(target.final_name), fileFence); }
-		catch {
-			if (!await this.#revalidateRecoveryRoot(recovery)) return;
+		catch (error) {
+			if (!await this.#revalidateRecoveryRoot(recovery)) return true;
+			if (retireUnlinked && !(error instanceof SoundscaperDeliveryForeignFinalError)) throw error;
 			published = 'conflict';
 		}
 		assertCurrent();
+		if (!published && retireUnlinked) {
+			if (!await this.#revalidateRecoveryRoot(recovery)) return true;
+			this.#repository.retirePublication(row, String(target.final_name));
+			return false;
+		}
 		const journal = published ? this.#repository.journal(row.job_id) : undefined;
 		if (published && journal?.final_name !== target.final_name) {
 			throw new Error('The saved Soundscaper delivery publication changed during recovery.');
@@ -376,22 +388,23 @@ export class SoundscaperDeliveryPublication {
 				try { await syncSoundscaperRecoveredDelivery(root, String(journal.final_name), published, fileFence); }
 				catch (error) {
 					if (await this.#revalidateRecoveryRoot(recovery)) throw error;
-					return;
+					return true;
 				}
 				assertCurrent();
 				this.#repository.markPublished(row.job_id);
 			}
-			if (!await this.#retireRecoveryStage(recovery, result.report)) return;
+			if (!await this.#retireRecoveryStage(recovery, result.report)) return true;
 			assertCurrent();
 			this.#repository.settleCompleted(row.job_id, result);
-			return;
+			return true;
 		}
 		const report = result?.report ?? null;
-		if (!await this.#retireRecoveryStage(recovery, report)) return;
+		if (!await this.#retireRecoveryStage(recovery, report)) return true;
 		assertCurrent();
 		this.#repository.discardJournalAndSetState(
 			row.job_id, published ? 'failed' : 'queued', published ? 'publication-conflict' : null, report,
 		);
+		return true;
 	}
 
 	async #revalidateRecoveryRoot({ row, root, assertCurrent }: Omit<PublicationRecovery, 'fileFence'>): Promise<boolean> {
@@ -501,42 +514,4 @@ function rowRecoveryExpectation(
 	return Object.freeze({
 		...identity, byteLength: row.staged_byte_length, sha256: row.staged_sha256,
 	});
-}
-
-function exactJournalArtifact(
-	artifact: Readonly<{ byteLength: number; sha256: string }> | null,
-	journal: Record<string, unknown>,
-): boolean {
-	return Boolean(artifact && artifact.byteLength === Number(journal.byte_length)
-		&& artifact.sha256 === journal.sha256);
-}
-
-function resultFor(
-	row: SoundscaperDeliveryPublicationAttempt,
-	description: SoundscaperDeliveryDescriptionV1,
-	report: DeliveryReport,
-): SoundscaperDeliveryResultV1 {
-	return validateSoundscaperDeliveryResultV1({
-		kind: 'soundscaper-delivery-result', version: 1,
-		projectIdentity: description.projectIdentity,
-		planFingerprint: description.planFingerprint,
-		publication: {
-			fileName: row.final_name, byteLength: row.staged_byte_length, sha256: row.staged_sha256,
-		},
-		report,
-	}, description);
-}
-
-function journalResult(
-	journal: Record<string, unknown>,
-	row: SoundscaperDeliveryQueueRow,
-): SoundscaperDeliveryResultV1 {
-	const result = validateSoundscaperDeliveryResultV1(
-		JSON.parse(String(journal.result_json)), soundscaperDeliveryDescription(row),
-	);
-	const { fileName, byteLength, sha256 } = result.publication;
-	if (fileName !== journal.final_name || byteLength !== journal.byte_length || sha256 !== journal.sha256) {
-		throw new Error('The saved Soundscaper delivery publication receipt disagrees with its journal.');
-	}
-	return result;
 }

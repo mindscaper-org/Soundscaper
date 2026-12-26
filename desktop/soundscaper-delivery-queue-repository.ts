@@ -373,12 +373,12 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	retirePreparedPublication(row: Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'staging_name'>): void {
-		this.mutation('publication-retired', row.job_id, 'running', () => {
+	retirePublication(row: Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'staging_name' | 'state'>, unlinkedName?: string): void {
+		this.mutation('publication-retired', row.job_id, row.state, () => {
 			const removed = this.#database.prepare(`
-				DELETE FROM delivery_publication_journal WHERE job_id = ? AND staging_name = ? AND phase = 'prepared'
-			`).run(row.job_id, row.staging_name);
-			if (removed.changes !== 1) throw new Error('The prepared Soundscaper delivery publication changed before retirement.');
+				DELETE FROM delivery_publication_journal WHERE job_id = ? AND staging_name = ? AND CASE WHEN ? IS NULL THEN phase = 'prepared' ELSE final_name = ? END
+			`).run(row.job_id, row.staging_name, unlinkedName ?? null, unlinkedName ?? null);
+			if (removed.changes !== 1) throw new Error('The Soundscaper delivery publication changed before retirement.');
 		});
 	}
 

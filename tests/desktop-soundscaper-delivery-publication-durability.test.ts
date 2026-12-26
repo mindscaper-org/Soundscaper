@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { copyFile, mkdtemp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { StatementSync, type SQLInputValue } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
@@ -17,6 +17,7 @@ import {
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { description, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import {
 	createSoundscaperDeliveryFilesystemFixture,
 } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
@@ -107,6 +108,98 @@ test('publication durably syncs the destination directory before advancing its j
 	context.diagnostic(`Publication journal reads at shutdown: ${JSON.stringify(journalReads)}`);
 	assert.deepEqual(journalReads, { lookups: 1, receiptBytes: 0 });
 });
+
+for (const retirement of ['fail', 'release', 'cancel', 'revoke', 'cancel-before-link', 'cancel-after-detach', 'fail-after-inspection-refusal'] as const) {
+	test(`publication retirement resolves an outstanding receipt for ${retirement}`, async context => {
+		const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-resolve-receipt-'));
+		const output = join(root, 'outputs');
+		const detached = join(root, 'detached');
+		const databasePath = join(root, 'delivery.sqlite');
+		const linked = retirement !== 'cancel-before-link';
+		let permitInspection = linked;
+		let permitDurability = false;
+		let detachOnInspection = false;
+		await mkdir(output);
+		const filesystem = createSoundscaperDeliveryFilesystemFixture(join(root, 'private'));
+		const service = await SoundscaperDeliveryService.start({
+			databasePath, readProjectIdentity: () => description().projectIdentity,
+			filesystem: {
+				...filesystem,
+				async inspectFinal(...args) {
+					if (!permitInspection) throw new Error('injected final inspection refusal');
+					if (detachOnInspection) {
+						detachOnInspection = false;
+						await rename(output, detached);
+						return null;
+					}
+					return filesystem.inspectFinal(...args);
+				},
+			},
+			beforeFileFence(operation) {
+				if (!permitDurability && operation === 'directory-sync') throw new Error('injected directory durability refusal');
+			},
+		});
+		context.after(async () => {
+			try { await service.close(); } finally { await rm(root, { force: true, recursive: true }); }
+		});
+		const { grantId } = await service.authorizeRoot(output);
+		const request = deliveryDescription(grantId);
+		const current = authority(request);
+		const { jobId } = await service.enqueue(request, null, admission(request));
+		const claim = await service.claimNext(current, jobId);
+		assert.ok(claim);
+		await sealDelivery(service, claim.claimId);
+		const expected = result(request, 4, undefined, 'preflight.wav');
+		await assert.rejects(service.complete({ claimId: claim.claimId, report: expected.report, currentAuthority: current,
+			revalidateAuthority() {
+				if (!linked) throw new Error('injected interruption before link');
+				return current;
+			},
+		}), /injected (?:final inspection|directory durability) refusal/u);
+		using database = new DatabaseSync(databasePath);
+		const journal = database.prepare('SELECT phase FROM delivery_publication_journal WHERE job_id = ?');
+		assert.equal(journal.get(jobId)?.phase, 'prepared');
+		assert.equal(service.list().entries[0]?.state, 'running');
+		const final = join(output, expected.publication.fileName);
+		const inode = linked ? (await stat(final, { bigint: true })).ino : null;
+		permitInspection = true;
+		permitDurability = true;
+		if (retirement === 'fail' || retirement === 'fail-after-inspection-refusal') {
+			if (retirement === 'fail-after-inspection-refusal') {
+				permitInspection = false;
+				await assert.rejects(service.fail(claim.claimId, 'renderer-reported-failure'), /injected final inspection refusal/u);
+				assert.equal(service.list().entries[0]?.state, 'running');
+				assert.equal(journal.get(jobId)?.phase, 'prepared');
+				permitInspection = true;
+			}
+			await service.fail(claim.claimId, 'renderer-reported-failure');
+		} else if (retirement === 'release') await service.releaseClaim(claim.claimId);
+		else if (retirement === 'revoke') {
+			assert.equal(await service.revokeRoot(grantId), true);
+			assert.equal(service.list().entries[0]?.state, 'needs-authorization');
+			assert.equal(journal.get(jobId)?.phase, 'prepared');
+			await service.reauthorizeRoot(grantId, output);
+		} else if (retirement === 'cancel-after-detach') {
+			detachOnInspection = true;
+			await service.cancel(jobId);
+			assert.equal(service.list().entries[0]?.state, 'needs-authorization');
+			assert.equal(journal.get(jobId)?.phase, 'prepared');
+			await rename(detached, output);
+			await service.reauthorizeRoot(grantId, output);
+		} else await service.cancel(jobId);
+
+		const settled = service.list().entries[0];
+		assert.equal(settled?.state, linked ? 'completed' : 'cancelled');
+		assert.equal(journal.get(jobId), undefined);
+		assert.deepEqual(await readdir(join(root, 'private')), []);
+		if (linked) {
+			assert.deepEqual(settled.result, expected);
+			assert.deepEqual(settled.reportHistory, [{ attempt: 1, outcome: 'completed', failureCode: null, report: expected.report }]);
+			assert.equal((await stat(final, { bigint: true })).ino, inode);
+			assert.deepEqual([...await readFile(final)], [1, 2, 3, 4]);
+		} else assert.deepEqual(await readdir(output), []);
+	});
+}
 
 test('a fence failure immediately after open does not leak delivery file handles', async (context) => {
 	const rootPath = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-fd-'));

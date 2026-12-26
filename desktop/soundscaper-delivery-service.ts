@@ -458,7 +458,7 @@ export class SoundscaperDeliveryService {
 
 	async #abortRowWrite(row: SoundscaperDeliveryQueueAttempt): Promise<boolean> {
 		const publication = this.#publication.retire(row);
-		if (publication) { await publication; return false; }
+		if (publication && await publication) return false;
 		const opening = this.#writeAdmission.retire(row.job_id);
 		if (opening) {
 			await opening;
