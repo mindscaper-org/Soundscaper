@@ -18,7 +18,7 @@ import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperP
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
 import { repairSoundscaperRecoveryMediaLanes, restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
 import { createSoundscaperRecoveryAutomationRepair } from './editor-project-recovery-automation.ts';
-import { repairSoundscaperRecoveryFreezeMetadata, restoreSoundscaperRecoveryFreezes } from './editor-project-recovery-freeze.ts';
+import { inferSoundscaperRecoveryFreezeMetadata, repairSoundscaperRecoveryFreezeMetadata, restoreSoundscaperRecoveryFreezes } from './editor-project-recovery-freeze.ts';
 import { restoreSoundscaperRecoverySources } from './editor-project-recovery-media.ts';
 import {
 	restoreRecoveryCollection, restoreRecoveryLoop, restoreRecoveryRecord, restoreRecoveryTiming,
@@ -135,7 +135,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		return report(original, repairedSequenceNames.project, changes);
 	}
 	const hasVerifiedAudio = (id: string): boolean => available.has(id) && (archiveEvidence?.hasVerifiedAudioOriginal(id) ?? true);
-	const repairedFreeze = repairSoundscaperRecoveryFreezeMetadata(original, available, hasVerifiedAudio);
+	const freezeMetadataRepairs = inferSoundscaperRecoveryFreezeMetadata(original, hasVerifiedAudio);
+	const repairedFreeze = repairSoundscaperRecoveryFreezeMetadata(original, available, freezeMetadataRepairs);
 	if (repairedFreeze) {
 		for (const { index, field, reason } of repairedFreeze.edits) note(`tracks[${String(index)}].audioFreeze.${field}`, reason);
 		return report(original, repairedFreeze.project, changes);
@@ -321,7 +322,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	}
 	restoreRecoveryCollection('automationLanes', raw.automationLanes, attempt,
 		createSoundscaperRecoveryAutomationRepair(raw.automationLanes, project, note));
-	restoreSoundscaperRecoveryFreezes(raw.tracks, acceptedTracks, attempt);
+	restoreSoundscaperRecoveryFreezes(raw.tracks, acceptedTracks, attempt, freezeMetadataRepairs, note);
 	const selection = repairSelection(raw.selection, acceptedTracks, ids(project.clips), ids(project.timelineAnnotations));
 	const spectral = record(selection)?.frequencyRange != null;
 	const restoredSelection = attempt('selection', draft => { draft.selection = selection; }, false, !spectral);

@@ -16,10 +16,17 @@ const FREEZE_REPAIR_REASONS: Readonly<Record<FreezeMetadataField, string>> = {
 	capturePosition: 'Restored the missing Freeze capture position from its verified version 1 render.',
 	renderStartFrame: 'Restored the missing Freeze start from its verified track timing.',
 };
-type FreezeMetadataRepair = Readonly<{ index: number; field: FreezeMetadataField; reason: string }>;
+type FreezeMetadataRepair = Readonly<{
+	fields: readonly FreezeMetadataField[];
+	freeze: DataRecord;
+	requirement: DataRecord;
+}>;
+type FreezeMetadataEdit = Readonly<{ index: number; field: FreezeMetadataField; reason: string }>;
 
 /** Admit independent saved Freeze descriptors together while keeping the original order of refusals. */
-export function restoreSoundscaperRecoveryFreezes(saved: unknown, acceptedTracks: ReadonlySet<string>, attempt: Admission): void {
+export function restoreSoundscaperRecoveryFreezes(saved: unknown, acceptedTracks: ReadonlySet<string>, attempt: Admission,
+	repairs: ReadonlyMap<number, FreezeMetadataRepair>, note: (path: string, reason: string) => void,
+): void {
 	const tracks: readonly unknown[] = Array.isArray(saved) ? saved : [];
 	const freezes = tracks.flatMap((value, index) => {
 		const track = record(value);
@@ -44,44 +51,61 @@ export function restoreSoundscaperRecoveryFreezes(saved: unknown, acceptedTracks
 	function admit(start: number, end: number, reportFailure: boolean): boolean {
 		const selected = freezes.slice(start, end);
 		const byTrack = new Map(selected.map(freeze => [freeze.id, freeze]));
-		return attempt(`tracks[${String(selected[0]!.index)}].audioFreeze`, draft => {
+		const admitted = attempt(`tracks[${String(selected[0]!.index)}].audioFreeze`, draft => {
+			const requirements: DataRecord[] = [];
 			draft.tracks = records(draft.tracks).map(track => {
 				const freeze = byTrack.get(track.id);
-				return freeze ? { ...track, audioFreeze: freeze.value } : track;
+				if (!freeze) return track;
+				const repair = repairs.get(freeze.index);
+				if (repair) requirements.push(repair.requirement);
+				return { ...track, audioFreeze: repair?.freeze ?? freeze.value };
 			});
+			// Reconciliation must match the saved fallback, including its body and current fingerprints.
+			if (requirements.length) {
+				const manifest = record(draft.featureRequirements)!;
+				draft.featureRequirements = { ...manifest, requirements: [...records(manifest.requirements), ...requirements] };
+			}
 		}, false, reportFailure);
+		if (admitted) for (const { index } of selected) {
+			for (const field of repairs.get(index)?.fields ?? []) note(`tracks[${String(index)}].audioFreeze.${field}`, FREEZE_REPAIR_REASONS[field]);
+		}
+		return admitted;
 	}
 }
 
-/** Recover missing metadata from a verified version 1 render only while its saved Freeze remains current. */
-export function repairSoundscaperRecoveryFreezeMetadata(saved: DataRecord, available: ReadonlySet<string>,
+/** Propose missing fields from the saved Freeze track and verified bodies. Admission must still prove freshness. */
+export function inferSoundscaperRecoveryFreezeMetadata(saved: DataRecord,
 	hasVerifiedAudio: (id: string) => boolean,
-): Readonly<{ project: SoundscaperProject; edits: readonly FreezeMetadataRepair[] }> | null {
-	if (!Array.isArray(saved.tracks)) return null;
-	const tracks: readonly unknown[] = saved.tracks;
-	const missing = tracks.flatMap((value, index) => {
+): ReadonlyMap<number, FreezeMetadataRepair> {
+	const tracks: readonly unknown[] = Array.isArray(saved.tracks) ? saved.tracks : [];
+	const repairs = new Map<number, FreezeMetadataRepair>();
+	let sourcesById: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	let requirementsById: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	let tracksById: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	let ownersBySource: ReadonlyMap<unknown, { id: unknown; track: DataRecord } | null> | undefined;
+	let clipsForTrack: ReturnType<typeof createFreezeTrackClipSelector> | undefined;
+	for (const [index, value] of tracks.entries()) {
 		const track = record(value);
 		const freeze = record(track?.audioFreeze);
-		if (track?.type !== 'audio' || !freeze) return [];
+		if (track?.type !== 'audio' || typeof track.id !== 'string' || !freeze) continue;
 		const fields = FREEZE_METADATA_FIELDS.filter(field => !Object.hasOwn(freeze, field));
-		return fields.length ? [{ track, freeze, index, fields }] : [];
-	});
-	if (!missing.length) return null;
-	const sources = records(saved.sources);
-	if (!sources.every(source => typeof source.id === 'string' && available.has(source.id))) return null;
-	const sourcesById = exactRecordIdIndex(sources);
-	const requirementsById = exactRecordIdIndex(records(record(saved.featureRequirements)?.requirements));
-	const clipsForTrack = createFreezeTrackClipSelector(records(saved.clips));
-	const repaired = tracks.slice();
-	const edits: FreezeMetadataRepair[] = [];
-	try {
-		for (const { track, freeze, index, fields } of missing) {
+		if (!fields.length) continue;
+		try {
+			tracksById ??= exactRecordIdIndex(records(tracks));
+			if (tracksById.get(track.id) !== track) continue;
+			ownersBySource ??= exactRecordIdIndex(records(tracks).flatMap(track => {
+				const sourceId = record(track.audioFreeze)?.derivedSourceId;
+				return typeof sourceId === 'string' ? [{ id: sourceId, track }] : [];
+			}));
+			if (ownersBySource.get(freeze.derivedSourceId)?.track !== track) continue;
+			sourcesById ??= exactRecordIdIndex(records(saved.sources));
+			requirementsById ??= exactRecordIdIndex(records(record(saved.featureRequirements)?.requirements));
 			const source = sourcesById.get(freeze.derivedSourceId);
 			const requirement = requirementsById.get(soundscaperAudioTrackFreezeRequirementId(track.id));
 			if (source?.kind !== 'audio' || typeof source.id !== 'string' || typeof source.frameCount !== 'number'
-				|| !hasVerifiedAudio(source.id) || requirement?.disposition !== 'rendered-fallback') return null;
-			const clips = clipsForTrack(track);
-			if (!clips.every(clip => clip.kind === 'audio' && typeof clip.sourceId === 'string' && hasVerifiedAudio(clip.sourceId))) return null;
+				|| !hasVerifiedAudio(source.id) || requirement?.disposition !== 'rendered-fallback') continue;
+			const clips = (clipsForTrack ??= createFreezeTrackClipSelector(records(saved.clips)))(track);
+			if (!clips.every(clip => clip.kind === 'audio' && typeof clip.sourceId === 'string' && hasVerifiedAudio(clip.sourceId))) continue;
 			const audioFreeze = { ...freeze };
 			for (const field of fields) {
 				switch (field) {
@@ -89,10 +113,30 @@ export function repairSoundscaperRecoveryFreezeMetadata(saved: DataRecord, avail
 					case 'capturePosition': audioFreeze[field] = AUDIO_TRACK_FREEZE_CAPTURE_POSITION_V1; break;
 					case 'renderStartFrame': audioFreeze[field] = recoverFreezeStart(saved, clips); break;
 				}
-				edits.push({ index, field, reason: FREEZE_REPAIR_REASONS[field] });
 			}
-			repaired[index] = { ...track, audioFreeze };
+			repairs.set(index, { fields, freeze: audioFreeze, requirement });
+		} catch { /* Leave the candidate for ordinary admission and its recovery diagnostic. */ }
+	}
+	return repairs;
+}
+
+/** Prefer the complete saved document when only its Freeze metadata needed repair. */
+export function repairSoundscaperRecoveryFreezeMetadata(saved: DataRecord, available: ReadonlySet<string>,
+	repairs: ReadonlyMap<number, FreezeMetadataRepair>,
+): Readonly<{ project: SoundscaperProject; edits: readonly FreezeMetadataEdit[] }> | null {
+	if (!repairs.size || !Array.isArray(saved.tracks)
+		|| !records(saved.sources).every(source => typeof source.id === 'string' && available.has(source.id))) return null;
+	const tracks: readonly unknown[] = saved.tracks;
+	const edits: FreezeMetadataEdit[] = [];
+	const repaired = tracks.map((track, index) => {
+		const repair = repairs.get(index);
+		if (!repair) return track;
+		for (const field of repair.fields) {
+			edits.push({ index, field, reason: FREEZE_REPAIR_REASONS[field] });
 		}
+		return { ...record(track), audioFreeze: repair.freeze };
+	});
+	try {
 		// The exact saved manifest must still agree with the recomputed fallback binding and Freeze fingerprints.
 		const candidate = { ...saved, tracks: repaired };
 		return validateSoundscaperProject(candidate) ? { project: candidate, edits } : null;
