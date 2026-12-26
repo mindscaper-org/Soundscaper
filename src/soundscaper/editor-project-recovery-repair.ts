@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { authoredAdmChannelCount, validateAdmAuthoredRouting, type RoutingProject } from '../common/editor/adm-project-metadata.ts';
-import { createAssistanceAssetReferenceV1, type AssistanceTranscriptAssetReferenceV1 } from '../common/editor/assistance/assistance-asset-reference-v1.ts';
+import type { AssistanceTranscriptAssetReferenceV1 } from '../common/editor/assistance/assistance-asset-reference-v1.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { normalizeMixerGraphV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
@@ -11,7 +11,7 @@ import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-e
 import { normalizeProjectFeatureRequirements } from '../common/editor/project-feature-requirements.ts';
 import { reconcileProjectOwnedFeatureRequirements } from '../common/editor/project-owned-feature-requirements.ts';
 import {
-	createSoundscaperNativePluginState, SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS, type SoundscaperNativePluginStateBody,
+	SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS, type SoundscaperNativePluginStateBody,
 } from './editor-native-plugin-state.ts';
 import { reconcileSoundscaperProjectFeatureRequirements } from './editor-project-feature-requirements.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
@@ -19,7 +19,7 @@ import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } fro
 import { repairSoundscaperRecoveryMediaLanes, restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
 import { createSoundscaperRecoveryAutomationRepair } from './editor-project-recovery-automation.ts';
 import { inferSoundscaperRecoveryFreezeMetadata, repairSoundscaperRecoveryFreezeMetadata, restoreSoundscaperRecoveryFreezes } from './editor-project-recovery-freeze.ts';
-import { restoreSoundscaperRecoverySources } from './editor-project-recovery-media.ts';
+import { createNativeBodyKindRepair, repairAudioTranscriptTiming, restoreSoundscaperRecoverySources } from './editor-project-recovery-media.ts';
 import {
 	restoreRecoveryCollection, restoreRecoveryLoop, restoreRecoveryRecord, restoreRecoveryTiming,
 	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoveryAnnotations, restoreSoundscaperRecoveryMastering,
@@ -129,9 +129,12 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		validateSoundscaperProject(raw);
 		return report(original, raw as unknown as SoundscaperProject, changes);
 	} catch { /* Rebuild damaged sections independently from a valid empty authority. */ }
+	const noteRepairedSequenceNames = (slots: readonly number[]): void => {
+		for (const index of slots) note(`sequences[${String(index)}].name`, 'Restored a missing sequence name from its stable ID.');
+	};
 	const repairedSequenceNames = repairSoundscaperRecoverySequenceNames(original, available);
 	if (repairedSequenceNames) {
-		for (const index of repairedSequenceNames.slots) note(`sequences[${String(index)}].name`, 'Restored a missing sequence name from its stable ID.');
+		noteRepairedSequenceNames(repairedSequenceNames.slots);
 		return report(original, repairedSequenceNames.project, changes);
 	}
 	const hasVerifiedAudio = (id: string): boolean => available.has(id) && (mediaEvidence?.hasVerifiedAudioOriginal?.(id) ?? true);
@@ -204,14 +207,18 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			return false;
 		}
 	};
-	// Prove the complete picture and its authored relationships before recovering metadata separately.
+	// Prove the complete authored relationships before recovering metadata separately.
 	const videoRepairWithDefaultMetadata = repairedVideoProject && record(raw.metadata)
 		? admitRepairedVideo({ ...repairedVideoProject, metadata: project.metadata }) : null;
-	if (videoRepairWithDefaultMetadata) {
-		project = videoRepairWithDefaultMetadata;
+	const namesRepairWithDefaultMetadata = !videoRepairWithDefaultMetadata && record(raw.metadata)
+		? repairSoundscaperRecoverySequenceNames({ ...original, metadata: project.metadata }, available) : null;
+	const projectWithDefaultMetadata = videoRepairWithDefaultMetadata ?? namesRepairWithDefaultMetadata?.project;
+	if (projectWithDefaultMetadata) {
+		project = projectWithDefaultMetadata;
 		restoreRecoveryRecord('metadata', raw.metadata, attempt, note);
 		restoreSoundscaperRecoveryAlternatives(raw.metadata, project.sources, attempt, note);
-		noteRepairedVideoOwnership(repairedVideoClips);
+		if (namesRepairWithDefaultMetadata) noteRepairedSequenceNames(namesRepairWithDefaultMetadata.slots);
+		else noteRepairedVideoOwnership(repairedVideoClips);
 		return report(original, project, changes);
 	}
 	for (const field of ['revision', 'createdAt', 'updatedAt', 'snap', 'timeDisplay'] as const) {
@@ -335,30 +342,6 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreSoundscaperRecoveryAlternatives(raw.metadata, project.sources, attempt, note);
 	validateSoundscaperProject(project);
 	return report(original, project, changes);
-}
-
-function createNativeBodyKindRepair(items: readonly unknown[], evidence: RecoveryMediaEvidence) {
-	let byInstanceId: ReadonlyMap<unknown, { readonly state: RecordValue } | null> | undefined;
-	return (item: unknown): RecordValue | null => {
-		const state = record(item);
-		const body = record(state?.stateBody);
-		if (typeof state?.instanceId !== 'string' || !body || Object.hasOwn(body, 'kind')) return null;
-		byInstanceId ??= exactRecordIdIndex(items.map(record).flatMap(row => row ? [{ id: row.instanceId, state: row }] : []));
-		if (byInstanceId.get(state.instanceId)?.state !== state) return null;
-		const candidate = { ...state, stateBody: { ...body, kind: 'native-plugin-state' } };
-		try {
-			const admitted = createSoundscaperNativePluginState(candidate);
-			return evidence.hasVerifiedNativePluginStateBody?.(admitted.stateBody) ? candidate : null;
-		} catch { return null; }
-	};
-}
-
-function repairAudioTranscriptTiming(reference: RecordValue, evidence: RecoveryMediaEvidence): RecordValue | null {
-	const candidate = { ...reference, sourceVideoTimingSha256: null };
-	try {
-		const admitted = createAssistanceAssetReferenceV1(candidate);
-		return admitted.kind === 'transcript-v1' && evidence.hasVerifiedAudioTranscript?.(admitted) ? candidate : null;
-	} catch { return null; }
 }
 
 /** Restore an absent width only when both the exact project and its authored delivery routing admit. */

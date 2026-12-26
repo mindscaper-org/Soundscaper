@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { createAssistanceAssetReferenceV1, type AssistanceTranscriptAssetReferenceV1 } from '../common/editor/assistance/assistance-asset-reference-v1.ts';
+import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { serializeScapeProjectDocument } from '../common/editor/scape-project-document.ts';
 import { PcmStorageCorruptionError } from '../common/editor/wavpack/pcm.js';
 import { isSoundscaperRecoveryBlockedFailure } from './editor-project-recovery-evidence.ts';
@@ -10,6 +12,7 @@ import { LinkedOriginalContentUnavailableError } from '../common/editor/storage/
 import { LinkedOriginalRegistryUnavailableError } from '../common/editor/storage/linked-original-registry-unavailable.ts';
 import { OWNED_SOURCE_PCM_MAXIMUM_DEPENDENCY_COUNT } from '../common/editor/storage/owned-source-pcm-read-session.ts';
 import { SAMPLE_BLOCK_SOURCE_STORAGE } from '../common/editor/storage/sample-block-source.ts';
+import { createSoundscaperNativePluginState, type SoundscaperNativePluginStateBody } from './editor-native-plugin-state.ts';
 import { createLegacyRecoveryModelWaveLookup, createRecoveryModelWaveVerifier } from './editor-project-recovery-model-wave.ts';
 
 import {
@@ -21,6 +24,34 @@ import {
 type MediaReadStore = Pick<SoundscaperProjectRecoveryStore, 'readSourceChunks' | 'getSourceMetadata'> & SoundscaperRecoveryVideoStore;
 type SourceAdmission = (path: string, update: (draft: Record<string, unknown>) => void, relationships: false, reportFailure: boolean) => boolean;
 const NATIVE_LITTLE_ENDIAN = new Uint8Array(Uint32Array.of(1).buffer)[0] === 1;
+
+export function createNativeBodyKindRepair(items: readonly unknown[],
+	evidence: { hasVerifiedNativePluginStateBody?(body: Readonly<SoundscaperNativePluginStateBody>): boolean },
+) {
+	let byInstanceId: ReadonlyMap<unknown, { readonly state: Record<string, unknown> } | null> | undefined;
+	return (item: unknown): Record<string, unknown> | null => {
+		const state = record(item);
+		const body = record(state?.stateBody);
+		if (typeof state?.instanceId !== 'string' || !body || Object.hasOwn(body, 'kind')) return null;
+		byInstanceId ??= exactRecordIdIndex(items.map(record).flatMap(row => row ? [{ id: row.instanceId, state: row }] : []));
+		if (byInstanceId.get(state.instanceId)?.state !== state) return null;
+		const candidate = { ...state, stateBody: { ...body, kind: 'native-plugin-state' } };
+		try {
+			const admitted = createSoundscaperNativePluginState(candidate);
+			return evidence.hasVerifiedNativePluginStateBody?.(admitted.stateBody) ? candidate : null;
+		} catch { return null; }
+	};
+}
+
+export function repairAudioTranscriptTiming(reference: Record<string, unknown>,
+	evidence: { hasVerifiedAudioTranscript?(reference: Readonly<AssistanceTranscriptAssetReferenceV1>): boolean },
+): Record<string, unknown> | null {
+	const candidate = { ...reference, sourceVideoTimingSha256: null };
+	try {
+		const admitted = createAssistanceAssetReferenceV1(candidate);
+		return admitted.kind === 'transcript-v1' && evidence.hasVerifiedAudioTranscript?.(admitted) ? candidate : null;
+	} catch { return null; }
+}
 
 /** Restore verified source rows in saved order, splitting damaged runs before trying individual repairs. */
 export function restoreSoundscaperRecoverySources(sources: readonly unknown[], slots: readonly number[], attempt: SourceAdmission,

@@ -16,6 +16,7 @@ import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js'
 
 for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop-clock', 'drop-capable-clock', 'invalid-rate',
 	'invalid-timecode', 'duplicate-sequence-id', 'missing-sequence-name', 'missing-sequence-name-drop-clock',
+	'missing-sequence-name-and-metadata', 'missing-sequence-name-drop-clock-and-metadata',
 	'explicit-invalid-sequence-name', 'missing-sequence-name-invalid-rate', 'missing-sequence-name-conflicting-owner',
 	'missing-sequence-name-duplicate', 'missing-sequence-name-unverified-picture'] as const) {
 	void test(`Archive Recover Copy reopens the secondary edit after ${damage}`, async context => {
@@ -26,7 +27,8 @@ for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop
 		const sourceRate = { num: 4, den: 1 };
 		const primaryId = 'opening';
 		const alternateId = 'alternate';
-		const dropCapable = damage === 'drop-capable-clock' || damage === 'valid-drop-clock' || damage === 'missing-sequence-name-drop-clock';
+		const dropCapable = damage === 'drop-capable-clock' || damage === 'valid-drop-clock' || damage.includes('name-drop-clock');
+		const damagedMetadata = damage === 'unrelated-metadata' || damage === 'valid-drop-clock' || damage.endsWith('and-metadata');
 		const sequenceRate = dropCapable ? { num: 30_000, den: 1_001 } : sourceRate;
 		const entries = await Promise.all([primaryId, alternateId].map(async (id, index) => {
 			const video = createVideoSource({ id: `${id}-camera`, name: `${id}.webm`, mimeType: 'video/webm', width: 1280, height: 720,
@@ -66,8 +68,8 @@ for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop
 		assert.ok(exported.blob);
 		const archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { sequences: Record<string, unknown>[]; metadata: Record<string, unknown>; sources: Record<string, unknown>[] };
-			if (damage === 'unrelated-metadata' || damage === 'valid-drop-clock') raw.metadata.year = 2026;
-			else {
+			if (damagedMetadata) raw.metadata.year = 2026;
+			if (damage !== 'unrelated-metadata' && damage !== 'valid-drop-clock') {
 				const alternate = raw.sequences[1]!;
 				if (damage === 'duplicate-sequence-id' || damage === 'missing-sequence-name-duplicate') {
 					raw.sequences.push({ ...alternate, name: 'Another eligible sequence' });
@@ -111,11 +113,16 @@ for (const damage of ['unrelated-metadata', 'fixed-rate-drop-frame', 'valid-drop
 			return;
 		}
 		assert.deepEqual(inventory(reopened), ['opening-camera', 'alternate-camera']);
-		const restoredName = damage === 'missing-sequence-name' || damage === 'missing-sequence-name-drop-clock';
+		const restoredName = damage.startsWith('missing-sequence-name') && damage !== 'missing-sequence-name-duplicate';
 		const alternateName = damage === 'duplicate-sequence-id' || damage === 'missing-sequence-name-duplicate' ? 'Another eligible sequence'
 			: restoredName ? alternateId : project.sequences[1]!.name;
 		assert.deepEqual(reopened.sequences, [project.sequences[0], { ...project.sequences[1], name: alternateName }]);
 		assert.deepEqual(reopened.clips, project.clips);
+		if (restoredName && damagedMetadata) {
+			assert.deepEqual(reopened.metadata, project.metadata);
+			assert.deepEqual(reopened.tracks, project.tracks);
+			assert.deepEqual(reopened.mixer, project.mixer);
+		}
 		assert.equal(sequenceTimecodeLabelAtSample(resolveSequenceTimingView(reopened, alternateId), 12_000, 48_000), originalLabel);
 		assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await recipient.loadMediaAsset(entries[1]!.video.storageKey)).arrayBuffer()), bytes);
 		assert.deepEqual(reports.map(({ path, reasonCode }) => [path, reasonCode]), restoredName ? [['sequences[1].name', 'data-reset']]
