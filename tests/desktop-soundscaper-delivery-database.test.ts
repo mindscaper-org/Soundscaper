@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync, StatementSync } from 'node:sqlite';
 import test from 'node:test';
@@ -97,6 +98,28 @@ test('delivery startup retries a transient SQLite lock and restores the existing
 		assert.equal(sawContention, true);
 		assert.deepEqual(reopened.list().entries.map(({ jobId }) => jobId), fixture.jobs);
 	} finally { await reopened.close(); }
+});
+
+test('delivery migration rechecks versions after another SQLite connection finishes initialization', async context => {
+	const parent = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-schema-race-'));
+	context.after(async () => { await rm(parent, { recursive: true, force: true }); });
+	const path = join(parent, 'delivery.sqlite');
+	using earlier = new DatabaseSync(path);
+	using later = new DatabaseSync(path);
+	const exec = DatabaseSync.prototype.exec;
+	let initialized = false;
+	const interleave = context.mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
+		if (this === later && sql === 'BEGIN IMMEDIATE' && !initialized) {
+			assert.equal(initializeSoundscaperDeliveryDatabase(earlier), SOUNDSCAPER_DELIVERY_DATABASE_VERSION);
+			initialized = true;
+		}
+		exec.call(this, sql);
+	});
+	try { assert.equal(initializeSoundscaperDeliveryDatabase(later), SOUNDSCAPER_DELIVERY_DATABASE_VERSION); }
+	finally { interleave.mock.restore(); }
+	assert.equal(initialized, true);
+	assert.equal(pragma(later, 'application_id'), SOUNDSCAPER_DELIVERY_APPLICATION_ID);
+	assert.equal(pragma(later, 'user_version'), SOUNDSCAPER_DELIVERY_DATABASE_VERSION);
 });
 
 test('ordinary delivery PCM writes and progress reuse the live writer lease statement', async context => {
