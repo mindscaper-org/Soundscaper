@@ -380,7 +380,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 ): void {
 	const saved = record(value);
 	if (!saved) return;
-	const availableSources = new Map(sources.map(source => [source.id, source.kind === 'audio' ? source.frameCount : null]));
+	let availableSources: Map<string, number | null> | undefined;
 	for (const key of ALTERNATIVES) {
 		if (!Object.hasOwn(saved, key)) continue;
 		const entries = saved[key];
@@ -435,6 +435,11 @@ export function restoreSoundscaperRecoveryAlternatives(
 			}
 			if (!Object.hasOwn(activePlaylist, 'state')) {
 				note(`${entryPath}.playlists[${String(active)}].state`, 'Restored the live timeline marker for the active playlist.', 'data-reset');
+			}
+			if (playlists.length === 1) continue;
+			if (!availableSources) {
+				availableSources = new Map();
+				for (const source of sources) availableSources.set(source.id, source.kind === 'audio' ? source.frameCount : null);
 			}
 			restoreRecoveryDormantPlaylists({ playlists, active, recoveredActive, availableSources, path: entryPath,
 				ownsCollection: playlistOwners?.get(collection.trackId)?.entry === entry,

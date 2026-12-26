@@ -12,13 +12,20 @@ import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
-void test('repair admits intact sources without cloning a growing project for each source', context => {
+void test('repair admits intact sources in bulk without indexing playlist source frames when they are unused', context => {
 	const sources = Array.from({ length: 32 }, (_, index) => createAudioSource({
 		id: `source-${String(index)}`, frameCount: 2, sampleRate: 48_000, channelCount: 1,
 	}));
 	const original = createSoundscaperProject({ id: 'bulk-recovery-sources', sources });
 	const damaged = { ...original, metadata: { damaged: true } };
 	const clone = globalThis.structuredClone;
+	const available = new Set(sources.map(source => source.id));
+	const set = Map.prototype.set;
+	let indexedPlaylistSources = 0;
+	const playlistFrames = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, frames: unknown) {
+		if (typeof id === 'string' && available.has(id) && frames === 2) indexedPlaylistSources += 1;
+		return set.call(this, id, frames);
+	});
 	const observedSourceCounts: number[] = [];
 	const observation = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
 		if (value && typeof value === 'object' && 'id' in value && value.id === original.id
@@ -26,13 +33,15 @@ void test('repair admits intact sources without cloning a growing project for ea
 		return clone(value, options);
 	});
 	try {
-		const repaired = repairSoundscaperProject(damaged, new Set(sources.map(source => source.id)));
+		const repaired = repairSoundscaperProject(damaged, available);
 		assert.deepEqual(repaired.project.sources, original.sources);
 		assert.ok(repaired.changes.some(change => change.path === 'metadata'));
 		assert.ok(observedSourceCounts.includes(0));
 		assert.ok(observedSourceCounts.includes(sources.length));
 		assert.deepEqual(observedSourceCounts.filter(count => count > 0 && count < sources.length), []);
-	} finally { observation.mock.restore(); }
+		context.diagnostic(`${String(indexedPlaylistSources)} unused playlist source frame entries`);
+		assert.equal(indexedPlaylistSources, 0);
+	} finally { observation.mock.restore(); playlistFrames.mock.restore(); }
 });
 
 void test('repair still salvages intact sources on both sides of a damaged source descriptor', () => {
