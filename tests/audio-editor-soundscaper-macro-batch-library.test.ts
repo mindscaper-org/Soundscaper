@@ -133,7 +133,7 @@ void test('a desktop macro batch keeps the saved macros it started with across e
 	assert.equal(libraryReads, 2);
 });
 
-void test('desktop macro batch reports committed WAVs and file conflicts despite a failed target cleanup reply', async context => {
+void test('desktop macro batch keeps its selected WAV arrangement through caller edits and failed cleanup replies', async context => {
 	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-macro-batch-receipt-'));
 	const owner = {};
 	const targets = new SaveTargetStore({ maximumTargets: 1 });
@@ -156,10 +156,15 @@ void test('desktop macro batch reports committed WAVs and file conflicts despite
 	await writeFile(join(directory, names[1]!), collidingFile);
 	const audio = new Uint8Array(encodeWav([Float32Array.of(0.25, -0.5, 0, 0.125)], { sampleRate: 48_000, bitDepth: 24, dither: 'none' }));
 	const releases: string[] = [];
+	const outputIndexes: number[] = [];
+	const inputNames: string[] = [];
 	const receipts: unknown[] = [];
 	const fileService = {
 		...createAudioEditorFileService({ bridge: {
-			prepareBatchSaveTarget: ({ batchId: id, index }: { batchId: string; index: number }) => batch.prepare(owner, id, index),
+			prepareBatchSaveTarget: ({ batchId: id, index }: { batchId: string; index: number }) => {
+				outputIndexes.push(index);
+				return batch.prepare(owner, id, index);
+			},
 			beginWrite: (request: { targetId: string; size: number }) => saves.begin({ ...request, owner }),
 			writeChunk: (request: { writeId: string; offset: number; bytes: Uint8Array }) => saves.writeChunk({ ...request, owner }),
 			finishWrite: async (id: string) => {
@@ -176,6 +181,7 @@ void test('desktop macro batch reports committed WAVs and file conflicts despite
 			},
 		} }),
 		withReadDescriptors: async (inputs: readonly { name: string }[], _options: unknown, consume: (files: readonly File[]) => Promise<void>) => {
+			inputNames.push(...inputs.map(({ name }) => name));
 			await consume(inputs.map(({ name }) => new File([audio], name, { type: 'audio/wav' })));
 		},
 	};
@@ -195,11 +201,20 @@ void test('desktop macro batch reports committed WAVs and file conflicts despite
 	const options = { fileService, createController };
 	const binding = createDesktopMacroFileBatchBinding(parent, options);
 	assert.ok(binding);
-	const rows = await binding.applyToFiles({
+	const inputs = names.map((name, index) => ({ id: String(index), name }));
+	const outputs = names.map((name, index) => ({ batchId: grant.id, index, name }));
+	const operation = binding.applyToFiles({
 		macro: { kind: 'script', name: 'Batch WAV', source: 'await sound.select.all();' },
-		items: names.map((name, index) => ({ input: { id: String(index), name }, target: { batchId: grant.id, index, name } })),
+		items: inputs.map((input, index) => index === 0 ? { input, target: outputs[index]! } : { input, targets: [outputs[index]!] }),
 		format: 'wav', signal: new AbortController().signal,
+		onProgress(rows, _total, current) {
+			if (rows.length === 1 && current === null) outputs[1]!.index = 2;
+		},
 	});
+	inputs[0]!.name = 'Renamed.wav';
+	outputs[0]!.index = 2;
+	const rows = await operation;
+	assert.deepEqual({ inputNames, outputIndexes }, { inputNames: names, outputIndexes: [0, 1, 2] });
 	assert.deepEqual(await readdir(directory), [...names].sort());
 	assert.deepEqual(await readFile(join(directory, names[0]!)), Buffer.from(audio));
 	assert.deepEqual(await readFile(join(directory, names[1]!)), collidingFile);

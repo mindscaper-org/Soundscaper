@@ -22,10 +22,16 @@ export function createDesktopMacroFileBatchBinding(parent: Parent, options: Pick
 	const active = new Map<AbortController, Promise<unknown>>();
 	const applyToFiles: DesktopMacroFileBatchAction = async request => {
 		request.signal.throwIfAborted();
-		const macro = structuredClone(request.macro);
+		const batch = {
+			...request,
+			macro: structuredClone(request.macro),
+			items: request.items.map(item => 'targets' in item
+				? { input: { ...item.input }, targets: item.targets.map(target => ({ ...target })) }
+				: { input: { ...item.input }, target: { ...item.target } }),
+		};
 		const savedMacros = structuredClone(parent.actions.macros.library.list());
 		const cancellation = new AbortController();
-		const signal = AbortSignal.any([request.signal, cancellation.signal]);
+		const signal = AbortSignal.any([batch.signal, cancellation.signal]);
 		const operation = (async () => {
 			const [{ runMacroFileBatch }, { createSoundscaperMacroFileSession }, { createMacroAudioInputResolver }] = await Promise.all([
 				import('../common/editor/controller/effects/macro-file-batch-service.ts'),
@@ -33,7 +39,7 @@ export function createDesktopMacroFileBatchBinding(parent: Parent, options: Pick
 				import('../common/editor/controller/effects/macro-audio-input-service.ts'),
 			]);
 			signal.throwIfAborted();
-			const providedResolver = request.resolveAudioInput;
+			const providedResolver = batch.resolveAudioInput;
 			const inputResolver = providedResolver ?? createMacroAudioInputResolver(fileService,
 				(bytes, sampleRate) => parent.engine.decodeAudioData(bytes, { sampleRate }));
 			// Each script host admits its own copy. Bound all reusable built-in decodes to one input's byte limit.
@@ -68,7 +74,7 @@ export function createDesktopMacroFileBatchBinding(parent: Parent, options: Pick
 			return runMacroFileBatch({ listSavedMacros: () => savedMacros, createSession: (input, sessionSignal) => createSoundscaperMacroFileSession(input, {
 				...options, fileService, savedMacros, signal: sessionSignal,
 				getAudiocomOrigin: () => selectedAudioComServerUrl(parent.getSnapshot().preferences),
-			}) }, { ...request, macro, signal, resolveAudioInput });
+			}) }, { ...batch, signal, resolveAudioInput });
 		})();
 		active.set(cancellation, operation);
 		try { return await operation; } finally { active.delete(cancellation); }
