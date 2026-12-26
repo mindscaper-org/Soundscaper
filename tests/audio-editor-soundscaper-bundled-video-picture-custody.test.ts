@@ -17,7 +17,7 @@ const VIDEO_FRAMES = 300;
 const SAMPLE_RATE = 48_000;
 const RATE = { num: 30, den: 1 };
 
-void test('bundled video mux reads a detached encoded picture directly after size approval', async context => {
+for (const phase of ['audio encoding', 'size approval'] as const) void test(`bundled video keeps its encoded picture through ${phase}`, async context => {
 	const picture = await encodePicture();
 	const audioFrames = VIDEO_FRAMES * SAMPLE_RATE / RATE.num;
 	const originalDolby = new Uint8Array(await nativeDolbyFixture('ac3').arrayBuffer());
@@ -41,11 +41,12 @@ void test('bundled video mux reads a detached encoded picture directly after siz
 		canonicalProject: {}, exportProject: {}, plan, timingBySourceId: new Map(), videoBlobs: new Map(), audioMix,
 		webCodecs: null, signal: new AbortController().signal, assertCurrent() {}, maximumOutputBytes: 4_096,
 		async confirmFileSizeWarning() {
-			if (++approvals === 1) picture.bytes.fill(0);
+			if (++approvals === 1 && phase === 'size approval') picture.bytes.fill(0);
 			return true;
 		},
 		editorFfmpeg: { [DESKTOP_MAIN_AUDIO_CODEC_RUNTIME_MARKER]: true, async preparePcmStream() {
 			return { async encode(produce: DesktopPcmStreamProducer): Promise<DesktopAudioStreamFileResult> {
+				if (phase === 'audio encoding') picture.bytes.fill(0);
 				let frames = 0;
 				await produce(async channels => { frames += channels[0]?.length ?? 0; });
 				assert.equal(frames, audioFrames);

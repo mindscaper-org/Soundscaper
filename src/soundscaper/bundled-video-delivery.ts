@@ -10,7 +10,7 @@ import { VIDEO_KEYFRAME_VIDEO_MAXIMUM_OUTPUT_BYTES } from '../common/editor/vide
 import type { VideoKeyframeExportPlanV7 } from '../common/editor/video-keyframe-export-plan-v7.ts';
 import type { VideoKeyframeVideoEncoderResult } from '../common/editor/video-keyframe-video-encoder.ts';
 import { aggregateScapeErrors } from '../common/scape/abort.ts';
-import { muxSoundscaperVideoAudio, VIDEO_BUNDLED_AUDIO_SAMPLE_RATE } from './bundled-video-audio-mux.ts';
+import { prepareSoundscaperVideoAudioMux, VIDEO_BUNDLED_AUDIO_SAMPLE_RATE } from './bundled-video-audio-mux.ts';
 
 const DIRECT_PCM_BLOCK_FRAMES = 8_192;
 
@@ -45,7 +45,10 @@ export async function encodeBundledVideoDelivery(
 	if (!prepared) throw new Error('The selected bundled video audio encoder is unavailable.');
 	assertCurrent();
 	const picture = await encodePicture();
+	signal?.throwIfAborted();
+	assertCurrent();
 	if (picture.format !== 'mp4') throw new Error('The picture encoder did not produce the admitted AVC delivery.');
+	const mux = prepareSoundscaperVideoAudioMux(picture.bytes);
 	let audio: DesktopAudioStreamFileResult | null = null;
 	let result: VideoKeyframeVideoEncoderResult;
 	try {
@@ -80,9 +83,9 @@ export async function encodeBundledVideoDelivery(
 			} finally { resampler?.close(); }
 		});
 		assertCurrent();
-		const bytes = await muxSoundscaperVideoAudio({
+		const bytes = await mux({
 			format, codec, width: plan.canvas.width, height: plan.canvas.height, frameRate: plan.canvas.frameRate,
-			videoFrameCount: plan.outputFrameCount, picture: picture.bytes, audio: audio.blob,
+			videoFrameCount: plan.outputFrameCount, audio: audio.blob,
 			channelCount, frameCount, signal, assertCurrent, confirmFileSizeWarning: request.confirmFileSizeWarning,
 			maximumOutputBytes: typeof request.maximumOutputBytes === 'number' ? request.maximumOutputBytes : VIDEO_KEYFRAME_VIDEO_MAXIMUM_OUTPUT_BYTES,
 		});

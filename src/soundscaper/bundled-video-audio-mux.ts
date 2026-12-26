@@ -13,10 +13,9 @@ const AAC_PACKET_SAMPLES = 1024;
 const FDK_PRIMING_SAMPLES = 2048;
 const AC3_READ_BYTES = 64 * 1024;
 
-interface BundledVideoMuxRequest extends FileSizeWarningOptions {
+interface BundledVideoMuxOptions extends FileSizeWarningOptions {
 	readonly format: 'mp4' | 'mov';
 	readonly codec: 'aac' | 'ac3';
-	readonly picture: Blob | Uint8Array;
 	readonly audio: Blob;
 	readonly width: number;
 	readonly height: number;
@@ -29,10 +28,20 @@ interface BundledVideoMuxRequest extends FileSizeWarningOptions {
 	readonly assertCurrent?: () => void;
 }
 
+/** Take custody of the encoded picture before audio encoding or size approval can yield. */
+export function prepareSoundscaperVideoAudioMux(picture: Blob | Uint8Array) {
+	const pictureInput = picture instanceof Uint8Array ? new Uint8Array(picture) : picture;
+	return (options: BundledVideoMuxOptions) => muxDetachedVideoAudio(pictureInput, options);
+}
+
 /** Combine admitted H.264 picture and the exact independently encoded desktop audio. */
-export async function muxSoundscaperVideoAudio(request: BundledVideoMuxRequest): Promise<Uint8Array<ArrayBuffer>> {
-	// Snapshot mutable encoder output before size approval can yield to its owner.
-	const pictureInput = request.picture instanceof Uint8Array ? new Uint8Array(request.picture) : request.picture;
+export async function muxSoundscaperVideoAudio(request: BundledVideoMuxOptions & { readonly picture: Blob | Uint8Array }): Promise<Uint8Array<ArrayBuffer>> {
+	request.signal?.throwIfAborted();
+	request.assertCurrent?.();
+	return prepareSoundscaperVideoAudioMux(request.picture)(request);
+}
+
+async function muxDetachedVideoAudio(pictureInput: Blob | Uint8Array, request: BundledVideoMuxOptions): Promise<Uint8Array<ArrayBuffer>> {
 	const pictureSize = pictureInput instanceof Uint8Array ? pictureInput.byteLength : pictureInput.size;
 	const assertCurrent = () => { request.signal?.throwIfAborted(); request.assertCurrent?.(); };
 	assertCurrent();
@@ -127,7 +136,7 @@ async function* aacPackets(track: NonNullable<Awaited<ReturnType<Input['getPrima
 	for await (const packet of new EncodedPacketSink(track).packets()) yield packet.data;
 }
 
-async function* ac3Packets(request: BundledVideoMuxRequest, assertCurrent: () => void) {
+async function* ac3Packets(request: BundledVideoMuxOptions, assertCurrent: () => void) {
 	const { audio, channelCount } = request;
 	if (audio.size === 0) return;
 	const bitrate = ac3EncodeBitrate(channelCount);
@@ -156,7 +165,7 @@ async function* ac3Packets(request: BundledVideoMuxRequest, assertCurrent: () =>
 }
 
 /** Preserve the complete coded sample table, and bound the audio track's presented interval. */
-async function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: BundledVideoMuxRequest, delay: number): Promise<void> {
+async function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: BundledVideoMuxOptions, delay: number): Promise<void> {
 	const metadata = finalizedMovieBytes(bytes, request.signal);
 	const view = new DataView(metadata.buffer, metadata.byteOffset, metadata.byteLength);
 	const reader = createIsoBoxReader(new Blob([metadata]), request.signal);
