@@ -66,6 +66,7 @@ export async function encodeBundledVideoDelivery(
 						assertCurrent();
 						const converted = resampler?.push(channels) ?? channels;
 						if (converted[0]?.length) await write(converted);
+						assertCurrent();
 					},
 				});
 				assertCurrent();
@@ -75,6 +76,7 @@ export async function encodeBundledVideoDelivery(
 				const finishFrames = mixFrames + Math.min(resamplerTail, frameCount - mixFrames);
 				const tail = resampler?.finish(finishFrames);
 				if (tail?.[0]?.length) await write(tail);
+				assertCurrent();
 				if (finishFrames < frameCount) {
 					const blockFrames = Math.min(pcmBlockFrames, frameCount - finishFrames);
 					const silence = Array.from({ length: channelCount }, () => new Float32Array(blockFrames));
@@ -82,6 +84,7 @@ export async function encodeBundledVideoDelivery(
 						assertCurrent();
 						const frames = Math.min(blockFrames, frameCount - offset);
 						await write(frames === blockFrames ? silence : silence.map(plane => plane.subarray(0, frames)));
+						assertCurrent();
 					}
 				}
 			} finally { resampler?.close(); }
