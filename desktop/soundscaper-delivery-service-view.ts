@@ -19,6 +19,7 @@ import {
 	soundscaperDeliveryPageLimit,
 	waitingSoundscaperDeliveryState,
 	type SoundscaperDeliveryAttemptReportRow,
+	type SoundscaperDeliveryCommittedReceipt,
 	type SoundscaperDeliveryQueueRow,
 	type SoundscaperDeliverySummary,
 } from './soundscaper-delivery-service-contract.ts';
@@ -133,8 +134,9 @@ export function soundscaperDeliverySummary(
 	current: SoundscaperDeliveryProjectIdentityV1 | null,
 	reportRows: readonly SoundscaperDeliveryAttemptReportRow[] = EMPTY_REPORT_HISTORY,
 	repository?: DeliveryViewRepository,
+	receipt?: SoundscaperDeliveryCommittedReceipt,
 ): SoundscaperDeliverySummary {
-	return summaryFromDescription(row, current, reportRows, soundscaperDeliveryDescription(row, repository));
+	return summaryFromDescription(row, current, reportRows, soundscaperDeliveryDescription(row, repository), undefined, receipt);
 }
 
 export function soundscaperDeliveryEnqueuedSummary(
@@ -164,8 +166,10 @@ function summaryFromDescription(
 	reportRows: readonly SoundscaperDeliveryAttemptReportRow[],
 	description: SoundscaperDeliveryDescriptionV1,
 	summaryCache?: DeliverySummaryCache,
+	receipt?: SoundscaperDeliveryCommittedReceipt,
 ): SoundscaperDeliverySummary {
-	const report = row.report_json === null ? null : readPersistedReport(row.report_json, summaryCache?.reports);
+	const committedReport = receipt && row.report_json === receipt.reportJson ? receipt.result.report : null;
+	const report = committedReport ?? (row.report_json === null ? null : readPersistedReport(row.report_json, summaryCache?.reports));
 	return Object.freeze({
 		jobId: row.job_id,
 		label: String(row.label),
@@ -192,7 +196,7 @@ function summaryFromDescription(
 					? report : readPersistedReport(entry.report_json, summaryCache?.reports),
 			});
 		})),
-		result: readPersistedResult(row.result_json, description, summaryCache?.results),
+		result: readPersistedResult(row.result_json, description, summaryCache?.results, receipt),
 	});
 }
 
@@ -231,9 +235,10 @@ function rememberPersistedValue<Value>(cache: DeliveryValueCache<Value> | undefi
 function readPersistedResult(
 	text: string | null, description: SoundscaperDeliveryDescriptionV1,
 	cache?: DeliveryValueCache<SoundscaperDeliveryResultV1>,
+	receipt?: SoundscaperDeliveryCommittedReceipt,
 ) {
 	if (text === null) return null;
-	const cached = cache?.byText.get(text);
+	const cached = text === receipt?.resultJson ? receipt.result : cache?.byText.get(text);
 	const value: unknown = cached ?? JSON.parse(text);
 	const result = cached ?? validateSoundscaperDeliveryResultV1(value);
 	if (!sameSoundscaperDeliveryProject(result.projectIdentity, description.projectIdentity)

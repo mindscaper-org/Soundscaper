@@ -38,6 +38,12 @@ export interface SoundscaperDeliverySummary {
 	readonly result: SoundscaperDeliveryResultV1 | null;
 }
 
+export interface SoundscaperDeliveryCommittedReceipt {
+	readonly result: SoundscaperDeliveryResultV1;
+	readonly resultJson: string;
+	readonly reportJson: string;
+}
+
 export interface SoundscaperDeliveryAttemptReport {
 	readonly attempt: number;
 	readonly outcome: 'completed' | 'failed';

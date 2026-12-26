@@ -19,6 +19,7 @@ import { SoundscaperDeliveryForeignFinalError, type SoundscaperDeliveryFilesyste
 import { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
 import { exactJournalArtifact, journalResult, resultFor } from './soundscaper-delivery-publication-receipt.ts';
 import {
+	type SoundscaperDeliveryCommittedReceipt,
 	type SoundscaperDeliveryPublicationAttempt,
 	type SoundscaperDeliveryQueueAttempt,
 	type SoundscaperDeliveryStagingAttempt,
@@ -184,6 +185,7 @@ export class SoundscaperDeliveryPublication {
 		this.#repository.preparePublication(row, result);
 		operation.phase = 'prepared';
 		let authorityFailure: 'stale-plan' | 'stale-project' | null = null;
+		let receipt: SoundscaperDeliveryCommittedReceipt | undefined;
 		try {
 			await write.publish(row.job_id, async () => {
 				try {
@@ -203,7 +205,7 @@ export class SoundscaperDeliveryPublication {
 			this.#assertWriter();
 			this.#repository.markPublished(row.job_id);
 			this.#assertWriter();
-			this.#repository.settleCompleted(row.job_id, result);
+			receipt = this.#repository.settleCompleted(row.job_id, result);
 		} catch (error) {
 			this.#assertActiveClaim(operation);
 			operation.phase = 'settling';
@@ -212,12 +214,12 @@ export class SoundscaperDeliveryPublication {
 				this.#repository.discardJournalAndSetState(row.job_id, 'stale', authorityFailure);
 				throw error;
 			}
-			try { await this.#publicationFailure(operation, root, write); }
+			try { receipt = await this.#publicationFailure(operation, root, write); }
 			catch (failure) { await write.abandon().catch(() => undefined); throw failure; }
-			if (this.#repository.stagingAttempt(row.job_id).state !== 'completed') throw error;
+			if (!receipt || this.#repository.stagingAttempt(row.job_id).state !== 'completed') throw error;
 		}
 		return soundscaperDeliverySummary(
-			this.#repository.row(row.job_id), null, this.#repository.attemptReports(row.job_id), this.#repository,
+			this.#repository.row(row.job_id), null, this.#repository.attemptReports(row.job_id), this.#repository, receipt,
 		);
 	}
 
@@ -441,7 +443,7 @@ export class SoundscaperDeliveryPublication {
 		operation: PublicationOperation,
 		root: SoundscaperDeliveryRoot,
 		write: SoundscaperDeliveryWrite,
-	): Promise<void> {
+	): Promise<SoundscaperDeliveryCommittedReceipt | undefined> {
 		const jobId = operation.row.job_id;
 		const target = this.#repository.journal(jobId, 'final_name');
 		if (!target) return;
@@ -449,7 +451,10 @@ export class SoundscaperDeliveryPublication {
 			.catch((error: unknown) => error instanceof SoundscaperDeliveryForeignFinalError ? null : { error });
 		if (!published || 'error' in published) {
 			const assertCurrent = () => this.#assertActiveClaim(operation);
-			if (!await this.#revalidateRecoveryRoot({ row: operation.row, root, assertCurrent })) return write.abandon();
+			if (!await this.#revalidateRecoveryRoot({ row: operation.row, root, assertCurrent })) {
+				await write.abandon();
+				return undefined;
+			}
 			if (published) throw published.error;
 		}
 		const journal = this.#publicationReceipt(jobId, target.final_name);
@@ -462,14 +467,14 @@ export class SoundscaperDeliveryPublication {
 				this.#repository.markPublished(jobId);
 			}
 			await this.removeRecordedPartial(row, root, write);
-			this.#repository.settleCompleted(jobId, result);
-			return;
+			return this.#repository.settleCompleted(jobId, result);
 		}
 		await this.removeRecordedPartial(row, root, write).catch(() => undefined);
 		this.#assertWriter();
 		this.#repository.discardJournalAndSetState(
 			jobId, 'failed', 'publication-conflict', result.report,
 		);
+		return undefined;
 	}
 
 	#publicationReceipt(jobId: string, finalName: unknown): Record<string, unknown> {

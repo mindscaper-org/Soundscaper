@@ -53,10 +53,33 @@ test('completing a retry loads prior reports only for the settled summary', asyn
 	const { writeId } = await service.beginWrite({ claimId: second.claimId, fileName, size: bytes.byteLength });
 	await service.writeChunk({ writeId, offset: 0, bytes });
 	await service.finishWrite(writeId);
-	const expected = result(request, bytes.byteLength, undefined, fileName);
+	const expected = {
+		...result(request, bytes.byteLength, undefined, fileName),
+		report: {
+			...failedReport,
+			items: failedReport.items.map(({ scope }) => ({
+				code: 'retried-source-delivered', severity: 'info' as const, disposition: 'preserved' as const,
+				scope, data: { details: 'The exact source was restored for the completed retry.' },
+			})),
+			counts: { missing: 0, converted: 0, preserved: 192, omitted: 0 },
+		},
+	};
 	const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
 	let claimReads = 0;
 	let previousReportBytes = 0;
+	let parsedReceiptBytes = 0;
+	let completionWrites = 0;
+	const run: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['run']> = StatementSync.prototype.run;
+	const writing = context.mock.method(StatementSync.prototype, 'run', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const changed = run.call(this, ...args);
+		if (this.sourceSQL.includes("UPDATE delivery_queue SET state = 'completed'") && args.at(-1) === jobId) completionWrites++;
+		return changed;
+	});
+	const parse = JSON.parse;
+	const parsing = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (completionWrites && value.includes('"retried-source-delivered"')) parsedReceiptBytes += Buffer.byteLength(value);
+		return parse(value, reviver) as unknown;
+	});
 	const observation = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
 		const row = get.call(this, ...args);
 		if (this.sourceSQL.includes("claim_id = ? AND state = 'running'") && args[0] === second.claimId) {
@@ -66,7 +89,11 @@ test('completing a retry loads prior reports only for the settled summary', asyn
 		return row;
 	});
 	const completed = await service.complete({ claimId: second.claimId, report: expected.report,
-		currentAuthority: current, revalidateAuthority: () => current }).finally(() => observation.mock.restore());
+		currentAuthority: current, revalidateAuthority: () => current }).finally(() => {
+		observation.mock.restore();
+		parsing.mock.restore();
+		writing.mock.restore();
+	});
 	assert.deepEqual(completed.result, expected);
 	assert.deepEqual(completed.reportHistory, [
 		{ attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report: failedReport },
@@ -74,7 +101,9 @@ test('completing a retry loads prior reports only for the settled summary', asyn
 	]);
 	assert.deepEqual([...await readFile(join(root, fileName))], [...bytes]);
 	assert.equal(claimReads, 1);
+	assert.equal(completionWrites, 1);
 	assert.equal(previousReportBytes, 0, 'publication admission must read only fields needed for the active attempt');
+	assert.equal(parsedReceiptBytes, 0, 'the completed summary can reuse the receipt validated during publication');
 });
 
 test('batch enqueue reuses destination and insert results for its fresh summaries', async (context) => {

@@ -2,10 +2,7 @@
 
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
-import type {
-	SoundscaperDeliveryDescriptionV1,
-	SoundscaperDeliveryResultV1,
-} from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
+import type { SoundscaperDeliveryDescriptionV1, SoundscaperDeliveryResultV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
 import {
 	assertSoundscaperDeliveryWriterLease,
@@ -13,6 +10,7 @@ import {
 } from './soundscaper-delivery-database.ts';
 import {
 	soundscaperDeliveryId,
+	type SoundscaperDeliveryCommittedReceipt,
 	type SoundscaperDeliveryEvent,
 	type SoundscaperDeliveryAttemptReportRow,
 	type SoundscaperDeliveryPersistedState,
@@ -400,18 +398,19 @@ export class SoundscaperDeliveryQueueRepository {
 		return this.#database.prepare('SELECT job_id FROM delivery_publication_journal ORDER BY created_at_ms').all() as { job_id: string }[];
 	}
 
-	settleCompleted(jobId: string, result: SoundscaperDeliveryResultV1): void {
-		this.mutation('completed', jobId, 'completed', () => {
-			const reportJson = JSON.stringify(result.report);
-			this.#appendAttemptReport(jobId, 'completed', null, reportJson);
+	settleCompleted(jobId: string, result: SoundscaperDeliveryResultV1): SoundscaperDeliveryCommittedReceipt {
+		return this.mutation('completed', jobId, 'completed', () => {
+			const receipt = Object.freeze({ result, resultJson: JSON.stringify(result), reportJson: JSON.stringify(result.report) });
+			this.#appendAttemptReport(jobId, 'completed', null, receipt.reportJson);
 			this.#database.prepare(`
 				UPDATE delivery_queue SET state = 'completed', result_json = ?, report_json = ?, claim_id = NULL,
 					staging_name = NULL, staging_volume_identity = NULL,
 					staging_file_identity = NULL, staging_recovery_token = NULL,
 					progress = 1, last_failure_code = NULL, updated_at_ms = MAX(updated_at_ms, ?)
 				WHERE job_id = ?
-			`).run(JSON.stringify(result), reportJson, this.#now(), jobId);
+			`).run(receipt.resultJson, receipt.reportJson, this.#now(), jobId);
 			this.#database.prepare('DELETE FROM delivery_publication_journal WHERE job_id = ?').run(jobId);
+			return receipt;
 		});
 	}
 
