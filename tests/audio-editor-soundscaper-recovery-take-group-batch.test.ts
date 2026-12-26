@@ -50,6 +50,7 @@ for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'ov
 			if (damage === 'overlap' || damage === 'overlap-only') raw.takeGroups[damagedSlot] = makeGroup(damagedSlot, -12);
 		});
 		let partialDrafts = 0;
+		let takeCopies = 0;
 		const clone = globalThis.structuredClone;
 		const measured = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
 			if (value && typeof value === 'object' && 'id' in value && value.id === project.id
@@ -57,7 +58,19 @@ for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'ov
 				&& value.takeGroups.length > 0 && value.takeGroups.length < count) ++partialDrafts;
 			return clone(value, options);
 		});
-		const copy = await archive.importScapeProject(input, store, { recover: true }).finally(() => { measured.mock.restore(); });
+		const filter = Array.prototype.filter;
+		Array.prototype.filter = new Proxy(filter, {
+			apply(target, receiver: unknown, args: unknown[]) {
+				const first: unknown = Array.isArray(receiver) ? receiver[0] : null;
+				if (healthy && Array.isArray(receiver) && first && typeof first === 'object' && 'laneId' in first && 'sourceId' in first
+					&& new Error().stack?.includes('at repairSoundscaperRecoveryTakeMedia')) takeCopies += receiver.length;
+				return Reflect.apply(target, receiver, args) as unknown;
+			},
+		});
+		const copy = await archive.importScapeProject(input, store, { recover: true }).finally(() => {
+			Array.prototype.filter = filter;
+			measured.mock.restore();
+		});
 		const reopened: unknown = await store.loadProject(copy.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
@@ -89,5 +102,6 @@ for (const damage of ['unrelated-metadata', 'missing-owner', 'duplicate-id', 'ov
 		assertPcmSamplesEqual(output.map(sample => Math.abs(sample) <= Number.EPSILON ? 0 : sample),
 			Float32Array.from(original.channels[0]!), 'native Flatten output');
 		assert.ok(partialDrafts <= (healthy ? 0 : 25), `cloned ${String(partialDrafts)} partial take group drafts`);
+		assert.equal(takeCopies, 0, 'media recovery should reuse take lists when every source is available');
 	});
 }

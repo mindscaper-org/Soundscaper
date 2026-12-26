@@ -27,9 +27,15 @@ export function repairSoundscaperRecoveryTakeMedia(
 		const group = record(value);
 		if (!group || !Array.isArray(group.takes)) return [value];
 		const originalTakes = values(group.takes);
+		const firstUnavailable = originalTakes.findIndex((value, index) => {
+			const sourceId = record(value)?.sourceId;
+			return !(index in originalTakes) || (typeof sourceId === 'string' && !available.has(sourceId));
+		});
+		if (firstUnavailable === -1) return [value];
 		const removedIds = new Set<string>();
 		const removedLanes = new Set<string>();
 		const takes = originalTakes.filter((value, index) => {
+			if (index < firstUnavailable) return true;
 			const take = record(value);
 			if (typeof take?.sourceId !== 'string' || available.has(take.sourceId)) return true;
 			if (typeof take.id === 'string') removedIds.add(take.id);
