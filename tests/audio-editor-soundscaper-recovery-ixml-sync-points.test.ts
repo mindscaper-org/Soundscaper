@@ -33,7 +33,9 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 	'missing-point-with-malformed-xml', 'invalid-sync-inventory', 'invalid-sync-inventory-with-conflicting-track',
 	'invalid-sync-inventory-with-malformed-xml', 'invalid-track-inventory', 'invalid-track-inventory-with-conflicting-sync',
 	'invalid-track-inventory-with-malformed-xml', 'invalid-track-and-sync-inventory', 'missing-track-row',
-	'missing-track-row-with-conflicting-sibling', 'missing-track-row-with-size-mismatch', 'missing-track-row-with-malformed-xml'] as const) {
+	'missing-track-row-with-conflicting-sibling', 'missing-track-row-with-size-mismatch', 'missing-track-row-with-malformed-xml',
+	'invalid-track-channel', 'invalid-track-channel-with-conflicting-name', 'invalid-track-channel-with-conflicting-sibling',
+	'invalid-track-channel-with-malformed-xml'] as const) {
 	void test(`A real recovered copy exports exact iXML metadata after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
@@ -84,7 +86,8 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 		assert.ok(exported.blob);
 		const archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { metadata: { year: unknown; ixml: {
-				rawXml: string; syncPoints: ({ sampleCount: string; function: string } | null)[]; tracks: ({ name: string } | null)[];
+				rawXml: string; syncPoints: ({ sampleCount: string; function: string } | null)[];
+				tracks: ({ name: string; channelIndex: number } | null)[];
 			} } };
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else {
@@ -93,7 +96,7 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 					Object.assign(saved, { syncPoints: 'Unreadable sync inventory' });
 				} else if (damage === 'invalid-track-inventory-with-conflicting-sync') saved.syncPoints[0]!.sampleCount = '81';
 				else if (damage.startsWith('missing-point')) saved.syncPoints[0] = null;
-				else if (!damage.startsWith('invalid-track-inventory') && !damage.startsWith('missing-track-row')) saved.syncPoints[0]!.sampleCount = '-1';
+				else if (!damage.startsWith('invalid-track-') && !damage.startsWith('missing-track-row')) saved.syncPoints[0]!.sampleCount = '-1';
 				if (damage.startsWith('invalid-track-inventory') || damage === 'invalid-track-and-sync-inventory') {
 					Object.assign(saved, { tracks: 'Unreadable track inventory' });
 				}
@@ -105,6 +108,9 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 				if (damage.startsWith('missing-track-row')) saved.tracks[0] = null;
 				if (damage === 'missing-track-row-with-conflicting-sibling') saved.tracks[1]!.name = 'Edited radio name';
 				if (damage === 'missing-track-row-with-size-mismatch') saved.tracks.pop();
+				if (damage.startsWith('invalid-track-channel')) saved.tracks[0]!.channelIndex = 0;
+				if (damage === 'invalid-track-channel-with-conflicting-name') saved.tracks[0]!.name = 'Edited first track';
+				if (damage === 'invalid-track-channel-with-conflicting-sibling') saved.tracks[1]!.channelIndex = 3;
 				if (damage === 'missing-original-xml') saved.rawXml = '';
 				if (damage === 'malformed-original-xml' || damage.endsWith('with-malformed-xml')) saved.rawXml = '<BWFXML><NOTE>Unfinished';
 				if (damage === 'different-point-identity') saved.syncPoints[0]!.function = 'OTHER';
@@ -126,7 +132,8 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 		const restoredSyncs = damage === 'invalid-sync-inventory' || damage === 'invalid-track-and-sync-inventory';
 		const restoredTracks = damage === 'invalid-track-inventory' || damage === 'invalid-track-and-sync-inventory';
 		const restoredTrackRow = damage === 'missing-track-row';
-		if (damage !== 'unrelated-metadata' && !slots.length && !restoredSyncs && !restoredTracks && !restoredTrackRow) {
+		const restoredTrackChannel = damage === 'invalid-track-channel';
+		if (damage !== 'unrelated-metadata' && !slots.length && !restoredSyncs && !restoredTracks && !restoredTrackRow && !restoredTrackChannel) {
 			assert.equal(reopened.metadata.ixml, undefined);
 			assert.equal(delivered.get('iXML'), undefined);
 			assert.deepEqual(ixmlRepairs, []);
@@ -139,6 +146,7 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 			[`metadata.ixml.syncPoints[${String(slot)}]${damage === 'missing-point-row' ? '' : '.sampleCount'}`, 'data-reset']);
 		if (restoredTracks) expectedRepairs.push(['metadata.ixml.tracks', 'data-reset']);
 		if (restoredTrackRow) expectedRepairs.push(['metadata.ixml.tracks[0]', 'data-reset']);
+		if (restoredTrackChannel) expectedRepairs.push(['metadata.ixml.tracks[0].channelIndex', 'data-reset']);
 		assert.deepEqual(ixmlRepairs.map(({ path, reasonCode }) => [path, reasonCode]), expectedRepairs);
 	});
 }
