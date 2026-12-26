@@ -35,7 +35,7 @@ const MAXIMUM_CACHED_COMPLETED_INVENTORIES = 32;
 const MAXIMUM_CACHED_COMPLETED_INVENTORY_CHARACTERS = 4 * 1024 * 1024;
 const RECLAMATION_BATCH_SIZE = 16;
 const completedInventoryProofs = new WeakMap<DatabaseSync, ReadonlyMap<string, readonly string[]>>();
-const retainedRootStatements = new WeakMap<DatabaseSync, Map<string, StatementSync>>();
+const retentionStatements = new WeakMap<DatabaseSync, Map<string, StatementSync>>();
 
 export interface SoundscaperDesktopProjectLibraryReclamationResult {
 	readonly projectFiles: number;
@@ -87,7 +87,7 @@ export function selectSoundscaperDesktopProjectLibraryCurrentMedia(
 	const expected = metadata.projects.filter(({ projectId }) => projectId !== excludedProjectId)
 		.map(({ projectId, projectRevision }) => [projectId, projectRevision] as const);
 	if (expected.length === 0) return metadata.media.length === 0 ? metadata.media : Object.freeze([]);
-	const rows = readRetainedRootRows(database, `
+	const rows = iterateRetentionRows(database, `
 		SELECT revision.project_id IS NOT NULL AS present, ownership.body_id AS bodyId
 		FROM json_each(?) AS expected
 		LEFT JOIN project_revisions AS revision
@@ -242,7 +242,7 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 		}
 		for (const media of snapshot.media) bodies.add(media.id);
 	}
-	const retainedPublications = readRetainedRootRows(database, `
+	const retainedPublications = iterateRetentionRows(database, `
 		SELECT project_id AS projectId, project_revision AS projectRevision, bodies_json AS bodiesJson
 		FROM publication_journal WHERE state = 'complete'
 	`);
@@ -270,7 +270,7 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 			retainedInventoryCharacters += characters;
 		}
 	}
-	const ownership = readRetainedRootRows(database, `
+	const ownership = iterateRetentionRows(database, `
 		SELECT project_id AS projectId, project_revision AS projectRevision, body_id AS bodyId
 		FROM project_revision_bodies
 	`);
@@ -284,7 +284,7 @@ function retainedRoots(database: DatabaseSync): Readonly<{
 }
 
 function* retainedMetadata(database: DatabaseSync): Generator<Readonly<SoundscaperDesktopLibraryMetadata>> {
-	const rows = readRetainedRootRows(database, `
+	const rows = iterateRetentionRows(database, `
 		SELECT json, digest, revision, published_at_ms AS publishedAtMs, 1 AS currentRow FROM library_metadata
 		UNION ALL SELECT previous_json, previous_digest, NULL, NULL, 0 FROM metadata_journal
 			WHERE state IN ('prepared', 'committed')
@@ -308,11 +308,11 @@ function* retainedMetadata(database: DatabaseSync): Generator<Readonly<Soundscap
 	}
 }
 
-function readRetainedRootRows(database: DatabaseSync, sql: string, ...args: SQLInputValue[]): ReturnType<StatementSync['iterate']> {
-	let statements = retainedRootStatements.get(database);
+function iterateRetentionRows(database: DatabaseSync, sql: string, ...args: SQLInputValue[]): ReturnType<StatementSync['iterate']> {
+	let statements = retentionStatements.get(database);
 	if (!statements) {
 		statements = new Map();
-		retainedRootStatements.set(database, statements);
+		retentionStatements.set(database, statements);
 	}
 	const cached = statements.get(sql);
 	if (cached) {
@@ -358,11 +358,11 @@ function queueUnreferenced(
 		INSERT OR IGNORE INTO storage_reclamation
 		(relative_file, role, created_at_ms) VALUES (?, ?, ?)
 	`);
-	const revisions = database.prepare(`
+	const revisions = iterateRetentionRows(database, `
 		SELECT project_id AS projectId, project_revision AS projectRevision,
 			relative_file AS relativeFile, published_at_ms AS publishedAtMs
 		FROM project_revisions
-	`).iterate() as Iterable<{
+	`) as Iterable<{
 		projectId: string; projectRevision: number; relativeFile: string; publishedAtMs: number;
 	}>;
 	// Consume the inventory before modifying its table in this transaction.
@@ -383,11 +383,11 @@ function queueUnreferenced(
 			queue.run(`projects/${row.relativeFile}`, 'project', row.publishedAtMs);
 		}
 	}
-	const bodies = database.prepare(`
+	const bodies = iterateRetentionRows(database, `
 		SELECT body_id AS bodyId, relative_file AS relativeFile, published_at_ms AS publishedAtMs
 		FROM managed_bodies
 		WHERE body_id NOT IN (SELECT body_id FROM project_revision_bodies)
-	`).iterate() as Iterable<{ bodyId: string; relativeFile: string; publishedAtMs: number }>;
+	`) as Iterable<{ bodyId: string; relativeFile: string; publishedAtMs: number }>;
 	const unretainedBodies = [];
 	for (const row of bodies) {
 		if (!roots.bodies.has(row.bodyId)) unretainedBodies.push(row);
@@ -400,15 +400,16 @@ function queueUnreferenced(
 		}
 	}
 	discardReintroducedPaths(database);
-	const queued = database.prepare(`
+	const queued: ReclamationRow[] = [];
+	for (const row of iterateRetentionRows(database, `
 		SELECT relative_file AS relativeFile, role FROM storage_reclamation ORDER BY relative_file
-	`).all() as { relativeFile: unknown; role: unknown }[];
-	return Object.freeze(queued.map((row) => {
+	`)) {
 		if (typeof row.relativeFile !== 'string' || (row.role !== 'project' && row.role !== 'media')) {
 			throw new TypeError('Soundscaper desktop baseline reclamation journal row is invalid');
 		}
-		return Object.freeze({ relativeFile: row.relativeFile, role: row.role });
-	}));
+		queued.push(Object.freeze({ relativeFile: row.relativeFile, role: row.role }));
+	}
+	return Object.freeze(queued);
 }
 
 function discardReintroducedPaths(database: DatabaseSync): void {

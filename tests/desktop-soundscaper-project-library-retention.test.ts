@@ -33,7 +33,7 @@ import type { SoundscaperDesktopProjectLibraryTransferBundle } from '../desktop/
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
-test('native Save and reopen reuse retained-root queries on each live connection', async context => {
+test('native Save and reopen reuse retention queries on each live connection', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retained-root-queries-'));
 	context.after(() => rm(appDataPath, { recursive: true, force: true }));
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
@@ -49,6 +49,9 @@ test('native Save and reopen reuse retained-root queries on each live connection
 			sql.filter(query => query.includes('bodies_json AS bodiesJson') && query.includes("FROM publication_journal WHERE state = 'complete'")).length,
 			sql.filter(query => query.endsWith('FROM project_revision_bodies') && query.includes('project_id AS projectId')).length,
 			sql.filter(query => query.includes('FROM json_each(?) AS expected')).length,
+			sql.filter(query => query.includes('published_at_ms AS publishedAtMs') && query.endsWith('FROM project_revisions')).length,
+			sql.filter(query => query.includes('published_at_ms AS publishedAtMs') && query.includes('FROM managed_bodies')).length,
+			sql.filter(query => query.endsWith('FROM storage_reclamation ORDER BY relative_file')).length,
 		];
 	};
 	let project = createSoundscaperProject({ id: 'retained-root-query-save', title: 'Untitled', metadata: { comments: '音形.wav · '.repeat(2_048) } });
@@ -76,12 +79,12 @@ test('native Save and reopen reuse retained-root queries on each live connection
 		assert.deepEqual((await session.readProjectBundle(companion.id))?.project, retained.project);
 		const { projectsRoot } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 		assert.equal(await readFile(join(projectsRoot, saved.project.metadataFile), 'utf8'), saved.document);
-		assert.deepEqual(preparationCounts(), [1, 1, 1, 1]);
+		assert.deepEqual(preparationCounts(), [1, 1, 1, 1, 1, 1, 1]);
 	} finally { await main.close(); }
 	const reopened = await start();
 	try {
 		assert.deepEqual(await reopened.openSession(handshake).readProjectBundle(project.id), saved);
-		assert.deepEqual(preparationCounts(), [2, 2, 2, 1]);
+		assert.deepEqual(preparationCounts(), [2, 2, 2, 1, 2, 2, 2]);
 	} finally { await reopened.close(); }
 });
 
