@@ -110,11 +110,14 @@ test('native claims reuse exact persisted descriptions without a queue refresh',
 	const stored = database.prepare('SELECT description_json FROM delivery_queue WHERE job_id = ?').get(jobId);
 	const text = stored?.description_json;
 	assert.ok(typeof text === 'string');
-	const description = JSON.parse(text) as { planFingerprint: string };
+	const description = JSON.parse(text) as { planFingerprint: string; planPayload: string };
+	const expectedPlan: unknown = JSON.parse(description.planPayload);
 	const parse = JSON.parse;
 	let descriptionParses = 0;
+	let planParses = 0;
 	const observed = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
 		if (value === text) descriptionParses++;
+		if (value === description.planPayload) planParses++;
 		return parse(value, reviver);
 	});
 	try {
@@ -123,10 +126,13 @@ test('native claims reuse exact persisted descriptions without a queue refresh',
 			assert.ok(admitted);
 			assert.equal(admitted.jobId, jobId);
 			assert.deepEqual(admitted.description, description);
+			assert.deepEqual(admitted.plan, expectedPlan);
+			assert.ok(Object.isFrozen(admitted.plan));
 			await service.releaseClaim(admitted.claimId);
 		}
 	} finally { observed.mock.restore(); }
 	assert.equal(descriptionParses, 1, 'only the first claim validates the same persisted description');
+	assert.equal(planParses, 9, 'the reusable frozen plan is materialized once across six claims');
 
 	const update = database.prepare('UPDATE delivery_queue SET description_json = ? WHERE job_id = ?');
 	const digest = description.planFingerprint;

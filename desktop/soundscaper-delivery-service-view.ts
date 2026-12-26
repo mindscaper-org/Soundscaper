@@ -9,6 +9,7 @@ import {
 	type SoundscaperDeliveryProjectIdentityV1,
 	type SoundscaperDeliveryResultV1,
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
+import { validateSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { deepFreezeExactRenderValue } from '../src/common/editor/unified-exact-render-plan-primitives.ts';
 import {
 	sameSoundscaperDeliveryProject,
@@ -52,6 +53,7 @@ const MAXIMUM_CACHED_VALUES = 128;
 const MAXIMUM_CACHED_VALUE_CHARACTERS = 1024 * 1024;
 const EMPTY_REPORT_HISTORY = Object.freeze([]);
 const verifiedQueueDescriptions = new WeakMap<DeliveryViewRepository, DeliveryDescriptionCache>();
+const verifiedClaimPlans = new WeakMap<SoundscaperDeliveryDescriptionV1, unknown>();
 const verifiedQueueValues = new WeakMap<DeliveryViewRepository, DeliverySummaryCache>();
 
 function queueDescriptionCache(repository: DeliveryViewRepository): DeliveryDescriptionCache {
@@ -114,6 +116,16 @@ export function soundscaperDeliveryDescription(
 	return repository
 		? readCachedDescription(queueDescriptionCache(repository), row)
 		: validateSoundscaperDeliveryDescriptionV1(JSON.parse(String(row.description_json)));
+}
+
+/** A decoded plan lives only as long as its exact, immutable description. */
+export function soundscaperDeliveryClaimPlan(description: SoundscaperDeliveryDescriptionV1): unknown {
+	const cached = verifiedClaimPlans.get(description);
+	if (cached !== undefined) return cached;
+	const plan = deepFreezeExactRenderValue(JSON.parse(description.planPayload) as unknown);
+	validateSoundscaperPersistentAudioDeliveryPlanV1(plan);
+	verifiedClaimPlans.set(description, plan);
+	return plan;
 }
 
 export function soundscaperDeliverySummary(

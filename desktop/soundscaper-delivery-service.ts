@@ -14,7 +14,6 @@ import {
 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
 import { validateSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
-import { deepFreezeExactRenderValue } from '../src/common/editor/unified-exact-render-plan-primitives.ts';
 import {
 	acquireSoundscaperDeliveryWriterLease,
 	assertSoundscaperDeliveryWriterLease,
@@ -53,6 +52,7 @@ import {
 } from './soundscaper-delivery-service-contract.ts';
 import {
 	listSoundscaperDeliverySummaries,
+	soundscaperDeliveryClaimPlan,
 	soundscaperDeliveryDescription,
 	soundscaperDeliveryEnqueuedSummary,
 	type SoundscaperDeliveryPageRequest,
@@ -280,8 +280,7 @@ export class SoundscaperDeliveryService {
 				this.#repository.setState(row.job_id, 'stale', error.code);
 				continue;
 			}
-			const plan = deepFreezeExactRenderValue(JSON.parse(description.planPayload) as unknown);
-			validateSoundscaperPersistentAudioDeliveryPlanV1(plan);
+			const plan = soundscaperDeliveryClaimPlan(description);
 			const root = this.#roots.require(description.destinationGrantId);
 			const validRoot = await this.#roots.revalidate(root);
 			await this.#assertSavedProject(description.projectIdentity);
