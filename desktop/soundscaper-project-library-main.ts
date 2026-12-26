@@ -52,10 +52,8 @@ import {
 	SoundscaperDesktopProjectLibraryTransferService,
 } from './soundscaper-project-library-transfer-service.ts';
 import { reclaimUnjournaledSoundscaperDesktopPublicationStages } from './soundscaper-project-library-retention.ts';
-import {
-	acquireSoundscaperDesktopProjectLibraryLeaseWithWait,
-	canDeferSoundscaperDesktopProjectLibraryLeaseRenewal,
-} from './soundscaper-project-library-lease-wait.ts';
+import { acquireSoundscaperDesktopProjectLibraryLeaseWithWait } from './soundscaper-project-library-lease-wait.ts';
+import { canDeferSoundscaperWriterLeaseRenewal } from './soundscaper-writer-lease-contention.ts';
 import {
 	SoundscaperNativePluginStateStore,
 	type SoundscaperNativePluginStateBodyDescriptor,
@@ -221,7 +219,7 @@ export class SoundscaperDesktopProjectLibraryMain {
 				if (startup.failure) return;
 				try { startup.lease = readyCatalog.renewLease(startup.lease, { ttlMs: leaseTtlMs }); }
 				catch (reason) {
-					if (!canDeferSoundscaperDesktopProjectLibraryLeaseRenewal(reason, startup.lease.expiresAtMs)) startup.failure = { reason };
+					if (!canDeferSoundscaperWriterLeaseRenewal(reason, startup.lease.expiresAtMs)) startup.failure = { reason };
 				}
 			}, renewIntervalMs);
 			startupHeartbeat.unref?.();
@@ -366,7 +364,7 @@ export class SoundscaperDesktopProjectLibraryMain {
 			this.#lifecycle.updateLease(this.#lease);
 			this.#sessions.updateLease(this.#lease);
 		} catch (error) {
-			if (canDeferSoundscaperDesktopProjectLibraryLeaseRenewal(error, this.#lease.expiresAtMs)) return;
+			if (canDeferSoundscaperWriterLeaseRenewal(error, this.#lease.expiresAtMs)) return;
 			this.#fenced = error;
 			if (this.#renewTimer) clearInterval(this.#renewTimer);
 			this.#renewTimer = null;

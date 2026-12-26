@@ -31,6 +31,7 @@ import {
 import { SoundscaperDeliveryPublication } from './soundscaper-delivery-publication.ts';
 import { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
 import { SoundscaperDeliveryWriteAdmission, type SoundscaperDeliveryBeginWriteRequest } from './soundscaper-delivery-write-admission.ts';
+import { canDeferSoundscaperWriterLeaseRenewal } from './soundscaper-writer-lease-contention.ts';
 import {
 	sameSoundscaperDeliveryProject as sameProject,
 	admitSoundscaperDeliverySavedAdmission as savedAdmission,
@@ -517,7 +518,8 @@ export class SoundscaperDeliveryService {
 	#renew(): void {
 		if (this.#closed) return;
 		try { this.#lease = renewSoundscaperDeliveryWriterLease(this.#database, this.#lease, this.#now()); }
-		catch {
+		catch (error) {
+			if (canDeferSoundscaperWriterLeaseRenewal(error, this.#lease.expiresAtMs, this.#now)) return;
 			this.#fenced = true;
 			if (this.#renewTimer) clearInterval(this.#renewTimer);
 			this.#renewTimer = null;

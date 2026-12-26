@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { acquireSoundscaperDeliveryWriterLease, releaseSoundscaperDeliveryWriterLease } from '../desktop/soundscaper-delivery-database.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 
@@ -94,16 +94,44 @@ test('a failed delivery lease release still closes the database connection', asy
 	assert.equal(connectionsClosed, 1);
 });
 
-for (const replaced of [false, true]) test(replaced
-	? 'a fenced delivery close preserves a replacement writer lease and its recovery stage'
-	: 'a fenced delivery close releases its still-owned lease for immediate recovery', async context => {
+function captureDeliveryHeartbeat(context: TestContext) {
 	const setInterval = globalThis.setInterval;
 	const heartbeat: { run?: () => void } = {};
 	const observe = context.mock.method(globalThis, 'setInterval', (callback: () => void, delay: number) => {
 		heartbeat.run = callback;
 		return setInterval(callback, delay);
 	});
-	const fixture = await deliveryClaimFixture(context, 0).finally(() => { observe.mock.restore(); });
+	return { heartbeat, restore: () => { observe.mock.restore(); } };
+}
+
+test('a live delivery heartbeat retries after a transient SQLite write lock', async context => {
+	let now = Date.now();
+	const { heartbeat, restore } = captureDeliveryHeartbeat(context);
+	const fixture = await deliveryClaimFixture(context, 0, () => now).finally(restore);
+	const claim = await fixture.claim(fixture.jobs[0]);
+	assert.ok(claim && heartbeat.run);
+	await sealDelivery(fixture.service, claim.claimId);
+	using database = new DatabaseSync(join(dirname(fixture.outputRoot), 'delivery.sqlite'));
+	const leaseRow = database.prepare('SELECT lease_id, fencing_token, expires_at_ms FROM delivery_writer_lease WHERE singleton = 1');
+	const original = leaseRow.get();
+	assert.ok(original && typeof original.expires_at_ms === 'number');
+	now += 1_000;
+	database.exec('BEGIN IMMEDIATE');
+	try { heartbeat.run(); } finally { database.exec('ROLLBACK'); }
+	assert.deepEqual(leaseRow.get(), original);
+	fixture.service.updateProgress(claim.claimId, 0.25);
+	heartbeat.run();
+	assert.deepEqual({ ...leaseRow.get() }, { ...original, expires_at_ms: original.expires_at_ms + 1_000 });
+	assert.equal((await completeDelivery(fixture.service, claim)).state, 'completed');
+	assert.deepEqual(await readFile(join(fixture.outputRoot, 'preflight.wav')), Buffer.from([1, 2, 3, 4]));
+});
+
+for (const replaced of [false, true]) test(replaced
+	? 'a fenced delivery close preserves a replacement writer lease and its recovery stage'
+	: 'a fenced delivery close releases its still-owned lease for immediate recovery', async context => {
+	let now = Date.now();
+	const { heartbeat, restore } = captureDeliveryHeartbeat(context);
+	const fixture = await deliveryClaimFixture(context, 0, () => now).finally(restore);
 	const claim = await fixture.claim(fixture.jobs[0]);
 	assert.ok(claim);
 	await sealDelivery(fixture.service, claim.claimId);
@@ -117,6 +145,7 @@ for (const replaced of [false, true]) test(replaced
 	const expiresAt = original.expires_at_ms;
 	assert.equal(original.active, 1);
 	assert.ok(heartbeat.run);
+	now = expiresAt;
 	database.exec('BEGIN IMMEDIATE');
 	try { heartbeat.run(); } finally { database.exec('ROLLBACK'); }
 	assert.throws(() => fixture.service.updateProgress(claim.claimId, 0.25), /writer is fenced/u);

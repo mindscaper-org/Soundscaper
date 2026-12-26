@@ -33,7 +33,7 @@ export function completeDelivery(
 	});
 }
 
-export async function deliveryClaimFixture(context: TestContext, expectedRevalidations: number) {
+export async function deliveryClaimFixture(context: TestContext, expectedRevalidations: number, now?: () => number) {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-claim-race-'));
 	const outputRoot = join(root, 'outputs');
 	await mkdir(outputRoot);
@@ -63,6 +63,7 @@ export async function deliveryClaimFixture(context: TestContext, expectedRevalid
 	let revalidations = 0;
 	const service = await SoundscaperDeliveryService.start({
 		databasePath: join(root, 'delivery.sqlite'),
+		...(now ? { now } : {}),
 		filesystem: {
 			...filesystem,
 			async removeRecovered(...args: Parameters<SoundscaperDeliveryFilesystemAuthority['removeRecovered']>) {
