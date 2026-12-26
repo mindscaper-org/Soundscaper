@@ -8,13 +8,15 @@ type SyncPointRepair = Readonly<{ index: number; missing: boolean }>;
 
 /** Use the saved recorder XML when it agrees with every undamaged projected field. */
 export function repairRecoveryIxmlSyncPoints(value: unknown): Readonly<{
-	metadata: DataRecord; repairs: readonly SyncPointRepair[];
+	metadata: DataRecord; repairs: readonly SyncPointRepair[]; restoredInventory: boolean;
 }> | null {
 	const saved = record(value);
-	if (typeof saved?.rawXml !== 'string' || !saved.rawXml || !Array.isArray(saved.syncPoints)) return null;
-	const points: readonly unknown[] = saved.syncPoints;
+	if (typeof saved?.rawXml !== 'string' || !saved.rawXml) return null;
+	const inventory = saved.syncPoints;
+	const points: readonly unknown[] | null = Array.isArray(inventory) ? inventory : null;
+	if (!points && record(inventory)) return null;
 	const repairs: SyncPointRepair[] = [];
-	for (const [index, value] of points.entries()) {
+	for (const [index, value] of (points ?? []).entries()) {
 		if (value === null) {
 			repairs.push({ index, missing: true });
 			continue;
@@ -24,17 +26,17 @@ export function repairRecoveryIxmlSyncPoints(value: unknown): Readonly<{
 		try { normalizeIxmlMetadata({ syncPoints: [{ sampleCount: point.sampleCount as string }] }); }
 		catch { repairs.push({ index, missing: false }); }
 	}
-	if (!repairs.length) return null;
+	if (points && !repairs.length) return null;
 	try {
 		const parsed = parseIxmlPayload(new TextEncoder().encode(saved.rawXml));
-		if (parsed.syncPoints.length !== points.length) return null;
-		const syncPoints = points.slice();
+		if (points && parsed.syncPoints.length !== points.length) return null;
+		const syncPoints = points?.slice() ?? [...parsed.syncPoints];
 		for (const { index, missing } of repairs) {
 			const original = parsed.syncPoints[index]!;
-			syncPoints[index] = missing ? original : { ...record(points[index]), sampleCount: original.sampleCount };
+			syncPoints[index] = missing ? original : { ...record(points?.[index]), sampleCount: original.sampleCount };
 		}
 		const metadata = { ...saved, syncPoints };
-		return sameProjectSnapshot(metadata, parsed) ? { metadata, repairs } : null;
+		return sameProjectSnapshot(metadata, parsed) ? { metadata, repairs, restoredInventory: points === null } : null;
 	} catch { return null; }
 }
 
