@@ -26,6 +26,7 @@ interface RecoveryTitle {
 }
 
 interface RecoveryStatements {
+	readonly maximumStoredDocumentBytes: number;
 	history?: StatementSync;
 	selected?: StatementSync;
 	projects?: StatementSync;
@@ -55,10 +56,11 @@ export function readSoundscaperDesktopProjectRecoveryCandidates(
 ): readonly ProjectRecoveryCandidate[] {
 	const projectId = validateSoundscaperDesktopProjectLibraryProjectId(projectIdValue);
 	const rows = readWithRecoveryStatements(database, statements => {
-		const history = statements.history ??= database.prepare(`SELECT project_revision, document_json, project_sha256
+		const history = statements.history ??= database.prepare(`SELECT project_revision, project_sha256,
+			CASE WHEN octet_length(document_json) <= ? THEN document_json END AS document_json
 			FROM project_revisions WHERE project_id = ? AND project_revision BETWEEN 0 AND ?
 			ORDER BY project_revision DESC LIMIT ?`);
-		return history.all(projectId, MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
+		return history.all(statements.maximumStoredDocumentBytes, projectId, MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
 	});
 	return rows.map(row => recoveryCandidate(database, row, projectId, current));
 }
@@ -69,13 +71,15 @@ export function readSoundscaperDesktopProjectRecoveryCandidate(
 ): ProjectRecoveryCandidate | null {
 	const { projectId, revision } = selection;
 	const row = readWithRecoveryStatements(database, statements => {
-		const selected = statements.selected ??= database.prepare(`SELECT project_revision, document_json, project_sha256
+		const selected = statements.selected ??= database.prepare(`SELECT project_revision, project_sha256,
+			CASE WHEN octet_length(document_json) <= ? THEN document_json END AS document_json
 			FROM project_revisions WHERE project_id = ? AND project_revision = ?
 			AND project_revision IN (
 				SELECT project_revision FROM project_revisions WHERE project_id = ? AND project_revision BETWEEN 0 AND ?
 				ORDER BY project_revision DESC LIMIT ?
 			)`);
-		return selected.get(projectId, revision, projectId, MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
+		return selected.get(statements.maximumStoredDocumentBytes, projectId, revision, projectId,
+			MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
 	});
 	return row ? recoveryCandidate(database, row, projectId, current) : null;
 }
@@ -134,7 +138,8 @@ function readRecoverySummaries(database: DatabaseSync, statements: RecoveryState
 	const projects = statements.projects ??= database.prepare(`SELECT project_id, MAX(project_revision) AS revision
 		FROM project_revisions WHERE project_revision BETWEEN 0 AND ?
 		GROUP BY project_id ORDER BY project_id`);
-	const latest = statements.latest ??= database.prepare('SELECT document_json FROM project_revisions WHERE project_id = ? AND project_revision = ?');
+	const latest = statements.latest ??= database.prepare(`SELECT document_json FROM project_revisions
+		WHERE project_id = ? AND project_revision = ? AND octet_length(document_json) <= ?`);
 	const rows = projects.iterate(MAXIMUM_RECOVERY_REVISION);
 	const previous = recoveryTitles.get(database);
 	const titles = new Map<string, RecoveryTitle>();
@@ -145,7 +150,7 @@ function readRecoverySummaries(database: DatabaseSync, statements: RecoveryState
 		const id = addressableRecoveryProjectId(row.project_id);
 		if (id === null) continue;
 		const revision = Number(row.revision);
-		const document = latest.get(id, revision)?.document_json;
+		const document = latest.get(id, revision, statements.maximumStoredDocumentBytes)?.document_json;
 		const cached = previous?.get(id);
 		const title = cached && cached.revision === revision && cached.document === document
 			? cached.title : readRecoveryTitle(document, id, revision);
@@ -171,7 +176,10 @@ function readWithRecoveryStatements<Result>(database: DatabaseSync, read: (state
 				&& error.message === 'statement has been finalized')) throw error;
 		}
 	}
-	const statements: RecoveryStatements = {};
+	// Retain the exact JavaScript UTF-8 check for converted text from UTF-16 databases.
+	const encoding = database.prepare('PRAGMA encoding').get()?.encoding;
+	const statements: RecoveryStatements = { maximumStoredDocumentBytes: encoding === 'UTF-8'
+		? MAXIMUM_DOCUMENT_BYTES : MAXIMUM_DOCUMENT_BYTES * 2 };
 	recoveryStatements.set(database, statements);
 	return read(statements);
 }

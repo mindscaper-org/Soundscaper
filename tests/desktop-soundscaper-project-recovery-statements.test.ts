@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { Hash } from 'node:crypto';
+import { createHash, Hash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +10,10 @@ import test from 'node:test';
 
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
 import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-project-library-main.ts';
-import { listSoundscaperDesktopProjectRecoverySummaries } from '../desktop/soundscaper-project-recovery-reader.ts';
+import {
+	listSoundscaperDesktopProjectRecoverySummaries, readSoundscaperDesktopProjectRecoveryCandidate,
+	readSoundscaperDesktopProjectRecoveryCandidates,
+} from '../desktop/soundscaper-project-recovery-reader.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 test('native Recovery prepares its SQLite reads once while observing changed retained rows', async context => {
@@ -120,4 +123,32 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 	assert.deepEqual(main.readProjectRecoveryCandidate(currentSelection)?.project, current);
 	context.diagnostic(`${String(malformedParses)} parses of ${String(Buffer.byteLength(unreadable))} unchanged damaged document bytes`);
 	assert.equal(malformedParses, 1);
+});
+
+test('native Recovery keeps oversized document bodies out of the SQLite result', () => {
+	using database = new DatabaseSync(':memory:');
+	database.exec('CREATE TABLE project_revisions (project_id TEXT, project_revision INTEGER, document_json TEXT, project_sha256 TEXT)');
+	const previous = createSoundscaperProject({ id: 'large-recovery-project', title: 'Earlier recording' });
+	const current = { ...previous, revision: 1, title: 'Current recording' };
+	const oversized = JSON.stringify(current);
+	const insert = database.prepare('INSERT INTO project_revisions VALUES (?, ?, ?, ?)');
+	for (const project of [previous, current]) {
+		const json = JSON.stringify(project);
+		insert.run(project.id, project.revision, json, createHash('sha256').update(json).digest('hex'));
+	}
+	// Simulate the size using SQLite's byte-count probe so the ordinary test does not write a 256 MiB row.
+	database.function('octet_length', { deterministic: true }, value => {
+		assert.ok(typeof value === 'string');
+		return value === oversized ? 256 * 1024 ** 2 + 1 : Buffer.byteLength(value);
+	});
+	const summaries = listSoundscaperDesktopProjectRecoverySummaries(database);
+	assert.deepEqual(summaries, [{ id: current.id, revision: current.revision, title: 'Damaged project' }]);
+	const [damaged, intact] = readSoundscaperDesktopProjectRecoveryCandidates(database, current.id);
+	assert.equal(damaged?.project, null);
+	assert.match(damaged?.diagnostic ?? '', /document exceeds its supported size/u);
+	assert.deepEqual(intact?.project, previous);
+	assert.deepEqual(readSoundscaperDesktopProjectRecoveryCandidate(database,
+		{ projectId: current.id, revision: current.revision }, null), damaged);
+	assert.deepEqual(readSoundscaperDesktopProjectRecoveryCandidate(database,
+		{ projectId: previous.id, revision: previous.revision }, null), intact);
 });
