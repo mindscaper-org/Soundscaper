@@ -22,7 +22,8 @@ const CAMERA_RATE = { num: 30, den: 1 };
 
 for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'clip kind with changed timing bytes',
 	'original digest', 'original digest with damaged metadata', 'original digest with changed picture bytes',
-	'original digest with changed timing bytes'] as const) {
+	'original digest with changed timing bytes', 'source frame count', 'source frame count with damaged metadata',
+	'source frame count with changed timing bytes', 'source frame count with an explicit conflicting value'] as const) {
 	void test(`File Recover Project checks verified local picture ownership after missing ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await store.close(); });
@@ -47,15 +48,18 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 		const rawClip = { ...clip };
 		const rawTrack = { ...track };
 		const rawSource = { ...project.sources[0] };
-		const missingDigest = damage.startsWith('original digest');
-		const field = missingDigest ? 'contentSha256' : damage === 'clip sequence' ? 'sequenceId' : 'kind';
-		Reflect.deleteProperty(missingDigest ? rawSource : rawClip, field);
+		const sourceField = damage.startsWith('original digest') ? 'contentSha256'
+			: damage.startsWith('source frame count') ? 'sourceFrameCount' : null;
+		const conflictingCount = damage === 'source frame count with an explicit conflicting value';
+		const field = sourceField ?? (damage === 'clip sequence' ? 'sequenceId' : 'kind');
+		if (conflictingCount) Object.assign(rawSource, { sourceFrameCount: 2 });
+		else Reflect.deleteProperty(sourceField ? rawSource : rawClip, field);
 		if (damage === 'track and clip kinds') Reflect.deleteProperty(rawTrack, 'type');
-		const metadata = damage === 'original digest with damaged metadata' ? { ...project.metadata, year: 2026 } : project.metadata;
+		const metadata = damage.endsWith('damaged metadata') ? { ...project.metadata, year: 2026 } : project.metadata;
 		const damaged = { ...project, metadata, sources: [rawSource], clips: [rawClip], tracks: [rawTrack] };
 		store.memory.projects.set(project.id, damaged);
 		const badOriginal = damage === 'original digest with changed picture bytes';
-		const badTiming = damage === 'original digest with changed timing bytes';
+		const badTiming = sourceField !== null && damage.endsWith('changed timing bytes');
 		if (badOriginal || badTiming) {
 			const key = badOriginal ? source.storageKey : timing.reference.storageKey;
 			const changed = new Blob([new Uint8Array(badOriginal ? body.size : timing.reference.byteLength)]);
@@ -66,17 +70,17 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 		const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
 		assert.equal(inspection.candidates[0]?.status, 'repairable');
 		const changes = inspection.candidates[0]?.changes ?? [];
-		if (badOriginal || badTiming) {
+		if (badOriginal || badTiming || conflictingCount) {
 			assert.ok(changes.some(({ path, reasonCode }) => path === 'sources[0]' && reasonCode === 'media-unavailable'));
-			assert.ok(changes.every(({ path }) => path !== 'sources[0].contentSha256'));
+			assert.ok(changes.every(({ path }) => path !== `sources[0].${field}`));
 			const recovered = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
 			assert.deepEqual(recovered.project.sources, []);
 			assert.deepEqual(recovered.project.clips, []);
 			assert.deepEqual(store.memory.projects.get(project.id), damaged);
 			return;
 		}
-		assert.deepEqual(changes.map(({ path }) => path).filter(path => /clips\[0\]\.|tracks\[0\]\.type|sources\[0\]\.contentSha256/u.test(path)),
-			[`${missingDigest ? 'sources' : 'clips'}[0].${field}`, ...(damage === 'track and clip kinds' ? ['tracks[0].type'] : [])]);
+		assert.deepEqual(changes.map(({ path }) => path).filter(path => /clips\[0\]\.|tracks\[0\]\.type|sources\[0\]\.(contentSha256|sourceFrameCount)/u.test(path)),
+			[`${sourceField ? 'sources' : 'clips'}[0].${field}`, ...(damage === 'track and clip kinds' ? ['tracks[0].type'] : [])]);
 		if (damage === 'clip kind with changed timing bytes') {
 			const read = store.loadMediaAsset.bind(store);
 			const changed = new Blob([new Uint8Array(timing.reference.byteLength)]);

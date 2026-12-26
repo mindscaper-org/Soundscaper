@@ -21,7 +21,7 @@ export interface SoundscaperRecoveryVideoStore {
 export interface SoundscaperRecoveryVideoEvidence {
 	readonly timingReferences: Map<string, Readonly<VideoTimingAssetReference>>;
 	readonly verifiedOriginals?: Set<string>;
-	readonly recoveredOriginalDigests?: Map<string, string>;
+	readonly managedTimingRepairs?: Map<string, Readonly<VideoTimingAssetReference>>;
 }
 
 export interface SoundscaperRecoveryVideoClipRepair {
@@ -160,6 +160,9 @@ export async function soundscaperRecoveryVideoAvailable(
 	}
 	let reference: Readonly<VideoTimingAssetReference>;
 	try { reference = normalizeVideoTimingAssetReference(source.timingAsset); } catch { return false; }
+	const missingFrameCount = !Object.hasOwn(source, 'sourceFrameCount');
+	if (missingFrameCount ? !stored || record(source.timingDecision)?.mode !== 'exact'
+		: source.sourceFrameCount !== reference.frameCount) return false;
 	if (savedDigest === null) {
 		// A saved exact clock can identify its managed original even when the source has lost its own digest.
 		if (!stored || Object.hasOwn(source, 'contentSha256') || record(source.timingDecision)?.mode !== 'exact'
@@ -183,8 +186,22 @@ export async function soundscaperRecoveryVideoAvailable(
 		try { validateVideoTimingAssetBytes(reference, timingBytes); } catch { return false; }
 		evidence?.timingReferences.set(reference.storageKey, reference);
 	}
-	if (savedDigest === null && typeof source.id === 'string') evidence?.recoveredOriginalDigests?.set(source.id, reference.sourceSha256);
+	if ((savedDigest === null || missingFrameCount) && typeof source.id === 'string') evidence?.managedTimingRepairs?.set(source.id, reference);
 	return true;
+}
+
+/** Restore redundant source fields from the clock verified against its managed original. */
+export function restoreMissingManagedVideoSourceFields(source: Record<string, unknown>, reference: VideoTimingAssetReference,
+	note: (field: string, reason: string) => void,
+): void {
+	if (!Object.hasOwn(source, 'contentSha256')) {
+		source.contentSha256 = reference.sourceSha256;
+		note('contentSha256', 'Restored the original picture digest from the verified media and its timing asset.');
+	}
+	if (!Object.hasOwn(source, 'sourceFrameCount')) {
+		source.sourceFrameCount = reference.frameCount;
+		note('sourceFrameCount', 'Restored the missing picture frame count from the verified timing asset.');
+	}
 }
 
 async function readLegacyVideoBody(blob: Blob): Promise<void> {

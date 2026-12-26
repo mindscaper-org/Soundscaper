@@ -7,6 +7,7 @@ import type { ProjectRecoveryCandidate } from '../common/editor/storage/project-
 import { ProjectCommittedMaintenanceError } from '../common/editor/storage/project-committed-maintenance-error.ts';
 import { ProjectDuplicationIndeterminateError } from '../common/editor/storage/project-duplication.ts';
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
+import type { VideoTimingAssetReference } from '../common/editor/video-timing-asset-reference.ts';
 import { cloneSoundscaperProject, validateSoundscaperProject } from './editor-project.ts';
 import { repairSoundscaperProject, type SoundscaperProjectRepair } from './editor-project-recovery-repair.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from './editor-project-recovery-media.ts';
@@ -42,7 +43,7 @@ const NO_RECOVERY_CHANGES: SoundscaperProjectRepair['changes'] = Object.freeze([
 interface CandidateMedia {
 	readonly available: ReadonlySet<string>;
 	readonly verifiedVideoOriginals: ReadonlySet<string>;
-	readonly recoveredVideoOriginalDigests: ReadonlyMap<string, string>;
+	readonly managedVideoTimingRepairs: ReadonlyMap<string, Readonly<VideoTimingAssetReference>>;
 }
 interface PreparedSnapshot extends CandidateMedia {
 	readonly project: unknown;
@@ -206,10 +207,10 @@ async function readCandidateMedia(store: SoundscaperProjectRecoveryStore, row: P
 		throw new Error('Recovery supports only the current Soundscaper project schema.');
 	}
 	const verifiedVideoOriginals = new Set<string>();
-	const recoveredVideoOriginalDigests = new Map<string, string>();
+	const managedVideoTimingRepairs = new Map<string, Readonly<VideoTimingAssetReference>>();
 	const available = await readSoundscaperRecoveryAvailableMediaSources(store, row.project, availability,
-		{ ...videoEvidence, verifiedOriginals: verifiedVideoOriginals, recoveredOriginalDigests: recoveredVideoOriginalDigests });
-	return { available, verifiedVideoOriginals, recoveredVideoOriginalDigests };
+		{ ...videoEvidence, verifiedOriginals: verifiedVideoOriginals, managedTimingRepairs: managedVideoTimingRepairs });
+	return { available, verifiedVideoOriginals, managedVideoTimingRepairs };
 }
 function sameAvailableMedia(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
 	if (left.size !== right.size) return false;
