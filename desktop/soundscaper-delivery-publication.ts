@@ -42,14 +42,14 @@ interface PublicationRuntime {
 	readonly filesystem: SoundscaperDeliveryFilesystemAuthority;
 }
 
-interface PublicationOperation {
-	readonly row: SoundscaperDeliveryQueueRow;
+interface PublicationOperation<Row extends SoundscaperDeliveryStagingAttempt = SoundscaperDeliveryStagingAttempt> {
+	readonly row: Row;
 	readonly settled: Promise<void>;
 	phase: 'preparing' | 'prepared' | 'retired' | 'settling';
 }
 
 interface PublicationRecovery {
-	readonly row: SoundscaperDeliveryQueueRow;
+	readonly row: SoundscaperDeliveryStagingAttempt;
 	readonly root: SoundscaperDeliveryRoot;
 	readonly assertCurrent: () => void;
 	readonly fileFence: SoundscaperDeliveryFilesystemFence;
@@ -86,17 +86,17 @@ export class SoundscaperDeliveryPublication {
 		return this.#trackOperation(row, 'preparing', operation => this.#complete(operation, write, report, authority, revalidateAuthority));
 	}
 
-	async #trackOperation<Result>(
-		row: SoundscaperDeliveryQueueRow,
+	async #trackOperation<Row extends SoundscaperDeliveryStagingAttempt, Result>(
+		row: Row,
 		phase: 'preparing' | 'settling',
-		run: (operation: PublicationOperation) => Promise<Result>,
+		run: (operation: PublicationOperation<Row>) => Promise<Result>,
 	): Promise<Result> {
 		if (this.#closing || this.#operations.has(row.job_id)) {
 			throw new Error('The Soundscaper delivery publication is already running or closing.');
 		}
 		let settle!: () => void;
 		const settled = new Promise<void>(resolve => { settle = resolve; });
-		const operation: PublicationOperation = { row, settled, phase };
+		const operation: PublicationOperation<Row> = { row, settled, phase };
 		this.#operations.set(row.job_id, operation);
 		try { return await run(operation); }
 		finally {
@@ -123,7 +123,7 @@ export class SoundscaperDeliveryPublication {
 	}
 
 	async #complete(
-		operation: PublicationOperation,
+		operation: PublicationOperation<SoundscaperDeliveryQueueRow>,
 		write: SoundscaperDeliveryWrite,
 		report: DeliveryReport,
 		authority: SoundscaperDeliveryCurrentAuthorityV1,
@@ -222,9 +222,9 @@ export class SoundscaperDeliveryPublication {
 	}
 
 	async recover(): Promise<void> {
-		for (const journal of this.#repository.journals()) {
-			const row = this.#repository.row(String(journal.job_id));
-			await this.#recoverPublication(journal, {
+		for (const { job_id } of this.#repository.journalJobs()) {
+			const row = this.#repository.stagingAttempt(job_id);
+			await this.#recoverPublication({
 				row, root: this.#roots.require(row.destination_grant_id),
 				assertCurrent: this.#assertWriter, fileFence: this.#fileFence,
 			});
@@ -250,16 +250,10 @@ export class SoundscaperDeliveryPublication {
 
 	/** A retained publication journal needs exact recovery before this job can render again. */
 	async #recoverAuthorized(row: SoundscaperDeliveryStagingAttempt, root: SoundscaperDeliveryRoot): Promise<boolean> {
-		let journal = this.#repository.journal(row.job_id);
-		if (!journal) return false;
+		if (!this.#repository.journal(row.job_id, 'exists')) return false;
 		const previous = this.#operations.get(row.job_id);
-		if (previous) {
-			await previous.settled;
-			if (this.#closing) return true;
-			journal = this.#repository.journal(row.job_id);
-		}
-		if (!journal || this.#closing) return true;
-		const receipt = journal;
+		if (previous) await previous.settled;
+		if (this.#closing || (previous && !this.#repository.journal(row.job_id, 'exists'))) return true;
 		const assertRecoveryOwner = () => {
 			const liveRow = this.#repository.currentStagingAttempt(row);
 			if (!this.#isCurrentRootAuthorization(root)
@@ -270,13 +264,13 @@ export class SoundscaperDeliveryPublication {
 			}
 		};
 		const recovery: PublicationRecovery = {
-			row: this.#repository.row(row.job_id), root,
+			row, root,
 			assertCurrent: () => { this.#assertWriter(); assertRecoveryOwner(); },
 			fileFence: operation => { this.#fileFence(operation); assertRecoveryOwner(); },
 		};
 		try {
 			recovery.assertCurrent();
-			await this.#trackOperation(recovery.row, 'settling', () => this.#recoverPublication(receipt, recovery));
+			await this.#trackOperation(row, 'settling', () => this.#recoverPublication(recovery));
 		} catch (error) {
 			if (!(error instanceof SoundscaperDeliveryRecoveryRetiredError)) throw error;
 		}
@@ -357,10 +351,12 @@ export class SoundscaperDeliveryPublication {
 		}
 	}
 
-	async #recoverPublication(journal: Record<string, unknown>, recovery: PublicationRecovery): Promise<void> {
+	async #recoverPublication(recovery: PublicationRecovery): Promise<void> {
 		const { row, root, assertCurrent, fileFence } = recovery;
 		if (!await this.#revalidateRecoveryRoot(recovery)) return;
 		assertCurrent();
+		const journal = this.#repository.journal(row.job_id);
+		if (!journal) return;
 		let published;
 		try { published = await this.#filesystem.inspectFinal(root, String(journal.final_name), fileFence); }
 		catch {
@@ -370,7 +366,7 @@ export class SoundscaperDeliveryPublication {
 		assertCurrent();
 		if (published && exactJournalArtifact(published, journal)
 			&& sameDeliveryFileIdentity(published, rowIdentity(row))) {
-			const result = journalResult(journal, row);
+			const result = journalResult(journal, this.#repository.row(row.job_id));
 			if (journal.phase === 'prepared') {
 				try { await syncSoundscaperRecoveredDelivery(root, String(journal.final_name), published, fileFence); }
 				catch (error) {
@@ -385,7 +381,7 @@ export class SoundscaperDeliveryPublication {
 			this.#repository.settleCompleted(row.job_id, result);
 			return;
 		}
-		const report = published ? journalResult(journal, row).report : null;
+		const report = published ? journalResult(journal, this.#repository.row(row.job_id)).report : null;
 		if (!await this.#retireRecoveryStage(recovery, report)) return;
 		assertCurrent();
 		this.#repository.discardJournalAndSetState(
@@ -407,7 +403,7 @@ export class SoundscaperDeliveryPublication {
 	): Promise<void> {
 		const { row, assertCurrent } = recovery;
 		const journal = this.#repository.journal(row.job_id);
-		const report = journal ? journalResult(journal, row).report : null;
+		const report = journal ? journalResult(journal, this.#repository.row(row.job_id)).report : null;
 		if (!await this.#retireRecoveryStage(recovery, report)) return;
 		assertCurrent();
 		this.#repository.discardJournalAndSetState(row.job_id, 'failed', failureCode, report);

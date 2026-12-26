@@ -372,7 +372,7 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	retirePreparedPublication(row: SoundscaperDeliveryQueueRow): void {
+	retirePreparedPublication(row: Pick<SoundscaperDeliveryQueueRow, 'job_id' | 'staging_name'>): void {
 		this.mutation('publication-retired', row.job_id, 'running', () => {
 			const removed = this.#database.prepare(`
 				DELETE FROM delivery_publication_journal WHERE job_id = ? AND staging_name = ? AND phase = 'prepared'
@@ -394,10 +394,10 @@ export class SoundscaperDeliveryQueueRepository {
 			.get(jobId) as Record<string, unknown> | undefined;
 	}
 
-	journals(): Record<string, unknown>[] {
+	journalJobs(): { job_id: string }[] {
 		return this.#database.prepare(
-			'SELECT * FROM delivery_publication_journal ORDER BY created_at_ms',
-		).all() as Record<string, unknown>[];
+			'SELECT job_id FROM delivery_publication_journal ORDER BY created_at_ms',
+		).all() as { job_id: string }[];
 	}
 
 	settleCompleted(jobId: string, result: SoundscaperDeliveryResultV1): void {

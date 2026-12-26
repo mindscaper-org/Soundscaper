@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 
 import { acquireSoundscaperDeliveryWriterLease, releaseSoundscaperDeliveryWriterLease, type SoundscaperDeliveryWriterLease } from '../desktop/soundscaper-delivery-database.ts';
@@ -201,7 +201,18 @@ test('reauthorizing the same directory settles an already linked delivery withou
 		assert.ok(claim);
 		const bytes = Uint8Array.of(1, 2, 3, 4);
 		const fileName = 'linked.wav';
-		const expected = result(request, bytes.byteLength, undefined, fileName);
+		const expectedResult = result(request, bytes.byteLength, undefined, fileName);
+		const expected = {
+			...expectedResult,
+			report: {
+				...expectedResult.report,
+				items: Array.from({ length: 192 }, (_, clip) => ({
+					code: 'rendered-source', severity: 'info' as const, disposition: 'preserved' as const,
+					scope: { clip }, data: { details: 'Recorded output from the exact authored source.' },
+				})),
+				counts: { preserved: 192, missing: 0, converted: 0, omitted: 0 },
+			},
+		};
 		const { writeId } = await service.beginWrite({ claimId: claim.claimId, fileName, size: bytes.byteLength });
 		await service.writeChunk({ writeId, offset: 0, bytes });
 		await service.finishWrite(writeId);
@@ -217,9 +228,30 @@ test('reauthorizing the same directory settles an already linked delivery withou
 		assert.deepEqual(new Uint8Array(await readFile(file)), bytes);
 
 		await rename(output, detachedOutput);
-		service = await start();
+		const bytesRead = { receipt: 0, description: 0 };
+		const all: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['all']> = StatementSync.prototype.all;
+		const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
+		const recordReceipt = (row: Record<string, unknown> | undefined) => {
+			if (typeof row?.result_json === 'string') bytesRead.receipt += Buffer.byteLength(row.result_json);
+		};
+		const scan = context.mock.method(StatementSync.prototype, 'all', function (this: StatementSync, ...args: SQLInputValue[]) {
+			const rows = all.call(this, ...args);
+			if (this.sourceSQL.includes('FROM delivery_publication_journal')) rows.forEach(recordReceipt);
+			return rows;
+		});
+		const lookup = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
+			const row = get.call(this, ...args);
+			if (this.sourceSQL.includes('FROM delivery_publication_journal')) recordReceipt(row);
+			if (row?.job_id === queued.jobId && typeof row.description_json === 'string') {
+				bytesRead.description += Buffer.byteLength(row.description_json);
+			}
+			return row;
+		});
+		try { service = await start(); } finally { lookup.mock.restore(); scan.mock.restore(); }
 		assert.equal(service.list().entries[0]?.state, 'needs-authorization');
 		assert.equal(journal.get(queued.jobId)?.phase, 'prepared');
+		context.diagnostic(`Publication payload bytes read with an unavailable destination: ${JSON.stringify(bytesRead)}`);
+		assert.deepEqual(bytesRead, { receipt: 0, description: 0 });
 		await rename(detachedOutput, output);
 		const privateFiles = await readdir(staging);
 
