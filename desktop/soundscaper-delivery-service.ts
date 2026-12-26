@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { chmod } from 'node:fs/promises';
 import type { DatabaseSync } from 'node:sqlite';
+import { retryDesktopDatabaseContention } from './desktop-database-contention.ts';
 import { openLocalDesktopDatabase } from './desktop-database.ts';
 import {
 	assertSoundscaperDeliveryCurrentV1,
@@ -58,6 +59,7 @@ export type { SoundscaperDeliveryClaim, SoundscaperDeliveryEvent, SoundscaperDel
 	SoundscaperDeliverySummary, SoundscaperDeliveryVisibleState } from './soundscaper-delivery-service-contract.ts';
 const TERMINAL = new Set<SoundscaperDeliveryPersistedState>(['completed', 'cancelled', 'failed', 'stale']);
 const ROOT_REVOCATION_FILTER = `destination_grant_id = ? AND state NOT IN (${Array.from(TERMINAL, () => '?').join(', ')})`;
+const STARTUP_SQLITE_WAIT_MS = 1_000;
 
 export class SoundscaperDeliveryService {
 	readonly #database: DatabaseSync;
@@ -116,14 +118,16 @@ export class SoundscaperDeliveryService {
 		const database = openLocalDesktopDatabase(options.databasePath, { timeout: 100 });
 		try {
 			await chmod(options.databasePath, 0o600);
-			initializeSoundscaperDeliveryDatabase(database);
 			const now = options.now ?? Date.now;
-			const lease = acquireSoundscaperDeliveryWriterLease(database, {
-				leaseId: randomId(),
-				instanceId: options.instanceId ?? randomId(),
-				processId: options.processId ?? process.pid,
-				nowMs: now(),
-			});
+			const lease = await retryDesktopDatabaseContention(() => {
+				initializeSoundscaperDeliveryDatabase(database);
+				return acquireSoundscaperDeliveryWriterLease(database, {
+					leaseId: randomId(),
+					instanceId: options.instanceId ?? randomId(),
+					processId: options.processId ?? process.pid,
+					nowMs: now(),
+				});
+			}, { waitMs: STARTUP_SQLITE_WAIT_MS });
 			const service = new SoundscaperDeliveryService(database, lease, options);
 			service.#renewTimer = setInterval(() => { service.#renew(); }, SOUNDSCAPER_DELIVERY_LEASE_MS / 3);
 			service.#renewTimer.unref?.();

@@ -19,9 +19,11 @@ import {
 	renewSoundscaperDeliveryWriterLease,
 } from '../desktop/soundscaper-delivery-database.ts';
 import { SoundscaperDeliveryQueueRepository } from '../desktop/soundscaper-delivery-queue-repository.ts';
+import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
 import { result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { authority, deliveryClaimFixture } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 const LEASE_ASSERTION = /SELECT active, lease_id, fencing_token, expires_at_ms/u;
 
@@ -66,6 +68,35 @@ test('the delivery writer lease renews, fences stale owners, and permits expiry 
 	assert.equal(releaseSoundscaperDeliveryWriterLease(database, renewed), false);
 	assert.equal(releaseSoundscaperDeliveryWriterLease(database, second), true);
 	database.close();
+});
+
+test('delivery startup retries a transient SQLite lock and restores the existing queue', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	await fixture.service.close();
+	const databasePath = join(fixture.outputRoot, '..', 'delivery.sqlite');
+	using locker = new DatabaseSync(databasePath);
+	locker.exec('BEGIN IMMEDIATE');
+	const exec = DatabaseSync.prototype.exec;
+	let sawContention = false;
+	const release = context.mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
+		try { exec.call(this, sql); }
+		catch (error) {
+			if (this !== locker && sql === 'BEGIN IMMEDIATE' && !sawContention) {
+				assert.match(String(error), /database is locked/u);
+				sawContention = true;
+				exec.call(locker, 'ROLLBACK');
+			}
+			throw error;
+		}
+	});
+	const reopened = await SoundscaperDeliveryService.start({ databasePath,
+		filesystem: createSoundscaperDeliveryFilesystemFixture(fixture.privateStagingRoot),
+		readProjectIdentity: () => null,
+	}).finally(() => { release.mock.restore(); });
+	try {
+		assert.equal(sawContention, true);
+		assert.deepEqual(reopened.list().entries.map(({ jobId }) => jobId), fixture.jobs);
+	} finally { await reopened.close(); }
 });
 
 test('ordinary delivery PCM writes and progress reuse the live writer lease statement', async context => {
