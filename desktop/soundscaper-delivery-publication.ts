@@ -232,8 +232,24 @@ export class SoundscaperDeliveryPublication {
 		for (const row of this.#repository.rows("state = 'running'")) await this.recoverInterrupted(row);
 	}
 
+	async reauthorizeAttempts(
+		root: SoundscaperDeliveryRoot, removePartial: (row: SoundscaperDeliveryQueueAttempt) => Promise<boolean>,
+	): Promise<void> {
+		let firstFailure: { error: unknown } | undefined;
+		for (const row of this.#repository.reauthorizationCandidates(root.grantId)) {
+			try {
+				if (await this.#recoverAuthorized(row, root)) continue;
+				if (await removePartial(row)) this.#requeueAuthorized(row);
+			} catch (error) {
+				firstFailure ??= { error };
+				try { this.#assertWriter(); } catch { break; }
+			}
+		}
+		if (firstFailure) throw firstFailure.error;
+	}
+
 	/** A retained publication journal needs exact recovery before this job can render again. */
-	async recoverAuthorized(row: SoundscaperDeliveryStagingAttempt, root: SoundscaperDeliveryRoot): Promise<boolean> {
+	async #recoverAuthorized(row: SoundscaperDeliveryStagingAttempt, root: SoundscaperDeliveryRoot): Promise<boolean> {
 		let journal = this.#repository.journal(row.job_id);
 		if (!journal) return false;
 		const previous = this.#operations.get(row.job_id);
@@ -296,7 +312,7 @@ export class SoundscaperDeliveryPublication {
 		}
 	}
 
-	requeueAuthorized(row: SoundscaperDeliveryQueueAttempt): void {
+	#requeueAuthorized(row: SoundscaperDeliveryQueueAttempt): void {
 		if (this.#roots.require(row.destination_grant_id).revokedAtMs === null && this.#repository.matchesCurrentAttempt(row)) {
 			this.#repository.setState(row.job_id, 'queued', null, true);
 		}

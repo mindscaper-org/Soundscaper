@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 
@@ -12,7 +12,7 @@ import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-serv
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
-import { admission, deliveryClaimFixture, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { admission, completeDelivery, deliveryClaimFixture, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 test('a late native root reauthorization leaves the newest revocation in force', async context => {
@@ -154,4 +154,26 @@ test('reauthorizing unjournaled delivery attempts reads no saved plan or report 
 	assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
 	context.diagnostic(`Queued delivery payload bytes read during reauthorization: ${JSON.stringify(bytes)}`);
 	assert.deepEqual(bytes, { candidates: 0, liveAttempts: 0 });
+});
+
+test('destination reauthorization requeues other deliveries when one queue update fails', async context => {
+	const { service, jobs, claim, grantId, outputRoot } = await deliveryClaimFixture(context, 0);
+	assert.equal(await service.revokeRoot(grantId), true);
+	using database = new DatabaseSync(join(dirname(outputRoot), 'delivery.sqlite'));
+	database.exec(`
+		CREATE TRIGGER interrupted_reauthorization BEFORE UPDATE OF state ON delivery_queue
+		WHEN OLD.position = 0 AND OLD.state = 'needs-authorization' AND NEW.state = 'queued'
+		BEGIN SELECT RAISE(ABORT, 'queue state update failed'); END
+	`);
+	await assert.rejects(service.reauthorizeRoot(grantId, outputRoot), /queue state update failed/u);
+	const states = () => service.list({ currentProjectIdentity: PROJECT }).entries.map(({ jobId, state }) => [jobId, state]);
+	assert.deepEqual(states(), [[jobs[0], 'needs-authorization'], [jobs[1], 'queued']]);
+	const ready = await claim(jobs[1]);
+	assert.ok(ready);
+	await sealDelivery(service, ready.claimId);
+	assert.equal((await completeDelivery(service, ready)).state, 'completed');
+	assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, 'preflight.wav'))), Uint8Array.of(1, 2, 3, 4));
+	database.exec('DROP TRIGGER interrupted_reauthorization');
+	assert.deepEqual(await service.reauthorizeRoot(grantId, outputRoot), { grantId });
+	assert.deepEqual(states(), [[jobs[0], 'queued'], [jobs[1], 'completed']]);
 });
