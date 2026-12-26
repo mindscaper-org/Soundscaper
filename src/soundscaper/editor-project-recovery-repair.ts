@@ -43,6 +43,7 @@ type RecordValue = Record<string, unknown>;
 interface RecoveryMediaEvidence {
 	readonly verifiedVideoOriginals: ReadonlySet<string>;
 	readonly managedVideoTimingRepairs?: ReadonlyMap<string, Readonly<VideoTimingAssetReference>>;
+	readonly audioFrameCountRepairs?: ReadonlyMap<string, number>;
 	hasVerifiedAudioOriginal?(id: string): boolean;
 	hasVerifiedAudioTranscript?(reference: Readonly<AssistanceTranscriptAssetReferenceV1>): boolean;
 	hasVerifiedNativePluginStateBody?(body: Readonly<SoundscaperNativePluginStateBody>): boolean;
@@ -96,6 +97,11 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			const timingRepair = mediaEvidence?.managedVideoTimingRepairs?.get(sourceId);
 			if (candidate.kind === 'video' && timingRepair) {
 				restoreMissingManagedVideoSourceFields(candidate, timingRepair, (field, reason) => note(`${path}.${field}`, reason));
+			}
+			const frameCount = mediaEvidence?.audioFrameCountRepairs?.get(sourceId);
+			if (candidate.kind === 'audio' && frameCount !== undefined && !Object.hasOwn(candidate, 'frameCount')) {
+				candidate.frameCount = frameCount;
+				note(`${path}.frameCount`, 'Restored the missing audio frame count from verified PCM packets.');
 			}
 			if (typeof candidate.name !== 'string' || !candidate.name.trim()) {
 				candidate.name = sourceId;

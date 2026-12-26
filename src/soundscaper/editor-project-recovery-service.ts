@@ -44,6 +44,7 @@ interface CandidateMedia {
 	readonly available: ReadonlySet<string>;
 	readonly verifiedVideoOriginals: ReadonlySet<string>;
 	readonly managedVideoTimingRepairs: ReadonlyMap<string, Readonly<VideoTimingAssetReference>>;
+	readonly audioFrameCountRepairs: ReadonlyMap<string, number>;
 }
 interface PreparedSnapshot extends CandidateMedia {
 	readonly project: unknown;
@@ -208,9 +209,12 @@ async function readCandidateMedia(store: SoundscaperProjectRecoveryStore, row: P
 	}
 	const verifiedVideoOriginals = new Set<string>();
 	const managedVideoTimingRepairs = new Map<string, Readonly<VideoTimingAssetReference>>();
-	const available = await readSoundscaperRecoveryAvailableMediaSources(store, row.project, availability,
-		{ ...videoEvidence, verifiedOriginals: verifiedVideoOriginals, managedTimingRepairs: managedVideoTimingRepairs });
-	return { available, verifiedVideoOriginals, managedVideoTimingRepairs };
+	const audioFrameCountRepairs = new Map<string, number>();
+	const available = await readSoundscaperRecoveryAvailableMediaSources(store, row.project, availability, {
+		video: { ...videoEvidence, verifiedOriginals: verifiedVideoOriginals, managedTimingRepairs: managedVideoTimingRepairs },
+		audioFrameCountRepairs,
+	});
+	return { available, verifiedVideoOriginals, managedVideoTimingRepairs, audioFrameCountRepairs };
 }
 function sameAvailableMedia(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
 	if (left.size !== right.size) return false;

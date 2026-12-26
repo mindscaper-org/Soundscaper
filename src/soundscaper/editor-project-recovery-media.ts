@@ -23,6 +23,10 @@ import {
 
 type MediaReadStore = Pick<SoundscaperProjectRecoveryStore, 'readSourceChunks' | 'getSourceMetadata'> & SoundscaperRecoveryVideoStore;
 type SourceAdmission = (path: string, update: (draft: Record<string, unknown>) => void, relationships: false, reportFailure: boolean) => boolean;
+interface RecoveryMediaVerification {
+	readonly video?: SoundscaperRecoveryVideoEvidence;
+	readonly audioFrameCountRepairs?: Map<string, number>;
+}
 const NATIVE_LITTLE_ENDIAN = new Uint8Array(Uint32Array.of(1).buffer)[0] === 1;
 
 export function createNativeBodyKindRepair(items: readonly unknown[],
@@ -105,7 +109,7 @@ export function restoreSoundscaperRecoverySources(sources: readonly unknown[], s
 
 /** Read canonical PCM and original video. Only confirmed missing/corrupt media may be omitted. */
 export async function readSoundscaperRecoveryAvailableMediaSources(
-	store: MediaReadStore, project: unknown, availability = new Map<string, boolean>(), videoEvidence?: SoundscaperRecoveryVideoEvidence,
+	store: MediaReadStore, project: unknown, availability = new Map<string, boolean>(), evidence: RecoveryMediaVerification = {},
 ): Promise<ReadonlySet<string>> {
 	serializeScapeProjectDocument(project);
 	const available = new Set<string>();
@@ -113,6 +117,7 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 	if (!document || !Array.isArray(document.sources)) return available;
 	const sources: unknown[] = document.sources;
 	const legacyBitDepthFor = createLegacyRecoveryModelWaveLookup(document);
+	const { video, audioFrameCountRepairs } = evidence;
 	for (const value of sources) {
 		const source = record(value);
 		if (!source || typeof source.id !== 'string' || (source.kind !== 'audio' && source.kind !== 'video')) continue;
@@ -120,28 +125,38 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 		let cacheKey: string | null = null;
 		try {
 			if (source.kind === 'video') {
-				if (await soundscaperRecoveryVideoAvailable(store, document, source, videoEvidence)) {
+				if (await soundscaperRecoveryVideoAvailable(store, document, source, video)) {
 					available.add(source.id);
-					if (typeof source.contentSha256 === 'string' || videoEvidence?.managedTimingRepairs?.has(source.id)) {
-						videoEvidence?.verifiedOriginals?.add(source.id);
+					if (typeof source.contentSha256 === 'string' || video?.managedTimingRepairs?.has(source.id)) {
+						video?.verifiedOriginals?.add(source.id);
 					}
 				}
 				continue;
 			}
 			const legacyWaveBitDepth = legacyBitDepthFor(source);
 			const metadata = record(await store.getSourceMetadata(storageKey));
+			const storedFrameCount = metadata?.frameCount ?? metadata?.frameLength;
+			const missingFrameCount = !Object.hasOwn(source, 'frameCount');
+			const frameCount = missingFrameCount ? storedFrameCount : source.frameCount;
 			// The existing PCM reader interprets legacy metadata without a rate as 48 kHz.
 			if (!metadata || (metadata.sampleRate ?? 48_000) !== source.sampleRate
-				|| (metadata.frameCount ?? metadata.frameLength) !== source.frameCount
+				|| !positiveSafeFrameCount(frameCount) || storedFrameCount !== frameCount
+				|| (missingFrameCount && (metadata.id !== storageKey || typeof source.contentSha256 !== 'string'))
 				|| metadata.channelCount !== source.channelCount) {
 				throw new PcmStorageCorruptionError('Source PCM metadata differs from its saved geometry.', 'PCM_RECORD_GEOMETRY');
 			}
 			const audioGeneration = recoveryAudioGeneration(metadata, storageKey);
 			if (audioGeneration !== null) {
-				cacheKey = JSON.stringify([source.kind, storageKey, source.frameCount, source.channelCount,
+				cacheKey = JSON.stringify([source.kind, storageKey, frameCount, source.channelCount,
 					source.sampleRate, source.contentSha256, source.timingAsset, legacyWaveBitDepth, audioGeneration]);
 				const previous = availability.get(cacheKey);
-				if (previous !== undefined) { if (previous) available.add(source.id); continue; }
+				if (previous !== undefined) {
+					if (previous) {
+						available.add(source.id);
+						if (missingFrameCount) audioFrameCountRepairs?.set(source.id, frameCount);
+					}
+					continue;
+				}
 			}
 			let frames = 0;
 			let nextIndex = 0;
@@ -154,16 +169,17 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 					throw new PcmStorageCorruptionError('Source PCM geometry is invalid.', 'PCM_RECORD_GEOMETRY');
 				}
 				frames += chunk.frames;
-				if (frames > Number(source.frameCount)) throw new PcmStorageCorruptionError('Source PCM exceeds its saved extent.', 'PCM_RECORD_GEOMETRY');
+				if (frames > frameCount) throw new PcmStorageCorruptionError('Source PCM exceeds its saved extent.', 'PCM_RECORD_GEOMETRY');
 				digest?.write(chunk);
 				legacyWave?.write(chunk.channels);
 				nextIndex += 1;
 			}
-			if (frames !== source.frameCount) throw new PcmStorageCorruptionError('Source PCM is incomplete.', 'PCM_RECORD_GEOMETRY');
+			if (frames !== frameCount) throw new PcmStorageCorruptionError('Source PCM is incomplete.', 'PCM_RECORD_GEOMETRY');
 			if (digest && digest.hex() !== source.contentSha256 && !legacyWave?.matches()) {
 				throw new PcmStorageCorruptionError('Source PCM does not match its saved digest.', 'PCM_RECORD_DIGEST');
 			}
 			available.add(source.id);
+			if (missingFrameCount) audioFrameCountRepairs?.set(source.id, frameCount);
 			if (cacheKey !== null) availability.set(cacheKey, true);
 		} catch (error) {
 			const unavailable = unavailableReadFailure(error);

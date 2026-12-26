@@ -8,6 +8,7 @@ import { createAudioClip, createAudioSource, createAudioTrack } from '../src/com
 import type { ProjectRecoveryChange } from '../src/common/editor/project-recovery-reason.ts';
 import { encodeWav } from '../src/common/editor/wav.js';
 import { digestBytes } from '../src/common/media/bytes.ts';
+import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
@@ -104,5 +105,54 @@ for (const damage of ['unrelated-metadata', 'missing-full-packets', 'missing-par
 		const rendered = await fixture.render(80);
 		await controller.actions.project.open(project);
 		assertPcmChannelsEqual(rendered, await fixture.render(80), 'reopened programme');
+	});
+}
+
+for (const damage of ['missing count', 'missing count and damaged metadata', 'conflicting count',
+	'missing count and corrupted PCM', 'missing count and digest'] as const) {
+	void test(`File Recover Project verifies local audio extent after ${damage}`, async context => {
+		const store = createSoundscaperEphemeralProjectStore();
+		context.after(async () => { await store.close(); });
+		const pcm = Float32Array.of(-0, -0.5, 0.125, 0.5, -0.25, 0.25, 0.75, 0, 0.125);
+		const chunkFrames = 4;
+		const source = createAudioSource({ id: 'local-dialogue', frameCount: pcm.length, channelCount: 1, sampleRate: 48_000,
+			chunkFrames, contentSha256: independentlyHashPcm([pcm], chunkFrames) });
+		const guide = createAudioSource({ ...source, id: 'guide', storageKey: 'guide' });
+		const voice = createAudioClip({ id: 'timed-dialogue', sourceId: source.id, timelineStartFrame: 16,
+			sourceStartFrame: 1, durationFrames: pcm.length - 1 });
+		const cue = createAudioClip({ id: 'independent-cue', sourceId: guide.id, timelineStartFrame: 32, durationFrames: pcm.length });
+		for (const audio of [source, guide]) {
+			const writer = await store.beginSourceWrite(audio.storageKey, audio);
+			const samples = pcm.slice();
+			if (audio === source && damage === 'missing count and corrupted PCM') samples[pcm.length - 1] = -0.875;
+			for (let start = 0; start < samples.length; start += chunkFrames) {
+				await writer.write([samples.subarray(start, start + chunkFrames)]);
+			}
+			await writer.commit();
+		}
+		const project = createSoundscaperProject({ id: 'local-recovery-audio-frame-count',
+			sources: [source, guide], clips: [voice, cue], tracks: [createAudioTrack({ id: 'dialogue', clipIds: [voice.id] }),
+				createAudioTrack({ id: 'cue-track', clipIds: [cue.id] })] });
+		await store.saveProject(project);
+		const raw = { ...project.sources[0] };
+		if (damage === 'conflicting count') Object.assign(raw, { frameCount: pcm.length - 1 });
+		else Reflect.deleteProperty(raw, 'frameCount');
+		if (damage === 'missing count and digest') Reflect.deleteProperty(raw, 'contentSha256');
+		const metadata = damage === 'missing count and damaged metadata' ? { ...project.metadata, year: 2026 } : project.metadata;
+		const damaged = { ...project, sources: [raw, project.sources[1]], metadata };
+		store.memory.projects.set(project.id, damaged);
+		const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
+		assert.equal(inspection.candidates[0]?.status, 'repairable');
+		const copy = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+		const reopened: unknown = await store.loadProject(copy.project.id);
+		assert.ok(validateSoundscaperProject(reopened));
+		const restored = damage === 'missing count' || damage === 'missing count and damaged metadata';
+		assert.deepEqual(reopened.sources, restored ? project.sources : [project.sources[1]]);
+		assert.deepEqual(reopened.clips, restored ? project.clips : [cue]);
+		assert.deepEqual(copy.changes.filter(({ path }) => path === 'sources[0].frameCount').map(({ reasonCode }) => reasonCode),
+			restored ? ['data-reset'] : []);
+		assertPcmChannelsEqual(await readCustodyPcm(store, guide), [pcm], 'independent cue PCM');
+		if (restored) assertPcmChannelsEqual(await readCustodyPcm(store, source), [pcm], 'retained authored PCM');
+		assert.deepEqual(store.memory.projects.get(project.id), damaged);
 	});
 }
