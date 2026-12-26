@@ -238,8 +238,12 @@ test('one claim admits only one write while its destination is being checked', a
 	assert.deepEqual(outcomes.map(({ status }) => status).sort(), ['fulfilled', 'rejected']);
 	assert.equal(fixture.service.events().events.filter(({ type }) => type === 'write-prepared').length, 1);
 	for (const outcome of outcomes) {
-		if (outcome.status === 'fulfilled') await fixture.service.abortWrite(outcome.value.writeId);
-		else assert.match(String(outcome.reason), /already owns a staging file/u);
+		if (outcome.status === 'fulfilled') {
+			const observations = fixture.revalidationCount();
+			await assert.rejects(fixture.service.beginWrite({ claimId: claim.claimId, fileName: 'duplicate.wav', size: 4 }), /already owns a staging file/u);
+			assert.equal(fixture.revalidationCount(), observations, 'an already staged claim must refuse a duplicate before checking its destination');
+			await fixture.service.abortWrite(outcome.value.writeId);
+		} else assert.match(String(outcome.reason), /already owns a staging file/u);
 	}
 });
 

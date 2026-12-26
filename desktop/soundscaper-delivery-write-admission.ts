@@ -41,10 +41,12 @@ export class SoundscaperDeliveryWriteAdmission {
 	async begin(request: SoundscaperDeliveryBeginWriteRequest): Promise<Readonly<{ writeId: string; chunkSize: number }>> {
 		this.#assertOpen();
 		const { roots, repository } = this.#runtime;
-		let root = roots.require(this.#claim(request.claimId).destination_grant_id);
+		let row = this.#claim(request.claimId);
+		if (row.staging_name !== null) throw new Error('This delivery claim already owns a staging file.');
+		let root = roots.require(row.destination_grant_id);
 		let validRoot = await roots.revalidate(root);
 		this.#assertOpen();
-		let row = this.#claim(request.claimId);
+		row = this.#claim(request.claimId);
 		let current = roots.require(root.grantId);
 		if (!validRoot && current.revokedAtMs === null && current.authorizedAtMs !== root.authorizedAtMs) {
 			// A failed observation from before reauthorization cannot demote the live claim.
