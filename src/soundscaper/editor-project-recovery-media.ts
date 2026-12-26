@@ -125,13 +125,16 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 	for (const value of sources) {
 		const source = record(value);
 		if (!source || typeof source.id !== 'string') continue;
-		const missingAudioKind = !Object.hasOwn(source, 'kind') && typeof source.contentSha256 === 'string'
+		const missingKind = !Object.hasOwn(source, 'kind');
+		const isVideo = source.kind === 'video' || (missingKind && source.timingAsset != null
+			&& record(source.timingDecision)?.mode === 'exact');
+		const missingAudioKind = missingKind && typeof source.contentSha256 === 'string'
 			&& !Object.hasOwn(source, 'sampleFrameCount') && source.timingAsset == null;
-		if (source.kind !== 'audio' && source.kind !== 'video' && !missingAudioKind) continue;
+		if (source.kind !== 'audio' && !isVideo && !missingAudioKind) continue;
 		const storageKey = typeof source.storageKey === 'string' && source.storageKey ? source.storageKey : source.id;
 		let cacheKey: string | null = null;
 		try {
-			if (source.kind === 'video') {
+			if (isVideo) {
 				if (await soundscaperRecoveryVideoAvailable(store, document, source, video)) {
 					available.add(source.id);
 					if (typeof source.contentSha256 === 'string' || video?.managedTimingRepairs?.has(source.id)) {
@@ -191,7 +194,7 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 			const unavailable = unavailableReadFailure(error);
 			if (unavailable) throw unavailable;
 			if (!isConfirmedMediaDamage(error)
-				&& (source.kind === 'video' || !await isConfirmedPcmDependencyDamage(store, storageKey, error))) throw error;
+				&& (isVideo || !await isConfirmedPcmDependencyDamage(store, storageKey, error))) throw error;
 			if (cacheKey !== null) availability.set(cacheKey, false);
 		}
 	}

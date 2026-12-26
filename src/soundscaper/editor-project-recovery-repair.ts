@@ -98,7 +98,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 				return false;
 			}
 			const timingRepair = mediaEvidence?.managedVideoTimingRepairs?.get(sourceId);
-			if (candidate.kind === 'video' && timingRepair) {
+			if (timingRepair && (candidate.kind === 'video' || !Object.hasOwn(candidate, 'kind'))) {
 				restoreMissingManagedVideoSourceFields(candidate, timingRepair, (field, reason) => note(`${path}.${field}`, reason));
 			}
 			const audioRepair = mediaEvidence?.audioSourceRepairs?.get(sourceId);

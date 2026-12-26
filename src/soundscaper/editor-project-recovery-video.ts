@@ -150,6 +150,8 @@ export async function soundscaperRecoveryVideoAvailable(
 	};
 	const storageKey = typeof source.storageKey === 'string' && source.storageKey ? source.storageKey : String(source.id);
 	const stored = await loadMediaAsset(storageKey);
+	const missingKind = !Object.hasOwn(source, 'kind');
+	if (missingKind && (!stored || source.timingAsset == null)) return false;
 	const bound = !stored && typeof project.id === 'string'
 		&& (!store.getLinkedOriginalBinding || await store.getLinkedOriginalBinding(project.id, String(source.id)));
 	const linked = bound && typeof project.id === 'string'
@@ -169,14 +171,14 @@ export async function soundscaperRecoveryVideoAvailable(
 	const managedExact = stored && record(source.timingDecision)?.mode === 'exact';
 	const missingFrameCount = !Object.hasOwn(source, 'sourceFrameCount');
 	const missingSummary = TIMING_SUMMARY_FIELDS.some(field => !Object.hasOwn(timing, field));
-	if ((missingFrameCount || missingSummary) && !managedExact) return false;
+	if ((missingKind || missingFrameCount || missingSummary) && !managedExact) return false;
 	if (savedDigest === null) {
 		// A saved exact clock can identify its managed original even when the source has lost its own digest.
 		if (!managedExact || Object.hasOwn(source, 'contentSha256') || await digestMediaContent(blob) !== timing.sourceSha256) return false;
 	} else if (savedDigest !== timing.sourceSha256) return false;
 	const reference = await verifyRecoveryTiming(timing, missingSummary, loadMediaAsset, evidence?.timingReferences);
 	if (!reference || (!missingFrameCount && source.sourceFrameCount !== reference.frameCount)) return false;
-	if ((savedDigest === null || missingFrameCount || missingSummary) && typeof source.id === 'string') {
+	if ((savedDigest === null || missingKind || missingFrameCount || missingSummary) && typeof source.id === 'string') {
 		evidence?.managedTimingRepairs?.set(source.id, reference);
 	}
 	return true;
@@ -232,6 +234,10 @@ function completeTimingReference(timing: DataRecord, summary: TimingSummary): Re
 export function restoreMissingManagedVideoSourceFields(source: Record<string, unknown>, reference: VideoTimingAssetReference,
 	note: (field: string, reason: string) => void,
 ): void {
+	if (!Object.hasOwn(source, 'kind')) {
+		source.kind = 'video';
+		note('kind', 'Restored the missing picture source kind from the verified original and its timing asset.');
+	}
 	if (!Object.hasOwn(source, 'contentSha256')) {
 		source.contentSha256 = reference.sourceSha256;
 		note('contentSha256', 'Restored the original picture digest from the verified media and its timing asset.');
