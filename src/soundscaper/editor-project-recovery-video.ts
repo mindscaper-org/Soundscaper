@@ -21,6 +21,7 @@ export interface SoundscaperRecoveryVideoStore {
 export interface SoundscaperRecoveryVideoEvidence {
 	readonly timingReferences: Map<string, Readonly<VideoTimingAssetReference>>;
 	readonly verifiedOriginals?: Set<string>;
+	readonly recoveredOriginalDigests?: Map<string, string>;
 }
 
 export interface SoundscaperRecoveryVideoClipRepair {
@@ -151,12 +152,16 @@ export async function soundscaperRecoveryVideoAvailable(
 	if (!value) return false;
 	let blob: Blob;
 	try { blob = canonicalMediaContentBlob(value); } catch { return false; }
-	if (!blob.size || (typeof source.contentSha256 === 'string'
-		&& await digestMediaContent(blob) !== source.contentSha256)) return false;
+	const savedDigest = typeof source.contentSha256 === 'string' ? source.contentSha256 : null;
+	if (!blob.size || (savedDigest !== null && await digestMediaContent(blob) !== savedDigest)) return false;
 	if (source.timingAsset == null) return true;
 	let reference: Readonly<VideoTimingAssetReference>;
 	try { reference = normalizeVideoTimingAssetReference(source.timingAsset); } catch { return false; }
-	if (typeof source.contentSha256 === 'string' && source.contentSha256 !== reference.sourceSha256) return false;
+	if (savedDigest === null) {
+		// A saved exact clock can identify its managed original even when the source has lost its own digest.
+		if (!stored || Object.hasOwn(source, 'contentSha256') || record(source.timingDecision)?.mode !== 'exact'
+			|| await digestMediaContent(blob) !== reference.sourceSha256) return false;
+	} else if (savedDigest !== reference.sourceSha256) return false;
 	const storedTiming = await loadMediaAsset(reference.storageKey);
 	if (!storedTiming) return false;
 	let timingBlob: Blob;
@@ -164,14 +169,16 @@ export async function soundscaperRecoveryVideoAvailable(
 	if (timingBlob.size !== reference.byteLength) return false;
 	const prior = evidence?.timingReferences.get(reference.storageKey);
 	// A previously admitted clock needs a fresh digest without a full timing index.
-	if (prior && sameProjectSnapshot(prior, reference)) return await digestMediaContent(timingBlob) === reference.sha256;
-	// An interrupted file read cannot establish that the saved timing bytes are corrupt.
-	const timingBytes = new Uint8Array(await timingBlob.arrayBuffer());
-	try {
-		validateVideoTimingAssetBytes(reference, timingBytes);
+	if (prior && sameProjectSnapshot(prior, reference)) {
+		if (await digestMediaContent(timingBlob) !== reference.sha256) return false;
+	} else {
+		// An interrupted file read cannot establish that the saved timing bytes are corrupt.
+		const timingBytes = new Uint8Array(await timingBlob.arrayBuffer());
+		try { validateVideoTimingAssetBytes(reference, timingBytes); } catch { return false; }
 		evidence?.timingReferences.set(reference.storageKey, reference);
-		return true;
-	} catch { return false; }
+	}
+	if (savedDigest === null && typeof source.id === 'string') evidence?.recoveredOriginalDigests?.set(source.id, reference.sourceSha256);
+	return true;
 }
 
 function indexSavedCandidates(saved: readonly unknown[], candidateIds: ReadonlySet<unknown>) {

@@ -42,6 +42,7 @@ const NO_RECOVERY_CHANGES: SoundscaperProjectRepair['changes'] = Object.freeze([
 interface CandidateMedia {
 	readonly available: ReadonlySet<string>;
 	readonly verifiedVideoOriginals: ReadonlySet<string>;
+	readonly recoveredVideoOriginalDigests: ReadonlyMap<string, string>;
 }
 interface PreparedSnapshot extends CandidateMedia {
 	readonly project: unknown;
@@ -205,9 +206,10 @@ async function readCandidateMedia(store: SoundscaperProjectRecoveryStore, row: P
 		throw new Error('Recovery supports only the current Soundscaper project schema.');
 	}
 	const verifiedVideoOriginals = new Set<string>();
+	const recoveredVideoOriginalDigests = new Map<string, string>();
 	const available = await readSoundscaperRecoveryAvailableMediaSources(store, row.project, availability,
-		{ ...videoEvidence, verifiedOriginals: verifiedVideoOriginals });
-	return { available, verifiedVideoOriginals };
+		{ ...videoEvidence, verifiedOriginals: verifiedVideoOriginals, recoveredOriginalDigests: recoveredVideoOriginalDigests });
+	return { available, verifiedVideoOriginals, recoveredVideoOriginalDigests };
 }
 function sameAvailableMedia(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
 	if (left.size !== right.size) return false;

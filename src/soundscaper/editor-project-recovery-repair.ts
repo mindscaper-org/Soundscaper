@@ -40,6 +40,7 @@ import {
 type RecordValue = Record<string, unknown>;
 interface RecoveryMediaEvidence {
 	readonly verifiedVideoOriginals: ReadonlySet<string>;
+	readonly recoveredVideoOriginalDigests?: ReadonlyMap<string, string>;
 	hasVerifiedAudioOriginal?(id: string): boolean;
 	hasVerifiedAudioTranscript?(reference: Readonly<AssistanceTranscriptAssetReferenceV1>): boolean;
 	hasVerifiedNativePluginStateBody?(body: Readonly<SoundscaperNativePluginStateBody>): boolean;
@@ -89,6 +90,11 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			if (available.has(sourceId)) {
 				note(path, 'Removed a repeated copy of the same media record.');
 				return false;
+			}
+			const recoveredDigest = mediaEvidence?.recoveredVideoOriginalDigests?.get(sourceId);
+			if (candidate.kind === 'video' && recoveredDigest && !Object.hasOwn(candidate, 'contentSha256')) {
+				candidate.contentSha256 = recoveredDigest;
+				note(`${path}.contentSha256`, 'Restored the original picture digest from the verified media and its timing asset.');
 			}
 			if (typeof candidate.name !== 'string' || !candidate.name.trim()) {
 				candidate.name = sourceId;
@@ -172,7 +178,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			return validateSoundscaperProject(candidate) ? candidate : null;
 		} catch { return null; }
 	};
-	const repairedVideoProject = repairedVideoClips.length ? withRecoveredVideoClipOwnership(raw, repairedVideoClips) : null;
+	const repairedVideoProject = repairedVideoClips.length || mediaEvidence?.recoveredVideoOriginalDigests?.size
+		? withRecoveredVideoClipOwnership(raw, repairedVideoClips) : null;
 	const completeVideoRepair = repairedVideoProject && admitRepairedVideo(repairedVideoProject);
 	const jointPictureRepair = !completeVideoRepair && repairedVideoProject
 		? repairSoundscaperRecoveryTrackTypes(repairedVideoProject, available, trackTypeInference) : null;
