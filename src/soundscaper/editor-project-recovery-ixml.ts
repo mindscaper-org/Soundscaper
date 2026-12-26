@@ -7,14 +7,16 @@ type DataRecord = Readonly<Record<string, unknown>>;
 type SyncPointRepair = Readonly<{ index: number; missing: boolean }>;
 
 /** Use the saved recorder XML when it agrees with every undamaged projected field. */
-export function repairRecoveryIxmlSyncPoints(value: unknown): Readonly<{
-	metadata: DataRecord; repairs: readonly SyncPointRepair[]; restoredInventory: boolean;
+export function repairRecoveryIxml(value: unknown): Readonly<{
+	metadata: DataRecord; repairs: readonly SyncPointRepair[]; restoredSyncPoints: boolean; restoredTracks: boolean;
 }> | null {
 	const saved = record(value);
 	if (typeof saved?.rawXml !== 'string' || !saved.rawXml) return null;
 	const inventory = saved.syncPoints;
 	const points: readonly unknown[] | null = Array.isArray(inventory) ? inventory : null;
 	if (!points && record(inventory)) return null;
+	const tracks = saved.tracks;
+	const restoredTracks = tracks != null && !Array.isArray(tracks) && !record(tracks);
 	const repairs: SyncPointRepair[] = [];
 	for (const [index, value] of (points ?? []).entries()) {
 		if (value === null) {
@@ -26,7 +28,7 @@ export function repairRecoveryIxmlSyncPoints(value: unknown): Readonly<{
 		try { normalizeIxmlMetadata({ syncPoints: [{ sampleCount: point.sampleCount as string }] }); }
 		catch { repairs.push({ index, missing: false }); }
 	}
-	if (points && !repairs.length) return null;
+	if (points && !repairs.length && !restoredTracks) return null;
 	try {
 		const parsed = parseIxmlPayload(new TextEncoder().encode(saved.rawXml));
 		if (points && parsed.syncPoints.length !== points.length) return null;
@@ -35,8 +37,8 @@ export function repairRecoveryIxmlSyncPoints(value: unknown): Readonly<{
 			const original = parsed.syncPoints[index]!;
 			syncPoints[index] = missing ? original : { ...record(points?.[index]), sampleCount: original.sampleCount };
 		}
-		const metadata = { ...saved, syncPoints };
-		return sameProjectSnapshot(metadata, parsed) ? { metadata, repairs, restoredInventory: points === null } : null;
+		const metadata = { ...saved, syncPoints, tracks: restoredTracks ? parsed.tracks : tracks };
+		return sameProjectSnapshot(metadata, parsed) ? { metadata, repairs, restoredSyncPoints: points === null, restoredTracks } : null;
 	} catch { return null; }
 }
 

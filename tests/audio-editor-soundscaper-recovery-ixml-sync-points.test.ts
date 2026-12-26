@@ -30,8 +30,9 @@ const rawXml = '<BWFXML><IXML_VERSION>1.5</IXML_VERSION><PROJECT>Drama</PROJECT>
 for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-invalid-counts', 'conflicting-sample-count', 'conflicting-track-name',
 	'missing-original-xml', 'malformed-original-xml', 'different-point-identity', 'missing-point-row', 'missing-point-with-conflicting-count',
 	'missing-point-with-malformed-xml', 'invalid-sync-inventory', 'invalid-sync-inventory-with-conflicting-track',
-	'invalid-sync-inventory-with-malformed-xml'] as const) {
-	void test(`A real recovered copy exports exact iXML sync points after ${damage}`, async context => {
+	'invalid-sync-inventory-with-malformed-xml', 'invalid-track-inventory', 'invalid-track-inventory-with-conflicting-sync',
+	'invalid-track-inventory-with-malformed-xml', 'invalid-track-and-sync-inventory'] as const) {
+	void test(`A real recovered copy exports exact iXML metadata after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); await recipient.close(); });
@@ -86,9 +87,14 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else {
 				const saved = raw.metadata.ixml;
-				if (damage.startsWith('invalid-sync-inventory')) Object.assign(saved, { syncPoints: 'Unreadable sync inventory' });
+				if (damage.startsWith('invalid-sync-inventory') || damage === 'invalid-track-and-sync-inventory') {
+					Object.assign(saved, { syncPoints: 'Unreadable sync inventory' });
+				} else if (damage === 'invalid-track-inventory-with-conflicting-sync') saved.syncPoints[0]!.sampleCount = '81';
 				else if (damage.startsWith('missing-point')) saved.syncPoints[0] = null;
-				else saved.syncPoints[0]!.sampleCount = '-1';
+				else if (!damage.startsWith('invalid-track-inventory')) saved.syncPoints[0]!.sampleCount = '-1';
+				if (damage.startsWith('invalid-track-inventory') || damage === 'invalid-track-and-sync-inventory') {
+					Object.assign(saved, { tracks: 'Unreadable track inventory' });
+				}
 				if (damage === 'multiple-invalid-counts') saved.syncPoints[1]!.sampleCount = 'unknown';
 				if (damage === 'conflicting-sample-count' || damage === 'missing-point-with-conflicting-count') saved.syncPoints[1]!.sampleCount = '700';
 				if (damage === 'conflicting-track-name' || damage === 'invalid-sync-inventory-with-conflicting-track') {
@@ -109,21 +115,23 @@ for (const damage of ['unrelated-metadata', 'invalid-sample-count', 'multiple-in
 		const delivered = await renderDelivery(reopened, recipient);
 		assert.deepEqual(delivered.get('data'), original.get('data'));
 		assert.deepEqual(delivered.get('bext'), original.get('bext'));
-		const syncRepairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(({ path }) => path === 'metadata.ixml.syncPoints' || path.startsWith('metadata.ixml.syncPoints[')) ?? [];
+		const ixmlRepairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
+			?.filter(({ path }) => path.startsWith('metadata.ixml.')) ?? [];
 		const slots = damage === 'invalid-sample-count' || damage === 'missing-point-row' ? [0] : damage === 'multiple-invalid-counts' ? [0, 1] : [];
-		const restoredInventory = damage === 'invalid-sync-inventory';
-		if (damage !== 'unrelated-metadata' && !slots.length && !restoredInventory) {
+		const restoredSyncs = damage === 'invalid-sync-inventory' || damage === 'invalid-track-and-sync-inventory';
+		const restoredTracks = damage === 'invalid-track-inventory' || damage === 'invalid-track-and-sync-inventory';
+		if (damage !== 'unrelated-metadata' && !slots.length && !restoredSyncs && !restoredTracks) {
 			assert.equal(reopened.metadata.ixml, undefined);
 			assert.equal(delivered.get('iXML'), undefined);
-			assert.deepEqual(syncRepairs, []);
+			assert.deepEqual(ixmlRepairs, []);
 			return;
 		}
 		assert.ok(delivered.has('iXML'), 'the selected broadcast delivery must retain its recorder sync points');
 		assert.deepEqual(delivered.get('iXML'), originalXML);
 		assert.deepEqual(reopened.metadata.ixml, ixml);
-		const expectedRepairs = restoredInventory ? [['metadata.ixml.syncPoints', 'data-reset']] : slots.map(slot =>
+		const expectedRepairs = restoredSyncs ? [['metadata.ixml.syncPoints', 'data-reset']] : slots.map(slot =>
 			[`metadata.ixml.syncPoints[${String(slot)}]${damage === 'missing-point-row' ? '' : '.sampleCount'}`, 'data-reset']);
-		assert.deepEqual(syncRepairs.map(({ path, reasonCode }) => [path, reasonCode]), expectedRepairs);
+		if (restoredTracks) expectedRepairs.push(['metadata.ixml.tracks', 'data-reset']);
+		assert.deepEqual(ixmlRepairs.map(({ path, reasonCode }) => [path, reasonCode]), expectedRepairs);
 	});
 }

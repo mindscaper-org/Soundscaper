@@ -14,7 +14,7 @@ import { AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS } from '../common/editor/timeli
 import { TRACK_PLAYLIST_LIMIT } from '../common/editor/track-playlist-records.ts';
 import { repairSoundscaperRecoveryAnnotation } from './editor-project-recovery-annotations.ts';
 import { repairRecoveryPlaylistName, restoreRecoveryDormantPlaylists } from './editor-project-recovery-dormant-playlists.ts';
-import { repairRecoveryIxmlSyncPoints } from './editor-project-recovery-ixml.ts';
+import { repairRecoveryIxml } from './editor-project-recovery-ixml.ts';
 import { repairSignatureEvents, repairTempoEvents } from './editor-project-recovery-timing.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 
@@ -41,9 +41,10 @@ export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', v
 			for (const measurement of repaired.cleared) note(`${path}.${measurement}`, 'Cleared an invalid Broadcast Wave loudness measurement.');
 			continue;
 		}
-		const ixml = section === 'metadata' && key === 'ixml' ? repairRecoveryIxmlSyncPoints(field) : null;
+		const ixml = section === 'metadata' && key === 'ixml' ? repairRecoveryIxml(field) : null;
 		if (ixml && attempt(path, draft => { restore(draft, ixml.metadata); }, false, false)) {
-			if (ixml.restoredInventory) note(`${path}.syncPoints`, 'Restored the iXML sync point inventory from the saved recorder XML.');
+			if (ixml.restoredSyncPoints) note(`${path}.syncPoints`, 'Restored the iXML sync point inventory from the saved recorder XML.');
+			if (ixml.restoredTracks) note(`${path}.tracks`, 'Restored the iXML track inventory from the saved recorder XML.');
 			for (const { index, missing } of ixml.repairs) {
 				const point = `${path}.syncPoints[${String(index)}]`;
 				if (missing) note(point, 'Restored a missing iXML sync point from the saved recorder XML.');
