@@ -2,15 +2,21 @@
 
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { canonicalMediaContentBlob, digestMediaContent, MEDIA_CONTENT_DIGEST_CHUNK_BYTES } from '../common/media/content-digest.ts';
+import { digestBytes } from '../common/media/bytes.ts';
 import { normalizeSourceFrameRate } from '../common/editor/sequence-timecode.ts';
 import { sourceCharacteristicsCanonicallyEqual } from '../common/editor/source-characteristics-canonical-equivalence.ts';
 import { validateVideoSourceCharacteristicsV14 } from '../common/editor/source-characteristics-v14.ts';
 import { isMissingMediaAssetError } from '../common/editor/storage/media-asset-load-repository.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { normalizeVideoSourceCharacteristics } from '../common/editor/video-source-characteristics.ts';
-import { normalizeVideoTimingAssetReference, validateVideoTimingAssetBytes, type VideoTimingAssetReference } from '../common/editor/video-timing-asset.ts';
+import { decodeVideoTimingAsset, validateVideoTimingAssetBytes } from '../common/editor/video-timing-asset.ts';
+import {
+	normalizeVideoTimingAssetReference, VIDEO_TIMING_ASSET_ENCODING, VIDEO_TIMING_ASSET_MAXIMUM_BYTES, type VideoTimingAssetReference,
+} from '../common/editor/video-timing-asset-reference.ts';
 type DataRecord = Readonly<Record<string, unknown>>;
 const VIDEO_PREVIEW_STORAGE_KEYS = ['posterStorageKey', 'thumbnailStorageKey'] as const;
+const TIMING_SUMMARY_FIELDS = ['byteLength', 'frameCount', 'timescale', 'finalFrameDurationTicks'] as const;
+type TimingSummary = Pick<VideoTimingAssetReference, typeof TIMING_SUMMARY_FIELDS[number]>;
 
 export interface SoundscaperRecoveryVideoStore {
 	loadMediaAsset?(storageKey: string): PromiseLike<unknown>;
@@ -158,36 +164,68 @@ export async function soundscaperRecoveryVideoAvailable(
 		if (savedDigest === null) await readLegacyVideoBody(blob);
 		return true;
 	}
-	let reference: Readonly<VideoTimingAssetReference>;
-	try { reference = normalizeVideoTimingAssetReference(source.timingAsset); } catch { return false; }
+	const timing = record(source.timingAsset);
+	if (!timing) return false;
+	const managedExact = stored && record(source.timingDecision)?.mode === 'exact';
 	const missingFrameCount = !Object.hasOwn(source, 'sourceFrameCount');
-	if (missingFrameCount ? !stored || record(source.timingDecision)?.mode !== 'exact'
-		: source.sourceFrameCount !== reference.frameCount) return false;
+	const missingSummary = TIMING_SUMMARY_FIELDS.some(field => !Object.hasOwn(timing, field));
+	if ((missingFrameCount || missingSummary) && !managedExact) return false;
 	if (savedDigest === null) {
 		// A saved exact clock can identify its managed original even when the source has lost its own digest.
-		if (!stored || Object.hasOwn(source, 'contentSha256') || record(source.timingDecision)?.mode !== 'exact'
-			|| await digestMediaContent(blob) !== reference.sourceSha256) return false;
-	} else if (savedDigest !== reference.sourceSha256) return false;
-	const prior = evidence?.timingReferences.get(reference.storageKey);
-	// This digest already identifies a clock with a verified binary header.
-	if (prior && (prior.frameCount !== reference.frameCount || prior.timescale !== reference.timescale
-		|| prior.finalFrameDurationTicks !== reference.finalFrameDurationTicks)) return false;
-	const storedTiming = await loadMediaAsset(reference.storageKey);
-	if (!storedTiming) return false;
-	let timingBlob: Blob;
-	try { timingBlob = canonicalMediaContentBlob(storedTiming); } catch { return false; }
-	if (timingBlob.size !== reference.byteLength) return false;
-	// A previously admitted clock needs a fresh digest without a full timing index.
-	if (prior && sameProjectSnapshot(prior, reference)) {
-		if (await digestMediaContent(timingBlob) !== reference.sha256) return false;
-	} else {
-		// An interrupted file read cannot establish that the saved timing bytes are corrupt.
-		const timingBytes = new Uint8Array(await timingBlob.arrayBuffer());
-		try { validateVideoTimingAssetBytes(reference, timingBytes); } catch { return false; }
-		evidence?.timingReferences.set(reference.storageKey, reference);
+		if (!managedExact || Object.hasOwn(source, 'contentSha256') || await digestMediaContent(blob) !== timing.sourceSha256) return false;
+	} else if (savedDigest !== timing.sourceSha256) return false;
+	const reference = await verifyRecoveryTiming(timing, missingSummary, loadMediaAsset, evidence?.timingReferences);
+	if (!reference || (!missingFrameCount && source.sourceFrameCount !== reference.frameCount)) return false;
+	if ((savedDigest === null || missingFrameCount || missingSummary) && typeof source.id === 'string') {
+		evidence?.managedTimingRepairs?.set(source.id, reference);
 	}
-	if ((savedDigest === null || missingFrameCount) && typeof source.id === 'string') evidence?.managedTimingRepairs?.set(source.id, reference);
 	return true;
+}
+
+async function verifyRecoveryTiming(timing: DataRecord, missingSummary: boolean, load: (key: string) => Promise<unknown>,
+	references?: Map<string, Readonly<VideoTimingAssetReference>>,
+): Promise<Readonly<VideoTimingAssetReference> | null> {
+	const { storageKey, sha256 } = timing;
+	if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(sha256)
+		|| storageKey !== `video-timing-sha256:${sha256}` || timing.encoding !== VIDEO_TIMING_ASSET_ENCODING) return null;
+	const prior = references?.get(storageKey);
+	let reference: Readonly<VideoTimingAssetReference> | null = null;
+	try {
+		if (!missingSummary) reference = normalizeVideoTimingAssetReference(timing);
+		else if (prior) reference = completeTimingReference(timing, prior);
+	} catch { return null; }
+	// This digest already identifies a clock with a verified binary header.
+	if (prior && (!reference || TIMING_SUMMARY_FIELDS.some(field => prior[field] !== reference?.[field]))) return null;
+	const stored = await load(storageKey);
+	let blob: Blob;
+	try { blob = canonicalMediaContentBlob(stored); } catch { return null; }
+	if (blob.size > VIDEO_TIMING_ASSET_MAXIMUM_BYTES || (reference && blob.size !== reference.byteLength)) return null;
+	// A previously admitted clock needs a fresh digest without a full timing index.
+	if (prior && reference && sameProjectSnapshot(prior, reference)) {
+		return await digestMediaContent(blob) === sha256 ? reference : null;
+	}
+	// An interrupted file read leaves the existing recovery decision unresolved.
+	const bytes = new Uint8Array(await blob.arrayBuffer());
+	try {
+		if (reference) validateVideoTimingAssetBytes(reference, bytes);
+		else {
+			if (digestBytes(bytes) !== sha256) return null;
+			const { frameCount, timescale, finalFrameDurationTicks } = decodeVideoTimingAsset(bytes);
+			reference = completeTimingReference(timing, { frameCount, timescale, byteLength: bytes.byteLength,
+				finalFrameDurationTicks: String(finalFrameDurationTicks) });
+		}
+	} catch { return null; }
+	if (reference) references?.set(storageKey, reference);
+	return reference;
+}
+
+function completeTimingReference(timing: DataRecord, summary: TimingSummary): Readonly<VideoTimingAssetReference> | null {
+	const repaired = { ...timing };
+	for (const field of TIMING_SUMMARY_FIELDS) {
+		if (!Object.hasOwn(timing, field)) repaired[field] = summary[field];
+		else if (timing[field] !== summary[field]) return null;
+	}
+	return normalizeVideoTimingAssetReference(repaired);
 }
 
 /** Restore redundant source fields from the clock verified against its managed original. */
@@ -202,6 +240,16 @@ export function restoreMissingManagedVideoSourceFields(source: Record<string, un
 		source.sourceFrameCount = reference.frameCount;
 		note('sourceFrameCount', 'Restored the missing picture frame count from the verified timing asset.');
 	}
+	const timing = record(source.timingAsset);
+	if (!timing) return;
+	const missing = TIMING_SUMMARY_FIELDS.filter(field => !Object.hasOwn(timing, field));
+	if (!missing.length) return;
+	const repaired = { ...timing };
+	for (const field of missing) {
+		repaired[field] = reference[field];
+		note(`timingAsset.${field}`, 'Restored missing picture timing metadata from the verified timing asset.');
+	}
+	source.timingAsset = repaired;
 }
 
 async function readLegacyVideoBody(blob: Blob): Promise<void> {

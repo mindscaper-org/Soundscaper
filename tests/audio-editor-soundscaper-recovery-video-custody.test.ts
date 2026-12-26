@@ -23,7 +23,9 @@ const CAMERA_RATE = { num: 30, den: 1 };
 for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'clip kind with changed timing bytes',
 	'original digest', 'original digest with damaged metadata', 'original digest with changed picture bytes',
 	'original digest with changed timing bytes', 'source frame count', 'source frame count with damaged metadata',
-	'source frame count with changed timing bytes', 'source frame count with an explicit conflicting value'] as const) {
+	'source frame count with changed timing bytes', 'source frame count with an explicit conflicting value',
+	'timing byteLength', 'timing frameCount', 'timing timescale with damaged metadata', 'timing finalFrameDurationTicks',
+	'timing finalFrameDurationTicks with a conflicting timescale', 'timing byteLength with changed timing bytes'] as const) {
 	void test(`File Recover Project checks verified local picture ownership after missing ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await store.close(); });
@@ -48,11 +50,19 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 		const rawClip = { ...clip };
 		const rawTrack = { ...track };
 		const rawSource = { ...project.sources[0] };
-		const sourceField = damage.startsWith('original digest') ? 'contentSha256'
+		const timingField = (['byteLength', 'frameCount', 'timescale', 'finalFrameDurationTicks'] as const)
+			.find(key => damage.startsWith(`timing ${key}`));
+		const sourceField = timingField ? `timingAsset.${timingField}` : damage.startsWith('original digest') ? 'contentSha256'
 			: damage.startsWith('source frame count') ? 'sourceFrameCount' : null;
 		const conflictingCount = damage === 'source frame count with an explicit conflicting value';
+		const conflictingSummary = damage === 'timing finalFrameDurationTicks with a conflicting timescale';
 		const field = sourceField ?? (damage === 'clip sequence' ? 'sequenceId' : 'kind');
-		if (conflictingCount) Object.assign(rawSource, { sourceFrameCount: 2 });
+		if (timingField) {
+			const rawTiming = { ...timing.reference };
+			Reflect.deleteProperty(rawTiming, timingField);
+			if (conflictingSummary) rawTiming.timescale = 29_970;
+			Object.assign(rawSource, { timingAsset: rawTiming });
+		} else if (conflictingCount) Object.assign(rawSource, { sourceFrameCount: 2 });
 		else Reflect.deleteProperty(sourceField ? rawSource : rawClip, field);
 		if (damage === 'track and clip kinds') Reflect.deleteProperty(rawTrack, 'type');
 		const metadata = damage.endsWith('damaged metadata') ? { ...project.metadata, year: 2026 } : project.metadata;
@@ -70,7 +80,7 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 		const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
 		assert.equal(inspection.candidates[0]?.status, 'repairable');
 		const changes = inspection.candidates[0]?.changes ?? [];
-		if (badOriginal || badTiming || conflictingCount) {
+		if (badOriginal || badTiming || conflictingCount || conflictingSummary) {
 			assert.ok(changes.some(({ path, reasonCode }) => path === 'sources[0]' && reasonCode === 'media-unavailable'));
 			assert.ok(changes.every(({ path }) => path !== `sources[0].${field}`));
 			const recovered = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
@@ -79,7 +89,7 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 			assert.deepEqual(store.memory.projects.get(project.id), damaged);
 			return;
 		}
-		assert.deepEqual(changes.map(({ path }) => path).filter(path => /clips\[0\]\.|tracks\[0\]\.type|sources\[0\]\.(contentSha256|sourceFrameCount)/u.test(path)),
+		assert.deepEqual(changes.map(({ path }) => path).filter(path => /clips\[0\]\.|tracks\[0\]\.type|sources\[0\]\./u.test(path)),
 			[`${sourceField ? 'sources' : 'clips'}[0].${field}`, ...(damage === 'track and clip kinds' ? ['tracks[0].type'] : [])]);
 		if (damage === 'clip kind with changed timing bytes') {
 			const read = store.loadMediaAsset.bind(store);
