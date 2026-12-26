@@ -4,7 +4,7 @@ import {
 	EncodedPacketSink, EncodedVideoPacketSource, Input, MovOutputFormat, Mp4OutputFormat, Output,
 } from 'mediabunny';
 import { AC3_ENCODER_DELAY, AC3_FRAME_SAMPLES, ac3EncodeBitrate, readAc3Syncframe } from '../common/editor/ac3/ac3-syncframes.ts';
-import { createIsoBoxReader, type IsoBox } from '../common/editor/iso-box-reader.ts';
+import type { IsoBox } from '../common/editor/iso-box-reader.ts';
 import { assertFiniteVideoKeyframeContainer } from '../common/editor/video-keyframe-video-container.ts';
 import { confirmFileSizeWarning, type FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
 
@@ -12,6 +12,7 @@ export const VIDEO_BUNDLED_AUDIO_SAMPLE_RATE = 48_000;
 const AAC_PACKET_SAMPLES = 1024;
 const FDK_PRIMING_SAMPLES = 2048;
 const AC3_READ_BYTES = 64 * 1024;
+const MAXIMUM_MOVIE_HEADERS = 8192;
 
 interface BundledVideoMuxOptions extends FileSizeWarningOptions {
 	readonly format: 'mp4' | 'mov';
@@ -126,7 +127,7 @@ async function muxDetachedVideoAudio(pictureInput: Blob | Uint8Array, request: B
 		if (!target.buffer) throw new Error('The video muxer returned no output.');
 		const bytes = new Uint8Array(target.buffer);
 		assertFiniteVideoKeyframeContainer(bytes, request.format);
-		await trimAudioPresentation(bytes, request, delay);
+		trimAudioPresentation(bytes, request, delay);
 		await confirmFileSizeWarning(bytes.byteLength, Math.max(request.maximumOutputBytes, pictureSize + request.audio.size), 'Video export', request);
 		assertCurrent();
 		return bytes;
@@ -172,29 +173,29 @@ async function* ac3Packets(request: BundledVideoMuxOptions, assertCurrent: () =>
 }
 
 /** Preserve the complete coded sample table, and bound the audio track's presented interval. */
-async function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: BundledVideoMuxOptions, delay: number): Promise<void> {
+function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: BundledVideoMuxOptions, delay: number): void {
 	const metadata = finalizedMovieBytes(bytes, request.signal);
 	const view = new DataView(metadata.buffer, metadata.byteOffset, metadata.byteLength);
-	const reader = createIsoBoxReader(new Blob([metadata]), request.signal);
-	const children = ({ start, end }: IsoBox) => reader.boxes(start, end);
+	const readBoxes = createFinalizedMovieBoxReader(view);
+	const children = ({ start, end }: IsoBox) => readBoxes(start, end);
 	const child = (boxes: readonly IsoBox[], type: string): IsoBox => {
 		const box = boxes.find(candidate => candidate.type === type);
 		if (!box) throw new Error(`Video output is missing ${type}.`);
 		return box;
 	};
-	const movie = await children(child(await reader.boxes(0, metadata.byteLength), 'moov'));
+	const movie = children(child(readBoxes(0, metadata.byteLength), 'moov'));
 	const movieHeader = child(movie, 'mvhd');
 	const tracks = movie.filter(box => box.type === 'trak');
 	if (tracks.length !== 2) throw new Error('Video output requires one picture track and one audio track.');
-	const videoHeader = child(await children(tracks[0]!), 'tkhd');
-	const audio = await children(tracks[1]!);
+	const videoHeader = child(children(tracks[0]!), 'tkhd');
+	const audio = children(tracks[1]!);
 	const audioHeader = child(audio, 'tkhd');
-	const media = await children(child(audio, 'mdia'));
+	const media = children(child(audio, 'mdia'));
 	const handler = child(media, 'hdlr');
-	const edits = child(await children(child(audio, 'edts')), 'elst');
+	const edits = child(children(child(audio, 'edts')), 'elst');
 	const mediaInfo = media.find(box => box.type === 'minf');
-	const sampleTable = mediaInfo && (await children(mediaInfo)).find(box => box.type === 'stbl');
-	const sampleDescription = sampleTable && (await children(sampleTable)).find(box => box.type === 'stsd');
+	const sampleTable = mediaInfo && children(mediaInfo).find(box => box.type === 'stbl');
+	const sampleDescription = sampleTable && children(sampleTable).find(box => box.type === 'stsd');
 	const audioTag = request.codec === 'ac3' ? 0x61632d33 : 0x6d703461;
 	if (!sampleDescription || view.getUint32(sampleDescription.start + 4) !== 1
 		|| view.getUint32(sampleDescription.start + 12) !== audioTag || view.getUint32(handler.start + 8) !== 0x736f756e) {
@@ -220,6 +221,32 @@ async function trimAudioPresentation(bytes: Uint8Array<ArrayBuffer>, request: Bu
 		if (wide) view.setBigUint64(offset, BigInt(value));
 		else view.setUint32(offset, value);
 	}
+}
+
+/** Inspect the completed mux buffer in place, within each parent box. */
+function createFinalizedMovieBoxReader(view: DataView) {
+	let headers = 0;
+	return (start: number, end: number): IsoBox[] => {
+		const boxes: IsoBox[] = [];
+		for (let offset = start; offset < end;) {
+			if (++headers > MAXIMUM_MOVIE_HEADERS || end - offset < 8) invalidMovieBox();
+			const compactSize = view.getUint32(offset);
+			const width = compactSize === 1 ? 16 : 8;
+			if (end - offset < width) invalidMovieBox();
+			const size = compactSize === 0 ? end - offset
+				: compactSize === 1 ? Number(view.getBigUint64(offset + 8)) : compactSize;
+			if (!Number.isSafeInteger(size) || size < width || size > end - offset) invalidMovieBox();
+			const type = String.fromCharCode(view.getUint8(offset + 4), view.getUint8(offset + 5),
+				view.getUint8(offset + 6), view.getUint8(offset + 7));
+			boxes.push({ type, offset, start: offset + width, end: offset + size });
+			offset += size;
+		}
+		return boxes;
+	};
+}
+
+function invalidMovieBox(): never {
+	throw new RangeError('The ISO media box geometry is invalid or exceeds its bounded inspection limit.');
 }
 
 /** Locate movie metadata in the muxer's already validated top-level box layout. */

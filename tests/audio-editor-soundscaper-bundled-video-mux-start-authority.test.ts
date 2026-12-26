@@ -90,19 +90,16 @@ for (const phase of ['picture track discovery', 'AAC inspection', 'mux startup',
 	});
 }
 
-void test('bundled video reads finalized movie metadata headers once', async context => {
+void test('bundled video updates finalized movie metadata without copying it into a Blob', async context => {
 	const { picture, originalPacket } = await pictureOnly();
 	const audio = new Blob([Uint8Array.from(aacLcM4a48_000Fixture())], { type: 'audio/mp4' });
 	const metadata = new WeakSet<Blob>();
-	const visited = new Set<number>();
-	let repeated = 0;
+	let copiedMetadataBytes = 0;
+	let metadataReads = 0;
 	const BlobConstructor = globalThis.Blob;
 	const slice = BlobConstructor.prototype.slice;
 	const observation = context.mock.method(BlobConstructor.prototype, 'slice', function (this: Blob, start?: number, end?: number, type?: string) {
-		if (start !== undefined && metadata.has(this)) {
-			if (visited.has(start)) ++repeated;
-			visited.add(start);
-		}
+		if (metadata.has(this)) ++metadataReads;
 		return slice.call(this, start, end, type);
 	});
 	globalThis.Blob = new Proxy(BlobConstructor, {
@@ -111,7 +108,10 @@ void test('bundled video reads finalized movie metadata headers once', async con
 			const parts: unknown = args[0];
 			const bytes: unknown = Array.isArray(parts) ? parts[0] : undefined;
 			if (bytes instanceof Uint8Array && bytes.byteLength >= 8
-				&& new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4) === 0x6d6f6f76) metadata.add(created);
+				&& new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4) === 0x6d6f6f76) {
+				copiedMetadataBytes += bytes.byteLength;
+				metadata.add(created);
+			}
 			return created;
 		},
 	});
@@ -132,9 +132,8 @@ void test('bundled video reads finalized movie metadata headers once', async con
 		assert.deepEqual((await new EncodedPacketSink(video).getFirstPacket())?.data, originalPacket);
 		assert.deepEqual(await audioPackets(reopened), await audioPackets(original));
 	} finally { reopened.dispose(); original.dispose(); }
-	assert.ok(visited.size > 20);
-	context.diagnostic(`${String(visited.size)} unique movie header reads and ${String(repeated)} repeated reads`);
-	assert.equal(repeated, 0);
+	context.diagnostic(`${String(copiedMetadataBytes)} bytes copied into a metadata Blob and ${String(metadataReads)} header reads from it`);
+	assert.deepEqual({ copiedMetadataBytes, metadataReads }, { copiedMetadataBytes: 0, metadataReads: 0 });
 });
 
 async function audioPackets(input: Input) {
