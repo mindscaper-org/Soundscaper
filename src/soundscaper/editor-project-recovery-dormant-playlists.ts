@@ -80,12 +80,13 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlyMap<str
 		const sourceId = clip?.sourceId;
 		const clipPath = `${path}.state.clips[${String(index)}]`;
 		const sourceFrames = typeof sourceId === 'string' ? availableSources.get(sourceId) : undefined;
-		if (typeof sourceId === 'string' && sourceFrames === undefined) {
+		const ownsClip = clip?.kind === 'audio' && typeof clip.id === 'string' && clip.id.length > 0 && clipById.get(clip.id) === clip;
+		if (sourceFrames === undefined && (typeof sourceId === 'string' || ownsClip)) {
 			changes.push({ path: clipPath, reason: 'Removed a playlist clip whose media is unavailable.', reasonCode: 'clip-media-unavailable' });
 			return;
 		}
 		// A duplicate ID cannot identify which saved clip to omit.
-		if (clip?.kind !== 'audio' || typeof clip.id !== 'string' || !clip.id || clipById.get(clip.id) !== clip) {
+		if (!ownsClip) {
 			clips.push(value);
 			return;
 		}

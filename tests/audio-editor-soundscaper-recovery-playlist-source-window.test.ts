@@ -19,7 +19,8 @@ const FRAMES = 64;
 const ISSUE_SLOT = 'metadata.trackPlaylists[0].playlists[0].state.clips[1]';
 
 for (const damage of ['unrelated-metadata', 'negative-source-start', 'nonpositive-source-duration', 'past-source-end',
-	'past-leading-handle', 'past-trailing-handle', 'competing-clip', 'competing-bounds'] as const) {
+	'past-leading-handle', 'past-trailing-handle', 'competing-clip', 'competing-bounds',
+	'malformed-source-reference', 'competing-malformed-source-reference'] as const) {
 	void test(`Recover Copy preserves playable dormant source windows after ${damage}`, async context => {
 		const { archive, controller, store, render } = await audioRenderCustody(context);
 		const sender = createSoundscaperEphemeralProjectStore();
@@ -56,12 +57,13 @@ for (const damage of ['unrelated-metadata', 'negative-source-start', 'nonpositiv
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
 			const clip = raw.metadata.trackPlaylists[0]?.playlists[0]?.state.clips[1];
 			assert.ok(clip);
-			if (damage === 'nonpositive-source-duration') clip.sourceDurationFrames = 0;
+			if (damage.endsWith('malformed-source-reference')) clip.sourceId = [pickup.source.id];
+			else if (damage === 'nonpositive-source-duration') clip.sourceDurationFrames = 0;
 			else if (damage === 'past-source-end' || damage === 'competing-bounds') clip.sourceStartFrame = 70;
 			else if (damage === 'past-leading-handle') clip.trimStartFrames = 33;
 			else if (damage === 'past-trailing-handle') clip.trimEndFrames = 33;
 			else clip.sourceStartFrame = -1;
-			if (damage === 'competing-clip' || damage === 'competing-bounds') clip.id = savedTake.id;
+			if (damage.startsWith('competing-')) clip.id = savedTake.id;
 		});
 		const recovery = await controller.actions.project.openScapeFile(new File([damaged], 'Programme.sscape'), ({ kind }) => {
 			assert.equal(kind, 'recovery');
@@ -77,7 +79,7 @@ for (const damage of ['unrelated-metadata', 'negative-source-start', 'nonpositiv
 		assertPcmChannelsEqual(await readCustodyPcm(store, guide.source), [guide.pcm], 'unchanged guide');
 		const dormant = readTrackPlaylists(reopened)[0]?.playlists.find(({ id }) => id === 'original');
 		const repairs = (recoveryChanges as readonly ProjectRecoveryChange[]).filter(({ path }) => path === ISSUE_SLOT);
-		if (damage === 'competing-clip' || damage === 'competing-bounds') {
+		if (damage.startsWith('competing-')) {
 			assert.equal(dormant, undefined);
 			assert.deepEqual(repairs, []);
 			return;
@@ -85,7 +87,8 @@ for (const damage of ['unrelated-metadata', 'negative-source-start', 'nonpositiv
 		const untouched = damage === 'unrelated-metadata';
 		const expected = untouched ? [savedTake, savedPickup] : [savedTake];
 		assert.deepEqual(dormant?.state?.clips, expected);
-		assert.deepEqual(repairs.map(({ path, reasonCode }) => [path, reasonCode]), untouched ? [] : [[ISSUE_SLOT, 'data-reset']]);
+		assert.deepEqual(repairs.map(({ path, reasonCode }) => [path, reasonCode]), untouched ? []
+			: [[ISSUE_SLOT, damage === 'malformed-source-reference' ? 'clip-media-unavailable' : 'data-reset']]);
 		assertPcmChannelsEqual(await readCustodyPcm(store, take.source), [take.pcm], 'stored signed-zero outtake PCM');
 		if (untouched) assertPcmChannelsEqual(await readCustodyPcm(store, pickup.source), [pickup.pcm], 'stored pickup PCM');
 		await controller.actions.trackPlaylists.activate(track.id, 'original');
