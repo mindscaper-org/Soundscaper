@@ -387,15 +387,20 @@ function projectVerifiedFreezes(
 		...currentClips.filter((clip) => !ownedClipIds.has(String(clip.id))),
 		...renderedClips,
 	]);
-	const trackIds = new Set(admissions.map(({ trackId }) => trackId));
+	const graph = normalizeMixerGraphV21(project.mixer);
+	const removedEdgeIds = new Set<string>();
+	const edges = graph.edges.filter(edge => {
+		const target = edge.destination;
+		if (target.kind !== 'effect-sidechain' || target.strip.kind !== 'track' || !byTrack.has(target.strip.id)) return true;
+		removedEdgeIds.add(edge.id);
+		return false;
+	});
 	const lanes = Object.freeze(dataArray(project.automationLanes, 'project.automationLanes').filter((lane) => {
 		const address = isRecord(lane.address) ? lane.address : null;
+		if (address?.kind === 'edge') return !removedEdgeIds.has(String(address.edgeId));
 		const strip = address && isRecord(address.strip) ? address.strip : null;
-		return address?.kind !== 'effect' || strip?.kind !== 'track' || !trackIds.has(String(strip.id));
+		return address?.kind !== 'effect' || strip?.kind !== 'track' || !byTrack.has(String(strip.id));
 	}));
-	const graph = normalizeMixerGraphV21(project.mixer);
-	const edges = graph.edges.filter(edge => edge.destination.kind !== 'effect-sidechain'
-		|| edge.destination.strip.kind !== 'track' || !trackIds.has(edge.destination.strip.id));
 	const mixer = edges.length === graph.edges.length ? graph : Object.freeze({ ...graph, edges: Object.freeze(edges) });
 	// The input is the folder-media projection the playback service built, and its
 	// trust is private: a spread carries the enumerable marker across and leaves

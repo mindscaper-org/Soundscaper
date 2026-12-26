@@ -110,18 +110,22 @@ void test('frozen playback and both deliveries normalize unchanged mixer routes 
 	assert.equal(normalizedAssignments, assignments.length * 3);
 });
 
-void test('Freeze projection removes only sidechains whose target rack was replaced', async context => {
+void test('Freeze projections remove only sidechains and their lanes whose target rack was replaced', async context => {
 	const sidechains: MixerEdgeV21[] = ['voice', 'guide'].map(trackId => ({
 		id: `${trackId}-key`, kind: 'sidechain', source: { kind: 'track', id: trackId === 'voice' ? 'guide' : 'voice' },
 		destination: { kind: 'effect-sidechain', strip: { kind: 'track', id: trackId }, effectId: `${trackId}-limiter` },
 		position: 'pre-fader', level: 1, enabled: false, channelMap: [],
 	}));
 	const { current, playback } = await freezeFixture(context, sidechains);
-	const { project, requiredAudioSourceIds } = playback.projectForPlayback(current);
-	assert.deepEqual(requiredAudioSourceIds, ['retained-source']);
-	assert.deepEqual(project.mixer.edges, current.mixer.edges.filter(edge => edge.id !== 'voice-key'));
+	for (const { project, requiredAudioSourceIds } of [playback.projectForPlayback(current),
+		playback.projectForAudioRenderedFallbackDelivery(current), playback.projectForVideoRenderedFallbackDelivery(current)]) {
+		assert.deepEqual(requiredAudioSourceIds, ['retained-source']);
+		assert.deepEqual(project.mixer.edges, current.mixer.edges.filter(edge => edge.id !== 'voice-key'));
+		assert.deepEqual(project.automationLanes, current.automationLanes.filter(lane => lane.id === 'guide-key-level'));
+		assert.ok(Object.isFrozen(project.mixer.edges));
+	}
 	assert.deepEqual(current.mixer.edges.filter(edge => edge.kind === 'sidechain'), sidechains);
-	assert.ok(Object.isFrozen(project.mixer.edges));
+	assert.deepEqual(current.automationLanes.map(lane => lane.id), ['voice-key-level', 'guide-key-level']);
 });
 
 void test('reopened Playback and delivery skip copying tracks when no Freeze render has been admitted', async context => {
@@ -256,6 +260,14 @@ async function freezeFixture(context: TestContext, sidechains: readonly MixerEdg
 	if (sidechains.length) current = applySoundscaperProjectCommand(current, {
 		type: 'mixer-graph/set', expected: { ...current.mixer }, mixer: { ...current.mixer, edges: [...current.mixer.edges, ...sidechains] },
 	});
+	for (const edge of sidechains) {
+		const id = `${edge.id}-level`;
+		current = applySoundscaperProjectCommand(current, {
+			type: 'automation-lane/set', laneId: id, expected: null,
+			lane: { id, timebase: 'absolute-samples', address: { kind: 'edge', edgeId: edge.id, parameterId: 'level' },
+				points: [{ id: 'opening', position: 0, value: 0.5 }], segments: [] },
+		});
+	}
 	const binding = createSoundscaperAudioFreezeActions({ store, playback }, {
 		get project() { return current; },
 		actions: { edit: { commit(command) { current = applySoundscaperProjectCommand(current, command); return current; } } },
