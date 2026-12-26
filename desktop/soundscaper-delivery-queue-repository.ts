@@ -85,12 +85,11 @@ export class SoundscaperDeliveryQueueRepository {
 		}
 	}
 
-	insert(items: readonly SoundscaperDeliveryInsertItem[]): SoundscaperDeliveryQueueRow[] {
+	insert(items: readonly SoundscaperDeliveryInsertItem[]): void {
 		const now = this.#now();
-		return this.mutation('batch-enqueued', null, 'queued', () => {
-			const firstPosition = Number((this.#database.prepare(
-				'SELECT COALESCE(MAX(position), -1) + 1 AS position FROM delivery_queue',
-			).get() as Record<string, unknown>).position);
+		this.mutation('batch-enqueued', null, 'queued', () => {
+			const selectPosition = this.#database.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS position FROM delivery_queue');
+			const firstPosition = Number(selectPosition.get()!.position);
 			const insert = this.#database.prepare(`
 				INSERT INTO delivery_queue (
 					job_id, description_json, label, project_id, project_revision, project_sha256,
@@ -99,15 +98,16 @@ export class SoundscaperDeliveryQueueRepository {
 					staging_file_identity, staging_recovery_token, final_name, staged_byte_length,
 					staged_sha256, last_failure_code, result_json, created_at_ms, updated_at_ms
 				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?)
-				RETURNING *
 			`);
-			return items.map(({ description, batch, jobId }, index) => insert.get(
-				jobId, JSON.stringify(description), description.label,
-				description.projectIdentity.projectId, description.projectIdentity.projectRevision,
-				description.projectIdentity.projectSha256, description.destinationGrantId,
-				batch?.batchId ?? null, batch ? JSON.stringify(batch.member) : null,
-				firstPosition + index, now, now,
-			) as SoundscaperDeliveryQueueRow);
+			for (const [index, { description, batch, jobId }] of items.entries()) {
+				if (insert.run(
+					jobId, JSON.stringify(description), description.label,
+					description.projectIdentity.projectId, description.projectIdentity.projectRevision,
+					description.projectIdentity.projectSha256, description.destinationGrantId,
+					batch?.batchId ?? null, batch ? JSON.stringify(batch.member) : null,
+					firstPosition + index, now, now,
+				).changes !== 1) throw new Error('The Soundscaper delivery job insert did not write its queue row.');
+			}
 		});
 	}
 

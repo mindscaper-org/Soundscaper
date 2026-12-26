@@ -21,7 +21,7 @@ import {
 	type SoundscaperDeliveryQueueRow,
 	type SoundscaperDeliverySummary,
 } from './soundscaper-delivery-service-contract.ts';
-import type { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
+import type { SoundscaperDeliveryInsertItem, SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
 
 export interface SoundscaperDeliveryPageRequest {
 	readonly currentProjectIdentity?: SoundscaperDeliveryProjectIdentityV1 | null;
@@ -126,9 +126,24 @@ export function soundscaperDeliverySummary(
 }
 
 export function soundscaperDeliveryEnqueuedSummary(
-	row: SoundscaperDeliveryQueueRow, description: SoundscaperDeliveryDescriptionV1,
+	{ jobId, description, batch }: SoundscaperDeliveryInsertItem,
 ): SoundscaperDeliverySummary {
-	return summaryFromDescription(row, null, EMPTY_REPORT_HISTORY, description);
+	return Object.freeze({
+		jobId,
+		label: description.label,
+		state: waitingSoundscaperDeliveryState('queued', description.projectIdentity, null),
+		attempt: 0,
+		progress: null,
+		lastFailureCode: null,
+		projectIdentity: description.projectIdentity,
+		planFingerprint: description.planFingerprint,
+		destinationGrantId: description.destinationGrantId,
+		batchId: batch?.batchId ?? null,
+		batchMember: batch?.member ?? null,
+		report: null,
+		reportHistory: EMPTY_REPORT_HISTORY,
+		result: null,
+	});
 }
 
 function summaryFromDescription(

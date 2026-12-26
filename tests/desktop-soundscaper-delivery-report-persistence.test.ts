@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 
 import { SOUNDSCAPER_DELIVERY_MAIN_CHANNELS as CHANNELS } from '../desktop/soundscaper-delivery-main-channels.ts';
@@ -100,10 +100,21 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 	const parse = JSON.parse;
 	let planParses = 0;
 	let descriptionParses = 0;
+	let returnedBytes = 0;
 	const observe = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
 		if (plans.has(value)) planParses++;
 		if (descriptions.has(value)) descriptionParses++;
 		return parse(value, reviver);
+	});
+	const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
+	const observeInsert = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const row = get.call(this, ...args);
+		if (this.sourceSQL.trimStart().startsWith('INSERT INTO delivery_queue (')) {
+			for (const value of [row?.description_json, row?.batch_member_json]) {
+				if (typeof value === 'string') returnedBytes += Buffer.byteLength(value);
+			}
+		}
+		return row;
 	});
 	holdProject = true;
 	const enqueued = service.enqueueBatch({ items, admission });
@@ -112,8 +123,10 @@ test('persistent audio batch admission reuses the admitted plan and preserves it
 		first.batch.batchId = 'changed-after-admission';
 		first.batch.member.settings.programmeNotes = 'changed after admission';
 	} finally { releaseProject.resolve(); }
-	const summaries = await enqueued.finally(() => { observe.mock.restore(); });
+	const summaries = await enqueued.finally(() => { observe.mock.restore(); observeInsert.mock.restore(); });
 	assert.deepEqual({ descriptionParses, planParses }, { descriptionParses: 0, planParses: 4 * items.length });
+	context.diagnostic(`Persisted plan and batch bytes returned with new queue rows: ${String(returnedBytes)}`);
+	assert.equal(returnedBytes, 0);
 	const summaryBytes = [...descriptions, ...plans].reduce((size, text) => size + Buffer.byteLength(text), 0);
 	context.diagnostic(`Enqueue summaries reuse admitted descriptions and plans covering ${String(summaryBytes)} JSON bytes`);
 	assert.deepEqual(summaries.map(({ batchId, batchMember }) => ({ batchId, member: batchMember })), expected);

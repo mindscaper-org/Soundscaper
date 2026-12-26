@@ -234,10 +234,8 @@ export class SoundscaperDeliveryService {
 				throw new Error('The selected delivery root needs authorization.');
 			}
 		}
-		// Insert returns each new row in the same order as its admitted description.
-		return Object.freeze(this.#repository.insert(items).map((row, index) => (
-			soundscaperDeliveryEnqueuedSummary(row, items[index]!.description)
-		)));
+		this.#repository.insert(items);
+		return Object.freeze(items.map(soundscaperDeliveryEnqueuedSummary));
 	}
 
 	list(request: SoundscaperDeliveryPageRequest = {}) {
