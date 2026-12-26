@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
-import { digestBytes } from '../common/media/bytes.ts';
 import { canonicalMediaContentBlob, digestMediaContent } from '../common/media/content-digest.ts';
 import { normalizeSourceFrameRate } from '../common/editor/sequence-timecode.ts';
 import { sourceCharacteristicsCanonicallyEqual } from '../common/editor/source-characteristics-canonical-equivalence.ts';
@@ -163,14 +162,12 @@ export async function soundscaperRecoveryVideoAvailable(
 	let timingBlob: Blob;
 	try { timingBlob = canonicalMediaContentBlob(storedTiming); } catch { return false; }
 	if (timingBlob.size !== reference.byteLength) return false;
+	const prior = evidence?.timingReferences.get(reference.storageKey);
+	// A previously admitted clock needs a fresh digest without a full timing index.
+	if (prior && sameProjectSnapshot(prior, reference)) return await digestMediaContent(timingBlob) === reference.sha256;
 	// An interrupted file read cannot establish that the saved timing bytes are corrupt.
 	const timingBytes = new Uint8Array(await timingBlob.arrayBuffer());
-	const prior = evidence?.timingReferences.get(reference.storageKey);
 	try {
-		// Each body is read and hashed again. An exact previously admitted reference needs no second timing index.
-		if (prior && sameProjectSnapshot(prior, reference)) {
-			return timingBytes.byteLength === reference.byteLength && digestBytes(timingBytes) === reference.sha256;
-		}
 		validateVideoTimingAssetBytes(reference, timingBytes);
 		evidence?.timingReferences.set(reference.storageKey, reference);
 		return true;

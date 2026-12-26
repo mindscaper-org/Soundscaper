@@ -9,9 +9,10 @@ import test from 'node:test';
 import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacket, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from 'mediabunny';
 import { createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
 import { createVideoTimingAssetPublication } from '../src/common/editor/video-timing-asset.ts';
-import { canonicalMediaContentBlob, digestMediaContent } from '../src/common/media/content-digest.ts';
+import { canonicalMediaContentBlob, digestMediaContent, MEDIA_CONTENT_DIGEST_CHUNK_BYTES } from '../src/common/media/content-digest.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from '../src/soundscaper/editor-project-recovery-media.ts';
 import { createSoundscaperProjectRecoveryCopy, inspectSoundscaperProjectRecovery } from '../src/soundscaper/editor-project-recovery-service.ts';
+import { soundscaperRecoveryVideoAvailable, type SoundscaperRecoveryVideoEvidence } from '../src/soundscaper/editor-project-recovery-video.ts';
 import { createSoundscaperEphemeralProjectStore, createSoundscaperProjectStore } from '../src/soundscaper/editor-project-store.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { videoTimingProbeMedia } from './browser/fixtures/video-timing-probe-media.js';
@@ -351,6 +352,44 @@ void test('File Recover Project rechecks every timing body without decoding the 
 	assert.ok(withReplacement.candidates[1]?.changes.some(({ path, reasonCode }) => path === 'sources[0]' && reasonCode === 'media-unavailable'));
 	context.diagnostic(`${String(decodedClocks)} timing indices decoded from ${String(reads)} fresh historical body reads`);
 	assert.equal(decodedClocks, 2);
+});
+
+void test('recovery checks a previously decoded timing asset in bounded reads', async context => {
+	const { body, source } = await camera();
+	const chunkBytes = MEDIA_CONTENT_DIGEST_CHUNK_BYTES;
+	const frames = chunkBytes / 4;
+	assert.ok(source.contentSha256);
+	const timing = createVideoTimingAssetPublication(source.contentSha256, {
+		timescale: 30_000, presentationTicks: Array.from({ length: frames }, (_, index) => BigInt(index) * 1_000n),
+		finalFrameDurationTicks: 1_000n,
+	});
+	const timed = { ...source, sourceFrameCount: frames, sampleFrameCount: frames * 1_600, timingAsset: timing.reference };
+	const evidence: SoundscaperRecoveryVideoEvidence = { timingReferences: new Map() };
+	let timingBody = new Blob([Uint8Array.from(timing.bytes)]);
+	let lookups = 0;
+	const store = { loadMediaAsset(key: string) {
+		if (key === source.storageKey) return Promise.resolve(body);
+		assert.equal(key, timing.reference.storageKey);
+		lookups++;
+		return Promise.resolve(timingBody);
+	} };
+	const available = () => soundscaperRecoveryVideoAvailable(store, { id: 'large-timing-recovery' }, timed, evidence);
+	assert.equal(await available(), true);
+	const lengths: number[] = [];
+	const arrayBuffer = Blob.prototype.arrayBuffer;
+	const reads = context.mock.method(Blob.prototype, 'arrayBuffer', function (this: Blob) {
+		if (this.size > body.size) lengths.push(this.size);
+		return arrayBuffer.call(this);
+	});
+	try { assert.equal(await available(), true); }
+	finally { reads.mock.restore(); }
+	context.diagnostic(`Largest repeat read: ${String(Math.max(...lengths))} of ${String(timing.reference.byteLength)} timing bytes`);
+	assert.deepEqual(lengths, [chunkBytes, chunkBytes, timing.reference.byteLength - 2 * chunkBytes]);
+	const changed = Uint8Array.from(timing.bytes);
+	changed[changed.length - 1] = changed[changed.length - 1]! ^ 1;
+	timingBody = new Blob([changed]);
+	assert.equal(await available(), false);
+	assert.equal(lookups, 3);
 });
 
 async function cameraWithFrames(frames: number): Promise<Blob> {
