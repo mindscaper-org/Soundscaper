@@ -287,33 +287,38 @@ void test('retained reviews verify the original video body for each candidate', 
 	} finally { mock.mock.restore(); }
 });
 
-void test('a reused native Blob cannot hide an unreadable original in a later recovery candidate', async context => {
-	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-file-backed-picture-'));
-	context.after(async () => { await rm(directory, { recursive: true, force: true }); });
-	const { body, source } = await camera();
-	const path = join(directory, 'camera.mp4');
-	await writeFile(path, new Uint8Array(await body.arrayBuffer()));
-	const snapshot = await openAsBlob(path);
-	assert.equal(Object.getPrototypeOf(snapshot), Blob.prototype);
-	const store = createSoundscaperEphemeralProjectStore();
-	context.after(async () => { await store.close(); });
-	const project = createSoundscaperProject({ id: 'recovery-file-backed-camera', sources: [source], revision: 1 });
-	let lookups = 0;
-	store.loadMediaAsset = async (key: string) => {
-		assert.equal(key, source.storageKey);
-		if (++lookups === 2) await utimes(path, new Date(1_000), new Date(1_000));
-		return snapshot;
-	};
-	store.readProjectRecoveryCandidates = async () => [
-		{ key: 'current', kind: 'current', revision: 1, project },
-		{ key: 'identical', kind: 'revision', revision: 1, project: structuredClone(project) },
-	];
-	const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
-	assert.equal(lookups, 2);
-	await assert.rejects(snapshot.arrayBuffer(), { name: 'NotReadableError' });
-	assert.deepEqual(inspection.candidates.map(({ status, changes }) => [status, changes]),
-		[['usable', []], ['unrecoverable', []]]);
-});
+for (const authority of ['digest-bound', 'legacy untimed'] as const) {
+	void test(`a native Blob cannot hide an unreadable ${authority} original in a later recovery candidate`, async context => {
+		const directory = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-file-backed-picture-'));
+		context.after(async () => { await rm(directory, { recursive: true, force: true }); });
+		const { body, source } = await camera();
+		const path = join(directory, 'camera.mp4');
+		await writeFile(path, new Uint8Array(await body.arrayBuffer()));
+		const snapshot = await openAsBlob(path);
+		assert.equal(Object.getPrototypeOf(snapshot), Blob.prototype);
+		const store = createSoundscaperEphemeralProjectStore();
+		context.after(async () => { await store.close(); });
+		const savedSource = { ...source };
+		if (authority === 'legacy untimed') Reflect.deleteProperty(savedSource, 'contentSha256');
+		const project = createSoundscaperProject({ id: 'recovery-file-backed-camera', sources: [savedSource], revision: 1 });
+		assert.equal(typeof project.sources[0]?.contentSha256 === 'string', authority === 'digest-bound');
+		let lookups = 0;
+		store.loadMediaAsset = async (key: string) => {
+			assert.equal(key, source.storageKey);
+			if (++lookups === 2) await utimes(path, new Date(1_000), new Date(1_000));
+			return snapshot;
+		};
+		store.readProjectRecoveryCandidates = async () => [
+			{ key: 'current', kind: 'current', revision: 1, project },
+			{ key: 'identical', kind: 'revision', revision: 1, project: structuredClone(project) },
+		];
+		const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
+		assert.equal(lookups, 2);
+		await assert.rejects(snapshot.arrayBuffer(), { name: 'NotReadableError' });
+		assert.deepEqual(inspection.candidates.map(({ status, changes }) => [status, changes]),
+			[['usable', []], ['unrecoverable', []]]);
+	});
+}
 
 void test('File Recover Project rechecks every timing body without decoding the same admitted clock repeatedly', async context => {
 	const frames = 512;

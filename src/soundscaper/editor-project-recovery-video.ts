@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
-import { canonicalMediaContentBlob, digestMediaContent } from '../common/media/content-digest.ts';
+import { canonicalMediaContentBlob, digestMediaContent, MEDIA_CONTENT_DIGEST_CHUNK_BYTES } from '../common/media/content-digest.ts';
 import { normalizeSourceFrameRate } from '../common/editor/sequence-timecode.ts';
 import { sourceCharacteristicsCanonicallyEqual } from '../common/editor/source-characteristics-canonical-equivalence.ts';
 import { validateVideoSourceCharacteristicsV14 } from '../common/editor/source-characteristics-v14.ts';
@@ -154,7 +154,10 @@ export async function soundscaperRecoveryVideoAvailable(
 	try { blob = canonicalMediaContentBlob(value); } catch { return false; }
 	const savedDigest = typeof source.contentSha256 === 'string' ? source.contentSha256 : null;
 	if (!blob.size || (savedDigest !== null && await digestMediaContent(blob) !== savedDigest)) return false;
-	if (source.timingAsset == null) return true;
+	if (source.timingAsset == null) {
+		if (savedDigest === null) await readLegacyVideoBody(blob);
+		return true;
+	}
 	let reference: Readonly<VideoTimingAssetReference>;
 	try { reference = normalizeVideoTimingAssetReference(source.timingAsset); } catch { return false; }
 	if (savedDigest === null) {
@@ -179,6 +182,15 @@ export async function soundscaperRecoveryVideoAvailable(
 	}
 	if (savedDigest === null && typeof source.id === 'string') evidence?.recoveredOriginalDigests?.set(source.id, reference.sourceSha256);
 	return true;
+}
+
+async function readLegacyVideoBody(blob: Blob): Promise<void> {
+	for (let start = 0; start < blob.size; start += MEDIA_CONTENT_DIGEST_CHUNK_BYTES) {
+		const end = Math.min(blob.size, start + MEDIA_CONTENT_DIGEST_CHUNK_BYTES);
+		if ((await blob.slice(start, end).arrayBuffer()).byteLength !== end - start) {
+			throw new Error('Stored video body ended before its reported size.');
+		}
+	}
 }
 
 function indexSavedCandidates(saved: readonly unknown[], candidateIds: ReadonlySet<unknown>) {
