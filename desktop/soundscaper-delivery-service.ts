@@ -287,7 +287,7 @@ export class SoundscaperDeliveryService {
 			const currentRoot = this.#roots.require(root.grantId);
 			if (currentRoot.authorizedAtMs !== root.authorizedAtMs || currentRoot.revokedAtMs !== root.revokedAtMs) continue;
 			if (!validRoot) {
-				if (this.#repository.row(row.job_id).state === 'queued') {
+				if (this.#repository.matchesCurrentAttempt(row)) {
 					this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
 				}
 				continue;

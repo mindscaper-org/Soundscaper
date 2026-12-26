@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -42,7 +42,7 @@ for (const targeted of [false, true]) {
 	});
 }
 
-test('a delivery claim rechecks committed project and destination authority after directory observation', async context => {
+test('a delivery claim rechecks committed project, destination and job authority after directory observation', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-claim-authority-'));
 	const output = join(appDataPath, 'output');
 	const databasePath = join(appDataPath, 'delivery.sqlite');
@@ -70,9 +70,8 @@ test('a delivery claim rechecks committed project and destination authority afte
 		async observeRoot(path) {
 			const hold = onObservation;
 			onObservation = undefined;
-			const observed = await observeSoundscaperDeliveryRoot(path);
-			await hold?.();
-			return observed;
+			try { return await observeSoundscaperDeliveryRoot(path); }
+			finally { await hold?.(); }
 		},
 	});
 	try {
@@ -129,5 +128,21 @@ test('a delivery claim rechecks committed project and destination authority afte
 		assert.deepEqual({ ...persisted.get(current.jobId) }, { state: 'running', attempt: 1, claim_id: fresh.claimId });
 		assert.equal(queue.events().events.filter(({ type }) => type === 'claimed').length, 1);
 		await queue.releaseClaim(fresh.claimId);
+
+		const moved = join(appDataPath, 'temporarily-moved');
+		await rename(output, moved);
+		const { claim: missingRoot } = await whileClaimObserves(current, async () => {
+			await rename(moved, output);
+			const newer = await queue.claimNext(current.authority, current.jobId);
+			assert.ok(newer);
+			assert.deepEqual({ ...persisted.get(current.jobId) }, { state: 'running', attempt: 2, claim_id: newer.claimId });
+			await queue.releaseClaim(newer.claimId);
+		});
+		assert.equal(await missingRoot, null);
+		assert.deepEqual({ ...persisted.get(current.jobId) }, { state: 'queued', attempt: 2, claim_id: null });
+		const recovered = await queue.claimNext(current.authority, current.jobId);
+		assert.ok(recovered);
+		await sealDelivery(queue, recovered.claimId);
+		assert.equal((await completeDelivery(queue, recovered)).state, 'completed');
 	} finally { await queue.close(); }
 });
