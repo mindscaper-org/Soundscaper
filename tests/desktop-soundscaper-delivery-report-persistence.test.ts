@@ -20,6 +20,63 @@ import { deferred } from './helpers/async-test-control.ts';
 import { description, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
+test('completing a retry loads prior reports only for the settled summary', async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-retry-publication-'));
+	const service = await SoundscaperDeliveryService.start({
+		databasePath: join(root, 'delivery.sqlite'),
+		filesystem: createSoundscaperDeliveryFilesystemFixture(join(root, 'private')),
+		readProjectIdentity: () => description().projectIdentity,
+	});
+	context.after(async () => {
+		try { await service.close(); } finally { await rm(root, { recursive: true, force: true }); }
+	});
+	const { grantId } = await service.authorizeRoot(root);
+	const request = queuedDescription(grantId, 'Retried master');
+	const { jobId } = await service.enqueue(request, null, admission(request));
+	const current = authority(request);
+	const first = await service.claimNext(current, jobId);
+	assert.ok(first);
+	const failedReport: DeliveryReport = {
+		...result(request).report,
+		items: Array.from({ length: 192 }, (_, clip) => ({
+			code: 'source-inspection-failed', severity: 'error', disposition: 'missing',
+			scope: { clip }, data: { details: 'The source was unavailable during the first delivery attempt.' },
+		})),
+		counts: { missing: 192, converted: 0, preserved: 0, omitted: 0 },
+	};
+	await service.fail(first.claimId, 'encode-failed', failedReport);
+	service.retry(jobId);
+	const second = await service.claimNext(current, jobId);
+	assert.ok(second);
+	const bytes = Uint8Array.of(1, 2, 3, 4);
+	const fileName = 'retried.wav';
+	const { writeId } = await service.beginWrite({ claimId: second.claimId, fileName, size: bytes.byteLength });
+	await service.writeChunk({ writeId, offset: 0, bytes });
+	await service.finishWrite(writeId);
+	const expected = result(request, bytes.byteLength, undefined, fileName);
+	const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
+	let claimReads = 0;
+	let previousReportBytes = 0;
+	const observation = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const row = get.call(this, ...args);
+		if (this.sourceSQL.includes("claim_id = ? AND state = 'running'") && args[0] === second.claimId) {
+			claimReads++;
+			if (typeof row?.report_json === 'string') previousReportBytes += Buffer.byteLength(row.report_json);
+		}
+		return row;
+	});
+	const completed = await service.complete({ claimId: second.claimId, report: expected.report,
+		currentAuthority: current, revalidateAuthority: () => current }).finally(() => observation.mock.restore());
+	assert.deepEqual(completed.result, expected);
+	assert.deepEqual(completed.reportHistory, [
+		{ attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report: failedReport },
+		{ attempt: 2, outcome: 'completed', failureCode: null, report: expected.report },
+	]);
+	assert.deepEqual([...await readFile(join(root, fileName))], [...bytes]);
+	assert.equal(claimReads, 1);
+	assert.equal(previousReportBytes, 0, 'publication admission must read only fields needed for the active attempt');
+});
+
 test('batch enqueue reuses destination and insert results for its fresh summaries', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-enqueue-summary-'));
 	const service = await SoundscaperDeliveryService.start({

@@ -159,7 +159,7 @@ export class SoundscaperDeliveryQueueRepository {
 		const id = soundscaperDeliveryId(claimId, 'claim');
 		const select = projection === 'job-id'
 			? (this.#selectRunningClaimIdentity ??= this.#database.prepare(`SELECT job_id FROM delivery_queue WHERE ${RUNNING_CLAIM_FILTER}`))
-			: this.#database.prepare(`SELECT * FROM delivery_queue WHERE ${RUNNING_CLAIM_FILTER}`);
+			: this.#database.prepare(`SELECT ${STAGING_ATTEMPT_COLUMNS}, description_json, final_name FROM delivery_queue WHERE ${RUNNING_CLAIM_FILTER}`);
 		return this.#readRunningClaim(select, id) as Pick<SoundscaperDeliveryQueueRow, 'job_id'>;
 	}
 
@@ -359,7 +359,8 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	preparePublication(row: SoundscaperDeliveryQueueRow, result: SoundscaperDeliveryResultV1): void {
+	preparePublication(row: Pick<SoundscaperDeliveryQueueRow,
+		'job_id' | 'staging_name' | 'final_name' | 'staged_byte_length' | 'staged_sha256'>, result: SoundscaperDeliveryResultV1): void {
 		this.mutation('publication-prepared', row.job_id, 'running', () => {
 			this.#database.prepare(`
 				INSERT INTO delivery_publication_journal (
@@ -395,9 +396,8 @@ export class SoundscaperDeliveryQueueRepository {
 	}
 
 	journalJobs(): { job_id: string }[] {
-		return this.#database.prepare(
-			'SELECT job_id FROM delivery_publication_journal ORDER BY created_at_ms',
-		).all() as { job_id: string }[];
+		return this.#database.prepare('SELECT job_id FROM delivery_publication_journal ORDER BY created_at_ms')
+			.all() as { job_id: string }[];
 	}
 
 	settleCompleted(jobId: string, result: SoundscaperDeliveryResultV1): void {

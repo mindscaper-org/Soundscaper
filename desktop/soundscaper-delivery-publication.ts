@@ -20,6 +20,7 @@ import {
 import type { SoundscaperDeliveryFilesystemAuthority, SoundscaperDeliveryFilesystemFence } from './soundscaper-delivery-filesystem-authority.ts';
 import { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
 import {
+	type SoundscaperDeliveryPublicationAttempt,
 	type SoundscaperDeliveryQueueAttempt,
 	type SoundscaperDeliveryQueueRow,
 	type SoundscaperDeliveryStagingAttempt,
@@ -77,7 +78,7 @@ export class SoundscaperDeliveryPublication {
 	}
 
 	complete(
-		row: SoundscaperDeliveryQueueRow,
+		row: SoundscaperDeliveryPublicationAttempt,
 		write: SoundscaperDeliveryWrite,
 		report: DeliveryReport,
 		authority: SoundscaperDeliveryCurrentAuthorityV1,
@@ -123,7 +124,7 @@ export class SoundscaperDeliveryPublication {
 	}
 
 	async #complete(
-		operation: PublicationOperation<SoundscaperDeliveryQueueRow>,
+		operation: PublicationOperation<SoundscaperDeliveryPublicationAttempt>,
 		write: SoundscaperDeliveryWrite,
 		report: DeliveryReport,
 		authority: SoundscaperDeliveryCurrentAuthorityV1,
@@ -462,7 +463,7 @@ function staleAuthorityFailureCode(
 		&& (error.code === 'stale-plan' || error.code === 'stale-project') ? error.code : null;
 }
 
-function sealedRow(row: SoundscaperDeliveryQueueRow): void {
+function sealedRow(row: SoundscaperDeliveryPublicationAttempt): void {
 	if (row.staging_name === null || row.final_name === null
 		|| row.staging_volume_identity === null || row.staging_file_identity === null
 		|| row.staging_recovery_token === null
@@ -512,7 +513,7 @@ function exactJournalArtifact(
 }
 
 function resultFor(
-	row: SoundscaperDeliveryQueueRow,
+	row: SoundscaperDeliveryPublicationAttempt,
 	description: SoundscaperDeliveryDescriptionV1,
 	report: DeliveryReport,
 ): SoundscaperDeliveryResultV1 {

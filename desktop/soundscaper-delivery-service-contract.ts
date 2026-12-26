@@ -126,6 +126,9 @@ export type SoundscaperDeliveryStagingAttempt = SoundscaperDeliveryQueueAttempt 
 	'staging_name' | 'staging_volume_identity' | 'staging_file_identity' | 'staging_recovery_token'
 	| 'staged_byte_length' | 'staged_sha256'>;
 
+export type SoundscaperDeliveryPublicationAttempt = SoundscaperDeliveryStagingAttempt & Pick<SoundscaperDeliveryQueueRow,
+	'description_json' | 'final_name'>;
+
 export function sameSoundscaperDeliveryProject(
 	left: SoundscaperDeliveryProjectIdentityV1,
 	right: SoundscaperDeliveryProjectIdentityV1,

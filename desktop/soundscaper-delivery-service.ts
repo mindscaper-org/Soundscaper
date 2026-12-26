@@ -45,8 +45,8 @@ import {
 	type SoundscaperDeliveryClaim,
 	type SoundscaperDeliveryEvent,
 	type SoundscaperDeliveryPersistedState,
+	type SoundscaperDeliveryPublicationAttempt,
 	type SoundscaperDeliveryQueueAttempt,
-	type SoundscaperDeliveryQueueRow as QueueRow,
 	type SoundscaperDeliverySavedAdmission,
 	type SoundscaperDeliveryStartOptions as StartOptions,
 	type SoundscaperDeliverySummary,
@@ -502,10 +502,10 @@ export class SoundscaperDeliveryService {
 		return persisted;
 	}
 
-	#claim(claimId: unknown): QueueRow;
-	#claim(claimId: unknown, projection: 'job-id'): Pick<QueueRow, 'job_id'>;
+	#claim(claimId: unknown): SoundscaperDeliveryPublicationAttempt;
+	#claim(claimId: unknown, projection: 'job-id'): Pick<SoundscaperDeliveryQueueAttempt, 'job_id'>;
 	#claim(claimId: unknown, projection: 'attempt'): SoundscaperDeliveryQueueAttempt;
-	#claim(claimId: unknown, projection?: 'job-id' | 'attempt'): Pick<QueueRow, 'job_id'> {
+	#claim(claimId: unknown, projection?: 'job-id' | 'attempt'): Pick<SoundscaperDeliveryQueueAttempt, 'job_id'> {
 		const row = projection === 'attempt'
 			? this.#repository.requireRunningAttempt(claimId) : this.#repository.requireRunningClaim(claimId, projection);
 		this.#assertWriter();
