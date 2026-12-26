@@ -134,7 +134,7 @@ test('cold immutable ranges reuse the first path observation for hashing and sti
 	}
 });
 
-test('parallel ranges from one session share an in-flight digest', { timeout: 5_000 }, async (context) => {
+for (const mode of ['shared signal', 'separate signals', 'one cancelled reader'] as const) test(`parallel immutable ranges share authentication with ${mode}`, { timeout: 5_000 }, async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-parallel-ranges-'));
 	context.after(() => rm(root, { recursive: true, force: true }));
 	await mkdir(join(root, 'media'));
@@ -167,16 +167,59 @@ test('parallel ranges from one session share an in-flight digest', { timeout: 5_
 		await digestPermission.promise;
 		return verifySoundscaperDesktopProjectLibraryFile(...args);
 	});
-	const signal = new AbortController().signal;
-	const first = reader.read(root, relativeFile, bytes.length, sha256, 0, 3, signal);
+	const firstCaller = new AbortController();
+	const secondSignal = mode === 'shared signal' ? firstCaller.signal : new AbortController().signal;
+	const reason = new Error('First range was cancelled.');
+	const first = reader.read(root, relativeFile, bytes.length, sha256, 0, 3, firstCaller.signal);
 	await firstAuthentication.promise;
-	const second = reader.read(root, relativeFile, bytes.length, sha256, 3, 3, signal);
-	const ranges = Promise.all([first, second]);
+	const second = reader.read(root, relativeFile, bytes.length, sha256, 3, 3, secondSignal);
+	const firstResult = mode === 'one cancelled reader' ? assert.rejects(first, error => error === reason) : first;
+	const ranges = Promise.all([firstResult, second]);
 	await secondInspection.promise;
+	if (mode === 'one cancelled reader') {
+		firstCaller.abort(reason);
+		await firstResult;
+	}
 	digestPermission.resolve();
 
-	assert.deepEqual(await ranges, [bytes.slice(0, 3), bytes.slice(3)]);
+	assert.deepEqual(await ranges, [mode === 'one cancelled reader' ? undefined : bytes.slice(0, 3), bytes.slice(3)]);
 	assert.equal(authentications, 1);
+});
+
+test('cancelling the last immutable range releases authentication for a new reader', { timeout: 5_000 }, async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-cancelled-range-'));
+	const relativeFile = 'body.scaf';
+	const bytes = Uint8Array.of(1, 2, 3, 4, 5, 6);
+	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const firstAuthentication = deferred<AbortSignal | undefined>();
+	const release = deferred<void>();
+	const abandoned = deferred<void>();
+	context.after(async () => { release.resolve(); await rm(root, { recursive: true, force: true }); });
+	await writeFile(join(root, relativeFile), bytes);
+	let authentications = 0;
+	const reader = new SoundscaperDesktopProjectLibraryFileRangeReader(async (...args) => {
+		if (++authentications === 1) {
+			firstAuthentication.resolve(args[3]);
+			await release.promise;
+			try { args[3]?.throwIfAborted(); }
+			finally { abandoned.resolve(); }
+		}
+		return verifySoundscaperDesktopProjectLibraryFile(...args);
+	});
+
+	const caller = new AbortController();
+	const reason = new Error('The caller released the range.');
+	const cancelled = assert.rejects(reader.read(root, relativeFile, bytes.length, sha256, 0, 3, caller.signal),
+		error => error === reason);
+	const authenticationSignal = await firstAuthentication.promise;
+	caller.abort(reason);
+	await cancelled;
+	assert.equal(authenticationSignal?.reason, reason);
+	assert.deepEqual(await reader.read(root, relativeFile, bytes.length, sha256, 3, 3), bytes.slice(3));
+	release.resolve();
+	await abandoned.promise;
+	assert.deepEqual(await reader.read(root, relativeFile, bytes.length, sha256, 0, 3), bytes.slice(0, 3));
+	assert.equal(authentications, 2);
 });
 
 test('a late read of the replaced file cannot evict newer authenticated evidence', { timeout: 5_000 }, async context => {

@@ -5,6 +5,7 @@ import { constants as fileConstants, type Stats } from 'node:fs';
 import { lstat, open, type FileHandle } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
+import { raceAbortablePromise } from '../src/common/foundation/abort-race.ts';
 
 const READ_CHUNK_BYTES = 1024 * 1024;
 const MAXIMUM_VERIFIED_RANGE_FILES = 256;
@@ -72,8 +73,9 @@ export type SoundscaperDesktopProjectLibraryFileVerifier = (
 
 interface RangeAuthentication {
 	readonly requested: Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>;
-	readonly signal: AbortSignal | undefined;
+	readonly controller: AbortController;
 	readonly result: Promise<Readonly<SoundscaperDesktopProjectLibraryFileSnapshot>>;
+	readers: number;
 }
 
 /** Reuses a bounded authenticated snapshot while checking file identity for every range. */
@@ -146,33 +148,45 @@ export class SoundscaperDesktopProjectLibraryFileRangeReader {
 	}
 
 	async #authenticate(path: string, entry: Stats, byteLength: number, sha256: string, signal?: AbortSignal) {
+		signal?.throwIfAborted();
 		const active = this.#authentications.get(path);
-		if (active && active.signal === signal && active.requested.sha256 === sha256
+		if (active && !active.controller.signal.aborted && active.requested.sha256 === sha256
 			&& active.requested.byteLength === byteLength && sameFileSnapshot(active.requested, entry)) {
-			return active.result;
+			return this.#joinAuthentication(active, signal);
 		}
 		const previous = this.#snapshots.get(path);
-		const result = this.#verify
-			? this.#verify(path, byteLength, sha256, signal)
-			: inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, signal, { entry }).then(({ snapshot }) => snapshot);
-		const pending = {
+		const controller = new AbortController();
+		const pending: RangeAuthentication = {
 			requested: fileSnapshot(entry, byteLength, sha256),
-			signal,
-			result,
+			controller, readers: 0,
+			result: Promise.resolve().then(async () => {
+				try {
+					controller.signal.throwIfAborted();
+					const snapshot = this.#verify
+						? await this.#verify(path, byteLength, sha256, controller.signal)
+						: (await inspectSoundscaperDesktopProjectLibraryFile(path, byteLength, sha256, controller.signal, { entry })).snapshot;
+					controller.signal.throwIfAborted();
+					const latest = this.#authentications.get(path);
+					const matchesLatest = !latest || (latest.requested.sha256 === snapshot.sha256
+						&& latest.requested.byteLength === snapshot.byteLength && sameFileSnapshot(latest.requested, snapshot));
+					if (latest === pending || (matchesLatest && this.#snapshots.get(path) === previous)) this.#remember(path, snapshot);
+					return snapshot;
+				} finally {
+					if (this.#authentications.get(path) === pending) this.#authentications.delete(path);
+				}
+			}),
 		};
 		this.#authentications.set(path, pending);
+		return this.#joinAuthentication(pending, signal);
+	}
+
+	async #joinAuthentication(pending: RangeAuthentication, signal?: AbortSignal) {
+		pending.readers += 1;
 		try {
-			const snapshot = await pending.result;
-			const latest = this.#authentications.get(path);
-			// An equivalent concurrent verification may stop without leaving any evidence of its own.
-			const matchesLatest = !latest || (latest.requested.sha256 === snapshot.sha256
-				&& latest.requested.byteLength === snapshot.byteLength && sameFileSnapshot(latest.requested, snapshot));
-			if (latest === pending || (matchesLatest && this.#snapshots.get(path) === previous)) {
-				this.#remember(path, snapshot);
-			}
-			return snapshot;
+			return await raceAbortablePromise(pending.result, signal);
 		} finally {
-			if (this.#authentications.get(path) === pending) this.#authentications.delete(path);
+			pending.readers -= 1;
+			if (pending.readers === 0 && signal?.aborted) pending.controller.abort(signal.reason);
 		}
 	}
 
