@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, unlinkSync, type BigIntStats } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
-import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import { withProjectLibraryImmediateTransaction } from './project-library-immediate-transaction.ts';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
@@ -87,7 +87,7 @@ export function selectSoundscaperDesktopProjectLibraryCurrentMedia(
 	const expected = metadata.projects.filter(({ projectId }) => projectId !== excludedProjectId)
 		.map(({ projectId, projectRevision }) => [projectId, projectRevision] as const);
 	if (expected.length === 0) return metadata.media.length === 0 ? metadata.media : Object.freeze([]);
-	const rows = database.prepare(`
+	const rows = readRetainedRootRows(database, `
 		SELECT revision.project_id IS NOT NULL AS present, ownership.body_id AS bodyId
 		FROM json_each(?) AS expected
 		LEFT JOIN project_revisions AS revision
@@ -95,7 +95,7 @@ export function selectSoundscaperDesktopProjectLibraryCurrentMedia(
 			AND revision.project_revision = json_extract(expected.value, '$[1]')
 		LEFT JOIN project_revision_bodies AS ownership
 			ON ownership.project_id = revision.project_id AND ownership.project_revision = revision.project_revision
-	`).iterate(JSON.stringify(expected));
+	`, JSON.stringify(expected));
 	const bodyIds = new Set<string>();
 	for (const { present, bodyId } of rows) {
 		if (present !== 1) {
@@ -308,7 +308,7 @@ function* retainedMetadata(database: DatabaseSync): Generator<Readonly<Soundscap
 	}
 }
 
-function readRetainedRootRows(database: DatabaseSync, sql: string): ReturnType<StatementSync['iterate']> {
+function readRetainedRootRows(database: DatabaseSync, sql: string, ...args: SQLInputValue[]): ReturnType<StatementSync['iterate']> {
 	let statements = retainedRootStatements.get(database);
 	if (!statements) {
 		statements = new Map();
@@ -316,7 +316,7 @@ function readRetainedRootRows(database: DatabaseSync, sql: string): ReturnType<S
 	}
 	const cached = statements.get(sql);
 	if (cached) {
-		try { return cached.iterate(); }
+		try { return cached.iterate(...args); }
 		catch (error) {
 			// Reopening the same DatabaseSync object finalizes its old statement handles.
 			if (!(error instanceof Error && 'code' in error
@@ -325,7 +325,7 @@ function readRetainedRootRows(database: DatabaseSync, sql: string): ReturnType<S
 	}
 	const statement = database.prepare(sql);
 	statements.set(sql, statement);
-	return statement.iterate();
+	return statement.iterate(...args);
 }
 
 function retainedPublicationBodyIds(value: string): readonly string[] {

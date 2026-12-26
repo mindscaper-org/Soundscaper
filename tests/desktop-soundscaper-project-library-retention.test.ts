@@ -48,6 +48,7 @@ test('native Save and reopen reuse retained-root queries on each live connection
 			sql.filter(query => query.includes('UNION ALL SELECT previous_json, previous_digest')).length,
 			sql.filter(query => query.includes('bodies_json AS bodiesJson') && query.includes("FROM publication_journal WHERE state = 'complete'")).length,
 			sql.filter(query => query.endsWith('FROM project_revision_bodies') && query.includes('project_id AS projectId')).length,
+			sql.filter(query => query.includes('FROM json_each(?) AS expected')).length,
 		];
 	};
 	let project = createSoundscaperProject({ id: 'retained-root-query-save', title: 'Untitled', metadata: { comments: '音形.wav · '.repeat(2_048) } });
@@ -55,10 +56,15 @@ test('native Save and reopen reuse retained-root queries on each live connection
 	const main = await start();
 	try {
 		const session = main.openSession(handshake);
+		const companion = createSoundscaperProject({ id: 'retained-root-companion', title: 'Companion' });
+		const companionPublication = 'a'.repeat(48);
+		await session.beginPublication({ publicationId: companionPublication, expectedMetadataRevision: 0,
+			expectedProject: null, project: companion, bodies: [] });
+		const retained = await session.finishPublication({ publicationId: companionPublication });
 		for (let index = 1; index <= 8; index += 1) {
 			if (saved) project = applySoundscaperProjectCommand(project, { type: 'project/rename', title: `Programme ${index}` });
 			const publicationId = index.toString(16).repeat(48);
-			await session.beginPublication({ publicationId, expectedMetadataRevision: saved?.metadataRevision ?? 0,
+			await session.beginPublication({ publicationId, expectedMetadataRevision: saved?.metadataRevision ?? retained.metadataRevision,
 				expectedProject: saved ? { projectRevision: saved.project.projectRevision, projectSha256: saved.project.sha256 } : null,
 				project, bodies: [] });
 			saved = await session.finishPublication({ publicationId });
@@ -67,14 +73,15 @@ test('native Save and reopen reuse retained-root queries on each live connection
 		assert.equal(saved.project.name, 'Programme 8');
 		assert.equal(saved.project.projectRevision, 7);
 		assert.deepEqual(await main.openSession(handshake).readProjectBundle(project.id), saved);
+		assert.deepEqual((await session.readProjectBundle(companion.id))?.project, retained.project);
 		const { projectsRoot } = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 		assert.equal(await readFile(join(projectsRoot, saved.project.metadataFile), 'utf8'), saved.document);
-		assert.deepEqual(preparationCounts(), [1, 1, 1]);
+		assert.deepEqual(preparationCounts(), [1, 1, 1, 1]);
 	} finally { await main.close(); }
 	const reopened = await start();
 	try {
 		assert.deepEqual(await reopened.openSession(handshake).readProjectBundle(project.id), saved);
-		assert.deepEqual(preparationCounts(), [2, 2, 2]);
+		assert.deepEqual(preparationCounts(), [2, 2, 2, 1]);
 	} finally { await reopened.close(); }
 });
 
