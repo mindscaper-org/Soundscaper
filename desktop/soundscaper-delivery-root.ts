@@ -12,6 +12,7 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import {
 	snapshotSoundscaperDeliveryChunk, snapshotSoundscaperDeliveryPrefix,
 	SoundscaperDeliveryForeignFinalError,
+	SoundscaperDeliveryStageOwnershipError,
 	type SoundscaperDeliveryFilesystemAuthority,
 	type SoundscaperDeliveryFilesystemSession,
 } from './soundscaper-delivery-filesystem-authority.ts';
@@ -322,7 +323,7 @@ export class SoundscaperDeliveryWrite {
 	async abort(): Promise<void> {
 		const removed = await this.#session.abort();
 		this.#retired = true;
-		if (removed === 'foreign') throw new Error('The Soundscaper delivery staging file lost ownership before cleanup.');
+		if (removed === 'foreign') throw new SoundscaperDeliveryStageOwnershipError('The Soundscaper delivery staging file lost ownership before cleanup.');
 	}
 
 	/** Close a stale owner's descriptor without removing the new owner's recovery artifact. */

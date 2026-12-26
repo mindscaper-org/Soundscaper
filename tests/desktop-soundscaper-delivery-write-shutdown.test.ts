@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
@@ -106,6 +106,66 @@ for (const restart of [false, true]) {
 		assert.deepEqual(transferred, { rows: 1, description: 0, report: 0 });
 	});
 }
+
+void test('an interrupted delivery keeps its stage authority through temporary cleanup failures', async context => {
+	let now = 15_000;
+	const { service, grantId, outputRoot, privateStagingRoot } = await deliveryClaimFixture(context, 0, () => now);
+	const request = deliveryDescription(grantId);
+	const current = authority(request);
+	const { jobId } = await service.enqueue(request, null, admission(request));
+	const claim = await service.claimNext(current, jobId);
+	assert.ok(claim);
+	await sealDelivery(service, claim.claimId);
+	const staged = await readdir(privateStagingRoot);
+	assert.equal(staged.length, 1);
+	now += SOUNDSCAPER_DELIVERY_LEASE_MS + 1;
+	await service.close();
+	const databasePath = join(dirname(outputRoot), 'delivery.sqlite');
+	using database = new DatabaseSync(databasePath, { readOnly: true });
+	const stage = database.prepare('SELECT staging_name, staging_recovery_token FROM delivery_queue WHERE job_id = ?');
+	const recorded = stage.get(jobId);
+	assert.ok(recorded?.staging_recovery_token);
+	const filesystem = createSoundscaperDeliveryFilesystemFixture(privateStagingRoot);
+	let cleanupUnavailable: 'before' | 'after' | null = 'before';
+	const recovered = await SoundscaperDeliveryService.start({
+		databasePath, now: () => now, readProjectIdentity: () => PROJECT,
+		filesystem: {
+			...filesystem,
+			async removeRecovered(...args) {
+				if (cleanupUnavailable === 'before') throw new Error('Temporary staging cleanup failure');
+				const removed = await filesystem.removeRecovered(...args);
+				if (cleanupUnavailable === 'after') throw new Error('Temporary cleanup acknowledgement failure');
+				return removed;
+			},
+		},
+	});
+	try {
+		for (const phase of ['before', 'after'] as const) {
+			if (phase === 'after') {
+				cleanupUnavailable = phase;
+				await recovered.reauthorizeRoot(grantId, outputRoot);
+			}
+			const entry = recovered.list().entries.find(entry => entry.jobId === jobId);
+			assert.equal(entry?.state, 'needs-authorization');
+			assert.equal(entry.lastFailureCode, 'staging-cleanup-unavailable');
+			assert.equal(entry.attempt, 1);
+			assert.deepEqual(stage.get(jobId), recorded);
+			assert.deepEqual(await readdir(privateStagingRoot), phase === 'before' ? staged : []);
+			assert.equal(await recovered.claimNext(current, jobId), null);
+		}
+		cleanupUnavailable = null;
+		await recovered.reauthorizeRoot(grantId, outputRoot);
+		const retry = await recovered.claimNext(current, jobId);
+		assert.ok(retry);
+		await sealDelivery(recovered, retry.claimId);
+		const completed = await completeDelivery(recovered, retry);
+		assert.equal(completed.state, 'completed');
+		assert.equal(completed.attempt, 2);
+		assert.deepEqual(await readdir(outputRoot), ['preflight.wav']);
+		assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, 'preflight.wav'))), Uint8Array.of(1, 2, 3, 4));
+		assert.deepEqual(await readdir(privateStagingRoot), []);
+	} finally { await recovered.close(); }
+});
 
 for (const [action, expectedState] of [
 	['cancel', 'cancelled'], ['release', 'queued'], ['fail', 'failed'], ['revoke', 'needs-authorization'],

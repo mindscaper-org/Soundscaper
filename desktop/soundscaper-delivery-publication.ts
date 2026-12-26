@@ -15,7 +15,10 @@ import {
 	type SoundscaperDeliveryFileInspection,
 	type SoundscaperDeliveryWrite,
 } from './soundscaper-delivery-root.ts';
-import { SoundscaperDeliveryForeignFinalError, type SoundscaperDeliveryFilesystemAuthority, type SoundscaperDeliveryFilesystemFence } from './soundscaper-delivery-filesystem-authority.ts';
+import {
+	SoundscaperDeliveryForeignFinalError, SoundscaperDeliveryStageOwnershipError,
+	type SoundscaperDeliveryFilesystemAuthority, type SoundscaperDeliveryFilesystemFence,
+} from './soundscaper-delivery-filesystem-authority.ts';
 import { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
 import { exactJournalArtifact, journalResult, resultFor } from './soundscaper-delivery-publication-receipt.ts';
 import {
@@ -56,7 +59,6 @@ interface PublicationRecovery {
 }
 
 class SoundscaperDeliveryRecoveryRetiredError extends Error {}
-class SoundscaperDeliveryStageOwnershipError extends Error {}
 
 export class SoundscaperDeliveryPublication {
 	readonly #repository: SoundscaperDeliveryQueueRepository;
@@ -296,8 +298,8 @@ export class SoundscaperDeliveryPublication {
 			return;
 		}
 		try { await this.removeRecordedPartial(row, root); }
-		catch {
-			this.#repository.setState(row.job_id, 'failed', 'staging-ownership-lost');
+		catch (error) {
+			this.#recordStageCleanupFailure(row.job_id, error);
 			return;
 		}
 		this.#repository.setState(row.job_id, 'queued', null, true);
@@ -336,9 +338,9 @@ export class SoundscaperDeliveryPublication {
 		try {
 			await this.removeRecordedPartial(current, root, write);
 			return true;
-		} catch {
+		} catch (error) {
 			if ((!root || this.#isCurrentRootAuthorization(root)) && this.#repository.matchesCurrentAttempt(row)) {
-				this.#repository.setState(row.job_id, 'failed', 'staging-ownership-lost');
+				this.#recordStageCleanupFailure(row.job_id, error);
 			}
 			return false;
 		}
@@ -359,6 +361,11 @@ export class SoundscaperDeliveryPublication {
 		if (removed === 'foreign') {
 			throw new SoundscaperDeliveryStageOwnershipError('The recorded Soundscaper delivery staging leaf no longer belongs to its job.');
 		}
+	}
+
+	#recordStageCleanupFailure(jobId: string, error: unknown): void {
+		if (error instanceof SoundscaperDeliveryStageOwnershipError) this.#repository.setState(jobId, 'failed', 'staging-ownership-lost');
+		else this.#repository.setState(jobId, 'needs-authorization', 'staging-cleanup-unavailable');
 	}
 
 	async #recoverPublication(recovery: PublicationRecovery, retireUnlinked = false): Promise<boolean> {

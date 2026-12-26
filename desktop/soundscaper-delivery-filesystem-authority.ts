@@ -96,6 +96,9 @@ export class SoundscaperDeliveryFilesystemUnavailableError extends Error {
 /** Inspection confirmed an occupied final leaf with no admissible file identity. */
 export class SoundscaperDeliveryForeignFinalError extends Error {}
 
+/** Recovery failed to establish custody of the recorded stage. */
+export class SoundscaperDeliveryStageOwnershipError extends Error {}
+
 /** Complete preview/test authority that fails every filesystem operation with one typed reason. */
 export function createUnavailableSoundscaperDeliveryFilesystemAuthority(
 	detail: string,
