@@ -20,17 +20,23 @@ void test('selecting reopened tracks reports Freeze status without copying the c
 	const { controller, store, playback, native } = fixture;
 	const voice = createAudioSource({ id: 'voice-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 1 });
 	const guide = createAudioSource({ id: 'guide-pcm', sampleRate: RATE, frameCount: FRAMES, channelCount: 1 });
+	const unused = Array.from({ length: 32 }, (_, index) => createAudioSource({
+		id: `unused-freeze-source-${index}`, sampleRate: RATE, frameCount: FRAMES, channelCount: 1,
+	}));
 	const speech = createAudioClip({ id: 'dialogue', sourceId: voice.id, durationFrames: FRAMES });
 	const reference = createAudioClip({ id: 'reference', sourceId: guide.id, timelineStartFrame: FRAMES, durationFrames: FRAMES });
+	const catalogueClips = unused.map((source, index) => createAudioClip({ id: `catalogue-clip-${index}`,
+		sourceId: source.id, timelineStartFrame: FRAMES * (index + 2), durationFrames: FRAMES,
+	}));
 	const programme = createAudioTrack({ id: 'programme', clipIds: [speech.id] });
-	const other = createAudioTrack({ id: 'other', clipIds: [reference.id] });
+	const other = createAudioTrack({ id: 'other', clipIds: [reference.id, ...catalogueClips.map(clip => clip.id)] });
 	const labels = createLabelTrack({ id: 'labels' });
 	const tracks = [programme, other, ...Array.from({ length: 125 }, (_, index) => createAudioTrack({ id: `peer-${String(index)}` })), labels];
-	const project = createSoundscaperProject({ id: 'selected-freeze-status', sampleRate: RATE, sources: [voice, guide],
-		clips: [speech, reference], tracks });
+	const project = createSoundscaperProject({ id: 'selected-freeze-status', sampleRate: RATE, sources: [voice, guide, ...unused],
+		clips: [speech, reference, ...catalogueClips], tracks });
 	const voicePcm = [new Float32Array(FRAMES).fill(0.25)];
 	const guidePcm = [Float32Array.from({ length: FRAMES }, (_, frame) => frame === 0 ? -0 : (frame % 23 - 9) / 64)];
-	await fixture.open(project, new Map([[voice.id, voicePcm], [guide.id, guidePcm]]));
+	await fixture.open(project, new Map([[voice.id, voicePcm], [guide.id, guidePcm], ...unused.map(source => [source.id, guidePcm] as const)]));
 	const mix = await fixture.render(FRAMES * 2);
 	const freeze = createSoundscaperAudioFreezeActions({ store, playback }, controller, { createRenderEngine: native.createEngine });
 	context.after(async () => { await freeze.dispose(); });
@@ -46,6 +52,16 @@ void test('selecting reopened tracks reports Freeze status without copying the c
 	const ui = { actions: { audioFreeze: freeze.actions } };
 	const map = Array.prototype.map;
 	let copiedTracks = 0;
+	const unrelatedSourceIds = new Set([guide.id, ...unused.map(source => source.id)]);
+	const set = Map.prototype.set;
+	let unrelatedSourceEntries = 0;
+	const observeSources = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, value: unknown) {
+		if (typeof id === 'string' && unrelatedSourceIds.has(id)) {
+			const stack = new Error().stack ?? '';
+			if (stack.includes('at createCurrentFreezeCheck') || stack.includes('at indexFreezeAdmissionSources')) unrelatedSourceEntries++;
+		}
+		return set.call(this, id, value);
+	});
 	Array.prototype.map = new Proxy(map, { apply(target, receiver: unknown, args) {
 		const rows: readonly unknown[] = Array.isArray(receiver) ? receiver : [];
 		const first = rows[0];
@@ -61,12 +77,14 @@ void test('selecting reopened tracks reports Freeze status without copying the c
 			assert.equal(active, track.id);
 			assert.equal(resolveSoundscaperFreezeStatus(ui, controller.project, active), track.id === programme.id ? 'fresh' : 'none');
 		}
-	} finally { Array.prototype.map = map; }
+	} finally { Array.prototype.map = map; observeSources.mock.restore(); }
 	assert.equal(playback.getFreezeStatus(frozen, labels.id), 'unknown');
 	assert.equal(playback.getFreezeStatus(frozen, 'missing-track'), 'unknown');
 	assert.equal(playback.getFreezeStatus({ ...frozen, tracks: [...frozen.tracks, owner] }, owner.id), 'unknown');
 	assert.equal(playback.getFreezeStatus({ ...frozen, tracks: [...frozen.tracks, null] }, owner.id), 'unknown');
+	assert.equal(playback.getFreezeStatus({ ...frozen, sources: [...frozen.sources, voice] }, owner.id), 'stale');
 	assertPcmChannelsEqual(await fixture.render(FRAMES * 2), mix, 'exact programme through selection changes');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guide), guidePcm, 'independent signed-zero guide PCM');
 	assert.equal(copiedTracks, 0);
+	assert.equal(unrelatedSourceEntries, 0);
 });

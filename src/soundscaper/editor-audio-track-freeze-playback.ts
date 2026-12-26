@@ -431,14 +431,23 @@ function identitiesMatchDescriptors(
 
 function createCurrentFreezeCheck(project: DataRecord, multiple: boolean) {
 	const clipsForTrack = createFreezeTrackClipSelector(dataArray(project.clips, 'project.clips'));
-	const sources = exactRecordIdIndex(dataArray(project.sources, 'project.sources'));
+	const sources = multiple ? exactRecordIdIndex(dataArray(project.sources, 'project.sources')) : undefined;
 	const automationForTrack = createFreezeRackAutomationSelector(dataArray(project.automationLanes, 'project.automationLanes'));
 	const bitDepthFor = createLegacyRecoveryModelWaveLookup(project);
 	const sidechainBlocked = multiple ? createFreezeSidechainCheck(project) : undefined;
 	const nativeStateMatches = multiple ? createFreezeNativeStateMatcher(project) : undefined;
 	return (track: DataRecord, freeze: AudioTrackFreezeV1, admission: FreezeAdmission) =>
-		verifiedAdmissionStatus(project, track, clipsForTrack, sources, automationForTrack,
+		verifiedAdmissionStatus(project, track, clipsForTrack, sources ?? indexFreezeAdmissionSources(project.sources, admission), automationForTrack,
 			freeze, admission, bitDepthFor, sidechainBlocked, nativeStateMatches);
+}
+
+function indexFreezeAdmissionSources(value: unknown, admission: FreezeAdmission): SourceIndex {
+	const selected: DataRecord[] = [];
+	for (const [index, entry] of arrayValue(value, 'project.sources').entries()) {
+		const source = dataRecord(entry, `project.sources[${String(index)}]`);
+		if (typeof source.id === 'string' && admission.sourceBindings.has(source.id)) selected.push(source);
+	}
+	return exactRecordIdIndex(selected);
 }
 
 function verifiedAdmissionStatus(
