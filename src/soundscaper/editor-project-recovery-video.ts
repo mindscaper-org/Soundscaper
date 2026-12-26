@@ -35,6 +35,7 @@ export interface SoundscaperRecoveryVideoClipRepair {
 /** Restore absent picture fields from the verified original and exact saved hierarchy. */
 export function repairSoundscaperRecoveryVideoClipOwnership(
 	saved: DataRecord, retained: DataRecord, clipSlots: readonly number[], verifiedOriginals: ReadonlySet<string>,
+	inferVideoTrack: (track: DataRecord) => boolean,
 ): readonly SoundscaperRecoveryVideoClipRepair[] {
 	const clips = values(retained.clips);
 	const candidates: { index: number; clip: DataRecord; missingKind: boolean; missingSequence: boolean }[] = [];
@@ -69,7 +70,8 @@ export function repairSoundscaperRecoveryVideoClipOwnership(
 		if (typeof sequenceId !== 'string' || !sequence) continue;
 		const fields: ('kind' | 'sequenceId')[] = [];
 		if (missingKind) {
-			if (tracksById?.get(trackId)?.type !== 'video' || (!missingSequence && clip.sequenceId !== sequenceId)) continue;
+			const track = tracksById?.get(trackId);
+			if (!track || (track.type !== 'video' && !inferVideoTrack(track)) || (!missingSequence && clip.sequenceId !== sequenceId)) continue;
 			fields.push('kind');
 		}
 		if (missingSequence) fields.push('sequenceId');

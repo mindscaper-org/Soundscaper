@@ -24,7 +24,9 @@ import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/sca
 const siblingFixture = videoTimingProbeMedia.find(({ id }) => id === 'vfr-irregular-webm-v1')!;
 
 for (const damage of ['unrelated-metadata', 'absent-video-type', 'explicit-invalid-type', 'competing-clip-owner',
-	'contradictory-track-controls', 'unverified-picture', 'external-descriptor', 'absent-video-type-with-metadata'] as const) {
+	'contradictory-track-controls', 'unverified-picture', 'external-descriptor', 'absent-video-type-with-metadata',
+	'absent-video-type-and-clip-kind', 'absent-video-type-and-clip-kind-with-metadata', 'absent-video-type-and-clip-kind-with-unverified-picture',
+] as const) {
 	void test(`A real recovered archive keeps exact picture track ownership after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
@@ -76,15 +78,17 @@ for (const damage of ['unrelated-metadata', 'absent-video-type', 'explicit-inval
 		const exported = await runtime.exportScapeProject(project, sender, { externalMedia: external });
 		assert.ok(exported.blob);
 		const edited = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
-			const raw = document as { tracks: Record<string, unknown>[]; metadata: Record<string, unknown> };
+			const raw = document as { clips: Record<string, unknown>[]; tracks: Record<string, unknown>[]; metadata: Record<string, unknown> };
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-invalid-type') raw.tracks[0]!.type = 'future-picture';
 			else delete raw.tracks[0]!.type;
-			if (damage === 'absent-video-type-with-metadata') raw.metadata.year = 2026;
+			if (damage.endsWith('with-metadata')) raw.metadata.year = 2026;
+			if (damage.includes('and-clip-kind')) delete raw.clips[0]!.kind;
 			if (damage === 'competing-clip-owner') raw.tracks[1]!.clipIds = [target.clip.id, guide.clip.id];
 			if (damage === 'contradictory-track-controls') raw.tracks[0]!.hidden = 'apparently hidden';
 		});
-		const archive = damage === 'unverified-picture' ? await rewriteScapeManifest(edited, (manifest: unknown) => {
+		const unverified = damage.endsWith('unverified-picture');
+		const archive = unverified ? await rewriteScapeManifest(edited, (manifest: unknown) => {
 			const { assets } = manifest as { assets: { sourceId: string; sha256: string }[] };
 			const descriptor = assets.find(({ sourceId }) => sourceId === target.source.id);
 			assert.ok(descriptor);
@@ -100,7 +104,7 @@ for (const damage of ['unrelated-metadata', 'absent-video-type', 'explicit-inval
 		const reopened: unknown = await recipient.loadProject(result.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
-		const repairsType = damage.startsWith('absent-video-type');
+		const repairsType = damage.startsWith('absent-video-type') && !unverified;
 		const retainsTrack = damage === 'unrelated-metadata' || repairsType;
 		const competingOwner = damage === 'competing-clip-owner';
 		const retainsPicture = retainsTrack || competingOwner;
@@ -117,6 +121,8 @@ for (const damage of ['unrelated-metadata', 'absent-video-type', 'explicit-inval
 		const changes: readonly ProjectRecoveryChange[] = result.recoveryChanges ?? [];
 		assert.deepEqual(changes.filter(({ path }) => path.endsWith('.type')).map(({ path, reasonCode }) => [path, reasonCode]),
 			repairsType ? [['tracks[0].type', 'data-reset']] : []);
+		assert.deepEqual(changes.filter(({ path }) => path === 'clips[0].kind').map(({ reasonCode }) => reasonCode),
+			repairsType && damage.includes('and-clip-kind') ? ['data-reset'] : []);
 		assert.deepEqual(await readCustodyPcm(recipient, audio), [pcm]);
 		const inputs: ReadonlyArray<{ kind: string; sourceId: string | null }> = createVideoExportPlan(reopened, { format: 'webm' }).inputs;
 		assert.deepEqual(inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId),

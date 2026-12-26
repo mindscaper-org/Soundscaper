@@ -152,7 +152,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		return report(original, repairedLanes.project, changes);
 	}
 	const repairedVideoClips = archiveEvidence?.verifiedVideoOriginals.size
-		? repairSoundscaperRecoveryVideoClipOwnership(original, raw, clipSlots, archiveEvidence.verifiedVideoOriginals) : [];
+		? repairSoundscaperRecoveryVideoClipOwnership(original, raw, clipSlots, archiveEvidence.verifiedVideoOriginals,
+			track => trackTypeInference.infer(track)?.type === 'video') : [];
 	const noteRepairedVideoOwnership = (repairs: readonly SoundscaperRecoveryVideoClipRepair[], accepted?: ReadonlySet<string>): void => {
 		for (const { index, clip, fields } of repairs) {
 			if (accepted && !accepted.has(clip.id)) continue;
@@ -169,9 +170,13 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	};
 	const repairedVideoProject = repairedVideoClips.length ? withRecoveredVideoClipOwnership(raw, repairedVideoClips) : null;
 	const completeVideoRepair = repairedVideoProject && admitRepairedVideo(repairedVideoProject);
-	if (completeVideoRepair) {
+	const jointPictureRepair = !completeVideoRepair && repairedVideoProject
+		? repairSoundscaperRecoveryTrackTypes(repairedVideoProject, available, trackTypeInference) : null;
+	const completePictureProject = completeVideoRepair ?? jointPictureRepair?.project;
+	if (completePictureProject) {
 		noteRepairedVideoOwnership(repairedVideoClips);
-		return report(original, completeVideoRepair, changes);
+		for (const { index, reason } of jointPictureRepair?.edits ?? []) note(`tracks[${String(index)}].type`, reason);
+		return report(original, completePictureProject, changes);
 	}
 	const repairedAdm = repairAuthoredAdmWidth(raw);
 	if (repairedAdm) {
