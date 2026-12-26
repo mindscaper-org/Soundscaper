@@ -5,6 +5,7 @@ import {
 } from 'mediabunny';
 import { AC3_ENCODER_DELAY, AC3_FRAME_SAMPLES, ac3EncodeBitrate, readAc3Syncframe } from '../common/editor/ac3/ac3-syncframes.ts';
 import type { IsoBox } from '../common/editor/iso-box-reader.ts';
+import { VIDEO_KEYFRAME_ENCODER_MAXIMUM_FRAME_COUNT } from '../common/editor/video-keyframe-encoder-admission.ts';
 import { assertFiniteVideoKeyframeContainer } from '../common/editor/video-keyframe-video-container.ts';
 import { confirmFileSizeWarning, type FileSizeWarningOptions } from '../common/editor/controller/shared/file-size-warning.ts';
 
@@ -83,6 +84,9 @@ async function muxDetachedVideoAudio(pictureInput: Blob | Uint8Array, request: B
 			|| audioConfig.sampleRate !== VIDEO_BUNDLED_AUDIO_SAMPLE_RATE || audioConfig.numberOfChannels !== request.channelCount) {
 			throw new Error('The bundled encoder did not produce the admitted video audio track.');
 		}
+		const timescale = await video.getTimeResolution();
+		assertCurrent();
+		const admitPictureTimestamp = createPictureTimestampAdmission(request, timescale);
 		await output.start();
 		assertCurrent();
 		let videoPackets = 0;
@@ -90,14 +94,13 @@ async function muxDetachedVideoAudio(pictureInput: Blob | Uint8Array, request: B
 		for await (const packet of new EncodedPacketSink(video).packets()) {
 			assertCurrent();
 			if (videoPackets >= request.videoFrameCount) throw new Error('Video export contains extra picture frames.');
+			admitPictureTimestamp(packet.timestamp);
 			pictureEnd = Math.max(pictureEnd, packet.timestamp + packet.duration);
 			await videoOutput.add(packet, videoPackets++ === 0 ? { decoderConfig: videoConfig } : undefined);
 		}
 		if (videoPackets !== request.videoFrameCount) throw new Error('Video export contains fewer picture frames than planned.');
-		const timescale = await video.getTimeResolution();
-		assertCurrent();
 		const pictureEndTicks = Math.round(pictureEnd * timescale);
-		if (!Number.isSafeInteger(timescale) || timescale <= 0 || !Number.isSafeInteger(pictureEndTicks)) {
+		if (!Number.isSafeInteger(pictureEndTicks)) {
 			throw new Error('Video export has an invalid picture presentation clock.');
 		}
 		const rateNumerator = BigInt(request.frameRate.num);
@@ -138,6 +141,29 @@ async function muxDetachedVideoAudio(pictureInput: Blob | Uint8Array, request: B
 		picture.dispose();
 		aac?.dispose();
 	}
+}
+
+function createPictureTimestampAdmission(request: BundledVideoMuxOptions, timescale: number): (timestamp: number) => void {
+	const { frameRate, videoFrameCount } = request;
+	if (!Number.isSafeInteger(timescale) || timescale <= 0
+		|| !Number.isSafeInteger(videoFrameCount) || videoFrameCount < 0 || videoFrameCount > VIDEO_KEYFRAME_ENCODER_MAXIMUM_FRAME_COUNT) {
+		throw new Error('Video export has an invalid picture presentation clock.');
+	}
+	const rate = frameRate.num / frameRate.den;
+	const numerator = BigInt(frameRate.num);
+	const ticksPerFrameNumerator = BigInt(timescale) * BigInt(frameRate.den);
+	const seen = new Uint8Array(videoFrameCount);
+	return timestamp => {
+		const slot = Math.round(timestamp * rate);
+		const ticks = Math.round(timestamp * timescale);
+		if (!Number.isSafeInteger(ticks) || !Number.isSafeInteger(slot) || slot < 0 || slot >= seen.length || seen[slot] !== 0) {
+			throw new Error('The picture frame timestamps do not match the delivery plan.');
+		}
+		const difference = BigInt(ticks) * numerator - BigInt(slot) * ticksPerFrameNumerator;
+		// The encoded timestamp may round to the nearest container tick.
+		if (difference < -numerator || difference > numerator) throw new Error('The picture frame timestamps do not match the delivery plan.');
+		seen[slot] = 1;
+	};
 }
 
 async function* aacPackets(track: NonNullable<Awaited<ReturnType<Input['getPrimaryAudioTrack']>>>) {
