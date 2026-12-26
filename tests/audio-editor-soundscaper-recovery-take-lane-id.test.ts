@@ -16,7 +16,9 @@ import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js'
 for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid-lane-id', 'ambiguous-lanes',
 	'wrong-lane-order', 'invalid-audio-extent', 'only-lane-after-media-loss', 'competing-lane-after-media-loss', 'bad-selected-body',
 	'missing-lane-inventory', 'missing-lane-inventory-with-incomplete-order', 'missing-lane-inventory-with-unavailable-competitor',
-	'explicit-empty-lane-inventory', 'missing-order-after-media-loss', 'invalid-order-after-media-loss'] as const) {
+	'explicit-empty-lane-inventory', 'missing-order-after-media-loss', 'invalid-order-after-media-loss',
+	'malformed-lane-after-media-loss', 'malformed-order-entry-after-media-loss', 'malformed-take-lane-after-media-loss',
+	'malformed-comp-reference-after-media-loss'] as const) {
 	void test(`A real Recover Copy can flatten the exact comp after ${damage}`, async context => {
 		const cycle = await createCycleProducedTakeFixture();
 		context.after(async () => { await cycle.store.close(); });
@@ -27,7 +29,8 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 		assert.ok(selected && other);
 		const missingInventory = damage.startsWith('missing-lane-inventory');
 		const damagedOrder = damage === 'missing-order-after-media-loss' || damage === 'invalid-order-after-media-loss';
-		const losesOtherTake = damagedOrder || damage === 'only-lane-after-media-loss';
+		const malformedReference = damage.startsWith('malformed-');
+		const losesOtherTake = damagedOrder || malformedReference || damage === 'only-lane-after-media-loss';
 		const hasTwoLanes = damage === 'ambiguous-lanes' || losesOtherTake || missingInventory;
 		const authored = { ...recorded, laneOrder: hasTwoLanes ? recorded.laneOrder : [selected.laneId],
 			lanes: hasTwoLanes ? recorded.lanes : [{ id: selected.laneId }], takes: hasTwoLanes ? recorded.takes : [selected],
@@ -54,6 +57,16 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 				takeGroups: (Record<string, unknown> & { takes: Record<string, unknown>[] })[] };
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
 			const group = raw.takeGroups[0]!;
+			if (malformedReference) {
+				const value = { toString: null };
+				if (damage === 'malformed-lane-after-media-loss') group.lanes = [{ id: value }, { id: other.laneId }];
+				if (damage === 'malformed-order-entry-after-media-loss') group.laneOrder = [value, other.laneId];
+				if (damage === 'malformed-take-lane-after-media-loss') group.takes[0]!.laneId = value;
+				if (damage === 'malformed-comp-reference-after-media-loss') {
+					group.compRegions = [{ ...authored.compRegions[0], takeId: value }];
+				}
+				return;
+			}
 			if (damagedOrder) {
 				if (damage === 'missing-order-after-media-loss') delete group.laneOrder;
 				else group.laneOrder = null;

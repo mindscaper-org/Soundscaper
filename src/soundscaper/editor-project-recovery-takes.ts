@@ -46,7 +46,10 @@ export function repairSoundscaperRecoveryTakeMedia(
 		if (takes.length === originalTakes.length) return [value];
 		if (takes.length === 0) return [];
 		return [{ ...keepTakeLanes(group, takes, removedLanes),
-			compRegions: values(group.compRegions).filter(region => !removedIds.has(String(record(region)?.takeId))),
+			compRegions: values(group.compRegions).filter(region => {
+				const takeId = record(region)?.takeId;
+				return typeof takeId !== 'string' || !removedIds.has(takeId);
+			}),
 		}];
 	});
 }
@@ -429,9 +432,13 @@ function repairUnusedTakeOffsets(group: DataRecord): GroupOmission | null {
 }
 
 function keepTakeLanes(group: DataRecord, takes: readonly unknown[], removedLanes: Set<string>): DataRecord {
-	for (const take of takes) removedLanes.delete(String(record(take)?.laneId));
-	return { ...group, takes, lanes: values(group.lanes).filter(lane => !removedLanes.has(String(record(lane)?.id))),
-		...(Array.isArray(group.laneOrder) ? { laneOrder: values(group.laneOrder).filter(laneId => !removedLanes.has(String(laneId))) } : {}),
+	for (const take of takes) {
+		const laneId = record(take)?.laneId;
+		if (typeof laneId === 'string') removedLanes.delete(laneId);
+	}
+	const retainsLane = (id: unknown): boolean => typeof id !== 'string' || !removedLanes.has(id);
+	return { ...group, takes, lanes: values(group.lanes).filter(lane => retainsLane(record(lane)?.id)),
+		...(Array.isArray(group.laneOrder) ? { laneOrder: values(group.laneOrder).filter(retainsLane) } : {}),
 	};
 }
 
