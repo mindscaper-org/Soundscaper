@@ -12,7 +12,7 @@ import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/sou
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { deferred, settle } from './helpers/async-test-control.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
-import { admission, authority, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { admission, authority, completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 void test('delivery shutdown waits for an explicit write abort to clear its staging record', async context => {
@@ -283,6 +283,41 @@ for (const operation of ['authorize', 'enqueue'] as const) {
 		assert.equal(database.prepare('SELECT COUNT(*) AS count FROM delivery_queue').get()?.count, fixture.jobs.length);
 	});
 }
+
+void test('delivery shutdown refuses a new publication while older staging cleanup settles', { timeout: 10_000 }, async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const { service, outputRoot, privateStagingRoot } = fixture;
+	const previous = await fixture.claim(fixture.jobs[0]);
+	assert.ok(previous);
+	await sealDelivery(service, previous.claimId);
+	await service.revokeRoot(fixture.grantId);
+	const otherRoot = join(dirname(outputRoot), 'publication-destination');
+	await mkdir(otherRoot);
+	const otherGrant = await service.authorizeRoot(otherRoot);
+	const request = deliveryDescription(otherGrant.grantId);
+	const queued = await service.enqueue(request, null, admission(request));
+	const claim = await service.claimNext(authority(request), queued.jobId);
+	assert.ok(claim);
+	await sealDelivery(service, claim.claimId);
+	fixture.gateRemovalReceipt();
+	const authorizing = service.reauthorizeRoot(fixture.grantId, outputRoot);
+	await fixture.removed;
+	const closing = service.close();
+	try {
+		await assert.rejects(completeDelivery(service, claim), /delivery service is closing/u);
+		assert.deepEqual(await readdir(otherRoot), []);
+	} finally {
+		fixture.releaseRemovalReceipt();
+		await Promise.allSettled([authorizing, closing]);
+	}
+	await Promise.all([authorizing, closing]);
+	using database = new DatabaseSync(join(dirname(outputRoot), 'delivery.sqlite'), { readOnly: true });
+	const row = database.prepare('SELECT state, attempt, claim_id, result_json FROM delivery_queue WHERE job_id = ?').get(queued.jobId);
+	assert.deepEqual({ ...row }, { state: 'queued', attempt: 1, claim_id: null, result_json: null });
+	assert.equal(database.prepare('SELECT 1 FROM delivery_publication_journal WHERE job_id = ?').get(queued.jobId), undefined);
+	assert.deepEqual(await readdir(otherRoot), []);
+	assert.deepEqual(await readdir(privateStagingRoot), []);
+});
 
 for (const operation of ['write', 'patch'] as const) {
 	void test(`cancelling a delivery rejects a late native ${operation} receipt`, { timeout: 10_000 }, async context => {

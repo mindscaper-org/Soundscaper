@@ -370,6 +370,7 @@ export class SoundscaperDeliveryService {
 		currentAuthority: SoundscaperDeliveryCurrentAuthorityV1;
 		revalidateAuthority: () => PromiseLike<SoundscaperDeliveryCurrentAuthorityV1> | SoundscaperDeliveryCurrentAuthorityV1;
 	}>): Promise<SoundscaperDeliverySummary> {
+		this.#assertOpen('admission');
 		const row = this.#claim(request.claimId);
 		const write = this.#sealedWrites.get(row.job_id);
 		if (!write) throw new Error('The delivery claim has no live sealed native session.');
