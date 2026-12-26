@@ -71,30 +71,32 @@ export function repairTempoEvents(value: unknown): TimingMapRepair | null {
 
 /** Use the saved clock authority with an intact origin. The complete map must still pass admission. */
 function repairTempoEventOrder(map: DataRecord, events: readonly DataRecord[]): TimingMapRepair | null {
-	if (events.length < 3) return null;
+	if (events.length < 2) return null;
 	if (map.mode === 'sampleLocked') {
 		const timed: { event: DataRecord; sample: number }[] = [];
-		for (const [index, event] of events.entries()) {
+		for (const event of events) {
 			const sample = event.samplePosition;
-			if (typeof sample !== 'number' || !Number.isSafeInteger(sample) || (index === 0 ? sample !== 0 : sample <= 0)) return null;
+			if (typeof sample !== 'number' || !Number.isSafeInteger(sample) || sample < 0) return null;
 			timed.push({ event, sample });
 		}
 		timed.sort((left, right) => left.sample - right.sample);
+		if (timed[0]?.sample !== 0) return null;
 		return orderedTempoMap(map, events, timed.map(({ event }) => event), 'sample');
 	}
 	const timed: { event: DataRecord; beat: Rational }[] = [];
 	try {
-		for (const [index, event] of events.entries()) {
+		for (const event of events) {
 			const position = record(event.beat);
 			if (typeof position?.num !== 'number' || typeof position.den !== 'number') return null;
 			const beat = normalizeRational({ num: position.num, den: position.den }, {
 				maximumDenominator: AUDIO_EDITOR_COORDINATE_MAXIMUM_DENOMINATOR,
 			});
-			if (beat.num !== position.num || beat.den !== position.den || (index === 0 ? beat.num !== 0 : beat.num <= 0)) return null;
+			if (beat.num !== position.num || beat.den !== position.den || beat.num < 0) return null;
 			timed.push({ event, beat });
 		}
 	} catch { return null; }
 	timed.sort((left, right) => compareRationals(left.beat, right.beat));
+	if (timed[0]?.beat.num !== 0) return null;
 	return orderedTempoMap(map, events, timed.map(({ event }) => event), 'beat');
 }
 
@@ -145,10 +147,10 @@ export function repairSignatureEvents(value: unknown): TimingMapRepair | null {
 	if (omitted.length) return {
 		withHeldEvents: { ...map, events: checked }, retained: { ...map, events: events.slice(0, omitted[0]) }, omitted, omittedNumerators,
 	};
-	if (checked.length < 3 || checked[0]?.bar !== 0
+	if (checked.length < 2
 		|| checked.some(({ bar }) => typeof bar !== 'number' || !Number.isSafeInteger(bar) || bar < 0)) return null;
 	const ordered = [...checked].sort((left, right) => Number(left.bar) - Number(right.bar));
-	if (ordered.every((event, index) => event === checked[index])) return null;
+	if (ordered[0]?.bar !== 0 || ordered.every((event, index) => event === checked[index])) return null;
 	const repaired = { ...map, events: ordered };
 	return { withHeldEvents: repaired, retained: repaired, omitted,
 		orderRepairReason: 'Restored the original order of time signatures from their saved bar positions.' };

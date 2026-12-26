@@ -20,7 +20,7 @@ const PCM = Float32Array.from({ length: 64 }, (_, frame) => frame === 5 ? -0 : f
 const GUIDE = Float32Array.from({ length: 64 }, (_, frame) => frame === 5 ? -0 : frame % 2 === 0 ? -0.5 : 0.125);
 
 for (const damage of ['unrelated-metadata', 'tempo-order', 'tempo-order-and-equivalent-rate', 'duplicate-beat',
-	'duplicate-beat-and-equivalent-rate', 'duplicate-id', 'displaced-origin', 'sample-locked-order',
+	'duplicate-beat-and-equivalent-rate', 'duplicate-id', 'musical-order-with-missing-origin', 'displaced-origin', 'sample-locked-order',
 	'sample-locked-order-and-equivalent-rate', 'sample-locked-order-with-conflicting-sample',
 	'sample-locked-order-with-duplicate-sample', 'sample-locked-order-with-displaced-origin'] as const) {
 	void test(`Scape Recover Copy restores only unambiguous tempo order after ${damage}`, async context => {
@@ -72,6 +72,7 @@ for (const damage of ['unrelated-metadata', 'tempo-order', 'tempo-order-and-equi
 			if (damage === 'sample-locked-order-with-conflicting-sample') first.samplePosition = 241;
 			if (damage === 'sample-locked-order-with-duplicate-sample') first.samplePosition = last.samplePosition;
 			raw.tempoMap.events = damage.endsWith('displaced-origin') ? [first, origin, last] : [origin, last, first];
+			if (damage === 'musical-order-with-missing-origin') raw.tempoMap.events = [last, first];
 			if (damage === 'duplicate-beat' || damage === 'duplicate-beat-and-equivalent-rate') {
 				raw.tempoMap.events.push({ ...first, id: 'competing-change', bpm: last.bpm });
 			}
@@ -89,7 +90,8 @@ for (const damage of ['unrelated-metadata', 'tempo-order', 'tempo-order-and-equi
 		assert.deepEqual(recovered.clips, project.clips);
 		assert.deepEqual(recovered.signatureMap, project.signatureMap);
 		const reordered = damage === 'tempo-order' || damage === 'tempo-order-and-equivalent-rate'
-			|| damage === 'sample-locked-order' || damage === 'sample-locked-order-and-equivalent-rate';
+			|| damage === 'sample-locked-order' || damage === 'sample-locked-order-and-equivalent-rate'
+			|| damage.endsWith('displaced-origin');
 		const preserved = reordered || damage === 'unrelated-metadata';
 		const expected = preserved ? [560, 1_392, GUIDE_START] : [480, 1_200, GUIDE_START];
 		assert.deepEqual(starts(recovered), expected);
