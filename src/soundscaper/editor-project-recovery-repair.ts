@@ -514,7 +514,7 @@ function repairClips(value: unknown, path: 'clips' | 'projectBin.clips', availab
 	return values(value).filter((value, index) => {
 		const clip = record(value);
 		const item = `${path}[${String(index)}]`;
-		if (!clip || !available.has(String(clip.sourceId))) {
+		if (typeof clip?.sourceId !== 'string' || !available.has(clip.sourceId)) {
 			note(item, 'Removed a clip whose media is unavailable.', path === 'clips' ? 'clip-media-unavailable' : 'bin-media-unavailable');
 			return false;
 		}

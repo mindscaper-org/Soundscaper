@@ -55,6 +55,45 @@ void test('recovery reports damaged sources and clips by their original document
 	}
 });
 
+void test('Recover Copy omits malformed source references and preserves their intact sibling clips', async context => {
+	const sender = createSoundscaperEphemeralProjectStore();
+	const recipient = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { try { await sender.close(); } finally { await recipient.close(); } });
+	const pcm = Float32Array.of(-0, 0.125, -0.5, 0.375);
+	const source = createAudioSource({ id: 'dialogue', frameCount: pcm.length, channelCount: 1 });
+	const writer = await sender.beginSourceWrite(source.storageKey, source);
+	await writer.write([pcm]);
+	await writer.commit();
+	const clips = ['invalid-timeline-reference', 'retained-timeline'].map((id, index) => createAudioClip({
+		id, sourceId: source.id, durationFrames: pcm.length, timelineStartFrame: index * pcm.length,
+	}));
+	const bin = ['invalid-bin-reference', 'retained-bin'].map(id => createAudioClip({
+		id, sourceId: source.id, durationFrames: pcm.length, binItemId: `${id}-item`,
+	}));
+	const original = createSoundscaperProject({ id: 'malformed-clip-sources', sources: [source], clips, projectBin: { clips: bin },
+		tracks: [createAudioTrack({ id: 'voice', clipIds: clips.map(({ id }) => id) })] });
+	const runtime = createSoundscaperScapeNativeRuntime();
+	const saved = await runtime.exportScapeProject(original, sender);
+	assert.ok(saved.blob);
+	const damaged = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
+		const raw = document as { clips: { sourceId: unknown }[]; projectBin: { clips: { sourceId: unknown }[] } };
+		raw.clips[0]!.sourceId = { toString: null };
+		raw.projectBin.clips[0]!.sourceId = [source.id];
+	});
+
+	const recovered = await runtime.importScapeProject(damaged, recipient, { recover: true });
+	const reopened: unknown = await recipient.loadProject(recovered.project.id);
+	assert.ok(validateSoundscaperProject(reopened));
+	assert.notEqual(reopened.id, original.id);
+	assert.deepEqual(reopened.clips, [clips[1]]);
+	assert.deepEqual(reopened.tracks[0]?.clipIds, [clips[1]?.id]);
+	assert.deepEqual(reopened.projectBin.clips, [bin[1]]);
+	assertPcmChannelsEqual(await readCustodyPcm(recipient, source), [pcm], source.id);
+	const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
+	assert.deepEqual(changes.filter(({ path }) => path === 'clips[0]' || path === 'projectBin.clips[0]')
+		.map(({ path, reasonCode }) => [path, reasonCode]), [['clips[0]', 'clip-media-unavailable'], ['projectBin.clips[0]', 'bin-media-unavailable']]);
+});
+
 void test('Recover Copy skips source comparisons when its report already identifies the repaired source', async context => {
 	const sender = createSoundscaperEphemeralProjectStore();
 	const recipient = createSoundscaperEphemeralProjectStore();
