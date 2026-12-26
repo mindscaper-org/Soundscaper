@@ -15,12 +15,14 @@ import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine
 import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
 for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-invalid-type', 'contradictory-audio-fields',
-	'conflicting-clip-owner', 'unverified-pcm', 'empty-audio-type', 'empty-competing-label-shape'] as const) {
+	'conflicting-clip-owner', 'unverified-pcm', 'empty-audio-type', 'empty-competing-label-shape',
+	'absent-audio-type-with-metadata', 'absent-audio-type-with-unverified-sibling'] as const) {
 	void test(`A real recovered archive renders exact tracks after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); await recipient.close(); });
 		const sampleRate = 48_000;
+		const lostSibling = damage === 'absent-audio-type-with-unverified-sibling';
 		const entries = await Promise.all(['dialogue', 'music'].map(async (id, index) => {
 			const pcm = new Float32Array(96).fill(index === 0 ? 0.5 : -0.25);
 			const packet = new DataView(new ArrayBuffer(4 + pcm.byteLength));
@@ -78,13 +80,14 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 			else if (damage === 'explicit-invalid-type') raw.tracks[0]!.type = 'opaque-future';
 			else {
 				delete raw.tracks[0]!.type;
+				if (damage === 'absent-audio-type-with-metadata') raw.metadata.year = 2026;
 				if (damage === 'contradictory-audio-fields') raw.tracks[0]!.labels = [];
 				if (damage === 'conflicting-clip-owner') raw.tracks[1]!.clipIds = ['music-clip', 'dialogue-clip'];
 			}
 		});
-		const damaged = damage === 'unverified-pcm' ? await rewriteScapeManifest(damagedDocument, (manifest: unknown) => {
+		const damaged = damage === 'unverified-pcm' || lostSibling ? await rewriteScapeManifest(damagedDocument, (manifest: unknown) => {
 			const { assets } = manifest as { assets: { sourceId: string; sha256: string }[] };
-			const target = assets.find(({ sourceId }) => sourceId === 'dialogue-source');
+			const target = assets.find(({ sourceId }) => sourceId === (lostSibling ? 'music-source' : 'dialogue-source'));
 			assert.ok(target);
 			target.sha256 = 'f'.repeat(64);
 		}) : damagedDocument;
@@ -93,7 +96,7 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
 		const actual = await render(reopened, recipient);
-		assert.deepEqual(actual.slice(128, 224), expected.slice(128, 224));
+		assert.deepEqual(actual.slice(128, 224), lostSibling ? new Float32Array(96) : expected.slice(128, 224));
 		const typeRepairs = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.endsWith('.type')) ?? [];
 		if (damage === 'conflicting-clip-owner') {
@@ -110,6 +113,14 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 			return;
 		}
 		assert.equal(actual[30], expected[30], `dialogue after ${damage}`);
+		if (lostSibling) {
+			assert.deepEqual(actual.slice(0, 128), expected.slice(0, 128));
+			assert.deepEqual(reopened.sources, project.sources.slice(0, 1));
+			assert.deepEqual(reopened.clips, project.clips.slice(0, 1));
+			assert.deepEqual(reopened.tracks, [project.tracks[0], { ...project.tracks[1], clipIds: [] }]);
+			assert.deepEqual(typeRepairs.map(({ path, reasonCode }) => [path, reasonCode]), [['tracks[0].type', 'data-reset']]);
+			return;
+		}
 		assert.deepEqual(actual, expected);
 		if (damage === 'empty-competing-label-shape') {
 			assert.deepEqual(reopened.tracks, project.tracks.slice(0, 2));
@@ -124,7 +135,7 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 		assert.deepEqual(reopened.selection, project.selection);
 		assert.deepEqual(reopened.mixer, project.mixer);
 		assert.deepEqual(reopened.automationLanes, project.automationLanes);
-		const repairedType = damage === 'absent-audio-type' ? 'tracks[0].type' : damage === 'empty-audio-type' ? 'tracks[2].type' : null;
+		const repairedType = damage.startsWith('absent-audio-type') ? 'tracks[0].type' : damage === 'empty-audio-type' ? 'tracks[2].type' : null;
 		assert.deepEqual(typeRepairs.map(({ path, reasonCode }) => [path, reasonCode]), repairedType ? [[repairedType, 'data-reset']] : []);
 		if (emptyCase) assert.match(typeRepairs[0]!.reason, /saved insert rack and controls/u);
 	});

@@ -28,7 +28,8 @@ import {
 import { repairSoundscaperRecoveryTakeMedia, restoreSoundscaperRecoveryTakeGroups } from './editor-project-recovery-takes.ts';
 import { repairSoundscaperRecoverySequenceNames } from './editor-project-recovery-timing.ts';
 import {
-	repairSoundscaperRecoveryFolderPresentation, repairSoundscaperRecoveryTrackTypes, restoreSoundscaperRecoveryTracks,
+	createSoundscaperRecoveryTrackTypeInference, repairSoundscaperRecoveryFolderPresentation,
+	repairSoundscaperRecoveryTrackTypes, restoreSoundscaperRecoveryTracks,
 } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 import {
@@ -139,7 +140,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		for (const { index, field, reason } of repairedFreeze.edits) note(`tracks[${String(index)}].audioFreeze.${field}`, reason);
 		return report(original, repairedFreeze.project, changes);
 	}
-	const repairedTrackTypes = repairSoundscaperRecoveryTrackTypes(original, available, hasVerifiedAudio, archiveEvidence?.verifiedVideoOriginals);
+	const trackTypeInference = createSoundscaperRecoveryTrackTypeInference(original, hasVerifiedAudio, archiveEvidence?.verifiedVideoOriginals);
+	const repairedTrackTypes = repairSoundscaperRecoveryTrackTypes(original, available, trackTypeInference);
 	if (repairedTrackTypes) {
 		for (const { index, reason } of repairedTrackTypes.edits) note(`tracks[${String(index)}].type`, reason);
 		return report(original, repairedTrackTypes.project, changes);
@@ -217,7 +219,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreSoundscaperRecoverySources(values(raw.sources), sourceSlots, attempt, note, hasVerifiedAudio, archiveEvidence?.verifiedVideoOriginals);
 	// Recover sequence clocks first; hierarchy and ownership are rebuilt as tracks are admitted.
 	restoreSoundscaperRecoverySequences(raw, attempt, note);
-	restoreSoundscaperRecoveryTracks(raw, project, attempt, note);
+	restoreSoundscaperRecoveryTracks(raw, project, attempt, note, trackTypeInference);
 	const acceptedTracks = ids(project.tracks);
 	const exactPictureRepairs = videoClipOwnershipAtRecoveredClocks(repairedVideoClips, original.sampleRate, project);
 	restoreSoundscaperRecoveryClipGroups(withRecoveredVideoClipOwnership(raw, exactPictureRepairs), acceptedTracks, attempt, note, clipSlots, {

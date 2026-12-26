@@ -24,7 +24,7 @@ import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/sca
 const siblingFixture = videoTimingProbeMedia.find(({ id }) => id === 'vfr-irregular-webm-v1')!;
 
 for (const damage of ['unrelated-metadata', 'absent-video-type', 'explicit-invalid-type', 'competing-clip-owner',
-	'contradictory-track-controls', 'unverified-picture', 'external-descriptor'] as const) {
+	'contradictory-track-controls', 'unverified-picture', 'external-descriptor', 'absent-video-type-with-metadata'] as const) {
 	void test(`A real recovered archive keeps exact picture track ownership after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
@@ -80,6 +80,7 @@ for (const damage of ['unrelated-metadata', 'absent-video-type', 'explicit-inval
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (damage === 'explicit-invalid-type') raw.tracks[0]!.type = 'future-picture';
 			else delete raw.tracks[0]!.type;
+			if (damage === 'absent-video-type-with-metadata') raw.metadata.year = 2026;
 			if (damage === 'competing-clip-owner') raw.tracks[1]!.clipIds = [target.clip.id, guide.clip.id];
 			if (damage === 'contradictory-track-controls') raw.tracks[0]!.hidden = 'apparently hidden';
 		});
@@ -99,7 +100,8 @@ for (const damage of ['unrelated-metadata', 'absent-video-type', 'explicit-inval
 		const reopened: unknown = await recipient.loadProject(result.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
-		const retainsTrack = damage === 'unrelated-metadata' || damage === 'absent-video-type';
+		const repairsType = damage.startsWith('absent-video-type');
+		const retainsTrack = damage === 'unrelated-metadata' || repairsType;
 		const competingOwner = damage === 'competing-clip-owner';
 		const retainsPicture = retainsTrack || competingOwner;
 		const tracks = competingOwner ? [{ ...project.tracks[1], clipIds: [target.clip.id, guide.clip.id] }, project.tracks[2]] : project.tracks.slice(1);
@@ -114,7 +116,7 @@ for (const damage of ['unrelated-metadata', 'absent-video-type', 'explicit-inval
 		}
 		const changes: readonly ProjectRecoveryChange[] = result.recoveryChanges ?? [];
 		assert.deepEqual(changes.filter(({ path }) => path.endsWith('.type')).map(({ path, reasonCode }) => [path, reasonCode]),
-			damage === 'absent-video-type' ? [['tracks[0].type', 'data-reset']] : []);
+			repairsType ? [['tracks[0].type', 'data-reset']] : []);
 		assert.deepEqual(await readCustodyPcm(recipient, audio), [pcm]);
 		const inputs: ReadonlyArray<{ kind: string; sourceId: string | null }> = createVideoExportPlan(reopened, { format: 'webm' }).inputs;
 		assert.deepEqual(inputs.filter(({ kind }) => kind === 'video-source').map(({ sourceId }) => sourceId),

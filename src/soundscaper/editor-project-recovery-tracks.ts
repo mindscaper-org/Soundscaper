@@ -12,38 +12,66 @@ type LabelAnchor = 'sample' | 'musical';
 type LabelRepair = Readonly<{ anchor: LabelAnchor; value: DataRecord; restoredAnchor: boolean; restoredColor: boolean }>;
 type FolderPresentationReset = Readonly<{ index: number; field: 'height' | 'collapsed'; reason: string }>;
 type TrackTypeRepair = Readonly<{ index: number; reason: string }>;
+type InferredTrackType = Readonly<{ type: 'audio' | 'video' | 'label'; reason: string }>;
 
-/** Recover absent track discriminators from authored content and the exact saved graph. */
-export function repairSoundscaperRecoveryTrackTypes(
-	saved: DataRecord, available: ReadonlySet<string>, hasVerifiedAudio: (id: string) => boolean,
+export function createSoundscaperRecoveryTrackTypeInference(saved: DataRecord, hasVerifiedAudio: (id: string) => boolean,
 	verifiedVideoOriginals?: ReadonlySet<string>,
-): Readonly<{ project: SoundscaperProject; edits: readonly TrackTypeRepair[] }> | null {
-	const edits: TrackTypeRepair[] = [];
+) {
+	const tracks = values(saved.tracks);
 	let clipsById: ReadonlyMap<unknown, DataRecord | null> | undefined;
-	const tracks = values(saved.tracks).map((value, index) => {
-		const track = record(value);
-		if (!track || Object.hasOwn(track, 'type')) return value;
+	let ownersByClipId: ReadonlyMap<unknown, Readonly<{ id: unknown; owner: unknown }> | null> | undefined;
+	let sequencesById: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	const getClip = (id: unknown) => (clipsById ??= exactRecordIdIndex(values(saved.clips).map(record).filter(clip => clip !== null))).get(id);
+	const infer = (track: DataRecord): InferredTrackType | null => {
+		if (Object.hasOwn(track, 'type')) return null;
 		if (hasSavedLabels(track)) {
-			edits.push({ index, reason: 'Restored the missing label track type from its saved labels.' });
-			return { ...track, type: 'label' };
+			return { type: 'label', reason: 'Restored the missing label track type from its saved labels.' };
 		}
-		if (Object.hasOwn(track, 'labels')) return value;
+		if (Object.hasOwn(track, 'labels')) return null;
 		const clipIds = values(track.clipIds);
 		if (!clipIds.length) {
-			if (!Array.isArray(track.clipIds) || !Array.isArray(track.effects) || typeof track.effectsActive !== 'boolean') return value;
-			edits.push({ index, reason: 'Restored the missing audio track type from its saved insert rack and controls.' });
-			return { ...track, type: 'audio' };
+			if (!Array.isArray(track.clipIds) || !Array.isArray(track.effects) || typeof track.effectsActive !== 'boolean') return null;
+			return { type: 'audio', reason: 'Restored the missing audio track type from its saved insert rack and controls.' };
 		}
-		const clips = clipsById ??= exactRecordIdIndex(values(saved.clips).map(record).filter(clip => clip !== null));
-		const type = clips.get(clipIds[0])?.kind;
-		if (type !== 'audio' && type !== 'video') return value;
+		const type = getClip(clipIds[0])?.kind;
+		if (type !== 'audio' && type !== 'video') return null;
 		if (!clipIds.every(clipId => {
-			const clip = clips.get(clipId);
+			const clip = getClip(clipId);
 			return clip?.kind === type && typeof clip.sourceId === 'string'
 				&& (type === 'audio' ? hasVerifiedAudio(clip.sourceId) : verifiedVideoOriginals?.has(clip.sourceId) === true);
-		})) return value;
-		edits.push({ index, reason: `Restored the missing ${type} track type from its saved clips.` });
-		return { ...track, type };
+		})) return null;
+		return { type, reason: `Restored the missing ${type} track type from its saved clips.` };
+	};
+	return { infer, recoverMediaType(index: number, trackId: string, owner: string, project: SoundscaperProject): InferredTrackType | null {
+		const track = record(tracks[index]);
+		if (!track || track.id !== trackId || saved.sampleRate !== project.sampleRate) return null;
+		const repair = infer(track);
+		if (!repair || repair.type === 'label') return null;
+		const clipIds = values(track.clipIds);
+		if (clipIds.length) {
+			ownersByClipId ??= exactRecordIdIndex(tracks.flatMap(value => values(record(value)?.clipIds).map(id => ({ id, owner: value }))));
+			if (!clipIds.every(id => ownersByClipId?.get(id)?.owner === track)) return null;
+		}
+		if (repair.type === 'video') {
+			sequencesById ??= exactRecordIdIndex(values(saved.sequences).map(record).filter(sequence => sequence !== null));
+			const rate = project.sequences.find(({ id }) => id === owner)?.rate;
+			if (!rate || !sameProjectSnapshot(sequencesById.get(owner)?.rate, rate)) return null;
+		} else if (clipIds.some(id => getClip(id)?.anchor === 'musical') && !sameProjectSnapshot(saved.tempoMap, project.tempoMap)) return null;
+		return repair;
+	} };
+}
+
+/** Recover absent track discriminators from authored content and the exact saved graph. */
+export function repairSoundscaperRecoveryTrackTypes(saved: DataRecord, available: ReadonlySet<string>,
+	inference: ReturnType<typeof createSoundscaperRecoveryTrackTypeInference>,
+): Readonly<{ project: SoundscaperProject; edits: readonly TrackTypeRepair[] }> | null {
+	const edits: TrackTypeRepair[] = [];
+	const tracks = values(saved.tracks).map((value, index) => {
+		const track = record(value);
+		const repair = track && inference.infer(track);
+		if (!repair) return value;
+		edits.push({ index, reason: repair.reason });
+		return { ...track, type: repair.type };
 	});
 	if (!edits.length || !values(saved.sources).every(value => {
 		const source = record(value);
@@ -58,6 +86,7 @@ export function repairSoundscaperRecoveryTrackTypes(
 export function restoreSoundscaperRecoveryTracks(
 	raw: DataRecord, project: SoundscaperProject, attempt: Admission,
 	note: (path: string, reason: string, reasonCode?: 'track-removed') => void,
+	inference: ReturnType<typeof createSoundscaperRecoveryTrackTypeInference>,
 ): void {
 	const tracks = values(raw.tracks).map(record);
 	const candidates = tracks.map(track => track && trackWithoutRelationships(track));
@@ -68,12 +97,12 @@ export function restoreSoundscaperRecoveryTracks(
 	let exactTempo: boolean | undefined;
 	const admitsLabelClock = (anchor: LabelAnchor): boolean => raw.sampleRate === project.sampleRate
 		&& (anchor === 'sample' || (exactTempo ??= sameProjectSnapshot(raw.tempoMap, project.tempoMap)));
-	const admitsLabelOwner = (track: DataRecord, trackId: string): boolean => {
+	const exactSavedOwner = (track: DataRecord, trackId: string): string | null => {
 		const owner = owners.get(trackId);
-		if (!owner) return false;
+		if (!owner) return null;
 		tracksById ??= exactRecordIdIndex(tracks.filter(track => track !== null));
 		savedClaims ??= savedTrackSequenceClaims(raw.sequences);
-		return tracksById.get(trackId) === track && savedClaims.get(trackId) === owner;
+		return tracksById.get(trackId) === track && savedClaims.get(trackId) === owner ? owner : null;
 	};
 	const appendTracks = (draft: DataRecord, additions: readonly unknown[]): void => {
 		const bySequence = new Map<unknown, unknown[]>();
@@ -114,14 +143,19 @@ export function restoreSoundscaperRecoveryTracks(
 		const addTrack = (value: unknown, reportFailure = true): boolean =>
 			attempt(path, draft => { appendTracks(draft, [value]); }, true, reportFailure);
 		const trackId = track.id;
-		if (!Object.hasOwn(track, 'type') && typeof trackId === 'string' && hasSavedLabels(track)
-			&& admitsLabelOwner(track, trackId)
-			&& values(track.labels).every(value => {
-				const anchor = record(value)?.anchor;
-				return (anchor === 'sample' || anchor === 'musical') && admitsLabelClock(anchor);
-			}) && addTrack({ ...candidate, type: 'label' }, false)) {
-			note(`${path}.type`, 'Restored the missing label track type from its saved labels.');
-			return;
+		if (!Object.hasOwn(track, 'type') && typeof trackId === 'string') {
+			const owner = exactSavedOwner(track, trackId);
+			if (owner) {
+				const label = hasSavedLabels(track) && values(track.labels).every(value => {
+					const anchor = record(value)?.anchor;
+					return (anchor === 'sample' || anchor === 'musical') && admitsLabelClock(anchor);
+				});
+				const repair = label ? inference.infer(track) : inference.recoverMediaType(index, trackId, owner, project);
+				if (repair && addTrack({ ...candidate, type: repair.type }, false)) {
+					note(`${path}.type`, repair.reason);
+					return;
+				}
+			}
 		}
 		if (addTrack(candidate)) return;
 		if (typeof trackId !== 'string' || !trackId.trim() || !['audio', 'label', 'video'].includes(String(track.type))) return;
@@ -134,7 +168,7 @@ export function restoreSoundscaperRecoveryTracks(
 			if (['id', 'type', 'clipIds', 'laneGroupId', 'audioFreeze'].includes(field)) continue;
 			if (field === 'labels' && Array.isArray(candidate.labels)) {
 				restoreTrackLabels(values(candidate.labels), trackId, path, attempt, note,
-					anchor => track.type === 'label' && admitsLabelClock(anchor) && admitsLabelOwner(track, trackId));
+					anchor => track.type === 'label' && admitsLabelClock(anchor) && exactSavedOwner(track, trackId) !== null);
 				continue;
 			}
 			attempt(`${path}.${field}`, draft => {
