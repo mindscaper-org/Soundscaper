@@ -298,7 +298,7 @@ export class SoundscaperDeliveryService {
 				continue;
 			}
 			const claimId = randomId();
-			if (!this.#repository.claim(row.job_id, claimId)) return null;
+			if (!this.#repository.claim(row.job_id, claimId)) continue;
 			return Object.freeze({ jobId: row.job_id, claimId, description, plan });
 		}
 		return null;

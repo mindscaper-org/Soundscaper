@@ -14,7 +14,33 @@ import { SoundscaperDesktopProjectLibraryMain } from '../desktop/soundscaper-pro
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+
+for (const targeted of [false, true]) {
+	test(`a ${targeted ? 'targeted' : 'queue-wide'} claim resolves correctly when its first job is cancelled during destination observation`, async context => {
+		const fixture = await deliveryClaimFixture(context, 1);
+		const [first, next] = fixture.jobs;
+		fixture.gateRevalidation();
+		const claiming = fixture.claim(targeted ? first : undefined);
+		try {
+			await fixture.revalidating;
+			await fixture.service.cancel(first);
+		} finally { fixture.releaseRevalidation(); }
+		const claim = await claiming;
+		const { entries } = fixture.service.list({ currentProjectIdentity: deliveryDescription(fixture.grantId).projectIdentity });
+		if (targeted) {
+			assert.equal(claim, null);
+			assert.deepEqual(entries.map(({ state }) => state), ['cancelled', 'queued']);
+			return;
+		}
+		assert.equal(claim?.jobId, next);
+		assert.deepEqual(entries.map(({ state, attempt }) => [state, attempt]), [['cancelled', 0], ['running', 1]]);
+		assert.ok(claim);
+		await sealDelivery(fixture.service, claim.claimId);
+		assert.equal((await completeDelivery(fixture.service, claim)).state, 'completed');
+	});
+}
 
 test('a delivery claim rechecks committed project and destination authority after directory observation', async context => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-claim-authority-'));
