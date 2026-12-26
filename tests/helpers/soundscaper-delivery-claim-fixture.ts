@@ -47,6 +47,8 @@ export async function deliveryClaimFixture(context: TestContext, expectedRevalid
 	const sealReceipt = deferred<void>();
 	const aborting = deferred<void>();
 	const abortReceipt = deferred<void>();
+	const abandoning = deferred<void>();
+	const finishAbandonment = deferred<void>();
 	const removed = deferred<void>();
 	const removalReceipt = deferred<void>();
 	const published = deferred<void>();
@@ -58,15 +60,18 @@ export async function deliveryClaimFixture(context: TestContext, expectedRevalid
 	let raceStageReceipt = false;
 	let raceSealReceipt = false;
 	let raceAbortReceipt = false;
+	let holdAbandonment = false;
 	let raceRemovalReceipt = false;
 	let racePublishedReceipt = false;
 	let revalidations = 0;
+	let recoveryRemovals = 0;
 	const service = await SoundscaperDeliveryService.start({
 		databasePath: join(root, 'delivery.sqlite'),
 		...(now ? { now } : {}),
 		filesystem: {
 			...filesystem,
 			async removeRecovered(...args: Parameters<SoundscaperDeliveryFilesystemAuthority['removeRecovered']>) {
+				recoveryRemovals += 1;
 				const receipt = await filesystem.removeRecovered(...args);
 				if (raceRemovalReceipt) {
 					raceRemovalReceipt = false;
@@ -99,6 +104,15 @@ export async function deliveryClaimFixture(context: TestContext, expectedRevalid
 						aborting.resolve();
 						await abortReceipt.promise;
 						return receipt;
+					});
+				}
+				if (holdAbandonment) {
+					holdAbandonment = false;
+					const abandon = stage.abandon.bind(stage);
+					context.mock.method(stage, 'abandon', async () => {
+						abandoning.resolve();
+						await finishAbandonment.promise;
+						await abandon();
 					});
 				}
 				if (racePublishedReceipt) {
@@ -146,6 +160,7 @@ export async function deliveryClaimFixture(context: TestContext, expectedRevalid
 		enqueue: () => service.enqueue(queued, null, admission(queued)),
 		gateRevalidation: () => { raceClaims = true; },
 		revalidationCount: () => revalidations,
+		recoveryRemovalCount: () => recoveryRemovals,
 		revalidating: revalidating.promise,
 		releaseRevalidation: releaseRevalidation.resolve,
 		gateProjectRead: () => { raceProjectRead = true; },
@@ -160,6 +175,9 @@ export async function deliveryClaimFixture(context: TestContext, expectedRevalid
 		gateAbortReceipt: () => { raceAbortReceipt = true; },
 		aborting: aborting.promise,
 		releaseAbortReceipt: abortReceipt.resolve,
+		gateAbandonment: () => { holdAbandonment = true; },
+		abandoning: abandoning.promise,
+		releaseAbandonment: finishAbandonment.resolve,
 		gateRemovalReceipt: () => { raceRemovalReceipt = true; },
 		removed: removed.promise,
 		releaseRemovalReceipt: removalReceipt.resolve,

@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
 import { acquireSoundscaperDeliveryWriterLease, releaseSoundscaperDeliveryWriterLease } from '../desktop/soundscaper-delivery-database.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
+import { settle } from './helpers/async-test-control.ts';
 
 import {
 	admission,
@@ -75,6 +76,36 @@ test('concurrent service closure joins one recovery of the running claim', async
 	await Promise.all([firstClose, secondClose]);
 	assert.equal(fixture.revalidationCount(), 1);
 });
+
+for (const retirement of ['cancel', 'release', 'close'] as const) {
+	test(`delivery waits for a failed writer to close before ${retirement} recovers its staging file`, async context => {
+		const fixture = await deliveryClaimFixture(context, 1);
+		const job = fixture.jobs[0];
+		const claim = await fixture.claim(job);
+		assert.ok(claim);
+		fixture.gateAbandonment();
+		const { writeId } = await fixture.service.beginWrite({ claimId: claim.claimId, fileName: 'master.wav', size: 4 });
+		await fixture.service.writeChunk({ writeId, offset: 0, bytes: Uint8Array.of(1, 2) });
+		const refused = assert.rejects(fixture.service.writeChunk({ writeId, offset: 0, bytes: Uint8Array.of(3) }), /lost synchronization/u);
+		await fixture.abandoning;
+		fixture.gateRevalidation();
+		const retiring = retirement === 'cancel' ? fixture.service.cancel(job)
+			: retirement === 'release' ? fixture.service.releaseClaim(claim.claimId) : fixture.service.close();
+		try {
+			await settle(2);
+			assert.equal(fixture.revalidationCount() + fixture.recoveryRemovalCount(), 0, 'recovery began before the writing session closed');
+		} finally {
+			fixture.releaseAbandonment();
+			fixture.releaseRevalidation();
+			await Promise.all([retiring, refused]);
+		}
+		assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
+		if (retirement !== 'close') {
+			const rows = fixture.service.list({ currentProjectIdentity: claim.description.projectIdentity }).entries;
+			assert.equal(rows[0]?.state, retirement === 'cancel' ? 'cancelled' : 'queued');
+		}
+	});
+}
 
 test('a failed delivery lease release still closes the database connection', async (context) => {
 	const fixture = await deliveryClaimFixture(context, 0);
