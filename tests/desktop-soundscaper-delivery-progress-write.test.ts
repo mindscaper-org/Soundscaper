@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { DatabaseSync, StatementSync } from 'node:sqlite';
+import { dirname, join } from 'node:path';
+import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { acquireSoundscaperDeliveryWriterLease, initializeSoundscaperDeliveryDatabase } from '../desktop/soundscaper-delivery-database.ts';
@@ -132,6 +132,39 @@ test('delivery progress still reports a missing job without appending an event',
 	const repository = new SoundscaperDeliveryQueueRepository(database, () => lease, () => 1_000);
 	assert.throws(() => repository.progress('a'.repeat(48), 0.5), /job does not exist/u);
 	assert.deepEqual(repository.events(0, 100), { rows: [], hasMore: false });
+});
+
+test('delivery progress only prunes the journal beyond its retention limit', async context => {
+	const { service, jobs, claim, outputRoot } = await deliveryClaimFixture(context, 0);
+	const active = await claim(jobs[0]);
+	assert.ok(active);
+	const { nextSequence: initial } = service.events();
+	using database = new DatabaseSync(join(dirname(outputRoot), 'delivery.sqlite'));
+	database.prepare(`
+		WITH RECURSIVE historical(sequence) AS (
+			SELECT ? + 1 UNION ALL SELECT sequence + 1 FROM historical WHERE sequence < 9998
+		)
+		INSERT INTO delivery_events (sequence, event_json, created_at_ms)
+		SELECT sequence, '{"type":"progress","jobId":null,"state":"running"}', sequence FROM historical
+	`).run(initial);
+	database.prepare('UPDATE delivery_queue_state SET event_sequence = 9998 WHERE singleton = 1').run();
+	const boundaries: SQLInputValue[] = [];
+	const run: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['run']> = StatementSync.prototype.run;
+	const observe = context.mock.method(StatementSync.prototype, 'run', function (this: StatementSync, ...args: SQLInputValue[]) {
+		if (this.sourceSQL === 'DELETE FROM delivery_events WHERE sequence <= ?') boundaries.push(args[0]!);
+		return run.call(this, ...args);
+	});
+	try {
+		for (const progress of [0.125, 0.25, 0.5, 0.75]) service.updateProgress(active.claimId, progress);
+	} finally { observe.mock.restore(); }
+	const retained = database.prepare('SELECT MIN(sequence) AS first, MAX(sequence) AS last, COUNT(*) AS count FROM delivery_events').get();
+	assert.deepEqual({ ...retained }, { first: 3, last: 10_002, count: 10_000 });
+	const events = service.events({ afterSequence: 10_000 });
+	assert.deepEqual(events.events.map(({ sequence, type, jobId }) => [sequence, type, jobId]), [
+		[10_001, 'progress', active.jobId], [10_002, 'progress', active.jobId],
+	]);
+	assert.equal(events.nextSequence, 10_002);
+	assert.deepEqual(boundaries, [1, 2]);
 });
 
 async function request(port: MessagePort, sequence: number, operation: string, payload: unknown, ok = true): Promise<unknown> {

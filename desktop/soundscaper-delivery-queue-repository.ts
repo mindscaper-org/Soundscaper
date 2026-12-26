@@ -519,7 +519,7 @@ export class SoundscaperDeliveryQueueRepository {
 		const row = writes.advance.get() as Record<string, unknown>;
 		const sequence = Number(row.event_sequence);
 		writes.insert.run(sequence, JSON.stringify({ type, jobId, state }), this.#now());
-		writes.prune.run(sequence - RETAINED_EVENTS);
+		if (sequence > RETAINED_EVENTS) writes.prune.run(sequence - RETAINED_EVENTS);
 	}
 
 	#appendAttemptReport(
