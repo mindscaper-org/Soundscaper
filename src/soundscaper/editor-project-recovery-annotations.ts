@@ -5,6 +5,11 @@ import { AUDIO_EDITOR_TIMELINE_ANNOTATION_COLORS } from '../common/editor/timeli
 type DataRecord = Readonly<Record<string, unknown>>;
 type AnnotationChange = Readonly<{ field: 'color' | 'opaqueExtensions' | 'kind' | 'anchor'; reason: string }>;
 
+const COORDINATES_BY_ANCHOR = {
+	sample: ['positionFrame', 'startFrame', 'endFrame'],
+	musical: ['positionBeat', 'startBeat', 'endBeat'],
+} as const;
+
 /** Propose local annotation repairs for full collection admission against its saved owner. */
 export function repairSoundscaperRecoveryAnnotation(annotation: DataRecord): Readonly<{
 	annotation: DataRecord; changes: readonly AnnotationChange[];
@@ -15,11 +20,17 @@ export function repairSoundscaperRecoveryAnnotation(annotation: DataRecord): Rea
 		fields.color = 'auto';
 		changes.push({ field: 'color', reason: 'Reset an invalid annotation color to automatic.' });
 	}
-	if (!Object.hasOwn(annotation, 'anchor')
-		&& ((annotation.kind === 'marker' && Object.hasOwn(annotation, 'positionFrame'))
-			|| (annotation.kind === 'region' && Object.hasOwn(annotation, 'startFrame') && Object.hasOwn(annotation, 'endFrame')))) {
-		fields.anchor = 'sample';
-		changes.push({ field: 'anchor', reason: 'Restored the missing annotation anchor from its saved sample coordinates.' });
+	if (!Object.hasOwn(annotation, 'anchor')) {
+		for (const [anchor, [point, start, end]] of Object.entries(COORDINATES_BY_ANCHOR)) {
+			const marker = annotation.kind === 'marker' && Object.hasOwn(annotation, point);
+			const region = annotation.kind === 'region' && Object.hasOwn(annotation, start) && Object.hasOwn(annotation, end);
+			if (marker || region) {
+				fields.anchor = anchor;
+				const domain = anchor === 'sample' ? 'sample' : 'beat';
+				changes.push({ field: 'anchor', reason: `Restored the missing annotation anchor from its saved ${domain} coordinates.` });
+				break;
+			}
+		}
 	}
 	if (!Object.hasOwn(annotation, 'opaqueExtensions')) {
 		fields.opaqueExtensions = {};
@@ -27,8 +38,7 @@ export function repairSoundscaperRecoveryAnnotation(annotation: DataRecord): Rea
 	}
 	const { anchor } = annotation;
 	if ((anchor === 'sample' || anchor === 'musical') && !Object.hasOwn(annotation, 'kind')) {
-		const [point, start, end] = anchor === 'sample'
-			? ['positionFrame', 'startFrame', 'endFrame'] as const : ['positionBeat', 'startBeat', 'endBeat'] as const;
+		const [point, start, end] = COORDINATES_BY_ANCHOR[anchor];
 		const hasPoint = Object.hasOwn(annotation, point);
 		const hasStart = Object.hasOwn(annotation, start);
 		const hasEnd = Object.hasOwn(annotation, end);
