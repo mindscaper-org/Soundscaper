@@ -66,9 +66,9 @@ export function restoreSoundscaperRecoveryTracks(
 	let tracksById: ReadonlyMap<unknown, DataRecord | null> | undefined;
 	let savedClaims: ReadonlyMap<string, string | null> | undefined;
 	let exactTempo: boolean | undefined;
-	const admitsLabelClock = (track: DataRecord, trackId: string, anchor: LabelAnchor): boolean => {
-		if (raw.sampleRate !== project.sampleRate) return false;
-		if (anchor === 'musical' && !(exactTempo ??= sameProjectSnapshot(raw.tempoMap, project.tempoMap))) return false;
+	const admitsLabelClock = (anchor: LabelAnchor): boolean => raw.sampleRate === project.sampleRate
+		&& (anchor === 'sample' || (exactTempo ??= sameProjectSnapshot(raw.tempoMap, project.tempoMap)));
+	const admitsLabelOwner = (track: DataRecord, trackId: string): boolean => {
 		const owner = owners.get(trackId);
 		if (!owner) return false;
 		tracksById ??= exactRecordIdIndex(tracks.filter(track => track !== null));
@@ -115,9 +115,10 @@ export function restoreSoundscaperRecoveryTracks(
 			attempt(path, draft => { appendTracks(draft, [value]); }, true, reportFailure);
 		const trackId = track.id;
 		if (!Object.hasOwn(track, 'type') && typeof trackId === 'string' && hasSavedLabels(track)
+			&& admitsLabelOwner(track, trackId)
 			&& values(track.labels).every(value => {
 				const anchor = record(value)?.anchor;
-				return (anchor === 'sample' || anchor === 'musical') && admitsLabelClock(track, trackId, anchor);
+				return (anchor === 'sample' || anchor === 'musical') && admitsLabelClock(anchor);
 			}) && addTrack({ ...candidate, type: 'label' }, false)) {
 			note(`${path}.type`, 'Restored the missing label track type from its saved labels.');
 			return;
@@ -133,7 +134,7 @@ export function restoreSoundscaperRecoveryTracks(
 			if (['id', 'type', 'clipIds', 'laneGroupId', 'audioFreeze'].includes(field)) continue;
 			if (field === 'labels' && Array.isArray(candidate.labels)) {
 				restoreTrackLabels(values(candidate.labels), trackId, path, attempt, note,
-					anchor => track.type === 'label' && admitsLabelClock(track, trackId, anchor));
+					anchor => track.type === 'label' && admitsLabelClock(anchor) && admitsLabelOwner(track, trackId));
 				continue;
 			}
 			attempt(`${path}.${field}`, draft => {
@@ -147,7 +148,7 @@ export function restoreSoundscaperRecoveryTracks(
 }
 
 function hasSavedLabels(track: DataRecord): boolean {
-	return values(track.labels).length > 0 && !Object.hasOwn(track, 'clipIds');
+	return Array.isArray(track.labels) && !Object.hasOwn(track, 'clipIds');
 }
 
 function restoreTrackLabels(saved: readonly unknown[], trackId: string, trackPath: string, attempt: Admission,

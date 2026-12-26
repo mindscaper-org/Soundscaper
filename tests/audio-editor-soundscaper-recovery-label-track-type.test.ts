@@ -13,7 +13,8 @@ import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/sca
 
 for (const damage of ['unrelated-metadata', 'missing-label-type', 'missing-label-and-audio-type', 'conflicting-sequence',
 	'explicit-type', 'contradictory-media-fields', 'invalid-label-extent', 'missing-label-and-bad-guide',
-	'conflicting-sequence-and-bad-guide'] as const) {
+	'conflicting-sequence-and-bad-guide', 'missing-empty-label-type', 'missing-empty-label-and-bad-guide',
+	'conflicting-sequence-empty-label-and-bad-guide'] as const) {
 	void test(`Recover Copy preserves verified caption tracks after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); });
@@ -34,7 +35,8 @@ for (const damage of ['unrelated-metadata', 'missing-label-type', 'missing-label
 			await guideWriter.write([new Float32Array(pcm.length).fill(0.75)]);
 			await guideWriter.commit();
 		}
-		const captions = createLabelTrack({ id: 'captions', color: 'blue', name: 'Dialogue captions', height: 108, labels: [
+		const emptyCaptions = damage.includes('empty-label');
+		const captions = createLabelTrack({ id: 'captions', color: 'blue', name: 'Dialogue captions', height: 108, labels: emptyCaptions ? [] : [
 			{ id: 'absolute', title: 'First <cue>', color: 'green', startFrame: 0, endFrame: 12_000 },
 			{ id: 'musical', title: 'Second & last', color: 'red', anchor: 'musical',
 				startBeat: { num: 3, den: 1 }, endBeat: { num: 5, den: 1 } },
@@ -83,7 +85,8 @@ for (const damage of ['unrelated-metadata', 'missing-label-type', 'missing-label
 		assertPcmChannelsEqual(await readCustodyPcm(store, stored), [pcm], 'stored dialogue');
 		const repairs = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
 			?.filter(({ path }) => path.endsWith('.type')).map(({ path, reasonCode }) => [path, reasonCode]);
-		const inferredCaption = damage === 'missing-label-type' || damage === 'missing-label-and-audio-type' || damage === 'missing-label-and-bad-guide';
+		const inferredCaption = damage === 'missing-label-type' || damage === 'missing-label-and-audio-type'
+			|| damage === 'missing-label-and-bad-guide' || damage.startsWith('missing-empty-label');
 		const keepCaptions = damage === 'unrelated-metadata' || inferredCaption;
 		const retainedTracks = project.tracks.filter(({ id }) => keepCaptions || id !== captions.id);
 		assert.deepEqual(reopened.tracks, retainedTracks.map(track => track.id === guideTrack.id ? { ...track, clipIds: [] } : track));
@@ -92,8 +95,8 @@ for (const damage of ['unrelated-metadata', 'missing-label-type', 'missing-label
 			['tracks[1].type', 'data-reset'],
 		] : []);
 		await controller.actions.project.open(reopened);
-		if (keepCaptions) {
-			assert.deepEqual(reopened.sequences, project.sequences);
+		if (keepCaptions) assert.deepEqual(reopened.sequences, project.sequences);
+		if (keepCaptions && !emptyCaptions) {
 			const vtt = await controller.actions.labels.export({ format: 'vtt', download: false, trackIds: [captions.id] });
 			assert.equal(vtt.text, 'WEBVTT\n\n1\n00:00:00.000 --> 00:00:00.250\nFirst &lt;cue&gt;\n\n'
 				+ '2\n00:00:01.500 --> 00:00:03.000\nSecond &amp; last\n');
