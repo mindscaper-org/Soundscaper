@@ -233,7 +233,7 @@ void test('identical saved camera replicas recheck custody before reusing a repa
 	assert.ok(inspection.candidates[1]?.changes.some(change => change.path === 'sources[0]' && change.reasonCode === 'media-unavailable'));
 });
 
-void test('unchanged immutable video bodies reuse their digest after each fresh store lookup', async context => {
+void test('retained reviews verify the original video body for each candidate', async context => {
 	const { body, source } = await camera();
 	const project = createSoundscaperProject({ id: 'recovery-immutable-camera', sources: [source], revision: 1 });
 	const store = createSoundscaperEphemeralProjectStore();
@@ -258,8 +258,36 @@ void test('unchanged immutable video bodies reuse their digest after each fresh 
 	try {
 		const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
 		assert.deepEqual(inspection.candidates.map(candidate => candidate.status), ['usable', 'usable', 'usable']);
-		assert.deepEqual({ lookups, hashes }, { lookups: 3, hashes: 1 });
+		assert.deepEqual({ lookups, hashes }, { lookups: 3, hashes: 3 });
 	} finally { mock.mock.restore(); }
+});
+
+void test('a reused native Blob cannot hide an unreadable original in a later recovery candidate', async context => {
+	const directory = await mkdtemp(join(tmpdir(), 'soundscaper-recovery-file-backed-picture-'));
+	context.after(async () => { await rm(directory, { recursive: true, force: true }); });
+	const { body, source } = await camera();
+	const path = join(directory, 'camera.mp4');
+	await writeFile(path, new Uint8Array(await body.arrayBuffer()));
+	const snapshot = await openAsBlob(path);
+	assert.equal(Object.getPrototypeOf(snapshot), Blob.prototype);
+	const store = createSoundscaperEphemeralProjectStore();
+	context.after(async () => { await store.close(); });
+	const project = createSoundscaperProject({ id: 'recovery-file-backed-camera', sources: [source], revision: 1 });
+	let lookups = 0;
+	store.loadMediaAsset = async (key: string) => {
+		assert.equal(key, source.storageKey);
+		if (++lookups === 2) await utimes(path, new Date(1_000), new Date(1_000));
+		return snapshot;
+	};
+	store.readProjectRecoveryCandidates = async () => [
+		{ key: 'current', kind: 'current', revision: 1, project },
+		{ key: 'identical', kind: 'revision', revision: 1, project: structuredClone(project) },
+	];
+	const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
+	assert.equal(lookups, 2);
+	await assert.rejects(snapshot.arrayBuffer(), { name: 'NotReadableError' });
+	assert.deepEqual(inspection.candidates.map(({ status, changes }) => [status, changes]),
+		[['usable', []], ['unrecoverable', []]]);
 });
 
 void test('File Recover Project rechecks every timing body without decoding the same admitted clock repeatedly', async context => {

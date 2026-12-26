@@ -20,7 +20,6 @@ export interface SoundscaperRecoveryVideoStore {
 }
 
 export interface SoundscaperRecoveryVideoEvidence {
-	readonly originalDigests: WeakMap<Blob, string>;
 	readonly timingReferences: Map<string, Readonly<VideoTimingAssetReference>>;
 	readonly verifiedOriginals?: Set<string>;
 }
@@ -154,7 +153,7 @@ export async function soundscaperRecoveryVideoAvailable(
 	let blob: Blob;
 	try { blob = canonicalMediaContentBlob(value); } catch { return false; }
 	if (!blob.size || (typeof source.contentSha256 === 'string'
-		&& await verifiedVideoDigest(stored, blob, evidence?.originalDigests) !== source.contentSha256)) return false;
+		&& await digestMediaContent(blob) !== source.contentSha256)) return false;
 	if (source.timingAsset == null) return true;
 	let reference: Readonly<VideoTimingAssetReference>;
 	try { reference = normalizeVideoTimingAssetReference(source.timingAsset); } catch { return false; }
@@ -176,16 +175,6 @@ export async function soundscaperRecoveryVideoAvailable(
 		evidence?.timingReferences.set(reference.storageKey, reference);
 		return true;
 	} catch { return false; }
-}
-
-async function verifiedVideoDigest(stored: unknown, blob: Blob, videoDigests?: WeakMap<Blob, string>): Promise<string> {
-	// An exact immutable stored Blob can share its digest. File snapshots and linked originals require fresh reads.
-	const immutable = stored instanceof Blob && Object.getPrototypeOf(stored) === Blob.prototype ? stored : undefined;
-	const remembered = immutable && videoDigests?.get(immutable);
-	if (remembered !== undefined) return remembered;
-	const digest = await digestMediaContent(blob);
-	if (immutable) videoDigests?.set(immutable, digest);
-	return digest;
 }
 
 function indexSavedCandidates(saved: readonly unknown[], candidateIds: ReadonlySet<unknown>) {

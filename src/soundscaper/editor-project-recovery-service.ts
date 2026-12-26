@@ -56,7 +56,7 @@ export async function inspectSoundscaperProjectRecovery(
 	if (rows.length === 0) throw new Error('No saved project or retained revision is available for recovery.');
 	const candidates = [];
 	const availability = new Map<string, boolean>();
-	const videoEvidence: SoundscaperRecoveryVideoEvidence = { originalDigests: new WeakMap(), timingReferences: new Map() };
+	const videoEvidence: SoundscaperRecoveryVideoEvidence = { timingReferences: new Map() };
 	const preparedSnapshots = new Map<number, PreparedSnapshot>();
 	let title: string | undefined;
 	let timeout: Error | undefined;
@@ -199,7 +199,7 @@ export function createSoundscaperProjectRecoveryActions(store: SoundscaperProjec
 }
 
 async function readCandidateMedia(store: SoundscaperProjectRecoveryStore, row: ProjectRecoveryCandidate,
-	availability?: Map<string, boolean>, videoEvidence: SoundscaperRecoveryVideoEvidence = { originalDigests: new WeakMap(), timingReferences: new Map() },
+	availability?: Map<string, boolean>, videoEvidence: SoundscaperRecoveryVideoEvidence = { timingReferences: new Map() },
 ): Promise<CandidateMedia> {
 	if (!isCurrentProjectSchemaIdentity(row.project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) {
 		throw new Error('Recovery supports only the current Soundscaper project schema.');
