@@ -55,6 +55,7 @@ interface PublicationRecovery {
 }
 
 class SoundscaperDeliveryRecoveryRetiredError extends Error {}
+class SoundscaperDeliveryStageOwnershipError extends Error {}
 
 export class SoundscaperDeliveryPublication {
 	readonly #repository: SoundscaperDeliveryQueueRepository;
@@ -354,7 +355,7 @@ export class SoundscaperDeliveryPublication {
 				recoveryToken(row), rowRecoveryExpectation(row), fileFence,
 			);
 		if (removed === 'foreign') {
-			throw new Error('The recorded Soundscaper delivery staging leaf no longer belongs to its job.');
+			throw new SoundscaperDeliveryStageOwnershipError('The recorded Soundscaper delivery staging leaf no longer belongs to its job.');
 		}
 	}
 
@@ -423,12 +424,14 @@ export class SoundscaperDeliveryPublication {
 		const { row, root, fileFence, assertCurrent } = recovery;
 		assertCurrent();
 		try { await this.removeRecordedPartial(row, root, undefined, fileFence); return true; }
-		catch {
-			if (await this.#revalidateRecoveryRoot(recovery)) {
-				assertCurrent();
+		catch (error) {
+			if (!await this.#revalidateRecoveryRoot(recovery)) return false;
+			if (error instanceof SoundscaperDeliveryStageOwnershipError) {
 				this.#repository.discardJournalAndSetState(
 					row.job_id, 'failed', 'staging-ownership-lost', report,
 				);
+			} else {
+				this.#repository.setState(row.job_id, 'needs-authorization', 'publication-cleanup-unavailable');
 			}
 			return false;
 		}
@@ -496,7 +499,7 @@ function sealedRow(row: SoundscaperDeliveryPublicationAttempt): void {
 
 function recoveryToken(row: SoundscaperDeliveryStagingAttempt): string {
 	if (typeof row.staging_recovery_token !== 'string' || row.staging_recovery_token.length < 8) {
-		throw new Error('The recorded Soundscaper delivery stage has no native recovery authority.');
+		throw new SoundscaperDeliveryStageOwnershipError('The recorded Soundscaper delivery stage has no native recovery authority.');
 	}
 	return row.staging_recovery_token;
 }
@@ -505,7 +508,7 @@ function rowIdentity(row: SoundscaperDeliveryStagingAttempt): Readonly<{
 	volumeIdentity: string; fileIdentity: string;
 }> {
 	if (row.staging_volume_identity === null || row.staging_file_identity === null) {
-		throw new Error('The recorded Soundscaper delivery staging file has no authenticated identity.');
+		throw new SoundscaperDeliveryStageOwnershipError('The recorded Soundscaper delivery staging file has no authenticated identity.');
 	}
 	return Object.freeze({
 		volumeIdentity: row.staging_volume_identity,
@@ -519,7 +522,7 @@ function rowRecoveryExpectation(
 	const identity = rowIdentity(row);
 	if (row.staged_byte_length === null && row.staged_sha256 === null) return identity;
 	if (row.staged_byte_length === null || row.staged_sha256 === null) {
-		throw new Error('The recorded delivery stage has incomplete sealed recovery evidence.');
+		throw new SoundscaperDeliveryStageOwnershipError('The recorded delivery stage has incomplete sealed recovery evidence.');
 	}
 	return Object.freeze({
 		...identity, byteLength: row.staged_byte_length, sha256: row.staged_sha256,

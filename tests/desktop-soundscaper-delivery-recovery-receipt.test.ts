@@ -159,6 +159,7 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 		type RecoveryPhase = 'final-inspection' | 'durability-sync' | 'stage-cleanup';
 		let detachDuring: RecoveryPhase | null = null;
 		let inspectionUnavailable = false;
+		let cleanupUnavailable: 'before' | 'after' | null = null;
 		const detachOutput = async (phase: RecoveryPhase) => {
 			if (detachDuring !== phase) return;
 			detachDuring = null;
@@ -180,7 +181,10 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 				async removeRecovered(...args) {
 					await detachOutput('stage-cleanup');
 					await stat(args[0].rootPath);
-					return filesystem.removeRecovered(...args);
+					if (cleanupUnavailable === 'before') throw new Error('Temporary staging cleanup failure');
+					const removed = await filesystem.removeRecovered(...args);
+					if (cleanupUnavailable === 'after') throw new Error('Temporary staging cleanup acknowledgement failure');
+					return removed;
 				},
 			},
 			readProjectIdentity: () => request.projectIdentity,
@@ -288,6 +292,19 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 		assert.equal((await stat(file, { bigint: true })).ino, identity.ino);
 		assert.deepEqual(new Uint8Array(await readFile(file)), audio);
 		inspectionUnavailable = false;
+		for (const phase of ['before', 'after'] as const) {
+			cleanupUnavailable = phase;
+			await recovered.reauthorizeRoot(grant.grantId, output);
+			const pendingCleanup = recovered.list().entries[0];
+			assert.equal(pendingCleanup?.state, 'needs-authorization', phase);
+			assert.equal(pendingCleanup?.lastFailureCode, 'publication-cleanup-unavailable');
+			assert.deepEqual(pendingCleanup?.reportHistory, []);
+			assert.deepEqual(selectJournal.get(queued.jobId), retained);
+			assert.deepEqual(await readdir(staging), phase === 'before' ? staged : []);
+			assert.equal((await stat(file, { bigint: true })).ino, identity.ino);
+			assert.deepEqual(new Uint8Array(await readFile(file)), audio);
+		}
+		cleanupUnavailable = null;
 		await recovered.reauthorizeRoot(grant.grantId, output);
 		const completed = recovered.list().entries[0];
 		assert.equal(completed?.state, 'completed');
