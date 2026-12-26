@@ -34,7 +34,8 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 	'mixed-missing-sequence', 'mixed-missing-kind', 'mixed-missing-both', 'mixed-competing-track', 'mixed-duplicate-clip',
 	'missing-ownership-and-metadata', 'missing-ownership-with-damaged-clock', 'scaled-missing-kind',
 	'missing-picture-title', 'missing-picture-title-competing-track', 'missing-picture-title-invalid-extent',
-	'missing-picture-title-bad-digest', 'missing-picture-title-external-body', 'invalid-picture-title'] as const) {
+	'missing-picture-title-bad-digest', 'missing-picture-title-external-body', 'invalid-picture-title',
+	'independent-repair-competing-track', 'independent-repair-invalid-picture-extent'] as const) {
 	void test(`A real Recover Copy retains an exact secondary-picture group after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const granular = damage === 'missing-ownership-and-metadata' || damage === 'missing-ownership-with-damaged-clock';
@@ -43,6 +44,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 		context.after(async () => { await sender.close(); if (!controllerFixture) await recipient.close(); });
 		const external = damage.endsWith('external-body') || damage === 'external-descriptor-only';
 		const mixed = damage.startsWith('mixed-');
+		const independentRepair = damage.startsWith('independent-repair-');
 		const scaled = damage === 'scaled-missing-kind';
 		const sequences = [{ id: 'programme', rate: { num: 25, den: 1 } }, { id: 'alternate', rate: { num: 4, den: 1 } }];
 		const pictures = await Promise.all(videoTimingProbeMedia.map(async (fixture, index) => {
@@ -108,6 +110,7 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			const raw = document as { clips: Record<string, unknown>[]; metadata: Record<string, unknown>;
 				sequences: { trackIds: string[]; rate: unknown }[]; tracks: { clipIds: string[] }[]; sources: Record<string, unknown>[] };
 			const picture = raw.clips[guides.length + 1]!;
+			if (independentRepair) delete raw.clips[guides.length]!.kind;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else if (granular) { raw.metadata.year = 2026; delete picture.kind; delete picture.sequenceId; }
 			else if (damage === 'invalid-picture-title') picture.title = 0;
@@ -123,7 +126,9 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			if (damage.startsWith('missing-kind-no-sequence') || damage === 'mixed-missing-both') delete picture.sequenceId;
 			if (damage === 'competing-sequence') raw.sequences[0]!.trackIds.push(alternate.track.id);
 			if (damage === 'damaged-clock' || damage === 'missing-ownership-with-damaged-clock') raw.sequences[1]!.rate = { num: 4, den: 0 };
-			if (damage === 'invalid-picture-extent' || damage === 'missing-picture-title-invalid-extent') picture.sourceInFrame = alternate.timing.reference.frameCount;
+			if (damage.endsWith('invalid-picture-extent') || damage === 'missing-picture-title-invalid-extent') {
+				picture.sourceInFrame = alternate.timing.reference.frameCount;
+			}
 			if (damage === 'bad-original-digest' || damage === 'missing-picture-title-bad-digest') raw.sources[1]!.contentSha256 = 'f'.repeat(64);
 		});
 		let archive = edited;
@@ -186,6 +191,10 @@ for (const damage of ['unrelated-metadata', 'missing-sequence', 'explicit-other-
 			(retainsPicture ? pictures : [primary]).map(({ source }) => source.id));
 		const picturePath = `clips[${String(guides.length + 1)}]`;
 		const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
+		if (independentRepair) {
+			assert.ok(changes.some(({ path, reasonCode }) => path === 'clips[0].kind' && reasonCode === 'data-reset'));
+			assert.equal(reopened.clips.find(({ id }) => id === alternate.clip.id), undefined);
+		}
 		assert.equal(reopened.metadata.artist, project.metadata.artist);
 		if (damage === 'missing-ownership-and-metadata') {
 			assert.deepEqual(readSessionSnapshots(reopened), readSessionSnapshots(project).map(snapshot => ({ ...snapshot, sourceBindings: {} })));

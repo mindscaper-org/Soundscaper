@@ -31,7 +31,10 @@ import {
 	repairSoundscaperRecoveryFolderPresentation, repairSoundscaperRecoveryTrackTypes, restoreSoundscaperRecoveryTracks,
 } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
-import { repairSoundscaperRecoveryVideoClipOwnership } from './editor-project-recovery-video.ts';
+import {
+	repairSoundscaperRecoveryVideoClipOwnership, videoClipOwnershipAtRecoveredClocks, withRecoveredVideoClipOwnership,
+	type SoundscaperRecoveryVideoClipRepair,
+} from './editor-project-recovery-video.ts';
 
 type RecordValue = Record<string, unknown>;
 interface RecoveryArchiveEvidence {
@@ -147,11 +150,14 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		return report(original, repairedLanes.project, changes);
 	}
 	const repairedVideoClips = archiveEvidence?.verifiedVideoOriginals.size
-		? repairSoundscaperRecoveryVideoClipOwnership(original, raw, clipSlots, archiveEvidence.verifiedVideoOriginals) : null;
-	const noteRepairedVideoOwnership = (): void => {
-		for (const { index, field } of repairedVideoClips?.edits ?? []) note(`clips[${String(index)}].${field}`, field === 'kind'
-			? 'Restored the missing picture kind from its verified original and saved video track.'
-			: 'Restored the missing picture sequence from its saved track ownership.');
+		? repairSoundscaperRecoveryVideoClipOwnership(original, raw, clipSlots, archiveEvidence.verifiedVideoOriginals) : [];
+	const noteRepairedVideoOwnership = (repairs: readonly SoundscaperRecoveryVideoClipRepair[], accepted?: ReadonlySet<string>): void => {
+		for (const { index, clip, fields } of repairs) {
+			if (accepted && !accepted.has(clip.id)) continue;
+			for (const field of fields) note(`clips[${String(index)}].${field}`, field === 'kind'
+				? 'Restored the missing picture kind from its verified original and saved video track.'
+				: 'Restored the missing picture sequence from its saved track ownership.');
+		}
 	};
 	const admitRepairedVideo = (candidate: RecordValue): SoundscaperProject | null => {
 		try {
@@ -159,9 +165,10 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			return validateSoundscaperProject(candidate) ? candidate : null;
 		} catch { return null; }
 	};
-	const completeVideoRepair = repairedVideoClips && admitRepairedVideo(repairedVideoClips.project);
+	const repairedVideoProject = repairedVideoClips.length ? withRecoveredVideoClipOwnership(raw, repairedVideoClips) : null;
+	const completeVideoRepair = repairedVideoProject && admitRepairedVideo(repairedVideoProject);
 	if (completeVideoRepair) {
-		noteRepairedVideoOwnership();
+		noteRepairedVideoOwnership(repairedVideoClips);
 		return report(original, completeVideoRepair, changes);
 	}
 	const repairedAdm = repairAuthoredAdmWidth(raw);
@@ -190,13 +197,13 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		}
 	};
 	// Prove the complete picture and its authored relationships before recovering metadata separately.
-	const videoRepairWithDefaultMetadata = repairedVideoClips && record(raw.metadata)
-		? admitRepairedVideo({ ...repairedVideoClips.project, metadata: project.metadata }) : null;
+	const videoRepairWithDefaultMetadata = repairedVideoProject && record(raw.metadata)
+		? admitRepairedVideo({ ...repairedVideoProject, metadata: project.metadata }) : null;
 	if (videoRepairWithDefaultMetadata) {
 		project = videoRepairWithDefaultMetadata;
 		restoreRecoveryRecord('metadata', raw.metadata, attempt, note);
 		restoreSoundscaperRecoveryAlternatives(raw.metadata, project.sources, attempt, note);
-		noteRepairedVideoOwnership();
+		noteRepairedVideoOwnership(repairedVideoClips);
 		return report(original, project, changes);
 	}
 	for (const field of ['revision', 'createdAt', 'updatedAt', 'snap', 'timeDisplay'] as const) {
@@ -212,9 +219,11 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreSoundscaperRecoverySequences(raw, attempt, note);
 	restoreSoundscaperRecoveryTracks(raw, project, attempt, note);
 	const acceptedTracks = ids(project.tracks);
-	restoreSoundscaperRecoveryClipGroups(raw, acceptedTracks, attempt, note, clipSlots, {
+	const exactPictureRepairs = videoClipOwnershipAtRecoveredClocks(repairedVideoClips, original.sampleRate, project);
+	restoreSoundscaperRecoveryClipGroups(withRecoveredVideoClipOwnership(raw, exactPictureRepairs), acceptedTracks, attempt, note, clipSlots, {
 		saved: original, sampleRate: project.sampleRate, tempoMap: project.tempoMap, hasVerifiedAudio,
 	});
+	if (exactPictureRepairs.length) noteRepairedVideoOwnership(exactPictureRepairs, ids(project.clips));
 	const binClips = values(record(raw.projectBin)?.clips);
 	restoreSoundscaperRecoveryProjectBin(savedBinClips, binClips, binSlots, attempt, note);
 	restoreSoundscaperRecoveryAnnotations(raw.timelineAnnotations, attempt, note);

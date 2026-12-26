@@ -24,10 +24,18 @@ export interface SoundscaperRecoveryVideoEvidence {
 	readonly timingReferences: Map<string, Readonly<VideoTimingAssetReference>>;
 }
 
+export interface SoundscaperRecoveryVideoClipRepair {
+	readonly position: number;
+	readonly index: number;
+	readonly clip: DataRecord & Readonly<{ id: string; sequenceId: string; kind: 'video' }>;
+	readonly rate: unknown;
+	readonly fields: readonly ('kind' | 'sequenceId')[];
+}
+
 /** Restore absent picture fields from the verified original and exact saved hierarchy. */
 export function repairSoundscaperRecoveryVideoClipOwnership(
 	saved: DataRecord, retained: DataRecord, clipSlots: readonly number[], verifiedOriginals: ReadonlySet<string>,
-): Readonly<{ project: Record<string, unknown>; edits: readonly Readonly<{ index: number; field: 'kind' | 'sequenceId' }>[] }> | null {
+): readonly SoundscaperRecoveryVideoClipRepair[] {
 	const clips = values(retained.clips);
 	const candidates: { index: number; clip: DataRecord; missingKind: boolean; missingSequence: boolean }[] = [];
 	for (const [index, value] of clips.entries()) {
@@ -39,7 +47,7 @@ export function repairSoundscaperRecoveryVideoClipOwnership(
 			candidates.push({ index, clip, missingKind, missingSequence });
 		}
 	}
-	if (!candidates.length) return null;
+	if (!candidates.length) return [];
 	const savedClips = values(saved.clips);
 	const clipIds = new Set(candidates.map(({ clip }) => clip.id));
 	const clipsById = indexSavedCandidates(savedClips, clipIds);
@@ -47,25 +55,44 @@ export function repairSoundscaperRecoveryVideoClipOwnership(
 	const tracksByClip = savedOwnersByMember(tracks, 'clipIds', clipIds);
 	const trackIds = new Set(Array.from(tracksByClip.values(), owner => owner?.ownerId));
 	const sequencesByTrack = savedOwnersByMember(saved.sequences, 'trackIds', trackIds);
+	const sequencesById = exactRecordIdIndex(values(saved.sequences).map(record).filter(sequence => sequence !== null));
 	const tracksById = candidates.some(({ missingKind }) => missingKind)
 		? indexSavedCandidates(tracks, trackIds) : null;
-	const repairedClips = clips.slice();
-	const edits: { index: number; field: 'kind' | 'sequenceId' }[] = [];
+	const repairs: SoundscaperRecoveryVideoClipRepair[] = [];
 	for (const { index, clip, missingKind, missingSequence } of candidates) {
 		const savedIndex = clipSlots[index]!;
 		// A lost body may remove a competing clip from the retained project.
-		if (clipsById.get(clip.id) !== savedClips[savedIndex]) return null;
+		if (typeof clip.id !== 'string' || clipsById.get(clip.id) !== savedClips[savedIndex]) continue;
 		const trackId = tracksByClip.get(clip.id)?.ownerId;
 		const sequenceId = sequencesByTrack.get(trackId)?.ownerId;
-		if (typeof sequenceId !== 'string') return null;
+		const sequence = sequencesById.get(sequenceId);
+		if (typeof sequenceId !== 'string' || !sequence) continue;
+		const fields: ('kind' | 'sequenceId')[] = [];
 		if (missingKind) {
-			if (tracksById?.get(trackId)?.type !== 'video' || (!missingSequence && clip.sequenceId !== sequenceId)) return null;
-			edits.push({ index: savedIndex, field: 'kind' });
+			if (tracksById?.get(trackId)?.type !== 'video' || (!missingSequence && clip.sequenceId !== sequenceId)) continue;
+			fields.push('kind');
 		}
-		if (missingSequence) edits.push({ index: savedIndex, field: 'sequenceId' });
-		repairedClips[index] = { ...clip, ...(missingKind ? { kind: 'video' } : {}), ...(missingSequence ? { sequenceId } : {}) };
+		if (missingSequence) fields.push('sequenceId');
+		repairs.push({ position: index, index: savedIndex, rate: sequence.rate, fields,
+			clip: { ...clip, id: clip.id, kind: 'video', sequenceId } });
 	}
-	return { project: { ...retained, clips: repairedClips }, edits };
+	return repairs;
+}
+
+export function withRecoveredVideoClipOwnership(project: Record<string, unknown>, repairs: readonly SoundscaperRecoveryVideoClipRepair[]) {
+	if (!repairs.length) return project;
+	const clips = values(project.clips).slice();
+	for (const { position, clip } of repairs) clips[position] = clip;
+	return { ...project, clips };
+}
+
+/** During granular recovery, only propose pictures on their original admitted sample and sequence clocks. */
+export function videoClipOwnershipAtRecoveredClocks(repairs: readonly SoundscaperRecoveryVideoClipRepair[], savedSampleRate: unknown,
+	project: Readonly<{ sampleRate: number; sequences: readonly Readonly<{ id: string; rate: unknown }>[] }>,
+): readonly SoundscaperRecoveryVideoClipRepair[] {
+	if (!repairs.length || project.sampleRate !== savedSampleRate) return [];
+	const rates = new Map(project.sequences.map(({ id, rate }) => [id, rate]));
+	return repairs.filter(({ clip, rate }) => rates.has(clip.sequenceId) && sameProjectSnapshot(rate, rates.get(clip.sequenceId)));
 }
 
 /** Use the existing unreported timecode value when the other source characteristics admit unchanged. */
