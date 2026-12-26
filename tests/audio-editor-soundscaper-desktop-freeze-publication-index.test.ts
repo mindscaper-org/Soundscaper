@@ -106,6 +106,17 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 	const set = Map.prototype.set;
 	let indexesDuringUpload = 0;
 	let wholePacketViews = 0;
+	let flatMappedTracks = 0;
+	const flatMap = Array.prototype.flatMap;
+	const flatMapDescriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'flatMap')!;
+	Object.defineProperty(Array.prototype, 'flatMap', { ...flatMapDescriptor,
+		value(this: readonly unknown[], ...args: unknown[]) {
+			const first = this[0];
+			if (first && typeof first === 'object' && 'id' in first && first.id === project.tracks[0]?.id
+				&& new Error().stack?.includes('at soundscaperDesktopFreezeBodiesFromSnapshot')) flatMappedTracks += this.length;
+			return Reflect.apply(flatMap, this, args) as unknown;
+		},
+	});
 	Object.defineProperty(Map.prototype, 'set', { ...descriptor, value: function observedSet(this: Map<unknown, unknown>, key: unknown, value: unknown) {
 		if (streaming && key === marker && value !== null && typeof value === 'object'
 			&& (value as { storageKey?: unknown }).storageKey === marker) indexesDuringUpload++;
@@ -138,6 +149,7 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 		assert.ok(saved);
 		assert.deepEqual(JSON.parse(saved.document) as unknown, edited);
 		assert.equal(indexesDuringUpload, 0, 'every admitted Freeze reuses the already indexed source inventory');
+		assert.equal(flatMappedTracks, 0, 'body planning collects bindings without per-track intermediate arrays');
 		context.diagnostic(`Complete project clones during Create and Save: ${projectCopies.join(', ')}`);
 		assert.ok(projectCopies[0]! <= 9 && projectCopies[1]! <= 30,
 			'Freeze planning uses the exact project already detached by publication admission');
@@ -209,7 +221,10 @@ test('one desktop publication streams all admitted Freeze bodies from its existi
 					/freeze body (?:identity is invalid|set is incomplete or changed)/u);
 			}
 		});
-	} finally { Object.defineProperty(Map.prototype, 'set', descriptor); }
+	} finally {
+		Object.defineProperty(Array.prototype, 'flatMap', flatMapDescriptor);
+		Object.defineProperty(Map.prototype, 'set', descriptor);
+	}
 });
 
 function frozenProject() {

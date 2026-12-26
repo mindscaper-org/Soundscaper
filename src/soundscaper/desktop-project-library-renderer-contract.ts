@@ -331,12 +331,13 @@ export function soundscaperDesktopFreezeBodiesFromSnapshot(
 	projectDigest: string,
 	legacy = false,
 ): readonly Readonly<SoundscaperDesktopBody>[] {
-	const bodies = [project, ...desktopFreezeSnapshotProjects(project)].flatMap(view => {
+	const bodiesByBinding = new Map<string, Readonly<SoundscaperDesktopBody>>();
+	for (const view of [project, ...desktopFreezeSnapshotProjects(project)]) {
 		const sources = view.sources as readonly Readonly<Record<string, unknown>>[];
 		let sourcesById: ReadonlyMap<unknown, (typeof sources)[number] | null> | undefined;
-		return view.tracks.flatMap((trackValue) => {
+		for (const trackValue of view.tracks) {
 			const track = trackValue as Readonly<Record<string, unknown>>;
-			if (!Object.hasOwn(track, 'audioFreeze')) return [];
+			if (!Object.hasOwn(track, 'audioFreeze')) continue;
 			const freeze = normalizeAudioTrackFreezeV1(track.audioFreeze);
 			const source = (sourcesById ??= exactRecordIdIndex(sources)).get(freeze.derivedSourceId);
 			if (!source) throw new Error('A freeze source is missing or ambiguous.');
@@ -344,24 +345,22 @@ export function soundscaperDesktopFreezeBodiesFromSnapshot(
 			const storageKey = identity(source.storageKey, 'storage key');
 			const byteLength = scapeAudioSourceLayout(source as unknown as ScapeAudioSource).archiveBytes;
 			const sha256 = digest(source.contentSha256, 'freeze source');
-			return [Object.freeze({
+			const bindingId = legacy
+				? legacyFreezeBindingId(String(project.id), sourceId, storageKey, Number(project.revision), projectDigest)
+				: freezeBindingId(sourceId, storageKey, byteLength, sha256);
+			bodiesByBinding.set(bindingId, Object.freeze({
 				kind: 'audio-freeze' as const,
 				encoding: SOUNDSCAPER_DESKTOP_FREEZE_ENCODING,
-				bindingId: legacy
-					? legacyFreezeBindingId(
-						String(project.id), sourceId, storageKey,
-						Number(project.revision), projectDigest,
-					)
-					: freezeBindingId(sourceId, storageKey, byteLength, sha256),
+				bindingId,
 				sourceId,
 				storageKey,
 				mimeType: SOUNDSCAPER_DESKTOP_FREEZE_MIME_TYPE,
 				byteLength,
 				sha256,
-			})];
-		});
-	});
-	return Object.freeze([...new Map(bodies.map(body => [body.bindingId, body])).values()]);
+			}));
+		}
+	}
+	return Object.freeze([...bodiesByBinding.values()]);
 }
 
 export function validateSoundscaperDesktopBodyChunk(value: unknown, length: number): Uint8Array {
