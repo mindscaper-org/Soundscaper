@@ -437,7 +437,7 @@ export class SoundscaperDeliveryService {
 			await Promise.allSettled(this.#abandoningWrites.values());
 			if (ownsLease) {
 				for (const row of this.#repository.runningAttempts()) {
-					if (!this.#repository.journal(row.job_id)) await this.#publication.recoverInterrupted(row);
+					if (!this.#repository.journal(row.job_id, 'exists')) await this.#publication.recoverInterrupted(row);
 				}
 			}
 		} finally {

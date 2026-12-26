@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { copyFile, mkdtemp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
@@ -67,20 +68,44 @@ test('publication durably syncs the destination directory before advancing its j
 	const writer = await service.beginWrite({ claimId: claim!.claimId, fileName: 'durable.wav', size: 4 });
 	await service.writeChunk({ writeId: writer.writeId, offset: 0, bytes: new Uint8Array([1, 2, 3, 4]) });
 	await service.finishWrite(writer.writeId);
+	const report = {
+		...result(claim!.description, 4, undefined, 'durable.wav').report,
+		items: Array.from({ length: 192 }, (_, clip) => ({
+			code: 'rendered-source', severity: 'info' as const, disposition: 'preserved' as const,
+			scope: { clip }, data: { details: 'Recorded output from the exact authored source.' },
+		})),
+		counts: { preserved: 192, missing: 0, converted: 0, omitted: 0 },
+	};
 	await assert.rejects(service.complete({
 		claimId: claim!.claimId,
-		report: result(claim!.description, 4, undefined, 'durable.wav').report,
+		report,
 		currentAuthority: authority(queuedDescription),
 		revalidateAuthority: () => authority(queuedDescription),
 	}), /directory durability refusal/u);
 	assert.ok(durabilityAttempts >= 2, 'publication and prepared settlement both require the barrier');
 	assert.equal(service.list().entries[0]?.state, 'running');
 	permitDurability = true;
-	await service.close();
+	const journalReads = { lookups: 0, receiptBytes: 0 };
+	const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
+	const observe = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const row = get.call(this, ...args);
+		if (this.sourceSQL.includes('FROM delivery_publication_journal WHERE job_id = ?')) {
+			journalReads.lookups++;
+			if (typeof row?.result_json === 'string') journalReads.receiptBytes += Buffer.byteLength(row.result_json);
+		}
+		return row;
+	});
+	try { await service.close(); } finally { observe.mock.restore(); }
 	const recovered = await start();
-	assert.equal(recovered.list().entries[0]?.state, 'completed');
-	assert.deepEqual([...await readFile(join(outputRoot, 'durable.wav'))], [1, 2, 3, 4]);
-	await recovered.close();
+	try {
+		const completed = recovered.list().entries[0];
+		assert.ok(completed);
+		assert.equal(completed.state, 'completed');
+		assert.deepEqual(completed.report, report);
+		assert.deepEqual([...await readFile(join(outputRoot, 'durable.wav'))], [1, 2, 3, 4]);
+	} finally { await recovered.close(); }
+	context.diagnostic(`Publication journal reads at shutdown: ${JSON.stringify(journalReads)}`);
+	assert.deepEqual(journalReads, { lookups: 1, receiptBytes: 0 });
 });
 
 test('a fence failure immediately after open does not leak delivery file handles', async (context) => {
