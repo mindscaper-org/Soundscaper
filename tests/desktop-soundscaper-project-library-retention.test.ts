@@ -2,7 +2,8 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import filesystem, { access, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -208,7 +209,7 @@ test('Soundscaper reclamation reports and preserves a refused target', async (co
 	assert.equal(database.prepare('SELECT count(*) AS count FROM storage_reclamation').get()?.count, 1);
 });
 
-test('Soundscaper reclamation batches ownership lookup and reuses deletion statements', async (context) => {
+test('Soundscaper reclamation batches ownership lookup and file inspection and reuses deletion statements', async (context) => {
 	const appDataPath = await mkdtemp(join(tmpdir(), 'soundscaper-retention-batch-'));
 	const paths = createSoundscaperDesktopProjectLibraryPaths(appDataPath);
 	const database = new DatabaseSync(':memory:');
@@ -230,9 +231,24 @@ test('Soundscaper reclamation batches ownership lookup and reuses deletion state
 	}
 	installMetadata(database, metadata(1, [currentProject], [currentBody]));
 	const prepare = context.mock.method(database, 'prepare');
-	assert.deepEqual(await reclaimSoundscaperDesktopProjectLibraryStorage(database, paths), {
-		projectFiles: retired.length, mediaFiles: retired.length,
+	const stat = lstat;
+	let inspections = 0;
+	let activeInspections = 0;
+	let peakInspections = 0;
+	const probe = context.mock.method(filesystem, 'lstat', async (...args: Parameters<typeof stat>) => {
+		if (args[0] !== paths.libraryRoot) return stat(...args);
+		inspections++;
+		activeInspections++;
+		peakInspections = Math.max(peakInspections, activeInspections);
+		try { return await stat(...args); }
+		finally { activeInspections--; }
 	});
+	syncBuiltinESMExports();
+	try {
+		assert.deepEqual(await reclaimSoundscaperDesktopProjectLibraryStorage(database, paths), {
+			projectFiles: retired.length, mediaFiles: retired.length,
+		});
+	} finally { probe.mock.restore(); syncBuiltinESMExports(); }
 	const statements = prepare.mock.calls.map(({ arguments: [sql] }) => String(sql));
 	prepare.mock.restore();
 	for (const [project, body] of retired) {
@@ -246,6 +262,8 @@ test('Soundscaper reclamation batches ownership lookup and reuses deletion state
 	for (const table of ['project_revisions', 'project_revision_bodies', 'managed_bodies']) {
 		assert.equal(statements.filter(sql => sql.includes(`DELETE FROM ${table} WHERE`)).length, 1, table);
 	}
+	assert.equal(inspections, retired.length * 2);
+	assert.equal(peakInspections, 16, 'only one bounded batch of file inspections should be in flight');
 });
 
 test('current media selection reads all exact retained revisions with one prepared lookup', (context) => {

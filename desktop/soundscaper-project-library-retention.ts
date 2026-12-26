@@ -150,12 +150,14 @@ async function reclaimStorage(
 	const removed: ReclamationRow[] = [];
 	const failures: unknown[] = [];
 	for (let offset = 0; offset < queued.length; offset += RECLAMATION_BATCH_SIZE) {
+		const results = await Promise.allSettled(queued.slice(offset, offset + RECLAMATION_BATCH_SIZE).map(async row => {
+			const path = reclamationPath(paths, row);
+			return { row, path, observed: await inspectReclamationFile(paths, path) };
+		}));
 		const inspected: { readonly row: ReclamationRow; readonly path: string; readonly observed: BigIntStats | null }[] = [];
-		for (const row of queued.slice(offset, offset + RECLAMATION_BATCH_SIZE)) {
-			try {
-				const path = reclamationPath(paths, row);
-				inspected.push({ row, path, observed: await inspectReclamationFile(paths, path) });
-			} catch (error) { failures.push(error); }
+		for (const result of results) {
+			if (result.status === 'fulfilled') inspected.push(result.value);
+			else failures.push(result.reason);
 		}
 		if (inspected.length === 0) continue;
 		transaction(database, () => {
