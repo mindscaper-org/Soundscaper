@@ -4,6 +4,7 @@ import type { AutomationLaneV21 } from '../common/editor/automation-lane-v21.ts'
 import { applyMixerSurfaceCommandV21, type LegacyMixerCommandV21 } from '../common/editor/mixer-graph-surface-v21.ts';
 import { mixerEndpointKeyV21, type MixerEdgeV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import { SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
+import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { resolveTerminalChannelWidths, type TerminalWidthProject } from '../common/editor/terminal-channel-widths.ts';
 import { restoreRemovedMixerGroupRoutes, restoreRemovedMixerSendRoutes } from './editor-folder-mixer-routing.ts';
 
@@ -35,7 +36,9 @@ export function applySoundscaperMixerSurfaceCommand(
 	if (project.schemaFamily !== SOUNDSCAPER_PROJECT_SCHEMA_FAMILY) return applyMixerSurfaceCommandV21(project, command);
 	if (command.type === 'mixer/route-update') {
 		const track = project.tracks.find(({ id }) => id === command.trackId);
-		return applyMixerSurfaceCommandV21({ ...project, ...trackWidthMedia(project, track ? [track] : []) }, command);
+		const updated = applyMixerSurfaceCommandV21({ ...project, ...trackWidthMedia(project, track ? [track] : []) }, command);
+		// The shared surface appends rebuilt routes for this track even when their settings match.
+		return sameTrackRoutes(project.mixer.edges, updated.edges, command.trackId) ? project.mixer : updated;
 	}
 	if (command.type !== 'mixer/bus-remove') {
 		return applyMixerSurfaceCommandV21(project, command);
@@ -75,6 +78,20 @@ export function applySoundscaperMixerSurfaceCommand(
 		return restoreRemovedMixerSendRoutes(project.mixer, retainedGraph, widths, masterChannels, busId);
 	}
 	return restoreRemovedMixerGroupRoutes(project.mixer, retainedGraph, widths, masterChannels);
+}
+
+function sameTrackRoutes(before: readonly MixerEdgeV21[], after: readonly MixerEdgeV21[], trackId: string): boolean {
+	if (before.length !== after.length) return false;
+	const existing = new Map<string, MixerEdgeV21>();
+	for (const edge of before) {
+		if (edge.source.kind === 'track' && edge.source.id === trackId) existing.set(edge.id, edge);
+	}
+	for (const edge of after) {
+		if (edge.source.kind !== 'track' || edge.source.id !== trackId) continue;
+		if (!sameProjectSnapshot(existing.get(edge.id), edge)) return false;
+		existing.delete(edge.id);
+	}
+	return existing.size === 0;
 }
 
 function trackWidthMedia(project: MixerSurfaceProject, tracks: MixerSurfaceProject['tracks']) {

@@ -87,6 +87,19 @@ test('mixer send update rejects boolean instead of accepting a coerced level', (
 	assertRejectedSendLevel(false);
 });
 
+void test('reapplying a send level preserves the graph and project revision', () => {
+	const route = { type: 'mixer/route-update', trackId: 'voice', changes: { sends: { reverb: 0.375 } } } as const;
+	const original = applySoundscaperProjectCommand(project(), { type: 'batch', commands: [
+		{ type: 'mixer/bus-add', busType: 'send', bus: { id: 'reverb', name: 'Reverb' } },
+		route,
+		{ type: 'mixer/bus-add', busType: 'group', bus: { id: 'programme', name: 'Programme' } },
+	] }, { now: NOW });
+	assert.strictEqual(applySoundscaperProjectCommand(original, route, { now: NOW }), original);
+	const changed = applySoundscaperProjectCommand(original, { ...route, changes: { sends: { reverb: 0.5 } } }, { now: NOW });
+	assert.equal(changed.revision, original.revision + 1);
+	assert.equal(changed.mixer.edges.find(edge => edge.kind === 'send')?.level, 0.5);
+});
+
 function assertRejectedSendLevel(level: unknown): void {
 	const original = applySoundscaperProjectCommand(project(), {
 		type: 'mixer/bus-add', busType: 'send', bus: { id: 'reverb', name: 'Reverb' },

@@ -75,6 +75,11 @@ void test('changing a reopened mixer assignment derives widths only from the rou
 	await open(project, new Map([[source.id, [voicePcm]], [guideSource.id, guidePcm]]));
 	const before = clipboardProject(controller.project);
 	const expectedPcm = await render(frames * 2);
+	await controller.actions.mixer.setRoute(voice.id, { groupId: null });
+	const restated = clipboardProject(controller.project);
+	assert.equal(restated.revision, before.revision, 'restating the Master assignment should create no revision');
+	assert.deepEqual(restated.mixer.edges, before.mixer.edges);
+	assertPcmChannelsEqual(await render(frames * 2), expectedPcm, 'restating the route preserves the opening mix');
 	const unrelated = new Set([guideSource.id, ...guides.flatMap(({ clip, track }) => [clip.id, track.id])]);
 	const set = Map.prototype.set;
 	let unrelatedWidthEntries = 0;

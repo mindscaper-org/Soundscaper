@@ -155,10 +155,11 @@ function applyCommandTree(
 		return finalizeIntermediate(draft, validateResult);
 	}
 	if (command.type.startsWith('mixer/')) {
-		const draft: Record<string, unknown> = { ...project };
-		draft.mixer = applySoundscaperMixerSurfaceCommand(project, command as Extract<AudioEditorCommand, {
+		const mixer = applySoundscaperMixerSurfaceCommand(project, command as Extract<AudioEditorCommand, {
 			readonly type: 'mixer/bus-add' | 'mixer/bus-update' | 'mixer/bus-remove' | 'mixer/route-update';
 		}>);
+		if (mixer === project.mixer) return project;
+		const draft: Record<string, unknown> = { ...project, mixer };
 		const lanes = command.type === 'mixer/bus-remove'
 			? retireMixerBusAutomation(project.automationLanes, project.mixer, command.busId) : project.automationLanes;
 		draft.automationLanes = reconcileLanesAfterInheritedCommand(lanes, draft);
