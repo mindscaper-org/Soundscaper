@@ -391,7 +391,10 @@ export class SoundscaperDeliveryPublication {
 			if (journal.phase === 'prepared') {
 				try { await syncSoundscaperRecoveredDelivery(root, String(journal.final_name), published, fileFence); }
 				catch (error) {
-					if (await this.#revalidateRecoveryRoot(recovery)) throw error;
+					if (await this.#revalidateRecoveryRoot(recovery)) {
+						if (retireUnlinked) throw error;
+						this.#repository.setState(row.job_id, 'needs-authorization', 'publication-sync-unavailable');
+					}
 					return true;
 				}
 				assertCurrent();

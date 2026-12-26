@@ -251,14 +251,22 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 		}
 		update.run(exactText, queued.jobId);
 		const barrierError = new Error('The active delivery root could not sync.');
-		await assert.rejects(async () => {
-			session.recovered = await start(operation => {
-				if (operation === 'directory-sync') throw barrierError;
-			});
-		}, (error: unknown) => error === barrierError);
+		const blockedForSync = await start(operation => {
+			if (operation === 'directory-sync') throw barrierError;
+		});
+		session.recovered = blockedForSync;
+		const pendingSync = blockedForSync.list().entries[0];
+		assert.equal(pendingSync?.state, 'needs-authorization');
+		assert.equal(pendingSync.lastFailureCode, 'publication-sync-unavailable');
+		assert.deepEqual(pendingSync.reportHistory, []);
 		assert.deepEqual(selectJournal.get(queued.jobId), exactJournal);
-		assert.deepEqual(selectQueue.get(queued.jobId), exactQueue);
 		assert.deepEqual(await readdir(staging), staged);
+		assert.equal((await stat(file, { bigint: true })).ino, identity.ino);
+		assert.deepEqual(new Uint8Array(await readFile(file)), audio);
+		const independentClaim = await blockedForSync.claimNext(authority(independentRequest), independent.jobId);
+		assert.ok(independentClaim);
+		await blockedForSync.releaseClaim(independentClaim.claimId);
+		await blockedForSync.close();
 		for (const phase of ['final-inspection', 'durability-sync', 'stage-cleanup'] as const) {
 			detachDuring = phase;
 			const unavailable = await start();
