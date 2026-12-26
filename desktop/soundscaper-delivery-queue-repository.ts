@@ -69,7 +69,8 @@ export class SoundscaperDeliveryQueueRepository {
 		try {
 			assertSoundscaperDeliveryWriterLease(this.#database, this.#lease(), this.#now());
 			const result = operation();
-			this.#insertEvent(type, jobId, state);
+			// A conditional mutation returns false when it changes no state.
+			if (result !== false) this.#insertEvent(type, jobId, state);
 			this.#database.exec('COMMIT');
 			return result;
 		} catch (error) {
@@ -426,8 +427,9 @@ export class SoundscaperDeliveryQueueRepository {
 
 	setPaused(paused: boolean): void {
 		this.mutation(paused ? 'paused' : 'resumed', null, null, () => {
-			this.#database.prepare('UPDATE delivery_queue_state SET paused = ? WHERE singleton = 1')
-				.run(paused ? 1 : 0);
+			const value = paused ? 1 : 0;
+			return this.#database.prepare('UPDATE delivery_queue_state SET paused = ? WHERE singleton = 1 AND paused <> ?')
+				.run(value, value).changes === 1;
 		});
 	}
 
