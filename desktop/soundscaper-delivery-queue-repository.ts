@@ -390,14 +390,14 @@ export class SoundscaperDeliveryQueueRepository {
 		});
 	}
 
-	journal(jobId: string, projection?: 'exists'): Record<string, unknown> | undefined {
-		return this.#database.prepare(`SELECT ${projection === 'exists' ? '1' : '*'} FROM delivery_publication_journal WHERE job_id = ?`)
+	journal(jobId: string, projection?: 'exists' | 'final_name'): Record<string, unknown> | undefined {
+		const fields = projection === 'exists' ? '1' : projection ?? '*';
+		return this.#database.prepare(`SELECT ${fields} FROM delivery_publication_journal WHERE job_id = ?`)
 			.get(jobId) as Record<string, unknown> | undefined;
 	}
 
 	journalJobs(): { job_id: string }[] {
-		return this.#database.prepare('SELECT job_id FROM delivery_publication_journal ORDER BY created_at_ms')
-			.all() as { job_id: string }[];
+		return this.#database.prepare('SELECT job_id FROM delivery_publication_journal ORDER BY created_at_ms').all() as { job_id: string }[];
 	}
 
 	settleCompleted(jobId: string, result: SoundscaperDeliveryResultV1): void {

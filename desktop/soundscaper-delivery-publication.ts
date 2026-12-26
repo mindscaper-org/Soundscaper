@@ -356,22 +356,22 @@ export class SoundscaperDeliveryPublication {
 		const { row, root, assertCurrent, fileFence } = recovery;
 		if (!await this.#revalidateRecoveryRoot(recovery)) return;
 		assertCurrent();
-		const journal = this.#repository.journal(row.job_id);
-		if (!journal) return;
-		let published;
-		try { published = await this.#filesystem.inspectFinal(root, String(journal.final_name), fileFence); }
+		const target = this.#repository.journal(row.job_id, 'final_name');
+		if (!target) return;
+		let published: SoundscaperDeliveryFileInspection | 'conflict' | null;
+		try { published = await this.#filesystem.inspectFinal(root, String(target.final_name), fileFence); }
 		catch {
 			if (!await this.#revalidateRecoveryRoot(recovery)) return;
-			const report = journalResult(journal, this.#repository.row(row.job_id)).report;
-			if (!await this.#retireRecoveryStage(recovery, report)) return;
-			assertCurrent();
-			this.#repository.discardJournalAndSetState(row.job_id, 'failed', 'publication-conflict', report);
-			return;
+			published = 'conflict';
 		}
 		assertCurrent();
-		if (published && exactJournalArtifact(published, journal)
+		const journal = published ? this.#repository.journal(row.job_id) : undefined;
+		if (published && journal?.final_name !== target.final_name) {
+			throw new Error('The saved Soundscaper delivery publication changed during recovery.');
+		}
+		const result = journal ? journalResult(journal, this.#repository.row(row.job_id)) : null;
+		if (published && published !== 'conflict' && journal && result && exactJournalArtifact(published, journal)
 			&& sameDeliveryFileIdentity(published, rowIdentity(row))) {
-			const result = journalResult(journal, this.#repository.row(row.job_id));
 			if (journal.phase === 'prepared') {
 				try { await syncSoundscaperRecoveredDelivery(root, String(journal.final_name), published, fileFence); }
 				catch (error) {
@@ -386,7 +386,7 @@ export class SoundscaperDeliveryPublication {
 			this.#repository.settleCompleted(row.job_id, result);
 			return;
 		}
-		const report = published ? journalResult(journal, this.#repository.row(row.job_id)).report : null;
+		const report = result?.report ?? null;
 		if (!await this.#retireRecoveryStage(recovery, report)) return;
 		assertCurrent();
 		this.#repository.discardJournalAndSetState(

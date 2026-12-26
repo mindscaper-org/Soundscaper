@@ -14,8 +14,84 @@ import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-serv
 import { validateSoundscaperDeliveryResultV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { deferred, settle } from './helpers/async-test-control.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
-import { admission, authority, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { admission, authority, completeDelivery, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+
+test('startup requeues a delivery interrupted before linking without loading its unused receipt', async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-unlinked-receipt-'));
+	const output = join(root, 'outputs');
+	const staging = join(root, 'private');
+	const databasePath = join(root, 'delivery.sqlite');
+	let now = 1_000;
+	const filesystem = createSoundscaperDeliveryFilesystemFixture(staging);
+	const start = () => SoundscaperDeliveryService.start({ databasePath, filesystem, now: () => now, readProjectIdentity: () => PROJECT });
+	let service: SoundscaperDeliveryService | undefined;
+	try {
+		await mkdir(output);
+		service = await start();
+		using database = new DatabaseSync(databasePath);
+		const { grantId } = await service.authorizeRoot(output);
+		const request = deliveryDescription(grantId);
+		const current = authority(request);
+		const { jobId } = await service.enqueue(request, null, admission(request));
+		const claim = await service.claimNext(current, jobId);
+		assert.ok(claim);
+		await sealDelivery(service, claim.claimId);
+		const expected = result(request, 4, undefined, 'preflight.wav');
+		const report = {
+			...expected.report,
+			items: Array.from({ length: 192 }, (_, clip) => ({
+				code: 'verified-source', severity: 'info' as const, disposition: 'preserved' as const,
+				scope: { clip }, data: { details: 'The prepared delivery checked this source before the interrupted link.' },
+			})),
+			counts: { preserved: 192, missing: 0, converted: 0, omitted: 0 },
+		};
+		let replacement: SoundscaperDeliveryWriterLease | undefined;
+		await assert.rejects(service.complete({ claimId: claim.claimId, report, currentAuthority: current,
+			revalidateAuthority() {
+				now = 31_001;
+				replacement = acquireSoundscaperDeliveryWriterLease(database, {
+					leaseId: 'unlinked-receipt-successor', instanceId: 'unlinked-receipt-successor', processId: process.pid, nowMs: now,
+				});
+				return current;
+			},
+		}), /fenced|taken over/u);
+		assert.ok(replacement);
+		await service.close();
+		assert.equal(releaseSoundscaperDeliveryWriterLease(database, replacement), true);
+		const journal = database.prepare('SELECT phase, result_json FROM delivery_publication_journal WHERE job_id = ?');
+		const saved = journal.get(jobId);
+		assert.equal(saved?.phase, 'prepared');
+		assert.ok(Buffer.byteLength(String(saved.result_json)) > 30_000);
+		assert.deepEqual(await readdir(output), []);
+		assert.equal((await readdir(staging)).length, 1);
+
+		let receiptBytes = 0;
+		const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
+		const probe = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
+			const row = get.call(this, ...args);
+			if (this.sourceSQL.includes('FROM delivery_publication_journal WHERE job_id = ?') && typeof row?.result_json === 'string') {
+				receiptBytes += Buffer.byteLength(row.result_json);
+			}
+			return row;
+		});
+		service = await start().finally(() => probe.mock.restore());
+		const requeued = service.list({ currentProjectIdentity: current.projectIdentity }).entries[0];
+		assert.equal(requeued?.state, 'queued');
+		assert.deepEqual(requeued.reportHistory, []);
+		assert.equal(journal.get(jobId), undefined);
+		assert.deepEqual(await readdir(staging), []);
+		const retry = await service.claimNext(current, jobId);
+		assert.ok(retry);
+		await sealDelivery(service, retry.claimId);
+		const finished = await completeDelivery(service, retry);
+		assert.equal(finished.attempt, 2);
+		assert.deepEqual(finished.result, expected);
+		assert.equal(receiptBytes, 0, 'startup only needs the final filename until it finds an output');
+	} finally {
+		try { await service?.close(); } finally { await rm(root, { force: true, recursive: true }); }
+	}
+});
 
 test('a destination detached after the live publication link can be reauthorized without rerendering', async context => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-detached-link-'));
