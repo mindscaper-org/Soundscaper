@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import { createAudioEditorFileService } from '../common/editor/file-service.js';
+import { raceAbortableRead } from '../common/foundation/abort-race.ts';
 import { bundledCatalogForLocale } from '../common/i18n/runtime.js';
 import {
 	macroFileBatchOutputName, runMacroFileBatch,
@@ -36,7 +37,7 @@ export async function runHeadlessMacroBatch(bridge: HeadlessMacroBridge): Promis
 	const { signal } = cancellation;
 	const unsubscribe = bridge.onCancel(() => cancellation.abort());
 	try {
-		const { name, source, format } = await bridge.claim();
+		const { name, source, format } = await raceAbortableRead(() => bridge.claim(), signal, 'immediate');
 		signal.throwIfAborted();
 		const inputs = await fileService.chooseFiles({ purpose: 'audio', multiple: true });
 		let folderId: string | undefined;

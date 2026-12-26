@@ -8,8 +8,48 @@ import test from 'node:test';
 import { createMacroBatchSaveService } from '../desktop/macro-batch-save.ts';
 import { SaveTargetStore } from '../desktop/save-targets.js';
 import { runHeadlessMacroBatch } from '../src/soundscaper/headless-macro-batch.ts';
-import { deferred } from './helpers/async-test-control.ts';
+import { deferred, remainsPending } from './helpers/async-test-control.ts';
 import { floatWave } from './helpers/float32-wave-fixture.ts';
+
+for (const timing of ['before startup', 'while the startup reply is pending'] as const) {
+	void test(`the headless macro runner cancels ${timing}`, async () => {
+		const entered = deferred<void>();
+		const reply = deferred<{ name: string; source: string; format: 'wav' }>();
+		let cancel: (() => void) | undefined;
+		let claims = 0;
+		let subscribed = false;
+		const outcome = runHeadlessMacroBatch({
+			claim() {
+				claims += 1;
+				entered.resolve();
+				return reply.promise;
+			},
+			onCancel(listener) {
+				cancel = listener;
+				subscribed = true;
+				if (timing === 'before startup') listener();
+				return () => { subscribed = false; };
+			},
+			row() { assert.fail('A cancelled startup cannot report a file.'); },
+			finish() { assert.fail('The entry point reports the cancellation.'); },
+		}).then(() => null, (error: unknown) => error);
+		try {
+			if (timing === 'while the startup reply is pending') {
+				await Promise.race([entered.promise, outcome.then(() => assert.fail('The startup claim was never issued.'))]);
+				assert.ok(cancel);
+				cancel();
+			}
+			assert.equal(await remainsPending(outcome), false);
+			assert.equal(claims, timing === 'before startup' ? 0 : 1);
+			assert.equal(subscribed, false);
+		} finally {
+			if (claims) reply.reject(new Error('The main process stopped before answering the claim.'));
+		}
+		const error = await outcome;
+		assert.ok(error instanceof DOMException);
+		assert.equal(error.name, 'AbortError');
+	});
+}
 
 for (const cancelled of [true, false]) {
 	void test(`an empty headless input picker reports its ${cancelled ? 'cancellation' : 'empty selection'}`, async context => {
