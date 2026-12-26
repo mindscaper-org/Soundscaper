@@ -86,7 +86,7 @@ export function listSoundscaperDeliverySummaries(
 	});
 }
 
-function readCachedDescription(cache: DeliveryDescriptionCache, row: SoundscaperDeliveryQueueRow): SoundscaperDeliveryDescriptionV1 {
+function readCachedDescription(cache: DeliveryDescriptionCache, row: Pick<SoundscaperDeliveryQueueRow, 'description_json'>): SoundscaperDeliveryDescriptionV1 {
 	const text = String(row.description_json);
 	const cached = cache.byText.get(text);
 	if (cached) {
@@ -109,7 +109,7 @@ function readCachedDescription(cache: DeliveryDescriptionCache, row: Soundscaper
 }
 
 export function soundscaperDeliveryDescription(
-	row: SoundscaperDeliveryQueueRow, repository?: DeliveryViewRepository,
+	row: Pick<SoundscaperDeliveryQueueRow, 'description_json'>, repository?: DeliveryViewRepository,
 ): SoundscaperDeliveryDescriptionV1 {
 	return repository
 		? readCachedDescription(queueDescriptionCache(repository), row)

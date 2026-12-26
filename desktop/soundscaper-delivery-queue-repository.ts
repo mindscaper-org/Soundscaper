@@ -25,6 +25,7 @@ const RETAINED_EVENTS = 10_000;
 const RUNNING_CLAIM_FILTER = "claim_id = ? AND state = 'running'";
 const STAGING_ATTEMPT_COLUMNS = `job_id, attempt, state, claim_id, destination_grant_id, staging_name,
 	staging_volume_identity, staging_file_identity, staging_recovery_token, staged_byte_length, staged_sha256`;
+type DeliveryClaimCandidate = SoundscaperDeliveryQueueAttempt & Pick<SoundscaperDeliveryQueueRow, 'project_id' | 'description_json'>;
 
 export interface SoundscaperDeliveryInsertItem {
 	readonly jobId: string;
@@ -197,13 +198,17 @@ export class SoundscaperDeliveryQueueRepository {
 		`).all(grantId) as SoundscaperDeliveryStagingAttempt[];
 	}
 
-	*claimCandidates(projectId: string, expectedJobId?: string): Iterable<SoundscaperDeliveryQueueRow> {
+	*claimCandidates(projectId: string, expectedJobId?: string): Iterable<DeliveryClaimCandidate> {
 		const candidates = expectedJobId === undefined
 			? this.#database.prepare("SELECT job_id FROM delivery_queue WHERE state = 'queued' AND project_id = ? ORDER BY position")
 				.all(projectId) as { job_id: string }[]
 			: [{ job_id: expectedJobId }];
+		const select = this.#database.prepare(`
+			SELECT job_id, attempt, state, claim_id, destination_grant_id, project_id, description_json FROM delivery_queue WHERE job_id = ?
+		`);
 		for (const { job_id } of candidates) {
-			const row = this.row(job_id);
+			const row = select.get(soundscaperDeliveryId(job_id, 'job')) as DeliveryClaimCandidate | undefined;
+			if (!row) throw new Error('The Soundscaper delivery job does not exist.');
 			if (row.state === 'queued' && row.project_id === projectId) yield row;
 		}
 	}

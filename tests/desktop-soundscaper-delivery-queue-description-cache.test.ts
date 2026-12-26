@@ -332,6 +332,48 @@ test('releasing and failing active claims do not load their delivery plans', asy
 	assert.deepEqual(bytes, { released: 0, failed: 0 });
 });
 
+test('claiming a delivery retry reads its exact plan without transferring the prior report', async context => {
+	const { service, jobs, claim, grantId, outputRoot } = await deliveryClaimFixture(context, 0);
+	const first = await claim(jobs[0]);
+	assert.ok(first);
+	const report = {
+		...result(first.description).report,
+		items: Array.from({ length: 192 }, (_, clip) => ({
+			code: 'rendered-source', severity: 'info' as const, disposition: 'preserved' as const,
+			scope: { clip }, data: { details: 'Recorded output from the exact authored source.' },
+		})),
+		counts: { preserved: 192, missing: 0, converted: 0, omitted: 0 },
+	};
+	await service.fail(first.claimId, 'encode-failed', report);
+	service.retry(first.jobId);
+	const transferred = { description: 0, report: 0 };
+	const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
+	const observe = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const row = get.call(this, ...args);
+		if (row?.job_id === first.jobId) {
+			if (typeof row.description_json === 'string') transferred.description += Buffer.byteLength(row.description_json);
+			if (typeof row.report_json === 'string') transferred.report += Buffer.byteLength(row.report_json);
+		}
+		return row;
+	});
+	const targeted = await claim(first.jobId).finally(() => observe.mock.restore());
+	assert.ok(targeted);
+	assert.deepEqual(targeted.description, first.description);
+	assert.equal(transferred.description, Buffer.byteLength(JSON.stringify(first.description)));
+	context.diagnostic(`Prior report bytes read while claiming a retry: ${String(transferred.report)}`);
+	assert.equal(transferred.report, 0);
+	await service.releaseClaim(targeted.claimId);
+	const queued = await service.claimNext(authority(deliveryDescription(grantId)));
+	assert.ok(queued);
+	assert.equal(queued.jobId, first.jobId);
+	await sealDelivery(service, queued.claimId);
+	const completed = await completeDelivery(service, queued);
+	assert.equal(completed.state, 'completed');
+	assert.deepEqual(completed.reportHistory[0], { attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report });
+	assert.equal(completed.reportHistory[1]?.attempt, 3);
+	assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, 'preflight.wav'))), Uint8Array.of(1, 2, 3, 4));
+});
+
 test('completed queue results parse once while exact persisted result and description changes remain live', async context => {
 	const { service, jobs, enqueue, claim, outputRoot, grantId } = await deliveryClaimFixture(context, 0);
 	const jobIds = [...jobs];
