@@ -320,7 +320,7 @@ for (const authority of ['digest-bound', 'legacy untimed'] as const) {
 	});
 }
 
-void test('File Recover Project rechecks every timing body without decoding the same admitted clock repeatedly', async context => {
+void test('File Recover Project rechecks each viable timing body and skips a disproven summary', async context => {
 	const frames = 512;
 	const body = await cameraWithFrames(frames);
 	const store = createSoundscaperEphemeralProjectStore();
@@ -361,7 +361,7 @@ void test('File Recover Project rechecks every timing body without decoding the 
 	const inspection = await inspectSoundscaperProjectRecovery(store, project.id).finally(() => { decode.mock.restore(); read.mock.restore(); });
 	assert.ok(inspection.candidates.length >= 8);
 	for (const candidate of inspection.candidates) assert.equal(candidate.status, candidate.revision === 3 ? 'repairable' : 'usable');
-	assert.equal(reads, inspection.candidates.length);
+	assert.equal(reads, inspection.candidates.length - 1);
 	const copy = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
 	const reopened = await store.loadProject(copy.project.id);
 	assert.ok(reopened);
@@ -380,7 +380,7 @@ void test('File Recover Project rechecks every timing body without decoding the 
 	assert.deepEqual(withReplacement.candidates.slice(0, 3).map(({ status }) => status), ['usable', 'repairable', 'usable']);
 	assert.ok(withReplacement.candidates[1]?.changes.some(({ path, reasonCode }) => path === 'sources[0]' && reasonCode === 'media-unavailable'));
 	context.diagnostic(`${String(decodedClocks)} timing indices decoded from ${String(reads)} fresh historical body reads`);
-	assert.equal(decodedClocks, 2);
+	assert.equal(decodedClocks, 1);
 });
 
 void test('recovery checks a previously decoded timing asset in bounded reads', async context => {

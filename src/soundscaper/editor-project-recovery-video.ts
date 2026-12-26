@@ -165,12 +165,15 @@ export async function soundscaperRecoveryVideoAvailable(
 		if (!stored || Object.hasOwn(source, 'contentSha256') || record(source.timingDecision)?.mode !== 'exact'
 			|| await digestMediaContent(blob) !== reference.sourceSha256) return false;
 	} else if (savedDigest !== reference.sourceSha256) return false;
+	const prior = evidence?.timingReferences.get(reference.storageKey);
+	// This digest already identifies a clock with a verified binary header.
+	if (prior && (prior.frameCount !== reference.frameCount || prior.timescale !== reference.timescale
+		|| prior.finalFrameDurationTicks !== reference.finalFrameDurationTicks)) return false;
 	const storedTiming = await loadMediaAsset(reference.storageKey);
 	if (!storedTiming) return false;
 	let timingBlob: Blob;
 	try { timingBlob = canonicalMediaContentBlob(storedTiming); } catch { return false; }
 	if (timingBlob.size !== reference.byteLength) return false;
-	const prior = evidence?.timingReferences.get(reference.storageKey);
 	// A previously admitted clock needs a fresh digest without a full timing index.
 	if (prior && sameProjectSnapshot(prior, reference)) {
 		if (await digestMediaContent(timingBlob) !== reference.sha256) return false;
