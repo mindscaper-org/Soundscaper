@@ -24,6 +24,7 @@ import { createFreezeNativeStateMatcher, soundscaperFreezeNativeStateMatches } f
 import { createFreezeSidechainCheck, soundscaperFreezeSidechainProblem } from './editor-audio-track-freeze-sidechain.ts';
 import { createFreezeRackAutomationSelector, type FreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
 import { createFreezeTrackClipSelector, renderedFreezeClip, type FreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
+import { createSoundscaperFreezePreparations } from './editor-audio-track-freeze-preparation.ts';
 import {
 	createSoundscaperFreezePcmAccess, freezePcmSourceBinding,
 	type FreezePcmAuthority, type FreezePcmSourceBinding, type VerifiedFreezePcm,
@@ -97,7 +98,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 	}
 	const pcm = createSoundscaperFreezePcmAccess(store);
 	const admissions = new Map<string, FreezeAdmission>();
-	const preparations = new Map<string, symbol>();
+	const preparations = createSoundscaperFreezePreparations();
 	return Object.freeze({
 		prepareProjectForActivation,
 		prepareProjectForPlayback,
@@ -131,15 +132,11 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		const candidate = dataRecord(project, 'Soundscaper freeze activation project');
 		if (!isCurrentProjectSchemaIdentity(candidate, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return false;
 		const projectId = stableId(candidate.id, 'Soundscaper freeze activation project');
-		signal?.throwIfAborted();
-		const preparation = Symbol();
-		preparations.set(projectId, preparation);
-		try { return await checkFreezes(project, candidate, projectId, preparation, signal, keepVerified); }
-		finally { if (preparations.get(projectId) === preparation) preparations.delete(projectId); }
+		return preparations.run(projectId, signal, scope => checkFreezes(project, candidate, projectId, scope, keepVerified));
 	}
 
-	async function checkFreezes(project: object, candidate: DataRecord, projectId: string, preparation: symbol,
-		signal: AbortSignal | undefined, keepVerified: boolean): Promise<boolean> {
+	async function checkFreezes(project: object, candidate: DataRecord, projectId: string,
+		signal: AbortSignal, keepVerified: boolean): Promise<boolean> {
 		const tracks = dataArray(candidate.tracks, 'project.tracks').filter(track => Object.hasOwn(track, 'audioFreeze'));
 		if (!tracks.length) return false;
 		const clipsForTrack = createFreezeTrackClipSelector(dataArray(candidate.clips, 'project.clips'));
@@ -188,7 +185,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 				prepared.push({ key, previous, authorities: allAuthorities,
 					request: { project, trackId, freeze, derivedSource, sourceContentIdentities: identities, legacyWaveDepths } });
 			} catch (error) {
-				if (signal?.aborted) throw signal.reason ?? error;
+				if (signal.aborted) throw signal.reason ?? error;
 				if (key && previous) failed.set(key, previous);
 			}
 		}
@@ -203,12 +200,11 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 						if (entry.request) publishable.push(entry);
 						continue;
 					}
-				} catch (error) { if (signal?.aborted) throw signal.reason ?? error; }
+				} catch (error) { if (signal.aborted) throw signal.reason ?? error; }
 				if (entry.previous) failed.set(entry.key, entry.previous);
 			}
 		}
-		signal?.throwIfAborted();
-		if (preparations.get(projectId) !== preparation) return false;
+		signal.throwIfAborted();
 		let changed = false;
 		for (const [key, previous] of failed) if (admissions.get(key) === previous) {
 			admissions.delete(key);
@@ -355,8 +351,8 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 	}
 
 	function dispose(): void {
+		preparations.dispose();
 		pcm.dispose();
-		preparations.clear();
 		admissions.clear();
 	}
 }

@@ -17,7 +17,48 @@ import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody } from './helpers/audio-render-custody.ts';
+import { deferred } from './helpers/async-test-control.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
+
+void test('replacing a Freeze playback check stops the older check before it reads the render', async context => {
+	const { current, store, source } = await freezeFixture(context, []);
+	const render = current.sources.find(({ id }) => id === 'retained-source');
+	assert.ok(render?.kind === 'audio');
+	const entered = deferred<void>();
+	const release = deferred<void>();
+	let held = false;
+	let renderReads = 0;
+	const watched = new Proxy(store, { get(target, key, receiver) {
+		if (key === 'getSourceMetadata') return async (storageKey: string) => {
+			if (storageKey === source.storageKey && !held) {
+				held = true;
+				entered.resolve();
+				await release.promise;
+			}
+			if (storageKey === render.storageKey) renderReads++;
+			return target.getSourceMetadata(storageKey);
+		};
+		const value: unknown = Reflect.get(target, key, receiver);
+		return typeof value === 'function' ? value.bind(target) : value;
+	} });
+	const verifier = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), watched);
+	context.after(() => verifier.dispose());
+	const prepare = verifier.prepareProjectForPlayback;
+	assert.ok(prepare);
+	const older = Promise.resolve(prepare(current));
+	try {
+		assert.equal(await Promise.race([entered.promise.then(() => true), older.then(() => false)]), true);
+		const replacement = applySoundscaperProjectCommand(current, { type: 'project/rename', title: 'Reopened recording' });
+		assert.equal(await prepare(replacement), true);
+		assert.deepEqual(verifier.projectForPlayback(replacement).requiredAudioSourceIds, [render.id]);
+		const newerRenderReads = renderReads;
+		assert.ok(newerRenderReads > 0);
+		release.resolve();
+		assert.equal(await older, false);
+		assert.equal(renderReads - newerRenderReads, 0, 'only the current verification may request the render');
+		assert.deepEqual(verifier.projectForPlayback(replacement).requiredAudioSourceIds, [render.id]);
+	} finally { release.resolve(); await Promise.allSettled([older]); }
+});
 
 void test('frozen playback and both deliveries normalize unchanged mixer routes once', async context => {
 	const { current, playback } = await freezeFixture(context, []);
@@ -196,5 +237,5 @@ async function freezeFixture(context: TestContext, sidechains: readonly MixerEdg
 	}) });
 	try { await binding.actions.freeze('voice'); }
 	finally { await binding.dispose(); }
-	return { current, playback };
+	return { current, playback, source, store };
 }
