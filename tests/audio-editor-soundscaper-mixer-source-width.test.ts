@@ -61,6 +61,7 @@ void test('changing a reopened mixer assignment derives widths only from the rou
 		return { clip, track: createAudioTrack({ id: `guide-track-${String(index)}`, clipIds: [clip.id] }) };
 	});
 	const base = createSoundscaperProject({ id: 'reopened-route-width', sampleRate: rate, sources: [source, guideSource],
+		metadata: { comments: 'Recorder note. '.repeat(2_000) },
 		clips: [voiceClip, ...guides.map(({ clip }) => clip)], tracks: [voice, ...guides.map(({ track }) => track)] });
 	const group = 'dialogue-group';
 	const withGroup = applySoundscaperProjectCommand(base, {
@@ -97,14 +98,24 @@ void test('changing a reopened mixer assignment derives widths only from the rou
 			&& new Error().stack?.includes('at applyCommandTree (')) intermediateProjectClones++;
 		return clone(value, options);
 	});
+	const stringify = JSON.stringify;
+	let comparisonBytes = 0;
+	const serialization = context.mock.method(JSON, 'stringify', (...args: Parameters<typeof stringify>) => {
+		const value: unknown = args[0];
+		const json = stringify(...args);
+		if (value && typeof value === 'object' && 'id' in value && value.id === project.id && 'sources' in value
+			&& new Error().stack?.includes('at applyPreparedSoundscaperProjectFoundationCommand (')) comparisonBytes += Buffer.byteLength(json);
+		return json;
+	});
 	try { await controller.actions.mixer.setRoute(voice.id, { groupId: group }); }
-	finally { measured.mock.restore(); projectClones.mock.restore(); }
+	finally { measured.mock.restore(); projectClones.mock.restore(); serialization.mock.restore(); }
 	const after = clipboardProject(controller.project);
 	const voiceRoutes = (edge: typeof after.mixer.edges[number]): boolean => edge.source.kind === 'track' && edge.source.id === voice.id;
 	assert.deepEqual(after.mixer.edges.filter(voiceRoutes).map(({ destination, channelMap }) => [destination, channelMap]), [
 		[{ kind: 'mixer-node', id: group }, [0, 0]],
 	]);
 	assert.deepEqual(after.mixer.edges.filter(edge => !voiceRoutes(edge)), before.mixer.edges.filter(edge => !voiceRoutes(edge)));
+	assert.deepEqual(after.metadata, before.metadata);
 	assertPcmChannelsEqual(await render(frames * 2), expectedPcm, 'rerouting through a unity group keeps exact dialogue and guide PCM');
 	assertPcmChannelsEqual(await readCustodyPcm(store, source), [voicePcm], 'unchanged signed-zero speech source');
 	assertPcmChannelsEqual(await readCustodyPcm(store, guideSource), guidePcm, 'unchanged signed-zero guide source');
@@ -117,4 +128,5 @@ void test('changing a reopened mixer assignment derives widths only from the rou
 	assert.deepEqual(clipboardProject(controller.project).mixer, after.mixer);
 	assert.equal(unrelatedWidthEntries, 0, 'a mixer assignment does not need unrelated track, clip, or source widths');
 	assert.equal(intermediateProjectClones, 0, 'changing the assignment should defer document cloning to publication');
+	assert.equal(comparisonBytes, 0, 'a changed mixer graph establishes a revision without serializing the project for comparison');
 });
