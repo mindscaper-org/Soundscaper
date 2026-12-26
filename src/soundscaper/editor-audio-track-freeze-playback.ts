@@ -137,7 +137,11 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 
 	async function checkFreezes(project: object, candidate: DataRecord, projectId: string,
 		signal: AbortSignal, keepVerified: boolean): Promise<boolean> {
-		const tracks = dataArray(candidate.tracks, 'project.tracks').filter(track => Object.hasOwn(track, 'audioFreeze'));
+		const tracks: DataRecord[] = [];
+		arrayValue(candidate.tracks, 'project.tracks').forEach((value, index) => {
+			const track = dataRecord(value, `project.tracks[${String(index)}]`);
+			if (Object.hasOwn(track, 'audioFreeze')) tracks.push(track);
+		});
 		if (!tracks.length) return false;
 		const clipsForTrack = createFreezeTrackClipSelector(dataArray(candidate.clips, 'project.clips'));
 		const sources = exactRecordIdIndex(dataArray(candidate.sources, 'project.sources'));

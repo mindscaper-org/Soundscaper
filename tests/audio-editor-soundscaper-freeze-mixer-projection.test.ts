@@ -109,11 +109,15 @@ void test('reopened Playback and delivery skip copying tracks when no Freeze ren
 	const project = createSoundscaperProject({ id: 'plain-playback', sources: [source], clips: [clip], tracks });
 	const map = Array.prototype.map;
 	let inspectedTracks = 0;
+	let verificationTracks = 0;
 	Array.prototype.map = new Proxy(map, {
 		apply(target, receiver: unknown, args: unknown[]) {
 			const first: unknown = Array.isArray(receiver) ? receiver[0] : null;
-			if (Array.isArray(receiver) && first && typeof first === 'object' && 'id' in first && first.id === tracks[0]?.id
-				&& new Error().stack?.includes('at selectFreshAdmissions')) inspectedTracks += receiver.length;
+			if (Array.isArray(receiver) && first && typeof first === 'object' && 'id' in first && first.id === tracks[0]?.id) {
+				const stack = new Error().stack ?? '';
+				if (stack.includes('at selectFreshAdmissions')) inspectedTracks += receiver.length;
+				if (stack.includes('at checkFreezes')) verificationTracks += receiver.length;
+			}
 			return Reflect.apply(target, receiver, args) as unknown;
 		},
 	});
@@ -136,6 +140,7 @@ void test('reopened Playback and delivery skip copying tracks when no Freeze ren
 	assertPcmChannelsEqual(await readCustodyPcm(store, source), pcm, 'the signed-zero source');
 	context.diagnostic(`${String(inspectedTracks)} tracks copied to check for admitted freezes`);
 	assert.equal(inspectedTracks, 0);
+	assert.equal(verificationTracks, 0, 'Freeze verification should collect only actually frozen tracks');
 });
 
 void test('reopened Freeze playback and delivery reserve only possible rendered-clip ID collisions', async context => {
