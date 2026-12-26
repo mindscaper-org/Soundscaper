@@ -13,6 +13,7 @@ type OmittedEnvelopeTail = Readonly<{ firstSlot: number; lastSlot: number }>;
 type OwnedClip = Readonly<{
 	clip: DataRecord;
 	index: number;
+	restoredAudioKind?: true;
 	restoredLinearFadeIn?: true;
 	restoredLinearFadeOut?: true;
 	restoredSourceStart?: true;
@@ -49,20 +50,24 @@ export function restoreSoundscaperRecoveryClipGroups(
 	let clipsById: ReadonlyMap<unknown, DataRecord | null> | undefined;
 	let savedClipEvidence: ReturnType<typeof createSavedTimelineClipEvidence> | undefined;
 	let exactTempo: boolean | undefined;
+	const admitsAudioClock = (anchor: unknown) => evidence !== undefined && evidence.sampleRate === evidence.saved.sampleRate
+		&& (anchor === 'sample' || (anchor === 'musical' && (exactTempo ??= sameProjectSnapshot(evidence.saved.tempoMap, evidence.tempoMap))));
 	const clips = savedClips.map((value, position): OwnedClip | null => {
 		const clip = record(value);
 		if (!clip || !ownerByClipId.has(clip.id) || ambiguousOwners.has(clip.id)) return null;
 		const index = clipSlots?.[position] ?? position;
+		const missingKind = !Object.hasOwn(clip, 'kind');
+		const recoveredKind = missingKind ? 'audio' : clip.kind;
 		const restoreLinearFadeIn = clip.kind === 'audio' && clip.fadeInShape !== undefined && !isClipFadeShape(clip.fadeInShape);
 		const restoreLinearFadeOut = clip.kind === 'audio' && clip.fadeOutShape !== undefined && !isClipFadeShape(clip.fadeOutShape);
 		const envelope = clip.kind === 'audio' ? repairClipEnvelopeExtent(clip) : null;
-		const missingSourceStart = clip.kind === 'audio' && !Object.hasOwn(clip, 'sourceStartFrame');
-		const missingAudioAnchor = clip.kind === 'audio' && !Object.hasOwn(clip, 'anchor');
+		const missingSourceStart = recoveredKind === 'audio' && !Object.hasOwn(clip, 'sourceStartFrame');
+		const missingAudioAnchor = recoveredKind === 'audio' && !Object.hasOwn(clip, 'anchor');
 		const missingBinMarker = !Object.hasOwn(clip, 'binItemId');
 		const missingTitle = !Object.hasOwn(clip, 'title');
-		const original = evidence && (missingSourceStart || missingAudioAnchor || missingBinMarker || missingTitle)
-			? (savedClipEvidence ??= createSavedTimelineClipEvidence(evidence.saved))(clip, index, ownerByClipId.get(clip.id)) : null;
-		const verifiedAudio = clip.kind === 'audio' && original && (missingSourceStart || original.missingAnchor || original.missingTitle)
+		const original = evidence && (missingKind || missingSourceStart || missingAudioAnchor || missingBinMarker || missingTitle)
+			? (savedClipEvidence ??= createSavedTimelineClipEvidence(evidence.saved))(clip, recoveredKind, index, ownerByClipId.get(clip.id)) : null;
+		const verifiedAudio = recoveredKind === 'audio' && original && (original.missingKind || missingSourceStart || original.missingAnchor || original.missingTitle)
 			&& evidence?.hasVerifiedAudio(original.sourceId);
 		const sourceStart = original && missingSourceStart && verifiedAudio
 			? recoverSourceStart(original.clip, original.source) : null;
@@ -71,14 +76,14 @@ export function restoreSoundscaperRecoveryClipGroups(
 				&& canRetitleRetainedPicture(original.source)))
 			? original.source.name : null;
 		const restoreTimelineBinMarker = original?.missingBinMarker === true;
-		const proposedAnchor = original?.missingAnchor && missingAudioAnchor && verifiedAudio
-			&& evidence?.sampleRate === evidence?.saved.sampleRate ? savedAudioClipAnchor(original.clip) : null;
-		const anchor = proposedAnchor === 'musical' && !(exactTempo ??= sameProjectSnapshot(evidence?.saved.tempoMap, evidence?.tempoMap))
-			? null : proposedAnchor;
-		if (restoreLinearFadeIn || restoreLinearFadeOut || envelope || sourceStart !== null || restoreTimelineBinMarker || anchor || title !== null) {
+		const proposedAnchor = original?.missingAnchor && missingAudioAnchor && verifiedAudio ? savedAudioClipAnchor(original.clip) : null;
+		const anchor = admitsAudioClock(proposedAnchor) ? proposedAnchor : null;
+		const restoreAudioKind = missingKind && original?.missingKind && verifiedAudio && admitsAudioClock(anchor ?? original.clip.anchor);
+		if (restoreAudioKind || restoreLinearFadeIn || restoreLinearFadeOut || envelope || sourceStart !== null || restoreTimelineBinMarker || anchor || title !== null) {
 			clipsById ??= exactRecordIdIndex(records(savedClips));
 			if (clipsById.get(clip.id) === clip) {
 				const repaired = { ...clip };
+				if (restoreAudioKind) repaired.kind = 'audio';
 				// An omitted shape uses the existing Linear fade.
 				if (restoreLinearFadeIn) delete repaired.fadeInShape;
 				if (restoreLinearFadeOut) delete repaired.fadeOutShape;
@@ -87,7 +92,8 @@ export function restoreSoundscaperRecoveryClipGroups(
 				if (restoreTimelineBinMarker) repaired.binItemId = null;
 				if (anchor) repaired.anchor = anchor;
 				if (title !== null) repaired.title = title;
-				return { clip: repaired, index, ...(restoreLinearFadeIn ? { restoredLinearFadeIn: true } : {}),
+				return { clip: repaired, index, ...(restoreAudioKind ? { restoredAudioKind: true } : {}),
+					...(restoreLinearFadeIn ? { restoredLinearFadeIn: true } : {}),
 					...(restoreLinearFadeOut ? { restoredLinearFadeOut: true } : {}),
 					...(envelope ? { omittedEnvelopeTail: envelope.omittedTail } : {}),
 					...(sourceStart !== null ? { restoredSourceStart: true } : {}),
@@ -169,8 +175,9 @@ export function restoreSoundscaperRecoveryClipGroups(
 				return { ...track, clipIds: orderedByTrack.get(track.id)?.filter(id => admitted.has(id)) ?? [] };
 			});
 		}, true, reportFailure);
-		if (accepted) for (const { clip, index, restoredLinearFadeIn, restoredLinearFadeOut, restoredSourceStart, restoredTimelineBinMarker,
+		if (accepted) for (const { clip, index, restoredAudioKind, restoredLinearFadeIn, restoredLinearFadeOut, restoredSourceStart, restoredTimelineBinMarker,
 			restoredAnchor, restoredTitle, omittedEnvelopeTail } of block) {
+			if (restoredAudioKind) note(`clips[${String(index)}].kind`, 'Restored the missing audio clip kind from its verified source and saved track.');
 			if (restoredLinearFadeIn) note(`clips[${String(index)}].fadeInShape`, 'Restored the linear incoming fade after finding an invalid shape.');
 			if (restoredLinearFadeOut) note(`clips[${String(index)}].fadeOutShape`, 'Restored the linear outgoing fade after finding an invalid shape.');
 			if (restoredSourceStart) note(`clips[${String(index)}].sourceStartFrame`, 'Restored the missing source start from exact audio trim bounds.');
@@ -279,20 +286,22 @@ function createSavedTimelineClipEvidence(saved: DataRecord) {
 	}
 	const sourcesById = exactRecordIdIndex(timelineSources);
 	let binIds: Set<unknown> | undefined;
-	return (clip: DataRecord, index: number, ownerId: unknown) => {
-		if ((clip.kind !== 'audio' && clip.kind !== 'video') || typeof clip.id !== 'string' || typeof clip.sourceId !== 'string') return null;
+	return (clip: DataRecord, kind: unknown, index: number, ownerId: unknown) => {
+		if ((kind !== 'audio' && kind !== 'video') || typeof clip.id !== 'string' || typeof clip.sourceId !== 'string') return null;
 		const savedClip = clipsById.get(clip.id);
 		const owner = ownersByClipId.get(clip.id)?.track;
 		const source = sourcesById.get(clip.sourceId);
 		if (!savedClip || savedClip !== clips[index] || savedClip.sourceId !== clip.sourceId
-			|| owner?.type !== clip.kind || owner.id !== ownerId || tracksById.get(ownerId) !== owner
-			|| source?.kind !== clip.kind) return null;
+			|| owner?.type !== kind || owner.id !== ownerId || tracksById.get(ownerId) !== owner
+			|| source?.kind !== kind) return null;
 		const missingBinMarker = !Object.hasOwn(savedClip, 'binItemId');
-		const missingAnchor = clip.kind === 'audio' && !Object.hasOwn(savedClip, 'anchor');
+		const missingKind = kind === 'audio' && !Object.hasOwn(savedClip, 'kind');
+		const missingAnchor = kind === 'audio' && !Object.hasOwn(savedClip, 'anchor');
 		const missingTitle = !Object.hasOwn(savedClip, 'title');
-		const uniqueTimelineId = (missingBinMarker || missingAnchor || missingTitle)
+		const uniqueTimelineId = (missingKind || missingBinMarker || missingAnchor || missingTitle)
 			&& !(binIds ??= new Set(records(record(saved.projectBin)?.clips).map(item => item.id))).has(clip.id);
 		return { clip: savedClip, source, sourceId: clip.sourceId,
+			missingKind: missingKind && uniqueTimelineId,
 			missingBinMarker: missingBinMarker && uniqueTimelineId, missingAnchor: missingAnchor && uniqueTimelineId,
 			missingTitle: missingTitle && uniqueTimelineId };
 	};

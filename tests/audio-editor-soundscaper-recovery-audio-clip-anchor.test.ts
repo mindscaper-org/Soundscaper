@@ -18,7 +18,9 @@ const BED = Float32Array.from({ length: 96 }, (_, frame) => frame === 0 ? -0 : 0
 
 for (const damage of ['unrelated-metadata', 'missing-sample-anchor', 'missing-musical-anchor', 'missing-beat-anchor',
 	'changed-tempo', 'missing-sample-clock', 'mixed-domain', 'explicit-anchor', 'bad-source-digest',
-	'competing-track-owner', 'competing-bin-owner'] as const) {
+	'competing-track-owner', 'competing-bin-owner', 'missing-audio-kind', 'missing-audio-kind-and-anchor',
+	'missing-audio-kind-with-changed-tempo', 'missing-audio-kind-with-competing-owner', 'missing-audio-kind-with-bad-digest',
+	'explicit-audio-kind'] as const) {
 	void test(`A real Recover Copy keeps the audio placement after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); });
@@ -32,7 +34,11 @@ for (const damage of ['unrelated-metadata', 'missing-sample-anchor', 'missing-mu
 			await writer.write([pcm]);
 			await writer.commit();
 		}
-		const musical = damage === 'missing-musical-anchor' || damage === 'missing-beat-anchor' || damage === 'changed-tempo';
+		const musical = damage === 'missing-musical-anchor' || damage === 'missing-beat-anchor' || damage === 'changed-tempo'
+			|| damage === 'missing-audio-kind-and-anchor' || damage === 'missing-audio-kind-with-changed-tempo';
+		const missingKind = damage.startsWith('missing-audio-kind');
+		const missingAnchor = damage !== 'unrelated-metadata' && damage !== 'explicit-anchor' && damage !== 'explicit-audio-kind'
+			&& (!missingKind || damage === 'missing-audio-kind-and-anchor');
 		const clip = createAudioClip({ id: 'dialogue-clip', sourceId: dialogue.id, durationFrames: DIALOGUE.length,
 			...(musical ? { anchor: 'musical', musicalStartBeat: { num: 3, den: 500 } } : { timelineStartFrame: 24 }),
 			...(damage === 'missing-beat-anchor' ? { musicalExtent: 'beat', musicalDurationBeats: { num: 3, den: 500 } } : {}),
@@ -56,23 +62,24 @@ for (const damage of ['unrelated-metadata', 'missing-sample-anchor', 'missing-mu
 				projectBin: { clips: Record<string, unknown>[] } };
 			const saved = raw.clips[0]!;
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
-			else if (damage === 'explicit-anchor') saved.anchor = 'future-anchor';
-			else {
-				delete saved.anchor;
-				if (damage === 'changed-tempo') raw.tempoMap.events[0]!.bpm = { num: 180, den: 0 };
-				if (damage === 'missing-sample-clock') delete raw.sampleRate;
-				if (damage === 'mixed-domain') saved.musicalStartBeat = { num: 3, den: 500 };
-				if (damage === 'bad-source-digest') raw.sources[0]!.contentSha256 = 'f'.repeat(64);
-				if (damage === 'competing-track-owner') raw.tracks[1]!.clipIds.push(clip.id);
-				if (damage === 'competing-bin-owner') raw.projectBin.clips.push({ ...authored, binItemId: 'distinct-bin-owner' });
-			}
+			if (damage === 'explicit-anchor') saved.anchor = 'future-anchor';
+			if (damage === 'explicit-audio-kind') saved.kind = 'future-clip';
+			if (missingAnchor) delete saved.anchor;
+			if (missingKind) delete saved.kind;
+			if (damage.endsWith('changed-tempo')) raw.tempoMap.events[0]!.bpm = { num: 180, den: 0 };
+			if (damage === 'missing-sample-clock') delete raw.sampleRate;
+			if (damage === 'mixed-domain') saved.musicalStartBeat = { num: 3, den: 500 };
+			if (damage === 'bad-source-digest' || damage === 'missing-audio-kind-with-bad-digest') raw.sources[0]!.contentSha256 = 'f'.repeat(64);
+			if (damage === 'competing-track-owner' || damage === 'missing-audio-kind-with-competing-owner') raw.tracks[1]!.clipIds.push(clip.id);
+			if (damage === 'competing-bin-owner') raw.projectBin.clips.push({ ...authored, binItemId: 'distinct-bin-owner' });
 		});
 		const result = await archive.importScapeProject(input, store, { recover: true });
 		const reopened: unknown = await store.loadProject(result.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
 		const restored = damage === 'missing-sample-anchor' || damage === 'missing-musical-anchor' || damage === 'missing-beat-anchor';
-		const keepsDialogue = restored || damage === 'unrelated-metadata';
+		const restoresKind = damage === 'missing-audio-kind' || damage === 'missing-audio-kind-and-anchor';
+		const keepsDialogue = restored || restoresKind || damage === 'unrelated-metadata';
 		assert.deepEqual(reopened.clips, keepsDialogue ? project.clips : [bedClip]);
 		assert.deepEqual(reopened.tracks[1], project.tracks[1]);
 		assertPcmChannelsEqual(await readCustodyPcm(store, bed), [BED], 'the independent bed');
@@ -86,9 +93,11 @@ for (const damage of ['unrelated-metadata', 'missing-sample-anchor', 'missing-mu
 			assertPcmChannelsEqual(await readCustodyPcm(store, dialogue), [DIALOGUE], 'the verified dialogue');
 		}
 		if (damage === 'competing-bin-owner') assert.equal(reopened.projectBin.clips[0]?.binItemId, 'distinct-bin-owner');
-		const notes = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(change => change.path.endsWith('.anchor')) ?? [];
-		assert.deepEqual(notes.map(({ path, reasonCode }) => [path, reasonCode]), restored ? [['clips[0].anchor', 'data-reset']] : []);
+		const notes = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
+		assert.deepEqual(notes.filter(({ path }) => path.endsWith('.anchor')).map(({ path, reasonCode }) => [path, reasonCode]),
+			restored || (restoresKind && missingAnchor) ? [['clips[0].anchor', 'data-reset']] : []);
+		assert.deepEqual(notes.filter(({ path }) => path === 'clips[0].kind').map(({ reasonCode }) => reasonCode),
+			restoresKind ? ['data-reset'] : []);
 		await controller.actions.project.open(reopened);
 		const output = await render(352);
 		for (const channel of output) {
