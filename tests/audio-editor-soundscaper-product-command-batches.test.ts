@@ -13,6 +13,44 @@ const snapshot = { type: 'project/snapshot-create', id: 'alternate', name: 'Alte
 const restore = { type: 'project/snapshot-restore', id: snapshot.id } as const;
 const renameSequence = { type: 'mastering-sequence/rename', sequenceId: 'album', name: 'Master' } as const;
 
+void test('routing graph and automation commands defer document copies to publication', context => {
+	const initial = createSoundscaperProject({ id: 'mixer-history-custody', now: NOW,
+		tracks: Array.from({ length: 64 }, (_, index) => ({ type: 'audio' as const, id: `dialogue-${index}`, name: `Dialogue ${index}` })),
+	});
+	const edge = initial.mixer.edges.find(({ source }) => source.kind === 'track' && source.id === 'dialogue-0');
+	assert.ok(edge);
+	const graph = { ...initial.mixer, edges: initial.mixer.edges.map(route => route === edge ? { ...route, level: 0.75 } : route) };
+	const clone = globalThis.structuredClone;
+	const projectCopies = { intermediate: 0, publication: 0 };
+	const probe = context.mock.method(globalThis, 'structuredClone', (value: unknown, options?: StructuredSerializeOptions) => {
+		if (value && typeof value === 'object' && 'id' in value && value.id === initial.id && 'tracks' in value) {
+			const stack = new Error().stack ?? '';
+			if (stack.includes('at applyCommandTree (')) projectCopies.intermediate++;
+			else if (stack.includes('at applyPreparedSoundscaperProjectFoundationCommand (')) projectCopies.publication++;
+		}
+		return clone(value, options);
+	});
+	const graphCommand = { type: 'mixer-graph/set', expected: initial.mixer, mixer: graph } as const;
+	const laneCommand = { type: 'automation-lane/set', laneId: 'dialogue-edge-lane', expected: null, lane: {
+		id: 'dialogue-edge-lane', timebase: 'absolute-samples', address: { kind: 'edge', edgeId: edge.id, parameterId: 'level' },
+		points: [{ id: 'opening', position: 0, value: 0.5 }], segments: [],
+	} } as const;
+	let history;
+	try {
+		history = executeSoundscaperProjectCommand(createSoundscaperProjectHistory(initial), graphCommand, { now: NOW });
+		history = executeSoundscaperProjectCommand(history, laneCommand, { now: NOW });
+	} finally { probe.mock.restore(); }
+	assert.equal(history.present.revision, initial.revision + 2);
+	assert.equal(history.present.mixer.edges.find(route => route.id === edge.id)?.level, 0.75);
+	assert.deepEqual(history.present.automationLanes[0], laneCommand.lane);
+	assert.notStrictEqual(history.present.tracks, initial.tracks);
+	assert.equal(history.undoStack.length, 2);
+	const undone = undoSoundscaperProjectCommand(undoSoundscaperProjectCommand(history, { now: NOW }), { now: NOW });
+	assert.deepEqual(undone.present.mixer, initial.mixer);
+	assert.deepEqual(undone.present.automationLanes, []);
+	assert.deepEqual(projectCopies, { intermediate: 0, publication: 2 });
+});
+
 test('mastering and timeline edits in a nested batch share one undo entry and follow command order', () => {
 	const initial = fixture();
 	const command = { type: 'batch', commands: [

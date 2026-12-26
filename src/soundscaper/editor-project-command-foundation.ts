@@ -119,7 +119,8 @@ function applyCommandTree(
 	if (command.type === 'automation-lane/set' || command.type === 'mixer-graph/set'
 		|| command.type === 'audio-freeze/install' || command.type === 'audio-freeze/remove'
 		|| command.type === 'audio-freeze/commit') {
-		const draft = structuredClone(project) as unknown as Record<string, unknown>;
+		const draft: Record<string, unknown> = command.type === 'automation-lane/set' || command.type === 'mixer-graph/set'
+			? { ...project } : structuredClone(project) as unknown as Record<string, unknown>;
 		if (command.type === 'automation-lane/set') {
 			PRODUCTION_HANDLERS['automation-lane/set'](draft, command);
 		} else if (command.type === 'mixer-graph/set') {
