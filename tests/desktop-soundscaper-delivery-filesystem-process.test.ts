@@ -24,7 +24,7 @@ const ROOT = Object.freeze({
 });
 const FILE_IDENTITY = Object.freeze({ volumeIdentity: 'volume-1', fileIdentity: 'file-1' });
 
-test('SDF1 retains one native session through patched seal, journaled publication and durability', async () => {
+test('SDF1 retains one native session through patched seal, journaled publication and durability', async (context) => {
 	const helper = new FakeHelper();
 	const fences: string[] = [];
 	const authority = createSoundscaperDeliveryFilesystemProcessAuthority({
@@ -36,9 +36,19 @@ test('SDF1 retains one native session through patched seal, journaled publicatio
 	});
 	assert.equal((helper.lastJson.limits as { maxBytes: number }).maxBytes, 65 * 1024 ** 3 + 1);
 	const original = new Uint8Array(64).fill(1);
-	assert.equal(await session.write(0, original), 64);
 	const prefix = new Uint8Array(32).fill(9);
-	assert.equal(await session.patch(0, prefix), 32);
+	const stringify = JSON.stringify;
+	let acknowledgementFieldSerializations = 0;
+	const probe = context.mock.method(JSON, 'stringify', (value: unknown) => {
+		if (Array.isArray(value) && value.length === 2 && value[0] === 'acceptedBytes' && value[1] === 'totalBytes') {
+			acknowledgementFieldSerializations += 1;
+		}
+		return stringify(value);
+	});
+	try {
+		assert.equal(await session.write(0, original), 64);
+		assert.equal(await session.patch(0, prefix), 32);
+	} finally { probe.mock.restore(); }
 	const expected = Buffer.concat([Buffer.from(prefix), Buffer.from(original.subarray(32))]);
 	const sealed = await session.seal(64);
 	assert.equal(sealed.sha256, createHash('sha256').update(expected).digest('hex'));
@@ -49,6 +59,7 @@ test('SDF1 retains one native session through patched seal, journaled publicatio
 	assert.equal(helper.exited, true);
 	assert.deepEqual(helper.opcodes, [0x01, 0x02, 0x06, 0x03, 0x04]);
 	assert.deepEqual(fences.slice(-3), ['publication-link', 'publication-retire', 'directory-sync']);
+	assert.equal(acknowledgementFieldSerializations, 0);
 });
 
 test('SDF1 maps unsupported filesystems to typed unavailability and closes the helper', async () => {

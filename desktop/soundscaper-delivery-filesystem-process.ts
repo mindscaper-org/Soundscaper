@@ -394,7 +394,7 @@ function record(value: unknown, label: string): Record<string, unknown> {
 
 function exactRecord(value: unknown, fields: readonly string[], label: string): Record<string, unknown> {
 	const row = record(value, label);
-	if (JSON.stringify(Object.keys(row).sort()) !== JSON.stringify([...fields].sort())) {
+	if (Object.keys(row).length !== fields.length || !fields.every(field => Object.hasOwn(row, field))) {
 		throw new TypeError(`Soundscaper delivery helper ${label} has unsupported fields.`);
 	}
 	return row;
