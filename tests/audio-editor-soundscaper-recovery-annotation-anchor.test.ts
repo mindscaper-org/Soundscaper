@@ -18,6 +18,7 @@ import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js'
 const sampleRate = 48_000;
 
 const damages = ['region-anchor-missing', 'marker-anchor-missing',
+	'region-kind-and-anchor-missing', 'marker-kind-and-anchor-missing', 'competing-untyped-coordinates',
 	'explicit-invalid-anchor', 'competing-anchor-clocks', 'invalid-anchor-span', 'duplicate-anchor-id'] as const;
 
 for (const { anchor, damage } of (['sample', 'musical'] as const).flatMap(anchor => damages.map(damage => ({ anchor, damage })))) {
@@ -68,12 +69,16 @@ for (const { anchor, damage } of (['sample', 'musical'] as const).flatMap(anchor
 		};
 		const expected = await exportWave();
 		const candidate = damage.startsWith('marker-') ? 2 : 0;
+		const missingKind = damage.includes('kind-and-anchor') || damage === 'competing-untyped-coordinates';
 		const damaged = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
 			const raw = document as { timelineAnnotations: Record<string, unknown>[] };
 			const annotation = raw.timelineAnnotations[candidate]!;
 			if (damage === 'explicit-invalid-anchor') annotation.anchor = null;
 			else delete annotation.anchor;
-			if (damage === 'competing-anchor-clocks') Object.assign(annotation, anchor === 'sample' ? { endBeat: beat(48) } : { endFrame: 48 });
+			if (missingKind) delete annotation.kind;
+			if (damage === 'competing-anchor-clocks' || damage === 'competing-untyped-coordinates') {
+				Object.assign(annotation, anchor === 'sample' ? { endBeat: beat(48) } : { endFrame: 48 });
+			}
 			if (damage === 'invalid-anchor-span') Object.assign(annotation, span(16, 10));
 			if (damage === 'duplicate-anchor-id') {
 				raw.timelineAnnotations.push({ ...region, name: 'Competing opening', ...span(8, 48) });
@@ -105,7 +110,9 @@ for (const { anchor, damage } of (['sample', 'musical'] as const).flatMap(anchor
 		const next = nextTimelineAnnotation(resolveRuntimeTimelineAnnotationsProjection(reopened), { sequenceId, playheadFrame: 0 });
 		assert.equal(next?.id, marker.id);
 		const reports = (changes as readonly ProjectRecoveryChange[]).filter(({ path }) => path.startsWith('timelineAnnotations'));
-		assert.deepEqual(reports.map(({ path }) => path), [restored ? `timelineAnnotations[${String(candidate)}].anchor` : 'timelineAnnotations[0]']);
+		const path = `timelineAnnotations[${String(candidate)}]`;
+		assert.deepEqual(reports.map(({ path }) => path), restored
+			? [`${path}.anchor`, ...(missingKind ? [`${path}.kind`] : [])] : [path]);
 		const actual = await exportWave();
 		assert.ok(actual.get('cue '));
 		assert.ok(actual.get('data'));
