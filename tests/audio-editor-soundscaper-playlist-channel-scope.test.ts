@@ -6,6 +6,7 @@ import { createEffect } from '../src/common/editor/effects.js';
 import type { MixerEdgeV21 } from '../src/common/editor/mixer-graph-v21.ts';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { readTrackPlaylists } from '../src/common/editor/track-playlist-records.ts';
+import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
@@ -40,10 +41,15 @@ for (const replacementChannels of [1, 2] as const) {
 		const voice = createAudioTrack({ id: 'voice', clipIds: [active.id], effects: [createEffect('gate', { id: 'voice-gate' })] });
 		const bed = createAudioTrack({ id: 'bed', clipIds: [destination.id], effects: [createEffect('gate', { id: 'bed-gate' })] });
 		const key = createAudioTrack({ id: 'key', clipIds: [detector.id] });
-		const base = createSoundscaperProject({ id: 'playlist-routed-recall', sampleRate: SAMPLE_RATE,
+		const session = createSoundscaperProject({ id: 'playlist-routed-recall', sampleRate: SAMPLE_RATE,
 			sources: [source, alternate, guide, keySource, bedSource], clips: [active, detector, destination, ...guides.map(item => item.clip)],
 			tracks: [voice, bed, key, ...guides.map(item => item.track)],
 		});
+		const groupIds = Array.from({ length: 16 }, (_, index) => `playlist-group-${index}`);
+		const base = applySoundscaperProjectCommand(session, { type: 'batch', commands: [
+			...groupIds.map(id => ({ type: 'mixer/bus-add' as const, busType: 'group' as const, bus: { id, name: id } })),
+			{ type: 'mixer/route-update', trackId: voice.id, changes: { groupId: groupIds[0]! } },
+		] });
 		const incoming = sidechain('key-to-voice', key.id, voice.id, 'voice-gate', [0, 0]);
 		const outgoing = sidechain('voice-to-bed', voice.id, bed.id, 'bed-gate', [0, 1, -1]);
 		const peer = base.mixer.edges.find(edge => edge.source.kind === 'track' && edge.source.id === guides[0]!.track.id);
@@ -64,9 +70,11 @@ for (const replacementChannels of [1, 2] as const) {
 		const opening = clipboardProject(controller.project);
 		const guideIds = new Set(guides.map(item => item.track.id));
 		const guideMediaIds = new Set([guide.id, ...guides.map(item => item.clip.id)]);
+		const mixerGroupIds = new Set(groupIds);
 		const set = Map.prototype.set;
 		let unrelatedWidths = 0;
 		let unrelatedMedia = 0;
+		let mixerWidthEntries = 0;
 		const measure = context.mock.method(Map.prototype, 'set', function (this: Map<unknown, unknown>, id: unknown, value: unknown) {
 			if (typeof id === 'string' && (guideIds.has(id) || guideMediaIds.has(id))) {
 				const stack = new Error().stack;
@@ -74,6 +82,9 @@ for (const replacementChannels of [1, 2] as const) {
 					if (guideIds.has(id)) unrelatedWidths += 1;
 					else unrelatedMedia += 1;
 				}
+			}
+			if (typeof id === 'string' && mixerGroupIds.has(id) && new Error().stack?.includes('at restateSoundscaperMixerChannelMap')) {
+				mixerWidthEntries += 1;
 			}
 			return set.call(this, id, value);
 		});
@@ -86,6 +97,7 @@ for (const replacementChannels of [1, 2] as const) {
 		const channelMap = (edgeId: string): readonly number[] | undefined => result.mixer.edges.find(edge => edge.id === edgeId)?.channelMap;
 		const voiceRoute = opening.mixer.edges.find(edge => edge.kind === 'assignment' && edge.source.kind === 'track' && edge.source.id === voice.id);
 		assert.ok(voiceRoute);
+		assert.deepEqual(voiceRoute.destination, { kind: 'mixer-node', id: groupIds[0] });
 		assert.deepEqual(channelMap(voiceRoute.id), replacementChannels === 1 ? [0, 0] : [0, 1]);
 		assert.deepEqual(channelMap(incoming.id), replacementChannels === 1 ? [0] : [0, 0]);
 		assert.deepEqual(channelMap(outgoing.id), replacementChannels === 1 ? [0, 0, -1] : [0, 1, -1]);
@@ -103,6 +115,7 @@ for (const replacementChannels of [1, 2] as const) {
 		assert.equal(unrelatedWidths, 0);
 		context.diagnostic(`${String(unrelatedMedia)} independent clip and source index entries for playlist channel maps`);
 		assert.equal(unrelatedMedia, 0);
+		assert.equal(mixerWidthEntries, replacementChannels === 1 ? groupIds.length : 0);
 	});
 }
 

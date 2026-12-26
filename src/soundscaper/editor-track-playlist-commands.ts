@@ -60,9 +60,9 @@ export function applyTrackPlaylistCommandDraft(project: SoundscaperProject, comm
 			const replacementWidth = resolveSoundscaperSelectedTrackWidths(next, next.tracks.filter(({ id }) => id === trackId)).get(trackId);
 			if (replacementWidth !== previousTracks.get(trackId)) {
 				const previousWidths = soundscaperMixerWidths(masterChannels, previousTracks, mixer);
-				const widths = soundscaperMixerWidths(masterChannels, {
-					get: id => id === trackId ? replacementWidth : previousTracks.get(id),
-				}, mixer);
+				const widths = { ...previousWidths, tracks: {
+					get: (id: string) => id === trackId ? replacementWidth : previousTracks.get(id),
+				} };
 				draft.mixer = { ...mixer, edges: mixer.edges.map(edge => affectedEdges.has(edge)
 					? restateSoundscaperMixerChannelMap(edge, previousWidths, widths) : edge) };
 			}
