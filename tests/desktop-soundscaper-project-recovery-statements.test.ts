@@ -5,7 +5,7 @@ import { createHash, Hash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
@@ -45,6 +45,7 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 	const currentSelection = { projectId: original.id, revision: 1 };
 	const summary = [{ id: current.id, title: current.title, revision: 1 }];
 	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
+	const readAll = context.mock.method(StatementSync.prototype, 'all');
 	const hashing = context.mock.method(Hash.prototype, 'update');
 	try {
 		for (let refresh = 0; refresh < 12; refresh += 1) {
@@ -58,8 +59,11 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 		}
 	} finally {
 		prepare.mock.restore();
+		readAll.mock.restore();
 		hashing.mock.restore();
 	}
+	assert.equal(readAll.mock.calls.filter(({ this: statement }) =>
+		statement instanceof StatementSync && statement.sourceSQL.includes('ORDER BY project_revision DESC LIMIT ?')).length, 0);
 	const hashedDocuments = [first.document, second.document].map(document => (
 		hashing.mock.calls.filter(({ arguments: [text] }) => text === document).length
 	));

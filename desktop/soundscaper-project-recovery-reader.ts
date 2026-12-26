@@ -55,14 +55,15 @@ export function readSoundscaperDesktopProjectRecoveryCandidates(
 	database: DatabaseSync, projectIdValue: string, current: CurrentRecoveryProject | null = null,
 ): readonly ProjectRecoveryCandidate[] {
 	const projectId = validateSoundscaperDesktopProjectLibraryProjectId(projectIdValue);
-	const rows = readWithRecoveryStatements(database, statements => {
+	return readWithRecoveryStatements(database, statements => {
 		const history = statements.history ??= database.prepare(`SELECT project_revision, project_sha256,
 			CASE WHEN octet_length(document_json) <= ? THEN document_json END AS document_json
 			FROM project_revisions WHERE project_id = ? AND project_revision BETWEEN 0 AND ?
 			ORDER BY project_revision DESC LIMIT ?`);
-		return history.all(statements.maximumStoredDocumentBytes, projectId, MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
+		const rows = history.iterate(statements.maximumStoredDocumentBytes, projectId,
+			MAXIMUM_RECOVERY_REVISION, MAXIMUM_RECOVERY_REVISIONS);
+		return Array.from(rows, row => recoveryCandidate(database, row, projectId, current));
 	});
-	return rows.map(row => recoveryCandidate(database, row, projectId, current));
 }
 
 /** Recheck one selection within the same bounded history window exposed for inspection. */
