@@ -13,6 +13,37 @@ const snapshot = { type: 'project/snapshot-create', id: 'alternate', name: 'Alte
 const restore = { type: 'project/snapshot-restore', id: snapshot.id } as const;
 const renameSequence = { type: 'mastering-sequence/rename', sequenceId: 'album', name: 'Master' } as const;
 
+void test('changing an automation lane establishes a revision without serializing the complete document', context => {
+	const initial = createSoundscaperProject({ id: 'mixer-automation-history', now: NOW,
+		metadata: { comments: 'Recorder note. '.repeat(2_000) },
+		tracks: Array.from({ length: 64 }, (_, index) => ({ type: 'audio' as const, id: `dialogue-${index}`, name: `Dialogue ${index}` })),
+	});
+	const edge = initial.mixer.edges.find(({ source }) => source.kind === 'track' && source.id === 'dialogue-0');
+	assert.ok(edge);
+	const command = { type: 'automation-lane/set', laneId: 'dialogue-edge-lane', expected: null, lane: {
+		id: 'dialogue-edge-lane', timebase: 'absolute-samples', address: { kind: 'edge', edgeId: edge.id, parameterId: 'level' },
+		points: [{ id: 'opening', position: 0, value: 0.5 }], segments: [],
+	} } as const;
+	const stringify = JSON.stringify;
+	let comparisonBytes = 0;
+	const serialization = context.mock.method(JSON, 'stringify', (...args: Parameters<typeof stringify>) => {
+		const value: unknown = args[0];
+		const json = stringify(...args);
+		if (value && typeof value === 'object' && 'id' in value && value.id === initial.id && 'sources' in value
+			&& new Error().stack?.includes('at applyPreparedSoundscaperProjectFoundationCommand (')) comparisonBytes += Buffer.byteLength(json);
+		return json;
+	});
+	let edited: ReturnType<typeof createSoundscaperProject>;
+	try { edited = apply(initial, command, { now: NOW }); }
+	finally { serialization.mock.restore(); }
+	assert.equal(edited.revision, initial.revision + 1);
+	assert.deepEqual(edited.automationLanes, [command.lane]);
+	assert.deepEqual(edited.metadata, initial.metadata);
+	assert.deepEqual(initial.automationLanes, []);
+	assert.strictEqual(apply(edited, { ...command, expected: command.lane }, { now: NOW }), edited);
+	assert.equal(comparisonBytes, 0);
+});
+
 void test('routing graph and automation commands defer document copies to publication', context => {
 	const initial = createSoundscaperProject({ id: 'mixer-history-custody', now: NOW,
 		tracks: Array.from({ length: 64 }, (_, index) => ({ type: 'audio' as const, id: `dialogue-${index}`, name: `Dialogue ${index}` })),
