@@ -27,6 +27,7 @@ interface SavedClipRecoveryEvidence {
 	readonly sampleRate: number;
 	readonly tempoMap: unknown;
 	hasVerifiedAudio(id: string): boolean;
+	infersAudioTrack(track: DataRecord): boolean;
 }
 /** Rebuild relationships that cannot pass document validation one member at a time. */
 export function restoreSoundscaperRecoveryClipGroups(
@@ -66,7 +67,7 @@ export function restoreSoundscaperRecoveryClipGroups(
 		const missingBinMarker = !Object.hasOwn(clip, 'binItemId');
 		const missingTitle = !Object.hasOwn(clip, 'title');
 		const original = evidence && (missingKind || missingSourceStart || missingAudioAnchor || missingBinMarker || missingTitle)
-			? (savedClipEvidence ??= createSavedTimelineClipEvidence(evidence.saved))(clip, recoveredKind, index, ownerByClipId.get(clip.id)) : null;
+			? (savedClipEvidence ??= createSavedTimelineClipEvidence(evidence.saved, evidence.infersAudioTrack))(clip, recoveredKind, index, ownerByClipId.get(clip.id)) : null;
 		const verifiedAudio = recoveredKind === 'audio' && original && (original.missingKind || missingSourceStart || original.missingAnchor || original.missingTitle)
 			&& evidence?.hasVerifiedAudio(original.sourceId);
 		const sourceStart = original && missingSourceStart && verifiedAudio
@@ -270,7 +271,7 @@ export function repairSoundscaperRecoveryMediaLanes(saved: DataRecord, retainedS
 }
 
 /** Use the saved clip and owners before recovery removes any conflicting rows. */
-function createSavedTimelineClipEvidence(saved: DataRecord) {
+function createSavedTimelineClipEvidence(saved: DataRecord, infersAudioTrack: (track: DataRecord) => boolean) {
 	const clips = values(saved.clips);
 	const clipsById = exactRecordIdIndex(records(clips));
 	const tracks = records(saved.tracks);
@@ -292,7 +293,8 @@ function createSavedTimelineClipEvidence(saved: DataRecord) {
 		const owner = ownersByClipId.get(clip.id)?.track;
 		const source = sourcesById.get(clip.sourceId);
 		if (!savedClip || savedClip !== clips[index] || savedClip.sourceId !== clip.sourceId
-			|| owner?.type !== kind || owner.id !== ownerId || tracksById.get(ownerId) !== owner
+			|| !owner || owner.id !== ownerId || tracksById.get(ownerId) !== owner
+			|| (owner.type !== kind && !(kind === 'audio' && infersAudioTrack(owner)))
 			|| source?.kind !== kind) return null;
 		const missingBinMarker = !Object.hasOwn(savedClip, 'binItemId');
 		const missingKind = kind === 'audio' && !Object.hasOwn(savedClip, 'kind');

@@ -19,14 +19,19 @@ export function createSoundscaperRecoveryTrackTypeInference(saved: DataRecord, h
 ) {
 	const tracks = values(saved.tracks);
 	let clipsById: ReadonlyMap<unknown, DataRecord | null> | undefined;
+	let sourcesById: ReadonlyMap<unknown, DataRecord | null> | undefined;
 	let ownersByClipId: ReadonlyMap<unknown, Readonly<{ id: unknown; owner: unknown }> | null> | undefined;
 	let sequencesById: ReadonlyMap<unknown, DataRecord | null> | undefined;
 	const getClip = (id: unknown) => (clipsById ??= exactRecordIdIndex(values(saved.clips).map(record).filter(clip => clip !== null))).get(id);
 	const verifiedClipType = (id: unknown): 'audio' | 'video' | null => {
 		const clip = getClip(id);
 		if (!clip || typeof clip.sourceId !== 'string') return null;
-		if (clip.kind === 'audio' && hasVerifiedAudio(clip.sourceId)) return 'audio';
-		if ((clip.kind === 'video' || !Object.hasOwn(clip, 'kind')) && verifiedVideoOriginals?.has(clip.sourceId)) return 'video';
+		const missingKind = !Object.hasOwn(clip, 'kind');
+		if ((clip.kind === 'video' || missingKind) && verifiedVideoOriginals?.has(clip.sourceId)) return 'video';
+		if (!(clip.kind === 'audio' || missingKind) || !hasVerifiedAudio(clip.sourceId)) return null;
+		if (!missingKind) return 'audio';
+		sourcesById ??= exactRecordIdIndex(values(saved.sources).map(record).filter(source => source !== null));
+		if (sourcesById.get(clip.sourceId)?.kind === 'audio') return 'audio';
 		return null;
 	};
 	const infer = (track: DataRecord): InferredTrackType | null => {

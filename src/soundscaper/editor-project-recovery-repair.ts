@@ -230,6 +230,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const exactPictureRepairs = videoClipOwnershipAtRecoveredClocks(repairedVideoClips, original.sampleRate, project);
 	restoreSoundscaperRecoveryClipGroups(withRecoveredVideoClipOwnership(raw, exactPictureRepairs), acceptedTracks, attempt, note, clipSlots, {
 		saved: original, sampleRate: project.sampleRate, tempoMap: project.tempoMap, hasVerifiedAudio,
+		infersAudioTrack: track => trackTypeInference.infer(track)?.type === 'audio',
 	});
 	if (exactPictureRepairs.length) noteRepairedVideoOwnership(exactPictureRepairs, ids(project.clips));
 	const binClips = values(record(raw.projectBin)?.clips);

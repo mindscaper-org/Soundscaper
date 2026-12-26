@@ -16,13 +16,16 @@ import { rewriteScapeManifest, rewriteScapeProjectDocument } from './helpers/sca
 
 for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-invalid-type', 'contradictory-audio-fields',
 	'conflicting-clip-owner', 'unverified-pcm', 'empty-audio-type', 'empty-competing-label-shape',
-	'absent-audio-type-with-metadata', 'absent-audio-type-with-unverified-sibling'] as const) {
+	'absent-audio-type-with-metadata', 'absent-audio-type-with-unverified-sibling', 'absent-audio-type-and-clip-kind',
+	'absent-audio-type-and-clip-kind-with-metadata', 'absent-audio-type-and-clip-kind-with-unverified-pcm'] as const) {
 	void test(`A real recovered archive renders exact tracks after ${damage}`, async context => {
 		const sender = createSoundscaperEphemeralProjectStore();
 		const recipient = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await sender.close(); await recipient.close(); });
 		const sampleRate = 48_000;
 		const lostSibling = damage === 'absent-audio-type-with-unverified-sibling';
+		const unverifiedPcm = damage.endsWith('unverified-pcm');
+		const missingClipKind = damage.includes('and-clip-kind');
 		const entries = await Promise.all(['dialogue', 'music'].map(async (id, index) => {
 			const pcm = new Float32Array(96).fill(index === 0 ? 0.5 : -0.25);
 			const packet = new DataView(new ArrayBuffer(4 + pcm.byteLength));
@@ -72,7 +75,7 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 		const archive = await runtime.exportScapeProject(project, sender);
 		assert.ok(archive.blob);
 		const damagedDocument = await rewriteScapeProjectDocument(archive.blob, (document: unknown) => {
-			const raw = document as { tracks: Record<string, unknown>[]; metadata: Record<string, unknown> };
+			const raw = document as { tracks: Record<string, unknown>[]; clips: Record<string, unknown>[]; metadata: Record<string, unknown> };
 			if (emptyCase) {
 				delete raw.tracks[2]!.type;
 				if (damage === 'empty-competing-label-shape') raw.tracks[2]!.labels = [];
@@ -80,12 +83,13 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 			else if (damage === 'explicit-invalid-type') raw.tracks[0]!.type = 'opaque-future';
 			else {
 				delete raw.tracks[0]!.type;
-				if (damage === 'absent-audio-type-with-metadata') raw.metadata.year = 2026;
+				if (damage.endsWith('with-metadata')) raw.metadata.year = 2026;
+				if (missingClipKind) delete raw.clips[0]!.kind;
 				if (damage === 'contradictory-audio-fields') raw.tracks[0]!.labels = [];
 				if (damage === 'conflicting-clip-owner') raw.tracks[1]!.clipIds = ['music-clip', 'dialogue-clip'];
 			}
 		});
-		const damaged = damage === 'unverified-pcm' || lostSibling ? await rewriteScapeManifest(damagedDocument, (manifest: unknown) => {
+		const damaged = unverifiedPcm || lostSibling ? await rewriteScapeManifest(damagedDocument, (manifest: unknown) => {
 			const { assets } = manifest as { assets: { sourceId: string; sha256: string }[] };
 			const target = assets.find(({ sourceId }) => sourceId === (lostSibling ? 'music-source' : 'dialogue-source'));
 			assert.ok(target);
@@ -97,14 +101,16 @@ for (const damage of ['unrelated-metadata', 'absent-audio-type', 'explicit-inval
 		assert.notEqual(reopened.id, project.id);
 		const actual = await render(reopened, recipient);
 		assert.deepEqual(actual.slice(128, 224), lostSibling ? new Float32Array(96) : expected.slice(128, 224));
-		const typeRepairs = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
-			?.filter(({ path }) => path.endsWith('.type')) ?? [];
+		const changes = (result.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
+		const typeRepairs = changes.filter(({ path }) => path.endsWith('.type'));
+		assert.deepEqual(changes.filter(({ path }) => path === 'clips[0].kind').map(({ reasonCode }) => reasonCode),
+			missingClipKind && !unverifiedPcm ? ['data-reset'] : []);
 		if (damage === 'conflicting-clip-owner') {
 			assert.deepEqual(reopened.tracks.map(({ id }) => id), ['music']);
 			assert.deepEqual(typeRepairs, []);
 			return;
 		}
-		if (damage === 'explicit-invalid-type' || damage === 'contradictory-audio-fields' || damage === 'unverified-pcm') {
+		if (damage === 'explicit-invalid-type' || damage === 'contradictory-audio-fields' || unverifiedPcm) {
 			assert.deepEqual(reopened.sources, project.sources.slice(1));
 			assert.deepEqual(reopened.tracks, project.tracks.slice(1));
 			assert.deepEqual(reopened.clips, project.clips.slice(1));
