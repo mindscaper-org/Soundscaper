@@ -408,6 +408,7 @@ async function inspectDeliveryFileHandle(
 		handle = await open(path, (flushExpected ? constants.O_RDWR : constants.O_RDONLY) | (constants.O_NOFOLLOW ?? 0));
 	} catch (error) {
 		if (hasCode(error, 'ENOENT')) return null;
+		if (hasCode(error, 'ELOOP')) throw new SoundscaperDeliveryForeignFinalError('A Soundscaper delivery artifact must be a regular file.');
 		throw error;
 	}
 	try {

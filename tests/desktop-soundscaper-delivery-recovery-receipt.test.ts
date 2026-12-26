@@ -158,6 +158,7 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 		let now = 1_000;
 		type RecoveryPhase = 'final-inspection' | 'durability-sync' | 'stage-cleanup';
 		let detachDuring: RecoveryPhase | null = null;
+		let inspectionUnavailable = false;
 		const detachOutput = async (phase: RecoveryPhase) => {
 			if (detachDuring !== phase) return;
 			detachDuring = null;
@@ -169,6 +170,7 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 			filesystem: {
 				...filesystem,
 				async inspectFinal(...args) {
+					if (inspectionUnavailable) throw new Error('Temporary final inspection failure');
 					await detachOutput('final-inspection');
 					const inspected = await filesystem.inspectFinal(...args);
 					if (detachDuring === 'durability-sync') assert.ok(inspected);
@@ -200,6 +202,8 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 		const current = authority(request);
 		const claim = await first.claimNext(current, queued.jobId);
 		assert.ok(claim);
+		const independentRequest = deliveryDescription(grant.grantId, 96_000);
+		const independent = await first.enqueue(independentRequest, null, admission(independentRequest));
 		const audio = Uint8Array.of(1, 2, 3, 4);
 		const fileName = 'linked.wav';
 		const file = join(output, fileName);
@@ -271,8 +275,20 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 				await rename(detachedOutput, output);
 			}
 		}
+		const retained = selectJournal.get(queued.jobId);
+		inspectionUnavailable = true;
 		const recovered = await start();
 		session.recovered = recovered;
+		const pending = recovered.list({ currentProjectIdentity: current.projectIdentity }).entries;
+		assert.equal(pending.find(({ jobId }) => jobId === queued.jobId)?.state, 'needs-authorization');
+		assert.equal(pending.find(({ jobId }) => jobId === queued.jobId)?.lastFailureCode, 'publication-inspection-unavailable');
+		assert.equal(pending.find(({ jobId }) => jobId === independent.jobId)?.state, 'queued');
+		assert.deepEqual(selectJournal.get(queued.jobId), retained);
+		assert.deepEqual(await readdir(staging), staged);
+		assert.equal((await stat(file, { bigint: true })).ino, identity.ino);
+		assert.deepEqual(new Uint8Array(await readFile(file)), audio);
+		inspectionUnavailable = false;
+		await recovered.reauthorizeRoot(grant.grantId, output);
 		const completed = recovered.list().entries[0];
 		assert.equal(completed?.state, 'completed');
 		assert.deepEqual(completed?.result, expected);

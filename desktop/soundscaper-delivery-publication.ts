@@ -368,7 +368,11 @@ export class SoundscaperDeliveryPublication {
 		try { published = await this.#filesystem.inspectFinal(root, String(target.final_name), fileFence); }
 		catch (error) {
 			if (!await this.#revalidateRecoveryRoot(recovery)) return true;
-			if (retireUnlinked && !(error instanceof SoundscaperDeliveryForeignFinalError)) throw error;
+			if (!(error instanceof SoundscaperDeliveryForeignFinalError)) {
+				if (retireUnlinked) throw error;
+				this.#repository.setState(row.job_id, 'needs-authorization', 'publication-inspection-unavailable');
+				return true;
+			}
 			published = 'conflict';
 		}
 		assertCurrent();
