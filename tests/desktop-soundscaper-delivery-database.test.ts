@@ -122,6 +122,18 @@ test('delivery migration rechecks versions after another SQLite connection finis
 	assert.equal(pragma(later, 'user_version'), SOUNDSCAPER_DELIVERY_DATABASE_VERSION);
 });
 
+test('checking an up-to-date delivery schema requires no SQLite writer lock', async context => {
+	const parent = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-schema-check-'));
+	context.after(async () => { await rm(parent, { recursive: true, force: true }); });
+	const path = join(parent, 'delivery.sqlite');
+	using writer = new DatabaseSync(path);
+	using reader = new DatabaseSync(path);
+	initializeSoundscaperDeliveryDatabase(writer);
+	writer.exec('BEGIN IMMEDIATE');
+	try { assert.equal(initializeSoundscaperDeliveryDatabase(reader), SOUNDSCAPER_DELIVERY_DATABASE_VERSION); }
+	finally { writer.exec('ROLLBACK'); }
+});
+
 test('ordinary delivery PCM writes and progress reuse the live writer lease statement', async context => {
 	const prepare = DatabaseSync.prototype.prepare;
 	let preparations = 0;

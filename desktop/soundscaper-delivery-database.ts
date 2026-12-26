@@ -21,12 +21,16 @@ export class SoundscaperDeliveryDatabaseError extends Error {
 }
 
 export function initializeSoundscaperDeliveryDatabase(database: DatabaseSync): number {
-	readDeliveryDatabaseVersion(database);
+	const identity = readDeliveryDatabaseIdentity(database);
 	configureDesktopDatabaseJournal(database);
+	// The page index was introduced after version four was already in use.
+	if (identity.applicationId === SOUNDSCAPER_DELIVERY_APPLICATION_ID && identity.version === SOUNDSCAPER_DELIVERY_DATABASE_VERSION
+		&& database.prepare(`SELECT 1 FROM sqlite_schema
+			WHERE type = 'index' AND name = 'delivery_queue_page' AND tbl_name = 'delivery_queue'`).get()) return identity.version;
 	database.exec('BEGIN IMMEDIATE');
 	try {
 		// Another connection can finish migration before this writer acquires the lock.
-		const version = readDeliveryDatabaseVersion(database);
+		const { version } = readDeliveryDatabaseIdentity(database);
 		if (version < 1) applyVersionOne(database);
 		if (version < 2) applyVersionTwo(database);
 		if (version < 3) applyVersionThree(database);
@@ -42,7 +46,7 @@ export function initializeSoundscaperDeliveryDatabase(database: DatabaseSync): n
 	return SOUNDSCAPER_DELIVERY_DATABASE_VERSION;
 }
 
-function readDeliveryDatabaseVersion(database: DatabaseSync): number {
+function readDeliveryDatabaseIdentity(database: DatabaseSync): Readonly<{ applicationId: number; version: number }> {
 	const applicationId = pragma(database, 'application_id');
 	if (applicationId !== 0 && applicationId !== SOUNDSCAPER_DELIVERY_APPLICATION_ID) {
 		throw new SoundscaperDeliveryDatabaseError(
@@ -55,7 +59,7 @@ function readDeliveryDatabaseVersion(database: DatabaseSync): number {
 			'The Soundscaper delivery database was written by a newer build and is refused.',
 		);
 	}
-	return version;
+	return { applicationId, version };
 }
 
 export function acquireSoundscaperDeliveryWriterLease(
