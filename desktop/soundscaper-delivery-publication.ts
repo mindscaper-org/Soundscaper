@@ -229,7 +229,7 @@ export class SoundscaperDeliveryPublication {
 				assertCurrent: this.#assertWriter, fileFence: this.#fileFence,
 			});
 		}
-		for (const row of this.#repository.rows("state = 'running'")) await this.recoverInterrupted(row);
+		for (const row of this.#repository.runningAttempts()) await this.recoverInterrupted(row);
 	}
 
 	async reauthorizeAttempts(
@@ -283,7 +283,7 @@ export class SoundscaperDeliveryPublication {
 		return true;
 	}
 
-	async recoverInterrupted(row: SoundscaperDeliveryQueueRow): Promise<void> {
+	async recoverInterrupted(row: SoundscaperDeliveryStagingAttempt): Promise<void> {
 		const root = this.#roots.require(row.destination_grant_id);
 		const validRoot = await this.#roots.revalidate(root);
 		this.#assertWriter();

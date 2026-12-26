@@ -432,7 +432,7 @@ export class SoundscaperDeliveryService {
 			this.#sealedWrites.clear();
 			await Promise.allSettled(this.#abandoningWrites.values());
 			if (ownsLease) {
-				for (const row of this.#repository.rows("state = 'running'")) {
+				for (const row of this.#repository.runningAttempts()) {
 					if (!this.#repository.journal(row.job_id)) await this.#publication.recoverInterrupted(row);
 				}
 			}

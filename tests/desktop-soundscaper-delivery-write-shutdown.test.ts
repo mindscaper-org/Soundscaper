@@ -4,11 +4,14 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
+import { SOUNDSCAPER_DELIVERY_LEASE_MS } from '../desktop/soundscaper-delivery-database.ts';
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
+import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
+import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { deferred, settle } from './helpers/async-test-control.ts';
-import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
+import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
@@ -34,6 +37,75 @@ void test('delivery shutdown waits for an explicit write abort to clear its stag
 	await Promise.all([aborting, closing]);
 	assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
 });
+
+for (const restart of [false, true]) {
+	void test(`delivery recovery reads only staging fields for interrupted claims, restart=${String(restart)}`, async context => {
+		let now = 15_000;
+		const { service, grantId, outputRoot, privateStagingRoot } = await deliveryClaimFixture(context, 0, () => now);
+		const description = createSoundscaperDeliveryDescriptionV1({
+			label: 'Programme', projectIdentity: PROJECT, destinationGrantId: grantId,
+			plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+				settings: { format: 'wav', programmeNotes: '音形'.repeat(8_192) },
+				exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+			}),
+		});
+		const queued = await service.enqueue(description, null, admission(description));
+		const current = authority(description);
+		const first = await service.claimNext(current, queued.jobId);
+		assert.ok(first);
+		const report = {
+			...result(description).report,
+			items: Array.from({ length: 192 }, (_, clip) => ({
+				code: 'rendered-source', severity: 'info' as const, disposition: 'preserved' as const,
+				scope: { clip }, data: { details: 'Recorded output from the exact authored source.' },
+			})),
+			counts: { preserved: 192, missing: 0, converted: 0, omitted: 0 },
+		};
+		await service.fail(first.claimId, 'encode-failed', report);
+		service.retry(queued.jobId);
+		const interrupted = await service.claimNext(current, queued.jobId);
+		assert.ok(interrupted);
+		await sealDelivery(service, interrupted.claimId);
+		assert.equal((await readdir(privateStagingRoot)).length, 1);
+		const databasePath = join(dirname(outputRoot), 'delivery.sqlite');
+		if (restart) {
+			now += SOUNDSCAPER_DELIVERY_LEASE_MS + 1;
+			await service.close();
+			assert.equal((await readdir(privateStagingRoot)).length, 1);
+		}
+
+		const transferred = { rows: 0, description: 0, report: 0 };
+		const all: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['all']> = StatementSync.prototype.all;
+		const observed = context.mock.method(StatementSync.prototype, 'all', function (this: StatementSync, ...args: SQLInputValue[]) {
+			const rows = all.call(this, ...args);
+			if (this.sourceSQL.includes("FROM delivery_queue WHERE state = 'running'")) {
+				for (const row of rows) {
+					transferred.rows++;
+					if (typeof row.description_json === 'string') transferred.description += Buffer.byteLength(row.description_json);
+					if (typeof row.report_json === 'string') transferred.report += Buffer.byteLength(row.report_json);
+				}
+			}
+			return rows;
+		});
+		try {
+			if (restart) {
+				const recovered = await SoundscaperDeliveryService.start({
+					databasePath, now: () => now, readProjectIdentity: () => PROJECT,
+					filesystem: createSoundscaperDeliveryFilesystemFixture(privateStagingRoot),
+				});
+				await recovered.close();
+			} else await service.close();
+		} finally { observed.mock.restore(); }
+		using database = new DatabaseSync(databasePath, { readOnly: true });
+		const row = database.prepare('SELECT state, attempt, report_json FROM delivery_queue WHERE job_id = ?').get(queued.jobId);
+		assert.equal(row?.state, 'queued');
+		assert.equal(row?.attempt, 2);
+		assert.deepEqual(JSON.parse(String(row?.report_json)), report);
+		assert.deepEqual(await readdir(privateStagingRoot), []);
+		context.diagnostic(`Running row transfers during recovery: ${JSON.stringify(transferred)}`);
+		assert.deepEqual(transferred, { rows: 1, description: 0, report: 0 });
+	});
+}
 
 for (const [action, expectedState] of [
 	['cancel', 'cancelled'], ['release', 'queued'], ['fail', 'failed'], ['revoke', 'needs-authorization'],

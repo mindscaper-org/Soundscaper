@@ -178,9 +178,9 @@ export class SoundscaperDeliveryQueueRepository {
 		return row;
 	}
 
-	rows(where: string, ...parameters: string[]): SoundscaperDeliveryQueueRow[] {
-		return this.#database.prepare(`SELECT * FROM delivery_queue WHERE ${where}`)
-			.all(...parameters) as SoundscaperDeliveryQueueRow[];
+	runningAttempts(): SoundscaperDeliveryStagingAttempt[] {
+		return this.#database.prepare(`SELECT ${STAGING_ATTEMPT_COLUMNS} FROM delivery_queue WHERE state = 'running'`)
+			.all() as SoundscaperDeliveryStagingAttempt[];
 	}
 
 	revocationCandidates(grantId: string): SoundscaperDeliveryQueueAttempt[] {
