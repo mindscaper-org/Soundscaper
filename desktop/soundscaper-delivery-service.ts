@@ -31,6 +31,7 @@ import {
 } from './soundscaper-delivery-root.ts';
 import { SoundscaperDeliveryPublication } from './soundscaper-delivery-publication.ts';
 import { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
+import { SoundscaperDeliveryRootRevocation } from './soundscaper-delivery-root-revocation.ts';
 import { SoundscaperDeliveryWriteAdmission, type SoundscaperDeliveryBeginWriteRequest } from './soundscaper-delivery-write-admission.ts';
 import { canDeferSoundscaperWriterLeaseRenewal } from './soundscaper-writer-lease-contention.ts';
 import {
@@ -69,6 +70,7 @@ export class SoundscaperDeliveryService {
 	readonly #repository: SoundscaperDeliveryQueueRepository;
 	readonly #publication: SoundscaperDeliveryPublication;
 	readonly #roots: SoundscaperDeliveryRootStore;
+	readonly #revocation: SoundscaperDeliveryRootRevocation;
 	readonly #writeAdmission: SoundscaperDeliveryWriteAdmission;
 	readonly #writes = new Map<string, SoundscaperDeliveryWrite>();
 	readonly #sealedWrites = new Map<string, SoundscaperDeliveryWrite>();
@@ -101,6 +103,11 @@ export class SoundscaperDeliveryService {
 				await this.#assertSavedProject(description.projectIdentity);
 			},
 			filesystem: options.filesystem,
+		});
+		this.#revocation = new SoundscaperDeliveryRootRevocation({
+			repository: this.#repository, roots: this.#roots, now: this.#now,
+			abortRunningWrite: row => this.#abortRowWrite(row),
+			settleAttempt: row => this.#publication.settleRootRevocation(row),
 		});
 		this.#writeAdmission = new SoundscaperDeliveryWriteAdmission({
 			repository: this.#repository, roots: this.#roots, filesystem: options.filesystem,
@@ -162,16 +169,7 @@ export class SoundscaperDeliveryService {
 	revokeRoot(grantId: string): Promise<boolean> {
 		return this.#writeAdmission.trackRetirement(async () => {
 			this.#assertWriter();
-			const changed = this.#repository.mutation('root-revoked', null, null,
-				() => this.#roots.revoke(grantId, this.#now()));
-			if (!changed) return false;
-			const settling = this.#repository.revocationCandidates(grantId).map(async row => {
-				if (row.state === 'running' && !await this.#abortRowWrite(row)) return;
-				await this.#publication.settleRootRevocation(row);
-			});
-			try { await Promise.all(settling); }
-			catch (error) { await Promise.allSettled(settling); throw error; }
-			return true;
+			return await this.#revocation.revoke(grantId);
 		});
 	}
 

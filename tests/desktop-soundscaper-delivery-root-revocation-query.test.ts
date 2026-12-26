@@ -3,12 +3,13 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { StatementSync, type SQLInputValue } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 
 import type { DeliveryReport } from '../src/common/editor/delivery-report.ts';
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
+import { settle } from './helpers/async-test-control.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 
@@ -122,4 +123,50 @@ test('revoking a native destination reads only jobs it can still change', async 
 	const reauthorized = view();
 	for (const jobId of affected) assert.equal(reauthorized.find(row => row.jobId === jobId)?.state, 'queued');
 	assert.deepEqual(reauthorized.filter(row => terminalIds.has(row.jobId)), terminalBefore);
+});
+
+test('revoking the same destination again finishes an earlier interrupted queue update', async context => {
+	const { service, jobs, grantId, outputRoot } = await deliveryClaimFixture(context, 0);
+	using database = new DatabaseSync(join(dirname(outputRoot), 'delivery.sqlite'));
+	database.exec(`
+		CREATE TRIGGER interrupted_revocation BEFORE UPDATE OF state ON delivery_queue
+		WHEN OLD.state = 'queued' AND NEW.state = 'needs-authorization' AND OLD.position = 1
+		BEGIN SELECT RAISE(ABORT, 'queue state update failed'); END
+	`);
+	await assert.rejects(service.revokeRoot(grantId), /queue state update failed/u);
+	const states = () => service.list({ currentProjectIdentity: PROJECT }).entries.map(({ jobId, state }) => [jobId, state]);
+	assert.deepEqual(states(), [[jobs[0], 'needs-authorization'], [jobs[1], 'queued']]);
+	database.exec('DROP TRIGGER interrupted_revocation');
+	assert.equal(await service.revokeRoot(grantId), false);
+	assert.deepEqual(states(), jobs.map(jobId => [jobId, 'needs-authorization']));
+	const events = service.events();
+	assert.equal(events.events.filter(({ type }) => type === 'root-revoked').length, 1);
+	assert.equal(events.events.filter(({ state }) => state === 'needs-authorization').length, 2);
+	assert.equal(await service.revokeRoot(grantId), false);
+	assert.deepEqual(service.events(), events);
+});
+
+test('concurrent revocations of the same authorization share its cleanup', { timeout: 10_000 }, async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const { service, jobs, grantId } = fixture;
+	const claim = await fixture.claim(jobs[0]);
+	assert.ok(claim);
+	fixture.gateAbortReceipt();
+	await sealDelivery(service, claim.claimId);
+	const first = service.revokeRoot(grantId);
+	await fixture.aborting;
+	let repeatedFinished = false;
+	const repeated = service.revokeRoot(grantId).finally(() => { repeatedFinished = true; });
+	try {
+		await settle(2);
+		assert.equal(repeatedFinished, false);
+		assert.equal(service.list({ currentProjectIdentity: PROJECT }).entries[0]?.state, 'running');
+	} finally {
+		fixture.releaseAbortReceipt();
+		await Promise.allSettled([first, repeated]);
+	}
+	assert.deepEqual(await Promise.all([first, repeated]), [true, false]);
+	const events = service.events().events;
+	assert.equal(events.filter(({ type }) => type === 'root-revoked').length, 1);
+	assert.equal(events.filter(({ state }) => state === 'needs-authorization').length, jobs.length);
 });

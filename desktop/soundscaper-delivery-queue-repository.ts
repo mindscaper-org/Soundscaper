@@ -180,7 +180,7 @@ export class SoundscaperDeliveryQueueRepository {
 		return this.#database.prepare(`
 			SELECT job_id, attempt, state, claim_id, destination_grant_id
 			FROM delivery_queue WHERE destination_grant_id = ?
-				AND state IN ('queued', 'running', 'needs-authorization') ORDER BY position
+				AND state IN ('queued', 'running') ORDER BY position
 		`).all(grantId) as SoundscaperDeliveryQueueAttempt[];
 	}
 
