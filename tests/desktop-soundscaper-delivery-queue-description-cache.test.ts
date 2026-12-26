@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
@@ -14,7 +14,7 @@ import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-serv
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
-import { admission, authority, deliveryClaimFixture, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { admission, authority, completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 test('ordinary queue refresh reuses verified plans and still reads live progress, reports, and changed descriptions', async context => {
@@ -227,6 +227,63 @@ test('a queue-wide claim does not load plans after the first eligible delivery',
 		assert.equal(pendingPlanBytes, Buffer.byteLength(JSON.stringify(deferred)));
 		await service.releaseClaim(next.claimId);
 	} finally { observeAll.mock.restore(); observeGet.mock.restore(); }
+});
+
+test('cancelling and retrying an unstarted delivery do not load its plan or prior report', async context => {
+	const { service, grantId, outputRoot } = await deliveryClaimFixture(context, 0);
+	const description = createSoundscaperDeliveryDescriptionV1({
+		label: 'Programme', projectIdentity: PROJECT, destinationGrantId: grantId,
+		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+			settings: { format: 'wav', programmeNotes: '音形'.repeat(8_192) },
+			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+		}),
+	});
+	const queued = await service.enqueue(description, null, admission(description));
+	const current = authority(description);
+	const first = await service.claimNext(current, queued.jobId);
+	assert.ok(first);
+	const report = {
+		...result(description).report,
+		items: Array.from({ length: 96 }, (_, clip) => ({
+			code: 'rendered-source', severity: 'info' as const, disposition: 'preserved' as const,
+			scope: { clip }, data: { details: 'Recorded output from the exact authored source.' },
+		})),
+		counts: { preserved: 96, converted: 0, missing: 0, omitted: 0 },
+	};
+	await service.fail(first.claimId, 'encode-failed', report);
+	const failed = service.list({ currentProjectIdentity: PROJECT }).entries.find(({ jobId }) => jobId === queued.jobId);
+	assert.ok(failed);
+	assert.equal(failed.state, 'failed');
+	assert.deepEqual(failed.reportHistory, [{ attempt: 1, outcome: 'failed', failureCode: 'encode-failed', report }]);
+
+	let descriptionBytes = 0;
+	let reportBytes = 0;
+	const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
+	const observation = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const row = get.call(this, ...args);
+		if (row?.job_id === queued.jobId) {
+			if (typeof row.description_json === 'string') descriptionBytes += Buffer.byteLength(row.description_json);
+			if (typeof row.report_json === 'string') reportBytes += Buffer.byteLength(row.report_json);
+		}
+		return row;
+	});
+	try {
+		service.retry(queued.jobId);
+		await service.cancel(queued.jobId);
+		service.retry(queued.jobId);
+	} finally { observation.mock.restore(); }
+	context.diagnostic(`Payload bytes read during retry and cancel: ${JSON.stringify({ descriptionBytes, reportBytes })}`);
+	assert.deepEqual({ descriptionBytes, reportBytes }, { descriptionBytes: 0, reportBytes: 0 });
+
+	const retry = await service.claimNext(current, queued.jobId);
+	assert.ok(retry);
+	assert.deepEqual(retry.description, description);
+	await sealDelivery(service, retry.claimId);
+	const completed = await completeDelivery(service, retry);
+	assert.equal(completed.state, 'completed');
+	assert.deepEqual(completed.reportHistory.slice(0, 1), failed.reportHistory);
+	assert.equal(completed.reportHistory[1]?.attempt, 2);
+	assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, 'preflight.wav'))), Uint8Array.of(1, 2, 3, 4));
 });
 
 test('completed queue results parse once while exact persisted result and description changes remain live', async context => {

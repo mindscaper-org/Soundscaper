@@ -117,12 +117,17 @@ export class SoundscaperDeliveryQueueRepository {
 		return row;
 	}
 
-	currentStagingAttempt(previous: SoundscaperDeliveryQueueAttempt): SoundscaperDeliveryStagingAttempt | null {
+	stagingAttempt(jobId: unknown): SoundscaperDeliveryStagingAttempt {
 		const select = this.#selectStagingAttempt ??= this.#database.prepare(`
 			SELECT ${STAGING_ATTEMPT_COLUMNS} FROM delivery_queue WHERE job_id = ?
 		`);
-		const current = select.get(soundscaperDeliveryId(previous.job_id, 'job')) as SoundscaperDeliveryStagingAttempt | undefined;
-		if (!current) throw new Error('The Soundscaper delivery job does not exist.');
+		const row = select.get(soundscaperDeliveryId(jobId, 'job')) as SoundscaperDeliveryStagingAttempt | undefined;
+		if (!row) throw new Error('The Soundscaper delivery job does not exist.');
+		return row;
+	}
+
+	currentStagingAttempt(previous: SoundscaperDeliveryQueueAttempt): SoundscaperDeliveryStagingAttempt | null {
+		const current = this.stagingAttempt(previous.job_id);
 		return current.attempt === previous.attempt && current.claim_id === previous.claim_id
 			&& current.state === previous.state ? current : null;
 	}

@@ -393,14 +393,14 @@ export class SoundscaperDeliveryService {
 	resume(): void { this.#repository.setPaused(false); }
 
 	async cancel(jobId: string): Promise<void> {
-		const row = this.#repository.row(jobId);
+		const row = this.#repository.stagingAttempt(jobId);
 		if (TERMINAL.has(row.state)) throw new Error('The delivery job is already settled.');
 		if (row.state === 'queued' && row.staging_name === null) this.#repository.setState(jobId, 'cancelled', null);
 		else await this.#retireRow(row, () => this.#repository.setState(jobId, 'cancelled', null));
 	}
 
 	retry(jobId: string): void {
-		const row = this.#repository.row(jobId);
+		const row = this.#repository.stagingAttempt(jobId);
 		if (row.state !== 'failed' && row.state !== 'cancelled') {
 			throw new Error('Only a failed or cancelled delivery can be retried.');
 		}
@@ -450,7 +450,7 @@ export class SoundscaperDeliveryService {
 		}
 	}
 
-	#retireRow(row: QueueRow, settle: () => void): Promise<void> {
+	#retireRow(row: SoundscaperDeliveryQueueAttempt, settle: () => void): Promise<void> {
 		return this.#writeAdmission.trackRetirement(async () => {
 			if (!await this.#abortRowWrite(row) || !await this.#removePartial(row)) return;
 			if (this.#repository.matchesCurrentAttempt(row)) settle();
