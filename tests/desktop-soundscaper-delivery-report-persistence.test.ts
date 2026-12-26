@@ -69,10 +69,23 @@ test('completing a retry loads prior reports only for the settled summary', asyn
 	let previousReportBytes = 0;
 	let parsedReceiptBytes = 0;
 	let completionWrites = 0;
+	let preparedResult: SQLInputValue | undefined;
+	let completedResult: SQLInputValue | undefined;
+	let preparedAt = 0;
+	let completedAt = 0;
+	const serializations = context.mock.method(JSON, 'stringify');
 	const run: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['run']> = StatementSync.prototype.run;
 	const writing = context.mock.method(StatementSync.prototype, 'run', function (this: StatementSync, ...args: SQLInputValue[]) {
 		const changed = run.call(this, ...args);
-		if (this.sourceSQL.includes("UPDATE delivery_queue SET state = 'completed'") && args.at(-1) === jobId) completionWrites++;
+		if (this.sourceSQL.includes('INSERT INTO delivery_publication_journal') && args[0] === jobId) {
+			preparedResult = args[5];
+			preparedAt = serializations.mock.callCount();
+		}
+		if (this.sourceSQL.includes("UPDATE delivery_queue SET state = 'completed'") && args.at(-1) === jobId) {
+			completedResult = args[0];
+			completedAt = serializations.mock.callCount();
+			completionWrites++;
+		}
 		return changed;
 	});
 	const parse = JSON.parse;
@@ -93,6 +106,7 @@ test('completing a retry loads prior reports only for the settled summary', asyn
 		observation.mock.restore();
 		parsing.mock.restore();
 		writing.mock.restore();
+		serializations.mock.restore();
 	});
 	assert.deepEqual(completed.result, expected);
 	assert.deepEqual(completed.reportHistory, [
@@ -104,6 +118,11 @@ test('completing a retry loads prior reports only for the settled summary', asyn
 	assert.equal(completionWrites, 1);
 	assert.equal(previousReportBytes, 0, 'publication admission must read only fields needed for the active attempt');
 	assert.equal(parsedReceiptBytes, 0, 'the completed summary can reuse the receipt validated during publication');
+	assert.equal(typeof preparedResult, 'string');
+	assert.equal(completedResult, preparedResult);
+	const repeatedResultBytes = serializations.mock.calls.slice(preparedAt, completedAt)
+		.filter(({ result }) => result === preparedResult).reduce((total, { result }) => total + Buffer.byteLength(String(result)), 0);
+	assert.equal(repeatedResultBytes, 0, 'committing the result can reuse the bytes prepared in the journal');
 });
 
 test('batch enqueue reuses destination and insert results for its fresh summaries', async (context) => {

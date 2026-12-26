@@ -182,7 +182,7 @@ export class SoundscaperDeliveryPublication {
 			this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
 			throw new Error('The delivery destination needs authorization before publication.');
 		}
-		this.#repository.preparePublication(row, result);
+		const prepared = this.#repository.preparePublication(row, result);
 		operation.phase = 'prepared';
 		let authorityFailure: 'stale-plan' | 'stale-project' | null = null;
 		let receipt: SoundscaperDeliveryCommittedReceipt | undefined;
@@ -205,7 +205,7 @@ export class SoundscaperDeliveryPublication {
 			this.#assertWriter();
 			this.#repository.markPublished(row.job_id);
 			this.#assertWriter();
-			receipt = this.#repository.settleCompleted(row.job_id, result);
+			receipt = this.#repository.settleCompleted(row.job_id, result, prepared);
 		} catch (error) {
 			this.#assertActiveClaim(operation);
 			operation.phase = 'settling';

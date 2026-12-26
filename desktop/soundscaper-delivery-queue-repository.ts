@@ -14,6 +14,7 @@ import {
 	type SoundscaperDeliveryEvent,
 	type SoundscaperDeliveryAttemptReportRow,
 	type SoundscaperDeliveryPersistedState,
+	type SoundscaperDeliveryPreparedReceipt,
 	type SoundscaperDeliveryQueueAttempt,
 	type SoundscaperDeliveryQueueRow,
 	type SoundscaperDeliveryStagingAttempt,
@@ -358,16 +359,18 @@ export class SoundscaperDeliveryQueueRepository {
 	}
 
 	preparePublication(row: Pick<SoundscaperDeliveryQueueRow,
-		'job_id' | 'staging_name' | 'final_name' | 'staged_byte_length' | 'staged_sha256'>, result: SoundscaperDeliveryResultV1): void {
-		this.mutation('publication-prepared', row.job_id, 'running', () => {
+		'job_id' | 'staging_name' | 'final_name' | 'staged_byte_length' | 'staged_sha256'>, result: SoundscaperDeliveryResultV1): SoundscaperDeliveryPreparedReceipt {
+		return this.mutation('publication-prepared', row.job_id, 'running', () => {
+			const prepared = Object.freeze({ result, resultJson: JSON.stringify(result) });
 			this.#database.prepare(`
 				INSERT INTO delivery_publication_journal (
 					job_id, staging_name, final_name, byte_length, sha256, result_json, phase, created_at_ms
 				) VALUES (?, ?, ?, ?, ?, ?, 'prepared', ?)
 			`).run(
 				row.job_id, row.staging_name, row.final_name, row.staged_byte_length,
-				row.staged_sha256, JSON.stringify(result), this.#now(),
+				row.staged_sha256, prepared.resultJson, this.#now(),
 			);
+			return prepared;
 		});
 	}
 
@@ -381,11 +384,8 @@ export class SoundscaperDeliveryQueueRepository {
 	}
 
 	markPublished(jobId: string): void {
-		this.mutation('publication-linked', jobId, 'running', () => {
-			this.#database.prepare(
-				"UPDATE delivery_publication_journal SET phase = 'published' WHERE job_id = ?",
-			).run(jobId);
-		});
+		this.mutation('publication-linked', jobId, 'running', () =>
+			this.#database.prepare("UPDATE delivery_publication_journal SET phase = 'published' WHERE job_id = ?").run(jobId));
 	}
 
 	journal(jobId: string, projection?: 'exists' | 'final_name'): Record<string, unknown> | undefined {
@@ -398,9 +398,10 @@ export class SoundscaperDeliveryQueueRepository {
 		return this.#database.prepare('SELECT job_id FROM delivery_publication_journal ORDER BY created_at_ms').all() as { job_id: string }[];
 	}
 
-	settleCompleted(jobId: string, result: SoundscaperDeliveryResultV1): SoundscaperDeliveryCommittedReceipt {
+	settleCompleted(jobId: string, result: SoundscaperDeliveryResultV1, prepared?: SoundscaperDeliveryPreparedReceipt): SoundscaperDeliveryCommittedReceipt {
 		return this.mutation('completed', jobId, 'completed', () => {
-			const receipt = Object.freeze({ result, resultJson: JSON.stringify(result), reportJson: JSON.stringify(result.report) });
+			const resultJson = prepared?.result === result ? prepared.resultJson : JSON.stringify(result);
+			const receipt = Object.freeze({ result, resultJson, reportJson: JSON.stringify(result.report) });
 			this.#appendAttemptReport(jobId, 'completed', null, receipt.reportJson);
 			this.#database.prepare(`
 				UPDATE delivery_queue SET state = 'completed', result_json = ?, report_json = ?, claim_id = NULL,
