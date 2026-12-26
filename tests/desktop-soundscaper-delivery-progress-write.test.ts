@@ -17,7 +17,8 @@ import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures
 import { admission, authority, deliveryClaimFixture, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
 
 test('ordinary native progress uses one prepared write and keeps the monotonic event journal', async context => {
-	const fixture = await deliveryClaimFixture(context, 0);
+	let now = 1_000;
+	const fixture = await deliveryClaimFixture(context, 0, () => now);
 	const description = deliveryDescription(fixture.grantId);
 	const currentAuthority = authority(description);
 	const owner = {};
@@ -53,8 +54,15 @@ test('ordinary native progress uses one prepared write and keeps the monotonic e
 		assert.equal(backward.errorCode, 'operation-refused');
 		assert.deepEqual(fixture.service.events(), eventsBefore, 'a backward counter never appends an event');
 		assert.deepEqual(fixture.service.list({ currentProjectIdentity: description.projectIdentity }).entries[0], unchanged);
-		assert.equal(await request(channel.port2, sequence++, 'progress', { progress: 1 }), true);
-		assert.equal(fixture.service.events().nextSequence, eventsBefore.nextSequence + 1, 'an equal counter is still acknowledged and journaled');
+		using database = new DatabaseSync(join(dirname(fixture.outputRoot), 'delivery.sqlite'), { readOnly: true });
+		const selectProgress = database.prepare('SELECT progress, updated_at_ms FROM delivery_queue WHERE job_id = ?');
+		const savedProgress = selectProgress.get(jobId);
+		now += 500;
+		for (let index = 0; index < 32; index++) {
+			assert.equal(await request(channel.port2, sequence++, 'progress', { progress: 1 }), true);
+		}
+		assert.deepEqual(fixture.service.events(), eventsBefore, 'repeated progress does not consume any event sequence numbers');
+		assert.deepEqual(selectProgress.get(jobId), savedProgress, 'repeated progress leaves the saved queue row intact');
 
 		const wave = Buffer.from(encodeWav([Float32Array.of(0.5, 0.125), Float32Array.of(-0.5, -0.25)], {
 			sampleRate: 48_000, bitDepth: 24, dither: 'none',

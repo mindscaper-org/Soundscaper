@@ -298,12 +298,12 @@ export class SoundscaperDeliveryQueueRepository {
 		this.mutation('progress', jobId, 'running', () => {
 			const update = this.#writeProgress ??= this.#database.prepare(`
 				UPDATE delivery_queue SET progress = ?, updated_at_ms = MAX(updated_at_ms, ?)
-				WHERE job_id = ? AND (progress IS NULL OR progress <= ?)
+				WHERE job_id = ? AND (progress IS NULL OR progress < ?)
 			`);
 			if (update.run(progress, this.#now(), jobId, progress).changes === 1) return;
-			if (!this.#database.prepare('SELECT 1 FROM delivery_queue WHERE job_id = ?').get(jobId)) {
-				throw new Error('The Soundscaper delivery job does not exist.');
-			}
+			const saved = this.#database.prepare('SELECT progress FROM delivery_queue WHERE job_id = ?').get(jobId);
+			if (!saved) throw new Error('The Soundscaper delivery job does not exist.');
+			if (saved.progress === progress) return false;
 			throw new RangeError('Soundscaper delivery progress cannot move backwards.');
 		});
 	}
