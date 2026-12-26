@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type SQLInputValue, type SQLOutputValue } from 'node:sqlite';
 import test from 'node:test';
 
 import { SOUNDSCAPER_DELIVERY_MAIN_CHANNELS as CHANNELS } from '../desktop/soundscaper-delivery-main-channels.ts';
@@ -106,6 +106,25 @@ test('ordinary queue reorder reads only order and state while preserving saved p
 			const lastEvent = service.events({ limit: 500 }).events.at(-1);
 			assert.deepEqual([lastEvent?.type, lastEvent?.jobId, lastEvent?.state], ['reordered', jobId, 'needs-authorization']);
 			assert.deepEqual(observation, { selects: 1, descriptionRows: 0, descriptionBytes: 0 });
+
+			const last = original.at(-1)!;
+			const writes = { statements: 0, changedRows: 0 };
+			const run: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['run']> = StatementSync.prototype.run;
+			const moveProbe = context.mock.method(StatementSync.prototype, 'run', function (this: StatementSync, ...args: SQLInputValue[]) {
+				const result = run.call(this, ...args);
+				if (this.sourceSQL.includes('UPDATE delivery_queue SET position')) {
+					writes.statements++;
+					writes.changedRows += Number(result.changes);
+				}
+				return result;
+			});
+			try { assert.equal(await reorder(0, last), true); } finally { moveProbe.mock.restore(); }
+			assert.deepEqual(selectOrder.all().map(row => row.job_id), [last, ...original.slice(0, -1)]);
+			assert.deepEqual(selectPlans.all(), originalPlans);
+			const bulkEvent = service.events({ limit: 500 }).events.at(-1);
+			assert.deepEqual([bulkEvent?.type, bulkEvent?.jobId], ['reordered', last]);
+			context.diagnostic(`Delivery reorder writes: ${JSON.stringify(writes)}`);
+			assert.deepEqual(writes, { statements: 1, changedRows: original.length });
 		} finally { await registration.dispose(); }
 	} finally { await service.close(); }
 });

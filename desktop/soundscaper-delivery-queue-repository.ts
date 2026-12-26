@@ -484,12 +484,12 @@ export class SoundscaperDeliveryQueueRepository {
 		this.mutation('reordered', id, target.state, () => {
 			ordered.splice(from, 1);
 			ordered.splice(position, 0, target);
-			const update = this.#database.prepare(
-				'UPDATE delivery_queue SET position = ?, updated_at_ms = MAX(updated_at_ms, ?) WHERE job_id = ?',
-			);
-			ordered.forEach((row, index) => {
-				if (row.position !== index) update.run(index, this.#now(), row.job_id);
-			});
+			const moves = ordered.flatMap((row, index) => row.position === index ? [] : [[row.job_id, index]]);
+			if (moves.length === 0) return;
+			this.#database.prepare(`
+				UPDATE delivery_queue SET position = json_extract(move.value, '$[1]'), updated_at_ms = MAX(updated_at_ms, ?)
+				FROM json_each(?) AS move WHERE delivery_queue.job_id = json_extract(move.value, '$[0]')
+			`).run(this.#now(), JSON.stringify(moves));
 		});
 	}
 
