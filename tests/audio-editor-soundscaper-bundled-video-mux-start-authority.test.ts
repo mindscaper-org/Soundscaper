@@ -3,9 +3,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-	ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, InputAudioTrack, InputVideoTrack, Mp4OutputFormat, Output,
+	ALL_FORMATS, BlobSource, BufferTarget, EncodedAudioPacketSource, EncodedPacketSink, EncodedVideoPacketSource, Input, InputAudioTrack,
+	InputVideoTrack, Mp4OutputFormat, Output,
 } from 'mediabunny';
 import { muxSoundscaperVideoAudio } from '../src/soundscaper/bundled-video-audio-mux.ts';
+import { deferred, remainsPending } from './helpers/async-test-control.ts';
 import { aacLcM4a48_000Fixture } from './helpers/os-audio-codec-fixtures.ts';
 import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
 
@@ -87,6 +89,60 @@ for (const phase of ['picture track discovery', 'AAC inspection', 'mux startup',
 			assert.deepEqual(packet?.data, originalPacket);
 			assert.deepEqual([soundConfig?.codec, soundConfig?.sampleRate, soundConfig?.numberOfChannels], ['mp4a.40.2', 48_000, 2]);
 		} finally { reopened.dispose(); }
+	});
+}
+
+for (const stream of ['picture', 'audio'] as const) {
+	void test(`retirement after a bundled ${stream} write releases the mux before reading another packet`, async context => {
+		const { picture } = await pictureOnly();
+		const audio = new Blob([Uint8Array.from(aacLcM4a48_000Fixture())], { type: 'audio/mp4' });
+		const retirement = new AbortController();
+		const reason = new DOMException('The delivery was retired during a packet write.', 'AbortError');
+		const retired = deferred<void>();
+		const releaseRead = deferred<void>();
+		let iterators = 0;
+		let pulls = 0;
+		const packets = EncodedPacketSink.prototype.packets;
+		const packetMock = context.mock.method(EncodedPacketSink.prototype, 'packets', function (this: EncodedPacketSink,
+			...args: Parameters<typeof packets>) {
+			const iterator = packets.call(this, ...args);
+			if (++iterators === (stream === 'picture' ? 1 : 2)) {
+				const next = iterator.next.bind(iterator);
+				iterator.next = async (...args: Parameters<typeof next>) => {
+					if (++pulls > 1) await releaseRead.promise;
+					return next(...args);
+				};
+			}
+			return iterator;
+		});
+		const retire = () => { retirement.abort(reason); retired.resolve(); };
+		const addVideo = EncodedVideoPacketSource.prototype.add;
+		const pictureMock = context.mock.method(EncodedVideoPacketSource.prototype, 'add', async function (this: EncodedVideoPacketSource,
+			...args: Parameters<typeof addVideo>) {
+			await addVideo.call(this, ...args);
+			if (stream === 'picture') retire();
+		});
+		const addAudio = EncodedAudioPacketSource.prototype.add;
+		const soundMock = context.mock.method(EncodedAudioPacketSource.prototype, 'add', async function (this: EncodedAudioPacketSource,
+			...args: Parameters<typeof addAudio>) {
+			await addAudio.call(this, ...args);
+			if (stream === 'audio') retire();
+		});
+		const outcome = muxSoundscaperVideoAudio({
+			format: 'mp4', codec: 'aac', picture, audio, width: 64, height: 32, frameRate: { num: 30, den: 1 },
+			videoFrameCount: 1, frameCount: 1_600, channelCount: 2, maximumOutputBytes: 64_000, signal: retirement.signal,
+		}).then(() => null, (error: unknown) => error);
+		try {
+			await Promise.race([retired.promise, outcome.then(() => assert.fail('The mux exited before retirement.'))]);
+			assert.deepEqual({ pending: await remainsPending(outcome), pulls }, { pending: false, pulls: 1 });
+		} finally {
+			releaseRead.resolve();
+			await outcome;
+			soundMock.mock.restore();
+			pictureMock.mock.restore();
+			packetMock.mock.restore();
+		}
+		assert.equal(await outcome, reason);
 	});
 }
 

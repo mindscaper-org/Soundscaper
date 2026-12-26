@@ -97,6 +97,7 @@ async function muxDetachedVideoAudio(pictureInput: Blob | Uint8Array, request: B
 			admitPictureTimestamp(packet.timestamp);
 			pictureEnd = Math.max(pictureEnd, packet.timestamp + packet.duration);
 			await videoOutput.add(packet, videoPackets++ === 0 ? { decoderConfig: videoConfig } : undefined);
+			assertCurrent();
 		}
 		if (videoPackets !== request.videoFrameCount) throw new Error('Video export contains fewer picture frames than planned.');
 		const pictureEndTicks = Math.round(pictureEnd * timescale);
@@ -120,6 +121,7 @@ async function muxDetachedVideoAudio(pictureInput: Blob | Uint8Array, request: B
 			if (audioPackets >= maxPackets + (aac ? 1 : 0)) throw new Error('Video audio contains extra packets.');
 			await audioOutput.add(new EncodedPacket(bytes, 'key', (audioPackets * packetFrames - delay) / rate,
 				packetFrames / rate, audioPackets), audioPackets === 0 ? { decoderConfig: audioConfig } : undefined);
+			assertCurrent();
 			audioPackets++;
 		}
 		if (audioPackets < maxPackets) throw new Error('Video audio cannot cover the authored duration.');
