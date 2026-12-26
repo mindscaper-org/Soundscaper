@@ -39,9 +39,12 @@ interface PendingPublication {
 }
 const INSPECTIONS = new WeakMap<SoundscaperProjectRecoveryInspection, InspectionAuthority>();
 const NO_RECOVERY_CHANGES: SoundscaperProjectRepair['changes'] = Object.freeze([]);
-interface PreparedSnapshot {
-	readonly project: unknown;
+interface CandidateMedia {
 	readonly available: ReadonlySet<string>;
+	readonly verifiedVideoOriginals: ReadonlySet<string>;
+}
+interface PreparedSnapshot extends CandidateMedia {
+	readonly project: unknown;
 	readonly changes: SoundscaperProjectRepair['changes'];
 }
 
@@ -65,14 +68,15 @@ export async function inspectSoundscaperProjectRecovery(
 				const savedTitle: unknown = Object.getOwnPropertyDescriptor(project, 'title')?.value;
 				if (typeof savedTitle === 'string' && savedTitle.trim()) title = savedTitle;
 			}
-			const available = await readCandidateMedia(store, row, availability, videoEvidence);
+			const media = await readCandidateMedia(store, row, availability, videoEvidence);
 			const previous = row.revision === null ? undefined : preparedSnapshots.get(row.revision);
 			// Equal documents share a repair only when their independently observed media agree.
 			const sameDocument = previous && sameProjectSnapshot(previous.project, row.project);
-			const changes = sameDocument && sameAvailableMedia(previous.available, available)
-				? previous.changes : repairSoundscaperProject(row.project, available).changes;
+			const changes = sameDocument && sameAvailableMedia(previous.available, media.available)
+				&& sameAvailableMedia(previous.verifiedVideoOriginals, media.verifiedVideoOriginals)
+				? previous.changes : repairSoundscaperProject(row.project, media.available, media).changes;
 			if (row.revision !== null && (!previous || sameDocument && changes !== previous.changes)) {
-				preparedSnapshots.set(row.revision, { project: row.project, available, changes });
+				preparedSnapshots.set(row.revision, { project: row.project, ...media, changes });
 			}
 			candidates.push(Object.freeze({ key: row.key, kind: row.kind, revision: row.revision,
 				status: changes.length === 0 ? 'usable' as const : 'repairable' as const,
@@ -126,7 +130,8 @@ async function publishRecoveryCopy(authority: InspectionAuthority, inspection: S
 		? await store.readProjectRecoveryCandidate(inspection.projectId, row)
 		: (await store.readProjectRecoveryCandidates(inspection.projectId)).find(({ key }) => key === row.key);
 	if (!current || !sameProjectSnapshot(row, current)) throw new Error('The saved recovery candidate changed; inspect the project again.');
-	const repaired = repairSoundscaperProject(current.project, await readCandidateMedia(store, current));
+	const media = await readCandidateMedia(store, current);
+	const repaired = repairSoundscaperProject(current.project, media.available, media);
 	if (!sameProjectSnapshot(repaired.changes, proposedChanges)) throw new Error('The saved recovery candidate changed; inspect the project again.');
 	const timestamp = new Date().toISOString();
 	const copyProjectId = createProjectStoreId('project');
@@ -193,12 +198,16 @@ export function createSoundscaperProjectRecoveryActions(store: SoundscaperProjec
 	});
 }
 
-function readCandidateMedia(store: SoundscaperProjectRecoveryStore, row: ProjectRecoveryCandidate,
-	availability?: Map<string, boolean>, videoEvidence?: SoundscaperRecoveryVideoEvidence): Promise<ReadonlySet<string>> {
+async function readCandidateMedia(store: SoundscaperProjectRecoveryStore, row: ProjectRecoveryCandidate,
+	availability?: Map<string, boolean>, videoEvidence: SoundscaperRecoveryVideoEvidence = { originalDigests: new WeakMap(), timingReferences: new Map() },
+): Promise<CandidateMedia> {
 	if (!isCurrentProjectSchemaIdentity(row.project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) {
 		throw new Error('Recovery supports only the current Soundscaper project schema.');
 	}
-	return readSoundscaperRecoveryAvailableMediaSources(store, row.project, availability, videoEvidence);
+	const verifiedVideoOriginals = new Set<string>();
+	const available = await readSoundscaperRecoveryAvailableMediaSources(store, row.project, availability,
+		{ ...videoEvidence, verifiedOriginals: verifiedVideoOriginals });
+	return { available, verifiedVideoOriginals };
 }
 function sameAvailableMedia(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
 	if (left.size !== right.size) return false;

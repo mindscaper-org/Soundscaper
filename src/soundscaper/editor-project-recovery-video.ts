@@ -22,6 +22,7 @@ export interface SoundscaperRecoveryVideoStore {
 export interface SoundscaperRecoveryVideoEvidence {
 	readonly originalDigests: WeakMap<Blob, string>;
 	readonly timingReferences: Map<string, Readonly<VideoTimingAssetReference>>;
+	readonly verifiedOriginals?: Set<string>;
 }
 
 export interface SoundscaperRecoveryVideoClipRepair {

@@ -89,7 +89,10 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 		let cacheKey: string | null = null;
 		try {
 			if (source.kind === 'video') {
-				if (await soundscaperRecoveryVideoAvailable(store, document, source, videoEvidence)) available.add(source.id);
+				if (await soundscaperRecoveryVideoAvailable(store, document, source, videoEvidence)) {
+					available.add(source.id);
+					if (typeof source.contentSha256 === 'string') videoEvidence?.verifiedOriginals?.add(source.id);
+				}
 				continue;
 			}
 			const legacyWaveBitDepth = legacyBitDepthFor(source);

@@ -19,6 +19,61 @@ import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts
 
 const CAMERA_RATE = { num: 30, den: 1 };
 
+for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'clip kind with changed timing bytes'] as const) {
+	void test(`File Recover Project checks verified local picture ownership after missing ${damage}`, async context => {
+		const store = createSoundscaperEphemeralProjectStore();
+		context.after(async () => { await store.close(); });
+		const body = await cameraWithFrames(3);
+		const digest = await digestMediaContent(body);
+		const timing = createVideoTimingAssetPublication(digest, {
+			timescale: 30_000, presentationTicks: [0n, 1_000n, 2_000n], finalFrameDurationTicks: 1_000n,
+		});
+		const source = createVideoSource({ id: 'local-camera', mimeType: 'video/mp4', videoCodec: 'avc', width: 64, height: 32,
+			sampleFrameCount: 4_800, sourceFrameCount: 3, frameRate: CAMERA_RATE, contentSha256: digest,
+			timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: CAMERA_RATE } });
+		const sequence = { id: 'programme', rate: CAMERA_RATE, trackIds: ['picture-track'] };
+		const clip = createVideoClip({ id: 'local-clip', sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: 3,
+			sequenceFrameCount: 2, sourceInFrame: 1, sourceFrameCount: 2,
+		}, { source, sequence, projectSampleRate: 48_000 });
+		const track = createVideoTrack({ id: 'picture-track', clipIds: [clip.id], locked: true });
+		const project = createSoundscaperProject({ id: 'local-picture-recovery', sources: [source], clips: [clip],
+			tracks: [track], primarySequenceId: sequence.id, sequences: [sequence] });
+		await store.writeMediaAsset(source.storageKey, body);
+		await store.writeMediaAsset(timing.reference.storageKey, new Blob([Uint8Array.from(timing.bytes)]));
+		await store.saveProject(project);
+		const rawClip = { ...clip };
+		const rawTrack = { ...track };
+		const field = damage === 'clip sequence' ? 'sequenceId' : 'kind';
+		Reflect.deleteProperty(rawClip, field);
+		if (damage === 'track and clip kinds') Reflect.deleteProperty(rawTrack, 'type');
+		const damaged = { ...project, clips: [rawClip], tracks: [rawTrack] };
+		store.memory.projects.set(project.id, damaged);
+		const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
+		assert.equal(inspection.candidates[0]?.status, 'repairable');
+		assert.deepEqual(inspection.candidates[0]?.changes.map(({ path }) => path).filter(path => /clips\[0\]\.|tracks\[0\]\.type/u.test(path)),
+			[`clips[0].${field}`, ...(damage === 'track and clip kinds' ? ['tracks[0].type'] : [])]);
+		if (damage === 'clip kind with changed timing bytes') {
+			const read = store.loadMediaAsset.bind(store);
+			const changed = new Blob([new Uint8Array(timing.reference.byteLength)]);
+			context.mock.method(store, 'loadMediaAsset', async (...args: Parameters<typeof read>) =>
+				args[0] === timing.reference.storageKey ? changed : await read(...args));
+			await assert.rejects(createSoundscaperProjectRecoveryCopy(store, inspection, 0), /candidate changed/u);
+			assert.deepEqual((await store.listProjectRecoverySummaries()).map(({ id }) => id), [project.id]);
+			return;
+		}
+		const recovered = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
+		const reopened = await store.loadProject(recovered.project.id);
+		assert.ok(reopened);
+		assert.deepEqual(reopened.clips, project.clips);
+		assert.deepEqual(reopened.tracks, project.tracks);
+		assert.deepEqual(reopened.sequences, project.sequences);
+		assert.deepEqual(reopened.sources, project.sources);
+		assert.equal(await digestMediaContent(canonicalMediaContentBlob(await store.loadMediaAsset(source.storageKey))), digest);
+		assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await store.loadMediaAsset(timing.reference.storageKey)).arrayBuffer()), timing.bytes);
+		assert.deepEqual(store.memory.projects.get(project.id), damaged);
+	});
+}
+
 void test('retained reviews see a managed video body appear, change and disappear', async context => {
 	const store = createSoundscaperEphemeralProjectStore();
 	context.after(async () => { await store.close(); });

@@ -38,11 +38,11 @@ import {
 } from './editor-project-recovery-video.ts';
 
 type RecordValue = Record<string, unknown>;
-interface RecoveryArchiveEvidence {
+interface RecoveryMediaEvidence {
 	readonly verifiedVideoOriginals: ReadonlySet<string>;
-	hasVerifiedAudioOriginal(id: string): boolean;
-	hasVerifiedAudioTranscript(reference: Readonly<AssistanceTranscriptAssetReferenceV1>): boolean;
-	hasVerifiedNativePluginStateBody(body: Readonly<SoundscaperNativePluginStateBody>): boolean;
+	hasVerifiedAudioOriginal?(id: string): boolean;
+	hasVerifiedAudioTranscript?(reference: Readonly<AssistanceTranscriptAssetReferenceV1>): boolean;
+	hasVerifiedNativePluginStateBody?(body: Readonly<SoundscaperNativePluginStateBody>): boolean;
 }
 
 export interface SoundscaperProjectRepair {
@@ -52,7 +52,7 @@ export interface SoundscaperProjectRepair {
 
 /** Salvage only current owning-family data. Every admitted result passes the production validator. */
 export function repairSoundscaperProject(value: unknown, availableSourceIds: ReadonlySet<string>,
-	archiveEvidence?: RecoveryArchiveEvidence,
+	mediaEvidence?: RecoveryMediaEvidence,
 ): SoundscaperProjectRepair {
 	const original = record(value);
 	if (!original || !isCurrentProjectSchemaIdentity(original, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) {
@@ -134,14 +134,14 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		for (const index of repairedSequenceNames.slots) note(`sequences[${String(index)}].name`, 'Restored a missing sequence name from its stable ID.');
 		return report(original, repairedSequenceNames.project, changes);
 	}
-	const hasVerifiedAudio = (id: string): boolean => available.has(id) && (archiveEvidence?.hasVerifiedAudioOriginal(id) ?? true);
+	const hasVerifiedAudio = (id: string): boolean => available.has(id) && (mediaEvidence?.hasVerifiedAudioOriginal?.(id) ?? true);
 	const freezeMetadataRepairs = inferSoundscaperRecoveryFreezeMetadata(original, hasVerifiedAudio);
 	const repairedFreeze = repairSoundscaperRecoveryFreezeMetadata(original, available, freezeMetadataRepairs);
 	if (repairedFreeze) {
 		for (const { index, field, reason } of repairedFreeze.edits) note(`tracks[${String(index)}].audioFreeze.${field}`, reason);
 		return report(original, repairedFreeze.project, changes);
 	}
-	const trackTypeInference = createSoundscaperRecoveryTrackTypeInference(original, hasVerifiedAudio, archiveEvidence?.verifiedVideoOriginals);
+	const trackTypeInference = createSoundscaperRecoveryTrackTypeInference(original, hasVerifiedAudio, mediaEvidence?.verifiedVideoOriginals);
 	const repairedTrackTypes = repairSoundscaperRecoveryTrackTypes(original, available, trackTypeInference);
 	if (repairedTrackTypes) {
 		for (const { index, reason } of repairedTrackTypes.edits) note(`tracks[${String(index)}].type`, reason);
@@ -152,8 +152,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		for (const index of repairedLanes.slots) note(`tracks[${String(index)}].laneGroupId`, 'Restored the missing media lane group from its verified linked clips.');
 		return report(original, repairedLanes.project, changes);
 	}
-	const repairedVideoClips = archiveEvidence?.verifiedVideoOriginals.size
-		? repairSoundscaperRecoveryVideoClipOwnership(original, raw, clipSlots, archiveEvidence.verifiedVideoOriginals,
+	const repairedVideoClips = mediaEvidence?.verifiedVideoOriginals.size
+		? repairSoundscaperRecoveryVideoClipOwnership(original, raw, clipSlots, mediaEvidence.verifiedVideoOriginals,
 			track => trackTypeInference.infer(track)?.type === 'video') : [];
 	const noteRepairedVideoOwnership = (repairs: readonly SoundscaperRecoveryVideoClipRepair[], accepted?: ReadonlySet<string>): void => {
 		for (const { index, clip, fields } of repairs) {
@@ -222,7 +222,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	restoreRecoveryTiming(raw, attempt, note);
 	restoreRecoveryRecord('metadata', raw.metadata, attempt, note);
 	restoreRecoveryRecord('master', raw.master, attempt, note);
-	restoreSoundscaperRecoverySources(values(raw.sources), sourceSlots, attempt, note, hasVerifiedAudio, archiveEvidence?.verifiedVideoOriginals);
+	restoreSoundscaperRecoverySources(values(raw.sources), sourceSlots, attempt, note, hasVerifiedAudio, mediaEvidence?.verifiedVideoOriginals);
 	// Recover sequence clocks first; hierarchy and ownership are rebuilt as tracks are admitted.
 	restoreSoundscaperRecoverySequences(raw, attempt, note);
 	restoreSoundscaperRecoveryTracks(raw, project, attempt, note, trackTypeInference);
@@ -239,8 +239,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	for (const field of ['nativePluginStates', 'assistanceAssets'] as const) {
 		const items = values(raw[field]);
 		if (items.length > 1 && attempt(field, draft => { draft[field] = items; }, false, false)) continue;
-		const repairNativeBodyKind = field === 'nativePluginStates' && archiveEvidence && items.length <= SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumEntries
-			? createNativeBodyKindRepair(items, archiveEvidence) : null;
+		const repairNativeBodyKind = field === 'nativePluginStates' && mediaEvidence?.hasVerifiedNativePluginStateBody && items.length <= SOUNDSCAPER_NATIVE_PLUGIN_STATE_LIMITS.maximumEntries
+			? createNativeBodyKindRepair(items, mediaEvidence) : null;
 		let byId: ReadonlyMap<unknown, RecordValue | null> | undefined;
 		for (const [index, item] of items.entries()) {
 			const path = `${field}[${String(index)}]`;
@@ -253,10 +253,10 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 				continue;
 			}
 			const reference = field === 'assistanceAssets' ? record(item) : null;
-			if (archiveEvidence && reference?.kind === 'transcript-v1' && typeof reference.id === 'string'
+			if (mediaEvidence?.hasVerifiedAudioTranscript && reference?.kind === 'transcript-v1' && typeof reference.id === 'string'
 				&& !Object.hasOwn(reference, 'sourceVideoTimingSha256')) {
 				byId ??= exactRecordIdIndex(items.map(record).filter(candidate => candidate !== null));
-				const repaired = byId.get(reference.id) === reference ? repairAudioTranscriptTiming(reference, archiveEvidence) : null;
+				const repaired = byId.get(reference.id) === reference ? repairAudioTranscriptTiming(reference, mediaEvidence) : null;
 				if (repaired && append(repaired, false)) {
 					note(`${path}.sourceVideoTimingSha256`, 'Restored the missing audio-only transcript timing field.');
 					continue;
@@ -336,7 +336,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	return report(original, project, changes);
 }
 
-function createNativeBodyKindRepair(items: readonly unknown[], evidence: RecoveryArchiveEvidence) {
+function createNativeBodyKindRepair(items: readonly unknown[], evidence: RecoveryMediaEvidence) {
 	let byInstanceId: ReadonlyMap<unknown, { readonly state: RecordValue } | null> | undefined;
 	return (item: unknown): RecordValue | null => {
 		const state = record(item);
@@ -347,16 +347,16 @@ function createNativeBodyKindRepair(items: readonly unknown[], evidence: Recover
 		const candidate = { ...state, stateBody: { ...body, kind: 'native-plugin-state' } };
 		try {
 			const admitted = createSoundscaperNativePluginState(candidate);
-			return evidence.hasVerifiedNativePluginStateBody(admitted.stateBody) ? candidate : null;
+			return evidence.hasVerifiedNativePluginStateBody?.(admitted.stateBody) ? candidate : null;
 		} catch { return null; }
 	};
 }
 
-function repairAudioTranscriptTiming(reference: RecordValue, evidence: RecoveryArchiveEvidence): RecordValue | null {
+function repairAudioTranscriptTiming(reference: RecordValue, evidence: RecoveryMediaEvidence): RecordValue | null {
 	const candidate = { ...reference, sourceVideoTimingSha256: null };
 	try {
 		const admitted = createAssistanceAssetReferenceV1(candidate);
-		return admitted.kind === 'transcript-v1' && evidence.hasVerifiedAudioTranscript(admitted) ? candidate : null;
+		return admitted.kind === 'transcript-v1' && evidence.hasVerifiedAudioTranscript?.(admitted) ? candidate : null;
 	} catch { return null; }
 }
 
