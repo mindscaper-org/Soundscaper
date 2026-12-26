@@ -33,6 +33,7 @@ interface OpeningWrite {
 export class SoundscaperDeliveryWriteAdmission {
 	readonly #runtime: WriteAdmissionRuntime;
 	readonly #opening = new Map<string, OpeningWrite>();
+	readonly #retiring = new Set<Promise<unknown>>();
 	#closed = false;
 
 	constructor(runtime: WriteAdmissionRuntime) { this.#runtime = runtime; }
@@ -124,9 +125,18 @@ export class SoundscaperDeliveryWriteAdmission {
 		return opening.settled;
 	}
 
+	async trackRetirement<T>(run: () => Promise<T>): Promise<T> {
+		this.#assertOpen();
+		const operation = run();
+		this.#retiring.add(operation);
+		try { return await operation; }
+		finally { this.#retiring.delete(operation); }
+	}
+
 	async close(): Promise<void> {
 		this.#closed = true;
 		await Promise.all([...this.#opening.keys()].map(jobId => this.retire(jobId)));
+		await Promise.allSettled(this.#retiring);
 	}
 
 	#assertAdmissible(claimId: string, grantId: string): void {

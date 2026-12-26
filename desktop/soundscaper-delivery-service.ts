@@ -73,7 +73,6 @@ export class SoundscaperDeliveryService {
 	readonly #writes = new Map<string, SoundscaperDeliveryWrite>();
 	readonly #sealedWrites = new Map<string, SoundscaperDeliveryWrite>();
 	readonly #abandoningWrites = new Map<string, Promise<void>>();
-	readonly #writeAborts = new Set<Promise<void>>();
 	#closed = false;
 	#closing: Promise<void> | null = null;
 	#fenced = false;
@@ -97,7 +96,10 @@ export class SoundscaperDeliveryService {
 			roots: this.#roots,
 			assertWriter: () => this.#assertWriter(),
 			fileFence: (operation) => this.#fileFence(operation),
-			assertCurrent: (description, authority) => this.#assertCurrent(description, authority),
+			assertCurrent: async (description, authority) => {
+				assertSoundscaperDeliveryCurrentV1(description, authority);
+				await this.#assertSavedProject(description.projectIdentity);
+			},
 			filesystem: options.filesystem,
 		});
 		this.#writeAdmission = new SoundscaperDeliveryWriteAdmission({
@@ -157,31 +159,34 @@ export class SoundscaperDeliveryService {
 		return Object.freeze({ grantId: root.grantId });
 	}
 
-	async revokeRoot(grantId: string): Promise<boolean> {
-		this.#assertWriter();
-		const changed = this.#repository.mutation('root-revoked', null, null,
-			() => this.#roots.revoke(grantId, this.#now()));
-		if (!changed) return false;
-		await Promise.all(this.#repository.rows(ROOT_REVOCATION_FILTER, grantId, ...TERMINAL).map(async row => {
-			if (row.state === 'running' && !await this.#abortRowWrite(row)) return;
-			await this.#publication.settleRootRevocation(row);
-		}));
-		return true;
+	revokeRoot(grantId: string): Promise<boolean> {
+		return this.#writeAdmission.trackRetirement(async () => {
+			this.#assertWriter();
+			const changed = this.#repository.mutation('root-revoked', null, null,
+				() => this.#roots.revoke(grantId, this.#now()));
+			if (!changed) return false;
+			await Promise.all(this.#repository.rows(ROOT_REVOCATION_FILTER, grantId, ...TERMINAL).map(async row => {
+				if (row.state === 'running' && !await this.#abortRowWrite(row)) return;
+				await this.#publication.settleRootRevocation(row);
+			}));
+			return true;
+		});
 	}
 
 	async reauthorizeRoot(grantId: string, path: unknown, assertOwnerCurrent?: () => void): Promise<Readonly<{ grantId: string }>> {
 		this.#assertWriter();
 		const prepared = await this.#roots.prepareReauthorization(grantId, path);
-		const root = this.#repository.mutation('root-reauthorized', null, null, () => {
-			assertOwnerCurrent?.();
-			return this.#roots.reauthorize(prepared, this.#now());
-		});
-		for (const row of this.#repository.rows("destination_grant_id = ? AND state = 'needs-authorization'", grantId)) {
-			if (!await this.#publication.recoverAuthorized(row, root) && await this.#removePartial(row, root)) {
-				this.#publication.requeueAuthorized(row);
+		return await this.#writeAdmission.trackRetirement(async () => {
+			const root = this.#repository.mutation('root-reauthorized', null, null, () => {
+				assertOwnerCurrent?.();
+				return this.#roots.reauthorize(prepared, this.#now());
+			});
+			for (const row of this.#repository.rows("destination_grant_id = ? AND state = 'needs-authorization'", grantId)) {
+				if (await this.#publication.recoverAuthorized(row, root)) continue;
+				if (await this.#removePartial(row, root)) this.#publication.requeueAuthorized(row);
 			}
-		}
-		return Object.freeze({ grantId: root.grantId });
+			return Object.freeze({ grantId: root.grantId });
+		});
 	}
 
 	async enqueue(
@@ -355,12 +360,13 @@ export class SoundscaperDeliveryService {
 		} catch (error) { await this.#abandonWrite(write); throw error; }
 	}
 
-	async abortWrite(writeId: string): Promise<void> {
-		const write = this.#write(writeId);
-		this.#writes.delete(writeId);
-		const abort = write.abort().then(() => { this.#repository.clearStaging(write.jobId, write.stagingName); });
-		this.#writeAborts.add(abort);
-		try { await abort; } finally { this.#writeAborts.delete(abort); }
+	abortWrite(writeId: string): Promise<void> {
+		return this.#writeAdmission.trackRetirement(async () => {
+			const write = this.#write(writeId);
+			this.#writes.delete(writeId);
+			await write.abort();
+			this.#repository.clearStaging(write.jobId, write.stagingName);
+		});
 	}
 
 	async complete(request: Readonly<{
@@ -431,7 +437,7 @@ export class SoundscaperDeliveryService {
 				else await write.abandon().catch(() => undefined);
 			}
 			this.#sealedWrites.clear();
-			await Promise.allSettled([...this.#abandoningWrites.values(), ...this.#writeAborts]);
+			await Promise.allSettled(this.#abandoningWrites.values());
 			if (ownsLease) {
 				for (const row of this.#repository.rows("state = 'running'")) {
 					if (!this.#repository.journal(row.job_id)) await this.#publication.recoverInterrupted(row);
@@ -446,9 +452,11 @@ export class SoundscaperDeliveryService {
 		}
 	}
 
-	async #retireRow(row: QueueRow, settle: () => void): Promise<void> {
-		if (!await this.#abortRowWrite(row) || !await this.#removePartial(row)) return;
-		if (this.#repository.matchesCurrentAttempt(row)) settle();
+	#retireRow(row: QueueRow, settle: () => void): Promise<void> {
+		return this.#writeAdmission.trackRetirement(async () => {
+			if (!await this.#abortRowWrite(row) || !await this.#removePartial(row)) return;
+			if (this.#repository.matchesCurrentAttempt(row)) settle();
+		});
 	}
 
 	async #abortRowWrite(row: QueueRow): Promise<boolean> {
@@ -486,12 +494,6 @@ export class SoundscaperDeliveryService {
 		const removed = await this.#publication.removeCurrentPartial(row, root, write);
 		if (removed && write?.settled && this.#sealedWrites.get(row.job_id) === write) this.#sealedWrites.delete(row.job_id);
 		return removed;
-	}
-
-	async #assertCurrent(description: SoundscaperDeliveryDescriptionV1,
-		authority: SoundscaperDeliveryCurrentAuthorityV1): Promise<void> {
-		assertSoundscaperDeliveryCurrentV1(description, authority);
-		await this.#assertSavedProject(description.projectIdentity);
 	}
 
 	async #assertSavedProject(project: SoundscaperDeliveryDescriptionV1['projectIdentity'], message?: string) {
