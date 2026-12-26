@@ -270,10 +270,7 @@ export class SoundscaperDeliveryService {
 		const project = await this.#assertSavedProject(authority?.projectIdentity,
 			'The open project is not the exact committed Soundscaper project authority.');
 		if (!this.#repository.canClaim()) return null;
-		const candidates = expectedJobId === undefined
-			? this.#repository.rows("state = 'queued' AND project_id = ? ORDER BY position", project.projectId)
-			: [this.#repository.row(expectedJobId)].filter((row) => row.state === 'queued' && row.project_id === project.projectId);
-		for (const row of candidates) {
+		for (const row of this.#repository.claimCandidates(project.projectId, expectedJobId)) {
 			const description = soundscaperDeliveryDescription(row, this.#repository);
 			try { assertSoundscaperDeliveryCurrentV1(description, authority); }
 			catch (error) {

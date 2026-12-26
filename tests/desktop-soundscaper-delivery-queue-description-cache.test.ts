@@ -14,7 +14,7 @@ import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-serv
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
-import { admission, deliveryClaimFixture } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { admission, authority, deliveryClaimFixture, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 test('ordinary queue refresh reuses verified plans and still reads live progress, reports, and changed descriptions', async context => {
@@ -176,6 +176,57 @@ test('native queue pagination does not transfer plan JSON for the next page', as
 		assert.ok(extraPlanBytes > 32 * 1_024);
 		assert.deepEqual(fixture.service.list({ cursor: '2', limit: 2 }), { entries: [], paused: false, nextCursor: null });
 	} finally { observe.mock.restore(); }
+});
+
+test('a queue-wide claim does not load plans after the first eligible delivery', async context => {
+	const { service, jobs, grantId } = await deliveryClaimFixture(context, 0);
+	const current = authority(deliveryDescription(grantId));
+	const deferred = createSoundscaperDeliveryDescriptionV1({
+		label: 'Later master', projectIdentity: PROJECT, destinationGrantId: grantId,
+		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+			settings: { format: 'wav', programmeNotes: '音形'.repeat(8_192) },
+			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+		}),
+	});
+	const pending = await service.enqueueBatch({
+		items: Array.from({ length: 10 }, () => ({ description: deferred, batch: null })),
+		admission: {
+			...admission(deferred), planFingerprints: Array.from({ length: 10 }, () => deferred.planFingerprint),
+		},
+	});
+	const pendingIds = new Set(pending.map(({ jobId }) => jobId));
+	let pendingPlanBytes = 0;
+	const observe = (row: Record<string, unknown> | undefined) => {
+		if (typeof row?.job_id === 'string' && pendingIds.has(row.job_id) && typeof row.description_json === 'string') {
+			pendingPlanBytes += Buffer.byteLength(row.description_json);
+		}
+	};
+	const all: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['all']> = StatementSync.prototype.all;
+	const observeAll = context.mock.method(StatementSync.prototype, 'all', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const rows = all.call(this, ...args);
+		rows.forEach(observe);
+		return rows;
+	});
+	const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
+	const observeGet = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const row = get.call(this, ...args);
+		observe(row);
+		return row;
+	});
+	try {
+		const first = await service.claimNext(current);
+		assert.ok(first);
+		assert.equal(first.jobId, jobs[0]);
+		context.diagnostic(`Later delivery description bytes returned for the first claim: ${String(pendingPlanBytes)}`);
+		assert.equal(pendingPlanBytes, 0);
+		await service.cancel(first.jobId);
+		const next = await service.claimNext(authority(deferred));
+		assert.ok(next);
+		assert.equal(next.jobId, pending[0]?.jobId);
+		assert.deepEqual(next.description, deferred);
+		assert.equal(pendingPlanBytes, Buffer.byteLength(JSON.stringify(deferred)));
+		await service.releaseClaim(next.claimId);
+	} finally { observeAll.mock.restore(); observeGet.mock.restore(); }
 });
 
 test('completed queue results parse once while exact persisted result and description changes remain live', async context => {

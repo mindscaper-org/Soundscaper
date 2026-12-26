@@ -166,6 +166,17 @@ export class SoundscaperDeliveryQueueRepository {
 			.all(...parameters) as SoundscaperDeliveryQueueRow[];
 	}
 
+	*claimCandidates(projectId: string, expectedJobId?: string): Iterable<SoundscaperDeliveryQueueRow> {
+		const candidates = expectedJobId === undefined
+			? this.#database.prepare("SELECT job_id FROM delivery_queue WHERE state = 'queued' AND project_id = ? ORDER BY position")
+				.all(projectId) as { job_id: string }[]
+			: [{ job_id: expectedJobId }];
+		for (const { job_id } of candidates) {
+			const row = this.row(job_id);
+			if (row.state === 'queued' && row.project_id === projectId) yield row;
+		}
+	}
+
 	page(after: number, limit: number): Readonly<{ rows: readonly SoundscaperDeliveryQueueRow[]; hasMore: boolean }> {
 		const select = this.#selectPage ??= this.#database.prepare(`
 			SELECT *, EXISTS (
