@@ -157,8 +157,9 @@ export class SoundscaperDeliveryService {
 	}
 
 	async authorizeRoot(path: unknown, assertOwnerCurrent?: () => void): Promise<Readonly<{ grantId: string }>> {
-		this.#assertWriter();
+		this.#assertWriter('admission');
 		const observation = await this.#roots.prepareAuthorization(path);
+		this.#assertOpen('admission');
 		const root = this.#repository.mutation('root-authorized', null, null, () => {
 			assertOwnerCurrent?.();
 			return this.#roots.authorize(observation, this.#now());
@@ -174,8 +175,9 @@ export class SoundscaperDeliveryService {
 	}
 
 	async reauthorizeRoot(grantId: string, path: unknown, assertOwnerCurrent?: () => void): Promise<Readonly<{ grantId: string }>> {
-		this.#assertWriter();
+		this.#assertWriter('admission');
 		const prepared = await this.#roots.prepareReauthorization(grantId, path);
+		this.#assertOpen('admission');
 		return await this.#writeAdmission.trackRetirement(async () => {
 			const root = this.#repository.mutation('root-reauthorized', null, null, () => {
 				assertOwnerCurrent?.();
@@ -204,6 +206,7 @@ export class SoundscaperDeliveryService {
 		}>[];
 		admission?: SoundscaperDeliverySavedAdmission;
 	}>, assertOwnerCurrent?: () => void): Promise<readonly SoundscaperDeliverySummary[]> {
+		this.#assertOpen('admission');
 		const admission = savedAdmission(request?.admission);
 		if (!Array.isArray(request?.items) || request.items.length < 1 || request.items.length > 1_000) {
 			throw new RangeError('A Soundscaper delivery batch must contain 1 through 1000 members.');
@@ -225,6 +228,7 @@ export class SoundscaperDeliveryService {
 			return { description, batch: batch ? admitBatchPlan(description.label, plan, batch) : null, jobId: randomId() };
 		});
 		await this.#assertSavedProject(items[0]!.description.projectIdentity);
+		this.#assertOpen('admission');
 		assertOwnerCurrent?.();
 		if (items.some(({ description }) => !sameProject(
 			description.projectIdentity, items[0]!.description.projectIdentity,
@@ -514,12 +518,13 @@ export class SoundscaperDeliveryService {
 		return write;
 	}
 
-	#assertOpen(): void {
+	#assertOpen(mode?: 'admission'): void {
 		if (this.#closed) throw new Error('The Soundscaper delivery service is closed.');
+		if (mode === 'admission' && this.#closing) throw new Error('The Soundscaper delivery service is closing.');
 	}
 
-	#assertWriter(): void {
-		this.#assertOpen();
+	#assertWriter(mode?: 'admission'): void {
+		this.#assertOpen(mode);
 		if (this.#fenced) throw new Error('The Soundscaper delivery writer is fenced.');
 		assertSoundscaperDeliveryWriterLease(this.#database, this.#lease, this.#now());
 	}

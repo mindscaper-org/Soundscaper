@@ -241,6 +241,49 @@ for (const observedBeforeClose of [false, true]) {
 	});
 }
 
+for (const operation of ['authorize', 'enqueue'] as const) {
+	void test(`delivery shutdown stops ${operation} while an older reauthorization settles`, { timeout: 10_000 }, async context => {
+		const fixture = await deliveryClaimFixture(context, 1);
+		const { service } = fixture;
+		const active = await fixture.claim(fixture.jobs[0]);
+		assert.ok(active);
+		await sealDelivery(service, active.claimId);
+		await service.revokeRoot(fixture.grantId);
+		const otherRoot = join(dirname(fixture.outputRoot), 'independent-destination');
+		await mkdir(otherRoot);
+		const otherGrant = await service.authorizeRoot(otherRoot);
+		const other = deliveryDescription(otherGrant.grantId);
+		fixture.gateRemovalReceipt();
+		const authorizing = service.reauthorizeRoot(fixture.grantId, fixture.outputRoot);
+		await fixture.removed;
+
+		const admit = () => operation === 'authorize'
+			? service.authorizeRoot(otherRoot) : service.enqueue(other, null, admission(other));
+		if (operation === 'authorize') fixture.gateRevalidation();
+		else fixture.gateProjectRead();
+		const pending = admit();
+		let closing: Promise<void> | undefined;
+		try {
+			const observed = operation === 'authorize' ? fixture.revalidating : fixture.readingProject;
+			await Promise.race([observed, pending.then(() => assert.fail('Delivery admission did not pause after observation.'))]);
+			closing = service.close();
+			fixture.releaseRevalidation();
+			fixture.releaseProjectRead();
+			await assert.rejects(pending, /delivery service is closing/u);
+			await assert.rejects(admit(), /delivery service is closing/u);
+		} finally {
+			fixture.releaseRevalidation();
+			fixture.releaseProjectRead();
+			fixture.releaseRemovalReceipt();
+			await Promise.allSettled([pending, authorizing, closing]);
+		}
+		await Promise.all([authorizing, closing]);
+		using database = new DatabaseSync(join(dirname(fixture.outputRoot), 'delivery.sqlite'), { readOnly: true });
+		assert.equal(database.prepare('SELECT COUNT(*) AS count FROM delivery_roots').get()?.count, 2);
+		assert.equal(database.prepare('SELECT COUNT(*) AS count FROM delivery_queue').get()?.count, fixture.jobs.length);
+	});
+}
+
 for (const operation of ['write', 'patch'] as const) {
 	void test(`cancelling a delivery rejects a late native ${operation} receipt`, { timeout: 10_000 }, async context => {
 		const root = await mkdtemp(join(tmpdir(), 'soundscaper-stage-late-receipt-'));
