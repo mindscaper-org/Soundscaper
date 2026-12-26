@@ -27,7 +27,12 @@ export interface SoundscaperRecoveryVideoStore {
 export interface SoundscaperRecoveryVideoEvidence {
 	readonly timingReferences: Map<string, Readonly<VideoTimingAssetReference>>;
 	readonly verifiedOriginals?: Set<string>;
-	readonly managedTimingRepairs?: Map<string, Readonly<VideoTimingAssetReference>>;
+	readonly sourceRepairs?: Map<string, SoundscaperRecoveryVideoSourceRepair>;
+}
+
+export interface SoundscaperRecoveryVideoSourceRepair {
+	readonly timing: Readonly<VideoTimingAssetReference> | null;
+	readonly videoCodec: string | null;
 }
 
 export interface SoundscaperRecoveryVideoClipRepair {
@@ -162,8 +167,10 @@ export async function soundscaperRecoveryVideoAvailable(
 	try { blob = canonicalMediaContentBlob(value); } catch { return false; }
 	const savedDigest = typeof source.contentSha256 === 'string' ? source.contentSha256 : null;
 	if (!blob.size || (savedDigest !== null && await digestMediaContent(blob) !== savedDigest)) return false;
+	const videoCodec = recoverableReportedCodec(source);
 	if (source.timingAsset == null) {
 		if (savedDigest === null) await readLegacyVideoBody(blob);
+		else if (videoCodec && typeof source.id === 'string') evidence?.sourceRepairs?.set(source.id, { timing: null, videoCodec });
 		return true;
 	}
 	const timing = record(source.timingAsset);
@@ -178,10 +185,20 @@ export async function soundscaperRecoveryVideoAvailable(
 	} else if (savedDigest !== timing.sourceSha256) return false;
 	const reference = await verifyRecoveryTiming(timing, missingSummary, loadMediaAsset, evidence?.timingReferences);
 	if (!reference || (!missingFrameCount && source.sourceFrameCount !== reference.frameCount)) return false;
-	if ((savedDigest === null || missingKind || missingFrameCount || missingSummary) && typeof source.id === 'string') {
-		evidence?.managedTimingRepairs?.set(source.id, reference);
+	const repairedTiming = savedDigest === null || missingKind || missingFrameCount || missingSummary ? reference : null;
+	if ((repairedTiming || videoCodec) && typeof source.id === 'string') {
+		evidence?.sourceRepairs?.set(source.id, { timing: repairedTiming, videoCodec });
 	}
 	return true;
+}
+
+function recoverableReportedCodec(source: DataRecord): string | null {
+	if (Object.hasOwn(source, 'videoCodec')) return null;
+	const videoCodec = record(source.characteristics)?.videoCodec;
+	if (typeof videoCodec !== 'string') return null;
+	try { validateVideoSourceCharacteristicsV14({ sources: [{ ...source, kind: 'video', videoCodec }] }); }
+	catch { return null; }
+	return videoCodec;
 }
 
 async function verifyRecoveryTiming(timing: DataRecord, missingSummary: boolean, load: (key: string) => Promise<unknown>,
@@ -230,10 +247,16 @@ function completeTimingReference(timing: DataRecord, summary: TimingSummary): Re
 	return normalizeVideoTimingAssetReference(repaired);
 }
 
-/** Restore redundant source fields from the clock verified against its managed original. */
-export function restoreMissingManagedVideoSourceFields(source: Record<string, unknown>, reference: VideoTimingAssetReference,
+/** Restore redundant source fields supported by the verified original and its timing asset. */
+export function restoreVerifiedRecoveryVideoSourceFields(source: Record<string, unknown>, repair: SoundscaperRecoveryVideoSourceRepair,
 	note: (field: string, reason: string) => void,
 ): void {
+	const { timing: reference, videoCodec } = repair;
+	if (videoCodec && !Object.hasOwn(source, 'videoCodec')) {
+		source.videoCodec = videoCodec;
+		note('videoCodec', 'Restored the missing picture codec from its saved source characteristics.');
+	}
+	if (!reference) return;
 	if (!Object.hasOwn(source, 'kind')) {
 		source.kind = 'video';
 		note('kind', 'Restored the missing picture source kind from the verified original and its timing asset.');

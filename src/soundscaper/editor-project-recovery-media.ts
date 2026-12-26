@@ -137,7 +137,7 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 			if (isVideo) {
 				if (await soundscaperRecoveryVideoAvailable(store, document, source, video)) {
 					available.add(source.id);
-					if (typeof source.contentSha256 === 'string' || video?.managedTimingRepairs?.has(source.id)) {
+					if (typeof source.contentSha256 === 'string' || video?.sourceRepairs?.has(source.id)) {
 						video?.verifiedOriginals?.add(source.id);
 					}
 				}

@@ -7,11 +7,10 @@ import type { ProjectRecoveryCandidate } from '../common/editor/storage/project-
 import { ProjectCommittedMaintenanceError } from '../common/editor/storage/project-committed-maintenance-error.ts';
 import { ProjectDuplicationIndeterminateError } from '../common/editor/storage/project-duplication.ts';
 import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } from '../common/editor/project-schema-identity.ts';
-import type { VideoTimingAssetReference } from '../common/editor/video-timing-asset-reference.ts';
 import { cloneSoundscaperProject, validateSoundscaperProject } from './editor-project.ts';
 import { repairSoundscaperProject, type SoundscaperProjectRepair } from './editor-project-recovery-repair.ts';
 import { readSoundscaperRecoveryAvailableMediaSources, type SoundscaperRecoveryAudioSourceRepair } from './editor-project-recovery-media.ts';
-import type { SoundscaperRecoveryVideoEvidence } from './editor-project-recovery-video.ts';
+import type { SoundscaperRecoveryVideoEvidence, SoundscaperRecoveryVideoSourceRepair } from './editor-project-recovery-video.ts';
 import {
 	isSoundscaperRecoveryBlockedFailure,
 	SoundscaperDesktopProjectLibraryCommittedError,
@@ -43,7 +42,7 @@ const NO_RECOVERY_CHANGES: SoundscaperProjectRepair['changes'] = Object.freeze([
 interface CandidateMedia {
 	readonly available: ReadonlySet<string>;
 	readonly verifiedVideoOriginals: ReadonlySet<string>;
-	readonly managedVideoTimingRepairs: ReadonlyMap<string, Readonly<VideoTimingAssetReference>>;
+	readonly videoSourceRepairs: ReadonlyMap<string, SoundscaperRecoveryVideoSourceRepair>;
 	readonly audioSourceRepairs: ReadonlyMap<string, SoundscaperRecoveryAudioSourceRepair>;
 }
 interface PreparedSnapshot extends CandidateMedia {
@@ -208,13 +207,13 @@ async function readCandidateMedia(store: SoundscaperProjectRecoveryStore, row: P
 		throw new Error('Recovery supports only the current Soundscaper project schema.');
 	}
 	const verifiedVideoOriginals = new Set<string>();
-	const managedVideoTimingRepairs = new Map<string, Readonly<VideoTimingAssetReference>>();
+	const videoSourceRepairs = new Map<string, SoundscaperRecoveryVideoSourceRepair>();
 	const audioSourceRepairs = new Map<string, SoundscaperRecoveryAudioSourceRepair>();
 	const available = await readSoundscaperRecoveryAvailableMediaSources(store, row.project, availability, {
-		video: { ...videoEvidence, verifiedOriginals: verifiedVideoOriginals, managedTimingRepairs: managedVideoTimingRepairs },
+		video: { ...videoEvidence, verifiedOriginals: verifiedVideoOriginals, sourceRepairs: videoSourceRepairs },
 		audioSourceRepairs,
 	});
-	return { available, verifiedVideoOriginals, managedVideoTimingRepairs, audioSourceRepairs };
+	return { available, verifiedVideoOriginals, videoSourceRepairs, audioSourceRepairs };
 }
 function sameAvailableMedia(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
 	if (left.size !== right.size) return false;

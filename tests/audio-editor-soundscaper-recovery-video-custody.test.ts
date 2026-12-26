@@ -27,7 +27,9 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 	'timing byteLength', 'timing frameCount', 'timing timescale with damaged metadata', 'timing finalFrameDurationTicks',
 	'timing finalFrameDurationTicks with a conflicting timescale', 'timing byteLength with changed timing bytes',
 	'picture source kind', 'picture source kind and count with damaged metadata', 'picture source kind with changed timing bytes',
-	'picture source kind with changed picture bytes', 'picture source kind with an explicit conflicting kind'] as const) {
+	'picture source kind with changed picture bytes', 'picture source kind with an explicit conflicting kind',
+	'picture codec', 'picture codec with damaged metadata', 'picture codec on an untimed source', 'picture codec with changed timing bytes',
+	'picture codec with an explicit conflicting value'] as const) {
 	void test(`File Recover Project checks verified local picture ownership after missing ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await store.close(); });
@@ -36,9 +38,11 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 		const timing = createVideoTimingAssetPublication(digest, {
 			timescale: 30_000, presentationTicks: [0n, 1_000n, 2_000n], finalFrameDurationTicks: 1_000n,
 		});
+		const timed = damage !== 'picture codec on an untimed source';
 		const source = createVideoSource({ id: 'local-camera', mimeType: 'video/mp4', videoCodec: 'avc', width: 64, height: 32,
 			sampleFrameCount: 4_800, sourceFrameCount: 3, frameRate: CAMERA_RATE, contentSha256: digest,
-			timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: CAMERA_RATE } });
+			...(timed ? { timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: CAMERA_RATE } } : {}),
+			characteristics: { videoCodec: 'avc' } });
 		const sequence = { id: 'programme', rate: CAMERA_RATE, trackIds: ['picture-track'] };
 		const clip = createVideoClip({ id: 'local-clip', sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: 3,
 			sequenceFrameCount: 2, sourceInFrame: 1, sourceFrameCount: 2,
@@ -57,8 +61,9 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 		const pictureKind = damage.startsWith('picture source kind');
 		const pictureKindAndCount = damage === 'picture source kind and count with damaged metadata';
 		const conflictingKind = damage === 'picture source kind with an explicit conflicting kind';
+		const conflictingCodec = damage === 'picture codec with an explicit conflicting value';
 		const sourceField = timingField ? `timingAsset.${timingField}` : pictureKind ? 'kind' : damage.startsWith('original digest') ? 'contentSha256'
-			: damage.startsWith('source frame count') ? 'sourceFrameCount' : null;
+			: damage.startsWith('source frame count') ? 'sourceFrameCount' : damage.startsWith('picture codec') ? 'videoCodec' : null;
 		const conflictingCount = damage === 'source frame count with an explicit conflicting value';
 		const conflictingSummary = damage === 'timing finalFrameDurationTicks with a conflicting timescale';
 		const field = sourceField ?? (damage === 'clip sequence' ? 'sequenceId' : 'kind');
@@ -69,6 +74,7 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 			Object.assign(rawSource, { timingAsset: rawTiming });
 		} else if (conflictingCount) Object.assign(rawSource, { sourceFrameCount: 2 });
 		else if (conflictingKind) Object.assign(rawSource, { kind: 'audio' });
+		else if (conflictingCodec) Object.assign(rawSource, { videoCodec: 'vp9' });
 		else Reflect.deleteProperty(sourceField ? rawSource : rawClip, field);
 		if (pictureKindAndCount) Reflect.deleteProperty(rawSource, 'sourceFrameCount');
 		if (damage === 'track and clip kinds') Reflect.deleteProperty(rawTrack, 'type');
@@ -87,8 +93,8 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 		const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
 		assert.equal(inspection.candidates[0]?.status, 'repairable');
 		const changes = inspection.candidates[0]?.changes ?? [];
-		if (badOriginal || badTiming || conflictingCount || conflictingSummary || conflictingKind) {
-			assert.ok(changes.some(({ path, reasonCode }) => path === 'sources[0]' && reasonCode === 'media-unavailable'));
+		if (badOriginal || badTiming || conflictingCount || conflictingSummary || conflictingKind || conflictingCodec) {
+			assert.ok(changes.some(({ path, reasonCode }) => path === 'sources[0]' && (conflictingCodec || reasonCode === 'media-unavailable')));
 			assert.ok(changes.every(({ path }) => path !== `sources[0].${field}`));
 			const recovered = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
 			assert.deepEqual(recovered.project.sources, []);
@@ -116,7 +122,7 @@ for (const damage of ['clip kind', 'clip sequence', 'track and clip kinds', 'cli
 		assert.deepEqual(reopened.sequences, project.sequences);
 		assert.deepEqual(reopened.sources, project.sources);
 		assert.equal(await digestMediaContent(canonicalMediaContentBlob(await store.loadMediaAsset(source.storageKey))), digest);
-		assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await store.loadMediaAsset(timing.reference.storageKey)).arrayBuffer()), timing.bytes);
+		if (timed) assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await store.loadMediaAsset(timing.reference.storageKey)).arrayBuffer()), timing.bytes);
 		assert.deepEqual(store.memory.projects.get(project.id), damaged);
 	});
 }

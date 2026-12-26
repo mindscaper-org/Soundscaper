@@ -6,7 +6,6 @@ import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import type { ProjectRecoveryReasonCode } from '../common/editor/project-recovery-reason.ts';
 import { normalizeMixerGraphV21, type MixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
 import { validatePersistedAudioEffects } from '../common/editor/persisted-audio-effect-validation.ts';
-import type { VideoTimingAssetReference } from '../common/editor/video-timing-asset-reference.ts';
 import { serializeScapeProjectDocument } from '../common/editor/scape-project-document.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { normalizeProjectFeatureRequirements } from '../common/editor/project-feature-requirements.ts';
@@ -37,15 +36,15 @@ import {
 } from './editor-project-recovery-tracks.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 import {
-	repairSoundscaperRecoveryVideoClipOwnership, restoreMissingManagedVideoSourceFields,
+	repairSoundscaperRecoveryVideoClipOwnership, restoreVerifiedRecoveryVideoSourceFields,
 	videoClipOwnershipAtRecoveredClocks, withRecoveredVideoClipOwnership,
-	type SoundscaperRecoveryVideoClipRepair,
+	type SoundscaperRecoveryVideoClipRepair, type SoundscaperRecoveryVideoSourceRepair,
 } from './editor-project-recovery-video.ts';
 
 type RecordValue = Record<string, unknown>;
 interface RecoveryMediaEvidence {
 	readonly verifiedVideoOriginals: ReadonlySet<string>;
-	readonly managedVideoTimingRepairs?: ReadonlyMap<string, Readonly<VideoTimingAssetReference>>;
+	readonly videoSourceRepairs?: ReadonlyMap<string, SoundscaperRecoveryVideoSourceRepair>;
 	readonly audioSourceRepairs?: ReadonlyMap<string, SoundscaperRecoveryAudioSourceRepair>;
 	hasVerifiedAudioOriginal?(id: string): boolean;
 	hasVerifiedAudioTranscript?(reference: Readonly<AssistanceTranscriptAssetReferenceV1>): boolean;
@@ -97,9 +96,9 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 				note(path, 'Removed a repeated copy of the same media record.');
 				return false;
 			}
-			const timingRepair = mediaEvidence?.managedVideoTimingRepairs?.get(sourceId);
-			if (timingRepair && (candidate.kind === 'video' || !Object.hasOwn(candidate, 'kind'))) {
-				restoreMissingManagedVideoSourceFields(candidate, timingRepair, (field, reason) => note(`${path}.${field}`, reason));
+			const videoRepair = mediaEvidence?.videoSourceRepairs?.get(sourceId);
+			if (videoRepair && (candidate.kind === 'video' || !Object.hasOwn(candidate, 'kind'))) {
+				restoreVerifiedRecoveryVideoSourceFields(candidate, videoRepair, (field, reason) => note(`${path}.${field}`, reason));
 			}
 			const audioRepair = mediaEvidence?.audioSourceRepairs?.get(sourceId);
 			if (audioRepair) {
@@ -187,7 +186,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			return validateSoundscaperProject(candidate) ? candidate : null;
 		} catch { return null; }
 	};
-	const repairedVideoProject = repairedVideoClips.length || mediaEvidence?.managedVideoTimingRepairs?.size
+	const repairedVideoProject = repairedVideoClips.length || mediaEvidence?.videoSourceRepairs?.size
 		? withRecoveredVideoClipOwnership(raw, repairedVideoClips) : null;
 	const completeVideoRepair = repairedVideoProject && admitRepairedVideo(repairedVideoProject);
 	const jointPictureRepair = !completeVideoRepair && repairedVideoProject
