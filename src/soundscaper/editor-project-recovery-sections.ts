@@ -83,7 +83,10 @@ function repairCartPostTimers(value: unknown): Readonly<{ value: DataRecord; omi
 	const omitted: number[] = [];
 	for (const [index, value] of timers.entries()) {
 		const timer = record(value);
-		if (!timer) return null;
+		if (!timer) {
+			omitted.push(index);
+			continue;
+		}
 		try {
 			normalizeCartMetadata({ postTimers: [{ usage: timer.usage as string, value: timer.value as number }] });
 			retained.push(timer);

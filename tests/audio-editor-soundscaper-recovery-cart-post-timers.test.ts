@@ -62,7 +62,8 @@ for (const damage of ['unrelated-metadata', 'negative-timer-value', 'invalid-tim
 			const bytes = Uint8Array.from(encodeWav(audioBufferChannels(audio), { sampleRate, bitDepth: 24, dither: false, bext: plan.bext, cart: plan.cart }));
 			return readRiffChunks(bytes);
 		};
-		const removed = damage === 'multiple-timer-slots' ? [1, 2] : damage === 'negative-timer-value' || damage === 'invalid-timer-usage' ? [2] : [];
+		const removed = damage === 'multiple-timer-slots' ? [1, 2]
+			: damage === 'negative-timer-value' || damage === 'invalid-timer-usage' || damage === 'invalid-timer-row' ? [2] : [];
 		const retainedTimers = timers.filter((_, index) => !removed.includes(index));
 		const expectedProject = createSoundscaperProject({ ...project, metadata: { ...project.metadata,
 			cart: { ...project.metadata.cart!, postTimers: retainedTimers },
@@ -77,17 +78,17 @@ for (const damage of ['unrelated-metadata', 'negative-timer-value', 'invalid-tim
 		const exported = await runtime.exportScapeProject(project, sender);
 		assert.ok(exported.blob);
 		const archive = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
-			const raw = document as { metadata: { year: unknown; cart: Record<string, unknown> & { postTimers: { usage: string; value: number }[] } } };
+			const raw = document as { metadata: { year: unknown; cart: Record<string, unknown> & { postTimers: ({ usage: string; value: number } | null)[] } } };
 			if (damage === 'unrelated-metadata') raw.metadata.year = 2026;
 			else {
 				const cart = raw.metadata.cart;
-				if (damage === 'invalid-timer-usage') cart.postTimers[2]!.usage = 'INVALID';
+				if (damage === 'invalid-timer-row') cart.postTimers[2] = null;
+				else if (damage === 'invalid-timer-usage') cart.postTimers[2]!.usage = 'INVALID';
 				else cart.postTimers[2]!.value = -1;
 				if (damage === 'multiple-timer-slots') cart.postTimers[1]!.usage = 'INVALID';
 				if (damage === 'conflicting-header') cart.levelReference = 2 ** 31;
 				if (damage === 'excess-timers') cart.postTimers.push(...timers.slice(0, 4));
 				if (damage === 'invalid-timer-inventory') Object.assign(cart, { postTimers: { missing: true } });
-				if (damage === 'invalid-timer-row') Object.assign(cart, { postTimers: [...cart.postTimers.slice(0, 4), null] });
 			}
 		});
 		const recovered = await runtime.importScapeProject(archive, recipient, { recover: true });
