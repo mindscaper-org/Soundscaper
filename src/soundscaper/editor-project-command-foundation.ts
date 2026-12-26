@@ -155,7 +155,7 @@ function applyCommandTree(
 		return finalizeIntermediate(draft, validateResult);
 	}
 	if (command.type.startsWith('mixer/')) {
-		const draft = structuredClone(project) as unknown as Record<string, unknown>;
+		const draft: Record<string, unknown> = { ...project };
 		draft.mixer = applySoundscaperMixerSurfaceCommand(project, command as Extract<AudioEditorCommand, {
 			readonly type: 'mixer/bus-add' | 'mixer/bus-update' | 'mixer/bus-remove' | 'mixer/route-update';
 		}>);

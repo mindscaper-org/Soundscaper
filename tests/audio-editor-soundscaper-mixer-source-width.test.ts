@@ -85,8 +85,15 @@ void test('changing a reopened mixer assignment derives widths only from the rou
 		}
 		return set.call(this, id, value);
 	});
+	const clone = globalThis.structuredClone;
+	let intermediateProjectClones = 0;
+	const projectClones = context.mock.method(globalThis, 'structuredClone', (value: unknown, options?: StructuredSerializeOptions) => {
+		if (value && typeof value === 'object' && 'id' in value && value.id === project.id && 'sources' in value
+			&& new Error().stack?.includes('at applyCommandTree (')) intermediateProjectClones++;
+		return clone(value, options);
+	});
 	try { await controller.actions.mixer.setRoute(voice.id, { groupId: group }); }
-	finally { measured.mock.restore(); }
+	finally { measured.mock.restore(); projectClones.mock.restore(); }
 	const after = clipboardProject(controller.project);
 	const voiceRoutes = (edge: typeof after.mixer.edges[number]): boolean => edge.source.kind === 'track' && edge.source.id === voice.id;
 	assert.deepEqual(after.mixer.edges.filter(voiceRoutes).map(({ destination, channelMap }) => [destination, channelMap]), [
@@ -104,4 +111,5 @@ void test('changing a reopened mixer assignment derives widths only from the rou
 	await controller.actions.edit.redo();
 	assert.deepEqual(clipboardProject(controller.project).mixer, after.mixer);
 	assert.equal(unrelatedWidthEntries, 0, 'a mixer assignment does not need unrelated track, clip, or source widths');
+	assert.equal(intermediateProjectClones, 0, 'changing the assignment should defer document cloning to publication');
 });
