@@ -10,7 +10,8 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createNodeWebAudioEngineFactory } from './helpers/node-web-audio-engine.ts';
 
-for (const damage of ['unrelated-metadata', 'incoming-fade-shape', 'missing-source', 'invalid-duration', 'duplicate-id'] as const) {
+for (const damage of ['unrelated-metadata', 'incoming-fade-shape', 'outgoing-fade-shape', 'both-fade-shapes',
+	'missing-source', 'invalid-duration', 'duplicate-id'] as const) {
 	void test(`A recovered clip renders its surviving fade after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await store.close(); });
@@ -46,14 +47,19 @@ for (const damage of ['unrelated-metadata', 'incoming-fade-shape', 'missing-sour
 			const audio = await engine.renderMix({ startFrame: 0, endFrame: 192, includeTail: false });
 			return audioBufferChannels(audio)[0]!.slice();
 		};
-		const { fadeInShape, ...linearDialogue } = dialogue;
-		assert.equal(fadeInShape, 2);
+		const resetIn = damage === 'incoming-fade-shape' || damage === 'both-fade-shapes';
+		const resetOut = damage === 'outgoing-fade-shape' || damage === 'both-fade-shapes';
+		const expectedDialogue = { ...dialogue };
+		if (resetIn) Reflect.deleteProperty(expectedDialogue, 'fadeInShape');
+		if (resetOut) Reflect.deleteProperty(expectedDialogue, 'fadeOutShape');
 		const originalRender = await render(project);
-		const linearRender = await render(createSoundscaperProject({ ...project, clips: [linearDialogue, tone] }));
-		assert.ok(linearRender.slice(start + 16, start + 48).some(sample => sample !== 0));
-		assert.notDeepEqual(linearRender.slice(start + 1, start + 16), originalRender.slice(start + 1, start + 16));
-		assert.deepEqual(linearRender.slice(start + 48, start + 64), originalRender.slice(start + 48, start + 64));
-		const broken = { ...dialogue, fadeInShape: 0,
+		const expectedRender = await render(createSoundscaperProject({ ...project, clips: [expectedDialogue, tone] }));
+		assert.ok(expectedRender.slice(start + 16, start + 48).some(sample => sample !== 0));
+		assert.equal(expectedRender.slice(start + 1, start + 16).some((sample, index) => sample !== originalRender[start + 1 + index]), resetIn);
+		assert.equal(expectedRender.slice(start + 48, start + 64).some((sample, index) => sample !== originalRender[start + 48 + index]), resetOut);
+		const broken = { ...dialogue,
+			...(damage === 'outgoing-fade-shape' ? {} : { fadeInShape: 0 }),
+			...(resetOut ? { fadeOutShape: 'unknown-curve' } : {}),
 			...(damage === 'missing-source' ? { sourceId: 'missing' } : {}),
 			...(damage === 'invalid-duration' ? { durationFrames: -1 } : {}) };
 		const damaged = damage === 'unrelated-metadata' ? { ...project, metadata: { damaged: true } }
@@ -71,7 +77,7 @@ for (const damage of ['unrelated-metadata', 'incoming-fade-shape', 'missing-sour
 		assert.deepEqual(store.memory.projects.get(project.id), damaged);
 		const rendered = await render(reopened);
 		assert.deepEqual(rendered.slice(128, 192), originalRender.slice(128, 192));
-		const fadeReports = result.changes.filter(({ path }) => path.endsWith('.fadeInShape'));
+		const fadeReports = result.changes.filter(({ path }) => /\.fade(?:In|Out)Shape$/u.test(path));
 		if (damage === 'missing-source' || damage === 'invalid-duration') {
 			assert.deepEqual(reopened.clips, [tone]);
 			assert.deepEqual(reopened.sources, [toneSource]);
@@ -79,10 +85,12 @@ for (const damage of ['unrelated-metadata', 'incoming-fade-shape', 'missing-sour
 			assert.deepEqual(fadeReports, []);
 			return;
 		}
-		const repaired = damage === 'incoming-fade-shape';
-		assert.deepEqual(rendered, repaired ? linearRender : originalRender);
-		assert.deepEqual(reopened.clips, repaired ? [linearDialogue, tone] : [dialogue, tone]);
+		assert.deepEqual(rendered, expectedRender);
+		assert.deepEqual(reopened.clips, [expectedDialogue, tone]);
 		assert.deepEqual(reopened.sources, [voiceSource, toneSource]);
-		assert.deepEqual(fadeReports.map(({ path, reasonCode }) => [path, reasonCode]), repaired ? [['clips[0].fadeInShape', 'data-reset']] : []);
+		assert.deepEqual(fadeReports.map(({ path, reasonCode }) => [path, reasonCode]), [
+			...(resetIn ? [['clips[0].fadeInShape', 'data-reset']] : []),
+			...(resetOut ? [['clips[0].fadeOutShape', 'data-reset']] : []),
+		]);
 	});
 }

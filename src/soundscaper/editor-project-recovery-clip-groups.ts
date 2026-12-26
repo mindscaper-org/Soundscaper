@@ -14,6 +14,7 @@ type OwnedClip = Readonly<{
 	clip: DataRecord;
 	index: number;
 	restoredLinearFadeIn?: true;
+	restoredLinearFadeOut?: true;
 	restoredSourceStart?: true;
 	restoredTimelineBinMarker?: true;
 	restoredAnchor?: true;
@@ -52,8 +53,8 @@ export function restoreSoundscaperRecoveryClipGroups(
 		const clip = record(value);
 		if (!clip || !ownerByClipId.has(clip.id) || ambiguousOwners.has(clip.id)) return null;
 		const index = clipSlots?.[position] ?? position;
-		const shape = clip.fadeInShape;
-		const restoreLinearFadeIn = clip.kind === 'audio' && shape !== undefined && !isClipFadeShape(shape);
+		const restoreLinearFadeIn = clip.kind === 'audio' && clip.fadeInShape !== undefined && !isClipFadeShape(clip.fadeInShape);
+		const restoreLinearFadeOut = clip.kind === 'audio' && clip.fadeOutShape !== undefined && !isClipFadeShape(clip.fadeOutShape);
 		const envelope = clip.kind === 'audio' ? repairClipEnvelopeExtent(clip) : null;
 		const missingSourceStart = clip.kind === 'audio' && !Object.hasOwn(clip, 'sourceStartFrame');
 		const missingAudioAnchor = clip.kind === 'audio' && !Object.hasOwn(clip, 'anchor');
@@ -74,18 +75,20 @@ export function restoreSoundscaperRecoveryClipGroups(
 			&& evidence?.sampleRate === evidence?.saved.sampleRate ? savedAudioClipAnchor(original.clip) : null;
 		const anchor = proposedAnchor === 'musical' && !(exactTempo ??= sameProjectSnapshot(evidence?.saved.tempoMap, evidence?.tempoMap))
 			? null : proposedAnchor;
-		if (restoreLinearFadeIn || envelope || sourceStart !== null || restoreTimelineBinMarker || anchor || title !== null) {
+		if (restoreLinearFadeIn || restoreLinearFadeOut || envelope || sourceStart !== null || restoreTimelineBinMarker || anchor || title !== null) {
 			clipsById ??= exactRecordIdIndex(records(savedClips));
 			if (clipsById.get(clip.id) === clip) {
 				const repaired = { ...clip };
 				// An omitted shape uses the existing Linear fade.
 				if (restoreLinearFadeIn) delete repaired.fadeInShape;
+				if (restoreLinearFadeOut) delete repaired.fadeOutShape;
 				if (envelope) repaired.envelope = envelope.points;
 				if (sourceStart !== null) repaired.sourceStartFrame = sourceStart;
 				if (restoreTimelineBinMarker) repaired.binItemId = null;
 				if (anchor) repaired.anchor = anchor;
 				if (title !== null) repaired.title = title;
 				return { clip: repaired, index, ...(restoreLinearFadeIn ? { restoredLinearFadeIn: true } : {}),
+					...(restoreLinearFadeOut ? { restoredLinearFadeOut: true } : {}),
 					...(envelope ? { omittedEnvelopeTail: envelope.omittedTail } : {}),
 					...(sourceStart !== null ? { restoredSourceStart: true } : {}),
 					...(restoreTimelineBinMarker ? { restoredTimelineBinMarker: true } : {}), ...(anchor ? { restoredAnchor: true } : {}),
@@ -166,8 +169,10 @@ export function restoreSoundscaperRecoveryClipGroups(
 				return { ...track, clipIds: orderedByTrack.get(track.id)?.filter(id => admitted.has(id)) ?? [] };
 			});
 		}, true, reportFailure);
-		if (accepted) for (const { clip, index, restoredLinearFadeIn, restoredSourceStart, restoredTimelineBinMarker, restoredAnchor, restoredTitle, omittedEnvelopeTail } of block) {
+		if (accepted) for (const { clip, index, restoredLinearFadeIn, restoredLinearFadeOut, restoredSourceStart, restoredTimelineBinMarker,
+			restoredAnchor, restoredTitle, omittedEnvelopeTail } of block) {
 			if (restoredLinearFadeIn) note(`clips[${String(index)}].fadeInShape`, 'Restored the linear incoming fade after finding an invalid shape.');
+			if (restoredLinearFadeOut) note(`clips[${String(index)}].fadeOutShape`, 'Restored the linear outgoing fade after finding an invalid shape.');
 			if (restoredSourceStart) note(`clips[${String(index)}].sourceStartFrame`, 'Restored the missing source start from exact audio trim bounds.');
 			if (restoredTimelineBinMarker) note(`clips[${String(index)}].binItemId`, 'Restored the missing Project Bin field to its timeline value.');
 			if (restoredAnchor) note(`clips[${String(index)}].anchor`, 'Restored the missing audio clip anchor from its saved timing coordinates.');
