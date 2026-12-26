@@ -386,17 +386,15 @@ function queueUnreferenced(
 	const bodies = database.prepare(`
 		SELECT body_id AS bodyId, relative_file AS relativeFile, published_at_ms AS publishedAtMs
 		FROM managed_bodies
+		WHERE body_id NOT IN (SELECT body_id FROM project_revision_bodies)
 	`).iterate() as Iterable<{ bodyId: string; relativeFile: string; publishedAtMs: number }>;
 	const unretainedBodies = [];
 	for (const row of bodies) {
 		if (!roots.bodies.has(row.bodyId)) unretainedBodies.push(row);
 	}
 	if (unretainedBodies.length > 0) {
-		const ownership = database.prepare('SELECT DISTINCT body_id AS bodyId FROM project_revision_bodies');
-		const owned = new Set(ownership.all().map(({ bodyId }) => bodyId));
 		const deleteBody = database.prepare('DELETE FROM managed_bodies WHERE body_id = ?');
 		for (const row of unretainedBodies) {
-			if (owned.has(row.bodyId)) continue;
 			deleteBody.run(row.bodyId);
 			queue.run(`media/${row.relativeFile}`, 'media', row.publishedAtMs);
 		}

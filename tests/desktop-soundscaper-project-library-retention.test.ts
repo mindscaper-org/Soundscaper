@@ -225,25 +225,29 @@ test('Soundscaper reclamation batches ownership lookup and file inspection and r
 		await rm(appDataPath, { recursive: true, force: true });
 	});
 	initializeSoundscaperDesktopProjectLibraryDatabase(database);
-	const currentProject = projectRow('live-entry', 'live-project', 'f'.repeat(64));
-	const currentBody = mediaRow('f', '1');
+	const retained = ['c', 'd', 'e', 'f'].map(digit => [
+		projectRow(`live-entry-${digit}`, `live-project-${digit}`, digit.repeat(64)), mediaRow(digit, '1'),
+	] as const);
 	const retired = Array.from({ length: 12 }, (_, index) => {
 		const digit = index.toString(16);
 		return [projectRow(`retired-${index}`, `retired-project-${index}`, digit.repeat(64)), mediaRow(digit, '2')] as const;
 	});
-	for (const [project, body] of [[currentProject, currentBody] as const, ...retired]) {
+	for (const [project, body] of [...retained, ...retired]) {
 		insertRevision(database, project, body);
 		await writeManagedFile(paths.projectsRoot, project.metadataFile);
 		await writeManagedFile(paths.managedMediaRoot, body.relativeFile);
 	}
-	installMetadata(database, metadata(1, [currentProject], [currentBody]));
+	installMetadata(database, metadata(1, retained.map(([project]) => project), retained.map(([, body]) => body)));
 	const prepare = context.mock.method(database, 'prepare');
 	const all: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['all']> = StatementSync.prototype.all;
 	let bufferedRows = 0;
+	let bufferedOwnership = 0;
 	const transfers = context.mock.method(StatementSync.prototype, 'all', function (this: StatementSync, ...args: SQLInputValue[]) {
 		const rows = all.call(this, ...args);
 		if (this.sourceSQL.includes('published_at_ms AS publishedAtMs')
-			&& /FROM (?:project_revisions|managed_bodies)\s*$/u.test(this.sourceSQL)) bufferedRows += rows.length;
+			&& /FROM (?:project_revisions|managed_bodies)\b/u.test(this.sourceSQL)) bufferedRows += rows.length;
+		if (this.sourceSQL.includes('body_id AS bodyId')
+			&& /FROM project_revision_bodies\s*$/u.test(this.sourceSQL)) bufferedOwnership += rows.length;
 		return rows;
 	});
 	const stat = lstat;
@@ -270,9 +274,11 @@ test('Soundscaper reclamation batches ownership lookup and file inspection and r
 		await assert.rejects(access(join(paths.projectsRoot, project.metadataFile)), { code: 'ENOENT' });
 		await assert.rejects(access(join(paths.managedMediaRoot, body.relativeFile)), { code: 'ENOENT' });
 	}
-	await access(join(paths.projectsRoot, currentProject.metadataFile));
-	await access(join(paths.managedMediaRoot, currentBody.relativeFile));
-	assert.equal(database.prepare('SELECT count(*) AS count FROM managed_bodies').get()?.count, 1);
+	for (const [project, body] of retained) {
+		await access(join(paths.projectsRoot, project.metadataFile));
+		await access(join(paths.managedMediaRoot, body.relativeFile));
+	}
+	assert.equal(database.prepare('SELECT count(*) AS count FROM managed_bodies').get()?.count, retained.length);
 	assert.ok(statements.filter(sql => /SELECT\s.*FROM project_revision_bodies/su.test(sql)).length <= 2);
 	for (const table of ['project_revisions', 'project_revision_bodies', 'managed_bodies']) {
 		assert.equal(statements.filter(sql => sql.includes(`DELETE FROM ${table} WHERE`)).length, 1, table);
@@ -280,6 +286,7 @@ test('Soundscaper reclamation batches ownership lookup and file inspection and r
 	assert.equal(inspections, retired.length * 2);
 	assert.equal(peakInspections, 16, 'only one bounded batch of file inspections should be in flight');
 	assert.equal(bufferedRows, 0, 'retention planning must stream both inventories instead of buffering query results');
+	assert.equal(bufferedOwnership, 0, 'SQLite should exclude retained body owners before transferring reclamation candidates');
 });
 
 test('current media selection reads all exact retained revisions with one prepared lookup', (context) => {
