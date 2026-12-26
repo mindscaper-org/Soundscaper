@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { copyFile, mkdtemp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -200,6 +201,36 @@ for (const retirement of ['fail', 'release', 'cancel', 'revoke', 'cancel-before-
 		} else assert.deepEqual(await readdir(output), []);
 	});
 }
+
+test('final file inspection sizes its read buffer to the artifact', async context => {
+	const rootPath = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-inspection-buffer-'));
+	context.after(() => rm(rootPath, { recursive: true, force: true }));
+	const observed = await observeSoundscaperDeliveryRoot(rootPath);
+	const root = {
+		grantId: '1'.repeat(48), rootPath: observed.canonicalPath,
+		volumeIdentity: observed.volumeIdentity, directoryIdentity: observed.directoryIdentity,
+		authorizedAtMs: 1, revokedAtMs: null,
+	};
+	const artifacts = [0, 4, 192 * 1024, 1024 * 1024 + 17].map((length, index) => ({
+		name: `output-${String(index)}.wav`, bytes: Buffer.alloc(length, index + 1),
+	}));
+	for (const { name, bytes } of artifacts) await writeFile(join(rootPath, name), bytes);
+	const allocated: number[] = [];
+	const allocate = Buffer.allocUnsafe;
+	const probe = context.mock.method(Buffer, 'allocUnsafe', (length: number) => {
+		if (new Error().stack?.includes('at inspectDeliveryFileHandle')) allocated.push(length);
+		return allocate(length);
+	});
+	try {
+		for (const { name, bytes } of artifacts) {
+			const inspection = await inspectDeliveryFile(root, name);
+			assert.equal(inspection?.byteLength, bytes.length);
+			assert.equal(inspection.sha256, createHash('sha256').update(bytes).digest('hex'));
+			assert.equal(inspection.volumeIdentity, observed.volumeIdentity);
+		}
+	} finally { probe.mock.restore(); }
+	assert.deepEqual(allocated, [1, 4, 192 * 1024, 1024 * 1024]);
+});
 
 test('a fence failure immediately after open does not leak delivery file handles', async (context) => {
 	const rootPath = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-fd-'));

@@ -417,7 +417,7 @@ async function inspectDeliveryFileHandle(
 		assertFence('inspect-stat-before');
 		if (!before.isFile()) throw new SoundscaperDeliveryForeignFinalError('A Soundscaper delivery artifact must be a regular file.');
 		const digest = createHash('sha256');
-		const buffer = Buffer.allocUnsafe(1024 * 1024);
+		const buffer = Buffer.allocUnsafe(Math.max(1, Math.min(Number(before.size), 1024 * 1024)));
 		let offset = 0;
 		for (;;) {
 			const read = await handle.read(buffer, 0, buffer.length, offset);
