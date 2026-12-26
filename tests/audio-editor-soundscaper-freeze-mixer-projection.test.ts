@@ -128,6 +128,28 @@ void test('Freeze projections remove only sidechains and their lanes whose targe
 	assert.deepEqual(current.automationLanes.map(lane => lane.id), ['voice-key-level', 'guide-key-level']);
 });
 
+void test('playback and both deliveries find admitted Freezes without copying all tracks', async context => {
+	const extraTracks = Array.from({ length: 64 }, (_, position) => createAudioTrack({ id: `session-guide-${String(position)}` }));
+	const { current, playback } = await freezeFixture(context, [], extraTracks);
+	const map = Array.prototype.map;
+	let inspectedTracks = 0;
+	Array.prototype.map = new Proxy(map, {
+		apply(target, receiver: unknown, args: unknown[]) {
+			if (receiver === current.tracks && new Error().stack?.includes('at selectFreshAdmissions')) inspectedTracks += current.tracks.length;
+			return Reflect.apply(target, receiver, args) as unknown;
+		},
+	});
+	try {
+		for (const { project, requiredAudioSourceIds } of [playback.projectForPlayback(current),
+			playback.projectForAudioRenderedFallbackDelivery(current), playback.projectForVideoRenderedFallbackDelivery(current)]) {
+			assert.deepEqual(requiredAudioSourceIds, ['retained-source']);
+			assert.equal(project.clips.find(clip => clip.sourceId === 'retained-source')?.durationFrames, 48);
+			assert.deepEqual(project.tracks.slice(1), current.tracks.slice(1));
+		}
+	} finally { Array.prototype.map = map; }
+	assert.equal(inspectedTracks, 0);
+});
+
 void test('reopened Playback and delivery skip copying tracks when no Freeze render has been admitted', async context => {
 	const fixture = await audioRenderCustody(context);
 	const { controller, playback, store } = fixture;
@@ -244,13 +266,13 @@ void test('the Freeze clip index still refuses accessor and symbol fields in unr
 	assert.throws(() => createFreezeTrackClipSelector([selected, symbol])(track), /unsupported field/u);
 });
 
-async function freezeFixture(context: TestContext, sidechains: readonly MixerEdgeV21[]) {
+async function freezeFixture(context: TestContext, sidechains: readonly MixerEdgeV21[], otherTracks: readonly ReturnType<typeof createAudioTrack>[] = []) {
 	const sampleRate = 48_000;
 	const source = createAudioSource({ id: 'samples', frameCount: 48, channelCount: 1, sampleRate });
 	const clip = createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: 48 });
 	const tracks = ['voice', 'guide'].map(id => createAudioTrack({ id, clipIds: id === 'voice' ? [clip.id] : [],
 		effects: [createEffect('limiter', { id: `${id}-limiter` })],
-	}));
+	})).concat(otherTracks);
 	const store = createSoundscaperEphemeralProjectStore();
 	const playback = createSoundscaperAudioTrackFreezePlaybackService(createSoundscaperPlaybackProjectService(), store);
 	context.after(async () => { playback.dispose(); await store.close(); });

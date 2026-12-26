@@ -125,11 +125,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 
 	async function checkFreezes(project: object, candidate: DataRecord, projectId: string,
 		signal: AbortSignal, keepVerified: boolean): Promise<boolean> {
-		const tracks: DataRecord[] = [];
-		arrayValue(candidate.tracks, 'project.tracks').forEach((value, index) => {
-			const track = dataRecord(value, `project.tracks[${String(index)}]`);
-			if (Object.hasOwn(track, 'audioFreeze')) tracks.push(track);
-		});
+		const tracks = collectFrozenTracks(candidate.tracks);
 		if (!tracks.length) return false;
 		const clipsForTrack = createFreezeTrackClipSelector(dataArray(candidate.clips, 'project.clips'));
 		const sources = exactRecordIdIndex(dataArray(candidate.sources, 'project.sources'));
@@ -273,7 +269,7 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 		const project = dataRecord(projectValue, 'freeze playback project');
 		const entries = typeof project.id === 'string' ? admissions.forProject(project.id) : undefined;
 		if (!entries || !isCurrentProjectSchemaIdentity(project, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY)) return Object.freeze([]);
-		const tracks = dataArray(project.tracks, 'project.tracks').filter(track => Object.hasOwn(track, 'audioFreeze'));
+		const tracks = collectFrozenTracks(project.tracks);
 		if (!tracks.length) return Object.freeze([]);
 		let check: ReturnType<typeof createCurrentFreezeCheck> | undefined;
 		const selected: FreezeAdmission[] = [];
@@ -514,9 +510,17 @@ function exactRecordById(values: ReadonlyMap<unknown, DataRecord | null>, id: st
 	return match;
 }
 
+function collectFrozenTracks(value: unknown): readonly DataRecord[] {
+	const tracks: DataRecord[] = [];
+	arrayValue(value, 'project.tracks').forEach((candidate, index) => {
+		const track = dataRecord(candidate, `project.tracks[${String(index)}]`);
+		if (Object.hasOwn(track, 'audioFreeze')) tracks.push(track);
+	});
+	return tracks;
+}
+
 function dataArray(value: unknown, name: string): readonly DataRecord[] {
-	if (!Array.isArray(value)) throw new TypeError(`${name} must be an array.`);
-	return value.map((candidate, index) => dataRecord(candidate, `${name}[${String(index)}]`));
+	return arrayValue(value, name).map((candidate, index) => dataRecord(candidate, `${name}[${String(index)}]`));
 }
 
 function arrayValue(value: unknown, name: string): readonly unknown[] {
