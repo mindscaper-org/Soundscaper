@@ -49,6 +49,7 @@ export const DESKTOP_SOUNDSCAPER_RUNTIME_FILES = Object.freeze([
 	'desktop/soundscaper-delivery-service-view.js',
 	'desktop/soundscaper-delivery-service.js',
 	'desktop/soundscaper-delivery-write-admission.js',
+	'desktop/soundscaper-writer-lease-contention.js',
 	'desktop/soundscaper-project-library-catalog.js',
 	'desktop/soundscaper-project-library-committed-metadata.js',
 	'desktop/soundscaper-project-library-committed-publication.js',
