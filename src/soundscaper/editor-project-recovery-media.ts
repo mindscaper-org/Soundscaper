@@ -23,9 +23,13 @@ import {
 
 type MediaReadStore = Pick<SoundscaperProjectRecoveryStore, 'readSourceChunks' | 'getSourceMetadata'> & SoundscaperRecoveryVideoStore;
 type SourceAdmission = (path: string, update: (draft: Record<string, unknown>) => void, relationships: false, reportFailure: boolean) => boolean;
+export interface SoundscaperRecoveryAudioSourceRepair {
+	readonly kind?: 'audio';
+	readonly frameCount?: number;
+}
 interface RecoveryMediaVerification {
 	readonly video?: SoundscaperRecoveryVideoEvidence;
-	readonly audioFrameCountRepairs?: Map<string, number>;
+	readonly audioSourceRepairs?: Map<string, SoundscaperRecoveryAudioSourceRepair>;
 }
 const NATIVE_LITTLE_ENDIAN = new Uint8Array(Uint32Array.of(1).buffer)[0] === 1;
 
@@ -117,10 +121,13 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 	if (!document || !Array.isArray(document.sources)) return available;
 	const sources: unknown[] = document.sources;
 	const legacyBitDepthFor = createLegacyRecoveryModelWaveLookup(document);
-	const { video, audioFrameCountRepairs } = evidence;
+	const { video, audioSourceRepairs } = evidence;
 	for (const value of sources) {
 		const source = record(value);
-		if (!source || typeof source.id !== 'string' || (source.kind !== 'audio' && source.kind !== 'video')) continue;
+		if (!source || typeof source.id !== 'string') continue;
+		const missingAudioKind = !Object.hasOwn(source, 'kind') && typeof source.contentSha256 === 'string'
+			&& !Object.hasOwn(source, 'sampleFrameCount') && source.timingAsset == null;
+		if (source.kind !== 'audio' && source.kind !== 'video' && !missingAudioKind) continue;
 		const storageKey = typeof source.storageKey === 'string' && source.storageKey ? source.storageKey : source.id;
 		let cacheKey: string | null = null;
 		try {
@@ -133,7 +140,7 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 				}
 				continue;
 			}
-			const legacyWaveBitDepth = legacyBitDepthFor(source);
+			const legacyWaveBitDepth = missingAudioKind ? null : legacyBitDepthFor(source);
 			const metadata = record(await store.getSourceMetadata(storageKey));
 			const storedFrameCount = metadata?.frameCount ?? metadata?.frameLength;
 			const missingFrameCount = !Object.hasOwn(source, 'frameCount');
@@ -141,55 +148,67 @@ export async function readSoundscaperRecoveryAvailableMediaSources(
 			// The existing PCM reader interprets legacy metadata without a rate as 48 kHz.
 			if (!metadata || (metadata.sampleRate ?? 48_000) !== source.sampleRate
 				|| !positiveSafeFrameCount(frameCount) || storedFrameCount !== frameCount
-				|| (missingFrameCount && (metadata.id !== storageKey || typeof source.contentSha256 !== 'string'))
+				|| ((missingFrameCount || missingAudioKind) && (metadata.id !== storageKey || typeof source.contentSha256 !== 'string'))
 				|| metadata.channelCount !== source.channelCount) {
 				throw new PcmStorageCorruptionError('Source PCM metadata differs from its saved geometry.', 'PCM_RECORD_GEOMETRY');
 			}
 			const audioGeneration = recoveryAudioGeneration(metadata, storageKey);
 			if (audioGeneration !== null) {
-				cacheKey = JSON.stringify([source.kind, storageKey, frameCount, source.channelCount,
+				cacheKey = JSON.stringify(['audio', storageKey, frameCount, source.channelCount,
 					source.sampleRate, source.contentSha256, source.timingAsset, legacyWaveBitDepth, audioGeneration]);
-				const previous = availability.get(cacheKey);
-				if (previous !== undefined) {
-					if (previous) {
-						available.add(source.id);
-						if (missingFrameCount) audioFrameCountRepairs?.set(source.id, frameCount);
+			}
+			const previous = cacheKey === null ? undefined : availability.get(cacheKey);
+			if (previous === false) continue;
+			if (previous === undefined) {
+				let frames = 0;
+				let nextIndex = 0;
+				const digest = typeof source.contentSha256 === 'string' ? createRecoveryPcmDigest() : null;
+				const legacyWave = legacyWaveBitDepth === null ? null : await createRecoveryModelWaveVerifier(source, legacyWaveBitDepth);
+				for await (const chunk of store.readSourceChunks(storageKey)) {
+					if (chunk.index !== nextIndex || chunk.frames < 1 || !Number.isSafeInteger(chunk.frames)
+						|| chunk.channels.length !== source.channelCount
+						|| chunk.channels.some((channel) => channel.length !== chunk.frames)) {
+						throw new PcmStorageCorruptionError('Source PCM geometry is invalid.', 'PCM_RECORD_GEOMETRY');
 					}
-					continue;
+					frames += chunk.frames;
+					if (frames > frameCount) throw new PcmStorageCorruptionError('Source PCM exceeds its saved extent.', 'PCM_RECORD_GEOMETRY');
+					digest?.write(chunk);
+					legacyWave?.write(chunk.channels);
+					nextIndex += 1;
 				}
-			}
-			let frames = 0;
-			let nextIndex = 0;
-			const digest = typeof source.contentSha256 === 'string' ? createRecoveryPcmDigest() : null;
-			const legacyWave = legacyWaveBitDepth === null ? null : await createRecoveryModelWaveVerifier(source, legacyWaveBitDepth);
-			for await (const chunk of store.readSourceChunks(storageKey)) {
-				if (chunk.index !== nextIndex || chunk.frames < 1 || !Number.isSafeInteger(chunk.frames)
-					|| chunk.channels.length !== source.channelCount
-					|| chunk.channels.some((channel) => channel.length !== chunk.frames)) {
-					throw new PcmStorageCorruptionError('Source PCM geometry is invalid.', 'PCM_RECORD_GEOMETRY');
+				if (frames !== frameCount) throw new PcmStorageCorruptionError('Source PCM is incomplete.', 'PCM_RECORD_GEOMETRY');
+				if (digest && digest.hex() !== source.contentSha256 && !legacyWave?.matches()) {
+					throw new PcmStorageCorruptionError('Source PCM does not match its saved digest.', 'PCM_RECORD_DIGEST');
 				}
-				frames += chunk.frames;
-				if (frames > frameCount) throw new PcmStorageCorruptionError('Source PCM exceeds its saved extent.', 'PCM_RECORD_GEOMETRY');
-				digest?.write(chunk);
-				legacyWave?.write(chunk.channels);
-				nextIndex += 1;
-			}
-			if (frames !== frameCount) throw new PcmStorageCorruptionError('Source PCM is incomplete.', 'PCM_RECORD_GEOMETRY');
-			if (digest && digest.hex() !== source.contentSha256 && !legacyWave?.matches()) {
-				throw new PcmStorageCorruptionError('Source PCM does not match its saved digest.', 'PCM_RECORD_DIGEST');
+				if (cacheKey !== null) availability.set(cacheKey, true);
 			}
 			available.add(source.id);
-			if (missingFrameCount) audioFrameCountRepairs?.set(source.id, frameCount);
-			if (cacheKey !== null) availability.set(cacheKey, true);
+			if (missingAudioKind || missingFrameCount) audioSourceRepairs?.set(source.id, {
+				...(missingAudioKind ? { kind: 'audio' } : {}),
+				...(missingFrameCount ? { frameCount } : {}),
+			});
 		} catch (error) {
 			const unavailable = unavailableReadFailure(error);
 			if (unavailable) throw unavailable;
 			if (!isConfirmedMediaDamage(error)
-				&& (source.kind !== 'audio' || !await isConfirmedPcmDependencyDamage(store, storageKey, error))) throw error;
+				&& (source.kind === 'video' || !await isConfirmedPcmDependencyDamage(store, storageKey, error))) throw error;
 			if (cacheKey !== null) availability.set(cacheKey, false);
 		}
 	}
 	return available;
+}
+
+export function restoreVerifiedRecoveryAudioSourceFields(source: Record<string, unknown>, repair: SoundscaperRecoveryAudioSourceRepair,
+	note: (field: string, reason: string) => void,
+): void {
+	if (repair.kind === 'audio' && !Object.hasOwn(source, 'kind')) {
+		source.kind = 'audio';
+		note('kind', 'Restored the missing audio source kind from verified PCM.');
+	}
+	if (source.kind === 'audio' && repair.frameCount !== undefined && !Object.hasOwn(source, 'frameCount')) {
+		source.frameCount = repair.frameCount;
+		note('frameCount', 'Restored the missing audio frame count from verified PCM packets.');
+	}
 }
 
 async function isConfirmedPcmDependencyDamage(store: Pick<MediaReadStore, 'getSourceMetadata'>,

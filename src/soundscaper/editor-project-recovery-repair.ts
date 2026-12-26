@@ -20,7 +20,10 @@ import { isCurrentProjectSchemaIdentity, SOUNDSCAPER_PROJECT_SCHEMA_FAMILY } fro
 import { repairSoundscaperRecoveryMediaLanes, restoreSoundscaperRecoveryClipGroups } from './editor-project-recovery-clip-groups.ts';
 import { createSoundscaperRecoveryAutomationRepair } from './editor-project-recovery-automation.ts';
 import { inferSoundscaperRecoveryFreezeMetadata, repairSoundscaperRecoveryFreezeMetadata, restoreSoundscaperRecoveryFreezes } from './editor-project-recovery-freeze.ts';
-import { createNativeBodyKindRepair, repairAudioTranscriptTiming, restoreSoundscaperRecoverySources } from './editor-project-recovery-media.ts';
+import {
+	createNativeBodyKindRepair, repairAudioTranscriptTiming, restoreSoundscaperRecoverySources,
+	restoreVerifiedRecoveryAudioSourceFields, type SoundscaperRecoveryAudioSourceRepair,
+} from './editor-project-recovery-media.ts';
 import {
 	restoreRecoveryCollection, restoreRecoveryLoop, restoreRecoveryRecord, restoreRecoveryTiming,
 	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoveryAnnotations, restoreSoundscaperRecoveryMastering,
@@ -43,7 +46,7 @@ type RecordValue = Record<string, unknown>;
 interface RecoveryMediaEvidence {
 	readonly verifiedVideoOriginals: ReadonlySet<string>;
 	readonly managedVideoTimingRepairs?: ReadonlyMap<string, Readonly<VideoTimingAssetReference>>;
-	readonly audioFrameCountRepairs?: ReadonlyMap<string, number>;
+	readonly audioSourceRepairs?: ReadonlyMap<string, SoundscaperRecoveryAudioSourceRepair>;
 	hasVerifiedAudioOriginal?(id: string): boolean;
 	hasVerifiedAudioTranscript?(reference: Readonly<AssistanceTranscriptAssetReferenceV1>): boolean;
 	hasVerifiedNativePluginStateBody?(body: Readonly<SoundscaperNativePluginStateBody>): boolean;
@@ -98,10 +101,9 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			if (candidate.kind === 'video' && timingRepair) {
 				restoreMissingManagedVideoSourceFields(candidate, timingRepair, (field, reason) => note(`${path}.${field}`, reason));
 			}
-			const frameCount = mediaEvidence?.audioFrameCountRepairs?.get(sourceId);
-			if (candidate.kind === 'audio' && frameCount !== undefined && !Object.hasOwn(candidate, 'frameCount')) {
-				candidate.frameCount = frameCount;
-				note(`${path}.frameCount`, 'Restored the missing audio frame count from verified PCM packets.');
+			const audioRepair = mediaEvidence?.audioSourceRepairs?.get(sourceId);
+			if (audioRepair) {
+				restoreVerifiedRecoveryAudioSourceFields(candidate, audioRepair, (field, reason) => note(`${path}.${field}`, reason));
 			}
 			if (typeof candidate.name !== 'string' || !candidate.name.trim()) {
 				candidate.name = sourceId;

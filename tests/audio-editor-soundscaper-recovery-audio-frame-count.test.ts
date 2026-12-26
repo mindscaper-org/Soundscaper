@@ -109,7 +109,9 @@ for (const damage of ['unrelated-metadata', 'missing-full-packets', 'missing-par
 }
 
 for (const damage of ['missing count', 'missing count and damaged metadata', 'conflicting count',
-	'missing count and corrupted PCM', 'missing count and digest'] as const) {
+	'missing count and corrupted PCM', 'missing count and digest', 'missing kind', 'missing kind and count',
+	'missing kind and count and damaged metadata', 'missing kind and corrupted PCM', 'missing kind and digest',
+	'explicit invalid kind'] as const) {
 	void test(`File Recover Project verifies local audio extent after ${damage}`, async context => {
 		const store = createSoundscaperEphemeralProjectStore();
 		context.after(async () => { await store.close(); });
@@ -124,7 +126,7 @@ for (const damage of ['missing count', 'missing count and damaged metadata', 'co
 		for (const audio of [source, guide]) {
 			const writer = await store.beginSourceWrite(audio.storageKey, audio);
 			const samples = pcm.slice();
-			if (audio === source && damage === 'missing count and corrupted PCM') samples[pcm.length - 1] = -0.875;
+			if (audio === source && damage.endsWith('corrupted PCM')) samples[pcm.length - 1] = -0.875;
 			for (let start = 0; start < samples.length; start += chunkFrames) {
 				await writer.write([samples.subarray(start, start + chunkFrames)]);
 			}
@@ -135,10 +137,14 @@ for (const damage of ['missing count', 'missing count and damaged metadata', 'co
 				createAudioTrack({ id: 'cue-track', clipIds: [cue.id] })] });
 		await store.saveProject(project);
 		const raw = { ...project.sources[0] };
+		const missingKind = damage.startsWith('missing kind');
+		const missingCount = damage.includes('count') && damage !== 'conflicting count';
+		if (missingKind) Reflect.deleteProperty(raw, 'kind');
+		if (damage === 'explicit invalid kind') Object.assign(raw, { kind: 'image' });
 		if (damage === 'conflicting count') Object.assign(raw, { frameCount: pcm.length - 1 });
-		else Reflect.deleteProperty(raw, 'frameCount');
-		if (damage === 'missing count and digest') Reflect.deleteProperty(raw, 'contentSha256');
-		const metadata = damage === 'missing count and damaged metadata' ? { ...project.metadata, year: 2026 } : project.metadata;
+		if (missingCount) Reflect.deleteProperty(raw, 'frameCount');
+		if (damage.endsWith('and digest')) Reflect.deleteProperty(raw, 'contentSha256');
+		const metadata = damage.endsWith('damaged metadata') ? { ...project.metadata, year: 2026 } : project.metadata;
 		const damaged = { ...project, sources: [raw, project.sources[1]], metadata };
 		store.memory.projects.set(project.id, damaged);
 		const inspection = await inspectSoundscaperProjectRecovery(store, project.id);
@@ -146,11 +152,12 @@ for (const damage of ['missing count', 'missing count and damaged metadata', 'co
 		const copy = await createSoundscaperProjectRecoveryCopy(store, inspection, 0);
 		const reopened: unknown = await store.loadProject(copy.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
-		const restored = damage === 'missing count' || damage === 'missing count and damaged metadata';
+		const restored = ['missing count', 'missing count and damaged metadata', 'missing kind', 'missing kind and count',
+			'missing kind and count and damaged metadata'].includes(damage);
 		assert.deepEqual(reopened.sources, restored ? project.sources : [project.sources[1]]);
 		assert.deepEqual(reopened.clips, restored ? project.clips : [cue]);
-		assert.deepEqual(copy.changes.filter(({ path }) => path === 'sources[0].frameCount').map(({ reasonCode }) => reasonCode),
-			restored ? ['data-reset'] : []);
+		assert.deepEqual(copy.changes.filter(({ path }) => /^sources\[0\]\.(kind|frameCount)$/u.test(path)).map(({ path, reasonCode }) => [path, reasonCode]),
+			restored ? [...(missingKind ? [['sources[0].kind', 'data-reset']] : []), ...(missingCount ? [['sources[0].frameCount', 'data-reset']] : [])] : []);
 		assertPcmChannelsEqual(await readCustodyPcm(store, guide), [pcm], 'independent cue PCM');
 		if (restored) assertPcmChannelsEqual(await readCustodyPcm(store, source), [pcm], 'retained authored PCM');
 		assert.deepEqual(store.memory.projects.get(project.id), damaged);
