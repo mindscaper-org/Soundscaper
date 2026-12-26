@@ -23,7 +23,7 @@ const FRAMES = 256;
 const EDGE_ID = 'authored-voice-order';
 const AUTHORED_MAP = [1, 0, 3, 2, 5, 4];
 
-void test('track and master projection leaves mixer width reads to routes sourced from buses', async () => {
+void test('playback projects only the bus widths needed by enabled channel maps', async () => {
 	const wide = wideProject();
 	const project = createSoundscaperProject({ ...wide, mixer: { ...wide.mixer, sends: idleSends() } });
 	let sendWidths = 0;
@@ -42,15 +42,24 @@ void test('track and master projection leaves mixer width reads to routes source
 	assert.deepEqual([sendWidths, outputWidths], [0, 0]);
 	assert.deepEqual(await renderVoice(project, [0.125, 0.25, 0.375, 0.5, 0.625, 0.75]),
 		[0.25, 0.125, 0.5, 0.375, 0.75, 0.625]);
-	const withSend = { ...observed, mixer: { ...observed.mixer, edges: [...observed.mixer.edges, {
-		id: 'aux-return', kind: 'send' as const, source: { kind: 'mixer-node' as const, id: 'aux-0' },
+	const returnEdge = {
+		id: 'aux-return', kind: 'assignment' as const, source: { kind: 'mixer-node' as const, id: 'aux-0' },
 		destination: { kind: 'master' as const }, position: 'post-fader' as const, level: 1,
 		enabled: true, channelMap: AUTHORED_MAP,
-	}] } };
-	sendWidths = 0;
-	assert.deepEqual(projectSoundscaperMixerChannelMaps(withSend).mixer.edges.at(-1)?.channelMap, [1, 0, -1, -1, -1, -1]);
-	assert.equal(sendWidths, 64);
+	};
+	const withSend = { ...observed, mixer: { ...observed.mixer, edges: [
+		...observed.mixer.edges.map(edge => edge.id === EDGE_ID ? {
+			...edge, destination: returnEdge.source, channelMap: [0, 1],
+		} : edge),
+		{ ...returnEdge, id: 'disabled-return', source: { kind: 'mixer-node' as const, id: 'aux-63' }, enabled: false },
+		returnEdge,
+	] } };
+	const projected = projectSoundscaperMixerChannelMaps(withSend);
+	assert.deepEqual(projected.mixer.edges.at(-1)?.channelMap, [1, 0, -1, -1, -1, -1]);
+	assert.strictEqual(withSend.mixer.edges.at(-1), returnEdge);
+	assert.equal(sendWidths, 1);
 	assert.equal(outputWidths, 0);
+	assert.deepEqual(await renderVoice(projected, [0.125, 0.25, 0.375, 0.5, 0.625, 0.75]), [0.25, 0.125, 0, 0, 0, 0]);
 });
 
 void test('stereo playback setup after Scape reopen and delivery skip terminal indexing for 64 idle sends', async context => {

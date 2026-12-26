@@ -27,20 +27,37 @@ export function soundscaperMixerWidths(master: number, tracks: MixerWidths['trac
 export function projectSoundscaperMixerChannelMaps<Project extends object>(project: Project): Project {
 	const input = project as Project & TerminalWidthProject & { readonly masterChannels: number; readonly mixer: MixerGraphV21 };
 	const { mixer, masterChannels } = input;
+	const masterWidth = Math.min(masterChannels, 32);
 	let tracks: ReadonlyMap<string, number> | undefined;
-	const widths = soundscaperMixerWidths(Math.min(masterChannels, 32), {
-		get: id => (tracks ??= resolvePlaybackTrackWidths(input, id)).get(id),
-	}, mixer);
+	let nodes: ReadonlyMap<string, number> | undefined;
 	let edges: MixerEdgeV21[] | undefined;
 	for (const [index, edge] of mixer.edges.entries()) {
 		if (!needsSourceWidth(edge)) continue;
-		const sourceWidth = endpointWidth(edge.source, widths);
+		const { source } = edge;
+		let sourceWidth = masterWidth;
+		if (source.kind === 'track') sourceWidth = (tracks ??= resolvePlaybackTrackWidths(input, source.id)).get(source.id) ?? masterWidth;
+		else if (source.kind === 'mixer-node') sourceWidth = (nodes ??= resolvePlaybackNodeWidths(mixer)).get(source.id) ?? masterWidth;
 		if (!edge.channelMap.some(channel => channel >= sourceWidth)) continue;
 		edges ??= [...mixer.edges];
 		const channelMap = Object.freeze(edge.channelMap.map(channel => channel < sourceWidth ? channel : -1));
 		edges[index] = Object.freeze({ ...edge, channelMap });
 	}
 	return edges ? Object.freeze({ ...project, mixer: Object.freeze({ ...mixer, edges: Object.freeze(edges) }) }) : project;
+}
+
+function resolvePlaybackNodeWidths(mixer: MixerGraphV21): ReadonlyMap<string, number> {
+	const sources = new Set<string>();
+	for (const edge of mixer.edges) {
+		if (edge.source.kind === 'mixer-node' && needsSourceWidth(edge)) sources.add(edge.source.id);
+	}
+	const widths = new Map<string, number>();
+	for (const strips of [mixer.groups, mixer.sends, mixer.cues]) {
+		for (const strip of strips) {
+			const { id } = strip;
+			if (sources.has(id)) widths.set(id, strip.channelCount);
+		}
+	}
+	return widths;
 }
 
 function resolvePlaybackTrackWidths(project: TerminalWidthProject & { readonly masterChannels: number; readonly mixer: MixerGraphV21 }, trackId: string) {
