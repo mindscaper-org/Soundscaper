@@ -10,6 +10,8 @@ import type { ProjectRecoveryChange } from '../src/common/editor/project-recover
 import { createVideoExportPlan } from '../src/common/editor/video-export.js';
 import { normalizeVideoSourceCharacteristics } from '../src/common/editor/video-source-characteristics.ts';
 import { createVideoTimingAssetPublication } from '../src/common/editor/video-timing-asset.ts';
+import { createContainerVideoTimingProbe } from '../src/common/editor/video-timing-demux.ts';
+import { probeVideoTiming } from '../src/common/editor/video-timing-probe.ts';
 import { digestBytes } from '../src/common/media/bytes.ts';
 import { canonicalMediaContentBlob } from '../src/common/media/content-digest.ts';
 import { readSoundscaperRecoveryAvailableMediaSources } from '../src/soundscaper/editor-project-recovery-media.ts';
@@ -18,6 +20,58 @@ import { createSoundscaperEphemeralProjectStore } from '../src/soundscaper/edito
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { createSoundscaperScapeNativeRuntime } from '../src/soundscaper/editor-scape-native.ts';
 import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
+import { unequalAvPreviewFixture } from './helpers/unequal-av-preview-fixture.ts';
+
+for (const damage of ['missing audio codec', 'missing both codecs', 'missing audio codec and unrelated metadata',
+	'missing audio codec and unselected stream', 'missing audio codec and changed original', 'conflicting audio codec'] as const) {
+	void test(`File Recover Project respects the selected camera audio stream after ${damage}`, async context => {
+		const store = createSoundscaperEphemeralProjectStore();
+		context.after(async () => { await store.close(); });
+		const body = unequalAvPreviewFixture(2);
+		const bytes = new Uint8Array(await body.arrayBuffer());
+		const contentSha256 = digestBytes(bytes);
+		const probe = await probeVideoTiming(body, { probes: [createContainerVideoTimingProbe()] });
+		assert.ok(probe.decision === 'timing-asset');
+		const stream = probe.characteristics.audioStreams?.[0];
+		assert.ok(stream?.codec === 'aac');
+		const selected = damage !== 'missing audio codec and unselected stream';
+		const timing = createVideoTimingAssetPublication(contentSha256, probe.timing);
+		const sampleRate = 48_000;
+		const source = createVideoSource({ id: 'camera-with-audio', mimeType: body.type, width: 64, height: 32, sampleRate,
+			sampleFrameCount: 96_000, sourceFrameCount: 60, frameRate: probe.nominalRate, contentSha256, videoCodec: 'h264',
+			hasAudio: true, audioCodec: stream.codec, timingAsset: timing.reference, timingDecision: { mode: 'exact', rate: probe.nominalRate },
+			characteristics: { ...probe.characteristics, extractedAudioStreamIndex: selected ? stream.index : null } });
+		const sequence = { id: 'programme', rate: probe.nominalRate, trackIds: ['picture-track'] };
+		const clip = createVideoClip({ id: 'picture', sourceId: source.id, sequenceId: sequence.id, sequenceStartFrame: 12,
+			sequenceFrameCount: 24, sourceInFrame: 2, sourceFrameCount: 24 }, { source, sequence, projectSampleRate: sampleRate });
+		const project = createSoundscaperProject({ id: 'camera-audio-codec-recovery', sampleRate, sources: [source], clips: [clip],
+			tracks: [createVideoTrack({ id: 'picture-track', clipIds: [clip.id] })], sequences: [sequence], primarySequenceId: sequence.id });
+		const wroteOriginal = damage !== 'missing audio codec and changed original';
+		await store.writeMediaAsset(source.storageKey, wroteOriginal ? body : new Blob([new Uint8Array(body.size)], { type: body.type }));
+		await store.writeMediaAsset(timing.reference.storageKey, new Blob([Uint8Array.from(timing.bytes)]));
+		await store.saveProject(project);
+		const raw = { ...project.sources[0] };
+		if (damage === 'conflicting audio codec') Object.assign(raw, { audioCodec: 'opus' });
+		else Reflect.deleteProperty(raw, 'audioCodec');
+		if (damage === 'missing both codecs') Reflect.deleteProperty(raw, 'videoCodec');
+		const damaged = { ...project, sources: [raw], metadata: damage.endsWith('unrelated metadata') ? { damaged: true } : project.metadata };
+		store.memory.projects.set(project.id, damaged);
+		const recovery = createSoundscaperProjectRecoveryActions(store);
+		const inspection = await recovery.inspect(project.id);
+		const copy = await recovery.recover(inspection, 0);
+		const reopened: unknown = await store.loadProject(copy.project.id);
+		assert.ok(validateSoundscaperProject(reopened));
+		const retained = selected && wroteOriginal && damage !== 'conflicting audio codec';
+		assert.deepEqual(reopened.sources, retained ? project.sources : []);
+		assert.deepEqual(reopened.clips, retained ? project.clips : []);
+		const codecReports = copy.changes.filter(({ path }) => /^sources\[0\]\.(audioCodec|videoCodec)$/u.test(path));
+		assert.deepEqual(codecReports.map(({ path, reasonCode }) => [path, reasonCode]), retained
+			? [...(damage === 'missing both codecs' ? [['sources[0].videoCodec', 'data-reset']] : []), ['sources[0].audioCodec', 'data-reset']]
+			: []);
+		if (retained) assert.deepEqual(new Uint8Array(await canonicalMediaContentBlob(await store.loadMediaAsset(source.storageKey)).arrayBuffer()), bytes);
+		assert.deepEqual(store.memory.projects.get(project.id), damaged);
+	});
+}
 
 for (const damage of ['unrelated-metadata', 'start-timecode', 'start-timecode-and-preview', 'timing-body', 'source-geometry', 'reported-codec'] as const) {
 	void test(`A recovered camera retains its exact visual media after ${damage}`, async context => {

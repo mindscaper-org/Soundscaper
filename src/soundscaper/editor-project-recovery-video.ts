@@ -33,10 +33,11 @@ export interface SoundscaperRecoveryVideoEvidence {
 
 export interface SoundscaperRecoveryVideoSourceRepair {
 	readonly timing: Readonly<VideoTimingAssetReference> | null;
-	readonly videoCodec: string | null;
+	readonly codecs: RecoveryReportedCodecs | null;
 	readonly rate: RecoveryVideoRateRepair | null;
 }
 
+type RecoveryReportedCodecs = Readonly<{ videoCodec?: string; audioCodec?: string }>;
 type RecoveryVideoRateRepair = Readonly<{ field: 'frameRate' | 'timingDecision.rate'; value: Rational }>;
 
 export interface SoundscaperRecoveryVideoClipRepair {
@@ -173,13 +174,13 @@ export async function soundscaperRecoveryVideoAvailable(
 	if (!blob.size || (savedDigest !== null && await digestMediaContent(blob) !== savedDigest)) return false;
 	const rate = recoverableVideoRate(source);
 	if (rate === null) return false;
-	const videoCodec = recoverableReportedCodec(rate?.field === 'frameRate' ? { ...source, frameRate: rate.value } : source);
+	const codecs = recoverableReportedCodecs(rate?.field === 'frameRate' ? { ...source, frameRate: rate.value } : source);
 	if (source.timingAsset == null) {
 		if (savedDigest === null) {
 			if (rate) return false;
 			await readLegacyVideoBody(blob);
-		} else if ((videoCodec || rate) && typeof source.id === 'string') {
-			evidence?.sourceRepairs?.set(source.id, { timing: null, videoCodec, rate: rate ?? null });
+		} else if ((codecs || rate) && typeof source.id === 'string') {
+			evidence?.sourceRepairs?.set(source.id, { timing: null, codecs, rate: rate ?? null });
 		}
 		return true;
 	}
@@ -196,8 +197,8 @@ export async function soundscaperRecoveryVideoAvailable(
 	const reference = await verifyRecoveryTiming(timing, missingSummary, loadMediaAsset, evidence?.timingReferences);
 	if (!reference || (!missingFrameCount && source.sourceFrameCount !== reference.frameCount)) return false;
 	const repairedTiming = savedDigest === null || missingKind || missingFrameCount || missingSummary ? reference : null;
-	if ((repairedTiming || videoCodec || rate) && typeof source.id === 'string') {
-		evidence?.sourceRepairs?.set(source.id, { timing: repairedTiming, videoCodec, rate: rate ?? null });
+	if ((repairedTiming || codecs || rate) && typeof source.id === 'string') {
+		evidence?.sourceRepairs?.set(source.id, { timing: repairedTiming, codecs, rate: rate ?? null });
 	}
 	return true;
 }
@@ -219,13 +220,24 @@ function recoverableVideoRate(source: DataRecord): RecoveryVideoRateRepair | nul
 	} catch { return null; }
 }
 
-function recoverableReportedCodec(source: DataRecord): string | null {
-	if (Object.hasOwn(source, 'videoCodec')) return null;
-	const videoCodec = record(source.characteristics)?.videoCodec;
-	if (typeof videoCodec !== 'string') return null;
-	try { validateVideoSourceCharacteristicsV14({ sources: [{ ...source, kind: 'video', videoCodec }] }); }
+function recoverableReportedCodecs(source: DataRecord): RecoveryReportedCodecs | null {
+	const needVideo = !Object.hasOwn(source, 'videoCodec');
+	const needAudio = !Object.hasOwn(source, 'audioCodec');
+	if (!needVideo && !needAudio) return null;
+	const characteristics = record(source.characteristics);
+	const videoCodec = needVideo ? characteristics?.videoCodec : null;
+	const { audioStreams, extractedAudioStreamIndex } = characteristics ?? {};
+	const stream = needAudio && typeof extractedAudioStreamIndex === 'number' && Array.isArray(audioStreams)
+		? (audioStreams as readonly unknown[]).find(value => record(value)?.index === extractedAudioStreamIndex) : null;
+	const audioCodec = record(stream)?.codec;
+	const codecs = {
+		...(typeof videoCodec === 'string' ? { videoCodec } : {}),
+		...(typeof audioCodec === 'string' ? { audioCodec } : {}),
+	};
+	if (!codecs.videoCodec && !codecs.audioCodec) return null;
+	try { validateVideoSourceCharacteristicsV14({ sources: [{ ...source, kind: 'video', ...codecs }] }); }
 	catch { return null; }
-	return videoCodec;
+	return codecs;
 }
 
 async function verifyRecoveryTiming(timing: DataRecord, missingSummary: boolean, load: (key: string) => Promise<unknown>,
@@ -278,10 +290,14 @@ function completeTimingReference(timing: DataRecord, summary: TimingSummary): Re
 export function restoreVerifiedRecoveryVideoSourceFields(source: Record<string, unknown>, repair: SoundscaperRecoveryVideoSourceRepair,
 	note: (field: string, reason: string) => void,
 ): void {
-	const { timing: reference, videoCodec, rate } = repair;
-	if (videoCodec && !Object.hasOwn(source, 'videoCodec')) {
-		source.videoCodec = videoCodec;
+	const { timing: reference, codecs, rate } = repair;
+	if (codecs?.videoCodec && !Object.hasOwn(source, 'videoCodec')) {
+		source.videoCodec = codecs.videoCodec;
 		note('videoCodec', 'Restored the missing picture codec from its saved source characteristics.');
+	}
+	if (codecs?.audioCodec && !Object.hasOwn(source, 'audioCodec')) {
+		source.audioCodec = codecs.audioCodec;
+		note('audioCodec', 'Restored the missing audio codec from the saved extracted stream.');
 	}
 	if (rate?.field === 'frameRate') {
 		source.frameRate = rate.value;
