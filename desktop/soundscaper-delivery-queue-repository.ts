@@ -16,6 +16,7 @@ import {
 	type SoundscaperDeliveryEvent,
 	type SoundscaperDeliveryAttemptReportRow,
 	type SoundscaperDeliveryPersistedState,
+	type SoundscaperDeliveryQueueAttempt,
 	type SoundscaperDeliveryQueueRow,
 } from './soundscaper-delivery-service-contract.ts';
 
@@ -112,13 +113,13 @@ export class SoundscaperDeliveryQueueRepository {
 		return row;
 	}
 
-	currentAttempt(previous: SoundscaperDeliveryQueueRow): SoundscaperDeliveryQueueRow | null {
+	currentAttempt(previous: SoundscaperDeliveryQueueAttempt): SoundscaperDeliveryQueueRow | null {
 		const current = this.row(previous.job_id);
 		return current.attempt === previous.attempt && current.claim_id === previous.claim_id
 			&& current.state === previous.state ? current : null;
 	}
 
-	matchesCurrentAttempt(previous: SoundscaperDeliveryQueueRow): boolean {
+	matchesCurrentAttempt(previous: SoundscaperDeliveryQueueAttempt): boolean {
 		const select = this.#selectCurrentAttempt ??= this.#database.prepare(`
 			SELECT state = ? AND attempt = ? AND claim_id IS ? AS active
 			FROM delivery_queue WHERE job_id = ?
@@ -165,6 +166,14 @@ export class SoundscaperDeliveryQueueRepository {
 	rows(where: string, ...parameters: string[]): SoundscaperDeliveryQueueRow[] {
 		return this.#database.prepare(`SELECT * FROM delivery_queue WHERE ${where}`)
 			.all(...parameters) as SoundscaperDeliveryQueueRow[];
+	}
+
+	revocationCandidates(grantId: string): SoundscaperDeliveryQueueAttempt[] {
+		return this.#database.prepare(`
+			SELECT job_id, attempt, state, claim_id, destination_grant_id
+			FROM delivery_queue WHERE destination_grant_id = ?
+				AND state IN ('queued', 'running', 'needs-authorization') ORDER BY position
+		`).all(grantId) as SoundscaperDeliveryQueueAttempt[];
 	}
 
 	*claimCandidates(projectId: string, expectedJobId?: string): Iterable<SoundscaperDeliveryQueueRow> {

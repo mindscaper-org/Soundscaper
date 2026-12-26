@@ -72,6 +72,7 @@ test('revoking a native destination reads only jobs it can still change', async 
 
 	const selected: unknown[] = [];
 	let terminalBytes = 0;
+	let selectedPayloadBytes = 0;
 	let attemptChecks = 0;
 	let attemptPlanBytes = 0;
 	const get = StatementSync.prototype.get;
@@ -86,13 +87,14 @@ test('revoking a native destination reads only jobs it can still change', async 
 	const all: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['all']> = StatementSync.prototype.all;
 	const selection = context.mock.method(StatementSync.prototype, 'all', function (this: StatementSync, ...args: SQLInputValue[]) {
 		const rows = all.call(this, ...args);
-		if (this.sourceSQL.startsWith('SELECT * FROM delivery_queue WHERE destination_grant_id = ?')) {
+		if (this.sourceSQL.includes('FROM delivery_queue WHERE destination_grant_id = ?')) {
 			for (const row of rows) {
 				selected.push(row.job_id);
-				if (typeof row.job_id === 'string' && terminalIds.has(row.job_id)) {
-					for (const data of [row.description_json, row.result_json, row.report_json]) {
-						if (typeof data === 'string') terminalBytes += Buffer.byteLength(data);
-					}
+				for (const data of [row.description_json, row.result_json, row.report_json, row.batch_member_json]) {
+					if (typeof data !== 'string') continue;
+					const bytes = Buffer.byteLength(data);
+					selectedPayloadBytes += bytes;
+					if (typeof row.job_id === 'string' && terminalIds.has(row.job_id)) terminalBytes += bytes;
 				}
 			}
 		}
@@ -102,8 +104,9 @@ test('revoking a native destination reads only jobs it can still change', async 
 		assert.equal(await service.revokeRoot(grantId), true);
 		assert.equal(await service.revokeRoot(grantId), false);
 	} finally { selection.mock.restore(); attempts.mock.restore(); }
-	context.diagnostic(`Terminal payload bytes returned during revocation: ${String(terminalBytes)}`);
+	context.diagnostic(`Queue payload bytes returned during revocation: ${String(selectedPayloadBytes)}`);
 	assert.equal(terminalBytes, 0);
+	assert.equal(selectedPayloadBytes, 0);
 	assert.deepEqual(new Set(selected), new Set(affected));
 	assert.equal(selected.length, affected.length);
 	assert.deepEqual({ attemptChecks, attemptPlanBytes }, { attemptChecks: affected.length, attemptPlanBytes: 0 });

@@ -20,6 +20,7 @@ import {
 import type { SoundscaperDeliveryFilesystemAuthority, SoundscaperDeliveryFilesystemFence } from './soundscaper-delivery-filesystem-authority.ts';
 import { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
 import {
+	type SoundscaperDeliveryQueueAttempt,
 	type SoundscaperDeliveryQueueRow,
 	type SoundscaperDeliverySummary,
 } from './soundscaper-delivery-service-contract.ts';
@@ -103,7 +104,7 @@ export class SoundscaperDeliveryPublication {
 		}
 	}
 
-	retire(row: SoundscaperDeliveryQueueRow, ownsWriter = true): Promise<void> | undefined {
+	retire(row: SoundscaperDeliveryQueueAttempt, ownsWriter = true): Promise<void> | undefined {
 		const operation = this.#operations.get(row.job_id);
 		if (!operation || operation.row.claim_id !== row.claim_id) return;
 		if (operation.phase === 'settling') return operation.settled;
@@ -282,7 +283,7 @@ export class SoundscaperDeliveryPublication {
 		this.#repository.setState(row.job_id, 'queued', null, true);
 	}
 
-	async settleRootRevocation(row: SoundscaperDeliveryQueueRow): Promise<void> {
+	async settleRootRevocation(row: SoundscaperDeliveryQueueAttempt): Promise<void> {
 		const root = this.#roots.require(row.destination_grant_id);
 		if (root.revokedAtMs === null
 			&& (row.state !== 'running' || !await this.removeCurrentPartial(row, root, undefined))) return;
@@ -301,7 +302,7 @@ export class SoundscaperDeliveryPublication {
 	}
 
 	async removeCurrentPartial(
-		row: SoundscaperDeliveryQueueRow,
+		row: SoundscaperDeliveryQueueAttempt,
 		root: SoundscaperDeliveryRoot | undefined,
 		write: SoundscaperDeliveryWrite | undefined,
 	): Promise<boolean> {

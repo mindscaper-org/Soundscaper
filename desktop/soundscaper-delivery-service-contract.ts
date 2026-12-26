@@ -119,6 +119,9 @@ export interface SoundscaperDeliveryQueueRow extends Record<string, unknown> {
 	result_json: string | null;
 }
 
+export type SoundscaperDeliveryQueueAttempt = Pick<SoundscaperDeliveryQueueRow,
+	'job_id' | 'attempt' | 'state' | 'claim_id' | 'destination_grant_id'>;
+
 export function sameSoundscaperDeliveryProject(
 	left: SoundscaperDeliveryProjectIdentityV1,
 	right: SoundscaperDeliveryProjectIdentityV1,
