@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { renameSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +16,59 @@ import { deferred, settle } from './helpers/async-test-control.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, deliveryDescription } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
+
+test('a destination detached after the live publication link can be reauthorized without rerendering', async context => {
+	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-detached-link-'));
+	const output = join(root, 'outputs');
+	const detachedOutput = join(root, 'detached');
+	const staging = join(root, 'private');
+	const databasePath = join(root, 'delivery.sqlite');
+	context.after(() => rm(root, { force: true, recursive: true }));
+	await mkdir(output);
+	const service = await SoundscaperDeliveryService.start({
+		databasePath, filesystem: createSoundscaperDeliveryFilesystemFixture(staging), readProjectIdentity: () => PROJECT,
+		beforeFileFence(operation) { if (operation === 'publication-link') renameSync(output, detachedOutput); },
+	});
+	try {
+		const { grantId } = await service.authorizeRoot(output);
+		const request = deliveryDescription(grantId);
+		const current = authority(request);
+		const { jobId } = await service.enqueue(request, null, admission(request));
+		const claim = await service.claimNext(current, jobId);
+		assert.ok(claim);
+		const bytes = Uint8Array.of(1, 2, 3, 4);
+		const fileName = 'linked.wav';
+		const expected = result(request, bytes.byteLength, undefined, fileName);
+		const { writeId } = await service.beginWrite({ claimId: claim.claimId, fileName, size: bytes.byteLength });
+		await service.writeChunk({ writeId, offset: 0, bytes });
+		await service.finishWrite(writeId);
+		await assert.rejects(service.complete({ claimId: claim.claimId, report: expected.report,
+			currentAuthority: current, revalidateAuthority: () => current }));
+		const detachedFile = join(detachedOutput, fileName);
+		const identity = (await stat(detachedFile, { bigint: true })).ino;
+		assert.deepEqual(new Uint8Array(await readFile(detachedFile)), bytes);
+		const blocked = service.list().entries[0];
+		assert.equal(blocked?.state, 'needs-authorization');
+		assert.equal(blocked.lastFailureCode, 'authorization-required');
+		assert.deepEqual(blocked.reportHistory, []);
+		using database = new DatabaseSync(databasePath);
+		const journal = database.prepare('SELECT phase FROM delivery_publication_journal WHERE job_id = ?');
+		assert.equal(journal.get(jobId)?.phase, 'prepared');
+		assert.equal((await readdir(staging)).length, 1);
+		await rename(detachedOutput, output);
+		assert.deepEqual(await service.reauthorizeRoot(grantId, output), { grantId });
+		const completed = service.list().entries[0];
+		assert.equal(completed?.state, 'completed');
+		assert.equal(completed.attempt, 1);
+		assert.deepEqual(completed.result, expected);
+		assert.deepEqual(completed.reportHistory, [{ attempt: 1, outcome: 'completed', failureCode: null, report: expected.report }]);
+		assert.equal(journal.get(jobId), undefined);
+		assert.deepEqual(await readdir(staging), []);
+		const final = join(output, fileName);
+		assert.equal((await stat(final, { bigint: true })).ino, identity);
+		assert.deepEqual(new Uint8Array(await readFile(final)), bytes);
+	} finally { await service.close(); }
+});
 
 test('desktop startup preserves an authenticated final through receipt disagreement and destination loss', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-delivery-recovery-receipt-'));

@@ -206,8 +206,8 @@ export class SoundscaperDeliveryPublication {
 				this.#repository.discardJournalAndSetState(row.job_id, 'stale', authorityFailure);
 				throw error;
 			}
-			await this.#publicationFailure(row.job_id, root, write);
-			if (this.#repository.row(row.job_id).state !== 'completed') throw error;
+			await this.#publicationFailure(operation, root, write);
+			if (this.#repository.stagingAttempt(row.job_id).state !== 'completed') throw error;
 		}
 		return soundscaperDeliverySummary(
 			this.#repository.row(row.job_id), null, this.#repository.attemptReports(row.job_id), this.#repository,
@@ -361,7 +361,11 @@ export class SoundscaperDeliveryPublication {
 		let published;
 		try { published = await this.#filesystem.inspectFinal(root, String(journal.final_name), fileFence); }
 		catch {
-			if (await this.#revalidateRecoveryRoot(recovery)) await this.#failRecovery(recovery, 'publication-conflict');
+			if (!await this.#revalidateRecoveryRoot(recovery)) return;
+			const report = journalResult(journal, this.#repository.row(row.job_id)).report;
+			if (!await this.#retireRecoveryStage(recovery, report)) return;
+			assertCurrent();
+			this.#repository.discardJournalAndSetState(row.job_id, 'failed', 'publication-conflict', report);
 			return;
 		}
 		assertCurrent();
@@ -390,24 +394,12 @@ export class SoundscaperDeliveryPublication {
 		);
 	}
 
-	async #revalidateRecoveryRoot({ row, root, assertCurrent }: PublicationRecovery): Promise<boolean> {
+	async #revalidateRecoveryRoot({ row, root, assertCurrent }: Omit<PublicationRecovery, 'fileFence'>): Promise<boolean> {
 		assertCurrent();
 		const valid = await this.#roots.revalidate(root);
 		assertCurrent();
 		if (!valid) this.#repository.setState(row.job_id, 'needs-authorization', 'authorization-required');
 		return valid;
-	}
-
-	async #failRecovery(
-		recovery: PublicationRecovery,
-		failureCode: 'publication-conflict',
-	): Promise<void> {
-		const { row, assertCurrent } = recovery;
-		const journal = this.#repository.journal(row.job_id);
-		const report = journal ? journalResult(journal, this.#repository.row(row.job_id)).report : null;
-		if (!await this.#retireRecoveryStage(recovery, report)) return;
-		assertCurrent();
-		this.#repository.discardJournalAndSetState(row.job_id, 'failed', failureCode, report);
 	}
 
 	async #retireRecoveryStage(
@@ -429,13 +421,20 @@ export class SoundscaperDeliveryPublication {
 	}
 
 	async #publicationFailure(
-		jobId: string,
+		operation: PublicationOperation,
 		root: SoundscaperDeliveryRoot,
 		write: SoundscaperDeliveryWrite,
 	): Promise<void> {
+		const jobId = operation.row.job_id;
 		const journal = this.#repository.journal(jobId);
 		if (!journal) return;
-		const published = await this.#filesystem.inspectFinal(root, String(journal.final_name), this.#fileFence);
+		const published = await this.#filesystem.inspectFinal(root, String(journal.final_name), this.#fileFence)
+			.catch((error: unknown) => ({ error }));
+		if (!published || 'error' in published) {
+			const assertCurrent = () => this.#assertActiveClaim(operation);
+			if (!await this.#revalidateRecoveryRoot({ row: operation.row, root, assertCurrent })) return write.abandon();
+			if (published) throw published.error;
+		}
 		const row = this.#repository.row(jobId);
 		const result = journalResult(journal, row);
 		if (published && exactJournalArtifact(published, journal)
