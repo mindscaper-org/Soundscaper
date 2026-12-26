@@ -9,6 +9,7 @@ import { MAXIMUM_CHUNK_BYTES, OP, parseJson, startPeer, type FramedPeer, type Sp
 
 import {
 	SoundscaperDeliveryFilesystemUnavailableError,
+	SoundscaperDeliveryForeignFinalError,
 	type SoundscaperDeliveryFilesystemAuthority,
 	type SoundscaperDeliveryFilesystemFence,
 	type SoundscaperDeliveryFilesystemSession,
@@ -136,6 +137,9 @@ export function createSoundscaperDeliveryFilesystemProcessAuthority(
 				}
 				fence('native-final-inspection');
 				if (response.status === 'missing' && response.inspection === null) return null;
+				if (response.status === 'foreign' && response.inspection === null) {
+					throw new SoundscaperDeliveryForeignFinalError('The delivery destination leaf is occupied by a foreign entry.');
+				}
 				if (response.status !== 'inspection') {
 					throw new Error('Soundscaper delivery final is foreign or ambiguous.');
 				}

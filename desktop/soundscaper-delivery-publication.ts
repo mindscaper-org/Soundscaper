@@ -17,7 +17,7 @@ import {
 	type SoundscaperDeliveryFileInspection,
 	type SoundscaperDeliveryWrite,
 } from './soundscaper-delivery-root.ts';
-import type { SoundscaperDeliveryFilesystemAuthority, SoundscaperDeliveryFilesystemFence } from './soundscaper-delivery-filesystem-authority.ts';
+import { SoundscaperDeliveryForeignFinalError, type SoundscaperDeliveryFilesystemAuthority, type SoundscaperDeliveryFilesystemFence } from './soundscaper-delivery-filesystem-authority.ts';
 import { SoundscaperDeliveryQueueRepository } from './soundscaper-delivery-queue-repository.ts';
 import {
 	type SoundscaperDeliveryPublicationAttempt,
@@ -429,7 +429,7 @@ export class SoundscaperDeliveryPublication {
 		const journal = this.#repository.journal(jobId);
 		if (!journal) return;
 		const published = await this.#filesystem.inspectFinal(root, String(journal.final_name), this.#fileFence)
-			.catch((error: unknown) => ({ error }));
+			.catch((error: unknown) => error instanceof SoundscaperDeliveryForeignFinalError ? null : { error });
 		if (!published || 'error' in published) {
 			const assertCurrent = () => this.#assertActiveClaim(operation);
 			if (!await this.#revalidateRecoveryRoot({ row: operation.row, root, assertCurrent })) return write.abandon();

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, open, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -35,6 +35,8 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		await assertStaleWriterCannotStartNativeRecovery(executable, recoveryRoot, join(temporary, 'recovery.sqlite'));
 		const outputRoot = await mkdtemp(join(temporary, 'output-'));
 		await assertCancellationDuringNativeWrite(executable, outputRoot, join(temporary, 'queue.sqlite'));
+		const conflictRoot = await mkdtemp(join(temporary, 'conflict-output-'));
+		await assertDirectoryPublicationConflict(executable, conflictRoot, join(temporary, 'conflict.sqlite'));
 		const details = await stat(outputRoot, { bigint: true });
 		const volumeIdentity = `device:${details.dev.toString(16)}`;
 		const root = Object.freeze({
@@ -149,6 +151,46 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		await rm(temporary, { recursive: true, force: true });
 	}
 });
+
+async function assertDirectoryPublicationConflict(executablePath: string, outputRoot: string, databasePath: string): Promise<void> {
+	const filesystem = createSoundscaperDeliveryFilesystemProcessAuthority({ executablePath });
+	const service = await SoundscaperDeliveryService.start({ databasePath, filesystem, readProjectIdentity: () => PROJECT });
+	try {
+		const { grantId } = await service.authorizeRoot(outputRoot);
+		const request = deliveryDescription(grantId);
+		const current = authority(request);
+		const { jobId } = await service.enqueue(request, null, admission(request));
+		const bytes = Uint8Array.of(1, 2, 3, 4);
+		const fileName = 'preflight.wav';
+		const output = join(outputRoot, fileName);
+		const first = await service.claimNext(current, jobId);
+		assert.ok(first);
+		await sealDelivery(service, first.claimId);
+		await mkdir(output);
+		await writeFile(join(output, 'notes.txt'), 'existing notes');
+		const expected = result(request, bytes.byteLength, undefined, fileName);
+		await assert.rejects(completeDelivery(service, first));
+		assert.equal(await readFile(join(output, 'notes.txt'), 'utf8'), 'existing notes');
+		assert.deepEqual(await readdir(outputRoot), [fileName]);
+		const failed = service.list().entries[0];
+		assert.equal(failed?.state, 'failed');
+		assert.equal(failed.lastFailureCode, 'publication-conflict');
+		assert.deepEqual(failed.reportHistory, [{ attempt: 1, outcome: 'failed', failureCode: 'publication-conflict', report: expected.report }]);
+		using database = new DatabaseSync(databasePath);
+		assert.equal(database.prepare('SELECT phase FROM delivery_publication_journal WHERE job_id = ?').get(jobId), undefined);
+		const relocated = join(outputRoot, 'notes');
+		await rename(output, relocated);
+		service.retry(jobId);
+		const second = await service.claimNext(current, jobId);
+		assert.ok(second);
+		await sealDelivery(service, second.claimId);
+		const completed = await completeDelivery(service, second);
+		assert.equal(completed.attempt, 2);
+		assert.deepEqual(completed.result, expected);
+		assert.deepEqual(new Uint8Array(await readFile(output)), bytes);
+		assert.equal(await readFile(join(relocated, 'notes.txt'), 'utf8'), 'existing notes');
+	} finally { await service.close(); }
+}
 
 async function assertStaleWriterCannotStartNativeRecovery(executablePath: string, outputRoot: string, databasePath: string): Promise<void> {
 	let recoveryStarts = 0;

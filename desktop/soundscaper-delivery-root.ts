@@ -11,6 +11,7 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
 import {
 	snapshotSoundscaperDeliveryChunk, snapshotSoundscaperDeliveryPrefix,
+	SoundscaperDeliveryForeignFinalError,
 	type SoundscaperDeliveryFilesystemAuthority,
 	type SoundscaperDeliveryFilesystemSession,
 } from './soundscaper-delivery-filesystem-authority.ts';
@@ -413,7 +414,7 @@ async function inspectDeliveryFileHandle(
 		assertFence('inspect-open');
 		const before = await handle.stat({ bigint: true });
 		assertFence('inspect-stat-before');
-		if (!before.isFile()) throw new Error('A Soundscaper delivery artifact must be a regular file.');
+		if (!before.isFile()) throw new SoundscaperDeliveryForeignFinalError('A Soundscaper delivery artifact must be a regular file.');
 		const digest = createHash('sha256');
 		const buffer = Buffer.allocUnsafe(1024 * 1024);
 		let offset = 0;
