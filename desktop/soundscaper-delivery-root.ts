@@ -173,6 +173,7 @@ export class SoundscaperDeliveryWrite {
 	readonly #assertFence: (operation: string) => void;
 	#bytesWritten = 0;
 	#prefixPatched = false;
+	#retired = false;
 	#sealed: SoundscaperDeliveryFileInspection | null = null;
 
 	private constructor(
@@ -257,6 +258,7 @@ export class SoundscaperDeliveryWrite {
 		this.#assertOpen();
 		const bytes = snapshotSoundscaperDeliveryChunk(value, offset, this.#bytesWritten, this.#declaredBytes);
 		const accepted = await this.#session.write(this.#bytesWritten, bytes);
+		if (this.#retired) throw new Error('The Soundscaper delivery write is closed.');
 		if (accepted !== bytes.byteLength) throw new Error('The delivery staging session accepted a short write.');
 		this.#bytesWritten += bytes.byteLength;
 		return this.#bytesWritten;
@@ -267,6 +269,7 @@ export class SoundscaperDeliveryWrite {
 		const ready = this.#bytesWritten === this.#declaredBytes && !this.#prefixPatched;
 		const bytes = snapshotSoundscaperDeliveryPrefix(value, this.#finalPrefixByteLength, ready);
 		const accepted = await this.#session.patch(0, bytes);
+		if (this.#retired) throw new Error('The Soundscaper delivery write is closed.');
 		if (accepted !== bytes.byteLength) throw new Error('The delivery final prefix accepted a short write.');
 		this.#prefixPatched = true;
 		return this.#bytesWritten;
@@ -317,12 +320,14 @@ export class SoundscaperDeliveryWrite {
 
 	async abort(): Promise<void> {
 		const removed = await this.#session.abort();
+		this.#retired = true;
 		if (removed === 'foreign') throw new Error('The Soundscaper delivery staging file lost ownership before cleanup.');
 	}
 
 	/** Close a stale owner's descriptor without removing the new owner's recovery artifact. */
 	async abandon(): Promise<void> {
 		await this.#session.abandon();
+		this.#retired = true;
 	}
 
 	get settled(): boolean { return this.#session.settled; }

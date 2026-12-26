@@ -1,12 +1,16 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { mkdir, readdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { settle } from './helpers/async-test-control.ts';
+import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
+import { deferred, settle } from './helpers/async-test-control.ts';
+import { PROJECT } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
+import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
 
 void test('delivery shutdown waits for an explicit write abort to clear its staging record', async context => {
 	const fixture = await deliveryClaimFixture(context, 1);
@@ -162,5 +166,61 @@ for (const observedBeforeClose of [false, true]) {
 		using database = new DatabaseSync(join(dirname(fixture.outputRoot), 'delivery.sqlite'), { readOnly: true });
 		const row = database.prepare('SELECT state, attempt, claim_id FROM delivery_queue WHERE job_id = ?').get(queued.jobId);
 		assert.deepEqual({ ...row }, { state: 'queued', attempt: 0, claim_id: null });
+	});
+}
+
+for (const operation of ['write', 'patch'] as const) {
+	void test(`cancelling a delivery rejects a late native ${operation} receipt`, { timeout: 10_000 }, async context => {
+		const root = await mkdtemp(join(tmpdir(), 'soundscaper-stage-late-receipt-'));
+		const output = join(root, 'outputs');
+		const staging = join(root, 'private');
+		await mkdir(output);
+		const filesystem = createSoundscaperDeliveryFilesystemFixture(staging);
+		const entered = deferred<void>();
+		const release = deferred<void>();
+		const service = await SoundscaperDeliveryService.start({
+			databasePath: join(root, 'queue.sqlite'), readProjectIdentity: () => PROJECT,
+			filesystem: {
+				...filesystem,
+				async open(request) {
+					const stage = await filesystem.open(request);
+					const apply = stage[operation].bind(stage);
+					context.mock.method(stage, operation, async (offset: number, bytes: Uint8Array) => {
+						const accepted = await apply(offset, bytes);
+						entered.resolve();
+						await release.promise;
+						return accepted;
+					});
+					return stage;
+				},
+			},
+		});
+		context.after(async () => {
+			release.resolve();
+			try { await service.close(); } finally { await rm(root, { force: true, recursive: true }); }
+		});
+		const { grantId } = await service.authorizeRoot(output);
+		const description = deliveryDescription(grantId);
+		const job = await service.enqueue(description, null, admission(description));
+		const claim = await service.claimNext(authority(description), job.jobId);
+		assert.ok(claim);
+		const { writeId } = await service.beginWrite({
+			claimId: claim.claimId, fileName: 'master.wav', size: 36, finalPrefixByteLength: operation === 'patch' ? 32 : 0,
+		});
+		if (operation === 'patch') await service.writeChunk({ writeId, offset: 0, bytes: new Uint8Array(36) });
+		const writing = operation === 'patch'
+			? service.patchFinalPrefix({ writeId, bytes: new Uint8Array(32).fill(0x5c) })
+			: service.writeChunk({ writeId, offset: 0, bytes: new Uint8Array(36) });
+		try {
+			await Promise.race([entered.promise, writing.then(() => assert.fail('The receipt did not wait for cancellation.'))]);
+			await service.cancel(job.jobId);
+		} finally {
+			release.resolve();
+			await Promise.allSettled([writing]);
+		}
+		await assert.rejects(writing, /delivery write is closed/u);
+		assert.equal(service.list({ currentProjectIdentity: PROJECT }).entries[0]?.state, 'cancelled');
+		assert.deepEqual(await readdir(output), []);
+		assert.deepEqual(await readdir(staging), []);
 	});
 }
