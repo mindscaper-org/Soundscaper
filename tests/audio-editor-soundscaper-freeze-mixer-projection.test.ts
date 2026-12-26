@@ -20,6 +20,34 @@ import { audioRenderCustody } from './helpers/audio-render-custody.ts';
 import { deferred } from './helpers/async-test-control.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 
+void test('a verified Freeze in one project does not scan the tracks in a different project', async context => {
+	const { current, playback } = await freezeFixture(context, []);
+	const unrelated = createSoundscaperProject({ id: 'unrelated-freeze-session',
+		tracks: Array.from({ length: 64 }, (_, position) => createAudioTrack({ id: `unrelated-freeze-${position}` })),
+	});
+	const map = Array.prototype.map;
+	let copiedTracks = 0;
+	Array.prototype.map = new Proxy(map, {
+		apply(target, receiver: unknown, args: unknown[]) {
+			const first: unknown = Array.isArray(receiver) ? receiver[0] : null;
+			if (Array.isArray(receiver) && first && typeof first === 'object' && 'id' in first && first.id === unrelated.tracks[0]?.id
+				&& new Error().stack?.includes('at selectFreshAdmissions')) copiedTracks += receiver.length;
+			return Reflect.apply(target, receiver, args) as unknown;
+		},
+	});
+	try {
+		for (const result of [playback.projectForPlayback(unrelated), playback.projectForAudioRenderedFallbackDelivery(unrelated),
+			playback.projectForVideoRenderedFallbackDelivery(unrelated)]) {
+			assert.deepEqual(result.project.tracks, unrelated.tracks);
+			assert.deepEqual(result.requiredAudioSourceIds, []);
+		}
+	} finally { Array.prototype.map = map; }
+	const copiedProject = createSoundscaperProject({ ...current, id: 'other-copy-of-frozen-session' });
+	assert.deepEqual(playback.projectForPlayback(copiedProject).requiredAudioSourceIds, []);
+	assert.deepEqual(playback.projectForPlayback(current).requiredAudioSourceIds, ['retained-source']);
+	assert.equal(copiedTracks, 0);
+});
+
 void test('replacing a Freeze playback check stops the older check before it reads the render', async context => {
 	const { current, store, source } = await freezeFixture(context, []);
 	const render = current.sources.find(({ id }) => id === 'retained-source');
