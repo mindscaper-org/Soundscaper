@@ -19,7 +19,8 @@ export async function encodeBundledVideoDelivery(
 	plan: VideoKeyframeExportPlanV7,
 	encodePicture: () => Promise<VideoKeyframeVideoEncoderResult>,
 ) {
-	const { signal, assertCurrent } = request;
+	const { signal } = request;
+	const assertCurrent = () => { signal?.throwIfAborted(); request.assertCurrent(); };
 	const format = plan.format;
 	const codec = plan.codecs.audio;
 	if (!isDesktopMainAudioCodecRuntime(request.editorFfmpeg) || (format !== 'mp4' && format !== 'mov')
@@ -28,7 +29,9 @@ export async function encodeBundledVideoDelivery(
 	}
 	const runtime = request.editorFfmpeg as DesktopAudioCodecRuntime;
 	const audioMix = request.audioMix;
+	assertCurrent();
 	const descriptor = await inspectWavBlobPcm(audioMix, { signal }) as WavPcmDescriptor;
+	assertCurrent();
 	const { channelCount } = descriptor;
 	const bitrate = codec === 'ac3' ? ac3EncodeBitrate(channelCount) : bundledAacVideoBitrate(channelCount);
 	if (bitrate === undefined) throw new RangeError('The selected video audio codec does not support this channel layout. Choose mono or stereo.');
@@ -42,10 +45,9 @@ export async function encodeBundledVideoDelivery(
 		bitRate: bitrate, requireBundledAac: codec === 'aac', signal, assertCurrent,
 		confirmFileSizeWarning: request.confirmFileSizeWarning,
 	});
-	if (!prepared) throw new Error('The selected bundled video audio encoder is unavailable.');
 	assertCurrent();
+	if (!prepared) throw new Error('The selected bundled video audio encoder is unavailable.');
 	const picture = await encodePicture();
-	signal?.throwIfAborted();
 	assertCurrent();
 	if (picture.format !== 'mp4') throw new Error('The picture encoder did not produce the admitted AVC delivery.');
 	const mux = prepareSoundscaperVideoAudioMux(picture.bytes);
@@ -54,6 +56,7 @@ export async function encodeBundledVideoDelivery(
 	try {
 		audio = await prepared.encode(async (write) => {
 			const conversion = descriptor.sampleRate === rate ? null : await import('../common/editor/sample-rate/converter.ts');
+			assertCurrent();
 			const pcmBlockFrames = conversion?.SAMPLE_RATE_CONVERTER_BLOCK_FRAMES ?? DIRECT_PCM_BLOCK_FRAMES;
 			const resampler = conversion?.createSampleRateConverter(descriptor.sampleRate, rate, channelCount);
 			try {
@@ -65,6 +68,7 @@ export async function encodeBundledVideoDelivery(
 						if (converted[0]?.length) await write(converted);
 					},
 				});
+				assertCurrent();
 				// The resampler can emit a final sample past the nominal extent due to its fractional phase.
 				// Allow one input frame at the destination clock before streaming silence.
 				const resamplerTail = resampler ? Math.ceil(rate / descriptor.sampleRate) : 0;
@@ -97,7 +101,6 @@ export async function encodeBundledVideoDelivery(
 		throw error;
 	}
 	await audio.cleanup();
-	signal?.throwIfAborted();
 	assertCurrent();
 	return result;
 }
