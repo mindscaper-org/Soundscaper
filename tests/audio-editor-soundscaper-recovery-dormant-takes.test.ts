@@ -10,6 +10,7 @@ import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-projec
 import { repairSoundscaperProject } from '../src/soundscaper/editor-project-recovery-repair.ts';
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { deferred } from './helpers/async-test-control.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
 import { clipboardProject } from './helpers/clipboard-source-custody.ts';
@@ -113,8 +114,8 @@ for (const damage of ['intact', 'missing-pcm', 'omitted-order', 'empty-order', '
 		await controller.actions.project.open(reopened);
 		const selectedSource = reopened.sources.find(source => source.id === selected.sourceId);
 		assert.ok(selectedSource?.kind === 'audio');
-		const playbackRead = Promise.withResolvers<void>();
-		const playbackEntered = Promise.withResolvers<void>();
+		const playbackRead = deferred<void>();
+		const playbackEntered = deferred<void>();
 		const getSourceMetadata = store.getSourceMetadata.bind(store);
 		let playbackWaiting = false;
 		const metadata = context.mock.method(store, 'getSourceMetadata', async (storageKey: string) => {
