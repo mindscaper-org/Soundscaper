@@ -15,6 +15,7 @@ import {
 	rollbackSoundscaperProductionHistory,
 } from './editor-project-production-history.ts';
 import {
+	applyAdmittedSoundscaperProjectRename,
 	applySoundscaperProjectCommand,
 	snapshotSoundscaperProjectCommand,
 	type SoundscaperProjectCommand,
@@ -62,7 +63,9 @@ const BASELINE: SoundscaperProductionHistoryRevision = {
 	cloneProject: (project) => cloneSoundscaperProject(project) as unknown as Record<string, unknown>,
 	snapshotCommand: (command) => snapshotSoundscaperProjectCommand(command) as AudioEditorCommand,
 	applyCommand: (project, command, options) => (
-		applySoundscaperProjectCommand(project, command, options) as unknown as Record<string, unknown>
+		(command.type === 'project/rename'
+			? applyAdmittedSoundscaperProjectRename(project as unknown as SoundscaperProject, command, options)
+			: applySoundscaperProjectCommand(project, command, options)) as unknown as Record<string, unknown>
 	),
 };
 

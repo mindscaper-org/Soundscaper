@@ -112,6 +112,15 @@ export function applySoundscaperProjectCommand(
 	return applyInheritedCommand(project, command, options);
 }
 
+/** Apply a title edit whose document and scalar command were admitted by history. */
+export function applyAdmittedSoundscaperProjectRename(
+	project: SoundscaperProject,
+	command: Extract<AudioEditorCommand, { type: 'project/rename' }>,
+	options: SoundscaperProjectCommandOptions,
+): SoundscaperProject {
+	return applyInheritedCommand(project, command, options);
+}
+
 function needsOrderedProductBatch(command: Extract<AudioEditorCommand, { type: 'batch' }>): boolean {
 	return command.commands.some(containsSnapshotCommand) || hasTrackPlaylistCommand(command)
 		|| commandTouchesMasteringSequences(command) && !onlyMasteringCommands(command);
