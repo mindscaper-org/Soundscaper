@@ -47,15 +47,17 @@ for (const missing of [0, 1]) {
 	});
 }
 
-for (const damage of ['omitted', 'explicitly-empty', 'conflicting-lanes'] as const) {
-	void test(`Recover Copy recalls a dormant comp with its lane order ${damage}`, async context => {
+for (const damage of ['omitted-order', 'empty-order', 'conflicting-lanes',
+	'omitted-inventory', 'empty-inventory', 'omitted-inventory-with-competing-group'] as const) {
+	void test(`Recover Copy recalls a dormant comp only from exact lane evidence after ${damage}`, async context => {
 		const cycle = await createCycleProducedTakeFixture();
 		context.after(async () => { await cycle.store.close(); });
 		const { archive, store, controller } = await audioRenderCustody(context);
 		const saved = cycle.project;
 		const originalGroup = saved.takeGroups[0];
 		const selected = originalGroup?.takes[0];
-		assert.ok(originalGroup && selected);
+		const other = originalGroup?.takes[1];
+		assert.ok(originalGroup && selected && other);
 		const authored = { ...originalGroup, compRegions: [{ id: 'authored-selection', takeId: selected.id, startSample: 96, endSample: 104 }] };
 		const project = createSoundscaperProject({ id: saved.id, sampleRate: saved.sampleRate, sources: saved.sources,
 			tracks: saved.tracks, sequences: saved.sequences, primarySequenceId: saved.primarySequenceId, takeGroups: [authored] });
@@ -65,12 +67,25 @@ for (const damage of ['omitted', 'explicitly-empty', 'conflicting-lanes'] as con
 		assert.ok(exported.blob);
 		const input = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
 			const raw = document as { metadata: { trackPlaylists: { playlists: { state: {
-				takeGroups: (Record<string, unknown> & { lanes: unknown[] })[];
+				takeGroups: (Record<string, unknown> & { lanes?: unknown[] })[];
 			} }[] }[] } };
-			const group = raw.metadata.trackPlaylists[0]!.playlists[0]!.state.takeGroups[0]!;
-			if (damage === 'explicitly-empty') group.laneOrder = [];
-			else delete group.laneOrder;
-			if (damage === 'conflicting-lanes') group.lanes.reverse();
+			const groups = raw.metadata.trackPlaylists[0]!.playlists[0]!.state.takeGroups;
+			const group = groups[0]!;
+			if (damage === 'empty-order') group.laneOrder = [];
+			if (damage === 'omitted-order' || damage === 'conflicting-lanes') delete group.laneOrder;
+			if (damage === 'conflicting-lanes') group.lanes?.reverse();
+			if (damage === 'empty-inventory') group.lanes = [];
+			if (damage === 'omitted-inventory' || damage === 'omitted-inventory-with-competing-group') {
+				delete group.lanes;
+			}
+			if (damage === 'omitted-inventory-with-competing-group') {
+				const competing = { ...group, id: 'competing-group', startSample: 112, endSample: 120,
+					laneOrder: [selected.laneId], compRegions: [],
+					takes: [{ ...other, id: 'competing-take', sourceId: 'unavailable-source', laneId: selected.laneId,
+						startSample: 112, endSample: 120 }],
+				};
+				groups.push(competing);
+			}
 		});
 		const copy = await archive.importScapeProject(input, store, { recover: true });
 		const reopened: unknown = await store.loadProject(copy.project.id);
@@ -79,14 +94,16 @@ for (const damage of ['omitted', 'explicitly-empty', 'conflicting-lanes'] as con
 		assert.deepEqual(reopened.takeGroups, []);
 		const original = readTrackPlaylists(reopened)[0]?.playlists.find(({ id }) => id === 'original');
 		const changes = (copy.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
-		const orderChanges = changes.filter(({ path }) => path.endsWith('.laneOrder')).map(({ path, reasonCode }) => [path, reasonCode]);
-		if (damage !== 'omitted') {
+		const laneChanges = changes.filter(({ path }) => path.endsWith('.laneOrder') || path.endsWith('.lanes'))
+			.map(({ path, reasonCode }) => [path, reasonCode]);
+		const field = damage === 'omitted-order' ? 'laneOrder' : damage === 'omitted-inventory' ? 'lanes' : null;
+		if (!field) {
 			assert.equal(original, undefined);
-			assert.deepEqual(orderChanges, []);
+			assert.deepEqual(laneChanges, []);
 			return;
 		}
 		assert.deepEqual(original?.state?.takeGroups, [authored]);
-		assert.deepEqual(orderChanges, [['metadata.trackPlaylists[0].playlists[0].state.takeGroups[0].laneOrder', 'data-reset']]);
+		assert.deepEqual(laneChanges, [[`metadata.trackPlaylists[0].playlists[0].state.takeGroups[0].${field}`, 'data-reset']]);
 		await controller.actions.project.open(reopened);
 		await controller.actions.trackPlaylists.activate(authored.trackId, 'original');
 		const recalled = clipboardProject(controller.project).takeGroups[0];

@@ -13,8 +13,9 @@ type GroupOmission = Readonly<{
 type MissingTakeLane = Readonly<{ index: number; laneId: string; lane: DataRecord; take: DataRecord }>;
 type MissingCompRegionTake = Readonly<{ index: number; region: DataRecord; take: DataRecord }>;
 type SavedGroupSlot = Readonly<{ slot: number; value: unknown }>;
+type SavedLaneInventory = readonly { readonly id: string }[];
 type DeferredGroup = Readonly<{ slot: number; group: DataRecord }> &
-	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ lanes: readonly { readonly id: string }[] }>
+	(Readonly<{ laneOrder: readonly string[] }> | Readonly<{ lanes: SavedLaneInventory }>
 		| Readonly<{ omission: GroupOmission }> | Readonly<{ sourceStartSlots: readonly number[] }>
 		| Readonly<{ takeLane: MissingTakeLane }> | Readonly<{ regionTake: MissingCompRegionTake }> | Readonly<{ reorderTakes: true }>);
 
@@ -92,6 +93,22 @@ export function inferMissingRecoveryTakeLaneOrder(group: DataRecord): readonly s
 	return order.every((id): id is string => typeof id === 'string') ? order : null;
 }
 
+export function inferMissingRecoveryTakeLanes(group: DataRecord): SavedLaneInventory | null {
+	if (Object.hasOwn(group, 'lanes')) return null;
+	const order = values(group.laneOrder);
+	if (!order.length || order.length > TAKE_COMP_MAXIMUM_ENTITIES || !order.every((id): id is string => typeof id === 'string')) return null;
+	return order.map(id => ({ id }));
+}
+
+/** Prove lane ownership against the original groups, including the ones recovery drops. */
+export function createRecoveryTakeLaneInventoryProof(value: unknown): (group: DataRecord, lanes: SavedLaneInventory) => boolean {
+	const saved = values(value);
+	const identities = exactSavedTakeIdentities(saved);
+	const owners = exactSavedLaneOrderOwners(saved);
+	return (group, lanes) => identities.get(group.id) === group
+		&& lanes.every(({ id }) => owners.get(id) === group && !identities.has(id));
+}
+
 /** Restore damaged groups after independently valid groups have claimed their exact ownership. */
 export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unknown, savedSlots: readonly number[], attempt: Admission,
 	note: (path: string, reason: string) => void,
@@ -120,11 +137,10 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 				continue;
 			}
 		}
-		if (typeof group?.id === 'string' && !Object.hasOwn(group, 'lanes')) {
-			const laneOrder = values(group.laneOrder);
-			if (laneOrder.length > 0 && laneOrder.length <= TAKE_COMP_MAXIMUM_ENTITIES
-				&& laneOrder.every((id): id is string => typeof id === 'string')) {
-				pending.push({ slot, group, lanes: laneOrder.map(id => ({ id })) });
+		if (typeof group?.id === 'string') {
+			const lanes = inferMissingRecoveryTakeLanes(group);
+			if (lanes) {
+				pending.push({ slot, group, lanes });
 				continue;
 			}
 		}
@@ -165,10 +181,10 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 	if (!pending.length) return;
 	const byId = exactRecordIdIndex(groups.map(record).filter(group => group !== null));
 	const savedGroups = values(saved);
-	const originalById = pending.some(candidate => !('laneOrder' in candidate))
+	const originalById = pending.some(candidate => !('laneOrder' in candidate) && !('lanes' in candidate))
 		? exactRecordIdIndex(savedGroups.map(record).filter(group => group !== null)) : null;
 	let savedIdentities: ReturnType<typeof exactSavedTakeIdentities> | undefined;
-	let savedLaneOwners: ReturnType<typeof exactSavedLaneOrderOwners> | undefined;
+	let proveLaneInventory: ReturnType<typeof createRecoveryTakeLaneInventoryProof> | undefined;
 	let position = 0;
 	for (const candidate of pending) {
 		const { slot, group } = candidate;
@@ -183,11 +199,8 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 					continue;
 				}
 			} else if ('lanes' in candidate) {
-				// The order must establish each lane without borrowing identities from discarded groups.
-				const identities = savedIdentities ??= exactSavedTakeIdentities(savedGroups);
-				const owners = savedLaneOwners ??= exactSavedLaneOrderOwners(savedGroups);
-				if (originalById?.get(group.id) === group && identities.get(group.id) === group
-					&& candidate.lanes.every(({ id }) => owners.get(id) === group && !identities.has(id))
+				proveLaneInventory ??= createRecoveryTakeLaneInventoryProof(savedGroups);
+				if (proveLaneInventory(group, candidate.lanes)
 					&& insert(slot, position, { ...group, lanes: candidate.lanes }, false)) {
 					admitted.splice(position, 0, slot);
 					note(`${path}.lanes`, 'Rebuilt the missing take lanes from the saved lane order.');

@@ -7,7 +7,9 @@ import { requireClipFadeShape } from '../common/editor/clip-fade-shape.ts';
 import { AUDIO_EDITOR_COORDINATE_MAXIMUM_DENOMINATOR } from '../common/editor/timeline-coordinate-limits.ts';
 import { normalizeRational } from '../common/editor/timeline-time.ts';
 import { record, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
-import { inferMissingRecoveryTakeLaneOrder, repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
+import {
+	createRecoveryTakeLaneInventoryProof, inferMissingRecoveryTakeLaneOrder, inferMissingRecoveryTakeLanes, repairSoundscaperRecoveryTakeMedia,
+} from './editor-project-recovery-takes.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 
 type DataRecord = Record<string, unknown>;
@@ -130,18 +132,26 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlyMap<str
 	const takePath = `${path}.state.takeGroups`;
 	const takeGroups = repairSoundscaperRecoveryTakeMedia(state.takeGroups, availableSources, takePath,
 		(path, reason, reasonCode) => { changes.push({ path, reason, reasonCode }); }, groupSlots);
-	let rebuiltOrder = false;
+	let repairedTakeGraph = false;
+	let proveLaneInventory: ReturnType<typeof createRecoveryTakeLaneInventoryProof> | undefined;
 	if (groupSlots) for (const [index, value] of takeGroups.entries()) {
 		const group = record(value);
-		const laneOrder = group && inferMissingRecoveryTakeLaneOrder(group);
-		if (!laneOrder) continue;
-		takeGroups[index] = { ...group, laneOrder };
-		rebuiltOrder = true;
-		changes.push({ path: `${takePath}[${String(groupSlots[index])}].laneOrder`,
-			reason: 'Rebuilt the missing take lane order from the saved lanes.', reasonCode: 'data-reset' });
+		if (!group) continue;
+		const groupPath = `${takePath}[${String(groupSlots[index])}]`;
+		const laneOrder = inferMissingRecoveryTakeLaneOrder(group);
+		if (laneOrder) {
+			takeGroups[index] = { ...group, laneOrder };
+			changes.push({ path: `${groupPath}.laneOrder`, reason: 'Rebuilt the missing take lane order from the saved lanes.', reasonCode: 'data-reset' });
+		} else {
+			const lanes = inferMissingRecoveryTakeLanes(group);
+			if (!lanes || !(proveLaneInventory ??= createRecoveryTakeLaneInventoryProof(state.takeGroups))(group, lanes)) continue;
+			takeGroups[index] = { ...group, lanes };
+			changes.push({ path: `${groupPath}.lanes`, reason: 'Rebuilt the missing take lanes from the saved lane order.', reasonCode: 'data-reset' });
+		}
+		repairedTakeGraph = true;
 	}
 	if (!changes.length || (!clips.length && !takeGroups.length)) return null;
-	return { playlist: { ...playlist, state: { ...state, clips, takeGroups } }, changes, ...(rebuiltOrder ? { takeGraph: takeGroups } : {}) };
+	return { playlist: { ...playlist, state: { ...state, clips, takeGroups } }, changes, ...(repairedTakeGraph ? { takeGraph: takeGroups } : {}) };
 }
 
 function assertDormantBeatExtent(value: unknown, path: string): void {
