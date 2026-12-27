@@ -26,7 +26,7 @@ import {
 import {
 	restoreRecoveryCollection, restoreRecoveryLoop, restoreRecoveryRecord, restoreRecoveryTiming,
 	restoreSoundscaperRecoveryAlternatives, restoreSoundscaperRecoveryAnnotations, restoreSoundscaperRecoveryMastering,
-	restoreSoundscaperRecoveryProjectBin, restoreSoundscaperRecoverySequences,
+	restoreSoundscaperRecoveryProjectBin, restoreSoundscaperRecoverySequences, type RecoverySectionAdmission,
 } from './editor-project-recovery-sections.ts';
 import { repairSoundscaperRecoveryTakeMedia, restoreSoundscaperRecoveryTakeGroups } from './editor-project-recovery-takes.ts';
 import { repairSoundscaperRecoverySequenceNames } from './editor-project-recovery-timing.ts';
@@ -209,7 +209,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 		sampleRate: integer(raw.sampleRate, 1, 768_000, 48_000),
 		masterChannels: integer(raw.masterChannels, 1, 64, 2),
 	});
-	const attempt = (path: string, update: (draft: RecordValue) => void, relationships = false, reportFailure = true): boolean => {
+	const attempt: RecoverySectionAdmission = (path, update, relationships = false, reportFailure = true) => {
 		const draft = structuredClone(project) as unknown as RecordValue;
 		try {
 			update(draft);
@@ -219,7 +219,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			project = draft as unknown as SoundscaperProject;
 			return true;
 		} catch (error) {
-			if (reportFailure) note(path, `Removed or reset invalid data: ${error instanceof Error ? error.message : String(error)}`);
+			const reportFailureTo = typeof reportFailure === 'function' ? reportFailure : reportFailure && note;
+			if (reportFailureTo) reportFailureTo(path, `Removed or reset invalid data: ${error instanceof Error ? error.message : String(error)}`);
 			return false;
 		}
 	};
@@ -344,7 +345,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 			attempt('mixer', (draft) => { draft.mixer = raw.mixer; });
 		}
 	}
-	restoreRecoveryCollection('automationLanes', raw.automationLanes, attempt,
+	restoreRecoveryCollection('automationLanes', raw.automationLanes, attempt, note,
 		createSoundscaperRecoveryAutomationRepair(raw.automationLanes, project, note));
 	restoreSoundscaperRecoveryFreezes(raw.tracks, acceptedTracks, attempt, freezeMetadataRepairs, note);
 	const selection = repairSelection(raw.selection, acceptedTracks, ids(project.clips), ids(project.timelineAnnotations));

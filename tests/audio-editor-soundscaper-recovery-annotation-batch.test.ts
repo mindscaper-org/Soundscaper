@@ -61,6 +61,22 @@ void test('recovery batches valid markers around damage and reports the original
 	} finally { restore(); }
 });
 
+void test('recovery reports a rejected marker without readmitting the same draft', context => {
+	const original = markerProject(4);
+	const damaged = { ...original, timelineAnnotations: original.timelineAnnotations.map((marker, index) => (
+		index === 2 ? { ...marker, positionFrame: -1 } : marker
+	)) };
+	const { sizes, restore } = observeAnnotationDrafts(context, original.id);
+	try {
+		const result = repairSoundscaperProject(damaged, new Set());
+		assert.deepEqual(result.project.timelineAnnotations.map(marker => marker.id), ['marker-0', 'marker-1', 'marker-3']);
+		const changes = result.changes.filter(change => change.path.startsWith('timelineAnnotations'));
+		assert.deepEqual(changes.map(change => change.path), ['timelineAnnotations[2]']);
+		assert.match(changes[0]!.reason, /^Removed or reset invalid data: .*positionFrame/u);
+		assert.equal(sizes.filter(size => size === 2).length, 2);
+	} finally { restore(); }
+});
+
 function observeAnnotationDrafts(context: TestContext, projectId: string) {
 	const sizes: number[] = [];
 	const clone = globalThis.structuredClone;

@@ -20,14 +20,15 @@ import { repairSignatureEvents, repairTempoEvents } from './editor-project-recov
 import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
 
 type DataRecord = Record<string, unknown>;
-type Admission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean) => boolean;
+type RecoveryNote = (path: string, reason: string) => void;
+export type RecoverySectionAdmission = (path: string, update: (draft: DataRecord) => void, relationships?: boolean, reportFailure?: boolean | RecoveryNote) => boolean;
 type RepairCollectionItem = (item: unknown, path: string, admit: (candidate: unknown) => boolean) => boolean;
 type BinItemMember = Readonly<{ index: number; clip: DataRecord; restoredLink?: true }>;
 const ALTERNATIVES = ['subprojects', 'trackPlaylists', 'sessionSnapshots'] as const;
 const BEXT_LOUDNESS_FIELDS = ['loudnessValue', 'loudnessRange', 'maxTruePeakLevel', 'maxMomentaryLoudness', 'maxShortTermLoudness'] as const satisfies readonly BextLoudnessField[];
 
 /** Restore independent fields when one damaged field keeps a complete section from being admitted. */
-export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', value: unknown, attempt: Admission,
+export function restoreRecoveryRecord(section: 'metadata' | 'master' | 'view', value: unknown, attempt: RecoverySectionAdmission,
 	note: (path: string, reason: string) => void,
 ): void {
 	const saved = record(value);
@@ -107,7 +108,7 @@ function repairCartPostTimers(value: unknown): Readonly<{ value: DataRecord; omi
 }
 
 /** Use the disabled default only when the saved loop bounds admit unchanged. */
-export function restoreRecoveryLoop(value: unknown, attempt: Admission, note: (path: string, reason: string) => void): void {
+export function restoreRecoveryLoop(value: unknown, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void): void {
 	const loop = record(value);
 	if (loop && typeof loop.enabled !== 'boolean' && attempt('loop', draft => {
 		draft.loop = { ...loop, enabled: false };
@@ -119,7 +120,7 @@ export function restoreRecoveryLoop(value: unknown, attempt: Admission, note: (p
 }
 
 /** Restore each authoritative clock with a matching legacy projection. */
-export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note: (path: string, reason: string) => void): void {
+export function restoreRecoveryTiming(raw: DataRecord, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void): void {
 	const fields = ['tempoMap', 'signatureMap'] as const;
 	const timingPath = 'tempo, tempoMap, signatureMap';
 	const restoreMaps = (draft: DataRecord): void => { for (const field of fields) draft[field] = raw[field]; };
@@ -176,8 +177,8 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: Admission, note:
 
 /** Restore valid runs in order. These collections reference already admitted owners. */
 export function restoreRecoveryCollection(
-	field: 'timelineAnnotations' | 'automationLanes' | 'masteringSequences' | 'metadata.sessionSnapshots', value: unknown, attempt: Admission,
-	repairItem?: RepairCollectionItem,
+	field: 'timelineAnnotations' | 'automationLanes' | 'masteringSequences' | 'metadata.sessionSnapshots', value: unknown, attempt: RecoverySectionAdmission,
+	note: RecoveryNote, repairItem: RepairCollectionItem,
 ): void {
 	if (!Array.isArray(value) || !value.length) return;
 	const items: readonly unknown[] = value;
@@ -188,7 +189,7 @@ export function restoreRecoveryCollection(
 		if (field === 'metadata.sessionSnapshots') draft.metadata = { ...metadata, sessionSnapshots: combined };
 		else draft[field] = combined;
 	};
-	const admit = (start: number, end: number, reportFailure: boolean): boolean => attempt(`${field}[${String(start)}]`, draft => {
+	const admit = (start: number, end: number, reportFailure: false | RecoveryNote): boolean => attempt(`${field}[${String(start)}]`, draft => {
 		append(draft, start === 0 && end === items.length ? items : items.slice(start, end));
 	}, false, reportFailure);
 	if (items.length === 1) { restoreItem(0); return; }
@@ -196,14 +197,13 @@ export function restoreRecoveryCollection(
 	restoreRange(0, items.length);
 
 	function restoreItem(index: number): void {
-		if (repairItem) {
-			if (admit(index, index + 1, false)) return;
-			const path = `${field}[${String(index)}]`;
-			if (repairItem(items[index], path, candidate => attempt(path, draft => {
-				append(draft, [candidate]);
-			}, false, false))) return;
-		}
-		admit(index, index + 1, true);
+		let failure: string | undefined;
+		if (admit(index, index + 1, (_, reason) => { failure = reason; })) return;
+		const path = `${field}[${String(index)}]`;
+		if (repairItem(items[index], path, candidate => attempt(path, draft => {
+			append(draft, [candidate]);
+		}, false, false))) return;
+		if (failure !== undefined) note(path, failure);
 	}
 
 	function restoreRange(start: number, end: number): void {
@@ -220,7 +220,7 @@ export function restoreRecoveryCollection(
 
 /** Restore verified Project Bin clips, admitting the whole item when its bin link marker needs repair. */
 export function restoreSoundscaperRecoveryProjectBin(saved: readonly unknown[], clips: readonly unknown[], slots: readonly number[],
-	attempt: Admission, note: (path: string, reason: string) => void,
+	attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void,
 ): void {
 	const setClips = (draft: DataRecord, items: readonly unknown[]): void => {
 		draft.projectBin = { ...record(draft.projectBin), clips: items };
@@ -309,11 +309,11 @@ function recoverableBinItems(saved: readonly unknown[], availableSlots: Readonly
 }
 
 /** Repair annotations only when their saved identity and batch owner agree. */
-export function restoreSoundscaperRecoveryAnnotations(value: unknown, attempt: Admission, note: (path: string, reason: string) => void): void {
+export function restoreSoundscaperRecoveryAnnotations(value: unknown, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void): void {
 	if (!Array.isArray(value)) return;
 	const annotations: readonly unknown[] = value;
 	let authority: ReturnType<typeof recoveryAnnotationAuthority> | undefined;
-	restoreRecoveryCollection('timelineAnnotations', annotations, attempt, (item, path, admit) => {
+	restoreRecoveryCollection('timelineAnnotations', annotations, attempt, note, (item, path, admit) => {
 		const annotation = record(item);
 		if (typeof annotation?.id !== 'string' || annotations.length > AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS.maximumAnnotations) return false;
 		const repair = repairSoundscaperRecoveryAnnotation(annotation);
@@ -339,13 +339,13 @@ function recoveryAnnotationAuthority(items: readonly unknown[]) {
 }
 
 /** Recover malformed gaps and cue titles while retaining the authored order and region references. */
-export function restoreSoundscaperRecoveryMastering(value: unknown, project: SoundscaperProject, attempt: Admission,
+export function restoreSoundscaperRecoveryMastering(value: unknown, project: SoundscaperProject, attempt: RecoverySectionAdmission,
 	note: (path: string, reason: string) => void,
 ): void {
 	if (!Array.isArray(value) || !value.length) return;
 	const sequences: readonly unknown[] = value;
 	let byId: ReadonlyMap<unknown, DataRecord | null> | undefined;
-	restoreRecoveryCollection('masteringSequences', sequences, attempt, (item, path, admit) => {
+	restoreRecoveryCollection('masteringSequences', sequences, attempt, note, (item, path, admit) => {
 		const sequence = record(item);
 		if (typeof sequence?.id !== 'string' || !Array.isArray(sequence.entries)
 			|| sequence.entries.length > MASTERING_SEQUENCE_LIMITS.maximumEntries) return false;
@@ -389,7 +389,7 @@ export function restoreSoundscaperRecoveryMastering(value: unknown, project: Sou
 
 /** Alternatives can only be validated after their source inventory and timeline owners exist. */
 export function restoreSoundscaperRecoveryAlternatives(
-	value: unknown, sources: SoundscaperProject['sources'], attempt: Admission,
+	value: unknown, sources: SoundscaperProject['sources'], attempt: RecoverySectionAdmission,
 	note: (path: string, reason: string, reasonCode: ProjectRecoveryReasonCode) => void,
 ): void {
 	const saved = record(value);
@@ -402,7 +402,7 @@ export function restoreSoundscaperRecoveryAlternatives(
 		const install = (draft: DataRecord, value: unknown): void => { draft.metadata = { ...record(draft.metadata), [key]: value }; };
 		if (key === 'sessionSnapshots' && Array.isArray(entries) && entries.length) {
 			let snapshotsById: ReadonlyMap<unknown, DataRecord | null> | undefined;
-			restoreRecoveryCollection('metadata.sessionSnapshots', entries, attempt, (item, itemPath, admit) => {
+			restoreRecoveryCollection('metadata.sessionSnapshots', entries, attempt, note, (item, itemPath, admit) => {
 				const snapshot = record(item);
 				if (!snapshot || entries.length > SESSION_SNAPSHOT_LIMIT) return false;
 				snapshotsById ??= exactRecordIdIndex(entries.map(record).filter(row => row !== null));
@@ -512,7 +512,7 @@ function recoverActivePlaylistIndex(playlists: readonly unknown[], activeId: unk
 }
 
 /** Restore surviving sequence clocks before any track is admitted. */
-export function restoreSoundscaperRecoverySequences(raw: DataRecord, attempt: Admission, note: (path: string, reason: string) => void): void {
+export function restoreSoundscaperRecoverySequences(raw: DataRecord, attempt: RecoverySectionAdmission, note: (path: string, reason: string) => void): void {
 	const rows: readonly unknown[] = Array.isArray(raw.sequences) ? raw.sequences : [];
 	const empty = rows.map(value => {
 		const sequence = record(value);
