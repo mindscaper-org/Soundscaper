@@ -22,16 +22,22 @@ type DeferredGroup = Readonly<{ slot: number; group: DataRecord }> &
 export function repairSoundscaperRecoveryTakeMedia(
 	value: unknown, available: Pick<ReadonlySet<string>, 'has'>, path: string,
 	note: (path: string, reason: string, reasonCode: 'take-media-unavailable') => void,
+	savedSlots?: number[],
 ): unknown[] {
-	return values(value).flatMap((value, groupIndex) => {
+	const retained: unknown[] = [];
+	const keep = (group: unknown, slot: number): void => {
+		retained.push(group);
+		savedSlots?.push(slot);
+	};
+	values(value).forEach((value, groupIndex) => {
 		const group = record(value);
-		if (!group || !Array.isArray(group.takes)) return [value];
+		if (!group || !Array.isArray(group.takes)) return keep(value, groupIndex);
 		const originalTakes = values(group.takes);
 		const firstUnavailable = originalTakes.findIndex((value, index) => {
 			const sourceId = record(value)?.sourceId;
 			return !(index in originalTakes) || (typeof sourceId === 'string' && !available.has(sourceId));
 		});
-		if (firstUnavailable === -1) return [value];
+		if (firstUnavailable === -1) return keep(value, groupIndex);
 		const removedIds = new Set<string>();
 		const removedLanes = new Set<string>();
 		const takes = originalTakes.filter((value, index) => {
@@ -43,21 +49,22 @@ export function repairSoundscaperRecoveryTakeMedia(
 			note(`${path}[${String(groupIndex)}].takes[${String(index)}]`, 'Removed a take whose media is unavailable.', 'take-media-unavailable');
 			return false;
 		});
-		if (takes.length === originalTakes.length) return [value];
-		if (takes.length === 0) return [];
+		if (takes.length === originalTakes.length) return keep(value, groupIndex);
+		if (takes.length === 0) return;
 		const savedRegions = values(group.compRegions);
 		const compRegions = savedRegions.filter(region => {
 			const takeId = record(region)?.takeId;
 			return typeof takeId !== 'string' || !removedIds.has(takeId);
 		});
 		// Rebuilding an absent order must retain the complete authored comp.
-		if (!Object.hasOwn(group, 'laneOrder') && compRegions.length !== savedRegions.length) return [];
-		return [{ ...keepTakeLanes(group, takes, removedLanes), compRegions }];
+		if (!Object.hasOwn(group, 'laneOrder') && compRegions.length !== savedRegions.length) return;
+		keep({ ...keepTakeLanes(group, takes, removedLanes), compRegions }, groupIndex);
 	});
+	return retained;
 }
 
 /** Restore damaged groups after independently valid groups have claimed their exact ownership. */
-export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unknown, attempt: Admission,
+export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unknown, savedSlots: readonly number[], attempt: Admission,
 	note: (path: string, reason: string) => void,
 ): void {
 	const groups = values(value);
@@ -74,7 +81,8 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 		}
 		draft.takeGroups = current;
 	}, false, report);
-	for (const [slot, value] of groups.entries()) {
+	for (const [index, value] of groups.entries()) {
+		const slot = savedSlots[index]!;
 		const group = record(value);
 		if (typeof group?.id === 'string' && !Object.hasOwn(group, 'laneOrder')) {
 			const laneOrder = values(group.lanes).map(lane => record(lane)?.id);
@@ -128,7 +136,6 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 	if (!pending.length) return;
 	const byId = exactRecordIdIndex(groups.map(record).filter(group => group !== null));
 	const savedGroups = values(saved);
-	const savedSlots = new Map(savedGroups.map((group, slot) => [group, slot]));
 	const originalById = pending.some(candidate => !('laneOrder' in candidate))
 		? exactRecordIdIndex(savedGroups.map(record).filter(group => group !== null)) : null;
 	let savedIdentities: ReturnType<typeof exactSavedTakeIdentities> | undefined;
@@ -139,7 +146,7 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 		// Keep the admitted groups and test the restored row at its original relative position.
 		while (position < admitted.length && admitted[position]! < slot) position += 1;
 		if (byId.get(group.id) === group) {
-			const path = `takeGroups[${String(savedSlots.get(group) ?? slot)}]`;
+			const path = `takeGroups[${String(slot)}]`;
 			if ('laneOrder' in candidate) {
 				if (insert(slot, position, { ...group, laneOrder: candidate.laneOrder }, false)) {
 					admitted.splice(position, 0, slot);

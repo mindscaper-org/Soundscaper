@@ -123,7 +123,8 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const savedBinClips = values(bin?.clips);
 	if (bin) raw.projectBin = { ...bin, clips: repairClips(bin.clips, 'projectBin.clips', available, binSlots, note) };
 	const savedTakeGroups = raw.takeGroups;
-	raw.takeGroups = repairSoundscaperRecoveryTakeMedia(savedTakeGroups, available, 'takeGroups', note);
+	const takeGroupSlots: number[] = [];
+	raw.takeGroups = repairSoundscaperRecoveryTakeMedia(savedTakeGroups, available, 'takeGroups', note, takeGroupSlots);
 	const clipIds = ids(raw.clips);
 	const trackIds = ids(raw.tracks);
 	raw.tracks = values(raw.tracks).map((value, index) => {
@@ -258,7 +259,7 @@ export function repairSoundscaperProject(value: unknown, availableSourceIds: Rea
 	const binClips = values(record(raw.projectBin)?.clips);
 	restoreSoundscaperRecoveryProjectBin(savedBinClips, binClips, binSlots, attempt, note);
 	restoreSoundscaperRecoveryAnnotations(raw.timelineAnnotations, attempt, note);
-	restoreSoundscaperRecoveryTakeGroups(raw.takeGroups, savedTakeGroups, attempt, note);
+	restoreSoundscaperRecoveryTakeGroups(raw.takeGroups, savedTakeGroups, takeGroupSlots, attempt, note);
 	for (const field of ['nativePluginStates', 'assistanceAssets'] as const) {
 		const items = values(raw[field]);
 		if (items.length > 1 && attempt(field, draft => { draft[field] = items; }, false, false)) continue;

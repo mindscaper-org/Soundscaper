@@ -16,7 +16,7 @@ import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js'
 for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid-lane-id', 'ambiguous-lanes',
 	'wrong-lane-order', 'invalid-audio-extent', 'only-lane-after-media-loss', 'competing-lane-after-media-loss', 'bad-selected-body',
 	'missing-lane-inventory', 'missing-lane-inventory-with-incomplete-order', 'missing-lane-inventory-with-unavailable-competitor',
-	'explicit-empty-lane-inventory', 'missing-order-after-media-loss', 'invalid-order-after-media-loss',
+	'explicit-empty-lane-inventory', 'missing-order-after-media-loss', 'missing-order-after-earlier-group-loss', 'invalid-order-after-media-loss',
 	'malformed-lane-after-media-loss', 'malformed-order-entry-after-media-loss', 'malformed-take-lane-after-media-loss',
 	'malformed-comp-reference-after-media-loss'] as const) {
 	void test(`A real Recover Copy can flatten the exact comp after ${damage}`, async context => {
@@ -28,7 +28,9 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 		const [selected, other] = recorded.takes;
 		assert.ok(selected && other);
 		const missingInventory = damage.startsWith('missing-lane-inventory');
-		const damagedOrder = damage === 'missing-order-after-media-loss' || damage === 'invalid-order-after-media-loss';
+		const losesEarlierGroup = damage === 'missing-order-after-earlier-group-loss';
+		const missingOrder = damage === 'missing-order-after-media-loss' || losesEarlierGroup;
+		const damagedOrder = missingOrder || damage === 'invalid-order-after-media-loss';
 		const malformedReference = damage.startsWith('malformed-');
 		const losesOtherTake = damagedOrder || malformedReference || damage === 'only-lane-after-media-loss';
 		const hasTwoLanes = damage === 'ambiguous-lanes' || losesOtherTake || missingInventory;
@@ -49,14 +51,22 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 		};
 		const sources = [...cycle.pcm.map(({ source, channels }) => ({ ...source,
 			contentSha256: independentlyHashPcm(channels.map(channel => Float32Array.from(channel)), source.chunkFrames) })), independent];
-		const project = createSoundscaperProject({ id, sampleRate, sources, tracks, sequences, primarySequenceId, takeGroups: [authored, sibling] });
+		const earlier = { ...sibling, id: 'early-group', startSample: 80, endSample: 88,
+			laneOrder: ['early-lane'], lanes: [{ id: 'early-lane' }],
+			takes: [{ ...other, id: 'early-take', laneId: 'early-lane', startSample: 80, endSample: 88 }], compRegions: [],
+		};
+		const takeGroups = losesEarlierGroup ? [earlier, authored, sibling] : [authored, sibling];
+		const project = createSoundscaperProject({ id, sampleRate, sources, tracks, sequences, primarySequenceId, takeGroups });
+		const compSlot = losesEarlierGroup ? 1 : 0;
+		const savedSibling = project.takeGroups.at(-1);
+		assert.ok(savedSibling);
 		const saved = await archive.exportScapeProject(project, cycle.store);
 		assert.ok(saved.blob);
 		let input = await rewriteScapeProjectDocument(saved.blob, (document: unknown) => {
 			const raw = document as { metadata: Record<string, unknown>;
 				takeGroups: (Record<string, unknown> & { takes: Record<string, unknown>[] })[] };
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
-			const group = raw.takeGroups[0]!;
+			const group = raw.takeGroups[compSlot]!;
 			if (malformedReference) {
 				const value = { toString: null };
 				if (damage === 'malformed-lane-after-media-loss') group.lanes = [{ id: value }, { id: other.laneId }];
@@ -68,7 +78,7 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 				return;
 			}
 			if (damagedOrder) {
-				if (damage === 'missing-order-after-media-loss') delete group.laneOrder;
+				if (missingOrder) delete group.laneOrder;
 				else group.laneOrder = null;
 				return;
 			}
@@ -112,13 +122,13 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 		const reopened: unknown = await store.loadProject(recovered.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
-		const restoredOrder = damage === 'missing-order-after-media-loss';
+		const restoredOrder = missingOrder;
 		const keepsSelected = restoredOrder || damage === 'missing-lane-id' || damage === 'missing-lane-inventory' || damage === 'unrelated-metadata';
 		assert.deepEqual(reopened.tracks, project.tracks);
 		assert.deepEqual(reopened.sequences, project.sequences);
 		const survivingComp = { ...authored, takes: [selected], lanes: [{ id: selected.laneId }], laneOrder: [selected.laneId] };
-		assert.deepEqual(reopened.takeGroups, restoredOrder ? [survivingComp, project.takeGroups[1]]
-			: keepsSelected ? project.takeGroups : [project.takeGroups[1]]);
+		assert.deepEqual(reopened.takeGroups, restoredOrder ? [survivingComp, savedSibling]
+			: keepsSelected ? project.takeGroups : [savedSibling]);
 		assertPcmChannelsEqual(await readCustodyPcm(store, independent), [independentPcm], 'independent take PCM');
 		if (corruptSource !== null) assert.equal(reopened.sources.some(source => source.id === corruptSource), false);
 		const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined)
@@ -126,7 +136,7 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 		assert.deepEqual(changes.map(({ path, reasonCode }) => [path, reasonCode]), damage === 'missing-lane-id'
 			? [['takeGroups[0].takes[0].laneId', 'data-reset']]
 			: damage === 'missing-lane-inventory' ? [['takeGroups[0].lanes', 'data-reset']]
-			: restoredOrder ? [['takeGroups[0].laneOrder', 'data-reset']] : []);
+			: restoredOrder ? [[`takeGroups[${String(compSlot)}].laneOrder`, 'data-reset']] : []);
 		if (!keepsSelected) return;
 		const expected = cycle.pcm.find(item => item.source.id === selected.sourceId);
 		const savedSource = reopened.sources.find(source => source.id === selected.sourceId);
@@ -135,7 +145,7 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 		await controller.actions.project.open(reopened);
 		await controller.actions.takeComp.flatten(authored.id);
 		const flattened = clipboardProject(controller.project);
-		assert.deepEqual(flattened.takeGroups, [project.takeGroups[1]]);
+		assert.deepEqual(flattened.takeGroups, [savedSibling]);
 		const clip = flattened.clips[0];
 		assert.ok(clip?.kind === 'audio');
 		assert.deepEqual([clip.timelineStartFrame, clip.durationFrames, clip.sourceStartFrame], [96, 8, 0]);
