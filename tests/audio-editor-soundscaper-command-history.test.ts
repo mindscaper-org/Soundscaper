@@ -121,6 +121,13 @@ test('a Soundscaper rename shares the admitted command view with its draft', con
 	assert.equal(updated.present.title, 'After');
 	assert.deepEqual(updated.present.timelineAnnotations, project.timelineAnnotations);
 	assert.equal(undoSoundscaperProjectCommand(updated).present.title, 'Before');
+	const batch = executeSoundscaperProjectCommand(updated, { type: 'batch', commands: [
+		{ type: 'tempo/set', bpm: 60 },
+		{ type: 'project/rename', title: 'After tempo change' },
+	] }, { now: LATER });
+	assert.equal(batch.present.title, 'After tempo change');
+	assert.deepEqual(batch.present.tempoMap.events[0]!.bpm, { num: 60, den: 1 });
+	assert.equal(batch.present.revision, updated.present.revision + 1);
 });
 
 test('inherited ADM width changes reconcile the baseline main output geometry', () => {
