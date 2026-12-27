@@ -20,6 +20,27 @@ void test('recovery admits intact timeline markers together when another section
 	} finally { restore(); }
 });
 
+void test('recovery reuses its private full marker array for admission', context => {
+	const original = markerProject(32);
+	const damaged = { ...original, metadata: { damaged: true } };
+	let privateMarkers: unknown;
+	let reused = false;
+	const clone = globalThis.structuredClone;
+	const monitor = context.mock.method(globalThis, 'structuredClone', <Value>(value: Value, options?: StructuredSerializeOptions): Value => {
+		const copy = clone(value, options);
+		if (value === damaged) privateMarkers = (copy as typeof damaged).timelineAnnotations;
+		else if (value && typeof value === 'object' && 'timelineAnnotations' in value && privateMarkers
+			&& value.timelineAnnotations === privateMarkers) reused = true;
+		return copy;
+	});
+	try {
+		const result = repairSoundscaperProject(damaged, new Set());
+		assert.ok(reused, 'recovery never admitted the private marker array');
+		assert.deepEqual(result.project.timelineAnnotations, original.timelineAnnotations);
+		assert.notEqual(result.project.timelineAnnotations, original.timelineAnnotations);
+	} finally { monitor.mock.restore(); }
+});
+
 void test('recovery batches valid markers around damage and reports the original positions', context => {
 	const original = markerProject(96);
 	const damaged = { ...original, timelineAnnotations: original.timelineAnnotations.map((marker, index) => {

@@ -182,14 +182,14 @@ export function restoreRecoveryCollection(
 	if (!Array.isArray(value) || !value.length) return;
 	const items: readonly unknown[] = value;
 	const append = (draft: DataRecord, additions: readonly unknown[]): void => {
-		if (field === 'metadata.sessionSnapshots') {
-			const metadata = record(draft.metadata);
-			const current: readonly unknown[] = Array.isArray(metadata?.sessionSnapshots) ? metadata.sessionSnapshots : [];
-			draft.metadata = { ...metadata, sessionSnapshots: [...current, ...additions] };
-		} else draft[field] = [...draft[field] as readonly unknown[], ...additions];
+		const metadata = field === 'metadata.sessionSnapshots' ? record(draft.metadata) : null;
+		const current = metadata?.sessionSnapshots ?? draft[field];
+		const combined = Array.isArray(current) && current.length ? [...current, ...additions] : additions;
+		if (field === 'metadata.sessionSnapshots') draft.metadata = { ...metadata, sessionSnapshots: combined };
+		else draft[field] = combined;
 	};
 	const admit = (start: number, end: number, reportFailure: boolean): boolean => attempt(`${field}[${String(start)}]`, draft => {
-		append(draft, items.slice(start, end));
+		append(draft, start === 0 && end === items.length ? items : items.slice(start, end));
 	}, false, reportFailure);
 	if (items.length === 1) { restoreItem(0); return; }
 	if (admit(0, items.length, false)) return;
