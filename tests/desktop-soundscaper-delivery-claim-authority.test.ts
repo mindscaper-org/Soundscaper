@@ -130,16 +130,19 @@ test('a delivery claim rechecks committed project, destination and job authority
 		await queue.releaseClaim(fresh.claimId);
 
 		const moved = join(appDataPath, 'temporarily-moved');
-		await rename(output, moved);
-		const { claim: missingRoot } = await whileClaimObserves(current, async () => {
-			await rename(moved, output);
-			const newer = await queue.claimNext(current.authority, current.jobId);
-			assert.ok(newer);
-			assert.deepEqual({ ...persisted.get(current.jobId) }, { state: 'running', attempt: 2, claim_id: newer.claimId });
-			await queue.releaseClaim(newer.claimId);
-		});
-		assert.equal(await missingRoot, null);
-		assert.deepEqual({ ...persisted.get(current.jobId) }, { state: 'queued', attempt: 2, claim_id: null });
+		for (const expectedAttempt of [2, 3]) {
+			const missingRoot = expectedAttempt === 2;
+			if (missingRoot) await rename(output, moved);
+			const { claim: olderObservation } = await whileClaimObserves(current, async () => {
+				if (missingRoot) await rename(moved, output);
+				const newer = await queue.claimNext(current.authority, current.jobId);
+				assert.ok(newer);
+				assert.deepEqual({ ...persisted.get(current.jobId) }, { state: 'running', attempt: expectedAttempt, claim_id: newer.claimId });
+				await queue.releaseClaim(newer.claimId);
+			});
+			assert.equal(await olderObservation, null, 'the earlier observation cannot claim a more recent attempt');
+			assert.deepEqual({ ...persisted.get(current.jobId) }, { state: 'queued', attempt: expectedAttempt, claim_id: null });
+		}
 		const recovered = await queue.claimNext(current.authority, current.jobId);
 		assert.ok(recovered);
 		await sealDelivery(queue, recovered.claimId);

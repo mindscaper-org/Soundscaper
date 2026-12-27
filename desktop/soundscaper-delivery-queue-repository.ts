@@ -277,15 +277,15 @@ export class SoundscaperDeliveryQueueRepository {
 		return byJob;
 	}
 
-	claim(jobId: string, claimId: string): boolean {
+	claim(jobId: string, claimId: string, expectedAttempt?: number): boolean {
 		try {
 			this.mutation('claimed', jobId, 'running', () => {
 				const update = this.#writeClaim ??= this.#database.prepare(`
 					UPDATE delivery_queue SET state = 'running', claim_id = ?, attempt = attempt + 1,
 						progress = 0, last_failure_code = NULL,
-						updated_at_ms = MAX(updated_at_ms, ?) WHERE job_id = ? AND state = 'queued'
+						updated_at_ms = MAX(updated_at_ms, ?) WHERE job_id = ? AND state = 'queued' AND attempt = COALESCE(?, attempt)
 				`);
-				if (update.run(claimId, this.#now(), jobId).changes !== 1) throw new SoundscaperDeliveryClaimRaceError();
+				if (update.run(claimId, this.#now(), jobId, expectedAttempt ?? null).changes !== 1) throw new SoundscaperDeliveryClaimRaceError();
 			});
 			return true;
 		} catch (error) {
