@@ -235,6 +235,41 @@ test('a queue-wide claim does not load plans after the first eligible delivery',
 	} finally { observeAll.mock.restore(); observeGet.mock.restore(); }
 });
 
+test('a paused delivery preflight skips decoding the renderer plan', async context => {
+	const fixture = await deliveryClaimFixture(context, 1);
+	const description = createSoundscaperDeliveryDescriptionV1({
+		label: 'Delivery with programme notes', projectIdentity: PROJECT, destinationGrantId: fixture.grantId,
+		plan: createSoundscaperPersistentAudioDeliveryPlanV1({
+			settings: { format: 'wav', programmeNotes: '音形'.repeat(8_192) },
+			exportPlan: { format: 'wav', sampleRate: 48_000, range: 'project' },
+		}),
+	});
+	const job = await fixture.service.enqueue(description, null, admission(description));
+	const current = authority(description);
+	const parse = JSON.parse;
+	let decodedBytes = 0;
+	const observe = context.mock.method(JSON, 'parse', (value: string, reviver?: Parameters<typeof parse>[1]): unknown => {
+		if (value === description.planPayload) decodedBytes += Buffer.byteLength(value);
+		return parse(value, reviver) as unknown;
+	});
+	try {
+		fixture.gateRevalidation();
+		const holding = fixture.service.claimNext(current, job.jobId);
+		try {
+			await fixture.revalidating;
+			fixture.service.pause();
+		} finally { fixture.releaseRevalidation(); }
+		assert.equal(await holding, null);
+		assert.equal(decodedBytes, 2 * Buffer.byteLength(description.planPayload), 'the blocked claim only verifies the saved plan payload and current authority');
+	} finally { observe.mock.restore(); }
+	fixture.service.resume();
+	const claim = await fixture.service.claimNext(current, job.jobId);
+	assert.ok(claim);
+	assert.deepEqual(claim.plan, parse(description.planPayload) as unknown);
+	await sealDelivery(fixture.service, claim.claimId);
+	assert.equal((await completeDelivery(fixture.service, claim)).state, 'completed');
+});
+
 test('cancelling and retrying an unstarted delivery do not load its plan or prior report', async context => {
 	const { service, grantId, outputRoot } = await deliveryClaimFixture(context, 0);
 	const description = createSoundscaperDeliveryDescriptionV1({

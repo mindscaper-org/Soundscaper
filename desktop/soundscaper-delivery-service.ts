@@ -278,7 +278,6 @@ export class SoundscaperDeliveryService {
 				this.#repository.setState(row.job_id, 'stale', error.code);
 				continue;
 			}
-			const plan = soundscaperDeliveryClaimPlan(description);
 			const root = this.#roots.require(description.destinationGrantId);
 			const validRoot = await this.#roots.revalidate(root);
 			await this.#assertSavedProject(description.projectIdentity);
@@ -291,6 +290,7 @@ export class SoundscaperDeliveryService {
 				}
 				continue;
 			}
+			const plan = soundscaperDeliveryClaimPlan(description);
 			const claimId = randomId();
 			if (!this.#repository.claim(row.job_id, claimId, row.attempt)) continue;
 			return Object.freeze({ jobId: row.job_id, claimId, description, plan });
