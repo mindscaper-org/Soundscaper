@@ -7,7 +7,7 @@ import {
 	sameAudioTrackFreezeV1,
 	type AudioTrackFreezeV1,
 } from '../common/editor/audio-track-freeze-v21.ts';
-import type { AudioDeliveryProjectionOptions, PlaybackProjectService } from '../common/editor/controller/source/playback-project-service.ts';
+import type { AudioDeliveryProjectionOptions, PlaybackProjectService, PreparedPlaybackActivation } from '../common/editor/controller/source/playback-project-service.ts';
 import type { TransientAnalysisPcmStore } from '../common/editor/controller/analysis/transient-analysis-pcm-access.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { normalizeMixerGraphV21 } from '../common/editor/mixer-graph-v21.ts';
@@ -25,7 +25,7 @@ import { createFreezeSidechainCheck, soundscaperFreezeSidechainProblem } from '.
 import { createFreezeRackAutomationSelector, type FreezeRackAutomationSelector } from './editor-audio-track-freeze-automation.ts';
 import { createFreezeTrackClipSelector, renderedFreezeClip, type FreezeTrackClipSelector } from './editor-audio-track-freeze-clips.ts';
 import { createSoundscaperFreezeAdmissions, type FreezeAdmission } from './editor-audio-track-freeze-admissions.ts';
-import { createSoundscaperFreezePreparations } from './editor-audio-track-freeze-preparation.ts';
+import { createSoundscaperFreezePreparations, completeFreezePlaybackActivation } from './editor-audio-track-freeze-preparation.ts';
 import {
 	createSoundscaperFreezePcmAccess, freezePcmSourceBinding,
 	type FreezePcmAuthority, type VerifiedFreezePcm,
@@ -103,9 +103,9 @@ export function createSoundscaperAudioTrackFreezePlaybackService(
 	async function prepareProjectForActivation<Project extends object>(
 		project: Project,
 		options: Readonly<{ readonly signal?: AbortSignal }> = {},
-	): Promise<void> {
-		await base.prepareProjectForActivation?.(project, options);
-		await prepareNativeFreezes(project, options.signal, false);
+	): Promise<PreparedPlaybackActivation | void> {
+		const inherited = await base.prepareProjectForActivation?.(project, options);
+		return completeFreezePlaybackActivation(inherited, () => prepareNativeFreezes(project, options.signal, false));
 	}
 
 	async function prepareProjectForPlayback<Project extends object>(

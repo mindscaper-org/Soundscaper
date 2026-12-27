@@ -1,5 +1,20 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import type { PreparedPlaybackActivation } from '../common/editor/controller/source/playback-project-service.ts';
+
+export async function completeFreezePlaybackActivation(
+	inherited: PreparedPlaybackActivation | void,
+	prepareFreezes: () => Promise<boolean>,
+): Promise<PreparedPlaybackActivation | void> {
+	try {
+		await prepareFreezes();
+		return inherited;
+	} catch (error) {
+		inherited?.release();
+		throw error;
+	}
+}
+
 /** A replacement playback check takes over PCM verification for the same project. */
 export function createSoundscaperFreezePreparations() {
 	const preparations = new Map<string, AbortController>();

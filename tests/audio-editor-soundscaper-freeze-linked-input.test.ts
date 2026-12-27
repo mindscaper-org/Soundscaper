@@ -97,6 +97,33 @@ for (const state of ['missing', 'changed', 'denied', 'render-replaced'] as const
 	});
 }
 
+for (const cancel of [false, true]) {
+	void test(`Freeze passes through or releases prepared playback evidence, cancellation=${String(cancel)}`, async context => {
+		const store = createSoundscaperProjectStore({ indexedDB: null, preferOpfs: false });
+		const controller = new AbortController();
+		let releases = 0;
+		const preparation = { release: () => { releases += 1; } };
+		const playback = createSoundscaperAudioTrackFreezePlaybackService({
+			...createSoundscaperPlaybackProjectService(),
+			prepareProjectForActivation() {
+				if (cancel) controller.abort();
+				return preparation;
+			},
+		}, store);
+		context.after(async () => { playback.dispose(); await store.close(); });
+		const prepare = playback.prepareProjectForActivation;
+		assert.ok(prepare);
+		const pending = prepare(createSoundscaperProject({ id: 'freeze-activation' }), { signal: controller.signal });
+		if (cancel) await assert.rejects(async () => pending, { name: 'AbortError' });
+		else {
+			assert.equal(await pending, preparation);
+			assert.equal(releases, 0);
+			preparation.release();
+		}
+		assert.equal(releases, 1);
+	});
+}
+
 function source(id: string, pcm: Float32Array) {
 	const body = { channels: [pcm], frameCount: pcm.length, sampleRate: SAMPLE_RATE };
 	return createAudioSource({ id, sampleRate: SAMPLE_RATE, frameCount: pcm.length, channelCount: 1,
