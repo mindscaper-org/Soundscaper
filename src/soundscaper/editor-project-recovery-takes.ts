@@ -45,12 +45,14 @@ export function repairSoundscaperRecoveryTakeMedia(
 		});
 		if (takes.length === originalTakes.length) return [value];
 		if (takes.length === 0) return [];
-		return [{ ...keepTakeLanes(group, takes, removedLanes),
-			compRegions: values(group.compRegions).filter(region => {
-				const takeId = record(region)?.takeId;
-				return typeof takeId !== 'string' || !removedIds.has(takeId);
-			}),
-		}];
+		const savedRegions = values(group.compRegions);
+		const compRegions = savedRegions.filter(region => {
+			const takeId = record(region)?.takeId;
+			return typeof takeId !== 'string' || !removedIds.has(takeId);
+		});
+		// Rebuilding an absent order must retain the complete authored comp.
+		if (!Object.hasOwn(group, 'laneOrder') && compRegions.length !== savedRegions.length) return [];
+		return [{ ...keepTakeLanes(group, takes, removedLanes), compRegions }];
 	});
 }
 
