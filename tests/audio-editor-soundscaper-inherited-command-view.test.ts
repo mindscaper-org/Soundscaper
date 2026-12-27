@@ -150,11 +150,38 @@ test('renaming through history detaches the successor and Undo with two inventor
 	const renamed = executeSoundscaperProjectCommand(history, command, { now: LATER });
 	assert.equal(inventories, 2);
 	assert.deepEqual(renamed.present, expected);
+	assert.strictEqual(applySoundscaperProjectCommand(renamed.present, { type: 'project/rename', title: ' After ' }), renamed.present);
+	assert.strictEqual(executeSoundscaperProjectCommand(renamed, { type: 'project/rename', title: ' After ' }), renamed);
+	assert.equal(inventories, 2);
 	const retained = renamed.undoStack[0]!.project.sources;
 	assert.notEqual(renamed.present.sources, history.present.sources);
 	assert.notEqual(renamed.present.sources[0], history.present.sources[0]);
 	assert.notEqual(renamed.present.sources[0], retained[0]);
 	assert.notEqual(retained[0], history.present.sources[0]);
+});
+
+test('a title change retains the detached, admitted selection arrays', context => {
+	const sequenceId = 'main-sequence';
+	const project = createSoundscaperProject({
+		title: 'Before', now: NOW,
+		timelineAnnotations: [{ id: 'cue', sequenceId, kind: 'marker', anchor: 'sample',
+			positionFrame: 0, name: 'Cue', color: 'auto', batchId: null, opaqueExtensions: {} }],
+		selection: { startFrame: 0, endFrame: 0, trackIds: [], clipIds: [], annotationIds: ['cue'] },
+	});
+	const clone = structuredClone;
+	const selections: (typeof project.selection)[] = [];
+	context.mock.method(globalThis, 'structuredClone', (value: unknown, options?: StructuredSerializeOptions) => {
+		const copy = clone(value, options);
+		if (value === project) selections.push({ ...(copy as typeof project).selection });
+		return copy;
+	});
+	const edited = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'After' }, { now: LATER });
+	assert.equal(selections.length, 1);
+	assert.strictEqual(edited.selection.trackIds, selections[0]!.trackIds);
+	assert.strictEqual(edited.selection.clipIds, selections[0]!.clipIds);
+	assert.strictEqual(edited.selection.annotationIds, selections[0]!.annotationIds);
+	assert.deepEqual(edited.selection.annotationIds, ['cue']);
+	assert.notEqual(edited.selection.annotationIds, project.selection.annotationIds);
 });
 
 test('Soundscaper Undo admits the outgoing document once before taking its Redo snapshot', context => {

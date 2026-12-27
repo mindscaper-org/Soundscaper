@@ -16,7 +16,7 @@ import { snapshotInertEditorCommand } from '../common/editor/commands/editor-com
 import { withSoundscaperDefaultMicrofades } from './editor-project-default-microfades.ts';
 import type { AudioEditorCommand } from '../common/editor/commands/protocol.ts';
 import { projectForCommandConsumers } from '../common/editor/project-current-runtime.ts';
-import { normalizeProjectCommandTitle, pruneMissingProjectSelections } from '../common/editor/commands/shared-runtime.js';
+import { normalizeProjectCommandTitle } from '../common/editor/commands/shared-runtime.js';
 import { reconcileProjectOwnedFeatureRequirements } from '../common/editor/project-owned-feature-requirements.ts';
 import {
 	normalizeNativePluginEffect,
@@ -128,10 +128,9 @@ function applyAdmittedSoundscaperProjectRename(
 	options: SoundscaperProjectCommandOptions,
 ): SoundscaperProject {
 	const title = normalizeProjectCommandTitle(command.title);
-	if (title === project.title) return applyInheritedCommand(project, command, options);
+	if (title === project.title) return project;
 	const draft = structuredClone(project) as unknown as Record<string, unknown>;
 	draft.title = title;
-	pruneMissingProjectSelections(draft);
 	stampSoundscaperProjectEdit(draft, project.revision, options.now);
 	validateSoundscaperProject(draft);
 	return draft as SoundscaperProject;
