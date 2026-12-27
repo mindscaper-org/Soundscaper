@@ -10,7 +10,7 @@ import { SOUNDSCAPER_DELIVERY_LEASE_MS } from '../desktop/soundscaper-delivery-d
 import { SoundscaperDeliveryService } from '../desktop/soundscaper-delivery-service.ts';
 import { createSoundscaperDeliveryDescriptionV1 } from '../src/common/editor/soundscaper-delivery-contract-v1.ts';
 import { createSoundscaperPersistentAudioDeliveryPlanV1 } from '../src/common/editor/soundscaper-persistent-delivery-plan-v1.ts';
-import { deferred, settle } from './helpers/async-test-control.ts';
+import { deferred, remainsPending, settle } from './helpers/async-test-control.ts';
 import { PROJECT, result } from './helpers/soundscaper-delivery-adapter-fixtures.ts';
 import { admission, authority, completeDelivery, deliveryClaimFixture, deliveryDescription, sealDelivery } from './helpers/soundscaper-delivery-claim-fixture.ts';
 import { createSoundscaperDeliveryFilesystemFixture } from './helpers/soundscaper-delivery-filesystem-fixture.ts';
@@ -54,6 +54,36 @@ void test('delivery shutdown waits for an explicit write abort to clear its stag
 	await Promise.all([aborting, closing]);
 	assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
 });
+
+for (const state of ['cancelled', 'queued', 'failed'] as const) {
+	void test(`delivery settlement as ${state} waits for an explicit write abort`, async context => {
+		const fixture = await deliveryClaimFixture(context, 1);
+		const jobId = fixture.jobs[0];
+		const claim = await fixture.claim(jobId);
+		assert.ok(claim);
+		fixture.gateAbortReceipt();
+		const { writeId } = await fixture.service.beginWrite({ claimId: claim.claimId, fileName: 'master.wav', size: 4 });
+		await fixture.service.writeChunk({ writeId, offset: 0, bytes: Uint8Array.of(1, 2) });
+		const aborting = fixture.service.abortWrite(writeId);
+		await fixture.aborting;
+		fixture.gateRemovalReceipt();
+		const settling = state === 'cancelled' ? fixture.service.cancel(jobId)
+			: state === 'queued' ? fixture.service.releaseClaim(claim.claimId) : fixture.service.fail(claim.claimId);
+		try {
+			assert.equal(await remainsPending(settling), true);
+			assert.equal(fixture.recoveryRemovalCount(), 0, 'settlement must wait before attempting recovery removal');
+		} finally {
+			fixture.releaseAbortReceipt();
+			fixture.releaseRemovalReceipt();
+			await Promise.allSettled([aborting, settling]);
+		}
+		await Promise.all([aborting, settling]);
+		assert.equal(fixture.recoveryRemovalCount(), 0);
+		assert.equal(fixture.service.list({ currentProjectIdentity: PROJECT }).entries.find(entry => entry.jobId === jobId)?.state, state);
+		assert.deepEqual(await readdir(fixture.privateStagingRoot), []);
+		assert.deepEqual(await readdir(fixture.outputRoot), []);
+	});
+}
 
 for (const restart of [false, true]) {
 	void test(`delivery recovery reads only staging fields for interrupted claims, restart=${String(restart)}`, async context => {

@@ -34,6 +34,7 @@ export class SoundscaperDeliveryWriteAdmission {
 	readonly #runtime: WriteAdmissionRuntime;
 	readonly #opening = new Map<string, OpeningWrite>();
 	readonly #retiring = new Set<Promise<unknown>>();
+	readonly #stageRetirements = new Map<string, Promise<void>>();
 	#closed = false;
 
 	constructor(runtime: WriteAdmissionRuntime) { this.#runtime = runtime; }
@@ -122,9 +123,20 @@ export class SoundscaperDeliveryWriteAdmission {
 
 	retire(jobId: string): Promise<void> | undefined {
 		const opening = this.#opening.get(jobId);
-		if (!opening) return undefined;
+		if (!opening) return this.#stageRetirements.get(jobId);
 		opening.retired = true;
 		return opening.settled;
+	}
+
+	async trackStageRetirement(jobId: string, run: () => Promise<void>): Promise<void> {
+		const operation = Promise.resolve().then(run);
+		this.#stageRetirements.set(jobId, operation);
+		try { await operation; }
+		finally { if (this.#stageRetirements.get(jobId) === operation) this.#stageRetirements.delete(jobId); }
+	}
+
+	async waitForStageRetirements(): Promise<void> {
+		await Promise.allSettled(this.#stageRetirements.values());
 	}
 
 	async trackRetirement<T>(run: () => Promise<T>): Promise<T> {

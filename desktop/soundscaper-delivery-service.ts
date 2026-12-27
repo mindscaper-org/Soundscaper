@@ -73,7 +73,6 @@ export class SoundscaperDeliveryService {
 	readonly #writeAdmission: SoundscaperDeliveryWriteAdmission;
 	readonly #writes = new Map<string, SoundscaperDeliveryWrite>();
 	readonly #sealedWrites = new Map<string, SoundscaperDeliveryWrite>();
-	readonly #abandoningWrites = new Map<string, Promise<void>>();
 	#closed = false;
 	#closing: Promise<void> | null = null;
 	#fenced = false;
@@ -357,11 +356,13 @@ export class SoundscaperDeliveryService {
 	}
 
 	abortWrite(writeId: string): Promise<void> {
-		return this.#writeAdmission.trackRetirement(async () => {
+		return this.#writeAdmission.trackRetirement(() => {
 			const write = this.#write(writeId);
 			this.#writes.delete(writeId);
-			await write.abort();
-			this.#repository.clearStaging(write.jobId, write.stagingName);
+			return this.#writeAdmission.trackStageRetirement(write.jobId, async () => {
+				await write.abort();
+				this.#repository.clearStaging(write.jobId, write.stagingName);
+			});
 		});
 	}
 
@@ -434,7 +435,7 @@ export class SoundscaperDeliveryService {
 				else await write.abandon().catch(() => undefined);
 			}
 			this.#sealedWrites.clear();
-			await Promise.allSettled(this.#abandoningWrites.values());
+			await this.#writeAdmission.waitForStageRetirements();
 			if (ownsLease) {
 				for (const row of this.#repository.runningAttempts()) {
 					if (!this.#repository.journal(row.job_id, 'exists')) await this.#publication.recoverInterrupted(row);
@@ -459,14 +460,9 @@ export class SoundscaperDeliveryService {
 	async #abortRowWrite(row: SoundscaperDeliveryQueueAttempt): Promise<boolean> {
 		const publication = this.#publication.retire(row);
 		if (publication && await publication) return false;
-		const opening = this.#writeAdmission.retire(row.job_id);
-		if (opening) {
-			await opening;
-			if (!this.#repository.matchesCurrentAttempt(row)) return false;
-		}
-		const abandoning = this.#abandoningWrites.get(row.job_id);
-		if (abandoning) {
-			await abandoning;
+		const retirement = this.#writeAdmission.retire(row.job_id);
+		if (retirement) {
+			await retirement;
 			if (!this.#repository.matchesCurrentAttempt(row)) return false;
 		}
 		const write = [...this.#writes.values()].find((candidate) => candidate.jobId === row.job_id)
@@ -480,10 +476,7 @@ export class SoundscaperDeliveryService {
 
 	async #abandonWrite(write: SoundscaperDeliveryWrite): Promise<void> {
 		if (!this.#writes.delete(write.writeId)) return;
-		const closing = write.abandon();
-		this.#abandoningWrites.set(write.jobId, closing);
-		try { await closing; }
-		finally { this.#abandoningWrites.delete(write.jobId); }
+		await this.#writeAdmission.trackStageRetirement(write.jobId, () => write.abandon());
 	}
 
 	async #removePartial(row: SoundscaperDeliveryQueueAttempt, root?: SoundscaperDeliveryRoot): Promise<boolean> {

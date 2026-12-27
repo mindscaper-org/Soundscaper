@@ -473,7 +473,7 @@ test('a late native seal receipt cannot be attached to a replacement stage', asy
 	assert.equal((await completeDelivery(fixture.service, first)).state, 'completed');
 });
 
-test('a late abort-write receipt cannot clear a replacement stage', async context => {
+test('a replacement stage starts after the preceding explicit abort settles', async context => {
 	const fixture = await deliveryClaimFixture(context, 0);
 	const job = fixture.jobs[0];
 	const first = await fixture.claim(job);
@@ -482,14 +482,13 @@ test('a late abort-write receipt cannot clear a replacement stage', async contex
 	const original = await fixture.service.beginWrite({ claimId: first.claimId, fileName: 'aborted.wav', size: 4 });
 	const aborting = fixture.service.abortWrite(original.writeId);
 	await fixture.aborting;
-	let replacement: Awaited<ReturnType<SoundscaperDeliveryService['claimNext']>>;
-	try {
-		await fixture.service.releaseClaim(first.claimId);
-		replacement = await fixture.claim(job);
-		assert.ok(replacement);
-		await sealDelivery(fixture.service, replacement.claimId);
-	} finally { fixture.releaseAbortReceipt(); }
-	await aborting;
+	const release = fixture.service.releaseClaim(first.claimId);
+	try { assert.equal(await fixture.claim(job), null); }
+	finally { fixture.releaseAbortReceipt(); }
+	await Promise.all([aborting, release]);
+	const replacement = await fixture.claim(job);
+	assert.ok(replacement);
+	await sealDelivery(fixture.service, replacement.claimId);
 	assert.equal((await completeDelivery(fixture.service, replacement)).state, 'completed');
 });
 
