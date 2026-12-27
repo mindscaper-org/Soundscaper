@@ -47,9 +47,9 @@ for (const missing of [0, 1]) {
 	});
 }
 
-for (const damage of ['omitted-order', 'empty-order', 'conflicting-lanes',
+for (const damage of ['intact', 'missing-pcm', 'omitted-order', 'empty-order', 'conflicting-lanes',
 	'omitted-inventory', 'empty-inventory', 'omitted-inventory-with-competing-group'] as const) {
-	void test(`Recover Copy recalls a dormant comp only from exact lane evidence after ${damage}`, async context => {
+	void test(`Dormant playlist recall and Flatten use the saved comp after ${damage}`, { timeout: 15_000 }, async context => {
 		const cycle = await createCycleProducedTakeFixture();
 		context.after(async () => { await cycle.store.close(); });
 		const { archive, store, controller } = await audioRenderCustody(context);
@@ -87,7 +87,8 @@ for (const damage of ['omitted-order', 'empty-order', 'conflicting-lanes',
 				groups.push(competing);
 			}
 		});
-		const copy = await archive.importScapeProject(input, store, { recover: true });
+		const intact = damage === 'intact' || damage === 'missing-pcm';
+		const copy = await archive.importScapeProject(input, store, { recover: !intact });
 		const reopened: unknown = await store.loadProject(copy.project.id);
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.equal(readTrackPlaylists(reopened)[0]?.activeId, 'working');
@@ -97,24 +98,60 @@ for (const damage of ['omitted-order', 'empty-order', 'conflicting-lanes',
 		const laneChanges = changes.filter(({ path }) => path.endsWith('.laneOrder') || path.endsWith('.lanes'))
 			.map(({ path, reasonCode }) => [path, reasonCode]);
 		const field = damage === 'omitted-order' ? 'laneOrder' : damage === 'omitted-inventory' ? 'lanes' : null;
-		if (!field) {
+		if (!field && !intact) {
 			assert.equal(original, undefined);
 			assert.deepEqual(laneChanges, []);
 			return;
 		}
 		assert.deepEqual(original?.state?.takeGroups, [authored]);
-		assert.deepEqual(laneChanges, [[`metadata.trackPlaylists[0].playlists[0].state.takeGroups[0].${field}`, 'data-reset']]);
-		await controller.actions.project.open(reopened);
-		await controller.actions.trackPlaylists.activate(authored.trackId, 'original');
-		const recalled = clipboardProject(controller.project).takeGroups[0];
-		assert.deepEqual(recalled, authored);
-		assert.ok(recalled);
-		const plan = planTakeCompFlatten(projectTakeCompDocumentGroupToCore(recalled), { operationId: 'flatten', outputId: 'recalled-comp' });
-		assert.deepEqual(plan.segments.map(segment => [segment.kind, segment.startSample, segment.endSample]), [['take', 96, 104]]);
+		assert.deepEqual(laneChanges, field ? [[`metadata.trackPlaylists[0].playlists[0].state.takeGroups[0].${field}`, 'data-reset']] : []);
 		for (const { source, channels } of cycle.pcm) {
 			const imported: SoundscaperProject['sources'][number] | undefined = reopened.sources.find(candidate => candidate.id === source.id);
 			assert.ok(imported?.kind === 'audio');
 			assertPcmChannelsEqual(await readCustodyPcm(store, imported), channels.map(channel => Float32Array.from(channel)), 'recalled take PCM');
 		}
+		await controller.actions.project.open(reopened);
+		const selectedSource = reopened.sources.find(source => source.id === selected.sourceId);
+		assert.ok(selectedSource?.kind === 'audio');
+		const playbackRead = Promise.withResolvers<void>();
+		const playbackEntered = Promise.withResolvers<void>();
+		const getSourceMetadata = store.getSourceMetadata.bind(store);
+		let playbackWaiting = false;
+		const metadata = context.mock.method(store, 'getSourceMetadata', async (storageKey: string) => {
+			if (storageKey === selectedSource.storageKey && !playbackWaiting) {
+				playbackWaiting = true;
+				playbackEntered.resolve();
+				await playbackRead.promise;
+			}
+			return damage === 'missing-pcm' && storageKey === selectedSource.storageKey ? null : await getSourceMetadata(storageKey);
+		});
+		try {
+			await controller.actions.trackPlaylists.activate(authored.trackId, 'original');
+			const recalled = clipboardProject(controller.project).takeGroups[0];
+			assert.deepEqual(recalled, authored);
+			assert.ok(recalled);
+			const plan = planTakeCompFlatten(projectTakeCompDocumentGroupToCore(recalled), { operationId: 'flatten', outputId: 'recalled-comp' });
+			assert.deepEqual(plan.segments.map(segment => [segment.kind, segment.startSample, segment.endSample]), [['take', 96, 104]]);
+			await playbackEntered.promise;
+			if (damage === 'missing-pcm') {
+				await assert.rejects(async () => { await controller.actions.takeComp.flatten(authored.id); }, /audio source .*unavailable/iu);
+				const unchanged = clipboardProject(controller.project);
+				assert.deepEqual(unchanged.takeGroups, [authored]);
+				assert.deepEqual(unchanged.clips, []);
+				assert.deepEqual(unchanged.sources, reopened.sources);
+				return;
+			}
+			await controller.actions.takeComp.flatten(authored.id);
+		} finally {
+			playbackRead.resolve();
+			metadata.mock.restore();
+		}
+		const flattened = clipboardProject(controller.project);
+		assert.deepEqual(flattened.takeGroups, []);
+		const output = flattened.sources.find(source => source.id === flattened.clips[0]?.sourceId);
+		const expected = cycle.pcm.find(pcm => pcm.source.id === selected.sourceId);
+		assert.ok(output?.kind === 'audio' && expected);
+		const channels = (await readCustodyPcm(store, output)).map(channel => channel.map(sample => Math.abs(sample) <= Number.EPSILON ? 0 : sample));
+		assertPcmChannelsEqual(channels, expected.channels.map(channel => Float32Array.from(channel)), 'flattened take PCM');
 	});
 }
