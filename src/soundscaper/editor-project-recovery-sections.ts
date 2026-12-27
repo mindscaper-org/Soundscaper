@@ -10,6 +10,7 @@ import type { ProjectRecoveryReasonCode } from '../common/editor/project-recover
 import { isSequenceDropFrameRate } from '../common/editor/sequence-timecode.ts';
 import { SESSION_SNAPSHOT_LIMIT, SESSION_SNAPSHOT_NAME_LIMIT, sessionSnapshotName } from '../common/editor/session-snapshots.ts';
 import { SUBPROJECT_LIMIT } from '../common/editor/subprojects.ts';
+import { validateTakeCompDocumentGroupsV17 } from '../common/editor/take-comp-document-v17.ts';
 import { AUDIO_EDITOR_TIMELINE_ANNOTATION_LIMITS } from '../common/editor/timeline-annotation.ts';
 import { TRACK_PLAYLIST_LIMIT } from '../common/editor/track-playlist-records.ts';
 import { repairSoundscaperRecoveryAnnotation } from './editor-project-recovery-annotations.ts';
@@ -456,7 +457,8 @@ export function restoreSoundscaperRecoveryAlternatives(
 			}
 			restoreRecoveryDormantPlaylists({ playlists, active, recoveredActive, availableSources, path: entryPath,
 				ownsCollection: playlistOwners?.get(collection.trackId)?.entry === entry,
-				admit: (path, surviving, reportFailure) => attempt(path, draft => {
+				admit: (path, surviving, reportFailure, takeGraphs) => attempt(path, draft => {
+					for (const graph of takeGraphs) validateTakeCompDocumentGroupsV17(graph, draft);
 					const current = record(draft.metadata)?.[key] as unknown[];
 					install(draft, [...current.slice(0, -1), { ...recoveredCollection, playlists: surviving }]);
 				}, false, reportFailure),

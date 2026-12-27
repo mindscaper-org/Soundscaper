@@ -84,6 +84,14 @@ function savedCompTakeIds(value: unknown): ReadonlySet<string> | null {
 	return selected;
 }
 
+export function inferMissingRecoveryTakeLaneOrder(group: DataRecord): readonly string[] | null {
+	if (Object.hasOwn(group, 'laneOrder')) return null;
+	const lanes = values(group.lanes);
+	if (!lanes.length || lanes.length > TAKE_COMP_MAXIMUM_ENTITIES) return null;
+	const order = lanes.map(lane => record(lane)?.id);
+	return order.every((id): id is string => typeof id === 'string') ? order : null;
+}
+
 /** Restore damaged groups after independently valid groups have claimed their exact ownership. */
 export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unknown, savedSlots: readonly number[], attempt: Admission,
 	note: (path: string, reason: string) => void,
@@ -105,9 +113,9 @@ export function restoreSoundscaperRecoveryTakeGroups(value: unknown, saved: unkn
 	for (const [index, value] of groups.entries()) {
 		const slot = savedSlots[index]!;
 		const group = record(value);
-		if (typeof group?.id === 'string' && !Object.hasOwn(group, 'laneOrder')) {
-			const laneOrder = values(group.lanes).map(lane => record(lane)?.id);
-			if (laneOrder.length && laneOrder.every((id): id is string => typeof id === 'string')) {
+		if (typeof group?.id === 'string') {
+			const laneOrder = inferMissingRecoveryTakeLaneOrder(group);
+			if (laneOrder) {
 				pending.push({ slot, group, laneOrder });
 				continue;
 			}

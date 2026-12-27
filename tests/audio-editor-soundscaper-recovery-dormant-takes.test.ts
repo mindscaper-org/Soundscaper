@@ -2,18 +2,28 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { ProjectRecoveryChange } from '../src/common/editor/project-recovery-reason.ts';
+import { projectTakeCompDocumentGroupToCore } from '../src/common/editor/take-comp-document-v17.ts';
+import { planTakeCompFlatten } from '../src/common/editor/take-comp-domain.ts';
 import { readTrackPlaylists } from '../src/common/editor/track-playlist-records.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { repairSoundscaperProject } from '../src/soundscaper/editor-project-recovery-repair.ts';
-import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
+import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
+import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
+import { clipboardProject } from './helpers/clipboard-source-custody.ts';
 import { createCycleProducedTakeFixture } from './helpers/cycle-produced-take-fixture.ts';
+import { rewriteScapeProjectDocument } from './helpers/scape-archive-rewrite.js';
 
 for (const missing of [0, 1]) {
 	void test(`recovery retains a healthy dormant take when take ${String(missing + 1)} is missing`, async context => {
 		const cycle = await createCycleProducedTakeFixture();
 		context.after(async () => { await cycle.store.close(); });
 		const saved = cycle.project;
-		const project = createSoundscaperProject({ id: saved.id, sampleRate: saved.sampleRate, sources: saved.sources,
+		const sources = cycle.pcm.map(({ source, channels }) => ({ ...source,
+			contentSha256: independentlyHashPcm(channels.map(channel => Float32Array.from(channel)), source.chunkFrames) }));
+		const project = createSoundscaperProject({ id: saved.id, sampleRate: saved.sampleRate, sources,
 			tracks: saved.tracks, sequences: saved.sequences, primarySequenceId: saved.primarySequenceId, takeGroups: saved.takeGroups });
 		const group = project.takeGroups[0];
 		assert.ok(group);
@@ -34,5 +44,60 @@ for (const missing of [0, 1]) {
 		assert.deepEqual(recalled.takeGroups[0]?.compRegions, group.compRegions.filter(region => region.takeId !== missingTake.id));
 		assert.ok(repaired.changes.some(change => change.path === `metadata.trackPlaylists[0].playlists[0].state.takeGroups[0].takes[${String(missing)}]`
 			&& change.reasonCode === 'take-media-unavailable'));
+	});
+}
+
+for (const damage of ['omitted', 'explicitly-empty', 'conflicting-lanes'] as const) {
+	void test(`Recover Copy recalls a dormant comp with its lane order ${damage}`, async context => {
+		const cycle = await createCycleProducedTakeFixture();
+		context.after(async () => { await cycle.store.close(); });
+		const { archive, store, controller } = await audioRenderCustody(context);
+		const saved = cycle.project;
+		const originalGroup = saved.takeGroups[0];
+		const selected = originalGroup?.takes[0];
+		assert.ok(originalGroup && selected);
+		const authored = { ...originalGroup, compRegions: [{ id: 'authored-selection', takeId: selected.id, startSample: 96, endSample: 104 }] };
+		const project = createSoundscaperProject({ id: saved.id, sampleRate: saved.sampleRate, sources: saved.sources,
+			tracks: saved.tracks, sequences: saved.sequences, primarySequenceId: saved.primarySequenceId, takeGroups: [authored] });
+		const arranged = applySoundscaperProjectCommand(project, { type: 'track/playlist-create', trackId: authored.trackId,
+			mode: 'empty', id: 'working', name: 'Working edit', originalId: 'original', originalName: 'Original takes' });
+		const exported = await archive.exportScapeProject(arranged, cycle.store);
+		assert.ok(exported.blob);
+		const input = await rewriteScapeProjectDocument(exported.blob, (document: unknown) => {
+			const raw = document as { metadata: { trackPlaylists: { playlists: { state: {
+				takeGroups: (Record<string, unknown> & { lanes: unknown[] })[];
+			} }[] }[] } };
+			const group = raw.metadata.trackPlaylists[0]!.playlists[0]!.state.takeGroups[0]!;
+			if (damage === 'explicitly-empty') group.laneOrder = [];
+			else delete group.laneOrder;
+			if (damage === 'conflicting-lanes') group.lanes.reverse();
+		});
+		const copy = await archive.importScapeProject(input, store, { recover: true });
+		const reopened: unknown = await store.loadProject(copy.project.id);
+		assert.ok(validateSoundscaperProject(reopened));
+		assert.equal(readTrackPlaylists(reopened)[0]?.activeId, 'working');
+		assert.deepEqual(reopened.takeGroups, []);
+		const original = readTrackPlaylists(reopened)[0]?.playlists.find(({ id }) => id === 'original');
+		const changes = (copy.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
+		const orderChanges = changes.filter(({ path }) => path.endsWith('.laneOrder')).map(({ path, reasonCode }) => [path, reasonCode]);
+		if (damage !== 'omitted') {
+			assert.equal(original, undefined);
+			assert.deepEqual(orderChanges, []);
+			return;
+		}
+		assert.deepEqual(original?.state?.takeGroups, [authored]);
+		assert.deepEqual(orderChanges, [['metadata.trackPlaylists[0].playlists[0].state.takeGroups[0].laneOrder', 'data-reset']]);
+		await controller.actions.project.open(reopened);
+		await controller.actions.trackPlaylists.activate(authored.trackId, 'original');
+		const recalled = clipboardProject(controller.project).takeGroups[0];
+		assert.deepEqual(recalled, authored);
+		assert.ok(recalled);
+		const plan = planTakeCompFlatten(projectTakeCompDocumentGroupToCore(recalled), { operationId: 'flatten', outputId: 'recalled-comp' });
+		assert.deepEqual(plan.segments.map(segment => [segment.kind, segment.startSample, segment.endSample]), [['take', 96, 104]]);
+		for (const { source, channels } of cycle.pcm) {
+			const imported = reopened.sources.find(candidate => candidate.id === source.id);
+			assert.ok(imported?.kind === 'audio');
+			assertPcmChannelsEqual(await readCustodyPcm(store, imported), channels.map(channel => Float32Array.from(channel)), 'recalled take PCM');
+		}
 	});
 }

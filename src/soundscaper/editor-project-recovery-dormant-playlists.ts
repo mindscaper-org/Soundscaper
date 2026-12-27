@@ -7,7 +7,7 @@ import { requireClipFadeShape } from '../common/editor/clip-fade-shape.ts';
 import { AUDIO_EDITOR_COORDINATE_MAXIMUM_DENOMINATOR } from '../common/editor/timeline-coordinate-limits.ts';
 import { normalizeRational } from '../common/editor/timeline-time.ts';
 import { record, trackPlaylistName } from '../common/editor/track-playlist-records.ts';
-import { repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
+import { inferMissingRecoveryTakeLaneOrder, repairSoundscaperRecoveryTakeMedia } from './editor-project-recovery-takes.ts';
 import type { SoundscaperProjectRecoveryChange } from './editor-project-recovery-types.ts';
 
 type DataRecord = Record<string, unknown>;
@@ -26,7 +26,7 @@ export function restoreRecoveryDormantPlaylists(options: Readonly<{
 	availableSources: ReadonlyMap<string, number | null>;
 	ownsCollection: boolean;
 	path: string;
-	admit(path: string, playlists: readonly unknown[], reportFailure: boolean): boolean;
+	admit(path: string, playlists: readonly unknown[], reportFailure: boolean, takeGraphs: readonly unknown[]): boolean;
 	note(path: string, reason: string, reasonCode: ProjectRecoveryReasonCode): void;
 }>): void {
 	const { playlists, active, recoveredActive, availableSources, ownsCollection, path, admit, note } = options;
@@ -36,9 +36,10 @@ export function restoreRecoveryDormantPlaylists(options: Readonly<{
 		if (index === active) return [];
 		const slot = `${path}.playlists[${String(index)}]`;
 		const dormant = record(playlist);
-		const named = dormant && byId?.get(dormant.id) === dormant && record(dormant.state) ? repairRecoveryPlaylistName(dormant) : playlist;
-		const repaired = repairDormantPlaylist(named, availableSources, slot);
-		return [{ index, slot, playlist: repaired?.playlist ?? named, renamed: named !== playlist, changes: repaired?.changes }];
+		const ownsPlaylist = dormant !== null && byId?.get(dormant.id) === dormant;
+		const named = ownsPlaylist && record(dormant.state) ? repairRecoveryPlaylistName(dormant) : playlist;
+		const repaired = repairDormantPlaylist(named, availableSources, slot, ownsPlaylist);
+		return [{ index, slot, playlist: repaired?.playlist ?? named, renamed: named !== playlist, changes: repaired?.changes, takeGraph: repaired?.takeGraph }];
 	});
 	if (candidates.length) restore(candidates);
 
@@ -50,7 +51,7 @@ export function restoreRecoveryDormantPlaylists(options: Readonly<{
 		}
 		for (const candidate of range) accepted.set(candidate.index, candidate.playlist);
 		const surviving = playlists.flatMap((_, index) => accepted.has(index) ? [accepted.get(index)] : []);
-		if (admit(range[0]!.slot, surviving, range.length === 1)) {
+		if (admit(range[0]!.slot, surviving, range.length === 1, range.flatMap(({ takeGraph }) => takeGraph ? [takeGraph] : []))) {
 			for (const { slot, renamed, changes } of range) {
 				if (renamed) note(`${slot}.name`, 'Reset an invalid dormant playlist name.', 'data-reset');
 				for (const change of changes ?? []) note(change.path, change.reason, change.reasonCode);
@@ -65,8 +66,8 @@ export function restoreRecoveryDormantPlaylists(options: Readonly<{
 	}
 }
 
-function repairDormantPlaylist(value: unknown, availableSources: ReadonlyMap<string, number | null>, path: string):
-	Readonly<{ playlist: DataRecord; changes: readonly PlaylistRecoveryChange[] }> | null {
+function repairDormantPlaylist(value: unknown, availableSources: ReadonlyMap<string, number | null>, path: string, ownsPlaylist: boolean):
+	Readonly<{ playlist: DataRecord; changes: readonly PlaylistRecoveryChange[]; takeGraph?: readonly unknown[] }> | null {
 	const playlist = record(value);
 	const state = record(playlist?.state);
 	if (!state || !Array.isArray(state.clips) || !Array.isArray(state.takeGroups)) return null;
@@ -125,10 +126,22 @@ function repairDormantPlaylist(value: unknown, availableSources: ReadonlyMap<str
 		}
 		clips.push(repaired);
 	});
-	const takeGroups = repairSoundscaperRecoveryTakeMedia(state.takeGroups, availableSources, `${path}.state.takeGroups`,
-		(path, reason, reasonCode) => { changes.push({ path, reason, reasonCode }); });
+	const groupSlots: number[] | undefined = ownsPlaylist ? [] : undefined;
+	const takePath = `${path}.state.takeGroups`;
+	const takeGroups = repairSoundscaperRecoveryTakeMedia(state.takeGroups, availableSources, takePath,
+		(path, reason, reasonCode) => { changes.push({ path, reason, reasonCode }); }, groupSlots);
+	let rebuiltOrder = false;
+	if (groupSlots) for (const [index, value] of takeGroups.entries()) {
+		const group = record(value);
+		const laneOrder = group && inferMissingRecoveryTakeLaneOrder(group);
+		if (!laneOrder) continue;
+		takeGroups[index] = { ...group, laneOrder };
+		rebuiltOrder = true;
+		changes.push({ path: `${takePath}[${String(groupSlots[index])}].laneOrder`,
+			reason: 'Rebuilt the missing take lane order from the saved lanes.', reasonCode: 'data-reset' });
+	}
 	if (!changes.length || (!clips.length && !takeGroups.length)) return null;
-	return { playlist: { ...playlist, state: { ...state, clips, takeGroups } }, changes };
+	return { playlist: { ...playlist, state: { ...state, clips, takeGroups } }, changes, ...(rebuiltOrder ? { takeGraph: takeGroups } : {}) };
 }
 
 function assertDormantBeatExtent(value: unknown, path: string): void {
