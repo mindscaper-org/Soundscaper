@@ -201,6 +201,36 @@ test('Soundscaper Undo admits the outgoing document once before taking its Redo 
 	assert.equal(redoSoundscaperProjectCommand(undone, { now: LATER }).present.title, 'After');
 });
 
+test('Soundscaper Undo validates the incoming snapshot and its final stamped clone', context => {
+	const project = createSoundscaperProject({ id: 'restore-project', title: 'Before', now: NOW });
+	const opening = createSoundscaperProjectHistory(project);
+	const changed = executeSoundscaperProjectCommand(opening, { type: 'project/rename', title: 'After' }, { now: NOW });
+	const entry = changed.undoStack[0]!;
+	const counts = { source: 0, unstamped: 0, stamped: 0 };
+	const ownKeys = Reflect.ownKeys;
+	context.mock.method(Reflect, 'ownKeys', (value: object) => {
+		if ('id' in value && value.id === project.id && 'title' in value && value.title === 'Before') {
+			if (value === entry.project) counts.source++;
+			else if ('updatedAt' in value && value.updatedAt === LATER) counts.stamped++;
+			else counts.unstamped++;
+		}
+		return ownKeys(value);
+	});
+	const restored = undoSoundscaperProjectCommand(changed, { now: LATER });
+	assert.deepEqual(counts, { source: 2, unstamped: 0, stamped: 2 });
+	assert.equal(restored.present.updatedAt, LATER);
+	assert.equal(restored.present.revision, changed.present.revision + 1);
+	assert.notEqual(restored.present, entry.project);
+	assert.notEqual(restored.present.mixer, entry.project.mixer);
+	assert.throws(() => undoSoundscaperProjectCommand({ ...changed,
+		undoStack: [{ ...entry, project: { ...entry.project, schemaVersion: 999 } }],
+	}, { now: LATER }), /exact Soundscaper project schema identity/u);
+	assert.throws(() => undoSoundscaperProjectCommand(changed, { now: 'invalid' }), /timestamp|valid date/u);
+	assert.throws(() => undoSoundscaperProjectCommand({
+		...changed, present: { ...changed.present, revision: Number.MAX_SAFE_INTEGER },
+	}, { now: LATER }), /revision overflowed/u);
+});
+
 test('Soundscaper history refuses to restore an entry belonging to another project', () => {
 	const project = createSoundscaperProject({ id: 'editor-project', now: NOW });
 	const foreign = createSoundscaperProject({ id: 'other-project', now: NOW });

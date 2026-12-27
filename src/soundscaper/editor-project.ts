@@ -115,7 +115,13 @@ export function cloneSoundscaperProject(project: SoundscaperProject | unknown): 
 
 /** Copy an admitted document and validate its normalized, detached draft. */
 export function cloneAdmittedSoundscaperProject(project: SoundscaperProject): SoundscaperProject {
-	return normalizeSoundscaperProjectDraft(structuredClone(project) as unknown as Record<string, unknown>)
+	return validateNormalizedSoundscaperProjectDraft(structuredClone(project) as unknown as Record<string, unknown>)
+}
+
+/** Admit the raw snapshot and prepare a detached draft for history to stamp and validate. */
+export function cloneSoundscaperProjectForRestore(project: unknown): Record<string, unknown> {
+	validateSoundscaperProject(project)
+	return normalizeSoundscaperProjectDraft(structuredClone(project) as Record<string, unknown>)
 }
 
 /** The Scape inspection callback receives its own newly decoded document. */
@@ -129,10 +135,16 @@ export function admitSoundscaperScapeInspectionDocument(project: unknown): Reado
 /** Validate and normalize a freshly decoded document which the caller owns exclusively. */
 export function admitOwnedSoundscaperProjectDocument(project: unknown): SoundscaperProject {
 	validateSoundscaperProject(project)
-	return normalizeSoundscaperProjectDraft(project as Record<string, unknown>)
+	return validateNormalizedSoundscaperProjectDraft(project as Record<string, unknown>)
 }
 
-function normalizeSoundscaperProjectDraft(draft: Record<string, unknown>): SoundscaperProject {
+function validateNormalizedSoundscaperProjectDraft(draft: Record<string, unknown>): SoundscaperProject {
+	normalizeSoundscaperProjectDraft(draft)
+	validateSoundscaperProject(draft)
+	return draft as SoundscaperProject
+}
+
+function normalizeSoundscaperProjectDraft(draft: Record<string, unknown>): Record<string, unknown> {
 	draft.automationLanes = normalizeLaneCollection(draft.automationLanes)
 	draft.mixer = normalizeMixerGraphV21(draft.mixer)
 	draft.masteringSequences = normalizeSoundscaperMasteringSequences(draft.masteringSequences)
@@ -146,8 +158,7 @@ function normalizeSoundscaperProjectDraft(draft: Record<string, unknown>): Sound
 		draft,
 		draft.featureRequirements as never,
 	)
-	validateSoundscaperProject(draft)
-	return draft as SoundscaperProject
+	return draft
 }
 
 /** Load baseline, retain future data opaquely, and refuse pre-release re-imports. */

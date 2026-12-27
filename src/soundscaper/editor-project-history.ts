@@ -20,7 +20,12 @@ import {
 	type SoundscaperProjectCommand,
 	type SoundscaperProjectCommandOptions,
 } from './editor-project-commands.ts';
-import { cloneAdmittedSoundscaperProject, cloneSoundscaperProject, type SoundscaperProject } from './editor-project.ts';
+import {
+	cloneAdmittedSoundscaperProject,
+	cloneSoundscaperProject,
+	cloneSoundscaperProjectForRestore,
+	type SoundscaperProject,
+} from './editor-project.ts';
 import { validateSoundscaperProject } from './editor-project-validation.ts';
 
 export interface SoundscaperProjectHistoryEntry {
@@ -61,6 +66,7 @@ const BASELINE: SoundscaperProductionHistoryRevision = {
 	validateProject: validateHistoryProject,
 	cloneProject: (project) => cloneSoundscaperProject(project) as unknown as Record<string, unknown>,
 	cloneAdmittedProject: (project) => cloneAdmittedSoundscaperProject(project as SoundscaperProject) as unknown as Record<string, unknown>,
+	cloneProjectForRestore: cloneSoundscaperProjectForRestore,
 	snapshotCommand: (command) => snapshotSoundscaperProjectCommand(command) as AudioEditorCommand,
 	applyCommand: (project, command, options) => (
 		applyAdmittedSoundscaperProjectCommand(project as SoundscaperProject, command, options) as unknown as Record<string, unknown>
