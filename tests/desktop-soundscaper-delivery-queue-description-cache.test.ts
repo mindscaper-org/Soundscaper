@@ -235,6 +235,29 @@ test('a queue-wide claim does not load plans after the first eligible delivery',
 	} finally { observeAll.mock.restore(); observeGet.mock.restore(); }
 });
 
+test('native queue claims reuse the statements for ordered and targeted jobs', async context => {
+	const fixture = await deliveryClaimFixture(context, 0);
+	const [first, second] = fixture.jobs;
+	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
+	try {
+		for (let cycle = 0; cycle < 4; cycle++) {
+			for (const target of [undefined, second]) {
+				const claim = await fixture.claim(target);
+				assert.ok(claim);
+				assert.equal(claim.jobId, target ?? first);
+				assert.deepEqual(claim.description, deliveryDescription(fixture.grantId));
+				await fixture.service.releaseClaim(claim.claimId);
+			}
+		}
+	} finally { prepare.mock.restore(); }
+	const sql = prepare.mock.calls.map(({ arguments: [query] }) => String(query));
+	const orderedReads = sql.filter(query => query.startsWith("SELECT job_id FROM delivery_queue WHERE state = 'queued'"));
+	const candidateReads = sql.filter(query => query.includes('project_id, description_json FROM delivery_queue WHERE job_id = ?'));
+	assert.deepEqual([orderedReads.length, candidateReads.length], [1, 1]);
+	assert.deepEqual(fixture.service.list({ currentProjectIdentity: PROJECT }).entries.map(({ attempt, state }) => [attempt, state]),
+		[[4, 'queued'], [4, 'queued']]);
+});
+
 test('a paused delivery preflight skips decoding the renderer plan', async context => {
 	const fixture = await deliveryClaimFixture(context, 1);
 	const description = createSoundscaperDeliveryDescriptionV1({

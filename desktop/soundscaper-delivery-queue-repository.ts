@@ -47,7 +47,7 @@ export class SoundscaperDeliveryQueueRepository {
 	#selectPage: StatementSync | undefined;
 	#selectPageReports: StatementSync | undefined;
 	#selectPauseState: StatementSync | undefined;
-	#selectClaimEligibility: StatementSync | undefined;
+	readonly #claimReads: { eligibility?: StatementSync; order?: StatementSync; candidate?: StatementSync } = {};
 	#selectRunningClaimIdentity: StatementSync | undefined;
 	#selectRunningAttempt: StatementSync | undefined;
 	#selectStagingName: StatementSync | undefined;
@@ -199,10 +199,10 @@ export class SoundscaperDeliveryQueueRepository {
 
 	*claimCandidates(projectId: string, expectedJobId?: string): Iterable<DeliveryClaimCandidate> {
 		const candidates = expectedJobId === undefined
-			? this.#database.prepare("SELECT job_id FROM delivery_queue WHERE state = 'queued' AND project_id = ? ORDER BY position")
+			? (this.#claimReads.order ??= this.#database.prepare("SELECT job_id FROM delivery_queue WHERE state = 'queued' AND project_id = ? ORDER BY position"))
 				.all(projectId) as { job_id: string }[]
 			: [{ job_id: expectedJobId }];
-		const select = this.#database.prepare(`
+		const select = this.#claimReads.candidate ??= this.#database.prepare(`
 			SELECT job_id, attempt, state, claim_id, destination_grant_id, project_id, description_json FROM delivery_queue WHERE job_id = ?
 		`);
 		for (const { job_id } of candidates) {
@@ -232,7 +232,7 @@ export class SoundscaperDeliveryQueueRepository {
 	}
 
 	canClaim(): boolean {
-		const select = this.#selectClaimEligibility ??= this.#database.prepare(`
+		const select = this.#claimReads.eligibility ??= this.#database.prepare(`
 			SELECT 1 FROM delivery_queue_state WHERE singleton = 1 AND paused = 0
 				AND NOT EXISTS (SELECT 1 FROM delivery_queue WHERE state = 'running')
 		`);
