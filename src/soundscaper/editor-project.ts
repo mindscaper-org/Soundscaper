@@ -18,7 +18,7 @@ import {
 } from '../common/editor/mixer-graph-v21.ts'
 import { resolveTerminalChannelWidths } from '../common/editor/terminal-channel-widths.ts'
 import {
-	createAudioEditorProjectV17,
+	createSoundscaperEditorialDraft,
 	type AudioEditorProjectV17Options,
 } from '../common/editor/project-v17.ts'
 import {
@@ -56,7 +56,7 @@ export interface LoadedSoundscaperProject {
 	readonly reason: 'foreign-family' | 'newer-schema' | null
 }
 
-/** Create the baseline document from the maintained V17 editorial factory. */
+/** Create and admit the production document from its editorial draft. */
 export function createSoundscaperProject(
 	options: SoundscaperProjectOptions = {},
 ): SoundscaperProject {
@@ -68,7 +68,7 @@ export function createSoundscaperProject(
 		assistanceAssets: assistanceAssetValues = [],
 		...foundationOptions
 	} = options
-	const foundation = createAudioEditorProjectV17(foundationOptions) as unknown as Record<string, unknown>
+	const foundation = createSoundscaperEditorialDraft(foundationOptions)
 	foundation.schemaFamily = SOUNDSCAPER_PROJECT_SCHEMA_FAMILY
 	foundation.schemaVersion = PROJECT_SCHEMA_VERSION
 	foundation.tracks = recordArray(foundation.tracks, 'project.tracks').map((track) => {
