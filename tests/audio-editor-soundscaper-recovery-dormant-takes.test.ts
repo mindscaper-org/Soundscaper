@@ -8,7 +8,7 @@ import { planTakeCompFlatten } from '../src/common/editor/take-comp-domain.ts';
 import { readTrackPlaylists } from '../src/common/editor/track-playlist-records.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
 import { repairSoundscaperProject } from '../src/soundscaper/editor-project-recovery-repair.ts';
-import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
+import { createSoundscaperProject, validateSoundscaperProject, type SoundscaperProject } from '../src/soundscaper/editor-project.ts';
 import { assertPcmChannelsEqual } from './helpers/assert-pcm-samples.ts';
 import { readCustodyPcm } from './helpers/audio-project-archive-pcm-custody.ts';
 import { audioRenderCustody, independentlyHashPcm } from './helpers/audio-render-custody.ts';
@@ -112,7 +112,7 @@ for (const damage of ['omitted-order', 'empty-order', 'conflicting-lanes',
 		const plan = planTakeCompFlatten(projectTakeCompDocumentGroupToCore(recalled), { operationId: 'flatten', outputId: 'recalled-comp' });
 		assert.deepEqual(plan.segments.map(segment => [segment.kind, segment.startSample, segment.endSample]), [['take', 96, 104]]);
 		for (const { source, channels } of cycle.pcm) {
-			const imported = reopened.sources.find(candidate => candidate.id === source.id);
+			const imported: SoundscaperProject['sources'][number] | undefined = reopened.sources.find(candidate => candidate.id === source.id);
 			assert.ok(imported?.kind === 'audio');
 			assertPcmChannelsEqual(await readCustodyPcm(store, imported), channels.map(channel => Float32Array.from(channel)), 'recalled take PCM');
 		}

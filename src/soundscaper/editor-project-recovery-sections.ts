@@ -178,7 +178,7 @@ export function restoreRecoveryTiming(raw: DataRecord, attempt: RecoverySectionA
 /** Restore valid runs in order. These collections reference already admitted owners. */
 export function restoreRecoveryCollection(
 	field: 'timelineAnnotations' | 'automationLanes' | 'masteringSequences' | 'metadata.sessionSnapshots', value: unknown, attempt: RecoverySectionAdmission,
-	note: RecoveryNote, repairItem: RepairCollectionItem,
+	note: RecoveryNote, repairItem?: RepairCollectionItem,
 ): void {
 	if (!Array.isArray(value) || !value.length) return;
 	const items: readonly unknown[] = value;
@@ -200,7 +200,7 @@ export function restoreRecoveryCollection(
 		let failure: string | undefined;
 		if (admit(index, index + 1, (_, reason) => { failure = reason; })) return;
 		const path = `${field}[${String(index)}]`;
-		if (repairItem(items[index], path, candidate => attempt(path, draft => {
+		if (repairItem?.(items[index], path, candidate => attempt(path, draft => {
 			append(draft, [candidate]);
 		}, false, false))) return;
 		if (failure !== undefined) note(path, failure);
@@ -390,7 +390,7 @@ export function restoreSoundscaperRecoveryMastering(value: unknown, project: Sou
 /** Alternatives can only be validated after their source inventory and timeline owners exist. */
 export function restoreSoundscaperRecoveryAlternatives(
 	value: unknown, sources: SoundscaperProject['sources'], attempt: RecoverySectionAdmission,
-	note: (path: string, reason: string, reasonCode: ProjectRecoveryReasonCode) => void,
+	note: (path: string, reason: string, reasonCode?: ProjectRecoveryReasonCode) => void,
 ): void {
 	const saved = record(value);
 	if (!saved) return;
