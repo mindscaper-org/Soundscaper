@@ -24,26 +24,36 @@ export function repairSoundscaperRecoveryTakeMedia(
 	note: (path: string, reason: string, reasonCode: 'take-media-unavailable') => void,
 	savedSlots?: number[],
 ): unknown[] {
+	const savedGroups = values(value);
 	const retained: unknown[] = [];
+	let savedIdentities: ReturnType<typeof exactSavedTakeIdentities> | undefined;
 	const keep = (group: unknown, slot: number): void => {
 		retained.push(group);
 		savedSlots?.push(slot);
 	};
-	values(value).forEach((value, groupIndex) => {
+	savedGroups.forEach((value, groupIndex) => {
 		const group = record(value);
 		if (!group || !Array.isArray(group.takes)) return keep(value, groupIndex);
 		const originalTakes = values(group.takes);
-		const firstUnavailable = originalTakes.findIndex((value, index) => {
-			const sourceId = record(value)?.sourceId;
-			return !(index in originalTakes) || (typeof sourceId === 'string' && !available.has(sourceId));
-		});
+		let selected: ReadonlySet<string> | null | undefined;
+		const unavailable = (take: DataRecord | null): boolean => {
+			if (!take) return false;
+			if (typeof take.sourceId === 'string') return !available.has(take.sourceId);
+			// A malformed media reference allows omission only for an unambiguous, unused take.
+			if (typeof take.id !== 'string' || !take.id || typeof take.laneId !== 'string' || !take.laneId) return false;
+			if (selected === undefined) selected = savedCompTakeIds(group.compRegions);
+			if (!selected || selected.has(take.id)) return false;
+			const identities = savedIdentities ??= exactSavedTakeIdentities(savedGroups);
+			return identities.get(group.id) === group && identities.get(take.id) === take;
+		};
+		const firstUnavailable = originalTakes.findIndex((value, index) => !(index in originalTakes) || unavailable(record(value)));
 		if (firstUnavailable === -1) return keep(value, groupIndex);
 		const removedIds = new Set<string>();
 		const removedLanes = new Set<string>();
 		const takes = originalTakes.filter((value, index) => {
 			if (index < firstUnavailable) return true;
 			const take = record(value);
-			if (typeof take?.sourceId !== 'string' || available.has(take.sourceId)) return true;
+			if (!take || !unavailable(take)) return true;
 			if (typeof take.id === 'string') removedIds.add(take.id);
 			if (typeof take.laneId === 'string') removedLanes.add(take.laneId);
 			note(`${path}[${String(groupIndex)}].takes[${String(index)}]`, 'Removed a take whose media is unavailable.', 'take-media-unavailable');
@@ -61,6 +71,17 @@ export function repairSoundscaperRecoveryTakeMedia(
 		keep({ ...keepTakeLanes(group, takes, removedLanes), compRegions }, groupIndex);
 	});
 	return retained;
+}
+
+function savedCompTakeIds(value: unknown): ReadonlySet<string> | null {
+	if (!Array.isArray(value) || value.length > TAKE_COMP_MAXIMUM_ENTITIES) return null;
+	const selected = new Set<string>();
+	for (const region of values(value)) {
+		const id = record(region)?.takeId;
+		if (typeof id !== 'string' || !id) return null;
+		selected.add(id);
+	}
+	return selected;
 }
 
 /** Restore damaged groups after independently valid groups have claimed their exact ownership. */

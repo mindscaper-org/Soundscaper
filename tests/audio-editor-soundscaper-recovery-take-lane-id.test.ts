@@ -18,7 +18,8 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 	'missing-lane-inventory', 'missing-lane-inventory-with-incomplete-order', 'missing-lane-inventory-with-unavailable-competitor',
 	'explicit-empty-lane-inventory', 'missing-order-after-media-loss', 'missing-order-after-earlier-group-loss', 'invalid-order-after-media-loss',
 	'malformed-lane-after-media-loss', 'malformed-order-entry-after-media-loss', 'malformed-take-lane-after-media-loss',
-	'malformed-comp-reference-after-media-loss'] as const) {
+	'malformed-comp-reference-after-media-loss', 'invalid-unused-take-source', 'invalid-selected-take-source',
+	'invalid-source-with-competing-take'] as const) {
 	void test(`A real Recover Copy can flatten the exact comp after ${damage}`, async context => {
 		const cycle = await createCycleProducedTakeFixture();
 		context.after(async () => { await cycle.store.close(); });
@@ -33,7 +34,9 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 		const damagedOrder = missingOrder || damage === 'invalid-order-after-media-loss';
 		const malformedReference = damage.startsWith('malformed-');
 		const losesOtherTake = damagedOrder || malformedReference || damage === 'only-lane-after-media-loss';
-		const hasTwoLanes = damage === 'ambiguous-lanes' || losesOtherTake || missingInventory;
+		const invalidSource = damage === 'invalid-unused-take-source' || damage === 'invalid-selected-take-source'
+			|| damage === 'invalid-source-with-competing-take';
+		const hasTwoLanes = damage === 'ambiguous-lanes' || losesOtherTake || missingInventory || invalidSource;
 		const authored = { ...recorded, laneOrder: hasTwoLanes ? recorded.laneOrder : [selected.laneId],
 			lanes: hasTwoLanes ? recorded.lanes : [{ id: selected.laneId }], takes: hasTwoLanes ? recorded.takes : [selected],
 			compRegions: [{ id: 'authored-vocal', takeId: selected.id, startSample: 96, endSample: 104 }] };
@@ -67,6 +70,18 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 				takeGroups: (Record<string, unknown> & { takes: Record<string, unknown>[] })[] };
 			if (damage === 'unrelated-metadata') { raw.metadata.year = 2026; return; }
 			const group = raw.takeGroups[compSlot]!;
+			if (invalidSource) {
+				if (damage === 'invalid-selected-take-source') group.takes[0]!.sourceId = [selected.sourceId];
+				else group.takes[1]!.sourceId = [other.sourceId];
+				if (damage === 'invalid-source-with-competing-take') {
+					raw.takeGroups.push({ ...raw.takeGroups[1]!, id: 'unavailable-competitor',
+						startSample: 128, endSample: 136, laneOrder: ['competing-lane'], lanes: [{ id: 'competing-lane' }],
+						takes: [{ ...other, sourceId: 'unavailable-source', laneId: 'competing-lane', startSample: 128, endSample: 136 }],
+						compRegions: [],
+					});
+				}
+				return;
+			}
 			if (malformedReference) {
 				const value = { toString: null };
 				if (damage === 'malformed-lane-after-media-loss') group.lanes = [{ id: value }, { id: other.laneId }];
@@ -123,11 +138,13 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 		assert.ok(validateSoundscaperProject(reopened));
 		assert.notEqual(reopened.id, project.id);
 		const restoredOrder = missingOrder;
-		const keepsSelected = restoredOrder || damage === 'missing-lane-id' || damage === 'missing-lane-inventory' || damage === 'unrelated-metadata';
+		const omittedUnusedTake = damage === 'invalid-unused-take-source';
+		const keepsSelected = restoredOrder || omittedUnusedTake || damage === 'missing-lane-id'
+			|| damage === 'missing-lane-inventory' || damage === 'unrelated-metadata';
 		assert.deepEqual(reopened.tracks, project.tracks);
 		assert.deepEqual(reopened.sequences, project.sequences);
 		const survivingComp = { ...authored, takes: [selected], lanes: [{ id: selected.laneId }], laneOrder: [selected.laneId] };
-		assert.deepEqual(reopened.takeGroups, restoredOrder ? [survivingComp, savedSibling]
+		assert.deepEqual(reopened.takeGroups, restoredOrder || omittedUnusedTake ? [survivingComp, savedSibling]
 			: keepsSelected ? project.takeGroups : [savedSibling]);
 		assertPcmChannelsEqual(await readCustodyPcm(store, independent), [independentPcm], 'independent take PCM');
 		if (corruptSource !== null) assert.equal(reopened.sources.some(source => source.id === corruptSource), false);
@@ -137,6 +154,11 @@ for (const damage of ['unrelated-metadata', 'missing-lane-id', 'explicit-invalid
 			? [['takeGroups[0].takes[0].laneId', 'data-reset']]
 			: damage === 'missing-lane-inventory' ? [['takeGroups[0].lanes', 'data-reset']]
 			: restoredOrder ? [[`takeGroups[${String(compSlot)}].laneOrder`, 'data-reset']] : []);
+		if (omittedUnusedTake) {
+			const changes = (recovered.recoveryChanges as readonly ProjectRecoveryChange[] | undefined) ?? [];
+			assert.deepEqual(changes.filter(({ reasonCode }) => reasonCode === 'take-media-unavailable').map(({ path }) => path),
+				['takeGroups[0].takes[1]']);
+		}
 		if (!keepsSelected) return;
 		const expected = cycle.pcm.find(item => item.source.id === selected.sourceId);
 		const savedSource = reopened.sources.find(source => source.id === selected.sourceId);
