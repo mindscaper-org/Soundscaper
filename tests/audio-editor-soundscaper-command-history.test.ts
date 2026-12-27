@@ -102,6 +102,27 @@ test('inherited edits preserve baseline authority and reconcile added audio trac
 	)), true);
 });
 
+test('a Soundscaper rename shares the admitted command view with its draft', context => {
+	const timelineAnnotations = Array.from({ length: 64 }, (_, positionFrame) => ({
+		id: `marker-${positionFrame}`, name: `Marker ${positionFrame}`, kind: 'marker', anchor: 'sample',
+		sequenceId: 'main-sequence', positionFrame, color: 'auto', batchId: null, opaqueExtensions: {},
+	}));
+	const project = createSoundscaperProject({ title: 'Before', now: NOW, timelineAnnotations });
+	const history = createSoundscaperProjectHistory(project);
+	const freeze = Object.freeze;
+	let projectedMarkers = 0;
+	context.mock.method(Object, 'freeze', (value: unknown) => {
+		if (value !== null && typeof value === 'object' && 'kind' in value && value.kind === 'marker'
+			&& 'coordinateDomain' in value && value.coordinateDomain === 'resolved-samples') projectedMarkers++;
+		return freeze(value);
+	});
+	const updated = executeSoundscaperProjectCommand(history, { type: 'project/rename', title: 'After' }, { now: LATER });
+	assert.equal(projectedMarkers, timelineAnnotations.length);
+	assert.equal(updated.present.title, 'After');
+	assert.deepEqual(updated.present.timelineAnnotations, project.timelineAnnotations);
+	assert.equal(undoSoundscaperProjectCommand(updated).present.title, 'Before');
+});
+
 test('inherited ADM width changes reconcile the baseline main output geometry', () => {
 	const project = applySoundscaperProjectCommand(fixture(), {
 		type: 'metadata/update',

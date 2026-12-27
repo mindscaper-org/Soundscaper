@@ -37,11 +37,17 @@ export function groupInheritedCommandChildren(commands: readonly AudioEditorComm
 	return grouped;
 }
 
+export interface SoundscaperInheritedCommandTransaction extends EditorCommandMutationTransaction {
+	readonly baseProject: SoundscaperProject;
+	readonly commandView: Data;
+}
+
 /** One owned resolved draft still executes every child admission hook in registry order. */
 export function prepareInheritedCommandDraft(project: SoundscaperProject, command: AudioEditorCommand,
-	transaction: Readonly<EditorCommandMutationTransaction>): Data {
+	transaction: SoundscaperInheritedCommandTransaction): Data {
 	assertNoLegacyEnvelopeCommand(command);
-	const projection = projectForCommandConsumers(project as unknown as Data) as Data;
+	const projection = project === transaction.baseProject
+		? transaction.commandView : projectForCommandConsumers(project as unknown as Data);
 	const commanded = cloneProject(projection as never) as unknown as Data;
 	transaction.mutate(commanded, command);
 	delete dataRecord(commanded.mixer, 'project.mixer').routes;

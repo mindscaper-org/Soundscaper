@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
-import { groupInheritedCommandChildren, prepareInheritedCommandDraft, shareableInheritedCommand, stripAudioFreezeRequirements } from './editor-inherited-command-preparation.ts';
+import {
+	groupInheritedCommandChildren, prepareInheritedCommandDraft, shareableInheritedCommand, stripAudioFreezeRequirements,
+	type SoundscaperInheritedCommandTransaction,
+} from './editor-inherited-command-preparation.ts';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { reconcileAutoDuckControlRoutes } from './editor-auto-duck-routes.ts';
@@ -10,10 +13,7 @@ import {
 	createAudioProductionRuntimeHandlers,
 } from '../common/editor/commands/audio-production.ts';
 import { snapshotInertEditorCommand } from '../common/editor/commands/editor-command-snapshot.ts';
-import {
-	createEditorCommandMutationTransaction,
-	type EditorCommandMutationTransaction,
-} from '../common/editor/commands/mutation-transaction.ts';
+import { createEditorCommandMutationTransaction } from '../common/editor/commands/mutation-transaction.ts';
 import type { AudioEditorCommand } from '../common/editor/commands/protocol.ts';
 import { pruneMissingProjectSelections } from '../common/editor/commands/shared-runtime.js';
 import { effectParameterInventory } from '../common/editor/effect-parameter-descriptors.ts';
@@ -78,10 +78,10 @@ export function applyPreparedSoundscaperProjectFoundationCommand(
 	command: AudioEditorCommand,
 	options: SoundscaperProjectCommandOptions,
 ): SoundscaperProject {
-	const transaction = createEditorCommandMutationTransaction(
-		project,
-		projectForCommandConsumers(project as unknown as Record<string, unknown>),
-	);
+	const commandView = projectForCommandConsumers(project as unknown as Record<string, unknown>);
+	const transaction: SoundscaperInheritedCommandTransaction = {
+		...createEditorCommandMutationTransaction(project, commandView), baseProject: project, commandView,
+	};
 	const applied = applyCommandTreeWithAdmCleanup(project, command, options, transaction, applyCommandTree);
 	const field = command.type === 'automation-lane/set' ? 'automationLanes' : 'mixer';
 	const fieldChanged = applied[field] !== project[field]
@@ -106,7 +106,7 @@ function applyCommandTree(
 	project: SoundscaperProject,
 	command: AudioEditorCommand,
 	options: SoundscaperProjectCommandOptions,
-	transaction: Readonly<EditorCommandMutationTransaction>,
+	transaction: SoundscaperInheritedCommandTransaction,
 	validateResult: boolean,
 ): SoundscaperProject {
 	if (command.type === 'batch') {
@@ -172,7 +172,7 @@ function applyCommandTree(
 }
 
 function applyInheritedCommand(project: SoundscaperProject, command: AudioEditorCommand,
-	transaction: Readonly<EditorCommandMutationTransaction>, validateResult: boolean): SoundscaperProject {
+	transaction: SoundscaperInheritedCommandTransaction, validateResult: boolean): SoundscaperProject {
 	const commanded = prepareInheritedCommandDraft(project, command, transaction);
 	const elevated = elevateInheritedCommandResult(project, commanded, command, validateResult);
 	const result = command.type === 'track/add' && command.productionDuplicate
