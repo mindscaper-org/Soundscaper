@@ -9,7 +9,7 @@ const EDITED_AT = '2026-08-28T10:01:00.000Z';
 const UNDONE_AT = '2026-08-28T10:02:00.000Z';
 const REDONE_AT = '2026-08-28T10:03:00.000Z';
 
-void test('the selected Soundscaper edit path takes no separate pre-history command snapshot', context => {
+void test('the selected Soundscaper rename takes only the history command snapshot', context => {
 	const runtime = createSoundscaperProjectRuntimeSelection();
 	const initial = runtime.createHistory(runtime.createProject({ title: 'Original', now: CREATED_AT }));
 	const title = 'Owned project rename with an exact title';
@@ -29,7 +29,7 @@ void test('the selected Soundscaper edit path takes no separate pre-history comm
 	const undone = runtime.undo(edited, { now: UNDONE_AT });
 	assert.equal(undone.present.title, 'Original');
 	assert.equal(runtime.redo(undone, { now: REDONE_AT }).present.title, title);
-	assert.equal(titleCopies, 2);
+	assert.equal(titleCopies, 1);
 	const unsafe = { type: 'project/rename', get title(): never { throw new Error('command admission must not invoke getters'); } };
 	assert.throws(() => runtime.executeCommand(initial, unsafe, { now: EDITED_AT }), /own enumerable data property/u);
 });

@@ -16,6 +16,7 @@ import { snapshotInertEditorCommand } from '../common/editor/commands/editor-com
 import { withSoundscaperDefaultMicrofades } from './editor-project-default-microfades.ts';
 import type { AudioEditorCommand } from '../common/editor/commands/protocol.ts';
 import { projectForCommandConsumers } from '../common/editor/project-current-runtime.ts';
+import { normalizeProjectCommandTitle, pruneMissingProjectSelections } from '../common/editor/commands/shared-runtime.js';
 import { reconcileProjectOwnedFeatureRequirements } from '../common/editor/project-owned-feature-requirements.ts';
 import {
 	normalizeNativePluginEffect,
@@ -28,6 +29,7 @@ import {
 import {
 	applyPreparedSoundscaperProjectFoundationCommand,
 	applySoundscaperProjectFoundationCommand,
+	stampSoundscaperProjectEdit,
 	type SoundscaperProjectCommandOptions as SoundscaperProjectFoundationCommandOptions,
 } from './editor-project-command-foundation.ts';
 import { shareableInheritedCommand } from './editor-inherited-command-preparation.ts';
@@ -118,7 +120,14 @@ export function applyAdmittedSoundscaperProjectRename(
 	command: Extract<AudioEditorCommand, { type: 'project/rename' }>,
 	options: SoundscaperProjectCommandOptions,
 ): SoundscaperProject {
-	return applyInheritedCommand(project, command, options);
+	const title = normalizeProjectCommandTitle(command.title);
+	if (title === project.title) return applyInheritedCommand(project, command, options);
+	const draft = structuredClone(project) as unknown as Record<string, unknown>;
+	draft.title = title;
+	pruneMissingProjectSelections(draft);
+	stampSoundscaperProjectEdit(draft, project.revision, options.now);
+	validateSoundscaperProject(draft);
+	return draft as SoundscaperProject;
 }
 
 function needsOrderedProductBatch(command: Extract<AudioEditorCommand, { type: 'batch' }>): boolean {

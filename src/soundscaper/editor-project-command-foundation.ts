@@ -82,19 +82,15 @@ export function applyPreparedSoundscaperProjectFoundationCommand(
 	const transaction: SoundscaperInheritedCommandTransaction = {
 		...createEditorCommandMutationTransaction(project, commandView), baseProject: project, commandView,
 	};
-	const applied = applyCommandTreeWithAdmCleanup(project, command, options, transaction, applyCommandTree);
+	const applied = applyCommandTreeWithAdmCleanup(project, command, options, transaction,
+		applyCommandTree, command.type !== 'project/rename');
 	const field = command.type === 'automation-lane/set' ? 'automationLanes' : 'mixer';
 	const fieldChanged = applied[field] !== project[field]
 		&& (field === 'automationLanes' || command.type.startsWith('mixer/') || command.type === 'mixer-graph/set')
 		&& JSON.stringify(applied[field]) !== JSON.stringify(project[field]);
 	if (applied === project || (!fieldChanged && applied.title === project.title && JSON.stringify(applied) === JSON.stringify(project))) return project;
 	const draft = structuredClone(applied) as Record<string, unknown>;
-	const revision = Number(project.revision) + 1;
-	if (!Number.isSafeInteger(revision)) {
-		throw new RangeError('Soundscaper project revision overflowed.');
-	}
-	draft.revision = revision;
-	draft.updatedAt = timestamp(options.now);
+	stampSoundscaperProjectEdit(draft, project.revision, options.now);
 	// The completed command tree reconciles features before the revision stamp.
 	draft.featureRequirements = applied.featureRequirements;
 	validateSoundscaperProject(draft);
@@ -524,10 +520,13 @@ function finalizeIntermediate(
 	return value as SoundscaperProject;
 }
 
-function timestamp(value: Date | string | undefined): string {
-	const date = value instanceof Date ? value : new Date(value ?? Date.now());
+export function stampSoundscaperProjectEdit(draft: Record<string, unknown>, previousRevision: number, now?: Date | string): void {
+	const revision = Number(previousRevision) + 1;
+	if (!Number.isSafeInteger(revision)) throw new RangeError('Soundscaper project revision overflowed.');
+	const date = now instanceof Date ? now : new Date(now ?? Date.now());
 	if (Number.isNaN(date.getTime())) throw new TypeError('A valid V21 command timestamp is required.');
-	return date.toISOString();
+	draft.revision = revision;
+	draft.updatedAt = date.toISOString();
 }
 
 function recordArray(value: unknown, name: string): Record<string, unknown>[] {
