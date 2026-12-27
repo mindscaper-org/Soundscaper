@@ -77,7 +77,14 @@ export function applySoundscaperProjectCommand(
 ): SoundscaperProject {
 	validateSoundscaperProject(projectValue);
 	const project = projectValue as SoundscaperProject;
-	const command = snapshotSoundscaperProjectCommand(commandValue);
+	return applyAdmittedSoundscaperProjectCommand(project, snapshotSoundscaperProjectCommand(commandValue), options);
+}
+
+/** Dispatch a document and command already admitted by the caller. */
+export function applyAdmittedSoundscaperProjectCommand(
+	project: SoundscaperProject, command: SoundscaperProjectCommand, options: SoundscaperProjectCommandOptions,
+): SoundscaperProject {
+	if (command.type === 'project/rename') return applyAdmittedSoundscaperProjectRename(project, command, options);
 	if (command.type === 'batch' && needsOrderedProductBatch(command)) {
 		let current = project;
 		for (const child of command.commands) {
@@ -114,8 +121,8 @@ export function applySoundscaperProjectCommand(
 	return applyInheritedCommand(project, command, options);
 }
 
-/** Apply a title edit whose document and scalar command were admitted by history. */
-export function applyAdmittedSoundscaperProjectRename(
+/** Apply a title edit after admitting the document and scalar command. */
+function applyAdmittedSoundscaperProjectRename(
 	project: SoundscaperProject,
 	command: Extract<AudioEditorCommand, { type: 'project/rename' }>,
 	options: SoundscaperProjectCommandOptions,

@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAudioSource, createVideoClip, createVideoSource, createVideoTrack } from '../src/common/editor/project-media-factory.ts';
 import { applySoundscaperProjectCommand } from '../src/soundscaper/editor-project-commands.ts';
+import { applySoundscaperProjectFoundationCommand } from '../src/soundscaper/editor-project-command-foundation.ts';
 import {
 	createSoundscaperProjectHistory,
 	executeSoundscaperProjectCommand,
+	redoSoundscaperProjectCommand,
 	undoSoundscaperProjectCommand,
 } from '../src/soundscaper/editor-project-history.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -62,6 +64,32 @@ test('Soundscaper history dispatches its retained title command snapshot', conte
 	assert.throws(() => executeSoundscaperProjectCommand(invalidHistory, command), /exact Soundscaper project schema identity/u);
 });
 
+test('ordinary Soundscaper history edits reuse the admitted document and command', context => {
+	const project = createSoundscaperProject({ title: 'Mixed history', now: NOW });
+	const history = createSoundscaperProjectHistory(project);
+	const command = { type: 'selection/set', startFrame: 3, endFrame: 27 } as const;
+	const before = new Set<object>();
+	const getPrototypeOf = Object.getPrototypeOf;
+	const ownKeys = Reflect.ownKeys;
+	let presentInspections = 0;
+	context.mock.method(Object, 'getPrototypeOf', (value: object) => {
+		if (value && typeof value === 'object' && 'type' in value && value.type === command.type
+			&& 'endFrame' in value && value.endFrame === command.endFrame) before.add(value);
+		return getPrototypeOf(value) as object | null;
+	});
+	context.mock.method(Reflect, 'ownKeys', (value: object) => {
+		if (value === history.present) presentInspections++;
+		return ownKeys(value);
+	});
+	const edited = executeSoundscaperProjectCommand(history, command, { now: LATER });
+	assert.equal(before.size, 2);
+	assert.ok(before.has(command));
+	assert.ok(before.has(edited.undoStack[0]!.command));
+	assert.equal(presentInspections, 2);
+	assert.equal(edited.present.selection.endFrame, 27);
+	assert.equal(edited.present.revision, history.present.revision + 1);
+});
+
 test('Soundscaper validates the published title draft without revalidating its intermediate copy', context => {
 	const project = createSoundscaperProject({ id: 'checked-title-project', title: 'Before', now: NOW });
 	const inspected = new Set<object>();
@@ -71,12 +99,24 @@ test('Soundscaper validates the published title draft without revalidating its i
 			&& 'sources' in value && 'mixer' in value) inspected.add(value);
 		return ownKeys(value);
 	});
-	const edited = applySoundscaperProjectCommand(project, { type: 'project/rename', title: 'After' }, { now: LATER });
+	const clone = structuredClone;
+	let copies = 0;
+	context.mock.method(globalThis, 'structuredClone', (value: unknown, options?: StructuredSerializeOptions) => {
+		if (value && typeof value === 'object' && 'id' in value && value.id === project.id && 'sources' in value) copies++;
+		return clone(value, options);
+	});
+	const edited = applySoundscaperProjectCommand(project, { type: 'project/rename', title: ' After ' }, { now: LATER });
+	assert.equal(copies, 1);
 	assert.equal(edited.title, 'After');
 	assert.equal(inspected.size, 1);
 	assert.ok(inspected.has(edited));
 	assert.deepEqual(edited.mixer, project.mixer);
+	assert.notEqual(edited.mixer, project.mixer);
+	assert.equal(edited.revision, project.revision + 1);
+	assert.equal(edited.updatedAt, LATER);
 	assert.equal(project.title, 'Before');
+	assert.strictEqual(applySoundscaperProjectCommand(project, { type: 'project/rename', title: ' Before ' }), project);
+	assert.throws(() => applySoundscaperProjectCommand(project, { type: 'project/rename', title: '  ' }), /title is required/u);
 });
 
 test('renaming through history detaches the successor and Undo with two inventory copies', context => {
@@ -99,7 +139,7 @@ test('renaming through history detaches the successor and Undo with two inventor
 			positionBeat: { num: 1, den: 1 }, name: 'Cue', color: 'auto', batchId: null, opaqueExtensions: {} }],
 	}));
 	const command = { type: 'project/rename', title: 'After' } as const;
-	const expected = applySoundscaperProjectCommand(history.present, command, { now: LATER });
+	const expected = applySoundscaperProjectFoundationCommand(history.present, command, { now: LATER });
 	const clone = structuredClone;
 	let inventories = 0;
 	context.mock.method(globalThis, 'structuredClone', (value: unknown, options?: StructuredSerializeOptions) => {
@@ -115,4 +155,35 @@ test('renaming through history detaches the successor and Undo with two inventor
 	assert.notEqual(renamed.present.sources[0], history.present.sources[0]);
 	assert.notEqual(renamed.present.sources[0], retained[0]);
 	assert.notEqual(retained[0], history.present.sources[0]);
+});
+
+test('Soundscaper Undo admits the outgoing document once before taking its Redo snapshot', context => {
+	const initial = createSoundscaperProjectHistory(createSoundscaperProject({ title: 'Before', now: NOW }));
+	const edited = executeSoundscaperProjectCommand(initial, { type: 'project/rename', title: 'After' }, { now: LATER });
+	const ownKeys = Reflect.ownKeys;
+	let outgoingValidations = 0;
+	context.mock.method(Reflect, 'ownKeys', (value: object) => {
+		if (value === edited.present) outgoingValidations++;
+		return ownKeys(value);
+	});
+	const undone = undoSoundscaperProjectCommand(edited, { now: LATER, playheadFrame: 12 });
+	assert.equal(outgoingValidations, 2);
+	assert.deepEqual(undone.redoStack[0]?.project, edited.present);
+	assert.notEqual(undone.redoStack[0]?.project, edited.present);
+	assert.equal(undone.redoStack[0]?.playheadFrame, 12);
+	assert.equal(redoSoundscaperProjectCommand(undone, { now: LATER }).present.title, 'After');
+});
+
+test('Soundscaper history refuses to restore an entry belonging to another project', () => {
+	const project = createSoundscaperProject({ id: 'editor-project', now: NOW });
+	const foreign = createSoundscaperProject({ id: 'other-project', now: NOW });
+	const history = createSoundscaperProjectHistory(project);
+	const edited = executeSoundscaperProjectCommand(history, { type: 'project/rename', title: 'After' }, { now: LATER });
+	const undoEntry = { ...edited.undoStack[0]!, project: foreign };
+	assert.throws(() => undoSoundscaperProjectCommand({ ...edited, undoStack: [undoEntry] }), /history snapshot.*project ID/u);
+	const undone = undoSoundscaperProjectCommand(edited, { now: LATER });
+	const redoEntry = { ...undone.redoStack[0]!, project: foreign };
+	assert.throws(() => redoSoundscaperProjectCommand({ ...undone, redoStack: [redoEntry] }), /history snapshot.*project ID/u);
+	assert.equal(edited.present.id, project.id);
+	assert.equal(undone.present.id, project.id);
 });

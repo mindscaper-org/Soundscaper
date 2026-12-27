@@ -29,6 +29,7 @@ export interface SoundscaperProductionHistoryRevision {
 	readonly label: string;
 	validateProject(project: unknown): void;
 	cloneProject(project: unknown): Record<string, unknown>;
+	cloneAdmittedProject?(project: unknown): Record<string, unknown>;
 	snapshotCommand(command: AudioEditorCommand): AudioEditorCommand;
 	applyCommand(
 		project: unknown,
@@ -81,6 +82,7 @@ function mechanics(revision: SoundscaperProductionHistoryRevision): Mechanics {
 		suppressNoOpCommands: true,
 		validateProject: (project) => { revision.validateProject(project); },
 		cloneProject: (project) => revision.cloneProject(project),
+		cloneAdmittedProject: revision.cloneAdmittedProject,
 		snapshotCommand: (command) => revision.snapshotCommand(command as AudioEditorCommand),
 		applyCommand: (project, command, options) => revision.applyCommand(project, command, options),
 	};

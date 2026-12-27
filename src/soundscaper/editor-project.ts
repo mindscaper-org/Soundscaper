@@ -110,7 +110,12 @@ export function createSoundscaperProject(
 /** Clone an baseline document while re-establishing normalized leaf identities. */
 export function cloneSoundscaperProject(project: SoundscaperProject | unknown): SoundscaperProject {
 	validateSoundscaperProject(project)
-	return normalizeSoundscaperProjectDraft(structuredClone(project) as Record<string, unknown>)
+	return cloneAdmittedSoundscaperProject(project as SoundscaperProject)
+}
+
+/** Copy an admitted document and validate its normalized, detached draft. */
+export function cloneAdmittedSoundscaperProject(project: SoundscaperProject): SoundscaperProject {
+	return normalizeSoundscaperProjectDraft(structuredClone(project) as unknown as Record<string, unknown>)
 }
 
 /** The Scape inspection callback receives its own newly decoded document. */
