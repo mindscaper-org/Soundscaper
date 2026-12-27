@@ -280,6 +280,7 @@ export class SoundscaperDeliveryService {
 			}
 			const root = this.#roots.require(description.destinationGrantId);
 			const validRoot = await this.#roots.revalidate(root);
+			if (this.#closing) return null;
 			await this.#assertSavedProject(description.projectIdentity);
 			if (this.#closing || !this.#repository.canClaim()) return null;
 			const currentRoot = this.#roots.require(root.grantId);

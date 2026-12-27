@@ -348,6 +348,30 @@ for (const observedBeforeClose of [false, true]) {
 	});
 }
 
+void test('a claim whose destination observation outlives shutdown skips the second saved-project read', async context => {
+	const fixture = await deliveryClaimFixture(context, 1);
+	const jobId = fixture.jobs[0];
+	fixture.gateRevalidation();
+	const claiming = fixture.claim(jobId);
+	try {
+		await fixture.revalidating;
+		fixture.gateProjectRead();
+		await fixture.service.close();
+		fixture.releaseRevalidation();
+		const observed = await Promise.race([
+			claiming, fixture.readingProject.then(() => 'saved project read after shutdown'),
+		]);
+		assert.equal(observed, null);
+	} finally {
+		fixture.releaseRevalidation();
+		fixture.releaseProjectRead();
+		await Promise.allSettled([claiming]);
+	}
+	using database = new DatabaseSync(join(dirname(fixture.outputRoot), 'delivery.sqlite'), { readOnly: true });
+	const row = database.prepare('SELECT state, attempt, claim_id FROM delivery_queue WHERE job_id = ?').get(jobId);
+	assert.deepEqual({ ...row }, { state: 'queued', attempt: 0, claim_id: null });
+});
+
 for (const operation of ['authorize', 'enqueue'] as const) {
 	void test(`delivery shutdown stops ${operation} while an older reauthorization settles`, { timeout: 10_000 }, async context => {
 		const fixture = await deliveryClaimFixture(context, 1);
