@@ -16,6 +16,7 @@ const MAXIMUM_RECOVERY_REVISIONS = 32;
 const MAXIMUM_RECOVERY_PROJECTS = 4_096;
 const MAXIMUM_CACHED_TITLES = 128;
 const MAXIMUM_CACHED_TITLE_DOCUMENT_CHARACTERS = 4 * 1024 * 1024;
+const MAXIMUM_CACHED_SUMMARY_CHARACTERS = 4 * 1024 * 1024;
 const MAXIMUM_CACHED_DIGEST_DOCUMENT_CHARACTERS = 4 * 1024 * 1024;
 const SELECTION_FIELDS = ['projectId', 'revision'] as const;
 
@@ -31,6 +32,9 @@ interface RecoveryStatements {
 	selected?: StatementSync;
 	projects?: StatementSync;
 	latest?: StatementSync;
+	summaryVersion?: StatementSync;
+	summaryTemporarySchema?: StatementSync;
+	summarySnapshot?: Readonly<{ version: string; summaries: readonly ProjectRecoverySummary[] }>;
 }
 
 type CurrentRecoveryProject = Pick<SoundscaperDesktopLibraryProject, 'projectRevision' | 'sha256'>;
@@ -132,7 +136,34 @@ function recoveryDocumentDigest(database: DatabaseSync, document: string): strin
 }
 
 export function listSoundscaperDesktopProjectRecoverySummaries(database: DatabaseSync): readonly ProjectRecoverySummary[] {
-	return readWithRecoveryStatements(database, statements => readRecoverySummaries(database, statements));
+	return readWithRecoveryStatements(database, statements => {
+		// A list read inside a write transaction may contain data that is later rolled back.
+		const version = database.isTransaction ? null : recoverySummaryVersion(database, statements);
+		const cached = statements.summarySnapshot;
+		if (version !== null && cached?.version === version) return cached.summaries.map(summary => ({ ...summary }));
+		const summaries = readRecoverySummaries(database, statements);
+		if (version !== null) {
+			const characters = summaries.reduce((size, { id, title }) => size + id.length + title.length, 0);
+			if (characters <= MAXIMUM_CACHED_SUMMARY_CHARACTERS) {
+				statements.summarySnapshot = { version, summaries: summaries.map(summary => ({ ...summary })) };
+			} else delete statements.summarySnapshot;
+		}
+		return summaries;
+	});
+}
+
+function recoverySummaryVersion(database: DatabaseSync, statements: RecoveryStatements): string | null {
+	if (!statements.summaryVersion) {
+		const version = database.prepare(`SELECT total_changes() AS localChanges, data_version AS externalVersion,
+			(SELECT schema_version FROM pragma_schema_version) AS schemaVersion FROM pragma_data_version`);
+		version.setReadBigInts(true);
+		statements.summaryVersion = version;
+	}
+	const row = statements.summaryVersion.get();
+	const temporarySchema = (statements.summaryTemporarySchema ??= database.prepare('PRAGMA temp.schema_version')).get()?.schema_version;
+	if (typeof row?.localChanges !== 'bigint' || typeof row.externalVersion !== 'bigint'
+		|| typeof row.schemaVersion !== 'bigint' || typeof temporarySchema !== 'number') return null;
+	return `${String(row.localChanges)}/${String(row.externalVersion)}/${String(row.schemaVersion)}/${String(temporarySchema)}`;
 }
 
 function readRecoverySummaries(database: DatabaseSync, statements: RecoveryStatements): readonly ProjectRecoverySummary[] {

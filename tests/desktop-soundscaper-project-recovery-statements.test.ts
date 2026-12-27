@@ -5,7 +5,7 @@ import { createHash, Hash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync, StatementSync } from 'node:sqlite';
+import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 
 import { createSoundscaperDesktopProjectLibraryHandshake, createSoundscaperDesktopProjectLibraryPaths } from '../desktop/soundscaper-project-library-contract.ts';
@@ -47,6 +47,15 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 	const prepare = context.mock.method(DatabaseSync.prototype, 'prepare');
 	const readAll = context.mock.method(StatementSync.prototype, 'all');
 	const hashing = context.mock.method(Hash.prototype, 'update');
+	const get: (this: StatementSync, ...args: SQLInputValue[]) => ReturnType<StatementSync['get']> = StatementSync.prototype.get;
+	let titleDocumentBytes = 0;
+	const observeTitleRead = context.mock.method(StatementSync.prototype, 'get', function (this: StatementSync, ...args: SQLInputValue[]) {
+		const row = get.call(this, ...args);
+		if (this.sourceSQL.startsWith('SELECT document_json FROM ') && typeof row?.document_json === 'string') {
+			titleDocumentBytes += Buffer.byteLength(row.document_json);
+		}
+		return row;
+	});
 	try {
 		for (let refresh = 0; refresh < 12; refresh += 1) {
 			assert.deepEqual(main.listProjectRecoverySummaries(), summary);
@@ -61,7 +70,9 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 		prepare.mock.restore();
 		readAll.mock.restore();
 		hashing.mock.restore();
+		observeTitleRead.mock.restore();
 	}
+	assert.equal(titleDocumentBytes, Buffer.byteLength(second.document), 'unchanged Recovery lists avoid rereading the retained document');
 	assert.equal(readAll.mock.calls.filter(({ this: statement }) =>
 		statement instanceof StatementSync && statement.sourceSQL.includes('ORDER BY project_revision DESC LIMIT ?')).length, 0);
 	const hashedDocuments = [first.document, second.document].map(document => (
@@ -77,6 +88,8 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 		else if (sql.includes('SELECT document_json')) count.latest++;
 		return count;
 	}, { projects: 0, latest: 0, history: 0, selected: 0 }), { projects: 1, latest: 1, history: 1, selected: 1 });
+	Object.assign(main.listProjectRecoverySummaries()[0]!, { title: 'Caller-only title' });
+	assert.deepEqual(main.listProjectRecoverySummaries(), summary);
 
 	using database = new DatabaseSync(createSoundscaperDesktopProjectLibraryPaths(appDataPath).databasePath);
 	assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), summary);
@@ -95,6 +108,17 @@ test('native Recovery prepares its SQLite reads once while observing changed ret
 		.run(damaged, current.id, current.revision);
 	const changedSummary = [{ id: current.id, title: 'Second moved! title', revision: 1 }];
 	assert.deepEqual(main.listProjectRecoverySummaries(), changedSummary);
+	assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), changedSummary);
+	const updateFromSameConnection = database.prepare('UPDATE project_revisions SET document_json = ? WHERE project_id = ? AND project_revision = ?');
+	database.exec('BEGIN IMMEDIATE');
+	try {
+		updateFromSameConnection.run(second.document, current.id, current.revision);
+		assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), summary);
+	} finally { database.exec('ROLLBACK'); }
+	assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), changedSummary);
+	updateFromSameConnection.run(second.document, current.id, current.revision);
+	assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), summary);
+	updateFromSameConnection.run(damaged, current.id, current.revision);
 	const changed = main.readProjectRecoveryCandidate(currentSelection);
 	assert.deepEqual(changed?.project, JSON.parse(damaged) as unknown);
 	assert.match(changed?.diagnostic ?? '', /checksum changed/u);
@@ -155,4 +179,23 @@ test('native Recovery keeps oversized document bodies out of the SQLite result',
 		{ projectId: current.id, revision: current.revision }, null), damaged);
 	assert.deepEqual(readSoundscaperDesktopProjectRecoveryCandidate(database,
 		{ projectId: previous.id, revision: previous.revision }, null), intact);
+});
+
+test('native Recovery does not retain titles beyond its summary cache budget', context => {
+	using database = new DatabaseSync(':memory:');
+	database.exec('CREATE TABLE project_revisions (project_id TEXT, project_revision INTEGER, document_json TEXT, project_sha256 TEXT)');
+	const title = 'x'.repeat(4 * 1024 * 1024 + 1);
+	const project = createSoundscaperProject({ id: 'large-recovery-title', title });
+	const document = JSON.stringify(project);
+	database.prepare('INSERT INTO project_revisions VALUES (?, ?, ?, ?)').run(
+		project.id, project.revision, document, createHash('sha256').update(document).digest('hex'),
+	);
+	const get = context.mock.method(StatementSync.prototype, 'get');
+	try {
+		for (let refresh = 0; refresh < 2; refresh++) {
+			assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), [{ id: project.id, title, revision: 0 }]);
+		}
+	} finally { get.mock.restore(); }
+	assert.equal(get.mock.calls.filter(({ this: statement }) =>
+		statement instanceof StatementSync && statement.sourceSQL.startsWith('SELECT document_json FROM ')).length, 2);
 });
