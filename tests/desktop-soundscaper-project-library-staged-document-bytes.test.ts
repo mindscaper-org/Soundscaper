@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,7 +30,7 @@ test('ordinary native Save stages the exact planner-owned UTF-8 bytes', async co
 		const document = JSON.stringify(project);
 		const expected = Buffer.from(document, 'utf8');
 		assert.ok(expected.byteLength > 2 * 1_024 * 1_024);
-		const sha256 = createHash('sha256').update(expected).digest('hex');
+		const sha256 = fixtureSha256(expected);
 		const publicationId = 'c'.repeat(48);
 		const encode = TextEncoder.prototype.encode;
 		const observation = { encodings: 0, byteLength: 0, stagingEncodings: 0 };

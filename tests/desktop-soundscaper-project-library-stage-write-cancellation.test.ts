@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash, Hash } from 'node:crypto';
+import { Hash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { open, readFile, readdir, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -137,7 +138,7 @@ function frozenProject() {
 		samples.setUint32(offset, chunkFrames, true);
 		samples.setFloat32(offset + 4, offset === 0 ? -0 : offset / pcm.byteLength, true);
 	}
-	const sha = createHash('sha256').update(pcm).digest('hex');
+	const sha = fixtureSha256(pcm);
 	const input = createAudioSource({ id: 'input', frameCount: frames, channelCount: 1 });
 	const frozen = createAudioSource({ ...input, id: 'frozen', storageKey: 'native-frozen', chunkFrames, contentSha256: sha });
 	const clip = createAudioClip({ id: 'clip', sourceId: input.id, durationFrames: frames });

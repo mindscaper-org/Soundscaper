@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
@@ -32,7 +32,7 @@ test('duplicate native state writes admit exact BLOBs without materializing pers
 		const bytes = new Uint8Array(8 * 1024 * 1024).fill(93);
 		bytes[0] = 45;
 		bytes[bytes.length - 1] = 89;
-		const sha256 = createHash('sha256').update(bytes).digest('hex');
+		const sha256 = fixtureSha256(bytes);
 		const receipt = main.persistNativePluginState(bytes);
 		assert.deepEqual(receipt, {
 			kind: 'native-plugin-state', bodyId: `native-plugin-state:${sha256}`, sha256, byteLength: bytes.byteLength,

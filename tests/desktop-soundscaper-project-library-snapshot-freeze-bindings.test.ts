@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash, Hash } from 'node:crypto';
+import { Hash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,7 +26,7 @@ test('native Save and Open reuse exact Freeze bindings across named session snap
 	const pcm = new DataView(bytes.buffer);
 	pcm.setUint32(0, 4, true);
 	pcm.setFloat32(4, 0.125, true);
-	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const sha256 = fixtureSha256(bytes);
 	const freezeCount = 8;
 	const snapshotCount = 24;
 	const alias = 'alternate-freeze-source';

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import filesystem from 'node:fs/promises';
 import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
@@ -23,7 +23,7 @@ test('Soundscaper library range reads authenticate each immutable file identity 
 	const path = join(root, 'media', 'body.scaf');
 	const displaced = join(root, 'media', 'displaced.scaf');
 	const bytes = Uint8Array.of(1, 2, 3, 4, 5, 6);
-	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const sha256 = fixtureSha256(bytes);
 	await writeFile(path, bytes);
 	let authentications = 0;
 	const reader = new SoundscaperDesktopProjectLibraryFileRangeReader(async (...args) => {
@@ -49,7 +49,7 @@ test('warm immutable reads inspect the path once and reject replacements before 
 	const relativeFile = 'body.scaf';
 	const path = join(root, relativeFile);
 	const bytes = Uint8Array.of(1, 2, 3, 4);
-	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const sha256 = fixtureSha256(bytes);
 	await writeFile(path, bytes);
 	const reader = new SoundscaperDesktopProjectLibraryFileRangeReader();
 	await reader.read(root, relativeFile, bytes.length, sha256, 0, 2);
@@ -88,7 +88,7 @@ test('cold immutable ranges reuse the first path observation for hashing and sti
 		const bytes = new Uint8Array(256 * 1024).fill(index + 1);
 		bytes[0] = 100 + index;
 		bytes[bytes.length - 1] = 200 + index;
-		const sha256 = createHash('sha256').update(bytes).digest('hex');
+		const sha256 = fixtureSha256(bytes);
 		return { relativeFile, bytes, sha256 };
 	});
 	const paths = new Set(files.map(({ relativeFile }) => join(root, relativeFile)));
@@ -139,7 +139,7 @@ for (const mode of ['shared signal', 'separate signals', 'one cancelled reader']
 	const relativeFile = 'media/body.scaf';
 	const path = join(root, relativeFile);
 	const bytes = Uint8Array.of(1, 2, 3, 4, 5, 6);
-	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const sha256 = fixtureSha256(bytes);
 	await writeFile(path, bytes);
 
 	const firstAuthentication = deferred<void>();
@@ -188,7 +188,7 @@ test('cancelling the last immutable range releases authentication for a new read
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-cancelled-range-'));
 	const relativeFile = 'body.scaf';
 	const bytes = Uint8Array.of(1, 2, 3, 4, 5, 6);
-	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const sha256 = fixtureSha256(bytes);
 	const firstAuthentication = deferred<AbortSignal | undefined>();
 	const release = deferred<void>();
 	const abandoned = deferred<void>();
@@ -226,8 +226,8 @@ test('a late read of the replaced file cannot evict newer authenticated evidence
 	const path = join(root, relativeFile);
 	const original = Uint8Array.of(1, 2, 3, 4, 5, 6);
 	const replacement = Uint8Array.of(6, 5, 4, 3, 2, 1);
-	const originalSha256 = createHash('sha256').update(original).digest('hex');
-	const replacementSha256 = createHash('sha256').update(replacement).digest('hex');
+	const originalSha256 = fixtureSha256(original);
+	const replacementSha256 = fixtureSha256(replacement);
 	const checked = deferred<void>();
 	const release = deferred<void>();
 	context.after(async () => { release.resolve(); await rm(root, { recursive: true, force: true }); });

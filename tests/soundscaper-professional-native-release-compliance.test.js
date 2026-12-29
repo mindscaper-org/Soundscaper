@@ -3,7 +3,7 @@
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { ORBITAMP_SOURCE_IDS } from '../desktop/bundled-native-plugins.ts';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { lstat, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -278,4 +278,4 @@ function targetRecord(target) {
 }
 
 function descriptor(bytes) { return { byteLength: bytes.byteLength, sha256: sha256(bytes) }; }
-function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
+function sha256(bytes) { return fixtureSha256(bytes); }

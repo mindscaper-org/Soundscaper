@@ -3,7 +3,7 @@
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { ORBITAMP_SOURCE_IDS } from '../desktop/bundled-native-plugins.ts';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdir, readFile, readdir, realpath, symlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -329,5 +329,5 @@ async function createSnapshotParent(sourceRoot, name) {
 }
 
 function sha256(bytes) {
-	return createHash('sha256').update(bytes).digest('hex');
+	return fixtureSha256(bytes);
 }

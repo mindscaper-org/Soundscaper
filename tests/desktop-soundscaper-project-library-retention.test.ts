@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import filesystem, { access, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { DatabaseSync, StatementSync, type SQLInputValue } from 'node:sqlite';
@@ -168,7 +168,7 @@ test('Soundscaper reclamation retains journal snapshots then removes unreference
 	const digest = database.prepare('UPDATE publication_journal SET next_metadata_digest = ?');
 	digest.run('0'.repeat(64));
 	await assert.rejects(reclaimSoundscaperDesktopProjectLibraryStorage(database, paths, () => undefined), /retained metadata journal integrity/u);
-	digest.run(createHash('sha256').update(currentJson).digest('hex'));
+	digest.run(fixtureSha256(currentJson));
 	database.exec('UPDATE library_metadata SET revision = 3');
 	await assert.rejects(reclaimSoundscaperDesktopProjectLibraryStorage(database, paths, () => undefined), /digest and revision integrity/u);
 	database.exec('UPDATE library_metadata SET revision = 2');
@@ -390,7 +390,7 @@ function installMetadata(database: DatabaseSync, value: ReturnType<typeof metada
 	database.prepare(`
 		UPDATE library_metadata SET revision = ?, json = ?, digest = ?, published_at_ms = 0
 		WHERE singleton = 1
-	`).run(value.revision, json, createHash('sha256').update(json).digest('hex'));
+	`).run(value.revision, json, fixtureSha256(json));
 }
 
 function insertCompletedJournal(
@@ -414,8 +414,8 @@ function insertCompletedJournal(
 		) VALUES (?, 'complete', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, '[]', ?, 1, 0, 0)
 	`).run(
 		'c'.repeat(48), previous.revision,
-		previousJson, createHash('sha256').update(previousJson).digest('hex'),
-		nextJson, createHash('sha256').update(nextJson).digest('hex'),
+		previousJson, fixtureSha256(previousJson),
+		nextJson, fixtureSha256(nextJson),
 		project.projectId, project.projectRevision, project.sha256, project.id,
 		project.metadataFile, project.byteLength,
 		JSON.stringify([{

@@ -3,7 +3,7 @@
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { packagedAppFixture } from './helpers/soundscaper-professional-packaged-app-fixture.ts';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { execFileSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -497,7 +497,7 @@ function passingSelfTest({ expectedStatus }) { return { status: expectedStatus, 
 
 
 function sha256(value) {
-	return createHash('sha256').update(value).digest('hex');
+	return fixtureSha256(value);
 }
 
 function canonicalJson(value) {

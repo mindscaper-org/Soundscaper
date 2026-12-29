@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createProjectVisualService } from '../src/common/editor/controller/document/project-visual-service.ts';
@@ -124,5 +124,5 @@ function audioSource(id: string, pcm: Float32Array) {
 	framed.writeUInt32LE(pcm.length);
 	for (const [index, sample] of pcm.entries()) framed.writeFloatLE(sample, 4 + index * 4);
 	return createAudioSource({ id, sampleRate: SAMPLE_RATE, channelCount: 1, frameCount: pcm.length,
-		contentSha256: createHash('sha256').update(framed).digest('hex') });
+		contentSha256: fixtureSha256(framed) });
 }

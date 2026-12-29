@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import filesystem, { appendFile, copyFile, mkdir, open, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
@@ -76,6 +76,6 @@ async function descriptor(path: string) {
 	const [bytes, metadata] = await Promise.all([readFile(path), stat(path, { bigint: true })]);
 	return Object.freeze({
 		path: await realpath(path), byteLength: bytes.byteLength,
-		sha256: createHash('sha256').update(bytes).digest('hex'), identity: nativeChildFileIdentityFromStat(metadata),
+		sha256: fixtureSha256(bytes), identity: nativeChildFileIdentityFromStat(metadata),
 	});
 }

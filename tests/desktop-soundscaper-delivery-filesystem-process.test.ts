@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { EventEmitter } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
 import test from 'node:test';
@@ -51,7 +52,7 @@ test('SDF1 retains one native session through patched seal, journaled publicatio
 	} finally { probe.mock.restore(); }
 	const expected = Buffer.concat([Buffer.from(prefix), Buffer.from(original.subarray(32))]);
 	const sealed = await session.seal(64);
-	assert.equal(sealed.sha256, createHash('sha256').update(expected).digest('hex'));
+	assert.equal(sealed.sha256, fixtureSha256(expected));
 	assert.equal(helper.exited, false, 'the exact native handle survives sealing and journal preparation');
 	const published = await session.publish('master.wav', '3'.repeat(48));
 	assert.deepEqual(published, sealed);
@@ -93,7 +94,7 @@ test('SDF1 recovery removal binds sealed length and digest as well as native ide
 	const authority = createSoundscaperDeliveryFilesystemProcessAuthority({
 		executablePath: '/installed/soundscaper_delivery_fs', spawnProcess: helper.spawn as never,
 	});
-	const sha256 = createHash('sha256').update('sealed').digest('hex');
+	const sha256 = fixtureSha256('sealed');
 	assert.equal(await authority.removeRecovered(ROOT, 'opaque-native-recovery-token', {
 		...FILE_IDENTITY, byteLength: 6, sha256,
 	}, () => undefined), 'removed');

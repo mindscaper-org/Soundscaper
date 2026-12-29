@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -34,6 +34,6 @@ test('Windows checkout retains the authenticated repository professional notices
 	for (const notice of notices) {
 		const bytes = await readFile(join(root, notice.path));
 		assert.equal(bytes.byteLength, notice.byteLength, notice.path);
-		assert.equal(createHash('sha256').update(bytes).digest('hex'), notice.sha256, notice.path);
+		assert.equal(fixtureSha256(bytes), notice.sha256, notice.path);
 	}
 });

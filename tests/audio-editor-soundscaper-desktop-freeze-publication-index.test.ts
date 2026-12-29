@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -232,7 +232,7 @@ function frozenProject() {
 	const encoded = new DataView(bytes.buffer);
 	encoded.setUint32(0, pcm.length, true);
 	pcm.forEach((value, frame) => { encoded.setFloat32(4 + frame * Float32Array.BYTES_PER_ELEMENT, value, true); });
-	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const sha256 = fixtureSha256(bytes);
 	const source = (id: string, storageKey = id) => createAudioSource({
 		id, storageKey, name: id, frameCount: pcm.length, channelCount: 1, sampleRate: 48_000, originalSampleRate: 48_000,
 		chunkFrames: pcm.length, mimeType: 'audio/wav', sampleFormat: 'float32', contentSha256: sha256,

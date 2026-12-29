@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import filesystem, { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -40,7 +41,7 @@ test('a replaced native reclaimer preserves a Freeze file republished by the new
 	pcm.writeUInt32LE(4);
 	pcm.writeFloatLE(-0, 4);
 	pcm.writeFloatLE(0.125, 8);
-	const sha256 = createHash('sha256').update(pcm).digest('hex');
+	const sha256 = fixtureSha256(pcm);
 	const input = createAudioSource({ id: 'input', frameCount: 4, channelCount: 1 });
 	const frozen = createAudioSource({ ...input, id: 'frozen', storageKey: 'same-freeze-body', chunkFrames: 4, contentSha256: sha256 });
 	const clip = createAudioClip({ id: 'clip', sourceId: input.id, durationFrames: 4 });

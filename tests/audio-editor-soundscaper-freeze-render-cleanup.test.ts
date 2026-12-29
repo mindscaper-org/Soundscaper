@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import test from 'node:test';
 
 import { normalizeAudioTrackFreezeV1 } from '../src/common/editor/audio-track-freeze-v21.ts';
@@ -122,7 +123,7 @@ test('freeze hashes stored PCM bits without re-encoding a signaling NaN', () => 
 	const words = Uint32Array.of(0x3f800000, 0x7f800123, 0x80000000, 0x40000000);
 	const channels = [new Float32Array(words.buffer).subarray(1, 3)];
 	const stored = Buffer.from('020000002301807f00000080', 'hex');
-	const expected = createHash('sha256').update(stored).digest('hex');
+	const expected = fixtureSha256(stored);
 	assert.equal(hashFreezeBody({ channels, frameCount: 2, sampleRate: 48_000 }), expected);
 });
 

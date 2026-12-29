@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -184,7 +185,7 @@ void test('desktop Scape export verifies its native state at preflight and trans
 		const backing = new Uint8Array(bodyLength + 4).fill(0x55);
 		const input = backing.subarray(2, bodyLength + 2).fill(0xa6);
 		const pristine = input.slice();
-		const sha256 = createHash('sha256').update(pristine).digest('hex');
+		const sha256 = fixtureSha256(pristine);
 		const expected = { kind: 'native-plugin-state' as const, bodyId: `native-plugin-state:${sha256}`, sha256, byteLength: bodyLength };
 		const from = Uint8Array.from;
 		const property = Object.getOwnPropertyDescriptor(Uint8Array, 'from');

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -93,7 +93,7 @@ test('ordinary queue refresh reuses verified plans and still reads live progress
 			assert.equal(Buffer.byteLength(corrupt), Buffer.byteLength(serialized));
 			update.run(corrupt, claim.jobId);
 			await assert.rejects(list, /plan payload and fingerprint disagree/u);
-			const planFingerprint = createHash('sha256').update(changedPayload).digest('hex');
+			const planFingerprint = fixtureSha256(changedPayload);
 			update.run(JSON.stringify({ ...first, planPayload: changedPayload, planFingerprint }), claim.jobId);
 			assert.equal((await list()).entries[0]?.planFingerprint, planFingerprint);
 			update.run(serialized, claim.jobId);

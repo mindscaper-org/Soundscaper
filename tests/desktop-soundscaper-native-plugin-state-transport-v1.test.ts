@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import test from 'node:test'
 
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
@@ -20,7 +20,7 @@ import {
 
 test('desktop baseline exposes pathless native-state body persistence only after handshake', async () => {
 	const bytes = Uint8Array.of(0, 1, 2, 255)
-	const sha256 = createHash('sha256').update(bytes).digest('hex')
+	const sha256 = fixtureSha256(bytes)
 	const bodyId = `native-plugin-state:${sha256}`
 	const calls: Readonly<{ channel: string; value: unknown }>[] = []
 	const bridge = createSoundscaperDesktopProjectLibraryMainPreloadBridge({
@@ -50,7 +50,7 @@ test('desktop baseline exposes pathless native-state body persistence only after
 
 test('desktop native-state transport rejects digest drift and shared bytes', () => {
 	const bytes = Uint8Array.of(1, 2, 3)
-	const sha256 = createHash('sha256').update(bytes).digest('hex')
+	const sha256 = fixtureSha256(bytes)
 	assert.throws(() => validateSoundscaperNativePluginStateBodyRecordV1({
 		kind: 'native-plugin-state',
 		bodyId: `native-plugin-state:${sha256}`,
@@ -70,7 +70,7 @@ test('desktop native-state transport rejects digest drift and shared bytes', () 
 test('desktop baseline rejects a persisted descriptor for different bytes', async () => {
 	const bytes = Uint8Array.of(1, 2, 3)
 	const otherBytes = Uint8Array.of(4, 5, 6)
-	const otherSha256 = createHash('sha256').update(otherBytes).digest('hex')
+	const otherSha256 = fixtureSha256(otherBytes)
 	const bridge = createSoundscaperDesktopProjectLibraryMainPreloadBridge({
 		invoke: async (channel: string, value?: unknown) => {
 			if (channel === SOUNDSCAPER_DESKTOP_PROJECT_LIBRARY_MAIN_CHANNELS.handshake) return value

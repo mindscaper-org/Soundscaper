@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,7 +30,7 @@ test('ordinary Freeze saves reuse verified completed body inventories across ret
 	pcm.writeUInt32LE(4);
 	pcm.writeFloatLE(-0, 4);
 	pcm.writeFloatLE(0.125, 8);
-	const sha = createHash('sha256').update(pcm).digest('hex');
+	const sha = fixtureSha256(pcm);
 	const media = Array.from({ length: 32 }, (_, index) => {
 		const input = createAudioSource({ id: `input-${index}`, frameCount: 4, channelCount: 1 });
 		const render = createAudioSource({ ...input, id: `frozen-${index}`, storageKey: `freeze-body-${index}`, chunkFrames: 4, contentSha256: sha });

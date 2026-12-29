@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash, Hash } from 'node:crypto';
+import { Hash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -162,7 +163,7 @@ test('native Recovery keeps oversized document bodies out of the SQLite result',
 	const insert = database.prepare('INSERT INTO project_revisions VALUES (?, ?, ?, ?)');
 	for (const project of [previous, current]) {
 		const json = JSON.stringify(project);
-		insert.run(project.id, project.revision, json, createHash('sha256').update(json).digest('hex'));
+		insert.run(project.id, project.revision, json, fixtureSha256(json));
 	}
 	// Simulate the size using SQLite's byte-count probe so the ordinary test does not write a 256 MiB row.
 	database.function('octet_length', { deterministic: true }, value => {
@@ -188,7 +189,7 @@ test('native Recovery does not retain titles beyond its summary cache budget', c
 	const project = createSoundscaperProject({ id: 'large-recovery-title', title });
 	const document = JSON.stringify(project);
 	database.prepare('INSERT INTO project_revisions VALUES (?, ?, ?, ?)').run(
-		project.id, project.revision, document, createHash('sha256').update(document).digest('hex'),
+		project.id, project.revision, document, fixtureSha256(document),
 	);
 	const get = context.mock.method(StatementSync.prototype, 'get');
 	try {

@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -319,7 +320,7 @@ function leaseInstances(faults = {}) {
 
 	function commit(text) {
 		library.revision = JSON.parse(text).revision;
-		library.sha256 = createHash('sha256').update(text).digest('hex');
+		library.sha256 = fixtureSha256(text);
 	}
 
 	function renderer(action, commitRequest) {

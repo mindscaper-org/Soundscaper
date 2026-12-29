@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,7 +29,7 @@ test('native List counts bounded UTF-8 project text without allocating bytes for
 			const update = database.prepare('UPDATE library_metadata SET revision = 1, json = ?, digest = ? WHERE singleton = 1');
 			const writeCatalog = (projects: readonly SoundscaperDesktopLibraryProject[], digest?: string): void => {
 				const json = JSON.stringify({ schemaVersion: 1, revision: 1, projects, media: [] });
-				update.run(json, digest ?? createHash('sha256').update(json).digest('hex'));
+				update.run(json, digest ?? fixtureSha256(json));
 			};
 			const session = main.openSession(handshake);
 			const projects = createFixtureArray(4_096, (index) => catalogProject(index));

@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash, type Hash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import filesystem from 'node:fs/promises';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
@@ -189,7 +190,7 @@ test('native Duplicate only serializes and hashes the copy for publication', asy
 	};
 	const expectedText = JSON.stringify({ ...project, id: request.copyProjectId, title: request.title,
 		createdAt: request.timestamp, updatedAt: request.timestamp, revision: 0 });
-	const expectedSha = createHash('sha256').update(expectedText).digest('hex');
+	const expectedSha = fixtureSha256(expectedText);
 	let serializations = 0;
 	let bytesHashedBeforePlanning = 0;
 	const stringify = JSON.stringify;
@@ -229,7 +230,7 @@ test('Finish authenticates the persisted publication document once', async conte
 	const { session } = await openPublicationFixture(context);
 	const project = createSoundscaperProject({ id: 'journal-document', metadata: { comments: '音形.wav · '.repeat(65_536) } });
 	const document = JSON.stringify(project);
-	const sha256 = createHash('sha256').update(document).digest('hex');
+	const sha256 = fixtureSha256(document);
 	let encodes = 0;
 	let hashes = 0;
 	const encode = TextEncoder.prototype.encode;
@@ -399,7 +400,7 @@ for (const damage of ['invalid UTF-8', 'truncated UTF-8', 'leading BOM'] as cons
 			assert.ok(offset >= 0);
 			bytes[offset] = 0xff;
 		}
-		const sha256 = createHash('sha256').update(bytes).digest('hex');
+		const sha256 = fixtureSha256(bytes);
 		const metadataFile = `${committed.project.id}/${committed.project.projectRevision}-${sha256}.json`;
 		await filesystem.writeFile(join(projectsRoot, metadataFile), bytes);
 		using database = new DatabaseSync(databasePath);

@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import test from 'node:test';
 import { MEDIA_CONTENT_DIGEST_CHUNK_BYTES } from '../src/common/media/content-digest.ts';
 import { createSoundscaperNativePluginStateScapeExtension } from '../src/soundscaper/editor-native-plugin-state-scape.ts';
 import { createSoundscaperProject } from '../src/soundscaper/editor-project.ts';
 
 function descriptor(bytes: Uint8Array) {
-	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const sha256 = fixtureSha256(bytes);
 	return { kind: 'native-plugin-state' as const, bodyId: `native-plugin-state:${sha256}`, sha256, byteLength: bytes.byteLength };
 }
 

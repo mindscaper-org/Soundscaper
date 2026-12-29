@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,7 +46,7 @@ test('native Save plans Freeze bodies without reconstructing the dry named snaps
 	packet.setUint32(0, pcm.length, true);
 	packet.setFloat32(4, pcm[0]!, true);
 	packet.setFloat32(8, pcm[1]!, true);
-	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const sha256 = fixtureSha256(bytes);
 	const input = createAudioSource({ id: 'snapshot-input', frameCount: 2, sampleRate: 48_000, channelCount: 1, chunkFrames: 2 });
 	const frozen = createAudioSource({ ...input, id: 'frozen-cue', storageKey: 'rendered:frozen-cue', contentSha256: sha256 });
 	const clip = createAudioClip({ id: 'snapshot-clip', sourceId: input.id, durationFrames: 2 });

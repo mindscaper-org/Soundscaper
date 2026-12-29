@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -24,7 +24,7 @@ import {
 
 const TOKEN = '7a'.repeat(16);
 const BYTES = Uint8Array.of(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4);
-const SHA256 = createHash('sha256').update(BYTES).digest('hex');
+const SHA256 = fixtureSha256(BYTES);
 
 test('the restart smoke plan is a closed, Soundscaper-only two-stage protocol', () => {
 	for (const stage of ['interrupt-publication', 'recover-publication']) {

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -50,7 +50,7 @@ test('mac ad-hoc sealing covers runtime dependencies before every consumer and v
 		sha256: '8387b5ab44a8a8cae94acb84289378e0725cdbee8304961c691d44c199181796',
 	});
 	assert.equal(entitlementBytes.byteLength, plan.peerEntitlements.descriptor.byteLength);
-	assert.equal(createHash('sha256').update(entitlementBytes).digest('hex'),
+	assert.equal(fixtureSha256(entitlementBytes),
 		plan.peerEntitlements.descriptor.sha256);
 	const entitlementText = String(entitlementBytes);
 	assert.equal([...entitlementText.matchAll(/<key>/gu)].length, 1);

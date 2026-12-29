@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import {
 	mkdtemp, readFile, readdir, rm, stat, writeFile,
 } from 'node:fs/promises';
@@ -352,7 +352,7 @@ function requestFrame(operation, requestId, payload) {
 }
 
 function json(value) { return Buffer.from(JSON.stringify(value)); }
-function sha256(value) { return createHash('sha256').update(value).digest('hex'); }
+function sha256(value) { return fixtureSha256(value); }
 
 function withDeadline(operation) {
 	let timer;

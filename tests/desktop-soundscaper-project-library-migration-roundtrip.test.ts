@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -41,10 +41,10 @@ test('a migrated SQLite library reopens with its exact catalog, project and froz
 	hosts.push(original);
 	const originalSession = original.openSession(handshake);
 	const pcm = createFixtureBytes(36, (index) => index);
-	const project = frozenProject(createHash('sha256').update(pcm).digest('hex'));
+	const project = frozenProject(fixtureSha256(pcm));
 	const document = JSON.stringify(project);
 	const bodies = createSoundscaperDesktopProjectLibraryTransferBodies(
-		project, createHash('sha256').update(document).digest('hex'),
+		project, fixtureSha256(document),
 	);
 	const publicationId = '1'.repeat(48);
 	const admission = await originalSession.beginPublication({

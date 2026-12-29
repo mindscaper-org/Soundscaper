@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -164,5 +164,5 @@ function frozenProject(digest: string) {
 }
 
 function sha256(value: string | Uint8Array): string {
-	return createHash('sha256').update(value).digest('hex');
+	return fixtureSha256(value);
 }

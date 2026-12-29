@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import test from 'node:test'
 
 import {
@@ -32,7 +32,7 @@ import { SQL } from './helpers/aup4-database-harness.js'
 const xmlChildren = audacityXmlChildren as unknown as (node: unknown, name: string) => readonly unknown[]
 
 function body(bytes: Uint8Array) {
-	const sha256 = createHash('sha256').update(bytes).digest('hex')
+	const sha256 = fixtureSha256(bytes)
 	return Object.freeze({
 		kind: 'native-plugin-state' as const,
 		bodyId: `native-plugin-state:${sha256}`,

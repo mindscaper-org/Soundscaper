@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
@@ -39,7 +40,7 @@ test('native Duplicate checks the exact source and destination without walking u
 			const id = `unrelated-entry-${index}`;
 			const projectId = `unrelated-project-${index}`;
 			const document = JSON.stringify({ ...unrelatedSource, id: projectId });
-			const sha256 = createHash('sha256').update(document).digest('hex');
+			const sha256 = fixtureSha256(document);
 			const byteLength = Buffer.byteLength(document);
 			const metadataFile = `${id}/${saved.project.projectRevision}-${sha256}.json`;
 			insert.run(projectId, saved.project.projectRevision, sha256, id, metadataFile, byteLength, document, saved.project.updatedAtMs);
@@ -48,7 +49,7 @@ test('native Duplicate checks the exact source and destination without walking u
 		database.exec('COMMIT');
 		const writeCatalog = database.prepare('UPDATE library_metadata SET json = ?, digest = ? WHERE singleton = 1');
 		const json = JSON.stringify({ ...metadata, projects: [...unrelated, saved.project] });
-		writeCatalog.run(json, createHash('sha256').update(json).digest('hex'));
+		writeCatalog.run(json, fixtureSha256(json));
 
 		const observation = observeDuplicateAdmission(context);
 		const request = {
@@ -87,7 +88,7 @@ test('native Duplicate checks the exact source and destination without walking u
 			const id = 'ambiguous-duplicate-entry';
 			const ambiguous = { ...saved.project, id, metadataFile: saved.project.metadataFile.replace(saved.project.id, id) };
 			const changed = JSON.stringify({ ...current.metadata, projects: [...current.metadata.projects, ambiguous] });
-			writeCatalog.run(changed, createHash('sha256').update(changed).digest('hex'));
+			writeCatalog.run(changed, fixtureSha256(changed));
 			try { await assert.rejects(session.duplicateProject(repeat), /duplicate project identity/u); }
 			finally { writeCatalog.run(current.row.json, current.row.digest); }
 		} finally { observation.restore(); }

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import test from 'node:test';
 import { deferred } from './helpers/async-test-control.ts';
 
@@ -35,7 +35,7 @@ const SOURCE_ID = 'frozen-track-source';
 const STORAGE_KEY = 'derived:frozen-track-source';
 const SAMPLES = Float32Array.of(0.25, -0.5);
 const PCM = canonicalPcm(SAMPLES);
-const DIGEST = createHash('sha256').update(PCM).digest('hex');
+const DIGEST = fixtureSha256(PCM);
 
 test('desktop freeze publication streams the exact canonical PCM bytes and final offset', async () => {
 	const { project, body } = freezeFixture();

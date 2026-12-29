@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -107,7 +107,7 @@ test('portable M4A profile parser accepts AAC-LC and rejects an implicit HE-AAC 
 	const he = Buffer.from(lc);
 	he[configOffset + 4] = 0x80;
 	assert.equal(
-		createHash('sha256').update(he).digest('hex'),
+		fixtureSha256(he),
 		'067e521e3f33e667840e5de1ca8b472d647e11aacce4ed052ef03137cb82a1d0',
 	);
 	const temporaryRoot = await createTestTempDirectory(context, 'soundscaper-aac-profile-');
@@ -148,7 +148,7 @@ test('target CTest uses exact positive M4A and wrong-container/profile fixtures'
 		const encoded = [...block.matchAll(/"([^"]*)"/gu)].map((match) => match[1]).join('');
 		const fixture = Buffer.from(encoded, 'base64');
 		assert.equal(fixture.byteLength, byteLength, name);
-		assert.equal(createHash('sha256').update(fixture).digest('hex'), sha256, name);
+		assert.equal(fixtureSha256(fixture), sha256, name);
 	}
 });
 

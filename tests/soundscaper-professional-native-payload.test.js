@@ -3,7 +3,7 @@
 import { createTestTempDirectory } from './helpers/test-temp-directory.ts';
 import { ORBITAMP_SOURCE_IDS } from '../desktop/bundled-native-plugins.ts';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, truncate, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -263,7 +263,7 @@ async function builtFixture(context) {
 	const root = await createTestTempDirectory(context, 'soundscaper-professional-payload-');
 	const manifest = JSON.parse(await readFile(join(ROOT, PROFESSIONAL_NATIVE_MANIFEST_PATH), 'utf8'));
 	const bytes = Buffer.from('fixture professional Node-API bridge');
-	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const sha256 = fixtureSha256(bytes);
 	const target = manifest.targets.find(({ id }) => id === 'linux-x64');
 	target.status = 'built';
 	target.blockedBy = null;
@@ -416,7 +416,7 @@ function architectureReceipt(target) {
 	};
 }
 
-function hash(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
+function hash(bytes) { return fixtureSha256(bytes); }
 
 function sourceAuthentication(target) {
 	const sourceRegister = JSON.parse(readFileSync(join(ROOT,

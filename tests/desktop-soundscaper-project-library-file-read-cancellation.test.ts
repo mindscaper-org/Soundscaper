@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash, Hash } from 'node:crypto';
+import { Hash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { open, writeFile, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { StatementSync, type SQLInputValue } from 'node:sqlite';
@@ -22,7 +23,7 @@ test('closing a native library session discards completed document and PCM reads
 	samples.setUint32(0, 4, true);
 	samples.setFloat32(4, -0, true);
 	samples.setFloat32(8, 0.125, true);
-	const sha = createHash('sha256').update(pcm).digest('hex');
+	const sha = fixtureSha256(pcm);
 	const source = createAudioSource({ id: 'input', frameCount: 4, channelCount: 1 });
 	const frozen = createAudioSource({ ...source, id: 'frozen', storageKey: 'native-frozen', chunkFrames: 4, contentSha256: sha });
 	const clip = createAudioClip({ id: 'clip', sourceId: source.id, durationFrames: 4 });

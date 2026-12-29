@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,7 +25,7 @@ test('native Freeze upload snapshots bytes only after accepting the owner and st
 		samples.setUint32(offset, chunkFrames, true);
 		samples.setFloat32(offset + 4, offset === 0 ? -0 : offset / pcm.byteLength, true);
 	}
-	const sha = createHash('sha256').update(pcm).digest('hex');
+	const sha = fixtureSha256(pcm);
 	const input = createAudioSource({ id: 'editor-source', frameCount, channelCount: 1 });
 	const frozen = createAudioSource({ ...input, id: 'frozen-source', storageKey: 'native-freeze', chunkFrames, contentSha256: sha });
 	const clip = createAudioClip({ id: 'frozen-clip', sourceId: input.id, durationFrames: frameCount });

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -77,7 +77,7 @@ async function managedBody(context: test.TestContext) {
 	const host = SoundscaperDesktopProjectLibraryPublicationHost.create({ database, appDataPath: root });
 	host.acceptHandshake(createSoundscaperDesktopProjectLibraryHandshake());
 	const bytes = createFixtureBytes(64, (index) => index);
-	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const sha256 = fixtureSha256(bytes);
 	const binding = createSoundscaperDesktopLibraryFreezeMediaBinding('freeze-source', 'freeze-store', bytes.length, sha256);
 	const body = {
 		kind: binding.category, encoding: SOUNDSCAPER_DESKTOP_LIBRARY_FREEZE_MEDIA_ENCODING, bindingId: binding.id,

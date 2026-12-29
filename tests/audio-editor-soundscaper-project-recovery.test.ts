@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { resolveObjectURL } from 'node:buffer';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import test from 'node:test';
 
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -40,7 +40,7 @@ test('recovery keeps legacy model WAV identities only when stored PCM reconstruc
 	const speech = [Float32Array.of(32767 / 32768, -1, 0, 0.5)];
 	const waveIdentity = (channels: Float32Array[], sampleRate: number, float: boolean) => {
 		const wav = encodeWav(channels, { sampleRate, float, bitDepth: float ? 32 : 16, dither: false });
-		return { byteLength: wav.length, contentSha256: createHash('sha256').update(wav).digest('hex') };
+		return { byteLength: wav.length, contentSha256: fixtureSha256(wav) };
 	};
 	const effectIdentity = waveIdentity(enhancement, 48_000, true);
 	const effect = createAudioSource({ id: 'legacy-enhanced', frameCount: 4, sampleRate: 48_000,
@@ -171,7 +171,7 @@ test('recovery validates the exact PCM bits of offset channel views', async () =
 	bytes.writeFloatLE(-0, 4);
 	bytes.writeFloatLE(0.25, 8);
 	const source = { kind: 'audio', id: 'pcm-bits', sampleRate: 48_000, frameCount: 2, channelCount: 1,
-		contentSha256: createHash('sha256').update(bytes).digest('hex') };
+		contentSha256: fixtureSha256(bytes) };
 	const store = {
 		getSourceMetadata: async () => source,
 		async *readSourceChunks() { yield { index: 0, frames: 2, channels: [channel] }; },

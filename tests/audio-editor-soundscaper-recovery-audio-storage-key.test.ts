@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import test, { type TestContext } from 'node:test';
 import { createAudioClip, createAudioSource, createAudioTrack } from '../src/common/editor/project-media-factory.ts';
 import { createSoundscaperProject, validateSoundscaperProject } from '../src/soundscaper/editor-project.ts';
@@ -107,7 +107,7 @@ function audioSource(id: string, storageKey: string, pcm: Float32Array) {
 	packet.writeUInt32LE(pcm.length);
 	for (const [index, sample] of pcm.entries()) packet.writeFloatLE(sample, 4 + index * 4);
 	return createAudioSource({ id, storageKey, sampleRate: 48_000, frameCount: pcm.length, channelCount: 1,
-		contentSha256: createHash('sha256').update(packet).digest('hex') });
+		contentSha256: fixtureSha256(packet) });
 }
 
 async function assertStoredPcm(store: Store, source: AudioSource, expected: Float32Array): Promise<void> {

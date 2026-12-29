@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -63,7 +63,7 @@ void test('warm desktop Open authenticates shared versioned Freeze PCM once with
 	for (const [index, value] of left.entries()) packet.writeFloatLE(value, 4 + index * 4);
 	for (const [index, value] of right.entries()) packet.writeFloatLE(value, 4 + left.byteLength + index * 4);
 	const framed = Buffer.concat(createFixtureArray(CHUNK_COUNT, () => packet));
-	const digest = createHash('sha256').update(framed).digest('hex');
+	const digest = fixtureSha256(framed);
 	const input = createAudioSource({ id: 'performance-original', frameCount: FRAMES, channelCount: 2, sampleRate: RATE, chunkFrames: CHUNK_FRAMES });
 	const frozen = createAudioSource({ ...input, id: 'frozen-cue', storageKey: 'rendered:frozen-cue', contentSha256: digest });
 	const guides = createFixtureArray(128, (index) => createAudioSource({

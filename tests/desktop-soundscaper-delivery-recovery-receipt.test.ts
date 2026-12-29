@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { renameSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -212,7 +212,7 @@ test('desktop startup preserves an authenticated final through receipt disagreem
 		const audio = Uint8Array.of(1, 2, 3, 4);
 		const fileName = 'linked.wav';
 		const file = join(output, fileName);
-		const sha256 = createHash('sha256').update(audio).digest('hex');
+		const sha256 = fixtureSha256(audio);
 		const expected = result(request, audio.byteLength, sha256, fileName);
 		const { writeId } = await first.beginWrite({ claimId: claim.claimId, fileName, size: audio.byteLength });
 		await first.writeChunk({ writeId, offset: 0, bytes: audio });

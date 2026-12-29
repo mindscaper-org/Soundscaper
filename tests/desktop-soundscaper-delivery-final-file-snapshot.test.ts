@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { execFile, spawn, type SpawnOptions } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -49,7 +49,7 @@ test('Linux native final inspection refuses a same-size edit after the bytes wer
 	const inspect = () => authority.inspectFinal(root, fileName, () => undefined);
 	const expected = await inspect();
 	assert.deepEqual(expected, {
-		byteLength: original.length, sha256: createHash('sha256').update(original).digest('hex'),
+		byteLength: original.length, sha256: fixtureSha256(original),
 		volumeIdentity: root.volumeIdentity, fileIdentity: `inode:${before.ino.toString(16)}`,
 	});
 	edit = true;
@@ -65,7 +65,7 @@ test('Linux native final inspection refuses a same-size edit after the bytes wer
 	assert.ok(mutating.reason instanceof SoundscaperDeliveryFilesystemProcessError);
 	assert.equal(mutating.reason.code, 'final-identity-mismatch');
 	edit = false;
-	assert.deepEqual(await inspect(), { ...expected, sha256: createHash('sha256').update(changed).digest('hex') });
+	assert.deepEqual(await inspect(), { ...expected, sha256: fixtureSha256(changed) });
 });
 
 const EDIT_DURING_READ = `

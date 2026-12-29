@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash, Hash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -33,7 +34,7 @@ test('warm native Freeze Opens reuse the validated document with the same live o
 		samples.setUint32(0, 4, true);
 		samples.setFloat32(4, -0, true);
 		samples.setFloat32(8, 0.125, true);
-		const project = frozenProject(createHash('sha256').update(pcm).digest('hex'));
+		const project = frozenProject(fixtureSha256(pcm));
 		const identities = new Set(project.sources.flatMap(({ id, storageKey }) => [id, storageKey]));
 		const utf8 = TextEncoder.prototype.encode;
 		let identityEncodes = 0;

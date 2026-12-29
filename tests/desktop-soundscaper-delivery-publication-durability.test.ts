@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { copyFile, mkdtemp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -225,7 +225,7 @@ test('final file inspection sizes its read buffer to the artifact', async contex
 		for (const { name, bytes } of artifacts) {
 			const inspection = await inspectDeliveryFile(root, name);
 			assert.equal(inspection?.byteLength, bytes.length);
-			assert.equal(inspection.sha256, createHash('sha256').update(bytes).digest('hex'));
+			assert.equal(inspection.sha256, fixtureSha256(bytes));
 			assert.equal(inspection.volumeIdentity, observed.volumeIdentity);
 		}
 	} finally { probe.mock.restore(); }

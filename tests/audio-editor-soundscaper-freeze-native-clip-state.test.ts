@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import test from 'node:test';
 import { normalizeAudioTrackFreezeV1 } from '../src/common/editor/audio-track-freeze-v21.ts';
 import { nativePluginOfflineInstanceIds } from '../src/common/editor/engine/native-plugin-offline-admission.ts';
@@ -113,7 +113,7 @@ void test('changing a native clip effect state retires its frozen PCM and in-fli
 });
 
 function nativeState(instanceId: string, bytes: Uint8Array) {
-	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const sha256 = fixtureSha256(bytes);
 	return { instanceId, format: 'clap' as const, stablePluginId: 'fixture.clip-state', binarySha256: 'ae'.repeat(32),
 		stateBody: { kind: 'native-plugin-state' as const, bodyId: `native-plugin-state:${sha256}`, sha256, byteLength: bytes.byteLength },
 		enabled: true, bypassed: false, continuity: 'live' as const, latencySamples: 0 };

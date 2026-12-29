@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { readdirSync, renameSync, writeFileSync } from 'node:fs';
 import filesystem from 'node:fs/promises';
 import { link, mkdir, mkdtemp, open, readFile, rename, rm, writeFile, type FileHandle } from 'node:fs/promises';
@@ -504,7 +504,7 @@ async function publicationFixture(context: { after(callback: () => Promise<void>
 }
 
 function digest(bytes: Uint8Array): string {
-	return createHash('sha256').update(bytes).digest('hex');
+	return fixtureSha256(bytes);
 }
 
 function frozenProject(contentSha256: string) {

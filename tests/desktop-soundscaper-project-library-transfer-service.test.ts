@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { open, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -126,7 +126,7 @@ test('native PCM ranges return their freshly read buffers while preserving range
 				bytes.writeUInt32LE(chunkFrames, offset);
 				bytes.writeFloatLE(offset / bytes.byteLength, offset + 4);
 			}
-			const sha256 = createHash('sha256').update(bytes).digest('hex');
+			const sha256 = fixtureSha256(bytes);
 			const project = frozenTransferProject(1, { frameCount, chunkFrames, sha256, dryTrackCount: 128 });
 			const publicationId = 'c'.repeat(48);
 			const { bodies } = transferHostBundle(project);
@@ -441,7 +441,7 @@ function frozenTransferProject(trackCount: number, {
 function transferHostBundle(project: ReturnType<typeof createSoundscaperProject>) {
 	const document = JSON.stringify(project);
 	const bytes = new TextEncoder().encode(document);
-	const projectSha256 = createHash('sha256').update(bytes).digest('hex');
+	const projectSha256 = fixtureSha256(bytes);
 	const row = {
 		id: 'transfercache',
 		projectId: project.id,

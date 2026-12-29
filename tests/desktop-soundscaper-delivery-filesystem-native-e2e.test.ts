@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdir, mkdtemp, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -64,7 +64,7 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 		assert.equal(await session.patch(0, prefix), prefix.byteLength);
 		const finalBytes = Buffer.concat([Buffer.from(prefix), Buffer.from(original.subarray(32))]);
 		const sealed = await session.seal(finalBytes.byteLength);
-		assert.equal(sealed.sha256, createHash('sha256').update(finalBytes).digest('hex'));
+		assert.equal(sealed.sha256, fixtureSha256(finalBytes));
 		const published = await session.publish('adapter.wav', '30'.repeat(24));
 		assert.deepEqual(published, sealed);
 		assert.deepEqual(await readFile(join(outputRoot, 'adapter.wav')), finalBytes);
@@ -118,11 +118,11 @@ test('the main-only SDF1 adapter drives the real Linux target-native helper', {
 			assert.equal(await rawWrite, chunkBytes);
 		} finally { allocations.mock.restore(); views.mock.restore(); }
 		const streamedSeal = await streamed.finish();
-		assert.equal(streamedSeal.sha256, createHash('sha256').update(expected).digest('hex'));
+		assert.equal(streamedSeal.sha256, fixtureSha256(expected));
 		await streamed.publish('34'.repeat(24), () => Promise.resolve(), () => undefined);
 		assert.deepEqual(await readFile(join(outputRoot, 'streamed.wav')), expected);
 		const rawSeal = await raw.seal(chunkBytes);
-		assert.equal(rawSeal.sha256, createHash('sha256').update(payload).digest('hex'));
+		assert.equal(rawSeal.sha256, fixtureSha256(payload));
 		await raw.publish('raw.wav', '35'.repeat(24));
 		assert.deepEqual(new Uint8Array(await readFile(join(outputRoot, 'raw.wav'))), payload);
 		assert.equal(frameCounts.raw, 1, 'direct caller bytes still need a native frame snapshot');

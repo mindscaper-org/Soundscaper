@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { appendFile, mkdtemp, readFile, rm, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,7 +47,7 @@ for (const failure of ['revision-row-size', 'immutable-file-size', 'immutable-fi
 		const bytes = Buffer.alloc(4 + 4 * PCM.length);
 		bytes.writeUInt32LE(PCM.length);
 		PCM.forEach((value, index) => bytes.writeFloatLE(value, 4 + 4 * index));
-		const digest = createHash('sha256').update(bytes).digest('hex');
+		const digest = fixtureSha256(bytes);
 		const frozen = createAudioSource({ ...source, id: 'frozen-voice', storageKey: 'saved-freeze-body', chunkFrames: PCM.length, contentSha256: digest });
 		const inactiveTracks = failure === 'unrelated-file-missing'
 			? createFixtureArray(96, (index) => createAudioTrack({ id: `inactive-${index}`, clipIds: [] })) : [];

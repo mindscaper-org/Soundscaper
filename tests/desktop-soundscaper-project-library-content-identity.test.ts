@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHook } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
 import { createHash, type Hash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { once } from 'node:events';
 import { lstatSync, readdirSync } from 'node:fs';
 import filesystem from 'node:fs/promises';
@@ -216,7 +217,7 @@ test('a repeated offset cannot enter while its prior publication chunk awaits ac
 	const handshake = createSoundscaperDesktopProjectLibraryHandshake();
 	const paths = createSoundscaperDesktopProjectLibraryPaths(root);
 	const bytes = Uint8Array.from({ length: 36 }, (_, index) => index);
-	const project = frozenProject(createHash('sha256').update(bytes).digest('hex'));
+	const project = frozenProject(fixtureSha256(bytes));
 	const descriptor = createSoundscaperDesktopProjectLibraryTransferBodies(project, documentDigest(project))[0]!;
 	const main = await SoundscaperDesktopProjectLibraryMain.start({
 		appDataPath: root, owner: { product: 'soundscaper', processId: process.pid, instanceId: 'overlapping-upload' },
@@ -263,7 +264,7 @@ test('a chunk arriving before Begin acknowledges cannot enter the staged audio',
 		try { await main.close(); } finally { await rm(root, { recursive: true, force: true }); }
 	});
 	const bytes = Uint8Array.from({ length: 36 }, (_value, index) => index);
-	const project = frozenProject(createHash('sha256').update(bytes).digest('hex'));
+	const project = frozenProject(fixtureSha256(bytes));
 	const publicationId = 'c'.repeat(48);
 	const stageReached = deferred<void>();
 	const open = filesystem.open;
@@ -297,7 +298,7 @@ test('a chunk arriving before Begin acknowledges cannot enter the staged audio',
 test('a metadata save negotiates existing frozen PCM without upload or a temporary copy', async (context) => {
 	const root = await mkdtemp(join(tmpdir(), 'soundscaper-reused-freeze-'));
 	const bytes = Uint8Array.from({ length: 36 }, (_value, index) => index);
-	const digest = createHash('sha256').update(bytes).digest('hex');
+	const digest = fixtureSha256(bytes);
 	const { tracks, clips, sources, ...baseline } = frozenProject(digest);
 	const alternates = Array.from({ length: 7 }, (_, index) => frozenProject(digest, `-${index + 2}`));
 	const allTracks = [...tracks, ...alternates.flatMap(alternate => alternate.tracks)];

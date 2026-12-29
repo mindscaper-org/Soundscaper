@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -32,7 +32,7 @@ test('desktop recovery reads retained SQLite snapshots independently of missing 
 		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 0)`);
 	for (const [revision, document] of [good, damaged].entries()) {
-		insert.run(original.id, revision, createHash('sha256').update(document).digest('hex'), `entry-${revision}`,
+		insert.run(original.id, revision, fixtureSha256(document), `entry-${revision}`,
 			`nonexistent-${revision}.json`, Buffer.byteLength(document), document);
 	}
 	const candidates = readSoundscaperDesktopProjectRecoveryCandidates(database, original.id);
@@ -42,7 +42,7 @@ test('desktop recovery reads retained SQLite snapshots independently of missing 
 	assert.deepEqual(listSoundscaperDesktopProjectRecoverySummaries(database), [{ id: original.id, title: original.title, revision: 1 }]);
 	assert.equal(database.prepare('SELECT COUNT(*) AS count FROM project_revisions').get()?.count, 2);
 	const current = readSoundscaperDesktopProjectRecoveryCandidates(database, original.id, {
-		projectRevision: 1, sha256: createHash('sha256').update(damaged).digest('hex'),
+		projectRevision: 1, sha256: fixtureSha256(damaged),
 	});
 	assert.deepEqual(current.map(({ kind }) => kind), ['current', 'revision']);
 });
@@ -84,7 +84,7 @@ test('desktop recovery lists only the latest document of each project and inspec
 			const title = `${id} cut ${revision}`;
 			const document = JSON.stringify({ ...original, title, revision });
 			documents.set(document, { id, title, revision });
-			insert.run(id, revision, createHash('sha256').update(document).digest('hex'), id,
+			insert.run(id, revision, fixtureSha256(document), id,
 				`${id}-${revision}.json`, Buffer.byteLength(document), document);
 		}
 	}
@@ -103,7 +103,7 @@ test('desktop recovery lists only the latest document of each project and inspec
 	const currentDocument = [...documents].find(([, { id, revision }]) => id === ids[0] && revision === 3)?.[0];
 	assert.ok(currentDocument);
 	const inspected = readSoundscaperDesktopProjectRecoveryCandidates(database, ids[0]!, {
-		projectRevision: 3, sha256: createHash('sha256').update(currentDocument).digest('hex'),
+		projectRevision: 3, sha256: fixtureSha256(currentDocument),
 	});
 	assert.deepEqual(inspected.map(({ revision, kind, diagnostic }) => [revision, kind, diagnostic]), [
 		[3, 'current', undefined], [2, 'revision', undefined], [1, 'revision', undefined],
@@ -145,7 +145,7 @@ test('one historical Recovery selection respects the same bounded revision order
 	for (let index = 0; index < 34; index++) {
 		const revision = 2 * index;
 		const document = JSON.stringify({ ...project, revision });
-		insert.run(projectId, revision, createHash('sha256').update(document).digest('hex'),
+		insert.run(projectId, revision, fixtureSha256(document),
 			`history-entry-${index}`, `history-${index}.json`, Buffer.byteLength(document), document);
 	}
 	const selected = handlers.get(SOUNDSCAPER_PROJECT_RECOVERY_CHANNELS.readCandidate)!;
@@ -182,7 +182,7 @@ test('desktop Recovery isolates SQLite revisions outside the exact selection ran
 	const retain = (source: typeof project, revision: number | bigint) => {
 		const document = JSON.stringify({ ...source, revision: typeof revision === 'number' ? revision : null });
 		const id = `${source.id}-${revision}`;
-		insert.run(source.id, revision, createHash('sha256').update(document).digest('hex'), id, `${id}.json`,
+		insert.run(source.id, revision, fixtureSha256(document), id, `${id}.json`,
 			Buffer.byteLength(document), document);
 	};
 	for (let index = 0; index < 34; index++) retain(project, 2 * index);
@@ -252,7 +252,7 @@ test('desktop Recovery inspects exact retained revisions when the catalog is dam
 	const corruptions = [
 		{ damage: () => setDigest.run(badDigest), error: /digest and revision integrity/u },
 		{ damage: () => database.prepare('UPDATE library_metadata SET json = ?, digest = ?')
-			.run(invalidJson, createHash('sha256').update(invalidJson).digest('hex')), error: /metadata is not valid JSON/u },
+			.run(invalidJson, fixtureSha256(invalidJson)), error: /metadata is not valid JSON/u },
 		{ damage: () => database.exec('DELETE FROM library_metadata'), error: /metadata row is missing/u },
 	];
 	for (const { damage, error } of corruptions) {
@@ -339,7 +339,7 @@ test('desktop Recovery keeps a saved document with its own project and revision'
 	assert.deepEqual(select(), repairable);
 	const divergent = { ...updated, title: 'The copied project' };
 	const divergentDocument = JSON.stringify(divergent);
-	const divergentDigest = createHash('sha256').update(divergentDocument).digest('hex');
+	const divergentDigest = fixtureSha256(divergentDocument);
 	assert.equal(Buffer.byteLength(divergentDocument), latest.project.byteLength);
 	replace.run(divergentDocument, divergentDigest, latest.project.byteLength, original.id, updated.revision);
 	await assert.rejects(session.readProjectBundle(original.id), /current project revision is missing or inconsistent/u);
@@ -418,7 +418,7 @@ test('desktop Recovery bounds the list by addressable summaries and stops before
 	const insert = database.prepare(`INSERT INTO project_revisions
 		(project_id, project_revision, project_sha256, entry_id, relative_file, byte_length, document_json, published_at_ms)
 		VALUES (?, 0, ?, ?, ?, ?, ?, 0)`);
-	const sha256 = createHash('sha256').update(document).digest('hex');
+	const sha256 = fixtureSha256(document);
 	const ids = Array.from({ length: limit + 1 }, (_, index) => `retained-${String(index).padStart(4, '0')}`);
 	const inaccessible = ['', ' ', '\u2003'];
 	for (const [index, id] of [...inaccessible, ...ids].entries()) {

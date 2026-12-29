@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
@@ -177,7 +177,7 @@ test('admitted native plug-in state writes refuse a replaced writer before its h
 		const losingBytes = Uint8Array.of(9, 8, 7, 6)
 		assert.throws(() => persist(owner, losingBytes), /writer lease no longer owns its fence/u)
 		using database = new DatabaseSync(paths.databasePath)
-		const losingSha256 = createHash('sha256').update(losingBytes).digest('hex')
+		const losingSha256 = fixtureSha256(losingBytes)
 		assert.equal(database.prepare('SELECT bytes FROM native_plugin_state_bodies WHERE sha256 = ?').get(losingSha256), undefined)
 		const current = second.persistNativePluginState(losingBytes)
 		assert.equal(current.sha256, losingSha256)
@@ -194,7 +194,7 @@ test('native plug-in state persistence rolls back an interrupted insert and refu
 	using database = new DatabaseSync(paths.databasePath)
 	const stored = database.prepare('SELECT bytes FROM native_plugin_state_bodies WHERE sha256 = ?')
 	const bytes = Uint8Array.of(5, 6, 7)
-	const digest = createHash('sha256').update(bytes).digest('hex')
+	const digest = fixtureSha256(bytes)
 	database.exec(`CREATE TRIGGER refuse_native_state AFTER INSERT ON native_plugin_state_bodies
 		BEGIN SELECT RAISE(FAIL, 'native state insert interrupted'); END;`)
 	try {
@@ -208,7 +208,7 @@ test('native plug-in state persistence rolls back an interrupted insert and refu
 	assert.deepEqual(main.readNativePluginState(persisted.bodyId), { ...persisted, bytes })
 
 	const refused = Uint8Array.of(10, 11)
-	const refusedSha256 = createHash('sha256').update(refused).digest('hex')
+	const refusedSha256 = fixtureSha256(refused)
 	database.exec(`PRAGMA user_version = ${DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION + 1}`)
 	try { assert.throws(() => main.persistNativePluginState(refused), /database identity is invalid/u) }
 	finally { database.exec(`PRAGMA user_version = ${DESKTOP_PROJECT_LIBRARY_DATABASE_VERSION}`) }

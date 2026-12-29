@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { fixtureSha256 } from './helpers/fixture-sha256.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -185,7 +185,7 @@ void test('desktop recovery verifies publication against the live native authori
 				const changedDocument = selectedDocument.replace('Field recording 1', 'Field recording x');
 				assert.equal(Buffer.byteLength(changedDocument), Buffer.byteLength(selectedDocument));
 				writer.prepare('UPDATE project_revisions SET document_json = ?, project_sha256 = ? WHERE project_id = ? AND project_revision = ?')
-					.run(changedDocument, createHash('sha256').update(changedDocument).digest('hex'), history.id, selectedRevision);
+					.run(changedDocument, fixtureSha256(changedDocument), history.id, selectedRevision);
 				const projectCount = (await connection.listProjects()).projects.length;
 				await assert.rejects(recovery.recover(staleInspection, staleIndex), /candidate changed/u);
 				assert.equal(shadowRows, shadowHistory.length);
@@ -219,7 +219,7 @@ void test('desktop recovery verifies publication against the live native authori
 				const id = identity(index);
 				const project = createSoundscaperProject({ id, title: `Native take ${index}`, revision: 2 });
 				const document = JSON.stringify(project);
-				insert.run(id, createHash('sha256').update(document).digest('hex'), `entry-${id}`,
+				insert.run(id, fixtureSha256(document), `entry-${id}`,
 					`${id}/2.json`, Buffer.byteLength(document), document);
 			}
 			const local = await store.listProjectRecoverySummaries();
@@ -244,7 +244,7 @@ void test('desktop recovery verifies publication against the live native authori
 			assert.equal(expected.find(({ id }) => id === identity(0))?.title, 'Shadow take 0');
 			const changedDocument = JSON.stringify(createSoundscaperProject({ id: identity(32), title: 'Edited take 32', revision: 2 }));
 			writer.prepare('UPDATE project_revisions SET document_json = ?, project_sha256 = ? WHERE project_id = ? AND project_revision = 2')
-				.run(changedDocument, createHash('sha256').update(changedDocument).digest('hex'), identity(32));
+				.run(changedDocument, fixtureSha256(changedDocument), identity(32));
 			assert.deepEqual(await adapter.listProjectRecoverySummaries(),
 				expected.map(row => row.id === identity(32) ? { ...row, title: 'Edited take 32' } : row));
 		});
