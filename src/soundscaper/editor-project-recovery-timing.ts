@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import { AUDIO_EDITOR_COORDINATE_MAXIMUM_DENOMINATOR, AUDIO_EDITOR_FOUNDATION_MAXIMUM_EVENTS } from '../common/editor/project-foundation-validation.ts';
 import { compareRationals, normalizeRational, type Rational } from '../common/editor/timeline-time.ts';
 import { validateSoundscaperProject, type SoundscaperProject } from './editor-project-validation.ts';
@@ -160,8 +161,4 @@ function validSignatureDenominator(value: unknown): value is number {
 	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) return false;
 	const denominator = BigInt(value);
 	return (denominator & (denominator - 1n)) === 0n;
-}
-
-function record(value: unknown): DataRecord | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
 }

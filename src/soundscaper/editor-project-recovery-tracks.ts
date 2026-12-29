@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record, recoveryArray as values } from './editor-project-recovery-values.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import { TRACK_FOLDER_V12_DEFAULTS, TRACK_FOLDER_V12_LIMITS } from '../common/editor/track-folder-v12.ts';
@@ -320,9 +321,4 @@ function trackSequenceOwners(raw: unknown, admitted: ReadonlySet<string>, tracks
 		if (owner !== null) owners.set(id, owner);
 	}
 	return owners;
-}
-
-function values(value: unknown): unknown[] { return Array.isArray(value) ? value : []; }
-function record(value: unknown): DataRecord | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
 }

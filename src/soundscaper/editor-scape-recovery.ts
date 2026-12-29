@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import { createDigest, digestBytes, hex } from '../common/media/bytes.ts';
 import { awaitScapeOperation, awaitScapeReadOperation, throwIfScapeAborted } from '../common/scape/abort.ts';
 import { verifyScapeAssetBytes, verifyScapeExtractedAsset } from '../common/scape/asset-bytes.ts';
@@ -465,9 +466,6 @@ function isValidRecoveryProject(project: unknown): project is SoundscaperProject
 	catch { return false; }
 }
 
-function record(value: unknown): Readonly<Record<string, unknown>> | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Readonly<Record<string, unknown>> : null;
-}
 
 function videoTimingKey(value: unknown): string | null {
 	if (!value || typeof value !== 'object' || !('kind' in value) || value.kind !== 'video' || !('timingAsset' in value)) return null;

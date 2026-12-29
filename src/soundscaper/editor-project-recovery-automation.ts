@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import {
 	AUTOMATION_LANE_MAXIMUM_LANES_V21,
 	AUTOMATION_LANE_MAXIMUM_POINTS_V21,
@@ -90,8 +91,4 @@ function recoveryParameterDescriptor(project: SoundscaperProject, address: Param
 	const effects: readonly unknown[] = Array.isArray(ownedEffects) ? ownedEffects : [];
 	const effect = record(effects.find(candidate => record(candidate)?.id === address.effectId));
 	return effect ? effectParameterInventory(strip, effect, { sampleRate: project.sampleRate }).descriptors.find(candidate => candidate.id === key) : undefined;
-}
-
-function record(value: unknown): DataRecord | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
 }

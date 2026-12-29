@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import { createAssistanceAssetReferenceV1 } from '../common/editor/assistance/assistance-asset-reference-v1.ts';
 import { isImmutableDataTree } from '../common/editor/immutable-data-tree.ts';
 import { createDigest, hex } from '../common/media/bytes.ts';
@@ -115,8 +116,4 @@ export async function createRecoveryModelWaveVerifier(source: DataRecord, bitDep
 			return encoder.byteLength === source.byteLength && hex(digest.digest()) === source.contentSha256;
 		},
 	};
-}
-
-function record(value: unknown): DataRecord | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
 }

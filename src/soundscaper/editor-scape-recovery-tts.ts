@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import {
 	ASSISTANCE_ASSET_REFERENCE_LIMITS_V1, createAssistanceAssetReferenceV1, type AssistanceTtsScriptAssetReferenceV1,
 } from '../common/editor/assistance/assistance-asset-reference-v1.ts';
@@ -106,9 +107,6 @@ export function createTtsSourceDigestRecovery(original: DataRecord) {
 	};
 }
 
-function record(value: unknown): DataRecord | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
-}
 
 function records(values: readonly unknown[]): DataRecord[] {
 	return values.map(record).filter(row => row !== null);

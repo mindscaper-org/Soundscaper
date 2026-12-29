@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import { normalizeIxmlMetadata, parseIxmlPayload } from '../common/editor/ixml.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 
@@ -63,8 +64,4 @@ function validTrackChannelIndex(value: unknown): boolean {
 		const channelIndex = Number(value);
 		return Number.isSafeInteger(channelIndex) && channelIndex > 0;
 	} catch { return false; }
-}
-
-function record(value: unknown): DataRecord | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
 }

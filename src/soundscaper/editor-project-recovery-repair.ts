@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record, recoveryArray as values } from './editor-project-recovery-values.ts';
 import { authoredAdmChannelCount, validateAdmAuthoredRouting, type RoutingProject } from '../common/editor/adm-project-metadata.ts';
 import type { AssistanceTranscriptAssetReferenceV1 } from '../common/editor/assistance/assistance-asset-reference-v1.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
@@ -540,8 +541,6 @@ function report(original: RecordValue, project: SoundscaperProject, changes: Sou
 	}
 	return { project, changes: Object.freeze(changes.map((change) => Object.freeze(change))) };
 }
-function values(value: unknown): unknown[] { return Array.isArray(value) ? value : []; }
-function record(value: unknown): RecordValue | null { return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as RecordValue : null; }
 function ids(value: unknown): Set<string> { return new Set(values(value).flatMap((value) => typeof record(value)?.id === 'string' ? [String(record(value)!.id)] : [])); }
 function references(value: unknown, admitted: ReadonlySet<string>): string[] { return [...new Set(values(value).filter((id): id is string => typeof id === 'string' && admitted.has(id)))]; }
 function integer(value: unknown, minimum: number, maximum: number, fallback: number): number {

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record, recoveryArray as values } from './editor-project-recovery-values.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { canonicalMediaContentBlob, digestMediaContent, MEDIA_CONTENT_DIGEST_CHUNK_BYTES } from '../common/media/content-digest.ts';
 import { digestBytes } from '../common/media/bytes.ts';
@@ -358,9 +359,4 @@ function savedOwnersByMember(value: unknown, members: 'clipIds' | 'trackIds', ca
 		}
 	}
 	return exactRecordIdIndex(matching);
-}
-
-function values(value: unknown): readonly unknown[] { return Array.isArray(value) ? value : []; }
-function record(value: unknown): DataRecord | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
 }

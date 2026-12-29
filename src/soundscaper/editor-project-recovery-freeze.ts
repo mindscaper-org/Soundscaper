@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record, recoveryRecords as records } from './editor-project-recovery-values.ts';
 import { AUDIO_TRACK_FREEZE_CAPTURE_POSITION_V1 } from '../common/editor/audio-track-freeze-v21.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { resolveRuntimeProjectProjection, type RuntimeClipProject } from '../common/editor/runtime-clip-projection.ts';
@@ -146,13 +147,4 @@ export function repairSoundscaperRecoveryFreezeMetadata(saved: DataRecord, avail
 function recoverFreezeStart(saved: RuntimeClipProject, clips: readonly DataRecord[]): number {
 	const projected = resolveRuntimeProjectProjection({ sampleRate: saved.sampleRate, tempoMap: saved.tempoMap, clips });
 	return projected.clips.reduce((earliest, clip) => Math.min(earliest, clip.timelineStartFrame), Number.POSITIVE_INFINITY);
-}
-
-function record(value: unknown): DataRecord | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
-}
-
-function records(value: unknown): DataRecord[] {
-	const rows: readonly unknown[] = Array.isArray(value) ? value : [];
-	return rows.map(record).filter(row => row !== null);
 }

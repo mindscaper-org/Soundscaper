@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import { createProjectStoreId } from '../common/editor/storage/project-store-defaults.ts';
 import { sameProjectSnapshot } from '../common/editor/storage/project-snapshot-equality.ts';
 import type { ProjectDocument } from '../common/editor/storage/project-repository.ts';
@@ -219,8 +220,5 @@ function sameAvailableMedia(left: ReadonlySet<string>, right: ReadonlySet<string
 	if (left.size !== right.size) return false;
 	for (const id of left) if (!right.has(id)) return false;
 	return true;
-}
-function record(value: unknown): Record<string, unknown> | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 function message(error: unknown): string { return error instanceof Error ? error.message : String(error); }

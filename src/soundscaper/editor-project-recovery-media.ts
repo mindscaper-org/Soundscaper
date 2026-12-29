@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import { createAssistanceAssetReferenceV1, type AssistanceTranscriptAssetReferenceV1 } from '../common/editor/assistance/assistance-asset-reference-v1.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
 import { serializeScapeProjectDocument } from '../common/editor/scape-project-document.ts';
@@ -317,7 +318,4 @@ function unavailableReadFailure(error: unknown): Error | null {
 		current = current.cause;
 	}
 	return null;
-}
-function record(value: unknown): Record<string, unknown> | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }

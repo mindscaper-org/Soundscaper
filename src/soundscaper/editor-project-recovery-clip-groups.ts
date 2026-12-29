@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record, recoveryArray as values, recoveryRecords as records } from './editor-project-recovery-values.ts';
 import { externalMediaForSource } from '../common/editor/desktop-external-media.ts';
 import { isClipFadeShape } from '../common/editor/clip-fade-shape.ts';
 import { exactRecordIdIndex } from '../common/editor/exact-record-id-index.ts';
@@ -348,7 +349,3 @@ function repairClipEnvelopeExtent(clip: DataRecord): Readonly<{ points: readonly
 	if (end <= 0 || record(points[end - 1])?.frame !== duration) return null;
 	return { points: points.slice(0, end), omittedTail: { firstSlot: end, lastSlot: points.length - 1 } };
 }
-
-function values(value: unknown): unknown[] { return Array.isArray(value) ? value : []; }
-function record(value: unknown): DataRecord | null { return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null; }
-function records(value: unknown): DataRecord[] { return values(value).map(record).filter((row): row is DataRecord => row !== null); }

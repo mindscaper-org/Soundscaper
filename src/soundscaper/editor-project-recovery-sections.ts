@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+import { recoveryRecord as record } from './editor-project-recovery-values.ts';
 import { normalizeLoudness } from '../common/editor/broadcast-wave-normalization.ts';
 import type { BextLoudnessField } from '../common/editor/broadcast-wave.ts';
 import { normalizeCartMetadata } from '../common/editor/cart-metadata.ts';
@@ -541,8 +542,4 @@ export function restoreSoundscaperRecoverySequences(raw: DataRecord, attempt: Re
 		}
 		if (attempt(path, draft => { append(draft, item); })) restored = true;
 	}
-}
-
-function record(value: unknown): DataRecord | null {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as DataRecord : null;
 }
