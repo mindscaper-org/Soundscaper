@@ -32,6 +32,7 @@ import {
 } from './audio-editor-test-helpers.js';
 import { createDeterministicAvFixture } from './fixtures/deterministic-av-media.js';
 import { SOUNDSCAPER_DATABASE_NAME } from './helpers/editor-databases.js';
+import { createFixtureArray } from '../helpers/generated-fixture-arrays.ts';
 
 const WEBKIT_AV_IMPORT_DEFERRED = 'Playwright WebKit rejects the IndexedDB Blob write that persists an imported A/V source.';
 const FREEZE_SAMPLE_RATE = 48_000;
@@ -191,7 +192,7 @@ test.describe('Soundscaper exact timing and freeze workflows', () => {
 			'kw-audio-delay',
 		]);
 
-		const expected = Array.from({ length: expectedFrameCount }, (_, frame) => Math.fround(
+		const expected = createFixtureArray(expectedFrameCount, frame => Math.fround(
 			(frame < inputFrames ? input[frame] * 0.5 : 0)
 			+ (frame >= FREEZE_DELAY_FRAMES && frame - FREEZE_DELAY_FRAMES < inputFrames
 				? input[frame - FREEZE_DELAY_FRAMES] * 0.5
@@ -483,7 +484,7 @@ async function readFrozenRawPcm(page, projectId, trackId,
 	const runtime = await loadWavPackWasm(await readFile(
 		new URL('../../src/common/editor/wavpack/wavpack.wasm', import.meta.url),
 	));
-	const channels = Array.from({ length: stored.storage.channelCount }, () => []);
+	const channels = createFixtureArray(stored.storage.channelCount, () => []);
 	for (const chunk of stored.encodedChunks) {
 		const payload = Uint8Array.from(chunk.payload).buffer;
 		const raw = chunk.encoding === 'raw-f32le' ? payload
